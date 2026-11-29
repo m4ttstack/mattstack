@@ -5,10 +5,35 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"rt-ui/internal/protocol"
+	"rt-ui/internal/theme"
 )
+
+func TestRowLiftsAStateColorThatWouldNotRead(t *testing.T) {
+	dark := "#5E6AD2"
+	lifted := fgSGR(theme.Readable(lipgloss.Color(dark)))
+	row := func(value string) protocol.PickRow {
+		return protocol.PickRow{
+			Value: value,
+			Left:  []protocol.PickSegment{{Text: value, Column: true}, {Text: "  [Done-" + value + "]", Hex: dark}},
+			Right: []protocol.PickSegment{{Text: "WEB-" + value, Hex: dark}},
+		}
+	}
+	m := New(protocol.PickRequest{T: "pick", Protocol: protocol.Version, Rows: []protocol.PickRow{row("1"), row("2")}})
+	m.width = 60
+	for _, tag := range []string{"[Done-1]", "[Done-2]"} {
+		line := headingLine(t, m, tag)
+		if strings.Contains(line, "38;2;94;106;210") {
+			t.Fatalf("a row's dark state color should be lifted, not painted raw: %q", line)
+		}
+		if strings.Count(line, lifted) < 2 {
+			t.Fatalf("the left and right state segments should both carry the lifted color %s: %q", lifted, line)
+		}
+	}
+}
 
 func headedRequest() protocol.PickRequest {
 	row := func(value, group string) protocol.PickRow {
