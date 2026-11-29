@@ -309,14 +309,14 @@ function RowBody({
                 rt worktree ready-approve
               </Text>
             </Text>
-          ) : (
+          ) : open?.tab === 'value' ? null : (
             <Marked
-              text={firstSentence(def.description)}
+              text={open ? def.description : firstSentence(def.description)}
               query={query}
               fz={12}
               lh="15px"
               c={text.muted}
-              lineClamp={1}
+              lineClamp={open ? undefined : 1}
             />
           )}
         </Stack>

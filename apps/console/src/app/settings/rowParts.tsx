@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Button, Group, Stack, Text } from '@mattstack/app-kit/core';
+import { Box, Button, Group, Stack, Text } from '@mattstack/app-kit/core';
 import { useSchemeColors } from '@mattstack/app-kit/hooks';
 import { Icons } from '@mattstack/app-kit/icons';
 import type { SettingDefWire } from '@mattstack/settings-kit/react';
@@ -162,6 +162,11 @@ export function ValueContent({
       <ProjectPicker def={def} value={project.repo} onPick={project.pick} />
     </PanelToolbar>
   );
+  const description = describe && (
+    <Text fz={12} c={text.muted}>
+      {def.description}
+    </Text>
+  );
   const pickFirst = project && project.repo === null && def.repoOnly && (
     <Text fz={12} c={text.muted} px={8}>
       Pick a project to see and change its value.
@@ -171,6 +176,7 @@ export function ValueContent({
     return (
       <>
         {picker}
+        {description && <Box px={8}>{description}</Box>}
         {pickFirst}
       </>
     );
@@ -178,6 +184,7 @@ export function ValueContent({
     return (
       <>
         {picker}
+        {description && <Box px={8}>{description}</Box>}
         {parts.body}
       </>
     );
@@ -186,22 +193,14 @@ export function ValueContent({
       <Stack gap={10} px={8}>
         {picker}
         {parts.valueControl}
-        {describe && (
-          <Text fz={12} c={text.muted}>
-            {def.description}
-          </Text>
-        )}
+        {description}
       </Stack>
     );
   return (
     <Stack gap={10} px={8}>
       {picker}
       {parts.toolbar}
-      {describe && (
-        <Text fz={12} c={text.muted}>
-          {def.description}
-        </Text>
-      )}
+      {description}
       <Group gap={8} wrap="nowrap">
         {parts.control}
       </Group>

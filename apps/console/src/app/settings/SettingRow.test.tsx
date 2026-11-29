@@ -112,8 +112,25 @@ describe('SettingRow disclosure', () => {
     );
     await userEvent.click(screen.getByText('What it does.'));
     expect(await screen.findByRole('radio', { name: 'Value' })).toBeChecked();
-    await userEvent.click(screen.getByText('What it does.'));
+    await userEvent.click(screen.getByText('model'));
     expect(screen.queryByRole('radio', { name: 'Value' })).toBeNull();
+  });
+
+  it('an open Value tab shows the full description once, below the tabs', async () => {
+    const long = def('board.agent.model', {
+      description: 'What it does. And the rest of it.',
+      effective: { scope: 'user', file: '/u', value: 'm-1' },
+    });
+    renderWithProviders(
+      <SettingRow def={long} store={store()} subhead={null} query="" />
+    );
+    expect(screen.getByText('What it does.')).toBeInTheDocument();
+    await userEvent.click(screen.getByText('What it does.'));
+    await screen.findByRole('radio', { name: 'Value' });
+    expect(screen.queryByText('What it does.')).toBeNull();
+    expect(
+      screen.getAllByText('What it does. And the rest of it.')
+    ).toHaveLength(1);
   });
 
   it('an unset key opens on Where it’s set', async () => {
