@@ -239,7 +239,7 @@ func groupHeaderLine(group string) string {
 // whole at the edge, its left clipped to what remains. A pane too narrow for
 // the right side keeps the end of it, where a caller puts its identifier.
 func groupHeadingLine(h protocol.PickGroupHeading, width int) string {
-	right := previewSegs(readableSegs(h.Right))
+	right := previewSegs(h.Right)
 	if over := lipgloss.Width(right) - max(width-2, 0); over > 0 {
 		right = ansi.TruncateLeft(right, over+1, "…")
 	}
@@ -247,22 +247,15 @@ func groupHeadingLine(h protocol.PickGroupHeading, width int) string {
 	if right != "" {
 		avail--
 	}
-	left := ansi.Truncate(previewSegs(readableSegs(h.Left)), max(avail, 0), "…")
+	left := ansi.Truncate(previewSegs(h.Left), max(avail, 0), "…")
 	fill := max(width-2-lipgloss.Width(left)-lipgloss.Width(right), 0)
 	return onBg.Render("  ") + left + onBg.Render(strings.Repeat(" ", fill)) + right
 }
 
-// readableSegs lifts each hex segment to a color that reads on the picker's
-// background.
-func readableSegs(segs []protocol.PickSegment) []protocol.PickSegment {
-	out := make([]protocol.PickSegment, len(segs))
-	for i, seg := range segs {
-		if seg.Hex != "" {
-			seg.Hex = theme.Hex(theme.Readable(lipgloss.Color(seg.Hex)))
-		}
-		out[i] = seg
-	}
-	return out
+// hexColor is how a segment's hex paints: a caller's hex comes from a
+// tracker, not rt's palette, so it is lifted until it reads on the picker.
+func hexColor(hex string) color.Color {
+	return theme.Readable(lipgloss.Color(hex))
 }
 
 // thumbStyle/restStyle are this view's own two ThumbCell arguments: Panel
@@ -758,7 +751,7 @@ func renderSegments(segs []protocol.PickSegment, rowBg lipgloss.Style, dim bool,
 // segment -- only the gutter and the row background carry focus.
 func segColor(seg protocol.PickSegment) color.Color {
 	if seg.Hex != "" {
-		return lipgloss.Color(seg.Hex)
+		return hexColor(seg.Hex)
 	}
 	if c, ok := toneColor(seg.Tone); ok {
 		return c
@@ -775,7 +768,7 @@ func segColor(seg protocol.PickSegment) color.Color {
 // author chose and is left exactly as segColor would render it.
 func leftSegColor(seg protocol.PickSegment, cursorRow bool) (color.Color, bool) {
 	if seg.Hex != "" {
-		return lipgloss.Color(seg.Hex), seg.Bold
+		return hexColor(seg.Hex), seg.Bold
 	}
 	if !cursorRow {
 		switch seg.Tone {
