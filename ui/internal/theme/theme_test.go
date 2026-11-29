@@ -97,6 +97,20 @@ func TestReadableLiftsADarkColorAndLeavesABrightOneAlone(t *testing.T) {
 	}
 }
 
+// TestReadableKeepsATrackerColorVivid pins the look Matt picked (2026-11-28):
+// mixing Linear's Done indigo toward white faded it to the grey-lavender of
+// the dim title beside it, so a lift keeps the hue at full saturation.
+func TestReadableKeepsATrackerColorVivid(t *testing.T) {
+	if got := Hex(Readable(lipgloss.Color("#5E6AD2"))); got != "#8C98FF" {
+		t.Errorf("Done's indigo should lift to the vivid #8C98FF, got %s", got)
+	}
+	grey := Readable(lipgloss.Color("#1E1E1E"))
+	r, g, b, _ := grey.RGBA()
+	if r != g || g != b {
+		t.Errorf("a grey must lift to a grey, got %s", Hex(grey))
+	}
+}
+
 // TestTopBarBgIsLighterThanBg pins the direction, not just a value: a dark
 // app's content already sits near-black, so the top bar's own rest fill has
 // to rise ABOVE the canvas to separate from it, the opposite of GitHub

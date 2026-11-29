@@ -237,9 +237,27 @@ func contrast(a, b float64) float64 {
 // terminal's own background can sit lighter than Bg.
 const readableContrast = 7.0
 
+// greyish is the saturation below which a color counts as a grey: lifting it
+// at full saturation would invent a hue the tracker never chose.
+const greyish = 0.15
+
 // Readable lifts a color rt did not choose (a tracker's own state color)
-// toward white until it reads on Bg.
+// until it reads on Bg. A hued color keeps its hue at full saturation and
+// only gets lighter: mixed toward white it fades to the dim text's
+// grey-lavender and stops reading as a state. A grey mixes toward white.
 func Readable(c color.Color) color.Color {
+	if contrast(relLuminance(c), relLuminance(Bg)) >= readableContrast {
+		return c
+	}
+	h, s, l := toHSL(c)
+	if s >= greyish {
+		for ; l <= 1; l += 0.001 {
+			lifted := fromHSL(h, 1, l)
+			if contrast(relLuminance(lifted), relLuminance(Bg)) >= readableContrast {
+				return lifted
+			}
+		}
+	}
 	r, g, b, _ := c.RGBA()
 	for step := 0; step <= 20; step++ {
 		t := float64(step) / 20
@@ -250,6 +268,54 @@ func Readable(c color.Color) color.Color {
 		}
 	}
 	return Text
+}
+
+func toHSL(c color.Color) (h, s, l float64) {
+	r16, g16, b16, _ := c.RGBA()
+	r, g, b := float64(r16)/65535, float64(g16)/65535, float64(b16)/65535
+	hi, lo := math.Max(r, math.Max(g, b)), math.Min(r, math.Min(g, b))
+	l = (hi + lo) / 2
+	d := hi - lo
+	if d == 0 {
+		return 0, 0, l
+	}
+	s = d / (1 - math.Abs(2*l-1))
+	switch hi {
+	case r:
+		h = math.Mod((g-b)/d, 6)
+	case g:
+		h = (b-r)/d + 2
+	default:
+		h = (r-g)/d + 4
+	}
+	h *= 60
+	if h < 0 {
+		h += 360
+	}
+	return h, s, l
+}
+
+func fromHSL(h, s, l float64) color.Color {
+	c := (1 - math.Abs(2*l-1)) * s
+	x := c * (1 - math.Abs(math.Mod(h/60, 2)-1))
+	m := l - c/2
+	var r, g, b float64
+	switch {
+	case h < 60:
+		r, g, b = c, x, 0
+	case h < 120:
+		r, g, b = x, c, 0
+	case h < 180:
+		r, g, b = 0, c, x
+	case h < 240:
+		r, g, b = 0, x, c
+	case h < 300:
+		r, g, b = x, 0, c
+	default:
+		r, g, b = c, 0, x
+	}
+	to8 := func(v float64) uint8 { return uint8(math.Round(math.Min(math.Max(v+m, 0), 1) * 255)) }
+	return color.RGBA{R: to8(r), G: to8(g), B: to8(b), A: 255}
 }
 
 // Huh returns the huh theme that makes its four fields paint with rt's tokens.
