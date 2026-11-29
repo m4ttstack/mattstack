@@ -12,6 +12,30 @@ paths:
 
 # The running dev app
 
+## Showing Matt a change before it merges
+
+One option for letting Matt see a change to a served app (board, console,
+chat, boxscore) in his own dev app: put that app in live mode on the tree
+you are editing. A fixture server (such as the console's
+`CONSOLE_FIXTURE=design`) remains an option for your own screenshots or for
+validating a change without live data.
+
+To go live:
+
+1. Know which tree you are in: `git rev-parse --show-toplevel` and
+   `git branch --show-current`. The shared checkout is the main checkout;
+   anything under rt's pool is a worktree.
+2. Point the app at it:
+   - Worktree: `deck live <app> on --worktree <branch or path>`
+   - Shared checkout: `deck live <app> on` (no `--worktree`)
+
+   The app then runs from that tree's source and reloads as you edit, so
+   Matt sees each change at his usual URL with no build or deploy.
+3. `deck live` lists what is live and from where.
+   `deck live <app> off` puts the normal service back. Leave it on while
+   Matt is still looking; turn it off when he is done, or when the
+   worktree is going away.
+
 ## Getting a change into the running dev app
 
 The dev app (`/Applications/mattstack-dev.app`) takes code from three places.
