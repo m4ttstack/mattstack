@@ -64,6 +64,8 @@ digraph create_pack {
     fix_base_name [label="Ask the author for the base name" shape=box];
     relay_error_wrote [label="Relay error.message and error.wrote" shape=box];
     failure_code [label="error.code?" shape=diamond];
+    remedy_names_folder [label="error.remedy names a folder?" shape=diamond];
+    write_retried [label="Ran init again after a write failure once already?" shape=diamond];
     pack_dir_removed [label="Removed the pack dir once already?" shape=diamond];
     gate_write_failed [label="Gate: write failed after cleanup" shape=box];
     remove_pack_dir [label="Remove the pack dir" shape=box];
@@ -144,7 +146,11 @@ digraph create_pack {
     gate_init_budget -> rt_skills_init [label="retry: author fixed it"];
     gate_init_budget -> handed_to_author [label="author takes over"];
     relay_error_wrote -> failure_code;
-    failure_code -> pack_dir_removed [label="write-failed"];
+    failure_code -> remedy_names_folder [label="write-failed"];
+    remedy_names_folder -> pack_dir_removed [label="yes: this run created it"];
+    remedy_names_folder -> write_retried [label="no: the folder was there before the run"];
+    write_retried -> rt_skills_init [label="no"];
+    write_retried -> gate_write_failed [label="yes"];
     failure_code -> say_not_shared [label="share-failed"];
     failure_code -> rt_setup_update [label="install-failed: shared, not installed"];
     failure_code -> follow_remedy [label="any other code"];
@@ -152,7 +158,7 @@ digraph create_pack {
     stop_rerun_init -> follow_remedy;
     pack_dir_removed -> remove_pack_dir [label="no"];
     pack_dir_removed -> gate_write_failed [label="yes"];
-    gate_write_failed -> remove_pack_dir [label="retry: author fixed it"];
+    gate_write_failed -> rt_skills_init [label="retry: author fixed it"];
     gate_write_failed -> handed_to_author [label="author takes over"];
     remove_pack_dir -> rt_skills_init;
     follow_remedy -> remedy_completed;
@@ -311,20 +317,27 @@ same init again: it resumes on the written pack and leaves the files alone.
 ### Relay error.message and error.wrote
 
 A post-write failure is
-`{ "error": { "code", "message", "refused": false, "wrote": [...] } }`:
+`{ "error": { "code", "message", "refused": false, "wrote": [...], "remedy": { "commands": [...], "folder"? } } }`:
 init wrote files before it failed. Relay `error.message` and the
 `error.wrote` list so the author sees what exists now.
 
+### error.remedy names a folder?
+
+After `write-failed`, `error.remedy.folder` is set only when this run of
+init created the pack folder. No `folder` means the folder was there before
+the run (an admin's `rt team add` skeleton, or an earlier partial init) and
+holds files init did not write: never delete it. Run the same init again;
+it carries the folder on and rewrites only what it owns.
+
 ### Remove the pack dir
 
-Only after `write-failed`: that code's remedy is to remove the pack dir and
-run init again. Remove the pack dir the `error.wrote` paths sit in, and
-nothing else in the org clone.
+Only after `write-failed` with `error.remedy.folder` set: remove exactly
+that folder, and nothing else in the org clone. Then run init again.
 
 ### Run the remedy for error.code
 
-The `--json` failure envelope carries no remedy commands, so run the one
-for its `error.code`, in order. `<pack dir>` is the folder the
+Run the commands for the envelope's `error.code` from this table, in
+order (an envelope's `error.remedy.commands` lists the same ones). `<pack dir>` is the folder the
 `error.wrote` paths sit in. The compile runs on Bash: `rt_verb` refuses
 `--pack-dir` on compile.
 
@@ -335,7 +348,7 @@ for its `error.code`, in order. `<pack dir>` is the folder the
 | `compile-failed`, `check-drift`, `pointer-failed` | `rt skills compile --pack-dir <pack dir>`, `rt_verb {args: ["skills", "check", "--pack-dir", "<pack dir>"]}`, then publish |
 | a code this table does not name | relay `error.message`, then go to `Gate: remedy did not complete the pack` |
 
-Never re-run init on a written pack. Publish is
+Never re-run init on a written pack for these codes (`write-failed` is the one code whose path runs init again). Publish is
 `rt team publish --team <org> --json`, which shares the pack with its entry;
 read its envelope and install the pack as `Say the pack is not shared or
 installed yet` says.
@@ -414,7 +427,8 @@ runs init.
 
 Quote both init envelopes' `error.message` and `error.wrote`, and propose
 the fix for the write failure (permissions, disk space). Retry: the author
-fixed it; remove the pack dir again and run init once more. Takes over: the
+fixed it; run init again. Another write failure comes straight back to
+this gate, since the one automatic retry is spent. Takes over: the
 author finishes the pack.
 
 ### Gate: remedy did not complete the pack
