@@ -36,7 +36,7 @@ const RECOVERY_NS = "reconciler.loginRecovery";
 /** A login nobody finished stops suppressing its pane's gate after this. */
 export const RECOVERY_TTL_MS = 30 * 60 * 1000;
 const PEEK_CAP_BYTES = 8192;
-/** A pane nudged this recently is not nudged again by an overlapping resume. */
+/** A pane nudged this recently is not nudged again by an overlapping resume of the same expiry; a new expiry's gate lifts it. */
 const RENUDGE_GUARD_MS = 2 * 60 * 1000;
 
 interface Recovery {
@@ -241,6 +241,7 @@ export function createLoginRecovery(deps: LoginRecoveryDeps): LoginRecovery {
         owner: "human",
         origin: { paneId: pane.paneRef, ...(rec.cwd ? { worktree: rec.cwd } : {}) },
       });
+      nudgedAt.delete(agentId);
       deps.emitOpened(row);
     }
   }
@@ -293,6 +294,12 @@ export function createLoginRecovery(deps: LoginRecoveryDeps): LoginRecovery {
       generation.set(agentId, (generation.get(agentId) ?? 0) + 1);
       pending.delete(agentId);
       dismissedAgents.delete(agentId);
+      // A confirmed record still owes delivery to the account's other open gates, so it loses only its pane.
+      for (const [account, r] of Object.entries(listKvValues<Recovery>(RECOVERY_NS))) {
+        if (r.agentId !== agentId) continue;
+        if (r.confirmedAt === undefined) deleteKvValue(RECOVERY_NS, account);
+        else setKvValue<Recovery>(RECOVERY_NS, account, { ...r, agentId: "" });
+      }
     },
   };
 }

@@ -1677,7 +1677,15 @@ export function Board() {
       if (gate.status === 'answered') ids.add(gate.gateId);
     return ids;
   }, [data]);
-  const gateReplacements = data?.gateReplacements;
+  // A login gate folded into its account's item reads to the queue as
+  // replaced by it, so a held position on the folded gate moves there.
+  const gateReplacements = useMemo(
+    () =>
+      loginAlias.size === 0
+        ? data?.gateReplacements
+        : { ...data?.gateReplacements, ...Object.fromEntries(loginAlias) },
+    [data, loginAlias]
+  );
   const queue = useDecisionQueue(
     queueEntries,
     answeredGateIds,

@@ -182,6 +182,33 @@ describe("login-expired recovery", () => {
     expect(open().map((g) => g.meta?.["agentId"])).toEqual(["ag-a"]);
   });
 
+  test("a pane whose login expires again right after a recovery is nudged again", async () => {
+    await stuck();
+    screens.set("w1:p2", CLEAR_SCREEN);
+    await reconciler.sweep();
+    expect(prompts.map((p) => p.pane)).toEqual(["w1:p1"]);
+    screens.set("w1:p2", LOGIN_SCREEN);
+    await reconciler.sweep();
+    await reconciler.sweep();
+    expect(open().map((g) => g.meta?.["agentId"]).sort()).toEqual(["ag-a", "ag-b"]);
+    screens.set("w1:p2", CLEAR_SCREEN);
+    await reconciler.sweep();
+    expect(prompts.map((p) => p.pane)).toEqual(["w1:p1", "w1:p1"]);
+    expect(open()).toHaveLength(0);
+  });
+
+  test("clearing the pane a confirmed login still owes a nudge stops it being prompted", async () => {
+    await stuck();
+    failNudge.add("w1:p1");
+    screens.set("w1:p2", CLEAR_SCREEN);
+    await reconciler.sweep();
+    reconciler.clear("ag-a");
+    failNudge.clear();
+    prompts = [];
+    await reconciler.sweep();
+    expect(prompts).toEqual([]);
+  });
+
   test("a dismissed gate stays away until the pane clears and expires again", async () => {
     await stuck();
     const gate = gateOf("ag-b");
