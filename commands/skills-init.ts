@@ -8,7 +8,8 @@
  * the org clone. Never changes a pack that has compiled output.
  */
 import { execFileSync } from "child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "fs";
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "fs";
+import { randomUUID } from "crypto";
 import { homedir } from "os";
 import { dirname, resolve } from "path";
 import { activeTeam, readOrgRoles } from "../packages/rt-client/src/settings/active-team.ts";
@@ -39,6 +40,31 @@ import { claudeMissingBlocks } from "./skills-sync.ts";
 import { childEnv } from "../lib/subprocess.ts";
 
 export type InitArgs = { repo: string; repoGiven: boolean; zone: string | null; team: string | null; extendsBase: string | null; json: boolean };
+
+/** The steps writeInitFile takes after it creates its temp file, swappable so a test can fail one. */
+export type InitWriteOps = { write: (fd: number, text: string) => void; rename: (from: string, to: string) => void };
+const INIT_WRITE_OPS: InitWriteOps = { write: (fd, text) => writeFileSync(fd, text), rename: renameSync };
+
+/**
+ * Writes through a temp file in the same folder and renames it over the target, so a failed write never leaves a truncated file.
+ * The temp name is random and opened exclusively, and only a temp this call created is removed.
+ */
+export function writeInitFile(path: string, text: string, ops: InitWriteOps = INIT_WRITE_OPS): void {
+  mkdirSync(dirname(path), { recursive: true });
+  const temp = `${path}.${randomUUID()}.tmp`;
+  const fd = openSync(temp, "wx");
+  try {
+    try {
+      ops.write(fd, text);
+    } finally {
+      closeSync(fd);
+    }
+    ops.rename(temp, path);
+  } catch (err) {
+    rmSync(temp, { force: true });
+    throw err;
+  }
+}
 
 export function parseInitArgs(args: string[]): InitArgs {
   const out: InitArgs = { repo: process.cwd(), repoGiven: false, zone: null, team: null, extendsBase: null, json: false };
@@ -175,10 +201,7 @@ function realDeps(opts: { json: boolean }): InitDeps {
     fs: {
       exists: (path) => existsSync(path),
       readFile: (path) => (existsSync(path) ? readFileSync(path, "utf8") : null),
-      writeFile: (path, text) => {
-        mkdirSync(dirname(path), { recursive: true });
-        writeFileSync(path, text);
-      },
+      writeFile: writeInitFile,
       mkdirp: (path) => mkdirSync(path, { recursive: true }),
       readDir: (path) => (existsSync(path) ? readdirSync(path) : []),
     },
