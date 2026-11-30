@@ -53,6 +53,9 @@ What it adds:
   actions offer only those teammates. Against an older relay without the
   listing, the pickers fall back to the whole roster and an ask to an
   unenrolled member surfaces the relay's refusal as before.
+- **Ready notices.** When your team's ready actions include `notifyPeers`,
+  setting an MR to ready tells every peered teammate's board, and their row
+  for that MR shows that you marked it ready.
 - **Author-driven re-review.** Independent of the switchboard: the MR author can
   ask by resolving the latch thread on the MR itself, with no peer board
   involved. See [agent actions](agent-actions.md#reviewer-side-automation).
@@ -201,6 +204,7 @@ their Macs open it. The relay, and the person who runs it, cannot read it.
 | `nudge-outcome` | `mrUrl`, `iid`, `nudgeId`, `result`, `declined`, a fixed reason | the decline note, any other reason |
 | `review-state` | `mrUrl`, `iid`, `status`, `outcome`, `updatedAt`, `nudgeId`, `parkedAt`, a fixed reason | any other reason |
 | `respond-state` | `mrUrl`, `iid`, `status`, `outcome`, `updatedAt`, `nudgeId` | it carries no text |
+| `ready-notice` | `mrUrl`, `iid` | it carries no text |
 | `announcement` | a placeholder title and message | the real ones |
 | Support request | `id`, `to`, `kind`, `sentAt`, `mac` | the whole request |
 | Support status | `requestId`, `state`, `at` | reason, persona, Slack link |
