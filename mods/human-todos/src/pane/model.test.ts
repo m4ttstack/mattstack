@@ -11,6 +11,12 @@ const spinning = (t: string): PaneRow => ({ kind: 'text', text: t, tone: 'title'
 const BLANK: PaneRow = { kind: 'blank' }
 const script5 = 'one\ntwo\nthree\nfour\nfive'
 
+test('paneModel and bandModel skip forwarded stubs', () => {
+  const stub = todo({ forwardedTo: 'sess-9' })
+  expect(bandModel([stub])).toBeUndefined()
+  expect(build([stub]).rows).toEqual([text('Nothing for you right now.', 'dim')])
+})
+
 test('an open run item clips the script to two rows, then offers Show all, the cwd and its buttons', () => {
   const { rows } = build([todo({ kind: 'run', title: 'Deploy', detail: 'To staging', script: script5, cwd: '/tmp' })])
 

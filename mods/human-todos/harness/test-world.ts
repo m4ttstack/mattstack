@@ -130,7 +130,12 @@ export function world(on: On, { entries = {}, now = 1_000_000, prefix = 'mcp__hu
 
 // Stands for the files and shell commands of the forwarding mailbox, plus the env. Another session is played by the
 // test writing into `files`: its heartbeat, or a message it sent.
-export function mailbox(on: On, { home = '/home', env = {} }: { home?: string; env?: Record<string, string> } = {}) {
+// `run` answers any other command the test needs, since a test may hook process.run only once.
+type Ran = { exitCode: number; stdout: string; stderr: string }
+export function mailbox(
+  on: On,
+  { home = '/home', env = {}, run }: { home?: string; env?: Record<string, string>; run?: (argv: readonly string[]) => Ran | undefined } = {},
+) {
   const fake = fakeFiles()
   mock.env(on, { HOME: home, ...env })
   on('fs.write', (_, e) => {
@@ -145,9 +150,9 @@ export function mailbox(on: On, { home = '/home', env = {} }: { home?: string; e
     const entries = fake.list(e.path)
     return entries === undefined ? { deny: `ENOENT ${e.path}` } : { value: entries }
   })
-  on('process.run', (_, e, next) => {
-    const ran = fake.run(e.argv)
-    return ran ? { value: { ...ran, isStdoutTruncated: false, isStderrTruncated: false } } : next(e)
+  on('process.run', (_, e) => {
+    const ran = fake.run(e.argv) ?? run?.(e.argv)
+    return ran ? { value: { ...ran, isStdoutTruncated: false, isStderrTruncated: false } } : { deny: `unexpected command ${e.argv.join(' ')}` }
   })
   const inbox = (session: string) => `${home}/Library/Caches/human-todos/inbox/${session}`
   return {

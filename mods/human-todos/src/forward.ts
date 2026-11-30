@@ -1,6 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import type { AddInput } from '../types'
+import { repoName } from './herdr'
 import { newToken } from './items'
 import type { Outcome } from './report'
 
@@ -35,10 +36,14 @@ async function run($: EngineInterface, argv: string[]): Promise<void> {
   if (ran.exitCode !== 0) throw new Error(`${argv[0]} failed: ${ran.stderr.trim()}`)
 }
 
+// A sender's messages are read in the order sent, so two in one millisecond (an add, then its withdraw) still sort right.
+let lastStamp = 0
+
 // Written under a hidden name and moved into place, so a reader never sees half a message. The padded time sorts as text.
 export async function send($: EngineInterface, toSession: string, message: Message): Promise<void> {
   const folder = await inboxOf($, toSession)
-  const name = `${String(await $.clock.now()).padStart(15, '0')}-${newToken()}.json`
+  lastStamp = Math.max(await $.clock.now(), lastStamp + 1)
+  const name = `${String(lastStamp).padStart(15, '0')}-${newToken()}.json`
   const temp = `${folder}/.${name}.tmp`
   await $.fs.write(temp, JSON.stringify(message))
   await run($, ['mv', '-f', '--', temp, `${folder}/${name}`])
@@ -110,6 +115,22 @@ export async function beat($: EngineInterface): Promise<void> {
 export async function dropBeat($: EngineInterface): Promise<void> {
   const folder = await inboxOf($, await $.session.id())
   await run($, ['rm', '-f', '--', `${folder}/${ALIVE}`])
+}
+
+// The session this one hands its items to, as its parent set it; null when none is named, or it names this session.
+export async function forwardSetting($: EngineInterface): Promise<string | null> {
+  const to = (await $.env.get('HUMAN_TODOS_FORWARD_TO').catch(() => undefined))?.trim()
+  if (!to || to === (await $.session.id())) return null
+  return to
+}
+
+export async function forwardTarget($: EngineInterface): Promise<string | null> {
+  const to = await forwardSetting($)
+  return to && (await isAlive($, to)) ? to : null
+}
+
+export async function forwardLabel($: EngineInterface): Promise<string> {
+  return (await $.env.get('HUMAN_TODOS_FORWARD_LABEL').catch(() => undefined))?.trim() || repoName($)
 }
 
 export async function isAlive($: EngineInterface, session: string): Promise<boolean> {

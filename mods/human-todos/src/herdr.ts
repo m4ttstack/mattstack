@@ -113,7 +113,7 @@ async function sharedWorkspace($: EngineInterface, session: string): Promise<str
 
 // The repo the session works in: a worktree's folder is not its repo's name, the folder holding the shared git dir is.
 // Outside git, or when git cannot answer, the session's folder.
-async function repoName($: EngineInterface): Promise<string> {
+export async function repoName($: EngineInterface): Promise<string> {
   const cwd = (await $.session.cwd()).replace(/\/+$/, '')
   try {
     // Through the login shell, as herdr is, so git resolves on the person's PATH.

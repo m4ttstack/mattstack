@@ -897,7 +897,8 @@ function describe(list) {
       `)}` : "";
     const images = t.paths?.length ? `
     images: ${t.paths.join(", ")}` : "";
-    return `#${t.id} [${t.status}] ${JSON.stringify(t.title)}${script}${images}`;
+    const where = t.forwardedTo ? " (in the shepherd's pane)" : "";
+    return `#${t.id} [${t.status}] ${JSON.stringify(t.title)}${where}${script}${images}`;
   }).join(`
 `);
 }
@@ -978,7 +979,8 @@ function buttonsOf(todo, messages, isComposing = false) {
   return messages && todo.status === "open" ? [...own, { id: "message", label: `${LABELS.message} ${isComposing ? ICON.collapse : ICON.next}`, tone: TONES.message, todoId: todo.id }] : own;
 }
 function paneModel(input) {
-  const { list, expanded, spin, width } = input;
+  const { expanded, spin, width } = input;
+  const list = input.list.filter(isShown);
   const messages = input.messages === true;
   const inner = width + 2;
   const actionable = list.filter(isActionable);
@@ -1074,8 +1076,9 @@ function endRows(model) {
   const end = { kind: "text", text: "You've reached the end of the list.", tone: "dim", indent: false };
   return model.hasFinished ? [{ kind: "blank" }, end] : [end];
 }
+var isShown = (t) => !t.forwardedTo;
 function bandModel(list) {
-  const waiting = list.filter((t) => t.status === "open" || t.status === "confirming").length;
+  const waiting = list.filter((t) => isShown(t) && (t.status === "open" || t.status === "confirming")).length;
   if (waiting === 0)
     return;
   return { waiting, title: `${waiting} ${waiting === 1 ? "to-do" : "to-dos"}` };

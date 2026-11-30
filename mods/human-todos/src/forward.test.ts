@@ -1,8 +1,11 @@
-import { expect, test } from 'bun:test'
+import { expect, mock, test } from 'bun:test'
 import type { EngineInterface } from 'claude-code'
 
 import { fakeFiles } from '../harness/files'
-import { beat, consume, inboxRoot, isAlive, readInbox, send } from './forward'
+
+// The engine package exists only inside Claude Code; forward.ts reaches it through the store.
+mock.module('claude-code', () => ({ atom: () => ({}), read: async () => undefined, update: async () => undefined }))
+const { beat, consume, inboxRoot, isAlive, readInbox, send } = await import('./forward')
 
 const ROOT = '/home/Library/Caches/human-todos/inbox'
 

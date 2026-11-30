@@ -38,6 +38,10 @@ export type Todo = {
   // The process group a herdr run's wrapper leads, which Force stop kills.
   pgid?: number
   logPath?: string
+  // A stub for an item this session handed to the session named here; that session's pane shows it, this one's does not.
+  forwardedTo?: string
+  // An item another session handed to this one: whatever the person does with it goes back to `session` as its `itemId`.
+  from?: { session: string; itemId: string; label: string }
 }
 
 declare module 'claude-code' {

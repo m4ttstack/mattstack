@@ -97,7 +97,8 @@ function buttonsOf(todo: Todo, messages: boolean, isComposing = false): PaneButt
 // A title wraps at the full inner width; everything else at `width`, two columns narrower.
 // `messages`: the kit drawer, which offers an item's message card; `composing` is the item whose card is open.
 export function paneModel(input: { list: Todo[]; expanded: string[]; spin: string; width: number; messages?: boolean; composing?: string | null }): PaneModel {
-  const { list, expanded, spin, width } = input
+  const { expanded, spin, width } = input
+  const list = input.list.filter(isShown)
   const messages = input.messages === true
   const inner = width + 2
   const actionable = list.filter(isActionable)
@@ -195,8 +196,11 @@ export function endRows(model: PaneModel): PaneRow[] {
   return model.hasFinished ? [{ kind: 'blank' }, end] : [end]
 }
 
+// A stub's item is in the pane of the session it was handed to.
+const isShown = (t: Todo) => !t.forwardedTo
+
 export function bandModel(list: Todo[]): { waiting: number; title: string } | undefined {
-  const waiting = list.filter(t => t.status === 'open' || t.status === 'confirming').length
+  const waiting = list.filter(t => isShown(t) && (t.status === 'open' || t.status === 'confirming')).length
   if (waiting === 0) return undefined
   return { waiting, title: `${waiting} ${waiting === 1 ? 'to-do' : 'to-dos'}` }
 }

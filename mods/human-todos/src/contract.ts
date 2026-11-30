@@ -1,10 +1,11 @@
 import type { On } from 'claude-code'
 
 import type { AddInput } from '../types'
+import { forwardLabel, forwardSetting, isAlive, send } from './forward'
 import { resumeWatching } from './herdr'
 import { pruneLogs } from './logs'
 import { KINDS, TITLE, checkKind, describe } from './items'
-import { addTodo, leaveList, listTodos, removeTodos, resetList, restoreList } from './store'
+import { addTodo, leaveList, listTodos, patchTodo, removeTodos, resetList, restoreList } from './store'
 import { clampScroll, cleanup, openPane, release, syncSpinner } from './wiring'
 
 const PREFIX = 'mcp__human-todos__'
@@ -27,6 +28,13 @@ When you need the user to do something you cannot do yourself (a command that ne
 - Give \`doneLabel\` when finishing the step has a natural name ("I've signed in", "Approved it"); it replaces the Done button's word. It does not apply to \`run\` items, whose Done always reads "Done without running".
 - When the user ticks or runs an item, or writes to you about it from the pane (optionally marking it done), you receive a message saying so. When they dismiss one, you hear it with the next message rather than right away. Do not ask them to type "done".
 - Use ${names.list} to see what is still open, and ${names.withdraw} when an item is no longer needed.`
+}
+
+// The tool call's event carries the engine's own fields beside the input; only the input travels to another session.
+const INPUT_KEYS = ['kind', 'title', 'detail', 'script', 'url', 'paths', 'cwd', 'doneLabel'] as const
+
+function addInput(event: AddInput): AddInput {
+  return Object.fromEntries(INPUT_KEYS.filter(k => event[k] !== undefined).map(k => [k, event[k]])) as AddInput
 }
 
 export function registerContract(on: On): void {
@@ -134,11 +142,25 @@ export function registerContract(on: On): void {
     const input = asked.kind === 'run' && !asked.cwd?.trim() ? { ...asked, cwd: await $.session.cwd() } : asked
     const missing = checkKind(input)
     if (missing) return { deny: missing }
+    const after = 'You will get a message when they act on it; carry on with other work meanwhile.'
+    const setting = await forwardSetting($)
+    const target = setting && (await isAlive($, setting)) ? setting : null
+    if (target) {
+      const label = await forwardLabel($)
+      const stub = await addTodo($, input, { forwardedTo: target })
+      try {
+        await send($, target, { kind: 'add', from: await $.session.id(), label, itemId: stub.id, input: addInput(input) })
+        return { result: `Added #${stub.id} to the ${TITLE} pane of the session that started you (it shows there as ${JSON.stringify(`[${label}] ${stub.title}`)}). ${after}` }
+      } catch {
+        await patchTodo($, stub.id, { forwardedTo: undefined })
+        await openPane($)
+        return { result: `Added #${stub.id} to the user's ${TITLE} pane. The session that started you could not take it, so it is in this pane. ${after}` }
+      }
+    }
     const todo = await addTodo($, input)
     await openPane($)
-    return {
-      result: `Added #${todo.id} to the user's ${TITLE} pane. You will get a message when they act on it; carry on with other work meanwhile.`,
-    }
+    const why = setting ? ' The session that started you is not running, so it is in this pane.' : ''
+    return { result: `Added #${todo.id} to the user's ${TITLE} pane.${why} ${after}` }
   })
 
   on('tool.call', { tool: 'mcp__human-todos__list' }, async $ => {
@@ -149,6 +171,13 @@ export function registerContract(on: On): void {
     const id = String((e as unknown as { id: string | number }).id).replace(/^#/, '')
     const gone = await removeTodos($, t => t.id === id)
     if (gone.length === 0) return { result: `No to-do #${id}.` }
+    const from = await $.session.id()
+    for (const stub of gone) {
+      if (!stub.forwardedTo) continue
+      await send($, stub.forwardedTo, { kind: 'withdraw', from, itemId: stub.id }).catch(() =>
+        $.ui.toast(`Could not withdraw #${stub.id} from the session that started this one`),
+      )
+    }
     await clampScroll($)
     await cleanup($, gone).catch(() => $.ui.toast(`Could not tidy up after #${id}`))
     return { result: `Withdrew #${id}.` }

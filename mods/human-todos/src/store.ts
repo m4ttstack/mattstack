@@ -75,14 +75,14 @@ async function loadResumed($: EngineInterface): Promise<void> {
   await syncSpinner($)
 }
 
-export async function addTodo($: EngineInterface, input: AddInput): Promise<Todo> {
+export async function addTodo($: EngineInterface, input: AddInput, extra: Pick<Todo, 'forwardedTo' | 'from'> = {}): Promise<Todo> {
   await ensureLoaded($)
   let id = 0
   await update($, nextId, n => {
     id = n
     return n + 1
   })
-  const todo = toTodo(String(id), input)
+  const todo = { ...toTodo(String(id), input), ...extra }
   await update($, todos, list => [...list, todo])
   await saveList($)
   return todo

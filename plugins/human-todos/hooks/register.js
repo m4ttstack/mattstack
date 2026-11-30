@@ -987,7 +987,8 @@ function describe(list) {
       `)}` : "";
     const images = t.paths?.length ? `
     images: ${t.paths.join(", ")}` : "";
-    return `#${t.id} [${t.status}] ${JSON.stringify(t.title)}${script}${images}`;
+    const where = t.forwardedTo ? " (in the shepherd's pane)" : "";
+    return `#${t.id} [${t.status}] ${JSON.stringify(t.title)}${where}${script}${images}`;
   }).join(`
 `);
 }
@@ -1484,14 +1485,14 @@ async function loadResumed($) {
   await resumeWatching($);
   await syncSpinner($);
 }
-async function addTodo($, input) {
+async function addTodo($, input, extra = {}) {
   await ensureLoaded($);
   let id = 0;
   await update($, nextId, (n) => {
     id = n;
     return n + 1;
   });
-  const todo = toTodo(String(id), input);
+  const todo = { ...toTodo(String(id), input), ...extra };
   await update($, todos, (list) => [...list, todo]);
   await saveList($);
   return todo;
@@ -2215,6 +2216,54 @@ function registerActions(on) {
   });
 }
 
+// mods/human-todos/src/forward.ts
+var STALE_MS = 15000;
+var ALIVE = ".alive";
+async function inboxRoot($) {
+  const home = await $.env.get("HOME");
+  if (!home)
+    throw new Error("no home folder for the inbox");
+  return `${home}/Library/Caches/human-todos/inbox`;
+}
+async function inboxOf($, session) {
+  return `${await inboxRoot($)}/${session}`;
+}
+async function run($, argv) {
+  const ran = await $.process.run(argv);
+  if (ran.exitCode !== 0)
+    throw new Error(`${argv[0]} failed: ${ran.stderr.trim()}`);
+}
+var lastStamp = 0;
+async function send($, toSession, message) {
+  const folder = await inboxOf($, toSession);
+  lastStamp = Math.max(await $.clock.now(), lastStamp + 1);
+  const name = `${String(lastStamp).padStart(15, "0")}-${newToken()}.json`;
+  const temp = `${folder}/.${name}.tmp`;
+  await $.fs.write(temp, JSON.stringify(message));
+  await run($, ["mv", "-f", "--", temp, `${folder}/${name}`]);
+}
+async function forwardSetting($) {
+  const to = (await $.env.get("HUMAN_TODOS_FORWARD_TO").catch(() => {
+    return;
+  }))?.trim();
+  if (!to || to === await $.session.id())
+    return null;
+  return to;
+}
+async function forwardLabel($) {
+  return (await $.env.get("HUMAN_TODOS_FORWARD_LABEL").catch(() => {
+    return;
+  }))?.trim() || repoName($);
+}
+async function isAlive($, session) {
+  try {
+    const at = Number((await $.fs.read(`${await inboxOf($, session)}/${ALIVE}`)).trim());
+    return Number.isFinite(at) && await $.clock.now() - at <= STALE_MS;
+  } catch {
+    return false;
+  }
+}
+
 // mods/human-todos/src/pane.tsx
 import { atom as atom2, read as read2, update as update2 } from "claude-code";
 
@@ -2282,7 +2331,8 @@ function buttonsOf(todo, messages, isComposing = false) {
   return messages && todo.status === "open" ? [...own, { id: "message", label: `${LABELS.message} ${isComposing ? ICON.collapse : ICON.next}`, tone: TONES.message, todoId: todo.id }] : own;
 }
 function paneModel(input) {
-  const { list, expanded, spin, width } = input;
+  const { expanded, spin, width } = input;
+  const list = input.list.filter(isShown);
   const messages = input.messages === true;
   const inner = width + 2;
   const actionable = list.filter(isActionable);
@@ -2378,8 +2428,9 @@ function endRows(model) {
   const end = { kind: "text", text: "You've reached the end of the list.", tone: "dim", indent: false };
   return model.hasFinished ? [{ kind: "blank" }, end] : [end];
 }
+var isShown = (t) => !t.forwardedTo;
 function bandModel(list) {
-  const waiting = list.filter((t) => t.status === "open" || t.status === "confirming").length;
+  const waiting = list.filter((t) => isShown(t) && (t.status === "open" || t.status === "confirming")).length;
   if (waiting === 0)
     return;
   return { waiting, title: `${waiting} ${waiting === 1 ? "to-do" : "to-dos"}` };
@@ -2896,6 +2947,10 @@ When you need the user to do something you cannot do yourself (a command that ne
 - When the user ticks or runs an item, or writes to you about it from the pane (optionally marking it done), you receive a message saying so. When they dismiss one, you hear it with the next message rather than right away. Do not ask them to type "done".
 - Use ${names.list} to see what is still open, and ${names.withdraw} when an item is no longer needed.`;
 }
+var INPUT_KEYS = ["kind", "title", "detail", "script", "url", "paths", "cwd", "doneLabel"];
+function addInput(event) {
+  return Object.fromEntries(INPUT_KEYS.filter((k) => event[k] !== undefined).map((k) => [k, event[k]]));
+}
 function registerContract(on) {
   let names = { add: `${PREFIX}add`, list: `${PREFIX}list`, withdraw: `${PREFIX}withdraw` };
   on("session.start", async ($, e, next) => {
@@ -2994,11 +3049,25 @@ function registerContract(on) {
     const missing = checkKind(input);
     if (missing)
       return { deny: missing };
+    const after = "You will get a message when they act on it; carry on with other work meanwhile.";
+    const setting = await forwardSetting($);
+    const target = setting && await isAlive($, setting) ? setting : null;
+    if (target) {
+      const label = await forwardLabel($);
+      const stub = await addTodo($, input, { forwardedTo: target });
+      try {
+        await send($, target, { kind: "add", from: await $.session.id(), label, itemId: stub.id, input: addInput(input) });
+        return { result: `Added #${stub.id} to the ${TITLE} pane of the session that started you (it shows there as ${JSON.stringify(`[${label}] ${stub.title}`)}). ${after}` };
+      } catch {
+        await patchTodo($, stub.id, { forwardedTo: undefined });
+        await openPane($);
+        return { result: `Added #${stub.id} to the user's ${TITLE} pane. The session that started you could not take it, so it is in this pane. ${after}` };
+      }
+    }
     const todo = await addTodo($, input);
     await openPane($);
-    return {
-      result: `Added #${todo.id} to the user's ${TITLE} pane. You will get a message when they act on it; carry on with other work meanwhile.`
-    };
+    const why = setting ? " The session that started you is not running, so it is in this pane." : "";
+    return { result: `Added #${todo.id} to the user's ${TITLE} pane.${why} ${after}` };
   });
   on("tool.call", { tool: "mcp__human-todos__list" }, async ($) => {
     return { result: describe(await listTodos($)) };
@@ -3008,6 +3077,12 @@ function registerContract(on) {
     const gone = await removeTodos($, (t) => t.id === id);
     if (gone.length === 0)
       return { result: `No to-do #${id}.` };
+    const from = await $.session.id();
+    for (const stub of gone) {
+      if (!stub.forwardedTo)
+        continue;
+      await send($, stub.forwardedTo, { kind: "withdraw", from, itemId: stub.id }).catch(() => $.ui.toast(`Could not withdraw #${stub.id} from the session that started this one`));
+    }
     await clampScroll($);
     await cleanup($, gone).catch(() => $.ui.toast(`Could not tidy up after #${id}`));
     return { result: `Withdrew #${id}.` };
