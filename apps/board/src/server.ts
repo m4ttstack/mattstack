@@ -186,6 +186,8 @@ import {
 } from './forge-rebase.ts';
 import { createForgeSelf, launchIdentity } from './forge-self.ts';
 import {
+  forgeAddReviewers,
+  forgeRequestTeam,
   githubAddLabels,
   githubMrWrite,
   githubPostNote,
@@ -1425,6 +1427,18 @@ async function addLabelsFor(
   return result.kind === 'done'
     ? { ok: true }
     : { ok: false, error: `gitlab update failed: ${result.message}` };
+}
+
+/** Reviewer writes go through the daemon on both forges; on GitLab a team
+    request comes back as the daemon's refusal, a failed step. */
+async function reviewerWriteFor(
+  mr: BoardMR,
+  write: (repoName: string) => Promise<GithubWriteResult>
+): Promise<StepOutcome> {
+  const repoName = githubRepoName(mr);
+  if (!repoName) return { ok: false, error: noRtRepo() };
+  const result = await write(repoName);
+  return result.kind === 'done' ? { ok: true } : { ok: false, error: result.reason };
 }
 
 function githubWriteFailure(
@@ -4265,6 +4279,10 @@ const httpServer = Bun.serve({
         const ports = readyPortsFor(mr, {
           setDraft: setDraftFor,
           addLabels: addLabelsFor,
+          addReviewers: (current, usernames) =>
+            reviewerWriteFor(current, repoName => forgeAddReviewers(repoName, current.iid, usernames)),
+          requestTeam: (current, slug) =>
+            reviewerWriteFor(current, repoName => forgeRequestTeam(repoName, current.iid, slug)),
           postTeam: async current => {
             if (!slackToken)
               return { ok: false, error: 'slack not configured' };

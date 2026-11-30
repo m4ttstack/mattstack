@@ -9,6 +9,8 @@ export interface ReadyPorts {
   clearDraft(): Promise<StepOutcome>;
   addLabels(names: string[]): Promise<StepOutcome>;
   postTeam(): Promise<StepOutcome>;
+  addReviewers(usernames: string[]): Promise<StepOutcome>;
+  requestTeam(slug: string): Promise<StepOutcome>;
 }
 
 export interface StepResult {
@@ -24,11 +26,7 @@ export class UnknownReadyAction extends Error {
   }
 }
 
-const NOT_YET: ReadonlySet<ReadyActionKind> = new Set([
-  'reviewers',
-  'githubTeam',
-  'notifyPeers',
-]);
+const NOT_YET: ReadonlySet<ReadyActionKind> = new Set(['notifyPeers']);
 
 async function attempt(
   kind: ReadyActionKind,
@@ -61,6 +59,10 @@ function runOne(action: ReadyAction, ports: ReadyPorts): Promise<StepResult> {
       return attempt('label', () => ports.addLabels(action.names));
     case 'slack':
       return attempt('slack', () => ports.postTeam());
+    case 'reviewers':
+      return attempt('reviewers', () => ports.addReviewers(action.usernames));
+    case 'githubTeam':
+      return attempt('githubTeam', () => ports.requestTeam(action.slug));
     default:
       return attempt(action.kind, () => ports.clearDraft());
   }

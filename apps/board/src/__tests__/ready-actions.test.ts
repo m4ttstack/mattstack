@@ -7,7 +7,7 @@ import {
   type StepOutcome,
 } from '../ready-actions.ts';
 
-type PortName = 'clearDraft' | 'addLabels' | 'postTeam';
+type PortName = 'clearDraft' | 'addLabels' | 'postTeam' | 'addReviewers' | 'requestTeam';
 
 function fakePorts(
   answers: Partial<Record<PortName, StepOutcome | Error>> = {}
@@ -30,6 +30,14 @@ function fakePorts(
     postTeam: () => {
       calls.push('postTeam');
       return answer('postTeam');
+    },
+    addReviewers: (usernames) => {
+      calls.push(`addReviewers:${usernames.join(',')}`);
+      return answer('addReviewers');
+    },
+    requestTeam: (slug) => {
+      calls.push(`requestTeam:${slug}`);
+      return answer('requestTeam');
     },
   };
   return { ports, calls };
@@ -187,5 +195,26 @@ describe('runReadyActions', () => {
       status: 'skipped',
       note: 'not available yet',
     });
+  });
+
+  test('reviewers and githubTeam run with their usernames and slug', async () => {
+    const p = fakePorts();
+    const steps = await runReadyActions({
+      actions: [{ kind: 'reviewers', usernames: ['ana', 'bo'] }, { kind: 'githubTeam', slug: 'core' }],
+      which: 'all',
+      isDraft: false,
+      ports: p.ports,
+    });
+    expect(p.calls).toEqual(['addReviewers:ana,bo', 'requestTeam:core']);
+    expect(steps.slice(1)).toEqual([
+      { kind: 'reviewers', status: 'done' },
+      { kind: 'githubTeam', status: 'done' },
+    ]);
+  });
+
+  test("a refused team request is a failed step carrying the forge's reason", async () => {
+    const p = fakePorts({ requestTeam: { ok: false, error: 'works only on GitHub' } });
+    const steps = await runReadyActions({ actions: [{ kind: 'githubTeam', slug: 'core' }], which: 'githubTeam', isDraft: false, ports: p.ports });
+    expect(steps).toEqual([{ kind: 'githubTeam', status: 'failed', note: 'works only on GitHub' }]);
   });
 });

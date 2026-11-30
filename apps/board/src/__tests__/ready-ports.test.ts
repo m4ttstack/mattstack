@@ -9,9 +9,13 @@ function deps(
 ) {
   const posted: Row[] = [];
   const labelled: Row[] = [];
+  const reviewed: Array<[Row, string[]]> = [];
+  const teamed: Array<[Row, string]> = [];
   return {
     posted,
     labelled,
+    reviewed,
+    teamed,
     deps: {
       setDraft: async () => setDraft,
       addLabels: async (mr: Row) => {
@@ -20,6 +24,14 @@ function deps(
       },
       postTeam: async (mr: Row) => {
         posted.push(mr);
+        return { ok: true as const };
+      },
+      addReviewers: async (mr: Row, usernames: string[]) => {
+        reviewed.push([mr, usernames]);
+        return { ok: true as const };
+      },
+      requestTeam: async (mr: Row, slug: string) => {
+        teamed.push([mr, slug]);
         return { ok: true as const };
       },
     },
@@ -66,5 +78,16 @@ describe('readyPortsFor', () => {
     expect(d.posted).toEqual([
       { iid: 7, title: 'Draft: Add the thing', isDraft: true },
     ]);
+  });
+
+  test('reviewer and team ports get the current row', async () => {
+    const d = deps({ ok: true, title: 'Add the thing' });
+    const ports = readyPortsFor({ iid: 7, title: 'Draft: Add the thing', isDraft: true }, d.deps);
+    await ports.clearDraft();
+    await ports.addReviewers(['ana']);
+    await ports.requestTeam('core');
+    const ready = { iid: 7, title: 'Add the thing', isDraft: false };
+    expect(d.reviewed).toEqual([[ready, ['ana']]]);
+    expect(d.teamed).toEqual([[ready, 'core']]);
   });
 });

@@ -1,7 +1,7 @@
 /** POST /ready on a GitHub team's board: it boots the real board against a
     fake rt daemon that records the forge writes, with slack.com answered by
     slack-api-mock-preload.ts. The team's ready actions are a label and a
-    post to the team channel. A second board has no Slack token, so its slack
+    post to the team channel, then asking bob to review. A second board has no Slack token, so its slack
     step fails while the forge steps still land. */
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
@@ -118,6 +118,7 @@ function board(slackToken: string): Board {
       'board.readyActions': [
         { kind: 'label', names: ['ready-for-review'] },
         { kind: 'slack' },
+        { kind: 'reviewers', usernames: ['bob'] },
       ],
     })
   );
@@ -264,6 +265,7 @@ describe('POST /ready', () => {
       ['clearDraft', 'done', null],
       ['label', 'done', null],
       ['slack', 'done', null],
+      ['reviewers', 'done', null],
     ]);
     expect(withSlack.writes.slice(from)).toEqual([
       {
@@ -281,6 +283,10 @@ describe('POST /ready', () => {
           addLabels: ['ready-for-review'],
         }),
       },
+      {
+        cmd: 'mr:update',
+        body: expect.objectContaining({ iid: 7, addReviewers: ['bob'] }),
+      },
     ]);
     expect(posts(withSlack)).toHaveLength(1);
   }, 20_000);
@@ -293,6 +299,7 @@ describe('POST /ready', () => {
       ['clearDraft', 'skipped', 'not a draft'],
       ['label', 'done', null],
       ['slack', 'done', 'already in slack'],
+      ['reviewers', 'done', null],
     ]);
     expect(posts(withSlack)).toHaveLength(before);
   }, 20_000);
@@ -313,9 +320,26 @@ describe('POST /ready', () => {
     const res = await ready(withSlack, {
       mrUrl: prUrl(9),
       iid: 9,
-      action: 'reviewers',
+      action: 'githubTeam',
     });
     expect(res.status).toBe(400);
+  }, 20_000);
+
+  test('the reviewers action asks the daemon to add its usernames', async () => {
+    const from = withSlack.writes.length;
+    const res = await ready(withSlack, {
+      mrUrl: prUrl(9),
+      iid: 9,
+      action: 'reviewers',
+    });
+    expect(res.status).toBe(200);
+    expect(shape(res.json.steps)).toEqual([['reviewers', 'done', null]]);
+    expect(withSlack.writes.slice(from)).toEqual([
+      {
+        cmd: 'mr:update',
+        body: expect.objectContaining({ iid: 9, addReviewers: ['bob'] }),
+      },
+    ]);
   }, 20_000);
 
   test('an unknown action name is refused', async () => {
@@ -368,6 +392,7 @@ describe('POST /ready', () => {
       ['clearDraft', 'done', null],
       ['label', 'done', null],
       ['slack', 'failed', 'slack not configured'],
+      ['reviewers', 'done', null],
     ]);
   }, 20_000);
 });
