@@ -73,7 +73,7 @@ test('readInbox returns messages oldest first', async () => {
   put(`${ROOT}/sess-1/.070-c.json.tmp`, '{"kind":"ret')
   put(`${ROOT}/sess-1/.alive`, '1')
 
-  const read = await readInbox($)
+  const read = await readInbox($, 'sess-1')
   expect(read.map(r => r.name)).toEqual(['050-b.json', '100-a.json'])
   expect(read[0]?.message).toEqual({ kind: 'returned', itemId: '2' })
 })
@@ -83,7 +83,7 @@ test('readInbox moves an unreadable file to bad/', async () => {
   put(`${ROOT}/sess-1/1-x.json`, '{nope')
   put(`${ROOT}/sess-1/2-y.json`, JSON.stringify({ kind: 'nonsense' }))
 
-  expect(await readInbox($)).toEqual([])
+  expect(await readInbox($, 'sess-1')).toEqual([])
   expect(files.has(`${ROOT}/sess-1/bad/1-x.json`)).toBe(true)
   expect(files.has(`${ROOT}/sess-1/bad/2-y.json`)).toBe(true)
   expect(files.has(`${ROOT}/sess-1/1-x.json`)).toBe(false)
@@ -92,19 +92,19 @@ test('readInbox moves an unreadable file to bad/', async () => {
 
 test('readInbox of a missing inbox is empty', async () => {
   const { $ } = stand()
-  expect(await readInbox($)).toEqual([])
+  expect(await readInbox($, 'sess-1')).toEqual([])
 })
 
 test('consume removes the file', async () => {
   const { $, put, files } = stand()
   put(`${ROOT}/sess-1/1-a.json`, JSON.stringify({ kind: 'returned', itemId: '1' }))
-  await consume($, '1-a.json')
+  await consume($, 'sess-1', '1-a.json')
   expect(files.size).toBe(0)
 })
 
 test('isAlive is true within 15 s of a beat and false after', async () => {
   const { $, clock } = stand()
-  await beat($)
+  await beat($, 'sess-1')
   clock.now += 15_000
   expect(await isAlive($, 'sess-1')).toBe(true)
   clock.now += 1

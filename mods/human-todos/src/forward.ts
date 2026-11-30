@@ -68,8 +68,8 @@ function isMessage(v: unknown): v is Message {
   }
 }
 
-export async function readInbox($: EngineInterface): Promise<{ name: string; message: Message }[]> {
-  const folder = await inboxOf($, await $.session.id())
+export async function readInbox($: EngineInterface, session: string): Promise<{ name: string; message: Message }[]> {
+  const folder = await inboxOf($, session)
   const entries = await $.fs.list(folder).catch(() => [])
   const names = entries
     .filter(e => e.kind === 'file' && e.name.endsWith('.json') && !e.name.startsWith('.'))
@@ -81,7 +81,6 @@ export async function readInbox($: EngineInterface): Promise<{ name: string; mes
     try {
       text = await $.fs.read(`${folder}/${name}`)
     } catch {
-      // Another poll handled it in the meantime.
       continue
     }
     let message: unknown
@@ -102,13 +101,13 @@ export async function readInbox($: EngineInterface): Promise<{ name: string; mes
   return read
 }
 
-export async function consume($: EngineInterface, name: string): Promise<void> {
-  const folder = await inboxOf($, await $.session.id())
+export async function consume($: EngineInterface, session: string, name: string): Promise<void> {
+  const folder = await inboxOf($, session)
   await run($, ['rm', '-f', '--', `${folder}/${name}`])
 }
 
-export async function beat($: EngineInterface): Promise<void> {
-  const folder = await inboxOf($, await $.session.id())
+export async function beat($: EngineInterface, session: string): Promise<void> {
+  const folder = await inboxOf($, session)
   await $.fs.write(`${folder}/${ALIVE}`, String(await $.clock.now()))
 }
 

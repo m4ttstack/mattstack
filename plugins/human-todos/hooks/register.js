@@ -1466,6 +1466,9 @@ async function saveList($) {
 }
 var loading;
 var leaving;
+function isLeaving(id) {
+  return id === leaving;
+}
 async function ensureLoaded($) {
   const id = await $.session.id();
   if (await read($, loadedFor) === id || id === leaving)
@@ -2262,8 +2265,8 @@ function isMessage(v) {
       return false;
   }
 }
-async function readInbox($) {
-  const folder = await inboxOf($, await $.session.id());
+async function readInbox($, session) {
+  const folder = await inboxOf($, session);
   const entries = await $.fs.list(folder).catch(() => []);
   const names = entries.filter((e) => e.kind === "file" && e.name.endsWith(".json") && !e.name.startsWith(".")).map((e) => e.name).sort();
   const read = [];
@@ -2289,12 +2292,12 @@ async function readInbox($) {
   }
   return read;
 }
-async function consume($, name) {
-  const folder = await inboxOf($, await $.session.id());
+async function consume($, session, name) {
+  const folder = await inboxOf($, session);
   await run($, ["rm", "-f", "--", `${folder}/${name}`]);
 }
-async function beat($) {
-  const folder = await inboxOf($, await $.session.id());
+async function beat($, session) {
+  const folder = await inboxOf($, session);
   await $.fs.write(`${folder}/${ALIVE}`, String(await $.clock.now()));
 }
 async function dropBeat($, session) {
@@ -2999,11 +3002,16 @@ async function startForwarding($) {
       pollInbox($);
     }),
     $.clock.every(BEAT_MS, () => {
-      beat($).catch(() => {});
+      beatHere($);
     })
   ];
-  await beat($).catch(() => {});
+  await beatHere($);
   await pollInbox($);
+}
+async function beatHere($) {
+  const session = await $.session.id();
+  if (!isLeaving(session))
+    await beat($, session).catch(() => {});
 }
 var isSame = (t, session, itemId) => t.from?.session === session && t.from.itemId === itemId;
 async function handle($, message) {
@@ -3050,9 +3058,15 @@ async function pollInbox($) {
     return;
   isPolling = true;
   try {
-    for (const { name, message } of await readInbox($)) {
+    const session = await $.session.id();
+    const isHere = async () => !isLeaving(session) && await $.session.id() === session;
+    if (!await isHere())
+      return;
+    for (const { name, message } of await readInbox($, session)) {
+      if (!await isHere())
+        return;
       if (await handle($, message))
-        await consume($, name);
+        await consume($, session, name);
     }
     await markSenders($);
   } catch {} finally {

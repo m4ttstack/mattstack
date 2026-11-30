@@ -56,6 +56,11 @@ let loading: { id: string; done: Promise<void> } | undefined
 // The session /resume is leaving: until another loads, a touch under its id stays unloaded and saves nothing.
 let leaving: string | undefined
 
+// A session /resume is leaving keeps its list and mail where they are, for when it is resumed.
+export function isLeaving(id: string): boolean {
+  return id === leaving
+}
+
 async function ensureLoaded($: EngineInterface): Promise<void> {
   const id = await $.session.id()
   if ((await read($, loadedFor)) === id || id === leaving) return

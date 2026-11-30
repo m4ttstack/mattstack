@@ -197,6 +197,27 @@ test('a forwarded item is not forwarded again', async ($, on) => {
   expect(item?.forwardedTo).toBeUndefined()
 })
 
+test('a session being left by /resume neither takes its mail nor beats until the next one loads', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on)
+  await startSession($)
+  box.alive(WORKER, NOW)
+  await $.session.end({ reason: 'resume', sessionId: SESSION, resume: { id: 'sess-2' } })
+  box.deliver(SESSION, look)
+  await w.clock.advance(5000)
+
+  expect(box.messages(SESSION)).toEqual([look])
+  expect(box.files.has(`${box.inbox(SESSION)}/.alive`)).toBe(false)
+
+  w.setSession('sess-2')
+  await $.tool.call({ tool: LIST })
+  await w.clock.advance(5000)
+  expect(box.messages(SESSION)).toEqual([look])
+  expect(box.files.has(`${box.inbox(SESSION)}/.alive`)).toBe(false)
+  expect(box.files.has(`${box.inbox('sess-2')}/.alive`)).toBe(true)
+  expect((await $.tool.call({ tool: LIST })).result).toBe('No to-dos.')
+})
+
 test('a stale sender heartbeat marks the item, a fresh one clears it', async ($, on) => {
   const w = world(on)
   const box = mailbox(on)

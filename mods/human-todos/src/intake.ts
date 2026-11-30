@@ -4,7 +4,7 @@ import type { Todo } from '../types'
 import { BEAT_MS, POLL_MS, beat, consume, isAlive, readInbox } from './forward'
 import type { Message } from './forward'
 import { checkKind } from './items'
-import { addTodo, listTodos, patchTodo, removeTodos } from './store'
+import { addTodo, isLeaving, listTodos, patchTodo, removeTodos } from './store'
 import { clampScroll, cleanup, openPane } from './wiring'
 
 let timers: Timer[] = []
@@ -18,11 +18,16 @@ export async function startForwarding($: EngineInterface): Promise<void> {
       void pollInbox($)
     }),
     $.clock.every(BEAT_MS, () => {
-      void beat($).catch(() => {})
+      void beatHere($)
     }),
   ]
-  await beat($).catch(() => {})
+  await beatHere($)
   await pollInbox($)
+}
+
+async function beatHere($: EngineInterface): Promise<void> {
+  const session = await $.session.id()
+  if (!isLeaving(session)) await beat($, session).catch(() => {})
 }
 
 const isSame = (t: Todo, session: string, itemId: string) => t.from?.session === session && t.from.itemId === itemId
@@ -71,8 +76,13 @@ export async function pollInbox($: EngineInterface): Promise<void> {
   if (isPolling) return
   isPolling = true
   try {
-    for (const { name, message } of await readInbox($)) {
-      if (await handle($, message)) await consume($, name)
+    // One session's mail per poll: a list switch mid-poll must not put one session's item in another's list.
+    const session = await $.session.id()
+    const isHere = async () => !isLeaving(session) && (await $.session.id()) === session
+    if (!(await isHere())) return
+    for (const { name, message } of await readInbox($, session)) {
+      if (!(await isHere())) return
+      if (await handle($, message)) await consume($, session, name)
     }
     await markSenders($)
   } catch {
