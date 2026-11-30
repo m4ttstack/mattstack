@@ -29,7 +29,7 @@ function fakePr(iid: number, author: Record<string, unknown>, draft: boolean) {
   };
 }
 
-const PRS = [fakePr(7, ALICE, true), fakePr(8, ALICE, false), fakePr(9, ALICE, false), fakePr(20, BOB, false)];
+const PRS = [fakePr(7, ALICE, true), fakePr(8, ALICE, false), fakePr(9, ALICE, false), fakePr(10, ALICE, false), fakePr(20, BOB, false)];
 
 interface Board {
   server: BoardServer;
@@ -78,6 +78,8 @@ function board(slackToken: string): Board {
       if (cmd === 'mr:action' || cmd === 'mr:update') {
         const write = (body ?? {}) as Record<string, unknown>;
         writes.push({ cmd, body: write });
+        // PR 10's label write is slow, so a second click lands while the first runs.
+        if (write.iid === 10) await Bun.sleep(500);
         if (cmd === 'mr:update') return Response.json({ ok: true, data: { iid: write.iid, url: prUrl(write.iid as number), applied: ['addLabels'] } });
         return Response.json({ ok: true });
       }
@@ -195,6 +197,14 @@ describe('POST /ready', () => {
     const res = await ready(withSlack, { mrUrl: prUrl(20), iid: 20 });
     expect(res.status).toBe(403);
     expect(res.text).toBe('not your PR');
+  }, 20_000);
+
+  test('a second click while the first still runs is refused', async () => {
+    const from = withSlack.writes.length;
+    const body = { mrUrl: prUrl(10), iid: 10, action: 'label' };
+    const [a, b] = await Promise.all([ready(withSlack, body), ready(withSlack, body)]);
+    expect([a.status, b.status].sort()).toEqual([200, 409]);
+    expect(withSlack.writes.slice(from).filter(w => w.body.iid === 10)).toHaveLength(1);
   }, 20_000);
 
   test('without a Slack token the slack step fails and the others land', async () => {

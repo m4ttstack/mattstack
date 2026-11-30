@@ -1792,6 +1792,13 @@ describe('the Ready Show item', () => {
     const r = filterByShow([labelled, plain, posted], DEFAULT_VIEW.off, offered, ALL_TURN, null, none);
     expect(r.rows).toHaveLength(3);
   });
+  test('a label signal with no label names offers neither chip', () => {
+    const base = { slackEnabled: true, seatTab: false, seat: 'alice', member: 'all' };
+    const noNames: ReadyConfig = { signals: ['label'], labels: [], actions: [] };
+    expect(offeredShowItems({ ...base, ready: noNames })).not.toContain('notPosted');
+    expect(offeredShowItems({ ...base, ready: { ...noNames, signals: ['label', 'slackPost'] } })).toContain('notPosted');
+    expect(offeredShowItems({ ...base, slackEnabled: false, ready: { ...noNames, signals: ['label', 'slackPost'] } })).not.toContain('notPosted');
+  });
   test('a stored posted pick maps to ready', () => {
     const v = parseViewState('', { off: ['posted', 'myDrafts'], ownOff: ['posted'] } as any, []);
     expect(v.off).toEqual(['ready', 'myDrafts']);

@@ -673,7 +673,7 @@ const ROWS: readonly SettingDef[] = [
     scopes: ["team", "user"],
     default: { signals: ["slackPost"] },
     merge: "replace",
-    description: "Which signals put an MR in the board's Ready filter. Any one counts. Unset means a post in the team's Slack channel, as before.",
+    description: "Which signals put an MR in the board's Ready filter. Any one counts. The label signal looks for the labels in the Add label ready actions. Unset means a post in the team's Slack channel, as before.",
   },
   {
     key: "board.readyActions",

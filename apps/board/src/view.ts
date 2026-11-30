@@ -8,7 +8,7 @@ import { canonicalUsername } from './peer/envelope.ts';
 import { reviewHeldStanding } from './review-held.ts';
 import { projectKeyOf } from './triage/stack.ts';
 import { authorTurn, type TurnConfig } from './turn.ts';
-import { DEFAULT_READY, readySignal, type ReadyConfig } from './ready.ts';
+import { DEFAULT_READY, liveSignals, readySignal, type ReadyConfig } from './ready.ts';
 
 export type GroupKey = 'age' | 'author' | 'status' | 'review' | 'needs';
 /** Sort splits each group into labelled sub-groups by a second grouping;
@@ -538,11 +538,9 @@ export function offeredShowItems(o: {
   ready?: ReadyConfig;
 }): ShowItem[] {
   const own = isOwnMr({ author: { username: o.member } }, o.seat);
-  const signals = (o.ready ?? DEFAULT_READY).signals;
-  // With no signals every row is not ready, so Not ready would hide them all.
-  const readyOffered =
-    signals.length > 0 &&
-    (o.slackEnabled || signals.some(sig => sig !== 'slackPost'));
+  // With nothing able to match, every row is not ready and Not ready would
+  // hide them all.
+  const readyOffered = liveSignals(o.ready ?? DEFAULT_READY, o.slackEnabled).length > 0;
   return [
     ...(readyOffered ? (['ready', 'notPosted'] as const) : []),
     ...(o.seatTab || own ? [] : (['authorTurn'] as const)),

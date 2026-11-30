@@ -364,6 +364,26 @@ test('with everything on, taking Not Posted off re-checks Slack', async () => {
   });
 });
 
+test('on a board without Slack, taking Not ready off re-checks nothing', async () => {
+  history.replaceState(null, '', '/?off=');
+  servedData = {
+    ...withRows([
+      { ...needsMeMr(1), labels: ['ready-for-review'] },
+      { ...needsMeMr(2), labels: [] },
+    ]),
+    slackEnabled: false,
+    ready: { signals: ['label'], labels: ['ready-for-review'], actions: [] },
+  };
+  await mount(async container => {
+    await React.act(async () => chip(container, 'Not ready').click());
+    await React.act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+    expect(chip(container, 'Not ready').checked).toBe(false);
+    expect(posts).toEqual([]);
+  });
+});
+
 test('with no channel known the Ready chip keeps the team channel tip', async () => {
   servedData = withRows([needsMeMr(1)]);
   await mount(async container => {

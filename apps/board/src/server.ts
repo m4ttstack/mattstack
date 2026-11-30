@@ -538,7 +538,8 @@ import {
 import { readTurnConfig } from './turn-setting.ts';
 import { readReadyConfig } from './ready-setting.ts';
 import { READY_ACTION_KINDS, type ReadyActionKind } from './ready.ts';
-import { runReadyActions, UnknownReadyAction, type ReadyPorts, type StepOutcome } from './ready-actions.ts';
+import { runReadyActions, UnknownReadyAction, type StepOutcome } from './ready-actions.ts';
+import { readyPortsFor } from './ready-ports.ts';
 import {
   effectiveSeat,
   isOwnMr,
@@ -1377,6 +1378,10 @@ async function setDraftFor(mr: BoardMR, draft: boolean): Promise<DraftWrite> {
     return draftRefusal(`gitlab update failed: ${result.message}`, 502);
   return { ok: true, title: result.title, recovered: result.recovered, verified: result.verified };
 }
+
+/** MRs a /ready is running for: a one-click action, so a double click must
+    not post the review request twice. */
+const readyRunning = new Set<string>();
 
 async function addLabelsFor(mr: BoardMR, labels: string[]): Promise<StepOutcome> {
   if (config.forge.kind === 'github') {
@@ -4185,15 +4190,17 @@ const httpServer = Bun.serve({
           const refused = requireOwnMr(mr);
           if (refused) return refused;
         }
+        if (readyRunning.has(parsed.mrUrl))
+          return new Response(`already setting this ${boardNoun()} to ready`, { status: 409 });
         server.timeout(req, 0);
-        const ports: ReadyPorts = {
-          clearDraft: () => setDraftFor(mr, false),
-          addLabels: names => addLabelsFor(mr, names),
-          postTeam: async () => {
+        const ports = readyPortsFor(mr, {
+          setDraft: setDraftFor,
+          addLabels: addLabelsFor,
+          postTeam: async current => {
             if (!slackToken) return { ok: false, error: 'slack not configured' };
-            const channel = withReviewChannel(() => channelForMR(config, mr), Boolean);
+            const channel = withReviewChannel(() => channelForMR(config, current), Boolean);
             if (!channel) return { ok: false, error: NO_REVIEW_CHANNEL };
-            const result = await postReviewRequest(slackToken, [mr], channel, null);
+            const result = await postReviewRequest(slackToken, [current], channel, null);
             switch (result.kind) {
               case 'posted':
                 return { ok: true };
@@ -4204,8 +4211,9 @@ const httpServer = Bun.serve({
                 return { ok: false, error: result.error };
             }
           },
-        };
+        });
         let steps;
+        readyRunning.add(parsed.mrUrl);
         try {
           steps = await runReadyActions({
             actions: readReadyConfig().actions,
@@ -4217,6 +4225,8 @@ const httpServer = Bun.serve({
           if (err instanceof UnknownReadyAction)
             return new Response(err.message, { status: 400 });
           throw err;
+        } finally {
+          readyRunning.delete(parsed.mrUrl);
         }
         cache.invalidate();
         return Response.json({ ok: true, steps });

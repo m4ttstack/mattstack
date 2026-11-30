@@ -1940,7 +1940,8 @@ export function Board() {
     setMenuOpen(false);
     setShowConfig(true);
   };
-  // Refs go stale between sweeps, so taking Not Posted off re-checks Slack
+  // Refs go stale between sweeps, so taking Not ready off re-checks Slack
+  // when Slack posts count as ready
   // (forced sweep, server-side); newly found rows land on the reload. The
   // other items ride the regular poll. Quiet unless it fails: a toast on
   // every chip click reads like something went wrong.
@@ -1948,7 +1949,11 @@ export function Board() {
     const turningOff = !off.includes(item);
     const nextOff = turningOff ? [...off, item] : off.filter(i => i !== item);
     update(isOwnView(state, self) ? { ownOff: nextOff } : { off: nextOff });
-    if (!(turningOff && item === 'notPosted' && data.local)) return;
+    const readsSlack =
+      data.slackEnabled &&
+      (data.ready ?? DEFAULT_READY).signals.includes('slackPost');
+    if (!(turningOff && item === 'notPosted' && data.local && readsSlack))
+      return;
     postAction('/slack/refresh', {}).then(result => {
       if (!result.ok)
         return addToast(`could not re-check Slack (${result.status})`);

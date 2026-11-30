@@ -68,6 +68,14 @@ export function resolveReadyConfig(rawReady: unknown, rawActions: unknown): Read
   return { signals, labels, actions };
 }
 
+/** The signals that can ever match on this board: a label signal needs label
+    names (from the team's label actions), a Slack post needs Slack. */
+export function liveSignals(cfg: ReadyConfig, slackEnabled: boolean): ReadySignal[] {
+  return cfg.signals.filter(
+    s => (s !== 'label' || cfg.labels.length > 0) && (s !== 'slackPost' || slackEnabled)
+  );
+}
+
 export type ReadyRow = {
   labels?: string[];
   reviews?: { reviewers?: unknown[] };
