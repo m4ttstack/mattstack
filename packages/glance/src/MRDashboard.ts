@@ -163,6 +163,7 @@ export function getMRDashboardProps(
     isDraft,
     author: mr.author,
     assignees: mr.assignees,
+    labels: mr.labels ?? [],
     createdAt: mr.createdAt,
 
     // Branch

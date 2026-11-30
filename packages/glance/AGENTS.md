@@ -79,9 +79,10 @@ The probe is read-only and safe to run any time, unlike the live suite. It
 refuses to write a score over the cap, and without `--write` it exits 1 when
 gitlab.com scores an unchanged document differently from the budget file,
 which is how a re-weighting on GitLab's side shows up. Commit the updated
-`tests/gitlab-complexity-budget.json` with the change. The dashboard and
-by-author documents sit at 247: one more field on `MRDashboardFields` puts
-them over, so lower their page size or move the field to `MR_DETAIL_QUERY`.
+`tests/gitlab-complexity-budget.json` with the change. The currentUser
+dashboard documents sit at 247: one more field on `MRDashboardFields` puts
+them over, so lower their page size, or select the field beside the fragment
+only on the documents that need it, as `MR_LABELS_SELECTION` does.
 
 ## Invariants from recent releases
 

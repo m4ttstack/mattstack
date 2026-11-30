@@ -95,6 +95,7 @@ export interface GHFillNode {
   } | null;
   author: GHFillActor | null;
   assignees: { nodes: GHFillUser[] };
+  labels: { nodes: Array<{ name: string }> };
   reviewRequests: {
     nodes: Array<{
       requestedReviewer: {
@@ -152,6 +153,7 @@ baseRepository { databaseId nameWithOwner defaultBranchRef { name } }
 baseRef { branchProtectionRule { requiredApprovingReviewCount } }
 author ${ACTOR}
 assignees(first: 20) { nodes { login databaseId name avatarUrl } }
+labels(first: 20) { nodes { name } }
 reviewRequests(first: 20) { nodes { requestedReviewer {
   ... on User { login databaseId name avatarUrl } } } }
 latestReviews(first: 50) { nodes { state submittedAt author ${ACTOR} } }
@@ -552,6 +554,7 @@ export function toPullRequestFromNode(
     sha: node.headRefOid,
     author: toUserRefFromActor(node.author),
     assignees: node.assignees.nodes.map(userRef),
+    labels: (node.labels?.nodes ?? []).map((l) => l.name),
     reviewers: reviews.reviewers,
     roles: ctx.roles,
     pipeline,

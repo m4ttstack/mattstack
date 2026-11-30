@@ -104,6 +104,7 @@ export function ghNode(over: DeepPartial<GHFillNode> = {}): GHFillNode {
     baseRef: { branchProtectionRule: { requiredApprovingReviewCount: 1 } },
     author: USER,
     assignees: { nodes: [] },
+    labels: { nodes: [] },
     reviewRequests: { nodes: [] },
     latestReviews: { nodes: [approval] },
     latestOpinionatedReviews: { nodes: [approval] },

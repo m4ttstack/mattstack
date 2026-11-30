@@ -4,11 +4,7 @@
  * on merge time needs no second fetch. Optional on the type because older
  * SDK builds never set it.
  *
- * Labels stay off PullRequest: `labels(first: 50) { nodes { title } }` in the
- * dashboard fragment pushed gitlab.com's query complexity over its cap
- * (255 > 250). Labels ride the metric-grade reads instead
- * (`MergeRequestIndexRow`, `MergeRequestMetrics`), which pull from separate
- * queries that already stay under the cap.
+ * Labels have their own test, pr-labels.test.ts.
  */
 import { describe, expect, test } from 'bun:test';
 import { GitLabProvider, MR_DASHBOARD_FRAGMENT, MR_LIST_FRAGMENT } from '../src/GitLabProvider.ts';
