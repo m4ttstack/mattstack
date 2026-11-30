@@ -25,6 +25,7 @@ let reconciler: Reconciler;
 let account: string;
 let failNudge: Set<string>;
 let peekHook: ((pane: string) => Promise<void>) | null;
+let promptHook: ((pane: string) => void) | null;
 let other: string;
 
 const agent = (id: string, paneId: string, acct: string, subject?: string): AgentRecord => ({
@@ -56,6 +57,7 @@ beforeEach(() => {
   commands = [];
   failNudge = new Set();
   peekHook = null;
+  promptHook = null;
   reconciler = createReconciler({
     store,
     listAgents: () => agents,
@@ -72,6 +74,7 @@ beforeEach(() => {
     login: {
       prompt: async (p, text) => {
         prompts.push({ pane: p.paneRef, text });
+        promptHook?.(p.paneRef);
         return failNudge.has(p.paneRef) ? { ok: false, error: "refused" } : { ok: true };
       },
       command: async (p, text) => { commands.push({ pane: p.paneRef, text }); return { ok: true }; },
@@ -218,6 +221,24 @@ describe("login-expired recovery", () => {
     peekHook = async (pane) => {
       if (pane === "w1:p2") reconciler.clear("ag-a");
     };
+    await reconciler.sweep();
+    expect(prompts).toEqual([]);
+  });
+
+  test("an agent cleared while its nudge is failing is not kept owed for the next sweep", async () => {
+    await stuck();
+    const gate = gateOf("ag-a");
+    store.answer(gate.id, { action: "log-in" }, "human");
+    await reconciler.loginStart(gate.id, "ag-a");
+    failNudge.add("w1:p1");
+    promptHook = (pane) => {
+      if (pane === "w1:p1") reconciler.clear("ag-a");
+    };
+    screens.set("w1:p2", CLEAR_SCREEN);
+    await reconciler.sweep();
+    failNudge.clear();
+    promptHook = null;
+    prompts = [];
     await reconciler.sweep();
     expect(prompts).toEqual([]);
   });

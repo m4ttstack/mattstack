@@ -166,7 +166,7 @@ export function createLoginRecovery(deps: LoginRecoveryDeps): LoginRecovery {
       pending.delete(agentId);
     }
     for (const g of gates) if (delivered.has(g.meta?.["agentId"] as string)) closeGate(g);
-    const undelivered = [...targets].filter((id) => !delivered.has(id));
+    const undelivered = [...targets].filter((id) => !delivered.has(id) && !cleared(id));
     if (undelivered.length === 0) {
       deleteKvValue(RECOVERY_NS, account);
     } else {
