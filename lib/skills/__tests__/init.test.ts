@@ -578,7 +578,7 @@ describe("initPack --extends", () => {
     const { deps, calls, fs } = world({ files: { ...BASE_FILES, [`${ACME_PACK}/pack/skills.jsonc`]: seed } });
     const out = await initPack({ repoDir: REPO, zone: null, team: null, extendsBase: "acme-base" }, deps);
     expect(out.ok).toBe(true);
-    expect(fs.readFile(`${ACME_PACK}/pack/skills.jsonc`)).toBe(renderPackFiles({ pack: "acme", workDescription: "d", extendsBase: "acme-base", baseFragment: { base: true } as never })["pack/skills.jsonc"]);
+    expect(fs.readFile(`${ACME_PACK}/pack/skills.jsonc`)).toBe(renderPackFiles({ pack: "acme", workDescription: "d", extendsBase: "acme-base", baseFragment: { base: true } as never })["pack/skills.jsonc"]!);
     expect(calls.compiled).toEqual([ACME_PACK]);
   });
 
