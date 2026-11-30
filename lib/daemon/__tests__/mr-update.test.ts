@@ -23,12 +23,15 @@ function harness(opts: {
   restReply?: () => Promise<Response>;
   fetchSingle?: () => Promise<any>;
   writeback?: (repo: string, pp: string, pr: any) => void;
+  forge?: "github" | "gitlab";
+  requestReReview?: () => Promise<void>;
 } = {}) {
   const seq: string[] = [];
   const updates: any[] = [];
   const rest: Array<{ method: string; path: string; body: unknown }> = [];
   const writebacks: any[] = [];
   const singles: number[] = [];
+  const rerequests: Array<{ pp: string; iid: number; usernames: string[] }> = [];
   const handlers = createMRHandlers(fakeCtx(), () => {}, {
     getContext: async () => ({
       provider: {
@@ -43,13 +46,19 @@ function harness(opts: {
           rest.push({ method, path, body });
           return opts.restReply ? opts.restReply() : new Response("{}", { status: 200 });
         },
+        requestReReview: async (pp: string, iid: number, usernames: string[]) => {
+          seq.push("reviewers");
+          rerequests.push({ pp, iid, usernames });
+          if (opts.requestReReview) await opts.requestReReview();
+        },
       },
       projectPath: "g/p",
+      ...(opts.forge === "github" && { forge: "github" }),
     }),
     writeback: opts.writeback ?? ((repo, pp, pr) => writebacks.push({ repo, pp, iid: pr.iid })),
     fetchSingle: async (_p, _pp, iid) => { singles.push(iid); return opts.fetchSingle ? opts.fetchSingle() : prOf(iid); },
   });
-  return { handlers, seq, updates, rest, writebacks, singles };
+  return { handlers, seq, updates, rest, writebacks, singles, rerequests };
 }
 
 describe("mr:update", () => {
@@ -154,6 +163,91 @@ describe("mr:update", () => {
     expect(await h.handlers["mr:update"]({ repoName: REPO, iid: 1.5, title: "T" })).toEqual({ ok: false, error: "missing repoName/iid" });
     expect(await h.handlers["mr:update"]({ repoName: "remote:gitlab.com%2Fother%2Fx", iid: 7, title: "T" })).toEqual({ ok: false, error: "repo-unknown" });
     expect(h.updates).toEqual([]);
+    expect(h.rest).toEqual([]);
+  });
+});
+
+const withReviewers = (...usernames: string[]) => async () =>
+  ({ ...prOf(7), reviewers: usernames.map((username) => ({ username })) });
+
+describe("mr:update addReviewers", () => {
+  for (const forge of ["gitlab", "github"] as const) {
+    test(`${forge}: requests only the reviewers not already on it, keeping the rest`, async () => {
+      const h = harness({ forge, fetchSingle: withReviewers("alice") });
+      const res = await h.handlers["mr:update"]({ ...base, addReviewers: [" bob ", "Alice"] });
+      expect(h.rerequests).toEqual([{ pp: "g/p", iid: 7, usernames: ["bob"] }]);
+      expect(h.updates).toEqual([]);
+      expect(res.ok).toBe(true);
+      if (res.ok) expect(res.data.applied).toEqual(["addReviewers"]);
+    });
+
+    test(`${forge}: a reviewer already on it is a no-op that succeeds`, async () => {
+      const h = harness({ forge, fetchSingle: withReviewers("alice", "bob") });
+      const res = await h.handlers["mr:update"]({ ...base, addReviewers: ["bob"] });
+      expect(h.rerequests).toEqual([]);
+      expect(res.ok).toBe(true);
+      if (res.ok) expect(res.data.applied).toEqual(["addReviewers"]);
+    });
+  }
+
+  test("an unreadable reviewer list fails without a write", async () => {
+    const h = harness({ fetchSingle: async () => null });
+    const res = await h.handlers["mr:update"]({ ...base, addReviewers: ["bob"] });
+    expect(h.rerequests).toEqual([]);
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error).toContain("addReviewers did not");
+  });
+
+  test("a failed request names what landed before it", async () => {
+    const h = harness({ fetchSingle: withReviewers(), requestReReview: async () => { throw new Error("no GitLab user found for username \"bob\""); } });
+    const res = await h.handlers["mr:update"]({ ...base, title: "T", addReviewers: ["bob"] });
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error).toContain("title landed");
+      expect(res.error).toContain("addReviewers did not");
+      expect(res.error).toContain("bob");
+    }
+  });
+
+  test("refuses a bad reviewer list before any provider call", async () => {
+    const h = harness();
+    expect(await h.handlers["mr:update"]({ ...base, addReviewers: ["", "x"] })).toEqual({ ok: false, error: "invalid addReviewers" });
+    expect(await h.handlers["mr:update"]({ ...base, addReviewers: "bob" })).toEqual({ ok: false, error: "invalid addReviewers" });
+    expect(await h.handlers["mr:update"]({ ...base, addReviewers: [] })).toEqual({ ok: false, error: "nothing to update" });
+    expect(h.rerequests).toEqual([]);
+  });
+});
+
+describe("mr:update requestTeam", () => {
+  test("github: posts the team slug to the PR's review requests", async () => {
+    const h = harness({ forge: "github" });
+    const res = await h.handlers["mr:update"]({ ...base, requestTeam: " core " });
+    expect(h.rest).toEqual([{ method: "POST", path: "/repos/g/p/pulls/7/requested_reviewers", body: { team_reviewers: ["core"] } }]);
+    expect(res.ok).toBe(true);
+    if (res.ok) expect(res.data.applied).toEqual(["requestTeam"]);
+  });
+
+  test("github: a refused request is ok:false with GitHub's answer", async () => {
+    const h = harness({ forge: "github", restReply: async () => new Response("Reviews may only be requested from collaborators", { status: 422, statusText: "Unprocessable Entity" }) });
+    const res = await h.handlers["mr:update"]({ ...base, requestTeam: "core" });
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error).toContain("requestTeam did not");
+      expect(res.error).toContain("422");
+    }
+  });
+
+  test("gitlab: refuses clearly before any write", async () => {
+    const h = harness();
+    const res = await h.handlers["mr:update"]({ ...base, title: "T", requestTeam: "core" });
+    expect(res).toEqual({ ok: false, error: "a GitHub team review request works only on GitHub; this repo is on GitLab" });
+    expect(h.updates).toEqual([]);
+    expect(h.rest).toEqual([]);
+  });
+
+  test("refuses a blank slug", async () => {
+    const h = harness({ forge: "github" });
+    expect(await h.handlers["mr:update"]({ ...base, requestTeam: " " })).toEqual({ ok: false, error: "invalid requestTeam" });
     expect(h.rest).toEqual([]);
   });
 });

@@ -74,6 +74,42 @@ function trimmedLabels(v: unknown[]): string[] {
   return v.map((l) => String(l).trim());
 }
 
+function reviewersError(v: unknown): string | undefined {
+  if (v === undefined) return undefined;
+  const bad = !Array.isArray(v) || v.some((u) => typeof u !== "string" || !u.trim());
+  return bad ? "invalid addReviewers" : undefined;
+}
+
+export const GITLAB_TEAM_REFUSAL = "a GitHub team review request works only on GitHub; this repo is on GitLab";
+
+type ReviewerProvider = {
+  requestReReview: (projectPath: string, iid: number, usernames: string[]) => Promise<void>;
+  restRequest: (method: string, path: string, body?: unknown, op?: string) => Promise<Response>;
+};
+
+/** Adds to the reviewer set, never replaces it: only names not already on the MR are requested,
+    so a name already there (pending or past reviewer) is a no-op, never a fresh re-request. */
+async function addMissingReviewers(
+  provider: ReviewerProvider,
+  projectPath: string,
+  iid: number,
+  wanted: string[],
+  readCurrent: () => Promise<PullRequest | null>,
+): Promise<void> {
+  const pr = await readCurrent();
+  if (!pr) throw new Error("could not read the current reviewers");
+  const present = new Set(pr.reviewers.map((r) => r.username.toLowerCase()));
+  const missing = wanted.filter((u) => !present.has(u.toLowerCase()));
+  if (missing.length > 0) await provider.requestReReview(projectPath, iid, missing);
+}
+
+async function requestGithubTeam(provider: ReviewerProvider, projectPath: string, iid: number, slug: string): Promise<void> {
+  const res = await provider.restRequest("POST", `/repos/${projectPath}/pulls/${iid}/requested_reviewers`, { team_reviewers: [slug] }, "mr:update requestTeam");
+  if (res.ok) return;
+  const detail = (await res.text().catch(() => "")).slice(0, 200);
+  throw new Error(`GitHub returned ${res.status} ${res.statusText}${detail ? `: ${detail}` : ""}`);
+}
+
 /** glance types neither squash nor add/remove-labels, so they ride its raw REST door. */
 async function putMergeRequest(
   provider: { restRequest: (method: string, path: string, body?: unknown, op?: string) => Promise<Response> },
@@ -357,6 +393,12 @@ export function createMRHandlers(
       const labelsBad = labelsError(p?.labels, "labels");
       if (labelsBad) return { ok: false, error: labelsBad };
       if (p?.squash !== undefined && typeof p.squash !== "boolean") return { ok: false, error: "invalid squash" };
+      const reviewersBad = reviewersError(p?.addReviewers);
+      if (reviewersBad) return { ok: false, error: reviewersBad };
+      if (p?.requestTeam !== undefined && (typeof p.requestTeam !== "string" || !p.requestTeam.trim())) return { ok: false, error: "invalid requestTeam" };
+      const addReviewers = Array.isArray(p?.addReviewers) ? (p.addReviewers as string[]).map((u) => u.trim()) : [];
+      const requestTeam = typeof p?.requestTeam === "string" ? p.requestTeam.trim() : null;
+      const reviewerFields = [...(addReviewers.length > 0 ? ["addReviewers"] : []), ...(requestTeam ? ["requestTeam"] : [])];
       if (sourceBranch === targetBranch) return { ok: false, error: "sourceBranch and targetBranch are the same" };
       const decoded = decodeIndexedRepo(payload);
       if (!decoded.ok) return { ok: false, error: decoded.error };
@@ -420,7 +462,7 @@ export function createMRHandlers(
     },
 
     "mr:update": async (payload) => {
-      const p = payload as { iid?: unknown; title?: unknown; description?: unknown; addLabels?: unknown; removeLabels?: unknown; squash?: unknown } | undefined;
+      const p = payload as { iid?: unknown; title?: unknown; description?: unknown; addLabels?: unknown; removeLabels?: unknown; squash?: unknown; addReviewers?: unknown; requestTeam?: unknown } | undefined;
       const iid = p?.iid;
       if (typeof iid !== "number" || !Number.isInteger(iid) || iid <= 0) return { ok: false, error: "missing repoName/iid" };
       if (p?.title !== undefined && (typeof p.title !== "string" || !p.title.trim())) return { ok: false, error: "invalid title" };
@@ -428,6 +470,12 @@ export function createMRHandlers(
       const labelsBad = labelsError(p?.addLabels, "addLabels") ?? labelsError(p?.removeLabels, "removeLabels");
       if (labelsBad) return { ok: false, error: labelsBad };
       if (p?.squash !== undefined && typeof p.squash !== "boolean") return { ok: false, error: "invalid squash" };
+      const reviewersBad = reviewersError(p?.addReviewers);
+      if (reviewersBad) return { ok: false, error: reviewersBad };
+      if (p?.requestTeam !== undefined && (typeof p.requestTeam !== "string" || !p.requestTeam.trim())) return { ok: false, error: "invalid requestTeam" };
+      const addReviewers = Array.isArray(p?.addReviewers) ? (p.addReviewers as string[]).map((u) => u.trim()) : [];
+      const requestTeam = typeof p?.requestTeam === "string" ? p.requestTeam.trim() : null;
+      const reviewerFields = [...(addReviewers.length > 0 ? ["addReviewers"] : []), ...(requestTeam ? ["requestTeam"] : [])];
 
       const edit: UpdatePullRequestInput = {};
       if (typeof p?.title === "string") edit.title = p.title.trim();
@@ -438,7 +486,7 @@ export function createMRHandlers(
       if (p && Array.isArray(p.removeLabels) && p.removeLabels.length > 0) { put.remove_labels = trimmedLabels(p.removeLabels).join(","); putFields.push("removeLabels"); }
       if (p && typeof p.squash === "boolean") { put.squash = p.squash; putFields.push("squash"); }
       const editFields = Object.keys(edit);
-      if (editFields.length + putFields.length === 0) return { ok: false, error: "nothing to update" };
+      if (editFields.length + putFields.length + reviewerFields.length === 0) return { ok: false, error: "nothing to update" };
       const decoded = decodeIndexedRepo(payload);
       if (!decoded.ok) return { ok: false, error: decoded.error };
       const repoName = decoded.repo;
@@ -450,6 +498,24 @@ export function createMRHandlers(
         forge = forgeOf(c);
         const github = forge === "github";
         if (github && putFields.includes("squash")) return { ok: false, error: GITHUB_SQUASH_REFUSAL };
+        if (!github && requestTeam) return { ok: false, error: GITLAB_TEAM_REFUSAL };
+        const reviewerWrites: Array<[string, () => Promise<void>]> = [];
+        if (addReviewers.length > 0)
+          reviewerWrites.push(["addReviewers", () => addMissingReviewers(provider, projectPath, iid, addReviewers, () => fetchSingle(provider, projectPath, iid, github))]);
+        if (requestTeam) reviewerWrites.push(["requestTeam", () => requestGithubTeam(provider, projectPath, iid, requestTeam)]);
+        const runReviewerWrites = async (): Promise<string | null> => {
+          for (const [field, write] of reviewerWrites) {
+            try {
+              await write();
+            } catch (err) {
+              const landed = applied.length > 0 ? `${applied.join("/")} landed; ` : "";
+              const failed = reviewerFields.slice(reviewerFields.indexOf(field)).join("/");
+              return `${landed}${failed} did not: ${forgeFailure(err, forge)}; retrying with only the failed fields is safe`;
+            }
+            applied.push(field);
+          }
+          return null;
+        };
         const applied: string[] = [];
         let returnedPr: PullRequest | null = null;
         if (editFields.length > 0) {
@@ -484,6 +550,8 @@ export function createMRHandlers(
             }
             applied.push(field);
           }
+          const reviewerFailure = await runReviewerWrites();
+          if (reviewerFailure) return { ok: false, error: reviewerFailure };
           let pr = returnedPr;
           if (!pr) {
             try {
@@ -507,6 +575,8 @@ export function createMRHandlers(
           }
           applied.push(...putFields);
         }
+        const reviewerFailure = await runReviewerWrites();
+        if (reviewerFailure) return { ok: false, error: reviewerFailure };
         // Same never-fail contract as mr:action's write-back: the edit is on the forge already.
         try {
           if (returnedPr) {
