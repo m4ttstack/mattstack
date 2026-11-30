@@ -36,6 +36,19 @@ const RECOVERY_NS = "reconciler.loginRecovery";
 /** A login nobody finished stops suppressing its pane's gate after this. */
 export const RECOVERY_TTL_MS = 30 * 60 * 1000;
 const PEEK_CAP_BYTES = 8192;
+
+/** Claude Code's /login method picker with its first row, the subscription
+    login, under the cursor (pasted from a captured screen). Matt's accounts
+    all log in by subscription; a setting can choose another row if one ever
+    does not. */
+const LOGIN_PICKER_RE = /Select login method:/;
+const SUBSCRIPTION_ROW_RE = /^\s*❯\s*1\.\s+Claude account with subscription/m;
+const PICKER_POLLS = 20;
+const PICKER_POLL_MS = 500;
+
+export function subscriptionRowSelected(screen: string): boolean {
+  return LOGIN_PICKER_RE.test(screen) && SUBSCRIPTION_ROW_RE.test(screen);
+}
 /** A pane nudged this recently is not nudged again by an overlapping resume of the same expiry; a new expiry's gate lifts it. */
 const RENUDGE_GUARD_MS = 2 * 60 * 1000;
 
@@ -53,6 +66,10 @@ export interface LoginRecoveryDeps {
   prompt: (pane: LivePane, text: string) => Promise<{ ok: boolean; error?: string }>;
   /** Types raw text and Enter, for a slash command that opens a dialog and never reads "working". */
   command: (pane: LivePane, text: string) => Promise<{ ok: boolean; error?: string }>;
+  /** Presses Enter in the pane. */
+  enter: (pane: LivePane) => Promise<{ ok: boolean; error?: string }>;
+  /** Test seam for the login picker's poll. */
+  sleep?: (ms: number) => Promise<void>;
   emitOpened: (row: GateRow) => void;
   emitClosed: (row: Pick<GateRow, "id" | "subject" | "kind" | "closedReason">) => void;
   log: Logger;
@@ -270,6 +287,7 @@ export function createLoginRecovery(deps: LoginRecoveryDeps): LoginRecovery {
       log.warn({ agentId, err: res.error }, "login recovery: sending /login failed");
       return;
     }
+    await pickSubscriptionLogin(pane);
     const startedAt = Date.now();
     setKvValue<Recovery>(RECOVERY_NS, accountOf(rec), { agentId, startedAt });
     // The answered gate is spent, so a fresh one carries "I've logged in" for when the screen never shows the login finishing.
@@ -285,6 +303,26 @@ export function createLoginRecovery(deps: LoginRecoveryDeps): LoginRecovery {
       });
       deps.emitOpened(row);
     }
+  }
+
+  /** Chooses the subscription login on the picker /login opens. A picker
+      that never shows, or shows another row selected, is left for Matt. */
+  async function pickSubscriptionLogin(pane: LivePane): Promise<void> {
+    const sleep = deps.sleep ?? ((ms: number) => Bun.sleep(ms));
+    for (let i = 0; i < PICKER_POLLS; i++) {
+      await sleep(PICKER_POLL_MS);
+      let screen: string;
+      try {
+        screen = await deps.peek(pane);
+      } catch {
+        continue;
+      }
+      if (!subscriptionRowSelected(screen)) continue;
+      const res = await deps.enter(pane);
+      if (!res.ok) log.warn({ paneRef: pane.paneRef, err: res.error }, "login recovery: choosing the subscription login failed");
+      return;
+    }
+    log.info({ paneRef: pane.paneRef }, "login recovery: login picker never showed; left for a person");
   }
 
   async function loggedIn(gateId: string, agentId: string, agents: AgentRecord[], panes: LivePane[] | null): Promise<void> {

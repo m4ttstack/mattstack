@@ -114,7 +114,7 @@ export interface ReconcilerDeps {
       reconciler acts on it. Default 2 (spec "Reconciler sweep"). */
   debounceSweeps?: number;
   /** Pane input for login-expired recovery; omitted, the reconciler never reads screens for it. */
-  login?: Pick<LoginRecoveryDeps, "prompt" | "command">;
+  login?: Pick<LoginRecoveryDeps, "prompt" | "command" | "enter" | "sleep">;
 }
 
 const ATTENTION_QUESTION: GateQuestion = {
