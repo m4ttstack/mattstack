@@ -74,6 +74,7 @@ function trimBlankLines(lines: string[]): string {
     this"), so a block that opens on a numbered option belongs to the box above. */
 const OPTION_LINE = /^\s*(?:❯\s*)?\d+\.\s/;
 const RIGHT_BORDER = /\s*│$/;
+const COMPOSER_LINE = /^❯/;
 
 /** herdr captures a split pane with its divider down the right edge. */
 function stripRightBorder(lines: string[]): string[] {
@@ -105,11 +106,25 @@ export function splitPaneScreen(screen: string): {
     }
     if (!isBlank(line)) seenContent = true;
   }
-  if (cut >= 0)
+  if (cut >= 0) {
+    const top = lines.findLastIndex(
+      (l, i) => i < cut && PROMPT_RULE.test(l.trim())
+    );
+    const boxed = lines.slice(top + 1, cut).find(l => !isBlank(l)) ?? '';
+    // An idle pane: the last rule closes its input box and only the status
+    // bar follows, so what it stopped on is the transcript above the box.
+    if (top >= 0 && COMPOSER_LINE.test(boxed) && !OPTION_LINE.test(boxed))
+      return tailSplit(lines.slice(0, top));
     return {
       prompt: trimBlankLines(lines.slice(cut + 1)),
       earlier: trimBlankLines(lines.slice(0, cut)),
     };
+  }
+  return tailSplit(lines);
+}
+
+/** The last twelve non-blank lines as the prompt, the rest as earlier output. */
+function tailSplit(lines: string[]): { prompt: string; earlier: string } {
   let start = lines.length;
   for (let seen = 0; start > 0 && seen < PROMPT_TAIL_LINES;) {
     start--;

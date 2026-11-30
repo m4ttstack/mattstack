@@ -82,6 +82,27 @@ describe('splitPaneScreen', () => {
     });
   });
 
+  test('an idle pane shows the transcript above its input box, not the status bar under it', () => {
+    const screen = [
+      '⏺ Ran the review.',
+      '',
+      '⏺ Login expired · Please run /login',
+      RULE,
+      '❯ Once fixed, resend your message',
+      RULE,
+      '  O 5.5 [medium] | @example.com | C:78%',
+      '  ⏵⏵ auto mode on (shift+tab to cycle)',
+    ].join('\n');
+    expect(splitPaneScreen(screen)).toEqual({
+      prompt: [
+        '⏺ Ran the review.',
+        '',
+        '⏺ Login expired · Please run /login',
+      ].join('\n'),
+      earlier: '',
+    });
+  });
+
   test('a rule shorter than twenty characters is not the prompt box', () => {
     const short = '─'.repeat(19);
     const screen = ['above', short, 'below'].join('\n');
