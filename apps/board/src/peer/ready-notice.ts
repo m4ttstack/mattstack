@@ -6,8 +6,10 @@ import {
   getKvValue,
   listKvValues,
   setKvValue,
+  setKvValueIfAbsent,
 } from '../state/kv-blob.ts';
 import { getStateDb, persistOrWarn, runCriticalWrite } from '../state/index.ts';
+import { ASK_HISTORY_MS } from './ask-inbox.ts';
 import {
   canonicalUsername,
   makeEnvelope,
@@ -82,10 +84,9 @@ export function writeReadyNotice(
   n: ReceivedReadyNotice,
   db: Database = getStateDb()
 ): void {
-  runCriticalWrite('ready notice write', () => {
-    if (getKvValue(RECEIVED_NS, n.mrUrl, null, db) !== null) return;
-    setKvValue(RECEIVED_NS, n.mrUrl, n, db);
-  });
+  runCriticalWrite('ready notice write', () =>
+    setKvValueIfAbsent(RECEIVED_NS, n.mrUrl, n, db)
+  );
 }
 
 export function readReadyNotices(
@@ -94,13 +95,20 @@ export function readReadyNotices(
   return listKvValues(RECEIVED_NS, db) as Map<string, ReceivedReadyNotice>;
 }
 
+/** An off-board notice younger than the ask history stays: a teammate's
+    notice lands in seconds, but this board syncs the MR minutes later. */
 export function pruneReadyNotices(
   keepUrls: ReadonlySet<string>,
-  db: Database = getStateDb()
+  db: Database = getStateDb(),
+  now: number = Date.now()
 ): void {
-  const stale = [...listKvValues(RECEIVED_NS, db).keys()].filter(
-    url => !keepUrls.has(url)
-  );
+  const stale = [...listKvValues(RECEIVED_NS, db)]
+    .filter(
+      ([url, v]) =>
+        !keepUrls.has(url) &&
+        now - (v as ReceivedReadyNotice).receivedAt > ASK_HISTORY_MS
+    )
+    .map(([url]) => url);
   if (stale.length === 0) return;
   persistOrWarn('ready notice prune', () => {
     db.transaction(() => {

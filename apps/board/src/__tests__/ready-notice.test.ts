@@ -4,6 +4,7 @@ import { join } from 'path';
 import type { Database } from 'bun:sqlite';
 import { afterEach, describe, expect, test } from 'bun:test';
 
+import { ASK_HISTORY_MS } from '../peer/ask-inbox.ts';
 import {
   parseReadyNoticePayload,
   type DraftEnvelope,
@@ -167,11 +168,20 @@ describe('received ready notices', () => {
       receivedAt: 1,
     });
   });
-  test('prune keeps only the listed MRs', () => {
+  test('prune drops an off-board notice once it is older than the grace', () => {
     const db = freshDb();
+    const now = 10 * ASK_HISTORY_MS;
     writeReadyNotice({ mrUrl: 'a', iid: 1, from: 'bob', receivedAt: 1 }, db);
     writeReadyNotice({ mrUrl: 'b', iid: 2, from: 'bob', receivedAt: 1 }, db);
-    pruneReadyNotices(new Set(['a']), db);
+    pruneReadyNotices(new Set(['a']), db, now);
     expect([...readReadyNotices(db).keys()]).toEqual(['a']);
+  });
+  test('prune keeps an off-board notice that has only just arrived', () => {
+    const db = freshDb();
+    const now = 10 * ASK_HISTORY_MS;
+    writeReadyNotice({ mrUrl: 'new', iid: 1, from: 'bob', receivedAt: now - 1000 }, db);
+    writeReadyNotice({ mrUrl: 'edge', iid: 2, from: 'bob', receivedAt: now - ASK_HISTORY_MS }, db);
+    pruneReadyNotices(new Set(), db, now);
+    expect([...readReadyNotices(db).keys()].sort()).toEqual(['edge', 'new']);
   });
 });

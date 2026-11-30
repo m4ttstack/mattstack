@@ -103,7 +103,12 @@ function ReadyNoticeMark({ mr, now }: { mr: BoardMRWithReview; now: number }) {
   const tip = `${name} flagged this ready for review ${ago(new Date(n.receivedAt).toISOString(), now)} ago`;
   return (
     <Tooltip tip={tip}>
-      <span className="tui-mark tui-ready-notice" aria-label={tip} title="">
+      <span
+        className="tui-mark tui-ready-notice"
+        role="img"
+        aria-label={tip}
+        title=""
+      >
         <ReadyFlagGlyph />
       </span>
     </Tooltip>
