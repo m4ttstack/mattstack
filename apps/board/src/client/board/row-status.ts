@@ -10,6 +10,7 @@ import { domainForKind } from '@mattstack/gate-kit';
 import type { BoardMR } from '../../data.ts';
 import { hasChangesRequested } from '../../data.ts';
 import { doctorGoneQuiet } from '../../doctor-quiet.ts';
+import { isLoginGate } from '../../gates/login.ts';
 import { isFreshPeerReview } from '../../peer/presence.ts';
 import { respondOutcome } from '../../respond-outcome.ts';
 import { reviewHeldStanding } from '../../review-held.ts';
@@ -293,6 +294,14 @@ function gateLines(mr: BoardMRWithReview): Candidate[] {
       gateId: gate.gateId,
       ...(domain ? { domain } : {}),
     });
+    if (gate.status === 'open' && isLoginGate(gate)) {
+      out.push({
+        tone: 'warn',
+        word: 'Claude login expired',
+        verbs: [answer('log in')],
+      });
+      continue;
+    }
     if (gate.status === 'open') {
       out.push({
         tone: 'warn',
@@ -384,6 +393,16 @@ function laneParked(mr: BoardMRWithReview, lane: Lane): boolean {
   );
 }
 
+/** A relaunched pane normally writes its first status within a minute;
+    past this it is stuck on something only its pane shows. */
+export const RESUME_STALL_MS = 3 * 60 * 1000;
+
+function resumeStalled(lane: { resumedAt?: number }, now: number): boolean {
+  return (
+    lane.resumedAt !== undefined && now - lane.resumedAt >= RESUME_STALL_MS
+  );
+}
+
 /** The board relaunched this lane's pane for an answered gate and the pane
     has not written its own status yet. */
 function laneResuming(lane: {
@@ -457,6 +476,13 @@ function reviewLine(
     case 'queued':
       return { tone: 'quiet', word: 'review queued', verbs: [] };
     case 'reviewing':
+      if (laneResuming(r) && resumeStalled(r, now))
+        return {
+          tone: 'warn',
+          word: 'review resume stalled',
+          detail: `relaunched ${agoMs(r.resumedAt!, now)}`,
+          verbs: [{ kind: 'focus', label: 'focus', domain: 'review' }],
+        };
       if (laneResuming(r))
         return {
           tone: 'work',
@@ -671,6 +697,18 @@ function respondLine(
       : r.message || undefined,
     verbs: [{ kind: 'focus', label: 'focus', domain: 'respond' }],
   });
+  if (
+    RESPOND_ACTIVE.has(r.status) &&
+    r.status !== 'queued' &&
+    laneResuming(r) &&
+    resumeStalled(r, now)
+  )
+    return {
+      tone: 'warn',
+      word: 'response resume stalled',
+      detail: `relaunched ${agoMs(r.resumedAt!, now)}`,
+      verbs: [{ kind: 'focus', label: 'focus', domain: 'respond' }],
+    };
   if (RESPOND_ACTIVE.has(r.status) && r.status !== 'queued' && laneResuming(r))
     return {
       ...working('response resuming…', 'resuming'),

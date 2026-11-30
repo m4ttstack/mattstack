@@ -371,14 +371,20 @@ const PANE_ACTION_LABELS: Record<string, string> = {
   resume: 'resume',
   clear: 'clear',
   dismiss: 'dismiss',
+  'log-in': 'log in',
+  'logged-in': "I've logged in",
 };
 
 const actionLabel = (value: string) => PANE_ACTION_LABELS[value] ?? value;
 
 /** `meta` comes off the facility gate row untyped. */
-function paneReason(gate: GateRow): 'blocked' | 'gone' | undefined {
+function paneReason(
+  gate: GateRow
+): 'blocked' | 'gone' | 'login-expired' | undefined {
   const reason = gate.meta?.reason;
-  return reason === 'blocked' || reason === 'gone' ? reason : undefined;
+  return reason === 'blocked' || reason === 'gone' || reason === 'login-expired'
+    ? reason
+    : undefined;
 }
 
 /** A pane-attention notice: the prompt the pane is stopped on, read as the
@@ -405,10 +411,18 @@ function PaneSheetBody({
   const { prompt, earlier } = useMemo(() => splitPaneScreen(screen), [screen]);
   const reason = paneReason(gate);
   const gone = reason === 'gone';
+  const login = reason === 'login-expired';
+  const loginSent = login && typeof gate.meta?.loginStartedAt === 'number';
   const question = gate.questions[0];
   const questionId = question?.id ?? 'action';
   const values = (question?.options ?? []).map(optionValue);
-  const preferred = gone ? 'resume' : 'focus-pane';
+  const preferred = login
+    ? loginSent
+      ? 'logged-in'
+      : 'log-in'
+    : gone
+      ? 'resume'
+      : 'focus-pane';
   const primary = values.includes(preferred) ? preferred : values[0];
   const others = values.filter(v => v !== primary);
   const paneRef =
@@ -416,7 +430,7 @@ function PaneSheetBody({
 
   const answer = (value: string) => {
     void form.submit({ answers: { [questionId]: value } });
-    if (value !== 'focus-pane') return;
+    if (value !== 'focus-pane' && value !== 'log-in') return;
     if (gate.domain && mr) onFocusPane(mr, gate.domain);
     else void form.focusGate();
   };
@@ -432,13 +446,21 @@ function PaneSheetBody({
       <section className="tui-sheet-main">
         <div className="tui-sheet-list-head">
           <span className="tui-sheet-list-title">
-            {gone ? 'The pane is gone' : 'Pane waiting on a prompt'}
+            {login
+              ? 'Claude login expired'
+              : gone
+                ? 'The pane is gone'
+                : 'Pane waiting on a prompt'}
           </span>
         </div>
         <section className="tui-gate-question" aria-label="pane screen">
           <div className="tui-gate-question-head">
             <span className="tui-gate-question-label">
-              {gone ? 'Its last screen' : 'Claude Code is asking'}
+              {gone
+                ? 'Its last screen'
+                : login
+                  ? 'Its screen'
+                  : 'Claude Code is asking'}
             </span>
           </div>
           {prompt ? (
@@ -474,9 +496,13 @@ function PaneSheetBody({
                   decision context
                 </span>
                 <p className="tui-sheet-context-reasoning">
-                  {gone
-                    ? "The agent's pane is gone."
-                    : 'The agent stopped on a prompt only its pane can answer.'}
+                  {loginSent
+                    ? 'Finish logging in from this pane. Every waiting pane on this account resumes once the login works; choose "I\'ve logged in" if it already has.'
+                    : login
+                      ? 'The Claude login expired, so every pane on this account stopped. Log in once from this pane and they all resume.'
+                      : gone
+                        ? "The agent's pane is gone."
+                        : 'The agent stopped on a prompt only its pane can answer.'}
                 </p>
                 {(paneRef || reason) && (
                   <div className="tui-respond-chips">

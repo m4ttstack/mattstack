@@ -20,6 +20,7 @@ import {
 import type { TabConfig } from '../../config.ts';
 import type { BoardMR } from '../../data.ts';
 import { inferRoster } from '../../data.ts';
+import { collapseLogin } from '../../gates/login.ts';
 import type { GateRow } from '../../gates/store.ts';
 import { forgeWord, mrNoun, mrNouns, type ForgeKind } from '../../mr-ref.ts';
 import type { DeclineReason } from '../../peer/envelope.ts';
@@ -1657,7 +1658,7 @@ export function Board() {
     // first kind of these) join the same queue with no `mr` at all.
     for (const gate of data?.queueExtras ?? [])
       if (needsQueue(gate)) out.push({ gate });
-    return out;
+    return collapseLogin(out, e => e.gate);
   }, [boardView, data]);
   // Positive answer evidence for the queue's reconcile, from the RAW data:
   // a gate answered on another surface must retire even if its MR is

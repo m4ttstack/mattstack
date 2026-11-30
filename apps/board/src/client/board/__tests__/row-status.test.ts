@@ -734,6 +734,57 @@ describe('rowStatus: gates', () => {
     ).toBe('review running…');
   });
 
+  test('a resume with no status write for three minutes reads stalled, with focus', () => {
+    const resumedAt = NOW - 3 * 60_000;
+    const review = rowStatus(
+      mr({
+        review: { status: 'reviewing', resumedAt, updatedAt: resumedAt },
+      } as never),
+      NOW,
+      NONE,
+      ME
+    ).line;
+    expect(review.word).toBe('review resume stalled');
+    expect(review.verbs.map(v => v.kind)).toEqual(['focus']);
+    const respond = rowStatus(
+      own({
+        respond: { status: 'implementing', resumedAt, updatedAt: resumedAt },
+      }),
+      NOW,
+      NONE,
+      ME
+    ).line;
+    expect(respond.word).toBe('response resume stalled');
+  });
+
+  test('an open login-expired gate on the row reads Claude login expired over the resuming lane', () => {
+    const resumedAt = NOW - 5_000;
+    const s = rowStatus(
+      mr({
+        gates: [
+          gate({
+            kind: 'pane-attention',
+            questions: [
+              {
+                id: 'action',
+                label: 'Claude login expired',
+                multi: false,
+                options: ['log-in', 'logged-in', 'dismiss'],
+              },
+            ],
+            meta: { agentId: 'ag-1', reason: 'login-expired', account: 'work' },
+          }),
+        ] as never,
+        review: { status: 'reviewing', resumedAt, updatedAt: resumedAt },
+      }),
+      NOW,
+      NONE,
+      ME
+    );
+    expect(s.line.word).toBe('Claude login expired');
+    expect(s.line.verbs.map(v => v.label)).toEqual(['log in']);
+  });
+
   test('a response the board just resumed reads resuming until its pane writes', () => {
     const resumedAt = NOW - 5_000;
     const s = rowStatus(
