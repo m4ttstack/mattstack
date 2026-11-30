@@ -25,6 +25,7 @@ function harness(opts: {
   writeback?: (repo: string, pp: string, pr: any) => void;
   forge?: "github" | "gitlab";
   requestReReview?: () => Promise<void>;
+  addLabels?: () => Promise<void>;
 } = {}) {
   const seq: string[] = [];
   const updates: any[] = [];
@@ -45,6 +46,10 @@ function harness(opts: {
           seq.push("rest");
           rest.push({ method, path, body });
           return opts.restReply ? opts.restReply() : new Response("{}", { status: 200 });
+        },
+        addPullRequestLabels: async () => {
+          seq.push("labels");
+          if (opts.addLabels) await opts.addLabels();
         },
         requestReReview: async (pp: string, iid: number, usernames: string[]) => {
           seq.push("reviewers");
@@ -249,5 +254,46 @@ describe("mr:update requestTeam", () => {
     const h = harness({ forge: "github" });
     expect(await h.handlers["mr:update"]({ ...base, requestTeam: " " })).toEqual({ ok: false, error: "invalid requestTeam" });
     expect(h.rest).toEqual([]);
+  });
+});
+
+describe("mr:update reviewers with other fields", () => {
+  for (const forge of ["gitlab", "github"] as const) {
+    test(`${forge}: write-back reads the MR again after reviewers land`, async () => {
+      let reads = 0;
+      const written: any[] = [];
+      const h = harness({
+        forge,
+        fetchSingle: async () => withReviewers(...(reads++ === 0 ? [] : ["bob"]))(),
+        writeback: (_r, _pp, pr) => written.push(pr),
+      });
+      const res = await h.handlers["mr:update"]({ ...base, title: "T", addReviewers: ["bob"] });
+      expect(res.ok).toBe(true);
+      expect(written.map((pr) => pr.reviewers)).toEqual([[{ username: "bob" }]]);
+    });
+
+    test(`${forge}: a failed title edit names the reviewers as not attempted`, async () => {
+      const h = harness({ forge, update: async () => { throw new Error("boom"); } });
+      const res = await h.handlers["mr:update"]({ ...base, title: "T", addReviewers: ["bob"] });
+      expect(res.ok).toBe(false);
+      if (!res.ok) expect(res.error).toContain("addReviewers not attempted");
+      expect(h.rerequests).toEqual([]);
+    });
+  }
+
+  test("gitlab: a failed label PUT names the reviewers among the fields that did not land", async () => {
+    const h = harness({ restReply: async () => new Response("no", { status: 500, statusText: "Server Error" }) });
+    const res = await h.handlers["mr:update"]({ ...base, addLabels: ["r"], addReviewers: ["bob"] });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error).toContain("addLabels/addReviewers did not");
+    expect(h.rerequests).toEqual([]);
+  });
+
+  test("github: a failed label add names the reviewers and team among the fields that did not land", async () => {
+    const h = harness({ forge: "github", addLabels: async () => { throw new Error("nope"); } });
+    const res = await h.handlers["mr:update"]({ ...base, addLabels: ["r"], addReviewers: ["bob"], requestTeam: "core" });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error).toContain("addLabels/addReviewers/requestTeam did not");
+    expect(h.rerequests).toEqual([]);
   });
 });

@@ -517,7 +517,8 @@ export function createMRHandlers(
             returnedPr = await provider.updatePullRequest(projectPath, iid, edit);
           } catch (err) {
             if (!(err instanceof ReadBackFailedError && err.writeApplied)) {
-              const rest = putFields.length > 0 ? `; ${putFields.join("/")} not attempted` : "";
+              const untried = [...putFields, ...reviewerFields];
+              const rest = untried.length > 0 ? `; ${untried.join("/")} not attempted` : "";
               return { ok: false, error: `${editFields.join("/")} did not land: ${failureText(err, forge)}${rest}` };
             }
             ctx.log.warn({ err, repo: repoName, iid }, "mr:update landed but its read-back failed");
@@ -539,14 +540,14 @@ export function createMRHandlers(
               await write();
             } catch (err) {
               const landed = applied.length > 0 ? `${applied.join("/")} landed; ` : "";
-              const failed = putFields.slice(putFields.indexOf(field)).join("/");
+              const failed = [...putFields.slice(putFields.indexOf(field)), ...reviewerFields].join("/");
               return { ok: false, error: `${landed}${failed} did not: ${forgeFailure(err, "github")}; retrying with only the failed fields is safe` };
             }
             applied.push(field);
           }
           const reviewerFailure = await runReviewerWrites();
           if (reviewerFailure) return { ok: false, error: reviewerFailure };
-          let pr = returnedPr;
+          let pr = reviewerWrites.length > 0 ? null : returnedPr;
           if (!pr) {
             try {
               pr = await fetchSingle(provider, projectPath, iid, true);
@@ -565,7 +566,7 @@ export function createMRHandlers(
           const res = await putMergeRequest(provider, projectPath, iid, put, "mr:update");
           if (!res.ok) {
             const landed = applied.length > 0 ? `${applied.join("/")} landed; ` : "";
-            return { ok: false, error: `${landed}${putFields.join("/")} did not: ${res.error}; retrying with only the failed fields is safe` };
+            return { ok: false, error: `${landed}${[...putFields, ...reviewerFields].join("/")} did not: ${res.error}; retrying with only the failed fields is safe` };
           }
           applied.push(...putFields);
         }
@@ -573,7 +574,7 @@ export function createMRHandlers(
         if (reviewerFailure) return { ok: false, error: reviewerFailure };
         // Same never-fail contract as mr:action's write-back: the edit is on the forge already.
         try {
-          if (returnedPr) {
+          if (returnedPr && reviewerWrites.length === 0) {
             storeWriteback(repoName, projectPath, returnedPr);
           } else {
             const pr = await fetchSingle(provider, projectPath, iid);
