@@ -663,7 +663,8 @@ export async function initPack(opts: { repoDir: string; repoFlag?: string | null
   try {
     for (const [rel, text] of Object.entries(renderPackFiles({ pack, workDescription, ...(extendsBase !== null ? { extendsBase } : {}), ...(baseFragment !== null ? { baseFragment } : {}) }))) {
       const full = join(packDir, rel);
-      if (deps.fs.exists(full) && !(untouchedBaselessSeed && full === fragmentPath)) continue;
+      const rebaseSeed = untouchedBaselessSeed && full === fragmentPath && deps.fs.readFile(full) === renderPackFiles({ pack, workDescription })["pack/skills.jsonc"];
+      if (deps.fs.exists(full) && !rebaseSeed) continue;
       deps.fs.mkdirp(join(full, ".."));
       deps.fs.writeFile(full, text);
       wrote.push(full);
