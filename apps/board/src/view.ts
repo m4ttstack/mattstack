@@ -538,9 +538,13 @@ export function offeredShowItems(o: {
   ready?: ReadyConfig;
 }): ShowItem[] {
   const own = isOwnMr({ author: { username: o.member } }, o.seat);
-  const readyWithoutSlack = (o.ready?.signals ?? []).some(sig => sig !== 'slackPost');
+  const signals = (o.ready ?? DEFAULT_READY).signals;
+  // With no signals every row is not ready, so Not ready would hide them all.
+  const readyOffered =
+    signals.length > 0 &&
+    (o.slackEnabled || signals.some(sig => sig !== 'slackPost'));
   return [
-    ...(o.slackEnabled || readyWithoutSlack ? (['ready', 'notPosted'] as const) : []),
+    ...(readyOffered ? (['ready', 'notPosted'] as const) : []),
     ...(o.seatTab || own ? [] : (['authorTurn'] as const)),
     ...(own ? (['myDrafts'] as const) : []),
     ...(o.member === 'all' && o.seat !== null && !o.seatTab

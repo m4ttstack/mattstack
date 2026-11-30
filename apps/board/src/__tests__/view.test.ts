@@ -1784,6 +1784,14 @@ describe('the Ready Show item', () => {
         !matchesShowItem(row, 'ready', ALL_TURN, null, labelCfg)
       );
   });
+  test('with no ready signals neither chip is offered and the default picks hide nothing', () => {
+    const none: ReadyConfig = { signals: [], labels: [], actions: [] };
+    const offered = offeredShowItems({ slackEnabled: true, seatTab: false, seat: 'alice', member: 'all', ready: none });
+    expect(offered).not.toContain('ready');
+    expect(offered).not.toContain('notPosted');
+    const r = filterByShow([labelled, plain, posted], DEFAULT_VIEW.off, offered, ALL_TURN, null, none);
+    expect(r.rows).toHaveLength(3);
+  });
   test('a stored posted pick maps to ready', () => {
     const v = parseViewState('', { off: ['posted', 'myDrafts'], ownOff: ['posted'] } as any, []);
     expect(v.off).toEqual(['ready', 'myDrafts']);
