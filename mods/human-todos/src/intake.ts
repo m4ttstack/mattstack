@@ -4,6 +4,7 @@ import type { Todo } from '../types'
 import { BEAT_MS, POLL_MS, beat, consume, isAlive, readInbox } from './forward'
 import type { Message } from './forward'
 import { checkKind } from './items'
+import { deliver } from './report'
 import { addTodo, isLeaving, listTodos, patchTodo, removeTodos } from './store'
 import { clampScroll, cleanup, openPane } from './wiring'
 
@@ -32,9 +33,24 @@ async function beatHere($: EngineInterface): Promise<void> {
 
 const isSame = (t: Todo, session: string, itemId: string) => t.from?.session === session && t.from.itemId === itemId
 
+// Replies whose prompt is still on its way, by file name. A pane prompt waits out a busy turn, so it runs beside the
+// polls, and its file goes only once the agent took it.
+const delivering = new Set<string>()
+
 // True once the message is handled and its file may go; false leaves it for a later poll.
-async function handle($: EngineInterface, message: Message): Promise<boolean> {
+async function handle($: EngineInterface, session: string, name: string, message: Message): Promise<boolean> {
   switch (message.kind) {
+    case 'reply': {
+      const stub = (await listTodos($)).find(t => t.id === message.itemId && t.forwardedTo)
+      if (!stub) return true
+      if (delivering.has(name)) return false
+      delivering.add(name)
+      void deliver($, stub, message.outcome, message.log)
+        .then(isTaken => (isTaken ? consume($, session, name) : undefined))
+        .catch(() => {})
+        .finally(() => delivering.delete(name))
+      return false
+    }
     case 'add': {
       const { from, itemId, label, input } = message
       if ((await listTodos($)).some(t => isSame(t, from, itemId))) return true
@@ -82,7 +98,7 @@ export async function pollInbox($: EngineInterface): Promise<void> {
     if (!(await isHere())) return
     for (const { name, message } of await readInbox($, session)) {
       if (!(await isHere())) return
-      if (await handle($, message)) await consume($, session, name)
+      if (await handle($, session, name, message)) await consume($, session, name)
     }
     await markSenders($)
   } catch {

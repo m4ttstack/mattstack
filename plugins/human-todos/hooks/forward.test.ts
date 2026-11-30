@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { SESSION, mailbox, startSession, world } from './test-world'
+import { SESSION, mailbox, press, startSession, world } from './test-world'
 
 const ADD = 'mcp__human-todos__add'
 const LIST = 'mcp__human-todos__list'
@@ -230,4 +230,131 @@ test('a stale sender heartbeat marks the item, a fresh one clears it', async ($,
   box.alive(WORKER, NOW + 1000)
   await w.clock.advance(1000)
   expect((w.store.get(`list:${SESSION}`) as Saved).todos[0]?.isSenderGone).toBe(false)
+})
+
+const PANE = {
+  plugin: 'human-todos',
+  component: 'Pane',
+  requestId: 'human-todos',
+  surface: 'terminal',
+  props: { title: 'Human Todos', isFocused: false, bodyColumns: 40, placement: 'dock', scroll: { offset: 0, bodyRows: 20 }, view: {} },
+} as const
+
+type Notices = { notices?: string[] }
+
+test('Done and Dismiss on forwarded items reply to the worker instead of prompting', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on)
+  await startSession($)
+  box.alive(WORKER, NOW)
+  box.deliver(SESSION, look)
+  box.deliver(SESSION, { ...look, itemId: '5', input: { kind: 'task', title: 'Other' } })
+  await w.clock.advance(1000)
+  const pane = await $.ui.mount(PANE)
+
+  await press(pane, '1', 'done')
+  await press(pane, '2', 'skip')
+  await w.clock.settle()
+
+  expect(w.sent).toEqual([])
+  expect((w.store.get(`list:${SESSION}`) as Notices).notices ?? []).toEqual([])
+  expect(box.messages(WORKER)).toEqual([
+    { kind: 'reply', itemId: '4', outcome: { kind: 'done' } },
+    { kind: 'reply', itemId: '5', outcome: { kind: 'skipped' } },
+  ])
+  expect((w.store.get(`list:${SESSION}`) as Saved).todos.map(t => t.status)).toEqual(['done', 'skipped'])
+})
+
+type World = ReturnType<typeof world>
+
+// A worker whose add went to the shepherd: stub #1 "Look".
+async function worker($: { tool: { call: (input: Record<string, unknown>) => Promise<unknown> } }, w: World, box: ReturnType<typeof mailbox>) {
+  box.alive(SHEPHERD, NOW)
+  await startSession($ as never)
+  await $.tool.call({ tool: ADD, kind: 'image', title: 'Look', paths: ['/a.png'] })
+  return () => (w.store.get(`list:${SESSION}`) as Saved).todos[0]
+}
+
+test('the worker settles a reply against its own stub', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on, { env: forwarding })
+  const stub = await worker($, w, box)
+  box.deliver(SESSION, { kind: 'reply', itemId: '1', outcome: { kind: 'done' } })
+  await w.clock.advance(1000)
+  await w.clock.settle()
+
+  expect(w.sent).toEqual(['[Human Todos] #1 "Look": the user marked it done.'])
+  expect(stub()?.status).toBe('done')
+  expect(box.messages(SESSION)).toEqual([])
+})
+
+test('a dismissal reply becomes a waiting notice, not a prompt', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on, { env: forwarding })
+  const stub = await worker($, w, box)
+  box.deliver(SESSION, { kind: 'reply', itemId: '1', outcome: { kind: 'skipped' } })
+  await w.clock.advance(1000)
+  await w.clock.settle()
+
+  expect(w.sent).toEqual([])
+  expect((w.store.get(`list:${SESSION}`) as Notices).notices).toEqual(['[Human Todos] #1 "Look": the user dismissed it.'])
+  expect(stub()?.status).toBe('skipped')
+  expect(box.messages(SESSION)).toEqual([])
+})
+
+test('a note reply arrives in the user\'s words', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on, { env: forwarding })
+  await worker($, w, box)
+  box.deliver(SESSION, { kind: 'reply', itemId: '1', outcome: { kind: 'message', text: 'looks good', done: true } })
+  await w.clock.advance(1000)
+  await w.clock.settle()
+
+  expect(w.sent).toEqual(['[Human Todos] #1 "Look": the user marked it done and says: looks good'])
+})
+
+test('a run reply names the shepherd\'s log', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on, { env: forwarding })
+  await worker($, w, box)
+  const log = '/home/Library/Caches/human-todos/runs/sess-9-3-1.log'
+  box.deliver(SESSION, { kind: 'reply', itemId: '1', outcome: { kind: 'ran', exitCode: 2, outputTail: 'nope' }, log })
+  await w.clock.advance(1000)
+  await w.clock.settle()
+
+  expect(w.sent).toEqual([`[Human Todos] The user ran #1 "Look" from the pane: exit 2. Output: ${log}`])
+})
+
+test('a reply for a withdrawn stub is consumed silently', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on, { env: forwarding })
+  await worker($, w, box)
+  await $.tool.call({ tool: WITHDRAW, id: '1' })
+  box.deliver(SESSION, { kind: 'reply', itemId: '1', outcome: { kind: 'done' } })
+  await w.clock.advance(1000)
+  await w.clock.settle()
+
+  expect(w.sent).toEqual([])
+  expect(box.messages(SESSION)).toEqual([])
+})
+
+test('a refused reply stays in the inbox and is delivered once later', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on, { env: forwarding })
+  const stub = await worker($, w, box)
+  box.deliver(SESSION, { kind: 'reply', itemId: '1', outcome: { kind: 'done' } })
+  w.fail.submit = true
+  await w.clock.advance(1000)
+  await w.clock.settle()
+  expect(w.sent).toEqual([])
+  expect(box.messages(SESSION)).toHaveLength(1)
+  expect(stub()?.status).toBe('open')
+
+  w.fail.submit = false
+  await w.clock.advance(1000)
+  await w.clock.settle()
+  await w.clock.advance(1000)
+  await w.clock.settle()
+  expect(w.sent).toEqual(['[Human Todos] #1 "Look": the user marked it done.'])
+  expect(box.messages(SESSION)).toEqual([])
 })

@@ -1059,9 +1059,6 @@ async function pruneLogs($) {
   } catch {}
 }
 
-// mods/human-todos/src/store.ts
-import { atom, read, update } from "claude-code";
-
 // mods/human-todos/src/wrapper.ts
 function wrapped(token, script, cwd) {
   const wrapper = `trap : INT; printf "__todo_pid_${token} %s\\n" $$; builtin cd -qP -- "$2" && zsh -lc "$1"; printf "\\n__todo_exit_${token} %s\\n" $?`;
@@ -1069,365 +1066,34 @@ function wrapped(token, script, cwd) {
 }
 var killGroup = (pgid) => ["/bin/sh", "-c", `kill -KILL -- -${pgid}`];
 
-// mods/human-todos/src/herdr.ts
-var POLL_MS = 1000;
-var SCAN_LINES = 400;
-var SHOW_LINES = 5000;
-var LABEL_MAX = 40;
-var POLLS_TO_END = 2;
-var HERDR_MS = 15000;
-var BG_SESSION = "mattstack-bg";
-var OWN_SESSION = "human-todos";
-var START_MS = 1e4;
-var START_POLL_MS = 250;
-var runs = new Map;
-var placing = Promise.resolve();
-var picking;
-function sh($, command) {
-  return $.process.run(["/bin/zsh", "-lc", command], { timeoutMs: HERDR_MS });
+// mods/human-todos/src/store.ts
+import { atom, read, update } from "claude-code";
+
+// mods/human-todos/src/spinner.ts
+var FRAME_MS = 100;
+var timer;
+function stop() {
+  timer?.cancel();
+  timer = undefined;
 }
-function herdrCommand(session, args) {
-  return `env -u HERDR_SOCKET_PATH HERDR_SESSION=${quote(session)} herdr ${args}`;
+async function hasRunning($) {
+  return (await peekTodos($)).some((t) => t.status === "running");
 }
-function herdr($, session, args) {
-  return sh($, herdrCommand(session, args));
-}
-async function herdrJson($, session, args) {
-  const ran = await herdr($, session, args);
-  if (ran.exitCode !== 0)
-    return null;
-  try {
-    return JSON.parse(ran.stdout).result ?? null;
-  } catch {
-    return null;
-  }
-}
-async function runningSessions($) {
-  try {
-    const ran = await sh($, "env -u HERDR_SOCKET_PATH herdr session list --json");
-    if (ran.exitCode !== 0)
-      return null;
-    const listed = JSON.parse(ran.stdout).sessions ?? [];
-    return listed.flatMap((s) => s.running && s.name ? [s.name] : []);
-  } catch {
-    return null;
-  }
-}
-async function pickSession($) {
-  const running = await runningSessions($);
-  if (!running)
-    return null;
-  if (running.includes(BG_SESSION))
-    return BG_SESSION;
-  if (running.includes(OWN_SESSION))
-    return OWN_SESSION;
-  await sh($, `env -u HERDR_SOCKET_PATH HERDR_SESSION=${quote(OWN_SESSION)} nohup herdr --session ${quote(OWN_SESSION)} server >/dev/null 2>&1 </dev/null &!`);
-  for (let waited = 0;; waited += START_POLL_MS) {
-    if ((await runningSessions($))?.includes(OWN_SESSION))
-      return OWN_SESSION;
-    if (waited >= START_MS)
-      return null;
-    await $.clock.sleep(START_POLL_MS);
-  }
-}
-function herdrSession($) {
-  if (!picking) {
-    picking = pickSession($).finally(() => {
-      picking = undefined;
-    });
-  }
-  return picking;
-}
-async function sharedWorkspace($, session) {
-  const known = await getWorkspace($, session);
-  if (known && await herdrJson($, session, `workspace get ${quote(known)}`))
-    return known;
-  const found = (await herdrJson($, session, "workspace list"))?.workspaces?.find((w) => w.label === TITLE)?.workspace_id;
-  if (found)
-    await setWorkspace($, session, found);
-  return found;
-}
-async function repoName($) {
-  const cwd = (await $.session.cwd()).replace(/\/+$/, "");
-  try {
-    const ran = await sh($, `cd ${quote(cwd)} && git rev-parse --path-format=absolute --git-common-dir`);
-    const common = ran.stdout.trim().replace(/\/+$/, "");
-    if (ran.exitCode === 0 && common.startsWith("/"))
-      return fileName(common.slice(0, common.lastIndexOf("/")));
-  } catch {}
-  return fileName(cwd);
-}
-async function tabLabel($, todo) {
-  const repo = await repoName($);
-  return quote(`${repo ? `${repo} ` : ""}#${todo.id} ${todo.title}`.slice(0, LABEL_MAX));
-}
-async function paneFor($, session, todo, cwd) {
-  if (todo.paneId && todo.herdrSession === session && await herdrJson($, session, `pane get ${quote(todo.paneId)}`))
-    return { paneId: todo.paneId, tabId: todo.tabId };
-  const label = await tabLabel($, todo);
-  const shared = await sharedWorkspace($, session);
-  if (shared) {
-    const made = await herdrJson($, session, `tab create --workspace ${quote(shared)} --cwd ${quote(cwd)} --label ${label} --no-focus`);
-    if (made?.root_pane?.pane_id)
-      return { paneId: made.root_pane.pane_id, tabId: made.tab?.tab_id ?? made.root_pane.tab_id };
-  }
-  const made = await herdrJson($, session, `workspace create --cwd ${quote(cwd)} --label ${quote(TITLE)} --no-focus`);
-  if (!made?.root_pane?.pane_id || !made.workspace?.workspace_id)
-    return null;
-  await setWorkspace($, session, made.workspace.workspace_id);
-  if (made.root_pane.tab_id)
-    await herdr($, session, `tab rename ${quote(made.root_pane.tab_id)} ${label}`);
-  return { paneId: made.root_pane.pane_id, tabId: made.root_pane.tab_id };
-}
-function placeTab($, session, todo, cwd) {
-  const placed = placing.then(() => paneFor($, session, todo, cwd));
-  placing = placed.catch(() => {
+async function syncSpinner($) {
+  if (!await hasRunning($))
+    return stop();
+  if (timer)
     return;
+  timer = $.clock.every(FRAME_MS, () => {
+    (async () => {
+      try {
+        if (await hasRunning($))
+          await bumpFrame($);
+        else
+          stop();
+      } catch {}
+    })();
   });
-  return placed;
-}
-async function processInfo($, session, paneId) {
-  return (await herdrJson($, session, `pane process-info --pane ${quote(paneId)}`))?.process_info;
-}
-async function paneIsIdle($, session, paneId) {
-  const info = await processInfo($, session, paneId);
-  return Boolean(info?.shell_pid && info.foreground_process_group_id === info.shell_pid);
-}
-async function foregroundGroup($, session, paneId) {
-  const info = await processInfo($, session, paneId);
-  const group = info?.foreground_process_group_id;
-  return info?.shell_pid && group && group !== info.shell_pid ? group : undefined;
-}
-async function readPane($, session, paneId, lines = SCAN_LINES) {
-  try {
-    const ran = await herdr($, session, `pane read ${quote(paneId)} --source recent-unwrapped --lines ${lines}`);
-    return ran.exitCode === 0 ? ran.stdout : null;
-  } catch {
-    return null;
-  }
-}
-function scanPane(text, token, script) {
-  const lines = text.split(`
-`);
-  const marker = `__todo_exit_${token}`;
-  const pidMarker = `__todo_pid_${token} `;
-  const echoed = lines.findLastIndex((line) => line.includes(marker) && line.includes("%s"));
-  const body = lines.slice(echoed === -1 ? 0 : echoed + script.split(`
-`).length);
-  const pidLine = body.findIndex((line) => /^\d+$/.test(line.trim().slice(pidMarker.length)) && line.trimStart().startsWith(pidMarker));
-  const pgid = pidLine === -1 ? undefined : Number((body[pidLine] ?? "").trim().slice(pidMarker.length));
-  const end = body.findIndex((line) => line.trimStart().startsWith(`${marker} `));
-  const output = (end === -1 ? body : body.slice(0, end)).filter((line, i) => i !== pidLine && line.trim() !== "");
-  if (end === -1)
-    return { isEchoed: echoed !== -1, output, pgid };
-  const code = Number.parseInt((body[end] ?? "").trimStart().slice(marker.length + 1), 10);
-  return { isEchoed: echoed !== -1, output, exitCode: Number.isNaN(code) ? -1 : code, pgid };
-}
-function end(token) {
-  runs.get(token)?.poller?.cancel();
-  runs.delete(token);
-}
-async function conclude($, token, todo, outcome) {
-  await report($, todo, outcome);
-  end(token);
-}
-async function pollOnce($, token, run) {
-  const todo = (await listTodos($)).find((t) => t.id === run.id);
-  if (!todo || todo.status !== "running" || todo.token !== token || !todo.paneId || !todo.herdrSession)
-    return end(token);
-  const text = await readPane($, todo.herdrSession, todo.paneId);
-  if (run.isGone)
-    return;
-  if (text === null) {
-    run.unreadPolls += 1;
-    if (run.unreadPolls >= POLLS_TO_END)
-      await conclude($, token, todo, { kind: "ended", outputTail: run.output.join(`
-`) });
-    return;
-  }
-  run.unreadPolls = 0;
-  const scan = scanPane(text, token, todo.script ?? "");
-  run.output = scan.output;
-  if (scan.pgid !== undefined && scan.pgid !== todo.pgid) {
-    await patchTodo($, todo.id, { pgid: scan.pgid });
-    if (run.isGone)
-      return;
-  }
-  const outputTail = scan.output.join(`
-`);
-  if (scan.exitCode !== undefined) {
-    await conclude($, token, todo, todo.isStopping ? { kind: "stopped", outputTail } : { kind: "ran", exitCode: scan.exitCode, outputTail });
-    return;
-  }
-  const isIdle = scan.isEchoed && await paneIsIdle($, todo.herdrSession, todo.paneId);
-  if (run.isGone)
-    return;
-  run.idlePolls = isIdle ? run.idlePolls + 1 : 0;
-  if (run.idlePolls >= POLLS_TO_END) {
-    await conclude($, token, todo, { kind: "ended", outputTail });
-    return;
-  }
-  const liveTail = clipLines(scan.output.slice(-LIVE_LINES_HERDR));
-  if (JSON.stringify(liveTail) !== JSON.stringify(todo.liveTail))
-    await patchTodo($, todo.id, { liveTail });
-}
-async function poll($, token) {
-  const run = runs.get(token);
-  if (!run || run.isBusy)
-    return;
-  run.isBusy = true;
-  try {
-    await pollOnce($, token, run);
-  } catch {} finally {
-    run.isBusy = false;
-  }
-}
-function watch($, token) {
-  const run = runs.get(token);
-  if (!run || run.poller)
-    return;
-  run.poller = $.clock.every(POLL_MS, () => {
-    poll($, token);
-  });
-}
-async function startHerdr($, todo) {
-  const session = todo.herdrSession;
-  if (!session)
-    throw new Error("no herdr server for the run");
-  let token = "";
-  do
-    token = newToken();
-  while (runs.has(token));
-  const run = { id: todo.id, isGone: false, isBusy: false, idlePolls: 0, unreadPolls: 0, output: [] };
-  runs.set(token, run);
-  try {
-    const cwd = todo.cwd ?? await $.session.cwd();
-    const placed = await placeTab($, session, todo, cwd);
-    if (!placed)
-      throw new Error("herdr made no tab");
-    const still = run.isGone ? undefined : (await listTodos($)).find((t) => t.id === todo.id);
-    if (run.isGone || still?.status !== "running") {
-      run.isGone = true;
-      if (placed.tabId)
-        await herdr($, session, `tab close ${quote(placed.tabId)}`);
-      return end(token);
-    }
-    await patchTodo($, todo.id, { token, paneId: placed.paneId, tabId: placed.tabId, herdrSession: session, liveTail: [], isStopping: false, pgid: undefined });
-    const typed = await herdr($, session, `pane run ${quote(placed.paneId)} ${quote(wrapped(token, todo.script ?? "", cwd))}`);
-    if (typed.exitCode !== 0)
-      throw new Error("herdr would not run the script");
-  } catch (err) {
-    end(token);
-    if (run.isGone)
-      return;
-    await patchTodo($, todo.id, { token: undefined }).catch(() => {
-      return;
-    });
-    throw err;
-  }
-  if (!run.isGone)
-    watch($, token);
-}
-async function stopHerdr($, todo) {
-  let isSent = false;
-  try {
-    isSent = todo.paneId !== undefined && todo.herdrSession !== undefined && (await herdr($, todo.herdrSession, `pane send-keys ${quote(todo.paneId)} ctrl+c`)).exitCode === 0;
-  } catch {
-    isSent = false;
-  }
-  if (isSent)
-    return;
-  await patchTodo($, todo.id, { isStopping: false });
-  $.ui.toast(`Could not stop #${todo.id}`);
-}
-async function stillRunning($, todo, token) {
-  if (runs.get(token)?.isGone)
-    return;
-  const current = (await listTodos($)).find((t) => t.id === todo.id);
-  return current?.status === "running" && current.token === token ? current : undefined;
-}
-async function forceStopHerdr($, todo) {
-  const token = todo.token;
-  if (!token || !todo.paneId || !todo.herdrSession)
-    return;
-  const text = await readPane($, todo.herdrSession, todo.paneId);
-  const scan = text === null ? undefined : scanPane(text, token, todo.script ?? "");
-  const recorded = todo.pgid ?? scan?.pgid;
-  const group = await foregroundGroup($, todo.herdrSession, todo.paneId).catch(() => {
-    return;
-  });
-  if (!await stillRunning($, todo, token))
-    return;
-  if (group === undefined || recorded !== undefined && recorded !== group) {
-    $.ui.toast(`No process found for #${todo.id}, so Force stop sent ctrl+c again`);
-    return stopHerdr($, todo);
-  }
-  const killed = await $.process.run(killGroup(group)).catch(() => null);
-  if (killed?.exitCode !== 0) {
-    $.ui.toast(`Could not force stop #${todo.id}`);
-    return;
-  }
-  const current = await stillRunning($, todo, token);
-  if (!current)
-    return;
-  const run = runs.get(token);
-  if (run)
-    run.isGone = true;
-  await conclude($, token, current, { kind: "stopped", outputTail: (scan?.output ?? run?.output ?? []).join(`
-`) });
-}
-async function showLog($, todo) {
-  return `${await logFolder($)}/${await $.session.id()}-${todo.id}-herdr.log`;
-}
-async function showHerdr($, todo) {
-  let step = "find the run's pane";
-  try {
-    if (!todo.paneId || !todo.herdrSession)
-      throw new Error(`pane ${todo.paneId ?? "none"} on ${todo.herdrSession ?? "no server"}`);
-    step = "read the pane";
-    const text = await readPane($, todo.herdrSession, todo.paneId, SHOW_LINES);
-    if (text === null)
-      throw new Error(`herdr would not read ${todo.paneId} on ${todo.herdrSession}`);
-    step = "write the log";
-    const path = await showLog($, todo);
-    await $.fs.write(path, text);
-    if (todo.logPath !== path)
-      await patchTodo($, todo.id, { logPath: path });
-    step = "open the log";
-    const opened = await $.process.run(["open", "-t", path]);
-    if (opened.exitCode !== 0)
-      throw new Error(`open exited ${opened.exitCode}: ${opened.stderr.trim()}`);
-  } catch (err) {
-    $.ui.log(`human-todos: Show for #${todo.id} could not ${step}: ${err instanceof Error ? err.message : String(err)}`, { to: "debug" });
-    $.ui.toast(`Could not show the output of #${todo.id}: could not ${step}`);
-  }
-}
-async function cleanupHerdr($, todo) {
-  const run = todo.token ? runs.get(todo.token) : undefined;
-  if (todo.token && run) {
-    run.isGone = true;
-    end(todo.token);
-  }
-  if (todo.tabId && todo.herdrSession)
-    await herdr($, todo.herdrSession, `tab close ${quote(todo.tabId)}`);
-  if (todo.runner === "herdr" && todo.logPath)
-    await $.process.run(["rm", "-f", "--", todo.logPath]).catch(() => {
-      return;
-    });
-}
-function releaseHerdr() {
-  for (const [token, run] of [...runs]) {
-    run.isGone = true;
-    end(token);
-  }
-}
-async function resumeWatching($) {
-  for (const todo of await listTodos($)) {
-    if (todo.status !== "running" || todo.runner !== "herdr" || !todo.token || !todo.paneId || !todo.herdrSession || runs.has(todo.token))
-      continue;
-    runs.set(todo.token, { id: todo.id, isGone: false, isBusy: false, idlePolls: 0, unreadPolls: 0, output: [] });
-    watch($, todo.token);
-  }
 }
 
 // mods/human-todos/src/store.ts
@@ -1588,7 +1254,7 @@ async function resetList($) {
 function peekTodos($) {
   return read($, todos);
 }
-async function readPane2($) {
+async function readPane($) {
   const list = await read($, todos);
   const open = await read($, composing);
   const isLive = open !== null && list.some((t) => t.id === open && t.status === "open");
@@ -1626,31 +1292,472 @@ async function toggleExpanded($, id) {
   await update($, expanded, (ids) => ids.includes(id) ? ids.filter((i) => i !== id) : [...ids, id]);
 }
 
-// mods/human-todos/src/spinner.ts
-var FRAME_MS = 100;
-var timer;
-function stop() {
-  timer?.cancel();
-  timer = undefined;
+// mods/human-todos/src/herdr.ts
+var POLL_MS = 1000;
+var SCAN_LINES = 400;
+var SHOW_LINES = 5000;
+var LABEL_MAX = 40;
+var POLLS_TO_END = 2;
+var HERDR_MS = 15000;
+var BG_SESSION = "mattstack-bg";
+var OWN_SESSION = "human-todos";
+var START_MS = 1e4;
+var START_POLL_MS = 250;
+var runs = new Map;
+var placing = Promise.resolve();
+var picking;
+function sh($, command) {
+  return $.process.run(["/bin/zsh", "-lc", command], { timeoutMs: HERDR_MS });
 }
-async function hasRunning($) {
-  return (await peekTodos($)).some((t) => t.status === "running");
+function herdrCommand(session, args) {
+  return `env -u HERDR_SOCKET_PATH HERDR_SESSION=${quote(session)} herdr ${args}`;
 }
-async function syncSpinner($) {
-  if (!await hasRunning($))
-    return stop();
-  if (timer)
+function herdr($, session, args) {
+  return sh($, herdrCommand(session, args));
+}
+async function herdrJson($, session, args) {
+  const ran = await herdr($, session, args);
+  if (ran.exitCode !== 0)
+    return null;
+  try {
+    return JSON.parse(ran.stdout).result ?? null;
+  } catch {
+    return null;
+  }
+}
+async function runningSessions($) {
+  try {
+    const ran = await sh($, "env -u HERDR_SOCKET_PATH herdr session list --json");
+    if (ran.exitCode !== 0)
+      return null;
+    const listed = JSON.parse(ran.stdout).sessions ?? [];
+    return listed.flatMap((s) => s.running && s.name ? [s.name] : []);
+  } catch {
+    return null;
+  }
+}
+async function pickSession($) {
+  const running = await runningSessions($);
+  if (!running)
+    return null;
+  if (running.includes(BG_SESSION))
+    return BG_SESSION;
+  if (running.includes(OWN_SESSION))
+    return OWN_SESSION;
+  await sh($, `env -u HERDR_SOCKET_PATH HERDR_SESSION=${quote(OWN_SESSION)} nohup herdr --session ${quote(OWN_SESSION)} server >/dev/null 2>&1 </dev/null &!`);
+  for (let waited = 0;; waited += START_POLL_MS) {
+    if ((await runningSessions($))?.includes(OWN_SESSION))
+      return OWN_SESSION;
+    if (waited >= START_MS)
+      return null;
+    await $.clock.sleep(START_POLL_MS);
+  }
+}
+function herdrSession($) {
+  if (!picking) {
+    picking = pickSession($).finally(() => {
+      picking = undefined;
+    });
+  }
+  return picking;
+}
+async function sharedWorkspace($, session) {
+  const known = await getWorkspace($, session);
+  if (known && await herdrJson($, session, `workspace get ${quote(known)}`))
+    return known;
+  const found = (await herdrJson($, session, "workspace list"))?.workspaces?.find((w) => w.label === TITLE)?.workspace_id;
+  if (found)
+    await setWorkspace($, session, found);
+  return found;
+}
+async function repoName($) {
+  const cwd = (await $.session.cwd()).replace(/\/+$/, "");
+  try {
+    const ran = await sh($, `cd ${quote(cwd)} && git rev-parse --path-format=absolute --git-common-dir`);
+    const common = ran.stdout.trim().replace(/\/+$/, "");
+    if (ran.exitCode === 0 && common.startsWith("/"))
+      return fileName(common.slice(0, common.lastIndexOf("/")));
+  } catch {}
+  return fileName(cwd);
+}
+async function tabLabel($, todo) {
+  const repo = await repoName($);
+  return quote(`${repo ? `${repo} ` : ""}#${todo.id} ${todo.title}`.slice(0, LABEL_MAX));
+}
+async function paneFor($, session, todo, cwd) {
+  if (todo.paneId && todo.herdrSession === session && await herdrJson($, session, `pane get ${quote(todo.paneId)}`))
+    return { paneId: todo.paneId, tabId: todo.tabId };
+  const label = await tabLabel($, todo);
+  const shared = await sharedWorkspace($, session);
+  if (shared) {
+    const made = await herdrJson($, session, `tab create --workspace ${quote(shared)} --cwd ${quote(cwd)} --label ${label} --no-focus`);
+    if (made?.root_pane?.pane_id)
+      return { paneId: made.root_pane.pane_id, tabId: made.tab?.tab_id ?? made.root_pane.tab_id };
+  }
+  const made = await herdrJson($, session, `workspace create --cwd ${quote(cwd)} --label ${quote(TITLE)} --no-focus`);
+  if (!made?.root_pane?.pane_id || !made.workspace?.workspace_id)
+    return null;
+  await setWorkspace($, session, made.workspace.workspace_id);
+  if (made.root_pane.tab_id)
+    await herdr($, session, `tab rename ${quote(made.root_pane.tab_id)} ${label}`);
+  return { paneId: made.root_pane.pane_id, tabId: made.root_pane.tab_id };
+}
+function placeTab($, session, todo, cwd) {
+  const placed = placing.then(() => paneFor($, session, todo, cwd));
+  placing = placed.catch(() => {
     return;
-  timer = $.clock.every(FRAME_MS, () => {
-    (async () => {
-      try {
-        if (await hasRunning($))
-          await bumpFrame($);
-        else
-          stop();
-      } catch {}
-    })();
   });
+  return placed;
+}
+async function processInfo($, session, paneId) {
+  return (await herdrJson($, session, `pane process-info --pane ${quote(paneId)}`))?.process_info;
+}
+async function paneIsIdle($, session, paneId) {
+  const info = await processInfo($, session, paneId);
+  return Boolean(info?.shell_pid && info.foreground_process_group_id === info.shell_pid);
+}
+async function foregroundGroup($, session, paneId) {
+  const info = await processInfo($, session, paneId);
+  const group = info?.foreground_process_group_id;
+  return info?.shell_pid && group && group !== info.shell_pid ? group : undefined;
+}
+async function readPane2($, session, paneId, lines = SCAN_LINES) {
+  try {
+    const ran = await herdr($, session, `pane read ${quote(paneId)} --source recent-unwrapped --lines ${lines}`);
+    return ran.exitCode === 0 ? ran.stdout : null;
+  } catch {
+    return null;
+  }
+}
+function scanPane(text, token, script) {
+  const lines = text.split(`
+`);
+  const marker = `__todo_exit_${token}`;
+  const pidMarker = `__todo_pid_${token} `;
+  const echoed = lines.findLastIndex((line) => line.includes(marker) && line.includes("%s"));
+  const body = lines.slice(echoed === -1 ? 0 : echoed + script.split(`
+`).length);
+  const pidLine = body.findIndex((line) => /^\d+$/.test(line.trim().slice(pidMarker.length)) && line.trimStart().startsWith(pidMarker));
+  const pgid = pidLine === -1 ? undefined : Number((body[pidLine] ?? "").trim().slice(pidMarker.length));
+  const end = body.findIndex((line) => line.trimStart().startsWith(`${marker} `));
+  const output = (end === -1 ? body : body.slice(0, end)).filter((line, i) => i !== pidLine && line.trim() !== "");
+  if (end === -1)
+    return { isEchoed: echoed !== -1, output, pgid };
+  const code = Number.parseInt((body[end] ?? "").trimStart().slice(marker.length + 1), 10);
+  return { isEchoed: echoed !== -1, output, exitCode: Number.isNaN(code) ? -1 : code, pgid };
+}
+function end(token) {
+  runs.get(token)?.poller?.cancel();
+  runs.delete(token);
+}
+async function conclude($, token, todo, outcome) {
+  await report($, todo, outcome);
+  end(token);
+}
+async function pollOnce($, token, run) {
+  const todo = (await listTodos($)).find((t) => t.id === run.id);
+  if (!todo || todo.status !== "running" || todo.token !== token || !todo.paneId || !todo.herdrSession)
+    return end(token);
+  const text = await readPane2($, todo.herdrSession, todo.paneId);
+  if (run.isGone)
+    return;
+  if (text === null) {
+    run.unreadPolls += 1;
+    if (run.unreadPolls >= POLLS_TO_END)
+      await conclude($, token, todo, { kind: "ended", outputTail: run.output.join(`
+`) });
+    return;
+  }
+  run.unreadPolls = 0;
+  const scan = scanPane(text, token, todo.script ?? "");
+  run.output = scan.output;
+  if (scan.pgid !== undefined && scan.pgid !== todo.pgid) {
+    await patchTodo($, todo.id, { pgid: scan.pgid });
+    if (run.isGone)
+      return;
+  }
+  const outputTail = scan.output.join(`
+`);
+  if (scan.exitCode !== undefined) {
+    await conclude($, token, todo, todo.isStopping ? { kind: "stopped", outputTail } : { kind: "ran", exitCode: scan.exitCode, outputTail });
+    return;
+  }
+  const isIdle = scan.isEchoed && await paneIsIdle($, todo.herdrSession, todo.paneId);
+  if (run.isGone)
+    return;
+  run.idlePolls = isIdle ? run.idlePolls + 1 : 0;
+  if (run.idlePolls >= POLLS_TO_END) {
+    await conclude($, token, todo, { kind: "ended", outputTail });
+    return;
+  }
+  const liveTail = clipLines(scan.output.slice(-LIVE_LINES_HERDR));
+  if (JSON.stringify(liveTail) !== JSON.stringify(todo.liveTail))
+    await patchTodo($, todo.id, { liveTail });
+}
+async function poll($, token) {
+  const run = runs.get(token);
+  if (!run || run.isBusy)
+    return;
+  run.isBusy = true;
+  try {
+    await pollOnce($, token, run);
+  } catch {} finally {
+    run.isBusy = false;
+  }
+}
+function watch($, token) {
+  const run = runs.get(token);
+  if (!run || run.poller)
+    return;
+  run.poller = $.clock.every(POLL_MS, () => {
+    poll($, token);
+  });
+}
+async function startHerdr($, todo) {
+  const session = todo.herdrSession;
+  if (!session)
+    throw new Error("no herdr server for the run");
+  let token = "";
+  do
+    token = newToken();
+  while (runs.has(token));
+  const run = { id: todo.id, isGone: false, isBusy: false, idlePolls: 0, unreadPolls: 0, output: [] };
+  runs.set(token, run);
+  try {
+    const cwd = todo.cwd ?? await $.session.cwd();
+    const placed = await placeTab($, session, todo, cwd);
+    if (!placed)
+      throw new Error("herdr made no tab");
+    const still = run.isGone ? undefined : (await listTodos($)).find((t) => t.id === todo.id);
+    if (run.isGone || still?.status !== "running") {
+      run.isGone = true;
+      if (placed.tabId)
+        await herdr($, session, `tab close ${quote(placed.tabId)}`);
+      return end(token);
+    }
+    await patchTodo($, todo.id, { token, paneId: placed.paneId, tabId: placed.tabId, herdrSession: session, liveTail: [], isStopping: false, pgid: undefined });
+    const typed = await herdr($, session, `pane run ${quote(placed.paneId)} ${quote(wrapped(token, todo.script ?? "", cwd))}`);
+    if (typed.exitCode !== 0)
+      throw new Error("herdr would not run the script");
+  } catch (err) {
+    end(token);
+    if (run.isGone)
+      return;
+    await patchTodo($, todo.id, { token: undefined }).catch(() => {
+      return;
+    });
+    throw err;
+  }
+  if (!run.isGone)
+    watch($, token);
+}
+async function stopHerdr($, todo) {
+  let isSent = false;
+  try {
+    isSent = todo.paneId !== undefined && todo.herdrSession !== undefined && (await herdr($, todo.herdrSession, `pane send-keys ${quote(todo.paneId)} ctrl+c`)).exitCode === 0;
+  } catch {
+    isSent = false;
+  }
+  if (isSent)
+    return;
+  await patchTodo($, todo.id, { isStopping: false });
+  $.ui.toast(`Could not stop #${todo.id}`);
+}
+async function stillRunning($, todo, token) {
+  if (runs.get(token)?.isGone)
+    return;
+  const current = (await listTodos($)).find((t) => t.id === todo.id);
+  return current?.status === "running" && current.token === token ? current : undefined;
+}
+async function forceStopHerdr($, todo) {
+  const token = todo.token;
+  if (!token || !todo.paneId || !todo.herdrSession)
+    return;
+  const text = await readPane2($, todo.herdrSession, todo.paneId);
+  const scan = text === null ? undefined : scanPane(text, token, todo.script ?? "");
+  const recorded = todo.pgid ?? scan?.pgid;
+  const group = await foregroundGroup($, todo.herdrSession, todo.paneId).catch(() => {
+    return;
+  });
+  if (!await stillRunning($, todo, token))
+    return;
+  if (group === undefined || recorded !== undefined && recorded !== group) {
+    $.ui.toast(`No process found for #${todo.id}, so Force stop sent ctrl+c again`);
+    return stopHerdr($, todo);
+  }
+  const killed = await $.process.run(killGroup(group)).catch(() => null);
+  if (killed?.exitCode !== 0) {
+    $.ui.toast(`Could not force stop #${todo.id}`);
+    return;
+  }
+  const current = await stillRunning($, todo, token);
+  if (!current)
+    return;
+  const run = runs.get(token);
+  if (run)
+    run.isGone = true;
+  await conclude($, token, current, { kind: "stopped", outputTail: (scan?.output ?? run?.output ?? []).join(`
+`) });
+}
+async function showLog($, todo) {
+  return `${await logFolder($)}/${await $.session.id()}-${todo.id}-herdr.log`;
+}
+async function showHerdr($, todo) {
+  let step = "find the run's pane";
+  try {
+    if (!todo.paneId || !todo.herdrSession)
+      throw new Error(`pane ${todo.paneId ?? "none"} on ${todo.herdrSession ?? "no server"}`);
+    step = "read the pane";
+    const text = await readPane2($, todo.herdrSession, todo.paneId, SHOW_LINES);
+    if (text === null)
+      throw new Error(`herdr would not read ${todo.paneId} on ${todo.herdrSession}`);
+    step = "write the log";
+    const path = await showLog($, todo);
+    await $.fs.write(path, text);
+    if (todo.logPath !== path)
+      await patchTodo($, todo.id, { logPath: path });
+    step = "open the log";
+    const opened = await $.process.run(["open", "-t", path]);
+    if (opened.exitCode !== 0)
+      throw new Error(`open exited ${opened.exitCode}: ${opened.stderr.trim()}`);
+  } catch (err) {
+    $.ui.log(`human-todos: Show for #${todo.id} could not ${step}: ${err instanceof Error ? err.message : String(err)}`, { to: "debug" });
+    $.ui.toast(`Could not show the output of #${todo.id}: could not ${step}`);
+  }
+}
+async function cleanupHerdr($, todo) {
+  const run = todo.token ? runs.get(todo.token) : undefined;
+  if (todo.token && run) {
+    run.isGone = true;
+    end(todo.token);
+  }
+  if (todo.tabId && todo.herdrSession)
+    await herdr($, todo.herdrSession, `tab close ${quote(todo.tabId)}`);
+  if (todo.runner === "herdr" && todo.logPath)
+    await $.process.run(["rm", "-f", "--", todo.logPath]).catch(() => {
+      return;
+    });
+}
+function releaseHerdr() {
+  for (const [token, run] of [...runs]) {
+    run.isGone = true;
+    end(token);
+  }
+}
+async function resumeWatching($) {
+  for (const todo of await listTodos($)) {
+    if (todo.status !== "running" || todo.runner !== "herdr" || !todo.token || !todo.paneId || !todo.herdrSession || runs.has(todo.token))
+      continue;
+    runs.set(todo.token, { id: todo.id, isGone: false, isBusy: false, idlePolls: 0, unreadPolls: 0, output: [] });
+    watch($, todo.token);
+  }
+}
+
+// mods/human-todos/src/forward.ts
+var POLL_MS2 = 1000;
+var BEAT_MS = 5000;
+var STALE_MS = 15000;
+var ALIVE = ".alive";
+async function inboxRoot($) {
+  const home = await $.env.get("HOME");
+  if (!home)
+    throw new Error("no home folder for the inbox");
+  return `${home}/Library/Caches/human-todos/inbox`;
+}
+async function inboxOf($, session) {
+  return `${await inboxRoot($)}/${session}`;
+}
+async function run($, argv) {
+  const ran = await $.process.run(argv);
+  if (ran.exitCode !== 0)
+    throw new Error(`${argv[0]} failed: ${ran.stderr.trim()}`);
+}
+var lastStamp = 0;
+async function send($, toSession, message) {
+  const folder = await inboxOf($, toSession);
+  lastStamp = Math.max(await $.clock.now(), lastStamp + 1);
+  const name = `${String(lastStamp).padStart(15, "0")}-${newToken()}.json`;
+  const temp = `${folder}/.${name}.tmp`;
+  await $.fs.write(temp, JSON.stringify(message));
+  await run($, ["mv", "-f", "--", temp, `${folder}/${name}`]);
+}
+var isRecord = (v) => typeof v === "object" && v !== null;
+function isMessage(v) {
+  if (!isRecord(v))
+    return false;
+  const isText = (key) => typeof v[key] === "string";
+  switch (v.kind) {
+    case "add":
+      return isText("from") && isText("label") && isText("itemId") && isRecord(v.input) && typeof v.input.kind === "string" && typeof v.input.title === "string";
+    case "withdraw":
+      return isText("from") && isText("itemId");
+    case "reply":
+      return isText("itemId") && isRecord(v.outcome) && typeof v.outcome.kind === "string";
+    case "returned":
+      return isText("itemId");
+    default:
+      return false;
+  }
+}
+async function readInbox($, session) {
+  const folder = await inboxOf($, session);
+  const entries = await $.fs.list(folder).catch(() => []);
+  const names = entries.filter((e) => e.kind === "file" && e.name.endsWith(".json") && !e.name.startsWith(".")).map((e) => e.name).sort();
+  const read = [];
+  for (const name of names) {
+    let text;
+    try {
+      text = await $.fs.read(`${folder}/${name}`);
+    } catch {
+      continue;
+    }
+    let message;
+    try {
+      message = JSON.parse(text);
+    } catch {
+      message = undefined;
+    }
+    if (isMessage(message)) {
+      read.push({ name, message });
+      continue;
+    }
+    $.ui.log(`moved unreadable message ${name} to bad/`, { to: "debug" });
+    await run($, ["mkdir", "-p", "--", `${folder}/bad`]).then(() => run($, ["mv", "-f", "--", `${folder}/${name}`, `${folder}/bad/${name}`])).catch(() => {});
+  }
+  return read;
+}
+async function consume($, session, name) {
+  const folder = await inboxOf($, session);
+  await run($, ["rm", "-f", "--", `${folder}/${name}`]);
+}
+async function beat($, session) {
+  const folder = await inboxOf($, session);
+  await $.fs.write(`${folder}/${ALIVE}`, String(await $.clock.now()));
+}
+async function dropBeat($, session) {
+  const folder = await inboxOf($, session);
+  await run($, ["rm", "-f", "--", `${folder}/${ALIVE}`]);
+}
+async function forwardSetting($) {
+  const to = (await $.env.get("HUMAN_TODOS_FORWARD_TO").catch(() => {
+    return;
+  }))?.trim();
+  if (!to || to === await $.session.id())
+    return null;
+  return to;
+}
+async function forwardLabel($) {
+  return (await $.env.get("HUMAN_TODOS_FORWARD_LABEL").catch(() => {
+    return;
+  }))?.trim() || repoName($);
+}
+async function isAlive($, session) {
+  try {
+    const at = Number((await $.fs.read(`${await inboxOf($, session)}/${ALIVE}`)).trim());
+    return Number.isFinite(at) && await $.clock.now() - at <= STALE_MS;
+  } catch {
+    return false;
+  }
 }
 
 // mods/human-todos/src/report.ts
@@ -1718,11 +1825,41 @@ async function carrying($, send) {
       inFlight.delete(n);
   }
 }
+async function replyTo($, todo, from, outcome, log) {
+  const { spill: _spill, ...sent } = outcome;
+  try {
+    await send($, from.session, { kind: "reply", itemId: from.itemId, outcome: sent, ...log !== undefined && { log } });
+  } catch {
+    $.ui.log(`could not reply to ${from.session} about #${todo.id}`, { to: "debug" });
+    $.ui.toast(`Could not tell the worker about #${todo.id}`);
+    return false;
+  }
+  await patchTodo($, todo.id, settle(todo, outcome, log).patch);
+  await syncSpinner($);
+  return true;
+}
+async function deliver($, todo, outcome, log) {
+  const session = await $.session.id();
+  const { patch, text } = settle(todo, outcome, log);
+  if (outcome.kind === "skipped") {
+    await patchTodo($, todo.id, patch);
+    await addNotice($, `[${TITLE}] ${text}`);
+    return true;
+  }
+  const sent = await submit($, text).catch(() => ({ drop: "failed" }));
+  if ("drop" in sent && sent.drop !== undefined)
+    return false;
+  if (await $.session.id() === session)
+    await patchTodo($, todo.id, patch);
+  return true;
+}
 async function report($, todo, outcome) {
   const session = await $.session.id();
   const log = await savedOutput($, todo, outcome);
   if (await $.session.id() !== session)
     return false;
+  if (todo.from)
+    return replyTo($, todo, todo.from, outcome, log);
   const { patch, text } = settle(todo, outcome, log);
   const warn = () => {
     $.ui.log(`could not send #${todo.id} to the agent`, { to: "debug" });
@@ -2219,113 +2356,6 @@ function registerActions(on) {
   });
 }
 
-// mods/human-todos/src/forward.ts
-var POLL_MS2 = 1000;
-var BEAT_MS = 5000;
-var STALE_MS = 15000;
-var ALIVE = ".alive";
-async function inboxRoot($) {
-  const home = await $.env.get("HOME");
-  if (!home)
-    throw new Error("no home folder for the inbox");
-  return `${home}/Library/Caches/human-todos/inbox`;
-}
-async function inboxOf($, session) {
-  return `${await inboxRoot($)}/${session}`;
-}
-async function run($, argv) {
-  const ran = await $.process.run(argv);
-  if (ran.exitCode !== 0)
-    throw new Error(`${argv[0]} failed: ${ran.stderr.trim()}`);
-}
-var lastStamp = 0;
-async function send($, toSession, message) {
-  const folder = await inboxOf($, toSession);
-  lastStamp = Math.max(await $.clock.now(), lastStamp + 1);
-  const name = `${String(lastStamp).padStart(15, "0")}-${newToken()}.json`;
-  const temp = `${folder}/.${name}.tmp`;
-  await $.fs.write(temp, JSON.stringify(message));
-  await run($, ["mv", "-f", "--", temp, `${folder}/${name}`]);
-}
-var isRecord = (v) => typeof v === "object" && v !== null;
-function isMessage(v) {
-  if (!isRecord(v))
-    return false;
-  const isText = (key) => typeof v[key] === "string";
-  switch (v.kind) {
-    case "add":
-      return isText("from") && isText("label") && isText("itemId") && isRecord(v.input) && typeof v.input.kind === "string" && typeof v.input.title === "string";
-    case "withdraw":
-      return isText("from") && isText("itemId");
-    case "reply":
-      return isText("itemId") && isRecord(v.outcome) && typeof v.outcome.kind === "string";
-    case "returned":
-      return isText("itemId");
-    default:
-      return false;
-  }
-}
-async function readInbox($, session) {
-  const folder = await inboxOf($, session);
-  const entries = await $.fs.list(folder).catch(() => []);
-  const names = entries.filter((e) => e.kind === "file" && e.name.endsWith(".json") && !e.name.startsWith(".")).map((e) => e.name).sort();
-  const read = [];
-  for (const name of names) {
-    let text;
-    try {
-      text = await $.fs.read(`${folder}/${name}`);
-    } catch {
-      continue;
-    }
-    let message;
-    try {
-      message = JSON.parse(text);
-    } catch {
-      message = undefined;
-    }
-    if (isMessage(message)) {
-      read.push({ name, message });
-      continue;
-    }
-    $.ui.log(`moved unreadable message ${name} to bad/`, { to: "debug" });
-    await run($, ["mkdir", "-p", "--", `${folder}/bad`]).then(() => run($, ["mv", "-f", "--", `${folder}/${name}`, `${folder}/bad/${name}`])).catch(() => {});
-  }
-  return read;
-}
-async function consume($, session, name) {
-  const folder = await inboxOf($, session);
-  await run($, ["rm", "-f", "--", `${folder}/${name}`]);
-}
-async function beat($, session) {
-  const folder = await inboxOf($, session);
-  await $.fs.write(`${folder}/${ALIVE}`, String(await $.clock.now()));
-}
-async function dropBeat($, session) {
-  const folder = await inboxOf($, session);
-  await run($, ["rm", "-f", "--", `${folder}/${ALIVE}`]);
-}
-async function forwardSetting($) {
-  const to = (await $.env.get("HUMAN_TODOS_FORWARD_TO").catch(() => {
-    return;
-  }))?.trim();
-  if (!to || to === await $.session.id())
-    return null;
-  return to;
-}
-async function forwardLabel($) {
-  return (await $.env.get("HUMAN_TODOS_FORWARD_LABEL").catch(() => {
-    return;
-  }))?.trim() || repoName($);
-}
-async function isAlive($, session) {
-  try {
-    const at = Number((await $.fs.read(`${await inboxOf($, session)}/${ALIVE}`)).trim());
-    return Number.isFinite(at) && await $.clock.now() - at <= STALE_MS;
-  } catch {
-    return false;
-  }
-}
-
 // mods/human-todos/src/pane.tsx
 import { atom as atom2, read as read2, update as update2 } from "claude-code";
 
@@ -2801,7 +2831,7 @@ async function setKeysInPane($, value) {
 async function scrollKit($, to) {
   if (kitSizes.size === 0)
     return;
-  const pane = await readPane2($);
+  const pane = await readPane($);
   const most = Math.max(...[...kitSizes.values()].map(({ columns, bodyRows }) => maxOffset(kitLayout(modelOf(pane, modelWidth(columns)), columns, bodyRows))));
   const from = Math.min(await read2($, scrollAtom), most);
   const next = Math.min(Math.max(0, to(from)), most);
@@ -2891,7 +2921,7 @@ function registerPane(on) {
     }, summary, extra > 0 ? `  (+${extra} ${extra === 1 ? "line" : "lines"}, ctrl+o)` : ""));
   });
   on("ui.render", { component: "Pane", requestId: "human-todos" }, async ($, e) => {
-    const pane = await readPane2($);
+    const pane = await readPane($);
     if (e.surface !== "terminal" && e.surface !== "desktop") {
       const inner = Math.max(22, paneColumns(e) - 4);
       return drawPlainPane($, e, modelOf(pane, inner - 2, false), e.props.scroll ?? { offset: 0, bodyRows: Number.POSITIVE_INFINITY }, PANE);
@@ -3014,8 +3044,19 @@ async function beatHere($) {
     await beat($, session).catch(() => {});
 }
 var isSame = (t, session, itemId) => t.from?.session === session && t.from.itemId === itemId;
-async function handle($, message) {
+var delivering = new Set;
+async function handle($, session, name, message) {
   switch (message.kind) {
+    case "reply": {
+      const stub = (await listTodos($)).find((t) => t.id === message.itemId && t.forwardedTo);
+      if (!stub)
+        return true;
+      if (delivering.has(name))
+        return false;
+      delivering.add(name);
+      deliver($, stub, message.outcome, message.log).then((isTaken) => isTaken ? consume($, session, name) : undefined).catch(() => {}).finally(() => delivering.delete(name));
+      return false;
+    }
     case "add": {
       const { from, itemId, label, input } = message;
       if ((await listTodos($)).some((t) => isSame(t, from, itemId)))
@@ -3065,7 +3106,7 @@ async function pollInbox($) {
     for (const { name, message } of await readInbox($, session)) {
       if (!await isHere())
         return;
-      if (await handle($, message))
+      if (await handle($, session, name, message))
         await consume($, session, name);
     }
     await markSenders($);

@@ -47,6 +47,8 @@ async function seeded($: Engine, on: On, list: Todo[], { env = {}, script, run, 
   const toasts: string[] = []
   const ran: string[][] = []
   const writes: { path: string; text: string }[] = []
+  // Messages the plugin sent to other sessions' inboxes, as written.
+  const mail: { path: string; message: Record<string, unknown> }[] = []
   const sent = w.sent
   on('ui.toast', (_, e) => {
     toasts.push(e.text)
@@ -60,7 +62,10 @@ async function seeded($: Engine, on: On, list: Todo[], { env = {}, script, run, 
     return { value: { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
   })
   on('fs.write', async (_, e) => {
-    if (isMailbox(e.path)) return { value: undefined }
+    if (isMailbox(e.path)) {
+      if (!e.path.endsWith('/.alive')) mail.push({ path: e.path, message: JSON.parse(e.text) as Record<string, unknown> })
+      return { value: undefined }
+    }
     await write?.(e.text)
     writes.push({ path: e.path, text: e.text })
     return { value: undefined }
@@ -76,7 +81,7 @@ async function seeded($: Engine, on: On, list: Todo[], { env = {}, script, run, 
   }
   const items = () => (w.store.get(`list:${SESSION}`) as { todos: Todo[] }).todos
   const item = (id: string) => items().find(t => t.id === id)
-  return { ...w, pane, toasts, ran, writes, sent, spawned, run1, item }
+  return { ...w, pane, toasts, ran, writes, mail, sent, spawned, run1, item }
 }
 
 test('start spawns the script after the pid line, in the item\'s cwd, and keeps a log under the cache folder', async ($, on) => {
@@ -250,6 +255,23 @@ test('a non-zero exit fails the item and tells the agent the code', async ($, on
   expect(item('1')).toMatchObject({ status: 'failed', exitCode: 2, outputTail: 'nope' })
   expect(sent).toHaveLength(1)
   expect(sent[0]).toMatch(/^\[Human Todos\] The user ran #1 "T" from the pane: exit 2\. Output: \/home\/u\/Library\/Caches\/human-todos\/runs\/sess-1-1-\d+\.log$/)
+})
+
+test('a forwarded run\'s result goes back to the worker with the log path, not to this agent', async ($, on) => {
+  const { run1, item, sent, mail, writes, clock } = await seeded($, on, [todo({ title: '[board-79] T', from: { session: 'sess-7', itemId: '4', label: 'board-79' } })], {
+    script: () => exits([pid(1), { stream: 'stderr', text: 'nope\n' }], 2),
+  })
+
+  await run1('1')
+  await clock.settle()
+
+  expect(sent).toEqual([])
+  expect(item('1')).toMatchObject({ status: 'failed', exitCode: 2 })
+  const log = writes.at(-1)?.path
+  expect(log).toMatch(/\/runs\/sess-1-1-\d+\.log$/)
+  expect(mail).toHaveLength(1)
+  expect(mail[0]?.path).toMatch(/\/inbox\/sess-7\/\.\d+-[a-z0-9]+\.json\.tmp$/)
+  expect(mail[0]?.message).toEqual({ kind: 'reply', itemId: '4', outcome: { kind: 'ran', exitCode: 2, outputTail: 'nope\n' }, log })
 })
 
 test('a child that breaks mid-run ends the item with exit -1 and the error after its output', async ($, on) => {
