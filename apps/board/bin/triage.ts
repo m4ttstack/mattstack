@@ -232,6 +232,7 @@ try {
       boardConfig,
       readProjectMRs
     );
+    const heads = new Map(prs.map(p => [p.webUrl, p.sha]));
     return latchInScope(
       buildBoard(prs, boardConfig, undefined, tags, windows),
       {
@@ -253,6 +254,8 @@ try {
       approvedBySelf: m.reviews.approvedBy.some(
         r => r.username.toLowerCase() === username.toLowerCase()
       ),
+      headSha: heads.get(m.webUrl) ?? null,
+      author: m.author?.username ?? null,
     }));
   };
 

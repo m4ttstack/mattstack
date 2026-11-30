@@ -11,11 +11,13 @@ import {
 import { armedLatchBody, latchBody, spentLatchBody } from '../latch/markers.ts';
 import { noFilesFor } from '../latch/no-files.ts';
 import type { LatchGateway } from '../latch/post.ts';
+import { recordRound } from '../review-rounds.ts';
 import type { ReviewState } from '../review-state.ts';
 import { getKvValue } from '../state/index.ts';
 import type { AuditEntry } from '../triage/audit.ts';
 import { parseTriageBlock } from '../triage/config.ts';
 import {
+  COVERED_REPLY,
   LATCH_MAX_FAILURES,
   LATCH_POST_GRACE_MS,
   LATCH_REPLY_GIVE_UP_MS,
@@ -2917,5 +2919,179 @@ describe('runStamp', () => {
   test('the run start, falling back to the last write, never startedAt', () => {
     expect(runStamp({ ...commented, startedAt: 1, runStartedAt: 7 })).toBe(7);
     expect(runStamp({ ...commented, startedAt: 1, updatedAt: 9 })).toBe(9);
+  });
+});
+
+describe('a request the last review already covered', () => {
+  const HEAD = 'abc1234def5678abc1234def5678abc1234def56';
+  const REQUESTED = NOW - 5 * 24 * 60 * 60_000;
+  const ROUND_AT = NOW - 60_000;
+  const atHead: LatchMrFacts = { ...facts, headSha: HEAD, author: 'dana' };
+  const queuedRow = (over: Partial<LatchRow> = {}) =>
+    row({
+      phase: 'queued',
+      wait: 'review-in-flight',
+      launchAt: REQUESTED,
+      variant: 'queued-review-in-flight',
+      ...over,
+    });
+  const landed: ReviewState = {
+    ...commented,
+    runStartedAt: REQUESTED - 60_000,
+    updatedAt: ROUND_AT,
+  };
+  const roundAt = (sha: string, db: ReturnType<typeof tempDb>) =>
+    recordRound(
+      {
+        mrUrl: MR,
+        round: 4,
+        reviewedSha: sha,
+        outcome: 'comment',
+        skipped: [],
+        restored: [],
+        confirmed: [],
+        recordedAt: ROUND_AT,
+      },
+      db
+    );
+
+  // The session running when the author asked kept reviewing in place and
+  // reached the head; a second review would have nothing new to read.
+  test('is answered when that session lands, and no review launches', async () => {
+    const db = tempDb();
+    putLatchRow(queuedRow(), db);
+    roundAt(HEAD.slice(0, 8), db);
+    const { deps, launches, replies, noteBodies, memory, audits } = harness({
+      db,
+      fetchLatchMrs: async () => [atHead],
+      readReviewStates: () => new Map([[MR, landed]]),
+      detail: detail(disc('d1', queuedBody(), '2026-09-01T10:00:00Z', true)),
+    });
+    const r = await runLatchPass(deps);
+    expect(r.dispatched).toBe(0);
+    expect(launches).toEqual([]);
+    expect(memory.mrs[MR]?.attemptsToday ?? 0).toBe(0);
+    expect(replies).toEqual([COVERED_REPLY]);
+    expect(replies.join()).not.toContain('Follow-up review done');
+    expect(noteBodies.get(1)).toStartWith(ARMED);
+    expect(readLatchRow(MR, db)).toMatchObject({
+      phase: 'armed',
+      launchAt: null,
+      wait: null,
+      replyDue: null,
+    });
+    expect(audits.map(a => a.action)).toContain('answered');
+  });
+
+  test('still launches when the head moved past the last reviewed sha', async () => {
+    const db = tempDb();
+    putLatchRow(queuedRow(), db);
+    roundAt('0000000111111122222223333333444444455555', db);
+    const { deps, launches, replies } = harness({
+      db,
+      fetchLatchMrs: async () => [atHead],
+      readReviewStates: () => new Map([[MR, landed]]),
+      detail: detail(disc('d1', queuedBody(), '2026-09-01T10:00:00Z', true)),
+    });
+    expect((await runLatchPass(deps)).dispatched).toBe(1);
+    expect(launches).toEqual([MR]);
+    expect(replies).toEqual([]);
+    expect(readLatchRow(MR, db)?.phase).toBe('running');
+  });
+
+  test('still launches when the author replied after the last round', async () => {
+    const db = tempDb();
+    putLatchRow(queuedRow(), db);
+    roundAt(HEAD, db);
+    const { deps, launches } = harness({
+      db,
+      fetchLatchMrs: async () => [atHead],
+      readReviewStates: () => new Map([[MR, landed]]),
+      detail: detail(
+        disc('d1', queuedBody(), '2026-09-01T10:00:00Z', true),
+        disc('d2', 'fixed it', new Date(NOW).toISOString(), false, 'dana')
+      ),
+    });
+    expect((await runLatchPass(deps)).dispatched).toBe(1);
+    expect(launches).toEqual([MR]);
+  });
+
+  test('an armed request on a covered head is answered too', async () => {
+    const db = tempDb();
+    roundAt(HEAD, db);
+    const { deps, launches, replies } = harness({
+      db,
+      fetchLatchMrs: async () => [atHead],
+      readReviewStates: () => new Map([[MR, landed]]),
+      detail: detail(
+        disc('d1', armedLatchBody(IMG), '2026-09-01T10:00:00Z', true)
+      ),
+    });
+    await runLatchPass(deps);
+    expect(launches).toEqual([]);
+    expect(replies).toEqual([COVERED_REPLY]);
+    expect(readLatchRow(MR, db)?.phase).toBe('armed');
+  });
+
+  // The review records its round before it posts, so a run that held after
+  // the ledger write never published what the round says it reviewed.
+  test('still launches when the run that wrote the round held', async () => {
+    const db = tempDb();
+    putLatchRow(queuedRow(), db);
+    roundAt(HEAD, db);
+    const { deps, launches, replies } = harness({
+      db,
+      fetchLatchMrs: async () => [atHead],
+      readReviewStates: () =>
+        new Map([[MR, { ...landed, status: 'held' as const }]]),
+      detail: detail(disc('d1', queuedBody(), '2026-09-01T10:00:00Z', true)),
+    });
+    expect((await runLatchPass(deps)).dispatched).toBe(1);
+    expect(launches).toEqual([MR]);
+    expect(replies).toEqual([]);
+  });
+
+  test('still launches when the lane last landed before the round', async () => {
+    const db = tempDb();
+    putLatchRow(queuedRow(), db);
+    roundAt(HEAD, db);
+    const { deps, launches } = harness({
+      db,
+      fetchLatchMrs: async () => [atHead],
+      readReviewStates: () =>
+        new Map([[MR, { ...landed, updatedAt: ROUND_AT - 1 }]]),
+      detail: detail(disc('d1', queuedBody(), '2026-09-01T10:00:00Z', true)),
+    });
+    expect((await runLatchPass(deps)).dispatched).toBe(1);
+    expect(launches).toEqual([MR]);
+  });
+
+  // The review-status CLI keeps the lane's last outcome on a held write, so a
+  // held follow-up still reads outcome comment from the round before it.
+  test('a held follow-up that posted nothing never says Follow-up review done', async () => {
+    const LAUNCH = NOW - 60 * 60_000;
+    const db = tempDb();
+    putLatchRow(
+      row({ phase: 'running', launchAt: LAUNCH, variant: 'running' }),
+      db
+    );
+    const held: ReviewState = {
+      ...commented,
+      status: 'held',
+      outcome: 'comment',
+      runStartedAt: LAUNCH + 60_000,
+      updatedAt: NOW - 60_000,
+    };
+    const { deps, replies, audits } = harness({
+      db,
+      readReviewStates: () => new Map([[MR, held]]),
+      countNew: async () => 0,
+      detail: detail(disc('d1', runningBody(), '2026-09-01T10:00:00Z', true)),
+    });
+    expect((await runLatchPass(deps)).landed).toBe(1);
+    expect(replies).toEqual([]);
+    expect(audits).toContainEqual(
+      expect.objectContaining({ action: 'landed', outcome: 'none' })
+    );
   });
 });

@@ -6178,8 +6178,10 @@ async function handleAgentSignal(
       // Arming honours board.reReview; landing and spending never do, since
       // a latch left running or armed on a team that switched re-review off
       // is a promise nothing keeps.
+      // A held run posted nothing, whatever outcome rides along with it.
       const outcome =
-        signal.outcome === 'approve' || signal.outcome === 'comment'
+        signal.status !== 'held' &&
+        (signal.outcome === 'approve' || signal.outcome === 'comment')
           ? signal.outcome
           : null;
       const arm = loadReReviewConfig().enabled;

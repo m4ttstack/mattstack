@@ -48,6 +48,7 @@ import {
 } from '../latch/variants.ts';
 import { mrRef } from '../mr-ref.ts';
 import type { ReReviewLaunch } from '../review-launch.ts';
+import { readRounds } from '../review-rounds.ts';
 import type { ReviewState } from '../review-state.ts';
 import type { AuditEntry } from './audit.ts';
 import type { ReReviewConfig, TriageConfig } from './config.ts';
@@ -73,6 +74,18 @@ export interface LatchMrFacts {
   /** This board's reviewer is among the MR's GitLab approvers. Approvals
       from anyone else never touch this reviewer's latch. */
   approvedBySelf: boolean;
+  /** The MR's head commit; null or absent when unknown, which never counts
+      as covered by the last review. */
+  headSha?: string | null;
+  /** The MR author's username, whose replies after the last round still
+      earn a follow-up on an unchanged head. */
+  author?: string | null;
+}
+
+/** The last round the review ledger recorded for an MR. */
+export interface LastRound {
+  reviewedSha: string;
+  recordedAt: number;
 }
 
 type LatchPatch = Partial<Omit<LatchRow, 'mrUrl'>>;
@@ -121,6 +134,8 @@ export interface LatchPassDeps {
     opts?: { discussionId?: string }
   ): boolean;
   putLatchRow?(row: LatchRow): void;
+  /** The ledger's latest round for the MR; defaults to readRounds on `db`. */
+  lastRound?(mrUrl: string): LastRound | null;
 }
 
 export interface LatchPassResult {
@@ -160,6 +175,8 @@ export const LATCH_REPLY_GIVE_UP_MS = 24 * 60 * 60_000;
 const STUCK: BannerVariant = { state: 'error-stuck' };
 export const STUCK_REPLY =
   "The follow-up review didn't finish after 3 tries. The reviewer has been told.";
+export const COVERED_REPLY =
+  'The last review already covered your latest commits, so no new review started. Push new changes, then resolve this thread again.';
 
 /** The wait a decision maps to, or null for a refusal that never clears by
     itself. */
@@ -263,6 +280,7 @@ interface Tick {
   mr: LatchMrFacts;
   canon: LatchRef;
   carriers: LatchRef[];
+  detail: MRDetail;
   row: LatchRow;
   review: ReviewState | undefined;
   target: LatchTarget;
@@ -547,6 +565,7 @@ export async function runLatchPass(
         mr,
         canon,
         carriers: requestCarriers(latches),
+        detail,
         row,
         review,
         target,
@@ -731,7 +750,9 @@ async function landBackstop(
   // The tick's clock may be minutes old by now; the landing stamp is what
   // the re-arm grace measures from.
   const now = deps.now();
-  const outcome = review.outcome ?? null;
+  // A held write keeps the lane's previous outcome, which is not this run's
+  // verdict: a held run posted nothing.
+  const outcome = review.status === 'held' ? null : (review.outcome ?? null);
   const launchAt = row.launchAt;
   const landed = await landFollowUp(
     {
@@ -966,6 +987,9 @@ async function dispatch(
     if (from === 'queued') return waitQueued(t, 'review-in-flight');
     return waitError(t, 'review-in-flight');
   }
+  if (from !== 'error' && coveredByLastReview(t, lane)) {
+    return answerCovered(t, from);
+  }
   const launch = await deps.launchReReview(mr.mrUrl, mr.iid);
   if (launch.kind === 'error') return fail(t, launch.message);
 
@@ -991,6 +1015,101 @@ async function dispatch(
     mr.mrUrl
   );
   t.result.dispatched++;
+}
+
+/** The ledger's last round reviewed the MR's current head, was published,
+    and the author has not replied since, so a follow-up would have nothing
+    new to read. A run that started before the request can still be the one
+    that reached the head: it reviews in place across rounds. */
+function coveredByLastReview(t: Tick, lane: ReviewState | undefined): boolean {
+  const head = t.mr.headSha?.toLowerCase();
+  if (!head) return false;
+  const last = (
+    t.deps.lastRound ?? (url => readRounds(url, t.deps.db).at(-1) ?? null)
+  )(t.mr.mrUrl);
+  if (!last || !sameCommit(head, last.reviewedSha.toLowerCase())) return false;
+  if (!publishedRound(lane, last)) return false;
+  return !authorRepliedSince(t.detail, t.mr.author, last.recordedAt);
+}
+
+/** The review writes its ledger round before it posts, and can still hold
+    or fail after. Only a lane that landed done with a verdict at or after the
+    round, from a run that began before it, proves the round was posted. */
+function publishedRound(
+  lane: ReviewState | undefined,
+  last: LastRound
+): boolean {
+  return (
+    lane?.status === 'done' &&
+    !!lane.outcome &&
+    runStamp(lane) <= last.recordedAt &&
+    lane.updatedAt >= last.recordedAt
+  );
+}
+
+/** The ledger may record an abbreviated sha. */
+function sameCommit(a: string, b: string): boolean {
+  if (Math.min(a.length, b.length) < 7) return a === b;
+  return a.startsWith(b) || b.startsWith(a);
+}
+
+/** An unknown author can never be shown not to have replied. */
+function authorRepliedSince(
+  detail: MRDetail,
+  author: string | null | undefined,
+  since: number
+): boolean {
+  if (!author) return true;
+  const who = author.toLowerCase();
+  return detail.discussions.some(d =>
+    d.notes.some(
+      n =>
+        !n.system &&
+        n.author?.username.toLowerCase() === who &&
+        Date.parse(n.createdAt) > since
+    )
+  );
+}
+
+/** Answers a request the last review already covered: the latch re-arms with
+    a reply saying why no review started, and nothing is charged. */
+async function answerCovered(t: Tick, from: 'armed' | 'queued'): Promise<void> {
+  const moved = t.rows.cas(
+    t.mr.mrUrl,
+    [from],
+    {
+      phase: 'armed',
+      wait: null,
+      launchAt: null,
+      failures: 0,
+      stuck: false,
+      replyDue: COVERED_REPLY,
+    },
+    t.now,
+    { discussionId: t.canon.discussionId }
+  );
+  if (!moved) {
+    t.result.skipped++;
+    return;
+  }
+  await show(t, 'armed', { state: 'armed' }, 'unresolve');
+  await supersede(t.deps, t.mr, t.canon, t.carriers);
+  try {
+    await postReplyDue(
+      t.deps.gateway,
+      t.mr,
+      t.canon.discussionId,
+      COVERED_REPLY,
+      t.deps.db
+    );
+  } catch (err) {
+    // Still owed on the row: a later tick posts it.
+    console.error(
+      `latch pass: !${t.mr.iid} covered reply not posted: ${err instanceof Error ? err.message : err}`
+    );
+  }
+  audit(t, 'answered', { reason: 'head-already-reviewed' });
+  t.result.skipped++;
 }
 
 /** The run this latch waits on is alive while its lane is queued or
