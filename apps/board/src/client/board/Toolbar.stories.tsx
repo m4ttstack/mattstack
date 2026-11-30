@@ -45,9 +45,9 @@ type Story = StoryObj<typeof meta>;
 
 registerTheme(tuiTheme);
 
-const OFFERED: ShowItem[] = ['posted', 'notPosted', 'authorTurn', 'myDrafts'];
+const OFFERED: ShowItem[] = ['ready', 'notPosted', 'authorTurn', 'myDrafts'];
 const COUNTS: Record<ShowItem, number> = {
-  posted: 9,
+  ready: 9,
   notPosted: 6,
   authorTurn: 7,
   myDrafts: 1,

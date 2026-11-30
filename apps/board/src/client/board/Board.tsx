@@ -24,6 +24,7 @@ import { collapseLoginWithAliases } from '../../gates/login.ts';
 import type { GateRow } from '../../gates/store.ts';
 import { forgeWord, mrNoun, mrNouns, type ForgeKind } from '../../mr-ref.ts';
 import type { DeclineReason } from '../../peer/envelope.ts';
+import { DEFAULT_READY } from '../../ready.ts';
 import {
   sectionKey,
   sectionStatus,
@@ -474,7 +475,8 @@ export function Board() {
           new Set(usernames),
           m => m.iid === linkedIid,
           d.turn ?? ALL_TURN,
-          d.defaultMember === 'all' ? null : d.defaultMember
+          d.defaultMember === 'all' ? null : d.defaultMember,
+          d.ready ?? DEFAULT_READY
         );
         setDeepLink({ gateId: gateId!, iid: linkedIid, mrUrl: null });
       } else if (
@@ -494,7 +496,8 @@ export function Board() {
           new Set(usernames),
           m => m.webUrl === linkedUrl,
           d.turn ?? ALL_TURN,
-          d.defaultMember === 'all' ? null : d.defaultMember
+          d.defaultMember === 'all' ? null : d.defaultMember,
+          d.ready ?? DEFAULT_READY
         );
         setDeepLink({ gateId: null, iid: null, mrUrl: linkedUrl });
       }
@@ -1482,6 +1485,7 @@ export function Board() {
       merging.merging
     );
     const turnCfg = data.turn ?? ALL_TURN;
+    const readyCfg = data.ready ?? DEFAULT_READY;
     const need = (mr: BoardMRWithReview) =>
       self === null ? null : needOf(mr, self, now, draftResolved, turnCfg);
     const needsMe = (rows: BoardMRWithReview[]) =>
@@ -1501,6 +1505,7 @@ export function Board() {
         seatTab: isSeatTab,
         seat: self,
         member,
+        ready: readyCfg,
       });
     const offered = offeredFor(state.member);
     // The seat tab's count shows on the tab strip from every tab, and counts
@@ -1516,9 +1521,11 @@ export function Board() {
               seatTab: true,
               seat: self,
               member: 'all',
+              ready: readyCfg,
             }),
             turnCfg,
-            self
+            self,
+            readyCfg
           ).rows.length;
     // The roster counts this tab's All view, so a member's number matches the
     // rows that appear when they're picked and the numbers add up to All's.
@@ -1527,7 +1534,8 @@ export function Board() {
       state.off,
       offeredFor('all'),
       turnCfg,
-      self
+      self,
+      readyCfg
     );
     // Your own entry counts under your own view's picks, so it too matches
     // the rows picking it shows.
@@ -1537,7 +1545,8 @@ export function Board() {
         state.ownOff,
         offeredFor(username),
         turnCfg,
-        self
+        self,
+        readyCfg
       ).rows.length;
     const roster = (inferred ? inferRoster(tabFiltered) : data.members).map(
       m => ({
@@ -1554,7 +1563,8 @@ export function Board() {
       off,
       offered,
       turnCfg,
-      self
+      self,
+      readyCfg
     );
     // Counts what the board shows, after the person and Show picks, the way
     // the roster's numbers do.
@@ -1949,7 +1959,8 @@ export function Board() {
     setMenuOpen(false);
     setShowConfig(true);
   };
-  // Refs go stale between sweeps, so taking Not Posted off re-checks Slack
+  // Refs go stale between sweeps, so taking Not ready off re-checks Slack
+  // when Slack posts count as ready
   // (forced sweep, server-side); newly found rows land on the reload. The
   // other items ride the regular poll. Quiet unless it fails: a toast on
   // every chip click reads like something went wrong.
@@ -1957,7 +1968,11 @@ export function Board() {
     const turningOff = !off.includes(item);
     const nextOff = turningOff ? [...off, item] : off.filter(i => i !== item);
     update(isOwnView(state, self) ? { ownOff: nextOff } : { off: nextOff });
-    if (!(turningOff && item === 'notPosted' && data.local)) return;
+    const readsSlack =
+      data.slackEnabled &&
+      (data.ready ?? DEFAULT_READY).signals.includes('slackPost');
+    if (!(turningOff && item === 'notPosted' && data.local && readsSlack))
+      return;
     postAction('/slack/refresh', {}).then(result => {
       if (!result.ok)
         return addToast(`could not re-check Slack (${result.status})`);
@@ -1999,6 +2014,7 @@ export function Board() {
               null,
             toggle: toggleShow,
             turn: data.turn ?? ALL_TURN,
+            ready: data.ready ?? DEFAULT_READY,
             prs: memberFiltered.some(mr => isOwnMr(mr, seat) && onGitHub(mr)),
             forge: boardForge,
           }

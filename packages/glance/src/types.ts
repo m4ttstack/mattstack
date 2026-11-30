@@ -199,6 +199,12 @@ export interface PullRequest {
   author: UserRef;
   assignees: UserRef[];
   reviewers: Reviewer[];
+  /**
+   * Label names on the MR. Absent when the read did not ask for labels
+   * (GitLab's currentUser dashboard reads) and on a PullRequest built by an
+   * SDK version before labels were carried.
+   */
+  labels?: string[];
   /** Roles the current authenticated user has on this MR. Values: "author" | "reviewer" | "assignee". */
   roles: string[];
 
@@ -311,6 +317,8 @@ export interface MRDashboardProps {
   isDraft: boolean;
   author: UserRef;
   assignees: UserRef[];
+  /** Label names on the MR; empty when the read carried none. */
+  labels: string[];
   /** ISO 8601 timestamp of when the MR was created. */
   createdAt: string | null;
 

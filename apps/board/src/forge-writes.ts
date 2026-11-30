@@ -113,6 +113,23 @@ export async function githubSetDraft(
   return { kind: 'refused', reason: refusedReason(res.error, 'mr:action') };
 }
 
+export async function githubAddLabels(
+  repoName: string,
+  iid: number,
+  labels: string[],
+  command: Command = rtCommand
+): Promise<GithubWriteResult> {
+  const res = await command(
+    'mr:update',
+    { repoName, iid, addLabels: labels },
+    OPTS
+  );
+  if (res.ok) return { kind: 'done' };
+  if (unanswered(res.error))
+    return { kind: 'unanswered', reason: ACTION_UNANSWERED };
+  return { kind: 'refused', reason: refusedReason(res.error, 'mr:update') };
+}
+
 export async function githubPostNote(
   repoName: string,
   iid: number,
@@ -211,5 +228,24 @@ export async function gitlabPostNote(
     return { kind: 'done', noteId: note.id };
   } catch (err) {
     return { kind: 'failed', message: errorMessage(err) };
+  }
+}
+
+export async function gitlabAddLabels(
+  provider: Source<Pick<GitLabProvider, 'addPullRequestLabels'>>,
+  path: string,
+  iid: number,
+  labels: string[],
+  onError?: (message: string) => void
+): Promise<Written<'done' | 'failed'>> {
+  try {
+    await (
+      await resolveSource(provider)
+    ).addPullRequestLabels(path, iid, labels);
+    return { kind: 'done' };
+  } catch (err) {
+    const message = errorMessage(err);
+    onError?.(message);
+    return { kind: 'failed', message };
   }
 }

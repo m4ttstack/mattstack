@@ -8,6 +8,7 @@ import {
   LabeledSeg,
 } from '@mattstack/tui-kit';
 import { mrNouns, type ForgeKind } from '../../mr-ref.ts';
+import type { ReadyConfig } from '../../ready.ts';
 import type { TurnConfig } from '../../turn.ts';
 import { effectiveSort, GROUP_KEYS, sortKeysFor } from '../../view.ts';
 import type { GroupKey, ShowItem, ViewState } from '../../view.ts';
@@ -34,6 +35,8 @@ export interface ShowMenuModel {
   forge?: ForgeKind;
   /** The board's whose-turn signals, which the Waiting on author tip names. */
   turn?: TurnConfig;
+  /** The team's ready signals, which the Ready tip names. */
+  ready?: ReadyConfig;
 }
 
 const slackPlace = (channel: string | null) =>
@@ -46,10 +49,10 @@ export function showLabel(
   forge: ForgeKind = 'gitlab'
 ): string {
   switch (item) {
-    case 'posted':
-      return `Posted to ${slackPlace(channel)}`;
+    case 'ready':
+      return 'Ready';
     case 'notPosted':
-      return 'Not Posted';
+      return 'Not ready';
     case 'authorTurn':
       return 'Waiting on author';
     case 'myDrafts':
@@ -65,8 +68,8 @@ export function showDescription(
   forge: ForgeKind = 'gitlab'
 ): string {
   switch (item) {
-    case 'posted':
-      return 'announced for review';
+    case 'ready':
+      return 'ready for review';
     case 'notPosted':
       return `not posted to ${slackPlace(channel)} yet`;
     case 'authorTurn':

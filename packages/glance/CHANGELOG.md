@@ -1,5 +1,18 @@
 # @mattstack/glance
 
+## 0.34.0
+
+### Minor Changes
+
+- `PullRequest.labels?: string[]` carries label names, and
+  `MRDashboardProps.labels` is always a list (`[]` when the read carried
+  none). Both GitHub reads and GitLab's by-author, project, single-MR and
+  by-branch reads fill it. GitLab's currentUser dashboard reads leave it
+  absent: they sit at 247 of gitlab.com's complexity cap of 250.
+- GitLab's by-author read pages by 75 and follows the cursor, instead of
+  one page of 100, so an author's MRs past the first page are no longer
+  dropped. With labels it scores 233.
+
 ## 0.33.4
 
 ### Patch Changes

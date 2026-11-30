@@ -153,6 +153,7 @@ export const mergeable: MRDashboardProps = {
   isDraft: false,
   author,
   assignees: [author],
+  labels: [],
   createdAt: '2026-03-09T14:30:00Z',
   sourceBranch: 'feat/mr-dashboard-props',
   targetBranch: 'main',

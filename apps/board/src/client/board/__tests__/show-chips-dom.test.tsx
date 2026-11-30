@@ -46,14 +46,14 @@ afterEach(async () => {
   container.remove();
 });
 
-const COUNTS = { posted: 4, notPosted: 3, authorTurn: 2, myDrafts: 0, mine: 0 };
+const COUNTS = { ready: 4, notPosted: 3, authorTurn: 2, myDrafts: 0, mine: 0 };
 
 test('a chip per offered item, checked when its rows are on the board', async () => {
   await React.act(async () => {
     root.render(
       <ShowChips
         show={{
-          offered: ['posted', 'notPosted', 'authorTurn'],
+          offered: ['ready', 'notPosted', 'authorTurn'],
           off: ['notPosted'],
           counts: COUNTS,
           channel: 'example-reviews',
@@ -64,8 +64,8 @@ test('a chip per offered item, checked when its rows are on the board', async ()
   });
   const chips = [...container.querySelectorAll('.tui-show-chip')];
   expect(chips.map(c => c.textContent)).toEqual([
-    'Posted to #example-reviews4',
-    'Not Posted3',
+    'Ready4',
+    'Not ready3',
     'Waiting on author2',
   ]);
   expect(
@@ -109,7 +109,7 @@ test('the drawer offers the display settings link under its show row', async () 
           offered: ['authorTurn'],
           off: [],
           counts: {
-            posted: 0,
+            ready: 0,
             notPosted: 0,
             authorTurn: 2,
             myDrafts: 0,

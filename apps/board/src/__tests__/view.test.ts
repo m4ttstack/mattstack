@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import type { TabConfig } from '../config.ts';
 import type { BoardMR, BoardSyncError } from '../data.ts';
+import { DEFAULT_READY, type ReadyConfig } from '../ready.ts';
 import { ALL_TURN } from '../turn.ts';
 import {
   activeOff,
@@ -25,10 +26,12 @@ import {
   isOwnMr,
   isOwnView,
   isPeered,
+  matchesShowItem,
   NEEDS_ME_TAB,
   nestStacks,
   offeredShowItems,
   oldestFirst,
+  parseTabPicks,
   parseViewState,
   resolveStandDownTarget,
   rosterUsernamesFor,
@@ -136,10 +139,10 @@ describe('filterByShow', () => {
     threadSummary: { awaiting: 2, replied: 0, resolved: 0 },
   } as any);
   const list = [posted, notPosted, unresolved, draft, authorsTurn];
-  const ALL = ['posted', 'notPosted', 'authorTurn', 'myDrafts'] as const;
+  const ALL = ['ready', 'notPosted', 'authorTurn', 'myDrafts'] as const;
 
   test('drafts stay hidden wherever My drafts is not offered', () => {
-    const offered = ['posted', 'notPosted', 'authorTurn'] as const;
+    const offered = ['ready', 'notPosted', 'authorTurn'] as const;
     const r = filterByShow(list, [], offered, ALL_TURN);
     expect(r.rows).not.toContain(draft);
     expect(r.rows).toHaveLength(4);
@@ -149,7 +152,7 @@ describe('filterByShow', () => {
     const r = filterByShow(list, [], ALL, ALL_TURN);
     expect(r.rows).toHaveLength(5);
     expect(r.counts).toEqual({
-      posted: 3,
+      ready: 3,
       notPosted: 2,
       authorTurn: 1,
       myDrafts: 1,
@@ -212,7 +215,7 @@ describe('filterByShow', () => {
     const r = filterByShow(
       [posted, own],
       ['mine'],
-      ['posted', 'notPosted', 'mine'],
+      ['ready', 'notPosted', 'mine'],
       ALL_TURN,
       'pat'
     );
@@ -222,7 +225,7 @@ describe('filterByShow', () => {
   test('an off item counts the rows switching it on would bring back', () => {
     const r = filterByShow(list, ['notPosted', 'authorTurn'], ALL, ALL_TURN);
     expect(r.counts).toEqual({
-      posted: 2,
+      ready: 2,
       notPosted: 2,
       authorTurn: 1,
       myDrafts: 1,
@@ -240,7 +243,7 @@ describe('offeredShowItems', () => {
   };
   test('the All view offers everything but your drafts, plus My MRs', () => {
     expect(offeredShowItems(base)).toEqual([
-      'posted',
+      'ready',
       'notPosted',
       'authorTurn',
       'mine',
@@ -248,7 +251,7 @@ describe('offeredShowItems', () => {
   });
   test('picking yourself drops waiting on author', () => {
     expect(offeredShowItems({ ...base, member: 'Alice' })).toEqual([
-      'posted',
+      'ready',
       'notPosted',
       'myDrafts',
     ]);
@@ -290,7 +293,7 @@ describe('visibleByAuthor', () => {
       threadSummary: waiting,
     } as any),
   ];
-  const ALL = ['posted', 'notPosted', 'authorTurn', 'myDrafts'] as const;
+  const ALL = ['ready', 'notPosted', 'authorTurn', 'myDrafts'] as const;
 
   test('the counts add up to the total, own MRs never waiting on you', () => {
     const v = visibleByAuthor(rows, ['authorTurn'], ALL, ALL_TURN, 'alice');
@@ -1405,11 +1408,11 @@ describe('parseViewState', () => {
   test('your own view keeps its stored Show picks apart from the rest', () => {
     const v = parseViewState(
       '?off=notPosted',
-      { off: ['posted'], ownOff: ['authorTurn', 'posted'] },
+      { off: ['posted'], ownOff: ['authorTurn', 'posted'] } as any,
       members
     );
     expect(v.off).toEqual(['notPosted']);
-    expect(v.ownOff).toEqual(['posted', 'authorTurn']);
+    expect(v.ownOff).toEqual(['ready', 'authorTurn']);
   });
   test('with no stored own picks, your view starts from the shared ones', () => {
     expect(parseViewState('?off=myDrafts', null, members).ownOff).toEqual([
@@ -1556,9 +1559,9 @@ describe('serializeViewState', () => {
 });
 
 describe('activeOff', () => {
-  const v = { off: ['notPosted' as const], ownOff: ['posted' as const] };
+  const v = { off: ['notPosted' as const], ownOff: ['ready' as const] };
   test('your own roster entry uses your own picks', () => {
-    expect(activeOff({ ...v, member: 'Alice' }, 'alice')).toEqual(['posted']);
+    expect(activeOff({ ...v, member: 'Alice' }, 'alice')).toEqual(['ready']);
     expect(isOwnView({ member: 'alice' }, 'alice')).toBe(true);
   });
   test('All and teammates share the other picks', () => {
@@ -1748,5 +1751,149 @@ describe('approvalSlots', () => {
         mr({ reviews: { required: null, given: 0, remaining: 0 } as never })
       )
     ).toBeNull();
+  });
+});
+
+describe('the Ready Show item', () => {
+  const labelCfg: ReadyConfig = {
+    signals: ['label'],
+    labels: ['Ready-For-Review'],
+    actions: [],
+  };
+  const labelled = mr({ iid: 21, labels: ['ready-for-review'] } as any);
+  const plain = mr({ iid: 22, labels: [] } as any);
+  const posted = mr({
+    iid: 23,
+    slack: { status: 'found', reactions: [], posted: true },
+  } as any);
+
+  test('a label config matches a labelled row and not an unlabelled one', () => {
+    expect(matchesShowItem(labelled, 'ready', ALL_TURN, null, labelCfg)).toBe(
+      true
+    );
+    expect(matchesShowItem(plain, 'ready', ALL_TURN, null, labelCfg)).toBe(
+      false
+    );
+  });
+  test('the default config is a team Slack post, as Posted was', () => {
+    expect(matchesShowItem(posted, 'ready', ALL_TURN)).toBe(true);
+    expect(
+      matchesShowItem(labelled, 'ready', ALL_TURN, null, DEFAULT_READY)
+    ).toBe(false);
+  });
+  test('filterByShow counts ready rows under the given config', () => {
+    const r = filterByShow(
+      [labelled, plain, posted],
+      [],
+      ['ready'],
+      ALL_TURN,
+      null,
+      labelCfg
+    );
+    expect(r.counts.ready).toBe(1);
+  });
+  test('the default picks keep a row ready by label and hide one that is not', () => {
+    const r = filterByShow(
+      [labelled, plain],
+      DEFAULT_VIEW.off,
+      ['ready', 'notPosted'],
+      ALL_TURN,
+      null,
+      labelCfg
+    );
+    expect(r.rows.map(m => m.iid)).toEqual([21]);
+    expect(r.counts.ready).toBe(1);
+    expect(r.counts.notPosted).toBe(1);
+  });
+  test('Not ready is the complement of Ready under any config', () => {
+    for (const row of [labelled, plain, posted])
+      expect(matchesShowItem(row, 'notPosted', ALL_TURN, null, labelCfg)).toBe(
+        !matchesShowItem(row, 'ready', ALL_TURN, null, labelCfg)
+      );
+  });
+  test('with no ready signals neither chip is offered and the default picks hide nothing', () => {
+    const none: ReadyConfig = { signals: [], labels: [], actions: [] };
+    const offered = offeredShowItems({
+      slackEnabled: true,
+      seatTab: false,
+      seat: 'alice',
+      member: 'all',
+      ready: none,
+    });
+    expect(offered).not.toContain('ready');
+    expect(offered).not.toContain('notPosted');
+    const r = filterByShow(
+      [labelled, plain, posted],
+      DEFAULT_VIEW.off,
+      offered,
+      ALL_TURN,
+      null,
+      none
+    );
+    expect(r.rows).toHaveLength(3);
+  });
+  test('a label signal with no label names offers neither chip', () => {
+    const base = {
+      slackEnabled: true,
+      seatTab: false,
+      seat: 'alice',
+      member: 'all',
+    };
+    const noNames: ReadyConfig = {
+      signals: ['label'],
+      labels: [],
+      actions: [],
+    };
+    expect(offeredShowItems({ ...base, ready: noNames })).not.toContain(
+      'notPosted'
+    );
+    expect(
+      offeredShowItems({
+        ...base,
+        ready: { ...noNames, signals: ['label', 'slackPost'] },
+      })
+    ).toContain('notPosted');
+    expect(
+      offeredShowItems({
+        ...base,
+        slackEnabled: false,
+        ready: { ...noNames, signals: ['label', 'slackPost'] },
+      })
+    ).not.toContain('notPosted');
+  });
+  test('a stored posted pick maps to ready', () => {
+    const v = parseViewState(
+      '',
+      { off: ['posted', 'myDrafts'], ownOff: ['posted'] } as any,
+      []
+    );
+    expect(v.off).toEqual(['ready', 'myDrafts']);
+    expect(v.ownOff).toEqual(['ready']);
+  });
+  test('a posted pick in the URL maps to ready', () => {
+    expect(parseViewState('?off=posted', null, []).off).toEqual(['ready']);
+  });
+  test('stored tab picks map posted to ready', () => {
+    const picks = parseTabPicks({
+      t: { member: 'all', off: ['posted', 'myDrafts'], ownOff: ['posted'] },
+    });
+    expect(picks.t).toEqual({
+      member: 'all',
+      off: ['ready', 'myDrafts'],
+      ownOff: ['ready'],
+    });
+  });
+  test('Ready is offered without Slack when another signal is configured', () => {
+    const base = {
+      slackEnabled: false,
+      seatTab: false,
+      seat: 'alice',
+      member: 'all',
+    };
+    expect(offeredShowItems({ ...base, ready: labelCfg })).toContain('ready');
+    expect(offeredShowItems({ ...base, ready: labelCfg })).toContain(
+      'notPosted'
+    );
+    expect(offeredShowItems(base)).not.toContain('ready');
   });
 });

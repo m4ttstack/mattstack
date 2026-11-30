@@ -196,6 +196,13 @@ export const MR_LIST_FRAGMENT = `
   }
 `;
 
+/**
+ * Label names, selected beside the fragment on the reads a board builds rows
+ * from. Kept off MRDashboardFields: the currentUser dashboard documents sit at
+ * 247 of gitlab.com's 250 complexity cap.
+ */
+const MR_LABELS_SELECTION = 'labels(first: 20) { nodes { title } }';
+
 const AUTHORED_QUERY = `
   query GlanceDashboardAuthored($state: MergeRequestState!) {
     currentUser {
@@ -302,6 +309,8 @@ interface GQLMR {
   author: GQLUser;
   assignees: { nodes: GQLUser[] };
   reviewers: { nodes: GQLReviewerNode[] };
+  /** Present only on documents that select MR_LABELS_SELECTION. */
+  labels?: { nodes: Array<{ title: string }> } | null;
   approvedBy: { nodes: GQLUser[] };
   approvalsLeft: number | null;
   resolvableDiscussionsCount: number | null;
@@ -529,6 +538,7 @@ function toMR(
     sha: gql.diffHeadSha,
     author: toUserRef(gql.author, baseURL, token),
     assignees: gql.assignees.nodes.map((u) => toUserRef(u, baseURL, token)),
+    ...(gql.labels !== undefined && { labels: (gql.labels?.nodes ?? []).map((l) => l.title) }),
     reviewers: gql.reviewers.nodes.map((u) => toReviewer(u, baseURL, token)),
     roles: [role],
     pipeline: gql.headPipeline ? toPipeline(gql.headPipeline, baseURL) : null,
@@ -570,6 +580,7 @@ const MR_DETAIL_QUERY = `
     project(fullPath: $projectPath) {
       mergeRequest(iid: $iid) {
         ...MRDashboardFields
+        ${MR_LABELS_SELECTION}
       }
     }
   }
@@ -606,10 +617,6 @@ async function mapInFlight<T, R>(items: T[], limit: number, fn: (item: T) => Pro
   return results;
 }
 
-interface MRBatchResponse {
-  project: { mergeRequests: { nodes: GQLMR[] } } | null;
-}
-
 interface MRBranchPageResponse {
   project: {
     mergeRequests: { nodes: GQLMR[]; pageInfo?: { hasNextPage: boolean; endCursor: string | null } };
@@ -618,11 +625,13 @@ interface MRBranchPageResponse {
 
 /** All MRs in a project by a single author, with full dashboard fields. */
 const MR_BY_AUTHOR_QUERY = `
-  query GlanceMRByAuthor($projectPath: ID!, $author: String!, $state: MergeRequestState) {
+  query GlanceMRByAuthor($projectPath: ID!, $author: String!, $state: MergeRequestState, $after: String) {
     project(fullPath: $projectPath) {
-      mergeRequests(authorUsername: $author, state: $state, first: 100) {
+      mergeRequests(authorUsername: $author, state: $state, first: 75, after: $after) {
+        pageInfo { hasNextPage endCursor }
         nodes {
           ...MRDashboardFields
+          ${MR_LABELS_SELECTION}
         }
       }
     }
@@ -638,6 +647,7 @@ const MR_PROJECT_QUERY = `
         pageInfo { hasNextPage endCursor }
         nodes {
           ...MRDashboardFields
+          ${MR_LABELS_SELECTION}
         }
       }
     }
@@ -653,6 +663,7 @@ const MR_PROJECT_QUERY_NO_STATE = `
         pageInfo { hasNextPage endCursor }
         nodes {
           ...MRDashboardFields
+          ${MR_LABELS_SELECTION}
         }
       }
     }
@@ -668,6 +679,7 @@ const MR_PROJECT_LIST_QUERY = `
         pageInfo { hasNextPage endCursor }
         nodes {
           ...MRListFields
+          ${MR_LABELS_SELECTION}
         }
       }
     }
@@ -683,6 +695,7 @@ const MR_PROJECT_LIST_QUERY_NO_STATE = `
         pageInfo { hasNextPage endCursor }
         nodes {
           ...MRListFields
+          ${MR_LABELS_SELECTION}
         }
       }
     }
@@ -934,6 +947,7 @@ const MR_BY_BRANCHES_QUERY = `
         pageInfo { hasNextPage endCursor }
         nodes {
           ...MRDashboardFields
+          ${MR_LABELS_SELECTION}
         }
       }
     }
@@ -1251,18 +1265,31 @@ export class GitLabProvider implements GitProvider {
       const projectPath = requireProjectPath(options.projectPath, 'authorUsernames');
       const query = measured(exclude ? 'GlanceMRByAuthor.excludingTargets' : 'GlanceMRByAuthor');
       const perAuthor = await Promise.all(
-        options.authorUsernames.map((author) =>
-          this.runQuery<MRBatchResponse>('fetchPullRequests.byAuthor', query, {
-            projectPath,
-            author,
-            state: apiState,
-            ...(exclude && { notTarget: exclude }),
-          }),
-        ),
+        options.authorUsernames.map(async (author) => {
+          const nodes: GQLMR[] = [];
+          let after: string | null = null;
+          do {
+            const resp: MRProjectResponse = await this.runQuery<MRProjectResponse>('fetchPullRequests.byAuthor', query, {
+              projectPath,
+              author,
+              state: apiState,
+              after,
+              ...(exclude && { notTarget: exclude }),
+            });
+            const conn = resp.project?.mergeRequests;
+            nodes.push(...(conn?.nodes ?? []));
+            const next = conn?.pageInfo?.hasNextPage ? conn.pageInfo.endCursor : null;
+            if (next !== null && next === after) {
+              throw new Error(`fetchPullRequests.byAuthor: non-advancing cursor '${next}' for ${projectPath}`);
+            }
+            after = next;
+          } while (after !== null);
+          return nodes;
+        }),
       );
       const byId = new Map<string, PullRequest>();
-      for (const resp of perAuthor) {
-        for (const gql of resp.project?.mergeRequests?.nodes ?? []) {
+      for (const nodes of perAuthor) {
+        for (const gql of nodes) {
           const pr = toMR(gql, 'author', this.baseURL, null, this.token);
           if (filterSet && !filterSet.has(pr.state as MRState)) continue;
           byId.set(pr.id, pr);

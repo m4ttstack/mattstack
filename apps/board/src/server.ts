@@ -186,9 +186,11 @@ import {
 } from './forge-rebase.ts';
 import { createForgeSelf, launchIdentity } from './forge-self.ts';
 import {
+  githubAddLabels,
   githubMrWrite,
   githubPostNote,
   githubSetDraft,
+  gitlabAddLabels,
   gitlabMrWrite,
   gitlabPostNote,
   gitlabSetDraft,
@@ -389,6 +391,14 @@ import {
   slackMatchPayload,
   type SlackMatch,
 } from './peer/slack-match.ts';
+import {
+  runReadyActions,
+  UnknownReadyAction,
+  type StepOutcome,
+} from './ready-actions.ts';
+import { readyPortsFor } from './ready-ports.ts';
+import { readReadyConfig } from './ready-setting.ts';
+import { READY_ACTION_KINDS, type ReadyActionKind } from './ready.ts';
 import { runRebaseChain } from './rebase-chain.ts';
 import { launchReopen, type ReopenIo } from './reopen-launch.ts';
 import {
@@ -1340,6 +1350,83 @@ function githubRepoName(mr: BoardMR): string | null {
 
 const noRtRepo = () => `this ${boardNoun()} has no rt repo`;
 
+type DraftWrite =
+  | { ok: true; title?: string; recovered?: boolean; verified?: false }
+  | { ok: false; error: string; response: Response };
+
+const draftRefusal = (error: string, status: number): DraftWrite => ({
+  ok: false,
+  error,
+  response: new Response(error, { status }),
+});
+
+/** Flip one MR between draft and ready. On GitLab there is no draft flag:
+    the draft state IS the title prefix, so rewriting the title is the whole
+    operation, both directions. GitHub toggles its flag through the daemon. */
+async function setDraftFor(mr: BoardMR, draft: boolean): Promise<DraftWrite> {
+  if (config.forge.kind === 'github') {
+    const repoName = githubRepoName(mr);
+    if (!repoName) return draftRefusal(noRtRepo(), 400);
+    const result = await githubSetDraft(repoName, mr.iid, draft);
+    if (result.kind !== 'done')
+      return {
+        ok: false,
+        error: result.reason,
+        response: githubWriteFailure(result),
+      };
+    return { ok: true };
+  }
+  const path = projectPathFromWebUrl(mr.webUrl!, config);
+  if (!path)
+    return draftRefusal(
+      `could not derive a project path from "${mr.webUrl}"`,
+      400
+    );
+  const result = await gitlabSetDraft(gitlab, path, mr.iid, draft, message =>
+    console.error(
+      `draft update failed for !${mr.iid} (draft=${draft}): ${message}`
+    )
+  );
+  if (result.kind === 'failed')
+    return draftRefusal(`gitlab update failed: ${result.message}`, 502);
+  return {
+    ok: true,
+    title: result.title,
+    recovered: result.recovered,
+    verified: result.verified,
+  };
+}
+
+/** MRs a /ready is running for: a one-click action, so a double click must
+    not post the review request twice. */
+const readyRunning = new Set<string>();
+
+async function addLabelsFor(
+  mr: BoardMR,
+  labels: string[]
+): Promise<StepOutcome> {
+  if (config.forge.kind === 'github') {
+    const repoName = githubRepoName(mr);
+    if (!repoName) return { ok: false, error: noRtRepo() };
+    const result = await githubAddLabels(repoName, mr.iid, labels);
+    return result.kind === 'done'
+      ? { ok: true }
+      : { ok: false, error: result.reason };
+  }
+  const path = projectPathFromWebUrl(mr.webUrl!, config);
+  if (!path)
+    return {
+      ok: false,
+      error: `could not derive a project path from "${mr.webUrl}"`,
+    };
+  const result = await gitlabAddLabels(gitlab, path, mr.iid, labels, message =>
+    console.error(`label update failed for !${mr.iid}: ${message}`)
+  );
+  return result.kind === 'done'
+    ? { ok: true }
+    : { ok: false, error: `gitlab update failed: ${result.message}` };
+}
+
 function githubWriteFailure(
   result: Exclude<GithubWriteResult, { kind: 'done' }>
 ): Response {
@@ -1702,6 +1789,40 @@ type ReviewRequestResult =
     already in the channel is never posted again: one MR links to the message
     it found, several are refused. */
 async function postReviewRequest(
+  slackToken: string,
+  picked: BoardMR[],
+  targetChannel: string,
+  header: string | null,
+  textOverride?: string
+): Promise<ReviewRequestResult> {
+  const urls = picked.map(m => m.webUrl!);
+  // Refused, not queued: the post already running is the one the person
+  // asked for, and a second check would race it.
+  if (urls.some(u => reviewPostsRunning.has(u)))
+    return {
+      kind: 'failed',
+      step: 'post',
+      error: `a review request for this ${boardNoun()} is already being posted`,
+    };
+  for (const u of urls) reviewPostsRunning.add(u);
+  try {
+    return await postReviewRequestOnce(
+      slackToken,
+      picked,
+      targetChannel,
+      header,
+      textOverride
+    );
+  } finally {
+    for (const u of urls) reviewPostsRunning.delete(u);
+  }
+}
+
+/** MRs whose review request is being posted, by any caller: the existing
+    message check and the post are separate awaits. */
+const reviewPostsRunning = new Set<string>();
+
+async function postReviewRequestOnce(
   slackToken: string,
   picked: BoardMR[],
   targetChannel: string,
@@ -2792,6 +2913,7 @@ const httpServer = Bun.serve({
             scopeKnownSections: snapshot.scopeKnownSections,
             staleAfterDays: config.staleAfterDays,
             turn: readTurnConfig(),
+            ready: readReadyConfig(),
             tabs: config.tabs,
           }),
           { headers: { 'content-type': 'application/json' } }
@@ -4023,11 +4145,9 @@ const httpServer = Bun.serve({
         }
       }
       case '/draft': {
-        // Flip one of your own MRs between draft and ready. On GitLab there is no
-        // draft flag: the draft state IS the title prefix, so rewriting the
-        // title is the whole operation, both directions. GitHub toggles its
-        // draft flag through the daemon. Gated to your own MRs on both
-        // sides (the menu item only renders for them, and this refuses others').
+        // Flip one of your own MRs between draft and ready (setDraftFor).
+        // Gated to your own MRs on both sides (the menu item only renders for
+        // them, and this refuses others').
         if (req.method !== 'POST')
           return new Response('method not allowed', { status: 405 });
         if (!isLocalRequest(req, server))
@@ -4073,45 +4193,121 @@ const httpServer = Bun.serve({
             headers: { 'content-type': 'application/json' },
           });
         }
-        if (config.forge.kind === 'github') {
-          const repoName = githubRepoName(mr);
-          if (!repoName) return new Response(noRtRepo(), { status: 400 });
-          server.timeout(req, 0);
-          const result = await githubSetDraft(repoName, parsed.iid, draft);
-          if (result.kind !== 'done') return githubWriteFailure(result);
-          cache.invalidate();
-          return Response.json({ ok: true, draft });
-        }
-        const path = projectPathFromWebUrl(parsed.mrUrl, config);
-        if (!path)
-          return new Response(
-            `could not derive a project path from "${parsed.mrUrl}"`,
-            { status: 400 }
-          );
-        const result = await gitlabSetDraft(
-          gitlab,
-          path,
-          parsed.iid,
-          draft,
-          message =>
-            console.error(
-              `draft update failed for !${parsed.iid} (draft=${draft}): ${message}`
-            )
-        );
-        if (result.kind === 'failed')
-          return new Response(`gitlab update failed: ${result.message}`, {
-            status: 502,
-          });
+        // A GitHub write waits on the daemon past Bun's idle timeout.
+        if (config.forge.kind === 'github') server.timeout(req, 0);
+        const written = await setDraftFor(mr, draft);
+        if (!written.ok) return written.response;
         // The cached snapshot still has the old state; drop it so the next
         // /data.json reflects the flip instead of waiting out the cache TTL.
         cache.invalidate();
-        const { title, recovered, verified } = result;
+        if (config.forge.kind === 'github')
+          return Response.json({ ok: true, draft });
+        const { title, recovered, verified } = written;
         return new Response(
           JSON.stringify({ ok: true, draft, title, recovered, verified }),
           {
             headers: { 'content-type': 'application/json' },
           }
         );
+      }
+      case '/ready': {
+        // Set to ready: clear draft, then run the team's ready actions; or,
+        // with `action`, run that one kind alone. Same guards as /draft.
+        if (req.method !== 'POST')
+          return new Response('method not allowed', { status: 405 });
+        if (!isLocalRequest(req, server))
+          return new Response('forbidden', { status: 403 });
+        {
+          const notJson = requireJsonBody(req);
+          if (notJson) return notJson;
+        }
+        if (config.forge.kind === 'gitlab' && !gitlabToken)
+          return new Response('gitlab token not configured', { status: 400 });
+        let body: unknown;
+        try {
+          body = await req.json();
+        } catch {
+          return new Response('invalid json', { status: 400 });
+        }
+        const parsed = parseReviewRequestBody(body);
+        const action = (body as { action?: unknown })?.action;
+        if (
+          !parsed ||
+          (action !== undefined &&
+            !READY_ACTION_KINDS.includes(action as ReadyActionKind))
+        ) {
+          return new Response(
+            `expected { mrUrl: string, iid: number, action?: ${READY_ACTION_KINDS.join(' | ')} }`,
+            { status: 400 }
+          );
+        }
+        const snapshot = await cache.get();
+        const mr = snapshot.mrs.find(m => m.webUrl === parsed.mrUrl);
+        if (!mr)
+          return new Response(`unknown ${boardNoun()} "${parsed.mrUrl}"`, {
+            status: 400,
+          });
+        if (onGitHub(mr) !== (config.forge.kind === 'github'))
+          return new Response(FORGE_NOT_YET, { status: 400 });
+        {
+          const mismatch = iidMismatch(parsed, mr);
+          if (mismatch) return mismatch;
+        }
+        {
+          const refused = requireOwnMr(mr);
+          if (refused) return refused;
+        }
+        if (readyRunning.has(parsed.mrUrl))
+          return new Response(`already setting this ${boardNoun()} to ready`, {
+            status: 409,
+          });
+        server.timeout(req, 0);
+        const ports = readyPortsFor(mr, {
+          setDraft: setDraftFor,
+          addLabels: addLabelsFor,
+          postTeam: async current => {
+            if (!slackToken)
+              return { ok: false, error: 'slack not configured' };
+            const channel = withReviewChannel(
+              () => channelForMR(config, current),
+              Boolean
+            );
+            if (!channel) return { ok: false, error: NO_REVIEW_CHANNEL };
+            const result = await postReviewRequest(
+              slackToken,
+              [current],
+              channel,
+              null
+            );
+            switch (result.kind) {
+              case 'posted':
+                return { ok: true };
+              case 'linked':
+              case 'already':
+                return { ok: true, note: 'already in slack' };
+              case 'failed':
+                return { ok: false, error: result.error };
+            }
+          },
+        });
+        let steps;
+        readyRunning.add(parsed.mrUrl);
+        try {
+          steps = await runReadyActions({
+            actions: readReadyConfig().actions,
+            which: (action as ReadyActionKind | undefined) ?? 'all',
+            isDraft: mr.isDraft,
+            ports,
+          });
+        } catch (err) {
+          if (err instanceof UnknownReadyAction)
+            return new Response(err.message, { status: 400 });
+          throw err;
+        } finally {
+          readyRunning.delete(parsed.mrUrl);
+        }
+        cache.invalidate();
+        return Response.json({ ok: true, steps });
       }
       case '/mr/refresh': {
         // Re-read one MR from its forge into the daemon's store. The store's

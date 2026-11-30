@@ -71,6 +71,10 @@ const oauthRule = z.union([
 // what an absent list reads as; the board reader applies it, never the store.
 const AUTHOR_SIGNALS = ["threads", "changesRequested", "conflicts", "rebase", "ciFailing", "readyToMerge"] as const;
 const REVIEWER_SIGNALS = ["assigned", "approvalReset", "repliedThreads"] as const;
+// board's ready.ts owns these lists, as with the turn signals above.
+const READY_SIGNALS = ["label", "slackPost", "reviewers", "notDraft"] as const;
+const nonEmptyNames = z.array(z.string().min(1)).min(1);
+const readyKind = <K extends string>(kind: K) => z.literal(kind).meta({ title: "Action" });
 
 // Mirrors board's own loader (parseTabs), which refuses to start on a tab
 // list these rules would reject.
@@ -334,6 +338,37 @@ export const SCHEMAS = {
       default: [...REVIEWER_SIGNALS],
     }),
   }),
+  "board.ready": z.looseObject({
+    signals: z.array(z.enum(READY_SIGNALS)).optional().meta({
+      title: "Counts as ready",
+      labels: {
+        label: "Ready label on the MR",
+        slackPost: "Posted in the team channel",
+        reviewers: "Reviewers assigned",
+        notDraft: "Out of draft",
+      },
+      default: ["slackPost"],
+    }),
+  }),
+  "board.readyActions": z.array(z.discriminatedUnion("kind", [
+    z.looseObject({ kind: readyKind("clearDraft") }),
+    // GitLab takes labels as one comma-separated string, so a comma would split a name.
+    z.looseObject({ kind: readyKind("label"), names: z.array(z.string().min(1).regex(/^[^,]+$/)).min(1).meta({ title: "Labels", description: "Label names to add to the MR." }) }),
+    z.looseObject({ kind: readyKind("slack") }),
+    z.looseObject({ kind: readyKind("reviewers"), usernames: nonEmptyNames.meta({ title: "Reviewers", description: "Forge usernames to assign as reviewers." }) }),
+    z.looseObject({ kind: readyKind("githubTeam"), slug: z.string().min(1).meta({ title: "Team", description: "GitHub team slug to request review from." }) }),
+    z.looseObject({ kind: readyKind("notifyPeers") }),
+  ]).meta({
+    title: "Ready action",
+    labels: {
+      clearDraft: "Clear draft",
+      label: "Add label",
+      slack: "Post to team channel",
+      reviewers: "Assign reviewers",
+      githubTeam: "Request a GitHub team",
+      notifyPeers: "Notify mattstack teammates",
+    },
+  })).meta({ title: "Ready actions" }),
   "board.triage": z.looseObject({
     enabled: z.boolean().optional(),
     cooldownMinutes: z.number().optional(),

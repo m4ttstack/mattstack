@@ -4,6 +4,7 @@ import type { GateDomain } from '@mattstack/gate-kit';
 import type { TabConfig } from '../config.ts';
 import type { BoardMR, BoardSyncError } from '../data.ts';
 import type { GateRow } from '../gates/store.ts';
+import type { ReadyConfig } from '../ready.ts';
 import type { RespondStatus } from '../respond-outcome.ts';
 import type { ReviewRevision } from '../review-revision.ts';
 import type { ReactedBy } from '../slack-emoji.ts';
@@ -384,6 +385,9 @@ export interface BoardData {
   /** Resolved board.turn. Absent from an older server: read it as
       `data.turn ?? ALL_TURN`. */
   turn?: TurnConfig;
+  /** Resolved board.ready and board.readyActions. Absent from an older
+      server: read it as `data.ready ?? DEFAULT_READY`. */
+  ready?: ReadyConfig;
   /** Whether this board can hand out peer-board invites: local request, and the
       board holds the switchboard admin credential. */
   canInvite: boolean;

@@ -227,7 +227,7 @@ test('an empty queue the picks did not empty keeps the nothing-waiting copy', as
   await mount(async container => {
     await openNeedsMe(container);
     expect(emptyCopy(container)).toBe('nothing waiting on review ✓');
-    expect(unchecked(container)).toEqual(['Not Posted 0']);
+    expect(unchecked(container)).toEqual(['Not ready 0']);
   });
 });
 
@@ -259,7 +259,7 @@ test('a queue the Show picks emptied says so and offers the rows back', async ()
   await mount(async container => {
     await openNeedsMe(container);
     expect(emptyCopy(container)).toBe('nothing to show with these picks');
-    expect(unchecked(container)).toEqual(['Not Posted 2']);
+    expect(unchecked(container)).toEqual(['Not ready 2']);
   });
 });
 
@@ -291,10 +291,10 @@ test('checking an unchecked chip brings its rows back', async () => {
   ]);
   history.replaceState(null, '', '?slack=posted&drafts=hide');
   await mount(async container => {
-    expect(unchecked(container)).toEqual(['Not Posted 1', 'My drafts 1']);
+    expect(unchecked(container)).toEqual(['Not ready 1', 'My drafts 1']);
     expect(rowCount(container)).toBe(1);
     await React.act(async () => chip(container, 'My drafts').click());
-    expect(unchecked(container)).toEqual(['Not Posted 1']);
+    expect(unchecked(container)).toEqual(['Not ready 1']);
     expect(rowCount(container)).toBe(2);
   });
 });
@@ -329,14 +329,14 @@ test('the turn summary counts only what the Show picks leave on the board', asyn
   });
 });
 
-test('a fresh board ticks only Posted', async () => {
+test('a fresh board ticks only Ready', async () => {
   servedData = withRows([{ ...needsMeMr(1), slackChannel: 'team-reviews' }]);
   await mount(async container => {
     const ticked = chips(container).filter(
       c => c.querySelector('input')!.checked
     );
     expect(ticked.map(c => c.textContent)).toEqual([
-      expect.stringContaining('Posted to #team-reviews'),
+      expect.stringContaining('Ready'),
     ]);
   });
 });
@@ -348,27 +348,46 @@ test('with everything on, taking Not Posted off re-checks Slack', async () => {
     { ...needsMeMr(2), slackChannel: 'team-reviews' },
   ]);
   await mount(async container => {
-    expect(chips(container)[0]!.textContent).toContain(
-      'Posted to #team-reviews'
-    );
+    expect(chips(container)[0]!.textContent).toContain('Ready');
     expect(unchecked(container)).toEqual([]);
-    await React.act(async () => chip(container, 'Not Posted').click());
+    await React.act(async () => chip(container, 'Not ready').click());
     await React.act(async () => {
       await new Promise(resolve => setTimeout(resolve, 0));
     });
-    expect(chip(container, 'Not Posted').checked).toBe(false);
+    expect(chip(container, 'Not ready').checked).toBe(false);
     expect(posts).toEqual(['/slack/refresh']);
-    await React.act(async () => chip(container, 'Not Posted').click());
-    expect(chip(container, 'Not Posted').checked).toBe(true);
+    await React.act(async () => chip(container, 'Not ready').click());
+    expect(chip(container, 'Not ready').checked).toBe(true);
     expect(posts).toEqual(['/slack/refresh']);
   });
 });
 
-test('with no channel known the Slack items name the team channel', async () => {
+test('on a board without Slack, taking Not ready off re-checks nothing', async () => {
+  history.replaceState(null, '', '/?off=');
+  servedData = {
+    ...withRows([
+      { ...needsMeMr(1), labels: ['ready-for-review'] },
+      { ...needsMeMr(2), labels: [] },
+    ]),
+    slackEnabled: false,
+    ready: { signals: ['label'], labels: ['ready-for-review'], actions: [] },
+  };
+  await mount(async container => {
+    await React.act(async () => chip(container, 'Not ready').click());
+    await React.act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+    expect(chip(container, 'Not ready').checked).toBe(false);
+    expect(posts).toEqual([]);
+  });
+});
+
+test('with no channel known the Ready chip keeps the team channel tip', async () => {
   servedData = withRows([needsMeMr(1)]);
   await mount(async container => {
-    expect(chips(container)[0]!.textContent).toContain(
-      'Posted to team channel'
+    expect(chips(container)[0]!.textContent).toContain('Ready');
+    expect(chips(container)[0]!.getAttribute('aria-description')).toBe(
+      'Posted to the team Slack channel.'
     );
     expect(chips(container)[1]!.getAttribute('aria-description')).toBe(
       'Not posted to the team Slack channel.'
@@ -406,7 +425,7 @@ test('a stored Not Posted pick hides nothing on a board without Slack', async ()
   await mount(async container => {
     expect(rowCount(container)).toBe(2);
     expect(chips(container).map(c => c.textContent)).not.toContainEqual(
-      expect.stringContaining('Not Posted')
+      expect.stringContaining('Not ready')
     );
   });
 });
@@ -421,7 +440,7 @@ test('Needs me keeps its rows under a stored Waiting on author pick and offers n
     await openNeedsMe(container);
     expect(rowCount(container)).toBe(2);
     const labels = chips(container).map(c => c.textContent ?? '');
-    expect(labels.some(l => l.startsWith('Not Posted'))).toBe(true);
+    expect(labels.some(l => l.startsWith('Not ready'))).toBe(true);
     expect(labels.some(l => l.startsWith('Waiting on author'))).toBe(false);
   });
 });
@@ -474,7 +493,7 @@ test('the roster counts only the rows the Show picks leave on the board', async 
     );
   await mount(async container => {
     expect(counts(container)).toEqual(['3', '3']);
-    await React.act(async () => chip(container, 'Not Posted').click());
+    await React.act(async () => chip(container, 'Not ready').click());
     await React.act(async () => {
       await new Promise(resolve => setTimeout(resolve, 0));
     });
@@ -500,7 +519,7 @@ test('your own entry and All each remember their own Show picks', async () => {
       await new Promise(resolve => setTimeout(resolve, 0));
     });
   await mount(async container => {
-    await React.act(async () => chip(container, 'Not Posted').click());
+    await React.act(async () => chip(container, 'Not ready').click());
     await settle();
     expect(rowCount(container)).toBe(1);
     await React.act(async () => pick(container, 'All'));

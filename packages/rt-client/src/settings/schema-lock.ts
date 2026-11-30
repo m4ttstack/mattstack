@@ -43,5 +43,5 @@ export function buildLock(): Lock {
     if (RENAMES[key]) entry.renamedFrom = [...RENAMES[key]!];
     out[key] = entry;
   }
-  return Object.fromEntries(Object.entries(out).sort(([a], [b]) => a.localeCompare(b)));
+  return Object.fromEntries(Object.entries(out).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }

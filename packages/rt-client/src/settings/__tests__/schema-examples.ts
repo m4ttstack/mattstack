@@ -431,6 +431,19 @@ export const EXAMPLES: Record<string, Example> = {
       { value: { reviewer: "assigned" }, path: ["reviewer"] },
     ],
   },
+  "board.ready": {
+    good: [{}, { signals: [] }, { signals: ["label", "slackPost"] }, { signals: ["notDraft"] }],
+    bad: [{ value: { signals: ["posted"] }, path: ["signals", 0] }],
+  },
+  "board.readyActions": {
+    good: [[], [{ kind: "label", names: ["ready-for-review"] }, { kind: "slack" }]],
+    bad: [
+      { value: [{ kind: "label" }], path: [0, "names"] },
+      { value: [{ kind: "label", names: [] }], path: [0, "names"] },
+      { value: [{ kind: "label", names: ["ready, now"] }], path: [0, "names", 0] },
+      { value: [{ kind: "shout" }], path: [0, "kind"] },
+    ],
+  },
   "board.triage": {
     good: [
       {},

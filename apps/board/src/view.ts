@@ -5,6 +5,12 @@ import type { BoardMR, BoardSyncError } from './data.ts';
 import { hasChangesRequested } from './data.ts';
 import { mrNoun, type ForgeKind } from './mr-ref.ts';
 import { canonicalUsername } from './peer/envelope.ts';
+import {
+  DEFAULT_READY,
+  liveSignals,
+  readySignal,
+  type ReadyConfig,
+} from './ready.ts';
 import { reviewHeldStanding } from './review-held.ts';
 import { projectKeyOf } from './triage/stack.ts';
 import { authorTurn, type TurnConfig } from './turn.ts';
@@ -15,7 +21,7 @@ export type GroupKey = 'age' | 'author' | 'status' | 'review' | 'needs';
 export type SortKey = 'none' | GroupKey;
 
 export type ShowItem =
-  'posted' | 'notPosted' | 'authorTurn' | 'myDrafts' | 'mine';
+  'ready' | 'notPosted' | 'authorTurn' | 'myDrafts' | 'mine';
 
 export const GROUP_KEYS: readonly GroupKey[] = [
   'age',
@@ -26,12 +32,19 @@ export const GROUP_KEYS: readonly GroupKey[] = [
 ];
 export const SORT_KEYS: readonly SortKey[] = ['none', ...GROUP_KEYS];
 export const SHOW_ITEMS: readonly ShowItem[] = [
-  'posted',
+  'ready',
   'notPosted',
   'authorTurn',
   'myDrafts',
   'mine',
 ];
+
+/** Stored or linked Show picks in canonical order. `posted` is Ready's name
+    from before board.ready, so a chip someone hid stays hidden. */
+export function canonShowItems(raw: readonly unknown[]): ShowItem[] {
+  const items = raw.map(i => (i === 'posted' ? 'ready' : i));
+  return SHOW_ITEMS.filter(i => items.includes(i));
+}
 
 /** Whether `tab` fades its zero-count roster members: its own `dimEmpty`,
     else every kind but an authors tab, whose roster is the team itself. */
@@ -466,13 +479,14 @@ export function matchesShowItem(
   mr: ShowRow,
   item: ShowItem,
   cfg: TurnConfig,
-  seat: string | null = null
+  seat: string | null = null,
+  ready: ReadyConfig = DEFAULT_READY
 ): boolean {
   switch (item) {
-    case 'posted':
-      return !!mr.slack?.posted;
+    case 'ready':
+      return readySignal(mr, ready) !== null;
     case 'notPosted':
-      return !mr.slack?.posted;
+      return readySignal(mr, ready) === null;
     case 'authorTurn':
       return !isOwnMr(mr, seat) && authorTurn(mr, cfg) !== null;
     case 'myDrafts':
@@ -492,10 +506,11 @@ export function filterByShow<T extends ShowRow>(
   off: readonly ShowItem[],
   offered: readonly ShowItem[],
   cfg: TurnConfig,
-  seat: string | null = null
+  seat: string | null = null,
+  ready: ReadyConfig = DEFAULT_READY
 ): { rows: T[]; counts: Record<ShowItem, number> } {
   const counts: Record<ShowItem, number> = {
-    posted: 0,
+    ready: 0,
     notPosted: 0,
     authorTurn: 0,
     myDrafts: 0,
@@ -504,7 +519,9 @@ export function filterByShow<T extends ShowRow>(
   const active = off.filter(i => offered.includes(i));
   if (!offered.includes('myDrafts')) active.push('myDrafts');
   const rows = mrs.filter(mr => {
-    const matched = SHOW_ITEMS.filter(i => matchesShowItem(mr, i, cfg, seat));
+    const matched = SHOW_ITEMS.filter(i =>
+      matchesShowItem(mr, i, cfg, seat, ready)
+    );
     const hiding = matched.filter(i => active.includes(i));
     // An item's count is what it shows, or would show once switched on: a
     // row another off item still hides is not one of them.
@@ -524,10 +541,16 @@ export function offeredShowItems(o: {
   seatTab: boolean;
   seat: string | null;
   member: string;
+  /** Ready is offered without Slack when another signal can make a row ready. */
+  ready?: ReadyConfig;
 }): ShowItem[] {
   const own = isOwnMr({ author: { username: o.member } }, o.seat);
+  // With nothing able to match, every row is not ready and Not ready would
+  // hide them all.
+  const readyOffered =
+    liveSignals(o.ready ?? DEFAULT_READY, o.slackEnabled).length > 0;
   return [
-    ...(o.slackEnabled ? (['posted', 'notPosted'] as const) : []),
+    ...(readyOffered ? (['ready', 'notPosted'] as const) : []),
     ...(o.seatTab || own ? [] : (['authorTurn'] as const)),
     ...(own ? (['myDrafts'] as const) : []),
     ...(o.member === 'all' && o.seat !== null && !o.seatTab
@@ -542,9 +565,10 @@ export function visibleByAuthor<T extends ShowRow>(
   off: readonly ShowItem[],
   offered: readonly ShowItem[],
   cfg: TurnConfig,
-  seat: string | null
+  seat: string | null,
+  ready: ReadyConfig = DEFAULT_READY
 ): { byAuthor: Map<string, number>; total: number } {
-  const { rows } = filterByShow(mrs, off, offered, cfg, seat);
+  const { rows } = filterByShow(mrs, off, offered, cfg, seat, ready);
   const byAuthor = new Map<string, number>();
   for (const mr of rows)
     byAuthor.set(
@@ -969,8 +993,7 @@ function resolveOff(
   params: URLSearchParams,
   stored: (Partial<ViewState> & { slack?: unknown; drafts?: unknown }) | null
 ): ShowItem[] {
-  const canon = (items: readonly unknown[]) =>
-    SHOW_ITEMS.filter(i => items.includes(i));
+  const canon = canonShowItems;
   const fromUrl = params.get('off');
   if (fromUrl !== null) return canon(fromUrl.split(','));
   const legacyUrl = params.has('slack') || params.has('drafts');
@@ -1028,7 +1051,7 @@ export function parseViewState(
     off,
     // Before the split, one set served every view; it seeds yours.
     ownOff: Array.isArray(stored?.ownOff)
-      ? SHOW_ITEMS.filter(i => stored.ownOff!.includes(i))
+      ? canonShowItems(stored.ownOff)
       : [...off],
   };
 }
@@ -1061,7 +1084,7 @@ export type TabPick = Pick<ViewState, 'member' | 'off' | 'ownOff'>;
 export type TabPicks = Record<string, TabPick>;
 
 function showItemsOf(raw: unknown): ShowItem[] | null {
-  return Array.isArray(raw) ? SHOW_ITEMS.filter(i => raw.includes(i)) : null;
+  return Array.isArray(raw) ? canonShowItems(raw) : null;
 }
 
 /** Stored tab picks, dropping any entry that is not the expected shape. */

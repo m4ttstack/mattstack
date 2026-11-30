@@ -201,6 +201,173 @@
       "additionalProperties": {}
     }
   },
+  "board.ready": {
+    "storeVersion": 1,
+    "schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "signals": {
+          "title": "Counts as ready",
+          "labels": {
+            "label": "Ready label on the MR",
+            "slackPost": "Posted in the team channel",
+            "reviewers": "Reviewers assigned",
+            "notDraft": "Out of draft"
+          },
+          "default": [
+            "slackPost"
+          ],
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "label",
+              "slackPost",
+              "reviewers",
+              "notDraft"
+            ]
+          }
+        }
+      },
+      "additionalProperties": {}
+    }
+  },
+  "board.readyActions": {
+    "storeVersion": 1,
+    "schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "clearDraft",
+                "title": "Action"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "additionalProperties": {}
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "label",
+                "title": "Action"
+              },
+              "names": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "^[^,]+$"
+                },
+                "title": "Labels",
+                "description": "Label names to add to the MR."
+              }
+            },
+            "required": [
+              "kind",
+              "names"
+            ],
+            "additionalProperties": {}
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "slack",
+                "title": "Action"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "additionalProperties": {}
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "reviewers",
+                "title": "Action"
+              },
+              "usernames": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "title": "Reviewers",
+                "description": "Forge usernames to assign as reviewers."
+              }
+            },
+            "required": [
+              "kind",
+              "usernames"
+            ],
+            "additionalProperties": {}
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "githubTeam",
+                "title": "Action"
+              },
+              "slug": {
+                "type": "string",
+                "minLength": 1,
+                "title": "Team",
+                "description": "GitHub team slug to request review from."
+              }
+            },
+            "required": [
+              "kind",
+              "slug"
+            ],
+            "additionalProperties": {}
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "notifyPeers",
+                "title": "Action"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "additionalProperties": {}
+          }
+        ],
+        "title": "Ready action",
+        "labels": {
+          "clearDraft": "Clear draft",
+          "label": "Add label",
+          "slack": "Post to team channel",
+          "reviewers": "Assign reviewers",
+          "githubTeam": "Request a GitHub team",
+          "notifyPeers": "Notify mattstack teammates"
+        }
+      },
+      "title": "Ready actions"
+    }
+  },
   "board.slack": {
     "storeVersion": 1,
     "schema": {
