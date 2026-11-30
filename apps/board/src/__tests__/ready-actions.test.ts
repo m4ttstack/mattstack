@@ -226,6 +226,35 @@ describe('runReadyActions', () => {
     ]);
   });
 
+  test('all runs reviewers, githubTeam and notifyPeers together in order', async () => {
+    const p = fakePorts({
+      requestTeam: { ok: false, error: 'works only on GitHub' },
+      notifyPeers: { ok: true, note: 'notified 1 teammate' },
+    });
+    const steps = await runReadyActions({
+      actions: [
+        { kind: 'reviewers', usernames: ['ana'] },
+        { kind: 'githubTeam', slug: 'core' },
+        { kind: 'notifyPeers' },
+      ],
+      which: 'all',
+      isDraft: true,
+      ports: p.ports,
+    });
+    expect(p.calls).toEqual([
+      'clearDraft',
+      'addReviewers:ana',
+      'requestTeam:core',
+      'notifyPeers',
+    ]);
+    expect(steps).toEqual([
+      { kind: 'clearDraft', status: 'done' },
+      { kind: 'reviewers', status: 'done' },
+      { kind: 'githubTeam', status: 'failed', note: 'works only on GitHub' },
+      { kind: 'notifyPeers', status: 'done', note: 'notified 1 teammate' },
+    ]);
+  });
+
   test('notifyPeers alone runs the port and keeps its note', async () => {
     const p = fakePorts({
       notifyPeers: { ok: true, note: 'notified 2 teammates' },
