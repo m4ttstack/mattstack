@@ -3,8 +3,8 @@
 
 import type { TabConfig } from '../../config.ts';
 import type { BoardMR } from '../../data.ts';
-import { ALL_TURN, type TurnConfig } from '../../turn.ts';
 import { DEFAULT_READY, type ReadyConfig } from '../../ready.ts';
+import { ALL_TURN, type TurnConfig } from '../../turn.ts';
 import { filterByTab, matchesShowItem, SHOW_ITEMS } from '../../view.ts';
 import type { ShowItem, ViewState } from '../../view.ts';
 

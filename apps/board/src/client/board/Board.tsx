@@ -23,6 +23,7 @@ import { inferRoster } from '../../data.ts';
 import type { GateRow } from '../../gates/store.ts';
 import { forgeWord, mrNoun, mrNouns, type ForgeKind } from '../../mr-ref.ts';
 import type { DeclineReason } from '../../peer/envelope.ts';
+import { DEFAULT_READY } from '../../ready.ts';
 import {
   sectionKey,
   sectionStatus,
@@ -35,7 +36,6 @@ import {
   tabChangeClearsSelection,
 } from '../../selection.ts';
 import { ALL_TURN } from '../../turn.ts';
-import { DEFAULT_READY } from '../../ready.ts';
 import {
   activeOff,
   arrangeGroups,

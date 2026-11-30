@@ -11,13 +11,20 @@ export interface ReadyPortDeps<M extends Row> {
 /** Ports for one MR. Once draft is cleared, later steps see the row as
     ready: on GitLab the draft state is the title prefix, so a Slack post
     built from the snapshot would announce the old "Draft:" title. */
-export function readyPortsFor<M extends Row>(mr: M, deps: ReadyPortDeps<M>): ReadyPorts {
+export function readyPortsFor<M extends Row>(
+  mr: M,
+  deps: ReadyPortDeps<M>
+): ReadyPorts {
   let current = mr;
   return {
     clearDraft: async () => {
       const outcome = await deps.setDraft(current, false);
       if (outcome.ok)
-        current = { ...current, isDraft: false, ...(outcome.title !== undefined && { title: outcome.title }) };
+        current = {
+          ...current,
+          isDraft: false,
+          ...(outcome.title !== undefined && { title: outcome.title }),
+        };
       return outcome;
     },
     addLabels: names => deps.addLabels(current, names),

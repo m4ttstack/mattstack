@@ -4,13 +4,13 @@ import type { GateDomain } from '@mattstack/gate-kit';
 import type { TabConfig } from '../config.ts';
 import type { BoardMR, BoardSyncError } from '../data.ts';
 import type { GateRow } from '../gates/store.ts';
+import type { ReadyConfig } from '../ready.ts';
 import type { RespondStatus } from '../respond-outcome.ts';
 import type { ReviewRevision } from '../review-revision.ts';
 import type { ReactedBy } from '../slack-emoji.ts';
 import type { SlackTemplates } from '../template.ts';
 import type { Handoff, HandoffKind } from '../triage/memory.ts';
 import type { TurnConfig } from '../turn.ts';
-import type { ReadyConfig } from '../ready.ts';
 
 export interface RosterMember {
   username: string;

@@ -1,10 +1,17 @@
 import { describe, expect, test } from 'bun:test';
 
-import { runReadyActions, UnknownReadyAction, type ReadyPorts, type StepOutcome } from '../ready-actions.ts';
+import {
+  runReadyActions,
+  UnknownReadyAction,
+  type ReadyPorts,
+  type StepOutcome,
+} from '../ready-actions.ts';
 
 type PortName = 'clearDraft' | 'addLabels' | 'postTeam';
 
-function fakePorts(answers: Partial<Record<PortName, StepOutcome | Error>> = {}) {
+function fakePorts(
+  answers: Partial<Record<PortName, StepOutcome | Error>> = {}
+) {
   const calls: string[] = [];
   const answer = async (name: PortName): Promise<StepOutcome> => {
     const a = answers[name];
@@ -16,7 +23,7 @@ function fakePorts(answers: Partial<Record<PortName, StepOutcome | Error>> = {})
       calls.push('clearDraft');
       return answer('clearDraft');
     },
-    addLabels: (names) => {
+    addLabels: names => {
       calls.push(`addLabels:${names.join(',')}`);
       return answer('addLabels');
     },
@@ -31,22 +38,48 @@ function fakePorts(answers: Partial<Record<PortName, StepOutcome | Error>> = {})
 describe('runReadyActions', () => {
   test('all clears draft first and never twice', async () => {
     const p = fakePorts();
-    const steps = await runReadyActions({ actions: [{ kind: 'slack' }, { kind: 'clearDraft' }], which: 'all', isDraft: true, ports: p.ports });
+    const steps = await runReadyActions({
+      actions: [{ kind: 'slack' }, { kind: 'clearDraft' }],
+      which: 'all',
+      isDraft: true,
+      ports: p.ports,
+    });
     expect(p.calls).toEqual(['clearDraft', 'postTeam']);
-    expect(steps.map((s) => [s.kind, s.status])).toEqual([['clearDraft', 'done'], ['slack', 'done']]);
+    expect(steps.map(s => [s.kind, s.status])).toEqual([
+      ['clearDraft', 'done'],
+      ['slack', 'done'],
+    ]);
   });
 
   test('a failed clear draft stops the rest', async () => {
     const p = fakePorts({ clearDraft: { ok: false, error: 'forge said no' } });
-    const steps = await runReadyActions({ actions: [{ kind: 'label', names: ['r'] }], which: 'all', isDraft: true, ports: p.ports });
+    const steps = await runReadyActions({
+      actions: [{ kind: 'label', names: ['r'] }],
+      which: 'all',
+      isDraft: true,
+      ports: p.ports,
+    });
     expect(p.calls).toEqual(['clearDraft']);
-    expect(steps[0]).toEqual({ kind: 'clearDraft', status: 'failed', note: 'forge said no' });
-    expect(steps[1]).toEqual({ kind: 'label', status: 'skipped', note: 'draft not cleared' });
+    expect(steps[0]).toEqual({
+      kind: 'clearDraft',
+      status: 'failed',
+      note: 'forge said no',
+    });
+    expect(steps[1]).toEqual({
+      kind: 'label',
+      status: 'skipped',
+      note: 'draft not cleared',
+    });
   });
 
   test('a clear draft that throws also stops the rest', async () => {
     const p = fakePorts({ clearDraft: new Error('socket closed') });
-    const steps = await runReadyActions({ actions: [{ kind: 'slack' }], which: 'all', isDraft: true, ports: p.ports });
+    const steps = await runReadyActions({
+      actions: [{ kind: 'slack' }],
+      which: 'all',
+      isDraft: true,
+      ports: p.ports,
+    });
     expect(steps).toEqual([
       { kind: 'clearDraft', status: 'failed', note: 'socket closed' },
       { kind: 'slack', status: 'skipped', note: 'draft not cleared' },
@@ -55,20 +88,39 @@ describe('runReadyActions', () => {
 
   test('a non-draft skips clear draft and runs the rest', async () => {
     const p = fakePorts();
-    const steps = await runReadyActions({ actions: [{ kind: 'slack' }], which: 'all', isDraft: false, ports: p.ports });
+    const steps = await runReadyActions({
+      actions: [{ kind: 'slack' }],
+      which: 'all',
+      isDraft: false,
+      ports: p.ports,
+    });
     expect(p.calls).toEqual(['postTeam']);
-    expect(steps[0]).toEqual({ kind: 'clearDraft', status: 'skipped', note: 'not a draft' });
+    expect(steps[0]).toEqual({
+      kind: 'clearDraft',
+      status: 'skipped',
+      note: 'not a draft',
+    });
   });
 
   test('one action leaves draft alone', async () => {
     const p = fakePorts();
-    await runReadyActions({ actions: [{ kind: 'label', names: ['r'] }], which: 'label', isDraft: true, ports: p.ports });
+    await runReadyActions({
+      actions: [{ kind: 'label', names: ['r'] }],
+      which: 'label',
+      isDraft: true,
+      ports: p.ports,
+    });
     expect(p.calls).toEqual(['addLabels:r']);
   });
 
   test('clear draft alone is always available', async () => {
     const p = fakePorts();
-    const steps = await runReadyActions({ actions: [], which: 'clearDraft', isDraft: true, ports: p.ports });
+    const steps = await runReadyActions({
+      actions: [],
+      which: 'clearDraft',
+      isDraft: true,
+      ports: p.ports,
+    });
     expect(p.calls).toEqual(['clearDraft']);
     expect(steps).toEqual([{ kind: 'clearDraft', status: 'done' }]);
   });
@@ -76,7 +128,10 @@ describe('runReadyActions', () => {
   test('two label entries run as two steps', async () => {
     const p = fakePorts();
     await runReadyActions({
-      actions: [{ kind: 'label', names: ['a'] }, { kind: 'label', names: ['b', 'c'] }],
+      actions: [
+        { kind: 'label', names: ['a'] },
+        { kind: 'label', names: ['b', 'c'] },
+      ],
       which: 'label',
       isDraft: false,
       ports: p.ports,
@@ -86,23 +141,51 @@ describe('runReadyActions', () => {
 
   test('later actions run after one fails', async () => {
     const p = fakePorts({ addLabels: new Error('boom') });
-    const steps = await runReadyActions({ actions: [{ kind: 'label', names: ['r'] }, { kind: 'slack' }], which: 'all', isDraft: false, ports: p.ports });
-    expect(steps.map((s) => s.status)).toEqual(['skipped', 'failed', 'done']);
+    const steps = await runReadyActions({
+      actions: [{ kind: 'label', names: ['r'] }, { kind: 'slack' }],
+      which: 'all',
+      isDraft: false,
+      ports: p.ports,
+    });
+    expect(steps.map(s => s.status)).toEqual(['skipped', 'failed', 'done']);
     expect(steps[1]!.note).toBe('boom');
   });
 
   test('a port note rides on a done step', async () => {
     const p = fakePorts({ postTeam: { ok: true, note: 'already in slack' } });
-    const steps = await runReadyActions({ actions: [{ kind: 'slack' }], which: 'slack', isDraft: false, ports: p.ports });
-    expect(steps).toEqual([{ kind: 'slack', status: 'done', note: 'already in slack' }]);
+    const steps = await runReadyActions({
+      actions: [{ kind: 'slack' }],
+      which: 'slack',
+      isDraft: false,
+      ports: p.ports,
+    });
+    expect(steps).toEqual([
+      { kind: 'slack', status: 'done', note: 'already in slack' },
+    ]);
   });
 
   test('unconfigured action is refused', async () => {
-    await expect(runReadyActions({ actions: [], which: 'slack', isDraft: false, ports: fakePorts().ports })).rejects.toBeInstanceOf(UnknownReadyAction);
+    await expect(
+      runReadyActions({
+        actions: [],
+        which: 'slack',
+        isDraft: false,
+        ports: fakePorts().ports,
+      })
+    ).rejects.toBeInstanceOf(UnknownReadyAction);
   });
 
   test('not-yet actions are skipped', async () => {
-    const steps = await runReadyActions({ actions: [{ kind: 'notifyPeers' }], which: 'all', isDraft: false, ports: fakePorts().ports });
-    expect(steps[1]).toEqual({ kind: 'notifyPeers', status: 'skipped', note: 'not available yet' });
+    const steps = await runReadyActions({
+      actions: [{ kind: 'notifyPeers' }],
+      which: 'all',
+      isDraft: false,
+      ports: fakePorts().ports,
+    });
+    expect(steps[1]).toEqual({
+      kind: 'notifyPeers',
+      status: 'skipped',
+      note: 'not available yet',
+    });
   });
 });

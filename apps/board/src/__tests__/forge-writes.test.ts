@@ -455,29 +455,49 @@ describe('a provider factory that throws', () => {
 
 describe('githubAddLabels', () => {
   test('sends mr:update with addLabels and the write timeout', async () => {
-    const f = fake([{ ok: true, data: { iid: 7, url: 'u', applied: ['addLabels'] } }]);
-    expect(await githubAddLabels('remote:x', 7, ['r'], f.command)).toEqual({ kind: 'done' });
+    const f = fake([
+      { ok: true, data: { iid: 7, url: 'u', applied: ['addLabels'] } },
+    ]);
+    expect(await githubAddLabels('remote:x', 7, ['r'], f.command)).toEqual({
+      kind: 'done',
+    });
     expect(f.calls).toEqual([
-      ['mr:update', { repoName: 'remote:x', iid: 7, addLabels: ['r'] }, { timeoutMs: FORGE_WRITE_TIMEOUT_MS }],
+      [
+        'mr:update',
+        { repoName: 'remote:x', iid: 7, addLabels: ['r'] },
+        { timeoutMs: FORGE_WRITE_TIMEOUT_MS },
+      ],
     ]);
   });
 
   test('a refusal carries the forge reason', async () => {
-    const f = fake([{ ok: false, error: 'Error: updatePullRequest failed: 403 forbidden' }]);
-    expect(await githubAddLabels('r', 1, ['x'], f.command)).toEqual({ kind: 'refused', reason: '403 forbidden' });
+    const f = fake([
+      { ok: false, error: 'Error: updatePullRequest failed: 403 forbidden' },
+    ]);
+    expect(await githubAddLabels('r', 1, ['x'], f.command)).toEqual({
+      kind: 'refused',
+      reason: '403 forbidden',
+    });
   });
 
   test('unanswered says it may still apply', async () => {
     const f = fake([UNREACHABLE]);
-    expect(await githubAddLabels('r', 1, ['x'], f.command)).toEqual({ kind: 'unanswered', reason: 'it may still apply' });
+    expect(await githubAddLabels('r', 1, ['x'], f.command)).toEqual({
+      kind: 'unanswered',
+      reason: 'it may still apply',
+    });
   });
 });
 
 describe('gitlabAddLabels', () => {
   test('adds the labels through the provider', async () => {
     const calls: unknown[][] = [];
-    const provider = { addPullRequestLabels: async (...args: unknown[]) => void calls.push(args) };
-    expect(await gitlabAddLabels(provider, 'g/p', 7, ['r'])).toEqual({ kind: 'done' });
+    const provider = {
+      addPullRequestLabels: async (...args: unknown[]) => void calls.push(args),
+    };
+    expect(await gitlabAddLabels(provider, 'g/p', 7, ['r'])).toEqual({
+      kind: 'done',
+    });
     expect(calls).toEqual([['g/p', 7, ['r']]]);
   });
 
@@ -488,7 +508,9 @@ describe('gitlabAddLabels', () => {
         throw new Error('403 forbidden');
       },
     };
-    expect(await gitlabAddLabels(provider, 'g/p', 7, ['r'], m => errors.push(m))).toEqual({
+    expect(
+      await gitlabAddLabels(provider, 'g/p', 7, ['r'], m => errors.push(m))
+    ).toEqual({
       kind: 'failed',
       message: '403 forbidden',
     });

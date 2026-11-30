@@ -8,8 +8,8 @@ import {
   LabeledSeg,
 } from '@mattstack/tui-kit';
 import { mrNouns, type ForgeKind } from '../../mr-ref.ts';
-import type { TurnConfig } from '../../turn.ts';
 import type { ReadyConfig } from '../../ready.ts';
+import type { TurnConfig } from '../../turn.ts';
 import { effectiveSort, GROUP_KEYS, sortKeysFor } from '../../view.ts';
 import type { GroupKey, ShowItem, ViewState } from '../../view.ts';
 import type { ThemeMode } from '../types.ts';

@@ -17,19 +17,60 @@ const BOB = { id: 'github:2', username: 'bob', name: 'Bob' };
 
 function fakePr(iid: number, author: Record<string, unknown>, draft: boolean) {
   return {
-    id: `github:${iid}`, iid, provider: 'github', repositoryId: 'github:9', title: draft ? '[Draft] A PR' : 'A PR',
-    description: null, state: 'opened', draft, conflicts: false, webUrl: prUrl(iid), sourceBranch: `feat/${iid}`,
-    targetBranch: 'main', isStacked: false, createdAt: '2026-08-01T00:00:00Z', updatedAt: new Date().toISOString(),
-    sha: null, author, assignees: [], labels: [], reviewers: [], roles: [], pipeline: null, unresolvedThreadCount: 0,
-    approvalsLeft: 1, approved: false, approvedBy: [], diffStats: null, detailedMergeStatus: null,
-    autoMergeEnabled: false, autoMergeStrategy: null, mergeUser: null, mergeAfter: null, divergedCommitsCount: null,
-    rebaseInProgress: false, mergeOngoing: false, inProgressMergeCommitSha: null, mergeError: null,
-    shouldBeRebased: false, mergeabilityChecks: [], blockingMergeRequestsCount: 0, approvalsRequired: 1,
-    squash: false, squashOnMerge: false, mergeTrainIndex: null,
+    id: `github:${iid}`,
+    iid,
+    provider: 'github',
+    repositoryId: 'github:9',
+    title: draft ? '[Draft] A PR' : 'A PR',
+    description: null,
+    state: 'opened',
+    draft,
+    conflicts: false,
+    webUrl: prUrl(iid),
+    sourceBranch: `feat/${iid}`,
+    targetBranch: 'main',
+    isStacked: false,
+    createdAt: '2026-08-01T00:00:00Z',
+    updatedAt: new Date().toISOString(),
+    sha: null,
+    author,
+    assignees: [],
+    labels: [],
+    reviewers: [],
+    roles: [],
+    pipeline: null,
+    unresolvedThreadCount: 0,
+    approvalsLeft: 1,
+    approved: false,
+    approvedBy: [],
+    diffStats: null,
+    detailedMergeStatus: null,
+    autoMergeEnabled: false,
+    autoMergeStrategy: null,
+    mergeUser: null,
+    mergeAfter: null,
+    divergedCommitsCount: null,
+    rebaseInProgress: false,
+    mergeOngoing: false,
+    inProgressMergeCommitSha: null,
+    mergeError: null,
+    shouldBeRebased: false,
+    mergeabilityChecks: [],
+    blockingMergeRequestsCount: 0,
+    approvalsRequired: 1,
+    squash: false,
+    squashOnMerge: false,
+    mergeTrainIndex: null,
   };
 }
 
-const PRS = [fakePr(7, ALICE, true), fakePr(8, ALICE, false), fakePr(9, ALICE, false), fakePr(10, ALICE, false), fakePr(20, BOB, false)];
+const PRS = [
+  fakePr(7, ALICE, true),
+  fakePr(8, ALICE, false),
+  fakePr(9, ALICE, false),
+  fakePr(10, ALICE, false),
+  fakePr(20, BOB, false),
+];
 
 interface Board {
   server: BoardServer;
@@ -40,52 +81,112 @@ interface Board {
 
 function board(slackToken: string): Board {
   const home = mkdtempSync(join(tmpdir(), 'board-ready-'));
-  const teamDir = join(home, '.mattstack', 'orgs', 'testteam', 'mattstack', 'org');
+  const teamDir = join(
+    home,
+    '.mattstack',
+    'orgs',
+    'testteam',
+    'mattstack',
+    'org'
+  );
   mkdirSync(teamDir, { recursive: true });
-  writeFileSync(join(teamDir, 'settings.org.jsonc'), JSON.stringify({
-    'mattstack.integrations': { forge: { provider: 'github', host: 'github.test' } },
-    'board.projects': ['o/r'],
-    'mattstack.roster': [{ username: 'alice', teams: ['web'] }, { username: 'bob', teams: ['web'] }],
-    'mattstack.directory': { teams: { web: { slack: { channels: [{ name: 'code-review', kind: 'review' }] } } } },
-  }));
+  writeFileSync(
+    join(teamDir, 'settings.org.jsonc'),
+    JSON.stringify({
+      'mattstack.integrations': {
+        forge: { provider: 'github', host: 'github.test' },
+      },
+      'board.projects': ['o/r'],
+      'mattstack.roster': [
+        { username: 'alice', teams: ['web'] },
+        { username: 'bob', teams: ['web'] },
+      ],
+      'mattstack.directory': {
+        teams: {
+          web: {
+            slack: { channels: [{ name: 'code-review', kind: 'review' }] },
+          },
+        },
+      },
+    })
+  );
   const webTeamDir = join(teamDir, '..', 'teams', 'web');
   mkdirSync(webTeamDir, { recursive: true });
-  writeFileSync(join(webTeamDir, 'settings.team.jsonc'), JSON.stringify({
-    'board.readyActions': [{ kind: 'label', names: ['ready-for-review'] }, { kind: 'slack' }],
-  }));
+  writeFileSync(
+    join(webTeamDir, 'settings.team.jsonc'),
+    JSON.stringify({
+      'board.readyActions': [
+        { kind: 'label', names: ['ready-for-review'] },
+        { kind: 'slack' },
+      ],
+    })
+  );
   const userDir = join(home, '.mattstack', 'user');
   mkdirSync(userDir, { recursive: true });
-  writeFileSync(join(userDir, 'settings.user.jsonc'), JSON.stringify({ 'mattstack.activeTeam': 'web', 'board.defaultMember': 'alice' }));
+  writeFileSync(
+    join(userDir, 'settings.user.jsonc'),
+    JSON.stringify({
+      'mattstack.activeTeam': 'web',
+      'board.defaultMember': 'alice',
+    })
+  );
   writeFileSync(join(home, '.mattstack', 'machine-key'), 'testmachine');
   const machineDir = join(home, '.mattstack', 'user', 'local', 'testmachine');
   mkdirSync(machineDir, { recursive: true });
-  writeFileSync(join(machineDir, 'settings.local.jsonc'), JSON.stringify({ 'board.cwds': { review: home } }));
+  writeFileSync(
+    join(machineDir, 'settings.local.jsonc'),
+    JSON.stringify({ 'board.cwds': { review: home } })
+  );
   const teamRecordDir = join(home, '.mattstack', 'rt', 'teams');
   mkdirSync(teamRecordDir, { recursive: true });
-  writeFileSync(join(teamRecordDir, 'testteam.json'), JSON.stringify({ forgeUsername: 'alice' }));
+  writeFileSync(
+    join(teamRecordDir, 'testteam.json'),
+    JSON.stringify({ forgeUsername: 'alice' })
+  );
 
   const writes: Board['writes'] = [];
   const daemon = Bun.serve({
     unix: join(home, '.mattstack', 'rt', 'rt.sock'),
     async fetch(req) {
       const cmd = new URL(req.url).pathname.slice(1);
-      const body = req.method === 'POST' ? await req.json().catch(() => null) : null;
+      const body =
+        req.method === 'POST' ? await req.json().catch(() => null) : null;
       if (cmd === 'project-mrs:read') {
         const mrs: Record<string, unknown> = {};
-        for (const pr of PRS) mrs[pr.id] = { pr, fetchedAt: Date.now(), codeownerSections: [] };
-        return Response.json({ ok: true, data: { mrs, listSyncedAt: Date.now(), source: 'poll', syncedAt: Date.now() } });
+        for (const pr of PRS)
+          mrs[pr.id] = { pr, fetchedAt: Date.now(), codeownerSections: [] };
+        return Response.json({
+          ok: true,
+          data: {
+            mrs,
+            listSyncedAt: Date.now(),
+            source: 'poll',
+            syncedAt: Date.now(),
+          },
+        });
       }
       if (cmd === 'mr:action' || cmd === 'mr:update') {
         const write = (body ?? {}) as Record<string, unknown>;
         writes.push({ cmd, body: write });
         // PR 10's label write is slow, so a second click lands while the first runs.
         if (write.iid === 10) await Bun.sleep(500);
-        if (cmd === 'mr:update') return Response.json({ ok: true, data: { iid: write.iid, url: prUrl(write.iid as number), applied: ['addLabels'] } });
+        if (cmd === 'mr:update')
+          return Response.json({
+            ok: true,
+            data: {
+              iid: write.iid,
+              url: prUrl(write.iid as number),
+              applied: ['addLabels'],
+            },
+          });
         return Response.json({ ok: true });
       }
-      if (cmd === 'gate:list') return Response.json({ ok: true, data: { gates: [], cursor: 0 } });
-      if (cmd === 'events:head') return Response.json({ ok: true, data: { cursor: 0 } });
-      if (cmd === 'events:list') return Response.json({ ok: true, data: { events: [], cursor: 0 } });
+      if (cmd === 'gate:list')
+        return Response.json({ ok: true, data: { gates: [], cursor: 0 } });
+      if (cmd === 'events:head')
+        return Response.json({ ok: true, data: { cursor: 0 } });
+      if (cmd === 'events:list')
+        return Response.json({ ok: true, data: { events: [], cursor: 0 } });
       return Response.json({ ok: false, error: 'not implemented' });
     },
   });
@@ -125,22 +226,29 @@ async function ready(b: Board, body: unknown) {
     body: JSON.stringify(body),
   });
   const text = await res.text();
-  let json: { ok?: boolean; steps?: Array<{ kind: string; status: string; note?: string }> } = {};
+  let json: {
+    ok?: boolean;
+    steps?: Array<{ kind: string; status: string; note?: string }>;
+  } = {};
   try {
     json = JSON.parse(text);
   } catch {}
   return { status: res.status, text, json };
 }
 
-const posts = (b: Board) => readFileSync(b.postLog, 'utf8').split('\n').filter(Boolean);
-const shape = (steps: Array<{ kind: string; status: string; note?: string }> = []) =>
-  steps.map(s => [s.kind, s.status, s.note ?? null]);
+const posts = (b: Board) =>
+  readFileSync(b.postLog, 'utf8').split('\n').filter(Boolean);
+const shape = (
+  steps: Array<{ kind: string; status: string; note?: string }> = []
+) => steps.map(s => [s.kind, s.status, s.note ?? null]);
 
 beforeAll(async () => {
   for (const b of [withSlack, noSlack]) {
     const deadline = Date.now() + 15_000;
     while (Date.now() < deadline) {
-      const data = (await (await fetch(`${b.server.origin}/data.json`)).json()) as { mrs?: Array<{ webUrl: string }> };
+      const data = (await (
+        await fetch(`${b.server.origin}/data.json`)
+      ).json()) as { mrs?: Array<{ webUrl: string }> };
       if ((data.mrs ?? []).length >= PRS.length) break;
       await Bun.sleep(200);
     }
@@ -158,8 +266,21 @@ describe('POST /ready', () => {
       ['slack', 'done', null],
     ]);
     expect(withSlack.writes.slice(from)).toEqual([
-      { cmd: 'mr:action', body: expect.objectContaining({ iid: 7, action: 'toggleDraft', args: [false] }) },
-      { cmd: 'mr:update', body: expect.objectContaining({ iid: 7, addLabels: ['ready-for-review'] }) },
+      {
+        cmd: 'mr:action',
+        body: expect.objectContaining({
+          iid: 7,
+          action: 'toggleDraft',
+          args: [false],
+        }),
+      },
+      {
+        cmd: 'mr:update',
+        body: expect.objectContaining({
+          iid: 7,
+          addLabels: ['ready-for-review'],
+        }),
+      },
     ]);
     expect(posts(withSlack)).toHaveLength(1);
   }, 20_000);
@@ -178,19 +299,31 @@ describe('POST /ready', () => {
 
   test('one action runs alone', async () => {
     const from = withSlack.writes.length;
-    const res = await ready(withSlack, { mrUrl: prUrl(9), iid: 9, action: 'label' });
+    const res = await ready(withSlack, {
+      mrUrl: prUrl(9),
+      iid: 9,
+      action: 'label',
+    });
     expect(res.status).toBe(200);
     expect(shape(res.json.steps)).toEqual([['label', 'done', null]]);
     expect(withSlack.writes.slice(from).map(w => w.cmd)).toEqual(['mr:update']);
   }, 20_000);
 
   test('an action the team has not configured is refused', async () => {
-    const res = await ready(withSlack, { mrUrl: prUrl(9), iid: 9, action: 'reviewers' });
+    const res = await ready(withSlack, {
+      mrUrl: prUrl(9),
+      iid: 9,
+      action: 'reviewers',
+    });
     expect(res.status).toBe(400);
   }, 20_000);
 
   test('an unknown action name is refused', async () => {
-    const res = await ready(withSlack, { mrUrl: prUrl(9), iid: 9, action: 'shout' });
+    const res = await ready(withSlack, {
+      mrUrl: prUrl(9),
+      iid: 9,
+      action: 'shout',
+    });
     expect(res.status).toBe(400);
   }, 20_000);
 
@@ -203,9 +336,14 @@ describe('POST /ready', () => {
   test('a second click while the first still runs is refused', async () => {
     const from = withSlack.writes.length;
     const body = { mrUrl: prUrl(10), iid: 10, action: 'label' };
-    const [a, b] = await Promise.all([ready(withSlack, body), ready(withSlack, body)]);
+    const [a, b] = await Promise.all([
+      ready(withSlack, body),
+      ready(withSlack, body),
+    ]);
     expect([a.status, b.status].sort()).toEqual([200, 409]);
-    expect(withSlack.writes.slice(from).filter(w => w.body.iid === 10)).toHaveLength(1);
+    expect(
+      withSlack.writes.slice(from).filter(w => w.body.iid === 10)
+    ).toHaveLength(1);
   }, 20_000);
 
   test('Set to ready and Post to Slack at once post one review request', async () => {

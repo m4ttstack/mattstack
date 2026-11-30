@@ -104,8 +104,13 @@ globalThis.fetch = (async (
   const method = url.slice('https://slack.com/api/'.length).split('?')[0]!;
   // SLACK_MOCK_HISTORY_DELAY_MS: slows the channel index read, so two posts
   // for one MR overlap while each checks for an earlier message.
-  if (method === 'conversations.history' && process.env.SLACK_MOCK_HISTORY_DELAY_MS)
-    await new Promise(r => setTimeout(r, Number(process.env.SLACK_MOCK_HISTORY_DELAY_MS)));
+  if (
+    method === 'conversations.history' &&
+    process.env.SLACK_MOCK_HISTORY_DELAY_MS
+  )
+    await new Promise(r =>
+      setTimeout(r, Number(process.env.SLACK_MOCK_HISTORY_DELAY_MS))
+    );
   const params: Record<string, string> = init?.body
     ? (JSON.parse(init.body as string) as Record<string, string>)
     : Object.fromEntries(new URL(url).searchParams);

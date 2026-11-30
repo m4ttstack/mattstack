@@ -391,6 +391,14 @@ import {
   slackMatchPayload,
   type SlackMatch,
 } from './peer/slack-match.ts';
+import {
+  runReadyActions,
+  UnknownReadyAction,
+  type StepOutcome,
+} from './ready-actions.ts';
+import { readyPortsFor } from './ready-ports.ts';
+import { readReadyConfig } from './ready-setting.ts';
+import { READY_ACTION_KINDS, type ReadyActionKind } from './ready.ts';
 import { runRebaseChain } from './rebase-chain.ts';
 import { launchReopen, type ReopenIo } from './reopen-launch.ts';
 import {
@@ -536,10 +544,6 @@ import {
   resolveDispatchIdentity,
 } from './triage/run.ts';
 import { readTurnConfig } from './turn-setting.ts';
-import { readReadyConfig } from './ready-setting.ts';
-import { READY_ACTION_KINDS, type ReadyActionKind } from './ready.ts';
-import { runReadyActions, UnknownReadyAction, type StepOutcome } from './ready-actions.ts';
-import { readyPortsFor } from './ready-ports.ts';
 import {
   effectiveSeat,
   isOwnMr,
@@ -1365,37 +1369,62 @@ async function setDraftFor(mr: BoardMR, draft: boolean): Promise<DraftWrite> {
     if (!repoName) return draftRefusal(noRtRepo(), 400);
     const result = await githubSetDraft(repoName, mr.iid, draft);
     if (result.kind !== 'done')
-      return { ok: false, error: result.reason, response: githubWriteFailure(result) };
+      return {
+        ok: false,
+        error: result.reason,
+        response: githubWriteFailure(result),
+      };
     return { ok: true };
   }
   const path = projectPathFromWebUrl(mr.webUrl!, config);
   if (!path)
-    return draftRefusal(`could not derive a project path from "${mr.webUrl}"`, 400);
+    return draftRefusal(
+      `could not derive a project path from "${mr.webUrl}"`,
+      400
+    );
   const result = await gitlabSetDraft(gitlab, path, mr.iid, draft, message =>
-    console.error(`draft update failed for !${mr.iid} (draft=${draft}): ${message}`)
+    console.error(
+      `draft update failed for !${mr.iid} (draft=${draft}): ${message}`
+    )
   );
   if (result.kind === 'failed')
     return draftRefusal(`gitlab update failed: ${result.message}`, 502);
-  return { ok: true, title: result.title, recovered: result.recovered, verified: result.verified };
+  return {
+    ok: true,
+    title: result.title,
+    recovered: result.recovered,
+    verified: result.verified,
+  };
 }
 
 /** MRs a /ready is running for: a one-click action, so a double click must
     not post the review request twice. */
 const readyRunning = new Set<string>();
 
-async function addLabelsFor(mr: BoardMR, labels: string[]): Promise<StepOutcome> {
+async function addLabelsFor(
+  mr: BoardMR,
+  labels: string[]
+): Promise<StepOutcome> {
   if (config.forge.kind === 'github') {
     const repoName = githubRepoName(mr);
     if (!repoName) return { ok: false, error: noRtRepo() };
     const result = await githubAddLabels(repoName, mr.iid, labels);
-    return result.kind === 'done' ? { ok: true } : { ok: false, error: result.reason };
+    return result.kind === 'done'
+      ? { ok: true }
+      : { ok: false, error: result.reason };
   }
   const path = projectPathFromWebUrl(mr.webUrl!, config);
-  if (!path) return { ok: false, error: `could not derive a project path from "${mr.webUrl}"` };
+  if (!path)
+    return {
+      ok: false,
+      error: `could not derive a project path from "${mr.webUrl}"`,
+    };
   const result = await gitlabAddLabels(gitlab, path, mr.iid, labels, message =>
     console.error(`label update failed for !${mr.iid}: ${message}`)
   );
-  return result.kind === 'done' ? { ok: true } : { ok: false, error: `gitlab update failed: ${result.message}` };
+  return result.kind === 'done'
+    ? { ok: true }
+    : { ok: false, error: `gitlab update failed: ${result.message}` };
 }
 
 function githubWriteFailure(
@@ -1777,7 +1806,13 @@ async function postReviewRequest(
     };
   for (const u of urls) reviewPostsRunning.add(u);
   try {
-    return await postReviewRequestOnce(slackToken, picked, targetChannel, header, textOverride);
+    return await postReviewRequestOnce(
+      slackToken,
+      picked,
+      targetChannel,
+      header,
+      textOverride
+    );
   } finally {
     for (const u of urls) reviewPostsRunning.delete(u);
   }
@@ -4196,7 +4231,11 @@ const httpServer = Bun.serve({
         }
         const parsed = parseReviewRequestBody(body);
         const action = (body as { action?: unknown })?.action;
-        if (!parsed || (action !== undefined && !READY_ACTION_KINDS.includes(action as ReadyActionKind))) {
+        if (
+          !parsed ||
+          (action !== undefined &&
+            !READY_ACTION_KINDS.includes(action as ReadyActionKind))
+        ) {
           return new Response(
             `expected { mrUrl: string, iid: number, action?: ${READY_ACTION_KINDS.join(' | ')} }`,
             { status: 400 }
@@ -4219,16 +4258,27 @@ const httpServer = Bun.serve({
           if (refused) return refused;
         }
         if (readyRunning.has(parsed.mrUrl))
-          return new Response(`already setting this ${boardNoun()} to ready`, { status: 409 });
+          return new Response(`already setting this ${boardNoun()} to ready`, {
+            status: 409,
+          });
         server.timeout(req, 0);
         const ports = readyPortsFor(mr, {
           setDraft: setDraftFor,
           addLabels: addLabelsFor,
           postTeam: async current => {
-            if (!slackToken) return { ok: false, error: 'slack not configured' };
-            const channel = withReviewChannel(() => channelForMR(config, current), Boolean);
+            if (!slackToken)
+              return { ok: false, error: 'slack not configured' };
+            const channel = withReviewChannel(
+              () => channelForMR(config, current),
+              Boolean
+            );
             if (!channel) return { ok: false, error: NO_REVIEW_CHANNEL };
-            const result = await postReviewRequest(slackToken, [current], channel, null);
+            const result = await postReviewRequest(
+              slackToken,
+              [current],
+              channel,
+              null
+            );
             switch (result.kind) {
               case 'posted':
                 return { ok: true };

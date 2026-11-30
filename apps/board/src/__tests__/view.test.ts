@@ -2,8 +2,8 @@ import { describe, expect, test } from 'bun:test';
 
 import type { TabConfig } from '../config.ts';
 import type { BoardMR, BoardSyncError } from '../data.ts';
-import { ALL_TURN } from '../turn.ts';
 import { DEFAULT_READY, type ReadyConfig } from '../ready.ts';
+import { ALL_TURN } from '../turn.ts';
 import {
   activeOff,
   ageText,
@@ -27,11 +27,11 @@ import {
   isOwnView,
   isPeered,
   matchesShowItem,
-  parseTabPicks,
   NEEDS_ME_TAB,
   nestStacks,
   offeredShowItems,
   oldestFirst,
+  parseTabPicks,
   parseViewState,
   resolveStandDownTarget,
   rosterUsernamesFor,
@@ -1755,25 +1755,52 @@ describe('approvalSlots', () => {
 });
 
 describe('the Ready Show item', () => {
-  const labelCfg: ReadyConfig = { signals: ['label'], labels: ['Ready-For-Review'], actions: [] };
+  const labelCfg: ReadyConfig = {
+    signals: ['label'],
+    labels: ['Ready-For-Review'],
+    actions: [],
+  };
   const labelled = mr({ iid: 21, labels: ['ready-for-review'] } as any);
   const plain = mr({ iid: 22, labels: [] } as any);
-  const posted = mr({ iid: 23, slack: { status: 'found', reactions: [], posted: true } } as any);
+  const posted = mr({
+    iid: 23,
+    slack: { status: 'found', reactions: [], posted: true },
+  } as any);
 
   test('a label config matches a labelled row and not an unlabelled one', () => {
-    expect(matchesShowItem(labelled, 'ready', ALL_TURN, null, labelCfg)).toBe(true);
-    expect(matchesShowItem(plain, 'ready', ALL_TURN, null, labelCfg)).toBe(false);
+    expect(matchesShowItem(labelled, 'ready', ALL_TURN, null, labelCfg)).toBe(
+      true
+    );
+    expect(matchesShowItem(plain, 'ready', ALL_TURN, null, labelCfg)).toBe(
+      false
+    );
   });
   test('the default config is a team Slack post, as Posted was', () => {
     expect(matchesShowItem(posted, 'ready', ALL_TURN)).toBe(true);
-    expect(matchesShowItem(labelled, 'ready', ALL_TURN, null, DEFAULT_READY)).toBe(false);
+    expect(
+      matchesShowItem(labelled, 'ready', ALL_TURN, null, DEFAULT_READY)
+    ).toBe(false);
   });
   test('filterByShow counts ready rows under the given config', () => {
-    const r = filterByShow([labelled, plain, posted], [], ['ready'], ALL_TURN, null, labelCfg);
+    const r = filterByShow(
+      [labelled, plain, posted],
+      [],
+      ['ready'],
+      ALL_TURN,
+      null,
+      labelCfg
+    );
     expect(r.counts.ready).toBe(1);
   });
   test('the default picks keep a row ready by label and hide one that is not', () => {
-    const r = filterByShow([labelled, plain], DEFAULT_VIEW.off, ['ready', 'notPosted'], ALL_TURN, null, labelCfg);
+    const r = filterByShow(
+      [labelled, plain],
+      DEFAULT_VIEW.off,
+      ['ready', 'notPosted'],
+      ALL_TURN,
+      null,
+      labelCfg
+    );
     expect(r.rows.map(m => m.iid)).toEqual([21]);
     expect(r.counts.ready).toBe(1);
     expect(r.counts.notPosted).toBe(1);
@@ -1786,21 +1813,60 @@ describe('the Ready Show item', () => {
   });
   test('with no ready signals neither chip is offered and the default picks hide nothing', () => {
     const none: ReadyConfig = { signals: [], labels: [], actions: [] };
-    const offered = offeredShowItems({ slackEnabled: true, seatTab: false, seat: 'alice', member: 'all', ready: none });
+    const offered = offeredShowItems({
+      slackEnabled: true,
+      seatTab: false,
+      seat: 'alice',
+      member: 'all',
+      ready: none,
+    });
     expect(offered).not.toContain('ready');
     expect(offered).not.toContain('notPosted');
-    const r = filterByShow([labelled, plain, posted], DEFAULT_VIEW.off, offered, ALL_TURN, null, none);
+    const r = filterByShow(
+      [labelled, plain, posted],
+      DEFAULT_VIEW.off,
+      offered,
+      ALL_TURN,
+      null,
+      none
+    );
     expect(r.rows).toHaveLength(3);
   });
   test('a label signal with no label names offers neither chip', () => {
-    const base = { slackEnabled: true, seatTab: false, seat: 'alice', member: 'all' };
-    const noNames: ReadyConfig = { signals: ['label'], labels: [], actions: [] };
-    expect(offeredShowItems({ ...base, ready: noNames })).not.toContain('notPosted');
-    expect(offeredShowItems({ ...base, ready: { ...noNames, signals: ['label', 'slackPost'] } })).toContain('notPosted');
-    expect(offeredShowItems({ ...base, slackEnabled: false, ready: { ...noNames, signals: ['label', 'slackPost'] } })).not.toContain('notPosted');
+    const base = {
+      slackEnabled: true,
+      seatTab: false,
+      seat: 'alice',
+      member: 'all',
+    };
+    const noNames: ReadyConfig = {
+      signals: ['label'],
+      labels: [],
+      actions: [],
+    };
+    expect(offeredShowItems({ ...base, ready: noNames })).not.toContain(
+      'notPosted'
+    );
+    expect(
+      offeredShowItems({
+        ...base,
+        ready: { ...noNames, signals: ['label', 'slackPost'] },
+      })
+    ).toContain('notPosted');
+    expect(
+      offeredShowItems({
+        ...base,
+        slackEnabled: false,
+        ready: { ...noNames, signals: ['label', 'slackPost'] },
+      })
+    ).not.toContain('notPosted');
   });
   test('a stored posted pick maps to ready', () => {
-    const v = parseViewState('', { off: ['posted', 'myDrafts'], ownOff: ['posted'] } as any, []);
+    const v = parseViewState(
+      '',
+      { off: ['posted', 'myDrafts'], ownOff: ['posted'] } as any,
+      []
+    );
     expect(v.off).toEqual(['ready', 'myDrafts']);
     expect(v.ownOff).toEqual(['ready']);
   });
@@ -1808,13 +1874,26 @@ describe('the Ready Show item', () => {
     expect(parseViewState('?off=posted', null, []).off).toEqual(['ready']);
   });
   test('stored tab picks map posted to ready', () => {
-    const picks = parseTabPicks({ t: { member: 'all', off: ['posted', 'myDrafts'], ownOff: ['posted'] } });
-    expect(picks.t).toEqual({ member: 'all', off: ['ready', 'myDrafts'], ownOff: ['ready'] });
+    const picks = parseTabPicks({
+      t: { member: 'all', off: ['posted', 'myDrafts'], ownOff: ['posted'] },
+    });
+    expect(picks.t).toEqual({
+      member: 'all',
+      off: ['ready', 'myDrafts'],
+      ownOff: ['ready'],
+    });
   });
   test('Ready is offered without Slack when another signal is configured', () => {
-    const base = { slackEnabled: false, seatTab: false, seat: 'alice', member: 'all' };
+    const base = {
+      slackEnabled: false,
+      seatTab: false,
+      seat: 'alice',
+      member: 'all',
+    };
     expect(offeredShowItems({ ...base, ready: labelCfg })).toContain('ready');
-    expect(offeredShowItems({ ...base, ready: labelCfg })).toContain('notPosted');
+    expect(offeredShowItems({ ...base, ready: labelCfg })).toContain(
+      'notPosted'
+    );
     expect(offeredShowItems(base)).not.toContain('ready');
   });
 });

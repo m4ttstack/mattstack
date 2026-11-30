@@ -5,10 +5,15 @@ import type { BoardMR, BoardSyncError } from './data.ts';
 import { hasChangesRequested } from './data.ts';
 import { mrNoun, type ForgeKind } from './mr-ref.ts';
 import { canonicalUsername } from './peer/envelope.ts';
+import {
+  DEFAULT_READY,
+  liveSignals,
+  readySignal,
+  type ReadyConfig,
+} from './ready.ts';
 import { reviewHeldStanding } from './review-held.ts';
 import { projectKeyOf } from './triage/stack.ts';
 import { authorTurn, type TurnConfig } from './turn.ts';
-import { DEFAULT_READY, liveSignals, readySignal, type ReadyConfig } from './ready.ts';
 
 export type GroupKey = 'age' | 'author' | 'status' | 'review' | 'needs';
 /** Sort splits each group into labelled sub-groups by a second grouping;
@@ -514,7 +519,9 @@ export function filterByShow<T extends ShowRow>(
   const active = off.filter(i => offered.includes(i));
   if (!offered.includes('myDrafts')) active.push('myDrafts');
   const rows = mrs.filter(mr => {
-    const matched = SHOW_ITEMS.filter(i => matchesShowItem(mr, i, cfg, seat, ready));
+    const matched = SHOW_ITEMS.filter(i =>
+      matchesShowItem(mr, i, cfg, seat, ready)
+    );
     const hiding = matched.filter(i => active.includes(i));
     // An item's count is what it shows, or would show once switched on: a
     // row another off item still hides is not one of them.
@@ -540,7 +547,8 @@ export function offeredShowItems(o: {
   const own = isOwnMr({ author: { username: o.member } }, o.seat);
   // With nothing able to match, every row is not ready and Not ready would
   // hide them all.
-  const readyOffered = liveSignals(o.ready ?? DEFAULT_READY, o.slackEnabled).length > 0;
+  const readyOffered =
+    liveSignals(o.ready ?? DEFAULT_READY, o.slackEnabled).length > 0;
   return [
     ...(readyOffered ? (['ready', 'notPosted'] as const) : []),
     ...(o.seatTab || own ? [] : (['authorTurn'] as const)),

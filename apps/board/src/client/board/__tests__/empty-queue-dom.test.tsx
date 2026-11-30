@@ -348,9 +348,7 @@ test('with everything on, taking Not Posted off re-checks Slack', async () => {
     { ...needsMeMr(2), slackChannel: 'team-reviews' },
   ]);
   await mount(async container => {
-    expect(chips(container)[0]!.textContent).toContain(
-      'Ready'
-    );
+    expect(chips(container)[0]!.textContent).toContain('Ready');
     expect(unchecked(container)).toEqual([]);
     await React.act(async () => chip(container, 'Not ready').click());
     await React.act(async () => {
@@ -387,9 +385,7 @@ test('on a board without Slack, taking Not ready off re-checks nothing', async (
 test('with no channel known the Ready chip keeps the team channel tip', async () => {
   servedData = withRows([needsMeMr(1)]);
   await mount(async container => {
-    expect(chips(container)[0]!.textContent).toContain(
-      'Ready'
-    );
+    expect(chips(container)[0]!.textContent).toContain('Ready');
     expect(chips(container)[0]!.getAttribute('aria-description')).toBe(
       'Posted to the team Slack channel.'
     );

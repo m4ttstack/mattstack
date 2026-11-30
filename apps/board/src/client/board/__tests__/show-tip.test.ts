@@ -4,24 +4,46 @@ import { DEFAULT_READY, type ReadyConfig } from '../../../ready.ts';
 import { ALL_TURN } from '../../../turn.ts';
 import { showTip } from '../ShowChips.tsx';
 
-const cfg = (signals: ReadyConfig['signals']): ReadyConfig => ({ signals, labels: [], actions: [] });
+const cfg = (signals: ReadyConfig['signals']): ReadyConfig => ({
+  signals,
+  labels: [],
+  actions: [],
+});
 
 describe('the Ready chip tip', () => {
   test('the default config keeps the Posted wording', () => {
-    expect(showTip('ready', ALL_TURN, 'gitlab', DEFAULT_READY, 'team-mrs')).toBe('Posted to the team Slack channel.');
+    expect(
+      showTip('ready', ALL_TURN, 'gitlab', DEFAULT_READY, 'team-mrs')
+    ).toBe('Posted to the team Slack channel.');
   });
   test('names each signal, in order, joined with or', () => {
-    expect(showTip('ready', ALL_TURN, 'gitlab', cfg(['label', 'slackPost']), 'team-mrs')).toBe(
-      'Ready for review: ready label on the MR or posted in #team-mrs.'
-    );
+    expect(
+      showTip(
+        'ready',
+        ALL_TURN,
+        'gitlab',
+        cfg(['label', 'slackPost']),
+        'team-mrs'
+      )
+    ).toBe('Ready for review: ready label on the MR or posted in #team-mrs.');
   });
   test('without a channel the Slack signal names the team channel', () => {
-    expect(showTip('ready', ALL_TURN, 'gitlab', cfg(['reviewers', 'slackPost']), null)).toBe(
+    expect(
+      showTip(
+        'ready',
+        ALL_TURN,
+        'gitlab',
+        cfg(['reviewers', 'slackPost']),
+        null
+      )
+    ).toBe(
       'Ready for review: reviewers assigned or posted in the team channel.'
     );
   });
   test('names the notDraft signal', () => {
-    expect(showTip('ready', ALL_TURN, 'gitlab', cfg(['notDraft']), null)).toBe('Ready for review: out of draft.');
+    expect(showTip('ready', ALL_TURN, 'gitlab', cfg(['notDraft']), null)).toBe(
+      'Ready for review: out of draft.'
+    );
   });
   test('no signals says nothing counts yet', () => {
     expect(showTip('ready', ALL_TURN, 'gitlab', cfg([]), null)).toBe(
@@ -29,9 +51,13 @@ describe('the Ready chip tip', () => {
     );
   });
   test('Not ready keeps the Slack wording on the default config', () => {
-    expect(showTip('notPosted', ALL_TURN, 'gitlab', DEFAULT_READY, null)).toBe('Not posted to the team Slack channel.');
+    expect(showTip('notPosted', ALL_TURN, 'gitlab', DEFAULT_READY, null)).toBe(
+      'Not posted to the team Slack channel.'
+    );
   });
   test('Not ready under another config says not ready', () => {
-    expect(showTip('notPosted', ALL_TURN, 'gitlab', cfg(['label']), null)).toBe('Not ready for review yet.');
+    expect(showTip('notPosted', ALL_TURN, 'gitlab', cfg(['label']), null)).toBe(
+      'Not ready for review yet.'
+    );
   });
 });

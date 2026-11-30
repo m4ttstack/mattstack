@@ -119,7 +119,11 @@ export async function githubAddLabels(
   labels: string[],
   command: Command = rtCommand
 ): Promise<GithubWriteResult> {
-  const res = await command('mr:update', { repoName, iid, addLabels: labels }, OPTS);
+  const res = await command(
+    'mr:update',
+    { repoName, iid, addLabels: labels },
+    OPTS
+  );
   if (res.ok) return { kind: 'done' };
   if (unanswered(res.error))
     return { kind: 'unanswered', reason: ACTION_UNANSWERED };
@@ -235,7 +239,9 @@ export async function gitlabAddLabels(
   onError?: (message: string) => void
 ): Promise<Written<'done' | 'failed'>> {
   try {
-    await (await resolveSource(provider)).addPullRequestLabels(path, iid, labels);
+    await (
+      await resolveSource(provider)
+    ).addPullRequestLabels(path, iid, labels);
     return { kind: 'done' };
   } catch (err) {
     const message = errorMessage(err);

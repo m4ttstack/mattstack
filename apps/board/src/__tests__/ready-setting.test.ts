@@ -6,7 +6,8 @@ import { DEFAULT_READY } from '../ready.ts';
 
 const resolver = (values: Record<string, unknown>) =>
   ((key: string) => {
-    if (key !== 'board.ready' && key !== 'board.readyActions') throw new Error(`unexpected ${key}`);
+    if (key !== 'board.ready' && key !== 'board.readyActions')
+      throw new Error(`unexpected ${key}`);
     return { value: values[key] };
   }) as never;
 
@@ -17,10 +18,12 @@ describe('readReadyConfig', () => {
     expect(readReadyConfig(resolver({}))).toEqual(DEFAULT_READY);
   });
   test('stored values are resolved', () => {
-    const cfg = readReadyConfig(resolver({
-      'board.ready': { signals: ['label'] },
-      'board.readyActions': [{ kind: 'label', names: ['ready-for-review'] }],
-    }));
+    const cfg = readReadyConfig(
+      resolver({
+        'board.ready': { signals: ['label'] },
+        'board.readyActions': [{ kind: 'label', names: ['ready-for-review'] }],
+      })
+    );
     expect(cfg).toEqual({
       signals: ['label'],
       labels: ['ready-for-review'],
