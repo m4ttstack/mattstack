@@ -1772,6 +1772,18 @@ describe('the Ready Show item', () => {
     const r = filterByShow([labelled, plain, posted], [], ['ready'], ALL_TURN, null, labelCfg);
     expect(r.counts.ready).toBe(1);
   });
+  test('the default picks keep a row ready by label and hide one that is not', () => {
+    const r = filterByShow([labelled, plain], DEFAULT_VIEW.off, ['ready', 'notPosted'], ALL_TURN, null, labelCfg);
+    expect(r.rows.map(m => m.iid)).toEqual([21]);
+    expect(r.counts.ready).toBe(1);
+    expect(r.counts.notPosted).toBe(1);
+  });
+  test('Not ready is the complement of Ready under any config', () => {
+    for (const row of [labelled, plain, posted])
+      expect(matchesShowItem(row, 'notPosted', ALL_TURN, null, labelCfg)).toBe(
+        !matchesShowItem(row, 'ready', ALL_TURN, null, labelCfg)
+      );
+  });
   test('a stored posted pick maps to ready', () => {
     const v = parseViewState('', { off: ['posted', 'myDrafts'], ownOff: ['posted'] } as any, []);
     expect(v.off).toEqual(['ready', 'myDrafts']);
@@ -1787,7 +1799,7 @@ describe('the Ready Show item', () => {
   test('Ready is offered without Slack when another signal is configured', () => {
     const base = { slackEnabled: false, seatTab: false, seat: 'alice', member: 'all' };
     expect(offeredShowItems({ ...base, ready: labelCfg })).toContain('ready');
-    expect(offeredShowItems({ ...base, ready: labelCfg })).not.toContain('notPosted');
+    expect(offeredShowItems({ ...base, ready: labelCfg })).toContain('notPosted');
     expect(offeredShowItems(base)).not.toContain('ready');
   });
 });

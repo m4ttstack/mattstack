@@ -481,7 +481,7 @@ export function matchesShowItem(
     case 'ready':
       return readySignal(mr, ready) !== null;
     case 'notPosted':
-      return !mr.slack?.posted;
+      return readySignal(mr, ready) === null;
     case 'authorTurn':
       return !isOwnMr(mr, seat) && authorTurn(mr, cfg) !== null;
     case 'myDrafts':
@@ -540,8 +540,7 @@ export function offeredShowItems(o: {
   const own = isOwnMr({ author: { username: o.member } }, o.seat);
   const readyWithoutSlack = (o.ready?.signals ?? []).some(sig => sig !== 'slackPost');
   return [
-    ...(o.slackEnabled || readyWithoutSlack ? (['ready'] as const) : []),
-    ...(o.slackEnabled ? (['notPosted'] as const) : []),
+    ...(o.slackEnabled || readyWithoutSlack ? (['ready', 'notPosted'] as const) : []),
     ...(o.seatTab || own ? [] : (['authorTurn'] as const)),
     ...(own ? (['myDrafts'] as const) : []),
     ...(o.member === 'all' && o.seat !== null && !o.seatTab

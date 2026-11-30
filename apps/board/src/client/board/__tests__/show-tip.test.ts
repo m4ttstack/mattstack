@@ -25,4 +25,10 @@ describe('the Ready chip tip', () => {
       'Nothing counts as ready yet. Configure this behavior in settings.'
     );
   });
+  test('Not ready keeps the Slack wording on the default config', () => {
+    expect(showTip('notPosted', ALL_TURN, 'gitlab', DEFAULT_READY, null)).toBe('Not posted to the team Slack channel.');
+  });
+  test('Not ready under another config says not ready', () => {
+    expect(showTip('notPosted', ALL_TURN, 'gitlab', cfg(['label']), null)).toBe('Not ready for review yet.');
+  });
 });

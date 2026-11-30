@@ -65,7 +65,7 @@ test('a chip per offered item, checked when its rows are on the board', async ()
   const chips = [...container.querySelectorAll('.tui-show-chip')];
   expect(chips.map(c => c.textContent)).toEqual([
     'Ready4',
-    'Not Posted3',
+    'Not ready3',
     'Waiting on author2',
   ]);
   expect(

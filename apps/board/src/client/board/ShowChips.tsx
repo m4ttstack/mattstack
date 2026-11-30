@@ -15,10 +15,13 @@ const READY_SIGNAL_TIP: Record<ReadySignal, (channel: string | null) => string> 
   reviewers: () => 'reviewers assigned',
 };
 
+const isSlackOnly = (ready: ReadyConfig) =>
+  ready.signals.length === 1 && ready.signals[0] === 'slackPost';
+
 function readyTip(ready: ReadyConfig, channel: string | null): string {
   if (ready.signals.length === 0)
     return 'Nothing counts as ready yet. Configure this behavior in settings.';
-  if (ready.signals.length === 1 && ready.signals[0] === 'slackPost')
+  if (isSlackOnly(ready))
     return 'Posted to the team Slack channel.';
   return `Ready for review: ${ready.signals.map(s => READY_SIGNAL_TIP[s](channel)).join(' or ')}.`;
 }
@@ -34,7 +37,9 @@ export function showTip(
     case 'ready':
       return readyTip(ready, channel);
     case 'notPosted':
-      return 'Not posted to the team Slack channel.';
+      return isSlackOnly(ready)
+        ? 'Not posted to the team Slack channel.'
+        : 'Not ready for review yet.';
     case 'authorTurn':
       return turn.author.length === 0
         ? 'Nothing counts as the author’s move yet. Configure this behavior in settings.'

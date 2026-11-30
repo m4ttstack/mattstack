@@ -52,7 +52,7 @@ export function showLabel(
     case 'ready':
       return 'Ready';
     case 'notPosted':
-      return 'Not Posted';
+      return 'Not ready';
     case 'authorTurn':
       return 'Waiting on author';
     case 'myDrafts':
