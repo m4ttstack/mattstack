@@ -178,6 +178,19 @@ function mrBase(p: unknown): { mrUrl: string; iid: number } | null {
   return { mrUrl, iid };
 }
 
+export const READY_NOTICE_TYPE = 'ready-notice';
+
+/** A board telling its teammates one of its MRs is ready for review. Routing
+    facts only: the receiver already knows the sender from the envelope. */
+export interface ReadyNoticePayload {
+  mrUrl: string;
+  iid: number;
+}
+
+export function parseReadyNoticePayload(p: unknown): ReadyNoticePayload | null {
+  return mrBase(p);
+}
+
 export function parseReviewStatePayload(p: unknown): ReviewStatePayload | null {
   const base = mrBase(p);
   if (!base) return null;

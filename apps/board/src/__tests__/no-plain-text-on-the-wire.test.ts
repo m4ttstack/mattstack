@@ -25,6 +25,7 @@ import {
 } from '../peer/envelope.ts';
 import { parkedPayload, stoppedPayload } from '../peer/park-report.ts';
 import { presenceEnvelopes, respondStateEnvelope } from '../peer/presence.ts';
+import { readyNoticeEnvelopes } from '../peer/ready-notice.ts';
 import {
   outcomePreparer,
   outcomePublisher,
@@ -71,6 +72,7 @@ const READABLE: Record<string, string[]> = {
     'updatedAt',
     'nudgeId',
   ],
+  'ready-notice': ['mrUrl', 'iid'],
 };
 
 /** One of every envelope this board sends, through the builder that makes it,
@@ -162,6 +164,13 @@ async function everyEnvelope(deps: SealDeps): Promise<DraftEnvelope[]> {
       ...({ reason: SECRET, message: SECRET } as object),
     })
   );
+  out.push(
+    ...readyNoticeEnvelopes(['bob', 'cy'], {
+      mrUrl: MR,
+      iid: 7,
+      ...({ title: SECRET } as object),
+    } as { mrUrl: string; iid: number })
+  );
   return out;
 }
 
@@ -220,6 +229,7 @@ describe('no plain text on the wire', () => {
       'src/peer/closed-pane.ts',
       'src/peer/envelope.ts',
       'src/peer/presence.ts',
+      'src/peer/ready-notice.ts',
       'src/peer/sealed-send.ts',
     ]);
   });
