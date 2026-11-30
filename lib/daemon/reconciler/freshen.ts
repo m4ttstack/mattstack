@@ -14,6 +14,7 @@ import {
 import { patchTree } from "../../worktree/patch.ts";
 import {
   findDesktopStashAsync,
+  gitOk,
   headSha,
   MUTATING_TIMEOUT_MS,
   remoteDefaultRef,
@@ -45,11 +46,18 @@ export function backoffDelayMs(failures: number): number {
   return Math.min(FRESHEN_PASS_MS * 2 ** (failures - 1), FRESHEN_MAX_BACKOFF_MS);
 }
 
-/** Whether the index holds unmerged entries (a conflicted merge or stash pop). */
-async function hasUnmergedPaths(cwd: string): Promise<boolean> {
+/**
+ * Whether the index holds unmerged entries (a conflicted merge or stash pop),
+ * or null when git could not read it: unknown, never "clean".
+ */
+async function hasUnmergedPaths(cwd: string): Promise<boolean | null> {
   const r = await runGit(cwd, ["ls-files", "--unmerged"]);
-  return r.exitCode === 0 && r.stdout.trim().length > 0;
+  if (r.exitCode !== 0) return null;
+  return r.stdout.trim().length > 0;
 }
+
+/** Paths git clean is handed per call, so a huge stash stays under ARG_MAX. */
+const CLEAN_BATCH = 200;
 
 export interface FreshenDeps {
   repoName: string;
@@ -113,14 +121,50 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
     });
   };
 
-  /** Undo a conflicted `git stash pop`; the entry named by `stashName` keeps the changes. */
+  /**
+   * Undo a conflicted `git stash pop` in a spare tree; the stash entry keeps
+   * the changes. `reset --merge` only undoes the tracked side, and rt stashes
+   * with `-u`, so the untracked files the pop restored (the stash's third
+   * parent) are removed too: the tree was clean before the pop, and left
+   * behind they would be re-stashed every pass and inherited by whoever
+   * claims the tree or clones from the golden. `git clean` touches only
+   * untracked paths, so a tracked file of the same name is never removed.
+   *
+   * The stash is pinned to its sha first, so a concurrent stash push that
+   * renumbers `stash@{n}` cannot point this at another entry. The entry
+   * itself is left in place: each cleared conflict leaves one marker stash
+   * behind, and nothing here drops it.
+   */
   const clearConflictedPop = async (stashName: string): Promise<boolean> => {
+    const pin = await runGit(rec.path, ["rev-parse", "--verify", "--quiet", stashName]);
+    const stashSha = pin.exitCode === 0 ? pin.stdout.trim() : "";
+    if (!stashSha) {
+      log.warn({ ...fields, stashName }, "freshen: the stash behind a conflicted reapply is gone; leaving the tree for a person");
+      return false;
+    }
     const reset = await runGit(rec.path, ["reset", "--merge"], { timeoutMs: MUTATING_TIMEOUT_MS });
-    if (reset.exitCode !== 0 || (await hasUnmergedPaths(rec.path))) {
+    if (reset.exitCode !== 0 || (await hasUnmergedPaths(rec.path)) !== false) {
       log.warn({ ...fields, stashName, output: reset.stderr.trim() }, "freshen: could not clear a conflicted stash reapply");
       return false;
     }
-    log.warn({ ...fields, stashName }, `freshen: cleared a conflicted stash reapply; its changes stay in ${stashName}`);
+    const untrackedSide = `${stashSha}^3`;
+    if (await gitOk(rec.path, ["rev-parse", "--verify", "--quiet", `${untrackedSide}^{commit}`])) {
+      const listed = await runGit(rec.path, ["ls-tree", "-r", "-z", "--name-only", untrackedSide]);
+      if (listed.exitCode !== 0) {
+        log.warn({ ...fields, stashName, output: listed.stderr.trim() }, "freshen: could not list the stash's untracked files");
+        return false;
+      }
+      const paths = listed.stdout.split("\0").filter((p) => p.length > 0);
+      for (let i = 0; i < paths.length; i += CLEAN_BATCH) {
+        const batch = paths.slice(i, i + CLEAN_BATCH).map((p) => `:(literal)${p}`);
+        const clean = await runGit(rec.path, ["clean", "-f", "-q", "--", ...batch], { timeoutMs: MUTATING_TIMEOUT_MS });
+        if (clean.exitCode !== 0) {
+          log.warn({ ...fields, stashName, output: clean.stderr.trim() }, "freshen: could not remove the stash's untracked files");
+          return false;
+        }
+      }
+    }
+    log.warn({ ...fields, stashName, stashSha }, `freshen: cleared a conflicted stash reapply; its changes stay in stash ${stashSha}`);
     return true;
   };
 
@@ -139,11 +183,13 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
   // A spare tree (on-deck or golden) holds nobody's work, so a conflicted
   // stash reapply left in it is rt's own mess. Left alone it wedges the tree
   // for good: git refuses to stash unmerged paths, so every later pass fails
-  // its stash push. Clear it only while rt's marker stash still holds the
-  // changes; without one, a person has to look.
+  // its stash push. Clear it only while a stash carrying rt's marker for this
+  // branch exists. That is the newest such entry, not provably the one the
+  // stuck pop came from, which is acceptable in a tree no one works in;
+  // without any, a person has to look.
   const label = rec.branch ?? rec.name;
   const spare = rec.kind !== "main";
-  if (spare && (await hasUnmergedPaths(rec.path))) {
+  if (spare && (await hasUnmergedPaths(rec.path)) === true) {
     const kept = await findDesktopStashAsync(rec.path, label);
     if (!kept) {
       log.warn(fields, "freshen: spare tree has conflicted files and no rt stash holds its changes; leaving it for a person");
@@ -185,7 +231,10 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
       // git keeps the entry when a pop conflicts, so undoing the half-applied
       // pop in a spare tree loses nothing. Main is the user's checkout: its
       // conflict stays for them to resolve.
-      if (spare) await clearConflictedPop(stashName);
+      // Only a confirmed conflict is cleared: a pop that timed out or failed
+      // for another reason has an unknown outcome, so it gets no second
+      // mutation on top.
+      if (spare && (await hasUnmergedPaths(rec.path)) === true) await clearConflictedPop(stashName);
       return false;
     }
     return true;

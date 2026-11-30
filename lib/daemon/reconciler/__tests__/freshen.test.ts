@@ -222,6 +222,10 @@ describe("freshen.ts: freshenRepo", () => {
       { name: "golden", path: repo, kind: "golden", state: "on-deck", branch: "main", createdAt: new Date().toISOString() },
     ]);
     writeFileSync(join(repo, "tracked.txt"), "local\n");
+    // rt stashes with -u, so the conflicting pop restores this too; reset
+    // --merge alone would leave it behind.
+    mkdirSync(join(repo, "gen"), { recursive: true });
+    writeFileSync(join(repo, "gen", "untracked.txt"), "scratch\n");
     const clone = cloneOrigin(repo);
     const upstream = pushFile(clone, "tracked.txt", "upstream\n");
 
@@ -232,7 +236,9 @@ describe("freshen.ts: freshenRepo", () => {
     expect(await headSha(repo)).toBe(upstream);
     expect(unmergedPaths(repo)).toBe("");
     expect(readFileSync(join(repo, "tracked.txt"), "utf8")).toBe("upstream\n");
+    expect(execSync("git status --porcelain", { cwd: repo, encoding: "utf8" })).toBe("");
     expect(stashList(repo)).toContain("!!GitHub_Desktop<main>");
+    expect(execSync("git show 'stash@{0}^3:gen/untracked.txt'", { cwd: repo, encoding: "utf8" })).toBe("scratch\n");
     expect(events.some((e) => e.type === "worktree:stash-conflict")).toBe(true);
     const rec = loadRegistry(repoName).find((t) => t.path === repo)!;
     expect(rec.treeMayBeInconsistent).toBe(true);
@@ -241,6 +247,7 @@ describe("freshen.ts: freshenRepo", () => {
   test("a spare tree already stuck in a conflicted reapply is healed when rt's stash holds its changes", async () => {
     seedTracked();
     writeFileSync(join(repo, "tracked.txt"), "local\n");
+    writeFileSync(join(repo, "untracked.txt"), "scratch\n");
     sh(`git stash push -u -m '!!GitHub_Desktop<main>'`, repo);
     const clone = cloneOrigin(repo);
     pushFile(clone, "tracked.txt", "upstream\n");
@@ -260,6 +267,7 @@ describe("freshen.ts: freshenRepo", () => {
     expect(ran).toEqual(["golden"]);
     expect(await headSha(repo)).toBe(upstream2);
     expect(unmergedPaths(repo)).toBe("");
+    expect(existsSync(join(repo, "untracked.txt"))).toBe(false);
     expect(stashList(repo)).toContain("!!GitHub_Desktop<main>");
     const rec = loadRegistry(repoName).find((t) => t.path === repo)!;
     expect(rec.retryFailures).toBe(0);
