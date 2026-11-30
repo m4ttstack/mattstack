@@ -13,6 +13,7 @@ const READY_SIGNAL_TIP: Record<ReadySignal, (channel: string | null) => string> 
   label: () => 'ready label on the MR',
   slackPost: channel => (channel ? `posted in #${channel}` : 'posted in the team channel'),
   reviewers: () => 'reviewers assigned',
+  notDraft: () => 'out of draft',
 };
 
 const isSlackOnly = (ready: ReadyConfig) =>

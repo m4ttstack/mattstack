@@ -212,7 +212,8 @@
           "labels": {
             "label": "Ready label on the MR",
             "slackPost": "Posted in the team channel",
-            "reviewers": "Reviewers assigned"
+            "reviewers": "Reviewers assigned",
+            "notDraft": "Out of draft"
           },
           "default": [
             "slackPost"
@@ -223,7 +224,8 @@
             "enum": [
               "label",
               "slackPost",
-              "reviewers"
+              "reviewers",
+              "notDraft"
             ]
           }
         }

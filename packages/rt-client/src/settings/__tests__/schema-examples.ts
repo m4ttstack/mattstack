@@ -432,7 +432,7 @@ export const EXAMPLES: Record<string, Example> = {
     ],
   },
   "board.ready": {
-    good: [{}, { signals: [] }, { signals: ["label", "slackPost"] }],
+    good: [{}, { signals: [] }, { signals: ["label", "slackPost"] }, { signals: ["notDraft"] }],
     bad: [{ value: { signals: ["posted"] }, path: ["signals", 0] }],
   },
   "board.readyActions": {

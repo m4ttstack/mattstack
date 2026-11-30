@@ -1,6 +1,6 @@
 // The board owns these lists; rt-client's board.ready and board.readyActions
 // schemas mirror them for validation.
-export const READY_SIGNALS = ['label', 'slackPost', 'reviewers'] as const;
+export const READY_SIGNALS = ['label', 'slackPost', 'reviewers', 'notDraft'] as const;
 export type ReadySignal = (typeof READY_SIGNALS)[number];
 
 export type ReadyAction =
@@ -77,6 +77,7 @@ export function liveSignals(cfg: ReadyConfig, slackEnabled: boolean): ReadySigna
 }
 
 export type ReadyRow = {
+  isDraft?: boolean;
   labels?: string[];
   reviews?: { reviewers?: unknown[] };
   slack?: { posted?: boolean } | null;
@@ -89,6 +90,7 @@ export function readySignal(mr: ReadyRow, cfg: ReadyConfig): ReadySignal | null 
     if (signal === 'label' && (mr.labels ?? []).some((l) => wanted.has(l.toLowerCase()))) return signal;
     if (signal === 'slackPost' && mr.slack?.posted) return signal;
     if (signal === 'reviewers' && (mr.reviews?.reviewers?.length ?? 0) > 0) return signal;
+    if (signal === 'notDraft' && mr.isDraft === false) return signal;
   }
   return null;
 }

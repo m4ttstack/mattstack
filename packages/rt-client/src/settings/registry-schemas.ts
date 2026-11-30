@@ -72,7 +72,7 @@ const oauthRule = z.union([
 const AUTHOR_SIGNALS = ["threads", "changesRequested", "conflicts", "rebase", "ciFailing", "readyToMerge"] as const;
 const REVIEWER_SIGNALS = ["assigned", "approvalReset", "repliedThreads"] as const;
 // board's ready.ts owns these lists, as with the turn signals above.
-const READY_SIGNALS = ["label", "slackPost", "reviewers"] as const;
+const READY_SIGNALS = ["label", "slackPost", "reviewers", "notDraft"] as const;
 const nonEmptyNames = z.array(z.string().min(1)).min(1);
 const readyKind = <K extends string>(kind: K) => z.literal(kind).meta({ title: "Action" });
 
@@ -345,6 +345,7 @@ export const SCHEMAS = {
         label: "Ready label on the MR",
         slackPost: "Posted in the team channel",
         reviewers: "Reviewers assigned",
+        notDraft: "Out of draft",
       },
       default: ["slackPost"],
     }),

@@ -46,6 +46,12 @@ describe('readySignal', () => {
     expect(readySignal({ slack: { posted: true } }, DEFAULT_READY)).toBe('slackPost');
     expect(readySignal({ slack: null, labels: ['x'] }, DEFAULT_READY)).toBeNull();
   });
+  test('the notDraft signal matches any MR out of draft', () => {
+    const cfg = resolveReadyConfig({ signals: ['notDraft'] }, []);
+    expect(cfg.signals).toEqual(['notDraft']);
+    expect(readySignal({ isDraft: false }, cfg)).toBe('notDraft');
+    expect(readySignal({ isDraft: true }, cfg)).toBeNull();
+  });
   test('empty signals means nothing is ready', () => {
     expect(readySignal({ slack: { posted: true } }, resolveReadyConfig({ signals: [] }, []))).toBeNull();
   });

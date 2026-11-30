@@ -20,6 +20,9 @@ describe('the Ready chip tip', () => {
       'Ready for review: reviewers assigned or posted in the team channel.'
     );
   });
+  test('names the notDraft signal', () => {
+    expect(showTip('ready', ALL_TURN, 'gitlab', cfg(['notDraft']), null)).toBe('Ready for review: out of draft.');
+  });
   test('no signals says nothing counts yet', () => {
     expect(showTip('ready', ALL_TURN, 'gitlab', cfg([]), null)).toBe(
       'Nothing counts as ready yet. Configure this behavior in settings.'
