@@ -103,6 +103,22 @@ describe('splitPaneScreen', () => {
     });
   });
 
+  test('an input box that ends the capture, with no status bar, also shows the transcript above it', () => {
+    const screen = [
+      '⏺ Ran the review.',
+      '⏺ Login expired · Please run /login',
+      RULE,
+      '❯',
+      RULE,
+    ].join('\n');
+    expect(splitPaneScreen(screen)).toEqual({
+      prompt: ['⏺ Ran the review.', '⏺ Login expired · Please run /login'].join(
+        '\n'
+      ),
+      earlier: '',
+    });
+  });
+
   test('a rule shorter than twenty characters is not the prompt box', () => {
     const short = '─'.repeat(19);
     const screen = ['above', short, 'below'].join('\n');

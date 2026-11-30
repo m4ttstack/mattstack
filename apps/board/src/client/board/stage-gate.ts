@@ -115,6 +115,15 @@ export function splitPaneScreen(screen: string): {
     // bar follows, so what it stopped on is the transcript above the box.
     if (top >= 0 && COMPOSER_LINE.test(boxed) && !OPTION_LINE.test(boxed))
       return tailSplit(lines.slice(0, top));
+    // The same box closing the capture with no status bar under it.
+    const after = lines.slice(cut + 1).filter(l => !isBlank(l));
+    if (
+      after.length >= 2 &&
+      COMPOSER_LINE.test(after[0]!) &&
+      !OPTION_LINE.test(after[0]!) &&
+      PROMPT_RULE.test(after[after.length - 1]!.trim())
+    )
+      return tailSplit(lines.slice(0, cut));
     return {
       prompt: trimBlankLines(lines.slice(cut + 1)),
       earlier: trimBlankLines(lines.slice(0, cut)),
