@@ -1,0 +1,244 @@
+/**
+ * Login-expired recovery, run inside the reconciler sweep. A Claude pane
+ * whose login expired sits idle on "Login expired · Please run /login" and
+ * never writes another status, so nothing else in rt notices it. Each sweep
+ * reads idle panes' screens, opens a pane-attention gate (reason
+ * "login-expired") per stuck agent, and once one pane on an account logs in
+ * again, nudges every waiting pane on that account and closes their gates.
+ * One login refreshes the whole account, so recovery is keyed by account.
+ */
+
+import type { Logger } from "pino";
+import type { AgentRecord } from "../state/agents-store.ts";
+import type { GateRow, GatesStore } from "./gates-store.ts";
+import type { ExecutorView, GateQuestion } from "../../packages/rt-client/src/commands.ts";
+import type { LivePane } from "./pane-resolve-live.ts";
+import { classifyScreen } from "./herd-diagnose.ts";
+import { deleteKvValue, listKvValues, setKvValue } from "../state/kv-blob.ts";
+
+export const LOGIN_EXPIRED_REASON = "login-expired";
+
+export const LOGIN_QUESTION: GateQuestion = {
+  id: "action",
+  label: "Claude login expired",
+  multi: false,
+  options: [
+    { value: "log-in", label: "Log in" },
+    { value: "logged-in", label: "I've logged in" },
+    { value: "dismiss", label: "Dismiss" },
+  ],
+};
+
+export const LOGIN_NUDGE =
+  "Your Claude login was refreshed. Carry on with what you were doing when it expired.";
+
+const RECOVERY_NS = "reconciler.loginRecovery";
+/** A login nobody finished stops suppressing its pane's gate after this. */
+export const RECOVERY_TTL_MS = 30 * 60 * 1000;
+const PEEK_CAP_BYTES = 8192;
+
+interface Recovery {
+  agentId: string;
+  startedAt: number;
+}
+
+export interface LoginRecoveryDeps {
+  store: GatesStore;
+  peek: (pane: LivePane) => Promise<string>;
+  /** Types a prompt into an idle Claude pane and submits it. */
+  prompt: (pane: LivePane, text: string) => Promise<{ ok: boolean; error?: string }>;
+  /** Types raw text and Enter, for a slash command that opens a dialog and never reads "working". */
+  command: (pane: LivePane, text: string) => Promise<{ ok: boolean; error?: string }>;
+  emitOpened: (row: GateRow) => void;
+  emitClosed: (row: Pick<GateRow, "id" | "subject" | "kind" | "closedReason">) => void;
+  log: Logger;
+  debounceSweeps: number;
+}
+
+export interface SweepInput {
+  view: ExecutorView[];
+  agents: AgentRecord[];
+  panes: LivePane[];
+  openGates: GateRow[];
+  now: number;
+}
+
+export interface LoginRecovery {
+  observe(input: SweepInput): Promise<void>;
+  /** The human chose "log in" on this agent's gate. */
+  startLogin(gateId: string, agentId: string, agents: AgentRecord[], panes: LivePane[] | null): Promise<void>;
+  /** The human says the account is logged in again. */
+  loggedIn(gateId: string, agentId: string, agents: AgentRecord[], panes: LivePane[] | null): Promise<void>;
+  dismissed(agentId: string): void;
+}
+
+export function accountOf(rec: Pick<AgentRecord, "account"> | undefined): string {
+  return rec?.account ?? "default";
+}
+
+export function isLoginGate(g: GateRow): boolean {
+  return g.kind === "pane-attention" && g.meta?.["reason"] === LOGIN_EXPIRED_REASON;
+}
+
+function truncateToBytes(s: string, maxBytes: number): string {
+  const buf = Buffer.from(s, "utf8");
+  return buf.byteLength <= maxBytes ? s : buf.subarray(0, maxBytes).toString("utf8");
+}
+
+export function createLoginRecovery(deps: LoginRecoveryDeps): LoginRecovery {
+  const log = deps.log.child({ module: "login-recovery" });
+  const pending = new Map<string, number>();
+  // A dismissed gate stays dismissed until the pane's screen clears.
+  const dismissedAgents = new Set<string>();
+
+  const paneOf = (rec: AgentRecord | undefined, panes: LivePane[] | null): LivePane | null =>
+    rec?.paneId && panes ? panes.find((p) => p.paneRef === rec.paneId) ?? null : null;
+
+  function openLoginGates(): GateRow[] {
+    return deps.store.list({ kind: "pane-attention", status: ["open", "parked"] }).gates.filter(isLoginGate);
+  }
+
+  function closeGate(g: GateRow): void {
+    const res = g.status === "answered" ? deps.store.closeAnswered(g.id, "resolved") : deps.store.close(g.id, "resolved");
+    if (res.ok) deps.emitClosed({ id: g.id, subject: g.subject, kind: g.kind, closedReason: "resolved" });
+  }
+
+  /** Nudges every agent on `account` with an open login gate, plus `extra`, and closes their gates. */
+  async function resumeAccount(
+    account: string, agents: AgentRecord[], panes: LivePane[] | null, extra: string[], skip: string[] = [],
+  ): Promise<void> {
+    const gates = openLoginGates().filter((g) => g.meta?.["account"] === account);
+    const targets = new Set([...gates.map((g) => g.meta?.["agentId"] as string), ...extra]);
+    for (const id of skip) targets.delete(id);
+    for (const agentId of targets) {
+      const pane = paneOf(agents.find((a) => a.id === agentId), panes);
+      if (!pane) continue;
+      const res = await deps.prompt(pane, LOGIN_NUDGE);
+      if (!res.ok) log.warn({ agentId, err: res.error }, "login recovery: nudge failed");
+      pending.delete(agentId);
+    }
+    for (const g of gates) closeGate(g);
+    deleteKvValue(RECOVERY_NS, account);
+    log.info({ account, agents: targets.size }, "login recovery: resumed panes after login");
+  }
+
+  async function observe({ view, agents, panes, openGates, now }: SweepInput): Promise<void> {
+    const recoveries = listKvValues<Recovery>(RECOVERY_NS);
+    for (const [account, r] of Object.entries(recoveries)) {
+      if (now - r.startedAt >= RECOVERY_TTL_MS) {
+        deleteKvValue(RECOVERY_NS, account);
+        delete recoveries[account];
+      }
+    }
+
+    const verdicts = new Map<string, boolean>();
+    for (const v of view) {
+      if (v.state !== "live") continue;
+      const rec = agents.find((a) => a.id === v.agentId);
+      const pane = paneOf(rec, panes);
+      if (!pane || (pane.agentStatus !== "idle" && pane.agentStatus !== "done")) continue;
+      try {
+        verdicts.set(v.agentId, classifyScreen(await deps.peek(pane)) === "login-expired");
+      } catch (err) {
+        log.warn({ err, paneRef: pane.paneRef }, "login recovery: peek failed");
+      }
+    }
+
+    // Any waiting pane reading clear means the account is logged in again,
+    // whether through the pane rt sent /login to or one Matt fixed by hand.
+    // A pane that cleared on its own is already running, so it gets no nudge.
+    const loginGates = openGates.filter(isLoginGate);
+    const accounts = new Set([...Object.keys(recoveries), ...loginGates.map((g) => g.meta?.["account"] as string)]);
+    for (const account of accounts) {
+      const recorded = recoveries[account]?.agentId;
+      const loginAgent = recorded && accountOf(agents.find((x) => x.id === recorded)) === account ? recorded : undefined;
+      const waiting = loginGates.filter((g) => g.meta?.["account"] === account).map((g) => g.meta?.["agentId"] as string);
+      const cleared = [...(loginAgent ? [loginAgent] : []), ...waiting].filter((id) => verdicts.get(id) === false);
+      if (cleared.length === 0) continue;
+      const selfCleared = cleared.filter((id) => id !== loginAgent);
+      await resumeAccount(account, agents, panes, loginAgent ? [loginAgent] : [], selfCleared);
+    }
+    const liveGates = openLoginGates();
+
+    for (const [agentId, expired] of verdicts) {
+      const rec = agents.find((a) => a.id === agentId)!;
+      const account = accountOf(rec);
+      const gate = liveGates.find((g) => g.meta?.["agentId"] === agentId);
+      if (!expired) {
+        pending.delete(agentId);
+        dismissedAgents.delete(agentId);
+        if (gate) closeGate(gate);
+        continue;
+      }
+      const count = (pending.get(agentId) ?? 0) + 1;
+      pending.set(agentId, count);
+      if (count < deps.debounceSweeps || gate || dismissedAgents.has(agentId)) continue;
+      const v = view.find((x) => x.agentId === agentId)!;
+      const subject = v.subject ?? `agent:${agentId}`;
+      if (openGates.some((g) => g.kind === "pane-attention" && g.subject === subject)) continue;
+      const pane = paneOf(rec, panes)!;
+      let context = "";
+      try {
+        context = truncateToBytes(await deps.peek(pane), PEEK_CAP_BYTES);
+      } catch {
+        // The verdict above already read this screen; a second read failing leaves the gate without context.
+      }
+      const { row } = deps.store.open({
+        subject,
+        kind: "pane-attention",
+        questions: [LOGIN_QUESTION],
+        meta: { agentId, paneRef: pane.paneRef, reason: LOGIN_EXPIRED_REASON, account },
+        context,
+        owner: "human",
+        origin: { paneId: pane.paneRef, ...(rec.cwd ? { worktree: rec.cwd } : {}) },
+      });
+      deps.emitOpened(row);
+    }
+  }
+
+  async function startLogin(gateId: string, agentId: string, agents: AgentRecord[], panes: LivePane[] | null): Promise<void> {
+    const rec = agents.find((a) => a.id === agentId);
+    const gate = deps.store.get(gateId);
+    if (gate) closeGate(gate);
+    const pane = paneOf(rec, panes);
+    if (!pane) {
+      log.warn({ agentId }, "login recovery: no live pane to log in from");
+      return;
+    }
+    const res = await deps.command(pane, "/login");
+    if (!res.ok) {
+      log.warn({ agentId, err: res.error }, "login recovery: sending /login failed");
+      return;
+    }
+    const startedAt = Date.now();
+    setKvValue<Recovery>(RECOVERY_NS, accountOf(rec), { agentId, startedAt });
+    // The answered gate is spent, so a fresh one carries "I've logged in" for when the screen never shows the login finishing.
+    if (gate) {
+      const { row } = deps.store.open({
+        subject: gate.subject,
+        kind: "pane-attention",
+        questions: [LOGIN_QUESTION],
+        meta: { ...gate.meta, loginStartedAt: startedAt },
+        context: gate.context ?? "",
+        owner: gate.owner ?? "human",
+        ...(gate.origin ? { origin: gate.origin } : {}),
+      });
+      deps.emitOpened(row);
+    }
+  }
+
+  async function loggedIn(gateId: string, agentId: string, agents: AgentRecord[], panes: LivePane[] | null): Promise<void> {
+    const gate = deps.store.get(gateId);
+    if (gate) closeGate(gate);
+    await resumeAccount(accountOf(agents.find((a) => a.id === agentId)), agents, panes, [agentId]);
+  }
+
+  return {
+    observe,
+    startLogin,
+    loggedIn,
+    dismissed(agentId) {
+      dismissedAgents.add(agentId);
+    },
+  };
+}

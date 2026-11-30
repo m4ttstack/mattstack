@@ -27,6 +27,7 @@ import type { EscapeInjector } from "./gate-escape.ts";
 import { hasQuestionForm } from "./question-form.ts";
 import { computeView, gateAgentId } from "./reconciler-view.ts";
 import { deleteKvValue, listKvValues, setKvValue } from "../state/kv-blob.ts";
+import { createLoginRecovery, isLoginGate, type LoginRecoveryDeps } from "./login-recovery.ts";
 
 const CLEARED_NS = "reconciler.cleared";
 // Durable first-gone stamp per agent: ExecutorView.since is in-memory and
@@ -82,6 +83,10 @@ export interface Reconciler {
       Read fresh against the last-swept pane snapshot -- stale between
       sweeps in exactly the way status()/executorFor() already are. */
   agentIdFor(gate: GateRow): string | null;
+  /** Login-expired gate answers (see login-recovery.ts). */
+  loginStart(gateId: string, agentId: string): Promise<void>;
+  loggedIn(gateId: string, agentId: string): Promise<void>;
+  loginDismissed(agentId: string): void;
 }
 
 /** An adopted record describes a pane rt did not launch, so it drives no
@@ -108,6 +113,8 @@ export interface ReconcilerDeps {
   /** Consecutive sweeps a blocked/gone reading must persist before the
       reconciler acts on it. Default 2 (spec "Reconciler sweep"). */
   debounceSweeps?: number;
+  /** Pane input for login-expired recovery; omitted, the reconciler never reads screens for it. */
+  login?: Pick<LoginRecoveryDeps, "prompt" | "command">;
 }
 
 const ATTENTION_QUESTION: GateQuestion = {
@@ -172,6 +179,13 @@ export function createReconciler(deps: ReconcilerDeps): Reconciler {
   function emitGateClosed(row: Pick<GateRow, "id" | "subject" | "kind" | "closedReason">): void {
     deps.emit(`gate/closed/${row.id}`, { id: row.id, subject: row.subject, kind: row.kind, reason: row.closedReason });
   }
+
+  const loginRecovery = deps.login
+    ? createLoginRecovery({
+        store: deps.store, peek: deps.peek, ...deps.login,
+        emitOpened: emitGateOpened, emitClosed: emitGateClosed, log, debounceSweeps,
+      })
+    : null;
 
   /** origin.paneId/worktree for an attention gate, so the board's
       focus-pane route can resolve it the same way it resolves any other
@@ -256,7 +270,7 @@ export function createReconciler(deps: ReconcilerDeps): Reconciler {
       gates carry no origin/pane/nudge join hints of their own). */
   function closeStaleAttentionGates(agentId: string, gatesSnapshot: GateRow[]): void {
     for (const g of gatesSnapshot) {
-      if (g.kind !== "pane-attention") continue;
+      if (g.kind !== "pane-attention" || isLoginGate(g)) continue;
       if (g.meta?.["agentId"] !== agentId) continue;
       // "resolved" (not "abandoned"): the pane came back on its own, it
       // wasn't given up on. clear() below uses "abandoned" for the
@@ -488,6 +502,14 @@ export function createReconciler(deps: ReconcilerDeps): Reconciler {
       }
     }
 
+    if (panes !== null && loginRecovery) {
+      try {
+        await loginRecovery.observe({ view, agents, panes, openGates: fetchOpenAndParkedGates(), now });
+      } catch (err) {
+        log.warn({ err }, "reconciler: login recovery pass failed");
+      }
+    }
+
     await checkExpectations(panes);
 
     // Onset tracking (spec "since"): carries the prior onset forward when
@@ -605,5 +627,14 @@ export function createReconciler(deps: ReconcilerDeps): Reconciler {
     },
     executorFor,
     agentIdFor,
+    async loginStart(gateId, agentId) {
+      await loginRecovery?.startLogin(gateId, agentId, deps.listAgents(), await deps.snapshot());
+    },
+    async loggedIn(gateId, agentId) {
+      await loginRecovery?.loggedIn(gateId, agentId, deps.listAgents(), await deps.snapshot());
+    },
+    loginDismissed(agentId) {
+      loginRecovery?.dismissed(agentId);
+    },
   };
 }

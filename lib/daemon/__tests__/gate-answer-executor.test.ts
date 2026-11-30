@@ -313,6 +313,33 @@ describe("gate:answer attention-gate routing (kind pane-attention)", () => {
     expect(clearCalls).toEqual(["agent-9"]);
   });
 
+  test("a login-expired gate routes log-in, logged-in and dismiss to the login recovery, never to resume", async () => {
+    const { push } = pushSpy();
+    const { reconciler, expectCalls } = reconcilerStub();
+    const calls: string[] = [];
+    const login = {
+      ...reconciler,
+      loginStart: async (_gateId: string, agentId: string) => { calls.push(`start:${agentId}`); },
+      loggedIn: async (_gateId: string, agentId: string) => { calls.push(`done:${agentId}`); },
+      loginDismissed: (agentId: string) => { calls.push(`dismiss:${agentId}`); },
+    };
+    const resumeCalls: string[] = [];
+    const resumeAgent = async (agentId: string) => { resumeCalls.push(agentId); return { ok: true }; };
+    const { handlers, store } = harness({ push, reconciler: login, resumeAgent });
+    for (const action of ["log-in", "logged-in", "dismiss"]) {
+      const { row } = store.open({
+        subject: `agent:agent-${action}`, kind: "pane-attention",
+        questions: [{ id: "action", label: "Claude login expired", multi: false, options: ["log-in", "logged-in", "dismiss"] }],
+        meta: { agentId: "agent-9", paneRef: "pane-7", reason: "login-expired", account: "a" },
+      });
+      await handlers["gate:answer"]({ id: row.id, answers: { action }, by: "board" });
+      await flush();
+    }
+    expect(calls).toEqual(["start:agent-9", "done:agent-9", "dismiss:agent-9"]);
+    expect(resumeCalls).toEqual([]);
+    expect(expectCalls).toEqual([]);
+  });
+
   const agentRecord = (over: Partial<Pick<AgentRecord, "paneId" | "sessionId" | "cwd">> = {}) =>
     ({ paneId: "pane-9", sessionId: "sess-9", cwd: "/wt/a", ...over });
 

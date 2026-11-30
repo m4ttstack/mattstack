@@ -71,7 +71,7 @@ export interface GatesStore {
       "closing an answered gate is a no-op rejection" -- that invariant
       stays intact for every other gate kind/path, which all go through
       close(), never this). */
-  closeAnswered(id: string, reason: "abandoned"): { ok: true } | { ok: false; reason: "not-found" | "not-answered" };
+  closeAnswered(id: string, reason: "abandoned" | "resolved"):{ ok: true } | { ok: false; reason: "not-found" | "not-answered" };
   markDelivery(id: string, outcome: "delivered" | "dead-pane" | "confirmed" | "stuck"): void;
   /** CAS on IS NULL, so an already-consumed row keeps its first stamp.
       Returns whether the row exists, not whether this call stamped it. */
