@@ -31,7 +31,10 @@ afterEach(() => {
   dir = undefined;
 });
 
-const MR = { webUrl: 'https://git.example.com/acme/app/-/merge_requests/7', iid: 7 };
+const MR = {
+  webUrl: 'https://git.example.com/acme/app/-/merge_requests/7',
+  iid: 7,
+};
 
 function setup(over: Partial<NotifyPeersDeps> = {}) {
   const db = freshDb();
@@ -83,9 +86,9 @@ describe('readyNoticeEnvelopes', () => {
 
 describe('parseReadyNoticePayload', () => {
   test('keeps only mrUrl and iid', () => {
-    expect(
-      parseReadyNoticePayload({ mrUrl: 'u', iid: 3, title: 'x' })
-    ).toEqual({ mrUrl: 'u', iid: 3 });
+    expect(parseReadyNoticePayload({ mrUrl: 'u', iid: 3, title: 'x' })).toEqual(
+      { mrUrl: 'u', iid: 3 }
+    );
   });
   test('a payload without iid is malformed', () => {
     expect(parseReadyNoticePayload({ mrUrl: 'u' })).toBeNull();
@@ -110,7 +113,10 @@ describe('sendReadyNotice', () => {
     const { sent, deps } = setup();
     sendReadyNotice(MR, deps);
     sent.length = 0;
-    expect(sendReadyNotice(MR, deps)).toEqual({ ok: true, note: 'already sent' });
+    expect(sendReadyNotice(MR, deps)).toEqual({
+      ok: true,
+      note: 'already sent',
+    });
     expect(sent).toHaveLength(0);
   });
   test('one recipient reads singular', () => {
@@ -179,8 +185,14 @@ describe('received ready notices', () => {
   test('prune keeps an off-board notice that has only just arrived', () => {
     const db = freshDb();
     const now = 10 * ASK_HISTORY_MS;
-    writeReadyNotice({ mrUrl: 'new', iid: 1, from: 'bob', receivedAt: now - 1000 }, db);
-    writeReadyNotice({ mrUrl: 'edge', iid: 2, from: 'bob', receivedAt: now - ASK_HISTORY_MS }, db);
+    writeReadyNotice(
+      { mrUrl: 'new', iid: 1, from: 'bob', receivedAt: now - 1000 },
+      db
+    );
+    writeReadyNotice(
+      { mrUrl: 'edge', iid: 2, from: 'bob', receivedAt: now - ASK_HISTORY_MS },
+      db
+    );
     pruneReadyNotices(new Set(), db, now);
     expect([...readReadyNotices(db).keys()].sort()).toEqual(['edge', 'new']);
   });

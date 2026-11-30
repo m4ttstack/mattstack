@@ -1,6 +1,7 @@
 import { Database } from 'bun:sqlite';
 
 import type { StepOutcome } from '../ready-actions.ts';
+import { getStateDb, persistOrWarn, runCriticalWrite } from '../state/index.ts';
 import {
   deleteKvValue,
   getKvValue,
@@ -8,7 +9,6 @@ import {
   setKvValue,
   setKvValueIfAbsent,
 } from '../state/kv-blob.ts';
-import { getStateDb, persistOrWarn, runCriticalWrite } from '../state/index.ts';
 import { ASK_HISTORY_MS } from './ask-inbox.ts';
 import {
   canonicalUsername,

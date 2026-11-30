@@ -349,11 +349,6 @@ import {
 import { listPeerBoards } from './peer/onboard.ts';
 import { classifySend, drainOutbox, enqueueOutbox } from './peer/outbox.ts';
 import {
-  pruneReadyNotices,
-  readReadyNotices,
-  sendReadyNotice,
-} from './peer/ready-notice.ts';
-import {
   commitReviewState,
   isReviewParked,
   parkedPayload,
@@ -376,6 +371,11 @@ import {
   respondStateEnvelope,
   reviewPresenceRecipients,
 } from './peer/presence.ts';
+import {
+  pruneReadyNotices,
+  readReadyNotices,
+  sendReadyNotice,
+} from './peer/ready-notice.ts';
 import { createReminder } from './peer/remind.ts';
 import {
   makePeering,
@@ -1461,7 +1461,9 @@ async function reviewerWriteFor(
   const repoName = githubRepoName(mr);
   if (!repoName) return { ok: false, error: noRtRepo() };
   const result = await write(repoName);
-  return result.kind === 'done' ? { ok: true } : { ok: false, error: result.reason };
+  return result.kind === 'done'
+    ? { ok: true }
+    : { ok: false, error: result.reason };
 }
 
 function githubWriteFailure(
@@ -4304,9 +4306,13 @@ const httpServer = Bun.serve({
           setDraft: setDraftFor,
           addLabels: addLabelsFor,
           addReviewers: (current, usernames) =>
-            reviewerWriteFor(current, repoName => forgeAddReviewers(repoName, current.iid, usernames)),
+            reviewerWriteFor(current, repoName =>
+              forgeAddReviewers(repoName, current.iid, usernames)
+            ),
           requestTeam: (current, slug) =>
-            reviewerWriteFor(current, repoName => forgeRequestTeam(repoName, current.iid, slug)),
+            reviewerWriteFor(current, repoName =>
+              forgeRequestTeam(repoName, current.iid, slug)
+            ),
           postTeam: async current => {
             if (!slackToken)
               return { ok: false, error: 'slack not configured' };

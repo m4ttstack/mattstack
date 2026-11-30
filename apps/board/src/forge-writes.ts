@@ -113,7 +113,11 @@ export async function githubSetDraft(
   return { kind: 'refused', reason: refusedReason(res.error, 'mr:action') };
 }
 
-type MrUpdateFields = { addLabels?: string[]; addReviewers?: string[]; requestTeam?: string };
+type MrUpdateFields = {
+  addLabels?: string[];
+  addReviewers?: string[];
+  requestTeam?: string;
+};
 
 async function mrUpdateWrite(
   repoName: string,
