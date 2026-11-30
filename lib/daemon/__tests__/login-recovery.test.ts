@@ -1,10 +1,11 @@
-import { describe, test, expect, beforeEach } from "bun:test";
+import { describe, test, expect, beforeEach, afterEach } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import pino from "pino";
 import { createGatesStore, type GatesStore } from "../gates-store.ts";
 import { createReconciler, type Reconciler } from "../reconciler.ts";
 import { LOGIN_NUDGE } from "../login-recovery.ts";
+import { deleteKvValue } from "../../state/kv-blob.ts";
 import type { AgentRecord } from "../../state/agents-store.ts";
 import type { LivePane } from "../pane-resolve-live.ts";
 
@@ -22,6 +23,8 @@ let prompts: Array<{ pane: string; text: string }>;
 let commands: Array<{ pane: string; text: string }>;
 let reconciler: Reconciler;
 let account: string;
+let failNudge: Set<string>;
+let peekHook: ((pane: string) => Promise<void>) | null;
 let other: string;
 
 const agent = (id: string, paneId: string, acct: string, subject?: string): AgentRecord => ({
@@ -51,21 +54,34 @@ beforeEach(() => {
   screens = new Map([["w1:p1", LOGIN_SCREEN], ["w1:p2", LOGIN_SCREEN], ["w1:p3", CLEAR_SCREEN]]);
   prompts = [];
   commands = [];
+  failNudge = new Set();
+  peekHook = null;
   reconciler = createReconciler({
     store,
     listAgents: () => agents,
     snapshot: async () => panes,
-    peek: async (p) => screens.get(p.paneRef) ?? "",
+    peek: async (p) => {
+      await peekHook?.(p.paneRef);
+      return screens.get(p.paneRef) ?? "";
+    },
     emit: () => {},
     injectEscape: async () => ({ ok: false, error: "unused" }),
     resumeAgent: async () => ({ ok: true }),
     markAgentGone: () => {},
     log,
     login: {
-      prompt: async (p, text) => { prompts.push({ pane: p.paneRef, text }); return { ok: true }; },
+      prompt: async (p, text) => {
+        prompts.push({ pane: p.paneRef, text });
+        return failNudge.has(p.paneRef) ? { ok: false, error: "refused" } : { ok: true };
+      },
       command: async (p, text) => { commands.push({ pane: p.paneRef, text }); return { ok: true }; },
     },
   });
+});
+
+// clear() tombstones live in the shared test state.db, keyed by these fixed agent ids.
+afterEach(() => {
+  for (const id of ["ag-a", "ag-b", "ag-c"]) deleteKvValue("reconciler.cleared", id);
 });
 
 describe("login-expired detection", () => {
@@ -134,6 +150,36 @@ describe("login-expired recovery", () => {
     await reconciler.loggedIn(gate.id, "ag-a");
     expect(prompts.map((p) => p.pane).sort()).toEqual(["w1:p1", "w1:p2"]);
     expect(open().map((g) => g.meta?.["agentId"])).toEqual(["ag-c"]);
+  });
+
+  test("a nudge that does not deliver keeps its gate open and is retried next sweep", async () => {
+    await stuck();
+    failNudge.add("w1:p1");
+    screens.set("w1:p2", CLEAR_SCREEN);
+    await reconciler.sweep();
+    expect(open().map((g) => g.meta?.["agentId"])).toEqual(["ag-a"]);
+    failNudge.clear();
+    await reconciler.sweep();
+    expect(prompts.map((p) => p.pane)).toEqual(["w1:p1", "w1:p1"]);
+    expect(open()).toHaveLength(0);
+  });
+
+  test("I've logged in racing a sweep that sees the login clear nudges each pane once", async () => {
+    await stuck();
+    const gate = gateOf("ag-a");
+    store.answer(gate.id, { action: "logged-in" }, "human");
+    screens.set("w1:p1", LOGGED_IN_SCREEN);
+    await Promise.all([reconciler.loggedIn(gate.id, "ag-a"), reconciler.sweep()]);
+    expect(prompts.map((p) => p.pane).sort()).toEqual(["w1:p1", "w1:p2"]);
+  });
+
+  test("a clear while a sweep is reading screens opens no login gate for that agent", async () => {
+    await reconciler.sweep();
+    peekHook = async (pane) => {
+      if (pane === "w1:p2") reconciler.clear("ag-b");
+    };
+    await reconciler.sweep();
+    expect(open().map((g) => g.meta?.["agentId"])).toEqual(["ag-a"]);
   });
 
   test("a dismissed gate stays away until the pane clears and expires again", async () => {

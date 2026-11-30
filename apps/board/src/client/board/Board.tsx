@@ -20,7 +20,7 @@ import {
 import type { TabConfig } from '../../config.ts';
 import type { BoardMR } from '../../data.ts';
 import { inferRoster } from '../../data.ts';
-import { collapseLogin } from '../../gates/login.ts';
+import { collapseLoginWithAliases } from '../../gates/login.ts';
 import type { GateRow } from '../../gates/store.ts';
 import { forgeWord, mrNoun, mrNouns, type ForgeKind } from '../../mr-ref.ts';
 import type { DeclineReason } from '../../peer/envelope.ts';
@@ -1638,8 +1638,9 @@ export function Board() {
   // what `boardView.groups` renders), then the rows the current tab or
   // filter hides, in the same sort. A decision is owed whichever author is
   // picked, so the queue banner never vanishes behind a filter.
-  const queueEntries = useMemo(() => {
-    if (!boardView) return [];
+  const { kept: queueEntries, alias: loginAlias } = useMemo(() => {
+    if (!boardView)
+      return { kept: [] as QueueEntry[], alias: new Map<string, string>() };
     const out: QueueEntry[] = [];
     const seen = new Set<BoardMRWithReview>();
     const collectMr = (mr: BoardMRWithReview) => {
@@ -1658,7 +1659,11 @@ export function Board() {
     // first kind of these) join the same queue with no `mr` at all.
     for (const gate of data?.queueExtras ?? [])
       if (needsQueue(gate)) out.push({ gate });
-    return collapseLogin(out, e => e.gate);
+    return collapseLoginWithAliases(
+      out,
+      e => e.gate,
+      e => e.gate.gateId
+    );
   }, [boardView, data]);
   // Positive answer evidence for the queue's reconcile, from the RAW data:
   // a gate answered on another surface must retire even if its MR is
@@ -1722,11 +1727,15 @@ export function Board() {
       '',
       stripDeepLinkParams(location.search) || location.pathname
     );
+    const linkedGate =
+      deepLink.gateId !== null
+        ? (loginAlias.get(deepLink.gateId) ?? deepLink.gateId)
+        : null;
     if (
-      deepLink.gateId !== null &&
-      gateDeepLinkAction(queueEntries, deepLink.gateId) === 'modal'
+      linkedGate !== null &&
+      gateDeepLinkAction(queueEntries, linkedGate) === 'modal'
     ) {
-      queue.openAt(deepLink.gateId);
+      queue.openAt(linkedGate);
       setDeepLink(null);
       return;
     }
@@ -1880,7 +1889,8 @@ export function Board() {
     onReReview: handleReReview,
     onRespond: handleRespond,
     onDoctor: handleDoctor,
-    onOpenGate: queue.openAt,
+    onOpenGate: (gateId: string) =>
+      queue.openAt(loginAlias.get(gateId) ?? gateId),
     selected,
     onToggleSelect: toggleSelect,
     onClearOrphan: handleClearOrphan,

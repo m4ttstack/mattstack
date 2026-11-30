@@ -22,13 +22,29 @@ export function collapseLogin<T>(
   items: T[],
   gateOf: (item: T) => GateLike
 ): T[] {
-  const seen = new Set<string>();
-  return items.filter(item => {
+  return collapseLoginWithAliases(items, gateOf, () => '').kept;
+}
+
+/** collapseLogin, plus each dropped gate's id mapped to the id of the item
+    kept for its account, so a link to a dropped gate still opens. */
+export function collapseLoginWithAliases<T>(
+  items: T[],
+  gateOf: (item: T) => GateLike,
+  idOf: (item: T) => string
+): { kept: T[]; alias: Map<string, string> } {
+  const keptByAccount = new Map<string, string>();
+  const alias = new Map<string, string>();
+  const kept = items.filter(item => {
     const gate = gateOf(item);
     if (!isLoginGate(gate)) return true;
     const account = loginAccount(gate);
-    if (seen.has(account)) return false;
-    seen.add(account);
-    return true;
+    const first = keptByAccount.get(account);
+    if (first === undefined) {
+      keptByAccount.set(account, idOf(item));
+      return true;
+    }
+    alias.set(idOf(item), first);
+    return false;
   });
+  return { kept, alias };
 }

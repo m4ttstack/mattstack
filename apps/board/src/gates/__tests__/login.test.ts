@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { collapseLogin } from '../login.ts';
+import { collapseLogin, collapseLoginWithAliases } from '../login.ts';
 
 const login = (id: string, account?: string) => ({
   id,
@@ -25,6 +25,27 @@ describe('collapseLogin', () => {
       'p1',
       'd1',
       'stage',
+    ]);
+  });
+});
+
+describe('collapseLoginWithAliases', () => {
+  test("maps each dropped gate to its account's kept gate, so a link to it still opens", () => {
+    const items = [
+      login('a1', 'work'),
+      login('a2', 'work'),
+      login('p1', 'personal'),
+      login('a3', 'work'),
+    ];
+    const { kept, alias } = collapseLoginWithAliases(
+      items,
+      g => g,
+      g => g.id
+    );
+    expect(kept.map(g => g.id)).toEqual(['a1', 'p1']);
+    expect([...alias]).toEqual([
+      ['a2', 'a1'],
+      ['a3', 'a1'],
     ]);
   });
 });

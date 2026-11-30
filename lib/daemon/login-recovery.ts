@@ -36,10 +36,14 @@ const RECOVERY_NS = "reconciler.loginRecovery";
 /** A login nobody finished stops suppressing its pane's gate after this. */
 export const RECOVERY_TTL_MS = 30 * 60 * 1000;
 const PEEK_CAP_BYTES = 8192;
+/** A pane nudged this recently is not nudged again by an overlapping resume. */
+const RENUDGE_GUARD_MS = 2 * 60 * 1000;
 
 interface Recovery {
   agentId: string;
   startedAt: number;
+  /** Set once the login is known to work but a nudge did not deliver: the next sweep retries without waiting for a clear screen. */
+  confirmedAt?: number;
 }
 
 export interface LoginRecoveryDeps {
@@ -70,6 +74,8 @@ export interface LoginRecovery {
   /** The human says the account is logged in again. */
   loggedIn(gateId: string, agentId: string, agents: AgentRecord[], panes: LivePane[] | null): Promise<void>;
   dismissed(agentId: string): void;
+  /** The agent was cleared: drop anything a sweep in flight learned about it. */
+  forget(agentId: string): void;
 }
 
 export function accountOf(rec: Pick<AgentRecord, "account"> | undefined): string {
@@ -90,6 +96,10 @@ export function createLoginRecovery(deps: LoginRecoveryDeps): LoginRecovery {
   const pending = new Map<string, number>();
   // A dismissed gate stays dismissed until the pane's screen clears.
   const dismissedAgents = new Set<string>();
+  // Bumped by forget(): a sweep that read a screen before a clear must not act on it after.
+  const generation = new Map<string, number>();
+  const nudgedAt = new Map<string, number>();
+  const inFlight = new Map<string, Promise<void>>();
 
   const paneOf = (rec: AgentRecord | undefined, panes: LivePane[] | null): LivePane | null =>
     rec?.paneId && panes ? panes.find((p) => p.paneRef === rec.paneId) ?? null : null;
@@ -103,23 +113,58 @@ export function createLoginRecovery(deps: LoginRecoveryDeps): LoginRecovery {
     if (res.ok) deps.emitClosed({ id: g.id, subject: g.subject, kind: g.kind, closedReason: "resolved" });
   }
 
-  /** Nudges every agent on `account` with an open login gate, plus `extra`, and closes their gates. */
-  async function resumeAccount(
+  /** One resume per account at a time, so overlapping calls never nudge a pane twice. */
+  function resumeAccount(
     account: string, agents: AgentRecord[], panes: LivePane[] | null, extra: string[], skip: string[] = [],
+  ): Promise<void> {
+    const run = (inFlight.get(account) ?? Promise.resolve())
+      .then(() => resumeAccountNow(account, agents, panes, extra, skip));
+    const settled = run.catch(() => {});
+    inFlight.set(account, settled);
+    void settled.then(() => { if (inFlight.get(account) === settled) inFlight.delete(account); });
+    return run;
+  }
+
+  /** Nudges every agent on `account` with an open login gate, plus `extra`.
+      Only a delivered nudge closes its gate; the recovery record stays until
+      its login pane is nudged, so a failed delivery is retried next sweep. */
+  async function resumeAccountNow(
+    account: string, agents: AgentRecord[], panes: LivePane[] | null, extra: string[], skip: string[],
   ): Promise<void> {
     const gates = openLoginGates().filter((g) => g.meta?.["account"] === account);
     const targets = new Set([...gates.map((g) => g.meta?.["agentId"] as string), ...extra]);
     for (const id of skip) targets.delete(id);
+    const delivered = new Set(skip);
+    const now = Date.now();
     for (const agentId of targets) {
+      if (now - (nudgedAt.get(agentId) ?? 0) < RENUDGE_GUARD_MS) {
+        delivered.add(agentId);
+        continue;
+      }
       const pane = paneOf(agents.find((a) => a.id === agentId), panes);
-      if (!pane) continue;
+      if (!pane) {
+        log.warn({ agentId }, "login recovery: no live pane to nudge");
+        continue;
+      }
       const res = await deps.prompt(pane, LOGIN_NUDGE);
-      if (!res.ok) log.warn({ agentId, err: res.error }, "login recovery: nudge failed");
+      if (!res.ok) {
+        log.warn({ agentId, err: res.error }, "login recovery: nudge failed");
+        continue;
+      }
+      nudgedAt.set(agentId, Date.now());
+      delivered.add(agentId);
       pending.delete(agentId);
     }
-    for (const g of gates) closeGate(g);
-    deleteKvValue(RECOVERY_NS, account);
-    log.info({ account, agents: targets.size }, "login recovery: resumed panes after login");
+    for (const g of gates) if (delivered.has(g.meta?.["agentId"] as string)) closeGate(g);
+    const undelivered = [...targets].filter((id) => !delivered.has(id));
+    if (undelivered.length === 0) {
+      deleteKvValue(RECOVERY_NS, account);
+    } else {
+      const loginAgent = listKvValues<Recovery>(RECOVERY_NS)[account]?.agentId;
+      const retryAgent = loginAgent && undelivered.includes(loginAgent) ? loginAgent : undelivered[0]!;
+      setKvValue<Recovery>(RECOVERY_NS, account, { agentId: retryAgent, startedAt: now, confirmedAt: now });
+    }
+    log.info({ account, delivered: delivered.size, targets: targets.size }, "login recovery: resumed panes after login");
   }
 
   async function observe({ view, agents, panes, openGates, now }: SweepInput): Promise<void> {
@@ -131,6 +176,8 @@ export function createLoginRecovery(deps: LoginRecoveryDeps): LoginRecovery {
       }
     }
 
+    const generationAtStart = new Map(generation);
+    const stale = (agentId: string) => generation.get(agentId) !== generationAtStart.get(agentId);
     const verdicts = new Map<string, boolean>();
     for (const v of view) {
       if (v.state !== "live") continue;
@@ -154,13 +201,14 @@ export function createLoginRecovery(deps: LoginRecoveryDeps): LoginRecovery {
       const loginAgent = recorded && accountOf(agents.find((x) => x.id === recorded)) === account ? recorded : undefined;
       const waiting = loginGates.filter((g) => g.meta?.["account"] === account).map((g) => g.meta?.["agentId"] as string);
       const cleared = [...(loginAgent ? [loginAgent] : []), ...waiting].filter((id) => verdicts.get(id) === false);
-      if (cleared.length === 0) continue;
+      if (cleared.length === 0 && recoveries[account]?.confirmedAt === undefined) continue;
       const selfCleared = cleared.filter((id) => id !== loginAgent);
       await resumeAccount(account, agents, panes, loginAgent ? [loginAgent] : [], selfCleared);
     }
     const liveGates = openLoginGates();
 
     for (const [agentId, expired] of verdicts) {
+      if (stale(agentId)) continue;
       const rec = agents.find((a) => a.id === agentId)!;
       const account = accountOf(rec);
       const gate = liveGates.find((g) => g.meta?.["agentId"] === agentId);
@@ -183,6 +231,7 @@ export function createLoginRecovery(deps: LoginRecoveryDeps): LoginRecovery {
       } catch {
         // The verdict above already read this screen; a second read failing leaves the gate without context.
       }
+      if (stale(agentId)) continue;
       const { row } = deps.store.open({
         subject,
         kind: "pane-attention",
@@ -239,6 +288,11 @@ export function createLoginRecovery(deps: LoginRecoveryDeps): LoginRecovery {
     loggedIn,
     dismissed(agentId) {
       dismissedAgents.add(agentId);
+    },
+    forget(agentId) {
+      generation.set(agentId, (generation.get(agentId) ?? 0) + 1);
+      pending.delete(agentId);
+      dismissedAgents.delete(agentId);
     },
   };
 }
