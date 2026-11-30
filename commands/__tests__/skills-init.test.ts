@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { initCheckOf, initFailure, initFailureAfter, initMaterializeVerdict, initOutcomeBlocks, initRefusalBlocks, parseInitArgs, repoListFailure, skillsInit, writeInitFile } from "../skills-init.ts";
 import * as syncCommand from "../skills-sync.ts";
+import { mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
 import { captureOut } from "../../lib/ui/__tests__/capture-out.ts";
 import { POLICY_REFUSALS, type InitDeps, type InitOutcome } from "../../lib/skills/init.ts";
 import { UserActionableError } from "../../lib/errors.ts";
@@ -683,28 +686,25 @@ describe("initMaterializeVerdict", () => {
 });
 
 describe("writeInitFile", () => {
-  test("a write that fails leaves the existing file whole and no temp file behind", () => {
-    const { mkdtempSync, writeFileSync, readFileSync, readdirSync, chmodSync, rmSync } = require("node:fs") as typeof import("node:fs");
-    const { join } = require("node:path") as typeof import("node:path");
-    const { tmpdir } = require("node:os") as typeof import("node:os");
-    const dir = mkdtempSync(join(tmpdir(), "init-write-"));
-    const target = join(dir, "skills.jsonc");
-    writeFileSync(target, "original");
-    chmodSync(dir, 0o500);
-    try {
-      expect(() => writeInitFile(target, "replacement")).toThrow();
-      expect(readFileSync(target, "utf8")).toBe("original");
-      expect(readdirSync(dir)).toEqual(["skills.jsonc"]);
-    } finally {
-      chmodSync(dir, 0o700);
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
+  for (const [step, ops] of [
+    ["write", { write: () => { throw new Error("ENOSPC"); }, rename: renameSync }],
+    ["rename", { write: (fd: number, text: string) => writeFileSync(fd, text), rename: () => { throw new Error("EXDEV"); } }],
+  ] as const) {
+    test(`a ${step} that fails leaves the existing file whole and no temp file behind`, () => {
+      const dir = mkdtempSync(join(tmpdir(), "init-write-"));
+      const target = join(dir, "skills.jsonc");
+      writeFileSync(target, "original");
+      try {
+        expect(() => writeInitFile(target, "replacement", ops)).toThrow(step === "write" ? "ENOSPC" : "EXDEV");
+        expect(readFileSync(target, "utf8")).toBe("original");
+        expect(readdirSync(dir)).toEqual(["skills.jsonc"]);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  }
 
   test("a write replaces the file and leaves no temp file behind", () => {
-    const { mkdtempSync, writeFileSync, readFileSync, readdirSync, rmSync } = require("node:fs") as typeof import("node:fs");
-    const { join } = require("node:path") as typeof import("node:path");
-    const { tmpdir } = require("node:os") as typeof import("node:os");
     const dir = mkdtempSync(join(tmpdir(), "init-write-"));
     const target = join(dir, "pack", "skills.jsonc");
     try {
