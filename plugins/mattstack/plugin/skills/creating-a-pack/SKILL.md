@@ -158,7 +158,7 @@ digraph create_pack {
     stop_rerun_init -> follow_remedy;
     pack_dir_removed -> remove_pack_dir [label="no"];
     pack_dir_removed -> gate_write_failed [label="yes"];
-    gate_write_failed -> remedy_names_folder [label="retry: author fixed it"];
+    gate_write_failed -> rt_skills_init [label="retry: author fixed it"];
     gate_write_failed -> handed_to_author [label="author takes over"];
     remove_pack_dir -> rt_skills_init;
     follow_remedy -> remedy_completed;
@@ -427,7 +427,8 @@ runs init.
 
 Quote both init envelopes' `error.message` and `error.wrote`, and propose
 the fix for the write failure (permissions, disk space). Retry: the author
-fixed it; go back through `error.remedy names a folder?` once more. Takes over: the
+fixed it; run init again. Another write failure comes straight back to
+this gate, since the one automatic retry is spent. Takes over: the
 author finishes the pack.
 
 ### Gate: remedy did not complete the pack
