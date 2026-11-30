@@ -1,0 +1,28 @@
+import { describe, expect, test } from 'bun:test';
+
+import { DEFAULT_READY, type ReadyConfig } from '../../../ready.ts';
+import { ALL_TURN } from '../../../turn.ts';
+import { showTip } from '../ShowChips.tsx';
+
+const cfg = (signals: ReadyConfig['signals']): ReadyConfig => ({ signals, labels: [], actions: [] });
+
+describe('the Ready chip tip', () => {
+  test('the default config keeps the Posted wording', () => {
+    expect(showTip('ready', ALL_TURN, 'gitlab', DEFAULT_READY, 'team-mrs')).toBe('Posted to the team Slack channel.');
+  });
+  test('names each signal, in order, joined with or', () => {
+    expect(showTip('ready', ALL_TURN, 'gitlab', cfg(['label', 'slackPost']), 'team-mrs')).toBe(
+      'Ready for review: ready label on the MR or posted in #team-mrs.'
+    );
+  });
+  test('without a channel the Slack signal names the team channel', () => {
+    expect(showTip('ready', ALL_TURN, 'gitlab', cfg(['reviewers', 'slackPost']), null)).toBe(
+      'Ready for review: reviewers assigned or posted in the team channel.'
+    );
+  });
+  test('no signals says nothing counts yet', () => {
+    expect(showTip('ready', ALL_TURN, 'gitlab', cfg([]), null)).toBe(
+      'Nothing counts as ready yet. Configure this behavior in settings.'
+    );
+  });
+});

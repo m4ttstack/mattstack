@@ -1,6 +1,7 @@
 import { Tooltip } from '@mattstack/tui-kit';
 import { mrNouns, type ForgeKind } from '../../mr-ref.ts';
 import { ALL_TURN, type TurnConfig } from '../../turn.ts';
+import { DEFAULT_READY, type ReadyConfig, type ReadySignal } from '../../ready.ts';
 import type { ShowItem } from '../../view.ts';
 import { showLabel, type ShowMenuModel } from './Controls.tsx';
 
@@ -8,14 +9,30 @@ import { showLabel, type ShowMenuModel } from './Controls.tsx';
 const TIP_DELAY_MS = 1000;
 
 /** What each chip covers, in a person's words, in one short line. */
+const READY_SIGNAL_TIP: Record<ReadySignal, (channel: string | null) => string> = {
+  label: () => 'ready label on the MR',
+  slackPost: channel => (channel ? `posted in #${channel}` : 'posted in the team channel'),
+  reviewers: () => 'reviewers assigned',
+};
+
+function readyTip(ready: ReadyConfig, channel: string | null): string {
+  if (ready.signals.length === 0)
+    return 'Nothing counts as ready yet. Configure this behavior in settings.';
+  if (ready.signals.length === 1 && ready.signals[0] === 'slackPost')
+    return 'Posted to the team Slack channel.';
+  return `Ready for review: ${ready.signals.map(s => READY_SIGNAL_TIP[s](channel)).join(' or ')}.`;
+}
+
 export function showTip(
   item: ShowItem,
   turn: TurnConfig,
-  forge: ForgeKind = 'gitlab'
+  forge: ForgeKind = 'gitlab',
+  ready: ReadyConfig = DEFAULT_READY,
+  channel: string | null = null
 ): string {
   switch (item) {
-    case 'posted':
-      return 'Posted to the team Slack channel.';
+    case 'ready':
+      return readyTip(ready, channel);
     case 'notPosted':
       return 'Not posted to the team Slack channel.';
     case 'authorTurn':
@@ -43,7 +60,7 @@ export function ShowChips({ show }: { show: ShowMenuModel }) {
       >
         {show.offered.map(item => {
           const on = !show.off.includes(item);
-          const tip = showTip(item, turn, show.forge);
+          const tip = showTip(item, turn, show.forge, show.ready, show.channel);
           return (
             <Tooltip key={item} tip={tip} delay={TIP_DELAY_MS}>
               <label

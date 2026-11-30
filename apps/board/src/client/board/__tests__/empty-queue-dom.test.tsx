@@ -329,14 +329,14 @@ test('the turn summary counts only what the Show picks leave on the board', asyn
   });
 });
 
-test('a fresh board ticks only Posted', async () => {
+test('a fresh board ticks only Ready', async () => {
   servedData = withRows([{ ...needsMeMr(1), slackChannel: 'team-reviews' }]);
   await mount(async container => {
     const ticked = chips(container).filter(
       c => c.querySelector('input')!.checked
     );
     expect(ticked.map(c => c.textContent)).toEqual([
-      expect.stringContaining('Posted to #team-reviews'),
+      expect.stringContaining('Ready'),
     ]);
   });
 });
@@ -349,7 +349,7 @@ test('with everything on, taking Not Posted off re-checks Slack', async () => {
   ]);
   await mount(async container => {
     expect(chips(container)[0]!.textContent).toContain(
-      'Posted to #team-reviews'
+      'Ready'
     );
     expect(unchecked(container)).toEqual([]);
     await React.act(async () => chip(container, 'Not Posted').click());
@@ -364,11 +364,14 @@ test('with everything on, taking Not Posted off re-checks Slack', async () => {
   });
 });
 
-test('with no channel known the Slack items name the team channel', async () => {
+test('with no channel known the Ready chip keeps the team channel tip', async () => {
   servedData = withRows([needsMeMr(1)]);
   await mount(async container => {
     expect(chips(container)[0]!.textContent).toContain(
-      'Posted to team channel'
+      'Ready'
+    );
+    expect(chips(container)[0]!.getAttribute('aria-description')).toBe(
+      'Posted to the team Slack channel.'
     );
     expect(chips(container)[1]!.getAttribute('aria-description')).toBe(
       'Not posted to the team Slack channel.'
