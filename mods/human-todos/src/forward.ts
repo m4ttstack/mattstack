@@ -1,0 +1,122 @@
+import type { EngineInterface } from 'claude-code'
+
+import type { AddInput } from '../types'
+import { newToken } from './items'
+import type { Outcome } from './report'
+
+// One file per message in the receiving session's inbox. For a run's outcome, `outputTail` is the sender's tail and
+// `log` the sender's saved log, which the receiver can Read on the same Mac.
+export type Message =
+  | { kind: 'add'; from: string; label: string; itemId: string; input: AddInput }
+  | { kind: 'withdraw'; from: string; itemId: string }
+  | { kind: 'reply'; itemId: string; outcome: Outcome; log?: string | null }
+  | { kind: 'returned'; itemId: string }
+
+export const POLL_MS = 1000
+export const BEAT_MS = 5000
+const STALE_MS = 15_000
+const ALIVE = '.alive'
+
+// HOME alone, never XDG_CACHE_HOME: a worker started from the daemon's environment and a shepherd started from the
+// person's shell must reach the same folder, and HOME is the one value both share.
+export async function inboxRoot($: EngineInterface): Promise<string> {
+  const home = await $.env.get('HOME')
+  if (!home) throw new Error('no home folder for the inbox')
+  return `${home}/Library/Caches/human-todos/inbox`
+}
+
+async function inboxOf($: EngineInterface, session: string): Promise<string> {
+  return `${await inboxRoot($)}/${session}`
+}
+
+// `$.fs` has no rename or remove, so those go through the shell's own commands.
+async function run($: EngineInterface, argv: string[]): Promise<void> {
+  const ran = await $.process.run(argv)
+  if (ran.exitCode !== 0) throw new Error(`${argv[0]} failed: ${ran.stderr.trim()}`)
+}
+
+// Written under a hidden name and moved into place, so a reader never sees half a message. The padded time sorts as text.
+export async function send($: EngineInterface, toSession: string, message: Message): Promise<void> {
+  const folder = await inboxOf($, toSession)
+  const name = `${String(await $.clock.now()).padStart(15, '0')}-${newToken()}.json`
+  const temp = `${folder}/.${name}.tmp`
+  await $.fs.write(temp, JSON.stringify(message))
+  await run($, ['mv', '-f', '--', temp, `${folder}/${name}`])
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null
+
+function isMessage(v: unknown): v is Message {
+  if (!isRecord(v)) return false
+  const isText = (key: string) => typeof v[key] === 'string'
+  switch (v.kind) {
+    case 'add':
+      return isText('from') && isText('label') && isText('itemId') && isRecord(v.input) && typeof v.input.kind === 'string' && typeof v.input.title === 'string'
+    case 'withdraw':
+      return isText('from') && isText('itemId')
+    case 'reply':
+      return isText('itemId') && isRecord(v.outcome) && typeof v.outcome.kind === 'string'
+    case 'returned':
+      return isText('itemId')
+    default:
+      return false
+  }
+}
+
+export async function readInbox($: EngineInterface): Promise<{ name: string; message: Message }[]> {
+  const folder = await inboxOf($, await $.session.id())
+  const entries = await $.fs.list(folder).catch(() => [])
+  const names = entries
+    .filter(e => e.kind === 'file' && e.name.endsWith('.json') && !e.name.startsWith('.'))
+    .map(e => e.name)
+    .sort()
+  const read: { name: string; message: Message }[] = []
+  for (const name of names) {
+    let text: string
+    try {
+      text = await $.fs.read(`${folder}/${name}`)
+    } catch {
+      // Another poll handled it in the meantime.
+      continue
+    }
+    let message: unknown
+    try {
+      message = JSON.parse(text)
+    } catch {
+      message = undefined
+    }
+    if (isMessage(message)) {
+      read.push({ name, message })
+      continue
+    }
+    $.ui.log(`moved unreadable message ${name} to bad/`, { to: 'debug' })
+    await run($, ['mkdir', '-p', '--', `${folder}/bad`])
+      .then(() => run($, ['mv', '-f', '--', `${folder}/${name}`, `${folder}/bad/${name}`]))
+      .catch(() => {})
+  }
+  return read
+}
+
+export async function consume($: EngineInterface, name: string): Promise<void> {
+  const folder = await inboxOf($, await $.session.id())
+  await run($, ['rm', '-f', '--', `${folder}/${name}`])
+}
+
+export async function beat($: EngineInterface): Promise<void> {
+  const folder = await inboxOf($, await $.session.id())
+  await $.fs.write(`${folder}/${ALIVE}`, String(await $.clock.now()))
+}
+
+export async function dropBeat($: EngineInterface): Promise<void> {
+  const folder = await inboxOf($, await $.session.id())
+  await run($, ['rm', '-f', '--', `${folder}/${ALIVE}`])
+}
+
+export async function isAlive($: EngineInterface, session: string): Promise<boolean> {
+  try {
+    const at = Number((await $.fs.read(`${await inboxOf($, session)}/${ALIVE}`)).trim())
+    return Number.isFinite(at) && (await $.clock.now()) - at <= STALE_MS
+  } catch {
+    return false
+  }
+}

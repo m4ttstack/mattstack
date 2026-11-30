@@ -1,6 +1,8 @@
 import { mock } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
+import { fakeFiles } from './files'
+
 type On = Parameters<typeof mock.clock>[0]
 type Options = { entries?: Record<string, unknown>; now?: number; prefix?: string; cwd?: string }
 type Registered = { name: string; description: string; inputSchema?: Record<string, unknown>; isDeferred?: unknown }
@@ -123,6 +125,45 @@ export function world(on: On, { entries = {}, now = 1_000_000, prefix = 'mcp__hu
     setSession: (id: string) => {
       sessionId = id
     },
+  }
+}
+
+// Stands for the files and shell commands of the forwarding mailbox, plus the env. Another session is played by the
+// test writing into `files`: its heartbeat, or a message it sent.
+export function mailbox(on: On, { home = '/home', env = {} }: { home?: string; env?: Record<string, string> } = {}) {
+  const fake = fakeFiles()
+  mock.env(on, { HOME: home, ...env })
+  on('fs.write', (_, e) => {
+    fake.write(e.path, e.text)
+    return { value: undefined }
+  })
+  on('fs.read', (_, e) => {
+    const text = fake.read(e.path)
+    return text === undefined ? { deny: `ENOENT ${e.path}` } : { value: text }
+  })
+  on('fs.list', (_, e) => {
+    const entries = fake.list(e.path)
+    return entries === undefined ? { deny: `ENOENT ${e.path}` } : { value: entries }
+  })
+  on('process.run', (_, e, next) => {
+    const ran = fake.run(e.argv)
+    return ran ? { value: { ...ran, isStdoutTruncated: false, isStderrTruncated: false } } : next(e)
+  })
+  const inbox = (session: string) => `${home}/Library/Caches/human-todos/inbox/${session}`
+  return {
+    ...fake,
+    inbox,
+    // The messages waiting in a session's inbox, oldest first.
+    messages: (session: string) =>
+      [...fake.files]
+        .filter(([path]) => path.startsWith(`${inbox(session)}/`) && /\/[^/.][^/]*\.json$/.test(path) && !path.includes('/bad/'))
+        .sort(([a], [b]) => (a < b ? -1 : 1))
+        .map(([, text]) => JSON.parse(text) as Record<string, unknown>),
+    // Another session's heartbeat, `at` epoch ms.
+    alive: (session: string, at: number) => fake.put(`${inbox(session)}/.alive`, String(at)),
+    // A message another session sent into `session`'s inbox.
+    deliver: (session: string, message: Record<string, unknown>, name = `${String(Date.now()).padStart(15, '0')}-t${Math.random().toString(36).slice(2, 6)}.json`) =>
+      fake.put(`${inbox(session)}/${name}`, JSON.stringify(message)),
   }
 }
 
