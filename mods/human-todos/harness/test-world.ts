@@ -128,6 +128,10 @@ export function world(on: On, { entries = {}, now = 1_000_000, prefix = 'mcp__hu
   }
 }
 
+// Every session writes a heartbeat into its inbox, so a test recording writes and commands leaves the mailbox's out.
+export const isMailbox = (pathOrArgv: string | readonly string[]) =>
+  (typeof pathOrArgv === 'string' ? [pathOrArgv] : pathOrArgv).some(a => a.includes('/human-todos/inbox/'))
+
 // Stands for the files and shell commands of the forwarding mailbox, plus the env. Another session is played by the
 // test writing into `files`: its heartbeat, or a message it sent.
 // `run` answers any other command the test needs, since a test may hook process.run only once.
@@ -137,12 +141,18 @@ export function mailbox(
   { home = '/home', env = {}, run }: { home?: string; env?: Record<string, string>; run?: (argv: readonly string[]) => Ran | undefined } = {},
 ) {
   const fake = fakeFiles()
+  // `hold.read`, when set, keeps the next read waiting until it settles, as a slow disk would.
+  const hold = { read: null as Promise<void> | null }
+  let delivered = 0
   mock.env(on, { HOME: home, ...env })
   on('fs.write', (_, e) => {
     fake.write(e.path, e.text)
     return { value: undefined }
   })
-  on('fs.read', (_, e) => {
+  on('fs.read', async (_, e) => {
+    const held = hold.read
+    hold.read = null
+    if (held) await held
     const text = fake.read(e.path)
     return text === undefined ? { deny: `ENOENT ${e.path}` } : { value: text }
   })
@@ -157,6 +167,7 @@ export function mailbox(
   const inbox = (session: string) => `${home}/Library/Caches/human-todos/inbox/${session}`
   return {
     ...fake,
+    hold,
     inbox,
     // The messages waiting in a session's inbox, oldest first.
     messages: (session: string) =>
@@ -167,7 +178,7 @@ export function mailbox(
     // Another session's heartbeat, `at` epoch ms.
     alive: (session: string, at: number) => fake.put(`${inbox(session)}/.alive`, String(at)),
     // A message another session sent into `session`'s inbox.
-    deliver: (session: string, message: Record<string, unknown>, name = `${String(Date.now()).padStart(15, '0')}-t${Math.random().toString(36).slice(2, 6)}.json`) =>
+    deliver: (session: string, message: Record<string, unknown>, name = `${String(++delivered).padStart(15, '0')}-test.json`) =>
       fake.put(`${inbox(session)}/${name}`, JSON.stringify(message)),
   }
 }

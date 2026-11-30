@@ -42,6 +42,8 @@ export type Todo = {
   forwardedTo?: string
   // An item another session handed to this one: whatever the person does with it goes back to `session` as its `itemId`.
   from?: { session: string; itemId: string; label: string }
+  // The `from` session's heartbeat is stale: a reply waits until that session is resumed.
+  isSenderGone?: boolean
 }
 
 declare module 'claude-code' {

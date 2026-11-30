@@ -2,7 +2,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
 import type { Todo } from '../types'
-import { BG, OWN, SESSION, children, exits, hangs, herdrFake, press, startSession, world } from './test-world'
+import { BG, OWN, SESSION, children, exits, hangs, herdrFake, isMailbox, press, startSession, world } from './test-world'
 import type { Child } from './test-world'
 
 type On = Parameters<typeof world>[0]
@@ -75,6 +75,7 @@ async function seeded($: Engine, on: On, list: Todo[], { env = {}, cwd, probeExi
   // stand-in, the servers it has. Only the first ask is held.
   let lists = 0
   on('process.run', async (_, e) => {
+    if (isMailbox(e.argv)) return { value: { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     ran.push([...e.argv])
     if (e.argv.join(' ').includes('herdr session list')) {
       if (probeDeny) return { deny: 'no herdr' }
@@ -89,7 +90,7 @@ async function seeded($: Engine, on: On, list: Todo[], { env = {}, cwd, probeExi
   const spawned = children(on, ({ argv }) => (script ? script((argv.at(-1) ?? '').replace(PID_PREFIX, '')) : undefined))
   const written = new Map<string, string>()
   on('fs.write', (_, e) => {
-    written.set(e.path, e.text)
+    if (!isMailbox(e.path)) written.set(e.path, e.text)
     return { value: undefined }
   })
   on('fs.stat', (_, e) => {

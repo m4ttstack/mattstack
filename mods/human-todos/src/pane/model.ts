@@ -126,7 +126,7 @@ export function paneModel(input: { list: Todo[]; expanded: string[]; spin: strin
 
     const isRunning = todo.status === 'running'
     // The mark takes two cells, so later title rows hang at the indent and line up under the first row's text.
-    wrapWords(todo.title, inner - 2).forEach((line, n) =>
+    wrapWords(todo.isSenderGone ? `${todo.title} (worker gone)` : todo.title, inner - 2).forEach((line, n) =>
       rows.push(
         n === 0
           ? { kind: 'text', text: `${isRunning ? `${spin} ` : '☐ '}${line}`, tone: 'title', indent: false, ...(isRunning && { spin: true as const }) }

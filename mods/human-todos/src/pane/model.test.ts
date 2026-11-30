@@ -17,6 +17,11 @@ test('paneModel and bandModel skip forwarded stubs', () => {
   expect(build([stub]).rows).toEqual([text('Nothing for you right now.', 'dim')])
 })
 
+test('a gone sender shows on the title row', () => {
+  const item = todo({ title: '[board-79] Look', from: { session: 'sess-7', itemId: '4', label: 'board-79' }, isSenderGone: true })
+  expect(build([item]).rows[0]).toEqual(text('☐ [board-79] Look (worker gone)', 'title'))
+})
+
 test('an open run item clips the script to two rows, then offers Show all, the cwd and its buttons', () => {
   const { rows } = build([todo({ kind: 'run', title: 'Deploy', detail: 'To staging', script: script5, cwd: '/tmp' })])
 

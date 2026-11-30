@@ -1,7 +1,8 @@
 import type { On } from 'claude-code'
 
 import type { AddInput } from '../types'
-import { forwardLabel, forwardSetting, isAlive, send } from './forward'
+import { dropBeat, forwardLabel, forwardSetting, isAlive, send } from './forward'
+import { startForwarding } from './intake'
 import { resumeWatching } from './herdr'
 import { pruneLogs } from './logs'
 import { KINDS, TITLE, checkKind, describe } from './items'
@@ -99,11 +100,14 @@ export function registerContract(on: On): void {
     await pruneLogs($)
     await resumeWatching($)
     await syncSpinner($)
+    await startForwarding($)
     return started
   })
 
   on('session.end', async ($, e, next) => {
     const ended = await next(e)
+    // The timers carry on: the next session in this process beats and polls under its own id.
+    await dropBeat($, e.sessionId).catch(() => {})
     if (e.reason === 'clear') {
       const dropped = await listTodos($)
       await resetList($)

@@ -2,7 +2,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
 import type { Todo } from '../types'
-import { SESSION, children, exits, hangs, pid, press, processTree, startSession, world } from './test-world'
+import { SESSION, children, exits, hangs, isMailbox, pid, press, processTree, startSession, world } from './test-world'
 import type { Child, Piece } from './test-world'
 
 type On = Parameters<typeof world>[0]
@@ -53,11 +53,14 @@ async function seeded($: Engine, on: On, list: Todo[], { env = {}, script, run, 
     return { value: undefined }
   })
   on('process.run', (_, e) => {
-    ran.push([...e.argv])
-    run?.(e.argv, e.init?.stdin, e.init?.timeoutMs)
+    if (!isMailbox(e.argv)) {
+      ran.push([...e.argv])
+      run?.(e.argv, e.init?.stdin, e.init?.timeoutMs)
+    }
     return { value: { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
   })
   on('fs.write', async (_, e) => {
+    if (isMailbox(e.path)) return { value: undefined }
     await write?.(e.text)
     writes.push({ path: e.path, text: e.text })
     return { value: undefined }

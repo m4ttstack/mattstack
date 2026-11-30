@@ -2217,6 +2217,8 @@ function registerActions(on) {
 }
 
 // mods/human-todos/src/forward.ts
+var POLL_MS2 = 1000;
+var BEAT_MS = 5000;
 var STALE_MS = 15000;
 var ALIVE = ".alive";
 async function inboxRoot($) {
@@ -2241,6 +2243,63 @@ async function send($, toSession, message) {
   const temp = `${folder}/.${name}.tmp`;
   await $.fs.write(temp, JSON.stringify(message));
   await run($, ["mv", "-f", "--", temp, `${folder}/${name}`]);
+}
+var isRecord = (v) => typeof v === "object" && v !== null;
+function isMessage(v) {
+  if (!isRecord(v))
+    return false;
+  const isText = (key) => typeof v[key] === "string";
+  switch (v.kind) {
+    case "add":
+      return isText("from") && isText("label") && isText("itemId") && isRecord(v.input) && typeof v.input.kind === "string" && typeof v.input.title === "string";
+    case "withdraw":
+      return isText("from") && isText("itemId");
+    case "reply":
+      return isText("itemId") && isRecord(v.outcome) && typeof v.outcome.kind === "string";
+    case "returned":
+      return isText("itemId");
+    default:
+      return false;
+  }
+}
+async function readInbox($) {
+  const folder = await inboxOf($, await $.session.id());
+  const entries = await $.fs.list(folder).catch(() => []);
+  const names = entries.filter((e) => e.kind === "file" && e.name.endsWith(".json") && !e.name.startsWith(".")).map((e) => e.name).sort();
+  const read = [];
+  for (const name of names) {
+    let text;
+    try {
+      text = await $.fs.read(`${folder}/${name}`);
+    } catch {
+      continue;
+    }
+    let message;
+    try {
+      message = JSON.parse(text);
+    } catch {
+      message = undefined;
+    }
+    if (isMessage(message)) {
+      read.push({ name, message });
+      continue;
+    }
+    $.ui.log(`moved unreadable message ${name} to bad/`, { to: "debug" });
+    await run($, ["mkdir", "-p", "--", `${folder}/bad`]).then(() => run($, ["mv", "-f", "--", `${folder}/${name}`, `${folder}/bad/${name}`])).catch(() => {});
+  }
+  return read;
+}
+async function consume($, name) {
+  const folder = await inboxOf($, await $.session.id());
+  await run($, ["rm", "-f", "--", `${folder}/${name}`]);
+}
+async function beat($) {
+  const folder = await inboxOf($, await $.session.id());
+  await $.fs.write(`${folder}/${ALIVE}`, String(await $.clock.now()));
+}
+async function dropBeat($, session) {
+  const folder = await inboxOf($, session);
+  await run($, ["rm", "-f", "--", `${folder}/${ALIVE}`]);
 }
 async function forwardSetting($) {
   const to = (await $.env.get("HUMAN_TODOS_FORWARD_TO").catch(() => {
@@ -2360,7 +2419,7 @@ function paneModel(input) {
     const hidden = script.length - SCRIPT_ROWS;
     const tail = (todo.liveTail ?? []).slice(todo.runner === "local" ? -LIVE_LINES_LOCAL : -LIVE_LINES_HERDR).map(cleanLine);
     const isRunning = todo.status === "running";
-    wrapWords(todo.title, inner - 2).forEach((line, n) => rows.push(n === 0 ? { kind: "text", text: `${isRunning ? `${spin} ` : "☐ "}${line}`, tone: "title", indent: false, ...isRunning && { spin: true } } : { kind: "text", text: line, tone: "title", indent: true }));
+    wrapWords(todo.isSenderGone ? `${todo.title} (worker gone)` : todo.title, inner - 2).forEach((line, n) => rows.push(n === 0 ? { kind: "text", text: `${isRunning ? `${spin} ` : "☐ "}${line}`, tone: "title", indent: false, ...isRunning && { spin: true } } : { kind: "text", text: line, tone: "title", indent: true }));
     if (todo.detail)
       lines(todo.detail, width, "dim", true);
     if (!isRunning && todo.note)
@@ -2929,6 +2988,78 @@ function sendDraft($, id, done, surface) {
     return;
   act($, { type: "send", id, text, done }, surface);
 }
+// mods/human-todos/src/intake.ts
+var timers = [];
+var isPolling = false;
+async function startForwarding($) {
+  if (timers.length > 0)
+    return;
+  timers = [
+    $.clock.every(POLL_MS2, () => {
+      pollInbox($);
+    }),
+    $.clock.every(BEAT_MS, () => {
+      beat($).catch(() => {});
+    })
+  ];
+  await beat($).catch(() => {});
+  await pollInbox($);
+}
+var isSame = (t, session, itemId) => t.from?.session === session && t.from.itemId === itemId;
+async function handle($, message) {
+  switch (message.kind) {
+    case "add": {
+      const { from, itemId, label, input } = message;
+      if ((await listTodos($)).some((t) => isSame(t, from, itemId)))
+        return true;
+      const missing = checkKind(input);
+      if (missing) {
+        $.ui.log(`dropped #${itemId} from ${from}: ${missing}`, { to: "debug" });
+        return true;
+      }
+      await addTodo($, { ...input, title: `[${label}] ${input.title}` }, { from: { session: from, itemId, label } });
+      await openPane($);
+      return true;
+    }
+    case "withdraw": {
+      const gone = await removeTodos($, (t) => isSame(t, message.from, message.itemId));
+      if (gone.length === 0)
+        return true;
+      await clampScroll($);
+      await cleanup($, gone).catch(() => $.ui.toast(`Could not tidy up after #${gone[0]?.id}`));
+      return true;
+    }
+    default:
+      return false;
+  }
+}
+async function markSenders($) {
+  const forwarded = (await listTodos($)).filter((t) => t.from);
+  const alive = new Map;
+  for (const t of forwarded) {
+    const session = t.from?.session ?? "";
+    if (!alive.has(session))
+      alive.set(session, await isAlive($, session));
+    const isGone = !alive.get(session);
+    if ((t.isSenderGone ?? false) !== isGone)
+      await patchTodo($, t.id, { isSenderGone: isGone });
+  }
+}
+async function pollInbox($) {
+  if (isPolling)
+    return;
+  isPolling = true;
+  try {
+    for (const { name, message } of await readInbox($)) {
+      if (await handle($, message))
+        await consume($, name);
+    }
+    await markSenders($);
+  } catch {} finally {
+    isPolling = false;
+  }
+}
+
 // mods/human-todos/src/contract.ts
 var PREFIX = "mcp__human-todos__";
 function addDescription(paneTitle) {
@@ -3011,10 +3142,12 @@ function registerContract(on) {
     await pruneLogs($);
     await resumeWatching($);
     await syncSpinner($);
+    await startForwarding($);
     return started;
   });
   on("session.end", async ($, e, next) => {
     const ended = await next(e);
+    await dropBeat($, e.sessionId).catch(() => {});
     if (e.reason === "clear") {
       const dropped = await listTodos($);
       await resetList($);

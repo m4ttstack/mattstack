@@ -112,8 +112,9 @@ export async function beat($: EngineInterface): Promise<void> {
   await $.fs.write(`${folder}/${ALIVE}`, String(await $.clock.now()))
 }
 
-export async function dropBeat($: EngineInterface): Promise<void> {
-  const folder = await inboxOf($, await $.session.id())
+// `session` is the one ending, which a session.end hook names: by then the current id may be the next session's.
+export async function dropBeat($: EngineInterface, session: string): Promise<void> {
+  const folder = await inboxOf($, session)
   await run($, ['rm', '-f', '--', `${folder}/${ALIVE}`])
 }
 

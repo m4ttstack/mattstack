@@ -94,3 +94,119 @@ test('withdraw on a stub removes it and sends withdraw', async ($, on) => {
   expect(box.messages(SHEPHERD).at(-1)).toEqual({ kind: 'withdraw', from: SESSION, itemId: '1' })
   expect((await $.tool.call({ tool: LIST })).result).toBe('No to-dos.')
 })
+
+const WORKER = 'sess-7'
+const look = { kind: 'add', from: WORKER, label: 'board-79', itemId: '4', input: { kind: 'image', title: 'Look', paths: ['/a.png'] } }
+type Saved = { todos: { id: string; title: string; status: string; from?: unknown; isSenderGone?: boolean; forwardedTo?: string }[] }
+
+test('an add message becomes a labelled item and opens the pane', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on)
+  await startSession($)
+  box.alive(WORKER, NOW)
+  box.deliver(SESSION, look)
+  await w.clock.advance(1000)
+
+  expect((await $.tool.call({ tool: LIST })).result).toBe('#1 [open] "[board-79] Look"\n    images: /a.png')
+  expect((w.store.get(`list:${SESSION}`) as Saved).todos[0]?.from).toEqual({ session: WORKER, itemId: '4', label: 'board-79' })
+  expect(box.messages(SESSION)).toEqual([])
+  expect(w.opened.length).toBeGreaterThan(0)
+})
+
+test('a message waiting when the session starts is taken at once', async ($, on) => {
+  world(on)
+  const box = mailbox(on)
+  box.alive(WORKER, NOW)
+  box.deliver(SESSION, look)
+  await startSession($)
+
+  expect((await $.tool.call({ tool: LIST })).result).toBe('#1 [open] "[board-79] Look"\n    images: /a.png')
+})
+
+test('every session writes its heartbeat while it runs and drops it when it ends', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on)
+  await startSession($)
+  const alive = `${box.inbox(SESSION)}/.alive`
+  expect(box.files.get(alive)).toBe(String(NOW))
+  await w.clock.advance(5000)
+  expect(box.files.get(alive)).toBe(String(NOW + 5000))
+
+  await $.session.end({ reason: 'other', sessionId: SESSION })
+  expect(box.files.has(alive)).toBe(false)
+})
+
+test('two overlapping polls add the item once', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on)
+  await startSession($)
+  box.alive(WORKER, NOW)
+  box.deliver(SESSION, look)
+  let release = () => {}
+  box.hold.read = new Promise<void>(resolve => {
+    release = resolve
+  })
+  await w.clock.advance(1000)
+  await w.clock.advance(1000)
+  release()
+  await w.clock.advance(1000)
+
+  expect((w.store.get(`list:${SESSION}`) as Saved).todos).toHaveLength(1)
+})
+
+test('a message delivered twice adds the item once', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on)
+  await startSession($)
+  box.alive(WORKER, NOW)
+  box.deliver(SESSION, look, '000000000000001-a.json')
+  box.deliver(SESSION, look, '000000000000002-b.json')
+  await w.clock.advance(1000)
+
+  expect((w.store.get(`list:${SESSION}`) as Saved).todos).toHaveLength(1)
+  expect(box.messages(SESSION)).toEqual([])
+})
+
+test('a withdraw message removes the matching item and runs cleanup', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on)
+  await startSession($)
+  box.alive(WORKER, NOW)
+  box.deliver(SESSION, look)
+  await w.clock.advance(1000)
+  await $.tool.call({ tool: ADD, kind: 'task', title: 'Mine' })
+
+  box.deliver(SESSION, { kind: 'withdraw', from: WORKER, itemId: '4' })
+  await w.clock.advance(1000)
+  expect((await $.tool.call({ tool: LIST })).result).toBe('#2 [open] "Mine"')
+  expect(box.messages(SESSION)).toEqual([])
+})
+
+test('a forwarded item is not forwarded again', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on, { env: { HUMAN_TODOS_FORWARD_TO: 'sess-2' } })
+  box.alive('sess-2', NOW)
+  await startSession($)
+  box.alive(WORKER, NOW)
+  box.deliver(SESSION, look)
+  await w.clock.advance(1000)
+
+  expect(box.messages('sess-2')).toEqual([])
+  const item = (w.store.get(`list:${SESSION}`) as Saved).todos[0]
+  expect(item).toMatchObject({ title: '[board-79] Look', status: 'open' })
+  expect(item?.forwardedTo).toBeUndefined()
+})
+
+test('a stale sender heartbeat marks the item, a fresh one clears it', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on)
+  await startSession($)
+  box.alive(WORKER, NOW - 16_000)
+  box.deliver(SESSION, look)
+  await w.clock.advance(1000)
+  expect((w.store.get(`list:${SESSION}`) as Saved).todos[0]?.isSenderGone).toBe(true)
+
+  box.alive(WORKER, NOW + 1000)
+  await w.clock.advance(1000)
+  expect((w.store.get(`list:${SESSION}`) as Saved).todos[0]?.isSenderGone).toBe(false)
+})
