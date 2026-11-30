@@ -582,6 +582,22 @@ describe("initPack --extends", () => {
     expect(calls.compiled).toEqual([ACME_PACK]);
   });
 
+  test("a seed edited after init checked it is refused as extends-conflict, with nothing written", async () => {
+    const seed = renderPackFiles({ pack: "acme", workDescription: "d" })["pack/skills.jsonc"]!;
+    const { deps, calls, fs } = world({ files: { ...BASE_FILES, [`${ACME_PACK}/pack/skills.jsonc`]: seed } });
+    const originalReadFile = deps.fs.readFile;
+    let fragmentReads = 0;
+    deps.fs.readFile = (p) => {
+      if (p === `${ACME_PACK}/pack/skills.jsonc` && ++fragmentReads === 3) fs.writeFile(p, EDITED_BASELESS);
+      return originalReadFile(p);
+    };
+    const out = await initPack({ repoDir: REPO, zone: null, team: null, extendsBase: "acme-base" }, deps);
+    expect(out).toMatchObject({ ok: false, refused: true, code: "extends-conflict" });
+    expect(fs.readFile(`${ACME_PACK}/pack/skills.jsonc`)).toBe(EDITED_BASELESS);
+    expect(fs.exists(`${ACME_PACK}/pack/stubs.jsonc`)).toBe(false);
+    expect(calls.materialized).toEqual([]);
+  });
+
   test("a written pack whose extends differs from --extends is refused before anything is written", async () => {
     const OTHER_BASE = { [`${ORG_ROOT("acme")}/mattstack/org/packs/gadgets-base/pack/skills.jsonc`]: '{ "base": true }' };
     const cases = [
@@ -1266,7 +1282,7 @@ describe("initPack", () => {
     if (out.ok || out.refused) return;
     expect(out.detail).toContain("disk full");
     expect(out.wrote).toEqual([`${ACME_PACK}/.claude-plugin/plugin.json`]);
-    expect(out.remedy).toEqual({ commands: ["rt skills init"], folder: ACME_PACK });
+    expect(out.remedy).toEqual({ commands: ["rt skills init --team acme"], folder: ACME_PACK });
   });
 
   test("a compile failure after writing reports every written path", async () => {

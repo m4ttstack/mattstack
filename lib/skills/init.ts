@@ -592,16 +592,15 @@ export async function initPack(opts: { repoDir: string; repoFlag?: string | null
   }
   const writtenExtends = writtenPackExtends(deps.fs, packDir);
   const fragmentPath = join(packDir, "pack", "skills.jsonc");
-  const untouchedBaselessSeed = extendsBase !== null && writtenExtends === null
-    && deps.fs.readFile(fragmentPath) === renderPackFiles({ pack, workDescription })["pack/skills.jsonc"];
-  if (extendsBase !== null && writtenExtends !== undefined && writtenExtends !== extendsBase && !untouchedBaselessSeed) {
-    return refuse(
-      "extends-conflict",
-      `This team's pack is already written ${writtenExtends === null ? "without a base" : `extending ${writtenExtends}`}, but this run asked for ${extendsBase}`,
-      retry(`--team ${zone.team}${writtenExtends === null ? "" : ` --extends ${writtenExtends}`}`),
-      "rt never changes the base of a pack it already wrote",
-    );
-  }
+  const baselessSeed = renderPackFiles({ pack, workDescription })["pack/skills.jsonc"];
+  const untouchedBaselessSeed = extendsBase !== null && writtenExtends === null && deps.fs.readFile(fragmentPath) === baselessSeed;
+  const extendsConflict = () => refuse(
+    "extends-conflict",
+    `This team's pack is already written ${writtenExtends === null ? "without a base" : `extending ${writtenExtends}`}, but this run asked for ${extendsBase}`,
+    retry(`--team ${zone.team}${writtenExtends === null ? "" : ` --extends ${writtenExtends}`}`),
+    "rt never changes the base of a pack it already wrote",
+  );
+  if (extendsBase !== null && writtenExtends !== undefined && writtenExtends !== extendsBase && !untouchedBaselessSeed) return extendsConflict();
   const packSource = teamPackSource(zone.team);
   const marketOnDiskEarly = deps.fs.readFile(join(zone.orgDir, ".claude-plugin", "marketplace.json"));
   const entryThere = marketOnDiskEarly !== null && addMarketplacePlugin(marketOnDiskEarly, pack, packDescription(pack), packSource) === marketOnDiskEarly;
@@ -632,7 +631,7 @@ export async function initPack(opts: { repoDir: string; repoFlag?: string | null
     return ["rt setup update --force", ...install];
   };
   const remedyFor = (code: FailureCode): InitRemedy => {
-    if (code === "write-failed") return { commands: [retry("")], folder: packDir };
+    if (code === "write-failed") return { commands: [retry(`--team ${zone.team}${extendsBase !== null ? ` --extends ${extendsBase}` : ""}`)], folder: packDir };
     if (code === "materialize-failed") return { commands: [`rt skills materialize --dir ${opts.repoDir}`, share] };
     if (code === "hand-skill-failed") return { commands: [`rt skills check --pack-dir ${packDir}`, share] };
     if (code === "compile-failed" || code === "check-drift" || code === "pointer-failed") {
@@ -661,10 +660,15 @@ export async function initPack(opts: { repoDir: string; repoFlag?: string | null
   };
 
   try {
-    for (const [rel, text] of Object.entries(renderPackFiles({ pack, workDescription, ...(extendsBase !== null ? { extendsBase } : {}), ...(baseFragment !== null ? { baseFragment } : {}) }))) {
+    const files = renderPackFiles({ pack, workDescription, ...(extendsBase !== null ? { extendsBase } : {}), ...(baseFragment !== null ? { baseFragment } : {}) });
+    if (untouchedBaselessSeed) {
+      if (deps.fs.readFile(fragmentPath) !== baselessSeed) return extendsConflict();
+      deps.fs.writeFile(fragmentPath, files["pack/skills.jsonc"]!);
+      wrote.push(fragmentPath);
+    }
+    for (const [rel, text] of Object.entries(files)) {
       const full = join(packDir, rel);
-      const rebaseSeed = untouchedBaselessSeed && full === fragmentPath && deps.fs.readFile(full) === renderPackFiles({ pack, workDescription })["pack/skills.jsonc"];
-      if (deps.fs.exists(full) && !rebaseSeed) continue;
+      if (deps.fs.exists(full)) continue;
       deps.fs.mkdirp(join(full, ".."));
       deps.fs.writeFile(full, text);
       wrote.push(full);
