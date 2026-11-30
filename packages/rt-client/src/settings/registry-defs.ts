@@ -667,6 +667,22 @@ const ROWS: readonly SettingDef[] = [
     merge: "replace",
     description: "What makes an open MR or PR someone's turn. author: blockers that make it the author's move (the board's 'Waiting on author' Show item, Needs me respond/fix/merge). reviewer: what puts it in a reviewer's Needs me queue. An absent list means every signal (fallback lives in the board reader).",
   },
+  {
+    key: "board.ready",
+    type: "object",
+    scopes: ["team", "user"],
+    default: { signals: ["slackPost"] },
+    merge: "replace",
+    description: "Which signals put an MR in the board's Ready filter. Any one counts. Unset means a post in the team's Slack channel, as before.",
+  },
+  {
+    key: "board.readyActions",
+    type: "array",
+    scopes: ["team", "user"],
+    default: [],
+    merge: "replace",
+    description: "What Set to ready does after clearing draft, in order. Each entry also shows in the row's Ready actions menu.",
+  },
 
   // --- board (user) ----------------------------------------------------------
   {
