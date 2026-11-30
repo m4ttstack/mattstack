@@ -46,8 +46,19 @@ const SUBSCRIPTION_ROW_RE = /^\s*❯\s*1\.\s+Claude account with subscription/m;
 const PICKER_WAIT_MS = 10_000;
 const PICKER_POLL_MS = 500;
 
+const PICKER_FOOTER_RE = /^\s*Esc to cancel\s*$/;
+const RULE_RE = /^\s*─{20,}\s*$/;
+
+/** Only the dialog below the screen's last rule counts, and only when it
+    is the picker itself, ending in its own "Esc to cancel": the same words
+    in the transcript above, or under any other dialog, never do. */
 export function subscriptionRowSelected(screen: string): boolean {
-  return LOGIN_PICKER_RE.test(screen) && SUBSCRIPTION_ROW_RE.test(screen);
+  const lines = screen.split("\n");
+  const lastRule = lines.findLastIndex((l) => RULE_RE.test(l));
+  const dialog = lines.slice(lastRule + 1).filter((l) => l.trim() !== "");
+  if (dialog.length === 0 || !PICKER_FOOTER_RE.test(dialog[dialog.length - 1]!)) return false;
+  const text = dialog.join("\n");
+  return LOGIN_PICKER_RE.test(text) && SUBSCRIPTION_ROW_RE.test(text);
 }
 /** A pane nudged this recently is not nudged again by an overlapping resume of the same expiry; a new expiry's gate lifts it. */
 const RENUDGE_GUARD_MS = 2 * 60 * 1000;
@@ -290,7 +301,6 @@ export function createLoginRecovery(deps: LoginRecoveryDeps): LoginRecovery {
       log.warn({ agentId, err: res.error }, "login recovery: sending /login failed");
       return;
     }
-    await pickSubscriptionLogin(pane, cleared);
     if (cleared()) return;
     const startedAt = Date.now();
     setKvValue<Recovery>(RECOVERY_NS, accountOf(rec), { agentId, startedAt });
@@ -307,6 +317,9 @@ export function createLoginRecovery(deps: LoginRecoveryDeps): LoginRecovery {
       });
       deps.emitOpened(row);
     }
+    // The record and the replacement gate are written first, so a daemon
+    // restart during the wait still leaves "I've logged in" to press.
+    await pickSubscriptionLogin(pane, cleared);
   }
 
   /** Chooses the subscription login on the picker /login opens. A picker

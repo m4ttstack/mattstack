@@ -147,7 +147,7 @@ describe("login-expired recovery", () => {
     expect(enters).toEqual(["w1:p1"]);
   });
 
-  test("an agent cleared while waiting for the picker gets no Enter, record or new gate", async () => {
+  test("an agent cleared while waiting for the picker gets no Enter, and clear closes its gate", async () => {
     await stuck();
     const gate = gateOf("ag-a");
     store.answer(gate.id, { action: "log-in" }, "human");
@@ -155,6 +155,18 @@ describe("login-expired recovery", () => {
     await reconciler.loginStart(gate.id, "ag-a");
     expect(enters).toEqual([]);
     expect(open().map((g) => g.meta?.["agentId"])).toEqual(["ag-b"]);
+  });
+
+  test("the replacement gate is open before the picker wait starts", async () => {
+    await stuck();
+    const gate = gateOf("ag-a");
+    store.answer(gate.id, { action: "log-in" }, "human");
+    let openDuringWait: unknown[] = [];
+    sleepHook = () => {
+      openDuringWait = open().map((g) => g.meta?.["agentId"]).sort();
+    };
+    await reconciler.loginStart(gate.id, "ag-a");
+    expect(openDuringWait).toEqual(["ag-a", "ag-b"]);
   });
 
   test("the picker wait ends at its deadline however slow the reads are", async () => {
@@ -174,9 +186,11 @@ describe("login-expired recovery", () => {
 
   test("only the captured picker with the subscription row selected counts", () => {
     const other = PICKER_SCREEN.replace("❯ 1.", "  1.").replace("  2. Anthropic", "❯ 2. Anthropic");
+    const pickerInTranscript = `${PICKER_SCREEN}\n${"─".repeat(60)}\n❯ \n${"─".repeat(60)}\n  ? for shortcuts\n`;
     expect(subscriptionRowSelected(PICKER_SCREEN)).toBe(true);
     expect(subscriptionRowSelected(other)).toBe(false);
     expect(subscriptionRowSelected(LOGIN_SCREEN)).toBe(false);
+    expect(subscriptionRowSelected(pickerInTranscript)).toBe(false);
   });
 
   test("once the login pane reads logged in, every waiting pane on the account is nudged and its gate closed", async () => {
