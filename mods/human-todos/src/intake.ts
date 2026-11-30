@@ -3,8 +3,8 @@ import type { EngineInterface, Timer } from 'claude-code'
 import type { Todo } from '../types'
 import { BEAT_MS, POLL_MS, beat, consume, isAlive, readInbox } from './forward'
 import type { Message } from './forward'
-import { checkKind } from './items'
-import { deliver } from './report'
+import { TITLE, checkKind } from './items'
+import { deliver, tell } from './report'
 import { addTodo, isLeaving, listTodos, patchTodo, removeTodos } from './store'
 import { clampScroll, cleanup, openPane } from './wiring'
 
@@ -47,6 +47,23 @@ async function handle($: EngineInterface, session: string, name: string, message
       delivering.add(name)
       void deliver($, stub, message.outcome, message.log)
         .then(isTaken => (isTaken ? consume($, session, name) : undefined))
+        .catch(() => {})
+        .finally(() => delivering.delete(name))
+      return false
+    }
+    case 'returned': {
+      const stub = (await listTodos($)).find(t => t.id === message.itemId && t.forwardedTo)
+      if (!stub) return true
+      if (delivering.has(name)) return false
+      delivering.add(name)
+      const text = `#${stub.id} ${JSON.stringify(stub.title)}: the session that started you ended, so this step is back in your own ${TITLE} pane.`
+      void tell($, text)
+        .then(async isTaken => {
+          if (!isTaken) return
+          await patchTodo($, stub.id, { forwardedTo: undefined })
+          await openPane($)
+          await consume($, session, name)
+        })
         .catch(() => {})
         .finally(() => delivering.delete(name))
       return false

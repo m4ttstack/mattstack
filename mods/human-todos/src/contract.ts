@@ -1,7 +1,7 @@
 import type { On } from 'claude-code'
 
 import type { AddInput } from '../types'
-import { dropBeat, forwardLabel, forwardSetting, isAlive, send } from './forward'
+import { dropBeat, forwardLabel, forwardSetting, handBack, isAlive, send } from './forward'
 import { startForwarding } from './intake'
 import { resumeWatching } from './herdr'
 import { pruneLogs } from './logs'
@@ -112,8 +112,10 @@ export function registerContract(on: On): void {
       const dropped = await listTodos($)
       await resetList($)
       await clampScroll($)
+      await handBack($, dropped)
       await cleanup($, dropped).catch(() => $.ui.toast('Could not tidy up after the cleared items'))
     } else if (e.reason === 'resume' && e.resume?.id !== e.sessionId) {
+      await handBack($, await listTodos($))
       // Every run is marked gone before its first await, so none can touch the list once it is unloaded.
       const released = release($)
       await leaveList($)

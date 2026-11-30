@@ -1,6 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 
-import type { AddInput } from '../types'
+import type { AddInput, Todo } from '../types'
 import { repoName } from './herdr'
 import { newToken } from './items'
 import type { Outcome } from './report'
@@ -115,6 +115,16 @@ export async function beat($: EngineInterface, session: string): Promise<void> {
 export async function dropBeat($: EngineInterface, session: string): Promise<void> {
   const folder = await inboxOf($, session)
   await run($, ['rm', '-f', '--', `${folder}/${ALIVE}`])
+}
+
+// Items still waiting on the person go back to the sessions that handed them over, before this list is left behind.
+export async function handBack($: EngineInterface, list: readonly Todo[]): Promise<void> {
+  for (const t of list) {
+    if (!t.from || !(t.status === 'open' || t.status === 'confirming' || t.status === 'running')) continue
+    await send($, t.from.session, { kind: 'returned', itemId: t.from.itemId }).catch(() =>
+      $.ui.log(`could not hand #${t.id} back to ${t.from?.session}`, { to: 'debug' }),
+    )
+  }
 }
 
 // The session this one hands its items to, as its parent set it; null when none is named, or it names this session.

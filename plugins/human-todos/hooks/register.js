@@ -1738,6 +1738,13 @@ async function dropBeat($, session) {
   const folder = await inboxOf($, session);
   await run($, ["rm", "-f", "--", `${folder}/${ALIVE}`]);
 }
+async function handBack($, list) {
+  for (const t of list) {
+    if (!t.from || !(t.status === "open" || t.status === "confirming" || t.status === "running"))
+      continue;
+    await send($, t.from.session, { kind: "returned", itemId: t.from.itemId }).catch(() => $.ui.log(`could not hand #${t.id} back to ${t.from?.session}`, { to: "debug" }));
+  }
+}
 async function forwardSetting($) {
   const to = (await $.env.get("HUMAN_TODOS_FORWARD_TO").catch(() => {
     return;
@@ -1846,12 +1853,15 @@ async function deliver($, todo, outcome, log) {
     await addNotice($, `[${TITLE}] ${text}`);
     return true;
   }
-  const sent = await submit($, text).catch(() => ({ drop: "failed" }));
-  if ("drop" in sent && sent.drop !== undefined)
+  if (!await tell($, text))
     return false;
   if (await $.session.id() === session)
     await patchTodo($, todo.id, patch);
   return true;
+}
+async function tell($, text) {
+  const sent = await submit($, text).catch(() => ({ drop: "failed" }));
+  return !(("drop" in sent) && sent.drop !== undefined);
 }
 async function report($, todo, outcome) {
   const session = await $.session.id();
@@ -3057,6 +3067,23 @@ async function handle($, session, name, message) {
       deliver($, stub, message.outcome, message.log).then((isTaken) => isTaken ? consume($, session, name) : undefined).catch(() => {}).finally(() => delivering.delete(name));
       return false;
     }
+    case "returned": {
+      const stub = (await listTodos($)).find((t) => t.id === message.itemId && t.forwardedTo);
+      if (!stub)
+        return true;
+      if (delivering.has(name))
+        return false;
+      delivering.add(name);
+      const text = `#${stub.id} ${JSON.stringify(stub.title)}: the session that started you ended, so this step is back in your own ${TITLE} pane.`;
+      tell($, text).then(async (isTaken) => {
+        if (!isTaken)
+          return;
+        await patchTodo($, stub.id, { forwardedTo: undefined });
+        await openPane($);
+        await consume($, session, name);
+      }).catch(() => {}).finally(() => delivering.delete(name));
+      return false;
+    }
     case "add": {
       const { from, itemId, label, input } = message;
       if ((await listTodos($)).some((t) => isSame(t, from, itemId)))
@@ -3207,8 +3234,10 @@ function registerContract(on) {
       const dropped = await listTodos($);
       await resetList($);
       await clampScroll($);
+      await handBack($, dropped);
       await cleanup($, dropped).catch(() => $.ui.toast("Could not tidy up after the cleared items"));
     } else if (e.reason === "resume" && e.resume?.id !== e.sessionId) {
+      await handBack($, await listTodos($));
       const released = release($);
       await leaveList($);
       await clampScroll($);

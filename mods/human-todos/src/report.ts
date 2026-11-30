@@ -122,10 +122,15 @@ export async function deliver($: EngineInterface, todo: Todo, outcome: Outcome, 
     await addNotice($, `[${TITLE}] ${text}`)
     return true
   }
-  const sent = await submit($, text).catch(() => ({ drop: 'failed' }))
-  if ('drop' in sent && sent.drop !== undefined) return false
+  if (!(await tell($, text))) return false
   if ((await $.session.id()) === session) await patchTodo($, todo.id, patch)
   return true
+}
+
+// True once the agent took the prompt.
+export async function tell($: EngineInterface, text: string): Promise<boolean> {
+  const sent = await submit($, text).catch(() => ({ drop: 'failed' }))
+  return !('drop' in sent && sent.drop !== undefined)
 }
 
 // False when a message did not reach the agent: the item is then left as it was, so the person can send it again.

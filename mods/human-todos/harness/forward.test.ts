@@ -358,3 +358,68 @@ test('a refused reply stays in the inbox and is delivered once later', async ($,
   expect(w.sent).toEqual(['[Human Todos] #1 "Look": the user marked it done.'])
   expect(box.messages(SESSION)).toEqual([])
 })
+
+// A shepherd holding one open forwarded item (#1, the worker's #4) and one it already settled (#2, the worker's #5).
+async function shepherd($: Parameters<typeof startSession>[0], w: World, box: ReturnType<typeof mailbox>) {
+  await startSession($)
+  box.alive(WORKER, NOW)
+  box.deliver(SESSION, look)
+  box.deliver(SESSION, { ...look, itemId: '5', input: { kind: 'task', title: 'Other' } })
+  await w.clock.advance(1000)
+  const pane = await $.ui.mount(PANE)
+  await press(pane, '2', 'done')
+  await w.clock.settle()
+}
+
+const returned = (box: ReturnType<typeof mailbox>) => box.messages(WORKER).filter(m => m.kind === 'returned')
+
+test('a clear hands open forwarded items back', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on)
+  await shepherd($, w, box)
+
+  await $.session.end({ reason: 'clear', sessionId: SESSION })
+  expect(returned(box)).toEqual([{ kind: 'returned', itemId: '4' }])
+})
+
+test('a resume to another session hands them back too', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on)
+  await shepherd($, w, box)
+
+  await $.session.end({ reason: 'resume', sessionId: SESSION, resume: { id: 'sess-2' } })
+  expect(returned(box)).toEqual([{ kind: 'returned', itemId: '4' }])
+})
+
+test('the worker turns a returned stub into its own item and tells the agent', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on, { env: forwarding })
+  const stub = await worker($, w, box)
+  box.deliver(SESSION, { kind: 'returned', itemId: '1' })
+  await w.clock.advance(1000)
+  await w.clock.settle()
+
+  expect(w.sent).toEqual(['[Human Todos] #1 "Look": the session that started you ended, so this step is back in your own Human Todos pane.'])
+  expect(stub()?.forwardedTo).toBeUndefined()
+  expect(w.opened.length).toBeGreaterThan(0)
+  expect((await $.tool.call({ tool: LIST })).result).toBe('#1 [open] "Look"\n    images: /a.png')
+  expect(box.messages(SESSION)).toEqual([])
+})
+
+test('a refused return stays forwarded and in the inbox until a prompt is accepted', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on, { env: forwarding })
+  const stub = await worker($, w, box)
+  box.deliver(SESSION, { kind: 'returned', itemId: '1' })
+  w.fail.submit = true
+  await w.clock.advance(1000)
+  await w.clock.settle()
+  expect(stub()?.forwardedTo).toBe(SHEPHERD)
+  expect(box.messages(SESSION)).toHaveLength(1)
+
+  w.fail.submit = false
+  await w.clock.advance(1000)
+  await w.clock.settle()
+  expect(w.sent).toHaveLength(1)
+  expect(stub()?.forwardedTo).toBeUndefined()
+})
