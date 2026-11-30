@@ -4343,7 +4343,7 @@ const httpServer = Bun.serve({
               { webUrl: parsed.mrUrl, iid: current.iid },
               {
                 team: activeTeamUsernames(),
-                self: config.defaultMember,
+                self: peerUsername(config.defaultMember),
                 peered: !!pc,
                 enrolled: pc?.enrolled() ?? null,
                 enqueue: d => enqueueOutbox(d),

@@ -119,7 +119,8 @@ export function pruneReadyNotices(
 
 export interface NotifyPeersDeps {
   team: readonly string[] | null;
-  self: string;
+  /** Null when this board has no recorded username and shows everyone. */
+  self: string | null;
   peered: boolean;
   /** Null until the switchboard roster has been fetched. */
   enrolled: readonly string[] | null;
@@ -138,14 +139,20 @@ export function sendReadyNotice(
   if (deps.team === null) return { ok: false, error: 'no team to notify' };
   if (!deps.peered)
     return { ok: false, error: 'this board is not on the switchboard' };
+  if (deps.self === null)
+    return {
+      ok: false,
+      error: "this board doesn't know which teammate it belongs to",
+    };
   if (deps.enrolled === null)
     return {
       ok: false,
       error: "teammates' boards not known yet, try again in a minute",
     };
+  const self = deps.self;
   const recipients = readyNoticeRecipients({
     team: deps.team,
-    self: deps.self,
+    self,
     enrolled: deps.enrolled,
   });
   if (recipients.length === 0)

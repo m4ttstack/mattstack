@@ -129,6 +129,7 @@ describe('sendReadyNotice', () => {
   test.each([
     [{ team: null }, 'no team to notify'],
     [{ peered: false }, 'this board is not on the switchboard'],
+    [{ self: null }, "this board doesn't know which teammate it belongs to"],
     [
       { enrolled: null },
       "teammates' boards not known yet, try again in a minute",
