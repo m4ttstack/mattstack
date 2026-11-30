@@ -201,6 +201,93 @@ describe("freshen.ts: freshenRepo", () => {
     expect(rec.treeMayBeInconsistent).toBe(true);
   });
 
+  function unmergedPaths(cwd: string): string {
+    return execSync("git ls-files -u", { cwd, encoding: "utf8" }).trim();
+  }
+
+  function stashList(cwd: string): string {
+    return execSync("git stash list", { cwd, encoding: "utf8" }).trim();
+  }
+
+  // tracked.txt committed as "base" and pushed, so a local edit and an
+  // upstream edit to the same line conflict when the stash reapplies.
+  function seedTracked(): void {
+    writeFileSync(join(repo, "tracked.txt"), "base\n");
+    sh(`git add tracked.txt && git ${GIT_ID} commit -qm base && git push -q origin main`, repo);
+  }
+
+  test("a spare tree whose stash reapply conflicts is reset, with the stash kept", async () => {
+    seedTracked();
+    saveRegistry(repoName, [
+      { name: "golden", path: repo, kind: "golden", state: "on-deck", branch: "main", createdAt: new Date().toISOString() },
+    ]);
+    writeFileSync(join(repo, "tracked.txt"), "local\n");
+    const clone = cloneOrigin(repo);
+    const upstream = pushFile(clone, "tracked.txt", "upstream\n");
+
+    const events: Array<{ type: string; data: unknown }> = [];
+    const ran = await freshenRepo({ repoName, repoPath: repo, emit: (type, data) => events.push({ type, data }), log: fakeLog() });
+
+    expect(ran).toEqual([]);
+    expect(await headSha(repo)).toBe(upstream);
+    expect(unmergedPaths(repo)).toBe("");
+    expect(readFileSync(join(repo, "tracked.txt"), "utf8")).toBe("upstream\n");
+    expect(stashList(repo)).toContain("!!GitHub_Desktop<main>");
+    expect(events.some((e) => e.type === "worktree:stash-conflict")).toBe(true);
+    const rec = loadRegistry(repoName).find((t) => t.path === repo)!;
+    expect(rec.treeMayBeInconsistent).toBe(true);
+  });
+
+  test("a spare tree already stuck in a conflicted reapply is healed when rt's stash holds its changes", async () => {
+    seedTracked();
+    writeFileSync(join(repo, "tracked.txt"), "local\n");
+    sh(`git stash push -u -m '!!GitHub_Desktop<main>'`, repo);
+    const clone = cloneOrigin(repo);
+    pushFile(clone, "tracked.txt", "upstream\n");
+    sh(`git fetch -q origin && git merge -q --ff-only origin/main`, repo);
+    try { sh(`git stash pop`, repo); } catch { /* the conflict is the point */ }
+    expect(unmergedPaths(repo)).not.toBe("");
+    saveRegistry(repoName, [
+      {
+        name: "golden", path: repo, kind: "golden", state: "on-deck", branch: "main",
+        createdAt: new Date().toISOString(), retryFailures: 1167, treeMayBeInconsistent: true,
+      },
+    ]);
+    const upstream2 = pushFile(clone, "other.txt", "more\n");
+
+    const ran = await freshenRepo({ repoName, repoPath: repo, emit: () => {}, log: fakeLog() }, { only: "golden" });
+
+    expect(ran).toEqual(["golden"]);
+    expect(await headSha(repo)).toBe(upstream2);
+    expect(unmergedPaths(repo)).toBe("");
+    expect(stashList(repo)).toContain("!!GitHub_Desktop<main>");
+    const rec = loadRegistry(repoName).find((t) => t.path === repo)!;
+    expect(rec.retryFailures).toBe(0);
+    expect(rec.treeMayBeInconsistent).toBeUndefined();
+  });
+
+  test("a stuck spare tree with no rt stash holding its changes is left alone", async () => {
+    seedTracked();
+    writeFileSync(join(repo, "tracked.txt"), "local\n");
+    sh(`git stash push -u -m someone-elses`, repo);
+    const clone = cloneOrigin(repo);
+    pushFile(clone, "tracked.txt", "upstream\n");
+    sh(`git fetch -q origin && git merge -q --ff-only origin/main`, repo);
+    try { sh(`git stash pop`, repo); } catch { /* the conflict is the point */ }
+    const stuck = unmergedPaths(repo);
+    expect(stuck).not.toBe("");
+    saveRegistry(repoName, [
+      { name: "golden", path: repo, kind: "golden", state: "on-deck", branch: "main", createdAt: new Date().toISOString() },
+    ]);
+
+    const ran = await freshenRepo({ repoName, repoPath: repo, emit: () => {}, log: fakeLog() }, { only: "golden" });
+
+    expect(ran).toEqual([]);
+    expect(unmergedPaths(repo)).toBe(stuck);
+    const rec = loadRegistry(repoName).find((t) => t.path === repo)!;
+    expect(rec.retryFailures).toBe(1);
+  });
+
   test("a successful freshen clears a prior inconsistency flag along with retryFailures and nextRetryAt", async () => {
     const baseSha = await headSha(repo);
     saveRegistry(repoName, [

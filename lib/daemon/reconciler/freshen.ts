@@ -45,6 +45,12 @@ export function backoffDelayMs(failures: number): number {
   return Math.min(FRESHEN_PASS_MS * 2 ** (failures - 1), FRESHEN_MAX_BACKOFF_MS);
 }
 
+/** Whether the index holds unmerged entries (a conflicted merge or stash pop). */
+async function hasUnmergedPaths(cwd: string): Promise<boolean> {
+  const r = await runGit(cwd, ["ls-files", "--unmerged"]);
+  return r.exitCode === 0 && r.stdout.trim().length > 0;
+}
+
 export interface FreshenDeps {
   repoName: string;
   repoPath: string;
@@ -107,6 +113,17 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
     });
   };
 
+  /** Undo a conflicted `git stash pop`; the entry named by `stashName` keeps the changes. */
+  const clearConflictedPop = async (stashName: string): Promise<boolean> => {
+    const reset = await runGit(rec.path, ["reset", "--merge"], { timeoutMs: MUTATING_TIMEOUT_MS });
+    if (reset.exitCode !== 0 || (await hasUnmergedPaths(rec.path))) {
+      log.warn({ ...fields, stashName, output: reset.stderr.trim() }, "freshen: could not clear a conflicted stash reapply");
+      return false;
+    }
+    log.warn({ ...fields, stashName }, `freshen: cleared a conflicted stash reapply; its changes stay in ${stashName}`);
+    return true;
+  };
+
   const defaultRef = await remoteDefaultRef(rec.path);
   const defaultBranchName = defaultRef.replace(/^origin\//, "");
 
@@ -117,6 +134,26 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
     log.warn({ ...fields, output: fetchResult.stderr.trim() }, "freshen: fetch failed");
     fail(false);
     return false;
+  }
+
+  // A spare tree (on-deck or golden) holds nobody's work, so a conflicted
+  // stash reapply left in it is rt's own mess. Left alone it wedges the tree
+  // for good: git refuses to stash unmerged paths, so every later pass fails
+  // its stash push. Clear it only while rt's marker stash still holds the
+  // changes; without one, a person has to look.
+  const label = rec.branch ?? rec.name;
+  const spare = rec.kind !== "main";
+  if (spare && (await hasUnmergedPaths(rec.path))) {
+    const kept = await findDesktopStashAsync(rec.path, label);
+    if (!kept) {
+      log.warn(fields, "freshen: spare tree has conflicted files and no rt stash holds its changes; leaving it for a person");
+      fail(true);
+      return false;
+    }
+    if (!(await clearConflictedPop(kept.name))) {
+      fail(true);
+      return false;
+    }
   }
 
   const classify = await classifyDirtyAsync(rec.path);
@@ -145,6 +182,10 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
         `freshen: stash ${stashName} did not reapply cleanly in ${rec.path}... it is preserved, restore it with: git stash pop ${stashName}`,
       );
       emit("worktree:stash-conflict", { repo: repoName, tree: rec.name, path: rec.path, stashName });
+      // git keeps the entry when a pop conflicts, so undoing the half-applied
+      // pop in a spare tree loses nothing. Main is the user's checkout: its
+      // conflict stays for them to resolve.
+      if (spare) await clearConflictedPop(stashName);
       return false;
     }
     return true;
@@ -154,7 +195,6 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
   // marker), harvested from parking-lot.ts's ff-sweep. On-deck trees are
   // expected to be clean by construction; the idle-main case can legitimately
   // have generated-only dirt left after the discard reset above.
-  const label = rec.branch ?? rec.name;
   if (classify.blockers.length > 0) {
     const push = await stashChangesAsync(rec.path, label);
     if (push.exitCode !== 0) {
