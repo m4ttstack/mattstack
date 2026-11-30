@@ -209,6 +209,19 @@ describe("login-expired recovery", () => {
     expect(prompts).toEqual([]);
   });
 
+  test("an agent cleared while a sweep reads screens is not nudged when that sweep resumes its account", async () => {
+    await stuck();
+    const gate = gateOf("ag-a");
+    store.answer(gate.id, { action: "log-in" }, "human");
+    await reconciler.loginStart(gate.id, "ag-a");
+    screens.set("w1:p2", CLEAR_SCREEN);
+    peekHook = async (pane) => {
+      if (pane === "w1:p2") reconciler.clear("ag-a");
+    };
+    await reconciler.sweep();
+    expect(prompts).toEqual([]);
+  });
+
   test("a dismissed gate stays away until the pane clears and expires again", async () => {
     await stuck();
     const gate = gateOf("ag-b");

@@ -113,12 +113,15 @@ export function createLoginRecovery(deps: LoginRecoveryDeps): LoginRecovery {
     if (res.ok) deps.emitClosed({ id: g.id, subject: g.subject, kind: g.kind, closedReason: "resolved" });
   }
 
-  /** One resume per account at a time, so overlapping calls never nudge a pane twice. */
+  /** One resume per account at a time, so overlapping calls never nudge a pane twice.
+      `since` is the clear generation the caller's view was read at: an agent
+      cleared after it is dropped, never nudged. */
   function resumeAccount(
     account: string, agents: AgentRecord[], panes: LivePane[] | null, extra: string[], skip: string[] = [],
+    since: ReadonlyMap<string, number> = new Map(generation),
   ): Promise<void> {
     const run = (inFlight.get(account) ?? Promise.resolve())
-      .then(() => resumeAccountNow(account, agents, panes, extra, skip));
+      .then(() => resumeAccountNow(account, agents, panes, extra, skip, since));
     const settled = run.catch(() => {});
     inFlight.set(account, settled);
     void settled.then(() => { if (inFlight.get(account) === settled) inFlight.delete(account); });
@@ -130,15 +133,22 @@ export function createLoginRecovery(deps: LoginRecoveryDeps): LoginRecovery {
       its login pane is nudged, so a failed delivery is retried next sweep. */
   async function resumeAccountNow(
     account: string, agents: AgentRecord[], panes: LivePane[] | null, extra: string[], skip: string[],
+    since: ReadonlyMap<string, number>,
   ): Promise<void> {
+    const cleared = (agentId: string) => generation.get(agentId) !== since.get(agentId);
     const gates = openLoginGates().filter((g) => g.meta?.["account"] === account);
     const targets = new Set([...gates.map((g) => g.meta?.["agentId"] as string), ...extra]);
     for (const id of skip) targets.delete(id);
+    for (const id of targets) if (cleared(id)) targets.delete(id);
     const delivered = new Set(skip);
     const now = Date.now();
     for (const agentId of targets) {
       if (now - (nudgedAt.get(agentId) ?? 0) < RENUDGE_GUARD_MS) {
         delivered.add(agentId);
+        continue;
+      }
+      if (cleared(agentId)) {
+        targets.delete(agentId);
         continue;
       }
       const pane = paneOf(agents.find((a) => a.id === agentId), panes);
@@ -203,7 +213,7 @@ export function createLoginRecovery(deps: LoginRecoveryDeps): LoginRecovery {
       const cleared = [...(loginAgent ? [loginAgent] : []), ...waiting].filter((id) => verdicts.get(id) === false);
       if (cleared.length === 0 && recoveries[account]?.confirmedAt === undefined) continue;
       const selfCleared = cleared.filter((id) => id !== loginAgent);
-      await resumeAccount(account, agents, panes, loginAgent ? [loginAgent] : [], selfCleared);
+      await resumeAccount(account, agents, panes, loginAgent ? [loginAgent] : [], selfCleared, generationAtStart);
     }
     const liveGates = openLoginGates();
 
