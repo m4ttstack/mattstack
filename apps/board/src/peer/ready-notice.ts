@@ -7,7 +7,7 @@ import {
   listKvValues,
   setKvValue,
 } from '../state/kv-blob.ts';
-import { getStateDb, runCriticalWrite } from '../state/index.ts';
+import { getStateDb, persistOrWarn, runCriticalWrite } from '../state/index.ts';
 import {
   canonicalUsername,
   makeEnvelope,
@@ -98,12 +98,15 @@ export function pruneReadyNotices(
   keepUrls: ReadonlySet<string>,
   db: Database = getStateDb()
 ): void {
-  for (const url of listKvValues(RECEIVED_NS, db).keys()) {
-    if (keepUrls.has(url)) continue;
-    runCriticalWrite('ready notice prune', () =>
-      deleteKvValue(RECEIVED_NS, url, db)
-    );
-  }
+  const stale = [...listKvValues(RECEIVED_NS, db).keys()].filter(
+    url => !keepUrls.has(url)
+  );
+  if (stale.length === 0) return;
+  persistOrWarn('ready notice prune', () => {
+    db.transaction(() => {
+      for (const url of stale) deleteKvValue(RECEIVED_NS, url, db);
+    })();
+  });
 }
 
 export interface NotifyPeersDeps {
