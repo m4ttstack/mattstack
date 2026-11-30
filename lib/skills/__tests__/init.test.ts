@@ -1288,6 +1288,22 @@ describe("initPack", () => {
     expect(out.remedy).toEqual({ commands: ["rt skills init --team acme"], folder: ACME_PACK });
   });
 
+  test("a write failure in a pack folder that was already there never says to delete the folder", async () => {
+    const seed = renderPackFiles({ pack: "acme", workDescription: "d" })["pack/skills.jsonc"]!;
+    const { deps } = world({ files: { ...BASE_FILES, [`${ACME_PACK}/pack/skills.jsonc`]: seed } });
+    let writes = 0;
+    const originalWriteFile = deps.fs.writeFile;
+    deps.fs.writeFile = (p, text) => {
+      writes++;
+      if (writes === 2) throw new Error("disk full");
+      originalWriteFile(p, text);
+    };
+    const out = await initPack({ repoDir: REPO, zone: null, team: null, extendsBase: "acme-base" }, deps);
+    expect(out).toMatchObject({ ok: false, refused: false, code: "write-failed" });
+    if (out.ok || out.refused) return;
+    expect(out.remedy).toEqual({ commands: ["rt skills init --team acme --extends acme-base"] });
+  });
+
   test("a compile failure after writing reports every written path", async () => {
     const { deps } = world({ compile: async () => ({ ok: false, errors: ["boom"] }) });
     const out = await initPack({ repoDir: REPO, zone: null, team: null }, deps);

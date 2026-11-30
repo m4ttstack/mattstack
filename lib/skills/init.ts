@@ -621,6 +621,8 @@ export async function initPack(opts: { repoDir: string; repoFlag?: string | null
   if (lateFloor) return lateFloor;
 
   const wrote: string[] = [];
+  // A folder that was there before this run holds files init did not write, so a remedy never says to delete it.
+  const packDirPreexisted = deps.fs.exists(packDir);
 
   const share = `rt team publish --team ${zone.org}`;
   // Forced: a plain update stops at "current" on a Mac already at this
@@ -631,7 +633,10 @@ export async function initPack(opts: { repoDir: string; repoFlag?: string | null
     return ["rt setup update --force", ...install];
   };
   const remedyFor = (code: FailureCode): InitRemedy => {
-    if (code === "write-failed") return { commands: [retry(`--team ${zone.team}${extendsBase !== null ? ` --extends ${extendsBase}` : ""}`)], folder: packDir };
+    if (code === "write-failed") {
+      const commands = [retry(`--team ${zone.team}${extendsBase !== null ? ` --extends ${extendsBase}` : ""}`)];
+      return packDirPreexisted ? { commands } : { commands, folder: packDir };
+    }
     if (code === "materialize-failed") return { commands: [`rt skills materialize --dir ${opts.repoDir}`, share] };
     if (code === "hand-skill-failed") return { commands: [`rt skills check --pack-dir ${packDir}`, share] };
     if (code === "compile-failed" || code === "check-drift" || code === "pointer-failed") {
