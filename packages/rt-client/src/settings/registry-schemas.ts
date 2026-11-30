@@ -352,7 +352,8 @@ export const SCHEMAS = {
   }),
   "board.readyActions": z.array(z.discriminatedUnion("kind", [
     z.looseObject({ kind: readyKind("clearDraft") }),
-    z.looseObject({ kind: readyKind("label"), names: nonEmptyNames.meta({ title: "Labels", description: "Label names to add to the MR." }) }),
+    // GitLab takes labels as one comma-separated string, so a comma would split a name.
+    z.looseObject({ kind: readyKind("label"), names: z.array(z.string().min(1).regex(/^[^,]+$/)).min(1).meta({ title: "Labels", description: "Label names to add to the MR." }) }),
     z.looseObject({ kind: readyKind("slack") }),
     z.looseObject({ kind: readyKind("reviewers"), usernames: nonEmptyNames.meta({ title: "Reviewers", description: "Forge usernames to assign as reviewers." }) }),
     z.looseObject({ kind: readyKind("githubTeam"), slug: z.string().min(1).meta({ title: "Team", description: "GitHub team slug to request review from." }) }),

@@ -36,7 +36,10 @@ function toAction(raw: unknown): ReadyAction | null {
     case 'notifyPeers':
       return { kind: raw.kind };
     case 'label':
-      return nonEmptyStrings(raw.names) ? { kind: 'label', names: raw.names } : null;
+      // GitLab takes labels as one comma-separated string, so a comma would split a name.
+      return nonEmptyStrings(raw.names) && raw.names.every(n => !n.includes(','))
+        ? { kind: 'label', names: raw.names }
+        : null;
     case 'reviewers':
       return nonEmptyStrings(raw.usernames) ? { kind: 'reviewers', usernames: raw.usernames } : null;
     case 'githubTeam':

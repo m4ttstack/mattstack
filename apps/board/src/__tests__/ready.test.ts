@@ -24,6 +24,9 @@ describe('resolveReadyConfig', () => {
   test('malformed action entries are dropped', () => {
     expect(resolveReadyConfig({}, [{ kind: 'label' }, { kind: 'slack' }, 'x']).actions).toEqual([{ kind: 'slack' }]);
   });
+  test('a label action with a comma in a name is dropped', () => {
+    expect(resolveReadyConfig({}, [{ kind: 'label', names: ['ready, now'] }]).actions).toEqual([]);
+  });
   test('a non-array actions value means no actions', () => {
     expect(resolveReadyConfig({}, { kind: 'slack' }).actions).toEqual([]);
   });

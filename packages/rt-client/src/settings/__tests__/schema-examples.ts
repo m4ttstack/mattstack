@@ -440,6 +440,7 @@ export const EXAMPLES: Record<string, Example> = {
     bad: [
       { value: [{ kind: "label" }], path: [0, "names"] },
       { value: [{ kind: "label", names: [] }], path: [0, "names"] },
+      { value: [{ kind: "label", names: ["ready, now"] }], path: [0, "names", 0] },
       { value: [{ kind: "shout" }], path: [0, "kind"] },
     ],
   },
