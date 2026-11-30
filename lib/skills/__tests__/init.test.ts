@@ -585,11 +585,14 @@ describe("initPack --extends", () => {
   test("a seed edited after init checked it is refused as extends-conflict, with nothing written", async () => {
     const seed = renderPackFiles({ pack: "acme", workDescription: "d" })["pack/skills.jsonc"]!;
     const { deps, calls, fs } = world({ files: { ...BASE_FILES, [`${ACME_PACK}/pack/skills.jsonc`]: seed } });
-    const originalReadFile = deps.fs.readFile;
-    let fragmentReads = 0;
-    deps.fs.readFile = (p) => {
-      if (p === `${ACME_PACK}/pack/skills.jsonc` && ++fragmentReads === 3) fs.writeFile(p, EDITED_BASELESS);
-      return originalReadFile(p);
+    const originalMayWrite = deps.mayWrite;
+    let edited = false;
+    deps.mayWrite = (zone, relPath) => {
+      if (!edited) {
+        edited = true;
+        fs.writeFile(`${ACME_PACK}/pack/skills.jsonc`, EDITED_BASELESS);
+      }
+      return originalMayWrite(zone, relPath);
     };
     const out = await initPack({ repoDir: REPO, zone: null, team: null, extendsBase: "acme-base" }, deps);
     expect(out).toMatchObject({ ok: false, refused: true, code: "extends-conflict" });
