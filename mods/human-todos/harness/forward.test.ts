@@ -133,7 +133,9 @@ test('every session writes its heartbeat while it runs and drops it when it ends
   expect(box.files.get(alive)).toBe(String(NOW + 5000))
 
   await $.session.end({ reason: 'other', sessionId: SESSION })
-  expect(box.files.has(alive)).toBe(false)
+  // Marked stale with a write: a session ending outside any herd starts no process for it.
+  expect(box.files.get(alive)).toBe('0')
+  expect(box.log.filter(l => !l.startsWith('write '))).toEqual([])
 })
 
 test('two overlapping polls add the item once', async ($, on) => {
@@ -207,13 +209,13 @@ test('a session being left by /resume neither takes its mail nor beats until the
   await w.clock.advance(5000)
 
   expect(box.messages(SESSION)).toEqual([look])
-  expect(box.files.has(`${box.inbox(SESSION)}/.alive`)).toBe(false)
+  expect(box.files.get(`${box.inbox(SESSION)}/.alive`)).toBe('0')
 
   w.setSession('sess-2')
   await $.tool.call({ tool: LIST })
   await w.clock.advance(5000)
   expect(box.messages(SESSION)).toEqual([look])
-  expect(box.files.has(`${box.inbox(SESSION)}/.alive`)).toBe(false)
+  expect(box.files.get(`${box.inbox(SESSION)}/.alive`)).toBe('0')
   expect(box.files.has(`${box.inbox('sess-2')}/.alive`)).toBe(true)
   expect((await $.tool.call({ tool: LIST })).result).toBe('No to-dos.')
 })
@@ -493,4 +495,63 @@ test('a resume away stops a running forwarded item before handing it back', asyn
   expect(returned(box)).toEqual([{ kind: 'returned', itemId: '4' }])
   expect(stopped()).toBeGreaterThan(-1)
   expect(stopped()).toBeLessThan(handed())
+})
+
+test('Done pressed twice while the reply is being written replies once', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on)
+  await startSession($)
+  box.alive(WORKER, NOW)
+  box.deliver(SESSION, look)
+  await w.clock.advance(1000)
+  const pane = await $.ui.mount(PANE)
+  let releaseRun = () => {}
+  box.hold.run = new Promise<void>(resolve => {
+    releaseRun = resolve
+  })
+
+  const first = press(pane, '1', 'done')
+  await w.clock.settle()
+  await press(pane, '1', 'skip')
+  releaseRun()
+  await first
+  await w.clock.settle()
+
+  expect(box.messages(WORKER)).toEqual([{ kind: 'reply', itemId: '4', outcome: { kind: 'done' } }])
+})
+
+test('a reply for a stub already settled is consumed without a second prompt', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on, { env: forwarding })
+  await worker($, w, box)
+  box.deliver(SESSION, { kind: 'reply', itemId: '1', outcome: { kind: 'done' } })
+  box.deliver(SESSION, { kind: 'reply', itemId: '1', outcome: { kind: 'skipped' } })
+  await w.clock.advance(1000)
+  await w.clock.settle()
+  await w.clock.advance(1000)
+  await w.clock.settle()
+
+  expect(w.sent).toEqual(['[Human Todos] #1 "Look": the user marked it done.'])
+  expect((w.store.get(`list:${SESSION}`) as Notices).notices ?? []).toEqual([])
+  expect(box.messages(SESSION)).toEqual([])
+})
+
+test('a clear writes every hand-back at once rather than one after another', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on)
+  await startSession($)
+  box.alive(WORKER, NOW)
+  for (const itemId of ['4', '5', '6']) box.deliver(SESSION, { ...look, itemId })
+  await w.clock.advance(1000)
+  let releaseRun = () => {}
+  box.hold.run = new Promise<void>(resolve => {
+    releaseRun = resolve
+  })
+
+  const ended = $.session.end({ reason: 'clear', sessionId: SESSION })
+  await w.clock.settle()
+  expect(box.log.filter(l => l.startsWith(`write ${box.inbox(WORKER)}/`))).toHaveLength(3)
+  releaseRun()
+  await ended
+  expect(returned(box).map(m => m.itemId).sort()).toEqual(['4', '5', '6'])
 })

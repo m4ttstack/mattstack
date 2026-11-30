@@ -98,18 +98,35 @@ async function carrying($: EngineInterface, send: (waiting: string[]) => Promise
 
 // An item another session handed over is settled by that session, in its own words: it hears the outcome, never this agent.
 // The spill is this session's scratch file, already joined into `log`. The item settles only once the reply is written.
-async function replyTo($: EngineInterface, todo: Todo, from: NonNullable<Todo['from']>, outcome: Outcome, log: string | null | undefined): Promise<boolean> {
-  const { spill: _spill, ...sent } = outcome as Outcome & { spill?: unknown }
+// The item settles only after the reply is written, so a second press in between finds it still open: one claim per item.
+const replying = new Set<string>()
+
+async function replyTo(
+  $: EngineInterface,
+  session: string,
+  todo: Todo,
+  from: NonNullable<Todo['from']>,
+  outcome: Outcome,
+  log: string | null | undefined,
+): Promise<boolean> {
+  const claim = `${session}:${todo.id}`
+  if (replying.has(claim)) return false
+  replying.add(claim)
   try {
-    await send($, from.session, { kind: 'reply', itemId: from.itemId, outcome: sent as Outcome, ...(log !== undefined && { log }) })
-  } catch {
-    $.ui.log(`could not reply to ${from.session} about #${todo.id}`, { to: 'debug' })
-    $.ui.toast(`Could not tell the worker about #${todo.id}`)
-    return false
+    const { spill: _spill, ...sent } = outcome as Outcome & { spill?: unknown }
+    try {
+      await send($, from.session, { kind: 'reply', itemId: from.itemId, outcome: sent as Outcome, ...(log !== undefined && { log }) })
+    } catch {
+      $.ui.log(`could not reply to ${from.session} about #${todo.id}`, { to: 'debug' })
+      $.ui.toast(`Could not tell the worker about #${todo.id}`)
+      return false
+    }
+    await patchTodo($, todo.id, settle(todo, outcome, log).patch)
+    await syncSpinner($)
+    return true
+  } finally {
+    replying.delete(claim)
   }
-  await patchTodo($, todo.id, settle(todo, outcome, log).patch)
-  await syncSpinner($)
-  return true
 }
 
 // Settles a stub this session handed to another with the outcome that session's person chose, as report would a local
@@ -139,7 +156,7 @@ export async function report($: EngineInterface, todo: Todo, outcome: Outcome): 
   const log = await savedOutput($, todo, outcome)
   // patchTodo matches by id alone, so after a session switch it would settle the new session's item of the same number.
   if ((await $.session.id()) !== session) return false
-  if (todo.from) return replyTo($, todo, todo.from, outcome, log)
+  if (todo.from) return replyTo($, session, todo, todo.from, outcome, log)
   const { patch, text } = settle(todo, outcome, log)
   const warn = () => {
     $.ui.log(`could not send #${todo.id} to the agent`, { to: 'debug' })

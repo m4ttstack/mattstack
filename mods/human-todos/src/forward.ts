@@ -113,18 +113,21 @@ export async function beat($: EngineInterface, session: string): Promise<void> {
 
 // `session` is the one ending, which a session.end hook names: by then the current id may be the next session's.
 export async function dropBeat($: EngineInterface, session: string): Promise<void> {
-  const folder = await inboxOf($, session)
-  await run($, ['rm', '-f', '--', `${folder}/${ALIVE}`])
+  // A write, not an rm: a session.end hook has a short time budget, and isAlive reads 0 as stale.
+  await $.fs.write(`${await inboxOf($, session)}/${ALIVE}`, '0')
 }
 
 // Items still waiting on the person go back to the sessions that handed them over, before this list is left behind.
+// All at once: a session.end hook has a short time budget, and one item after another can outrun it.
 export async function handBack($: EngineInterface, list: readonly Todo[]): Promise<void> {
-  for (const t of list) {
-    if (!t.from || !(t.status === 'open' || t.status === 'confirming' || t.status === 'running')) continue
-    await send($, t.from.session, { kind: 'returned', itemId: t.from.itemId }).catch(() =>
-      $.ui.log(`could not hand #${t.id} back to ${t.from?.session}`, { to: 'debug' }),
-    )
-  }
+  const waiting = list.filter(t => t.from && (t.status === 'open' || t.status === 'confirming' || t.status === 'running'))
+  await Promise.all(
+    waiting.map(t =>
+      send($, t.from?.session ?? '', { kind: 'returned', itemId: t.from?.itemId ?? '' }).catch(() =>
+        $.ui.log(`could not hand #${t.id} back to ${t.from?.session}`, { to: 'debug' }),
+      ),
+    ),
+  )
 }
 
 // The session this one hands its items to, as its parent set it; null when none is named, or it names this session.

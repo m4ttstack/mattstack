@@ -1735,15 +1735,11 @@ async function beat($, session) {
   await $.fs.write(`${folder}/${ALIVE}`, String(await $.clock.now()));
 }
 async function dropBeat($, session) {
-  const folder = await inboxOf($, session);
-  await run($, ["rm", "-f", "--", `${folder}/${ALIVE}`]);
+  await $.fs.write(`${await inboxOf($, session)}/${ALIVE}`, "0");
 }
 async function handBack($, list) {
-  for (const t of list) {
-    if (!t.from || !(t.status === "open" || t.status === "confirming" || t.status === "running"))
-      continue;
-    await send($, t.from.session, { kind: "returned", itemId: t.from.itemId }).catch(() => $.ui.log(`could not hand #${t.id} back to ${t.from?.session}`, { to: "debug" }));
-  }
+  const waiting = list.filter((t) => t.from && (t.status === "open" || t.status === "confirming" || t.status === "running"));
+  await Promise.all(waiting.map((t) => send($, t.from?.session ?? "", { kind: "returned", itemId: t.from?.itemId ?? "" }).catch(() => $.ui.log(`could not hand #${t.id} back to ${t.from?.session}`, { to: "debug" }))));
 }
 async function forwardSetting($) {
   const to = (await $.env.get("HUMAN_TODOS_FORWARD_TO").catch(() => {
@@ -1832,18 +1828,27 @@ async function carrying($, send) {
       inFlight.delete(n);
   }
 }
-async function replyTo($, todo, from, outcome, log) {
-  const { spill: _spill, ...sent } = outcome;
-  try {
-    await send($, from.session, { kind: "reply", itemId: from.itemId, outcome: sent, ...log !== undefined && { log } });
-  } catch {
-    $.ui.log(`could not reply to ${from.session} about #${todo.id}`, { to: "debug" });
-    $.ui.toast(`Could not tell the worker about #${todo.id}`);
+var replying = new Set;
+async function replyTo($, session, todo, from, outcome, log) {
+  const claim = `${session}:${todo.id}`;
+  if (replying.has(claim))
     return false;
+  replying.add(claim);
+  try {
+    const { spill: _spill, ...sent } = outcome;
+    try {
+      await send($, from.session, { kind: "reply", itemId: from.itemId, outcome: sent, ...log !== undefined && { log } });
+    } catch {
+      $.ui.log(`could not reply to ${from.session} about #${todo.id}`, { to: "debug" });
+      $.ui.toast(`Could not tell the worker about #${todo.id}`);
+      return false;
+    }
+    await patchTodo($, todo.id, settle(todo, outcome, log).patch);
+    await syncSpinner($);
+    return true;
+  } finally {
+    replying.delete(claim);
   }
-  await patchTodo($, todo.id, settle(todo, outcome, log).patch);
-  await syncSpinner($);
-  return true;
 }
 async function deliver($, todo, outcome, log) {
   const session = await $.session.id();
@@ -1869,7 +1874,7 @@ async function report($, todo, outcome) {
   if (await $.session.id() !== session)
     return false;
   if (todo.from)
-    return replyTo($, todo, todo.from, outcome, log);
+    return replyTo($, session, todo, todo.from, outcome, log);
   const { patch, text } = settle(todo, outcome, log);
   const warn = () => {
     $.ui.log(`could not send #${todo.id} to the agent`, { to: "debug" });
@@ -3056,16 +3061,22 @@ async function beatHere($) {
 var isSame = (t, session, itemId) => t.from?.session === session && t.from.itemId === itemId;
 var delivering = new Set;
 var taken = new Set;
-function inBackground($, session, name, deliver) {
-  if (delivering.has(name))
+var busyStubs = new Set;
+function inBackground($, session, name, stubId, deliver) {
+  const stub = `${session}:${stubId}`;
+  if (delivering.has(name) || busyStubs.has(stub))
     return;
   delivering.add(name);
+  busyStubs.add(stub);
   deliver().then(async (isTaken) => {
     if (!isTaken)
       return;
     taken.add(name);
     await consume($, session, name);
-  }).catch(() => {}).finally(() => delivering.delete(name));
+  }).catch(() => {}).finally(() => {
+    delivering.delete(name);
+    busyStubs.delete(stub);
+  });
 }
 async function handle($, session, name, message) {
   if (taken.has(name))
@@ -3073,9 +3084,9 @@ async function handle($, session, name, message) {
   switch (message.kind) {
     case "reply": {
       const stub = (await listTodos($)).find((t) => t.id === message.itemId && t.forwardedTo);
-      if (!stub)
+      if (!stub || stub.status === "done" || stub.status === "skipped" || stub.status === "failed")
         return true;
-      inBackground($, session, name, () => deliver($, stub, message.outcome, message.log));
+      inBackground($, session, name, stub.id, () => deliver($, stub, message.outcome, message.log));
       return false;
     }
     case "returned": {
@@ -3083,7 +3094,7 @@ async function handle($, session, name, message) {
       if (!stub)
         return true;
       const text = `#${stub.id} ${JSON.stringify(stub.title)}: the session that started you ended, so this step is back in your own ${TITLE} pane.`;
-      inBackground($, session, name, async () => {
+      inBackground($, session, name, stub.id, async () => {
         if (!await tell($, text))
           return false;
         await patchTodo($, stub.id, { forwardedTo: undefined });
@@ -3242,17 +3253,16 @@ function registerContract(on) {
       const dropped = await listTodos($);
       await resetList($);
       await clampScroll($);
-      await cleanup($, dropped).catch(() => $.ui.toast("Could not tidy up after the cleared items"));
+      await release($).catch(() => $.ui.toast("Could not stop the runs of the cleared items"));
       await handBack($, dropped);
+      await cleanup($, dropped).catch(() => $.ui.toast("Could not tidy up after the cleared items"));
     } else if (e.reason === "resume" && e.resume?.id !== e.sessionId) {
       const left = await listTodos($);
-      const runs = left.filter((t) => t.from && t.status === "running");
-      await cleanup($, runs).catch(() => $.ui.toast("Could not stop the forwarded runs"));
+      await release($).catch(() => $.ui.toast("Could not stop the runs of the session you left"));
+      await cleanup($, left.filter((t) => t.from && t.status === "running")).catch(() => $.ui.toast("Could not stop the forwarded runs"));
       await handBack($, left);
-      const released = release($);
       await leaveList($);
       await clampScroll($);
-      await released.catch(() => $.ui.toast("Could not stop the runs of the session you left"));
     }
     return ended;
   });

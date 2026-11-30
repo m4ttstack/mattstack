@@ -108,24 +108,24 @@ export function registerContract(on: On): void {
     const ended = await next(e)
     // The timers carry on: the next session in this process beats and polls under its own id.
     await dropBeat($, e.sessionId).catch(() => {})
+    // Runs are stopped before items go back, so no late result follows an item its worker already took back. The hook
+    // has a short time budget, so the hand-back comes before the slower tidying.
     if (e.reason === 'clear') {
       const dropped = await listTodos($)
       await resetList($)
       await clampScroll($)
-      // Runs stop before items go back, so no late result follows an item its worker already took back.
-      await cleanup($, dropped).catch(() => $.ui.toast('Could not tidy up after the cleared items'))
+      await release($).catch(() => $.ui.toast('Could not stop the runs of the cleared items'))
       await handBack($, dropped)
+      await cleanup($, dropped).catch(() => $.ui.toast('Could not tidy up after the cleared items'))
     } else if (e.reason === 'resume' && e.resume?.id !== e.sessionId) {
-      // A herdr run outlives a resume, so a forwarded one is stopped, as a withdraw would, before it goes back.
       const left = await listTodos($)
-      const runs = left.filter(t => t.from && t.status === 'running')
-      await cleanup($, runs).catch(() => $.ui.toast('Could not stop the forwarded runs'))
-      await handBack($, left)
       // Every run is marked gone before its first await, so none can touch the list once it is unloaded.
-      const released = release($)
+      await release($).catch(() => $.ui.toast('Could not stop the runs of the session you left'))
+      // A herdr run outlives a release, so a forwarded one is stopped, as a withdraw would, before it goes back.
+      await cleanup($, left.filter(t => t.from && t.status === 'running')).catch(() => $.ui.toast('Could not stop the forwarded runs'))
+      await handBack($, left)
       await leaveList($)
       await clampScroll($)
-      await released.catch(() => $.ui.toast('Could not stop the runs of the session you left'))
     }
     return ended
   })

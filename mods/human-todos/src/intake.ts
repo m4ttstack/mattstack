@@ -39,9 +39,14 @@ const isSame = (t: Todo, session: string, itemId: string) => t.from?.session ===
 const delivering = new Set<string>()
 const taken = new Set<string>()
 
-function inBackground($: EngineInterface, session: string, name: string, deliver: () => Promise<boolean>): void {
-  if (delivering.has(name)) return
+// The stubs with a delivery on its way, so a second message for one waits until the first has settled it, in order.
+const busyStubs = new Set<string>()
+
+function inBackground($: EngineInterface, session: string, name: string, stubId: string, deliver: () => Promise<boolean>): void {
+  const stub = `${session}:${stubId}`
+  if (delivering.has(name) || busyStubs.has(stub)) return
   delivering.add(name)
+  busyStubs.add(stub)
   void deliver()
     .then(async isTaken => {
       if (!isTaken) return
@@ -49,7 +54,10 @@ function inBackground($: EngineInterface, session: string, name: string, deliver
       await consume($, session, name)
     })
     .catch(() => {})
-    .finally(() => delivering.delete(name))
+    .finally(() => {
+      delivering.delete(name)
+      busyStubs.delete(stub)
+    })
 }
 
 // True once the message is handled and its file may go; false leaves it for a later poll.
@@ -58,15 +66,16 @@ async function handle($: EngineInterface, session: string, name: string, message
   switch (message.kind) {
     case 'reply': {
       const stub = (await listTodos($)).find(t => t.id === message.itemId && t.forwardedTo)
-      if (!stub) return true
-      inBackground($, session, name, () => deliver($, stub, message.outcome, message.log))
+      // A settled stub has had its one answer; anything after it would be a second.
+      if (!stub || stub.status === 'done' || stub.status === 'skipped' || stub.status === 'failed') return true
+      inBackground($, session, name, stub.id, () => deliver($, stub, message.outcome, message.log))
       return false
     }
     case 'returned': {
       const stub = (await listTodos($)).find(t => t.id === message.itemId && t.forwardedTo)
       if (!stub) return true
       const text = `#${stub.id} ${JSON.stringify(stub.title)}: the session that started you ended, so this step is back in your own ${TITLE} pane.`
-      inBackground($, session, name, async () => {
+      inBackground($, session, name, stub.id, async () => {
         if (!(await tell($, text))) return false
         await patchTodo($, stub.id, { forwardedTo: undefined })
         await openPane($)
