@@ -10,6 +10,7 @@ import type { ReactedBy } from '../slack-emoji.ts';
 import type { SlackTemplates } from '../template.ts';
 import type { Handoff, HandoffKind } from '../triage/memory.ts';
 import type { TurnConfig } from '../turn.ts';
+import type { ReadyConfig } from '../ready.ts';
 
 export interface RosterMember {
   username: string;
@@ -384,6 +385,9 @@ export interface BoardData {
   /** Resolved board.turn. Absent from an older server: read it as
       `data.turn ?? ALL_TURN`. */
   turn?: TurnConfig;
+  /** Resolved board.ready and board.readyActions. Absent from an older
+      server: read it as `data.ready ?? DEFAULT_READY`. */
+  ready?: ReadyConfig;
   /** Whether this board can hand out peer-board invites: local request, and the
       board holds the switchboard admin credential. */
   canInvite: boolean;

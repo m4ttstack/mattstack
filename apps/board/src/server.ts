@@ -534,6 +534,7 @@ import {
   resolveDispatchIdentity,
 } from './triage/run.ts';
 import { readTurnConfig } from './turn-setting.ts';
+import { readReadyConfig } from './ready-setting.ts';
 import {
   effectiveSeat,
   isOwnMr,
@@ -2792,6 +2793,7 @@ const httpServer = Bun.serve({
             scopeKnownSections: snapshot.scopeKnownSections,
             staleAfterDays: config.staleAfterDays,
             turn: readTurnConfig(),
+            ready: readReadyConfig(),
             tabs: config.tabs,
           }),
           { headers: { 'content-type': 'application/json' } }
