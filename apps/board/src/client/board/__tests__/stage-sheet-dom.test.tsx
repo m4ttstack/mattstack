@@ -108,7 +108,7 @@ const SCREEN = [
 ].join('\n');
 
 function pane(
-  reason: 'blocked' | 'gone',
+  reason: 'blocked' | 'gone' | 'login-expired',
   overrides: Partial<GateRow> = {}
 ): GateRow {
   return {
@@ -781,6 +781,55 @@ test('a blocked pane docks focus pane as the one big action and the rest as text
   ).toEqual(['w18:p1', 'blocked']);
   expect($('.tui-sheet-rail-scroll')!.firstElementChild!.className).toContain(
     'tui-mr-card'
+  );
+});
+
+const loginPane = (meta: Record<string, unknown> = {}) =>
+  pane('login-expired', {
+    meta: {
+      agentId: 'agent-1',
+      paneRef: 'w18:p1',
+      reason: 'login-expired',
+      account: 'work',
+      ...meta,
+    },
+    questions: [
+      {
+        id: 'action',
+        label: 'Claude login expired',
+        multi: false,
+        options: [
+          { value: 'log-in', label: 'Log in' },
+          { value: 'logged-in', label: "I've logged in" },
+          { value: 'dismiss', label: 'Dismiss' },
+        ],
+      },
+    ],
+  });
+
+test('a login-expired pane docks log in, which answers and jumps into the pane', async () => {
+  await render(loginPane());
+  expect(text('.tui-gate-sheet-tag')).toBe('login expired');
+  expect(text('.tui-sheet-list-title')).toBe('Claude login expired');
+  expect(submit().textContent).toBe('log in');
+  expect($$('.tui-sheet-text-actions button').map(b => b.textContent)).toEqual([
+    "I've logged in",
+    'dismiss',
+  ]);
+  await click(submit());
+  expect(answerPosts().map(p => p.body)).toEqual([
+    { gateId: 'g-pane', answers: { action: 'log-in' } },
+  ]);
+  expect(posts.find(p => p.url === '/gate/focus')?.body).toEqual({
+    gateId: 'g-pane',
+  });
+});
+
+test("once /login was sent, the sheet leads with I've logged in", async () => {
+  await render(loginPane({ loginStartedAt: Date.now() }));
+  expect(submit().textContent).toBe("I've logged in");
+  expect($('.tui-sheet-context-card')!.textContent).toContain(
+    'Finish logging in from this pane.'
   );
 });
 

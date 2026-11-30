@@ -70,6 +70,19 @@ function trimBlankLines(lines: string[]): string {
   return lines.slice(start, end).join('\n');
 }
 
+/** A question form draws a second rule above its last option ("Chat about
+    this"), so a block that opens on a numbered option belongs to the box above. */
+const OPTION_LINE = /^\s*(?:❯\s*)?\d+\.\s/;
+const RIGHT_BORDER = /\s*│$/;
+
+/** herdr captures a split pane with its divider down the right edge. */
+function stripRightBorder(lines: string[]): string[] {
+  const content = lines.filter(line => !isBlank(line));
+  const bordered = content.filter(line => RIGHT_BORDER.test(line)).length;
+  if (content.length === 0 || bordered < content.length * 0.8) return lines;
+  return lines.map(line => line.replace(RIGHT_BORDER, ''));
+}
+
 /** A pane's last screen split into the prompt it is waiting on and the
     output above it: the prompt is everything after the last prompt-box rule
     that has anything after it, else the last twelve non-blank lines. */
@@ -77,14 +90,18 @@ export function splitPaneScreen(screen: string): {
   prompt: string;
   earlier: string;
 } {
-  const lines = screen.split(/\r?\n/).map(line => line.trimEnd());
+  const lines = stripRightBorder(
+    screen.split(/\r?\n/).map(line => line.trimEnd())
+  );
   let cut = -1;
   let seenContent = false;
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i]!;
     if (seenContent && PROMPT_RULE.test(line.trim())) {
+      const opener = lines.slice(i + 1).find(l => !isBlank(l)) ?? '';
       cut = i;
-      break;
+      if (!OPTION_LINE.test(opener)) break;
+      continue;
     }
     if (!isBlank(line)) seenContent = true;
   }

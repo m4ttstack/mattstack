@@ -117,7 +117,7 @@ import { startHomeSnapshot } from "./daemon/home-snapshot.ts";
 import { startTeamSnapshots } from "./daemon/team-snapshots.ts";
 import { startAgentStatusPoller } from "./daemon/agent-status-poller.ts";
 import { openKitGateFor, openKitGateForPane } from "./daemon/kit-gate.ts";
-import { setKitGateGuard } from "./daemon/inject.ts";
+import { injectIntoPane, setKitGateGuard } from "./daemon/inject.ts";
 import { startNotifyBridge, parseEventBridgeRules, type EventBridgeRule } from "./notify-bridge.ts";
 import { herdrRequest, herdrSocketPath } from "./herdr/client.ts";
 import type { HerdrSnapshot } from "./daemon/handlers/pane.ts";
@@ -152,7 +152,7 @@ import { createGatePush, type GatePush } from "./daemon/gate-push.ts";
 import { createGateEscalation, type GateEscalation } from "./daemon/gate-escalation.ts";
 import { createEscapeInjector, createPaneStatusProbe, readVisibleScreen } from "./daemon/gate-escape.ts";
 import { createReconciler, onReconcilerRoster, type Reconciler } from "./daemon/reconciler.ts";
-import { snapshotPanes, type LivePane } from "./daemon/pane-resolve-live.ts";
+import { barePaneId, snapshotPanes, type LivePane } from "./daemon/pane-resolve-live.ts";
 import type { CommandResult } from "./daemon/handlers/types.ts";
 import { SYSTEM_HANDLE } from "./daemon/handlers/herd.ts";
 import { deliverToInbox } from "./daemon/inbox.ts";
@@ -808,6 +808,17 @@ export function buildUnits(ctx: BootContext): DaemonUnit[] {
           resumeAgent,
           markAgentGone: (agentId, at) => markAgentGone(agentId, at, getStateDb("daemon")),
           log,
+          login: {
+            prompt: async (pane, text) => {
+              const res = await injectIntoPane({ paneId: barePaneId(pane.paneRef), text, sockPath: pane.sockPath });
+              if (!res.ok) return { ok: false, error: res.error };
+              return res.data.delivered === "refused" ? { ok: false, error: res.data.reason ?? "refused" } : { ok: true };
+            },
+            command: async (pane, text) => {
+              const res = await herdrRequest("pane.send_input", { pane_id: barePaneId(pane.paneRef), text, keys: ["enter"] }, { sockPath: pane.sockPath });
+              return res.ok ? { ok: true } : { ok: false, error: `${res.code}: ${res.message}` };
+            },
+          },
         });
         setPhase("events-db");
       },

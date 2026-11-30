@@ -172,7 +172,12 @@ function DecisionQueueModal({
   const deliveryStuck = answered && gate.delivery?.outcome === 'stuck';
   const executionUnassigned = answered && gate.execution === 'unassigned';
   const reason = gate.kind === 'pane-attention' ? paneReason(gate) : undefined;
-  const tag = reason ? `pane ${reason}` : gate.label;
+  const tag =
+    reason === 'login-expired'
+      ? 'login expired'
+      : reason
+        ? `pane ${reason}`
+        : gate.label;
 
   useEffect(() => {
     onLostChange?.(form.lost !== null);

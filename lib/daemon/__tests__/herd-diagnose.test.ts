@@ -5,6 +5,8 @@
  * footer below).
  */
 import { describe, test, expect } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { classifyScreen, diagnoseVerdict, LIMIT_PREFIXES } from "../herd-diagnose.ts";
 
 const RULE = "─".repeat(60);
@@ -29,6 +31,20 @@ describe("classifyScreen", () => {
     expect(classifyScreen(screen(["  ⎿  API Error: 401 Invalid API key · Please run /login"]))).toBe("login-expired");
     expect(classifyScreen(screen(["OAuth token revoked · Please run /login"]))).toBe("login-expired");
     expect(classifyScreen(screen(["Not logged in · Run /login"]))).toBe("login-expired");
+  });
+
+  test("a captured login-expired pane, its line drawn behind the assistant mark, classifies as login-expired", () => {
+    const captured = readFileSync(join(import.meta.dir, "fixtures", "pane-login-expired.txt"), "utf8");
+    expect(classifyScreen(captured)).toBe("login-expired");
+  });
+
+  test("a login line with an assistant turn or a successful login after it no longer classifies", () => {
+    expect(classifyScreen(screen(["⏺ Login expired · Please run /login", "", "> continue", "", "⏺ Picking up where I left off."]))).toBeNull();
+    expect(classifyScreen(screen(["⏺ Login expired · Please run /login", "", "> /login", "  ⎿  Login successful"]))).toBeNull();
+  });
+
+  test("a login line with only a new prompt after it still classifies", () => {
+    expect(classifyScreen(screen(["⏺ Login expired · Please run /login", "", "> continue"]))).toBe("login-expired");
   });
 
   test("login wins over a limit on the same screen", () => {

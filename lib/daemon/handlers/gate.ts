@@ -20,6 +20,7 @@ import { GATE_FORM_OPTION_CAP, gatePresentation } from "../../../packages/rt-cli
 
 const FORM_CAP_ADVISORY = `the kit form did not draw this gate, and the in-pane form caps a question at ${GATE_FORM_OPTION_CAP} options, so this gate presents as wait; split an oversized selection into <id>-1, <id>-2, ... questions whose answers read as one union`;
 import { resolveGateSubject, type GateSubjectResult } from "../gate-subject.ts";
+import { isLoginGate } from "../login-recovery.ts";
 import { parseMode } from "../../gates/mode.ts";
 import { SLACK_OPEN_ANSWERERS, SLACK_OPEN_KIND, SLACK_OPEN_OPEN_REFUSAL, SLACK_OPEN_REFUSAL } from "../../slack/request.ts";
 
@@ -262,7 +263,7 @@ function deepEqual(a: unknown, b: unknown): boolean {
 
 interface GuaranteeDeps {
   store: GatesStore;
-  reconciler?: Pick<Reconciler, "executorFor" | "expect" | "clear" | "dismissed" | "agentIdFor">;
+  reconciler?: Pick<Reconciler, "executorFor" | "expect" | "clear" | "dismissed" | "agentIdFor"> & Partial<Pick<Reconciler, "loginStart" | "loggedIn" | "loginDismissed">>;
   resumeAgent?: (agentId: string) => Promise<{ ok: boolean; error?: string }>;
   /** Attention gates carry `meta.agentId`, not origin/pane/nudge, so
       gateHints(row) resolves to an empty PaneHints for them -- the
@@ -324,6 +325,17 @@ async function runAttentionRouting(row: GateRow, deps: GuaranteeDeps): Promise<v
   const action = unwrapGateAnswerValue(row.answer?.answers?.["action"]);
 
   const agentId = typeof row.meta?.["agentId"] === "string" ? (row.meta["agentId"] as string) : undefined;
+  if (isLoginGate(row)) {
+    if (action === "dismiss") {
+      deps.store.closeAnswered(row.id, "abandoned");
+      if (agentId) deps.reconciler?.loginDismissed?.(agentId);
+      return;
+    }
+    if (!deps.reconciler || !agentId) return;
+    if (action === "log-in") await deps.reconciler.loginStart?.(row.id, agentId);
+    else if (action === "logged-in") await deps.reconciler.loggedIn?.(row.id, agentId);
+    return;
+  }
   if (action === "dismiss") {
     deps.store.closeAnswered(row.id, "abandoned");
     if (agentId) deps.reconciler?.dismissed(agentId);
@@ -412,7 +424,7 @@ export function createGateHandlers(
     /** Answer-time executor guarantee (spec "Answer-time executor
         guarantee"): omitted, gate:answer's post-record side effects reduce
         to today's push-only behavior. */
-    reconciler?: Pick<Reconciler, "executorFor" | "expect" | "clear" | "dismissed" | "agentIdFor">;
+    reconciler?: Pick<Reconciler, "executorFor" | "expect" | "clear" | "dismissed" | "agentIdFor"> & Partial<Pick<Reconciler, "loginStart" | "loggedIn" | "loginDismissed">>;
     /** The daemon's agent:resume verb, exposed the same way the reconciler
         itself consumes it -- one shared closure, wired in lib/daemon.ts. */
     resumeAgent?: (agentId: string) => Promise<{ ok: boolean; error?: string }>;

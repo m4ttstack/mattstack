@@ -10,6 +10,11 @@ export interface LivePane {
   cwd?: string; sessionId?: string;
 }
 
+/** herdr's own pane id for a ref; a `bg:` ref names the background server's socket, not part of the id. */
+export function barePaneId(paneRef: string): string {
+  return paneRef.startsWith("bg:") ? paneRef.slice("bg:".length) : paneRef;
+}
+
 function normalizePath(p: string): string {
   const trimmed = p.replace(/\/+$/, "");
   try { return realpathSync(trimmed); } catch {

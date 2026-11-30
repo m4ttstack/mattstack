@@ -1,3 +1,4 @@
+import { collapseLogin } from './login.ts';
 import { SLACK_OPEN_KIND, type GateRow } from './store.ts';
 
 /** Most pane-attention gates clear on their own within 1 to 4 minutes;
@@ -26,10 +27,13 @@ export interface BoardBadge {
     badge (console, for run: gates) counts it too. */
 export function boardBadge(gates: GateRow[], now: number): BoardBadge {
   const seen = new Set<string>();
-  const counted = gates
-    .filter(g => countsForBadge(g, now))
-    .filter(g => !seen.has(g.gateId) && seen.add(g.gateId))
-    .sort((a, b) => a.openedAt - b.openedAt);
+  const counted = collapseLogin(
+    gates
+      .filter(g => countsForBadge(g, now))
+      .filter(g => !seen.has(g.gateId) && seen.add(g.gateId))
+      .sort((a, b) => a.openedAt - b.openedAt),
+    g => g
+  );
   const oldest = counted[0];
   if (!oldest) return { count: 0 };
   return {
