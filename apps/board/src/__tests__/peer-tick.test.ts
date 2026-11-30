@@ -108,6 +108,7 @@ function fakeDeps(): MaterializeDeps & {
     isOrgAdmin: () => true,
     async notifyAnnouncement() {},
     keepAnnouncement() {},
+    writeReadyNotice() {},
     writePeerReview(s) {
       peerReviews.push(s);
       return true;

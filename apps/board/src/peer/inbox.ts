@@ -8,14 +8,17 @@ import {
 import type { SwitchboardClient } from './client.ts';
 import {
   parseNudgeOutcomePayload,
+  parseReadyNoticePayload,
   parseReReviewRequestPayload,
   parseReviewStatePayload,
+  READY_NOTICE_TYPE,
   type Envelope,
   type NudgeResult,
 } from './envelope.ts';
 import type { NudgeState, SentNudgeResolution } from './nudges.ts';
 import { drainOutbox } from './outbox.ts';
 import type { PeerReviewState } from './peer-reviews.ts';
+import type { ReceivedReadyNotice } from './ready-notice.ts';
 import {
   ANNOUNCEMENT_MAX_AGE_MS,
   type KeptAnnouncement,
@@ -35,6 +38,7 @@ export interface MaterializeDeps {
   openAnnouncements?: () => Promise<void>;
   writePeerReview(s: PeerReviewState): unknown;
   writeNudge(n: NudgeState): void;
+  writeReadyNotice(n: ReceivedReadyNotice): void;
   resolveSentNudge(
     mrUrl: string,
     resolution: Omit<SentNudgeResolution, 'result' | 'outcome'> & {
@@ -240,6 +244,18 @@ export function materializeEnvelope(
       }
     }
     return deps.notifyAnnouncement(e.id, p, e.from);
+  }
+  if (e.type === READY_NOTICE_TYPE) {
+    const p = parseReadyNoticePayload(e.payload);
+    if (!p)
+      return deps.log(`peer: malformed ready-notice from ${e.from} (${e.id})`);
+    deps.writeReadyNotice({
+      mrUrl: p.mrUrl,
+      iid: p.iid,
+      from: e.from,
+      receivedAt: e.receivedAt,
+    });
+    return;
   }
   deps.log(
     `peer: ignoring unknown envelope type "${e.type}" from ${e.from} (${e.id})`
