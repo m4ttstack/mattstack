@@ -23,6 +23,8 @@ let screens: Map<string, string>;
 let prompts: Array<{ pane: string; text: string }>;
 let commands: Array<{ pane: string; text: string }>;
 let enters: string[];
+let clock: number;
+let sleepHook: (() => void) | null;
 let reconciler: Reconciler;
 let account: string;
 let failNudge: Set<string>;
@@ -58,6 +60,8 @@ beforeEach(() => {
   prompts = [];
   commands = [];
   enters = [];
+  clock = 0;
+  sleepHook = null;
   failNudge = new Set();
   peekHook = null;
   promptHook = null;
@@ -86,7 +90,8 @@ beforeEach(() => {
         return { ok: true };
       },
       enter: async (p) => { enters.push(p.paneRef); return { ok: true }; },
-      sleep: async () => {},
+      sleep: async (ms) => { clock += ms; sleepHook?.(); },
+      now: () => clock,
     },
   });
 });
@@ -140,6 +145,31 @@ describe("login-expired recovery", () => {
     store.answer(gate.id, { action: "log-in" }, "human");
     await reconciler.loginStart(gate.id, "ag-a");
     expect(enters).toEqual(["w1:p1"]);
+  });
+
+  test("an agent cleared while waiting for the picker gets no Enter, record or new gate", async () => {
+    await stuck();
+    const gate = gateOf("ag-a");
+    store.answer(gate.id, { action: "log-in" }, "human");
+    sleepHook = () => reconciler.clear("ag-a");
+    await reconciler.loginStart(gate.id, "ag-a");
+    expect(enters).toEqual([]);
+    expect(open().map((g) => g.meta?.["agentId"])).toEqual(["ag-b"]);
+  });
+
+  test("the picker wait ends at its deadline however slow the reads are", async () => {
+    await stuck();
+    const gate = gateOf("ag-a");
+    store.answer(gate.id, { action: "log-in" }, "human");
+    let reads = 0;
+    peekHook = async () => {
+      reads++;
+      clock += 4_000;
+      throw new Error("pane read timed out");
+    };
+    await reconciler.loginStart(gate.id, "ag-a");
+    expect(enters).toEqual([]);
+    expect(reads).toBeLessThanOrEqual(3);
   });
 
   test("only the captured picker with the subscription row selected counts", () => {

@@ -43,7 +43,7 @@ const PEEK_CAP_BYTES = 8192;
     does not. */
 const LOGIN_PICKER_RE = /Select login method:/;
 const SUBSCRIPTION_ROW_RE = /^\s*❯\s*1\.\s+Claude account with subscription/m;
-const PICKER_POLLS = 20;
+const PICKER_WAIT_MS = 10_000;
 const PICKER_POLL_MS = 500;
 
 export function subscriptionRowSelected(screen: string): boolean {
@@ -68,8 +68,9 @@ export interface LoginRecoveryDeps {
   command: (pane: LivePane, text: string) => Promise<{ ok: boolean; error?: string }>;
   /** Presses Enter in the pane. */
   enter: (pane: LivePane) => Promise<{ ok: boolean; error?: string }>;
-  /** Test seam for the login picker's poll. */
+  /** Test seams for the login picker's poll. */
   sleep?: (ms: number) => Promise<void>;
+  now?: () => number;
   emitOpened: (row: GateRow) => void;
   emitClosed: (row: Pick<GateRow, "id" | "subject" | "kind" | "closedReason">) => void;
   log: Logger;
@@ -282,12 +283,15 @@ export function createLoginRecovery(deps: LoginRecoveryDeps): LoginRecovery {
       log.warn({ agentId }, "login recovery: no live pane to log in from");
       return;
     }
+    const genAtStart = generation.get(agentId);
+    const cleared = () => generation.get(agentId) !== genAtStart;
     const res = await deps.command(pane, "/login");
     if (!res.ok) {
       log.warn({ agentId, err: res.error }, "login recovery: sending /login failed");
       return;
     }
-    await pickSubscriptionLogin(pane);
+    await pickSubscriptionLogin(pane, cleared);
+    if (cleared()) return;
     const startedAt = Date.now();
     setKvValue<Recovery>(RECOVERY_NS, accountOf(rec), { agentId, startedAt });
     // The answered gate is spent, so a fresh one carries "I've logged in" for when the screen never shows the login finishing.
@@ -307,22 +311,34 @@ export function createLoginRecovery(deps: LoginRecoveryDeps): LoginRecovery {
 
   /** Chooses the subscription login on the picker /login opens. A picker
       that never shows, or shows another row selected, is left for Matt. */
-  async function pickSubscriptionLogin(pane: LivePane): Promise<void> {
+  async function pickSubscriptionLogin(pane: LivePane, cleared: () => boolean): Promise<void> {
     const sleep = deps.sleep ?? ((ms: number) => Bun.sleep(ms));
-    for (let i = 0; i < PICKER_POLLS; i++) {
+    const now = deps.now ?? Date.now;
+    const deadline = now() + PICKER_WAIT_MS;
+    let lastErr: unknown;
+    let read = false;
+    while (now() < deadline) {
       await sleep(PICKER_POLL_MS);
+      if (cleared()) return;
       let screen: string;
       try {
         screen = await deps.peek(pane);
-      } catch {
+        read = true;
+      } catch (err) {
+        lastErr = err;
         continue;
       }
       if (!subscriptionRowSelected(screen)) continue;
+      if (cleared()) return;
       const res = await deps.enter(pane);
       if (!res.ok) log.warn({ paneRef: pane.paneRef, err: res.error }, "login recovery: choosing the subscription login failed");
       return;
     }
-    log.info({ paneRef: pane.paneRef }, "login recovery: login picker never showed; left for a person");
+    if (!read && lastErr !== undefined) {
+      log.warn({ paneRef: pane.paneRef, err: lastErr }, "login recovery: could not read the pane for the login picker; left for a person");
+    } else {
+      log.info({ paneRef: pane.paneRef }, "login recovery: login picker never showed; left for a person");
+    }
   }
 
   async function loggedIn(gateId: string, agentId: string, agents: AgentRecord[], panes: LivePane[] | null): Promise<void> {
