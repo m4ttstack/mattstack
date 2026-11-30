@@ -41,6 +41,14 @@ import { childEnv } from "../lib/subprocess.ts";
 
 export type InitArgs = { repo: string; repoGiven: boolean; zone: string | null; team: string | null; extendsBase: string | null; json: boolean };
 
+/** The --json error for a failed init. A post-write failure carries its remedy, so a skill knows whether the pack folder is the run's own to delete. */
+export function initJsonError(out: Extract<InitOutcome, { ok: false }>): UserActionableError {
+  if (out.refused) {
+    return new UserActionableError(out.code, [out.detail, out.why, out.next ? `Run ${out.next}` : undefined].filter(Boolean).join(". "), { refused: true, ...(out.wrote ? { wrote: out.wrote } : {}) });
+  }
+  return new UserActionableError(out.code, out.detail, { refused: false, wrote: out.wrote, ...(out.remedy ? { remedy: out.remedy } : {}) });
+}
+
 /** The steps writeInitFile takes after it creates its temp file, swappable so a test can fail one. */
 export type InitWriteOps = { write: (fd: number, text: string) => void; rename: (from: string, to: string) => void };
 const INIT_WRITE_OPS: InitWriteOps = { write: (fd, text) => writeFileSync(fd, text), rename: renameSync };
@@ -340,8 +348,7 @@ export async function skillsInit(args: string[], _ctx: CommandContext = {}, deps
   }
   if (parsed.json) {
     if (out.ok) ui.json(envelope(out));
-    else if (out.refused) ui.json(userErrorPayload(new UserActionableError(out.code, [out.detail, out.why, out.next ? `Run ${out.next}` : undefined].filter(Boolean).join(". "), { refused: true, ...(out.wrote ? { wrote: out.wrote } : {}) })));
-    else ui.json(userErrorPayload(new UserActionableError(out.code, out.detail, { refused: false, wrote: out.wrote })));
+    else ui.json(userErrorPayload(initJsonError(out)));
   } else if (out.ok) {
     ui.print(...initOutcomeBlocks(out));
   } else if (out.code === "claude-missing") {

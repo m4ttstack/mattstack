@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { initCheckOf, initFailure, initFailureAfter, initMaterializeVerdict, initOutcomeBlocks, initRefusalBlocks, parseInitArgs, repoListFailure, skillsInit, writeInitFile } from "../skills-init.ts";
+import { initCheckOf, initFailure, initFailureAfter, initMaterializeVerdict, initOutcomeBlocks, initRefusalBlocks, parseInitArgs, repoListFailure, skillsInit, writeInitFile, initJsonError } from "../skills-init.ts";
 import * as syncCommand from "../skills-sync.ts";
 import { mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -715,5 +715,14 @@ describe("writeInitFile", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("initJsonError", () => {
+  test("a post-write failure's envelope carries its remedy, with the folder only when the run created it", () => {
+    const created = initJsonError({ ok: false, refused: false, code: "write-failed", detail: "disk full", wrote: ["/z/p/a"], remedy: { commands: ["rt skills init --team acme"], folder: "/z/p" } });
+    expect(created.extra).toMatchObject({ refused: false, wrote: ["/z/p/a"], remedy: { commands: ["rt skills init --team acme"], folder: "/z/p" } });
+    const preexisting = initJsonError({ ok: false, refused: false, code: "write-failed", detail: "disk full", wrote: [], remedy: { commands: ["rt skills init --team acme --extends acme-base"] } });
+    expect(preexisting.extra).toEqual({ refused: false, wrote: [], remedy: { commands: ["rt skills init --team acme --extends acme-base"] } });
   });
 });
