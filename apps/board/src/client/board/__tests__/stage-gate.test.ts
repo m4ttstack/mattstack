@@ -48,6 +48,40 @@ describe('splitPaneScreen', () => {
     });
   });
 
+  const FORM = [
+    ' ☐ Deploy',
+    '',
+    '│ The fix landed on main. Deploy it now?',
+    '',
+    '❯ 1. Deploy now (Recommended)',
+    '     I pull main and deploy.',
+    '  2. Later',
+    '     Leave it for the next release.',
+    '  3. Type something.',
+    RULE,
+    '  4. Chat about this',
+    '',
+    'Enter to select · ↑/↓ to navigate · Esc to cancel',
+  ];
+
+  test('a question form keeps its header, question and every option, not just the last one', () => {
+    const screen = ['⏺ Merged the PR.', RULE, ...FORM].join('\n');
+    expect(splitPaneScreen(screen)).toEqual({
+      prompt: FORM.join('\n'),
+      earlier: '⏺ Merged the PR.',
+    });
+  });
+
+  test('a pane border down the right edge does not hide the rules', () => {
+    const bordered = ['⏺ Merged the PR.', RULE, ...FORM].map(
+      line => `${line.padEnd(60)}│`
+    );
+    expect(splitPaneScreen(bordered.join('\n'))).toEqual({
+      prompt: FORM.join('\n'),
+      earlier: '⏺ Merged the PR.',
+    });
+  });
+
   test('a rule shorter than twenty characters is not the prompt box', () => {
     const short = '─'.repeat(19);
     const screen = ['above', short, 'below'].join('\n');
