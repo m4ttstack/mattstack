@@ -1,0 +1,25 @@
+✻ Worked for 8m 52s · done 5:06 PM
+
+⏺ Background command "Wait in the background for the gate answer" completed (exit code 0)
+
+  Read 1 file
+
+⏺ The gate wait failed, so I'm asking you right here in the pane instead.
+
+⏺ gate-form: its classic.SessionStart hook was skipped. "cc-plugin-sec-default" runs first and sent the event on past it.
+
+❯ /board:review https://gitlab.example.com/acme/widgets/-/merge_requests/4242
+  --state /Users/example/.mattstack/board/state/reviews/widgets-4242.json
+  --resumed-gate 00000000-0000-4000-8000-000000000000
+  --resumed-gate-kind review-post
+  ⎿  1 skill available
+
+⏺ human-todos: its prompt.compose hook was skipped. "cc-plugin-sec-default" runs first and sent the event on past it.
+
+⏺ Login expired · Please run /login
+                                                                                                             new task? /clear to save 838.2k tokens
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Once fixed, resend your message
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  O 5.5 [medium] | @example.com | C:78%
+  ⏵⏵ auto mode on (shift+tab to cycle)

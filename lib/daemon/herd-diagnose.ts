@@ -25,10 +25,13 @@ export const LIMIT_CREDITS_RE = /^(?:Fable|Haiku|Mythos|Opus|Sonnet)(?: [^·\n]{
 
 export const LOGIN_RE = /^(?:API Error: 401|Login expired|OAuth token revoked|Not logged in|Please run \/login|Session expired|Failed to authenticate|Authentication required)/;
 
-const GUTTER = /^\s*(?:⎿\s*)?/;
+/** Claude Code 2.1.31x draws the login line as its own message, behind the assistant mark. */
+const GUTTER = /^\s*(?:[⎿⏺]\s*)?/;
 
-/** Claude Code opens every assistant message and tool call with this mark; one after a limit line means the limit has since reset. */
+/** Claude Code opens every assistant message and tool call with this mark; one after a limit or login line means it has since cleared. */
 const ASSISTANT_TURN = /^\s*⏺/;
+
+const LOGIN_DONE_RE = /^Login successful/;
 
 export type ScreenClass = "rate-limited" | "login-expired";
 
@@ -43,12 +46,18 @@ export function classifyScreen(text: string): ScreenClass | null {
   const top = rules.length > 1 ? rules[rules.length - 2]! : rules[0]!;
   const tail = lines.slice(0, top).filter((l) => l.trim() !== "").slice(-TAIL_LINES);
   let limited = false;
+  let login = false;
   for (const raw of tail) {
-    if (ASSISTANT_TURN.test(raw)) limited = false;
+    if (ASSISTANT_TURN.test(raw)) {
+      limited = false;
+      login = false;
+    }
     const line = raw.replace(GUTTER, "");
-    if (LOGIN_RE.test(line)) return "login-expired";
+    if (LOGIN_DONE_RE.test(line)) login = false;
+    if (LOGIN_RE.test(line)) login = true;
     if (LIMIT_PREFIXES.some((p) => line.startsWith(p)) || LIMIT_CREDITS_RE.test(line)) limited = true;
   }
+  if (login) return "login-expired";
   return limited ? "rate-limited" : null;
 }
 
