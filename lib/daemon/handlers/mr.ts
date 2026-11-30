@@ -393,12 +393,6 @@ export function createMRHandlers(
       const labelsBad = labelsError(p?.labels, "labels");
       if (labelsBad) return { ok: false, error: labelsBad };
       if (p?.squash !== undefined && typeof p.squash !== "boolean") return { ok: false, error: "invalid squash" };
-      const reviewersBad = reviewersError(p?.addReviewers);
-      if (reviewersBad) return { ok: false, error: reviewersBad };
-      if (p?.requestTeam !== undefined && (typeof p.requestTeam !== "string" || !p.requestTeam.trim())) return { ok: false, error: "invalid requestTeam" };
-      const addReviewers = Array.isArray(p?.addReviewers) ? (p.addReviewers as string[]).map((u) => u.trim()) : [];
-      const requestTeam = typeof p?.requestTeam === "string" ? p.requestTeam.trim() : null;
-      const reviewerFields = [...(addReviewers.length > 0 ? ["addReviewers"] : []), ...(requestTeam ? ["requestTeam"] : [])];
       if (sourceBranch === targetBranch) return { ok: false, error: "sourceBranch and targetBranch are the same" };
       const decoded = decodeIndexedRepo(payload);
       if (!decoded.ok) return { ok: false, error: decoded.error };
