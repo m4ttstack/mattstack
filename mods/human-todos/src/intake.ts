@@ -33,39 +33,45 @@ async function beatHere($: EngineInterface): Promise<void> {
 
 const isSame = (t: Todo, session: string, itemId: string) => t.from?.session === session && t.from.itemId === itemId
 
-// Replies whose prompt is still on its way, by file name. A pane prompt waits out a busy turn, so it runs beside the
-// polls, and its file goes only once the agent took it.
+// A pane prompt waits out a busy turn, so a message that prompts the agent is delivered beside the polls, by file name:
+// `delivering` while its prompt is on its way, `taken` once the agent has it. A poll that read the file before its
+// delivery ended must not deliver it again, and names are never reused, so `taken` is never pruned.
 const delivering = new Set<string>()
+const taken = new Set<string>()
+
+function inBackground($: EngineInterface, session: string, name: string, deliver: () => Promise<boolean>): void {
+  if (delivering.has(name)) return
+  delivering.add(name)
+  void deliver()
+    .then(async isTaken => {
+      if (!isTaken) return
+      taken.add(name)
+      await consume($, session, name)
+    })
+    .catch(() => {})
+    .finally(() => delivering.delete(name))
+}
 
 // True once the message is handled and its file may go; false leaves it for a later poll.
 async function handle($: EngineInterface, session: string, name: string, message: Message): Promise<boolean> {
+  if (taken.has(name)) return true
   switch (message.kind) {
     case 'reply': {
       const stub = (await listTodos($)).find(t => t.id === message.itemId && t.forwardedTo)
       if (!stub) return true
-      if (delivering.has(name)) return false
-      delivering.add(name)
-      void deliver($, stub, message.outcome, message.log)
-        .then(isTaken => (isTaken ? consume($, session, name) : undefined))
-        .catch(() => {})
-        .finally(() => delivering.delete(name))
+      inBackground($, session, name, () => deliver($, stub, message.outcome, message.log))
       return false
     }
     case 'returned': {
       const stub = (await listTodos($)).find(t => t.id === message.itemId && t.forwardedTo)
       if (!stub) return true
-      if (delivering.has(name)) return false
-      delivering.add(name)
       const text = `#${stub.id} ${JSON.stringify(stub.title)}: the session that started you ended, so this step is back in your own ${TITLE} pane.`
-      void tell($, text)
-        .then(async isTaken => {
-          if (!isTaken) return
-          await patchTodo($, stub.id, { forwardedTo: undefined })
-          await openPane($)
-          await consume($, session, name)
-        })
-        .catch(() => {})
-        .finally(() => delivering.delete(name))
+      inBackground($, session, name, async () => {
+        if (!(await tell($, text))) return false
+        await patchTodo($, stub.id, { forwardedTo: undefined })
+        await openPane($)
+        return true
+      })
       return false
     }
     case 'add': {

@@ -3055,33 +3055,41 @@ async function beatHere($) {
 }
 var isSame = (t, session, itemId) => t.from?.session === session && t.from.itemId === itemId;
 var delivering = new Set;
+var taken = new Set;
+function inBackground($, session, name, deliver) {
+  if (delivering.has(name))
+    return;
+  delivering.add(name);
+  deliver().then(async (isTaken) => {
+    if (!isTaken)
+      return;
+    taken.add(name);
+    await consume($, session, name);
+  }).catch(() => {}).finally(() => delivering.delete(name));
+}
 async function handle($, session, name, message) {
+  if (taken.has(name))
+    return true;
   switch (message.kind) {
     case "reply": {
       const stub = (await listTodos($)).find((t) => t.id === message.itemId && t.forwardedTo);
       if (!stub)
         return true;
-      if (delivering.has(name))
-        return false;
-      delivering.add(name);
-      deliver($, stub, message.outcome, message.log).then((isTaken) => isTaken ? consume($, session, name) : undefined).catch(() => {}).finally(() => delivering.delete(name));
+      inBackground($, session, name, () => deliver($, stub, message.outcome, message.log));
       return false;
     }
     case "returned": {
       const stub = (await listTodos($)).find((t) => t.id === message.itemId && t.forwardedTo);
       if (!stub)
         return true;
-      if (delivering.has(name))
-        return false;
-      delivering.add(name);
       const text = `#${stub.id} ${JSON.stringify(stub.title)}: the session that started you ended, so this step is back in your own ${TITLE} pane.`;
-      tell($, text).then(async (isTaken) => {
-        if (!isTaken)
-          return;
+      inBackground($, session, name, async () => {
+        if (!await tell($, text))
+          return false;
         await patchTodo($, stub.id, { forwardedTo: undefined });
         await openPane($);
-        await consume($, session, name);
-      }).catch(() => {}).finally(() => delivering.delete(name));
+        return true;
+      });
       return false;
     }
     case "add": {
@@ -3234,10 +3242,13 @@ function registerContract(on) {
       const dropped = await listTodos($);
       await resetList($);
       await clampScroll($);
-      await handBack($, dropped);
       await cleanup($, dropped).catch(() => $.ui.toast("Could not tidy up after the cleared items"));
+      await handBack($, dropped);
     } else if (e.reason === "resume" && e.resume?.id !== e.sessionId) {
-      await handBack($, await listTodos($));
+      const left = await listTodos($);
+      const runs = left.filter((t) => t.from && t.status === "running");
+      await cleanup($, runs).catch(() => $.ui.toast("Could not stop the forwarded runs"));
+      await handBack($, left);
       const released = release($);
       await leaveList($);
       await clampScroll($);

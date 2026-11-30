@@ -112,10 +112,15 @@ export function registerContract(on: On): void {
       const dropped = await listTodos($)
       await resetList($)
       await clampScroll($)
-      await handBack($, dropped)
+      // Runs stop before items go back, so no late result follows an item its worker already took back.
       await cleanup($, dropped).catch(() => $.ui.toast('Could not tidy up after the cleared items'))
+      await handBack($, dropped)
     } else if (e.reason === 'resume' && e.resume?.id !== e.sessionId) {
-      await handBack($, await listTodos($))
+      // A herdr run outlives a resume, so a forwarded one is stopped, as a withdraw would, before it goes back.
+      const left = await listTodos($)
+      const runs = left.filter(t => t.from && t.status === 'running')
+      await cleanup($, runs).catch(() => $.ui.toast('Could not stop the forwarded runs'))
+      await handBack($, left)
       // Every run is marked gone before its first await, so none can touch the list once it is unloaded.
       const released = release($)
       await leaveList($)

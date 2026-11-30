@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { SESSION, mailbox, press, startSession, world } from './test-world'
+import { SESSION, children, mailbox, pid, press, startSession, world } from './test-world'
 
 const ADD = 'mcp__human-todos__add'
 const LIST = 'mcp__human-todos__list'
@@ -422,4 +422,75 @@ test('a refused return stays forwarded and in the inbox until a prompt is accept
   await w.clock.settle()
   expect(w.sent).toHaveLength(1)
   expect(stub()?.forwardedTo).toBeUndefined()
+})
+
+test('a reply whose delivery ends while a later poll holds its file is delivered once', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on, { env: forwarding })
+  await worker($, w, box)
+  box.deliver(SESSION, { kind: 'reply', itemId: '1', outcome: { kind: 'done' } })
+  let acceptSubmit = () => {}
+  w.fail.holdSubmit = new Promise<void>(resolve => {
+    acceptSubmit = resolve
+  })
+  await w.clock.advance(1000)
+  // The next poll reads both files, then waits on removing the first while the reply's prompt is accepted.
+  box.deliver(SESSION, { kind: 'withdraw', from: 'sess-x', itemId: '9' }, '000000000000000-a.json')
+  let releaseRun = () => {}
+  box.hold.run = new Promise<void>(resolve => {
+    releaseRun = resolve
+  })
+  await w.clock.advance(1000)
+  acceptSubmit()
+  await w.clock.settle()
+  releaseRun()
+  await w.clock.settle()
+  await w.clock.advance(1000)
+  await w.clock.settle()
+
+  expect(w.sent).toEqual(['[Human Todos] #1 "Look": the user marked it done.'])
+})
+
+// A shepherd running a forwarded run item locally: #1, the worker's #4, its script still going.
+async function running($: Parameters<typeof startSession>[0], on: Parameters<typeof children>[0]) {
+  const w = world(on)
+  const box = mailbox(on, { run: argv => (argv[0] === '/bin/sh' ? { exitCode: 0, stdout: '', stderr: '' } : undefined) })
+  children(on, () =>
+    (async function* () {
+      yield pid(4242)
+      await new Promise<void>(() => {})
+      return { code: 0, signal: null }
+    })(),
+  )
+  await startSession($)
+  await $.command.run({ command: 'todos-runner', args: 'local' })
+  box.alive(WORKER, NOW)
+  box.deliver(SESSION, { ...look, input: { kind: 'run', title: 'Build', script: 'make', cwd: '/w' } })
+  await w.clock.advance(1000)
+  const pane = await $.ui.mount(PANE)
+  await press(pane, '1', 'run')
+  await press(pane, '1', 'confirm')
+  await w.clock.settle()
+  expect((w.store.get(`list:${SESSION}`) as Saved).todos[0]?.status).toBe('running')
+  const stopped = () => box.log.findIndex(l => l.includes('kill -TERM'))
+  const handed = () => box.log.findIndex(l => l.startsWith(`write ${box.inbox(WORKER)}/`))
+  return { box, stopped, handed }
+}
+
+test('a clear stops a running forwarded item before handing it back', async ($, on) => {
+  const { box, stopped, handed } = await running($, on)
+  await $.session.end({ reason: 'clear', sessionId: SESSION })
+
+  expect(returned(box)).toEqual([{ kind: 'returned', itemId: '4' }])
+  expect(stopped()).toBeGreaterThan(-1)
+  expect(stopped()).toBeLessThan(handed())
+})
+
+test('a resume away stops a running forwarded item before handing it back', async ($, on) => {
+  const { box, stopped, handed } = await running($, on)
+  await $.session.end({ reason: 'resume', sessionId: SESSION, resume: { id: 'sess-2' } })
+
+  expect(returned(box)).toEqual([{ kind: 'returned', itemId: '4' }])
+  expect(stopped()).toBeGreaterThan(-1)
+  expect(stopped()).toBeLessThan(handed())
 })

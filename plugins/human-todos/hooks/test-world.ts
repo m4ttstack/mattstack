@@ -141,11 +141,14 @@ export function mailbox(
   { home = '/home', env = {}, run }: { home?: string; env?: Record<string, string>; run?: (argv: readonly string[]) => Ran | undefined } = {},
 ) {
   const fake = fakeFiles()
-  // `hold.read`, when set, keeps the next read waiting until it settles, as a slow disk would.
-  const hold = { read: null as Promise<void> | null }
+  // `hold.read` and `hold.run`, when set, keep the next read or command waiting until they settle, as a slow disk would.
+  const hold = { read: null as Promise<void> | null, run: null as Promise<void> | null }
   let delivered = 0
+  // Every write and command in the order the plugin made them.
+  const log: string[] = []
   mock.env(on, { HOME: home, ...env })
   on('fs.write', (_, e) => {
+    log.push(`write ${e.path}`)
     fake.write(e.path, e.text)
     return { value: undefined }
   })
@@ -160,7 +163,11 @@ export function mailbox(
     const entries = fake.list(e.path)
     return entries === undefined ? { deny: `ENOENT ${e.path}` } : { value: entries }
   })
-  on('process.run', (_, e) => {
+  on('process.run', async (_, e) => {
+    const held = hold.run
+    hold.run = null
+    if (held) await held
+    log.push(e.argv.join(' '))
     const ran = fake.run(e.argv) ?? run?.(e.argv)
     return ran ? { value: { ...ran, isStdoutTruncated: false, isStderrTruncated: false } } : { deny: `unexpected command ${e.argv.join(' ')}` }
   })
@@ -168,6 +175,7 @@ export function mailbox(
   return {
     ...fake,
     hold,
+    log,
     inbox,
     // The messages waiting in a session's inbox, oldest first.
     messages: (session: string) =>
