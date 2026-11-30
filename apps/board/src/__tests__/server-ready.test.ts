@@ -105,6 +105,7 @@ function board(slackToken: string): Board {
       SWITCHBOARD_ADMIN_TOKEN: '',
       SLACK_MOCK_HISTORY: JSON.stringify({ C_DEFAULT: [prUrl(8)] }),
       SLACK_MOCK_POST_LOG: postLog,
+      SLACK_MOCK_HISTORY_DELAY_MS: '300',
     },
   });
   return { server, writes, postLog, stop: () => daemon.stop(true) };
@@ -205,6 +206,21 @@ describe('POST /ready', () => {
     const [a, b] = await Promise.all([ready(withSlack, body), ready(withSlack, body)]);
     expect([a.status, b.status].sort()).toEqual([200, 409]);
     expect(withSlack.writes.slice(from).filter(w => w.body.iid === 10)).toHaveLength(1);
+  }, 20_000);
+
+  test('Set to ready and Post to Slack at once post one review request', async () => {
+    const before = posts(withSlack).length;
+    const [viaReady, viaPost] = await Promise.all([
+      ready(withSlack, { mrUrl: prUrl(9), iid: 9, action: 'slack' }),
+      fetch(`${withSlack.server.origin}/slack/post`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ mrUrls: [prUrl(9)] }),
+      }),
+    ]);
+    expect(viaReady.status).toBe(200);
+    expect(viaPost.status).toBeGreaterThan(0);
+    expect(posts(withSlack)).toHaveLength(before + 1);
   }, 20_000);
 
   test('without a Slack token the slack step fails and the others land', async () => {

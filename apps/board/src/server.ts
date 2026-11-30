@@ -1766,6 +1766,34 @@ async function postReviewRequest(
   header: string | null,
   textOverride?: string
 ): Promise<ReviewRequestResult> {
+  const urls = picked.map(m => m.webUrl!);
+  // Refused, not queued: the post already running is the one the person
+  // asked for, and a second check would race it.
+  if (urls.some(u => reviewPostsRunning.has(u)))
+    return {
+      kind: 'failed',
+      step: 'post',
+      error: `a review request for this ${boardNoun()} is already being posted`,
+    };
+  for (const u of urls) reviewPostsRunning.add(u);
+  try {
+    return await postReviewRequestOnce(slackToken, picked, targetChannel, header, textOverride);
+  } finally {
+    for (const u of urls) reviewPostsRunning.delete(u);
+  }
+}
+
+/** MRs whose review request is being posted, by any caller: the existing
+    message check and the post are separate awaits. */
+const reviewPostsRunning = new Set<string>();
+
+async function postReviewRequestOnce(
+  slackToken: string,
+  picked: BoardMR[],
+  targetChannel: string,
+  header: string | null,
+  textOverride?: string
+): Promise<ReviewRequestResult> {
   const existingRefs = readSlackRefs();
   const toResolve = picked.filter(
     m => existingRefs.get(m.webUrl!)?.status !== 'found'

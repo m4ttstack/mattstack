@@ -18,7 +18,7 @@
 - Clear draft always runs first on "all"; if it fails nothing else runs; other actions never roll back.
 - Every action is idempotent: already-not-draft is skipped, an MR already in Slack is linked, adding a label already present succeeds.
 - Own MRs only, local requests only (same guards as `POST /draft`).
-- Board tests run from `apps/board` (`cd apps/board && bun test <file>`); rt-client tests from the repo root.
+- Board gates run through the root scripts (`bun run board:test`, `bun run board:typecheck`), which build dependencies first as CI does. A single board test file runs from `apps/board` (`cd apps/board && bun test <file>`), where its preload loads. rt-client tests run from the repo root.
 - `packages/glance` changes follow `packages/glance/AGENTS.md` (an added optional field is a minor version bump).
 - UI (Settings, row menu, chip styling) is out of scope: built live with Matt afterwards. Only the label/hint strings the type change forces are touched here.
 
@@ -98,7 +98,7 @@ Expected: PASS. Update any schema lock or console fixture the run names.
 - [ ] **Step 1: Failing tests.** In each provider's mapper test, add a node with labels `["ready-for-review","backend"]` and assert `pr.labels` equals them; a node with no labels maps to `[]`. In the dashboard props test, assert `labels` passes through and defaults to `[]`.
 - [ ] **Step 2: Run to verify they fail.** `bun test packages/glance` (or the package's own script per its AGENTS.md). Expected: FAIL.
 - [ ] **Step 3: Implement.** GitLab: `labels(first: 50) { nodes { title } }`, map `title`. GitHub: `labels(first: 50) { nodes { name } }`, map `name`.
-- [ ] **Step 4: Run glance tests and board typecheck.** `bun test packages/glance`; `cd apps/board && bun run typecheck`. Expected: PASS. Rebuild glance `dist/` if the board reads it (see `.claude/rules/workspace-packages.md`).
+- [ ] **Step 4: Run glance tests and board typecheck.** `bun test packages/glance`; `bun run board:typecheck`. Expected: PASS. Rebuild glance `dist/` if the board reads it (see `.claude/rules/workspace-packages.md`).
 - [ ] **Step 5: Commit** `glance: carry MR labels on PullRequest and dashboard props`
 
 ---
@@ -177,7 +177,7 @@ In `ready-setting.test.ts`, the fake-resolver shape from `turn-setting.test.ts` 
 - [ ] **Step 1: Failing tests** in `view.test.ts`: `matchesShowItem` with `item: 'ready'` and a label config matches a labelled row and not an unlabelled one; with `DEFAULT_READY` it equals today's `posted` behaviour on the existing fixtures (port each existing `posted` assertion to `ready`); `showItemsOf({ off: ['posted', 'myDrafts'] })` returns `off` as `['ready', 'myDrafts']`; `offeredShowItems({ slackEnabled: false, ready: labelCfg, ... })` includes `ready`.
 - [ ] **Step 2: Run to verify they fail.** `cd apps/board && bun test src/__tests__/view.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement** the rename, legacy mapping in `showItemsOf` (and the default `off` lists), the new parameter threaded from `data.ready ?? DEFAULT_READY` in `Board.tsx` and `deep-link.ts`, and the label/hint copy.
-- [ ] **Step 4: Run the board suite and typecheck.** `cd apps/board && bun test && bun run typecheck`. Expected: PASS.
+- [ ] **Step 4: Run the board suite and typecheck.** `bun run board:test && bun run board:typecheck`. Expected: PASS.
 - [ ] **Step 5: Commit** `board: Ready filter reads board.ready`
 
 ---
@@ -266,5 +266,5 @@ The daemon already adds labels on both forges through `mr:update` (`addLabels`),
   - `server-ready.test.ts`: a draft own MR, actions `[label r, slack]` returns steps `clearDraft done, label done, slack done` and posts once; the same MR already in Slack returns `slack done` with note `already in slack` and no post; no Slack token returns `slack failed: slack not configured` with the other steps done; `action: 'slack'` on a team with no `slack` action returns 400; someone else's MR is refused like `/draft`; `/draft` tests still pass unchanged.
 - [ ] **Step 2: Run to verify they fail.** `cd apps/board && bun test src/__tests__/forge-writes.test.ts src/__tests__/server-ready.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement** the two writes, `setDraftFor`, and the route.
-- [ ] **Step 4: Run the board suite and typecheck.** `cd apps/board && bun test && bun run typecheck`. Expected: PASS.
+- [ ] **Step 4: Run the board suite and typecheck.** `bun run board:test && bun run board:typecheck`. Expected: PASS.
 - [ ] **Step 5: Commit** `board: POST /ready runs a team's ready actions`
