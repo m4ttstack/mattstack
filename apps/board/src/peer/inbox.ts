@@ -249,12 +249,16 @@ export function materializeEnvelope(
     const p = parseReadyNoticePayload(e.payload);
     if (!p)
       return deps.log(`peer: malformed ready-notice from ${e.from} (${e.id})`);
-    deps.writeReadyNotice({
-      mrUrl: p.mrUrl,
-      iid: p.iid,
-      from: e.from,
-      receivedAt: e.receivedAt,
-    });
+    try {
+      deps.writeReadyNotice({
+        mrUrl: p.mrUrl,
+        iid: p.iid,
+        from: e.from,
+        receivedAt: e.receivedAt,
+      });
+    } catch (err) {
+      throw new NotKept(String(err));
+    }
     return;
   }
   deps.log(
