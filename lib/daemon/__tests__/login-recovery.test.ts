@@ -4,13 +4,14 @@ import { join } from "node:path";
 import pino from "pino";
 import { createGatesStore, type GatesStore } from "../gates-store.ts";
 import { createReconciler, type Reconciler } from "../reconciler.ts";
-import { LOGIN_NUDGE } from "../login-recovery.ts";
+import { LOGIN_NUDGE, subscriptionRowSelected } from "../login-recovery.ts";
 import { deleteKvValue } from "../../state/kv-blob.ts";
 import type { AgentRecord } from "../../state/agents-store.ts";
 import type { LivePane } from "../pane-resolve-live.ts";
 
 const log = pino({ level: "silent" });
 const LOGIN_SCREEN = readFileSync(join(import.meta.dir, "fixtures", "pane-login-expired.txt"), "utf8");
+const PICKER_SCREEN = readFileSync(join(import.meta.dir, "fixtures", "pane-login-method.txt"), "utf8");
 const RULE = "─".repeat(60);
 const CLEAR_SCREEN = ["⏺ Working on it.", "", RULE, "❯ ", RULE, "  ? for shortcuts"].join("\n");
 const LOGGED_IN_SCREEN = LOGIN_SCREEN.replace("⏺ Login expired · Please run /login", "⏺ Login expired · Please run /login\n\n❯ /login\n  ⎿  Login successful");
@@ -21,6 +22,9 @@ let panes: LivePane[];
 let screens: Map<string, string>;
 let prompts: Array<{ pane: string; text: string }>;
 let commands: Array<{ pane: string; text: string }>;
+let enters: string[];
+let clock: number;
+let sleepHook: (() => void) | null;
 let reconciler: Reconciler;
 let account: string;
 let failNudge: Set<string>;
@@ -55,6 +59,9 @@ beforeEach(() => {
   screens = new Map([["w1:p1", LOGIN_SCREEN], ["w1:p2", LOGIN_SCREEN], ["w1:p3", CLEAR_SCREEN]]);
   prompts = [];
   commands = [];
+  enters = [];
+  clock = 0;
+  sleepHook = null;
   failNudge = new Set();
   peekHook = null;
   promptHook = null;
@@ -77,7 +84,14 @@ beforeEach(() => {
         promptHook?.(p.paneRef);
         return failNudge.has(p.paneRef) ? { ok: false, error: "refused" } : { ok: true };
       },
-      command: async (p, text) => { commands.push({ pane: p.paneRef, text }); return { ok: true }; },
+      command: async (p, text) => {
+        commands.push({ pane: p.paneRef, text });
+        if (text === "/login") screens.set(p.paneRef, PICKER_SCREEN);
+        return { ok: true };
+      },
+      enter: async (p) => { enters.push(p.paneRef); return { ok: true }; },
+      sleep: async (ms) => { clock += ms; sleepHook?.(); },
+      now: () => clock,
     },
   });
 });
@@ -123,6 +137,60 @@ describe("login-expired recovery", () => {
     expect(commands).toEqual([{ pane: "w1:p1", text: "/login" }]);
     expect(store.get(before.id)!.status).toBe("closed");
     expect(typeof gateOf("ag-a").meta?.["loginStartedAt"]).toBe("number");
+  });
+
+  test("log in picks the subscription row on the login picker", async () => {
+    await stuck();
+    const gate = gateOf("ag-a");
+    store.answer(gate.id, { action: "log-in" }, "human");
+    await reconciler.loginStart(gate.id, "ag-a");
+    expect(enters).toEqual(["w1:p1"]);
+  });
+
+  test("an agent cleared while waiting for the picker gets no Enter, and clear closes its gate", async () => {
+    await stuck();
+    const gate = gateOf("ag-a");
+    store.answer(gate.id, { action: "log-in" }, "human");
+    sleepHook = () => reconciler.clear("ag-a");
+    await reconciler.loginStart(gate.id, "ag-a");
+    expect(enters).toEqual([]);
+    expect(open().map((g) => g.meta?.["agentId"])).toEqual(["ag-b"]);
+  });
+
+  test("the replacement gate is open before the picker wait starts", async () => {
+    await stuck();
+    const gate = gateOf("ag-a");
+    store.answer(gate.id, { action: "log-in" }, "human");
+    let openDuringWait: unknown[] = [];
+    sleepHook = () => {
+      openDuringWait = open().map((g) => g.meta?.["agentId"]).sort();
+    };
+    await reconciler.loginStart(gate.id, "ag-a");
+    expect(openDuringWait).toEqual(["ag-a", "ag-b"]);
+  });
+
+  test("the picker wait ends at its deadline however slow the reads are", async () => {
+    await stuck();
+    const gate = gateOf("ag-a");
+    store.answer(gate.id, { action: "log-in" }, "human");
+    let reads = 0;
+    peekHook = async () => {
+      reads++;
+      clock += 4_000;
+      throw new Error("pane read timed out");
+    };
+    await reconciler.loginStart(gate.id, "ag-a");
+    expect(enters).toEqual([]);
+    expect(reads).toBeLessThanOrEqual(3);
+  });
+
+  test("only the captured picker with the subscription row selected counts", () => {
+    const other = PICKER_SCREEN.replace("❯ 1.", "  1.").replace("  2. Anthropic", "❯ 2. Anthropic");
+    const pickerInTranscript = `${PICKER_SCREEN}\n${"─".repeat(60)}\n❯ \n${"─".repeat(60)}\n  ? for shortcuts\n`;
+    expect(subscriptionRowSelected(PICKER_SCREEN)).toBe(true);
+    expect(subscriptionRowSelected(other)).toBe(false);
+    expect(subscriptionRowSelected(LOGIN_SCREEN)).toBe(false);
+    expect(subscriptionRowSelected(pickerInTranscript)).toBe(false);
   });
 
   test("once the login pane reads logged in, every waiting pane on the account is nudged and its gate closed", async () => {

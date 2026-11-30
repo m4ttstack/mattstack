@@ -818,6 +818,10 @@ export function buildUnits(ctx: BootContext): DaemonUnit[] {
               const res = await herdrRequest("pane.send_input", { pane_id: barePaneId(pane.paneRef), text, keys: ["enter"] }, { sockPath: pane.sockPath });
               return res.ok ? { ok: true } : { ok: false, error: `${res.code}: ${res.message}` };
             },
+            enter: async (pane) => {
+              const res = await herdrRequest("pane.send_keys", { pane_id: barePaneId(pane.paneRef), keys: ["enter"] }, { sockPath: pane.sockPath });
+              return res.ok ? { ok: true } : { ok: false, error: `${res.code}: ${res.message}` };
+            },
           },
         });
         setPhase("events-db");
