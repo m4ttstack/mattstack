@@ -591,7 +591,10 @@ export async function initPack(opts: { repoDir: string; repoFlag?: string | null
     }
   }
   const writtenExtends = writtenPackExtends(deps.fs, packDir);
-  if (extendsBase !== null && writtenExtends !== undefined && writtenExtends !== extendsBase) {
+  const fragmentPath = join(packDir, "pack", "skills.jsonc");
+  const untouchedBaselessSeed = extendsBase !== null && writtenExtends === null
+    && deps.fs.readFile(fragmentPath) === renderPackFiles({ pack, workDescription })["pack/skills.jsonc"];
+  if (extendsBase !== null && writtenExtends !== undefined && writtenExtends !== extendsBase && !untouchedBaselessSeed) {
     return refuse(
       "extends-conflict",
       `This team's pack is already written ${writtenExtends === null ? "without a base" : `extending ${writtenExtends}`}, but this run asked for ${extendsBase}`,
@@ -660,7 +663,7 @@ export async function initPack(opts: { repoDir: string; repoFlag?: string | null
   try {
     for (const [rel, text] of Object.entries(renderPackFiles({ pack, workDescription, ...(extendsBase !== null ? { extendsBase } : {}), ...(baseFragment !== null ? { baseFragment } : {}) }))) {
       const full = join(packDir, rel);
-      if (deps.fs.exists(full)) continue;
+      if (deps.fs.exists(full) && !(untouchedBaselessSeed && full === fragmentPath)) continue;
       deps.fs.mkdirp(join(full, ".."));
       deps.fs.writeFile(full, text);
       wrote.push(full);
