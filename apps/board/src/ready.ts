@@ -11,6 +11,7 @@ export type ReadyAction =
   | { kind: 'githubTeam'; slug: string }
   | { kind: 'notifyPeers' };
 export type ReadyActionKind = ReadyAction['kind'];
+export const READY_ACTION_KINDS: readonly ReadyActionKind[] = ['clearDraft', 'label', 'slack', 'reviewers', 'githubTeam', 'notifyPeers'];
 
 export interface ReadyConfig {
   signals: ReadySignal[];
