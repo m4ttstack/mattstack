@@ -8,6 +8,7 @@ export interface ReadyPortDeps<M extends Row> {
   postTeam(mr: M): Promise<StepOutcome>;
   addReviewers(mr: M, usernames: string[]): Promise<StepOutcome>;
   requestTeam(mr: M, slug: string): Promise<StepOutcome>;
+  notifyPeers(mr: M): Promise<StepOutcome>;
 }
 
 /** Ports for one MR. Once draft is cleared, later steps see the row as
@@ -33,5 +34,6 @@ export function readyPortsFor<M extends Row>(
     postTeam: () => deps.postTeam(current),
     addReviewers: usernames => deps.addReviewers(current, usernames),
     requestTeam: slug => deps.requestTeam(current, slug),
+    notifyPeers: () => deps.notifyPeers(current),
   };
 }

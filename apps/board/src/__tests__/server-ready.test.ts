@@ -119,6 +119,7 @@ function board(slackToken: string): Board {
         { kind: 'label', names: ['ready-for-review'] },
         { kind: 'slack' },
         { kind: 'reviewers', usernames: ['bob'] },
+        { kind: 'notifyPeers' },
       ],
     })
   );
@@ -266,6 +267,7 @@ describe('POST /ready', () => {
       ['label', 'done', null],
       ['slack', 'done', null],
       ['reviewers', 'done', null],
+      ['notifyPeers', 'failed', 'this board is not on the switchboard'],
     ]);
     expect(withSlack.writes.slice(from)).toEqual([
       {
@@ -300,6 +302,7 @@ describe('POST /ready', () => {
       ['label', 'done', null],
       ['slack', 'done', 'already in slack'],
       ['reviewers', 'done', null],
+      ['notifyPeers', 'failed', 'this board is not on the switchboard'],
     ]);
     expect(posts(withSlack)).toHaveLength(before);
   }, 20_000);
@@ -314,6 +317,18 @@ describe('POST /ready', () => {
     expect(res.status).toBe(200);
     expect(shape(res.json.steps)).toEqual([['label', 'done', null]]);
     expect(withSlack.writes.slice(from).map(w => w.cmd)).toEqual(['mr:update']);
+  }, 20_000);
+
+  test('notifyPeers alone fails when the board is not on the switchboard', async () => {
+    const res = await ready(withSlack, {
+      mrUrl: prUrl(9),
+      iid: 9,
+      action: 'notifyPeers',
+    });
+    expect(res.status).toBe(200);
+    expect(shape(res.json.steps)).toEqual([
+      ['notifyPeers', 'failed', 'this board is not on the switchboard'],
+    ]);
   }, 20_000);
 
   test('an action the team has not configured is refused', async () => {
@@ -393,6 +408,7 @@ describe('POST /ready', () => {
       ['label', 'done', null],
       ['slack', 'failed', 'slack not configured'],
       ['reviewers', 'done', null],
+      ['notifyPeers', 'failed', 'this board is not on the switchboard'],
     ]);
   }, 20_000);
 });

@@ -85,6 +85,7 @@ import {
   type OwnersPostPlan,
 } from './codeowner-posts.ts';
 import {
+  activeTeamUsernames,
   applyRosterEdit,
   boardSecretsFailure,
   boardSetting,
@@ -347,6 +348,11 @@ import {
 } from './peer/nudges.ts';
 import { listPeerBoards } from './peer/onboard.ts';
 import { classifySend, drainOutbox, enqueueOutbox } from './peer/outbox.ts';
+import {
+  pruneReadyNotices,
+  readReadyNotices,
+  sendReadyNotice,
+} from './peer/ready-notice.ts';
 import {
   commitReviewState,
   isReviewParked,
@@ -990,6 +996,7 @@ function jsonOk(): Response {
 interface PeerAttachments {
   peerReviews?: PeerReviewState[];
   sentNudge?: SentNudgeView;
+  readyNotice?: { from: string; fromName?: string; receivedAt: number };
 }
 
 /** A config that fails to parse also stops the triage pass, so it reads as
@@ -1010,8 +1017,20 @@ function attachPeerState<T extends { webUrl?: string | null }>(
   now: number = Date.now()
 ): Array<T & PeerAttachments> {
   const sent = readSentNudges();
+  const notices = readReadyNotices();
   return attachPeerReviews(mrs, readPeerReviews(), sealedReader).map(mr => {
     if (!mr.webUrl) return mr;
+    const notice = notices.get(mr.webUrl);
+    const noticeName = notice
+      ? reviewerDisplayName(notice.from, config.members, memberNames)
+      : undefined;
+    const readyNotice = notice
+      ? {
+          from: notice.from,
+          ...(noticeName ? { fromName: noticeName } : {}),
+          receivedAt: notice.receivedAt,
+        }
+      : undefined;
     const s = sent.get(mr.webUrl);
     const view = s ? sentNudgeView(s, now, sealedReader) : null;
     const reviewerName = s
@@ -1020,8 +1039,12 @@ function attachPeerState<T extends { webUrl?: string | null }>(
     const sentNudge = view
       ? { ...view, ...(reviewerName ? { reviewerName } : {}) }
       : null;
-    if (!sentNudge) return mr;
-    return { ...mr, sentNudge };
+    if (!sentNudge && !readyNotice) return mr;
+    return {
+      ...mr,
+      ...(sentNudge ? { sentNudge } : {}),
+      ...(readyNotice ? { readyNotice } : {}),
+    };
   });
 }
 
@@ -2851,6 +2874,7 @@ const httpServer = Bun.serve({
           pruneSentNudges(onBoard);
           pruneFinishedSentNudges();
           pruneNudges(onBoard);
+          pruneReadyNotices(onBoard);
         }
         if (!snapshot.fetchError) {
           refreshOwnerTeamsInBackground(snapshot.mrs);
@@ -4306,6 +4330,22 @@ const httpServer = Bun.serve({
               case 'failed':
                 return { ok: false, error: result.error };
             }
+          },
+          notifyPeers: async current => {
+            const pc = peering.current();
+            const out = sendReadyNotice(
+              { webUrl: parsed.mrUrl, iid: current.iid },
+              {
+                team: activeTeamUsernames(),
+                self: config.defaultMember,
+                peered: !!pc,
+                enrolled: pc?.enrolled() ?? null,
+                enqueue: d => enqueueOutbox(d),
+              }
+            );
+            if (pc && out.ok && out.note?.startsWith('notified'))
+              kickOutbox(pc.client);
+            return out;
           },
         });
         let steps;

@@ -11,11 +11,13 @@ function deps(
   const labelled: Row[] = [];
   const reviewed: Array<[Row, string[]]> = [];
   const teamed: Array<[Row, string]> = [];
+  const notified: Row[] = [];
   return {
     posted,
     labelled,
     reviewed,
     teamed,
+    notified,
     deps: {
       setDraft: async () => setDraft,
       addLabels: async (mr: Row) => {
@@ -34,6 +36,10 @@ function deps(
         teamed.push([mr, slug]);
         return { ok: true as const };
       },
+      notifyPeers: async (mr: Row) => {
+        notified.push(mr);
+        return { ok: true as const };
+      },
     },
   };
 }
@@ -48,10 +54,14 @@ describe('readyPortsFor', () => {
     await ports.clearDraft();
     await ports.addLabels(['r']);
     await ports.postTeam();
+    await ports.notifyPeers();
     expect(d.posted).toEqual([
       { iid: 7, title: 'Add the thing', isDraft: false },
     ]);
     expect(d.labelled[0]!.isDraft).toBe(false);
+    expect(d.notified).toEqual([
+      { iid: 7, title: 'Add the thing', isDraft: false },
+    ]);
   });
 
   test('a clear without a new title keeps the title and drops the draft flag', async () => {
@@ -82,7 +92,10 @@ describe('readyPortsFor', () => {
 
   test('reviewer and team ports get the current row', async () => {
     const d = deps({ ok: true, title: 'Add the thing' });
-    const ports = readyPortsFor({ iid: 7, title: 'Draft: Add the thing', isDraft: true }, d.deps);
+    const ports = readyPortsFor(
+      { iid: 7, title: 'Draft: Add the thing', isDraft: true },
+      d.deps
+    );
     await ports.clearDraft();
     await ports.addReviewers(['ana']);
     await ports.requestTeam('core');
