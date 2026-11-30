@@ -3022,6 +3022,7 @@ describe('a request the last review already covered', () => {
     const { deps, launches, replies } = harness({
       db,
       fetchLatchMrs: async () => [atHead],
+      readReviewStates: () => new Map([[MR, landed]]),
       detail: detail(
         disc('d1', armedLatchBody(IMG), '2026-09-01T10:00:00Z', true)
       ),
@@ -3030,6 +3031,39 @@ describe('a request the last review already covered', () => {
     expect(launches).toEqual([]);
     expect(replies).toEqual([COVERED_REPLY]);
     expect(readLatchRow(MR, db)?.phase).toBe('armed');
+  });
+
+  // The review records its round before it posts, so a run that held after
+  // the ledger write never published what the round says it reviewed.
+  test('still launches when the run that wrote the round held', async () => {
+    const db = tempDb();
+    putLatchRow(queuedRow(), db);
+    roundAt(HEAD, db);
+    const { deps, launches, replies } = harness({
+      db,
+      fetchLatchMrs: async () => [atHead],
+      readReviewStates: () =>
+        new Map([[MR, { ...landed, status: 'held' as const }]]),
+      detail: detail(disc('d1', queuedBody(), '2026-09-01T10:00:00Z', true)),
+    });
+    expect((await runLatchPass(deps)).dispatched).toBe(1);
+    expect(launches).toEqual([MR]);
+    expect(replies).toEqual([]);
+  });
+
+  test('still launches when the lane last landed before the round', async () => {
+    const db = tempDb();
+    putLatchRow(queuedRow(), db);
+    roundAt(HEAD, db);
+    const { deps, launches } = harness({
+      db,
+      fetchLatchMrs: async () => [atHead],
+      readReviewStates: () =>
+        new Map([[MR, { ...landed, updatedAt: ROUND_AT - 1 }]]),
+      detail: detail(disc('d1', queuedBody(), '2026-09-01T10:00:00Z', true)),
+    });
+    expect((await runLatchPass(deps)).dispatched).toBe(1);
+    expect(launches).toEqual([MR]);
   });
 
   // The review-status CLI keeps the lane's last outcome on a held write, so a

@@ -987,7 +987,9 @@ async function dispatch(
     if (from === 'queued') return waitQueued(t, 'review-in-flight');
     return waitError(t, 'review-in-flight');
   }
-  if (from !== 'error' && coveredByLastReview(t)) return answerCovered(t, from);
+  if (from !== 'error' && coveredByLastReview(t, lane)) {
+    return answerCovered(t, from);
+  }
   const launch = await deps.launchReReview(mr.mrUrl, mr.iid);
   if (launch.kind === 'error') return fail(t, launch.message);
 
@@ -1015,18 +1017,34 @@ async function dispatch(
   t.result.dispatched++;
 }
 
-/** The ledger's last round reviewed the MR's current head and the author has
-    not replied since, so a follow-up would have nothing new to read. A run
-    that started before the request can still be the one that reached the
-    head: it reviews in place across rounds. */
-function coveredByLastReview(t: Tick): boolean {
+/** The ledger's last round reviewed the MR's current head, was published,
+    and the author has not replied since, so a follow-up would have nothing
+    new to read. A run that started before the request can still be the one
+    that reached the head: it reviews in place across rounds. */
+function coveredByLastReview(t: Tick, lane: ReviewState | undefined): boolean {
   const head = t.mr.headSha?.toLowerCase();
   if (!head) return false;
   const last = (
     t.deps.lastRound ?? (url => readRounds(url, t.deps.db).at(-1) ?? null)
   )(t.mr.mrUrl);
   if (!last || !sameCommit(head, last.reviewedSha.toLowerCase())) return false;
+  if (!publishedRound(lane, last)) return false;
   return !authorRepliedSince(t.detail, t.mr.author, last.recordedAt);
+}
+
+/** The review writes its ledger round before it posts, and can still hold
+    or fail after. Only a lane that landed done with a verdict at or after the
+    round, from a run that began before it, proves the round was posted. */
+function publishedRound(
+  lane: ReviewState | undefined,
+  last: LastRound
+): boolean {
+  return (
+    lane?.status === 'done' &&
+    !!lane.outcome &&
+    runStamp(lane) <= last.recordedAt &&
+    lane.updatedAt >= last.recordedAt
+  );
 }
 
 /** The ledger may record an abbreviated sha. */
