@@ -16,7 +16,7 @@
 
 - Read `.claude/rules/settings.md`, `.claude/rules/workspace-packages.md`, `.claude/rules/setup.md` and `.claude/rules/mcp-and-gates.md` before starting; rebuild rt-client's `dist/` when the rules say so.
 - Run tests from the repo root: `bun test lib/team/signing packages/rt-client/src/settings lib/setup lib/__tests__/no-unserved-org-reads.test.ts commands/__tests__/team-anchor.test.ts`.
-- Trust folder: `~/.mattstack/rt/trust/<org>/<enc-branch>.json` and `~/.mattstack/rt/trust/<org>/<enc-branch>/<scope-dir>/<manifest-hash>/`, where `<enc-branch>` is `encodeURIComponent(branch)` (so `a/org` never nests into another branch's folder) and `<scope-dir>` is `scopeDirName(scope)`. Paths come from one helper, never rebuilt by hand.
+- Trust folder: `~/.mattstack/rt/trust/<org>/<enc-branch>.json` and `~/.mattstack/rt/trust/<org>/<enc-branch>/<scope-dir>/<manifest-hash>/` (with `pre-bump-head`, `bootstrapped` and `marker-scan` beside them in `trust/<org>/`), moved with the org on a rename (Task 9), where `<enc-branch>` is `encodeURIComponent(branch)` (so `a/org` never nests into another branch's folder) and `<scope-dir>` is `scopeDirName(scope)`. Paths come from one helper, never rebuilt by hand.
 - Record writes are atomic (temp file plus rename); copies are written to a fresh hash folder and older hash folders are pruned only after the record stops naming them, so a reader never sees half a copy.
 - `SIGNED_LAYOUT` is the literal 6 from plan 1. Nothing in this plan bumps `ORG_LAYOUT`; plan 5 does.
 - `orgIsSigned(org)` is true when a trust record exists for the org, or when the marker layout is at least `SIGNED_LAYOUT`. A marker edited back to an older layout never turns signing off on a Mac that holds a record.
@@ -257,6 +257,24 @@ test("an invite from an admin on a signed org carries the anchor; join accepts i
 - [ ] **Step 4: Implement**, moving every reader found by `rg -n "generatedMarketplaceRef" lib commands` to `packRefs`.
 - [ ] **Step 5: Run** the file plus each touched module's tests. Expected: PASS.
 - [ ] **Step 6: Commit** `"packs: serve team packs from their accepted commit on a signed org"`
+
+---
+
+### Task 9: Rename carries the trust folder
+
+**Files:**
+- Modify: `lib/team/org-folder-move.ts` (the records stage copies `~/.mattstack/rt/trust/<old>/` to `trust/<new>/` first, alongside the `teams` and `invites` records, and removes the old folder only in its cleanup stage)
+- Test: extend `lib/team/__tests__/org-folder-move.test.ts` and `lib/team/__tests__/rename.test.ts`
+
+**Interfaces:**
+- Consumes: `trustRecordPath` (Task 1); `RecordCopies` and the move stages in `org-folder-move.ts`.
+- Produces: `RecordCopies` gains a `trust` piece (`copied` | `present` | `none`), and a move interrupted after copying leaves both folders, as the other records do.
+
+- [ ] **Step 1: Write the failing tests**: after `rt team rename`, every scope still serves on the renaming Mac; a second Mac whose folder converges through the same move still serves every scope; an interrupted move leaves the old folder intact and the record readable.
+- [ ] **Step 2: Run** the two test files. Expected: FAIL.
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Run** them plus `bun test lib/team`. Expected: PASS.
+- [ ] **Step 5: Commit** `"team: a rename carries the trust folder"`
 
 ---
 

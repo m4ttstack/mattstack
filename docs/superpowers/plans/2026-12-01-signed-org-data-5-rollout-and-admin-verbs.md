@@ -117,7 +117,8 @@ test("rt team create at layout 6 signs and records the creator's org (seam force
   - `bootstrapFromConversion(o: { git; org; branch; identity; tip: string; live: LiveChecks }): Promise<{ record: TrustRecord } | { hold: string }>`:
     - refuses (hold, "ask an org admin to re-anchor this Mac") when a bootstrap marker file exists in the trust folder: a Mac bootstraps once;
     - reads `preBumpHead` from the trust folder; none → hold;
-    - finds the conversion commit: the earliest commit carrying a layout-6 marker in `preBumpHead`'s history or on `ancestryPath(preBumpHead, tip)`; bootstraps only when `preBumpHead` is an ancestor of it (otherwise hold, "ask an org admin to re-anchor this Mac"), so a Mac that already sits past a forged marker change never bootstraps onto a later forged conversion;
+    - any layout-6 marker in `preBumpHead`'s own history → hold ("ask an org admin to re-anchor this Mac"), so a Mac that already sits past a forged marker change never bootstraps onto a later forged conversion;
+    - otherwise the candidates are the layout-6 commits on `ancestryPath(preBumpHead, tip)`, earliest first; the conversion is the earliest candidate that passes every check below, so a hand edit flipping the marker before the real conversion cannot block every Mac's bootstrap;
     - for **every** scope at that commit: `checkShape` at `seq` 1, signature verified against a key the forge lists for the signer (`forgeKeys`); the signer must be an admin or org owner in `preBumpHead`'s org store roles, with `keyListed` yes and `pushAccess` yes (`unreadable` skips the push part);
     - on success writes the bootstrap marker and a record with `start` = `mark` = the conversion commit and every scope accepted at `seq` 1, then `checkOrg` walks forward;
     - on any failure, hold with "ask an org admin to anchor this Mac"; never tampered.

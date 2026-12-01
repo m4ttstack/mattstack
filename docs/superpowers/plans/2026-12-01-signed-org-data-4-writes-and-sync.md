@@ -104,8 +104,12 @@ test("the result walks as accepted on a second Mac", ...);
     - unsigned org: today's behaviour (fetch, fast-forward or rebase), returned in the same shape;
     - fetch first, always. A Mac with no record decides signed-ness from history, never from the tip's marker alone: when any commit in `HEAD`'s history or on the path from `HEAD` to the fetched tip carries a layout-6 marker, the org is signed. Before integrating anything it then saves `preBumpHead` = current `HEAD` (if not saved yet) for plan 5's bootstrap. A later commit setting the marker back to 5 changes nothing;
     - signed: `checkOrg` on the remote-tracking ref, under the caller's git lock;
+    - the history scan for a layout-6 marker remembers the last sha it scanned (`trust/<org-key>/marker-scan`), so each pull scans only new commits;
     - a throwing check, `notAnchored`, or any scope `rewound` → `held` with the reason; nothing is integrated;
-    - otherwise integrate: fast-forward when not ahead, else Task 3's strip, rebase, re-sign;
+    - otherwise integrate, in this order:
+      1. not ahead → fast-forward;
+      2. `HEAD` not an ancestor of the tip and `git cherry <tip> HEAD` marks every local-only commit present upstream (`-`) → `git reset --keep <tip>` (Task 5's rule for leaving lost commits behind);
+      3. otherwise → Task 3's strip, rebase, re-sign (the rebase drops local commits already upstream and keeps this Mac's own);
     - after integrating, re-run `applyWalk` with the new `HEAD` so `tree` is granted for it.
 
 - [ ] **Step 1: Write the failing tests**:
@@ -138,7 +142,7 @@ test("a Mac whose older rt fast-forwarded through D holds and asks for a re-anch
 - Consumes: `commitSigned` (Task 1).
 - Produces:
   - The one sequence, on a signed org with local commits:
-    1. `stripLocalManifests(git: Git, base: string): Promise<{ stripped: boolean }>`: when local commits since `base` (the merge base with the remote-tracking ref) change any manifest, soft-resets to `base`, restores every manifest path to its `base` version, and commits the content as one plain commit (no manifests), with the first local commit's message; no-op when no local commit touched a manifest.
+    1. `stripLocalManifests(git: Git, base: string): Promise<{ stripped: boolean }>`: when local commits since `base` (the merge base with the remote-tracking ref) change any manifest, soft-resets to `base`, restores every manifest path to its `base` version, and commits the content as one plain commit (no manifests), with the first local commit's message; no-op when no local commit touched a manifest. It clears `record.local` for every scope it strips and saves the record, so the re-sign in step 3 chains on the remote tip's accepted link, not on a local link the strip removed from history.
     2. The existing rebase onto the remote-tracking ref, with today's conflict handling in `home-snapshot.ts` unchanged.
     3. `resignAfterRebase(o: same fields as commitSigned): Promise<{ commit: string | null; held: ... }>`: `commitSigned` with `amend: true` against the record the check just saved, so the base is the remote tip's accepted link and the manifests land in the rebased commit.
   - `commitSigned` gains `amend?: boolean` (sign the scopes `HEAD` changed against the base and `git commit --amend`).
@@ -196,6 +200,7 @@ test("a revert past a huge forged seq signs at the valid seq + 1", ...);
 
 **Files:**
 - Create: `lib/team/signing/restore.ts`
+- Modify: `lib/team/signing/checked-pull.ts` (the lost-commit rule below, step 2 of its integrate order)
 - Test: `lib/team/signing/__tests__/restore.test.ts`
 
 **Interfaces:**
@@ -207,7 +212,7 @@ test("a revert past a huge forged seq signs at the valid seq + 1", ...);
     3. before each re-played commit, if its manifest's `prev` already has a different valid successor in the new history, stop before it and return `stopped`;
     4. return the result commit. It signs nothing.
   - The caller pushes `result`, then every Mac (the restoring one included) moves through `checkedPull`.
-  - **Leaving lost commits behind** (in `checkedPull`, Task 2): when the clone's `HEAD` is not an ancestor of the checked tip, and `git cherry <tip> HEAD` marks every local-only commit as already present (`-`), the clone moves to the tip with `git reset --keep <tip>`, which keeps uncommitted changes and refuses rather than overwrite them. A local-only commit not present upstream holds the move and is reported.
+  - **Leaving lost commits behind** (in `checkedPull`, Task 2): when the clone's `HEAD` is not an ancestor of the checked tip, and `git cherry <tip> HEAD` marks every local-only commit as already present (`-`), the clone moves to the tip with `git reset --keep <tip>`, which keeps uncommitted changes and refuses rather than overwrite them. When some local-only commit is not present upstream (an owner's unpushed change during someone else's restore), `checkedPull` falls through to Task 3's strip, rebase and re-sign, which keeps that change and drops the rest.
 
 - [ ] **Step 1: Write the failing tests**:
 
@@ -215,6 +220,7 @@ test("a revert past a huge forged seq signs at the valid seq + 1", ...);
 test("a force-push that drops accepted links is restored link for link with original signatures", ...);
 test("the restoring Mac lands on the restored tip and its working tree matches HEAD (no reverse diff for the next commit)", ...);
 test("a member Mac holding the lost commits lands on the restored tip", ...);
+test("an owner with an unpushed change during someone else's restore keeps the change and lands on the restored tip", ...);
 test("a restore re-plays scopes this Mac has no role for, and they verify", ...);
 test("a second owner with a longer chain re-plays only what is missing", ...);
 test("a re-played link that would lose a fork stops the restore and reports it", ...);
