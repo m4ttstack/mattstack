@@ -2,9 +2,11 @@ import { describe, expect, test } from 'bun:test';
 
 import {
   DEFAULT_READY,
+  readyCanMatch,
   readySignal,
   resolveReadyConfig,
   type ReadyConfig,
+  type ReadyRule,
 } from '../ready.ts';
 
 describe('resolveReadyConfig', () => {
@@ -97,5 +99,142 @@ describe('readySignal', () => {
         resolveReadyConfig({ signals: [] }, [])
       )
     ).toBeNull();
+  });
+});
+
+describe('the ready rule', () => {
+  const labelAction = [{ kind: 'label', names: ['ready-for-review'] }];
+  const nested = {
+    and: ['notDraft', { or: ['label', 'slackPost'] }],
+  };
+
+  test('signals alone resolve to an or rule over them', () => {
+    expect(
+      resolveReadyConfig({ signals: ['reviewers', 'slackPost'] }, []).rule
+    ).toEqual({ or: ['reviewers', 'slackPost'] });
+  });
+  test('a rule wins over the signals list', () => {
+    const cfg = resolveReadyConfig(
+      { signals: ['slackPost'], rule: 'notDraft' },
+      []
+    );
+    expect(
+      readySignal({ slack: { posted: true }, isDraft: true }, cfg)
+    ).toBeNull();
+    expect(readySignal({ isDraft: false }, cfg)).toBe('notDraft');
+  });
+  test('and needs every part', () => {
+    const cfg = resolveReadyConfig(
+      { rule: { and: ['notDraft', 'reviewers'] } },
+      []
+    );
+    expect(readySignal({ isDraft: false }, cfg)).toBeNull();
+    expect(
+      readySignal({ isDraft: false, reviews: { reviewers: [{}] } }, cfg)
+    ).toBe('notDraft');
+  });
+  test('or needs any part, and names the first that matched', () => {
+    const cfg = resolveReadyConfig(
+      { rule: { or: ['notDraft', 'reviewers'] } },
+      []
+    );
+    expect(
+      readySignal({ isDraft: true, reviews: { reviewers: [{}] } }, cfg)
+    ).toBe('reviewers');
+    expect(readySignal({ isDraft: true }, cfg)).toBeNull();
+  });
+  test('rules nest', () => {
+    const cfg = resolveReadyConfig({ rule: nested }, labelAction);
+    expect(readySignal({ isDraft: false, slack: { posted: true } }, cfg)).toBe(
+      'notDraft'
+    );
+    expect(
+      readySignal({ isDraft: false, labels: ['Ready-For-Review'] }, cfg)
+    ).toBe('notDraft');
+    expect(
+      readySignal({ isDraft: true, slack: { posted: true } }, cfg)
+    ).toBeNull();
+    expect(readySignal({ isDraft: false }, cfg)).toBeNull();
+  });
+  test('a rule nested past four levels falls back, as the setter refuses it', () => {
+    const four: ReadyRule = {
+      or: [{ and: [{ or: [{ and: ['notDraft'] }] }] }],
+    };
+    const five = { or: [{ and: [{ or: [{ and: [{ or: ['notDraft'] }] }] }] }] };
+    expect(
+      resolveReadyConfig({ signals: ['label'], rule: four }, []).rule
+    ).toEqual(four);
+    expect(
+      resolveReadyConfig({ signals: ['label'], rule: five }, []).rule
+    ).toEqual({
+      or: ['label'],
+    });
+  });
+  test('a malformed rule falls back to the signals', () => {
+    for (const rule of [
+      'posted',
+      { not: 'notDraft' },
+      { and: [] },
+      { and: ['notDraft'], or: ['label'] },
+      { or: ['notDraft', { var: 'label' }] },
+      ['notDraft'],
+    ]) {
+      expect(resolveReadyConfig({ signals: ['label'], rule }, []).rule).toEqual(
+        {
+          or: ['label'],
+        }
+      );
+    }
+  });
+  test("signals lists the rule's signals, in order, once each", () => {
+    expect(
+      resolveReadyConfig(
+        {
+          rule: {
+            or: [{ and: ['notDraft', 'label'] }, 'notDraft', 'slackPost'],
+          },
+        },
+        []
+      ).signals
+    ).toEqual(['notDraft', 'label', 'slackPost']);
+  });
+  test('an and holding a label part never matches without label names', () => {
+    const cfg = resolveReadyConfig(
+      { rule: { and: ['notDraft', 'label'] } },
+      []
+    );
+    expect(
+      readySignal({ isDraft: false, labels: ['ready-for-review'] }, cfg)
+    ).toBeNull();
+    expect(readyCanMatch(cfg, true)).toBe(false);
+  });
+});
+
+describe('readyCanMatch', () => {
+  test('an or can match when any part can', () => {
+    const cfg = resolveReadyConfig({ rule: { or: ['label', 'notDraft'] } }, []);
+    expect(readyCanMatch(cfg, false)).toBe(true);
+  });
+  test('a Slack part needs Slack', () => {
+    const cfg = resolveReadyConfig(
+      { rule: { and: ['notDraft', 'slackPost'] } },
+      []
+    );
+    expect(readyCanMatch(cfg, false)).toBe(false);
+    expect(readyCanMatch(cfg, true)).toBe(true);
+  });
+  test('empty signals can never match', () => {
+    expect(readyCanMatch(resolveReadyConfig({ signals: [] }, []), true)).toBe(
+      false
+    );
+  });
+  test('a hand-built config without a rule reads its signals', () => {
+    const cfg = {
+      signals: ['notDraft'],
+      labels: [],
+      actions: [],
+    } as ReadyConfig;
+    expect(readyCanMatch(cfg, false)).toBe(true);
+    expect(readySignal({ isDraft: false }, cfg)).toBe('notDraft');
   });
 });

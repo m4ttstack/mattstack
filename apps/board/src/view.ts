@@ -7,7 +7,7 @@ import { mrNoun, type ForgeKind } from './mr-ref.ts';
 import { canonicalUsername } from './peer/envelope.ts';
 import {
   DEFAULT_READY,
-  liveSignals,
+  readyCanMatch,
   readySignal,
   type ReadyConfig,
 } from './ready.ts';
@@ -547,8 +547,7 @@ export function offeredShowItems(o: {
   const own = isOwnMr({ author: { username: o.member } }, o.seat);
   // With nothing able to match, every row is not ready and Not ready would
   // hide them all.
-  const readyOffered =
-    liveSignals(o.ready ?? DEFAULT_READY, o.slackEnabled).length > 0;
+  const readyOffered = readyCanMatch(o.ready ?? DEFAULT_READY, o.slackEnabled);
   return [
     ...(readyOffered ? (['ready', 'notPosted'] as const) : []),
     ...(o.seatTab || own ? [] : (['authorTurn'] as const)),

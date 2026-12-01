@@ -228,6 +228,767 @@
               "notDraft"
             ]
           }
+        },
+        "rule": {
+          "title": "Ready rule",
+          "description": "A JsonLogic rule over the signals, such as {\"and\": [\"notDraft\", {\"or\": [\"label\", \"slackPost\"]}]}. When set, it decides ready instead of the signals list. Nests up to four levels.",
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "label",
+                "slackPost",
+                "reviewers",
+                "notDraft"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "and": {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "label",
+                          "slackPost",
+                          "reviewers",
+                          "notDraft"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "and": {
+                            "minItems": 1,
+                            "type": "array",
+                            "items": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "label",
+                                    "slackPost",
+                                    "reviewers",
+                                    "notDraft"
+                                  ]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "and": {
+                                      "minItems": 1,
+                                      "type": "array",
+                                      "items": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "label",
+                                              "slackPost",
+                                              "reviewers",
+                                              "notDraft"
+                                            ]
+                                          },
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "and": {
+                                                "minItems": 1,
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "label",
+                                                    "slackPost",
+                                                    "reviewers",
+                                                    "notDraft"
+                                                  ]
+                                                },
+                                                "title": "All of"
+                                              }
+                                            },
+                                            "required": [
+                                              "and"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "or": {
+                                                "minItems": 1,
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "label",
+                                                    "slackPost",
+                                                    "reviewers",
+                                                    "notDraft"
+                                                  ]
+                                                },
+                                                "title": "Any of"
+                                              }
+                                            },
+                                            "required": [
+                                              "or"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        ]
+                                      },
+                                      "title": "All of"
+                                    }
+                                  },
+                                  "required": [
+                                    "and"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "or": {
+                                      "minItems": 1,
+                                      "type": "array",
+                                      "items": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "label",
+                                              "slackPost",
+                                              "reviewers",
+                                              "notDraft"
+                                            ]
+                                          },
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "and": {
+                                                "minItems": 1,
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "label",
+                                                    "slackPost",
+                                                    "reviewers",
+                                                    "notDraft"
+                                                  ]
+                                                },
+                                                "title": "All of"
+                                              }
+                                            },
+                                            "required": [
+                                              "and"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "or": {
+                                                "minItems": 1,
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "label",
+                                                    "slackPost",
+                                                    "reviewers",
+                                                    "notDraft"
+                                                  ]
+                                                },
+                                                "title": "Any of"
+                                              }
+                                            },
+                                            "required": [
+                                              "or"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        ]
+                                      },
+                                      "title": "Any of"
+                                    }
+                                  },
+                                  "required": [
+                                    "or"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            },
+                            "title": "All of"
+                          }
+                        },
+                        "required": [
+                          "and"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "or": {
+                            "minItems": 1,
+                            "type": "array",
+                            "items": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "label",
+                                    "slackPost",
+                                    "reviewers",
+                                    "notDraft"
+                                  ]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "and": {
+                                      "minItems": 1,
+                                      "type": "array",
+                                      "items": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "label",
+                                              "slackPost",
+                                              "reviewers",
+                                              "notDraft"
+                                            ]
+                                          },
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "and": {
+                                                "minItems": 1,
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "label",
+                                                    "slackPost",
+                                                    "reviewers",
+                                                    "notDraft"
+                                                  ]
+                                                },
+                                                "title": "All of"
+                                              }
+                                            },
+                                            "required": [
+                                              "and"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "or": {
+                                                "minItems": 1,
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "label",
+                                                    "slackPost",
+                                                    "reviewers",
+                                                    "notDraft"
+                                                  ]
+                                                },
+                                                "title": "Any of"
+                                              }
+                                            },
+                                            "required": [
+                                              "or"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        ]
+                                      },
+                                      "title": "All of"
+                                    }
+                                  },
+                                  "required": [
+                                    "and"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "or": {
+                                      "minItems": 1,
+                                      "type": "array",
+                                      "items": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "label",
+                                              "slackPost",
+                                              "reviewers",
+                                              "notDraft"
+                                            ]
+                                          },
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "and": {
+                                                "minItems": 1,
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "label",
+                                                    "slackPost",
+                                                    "reviewers",
+                                                    "notDraft"
+                                                  ]
+                                                },
+                                                "title": "All of"
+                                              }
+                                            },
+                                            "required": [
+                                              "and"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "or": {
+                                                "minItems": 1,
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "label",
+                                                    "slackPost",
+                                                    "reviewers",
+                                                    "notDraft"
+                                                  ]
+                                                },
+                                                "title": "Any of"
+                                              }
+                                            },
+                                            "required": [
+                                              "or"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        ]
+                                      },
+                                      "title": "Any of"
+                                    }
+                                  },
+                                  "required": [
+                                    "or"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            },
+                            "title": "Any of"
+                          }
+                        },
+                        "required": [
+                          "or"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "title": "All of"
+                }
+              },
+              "required": [
+                "and"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "or": {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "label",
+                          "slackPost",
+                          "reviewers",
+                          "notDraft"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "and": {
+                            "minItems": 1,
+                            "type": "array",
+                            "items": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "label",
+                                    "slackPost",
+                                    "reviewers",
+                                    "notDraft"
+                                  ]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "and": {
+                                      "minItems": 1,
+                                      "type": "array",
+                                      "items": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "label",
+                                              "slackPost",
+                                              "reviewers",
+                                              "notDraft"
+                                            ]
+                                          },
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "and": {
+                                                "minItems": 1,
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "label",
+                                                    "slackPost",
+                                                    "reviewers",
+                                                    "notDraft"
+                                                  ]
+                                                },
+                                                "title": "All of"
+                                              }
+                                            },
+                                            "required": [
+                                              "and"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "or": {
+                                                "minItems": 1,
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "label",
+                                                    "slackPost",
+                                                    "reviewers",
+                                                    "notDraft"
+                                                  ]
+                                                },
+                                                "title": "Any of"
+                                              }
+                                            },
+                                            "required": [
+                                              "or"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        ]
+                                      },
+                                      "title": "All of"
+                                    }
+                                  },
+                                  "required": [
+                                    "and"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "or": {
+                                      "minItems": 1,
+                                      "type": "array",
+                                      "items": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "label",
+                                              "slackPost",
+                                              "reviewers",
+                                              "notDraft"
+                                            ]
+                                          },
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "and": {
+                                                "minItems": 1,
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "label",
+                                                    "slackPost",
+                                                    "reviewers",
+                                                    "notDraft"
+                                                  ]
+                                                },
+                                                "title": "All of"
+                                              }
+                                            },
+                                            "required": [
+                                              "and"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "or": {
+                                                "minItems": 1,
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "label",
+                                                    "slackPost",
+                                                    "reviewers",
+                                                    "notDraft"
+                                                  ]
+                                                },
+                                                "title": "Any of"
+                                              }
+                                            },
+                                            "required": [
+                                              "or"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        ]
+                                      },
+                                      "title": "Any of"
+                                    }
+                                  },
+                                  "required": [
+                                    "or"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            },
+                            "title": "All of"
+                          }
+                        },
+                        "required": [
+                          "and"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "or": {
+                            "minItems": 1,
+                            "type": "array",
+                            "items": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "label",
+                                    "slackPost",
+                                    "reviewers",
+                                    "notDraft"
+                                  ]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "and": {
+                                      "minItems": 1,
+                                      "type": "array",
+                                      "items": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "label",
+                                              "slackPost",
+                                              "reviewers",
+                                              "notDraft"
+                                            ]
+                                          },
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "and": {
+                                                "minItems": 1,
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "label",
+                                                    "slackPost",
+                                                    "reviewers",
+                                                    "notDraft"
+                                                  ]
+                                                },
+                                                "title": "All of"
+                                              }
+                                            },
+                                            "required": [
+                                              "and"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "or": {
+                                                "minItems": 1,
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "label",
+                                                    "slackPost",
+                                                    "reviewers",
+                                                    "notDraft"
+                                                  ]
+                                                },
+                                                "title": "Any of"
+                                              }
+                                            },
+                                            "required": [
+                                              "or"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        ]
+                                      },
+                                      "title": "All of"
+                                    }
+                                  },
+                                  "required": [
+                                    "and"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "or": {
+                                      "minItems": 1,
+                                      "type": "array",
+                                      "items": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "label",
+                                              "slackPost",
+                                              "reviewers",
+                                              "notDraft"
+                                            ]
+                                          },
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "and": {
+                                                "minItems": 1,
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "label",
+                                                    "slackPost",
+                                                    "reviewers",
+                                                    "notDraft"
+                                                  ]
+                                                },
+                                                "title": "All of"
+                                              }
+                                            },
+                                            "required": [
+                                              "and"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "or": {
+                                                "minItems": 1,
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "label",
+                                                    "slackPost",
+                                                    "reviewers",
+                                                    "notDraft"
+                                                  ]
+                                                },
+                                                "title": "Any of"
+                                              }
+                                            },
+                                            "required": [
+                                              "or"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        ]
+                                      },
+                                      "title": "Any of"
+                                    }
+                                  },
+                                  "required": [
+                                    "or"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            },
+                            "title": "Any of"
+                          }
+                        },
+                        "required": [
+                          "or"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "title": "Any of"
+                }
+              },
+              "required": [
+                "or"
+              ],
+              "additionalProperties": false
+            }
+          ]
         }
       },
       "additionalProperties": {}
