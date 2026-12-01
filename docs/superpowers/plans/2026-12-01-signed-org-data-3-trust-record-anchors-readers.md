@@ -16,7 +16,7 @@
 
 - Read `.claude/rules/settings.md`, `.claude/rules/workspace-packages.md`, `.claude/rules/setup.md` and `.claude/rules/mcp-and-gates.md` before starting; rebuild rt-client's `dist/` when the rules say so.
 - Run tests from the repo root: `bun test lib/team/signing packages/rt-client/src/settings lib/setup lib/__tests__/no-unserved-org-reads.test.ts commands/__tests__/team-anchor.test.ts`.
-- Trust folder: `~/.mattstack/rt/trust/<org>/<enc-branch>.json` and `~/.mattstack/rt/trust/<org>/<enc-branch>/<scope-dir>/<manifest-hash>/` (with `pre-bump-head`, `bootstrapped` and `marker-scan` beside them in `trust/<org>/`), moved with the org on a rename (Task 9), where `<enc-branch>` is `encodeURIComponent(branch)` (so `a/org` never nests into another branch's folder) and `<scope-dir>` is `scopeDirName(scope)`. Paths come from one helper, never rebuilt by hand.
+- Trust folder: `~/.mattstack/rt/trust/<org>/<enc-branch>.json` and `~/.mattstack/rt/trust/<org>/<enc-branch>/<scope-dir>/<manifest-hash>/` (with `pre-bump-head`, `bootstrapped` and `marker-scan` beside them in `trust/<org>/`), moved with the org on a rename (Task 8), where `<enc-branch>` is `encodeURIComponent(branch)` (so `a/org` never nests into another branch's folder) and `<scope-dir>` is `scopeDirName(scope)`. Paths come from one helper, never rebuilt by hand.
 - Record writes are atomic (temp file plus rename); copies are written to a fresh hash folder and older hash folders are pruned only after the record stops naming them, so a reader never sees half a copy.
 - `SIGNED_LAYOUT` is the literal 6 from plan 1. Nothing in this plan bumps `ORG_LAYOUT`; plan 5 does.
 - `orgIsSigned(org)` is true when a trust record exists for the org, or when the marker layout is at least `SIGNED_LAYOUT`. A marker edited back to an older layout never turns signing off on a Mac that holds a record.
@@ -260,7 +260,7 @@ test("an invite from an admin on a signed org carries the anchor; join accepts i
 
 ---
 
-### Task 9: Rename carries the trust folder
+### Task 8: Rename carries the trust folder
 
 **Files:**
 - Modify: `lib/team/org-folder-move.ts` (the records stage copies `~/.mattstack/rt/trust/<old>/` to `trust/<new>/` first, alongside the `teams` and `invites` records, and removes the old folder only in its cleanup stage)
@@ -278,7 +278,7 @@ test("an invite from an admin on a signed org carries the anchor; join accepts i
 
 ---
 
-### Task 8: The setup row
+### Task 9: The setup row
 
 **Files:**
 - Create: `lib/setup/validators/org-trust.ts`

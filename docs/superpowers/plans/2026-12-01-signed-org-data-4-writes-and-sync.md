@@ -104,7 +104,7 @@ test("the result walks as accepted on a second Mac", ...);
     - unsigned org: today's behaviour (fetch, fast-forward or rebase), returned in the same shape;
     - fetch first, always. A Mac with no record decides signed-ness from history, never from the tip's marker alone: when any commit in `HEAD`'s history or on the path from `HEAD` to the fetched tip carries a layout-6 marker, the org is signed. Before integrating anything it then saves `preBumpHead` = current `HEAD` (if not saved yet) for plan 5's bootstrap. A later commit setting the marker back to 5 changes nothing;
     - signed: `checkOrg` on the remote-tracking ref, under the caller's git lock;
-    - the history scan for a layout-6 marker remembers the last sha it scanned (`trust/<org-key>/marker-scan`), so each pull scans only new commits;
+    - the history scan for a layout-6 marker remembers the last sha it scanned (`trust/<org>/marker-scan`), so each pull scans only new commits;
     - a throwing check, `notAnchored`, or any scope `rewound` → `held` with the reason; nothing is integrated;
     - otherwise integrate, in this order:
       1. not ahead → fast-forward;
