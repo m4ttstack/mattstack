@@ -21,15 +21,15 @@
 - Forge key title: `mattstack <hostname>` (`os.hostname()` with `.local` stripped). Reset and `--all` only ever remove keys whose title starts with `mattstack `.
 - "Repo admin" is exactly GitHub `admin` (role name or `permissions.admin`) and GitLab access level 50 (Owner). Never `maintain`, Maintainer (40), or `levelOf` from `forge-access-github.ts`.
 - Push access is GitHub `push`, `maintain` or `admin`, and GitLab access level 30 or above.
-- Any forge error other than a clear "no" (403, 404 on a permission read, timeout, rate limit, CLI missing) maps to `"unknown"`, never `"no"`.
+- Any transient forge error (timeout, rate limit, 5xx, expired token, CLI missing) maps to `"unknown"`, never `"no"`. A permission this Mac can never read (the caller is below push and the forge refuses to show another user's permission) maps to `"unreadable"`, never `"unknown"`, so plan 1 can tell "try again later" from "this Mac cannot check this".
 - CLI output follows `.claude/rules/output-layer.md` and command descriptions follow `.claude/rules/command-tree.md`; read both before Task 6.
 
 ## Review Focus
 
-1. **A 404 on another user's repo permission** (GitHub returns it to a read-only caller) must be `unknown`, not `no`, or every member Mac calls every signer stale. Owner: Task 3.
+1. **A 404 on another user's repo permission** (GitHub returns it to a read-only caller) must be `unreadable`, not `no`, or every member Mac calls every signer stale. Owner: Task 3.
 2. **GitLab Maintainer and GitHub `maintain`** must not count as repo admin. Owner: Task 3.
-3. **Reset on a Mac with no key yet** must register a new key and remove nothing. Owner: Task 6.
-4. **`--all` must not remove a signing key the person added themselves** (title not starting `mattstack `). Owner: Task 6.
+3. **Reset on a Mac with no key yet** must register a new key and remove nothing. Owner: Task 7.
+4. **`--all` must not remove a signing key the person added themselves** (title not starting `mattstack `). Owner: Task 7.
 5. **The temp key file must be gone after a failed sign** (ssh-keygen exits non-zero). Owner: Task 1.
 
 ---
@@ -41,6 +41,7 @@
 | `lib/team/signing/keychain-key.ts` | Mint, read and replace the Mac's signing key in the keychain; `keychainSigner` |
 | `lib/team/signing/forge-keys.ts` | List a user's public signing keys; add and remove the caller's own |
 | `lib/team/signing/forge-permission.ts` | A user's push and repo-admin level on the org repo |
+| `lib/team/signing/forge-push-record.ts` | Whether a commit was ever the branch tip, from the forge's push record |
 | `lib/team/signing/live-checks.ts` | `realLiveChecks` over the two forge modules |
 | `lib/setup/token-create.ts` | Add the signing-key scope to the owner role |
 | `commands/team-keys.ts` | `rt team keys register`, `rt team keys reset [--all]`, `rt team keys status` |
@@ -128,19 +129,20 @@ test("normalizeKey drops the comment and trims", () => expect(normalizeKey("ssh-
 **Interfaces:**
 - Consumes: `ForgeRef` (Task 2), `forgeApi`.
 - Produces:
-  - `type RepoLevel = "admin" | "push" | "read" | "none" | "unknown"`
-  - `repoLevel(p: Probes, ref: ForgeRef, username: string): Promise<RepoLevel>` (GitHub `GET /repos/{o}/{r}/collaborators/{u}/permission`: `role_name` or `permission` `admin` → admin; `maintain`, `write`, `push` → push; `read`, `triage` → read; a 404 that says the user is not a collaborator, when the caller can list collaborators, → none; any 403, other 404, timeout or CLI failure → unknown. GitLab `GET /projects/:id/members/all/:user_id`: 50 → admin; 30 or 40 → push; 10 or 20 → read; 404 for a user who exists → none; else unknown)
-  - `pushAccessOf(level: RepoLevel): Tri` and `repoAdminOf(level: RepoLevel): Tri` (unknown stays unknown; admin is push)
+  - `type RepoLevel = "admin" | "push" | "read" | "none" | "unknown" | "unreadable"`
+  - `repoLevel(p: Probes, ref: ForgeRef, username: string): Promise<RepoLevel>` (GitHub `GET /repos/{o}/{r}/collaborators/{u}/permission`: `role_name` or `permission` `admin` → admin; `maintain`, `write`, `push` → push; `read`, `triage` → read; a 404 that says the user is not a collaborator, when the caller is push or above, → none; a 403 or 404 when the caller is below push → unreadable; timeout, 5xx, rate limit or CLI failure → unknown. GitLab `GET /projects/:id/members/all/:user_id`: 50 → admin; 30 or 40 → push; 10 or 20 → read; 404 for a user who exists, when the caller is push or above → none; a refusal to a caller below push → unreadable; else unknown)
+  - `pushAccessOf(level: RepoLevel): Access` and `repoAdminOf(level: RepoLevel): Access` (`unknown` and `unreadable` pass through; admin is push)
 
 - [ ] **Step 1: Write the failing tests**
 
 ```ts
 test("GitHub maintain is push, not admin", ...);              // Review Focus 2
 test("GitLab Maintainer (40) is push, not admin; Owner (50) is admin", ...);
-test("a 404 to a read-only caller is unknown, not none", ...); // Review Focus 1
-test("a 403 is unknown", ...);
+test("a 404 to a read-only caller is unreadable, not none", ...); // Review Focus 1
+test("a 403 to a read-only caller is unreadable", ...);
+test("a timeout or rate limit is unknown", ...);
 test("a non-collaborator seen by a caller with push is none", ...);
-test("pushAccessOf and repoAdminOf map the levels", () => { expect(pushAccessOf("admin")).toBe("yes"); expect(repoAdminOf("push")).toBe("no"); expect(pushAccessOf("unknown")).toBe("unknown"); });
+test("pushAccessOf and repoAdminOf map the levels", () => { expect(pushAccessOf("admin")).toBe("yes"); expect(repoAdminOf("push")).toBe("no"); expect(pushAccessOf("unknown")).toBe("unknown"); expect(pushAccessOf("unreadable")).toBe("unreadable"); });
 ```
 
 - [ ] **Step 2: Run** `bun test lib/team/signing/__tests__/forge-permission.test.ts`. Expected: FAIL.
@@ -150,19 +152,39 @@ test("pushAccessOf and repoAdminOf map the levels", () => { expect(pushAccessOf(
 
 ---
 
-### Task 4: Real live checks
+### Task 4: The push record
+
+**Files:**
+- Create: `lib/team/signing/forge-push-record.ts`
+- Modify: `lib/team/__tests__/forge-fakes.ts` (push activity endpoints)
+- Test: `lib/team/signing/__tests__/forge-push-record.test.ts`
+
+**Interfaces:**
+- Consumes: `ForgeRef`, `forgeApi`.
+- Produces:
+  - `wasBranchTip(p: Probes, ref: ForgeRef, branch: string, commit: string): Promise<Access>` (GitHub `GET /repos/{o}/{r}/activity?ref=refs/heads/<branch>&per_page=100`, paginated: yes when any entry's `after` equals `commit`; GitLab `GET /projects/:id/events?action=pushed`, paginated: yes when any `push_data.commit_to` equals `commit` on that branch; no when the record was read in full back past the commit's author date and never shows it; a refusal to read the record → unreadable; transient errors → unknown)
+
+- [ ] **Step 1: Write the failing tests** on both fakes: a pushed tip is yes; a commit that only arrived as a merge parent is no; a refusal is unreadable; an outage is unknown.
+- [ ] **Step 2: Run** `bun test lib/team/signing/__tests__/forge-push-record.test.ts`. Expected: FAIL.
+- [ ] **Step 3: Implement** `forge-push-record.ts`.
+- [ ] **Step 4: Run** again. Expected: PASS.
+- [ ] **Step 5: Commit** `"signing: forge push record reader"`
+
+---
+
+### Task 5: Real live checks
 
 **Files:**
 - Create: `lib/team/signing/live-checks.ts`
 - Test: `lib/team/signing/__tests__/live-checks.test.ts`
 
 **Interfaces:**
-- Consumes: `LiveChecks`, `Tri` (plan 1); Tasks 2 and 3.
+- Consumes: `LiveChecks`, `Tri`, `Access` (plan 1); Tasks 2 to 4.
 - Produces:
-  - `realLiveChecks(p: Probes, ref: ForgeRef): LiveChecks` (`keyListed` → `normalizeKey(publicKey)` in `listSigningKeys` → yes/no, unknown on unknown; `forgeKeys` → `listSigningKeys`; `pushAccess` → `pushAccessOf(repoLevel)`; `repoAdmin` → `repoAdminOf(repoLevel)`)
-  - Results are memoised per username for the life of one `realLiveChecks` value, so one walk asks the forge once per person.
+  - `realLiveChecks(p: Probes, ref: ForgeRef, branch: string): LiveChecks` (`keyListed` → `normalizeKey(publicKey)` in `listSigningKeys` → yes/no, unknown on unknown; `forgeKeys` → `listSigningKeys`; `pushAccess` → `pushAccessOf(repoLevel)`; `repoAdmin` → `repoAdminOf(repoLevel)`; `wasTip` → `wasBranchTip`)
+  - Results are memoised per username (and per commit for `wasTip`) for the life of one `realLiveChecks` value, so one walk asks the forge once per person.
 
-- [ ] **Step 1: Write the failing tests** on the GitHub fake: a listed key is yes; an unlisted key is no; a forge outage is unknown for all four; two `keyListed` calls for one user make one API call.
+- [ ] **Step 1: Write the failing tests** on the GitHub fake: a listed key is yes; an unlisted key is no; a forge outage is unknown for all five; a read-only caller gets unreadable from `pushAccess`; two `keyListed` calls for one user make one API call.
 - [ ] **Step 2: Run** `bun test lib/team/signing/__tests__/live-checks.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement** `live-checks.ts`.
 - [ ] **Step 4: Run** again. Expected: PASS.
@@ -170,7 +192,7 @@ test("pushAccessOf and repoAdminOf map the levels", () => { expect(pushAccessOf(
 
 ---
 
-### Task 5: Token scope for signing keys
+### Task 6: Token scope for signing keys
 
 **Files:**
 - Modify: `lib/setup/token-create.ts`
@@ -187,7 +209,7 @@ test("pushAccessOf and repoAdminOf map the levels", () => { expect(pushAccessOf(
 
 ---
 
-### Task 6: `rt team keys`
+### Task 7: `rt team keys`
 
 **Files:**
 - Create: `commands/team-keys.ts`
@@ -195,9 +217,9 @@ test("pushAccessOf and repoAdminOf map the levels", () => { expect(pushAccessOf(
 - Test: `commands/__tests__/team-keys.test.ts`
 
 **Interfaces:**
-- Consumes: Tasks 1 to 4; `forgeTokenLookupReal`, `tokenOrNull` (`lib/team/forge-token.ts`); the org remote (`teamRemote` in `lib/team/members.ts`).
+- Consumes: Tasks 1 to 5; `forgeTokenLookupReal`, `tokenOrNull` (`lib/team/forge-token.ts`); the org remote (`teamRemote` in `lib/team/members.ts`).
 - Produces:
-  - `rt team keys register [--json]`: refuses for a member ("only owners and admins sign"); `ensureSigningKey`; if the forge does not list it, `addOwnSigningKey` with title `mattstack <host>`; prints the fingerprint and "an admin adds it to the team's key list the next time they sign" (plan 4 does that).
+  - `rt team keys register [--json]`: refuses for a member ("only owners and admins sign"); `ensureSigningKey`; if the forge does not list it, `addOwnSigningKey` with title `mattstack <host>`; prints the fingerprint. On a signed org, plan 4 extends this verb to add the key to the key directory with a self-service link; before signing is on, the key sits on the forge for the conversion (plan 5) to pick up.
   - `rt team keys reset [--all] [--json]`: `replaceSigningKey`; removes this Mac's old key from the forge (by matching the previous public key), or with `--all` every key whose title starts `mattstack `; registers the new one. Plan 4 adds the self-service link.
   - `rt team keys status [--json]`: this Mac's fingerprint, whether the forge lists it, and the role rt sees.
   - `--json` envelopes: `{ fingerprint, registered: boolean, removed: string[] }`.
