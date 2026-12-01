@@ -776,7 +776,9 @@ test('Send pressed again while a busy turn holds the first message sends it once
   await press(pane, '1', 'message')
 
   const first = pane.post({ type: 'send', id: '1', text: 'here it is', done: true }, { in: 'human-todos-pane' })
-  await new Promise(resolve => setTimeout(resolve, 0))
+  // The hold is taken once the first Send's prompt is waiting, which is after it claimed the item; a slow machine can
+  // need more than one tick to get there.
+  for (let tick = 0; tick < 100 && fail.holdSubmit !== null; tick++) await new Promise(resolve => setTimeout(resolve, 0))
   await pane.post({ type: 'send', id: '1', text: 'here it is', done: true }, { in: 'human-todos-pane' })
   await pane.post({ type: 'send', id: '1', text: 'here it is', done: false }, { in: 'human-todos-pane' })
 
