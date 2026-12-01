@@ -550,6 +550,10 @@ body {
 .tui-flag[data-flag='stood-down'] {
   --flag: color-mix(in srgb, var(--text-4) 75%, transparent);
 }
+.tui-flag[data-flag='ready'] {
+  /* Accent blue, never green: green is the approved pill's color. */
+  --flag: var(--text-accent);
+}
 .tui-flag[data-flag='stacked'] {
   --flag: var(--text-cyan-vivid);
 }
@@ -596,22 +600,6 @@ body {
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
-}
-/* Accent blue, never green: it says the MR waits on reviewers, and green
-   is the approved pill's color. */
-.tui-ready-mark {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: var(--text-accent);
-}
-.tui-ready-mark svg {
-  display: block;
-  width: 14px;
-  height: 14px;
 }
 .tui-mark {
   display: inline-flex;
