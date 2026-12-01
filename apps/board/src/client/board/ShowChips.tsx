@@ -1,3 +1,5 @@
+import { Hand } from 'lucide-react';
+
 import { Tooltip } from '@mattstack/tui-kit';
 import { mrNouns, type ForgeKind } from '../../mr-ref.ts';
 import {
@@ -8,7 +10,6 @@ import {
 import { ALL_TURN, type TurnConfig } from '../../turn.ts';
 import type { ShowItem } from '../../view.ts';
 import { showLabel, type ShowMenuModel } from './Controls.tsx';
-import { MenuGlyph } from './icons.tsx';
 
 /** A long enough hover that sweeping across the row doesn't flash tips. */
 const TIP_DELAY_MS = 1000;
@@ -90,7 +91,7 @@ export function ShowChips({ show }: { show: ShowMenuModel }) {
                 />
                 {item === 'ready' && (
                   <span className="tui-show-chip-icon" aria-hidden="true">
-                    <MenuGlyph kind="hand" />
+                    <Hand size={14} strokeWidth={2.25} aria-hidden />
                   </span>
                 )}
                 <span className="tui-show-chip-label">

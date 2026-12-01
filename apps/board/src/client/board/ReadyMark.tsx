@@ -1,3 +1,5 @@
+import { Hand } from 'lucide-react';
+
 import { Tooltip } from '@mattstack/tui-kit';
 import {
   readySignal,
@@ -5,7 +7,6 @@ import {
   type ReadyRow,
   type ReadySignal,
 } from '../../ready.ts';
-import { MenuGlyph } from './icons.tsx';
 
 const SIGNAL_WORDS: Record<ReadySignal, string> = {
   label: 'label',
@@ -16,10 +17,7 @@ const SIGNAL_WORDS: Record<ReadySignal, string> = {
 
 /** Every ready signal this row shows, in the team's order, each worded for
     the marker's tooltip; a label signal names the labels that matched. */
-export function readyMatches(
-  mr: ReadyRow,
-  cfg: ReadyConfig
-): string[] {
+export function readyMatches(mr: ReadyRow, cfg: ReadyConfig): string[] {
   return cfg.signals
     .filter(s => readySignal(mr, { ...cfg, signals: [s] }) !== null)
     .map(s => {
@@ -44,7 +42,7 @@ export function ReadyMark({
   return (
     <Tooltip tip={tip}>
       <span className="tui-ready-mark" title="" aria-label={tip}>
-        <MenuGlyph kind="hand" />
+        <Hand size={14} aria-hidden />
         ready
       </span>
     </Tooltip>

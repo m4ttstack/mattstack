@@ -6,6 +6,12 @@ import { mergeBlockedReason } from '@mattstack/glance';
 import type { BoardMR } from '../../data.ts';
 import type { MrAction } from '../../mr-action.ts';
 import { forgeWord, mrNoun, mrRef, onGitHub } from '../../mr-ref.ts';
+import {
+  DEFAULT_READY,
+  readySignal,
+  type ReadyActionKind,
+  type ReadyConfig,
+} from '../../ready.ts';
 import { hasStackDescendants, isOwnMr, stackParents } from '../../view.ts';
 import type { BoardMRWithReview, OrgTeam } from '../types.ts';
 import { askPickerModel, type AskPickerModel } from './ask-picker.ts';
@@ -33,12 +39,6 @@ import {
 import { boardPeople, NO_PEOPLE, type People } from './people.ts';
 import { laneDismissed } from './row-status.ts';
 import { slackPosts } from './slack-posts.ts';
-import {
-  DEFAULT_READY,
-  readySignal,
-  type ReadyActionKind,
-  type ReadyConfig,
-} from '../../ready.ts';
 
 const READY_ACTION_LABEL: Record<ReadyActionKind, string> = {
   clearDraft: 'clear draft',
@@ -104,7 +104,6 @@ export function readyActionOptions(
   return out;
 }
 
-
 export type Lane = 'review' | 'respond' | 'doctor';
 export type Section =
   | 'top'
@@ -136,8 +135,6 @@ export type ActionGlyph =
         | 'play'
         | 'pulse'
         | 'checks'
-        | 'ready'
-        | 'hand'
         | 'tag'
         | 'bell';
     }
@@ -149,6 +146,7 @@ export type ActionGlyph =
   | { kind: 'flock' }
   | { kind: 'rt' }
   | { kind: 'shredder' }
+  | { kind: 'hand' }
   | { kind: 'help' }
   | { kind: 'emoji'; glyph: string };
 
@@ -309,7 +307,7 @@ const COPY: ActionGlyph = { kind: 'menu', name: 'copy' };
 const NOTE: ActionGlyph = { kind: 'menu', name: 'note' };
 const REFRESH: ActionGlyph = { kind: 'menu', name: 'refresh' };
 const DRAFT: ActionGlyph = { kind: 'flag', name: 'draft' };
-const READY: ActionGlyph = { kind: 'menu', name: 'hand' };
+const READY: ActionGlyph = { kind: 'hand' };
 const AGENT_CLOUD: ActionGlyph = { kind: 'agent-cloud' };
 const SLACK: ActionGlyph = { kind: 'slack' };
 const SHELL: ActionGlyph = { kind: 'menu', name: 'shell' };
