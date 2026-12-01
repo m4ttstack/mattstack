@@ -37,6 +37,7 @@ type FlyoutSection = Exclude<Section, 'top' | 'agent' | 'help'>;
 const FLYOUT: Record<FlyoutSection, [string, ActionGlyph]> = {
   flock: ['flock', { kind: 'flock' }],
   sessions: ['all agent actions', { kind: 'agent' }],
+  ready: ['ready actions', { kind: 'menu', name: 'checks' }],
   gitlab: ['gitlab', { kind: 'menu', name: 'branch' }],
   slack: ['slack', { kind: 'slack' }],
   more: ['more', { kind: 'menu', name: 'note' }],
@@ -92,9 +93,13 @@ function agentLabel(lane: Lane, text: string) {
   );
 }
 
-function iconLabel(icon: React.ReactNode, text: string) {
+function iconLabel(
+  icon: React.ReactNode,
+  text: string,
+  tone?: 'accent'
+) {
   return (
-    <span className="tui-menu-icon-label">
+    <span className="tui-menu-icon-label" data-tone={tone}>
       {icon}
       {text}
     </span>
@@ -104,7 +109,11 @@ function iconLabel(icon: React.ReactNode, text: string) {
 function entryLabel(e: MenuEntry, text: string) {
   const main = e.lane
     ? agentLabel(e.lane, text)
-    : iconLabel(e.glyph ? glyphNode(e.glyph, !!e.blocked) : null, text);
+    : iconLabel(
+        e.glyph ? glyphNode(e.glyph, !!e.blocked) : null,
+        text,
+        e.tone
+      );
   if (!e.blocked) return main;
   return (
     <span className="tui-menu-blocked">
@@ -337,7 +346,11 @@ function ActionMenu({
           <ContextMenu.Item
             key={`ask-${o.value}`}
             label={iconLabel(
-              e.glyph ? glyphNode(e.glyph) : null,
+              o.glyph
+                ? glyphNode(o.glyph)
+                : e.glyph
+                  ? glyphNode(e.glyph)
+                  : null,
               o.label ?? o.value
             )}
             hint={o.hint}

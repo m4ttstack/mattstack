@@ -57,6 +57,7 @@ export type RunnableRequest = Extract<
       | 'launch'
       | 'mr'
       | 'draft'
+      | 'ready'
       | 'react'
       | 'ask'
       | 'refresh'
@@ -70,6 +71,7 @@ const RUNNABLE = new Set<ActionRequest['kind']>([
   'launch',
   'mr',
   'draft',
+  'ready',
   'react',
   'ask',
   'refresh',
@@ -240,6 +242,48 @@ function postSpec(req: PostRequest, people: People): PostSpec {
         fresh: true,
         manyDone: done => `marked ${verb} on ${on(done)}`,
         manyFail: list => `couldn't mark ${list} ${verb}`,
+      };
+    }
+    case 'ready': {
+      type Step = { kind: string; status: string; note?: string };
+      const word: Record<string, string> = {
+        clearDraft: 'cleared draft',
+        label: 'added label',
+        slack: 'posted to the team channel',
+        reviewers: 'assigned reviewers',
+        githubTeam: 'requested the GitHub team',
+        notifyPeers: 'notified teammates',
+      };
+      const summary = (mr: BoardMR, r: ActionResult) => {
+        const steps = ((r.body as { steps?: Step[] } | undefined)?.steps ??
+          []) as Step[];
+        const done = steps
+          .filter(s => s.status === 'done')
+          .map(s => word[s.kind] ?? s.kind);
+        const failed = steps
+          .filter(s => s.status === 'failed')
+          .map(s => `${word[s.kind] ?? s.kind} failed${s.note ? ` (${s.note})` : ''}`);
+        const head = req.action
+          ? `${mrRef(mr)}: ${done.join(', ') || 'nothing to do'}`
+          : `${mrRef(mr)} is ready${done.length ? `: ${done.join(', ')}` : ''}`;
+        return failed.length ? `${head}; ${failed.join('; ')}` : head;
+      };
+      return {
+        path: '/ready',
+        payload: (mr, url) => ({
+          mrUrl: url,
+          iid: mr.iid,
+          ...(req.action ? { action: req.action } : {}),
+        }),
+        pending: mr => `setting ${mrRef(mr)} ready…`,
+        done: summary,
+        fail: (mr, r) =>
+          isUnanswered(r)
+            ? unanswered(mr, r)
+            : `couldn't set ${mrRef(mr)} ready${r.body?.reason ? `: ${r.body.reason}` : ` (${r.status})`}`,
+        fresh: true,
+        manyDone: done => `set ready: ${on(done)}`,
+        manyFail: list => `couldn't set ${list} ready`,
       };
     }
     case 'react': {
@@ -612,6 +656,14 @@ export function dispatchRowAction(
       return undefined;
     case 'ask':
       return runOne({ ...req, reviewer: opts.pick ?? req.reviewer }, mr, deps);
+    case 'ready':
+      return runOne(
+        opts.pick
+          ? { ...req, action: opts.pick as NonNullable<typeof req.action> }
+          : req,
+        mr,
+        deps
+      );
     case 'launch':
       return runOne(
         { ...req, person: opts.pick ?? req.person },

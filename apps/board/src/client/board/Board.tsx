@@ -1942,6 +1942,7 @@ export function Board() {
     ownTeam: data.ownTeam,
     help: help?.read.availability.state === 'ready',
     allMrs: data.mrs,
+    ready: data.ready ?? DEFAULT_READY,
   };
   // A remote board has no bulk actions (each needs the local server), so a
   // right-click there keeps the row's own menu instead of an empty one.

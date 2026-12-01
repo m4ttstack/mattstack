@@ -8,6 +8,7 @@ import {
 import { ALL_TURN, type TurnConfig } from '../../turn.ts';
 import type { ShowItem } from '../../view.ts';
 import { showLabel, type ShowMenuModel } from './Controls.tsx';
+import { MenuGlyph } from './icons.tsx';
 
 /** A long enough hover that sweeping across the row doesn't flash tips. */
 const TIP_DELAY_MS = 1000;
@@ -87,6 +88,11 @@ export function ShowChips({ show }: { show: ShowMenuModel }) {
                   checked={on}
                   onChange={() => show.toggle(item)}
                 />
+                {item === 'ready' && (
+                  <span className="tui-show-chip-icon" aria-hidden="true">
+                    <MenuGlyph kind="ready" />
+                  </span>
+                )}
                 <span className="tui-show-chip-label">
                   {showLabel(item, show.channel, show.prs, show.forge)}
                 </span>
