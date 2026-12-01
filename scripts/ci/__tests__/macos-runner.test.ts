@@ -15,6 +15,12 @@ describe("refusal", () => {
     expect(refusal(group)).toBeNull();
   });
 
+  test("allows a trusted teammate's PR, push, re-run and mixed queue run", () => {
+    const ed = "edroch";
+    expect(refusal({ ...pr, prAuthor: ed, actor: ed, triggeringActor: ed })).toBeNull();
+    expect(refusal({ ...group, actor: ed, triggeringActor: ed, groupAuthors: [{ login: OWNER, headRepo: REPO }, { login: ed, headRepo: REPO }] })).toBeNull();
+  });
+
   test.each<[string, Facts]>([
     ["another repo", { ...pr, repo: "m4ttstack/flock" }],
     ["another PR author", { ...pr, prAuthor: "someone" }],
