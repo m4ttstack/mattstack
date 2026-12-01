@@ -88,9 +88,9 @@ undone.
 - **Team scopes:** one per team listed in the org scope's roles block
   (`mattstack.org` `teams`), at `mattstack/teams/<team>/`. The set of team
   scopes comes from the signed org scope, never from a directory listing.
-- **Org scope:** everything under `ORG_MANAGED_ROOTS` that is not inside a
-  listed team's folder, plus the data branch's root files
-  (`ADMIN_ROOT_FILES`, `.gitignore`, `.gitattributes`). A root
+- **Org scope:** everything on the data branch that is not inside a listed
+  team's folder: `ORG_MANAGED_ROOTS`, the root files (`ADMIN_ROOT_FILES`,
+  `.gitignore`, `.gitattributes`) and any stray file anywhere. A root
   `.gitattributes` or `.gitignore` can change the bytes a checkout writes,
   so they are signed. A folder under `mattstack/teams/` that the roles block
   does not list (including a name that fails `TEAM_NAME_RE`) is in the org
@@ -114,6 +114,9 @@ canonical encoding of:
   branch onto the data branch), another org, or a fork;
 - `seq`: each accepted manifest's `seq` is exactly the previous accepted
   manifest's `seq` plus one;
+- `prev`: the hash of the manifest it replaces (absent only at `seq` 1).
+  The `prev` links form a hash chain per scope, so every earlier state of a
+  scope is fixed by the hash of any later accepted manifest;
 - the sorted list of `{path, mode, sha256}` for every file in the scope (the
   manifest excluded). Only regular files are allowed: a symlink or a
   submodule entry in a scope is tamper;
@@ -130,19 +133,23 @@ narrowed clone can check scopes it has not checked out.
   person's forge account as an SSH signing key through OAuth, titled with
   the Mac's name.
 - **Key directory:** the org scope holds `keys.json`, mapping each owner's
-  and admin's username to their public signing keys. Because it is signed,
-  any manifest in history can be checked against the directory as it stood
-  at that point, with no forge call, even after the key was removed from the
-  forge.
-- A key enters the directory only through an admin's or org owner's signed
-  change, and their rt adds it only after checking live that the forge lists
-  that key on that person's account. A person's own rt asks for this on
-  first run (a pending-key notice to admins), much as a join waits for
-  approval.
+  and admin's username to their public signing keys. Because it is signed
+  and hash-chained, a manifest in history can be checked against the
+  directory as it stood at that point, with no forge call.
+- **Who may change whose keys**, judged by the signer's role in the previous
+  accepted roles block and rechecked by every verifying Mac:
+  - an org owner's entry: only an org owner, or that owner themselves;
+  - an admin's or team owner's entry: an admin or org owner, or that person
+    themselves.
+  So an admin cannot add a key under an org owner's name.
+- **Self-service key link** (a new Mac, a reset, a lost Mac): a person who
+  holds a role in the previous accepted roles block may sign, with their new
+  key, a link that changes only their own directory entry. It is accepted
+  when the forge lists that new key on their account, checked live. This
+  keeps "an owner resets by signing in again" working for a sole owner.
 - **Reset:** the owner signs in again; rt removes that Mac's key from their
-  forge account and registers a new one; an admin's change swaps it in the
-  directory. `--all` removes every key rt registered on the account (a lost
-  Mac).
+  forge account, registers a new one, and signs a self-service link. `--all`
+  removes every key rt registered on the account.
 - **Push access** means push permission on the org repo itself, from the
   forge's repo permission API (GitHub's collaborator permission; GitLab's
   project access level, inherited included). It covers an org-owned repo, a
@@ -161,13 +168,17 @@ narrowed clone can check scopes it has not checked out.
 
 ### The trust record and the anchor
 
-Each Mac keeps a trust record per org, outside the clone: for each scope it
-reads or signs, the last accepted commit, `seq`, manifest hash, and a copy of
-the scope's files. This Mac's own signed, unpushed state counts as accepted.
+Each Mac keeps a trust record per org and per branch, outside the clone:
+for each scope it reads or signs, the accepted manifest hash, its commit,
+`seq`, and a copy of the scope's files. This Mac's own signed, unpushed state
+counts as accepted. An accepted state stays accepted: its checks, live ones
+included, are never repeated.
 
 **Anchors.** A Mac with no trust record accepts nothing on its own. An
-anchor gives it a starting point: the org identity plus, for every scope the
-issuing admin has accepted, that scope's `seq` and manifest hash.
+anchor gives it a starting point: the org identity, the branch, and for
+every scope the issuing admin has accepted, that scope's manifest hash and
+`seq`. Because manifests are hash-chained, an anchored manifest also fixes
+every earlier state of its scope.
 
 - **Join:** the invite carries the anchor.
 - **Reinstall or lost record:** the Mac is not anchored. Its shared scopes
@@ -183,54 +194,67 @@ issuing admin has accepted, that scope's `seq` and manifest hash.
   explicitly discards the record first. This stops someone who forged an
   org state from moving a colleague onto it with a "re-anchor" code.
 
-### Accepting new states: walk the chain
+### Accepting new states: follow the chain
 
-A Mac moves a scope forward by walking, in commit order, every manifest for
-that scope in the fetched history after its accepted commit, accepting each
-in turn. Commits whose files do not match any manifest (the intermediate
-commits a rebase leaves before its re-sign) are skipped; only manifests are
-links in the chain. Org scope first, then each team scope.
+Links are manifests, joined by `prev`, never by commit order, so merges,
+rebases and skipped intermediate commits do not matter. rt indexes every
+manifest for the scope in the fetched history by its hash.
 
-Each manifest in the walk is accepted when:
+To move a scope forward, a Mac takes the manifest at the tip, follows
+`prev` back until it reaches its accepted manifest, then checks each link
+forward from there. Org scope first, then each team scope.
+
+Each link is accepted when:
 
 1. The files at its commit match it exactly.
-2. It names this org, branch and scope, and its `seq` is the previous
-   accepted `seq` plus one.
+2. It names this org, branch and scope, its `seq` is the previous link's
+   plus one, and its `prev` is the previous link's hash.
 3. **Signature:** it verifies with a key that the key directory, in the org
-   state accepted at the previous link, lists for the signer.
+   state accepted at the previous link, lists for the signer. For a team
+   link, that is the org state accepted at the same commit.
 4. **Authority:**
    - Org scope: the signer's role is judged by the roles block in the
      previous accepted org state, never the one being accepted, so an edit
-     cannot grant itself the role that approves it. The Mac also reruns
-     `orgStoreChangeRefusal` on the roles block from the previous accepted
-     state to this one, with the signer's prior role, so an admin cannot make
-     themselves an org owner by hand.
+     cannot grant itself the role that approves it. The Mac reruns
+     `orgStoreChangeRefusal` on the roles block, and the key-change rule
+     above on `keys.json`, from the previous state to this one, with the
+     signer's prior role.
    - Team scope: the signer's role is judged by the org state accepted at
      the same commit. A team scope is never judged tampered on authority
      grounds while the org scope at that commit is not accepted; it waits.
 
-Walking link by link means a role change in the middle of a pull interval
-is applied in order: Carol made admin at seq 12 can sign seq 13, and Mallory
-demoted at seq 12 cannot sign seq 13.
+Checking link by link applies a role change in the middle of a pull interval
+in order: Carol made admin at seq 12 can sign seq 13, and Mallory demoted at
+seq 12 cannot sign seq 13.
 
-**The tip gets a live check too.** After the walk, the newest manifest's
-signer must still pass the live check for this Mac (key still listed on the
-forge, and push access where this Mac can read it). Historical links never
-need one: the key directory carries them.
+**Live checks.**
+- **The tip:** after the chain, the newest link's signer must pass the live
+  check for this Mac (key still listed on the forge, and push access where
+  this Mac can read it).
+- **Forge-vouched links, at any position:** a self-service key link and a
+  recovery link are verified against the forge's key listing, not the
+  directory, and get their live checks wherever they sit in the chain. A Mac
+  that cannot run those checks holds there (can't bridge). This is the only
+  case where a historical link needs the forge; a link a Mac has already
+  accepted is never rechecked.
+- Every other historical link needs no forge call: the key directory
+  carries it.
 
 **First acceptance of a team scope** with no accepted state (a person newly
-added to a team, a team the anchor did not cover) walks that scope from its
-first manifest (`seq` 1, written at conversion or team creation), with each
-link judged by the org state at its commit. A replayed older team state at
-the tip breaks the `seq` chain and is tamper.
+added to a team, a team the anchor did not cover) follows that team's chain
+from its tip back to its `seq` 1 link and checks each link forward. The org
+states those links are judged by are fixed by hash: each is in the `prev`
+chain of an org manifest this Mac accepted, so a history rewritten before
+the join cannot slip a forged early chain under a genuine anchor. A replayed
+older team state at the tip breaks the chain and is tamper.
 
 ### Outcomes
 
-- **Accepted:** the walk reaches the tip and the tip passes its live check.
+- **Accepted:** the chain reaches the tip and every check passes.
 - **Unverifiable:** a check could not run (no network, forge outage, rate
   limit, expired token). The Mac holds at its accepted state, shows "can't
   check <scope> right now", and retries. It never reverts.
-- **Stale signer:** the walk is valid but the tip's signer fails the live
+- **Stale signer:** the chain is valid but the tip's signer fails the live
   check (left the forge org, lost push access, key removed). This is either
   their last legitimate change or a change made after they were removed, and
   a Mac cannot tell which. The Mac holds at its accepted state, shows
@@ -240,40 +264,55 @@ the tip breaks the `seq` chain and is tamper.
   Removing a person (`rt team members remove`, a demotion, a key reset)
   re-signs every scope that person last signed, as part of the same change,
   so this outcome is rare.
-- **Can't bridge:** the Mac's accepted commit is not in the fetched history
-  (a rewritten branch) or the walk cannot get from it to the tip. The Mac
-  holds and asks for a re-anchor. It never reverts.
-- **Tampered:** a check ran and failed (hash mismatch, bad or missing
-  signature, a key the directory does not list, no authority, a broken
-  `seq` chain, wrong org or branch, a missing manifest, a symlink). The Mac
-  holds at its accepted state and shows "<scope> was changed outside
-  mattstack".
+- **Tampered:** the Mac's accepted manifest is in the fetched history, and
+  the tip does not chain to it with every check passing (hash mismatch, bad
+  or missing signature, a key the directory does not list, no authority, a
+  broken `seq` or `prev`, wrong org or branch, a missing manifest, a
+  symlink, a `prev` chain that skips past the accepted manifest). The Mac
+  holds and shows "<scope> was changed outside mattstack". An owner's or
+  admin's Mac reverts it.
+- **Rewound:** the Mac's accepted manifest is not in the fetched history at
+  all (a force-push or a rewritten branch, deliberate or not). An owner's or
+  admin's Mac restores it (below). Any other Mac holds and shows "waiting
+  for an owner to restore <scope>"; once the restore lands, its accepted
+  manifest is back in history and it carries on.
+- **Can't bridge:** the Mac cannot get from its accepted state to the tip
+  for a reason no owner's Mac can fix: a forge-vouched link it cannot check,
+  or a rewound branch with no restore after an owner has looked. It holds
+  and asks for a re-anchor. It never reverts.
 
 In every outcome but accepted the whole scope holds, never single files.
 After the layout bump, being signed is permanent: a missing manifest is
 tamper, never "not yet signed".
 
-### Reverting
+### Reverting and restoring
 
-Only a tampered outcome reverts. An owner's or admin's rt that sees one, for
-a scope it holds the role for:
+**Revert** (tampered). An owner's or admin's rt, for a scope it holds the
+role for:
 
-1. Takes the newest accepted state from the walk (the last good link before
-   the tamper), not its own snapshot, which may be stale after time offline.
-2. Commits those files on top of the tip, with a manifest signed at that
-   state's `seq` plus one. Tampered manifests never count toward `seq`, so a
-   huge `seq` in a forged manifest changes nothing. It never resets history,
-   which keeps clear of the data-branch guard.
-3. Pushes. Other Macs walk past the tampered commit (it matches no accepted
-   link) and accept the restore as the next link.
-4. Notifies the scope's owners, naming who pushed the bad change from the
-   forge's push record where the forge provides one, otherwise the commit
-   author marked "unverified".
+1. Takes the newest accepted link the chain reached, not its own snapshot,
+   which may be stale after time offline.
+2. Commits those files on top of the tip, with a manifest at that link's
+   `seq` plus one and `prev` pointing at it. Tampered manifests never count,
+   so a huge `seq` or a forged `prev` changes nothing. It never resets
+   history, which keeps clear of the data-branch guard.
+3. Pushes. Other Macs follow the new manifest's `prev` straight to the
+   accepted link, past the tampered commit.
 
-Two owners restoring at once: the second push rebases, finds the scope
-already restored, and drops its commit. Notifications for one scope are
-rate-limited, so repeated tampering is noise, never a stall: readers keep
-using the accepted state throughout.
+**Restore** (rewound). An owner's or admin's rt still holds its accepted
+commits in its local git objects. It merges that history back on top of the
+new tip, so every manifest it accepted is reachable again, then signs the
+scope at its accepted `seq` plus one with `prev` at its accepted manifest,
+and pushes. Two owner Macs with different accepted states both restore; the
+later push rebases onto the first and re-signs at the higher chain's `seq`
+plus one, keeping both chains reachable.
+
+**Both:** rt notifies the scope's owners, naming who pushed the bad change
+from the forge's push record where the forge provides one, otherwise the
+commit author marked "unverified". Two owners reverting at once: the second
+push rebases, finds the scope already reverted, and drops its commit.
+Notifications for one scope are rate-limited, so repeated tampering is
+noise, never a stall: readers keep using the accepted state throughout.
 
 ### Readers use the accepted state
 
@@ -304,7 +343,15 @@ using the accepted state throughout.
   (`home-snapshot.ts`). `manifest.json` is never text-merged: while
   rebasing local commits, rt drops their manifest changes, rebases the other
   files as today, walks the fetched base, and re-signs with `seq` = base
-  `seq` + 1. A conflict in a content file stops as today.
+  `seq` + 1 and `prev` = the base manifest. A conflict in a content file
+  stops as today.
+- **Trial branches** (`rt team branch use <name>`). Making a trial re-signs
+  every scope for the trial's branch name, continuing each chain (`prev` =
+  the data branch manifest). The trust record is kept per branch, so the
+  admin's Mac checks the trial against its own trial record. When a trial's
+  content moves to the data branch, the admin's rt re-signs each scope on
+  the data branch at its data-branch `seq` plus one; trial manifests never
+  verify on the data branch.
 - The daemon auto-commits into a scope only on a Mac with a role for it,
   and signs before committing.
 - Members are blocked at write time as today; a member's rt never signs.
@@ -316,8 +363,11 @@ using the accepted state throughout.
   An older rt holds its pull (`layoutGate`) instead of writing unsigned
   changes that newer rt would revert.
 - The conversion is a script an admin runs on purpose, never an automatic
-  write on first launch. It shows, per scope, what is about to be signed
-  (the files and who last changed each) and asks before signing. It writes
+  write on first launch. It shows the roles block first (who is an owner or
+  admin, and who last changed that), then, per scope, what is about to be
+  signed (the files and who last changed each), and asks before signing.
+  Someone who promoted themselves before signing existed is caught only by
+  this review. It writes
   the key directory with the keys of every owner and admin who has
   registered one, and signs every scope at `seq` 1, in one commit. The first
   signature blesses the repo as it stands; the review step is the only
@@ -331,7 +381,9 @@ using the accepted state throughout.
   the live check. That becomes its first accepted state, and it walks
   forward from there. A Mac whose older rt held its pull and updates later
   does the same, then walks the later links. This trusts the Mac's own last
-  pre-signing state, not whatever it fetches.
+  pre-signing state, not whatever it fetches. If the check fails (the
+  signer was not an admin in this Mac's pre-bump `HEAD`, or has since left),
+  the Mac holds and asks for a re-anchor; it never treats this as tamper.
 - Conversion scripts (`scripts/move-*.ts`) sign as their last step with the
   running admin's key.
 
@@ -340,21 +392,30 @@ using the accepted state throughout.
 A repo admin on the forge who has rt and a clone of the org repo runs
 `rt team recover`. It checks live that no owner or admin in the accepted
 roles block still has push access, writes a roles block and key directory
-naming the new owners, and signs the org scope. Macs that can read repo
-permissions accept it as a recovery link: the signer is a repo admin and no
-prior owner or admin still has push access. The `orgStoreChangeRefusal`
-rerun is skipped for this link, since the signer has no prior role.
-Read-only member Macs cannot run those checks, so the recovered org is
-unverifiable for them; the new owner re-anchors each of them, the same way
-as a reinstall. The new owners then re-sign team scopes as they change them.
+naming the new owners, and signs the org scope with a key the forge lists on
+the admin's account. This recovery link is forge-vouched: every Mac checks
+it live wherever it sits in the chain, now or later. It is accepted when the
+forge lists the signing key, the signer is a repo admin, and no owner or
+admin in the previous accepted roles block still has push access. The
+`orgStoreChangeRefusal` rerun is skipped for this link, since the signer
+has no prior role. A Mac that cannot run those checks (a read-only member
+Mac) holds at the recovery link as can't bridge; the new owner re-anchors
+each of them, the same way as a reinstall. The new owners then re-sign team
+scopes as they change them.
 
 ## Known limits
 
 - Roles name forge usernames. A forge rename drops that person's role until
   an admin edits the roles block.
-- A rewritten history (no branch protection is required) can hide a
-  demotion from a Mac that had not yet walked past it. A Mac whose accepted
-  commit disappears gets "can't bridge" and asks for a re-anchor.
+- A rewritten history (no branch protection is required) rewinds Macs
+  until an owner's or admin's Mac restores it. If every owner and admin Mac
+  is behind the demotion the rewrite hid, the restore cannot bring it back.
+- A forge-vouched link (self-service key, recovery) is checked live. If its
+  key has since been removed from the forge (a second reset before a Mac
+  caught up), a Mac that had not yet accepted it gets "can't bridge".
+- After a recovery, every member is asked to discard their record and
+  re-anchor, which is the same request a forger would make. The new owner
+  should send it through a channel the member already trusts.
 - Tampering produces reverts and notifications but never changes what
   anyone runs.
 - A Mac that is not anchored runs without shared scopes until an admin
@@ -385,9 +446,12 @@ as a reinstall. The new owners then re-sign team scopes as they change them.
 - A scope holds as a whole, never per file.
 - Checks read git objects, not the working tree.
 - Ordering is a strict per-scope `seq` chain, never wall-clock time.
-- A Mac walks every link, never jumps to the tip.
-- Only "tampered" reverts. Unverifiable, stale signer and can't bridge all
-  hold.
+- Manifests are hash-chained by `prev`; a Mac follows the chain, never
+  commit order, and checks every link, never just the tip.
+- Only "tampered" reverts and only "rewound" restores. Unverifiable, stale
+  signer and can't bridge all hold.
+- Who may change whose keys follows the roles; a person may always
+  self-service their own entry with a forge-listed key.
 - A Mac with no trust record needs an admin's anchor (invite or re-anchor),
   except the one-time upgrade bootstrap.
 - The root pointer on `main` stays unsigned, for the reason in Scopes.
