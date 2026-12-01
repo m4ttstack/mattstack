@@ -104,10 +104,30 @@ export async function patchTodo($: EngineInterface, id: string, change: Partial<
   await saveList($)
 }
 
+// Each notice names its item and outcome, so the same text twice is one dismissal retried, kept once.
 export async function addNotice($: EngineInterface, text: string): Promise<void> {
   await ensureLoaded($)
-  await update($, notices, list => [...list, text])
+  await update($, notices, list => (list.includes(text) ? list : [...list, text]))
   await saveList($)
+}
+
+// For work that outlives an await (a prompt waiting out a busy turn): it changes the item only while `session`'s list
+// is the one loaded, and only the item it started from. Ids restart in every list, so an id alone could name another
+// session's item. False when nothing changed.
+export async function patchSame($: EngineInterface, session: string, was: Todo, change: Partial<Todo>): Promise<boolean> {
+  if ((await read($, loadedFor)) !== session || session === leaving) return false
+  const isSame = (t: Todo) =>
+    t.id === was.id && t.title === was.title && t.forwardedTo === was.forwardedTo && t.from?.session === was.from?.session && t.from?.itemId === was.from?.itemId
+  let isChanged = false
+  await update($, todos, list =>
+    list.map(t => {
+      if (!isSame(t)) return t
+      isChanged = true
+      return { ...t, ...change }
+    }),
+  )
+  if (isChanged) await saveList($)
+  return isChanged
 }
 
 export async function listNotices($: EngineInterface): Promise<string[]> {

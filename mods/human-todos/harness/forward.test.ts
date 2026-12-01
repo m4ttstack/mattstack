@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { SESSION, children, mailbox, pid, press, startSession, world } from './test-world'
+import { SESSION, children, exits, mailbox, pid, press, startSession, world } from './test-world'
 
 const ADD = 'mcp__human-todos__add'
 const LIST = 'mcp__human-todos__list'
@@ -667,4 +667,89 @@ test('a resume away drops the steps it handed back from the list it leaves', asy
   await $.session.end({ reason: 'resume', sessionId: SESSION, resume: { id: 'sess-2' } })
 
   expect((w.store.get(`list:${SESSION}`) as Saved).todos.map(t => t.id)).toEqual(['2'])
+})
+
+test('a reclaim whose withdraw cannot be sent keeps the step forwarded until it can', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on, { env: forwarding })
+  const stub = await worker($, w, box)
+  box.alive(SHEPHERD, 0)
+  box.fail.mv = true
+  await w.clock.advance(61_000)
+  await w.clock.settle()
+  expect(w.sent).toEqual([])
+  expect(stub()?.forwardedTo).toBe(SHEPHERD)
+
+  box.fail.mv = false
+  await w.clock.advance(1000)
+  await w.clock.settle()
+  expect(w.sent).toEqual([RECLAIMED])
+  expect(stub()?.forwardedTo).toBeUndefined()
+  expect(box.messages(SHEPHERD).at(-1)).toEqual({ kind: 'withdraw', from: SESSION, itemId: '1' })
+})
+
+test('a shepherd back while the reclaim prompt waits still drops its copy', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on, { env: forwarding })
+  const stub = await worker($, w, box)
+  box.alive(SHEPHERD, 0)
+  let accept = () => {}
+  w.fail.holdSubmit = new Promise<void>(resolve => {
+    accept = resolve
+  })
+  await w.clock.advance(61_000)
+  box.alive(SHEPHERD, NOW + 10_000_000)
+  accept()
+  await w.clock.settle()
+
+  expect(w.sent).toEqual([RECLAIMED])
+  expect(stub()?.forwardedTo).toBeUndefined()
+  expect(box.messages(SHEPHERD).at(-1)).toEqual({ kind: 'withdraw', from: SESSION, itemId: '1' })
+})
+
+test('a return whose prompt is accepted after a /resume leaves the next session\'s item of the same number alone', async ($, on) => {
+  const other = { id: '1', kind: 'task', title: 'Other', status: 'open', forwardedTo: SHEPHERD }
+  const w = world(on, { entries: { 'list:sess-2': { todos: [other], nextId: 2, savedAt: NOW } } })
+  const box = mailbox(on, { env: forwarding })
+  await worker($, w, box)
+  box.deliver(SESSION, { kind: 'returned', itemId: '1' })
+  let accept = () => {}
+  w.fail.holdSubmit = new Promise<void>(resolve => {
+    accept = resolve
+  })
+  await w.clock.advance(1000)
+  await $.session.end({ reason: 'resume', sessionId: SESSION, resume: { id: 'sess-2' } })
+  w.setSession('sess-2')
+  await $.tool.call({ tool: LIST })
+  accept()
+  await w.clock.settle()
+
+  expect((w.store.get('list:sess-2') as Saved).todos[0]).toMatchObject({ title: 'Other', forwardedTo: SHEPHERD })
+  expect(box.messages(SESSION)).toEqual([{ kind: 'returned', itemId: '1' }])
+})
+
+test('a run result whose reply cannot be sent is kept and sent on a later poll', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on, { run: argv => (argv[0] === '/bin/sh' ? { exitCode: 0, stdout: '', stderr: '' } : undefined) })
+  children(on, () => exits([pid(7), { stream: 'stderr', text: 'nope\n' }], 2))
+  await startSession($)
+  await $.command.run({ command: 'todos-runner', args: 'local' })
+  box.alive(WORKER, NOW)
+  box.deliver(SESSION, { ...look, input: { kind: 'run', title: 'Build', script: 'make', cwd: '/w' } })
+  await w.clock.advance(1000)
+  const pane = await $.ui.mount(PANE)
+  box.fail.mv = true
+  await press(pane, '1', 'run')
+  await press(pane, '1', 'confirm')
+  await w.clock.settle()
+  expect((w.store.get(`list:${SESSION}`) as Saved).todos[0]?.status).toBe('failed')
+  expect(box.messages(WORKER)).toEqual([])
+
+  box.fail.mv = false
+  await w.clock.advance(1000)
+  await w.clock.settle()
+  expect(box.messages(WORKER)).toMatchObject([{ kind: 'reply', itemId: '4', outcome: { kind: 'ran', exitCode: 2 } }])
+  await w.clock.advance(1000)
+  await w.clock.settle()
+  expect(box.messages(WORKER)).toHaveLength(1)
 })

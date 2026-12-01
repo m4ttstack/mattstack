@@ -5,7 +5,7 @@ import { send } from './forward'
 import { TITLE, tail } from './items'
 import { writeRunLog } from './logs'
 import { syncSpinner } from './spinner'
-import { addNotice, dropNotices, listNotices, patchTodo } from './store'
+import { addNotice, dropNotices, listNotices, patchSame, patchTodo } from './store'
 
 // `spill` is the output a local run held before `outputTail`, as writeRunLog takes it.
 export type Outcome =
@@ -113,25 +113,44 @@ async function replyTo(
   if (replying.has(claim)) return false
   replying.add(claim)
   try {
-    const { spill: _spill, ...sent } = outcome as Outcome & { spill?: unknown }
-    // A run's outcome cannot be pressed again (the run is over), so its item settles even when the reply fails.
+    const { spill: _spill, ...rest } = outcome as Outcome & { spill?: unknown }
+    const sent = rest as Outcome
+    // A run's outcome cannot be pressed again (the run is over): its item settles and the reply waits for a later poll.
     const isRunOutcome = outcome.kind === 'ran' || outcome.kind === 'stopped' || outcome.kind === 'ended'
     let isSent = true
     try {
-      await send($, from.session, { kind: 'reply', itemId: from.itemId, outcome: sent as Outcome, ...(log !== undefined && { log }) })
+      await sendReply($, from, sent, log)
     } catch {
       isSent = false
       $.ui.log(`could not reply to ${from.session} about #${todo.id}`, { to: 'debug' })
-      $.ui.toast(`Could not tell the worker about #${todo.id}`)
-      if (!isRunOutcome) return false
+      if (!isRunOutcome) {
+        $.ui.toast(`Could not tell the worker about #${todo.id}`)
+        return false
+      }
     }
-    // patchTodo matches by id alone, so after a session switch it would settle the new session's item of the same number.
-    if ((await $.session.id()) !== session) return isSent
-    await patchTodo($, todo.id, settle(todo, outcome, log).patch)
+    const pending = isSent ? {} : { pendingReply: { outcome: sent, ...(log !== undefined && { log }) } }
+    await patchSame($, session, todo, { ...settle(todo, outcome, log).patch, ...pending })
     await syncSpinner($)
     return isSent
   } finally {
     replying.delete(claim)
+  }
+}
+
+function sendReply($: EngineInterface, from: NonNullable<Todo['from']>, outcome: Outcome, log: string | null | undefined): Promise<void> {
+  return send($, from.session, { kind: 'reply', itemId: from.itemId, outcome, ...(log !== undefined && { log }) })
+}
+
+// Sends the run results whose replies could not be written when their runs ended.
+export async function retryReplies($: EngineInterface, session: string, list: readonly Todo[]): Promise<void> {
+  for (const t of list) {
+    if (!t.from || !t.pendingReply) continue
+    try {
+      await sendReply($, t.from, t.pendingReply.outcome as Outcome, t.pendingReply.log)
+    } catch {
+      continue
+    }
+    await patchSame($, session, t, { pendingReply: undefined })
   }
 }
 
@@ -141,13 +160,15 @@ export async function deliver($: EngineInterface, todo: Todo, outcome: Outcome, 
   const session = await $.session.id()
   const { patch, text } = settle(todo, outcome, log)
   if (outcome.kind === 'skipped') {
-    // The notice first: a stub settled with no notice behind it would drop the dismissal for good.
+    // The notice first: a stub settled with no notice behind it would drop the dismissal for good. The notice is
+    // idempotent, so a retry after a failed patch stores it once.
+    if ((await $.session.id()) !== session) return false
     await addNotice($, `[${TITLE}] ${text}`)
-    await patchTodo($, todo.id, patch)
+    await patchSame($, session, todo, patch)
     return true
   }
   if (!(await tell($, text))) return false
-  if ((await $.session.id()) === session) await patchTodo($, todo.id, patch)
+  await patchSame($, session, todo, patch)
   return true
 }
 

@@ -304,7 +304,7 @@ export function herdrFake({ hasRt = true, servers: running = { [BG]: true } }: {
   const workspaceServer = new Map<string, string | undefined>()
   const panes = new Map<string, FakePane>()
   const labels = new Map<string, string>()
-  const state = { hasRt, isCtrlCEnding: true, isKillRefused: false, printsPid: true, isInfoRefused: false, isCreateRefused: false, isRunRefused: false, isMissing: false, canStart: true }
+  const state = { hasRt, isCtrlCEnding: true, isKillRefused: false, printsPid: true, isInfoRefused: false, isCreateRefused: false, isRunRefused: false, isMissing: false, canStart: true, isCloseRefused: false }
   let seq = 0
   const ok = (stdout = ''): Reply => ({ exitCode: 0, stdout, stderr: '' })
   const no = (): Reply => ({ exitCode: 1, stdout: '', stderr: 'failed' })
@@ -377,6 +377,7 @@ export function herdrFake({ hasRt = true, servers: running = { [BG]: true } }: {
         labels.set(w[3] ?? '', w[4] ?? '')
         return ok()
       case 'tab close':
+        if (state.isCloseRefused) return no()
         for (const pane of panes.values()) if (pane.tab === w[3]) pane.isAlive = false
         return ok()
       case 'tab focus':

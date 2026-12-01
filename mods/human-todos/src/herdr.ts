@@ -374,7 +374,11 @@ export async function cleanupHerdr($: EngineInterface, todo: Todo): Promise<void
     run.isGone = true
     end(todo.token)
   }
-  if (todo.tabId && todo.herdrSession) await herdr($, todo.herdrSession, `tab close ${quote(todo.tabId)}`)
+  if (todo.tabId && todo.herdrSession) {
+    // A tab herdr would not close may still be running the script, so it is not counted as stopped.
+    const closed = await herdr($, todo.herdrSession, `tab close ${quote(todo.tabId)}`)
+    if (closed.exitCode !== 0) throw new Error(`herdr could not close tab ${todo.tabId}`)
+  }
   // A local run's log is the local runner's to remove; this is the one Show wrote.
   if (todo.runner === 'herdr' && todo.logPath) await $.process.run(['rm', '-f', '--', todo.logPath]).catch(() => undefined)
 }

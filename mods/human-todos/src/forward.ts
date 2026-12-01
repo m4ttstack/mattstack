@@ -55,13 +55,21 @@ export async function send($: EngineInterface, toSession: string, message: Messa
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null
 
+// Every field add reads, typed as AddInput has it, so a malformed add is set aside before anything handles it.
+function isAddInput(v: unknown): v is AddInput {
+  if (!isRecord(v) || typeof v.kind !== 'string' || typeof v.title !== 'string') return false
+  const isOptionalText = (key: string) => v[key] === undefined || typeof v[key] === 'string'
+  const isPaths = v.paths === undefined || (Array.isArray(v.paths) && v.paths.every(p => typeof p === 'string'))
+  return isPaths && ['detail', 'script', 'url', 'cwd', 'doneLabel'].every(isOptionalText)
+}
+
 function isMessage(v: unknown): v is Message {
   if (!isRecord(v)) return false
   const isText = (key: string) => typeof v[key] === 'string'
   const isSender = typeof v.from === 'string' && isSessionId(v.from)
   switch (v.kind) {
     case 'add':
-      return isSender && isText('label') && isText('itemId') && isRecord(v.input) && typeof v.input.kind === 'string' && typeof v.input.title === 'string'
+      return isSender && isText('label') && isText('itemId') && isAddInput(v.input)
     case 'withdraw':
       return isSender && isText('itemId')
     case 'reply':

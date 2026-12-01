@@ -44,6 +44,8 @@ export type Todo = {
   from?: { session: string; itemId: string; label: string }
   // The `from` session's heartbeat is stale: a reply waits until that session is resumed.
   isSenderGone?: boolean
+  // A finished run's reply that could not be written yet; the poll sends it. `outcome` is report.ts's Outcome.
+  pendingReply?: { outcome: { kind: string } & Record<string, unknown>; log?: string | null }
 }
 
 declare module 'claude-code' {

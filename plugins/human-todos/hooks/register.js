@@ -1177,8 +1177,23 @@ async function patchTodo($, id, change) {
 }
 async function addNotice($, text) {
   await ensureLoaded($);
-  await update($, notices, (list) => [...list, text]);
+  await update($, notices, (list) => list.includes(text) ? list : [...list, text]);
   await saveList($);
+}
+async function patchSame($, session, was, change) {
+  if (await read($, loadedFor) !== session || session === leaving)
+    return false;
+  const isSame = (t) => t.id === was.id && t.title === was.title && t.forwardedTo === was.forwardedTo && t.from?.session === was.from?.session && t.from?.itemId === was.from?.itemId;
+  let isChanged = false;
+  await update($, todos, (list) => list.map((t) => {
+    if (!isSame(t))
+      return t;
+    isChanged = true;
+    return { ...t, ...change };
+  }));
+  if (isChanged)
+    await saveList($);
+  return isChanged;
 }
 async function listNotices($) {
   await ensureLoaded($);
@@ -1631,8 +1646,11 @@ async function cleanupHerdr($, todo) {
     run.isGone = true;
     end(todo.token);
   }
-  if (todo.tabId && todo.herdrSession)
-    await herdr($, todo.herdrSession, `tab close ${quote(todo.tabId)}`);
+  if (todo.tabId && todo.herdrSession) {
+    const closed = await herdr($, todo.herdrSession, `tab close ${quote(todo.tabId)}`);
+    if (closed.exitCode !== 0)
+      throw new Error(`herdr could not close tab ${todo.tabId}`);
+  }
   if (todo.runner === "herdr" && todo.logPath)
     await $.process.run(["rm", "-f", "--", todo.logPath]).catch(() => {
       return;
@@ -1685,6 +1703,13 @@ async function send($, toSession, message) {
   await run($, ["mv", "-f", "--", temp, `${folder}/${name}`]);
 }
 var isRecord = (v) => typeof v === "object" && v !== null;
+function isAddInput(v) {
+  if (!isRecord(v) || typeof v.kind !== "string" || typeof v.title !== "string")
+    return false;
+  const isOptionalText = (key) => v[key] === undefined || typeof v[key] === "string";
+  const isPaths = v.paths === undefined || Array.isArray(v.paths) && v.paths.every((p) => typeof p === "string");
+  return isPaths && ["detail", "script", "url", "cwd", "doneLabel"].every(isOptionalText);
+}
 function isMessage(v) {
   if (!isRecord(v))
     return false;
@@ -1692,7 +1717,7 @@ function isMessage(v) {
   const isSender = typeof v.from === "string" && isSessionId(v.from);
   switch (v.kind) {
     case "add":
-      return isSender && isText("label") && isText("itemId") && isRecord(v.input) && typeof v.input.kind === "string" && typeof v.input.title === "string";
+      return isSender && isText("label") && isText("itemId") && isAddInput(v.input);
     case "withdraw":
       return isSender && isText("itemId");
     case "reply":
@@ -1847,39 +1872,56 @@ async function replyTo($, session, todo, from, outcome, log) {
     return false;
   replying.add(claim);
   try {
-    const { spill: _spill, ...sent } = outcome;
+    const { spill: _spill, ...rest } = outcome;
+    const sent = rest;
     const isRunOutcome = outcome.kind === "ran" || outcome.kind === "stopped" || outcome.kind === "ended";
     let isSent = true;
     try {
-      await send($, from.session, { kind: "reply", itemId: from.itemId, outcome: sent, ...log !== undefined && { log } });
+      await sendReply($, from, sent, log);
     } catch {
       isSent = false;
       $.ui.log(`could not reply to ${from.session} about #${todo.id}`, { to: "debug" });
-      $.ui.toast(`Could not tell the worker about #${todo.id}`);
-      if (!isRunOutcome)
+      if (!isRunOutcome) {
+        $.ui.toast(`Could not tell the worker about #${todo.id}`);
         return false;
+      }
     }
-    if (await $.session.id() !== session)
-      return isSent;
-    await patchTodo($, todo.id, settle(todo, outcome, log).patch);
+    const pending = isSent ? {} : { pendingReply: { outcome: sent, ...log !== undefined && { log } } };
+    await patchSame($, session, todo, { ...settle(todo, outcome, log).patch, ...pending });
     await syncSpinner($);
     return isSent;
   } finally {
     replying.delete(claim);
   }
 }
+function sendReply($, from, outcome, log) {
+  return send($, from.session, { kind: "reply", itemId: from.itemId, outcome, ...log !== undefined && { log } });
+}
+async function retryReplies($, session, list) {
+  for (const t of list) {
+    if (!t.from || !t.pendingReply)
+      continue;
+    try {
+      await sendReply($, t.from, t.pendingReply.outcome, t.pendingReply.log);
+    } catch {
+      continue;
+    }
+    await patchSame($, session, t, { pendingReply: undefined });
+  }
+}
 async function deliver($, todo, outcome, log) {
   const session = await $.session.id();
   const { patch, text } = settle(todo, outcome, log);
   if (outcome.kind === "skipped") {
+    if (await $.session.id() !== session)
+      return false;
     await addNotice($, `[${TITLE}] ${text}`);
-    await patchTodo($, todo.id, patch);
+    await patchSame($, session, todo, patch);
     return true;
   }
   if (!await tell($, text))
     return false;
-  if (await $.session.id() === session)
-    await patchTodo($, todo.id, patch);
+  await patchSame($, session, todo, patch);
   return true;
 }
 async function tell($, text) {
@@ -3115,9 +3157,8 @@ async function handle($, session, name, message) {
       inBackground($, session, name, stub.id, async () => {
         if (!await tell($, text))
           return false;
-        if (await $.session.id() !== session)
+        if (!await patchSame($, session, stub, { forwardedTo: undefined }))
           return false;
-        await patchTodo($, stub.id, { forwardedTo: undefined });
         await openPane($);
         return true;
       });
@@ -3182,12 +3223,11 @@ async function reclaimStubs($, session) {
       continue;
     busyStubs.add(stub);
     const text = `#${t.id} ${JSON.stringify(t.title)}: the session that started you has stopped, so this step is back in your own ${TITLE} pane.`;
-    tell($, text).then(async (isTaken) => {
-      if (!isTaken || await $.session.id() !== session)
+    send($, to, { kind: "withdraw", from: session, itemId: t.id }).then(async () => {
+      if (!await tell($, text))
         return;
-      await send($, to, { kind: "withdraw", from: session, itemId: t.id }).catch(() => {});
-      await patchTodo($, t.id, { forwardedTo: undefined });
-      await openPane($);
+      if (await patchSame($, session, t, { forwardedTo: undefined }))
+        await openPane($);
     }).catch(() => {}).finally(() => busyStubs.delete(stub));
   }
   for (const to of goneSince.keys())
@@ -3206,17 +3246,15 @@ async function pollInbox($) {
     for (const { name, message } of await readInbox($, session)) {
       if (!await isHere())
         return;
-      let isHandled;
-      try {
-        isHandled = await handle($, session, name, message);
-      } catch {
-        await quarantine($, session, name);
-        continue;
-      }
+      const isHandled = await handle($, session, name, message).catch(() => {
+        $.ui.log(`could not handle message ${name}; trying again next tick`, { to: "debug" });
+        return false;
+      });
       if (isHandled)
         await consume($, session, name);
     }
     await markSenders($);
+    await retryReplies($, session, await listTodos($));
     await reclaimStubs($, session);
   } catch {} finally {
     isPolling = false;

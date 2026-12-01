@@ -1,11 +1,11 @@
 import type { EngineInterface, Timer } from 'claude-code'
 
 import type { Todo } from '../types'
-import { BEAT_MS, POLL_MS, beat, consume, isAlive, quarantine, readInbox, send } from './forward'
+import { BEAT_MS, POLL_MS, beat, consume, isAlive, readInbox, send } from './forward'
 import type { Message } from './forward'
 import { TITLE, checkKind } from './items'
-import { deliver, tell } from './report'
-import { addTodo, isLeaving, listTodos, patchTodo, removeTodos } from './store'
+import { deliver, retryReplies, tell } from './report'
+import { addTodo, isLeaving, listTodos, patchSame, patchTodo, removeTodos } from './store'
 import { clampScroll, cleanup, openPane } from './wiring'
 
 let timers: Timer[] = []
@@ -78,8 +78,7 @@ async function handle($: EngineInterface, session: string, name: string, message
       inBackground($, session, name, stub.id, async () => {
         if (!(await tell($, text))) return false
         // A /resume while the prompt waited out a busy turn leaves this message for when its session is back.
-        if ((await $.session.id()) !== session) return false
-        await patchTodo($, stub.id, { forwardedTo: undefined })
+        if (!(await patchSame($, session, stub, { forwardedTo: undefined }))) return false
         await openPane($)
         return true
       })
@@ -146,14 +145,12 @@ async function reclaimStubs($: EngineInterface, session: string): Promise<void> 
     if (now - since < GONE_MS || busyStubs.has(stub)) continue
     busyStubs.add(stub)
     const text = `#${t.id} ${JSON.stringify(t.title)}: the session that started you has stopped, so this step is back in your own ${TITLE} pane.`
-    void tell($, text)
-      .then(async isTaken => {
-        if (!isTaken || (await $.session.id()) !== session) return
-        // The shepherd may yet be resumed with its copy, or be back already: the withdraw waits in its inbox, so the
-        // step lives in one pane only.
-        await send($, to, { kind: 'withdraw', from: session, itemId: t.id }).catch(() => {})
-        await patchTodo($, t.id, { forwardedTo: undefined })
-        await openPane($)
+    // The withdraw goes first: the shepherd may yet be resumed with its copy, or be back already, and the withdraw
+    // waiting in its inbox keeps the step in one pane. One that cannot be sent leaves the stub forwarded for a later tick.
+    void send($, to, { kind: 'withdraw', from: session, itemId: t.id })
+      .then(async () => {
+        if (!(await tell($, text))) return
+        if (await patchSame($, session, t, { forwardedTo: undefined })) await openPane($)
       })
       .catch(() => {})
       .finally(() => busyStubs.delete(stub))
@@ -173,16 +170,16 @@ export async function pollInbox($: EngineInterface): Promise<void> {
     if (!(await isHere())) return
     for (const { name, message } of await readInbox($, session)) {
       if (!(await isHere())) return
-      let isHandled: boolean
-      try {
-        isHandled = await handle($, session, name, message)
-      } catch {
-        await quarantine($, session, name)
-        continue
-      }
+      // readInbox already moved every malformed message aside, so a failure here is operational: the message stays
+      // for the next tick, and the ones behind it still run.
+      const isHandled = await handle($, session, name, message).catch(() => {
+        $.ui.log(`could not handle message ${name}; trying again next tick`, { to: 'debug' })
+        return false
+      })
       if (isHandled) await consume($, session, name)
     }
     await markSenders($)
+    await retryReplies($, session, await listTodos($))
     await reclaimStubs($, session)
   } catch {
     // The next tick tries again.
