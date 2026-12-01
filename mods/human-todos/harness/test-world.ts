@@ -143,8 +143,8 @@ export function mailbox(
   const fake = fakeFiles()
   // `hold.read` and `hold.run`, when set, keep the next read or command waiting until they settle, as a slow disk would.
   const hold = { read: null as Promise<void> | null, run: null as Promise<void> | null }
-  // `fail.mv` refuses every move, so no message can be sent.
-  const fail = { mv: false }
+  // `fail.mv` refuses every move, so no message can be sent; `fail.rm` every removal, so none can be consumed.
+  const fail = { mv: false, rm: false }
   let delivered = 0
   // Every write and command in the order the plugin made them.
   const log: string[] = []
@@ -170,7 +170,8 @@ export function mailbox(
     hold.run = null
     if (held) await held
     log.push(e.argv.join(' '))
-    if (fail.mv && e.argv[0] === 'mv') return { value: { exitCode: 1, stdout: '', stderr: 'mv: refused', isStdoutTruncated: false, isStderrTruncated: false } }
+    if ((fail.mv && e.argv[0] === 'mv') || (fail.rm && e.argv[0] === 'rm'))
+      return { value: { exitCode: 1, stdout: '', stderr: `${e.argv[0]}: refused`, isStdoutTruncated: false, isStderrTruncated: false } }
     const ran = fake.run(e.argv) ?? run?.(e.argv)
     return ran ? { value: { ...ran, isStdoutTruncated: false, isStderrTruncated: false } } : { deny: `unexpected command ${e.argv.join(' ')}` }
   })

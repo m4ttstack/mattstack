@@ -454,9 +454,13 @@ test('a reply whose delivery ends while a later poll holds its file is delivered
 })
 
 // A shepherd running a forwarded run item locally: #1, the worker's #4, its script still going.
-async function running($: Parameters<typeof startSession>[0], on: Parameters<typeof children>[0]) {
+// `isKillRefused` has the engine refuse every kill, so the run cannot be stopped.
+async function running($: Parameters<typeof startSession>[0], on: Parameters<typeof children>[0], { isKillRefused = false } = {}) {
   const w = world(on)
-  const box = mailbox(on, { run: argv => (argv[0] === '/bin/sh' ? { exitCode: 0, stdout: '', stderr: '' } : undefined) })
+  const box = mailbox(on, {
+    run: argv =>
+      argv[0] !== '/bin/sh' || (isKillRefused && (argv.at(-1) ?? '').includes('kill -')) ? undefined : { exitCode: 0, stdout: '', stderr: '' },
+  })
   children(on, () =>
     (async function* () {
       yield pid(4242)
@@ -476,7 +480,7 @@ async function running($: Parameters<typeof startSession>[0], on: Parameters<typ
   expect((w.store.get(`list:${SESSION}`) as Saved).todos[0]?.status).toBe('running')
   const stopped = () => box.log.findIndex(l => l.includes('kill -TERM'))
   const handed = () => box.log.findIndex(l => l.startsWith(`write ${box.inbox(WORKER)}/`))
-  return { box, stopped, handed }
+  return { w, box, pane, stopped, handed }
 }
 
 test('a clear stops a running forwarded item before handing it back', async ($, on) => {
@@ -752,4 +756,110 @@ test('a run result whose reply cannot be sent is kept and sent on a later poll',
   await w.clock.advance(1000)
   await w.clock.settle()
   expect(box.messages(WORKER)).toHaveLength(1)
+})
+
+test('a send whose move fails leaves no hidden temp file behind', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on, { env: forwarding })
+  box.alive(SHEPHERD, NOW)
+  await startSession($)
+  box.fail.mv = true
+  await $.tool.call({ tool: ADD, kind: 'task', title: 'Look' })
+
+  expect([...box.files.keys()].filter(k => k.endsWith('.tmp'))).toEqual([])
+  expect(w.opened.length).toBeGreaterThan(0)
+})
+
+test('a reply whose outcome lacks the fields its kind needs goes to bad/', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on, { env: forwarding })
+  await worker($, w, box)
+  box.deliver(SESSION, { kind: 'reply', itemId: '1', outcome: { kind: 'ran', outputTail: 'x' } }, '000000000000001-a.json')
+  box.deliver(SESSION, { kind: 'reply', itemId: '1', outcome: { kind: 'message', text: 5, done: true } }, '000000000000002-b.json')
+  await w.clock.advance(1000)
+  await w.clock.settle()
+
+  expect(w.sent).toEqual([])
+  expect(box.files.has(`${box.inbox(SESSION)}/bad/000000000000001-a.json`)).toBe(true)
+  expect(box.files.has(`${box.inbox(SESSION)}/bad/000000000000002-b.json`)).toBe(true)
+})
+
+test('a reclaim whose prompt is refused still brings the step back, and the agent hears with its next prompt', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on, { env: forwarding })
+  const stub = await worker($, w, box)
+  box.alive(SHEPHERD, 0)
+  w.fail.submit = true
+  await w.clock.advance(61_000)
+  await w.clock.settle()
+
+  expect(stub()?.forwardedTo).toBeUndefined()
+  expect(w.opened.length).toBeGreaterThan(0)
+  expect((w.store.get(`list:${SESSION}`) as Notices).notices).toEqual([RECLAIMED])
+  expect(box.messages(SHEPHERD).filter(m => m.kind === 'withdraw')).toHaveLength(1)
+})
+
+test('a message that cannot be removed does not hold up the ones behind it', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on)
+  await startSession($)
+  box.alive(WORKER, NOW)
+  box.fail.rm = true
+  box.deliver(SESSION, look, '000000000000001-a.json')
+  box.deliver(SESSION, { ...look, itemId: '5', input: { kind: 'task', title: 'Other' } }, '000000000000002-b.json')
+  await w.clock.advance(1000)
+
+  expect((w.store.get(`list:${SESSION}`) as Saved).todos.map(t => t.title)).toEqual(['[board-79] Look', '[board-79] Other'])
+})
+
+test('Clear finished keeps a finished run whose reply has not gone yet', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on, { run: argv => (argv[0] === '/bin/sh' ? { exitCode: 0, stdout: '', stderr: '' } : undefined) })
+  children(on, () => exits([pid(7), { stream: 'stderr', text: 'nope\n' }], 2))
+  await startSession($)
+  await $.command.run({ command: 'todos-runner', args: 'local' })
+  box.alive(WORKER, NOW)
+  box.deliver(SESSION, { ...look, input: { kind: 'run', title: 'Build', script: 'make', cwd: '/w' } })
+  await w.clock.advance(1000)
+  const pane = await $.ui.mount(PANE)
+  box.fail.mv = true
+  await press(pane, '1', 'run')
+  await press(pane, '1', 'confirm')
+  await w.clock.settle()
+  await pane.post({ type: 'clear' }, { in: 'human-todos-pane' })
+  await w.clock.settle()
+  expect((w.store.get(`list:${SESSION}`) as Saved).todos).toHaveLength(1)
+
+  box.fail.mv = false
+  await w.clock.advance(1000)
+  await w.clock.settle()
+  expect(box.messages(WORKER)).toMatchObject([{ kind: 'reply', itemId: '4', outcome: { kind: 'ran', exitCode: 2 } }])
+})
+
+test('a reply accepted after a /resume stays in the inbox for its own session', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on, { env: forwarding })
+  await worker($, w, box)
+  box.deliver(SESSION, { kind: 'reply', itemId: '1', outcome: { kind: 'done' } })
+  let accept = () => {}
+  w.fail.holdSubmit = new Promise<void>(resolve => {
+    accept = resolve
+  })
+  await w.clock.advance(1000)
+  await $.session.end({ reason: 'resume', sessionId: SESSION, resume: { id: 'sess-2' } })
+  w.setSession('sess-2')
+  accept()
+  await w.clock.settle()
+
+  expect(box.messages(SESSION)).toEqual([{ kind: 'reply', itemId: '1', outcome: { kind: 'done' } }])
+})
+
+test('a withdraw whose run cannot be stopped keeps the shepherd item for the next poll', async ($, on) => {
+  const { w, box } = await running($, on, { isKillRefused: true })
+  box.deliver(SESSION, { kind: 'withdraw', from: WORKER, itemId: '4' })
+  await w.clock.advance(1000)
+  await w.clock.settle()
+
+  expect((w.store.get(`list:${SESSION}`) as Saved).todos[0]).toMatchObject({ status: 'running' })
+  expect(box.messages(SESSION)).toEqual([{ kind: 'withdraw', from: WORKER, itemId: '4' }])
 })

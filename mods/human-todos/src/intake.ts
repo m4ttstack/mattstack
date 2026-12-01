@@ -5,7 +5,7 @@ import { BEAT_MS, POLL_MS, beat, consume, isAlive, readInbox, send } from './for
 import type { Message } from './forward'
 import { TITLE, checkKind } from './items'
 import { deliver, retryReplies, tell } from './report'
-import { addTodo, isLeaving, listTodos, patchSame, patchTodo, removeTodos } from './store'
+import { addNotice, addTodo, isLeaving, listTodos, patchSame, patchTodo, removeTodos } from './store'
 import { clampScroll, cleanup, openPane } from './wiring'
 
 let timers: Timer[] = []
@@ -97,10 +97,17 @@ async function handle($: EngineInterface, session: string, name: string, message
       return true
     }
     case 'withdraw': {
-      const gone = await removeTodos($, t => isSame(t, message.from, message.itemId))
-      if (gone.length === 0) return true
+      // Its run is stopped before the item goes: one that will not stop keeps the item and the message for the next tick.
+      const match = (await listTodos($)).filter(t => isSame(t, message.from, message.itemId))
+      if (match.length === 0) return true
+      try {
+        await cleanup($, match)
+      } catch {
+        $.ui.log(`could not stop #${match[0]?.id} for its withdraw; trying again next tick`, { to: 'debug' })
+        return false
+      }
+      await removeTodos($, t => isSame(t, message.from, message.itemId))
       await clampScroll($)
-      await cleanup($, gone).catch(() => $.ui.toast(`Could not tidy up after #${gone[0]?.id}`))
       return true
     }
     default:
@@ -147,10 +154,13 @@ async function reclaimStubs($: EngineInterface, session: string): Promise<void> 
     const text = `#${t.id} ${JSON.stringify(t.title)}: the session that started you has stopped, so this step is back in your own ${TITLE} pane.`
     // The withdraw goes first: the shepherd may yet be resumed with its copy, or be back already, and the withdraw
     // waiting in its inbox keeps the step in one pane. One that cannot be sent leaves the stub forwarded for a later tick.
+    // Once the withdraw is out the step is the worker's again whatever the prompt does: a refused prompt leaves a
+    // notice for the next one that goes in.
     void send($, to, { kind: 'withdraw', from: session, itemId: t.id })
       .then(async () => {
-        if (!(await tell($, text))) return
-        if (await patchSame($, session, t, { forwardedTo: undefined })) await openPane($)
+        if (!(await patchSame($, session, t, { forwardedTo: undefined }))) return
+        await openPane($)
+        if (!(await tell($, text))) await addNotice($, `[${TITLE}] ${text}`)
       })
       .catch(() => {})
       .finally(() => busyStubs.delete(stub))
@@ -176,7 +186,8 @@ export async function pollInbox($: EngineInterface): Promise<void> {
         $.ui.log(`could not handle message ${name}; trying again next tick`, { to: 'debug' })
         return false
       })
-      if (isHandled) await consume($, session, name)
+      // A file that will not go stays for the next tick, whose dedup or settled-stub check drops it then.
+      if (isHandled) await consume($, session, name).catch(() => $.ui.log(`could not remove message ${name}`, { to: 'debug' }))
     }
     await markSenders($)
     await retryReplies($, session, await listTodos($))

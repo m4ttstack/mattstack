@@ -50,7 +50,12 @@ export async function send($: EngineInterface, toSession: string, message: Messa
   const name = `${String(lastStamp).padStart(15, '0')}-${newToken()}.json`
   const temp = `${folder}/.${name}.tmp`
   await $.fs.write(temp, JSON.stringify(message))
-  await run($, ['mv', '-f', '--', temp, `${folder}/${name}`])
+  try {
+    await run($, ['mv', '-f', '--', temp, `${folder}/${name}`])
+  } catch (err) {
+    await run($, ['rm', '-f', '--', temp]).catch(() => {})
+    throw err
+  }
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null
@@ -63,6 +68,25 @@ function isAddInput(v: unknown): v is AddInput {
   return isPaths && ['detail', 'script', 'url', 'cwd', 'doneLabel'].every(isOptionalText)
 }
 
+// The fields settle reads for each kind, so a reply missing one is set aside rather than told as "exit undefined".
+function isOutcome(v: unknown): v is Outcome {
+  if (!isRecord(v)) return false
+  switch (v.kind) {
+    case 'done':
+    case 'skipped':
+      return true
+    case 'message':
+      return typeof v.text === 'string' && typeof v.done === 'boolean'
+    case 'ran':
+      return typeof v.exitCode === 'number' && typeof v.outputTail === 'string'
+    case 'stopped':
+    case 'ended':
+      return typeof v.outputTail === 'string'
+    default:
+      return false
+  }
+}
+
 function isMessage(v: unknown): v is Message {
   if (!isRecord(v)) return false
   const isText = (key: string) => typeof v[key] === 'string'
@@ -73,7 +97,7 @@ function isMessage(v: unknown): v is Message {
     case 'withdraw':
       return isSender && isText('itemId')
     case 'reply':
-      return isText('itemId') && isRecord(v.outcome) && typeof v.outcome.kind === 'string'
+      return isText('itemId') && isOutcome(v.outcome) && (v.log === undefined || v.log === null || typeof v.log === 'string')
     case 'returned':
       return isText('itemId')
     default:

@@ -55,6 +55,8 @@ export async function saveList($: EngineInterface): Promise<void> {
 let loading: { id: string; done: Promise<void> } | undefined
 // The session /resume is leaving: until another loads, a touch under its id stays unloaded and saves nothing.
 let leaving: string | undefined
+// loadedFor, mirrored where code that must not await reads it: inside an update, next to the write it guards.
+let owner: string | null = null
 
 // A session /resume is leaving keeps its list and mail where they are, for when it is resumed.
 export function isLeaving(id: string): boolean {
@@ -113,19 +115,26 @@ export async function addNotice($: EngineInterface, text: string): Promise<void>
 
 // For work that outlives an await (a prompt waiting out a busy turn): it changes the item only while `session`'s list
 // is the one loaded, and only the item it started from. Ids restart in every list, so an id alone could name another
-// session's item. False when nothing changed.
-export async function patchSame($: EngineInterface, session: string, was: Todo, change: Partial<Todo>): Promise<boolean> {
-  if ((await read($, loadedFor)) !== session || session === leaving) return false
+// session's item. The owner check runs inside the write, so no switch lands between them. `also` narrows the match
+// further (the reply this write retires, say). False when nothing changed.
+export async function patchSame(
+  $: EngineInterface,
+  session: string,
+  was: Todo,
+  change: Partial<Todo>,
+  also: (t: Todo) => boolean = () => true,
+): Promise<boolean> {
   const isSame = (t: Todo) =>
     t.id === was.id && t.title === was.title && t.forwardedTo === was.forwardedTo && t.from?.session === was.from?.session && t.from?.itemId === was.from?.itemId
   let isChanged = false
-  await update($, todos, list =>
-    list.map(t => {
-      if (!isSame(t)) return t
+  await update($, todos, list => {
+    if (owner !== session || session === leaving) return list
+    return list.map(t => {
+      if (!isSame(t) || !also(t)) return t
       isChanged = true
       return { ...t, ...change }
-    }),
-  )
+    })
+  })
   if (isChanged) await saveList($)
   return isChanged
 }
@@ -191,12 +200,14 @@ export async function restoreList($: EngineInterface): Promise<void> {
   }
   // Marked last, so a hook that sees the list loaded never sees it half loaded.
   await update($, loadedFor, () => id)
+  owner = id
 }
 
 // The list stays saved under the session being left; the next touch loads whichever session is current.
 export async function leaveList($: EngineInterface): Promise<void> {
   leaving = await $.session.id()
   await update($, loadedFor, () => null)
+  owner = null
   await resetList($)
 }
 

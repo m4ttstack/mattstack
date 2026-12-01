@@ -1132,6 +1132,7 @@ async function saveList($) {
 }
 var loading;
 var leaving;
+var owner = null;
 function isLeaving(id) {
   return id === leaving;
 }
@@ -1180,17 +1181,19 @@ async function addNotice($, text) {
   await update($, notices, (list) => list.includes(text) ? list : [...list, text]);
   await saveList($);
 }
-async function patchSame($, session, was, change) {
-  if (await read($, loadedFor) !== session || session === leaving)
-    return false;
+async function patchSame($, session, was, change, also = () => true) {
   const isSame = (t) => t.id === was.id && t.title === was.title && t.forwardedTo === was.forwardedTo && t.from?.session === was.from?.session && t.from?.itemId === was.from?.itemId;
   let isChanged = false;
-  await update($, todos, (list) => list.map((t) => {
-    if (!isSame(t))
-      return t;
-    isChanged = true;
-    return { ...t, ...change };
-  }));
+  await update($, todos, (list) => {
+    if (owner !== session || session === leaving)
+      return list;
+    return list.map((t) => {
+      if (!isSame(t) || !also(t))
+        return t;
+      isChanged = true;
+      return { ...t, ...change };
+    });
+  });
   if (isChanged)
     await saveList($);
   return isChanged;
@@ -1252,10 +1255,12 @@ async function restoreList($) {
     await resetList($);
   }
   await update($, loadedFor, () => id);
+  owner = id;
 }
 async function leaveList($) {
   leaving = await $.session.id();
   await update($, loadedFor, () => null);
+  owner = null;
   await resetList($);
 }
 async function resetList($) {
@@ -1700,7 +1705,12 @@ async function send($, toSession, message) {
   const name = `${String(lastStamp).padStart(15, "0")}-${newToken()}.json`;
   const temp = `${folder}/.${name}.tmp`;
   await $.fs.write(temp, JSON.stringify(message));
-  await run($, ["mv", "-f", "--", temp, `${folder}/${name}`]);
+  try {
+    await run($, ["mv", "-f", "--", temp, `${folder}/${name}`]);
+  } catch (err) {
+    await run($, ["rm", "-f", "--", temp]).catch(() => {});
+    throw err;
+  }
 }
 var isRecord = (v) => typeof v === "object" && v !== null;
 function isAddInput(v) {
@@ -1709,6 +1719,24 @@ function isAddInput(v) {
   const isOptionalText = (key) => v[key] === undefined || typeof v[key] === "string";
   const isPaths = v.paths === undefined || Array.isArray(v.paths) && v.paths.every((p) => typeof p === "string");
   return isPaths && ["detail", "script", "url", "cwd", "doneLabel"].every(isOptionalText);
+}
+function isOutcome(v) {
+  if (!isRecord(v))
+    return false;
+  switch (v.kind) {
+    case "done":
+    case "skipped":
+      return true;
+    case "message":
+      return typeof v.text === "string" && typeof v.done === "boolean";
+    case "ran":
+      return typeof v.exitCode === "number" && typeof v.outputTail === "string";
+    case "stopped":
+    case "ended":
+      return typeof v.outputTail === "string";
+    default:
+      return false;
+  }
 }
 function isMessage(v) {
   if (!isRecord(v))
@@ -1721,7 +1749,7 @@ function isMessage(v) {
     case "withdraw":
       return isSender && isText("itemId");
     case "reply":
-      return isText("itemId") && isRecord(v.outcome) && typeof v.outcome.kind === "string";
+      return isText("itemId") && isOutcome(v.outcome) && (v.log === undefined || v.log === null || typeof v.log === "string");
     case "returned":
       return isText("itemId");
     default:
@@ -1899,14 +1927,17 @@ function sendReply($, from, outcome, log) {
 }
 async function retryReplies($, session, list) {
   for (const t of list) {
-    if (!t.from || !t.pendingReply)
+    const reply = t.pendingReply;
+    if (!t.from || !reply)
+      continue;
+    const isThisReply = (now) => JSON.stringify(now.pendingReply) === JSON.stringify(reply);
+    if (!await patchSame($, session, t, { pendingReply: undefined }, isThisReply))
       continue;
     try {
-      await sendReply($, t.from, t.pendingReply.outcome, t.pendingReply.log);
+      await sendReply($, t.from, reply.outcome, reply.log);
     } catch {
-      continue;
+      await patchSame($, session, t, { pendingReply: reply }, (now) => now.pendingReply === undefined);
     }
-    await patchSame($, session, t, { pendingReply: undefined });
   }
 }
 async function deliver($, todo, outcome, log) {
@@ -1916,13 +1947,11 @@ async function deliver($, todo, outcome, log) {
     if (await $.session.id() !== session)
       return false;
     await addNotice($, `[${TITLE}] ${text}`);
-    await patchSame($, session, todo, patch);
-    return true;
+    return patchSame($, session, todo, patch);
   }
   if (!await tell($, text))
     return false;
-  await patchSame($, session, todo, patch);
-  return true;
+  return patchSame($, session, todo, patch);
 }
 async function tell($, text) {
   const sent = await submit($, text).catch(() => ({ drop: "failed" }));
@@ -2631,7 +2660,7 @@ async function sendMessage($, todoId, text, done) {
   }
 }
 async function clearFinished($) {
-  const gone = await removeTodos($, (t) => !isActionable(t));
+  const gone = await removeTodos($, (t) => !isActionable(t) && !t.pendingReply);
   await clampScroll($);
   cleanup($, gone).catch(() => $.ui.toast("Could not tidy up after the cleared items"));
 }
@@ -3178,11 +3207,17 @@ async function handle($, session, name, message) {
       return true;
     }
     case "withdraw": {
-      const gone = await removeTodos($, (t) => isSame(t, message.from, message.itemId));
-      if (gone.length === 0)
+      const match = (await listTodos($)).filter((t) => isSame(t, message.from, message.itemId));
+      if (match.length === 0)
         return true;
+      try {
+        await cleanup($, match);
+      } catch {
+        $.ui.log(`could not stop #${match[0]?.id} for its withdraw; trying again next tick`, { to: "debug" });
+        return false;
+      }
+      await removeTodos($, (t) => isSame(t, message.from, message.itemId));
       await clampScroll($);
-      await cleanup($, gone).catch(() => $.ui.toast(`Could not tidy up after #${gone[0]?.id}`));
       return true;
     }
     default:
@@ -3224,10 +3259,11 @@ async function reclaimStubs($, session) {
     busyStubs.add(stub);
     const text = `#${t.id} ${JSON.stringify(t.title)}: the session that started you has stopped, so this step is back in your own ${TITLE} pane.`;
     send($, to, { kind: "withdraw", from: session, itemId: t.id }).then(async () => {
-      if (!await tell($, text))
+      if (!await patchSame($, session, t, { forwardedTo: undefined }))
         return;
-      if (await patchSame($, session, t, { forwardedTo: undefined }))
-        await openPane($);
+      await openPane($);
+      if (!await tell($, text))
+        await addNotice($, `[${TITLE}] ${text}`);
     }).catch(() => {}).finally(() => busyStubs.delete(stub));
   }
   for (const to of goneSince.keys())
@@ -3251,7 +3287,7 @@ async function pollInbox($) {
         return false;
       });
       if (isHandled)
-        await consume($, session, name);
+        await consume($, session, name).catch(() => $.ui.log(`could not remove message ${name}`, { to: "debug" }));
     }
     await markSenders($);
     await retryReplies($, session, await listTodos($));

@@ -142,15 +142,20 @@ function sendReply($: EngineInterface, from: NonNullable<Todo['from']>, outcome:
 }
 
 // Sends the run results whose replies could not be written when their runs ended.
+// Each reply is taken off its item before it is sent, so a session switch mid-send cannot leave it to be sent again,
+// and only that same reply is taken, never a newer one. A send that fails puts it back.
 export async function retryReplies($: EngineInterface, session: string, list: readonly Todo[]): Promise<void> {
   for (const t of list) {
-    if (!t.from || !t.pendingReply) continue
+    const reply = t.pendingReply
+    if (!t.from || !reply) continue
+    // The store hands back copies, so the reply is matched by value.
+    const isThisReply = (now: Todo) => JSON.stringify(now.pendingReply) === JSON.stringify(reply)
+    if (!(await patchSame($, session, t, { pendingReply: undefined }, isThisReply))) continue
     try {
-      await sendReply($, t.from, t.pendingReply.outcome as Outcome, t.pendingReply.log)
+      await sendReply($, t.from, reply.outcome as Outcome, reply.log)
     } catch {
-      continue
+      await patchSame($, session, t, { pendingReply: reply }, now => now.pendingReply === undefined)
     }
-    await patchSame($, session, t, { pendingReply: undefined })
   }
 }
 
@@ -164,12 +169,11 @@ export async function deliver($: EngineInterface, todo: Todo, outcome: Outcome, 
     // idempotent, so a retry after a failed patch stores it once.
     if ((await $.session.id()) !== session) return false
     await addNotice($, `[${TITLE}] ${text}`)
-    await patchSame($, session, todo, patch)
-    return true
+    return patchSame($, session, todo, patch)
   }
   if (!(await tell($, text))) return false
-  await patchSame($, session, todo, patch)
-  return true
+  // A stub left as it was (its session switched while the prompt waited) keeps its reply for when it is back.
+  return patchSame($, session, todo, patch)
 }
 
 // True once the agent took the prompt.
