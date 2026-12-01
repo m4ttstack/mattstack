@@ -204,23 +204,27 @@ every earlier state of its scope.
 
 ### Accepting new states: follow the chain
 
-Links are manifests, joined by `prev`, so rebases and skipped intermediate
-commits do not matter. rt indexes every manifest for the scope in the
-fetched history by its hash.
+**Linear history only.** After the conversion commit, links are read only
+from the data branch's first-parent history, in that order. rt itself only
+fast-forwards and rebases, so honest work never makes a merge commit. A
+merge commit on the data branch is tamper: nothing it brings in through its
+other parents counts, wherever those commits sit, so a commit cannot be
+back-dated into the chain. (A restore, below, re-plays commits linearly and
+never merges.)
 
-To move a scope forward, a Mac searches **forward** from its accepted
-manifest over every indexed manifest (never only back from the tip), and
-accepts the next valid link, then the next, until none is left. Org scope
-first, then each team scope.
+Links are manifests, joined by `prev`. Commits whose files match no
+manifest (the intermediate commits a rebase leaves before its re-sign) are
+skipped. A manifest whose bytes equal one already seen earlier in the
+history is the same link reappearing, never a new one.
 
-**Forks.** When two valid links share a `prev`, the one whose commit is an
-ancestor of the other's wins, and the later one is tamper. The forge
-serialises pushes, so a genuine change (a demotion, say) is always the
-ancestor of anything pushed on top of it: Mallory, demoted at M12, cannot
-win with her own M12' pushed later. Two valid links whose commits are
-unrelated can only come from a rewrite; the Mac holds at the shared
-`prev`, notifies the owners, and never reverts on its own. An owner picks
-one side and re-signs on top of it.
+To move a scope forward, a Mac searches forward along that history from its
+accepted manifest and accepts the next valid link, then the next, until none
+is left. Org scope first, then each team scope.
+
+**Forks.** When two valid links share a `prev`, the earlier one in the
+history wins and the later one is tamper. The forge serialises pushes, so a
+genuine change (a demotion, say) always comes before anything pushed on top
+of it: Mallory, demoted at M12, cannot win with her own M12' pushed later.
 
 The tested "accepted manifest" for tamper, rewound and forks is the last
 accepted manifest that came from the remote. This Mac's own signed,
@@ -234,7 +238,7 @@ Each link is accepted when:
    plus one, and its `prev` is the previous link's hash.
 3. **Signature:** it verifies with a key that the key directory, in the org
    state accepted at the previous link, lists for the signer. For a team
-   link, that is the newest accepted org link at or before its commit.
+   link, that is the newest accepted org link before it in the history.
 4. **Authority:**
    - Org scope: the signer's role is judged by the roles block in the
      previous accepted org state, never the one being accepted, so an edit
@@ -243,9 +247,10 @@ Each link is accepted when:
      above on `keys.json`, from the previous state to this one, with the
      signer's prior role.
    - Team scope: the signer's role and keys are judged by the newest
-     accepted org link at or before the team link's commit. So a team owner
-     whose daemon commits while the org scope sits tampered is still judged,
-     by the last good org state. A team link is never judged tampered on
+     accepted org link before the team link in the history. So a team owner
+     whose daemon commits while the org scope sits tampered is still judged
+     by the last good org state, and someone removed at an org link cannot
+     sign a team link after it. A team link is never judged tampered on
      authority grounds while the org scope ahead of it is still being
      checked; it waits.
 
@@ -257,22 +262,22 @@ seq 12 cannot sign seq 13.
 - **The tip:** after the chain, the newest link's signer must pass the live
   check for this Mac (key still listed on the forge, and push access where
   this Mac can read it).
-- **Forge-vouched links, at any position:** a self-service key link and a
-  recovery link are verified against the forge's key listing, not the
-  directory, and get their live checks wherever they sit in the chain. A Mac
-  that cannot run those checks holds there (can't bridge). This is the only
-  case where a historical link needs the forge; a link a Mac has already
-  accepted is never rechecked.
+- **Forge-vouched links, at any position:** a self-service key link, a
+  recovery link and a promotion link are checked live against the forge
+  wherever they sit in the chain. A Mac that cannot run those checks, or
+  whose check fails on a link that is not the tip (the key was removed from
+  the forge since), holds there as can't bridge, never tamper. A link a Mac
+  has already accepted is never rechecked.
 - Every other historical link needs no forge call: the key directory
   carries it.
 
 **First acceptance of a team scope** with no accepted state (a person newly
-added to a team, a team the anchor did not cover) follows that team's chain
-from its tip back to its `seq` 1 link and checks each link forward. The org
-states those links are judged by are fixed by hash: each is in the `prev`
-chain of an org manifest this Mac accepted, so a history rewritten before
-the join cannot slip a forged early chain under a genuine anchor. A replayed
-older team state at the tip breaks the chain and is tamper.
+added to a team, a team the anchor did not cover) walks that team's chain
+from its `seq` 1 link forward. The org states those links are judged by are
+fixed by hash: each is in the `prev` chain of an org manifest this Mac
+accepted, so a history rewritten before the join cannot slip a forged early
+chain under a genuine anchor. A replayed older team state at the tip breaks
+the chain and is tamper.
 
 ### Outcomes
 
@@ -290,18 +295,18 @@ older team state at the tip breaks the chain and is tamper.
   Removing a person (`rt team members remove`, a demotion, a key reset)
   re-signs every scope that person last signed, as part of the same change,
   so this outcome is rare.
-- **Tampered:** the Mac's accepted manifest is in the fetched history, and
-  the tip does not chain to it with every check passing (hash mismatch, bad
-  or missing signature, a key the directory does not list, no authority, a
-  broken `seq` or `prev`, wrong org or branch, a missing manifest, a
-  symlink, a `prev` chain that skips past the accepted manifest). The Mac
-  holds and shows "<scope> was changed outside mattstack". An owner's or
-  admin's Mac reverts it.
-- **Rewound:** the Mac's accepted manifest is not in the fetched history at
-  all (a force-push or a rewritten branch, deliberate or not). An owner's or
+- **Tampered:** the Mac's accepted manifest is in the history, and the
+  scope at the tip is not the newest valid link forward from it (hash
+  mismatch, bad or missing signature, a key the directory does not list, no
+  authority, a broken `seq` or `prev`, wrong org or branch, a missing
+  manifest, a symlink, a losing fork, a merge commit, an older link
+  reappearing). The Mac holds and shows "<scope> was changed outside
+  mattstack". An owner's or admin's Mac reverts it.
+- **Rewound:** the Mac's accepted manifest is not in the history at all (a
+  force-push or a rewritten branch, deliberate or not). An owner's or
   admin's Mac restores it (below). Any other Mac holds and shows "waiting
   for an owner to restore <scope>"; once the restore lands, its accepted
-  manifest is back in history and it carries on.
+  manifest is back in the history and it carries on.
 - **Can't bridge:** the Mac cannot get from its accepted state to the tip
   for a reason no owner's Mac can fix: a forge-vouched link it cannot check,
   or a rewound branch with no restore after an owner has looked. It holds
@@ -316,34 +321,38 @@ tamper, never "not yet signed".
 **Revert** (tampered). An owner's or admin's rt, for a scope it holds the
 role for:
 
-1. Searches forward from its accepted manifest over every indexed manifest
-   and takes the newest valid link, not its own snapshot and not only what
-   the tip's `prev` reaches. Legitimate links pushed while it was offline
-   are kept even when a forged tip with a junk `prev` sits on top.
-2. Commits those files on top of the tip, with a manifest at that link's
-   `seq` plus one and `prev` pointing at it. Tampered manifests never count,
-   so a huge `seq` or a forged `prev` changes nothing. It never resets
-   history, which keeps clear of the data-branch guard.
-3. Pushes. Other Macs follow the new manifest's `prev` straight to the
-   accepted link, past the tampered commit.
+1. Searches forward from its accepted manifest and takes the newest valid
+   link, not its own snapshot. Legitimate links pushed while it was offline
+   are kept even when a forged tip sits on top.
+2. Commits that link's files on top of the tip, with a new manifest at that
+   link's `seq` plus one and `prev` pointing at it. Tampered manifests never
+   count, so a huge `seq` or a forged `prev` changes nothing. It never
+   resets history, which keeps clear of the data-branch guard.
+3. Pushes. Other Macs reach the new link from the same valid link.
 
-**Restore** (rewound). An owner's or admin's rt still holds its accepted
-commits in its local git objects. It merges that history back on top of the
-new tip, so every manifest it accepted is reachable again, then signs the
-scope at its accepted `seq` plus one with `prev` at its accepted manifest,
-and pushes. The merge brings back whole commits, so scopes the restoring
-Mac holds no role for come back too, but it signs only its own scopes;
-the others are restored and re-signed by their own owners' Macs.
+**Restore** (rewound). Manifests sign their content, not their commit, so
+lost links can be re-played. An owner's or admin's rt still holds its
+accepted commits in its local git objects. On top of the new tip it:
 
-Two owner Macs with different accepted states: a stale owner may restore
-first (M14' on M13), then the up-to-date owner restores the real chain
-(M14, M15). M14 and M14' share `prev` M13. The fork rule decides by
-ancestry: whichever was pushed first is the ancestor and wins. To keep a
-stale restore from winning, a restore never signs a new link on top of a
-`prev` that already has a valid successor anywhere in the fetched or local
-history; it re-pushes the history it holds and stops. A Mac that accepted
-the losing side of a fork holds, shows the fork to the owners, and accepts
-whichever side an owner re-signs on top of; it never reverts on its own.
+1. Commits each scope it will re-play back to its newest link that is still
+   in the history (or empty, if none is), so the files match that link's
+   manifest again. That link simply reappears; nothing new is signed.
+2. Re-plays its lost commits in order, linearly, as a rebase would. Each
+   commit brings back its manifest unchanged, so the lost chain reappears
+   link for link with its original signatures.
+3. Pushes. Every Mac then finds its accepted manifest in the history again
+   and walks forward as normal.
+
+A restore signs nothing. It re-plays whole commits, so scopes the restoring
+Mac holds no role for come back too, and that is safe: every link in them
+carries its original signature and is checked as usual.
+
+Two owner Macs with different accepted states: the one with the shorter
+chain may restore first; the other then finds its chain's earlier links
+already back and re-plays only the rest on top. If a re-played link would
+land after a different valid link with the same `prev` (someone signed a new
+change in between), the restore stops before it, since that link would lose
+the fork, and notifies the owners to decide.
 
 **Both:** rt notifies the scope's owners, naming who pushed the bad change
 from the forge's push record where the forge provides one, otherwise the
@@ -448,9 +457,12 @@ scopes as they change them.
 - A rewritten history (no branch protection is required) rewinds Macs
   until an owner's or admin's Mac restores it. If every owner and admin Mac
   is behind the demotion the rewrite hid, the restore cannot bring it back.
-- A forge-vouched link (self-service key, recovery) is checked live. If its
-  key has since been removed from the forge (a second reset before a Mac
-  caught up), a Mac that had not yet accepted it gets "can't bridge".
+- A forge-vouched link (self-service key, recovery, promotion) is checked
+  live. If its key has since been removed from the forge (a later reset
+  before a Mac caught up), a Mac that had not yet accepted it gets "can't
+  bridge".
+- After a rewind, a change signed before every owner Mac has restored can
+  fork with a re-played link; the restore stops there and the owners decide.
 - After a recovery, every member is asked to discard their record and
   re-anchor, which is the same request a forger would make. The new owner
   should send it through a channel the member already trusts.
@@ -458,6 +470,7 @@ scopes as they change them.
   anyone runs.
 - A Mac that is not anchored runs without shared scopes until an admin
   anchors it.
+
 ## Decisions made with Matt
 
 - Code settings and signed org data are separate projects; signed org data
@@ -482,8 +495,10 @@ scopes as they change them.
 - A scope holds as a whole, never per file.
 - Checks read git objects, not the working tree.
 - Ordering is a strict per-scope `seq` chain, never wall-clock time.
-- Manifests are hash-chained by `prev`; a Mac follows the chain, never
-  commit order, and checks every link, never just the tip.
+- Manifests are hash-chained by `prev` and read only from first-parent
+  history; a merge commit is tamper. A Mac checks every link, never just
+  the tip.
+- A restore re-plays lost commits linearly and signs nothing.
 - Only "tampered" reverts and only "rewound" restores. Unverifiable, stale
   signer and can't bridge all hold.
 - Who may change whose keys follows the roles; a person may always
