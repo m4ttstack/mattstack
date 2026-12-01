@@ -6,6 +6,11 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeF
 import { join } from "path";
 
 export const OWNER = "m4ttheweric";
+// Their PRs' code runs on Matt's Mac mini as the runner user. Adding a login
+// takes effect only after the installer reruns on the Mac.
+export const TRUSTED: readonly string[] = [OWNER, "edroch"];
+const trusted = (login: string | undefined): boolean => login !== undefined && TRUSTED.includes(login);
+const who = TRUSTED.join(" or ");
 export const REPO = "m4ttstack/mattstack";
 export const HOSTED = "macos-latest";
 export const MAC = ["self-hosted", "mattstack-mac"];
@@ -23,17 +28,17 @@ export type Facts = {
 export function refusal(facts: Facts): string | null {
   if (facts.repo !== REPO) return `repo ${facts.repo} is not ${REPO}`;
   for (const actor of [facts.actor, facts.triggeringActor]) {
-    if (actor !== OWNER) return `actor ${actor} is not ${OWNER}`;
+    if (!trusted(actor)) return `actor ${actor} is not ${who}`;
   }
   if (facts.eventName === "pull_request") {
-    if (facts.prAuthor !== OWNER) return `PR author ${facts.prAuthor} is not ${OWNER}`;
+    if (!trusted(facts.prAuthor)) return `PR author ${facts.prAuthor} is not ${who}`;
     if (facts.prHeadRepo !== REPO) return `PR head ${facts.prHeadRepo} is not ${REPO}`;
     return null;
   }
   if (facts.eventName === "merge_group") {
     if (!facts.groupAuthors?.length) return "the merge group lists no PRs";
     for (const { login, headRepo } of facts.groupAuthors) {
-      if (login !== OWNER) return `merge group has a PR by ${login}`;
+      if (!trusted(login)) return `merge group has a PR by ${login}`;
       if (headRepo !== REPO) return `merge group has a PR from ${headRepo}`;
     }
     return null;

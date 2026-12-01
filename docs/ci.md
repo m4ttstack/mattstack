@@ -108,10 +108,11 @@ red night opens one issue, and a later red comments on it.
 
 ## The Mac runner
 
-Matt's PRs and queue runs can use self-hosted runners on his Intel Mac mini
-(2018, 6 cores, 12 threads) instead of GitHub's macOS pool, so a GitHub macOS
-outage does not stop them landing. Everything else stays on `macos-latest`:
-another author's PR, a queue batch holding one, and the nightly. Only the macOS
+PRs and queue runs by Matt or Ed (`TRUSTED` in `scripts/ci/macos-runner.ts`)
+can use self-hosted runners on Matt's Intel Mac mini (2018, 6 cores, 12
+threads) instead of GitHub's macOS pool, so a GitHub macOS outage does not stop
+them landing. Everything else stays on `macos-latest`: another author's PR, a
+queue batch holding one, and the nightly. Only the macOS
 legs run there: `unit-macos`, `deck-macos`, `plugin-herdr-chat`,
 `e2e-tests` and `glitter-pty`. A typecheck takes about three times as long as on Apple
 silicon, while light tests run about the same. `tray-compile` always runs on
@@ -127,7 +128,7 @@ copy and fails any job it refuses before checkout. Change the rule, then rerun
 the installer, or the Mac keeps the old copy.
 
 The hook stops jobs it refuses, not a job it admits. An admitted job, including
-a compromised dependency in one of Matt's PRs, runs as the same user as the
+a compromised dependency in one of their PRs, runs as the same user as the
 runner and can disable the hook for later jobs. It still cannot read Matt's home.
 
 Every runner shares the Mac's localhost, so a process a job leaves behind can
