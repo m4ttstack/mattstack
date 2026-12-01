@@ -230,10 +230,13 @@ record remembers which side of each walked merge was foreign.
   - a parent that does not descend from the mark is the foreign side, and
     nothing on it counts, so a commit cannot be back-dated into the chain;
   - if two parents both descend from the mark (the split happened after
-    this Mac's last walk), the Mac cannot tell which side is genuine. It
-    accepts nothing from the split onward and holds as can't bridge, unless
-    the forge's push record, where this Mac can read it, shows which side
-    was on the branch first.
+    this Mac's last walk), the Mac asks the forge's push record which side
+    was ever the branch tip. A side that never was is foreign. If neither
+    was, the merge and both sides are tamper, and an owner's Mac reverts to
+    the newest valid link before the split. If both were, or the record
+    cannot be read, the Mac accepts nothing from the split onward and holds
+    as can't bridge; an org owner can pick a side with `rt team adopt`
+    (below), and an admin can anchor others from the last accepted links.
 - **The mark is not an ancestor of the tip** (a rewrite or a restore). The
   mark moves to the first commit in the new history whose tree holds every
   manifest this Mac had accepted, in every scope. Links before that commit
@@ -304,10 +307,14 @@ seq 12 cannot sign seq 13.
   this Mac can read it).
 - **Forge-vouched links, at any position:** a self-service key link, a
   recovery link and a promotion link are checked live against the forge
-  wherever they sit in the chain. A Mac that cannot run those checks, or
-  whose check fails on a link that is not the tip (the key was removed from
-  the forge since), holds there as can't bridge, never tamper. A link a Mac
-  has already accepted is never rechecked.
+  wherever they sit in the chain. A Mac that cannot run those checks holds
+  there as can't bridge. When the check fails on a link that is not the tip,
+  the link is can't bridge only if a later link vouches for it: one signed
+  by a key the directory listed before it, or by the same person with a key
+  the forge lists now. Otherwise it is tampered and reverted, so a forged
+  "self-service" link under someone else's name cannot freeze the scope. A
+  recovery link whose signer the forge says is not a repo admin is tampered
+  at any position. A link a Mac has already accepted is never rechecked.
 - Every other historical link needs no forge call: the key directory
   carries it.
 
@@ -356,7 +363,9 @@ the chain and is tamper.
 
 In every outcome but accepted the whole scope holds, never single files.
 After the layout bump, being signed is permanent: a missing manifest is
-tamper, never "not yet signed".
+tamper, never "not yet signed". It is permanent per Mac too: a Mac that
+holds a trust record treats the org as signed whatever the marker in the
+clone says, so a marker edited back to an older layout changes nothing.
 
 ### Reverting and restoring
 
@@ -410,6 +419,16 @@ longer names the adopting owner (a rewrite that removed them), adopt cannot
 help: the exit is to remove the other person's push access on the forge and
 run `rt team recover`.
 
+Adopt also resolves an undecided merge: the owner sees both sides and picks
+one, which is accepted from the split and the other side treated as
+foreign. Adopt and accepting an anchor are the human trust decisions: both
+ask for confirmation at a terminal, neither has a `--yes`, and neither is on
+the verbs agents may run.
+
+**Stale signer** has its own owner step: `rt team review <scope>` shows the
+held change, then re-signs it as a new link signed by the owner, or reverts
+it. Writes to a scope held as stale signer wait until then.
+
 **After a restore** a link's commit sha changes. A Mac moves its trust
 record's commit, and the pack marketplace pin that uses it, to the
 re-played commit; the old sha may no longer be reachable.
@@ -462,6 +481,17 @@ noise, never a stall: readers keep using the accepted state throughout.
 - The daemon auto-commits into a scope only on a Mac with a role for it,
   and signs before committing.
 - Members are blocked at write time as today; a member's rt never signs.
+- **Every path that moves or pushes the clone goes through the check and
+  the signing step**: the daemon, `rt team pull`, `rt team publish`,
+  `rt skills sync` and its pack publish, invite, join, create, rename and
+  share-pack. A path that moves `HEAD` unchecked (a hand `git pull`) is
+  caught by the readers, which serve the working tree only for the exact
+  `HEAD` commit that was checked.
+- **Every reader of shared data goes through the accepted state**, not only
+  the settings resolver: the active team and roster, roles, the role cone,
+  materialize and the rules reconcile read the same served folder.
+- **Signed removal and demotion** also delete the person's key directory
+  entry in the same link.
 
 ### Rollout
 
