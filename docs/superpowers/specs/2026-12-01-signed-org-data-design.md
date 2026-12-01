@@ -21,8 +21,17 @@ undone.
 
 - Everything under the org's managed roots is covered: org settings, every
   team folder (settings, secrets, team pack), `.sops.yaml`, `.claude-plugin`.
-- Roles stay as today: a team owner changes their team's folder; admins and
-  org owners change everything; members are blocked with "ask a team owner".
+- Roles stay as today, with one narrowing: a team owner changes only their
+  team's folder; admins and org owners change everything; members are
+  blocked with "ask a team owner".
+- **Team membership moves to admins and org owners.** Today a team owner may
+  add or remove their own team on a person's `mattstack.roster` entry
+  (`orgStoreChangeRefusal`, `lib/team/members.ts`, `lib/team/invite.ts` for
+  an invitee already on the roster). That allowance is removed: shuffling
+  people between teams is the org's job, and a team owner's domain is what
+  sits in their team's folder. A team owner who tries gets "ask an org
+  admin". This keeps the org scope signed by admins and org owners only,
+  with no special case in the check.
 - A tampered file is ignored on every Mac (last good version used) and
   reverted in the repo by the next owner's rt that sees it; owners are told
   who made the change.
@@ -150,6 +159,7 @@ path), recorded at join.
 - Forge admins are the backstop when no owner is left.
 - Coverage is all team and org data, team packs included.
 - Approach C, one signed manifest per scope.
+- Team owners no longer change team membership; admins and org owners do.
 
 ## My calls (the builder may revisit)
 
