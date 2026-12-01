@@ -113,7 +113,7 @@ async function sharedWorkspace($: EngineInterface, session: string): Promise<str
 
 // The repo the session works in: a worktree's folder is not its repo's name, the folder holding the shared git dir is.
 // Outside git, or when git cannot answer, the session's folder.
-async function repoName($: EngineInterface): Promise<string> {
+export async function repoName($: EngineInterface): Promise<string> {
   const cwd = (await $.session.cwd()).replace(/\/+$/, '')
   try {
     // Through the login shell, as herdr is, so git resolves on the person's PATH.
@@ -374,7 +374,11 @@ export async function cleanupHerdr($: EngineInterface, todo: Todo): Promise<void
     run.isGone = true
     end(todo.token)
   }
-  if (todo.tabId && todo.herdrSession) await herdr($, todo.herdrSession, `tab close ${quote(todo.tabId)}`)
+  if (todo.tabId && todo.herdrSession) {
+    // A tab herdr would not close may still be running the script, so it is not counted as stopped.
+    const closed = await herdr($, todo.herdrSession, `tab close ${quote(todo.tabId)}`)
+    if (closed.exitCode !== 0) throw new Error(`herdr could not close tab ${todo.tabId}`)
+  }
   // A local run's log is the local runner's to remove; this is the one Show wrote.
   if (todo.runner === 'herdr' && todo.logPath) await $.process.run(['rm', '-f', '--', todo.logPath]).catch(() => undefined)
 }

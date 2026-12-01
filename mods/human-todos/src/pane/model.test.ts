@@ -11,6 +11,17 @@ const spinning = (t: string): PaneRow => ({ kind: 'text', text: t, tone: 'title'
 const BLANK: PaneRow = { kind: 'blank' }
 const script5 = 'one\ntwo\nthree\nfour\nfive'
 
+test('paneModel and bandModel skip forwarded stubs', () => {
+  const stub = todo({ forwardedTo: 'sess-9' })
+  expect(bandModel([stub])).toBeUndefined()
+  expect(build([stub]).rows).toEqual([text('Nothing for you right now.', 'dim')])
+})
+
+test('a gone sender shows on the title row', () => {
+  const item = todo({ title: '[board-79] Look', from: { session: 'sess-7', itemId: '4', label: 'board-79' }, isSenderGone: true })
+  expect(build([item]).rows[0]).toEqual(text('☐ [board-79] Look (worker gone)', 'title'))
+})
+
 test('an open run item clips the script to two rows, then offers Show all, the cwd and its buttons', () => {
   const { rows } = build([todo({ kind: 'run', title: 'Deploy', detail: 'To staging', script: script5, cwd: '/tmp' })])
 

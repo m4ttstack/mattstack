@@ -387,7 +387,12 @@ export function createHerdHandlers(deps: HerdDeps) {
       ...(o.model && { model: o.model }), ...(o.effort && { effort: o.effort }), ...(o.account && { account: o.account }),
       label: name, caller: `herd:${herdId}`, workspace: herd.workspace, tab: name, handle: workerId,
       subject: herdSubject(herdId, name),
-      env: { HERD_ID: herdId, HERD_JOB: name, HERD_ROOM: herd.room, ...(o.gateMode && { RT_GATE_MODE: o.gateMode }) },
+      // The human-todos mod hands the worker's to-dos to the shepherd's pane, labelled with the job.
+      env: {
+        HERD_ID: herdId, HERD_JOB: name, HERD_ROOM: herd.room,
+        HUMAN_TODOS_FORWARD_TO: herd.shepherdSession, HUMAN_TODOS_FORWARD_LABEL: name,
+        ...(o.gateMode && { RT_GATE_MODE: o.gateMode }),
+      },
       ...(herd.herdrSocket && { herdrSocket: herd.herdrSocket }),
       // Longer than agent:start's own interactive default: a herd worker's
       // pane is mid worktree-provision when the dialog paints, and the old

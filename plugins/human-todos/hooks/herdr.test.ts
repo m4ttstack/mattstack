@@ -635,6 +635,15 @@ test('withdrawing a running item closes its tab, stops its poller and reports no
   expect(sent).toEqual([])
 })
 
+test('a tab close herdr refuses counts as a failed cleanup', async ($, on) => {
+  const { run1, fake, toasts } = await seeded($, on, [todo({})])
+  await run1('1')
+  fake.state.isCloseRefused = true
+
+  await $.tool.call({ tool: WITHDRAW, id: '1' })
+  expect(toasts).toContain('Could not tidy up after #1')
+})
+
 test('/clear closes the tab of every herdr item and its poller stays quiet', async ($, on) => {
   const { run1, fake, item, clock, sent } = await seeded($, on, [todo({ id: '1' }), todo({ id: '2' })])
   await run1('1')

@@ -1,6 +1,8 @@
 import { mock } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
+import { fakeFiles } from './files'
+
 type On = Parameters<typeof mock.clock>[0]
 type Options = { entries?: Record<string, unknown>; now?: number; prefix?: string; cwd?: string }
 type Registered = { name: string; description: string; inputSchema?: Record<string, unknown>; isDeferred?: unknown }
@@ -126,6 +128,74 @@ export function world(on: On, { entries = {}, now = 1_000_000, prefix = 'mcp__hu
   }
 }
 
+// Every session writes a heartbeat into its inbox, so a test recording writes and commands leaves the mailbox's out.
+export const isMailbox = (pathOrArgv: string | readonly string[]) =>
+  (typeof pathOrArgv === 'string' ? [pathOrArgv] : pathOrArgv).some(a => a.includes('/human-todos/inbox/'))
+
+// Stands for the files and shell commands of the forwarding mailbox, plus the env. Another session is played by the
+// test writing into `files`: its heartbeat, or a message it sent.
+// `run` answers any other command the test needs, since a test may hook process.run only once.
+type Ran = { exitCode: number; stdout: string; stderr: string }
+export function mailbox(
+  on: On,
+  { home = '/home', env = {}, run }: { home?: string; env?: Record<string, string>; run?: (argv: readonly string[]) => Ran | undefined } = {},
+) {
+  const fake = fakeFiles()
+  // `hold.read` and `hold.run`, when set, keep the next read or command waiting until they settle, as a slow disk would.
+  const hold = { read: null as Promise<void> | null, run: null as Promise<void> | null }
+  // `fail.mv` refuses every move, so no message can be sent; `fail.rm` every removal, so none can be consumed.
+  const fail = { mv: false, rm: false }
+  let delivered = 0
+  // Every write and command in the order the plugin made them.
+  const log: string[] = []
+  mock.env(on, { HOME: home, ...env })
+  on('fs.write', (_, e) => {
+    log.push(`write ${e.path}`)
+    fake.write(e.path, e.text)
+    return { value: undefined }
+  })
+  on('fs.read', async (_, e) => {
+    const held = hold.read
+    hold.read = null
+    if (held) await held
+    const text = fake.read(e.path)
+    return text === undefined ? { deny: `ENOENT ${e.path}` } : { value: text }
+  })
+  on('fs.list', (_, e) => {
+    const entries = fake.list(e.path)
+    return entries === undefined ? { deny: `ENOENT ${e.path}` } : { value: entries }
+  })
+  on('process.run', async (_, e) => {
+    const held = hold.run
+    hold.run = null
+    if (held) await held
+    log.push(e.argv.join(' '))
+    if ((fail.mv && e.argv[0] === 'mv') || (fail.rm && e.argv[0] === 'rm'))
+      return { value: { exitCode: 1, stdout: '', stderr: `${e.argv[0]}: refused`, isStdoutTruncated: false, isStderrTruncated: false } }
+    const ran = fake.run(e.argv) ?? run?.(e.argv)
+    return ran ? { value: { ...ran, isStdoutTruncated: false, isStderrTruncated: false } } : { deny: `unexpected command ${e.argv.join(' ')}` }
+  })
+  const inbox = (session: string) => `${home}/Library/Caches/human-todos/inbox/${session}`
+  return {
+    ...fake,
+    hold,
+    fail,
+    log,
+    inbox,
+    // The messages waiting in a session's inbox, oldest first.
+    messages: (session: string) =>
+      [...fake.files]
+        .filter(([path]) => path.startsWith(`${inbox(session)}/`) && /\/[^/.][^/]*\.json$/.test(path) && !path.includes('/bad/'))
+        .sort(([a], [b]) => (a < b ? -1 : 1))
+        .map(([, text]) => JSON.parse(text) as Record<string, unknown>),
+    // Another session's heartbeat, `at` epoch ms.
+    alive: (session: string, at: number) => fake.put(`${inbox(session)}/.alive`, String(at)),
+    // A message another session sent into `session`'s inbox.
+    deliver: (session: string, message: Record<string, unknown>, name = `${String(++delivered).padStart(15, '0')}-test.json`) =>
+      fake.put(`${inbox(session)}/${name}`, JSON.stringify(message)),
+  }
+}
+
 export const startSession = ($: Engine) => $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
 
 type Posting = { post: (data: { type: 'press'; id: string; button: string }) => Promise<void> }
@@ -235,7 +305,7 @@ export function herdrFake({ hasRt = true, servers: running = { [BG]: true } }: {
   const workspaceServer = new Map<string, string | undefined>()
   const panes = new Map<string, FakePane>()
   const labels = new Map<string, string>()
-  const state = { hasRt, isCtrlCEnding: true, isKillRefused: false, printsPid: true, isInfoRefused: false, isCreateRefused: false, isRunRefused: false, isMissing: false, canStart: true }
+  const state = { hasRt, isCtrlCEnding: true, isKillRefused: false, printsPid: true, isInfoRefused: false, isCreateRefused: false, isRunRefused: false, isMissing: false, canStart: true, isCloseRefused: false }
   let seq = 0
   const ok = (stdout = ''): Reply => ({ exitCode: 0, stdout, stderr: '' })
   const no = (): Reply => ({ exitCode: 1, stdout: '', stderr: 'failed' })
@@ -308,6 +378,7 @@ export function herdrFake({ hasRt = true, servers: running = { [BG]: true } }: {
         labels.set(w[3] ?? '', w[4] ?? '')
         return ok()
       case 'tab close':
+        if (state.isCloseRefused) return no()
         for (const pane of panes.values()) if (pane.tab === w[3]) pane.isAlive = false
         return ok()
       case 'tab focus':

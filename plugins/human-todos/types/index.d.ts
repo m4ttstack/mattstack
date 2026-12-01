@@ -38,6 +38,16 @@ export type Todo = {
   // The process group a herdr run's wrapper leads, which Force stop kills.
   pgid?: number
   logPath?: string
+  // A stub for an item this session handed to the session named here; that session's pane shows it, this one's does not.
+  forwardedTo?: string
+  // An item another session handed to this one: whatever the person does with it goes back to `session` as its `itemId`.
+  from?: { session: string; itemId: string; label: string }
+  // The `from` session's heartbeat is stale: a reply waits until that session is resumed.
+  isSenderGone?: boolean
+  // Run results whose replies could not be written yet, oldest first; the poll sends them. `outcome` is report.ts's Outcome.
+  pendingReplies?: { id: string; outcome: { kind: string } & Record<string, unknown>; log?: string | null }[]
+  // On a stub: the ids of the replies already told, so a second copy of one is dropped.
+  seenReplies?: string[]
 }
 
 declare module 'claude-code' {

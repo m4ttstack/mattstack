@@ -39,7 +39,8 @@ async function sendMessage($: EngineInterface, todoId: string, text: string, don
 }
 
 async function clearFinished($: EngineInterface): Promise<void> {
-  const gone = await removeTodos($, t => !isActionable(t))
+  // A finished run whose reply to its worker has not gone yet stays until the poll sends it.
+  const gone = await removeTodos($, t => !isActionable(t) && !t.pendingReplies?.length)
   await clampScroll($)
   void cleanup($, gone).catch(() => $.ui.toast('Could not tidy up after the cleared items'))
 }

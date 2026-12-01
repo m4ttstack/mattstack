@@ -155,7 +155,8 @@ export function describe(list: readonly Todo[]): string {
       // Each later line is indented, so none can read as a row of the list.
       const script = t.script ? `\n    script: ${t.script.replaceAll('\n', '\n      ')}` : ''
       const images = t.paths?.length ? `\n    images: ${t.paths.join(', ')}` : ''
-      return `#${t.id} [${t.status}] ${JSON.stringify(t.title)}${script}${images}`
+      const where = t.forwardedTo ? " (in the shepherd's pane)" : ''
+      return `#${t.id} [${t.status}] ${JSON.stringify(t.title)}${where}${script}${images}`
     })
     .join('\n')
 }

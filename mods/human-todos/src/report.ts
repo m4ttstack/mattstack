@@ -1,10 +1,11 @@
 import type { EngineInterface, PromptSubmitInput, PromptSubmitResult } from 'claude-code'
 
 import type { Todo } from '../types'
-import { TITLE, tail } from './items'
+import { send } from './forward'
+import { TITLE, newToken, tail } from './items'
 import { writeRunLog } from './logs'
 import { syncSpinner } from './spinner'
-import { addNotice, dropNotices, listNotices, patchTodo } from './store'
+import { addNotice, addNoticeIn, dropNotices, listNotices, patchSame, patchTodo } from './store'
 
 // `spill` is the output a local run held before `outputTail`, as writeRunLog takes it.
 export type Outcome =
@@ -95,12 +96,122 @@ async function carrying($: EngineInterface, send: (waiting: string[]) => Promise
   }
 }
 
+// An item another session handed over is settled by that session, in its own words: it hears the outcome, never this agent.
+// The spill is this session's scratch file, already joined into `log`. The item settles only once the reply is written.
+// The item settles only after the reply is written, so a second press in between finds it still open: one claim per item.
+const replying = new Set<string>()
+
+async function replyTo(
+  $: EngineInterface,
+  session: string,
+  todo: Todo,
+  from: NonNullable<Todo['from']>,
+  outcome: Outcome,
+  log: string | null | undefined,
+): Promise<boolean> {
+  const claim = `${session}:${todo.id}`
+  if (replying.has(claim)) return false
+  replying.add(claim)
+  try {
+    const { spill: _spill, ...rest } = outcome as Outcome & { spill?: unknown }
+    const sent = rest as Outcome
+    const replyId = newToken()
+    // A run's outcome cannot be pressed again (the run is over): its item settles and the reply waits for a later poll.
+    const isRunOutcome = outcome.kind === 'ran' || outcome.kind === 'stopped' || outcome.kind === 'ended'
+    let isSent = true
+    try {
+      await sendReply($, from, replyId, sent, log)
+    } catch {
+      isSent = false
+      $.ui.log(`could not reply to ${from.session} about #${todo.id}`, { to: 'debug' })
+      if (!isRunOutcome) {
+        $.ui.toast(`Could not tell the worker about #${todo.id}`)
+        return false
+      }
+    }
+    // A reply that could not go joins the queue behind any older one; one that went leaves the queue as it was.
+    const queued = { id: replyId, outcome: sent, ...(log !== undefined && { log }) }
+    const pending = (t: Todo) => (isSent ? {} : { pendingReplies: [...(t.pendingReplies ?? []), queued] })
+    await patchSame($, session, todo, now => ({ ...settle(todo, outcome, log).patch, ...pending(now) }))
+    await syncSpinner($)
+    return isSent
+  } finally {
+    replying.delete(claim)
+  }
+}
+
+function sendReply($: EngineInterface, from: NonNullable<Todo['from']>, id: string, outcome: Outcome, log: string | null | undefined): Promise<void> {
+  return send($, from.session, { kind: 'reply', itemId: from.itemId, id, outcome, ...(log !== undefined && { log }) })
+}
+
+// Sends the run results whose replies could not be written when their runs ended.
+// The replies being resent, by session and item, so overlapping polls send each once.
+const resending = new Set<string>()
+
+// Each reply stays on its item until it is placed, so nothing between (Clear finished, a session switch, a failed send)
+// can lose it; they go oldest first and stop at the first that fails, so they arrive in order. A switch mid-send can
+// leave one to be sent again; the worker drops a reply whose id it already told.
+export async function retryReplies($: EngineInterface, session: string, list: readonly Todo[]): Promise<void> {
+  for (const t of list) {
+    const from = t.from
+    const claim = `${session}:${t.id}`
+    if (!from || !t.pendingReplies?.length || resending.has(claim)) continue
+    resending.add(claim)
+    try {
+      for (const reply of t.pendingReplies) {
+        await sendReply($, from, reply.id, reply.outcome as Outcome, reply.log)
+        // Only that reply leaves the queue, by its id; any added since stays.
+        await patchSame($, session, t, now => ({ pendingReplies: (now.pendingReplies ?? []).filter(r => r.id !== reply.id) }))
+      }
+    } catch {
+      // The rest stay queued: the next poll tries again.
+    } finally {
+      resending.delete(claim)
+    }
+  }
+}
+
+// Settles a stub this session handed to another with the outcome that session's person chose, as report would a local
+// item. True only once the agent has it (a prompt accepted, or a dismissal's notice stored), so a refused prompt is retried.
+// `told` says whether an earlier try already reached the agent: the prompt is recorded as soon as it is accepted, so
+// a retry after a failed settle (its session switched while the prompt waited) only settles the stub.
+export async function deliver(
+  $: EngineInterface,
+  todo: Todo,
+  outcome: Outcome,
+  log: string | null | undefined,
+  told: { isTold: boolean; mark: () => void },
+  replyId?: string,
+): Promise<boolean> {
+  const session = await $.session.id()
+  const { patch, text } = settle(todo, outcome, log)
+  if (!told.isTold) {
+    if (outcome.kind === 'skipped') {
+      // The notice first, saved in this stub's own session: a stub settled with no notice behind it would drop the
+      // dismissal, and one saved in another session would never reach this agent.
+      if (!(await addNoticeIn($, session, `[${TITLE}] ${text}`))) return false
+    } else if (!(await tell($, text))) {
+      return false
+    }
+    told.mark()
+  }
+  const seen = replyId ? { seenReplies: [...(todo.seenReplies ?? []), replyId] } : {}
+  return patchSame($, session, todo, { ...patch, ...seen })
+}
+
+// True once the agent took the prompt.
+export async function tell($: EngineInterface, text: string): Promise<boolean> {
+  const sent = await submit($, text).catch(() => ({ drop: 'failed' }))
+  return !('drop' in sent && sent.drop !== undefined)
+}
+
 // False when a message did not reach the agent: the item is then left as it was, so the person can send it again.
 export async function report($: EngineInterface, todo: Todo, outcome: Outcome): Promise<boolean> {
   const session = await $.session.id()
   const log = await savedOutput($, todo, outcome)
   // patchTodo matches by id alone, so after a session switch it would settle the new session's item of the same number.
   if ((await $.session.id()) !== session) return false
+  if (todo.from) return replyTo($, session, todo, todo.from, outcome, log)
   const { patch, text } = settle(todo, outcome, log)
   const warn = () => {
     $.ui.log(`could not send #${todo.id} to the agent`, { to: 'debug' })

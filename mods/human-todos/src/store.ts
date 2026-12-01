@@ -29,7 +29,18 @@ const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000
 type SavedList = { todos: Todo[]; nextId: number; notices?: string[]; savedAt: number }
 
 // The in-memory list stays the truth when the store refuses a write (it is capped), so the plugin keeps working and says so once.
-export async function saveList($: EngineInterface): Promise<void> {
+// True once the list is saved; work that must survive a restart (a message from another session) waits for that.
+// Saves run one after another, each reading the list when it runs: two at once could each read before the other's
+// change and the later write would save the older list.
+let saving: Promise<unknown> = Promise.resolve()
+
+export function saveList($: EngineInterface): Promise<boolean> {
+  const run = saving.then(() => saveNow($))
+  saving = run.catch(() => {})
+  return run
+}
+
+async function saveNow($: EngineInterface): Promise<boolean> {
   try {
     const entry: SavedList = {
       todos: await read($, todos),
@@ -39,14 +50,27 @@ export async function saveList($: EngineInterface): Promise<void> {
     }
     // Work still in flight when a session is left must not save over the list it left behind.
     const owner = await read($, loadedFor)
-    if (owner === null) return
+    if (owner === null) return false
     await $.store.set(`${LIST_PREFIX}${owner}`, entry)
     await update($, isSaveFailed, () => false)
+    return true
   } catch {
-    if (await read($, isSaveFailed)) return
+    if (await read($, isSaveFailed)) return false
     await update($, isSaveFailed, () => true)
     $.ui.toast('Could not save the to-do list; it will not survive a restart')
+    return false
   }
+}
+
+// Whether the last write reached the store.
+export async function isListSaved($: EngineInterface): Promise<boolean> {
+  return !(await read($, isSaveFailed))
+}
+
+// True once what the list holds now is in the store. It always saves: an earlier save that succeeded may have read the
+// list before the change this caller is about to acknowledge.
+export function savedOrSave($: EngineInterface): Promise<boolean> {
+  return saveList($)
 }
 
 // Writers and tools call this; a render must not, because the engine refuses a state write while drawing.
@@ -55,37 +79,80 @@ export async function saveList($: EngineInterface): Promise<void> {
 let loading: { id: string; done: Promise<void> } | undefined
 // The session /resume is leaving: until another loads, a touch under its id stays unloaded and saves nothing.
 let leaving: string | undefined
+// loadedFor, mirrored where code that must not await reads it: inside an update, next to the write it guards.
+let owner: string | null = null
 
+// A session /resume is leaving keeps its list and mail where they are, for when it is resumed.
+export function isLeaving(id: string): boolean {
+  return id === leaving
+}
+
+// `loading` is read and set with no await between, so two callers can never both start a restore; one for another
+// session finishes first, then the check runs again.
 async function ensureLoaded($: EngineInterface): Promise<void> {
-  const id = await $.session.id()
-  if ((await read($, loadedFor)) === id || id === leaving) return
-  const pending = loading
-  if (pending && pending.id === id) return pending.done
-  const done = loadResumed($).finally(() => {
-    if (loading?.done === done) loading = undefined
-  })
-  loading = { id, done }
-  await done
+  for (;;) {
+    const id = await $.session.id()
+    if ((await read($, loadedFor)) === id || id === leaving) return
+    const pending = loading
+    if (pending) {
+      // Back to the top whatever the outcome: the restore reads the session id itself, so it may have loaded another
+      // session's list than the one it was started for, and one that failed is tried again by the next pass.
+      await pending.done.catch(() => {})
+      continue
+    }
+    // A restore may have finished while this pass read loadedFor; the mirror says so without an await.
+    if (owner === id) return
+    // Only the restore is guarded: what follows it (watching runs again) touches the list itself, and a wait on this
+    // load from inside it would never end.
+    const done = restoreList($).finally(() => {
+      if (loading?.done === done) loading = undefined
+    })
+    loading = { id, done }
+    await done
+    await resumeWatching($)
+    await syncSpinner($)
+    return
+  }
 }
 
-// The resumed session's herdr runs are still in their tabs, so watching starts again as session.start would.
-async function loadResumed($: EngineInterface): Promise<void> {
-  await restoreList($)
-  await resumeWatching($)
-  await syncSpinner($)
+
+// A writer changes the list only while it is still the one loaded for the session it loaded it for: the check runs
+// inside each write, so an in-session /resume that restores another list between them makes the write load again and
+// retry rather than land in that other list. A session being left has no list of its own, so after a few tries the
+// write fails: its caller keeps whatever asked for it (an inbox message stays for the next poll).
+async function boundWrite($: EngineInterface, write: (isMine: () => boolean) => Promise<boolean>): Promise<void> {
+  for (let tries = 0; tries < 3; tries++) {
+    await ensureLoaded($)
+    const session = await $.session.id()
+    if (await write(() => owner === session && session !== leaving)) return
+  }
+  throw new Error('no to-do list is loaded for this session')
 }
 
-export async function addTodo($: EngineInterface, input: AddInput): Promise<Todo> {
-  await ensureLoaded($)
-  let id = 0
-  await update($, nextId, n => {
-    id = n
-    return n + 1
+export async function addTodo($: EngineInterface, input: AddInput, extra: Pick<Todo, 'forwardedTo' | 'from'> = {}): Promise<Todo> {
+  let todo: Todo | undefined
+  await boundWrite($, async isMine => {
+    let id = 0
+    let isNumbered = false
+    await update($, nextId, n => {
+      if (!isMine()) return n
+      isNumbered = true
+      id = n
+      return n + 1
+    })
+    if (!isNumbered) return false
+    const made = { ...toTodo(String(id), input), ...extra }
+    let isAdded = false
+    await update($, todos, list => {
+      if (!isMine()) return list
+      isAdded = true
+      return [...list, made]
+    })
+    if (isAdded) todo = made
+    return isAdded
   })
-  const todo = toTodo(String(id), input)
-  await update($, todos, list => [...list, todo])
   await saveList($)
-  return todo
+  return todo as Todo
 }
 
 export async function listTodos($: EngineInterface): Promise<Todo[]> {
@@ -94,15 +161,68 @@ export async function listTodos($: EngineInterface): Promise<Todo[]> {
 }
 
 export async function patchTodo($: EngineInterface, id: string, change: Partial<Todo>): Promise<void> {
-  await ensureLoaded($)
-  await update($, todos, list => list.map(t => (t.id === id ? { ...t, ...change } : t)))
+  await boundWrite($, async isMine => {
+    let isApplied = false
+    await update($, todos, list => {
+      if (!isMine()) return list
+      isApplied = true
+      return list.map(t => (t.id === id ? { ...t, ...change } : t))
+    })
+    return isApplied
+  })
   await saveList($)
 }
 
-export async function addNotice($: EngineInterface, text: string): Promise<void> {
-  await ensureLoaded($)
-  await update($, notices, list => [...list, text])
-  await saveList($)
+// Each notice names its item and outcome, so the same text twice is one dismissal retried, kept once. True once saved.
+export async function addNotice($: EngineInterface, text: string): Promise<boolean> {
+  await boundWrite($, async isMine => {
+    let isApplied = false
+    await update($, notices, list => {
+      if (!isMine()) return list
+      isApplied = true
+      return list.includes(text) ? list : [...list, text]
+    })
+    return isApplied
+  })
+  return saveList($)
+}
+
+// addNotice for work that outlives an await: the notice joins only `session`'s list, checked inside the write, and is
+// saved under that session. False when that list is not the loaded one, or the save failed.
+export async function addNoticeIn($: EngineInterface, session: string, text: string): Promise<boolean> {
+  let isAdded = false
+  await update($, notices, list => {
+    if (owner !== session || session === leaving) return list
+    isAdded = true
+    return list.includes(text) ? list : [...list, text]
+  })
+  // A switch before the save would save the next session's list instead, so the owner is checked again after it.
+  return isAdded && (await saveList($)) && owner === session
+}
+
+// For work that outlives an await (a prompt waiting out a busy turn): it changes the item only while `session`'s list
+// is the one loaded, and only the item it started from. Ids restart in every list, so an id alone could name another
+// session's item. The owner check runs inside the write, so no switch lands between them. `also` narrows the match
+// further (the reply this write retires, say). False when nothing changed.
+export async function patchSame(
+  $: EngineInterface,
+  session: string,
+  was: Todo,
+  change: Partial<Todo> | ((t: Todo) => Partial<Todo>),
+  also: (t: Todo) => boolean = () => true,
+): Promise<boolean> {
+  const isSame = (t: Todo) =>
+    t.id === was.id && t.title === was.title && t.forwardedTo === was.forwardedTo && t.from?.session === was.from?.session && t.from?.itemId === was.from?.itemId
+  let isChanged = false
+  await update($, todos, list => {
+    if (owner !== session || session === leaving) return list
+    return list.map(t => {
+      if (!isSame(t) || !also(t)) return t
+      isChanged = true
+      return { ...t, ...(typeof change === 'function' ? change(t) : change) }
+    })
+  })
+  return isChanged && (await saveList($))
 }
 
 export async function listNotices($: EngineInterface): Promise<string[]> {
@@ -118,12 +238,17 @@ export async function dropNotices($: EngineInterface, sent: readonly string[]): 
 }
 
 export async function removeTodos($: EngineInterface, pick: (t: Todo) => boolean): Promise<Todo[]> {
-  await ensureLoaded($)
   const removed: Todo[] = []
-  await update($, todos, list => {
-    removed.length = 0
-    for (const t of list) if (pick(t)) removed.push(t)
-    return list.filter(t => !pick(t))
+  await boundWrite($, async isMine => {
+    let isApplied = false
+    await update($, todos, list => {
+      if (!isMine()) return list
+      isApplied = true
+      removed.length = 0
+      for (const t of list) if (pick(t)) removed.push(t)
+      return list.filter(t => !pick(t))
+    })
+    return isApplied
   })
   await saveList($)
   return removed
@@ -155,6 +280,10 @@ export async function restoreList($: EngineInterface): Promise<void> {
   }
 
   const id = await $.session.id()
+  // Nothing is loaded while the list is replaced: no owner, so a patch still pending from the last session cannot land
+  // in this one, and no loadedFor, so a caller for either session waits for this restore instead of taking its list.
+  owner = null
+  await update($, loadedFor, () => null)
   const mine = (await $.store.get(`${LIST_PREFIX}${id}`)) as SavedList | undefined
   if (mine) {
     await update($, todos, () => mine.todos.map(resume))
@@ -166,16 +295,22 @@ export async function restoreList($: EngineInterface): Promise<void> {
   }
   // Marked last, so a hook that sees the list loaded never sees it half loaded.
   await update($, loadedFor, () => id)
+  owner = id
 }
 
 // The list stays saved under the session being left; the next touch loads whichever session is current.
 export async function leaveList($: EngineInterface): Promise<void> {
+  owner = null
+  // A write that landed just before the leave is saved with the list it left; none can land after, with no owner.
+  await saveList($)
   leaving = await $.session.id()
   await update($, loadedFor, () => null)
   await resetList($)
 }
 
+// A /clear resets the list too, so the owner goes with it; restoreList names the next one.
 export async function resetList($: EngineInterface): Promise<void> {
+  owner = null
   await update($, todos, () => [])
   await update($, expanded, () => [])
   await update($, composing, () => null)

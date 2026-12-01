@@ -1,10 +1,13 @@
-import type { On } from 'claude-code'
+import type { EngineInterface, On } from 'claude-code'
 
-import type { AddInput } from '../types'
+import type { AddInput, Todo } from '../types'
+import { dropBeat, forwardLabel, forwardSetting, handBack, isAlive, send } from './forward'
+import { noteAlive, startForwarding } from './intake'
+import { retryReplies } from './report'
 import { resumeWatching } from './herdr'
 import { pruneLogs } from './logs'
 import { KINDS, TITLE, checkKind, describe } from './items'
-import { addTodo, leaveList, listTodos, removeTodos, resetList, restoreList } from './store'
+import { addTodo, isListSaved, leaveList, listTodos, patchTodo, removeTodos, resetList, restoreList } from './store'
 import { clampScroll, cleanup, openPane, release, syncSpinner } from './wiring'
 
 const PREFIX = 'mcp__human-todos__'
@@ -27,6 +30,26 @@ When you need the user to do something you cannot do yourself (a command that ne
 - Give \`doneLabel\` when finishing the step has a natural name ("I've signed in", "Approved it"); it replaces the Done button's word. It does not apply to \`run\` items, whose Done always reads "Done without running".
 - When the user ticks or runs an item, or writes to you about it from the pane (optionally marking it done), you receive a message saying so. When they dismiss one, you hear it with the next message rather than right away. Do not ask them to type "done".
 - Use ${names.list} to see what is still open, and ${names.withdraw} when an item is no longer needed.`
+}
+
+// The tool call's event carries the engine's own fields beside the input; only the input travels to another session.
+const INPUT_KEYS = ['kind', 'title', 'detail', 'script', 'url', 'paths', 'cwd', 'doneLabel'] as const
+
+function addInput(event: AddInput): AddInput {
+  return Object.fromEntries(INPUT_KEYS.filter(k => event[k] !== undefined).map(k => [k, event[k]])) as AddInput
+}
+
+// A herdr run outlives a release, so a forwarded one is stopped, as a withdraw would, before its item goes back. One
+// that will not stop stays here rather than run on while its worker takes the step back.
+async function stopForwardedRuns($: EngineInterface, list: readonly Todo[]): Promise<Todo[]> {
+  const runs = list.filter(t => t.from && t.status === 'running')
+  try {
+    await cleanup($, runs)
+    return [...list]
+  } catch {
+    $.ui.toast('Could not stop the forwarded runs')
+    return list.filter(t => !runs.includes(t))
+  }
 }
 
 export function registerContract(on: On): void {
@@ -91,22 +114,34 @@ export function registerContract(on: On): void {
     await pruneLogs($)
     await resumeWatching($)
     await syncSpinner($)
+    await startForwarding($)
     return started
   })
 
   on('session.end', async ($, e, next) => {
     const ended = await next(e)
+    // The timers carry on: the next session in this process beats and polls under its own id.
+    await dropBeat($, e.sessionId).catch(() => {})
+    // Runs are stopped before items go back, so no late result follows an item its worker already took back. The hook
+    // has a short time budget, so the hand-back comes before the slower tidying.
     if (e.reason === 'clear') {
       const dropped = await listTodos($)
+      // A finished run's result still queued for its worker goes before the list it sits on is dropped.
+      await retryReplies($, e.sessionId, dropped).catch(() => {})
       await resetList($)
       await clampScroll($)
+      await release($).catch(() => $.ui.toast('Could not stop the runs of the cleared items'))
+      await handBack($, await stopForwardedRuns($, dropped))
       await cleanup($, dropped).catch(() => $.ui.toast('Could not tidy up after the cleared items'))
     } else if (e.reason === 'resume' && e.resume?.id !== e.sessionId) {
+      const left = await listTodos($)
       // Every run is marked gone before its first await, so none can touch the list once it is unloaded.
-      const released = release($)
+      await release($).catch(() => $.ui.toast('Could not stop the runs of the session you left'))
+      const handed = await handBack($, await stopForwardedRuns($, left))
+      // The list stays saved for this session, so what went back leaves it: a later resume must not bring it back too.
+      await removeTodos($, t => handed.some(h => h.id === t.id))
       await leaveList($)
       await clampScroll($)
-      await released.catch(() => $.ui.toast('Could not stop the runs of the session you left'))
     }
     return ended
   })
@@ -134,11 +169,32 @@ export function registerContract(on: On): void {
     const input = asked.kind === 'run' && !asked.cwd?.trim() ? { ...asked, cwd: await $.session.cwd() } : asked
     const missing = checkKind(input)
     if (missing) return { deny: missing }
+    const after = 'You will get a message when they act on it; carry on with other work meanwhile.'
+    const setting = await forwardSetting($)
+    const target = setting && (await isAlive($, setting)) ? setting : null
+    if (target) {
+      const label = await forwardLabel($)
+      noteAlive(target)
+      const stub = await addTodo($, input, { forwardedTo: target })
+      // A stub that is not saved would be gone after a restart while the shepherd still shows the step: it stays here.
+      if (!(await isListSaved($))) {
+        await patchTodo($, stub.id, { forwardedTo: undefined })
+        await openPane($)
+        return { result: `Added #${stub.id} to the user's ${TITLE} pane. ${after}` }
+      }
+      try {
+        await send($, target, { kind: 'add', from: await $.session.id(), label, itemId: stub.id, input: addInput(input) })
+        return { result: `Added #${stub.id} to the ${TITLE} pane of the session that started you (it shows there as ${JSON.stringify(`[${label}] ${stub.title}`)}). ${after}` }
+      } catch {
+        await patchTodo($, stub.id, { forwardedTo: undefined })
+        await openPane($)
+        return { result: `Added #${stub.id} to the user's ${TITLE} pane. The session that started you could not take it, so it is in this pane. ${after}` }
+      }
+    }
     const todo = await addTodo($, input)
     await openPane($)
-    return {
-      result: `Added #${todo.id} to the user's ${TITLE} pane. You will get a message when they act on it; carry on with other work meanwhile.`,
-    }
+    const why = setting ? ' The session that started you is not running, so it is in this pane.' : ''
+    return { result: `Added #${todo.id} to the user's ${TITLE} pane.${why} ${after}` }
   })
 
   on('tool.call', { tool: 'mcp__human-todos__list' }, async $ => {
@@ -147,8 +203,19 @@ export function registerContract(on: On): void {
 
   on('tool.call', { tool: 'mcp__human-todos__withdraw' }, async ($, e) => {
     const id = String((e as unknown as { id: string | number }).id).replace(/^#/, '')
-    const gone = await removeTodos($, t => t.id === id)
-    if (gone.length === 0) return { result: `No to-do #${id}.` }
+    let gone = await removeTodos($, t => t.id === id && !t.forwardedTo)
+    if (gone.length === 0) {
+      // A stub goes only once its withdraw is sent, so a failed send can be tried again.
+      const stub = (await listTodos($)).find(t => t.id === id && t.forwardedTo)
+      if (!stub?.forwardedTo) return { result: `No to-do #${id}.` }
+      try {
+        await send($, stub.forwardedTo, { kind: 'withdraw', from: await $.session.id(), itemId: stub.id })
+      } catch {
+        return { result: `Could not withdraw #${id} from the session that started you, so it is still there. Try again.` }
+      }
+      gone = await removeTodos($, t => t.id === id)
+      if (gone.length === 0) return { result: `No to-do #${id}.` }
+    }
     await clampScroll($)
     await cleanup($, gone).catch(() => $.ui.toast(`Could not tidy up after #${id}`))
     return { result: `Withdrew #${id}.` }
