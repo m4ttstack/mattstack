@@ -162,10 +162,10 @@ test("pushAccessOf and repoAdminOf map the levels", () => { expect(pushAccessOf(
 **Interfaces:**
 - Consumes: `ForgeRef`, `forgeApi`.
 - Produces:
-  - `wasBranchTip(p: Probes, ref: ForgeRef, branch: string, commit: string): Promise<Access>` (GitHub `GET /repos/{o}/{r}/activity?ref=refs/heads/<branch>&per_page=100`, paginated: yes when any entry's `after` equals `commit`; GitLab `GET /projects/:id/events?action=pushed`, paginated: yes when any `push_data.commit_to` equals `commit` on that branch; no when the record was read in full back past the commit's author date and never shows it; a refusal to read the record → unreadable; transient errors → unknown)
+  - `wasBranchTip(p: Probes, ref: ForgeRef, branch: string, commit: string, o: { since: string; isAncestor: (a: string, b: string) => Promise<boolean> }): Promise<Access>` (GitHub `GET /repos/{o}/{r}/activity?ref=refs/heads/<branch>&per_page=100`, GitLab `GET /projects/:id/events?action=pushed` on that branch, both paginated newest first: yes when any entry's tip (`after` / `push_data.commit_to`) equals `commit`. The scan stops at the first push whose tip is `since` or an ancestor of it: reaching it without seeing `commit` → no. Running out of record before reaching it → unknown. Dates are never used, since authors set them and clocks drift. A refusal to read the record → unreadable; transient errors → unknown)
   - `pusherOf(p: Probes, ref: ForgeRef, branch: string, commit: string): Promise<string | null>` (the forge username on the push record entry whose `after` / `commit_to` is `commit`; null when not found or unreadable). Plan 4's notices use it to name who pushed a bad change.
 
-- [ ] **Step 1: Write the failing tests** on both fakes: a pushed tip is yes; a commit that only arrived as a merge parent is no; a refusal is unreadable; an outage is unknown.
+- [ ] **Step 1: Write the failing tests** on both fakes: a pushed tip is yes; a commit that only arrived as a merge parent is no; a genuine tip whose author date is hours in the future is still yes; a record that ends before reaching `since` is unknown; a refusal is unreadable; an outage is unknown.
 - [ ] **Step 2: Run** `bun test lib/team/signing/__tests__/forge-push-record.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement** `forge-push-record.ts`.
 - [ ] **Step 4: Run** again. Expected: PASS.
@@ -182,7 +182,7 @@ test("pushAccessOf and repoAdminOf map the levels", () => { expect(pushAccessOf(
 **Interfaces:**
 - Consumes: `LiveChecks`, `Tri`, `Access` (plan 1); Tasks 2 to 4.
 - Produces:
-  - `realLiveChecks(p: Probes, ref: ForgeRef, branch: string): LiveChecks` (`keyListed` → `normalizeKey(publicKey)` in `listSigningKeys` → yes/no, unknown on unknown; `forgeKeys` → `listSigningKeys`; `pushAccess` → `pushAccessOf(repoLevel)`; `repoAdmin` → `repoAdminOf(repoLevel)`; `wasTip` → `wasBranchTip`)
+  - `realLiveChecks(p: Probes, ref: ForgeRef, branch: string): LiveChecks` (`keyListed` → `normalizeKey(publicKey)` in `listSigningKeys` → yes/no, unknown on unknown; `forgeKeys` → `listSigningKeys`; `pushAccess` → `pushAccessOf(repoLevel)`; `repoAdmin` → `repoAdminOf(repoLevel)`; `wasTip(commit, since)` → `wasBranchTip` with `isAncestor` from plan 1's `git.ts`)
   - Results are memoised per username (and per commit for `wasTip`) for the life of one `realLiveChecks` value, so one walk asks the forge once per person.
 
 - [ ] **Step 1: Write the failing tests** on the GitHub fake: a listed key is yes; an unlisted key is no; a forge outage is unknown for all five; a read-only caller gets unreadable from `pushAccess`; two `keyListed` calls for one user make one API call.

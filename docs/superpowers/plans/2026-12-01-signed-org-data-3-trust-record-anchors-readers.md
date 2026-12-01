@@ -101,7 +101,7 @@ test("a crash after copies but before the record keeps the old record and old co
 **Interfaces:**
 - Consumes: `trustRecordPath`, `trustCopyDir` (Task 1), `SIGNED_LAYOUT`, `ScopeId` (plan 1). rt-client reads the JSON itself.
 - Produces:
-  - `orgIsSigned(org: string): boolean` (a record exists for the clone's checked-out branch, or the marker layout ≥ `SIGNED_LAYOUT`)
+  - `orgIsSigned(org: string): boolean` (any trust record exists for the org, on any branch, or the marker layout ≥ `SIGNED_LAYOUT`)
   - `headSha(org: string): string | null` (reads `.git/HEAD`, then the loose ref or `packed-refs`; file reads only)
   - `servedRoot(org: string, scope: ScopeId): string | null` (unsigned → `orgDir(org)`; signed: `tree` whose `head` equals `headSha(org)` → `orgDir(org)`; `tree` with another head, or `copy` → the copy folder of the served (or accepted) hash; `held` or no record → null)
   - `servedPath(org: string, scope: ScopeId, rel: string): string | null` (`join(servedRoot, rel)`)
@@ -191,7 +191,7 @@ test("no-unserved-org-reads: a raw orgSettingsPath read outside the allowlist fa
   - `acceptAnchor(o: { org: string; anchor: Anchor; git: Git; live: LiveChecks; knownIdentity: OrgIdentity | null; discardRecord: boolean }): Promise<TrustRecord>`:
     - refuses when `knownIdentity` is set and differs from `anchor.identity`, whatever `discardRecord` says;
     - refuses when a record exists and `discardRecord` is false;
-    - requires `anchor.mark` in the fetched history and each anchored manifest in that commit's tree, byte-equal;
+    - requires `anchor.mark` in the fetched history and each anchored manifest, byte-equal, at some commit on the line at or before the mark (a held scope's anchored link is older than the mark's tree, by design);
     - builds `TrustState` with `start` = `mark` = `anchor.mark`, `anchored` = `anchor.scopes`, `scopes` empty, `foreign` empty, then runs `checkOrg` once.
 
 - [ ] **Step 1: Write the failing tests**:
@@ -199,6 +199,7 @@ test("no-unserved-org-reads: a raw orgSettingsPath read outside the allowlist fa
 ```ts
 test("anchorFrom carries every scope's last accepted link and the mark", ...);
 test("anchorFrom still works while a team scope is held", ...);
+test("acceptAnchor accepts an anchor whose team scope was held, and holds that scope the same way", ...);
 test("acceptAnchor on a fresh Mac walks forward to the tip", ...);
 test("a Mac holding a record refuses an anchor without discardRecord", ...);
 test("an anchor naming another org identity is refused even with discardRecord", ...);
@@ -245,6 +246,7 @@ test("an invite from an admin on a signed org carries the anchor; join accepts i
 **Interfaces:**
 - Consumes: `loadTrustRecord`, `orgIsSigned`.
 - Produces:
+  - The pin for a scope with a `local` link (an owner's unpushed pack change) is that local link's commit, matching the resolver.
   - **Step 1 proves the pin**: a test that installs a `git-subdir` plugin source from a local clone with `ref` set to a full commit sha and to a local ref name, under an isolated HOME, and records which works. The plan uses the sha when it works; otherwise rt keeps a local ref per scope, `refs/mattstack/accepted/<scope-dir>`, updated by `applyWalk`, and pins to that.
   - `packRefs(p, org): { marketplace: string | null; teams: Record<string, string | null> }` (unsigned: the data branch for all, as today; signed: the org scope's accepted commit (or its local ref) for `marketplace.json` and each team scope's for that team's plugin; null when held)
   - `renderGeneratedMarketplace` takes a per-plugin ref function; a plugin whose team is held is dropped with the reason "held: not yet trusted".

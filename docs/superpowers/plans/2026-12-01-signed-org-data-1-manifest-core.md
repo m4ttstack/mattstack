@@ -72,7 +72,7 @@
   - `type Manifest = { body: ManifestBody; sig: string }`
   - `type Tri = "yes" | "no" | "unknown"` (`unknown`: the check could not run this time, such as an outage, a rate limit or an expired token)
   - `type Access = Tri | "unreadable"` (`unreadable`: this Mac can never read the answer, such as a read-only member asking for someone else's repo permission)
-  - `type LiveChecks = { keyListed(username: string, publicKey: string): Promise<Tri>; forgeKeys(username: string): Promise<string[] | "unknown">; pushAccess(username: string): Promise<Access>; repoAdmin(username: string): Promise<Access>; wasTip(commit: string): Promise<Access> }` (`wasTip`: whether the forge's push record shows this commit was ever the branch tip)
+  - `type LiveChecks = { keyListed(username: string, publicKey: string): Promise<Tri>; forgeKeys(username: string): Promise<string[] | "unknown">; pushAccess(username: string): Promise<Access>; repoAdmin(username: string): Promise<Access>; wasTip(commit: string, since: string): Promise<Access> }` (`wasTip`: whether the forge's push record shows this commit was ever the branch tip, reading the record back as far as the push whose tip is `since` or an ancestor of it)
   - `canonicalBytes(value: unknown): Uint8Array` (UTF-8 JSON, object keys sorted recursively, no whitespace, arrays kept in order)
   - `sha256Hex(bytes: Uint8Array | string): string`
   - `manifestPath(scope: ScopeId): string` (`"org"` → `mattstack/manifest.json`; `team:<t>` → `mattstack/teams/<t>/manifest.json`)
@@ -111,9 +111,9 @@ describe("manifest", () => {
 `sampleManifest`, `withBody`, `withFiles`, `withMode` are local helpers in the test file.
 
 - [ ] **Step 2: Run** `bun test lib/team/signing/__tests__/manifest.test.ts`. Expected: FAIL, modules not found.
-- [ ] **Step 3: Implement** the three files to the interfaces above.
+- [ ] **Step 3: Implement** the four files to the interfaces above.
 - [ ] **Step 4: Run** the same command. Expected: PASS.
-- [ ] **Step 5: Commit** `git add lib/team/signing && git commit -m "signing: manifest types, canonical bytes, parse and hash"`
+- [ ] **Step 5: Commit** `git add lib/team/signing packages/rt-client/src/settings/signed-org.ts && git commit -m "signing: manifest types, canonical bytes, parse and hash"`
 
 ---
 
@@ -129,7 +129,7 @@ describe("manifest", () => {
   - `fileSigner(username: string, privateKeyPath: string): Promise<Signer>` (reads `<path>.pub`; signs with `ssh-keygen -Y sign -n mattstack-manifest -f <path>` on stdin)
   - `verifySig(bytes: Uint8Array, sig: string, username: string, publicKey: string): Promise<boolean>` (writes a temp allowed-signers file `<username> <publicKey>`, runs `ssh-keygen -Y verify -n mattstack-manifest -I <username> -f <file> -s <sigfile>`; false on any non-zero exit)
   - `fingerprintOf(publicKey: string): Promise<string>` (`ssh-keygen -lf -`, the `SHA256:...` field)
-- Test helper (used by `chain-world.ts` in Task 6, but first needed here): `makeKey(dir: string, name: string): Promise<string>` runs `ssh-keygen -q -t ed25519 -N "" -C <name> -f <dir>/<name>` and returns the private key path. Put it in `lib/team/signing/__tests__/keys.ts` now; Task 5 reuses it.
+- Test helper (used by `chain-world.ts` in Task 6, but first needed here): `makeKey(dir: string, name: string): Promise<string>` runs `ssh-keygen -q -t ed25519 -N "" -C <name> -f <dir>/<name>` and returns the private key path. Put it in `lib/team/signing/__tests__/keys.ts` now; Task 6 reuses it.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -336,9 +336,9 @@ test("change chains the next link", async () => { const { manifest } = await w.c
 - Produces:
   - `type AcceptedLink = { manifestHash: string; seq: number; commit: string }`
   - `type TrustState = { start: string; mark: string; foreign: string[]; scopes: Partial<Record<ScopeId, AcceptedLink>>; anchored: Partial<Record<ScopeId, { manifestHash: string; seq: number }>> }` (`start` is the mark's first value: the anchored commit, the conversion commit or the creating commit; it never moves except on a relocation, where it becomes the new mark)
-  - `type Line = { kind: "line"; walked: string[]; fresh: string[]; foreign: string[]; mergesDecided: string[]; undecided: { merge: string; split: string } | null; nextMark: string } | { kind: "rewound"; missing: ScopeId[] }`
-  - `lineFrom(git: Git, state: TrustState, tip: string, o: { acceptedAt: (commit: string) => Promise<boolean>; wasTip: (commit: string) => Promise<Access> }): Promise<Line>`
-    - **Normal case**, `state.mark` an ancestor of `tip`: `fresh` = `ancestryPath(mark, tip)`. For each merge among them: a parent that is not `mark` and not on the ancestry path is foreign (its commits go in `foreign`) and the merge goes in `mergesDecided`. A merge with two or more parents on the ancestry path (or equal to `mark`) asks `wasTip` of each such parent: a parent answering "no" is foreign; if every one answers "no", all are foreign and the merge is in `mergesDecided`; if two or more answer "yes", or any answers "unknown" or "unreadable", it sets `undecided` to that merge and the merge-base of those parents, and `fresh` is cut to commits that are ancestors of that split. `nextMark` is `tip`, or the split when `undecided` is set.
+  - `type Line = { kind: "line"; walked: string[]; fresh: string[]; foreign: string[]; mergesDecided: string[]; undecided: { merge: string; split: string } | null; nextMark: string; start: string } | { kind: "rewound"; missing: ScopeId[] }` (`start` is `state.start`, or the relocated mark after a rewrite)
+  - `lineFrom(git: Git, state: TrustState, tip: string, o: { acceptedAt: (commit: string) => Promise<boolean>; wasTip: (commit: string, since: string) => Promise<Access> }): Promise<Line>`
+    - **Normal case**, `state.mark` an ancestor of `tip`: `fresh` = `ancestryPath(mark, tip)`. For each merge among them: a parent that is not `mark` and not on the ancestry path is foreign (its commits go in `foreign`) and the merge goes in `mergesDecided`. A merge with two or more parents on the ancestry path (or equal to `mark`) asks `wasTip(parent, split)` of each such parent other than `mark` (a parent equal to `mark` was a tip by definition and counts as "yes" with no call): a parent answering "no" is foreign; if every one answers "no", all are foreign and the merge is in `mergesDecided`; if two or more answer "yes", or any answers "unknown" or "unreadable", it sets `undecided` to that merge and the merge-base of those parents, and `fresh` is cut to commits that are ancestors of that split. `nextMark` is `tip`, or the split when `undecided` is set.
     - **walked** = commits on `ancestryPath(state.start, state.mark)` plus `state.start`, minus `state.foreign`. Commits before `start` never appear, so nothing before a Mac's anchor yields a candidate.
     - **Rewrite**, `state.mark` not an ancestor of `tip`: the new mark is the first commit in `ancestryPath`-order from the root to `tip` (`rev-list --topo-order --reverse --parents <tip>`) for which `acceptedAt(commit)` is true (the caller checks that the commit's tree holds every accepted manifest, byte-equal); the result is then computed exactly as the normal case from that mark, with `start` and `walked` reset to just that commit. When none qualifies: `rewound` with the scopes whose accepted manifest is in no commit's tree.
 
@@ -348,7 +348,7 @@ test("change chains the next link", async () => { const { manifest } = await w.c
 test("linear history: everything after the mark is fresh", async () => { /* two changes; fresh equals both commits in order; nextMark = tip */ });
 test("a merge's foreign side never counts, even as the first parent", async () => {
   // back-dated commit B on a parent before the mark; mergeOnTop({ first: B, second: realTip })
-  const line = await lineFrom(w.git, state, merge, alwaysTrue);
+  const line = await lineFrom(w.git, state, merge, { acceptedAt: async () => true, wasTip: async () => "unknown" });
   expect(line.kind === "line" && line.fresh).not.toContain(B);
   expect(line.kind === "line" && line.foreign).toContain(B);
 });
@@ -409,7 +409,7 @@ The walk, per scope, org first:
 7. At the end: the tip's scope must be the last accepted link (tip manifest bytes equal, files match); otherwise `tampered`. A new tip link's signer gets `keyListed` and `pushAccess`: `unknown` → `unverifiable`; `no` → `stale-signer`; `unreadable` skips the push-access part. Held outcomes keep `at` = the last accepted link, and `state.scopes` keeps it too.
 8. `rewound` from `lineFrom` gives `rewound` for its missing scopes. An undecided merge gives `cant-bridge` for any scope whose next link would be past the split, unless a `Choice` of kind "merge" names the side to keep, which then counts as the only side.
 9. A decided merge whose foreign side changed files in a scope leaves that scope's tip files unmatched, so it reads as `tampered`; every decided merge is returned in `mergesDecided` so plan 4 can send a notice even when no scope changed.
-10. The returned `state.mark` is `nextMark` (and on a rewrite, `state.start` is the relocated mark), and `state.foreign` adds the new foreign commits.
+10. The returned `state.mark` is `nextMark` and `state.start` is `line.start`, and `state.foreign` adds the new foreign commits.
 
 - [ ] **Step 1: Write the failing tests** (each on `chainWorld()`, live answers default to "yes"):
 
