@@ -1110,7 +1110,13 @@ var runnerPref = atom({ plugin: "human-todos", key: "runnerPref" }, "auto");
 var drafts = new Map;
 var LIST_PREFIX = "list:";
 var MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
-async function saveList($) {
+var saving = Promise.resolve();
+function saveList($) {
+  const run = saving.then(() => saveNow($));
+  saving = run.catch(() => {});
+  return run;
+}
+async function saveNow($) {
   try {
     const entry = {
       todos: await read($, todos),
@@ -1152,10 +1158,10 @@ async function ensureLoaded($) {
     const pending = loading;
     if (pending) {
       await pending.done.catch(() => {});
-      if (pending.id === id)
-        return;
       continue;
     }
+    if (owner === id)
+      return;
     const done = restoreList($).finally(() => {
       if (loading?.done === done)
         loading = undefined;

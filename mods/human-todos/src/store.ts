@@ -30,7 +30,17 @@ type SavedList = { todos: Todo[]; nextId: number; notices?: string[]; savedAt: n
 
 // The in-memory list stays the truth when the store refuses a write (it is capped), so the plugin keeps working and says so once.
 // True once the list is saved; work that must survive a restart (a message from another session) waits for that.
-export async function saveList($: EngineInterface): Promise<boolean> {
+// Saves run one after another, each reading the list when it runs: two at once could each read before the other's
+// change and the later write would save the older list.
+let saving: Promise<unknown> = Promise.resolve()
+
+export function saveList($: EngineInterface): Promise<boolean> {
+  const run = saving.then(() => saveNow($))
+  saving = run.catch(() => {})
+  return run
+}
+
+async function saveNow($: EngineInterface): Promise<boolean> {
   try {
     const entry: SavedList = {
       todos: await read($, todos),
@@ -84,10 +94,13 @@ async function ensureLoaded($: EngineInterface): Promise<void> {
     if ((await read($, loadedFor)) === id || id === leaving) return
     const pending = loading
     if (pending) {
+      // Back to the top whatever the outcome: the restore reads the session id itself, so it may have loaded another
+      // session's list than the one it was started for, and one that failed is tried again by the next pass.
       await pending.done.catch(() => {})
-      if (pending.id === id) return
       continue
     }
+    // A restore may have finished while this pass read loadedFor; the mirror says so without an await.
+    if (owner === id) return
     // Only the restore is guarded: what follows it (watching runs again) touches the list itself, and a wait on this
     // load from inside it would never end.
     const done = restoreList($).finally(() => {
