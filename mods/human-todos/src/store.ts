@@ -57,6 +57,11 @@ export async function isListSaved($: EngineInterface): Promise<boolean> {
   return !(await read($, isSaveFailed))
 }
 
+// True once what the list holds is in the store, saving it again when the last write failed.
+export async function savedOrSave($: EngineInterface): Promise<boolean> {
+  return (await isListSaved($)) || saveList($)
+}
+
 // Writers and tools call this; a render must not, because the engine refuses a state write while drawing.
 // An in-session /resume changes the session id without a session.start, so the list loads on the first touch under a new id.
 // Two hooks can touch the list in one await, so they share a single load instead of each restoring over the other's write.
@@ -83,20 +88,19 @@ async function ensureLoaded($: EngineInterface): Promise<void> {
       if (pending.id === id) return
       continue
     }
-    const done = loadResumed($).finally(() => {
+    // Only the restore is guarded: what follows it (watching runs again) touches the list itself, and a wait on this
+    // load from inside it would never end.
+    const done = restoreList($).finally(() => {
       if (loading?.done === done) loading = undefined
     })
     loading = { id, done }
-    return done
+    await done
+    await resumeWatching($)
+    await syncSpinner($)
+    return
   }
 }
 
-// The resumed session's herdr runs are still in their tabs, so watching starts again as session.start would.
-async function loadResumed($: EngineInterface): Promise<void> {
-  await restoreList($)
-  await resumeWatching($)
-  await syncSpinner($)
-}
 
 export async function addTodo($: EngineInterface, input: AddInput, extra: Pick<Todo, 'forwardedTo' | 'from'> = {}): Promise<Todo> {
   await ensureLoaded($)

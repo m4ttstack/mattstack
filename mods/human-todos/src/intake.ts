@@ -5,7 +5,7 @@ import { BEAT_MS, POLL_MS, beat, consume, isAlive, readInbox, send } from './for
 import type { Message } from './forward'
 import { TITLE, checkKind } from './items'
 import { deliver, retryReplies, tell } from './report'
-import { addNotice, addTodo, isLeaving, isListSaved, listTodos, patchSame, patchTodo, removeTodos, saveList } from './store'
+import { addNotice, addTodo, isLeaving, isListSaved, listTodos, patchSame, patchTodo, removeTodos, savedOrSave } from './store'
 import { clampScroll, cleanup, openPane } from './wiring'
 
 let timers: Timer[] = []
@@ -73,14 +73,15 @@ async function handle($: EngineInterface, session: string, name: string, message
     case 'reply': {
       const stub = (await listTodos($)).find(t => t.id === message.itemId && t.forwardedTo)
       // A settled stub has had its one answer; anything after it would be a second.
-      if (!stub || stub.status === 'done' || stub.status === 'skipped' || stub.status === 'failed') return true
-      if (message.id && stub.seenReplies?.includes(message.id)) return true
+      // Nothing left to do for it, once the list that says so is saved.
+      if (!stub || stub.status === 'done' || stub.status === 'skipped' || stub.status === 'failed') return savedOrSave($)
+      if (message.id && stub.seenReplies?.includes(message.id)) return savedOrSave($)
       inBackground($, session, name, stub.id, () => deliver($, stub, message.outcome, message.log, toldFor(name), message.id))
       return false
     }
     case 'returned': {
       const stub = (await listTodos($)).find(t => t.id === message.itemId && t.forwardedTo)
-      if (!stub) return true
+      if (!stub) return savedOrSave($)
       const text = `#${stub.id} ${JSON.stringify(stub.title)}: the session that started you ended, so this step is back in your own ${TITLE} pane.`
       inBackground($, session, name, stub.id, async () => {
         const told = toldFor(name)
@@ -98,7 +99,7 @@ async function handle($: EngineInterface, session: string, name: string, message
     case 'add': {
       const { from, itemId, label, input } = message
       // Already here: it goes once the list holding it is saved, so a restart cannot lose it.
-      if ((await listTodos($)).some(t => isSame(t, from, itemId))) return (await isListSaved($)) || saveList($)
+      if ((await listTodos($)).some(t => isSame(t, from, itemId))) return savedOrSave($)
       const missing = checkKind(input)
       if (missing) {
         $.ui.log(`dropped #${itemId} from ${from}: ${missing}`, { to: 'debug' })
@@ -111,7 +112,7 @@ async function handle($: EngineInterface, session: string, name: string, message
     case 'withdraw': {
       // Its run is stopped before the item goes: one that will not stop keeps the item and the message for the next tick.
       const match = (await listTodos($)).filter(t => isSame(t, message.from, message.itemId))
-      if (match.length === 0) return true
+      if (match.length === 0) return savedOrSave($)
       try {
         await cleanup($, match)
       } catch {
@@ -120,7 +121,7 @@ async function handle($: EngineInterface, session: string, name: string, message
       }
       await removeTodos($, t => isSame(t, message.from, message.itemId))
       await clampScroll($)
-      return true
+      return isListSaved($)
     }
     default:
       return false

@@ -997,3 +997,56 @@ test('a forwarded add whose list cannot be saved stays in the inbox and lands on
   expect(box.messages(SESSION)).toEqual([])
   expect((w.store.get(`list:${SESSION}`) as Saved).todos.map(t => t.title)).toEqual(['[board-79] Look'])
 })
+
+test('a reply whose settle cannot be saved stays in the inbox until it is', async ($, on) => {
+  const w = world(on)
+  on('ui.toast', () => ({ value: undefined }))
+  const box = mailbox(on, { env: forwarding })
+  const stub = await worker($, w, box)
+  w.fail.save = true
+  box.deliver(SESSION, { kind: 'reply', itemId: '1', id: 'r-1', outcome: { kind: 'done' } })
+  await w.clock.advance(1000)
+  await w.clock.settle()
+  await w.clock.advance(1000)
+  await w.clock.settle()
+  expect(box.messages(SESSION)).toHaveLength(1)
+
+  w.fail.save = false
+  await w.clock.advance(1000)
+  await w.clock.settle()
+  expect(box.messages(SESSION)).toEqual([])
+  expect(stub()?.status).toBe('done')
+  expect(w.sent).toEqual(['[Human Todos] #1 "Look": the user marked it done.'])
+})
+
+test('an add whose stub cannot be saved stays in this pane', async ($, on) => {
+  const w = world(on)
+  on('ui.toast', () => ({ value: undefined }))
+  const box = mailbox(on, { env: forwarding })
+  box.alive(SHEPHERD, NOW)
+  await startSession($)
+  w.fail.save = true
+
+  const added = await $.tool.call({ tool: ADD, kind: 'task', title: 'Look' })
+  expect(added.result).toMatch(/^Added #1 to the user's Human Todos pane\./)
+  expect(box.messages(SHEPHERD)).toEqual([])
+})
+
+test('a withdraw whose removal cannot be saved stays in the inbox until it is', async ($, on) => {
+  const w = world(on)
+  on('ui.toast', () => ({ value: undefined }))
+  const box = mailbox(on)
+  await startSession($)
+  box.alive(WORKER, NOW)
+  box.deliver(SESSION, look)
+  await w.clock.advance(1000)
+  w.fail.save = true
+  box.deliver(SESSION, { kind: 'withdraw', from: WORKER, itemId: '4' })
+  await w.clock.advance(1000)
+  expect(box.messages(SESSION)).toHaveLength(1)
+
+  w.fail.save = false
+  await w.clock.advance(1000)
+  expect(box.messages(SESSION)).toEqual([])
+  expect((w.store.get(`list:${SESSION}`) as Saved).todos).toEqual([])
+})

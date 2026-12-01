@@ -1135,6 +1135,9 @@ async function saveList($) {
 async function isListSaved($) {
   return !await read($, isSaveFailed);
 }
+async function savedOrSave($) {
+  return await isListSaved($) || saveList($);
+}
 var loading;
 var leaving;
 var owner = null;
@@ -1153,18 +1156,16 @@ async function ensureLoaded($) {
         return;
       continue;
     }
-    const done = loadResumed($).finally(() => {
+    const done = restoreList($).finally(() => {
       if (loading?.done === done)
         loading = undefined;
     });
     loading = { id, done };
-    return done;
+    await done;
+    await resumeWatching($);
+    await syncSpinner($);
+    return;
   }
-}
-async function loadResumed($) {
-  await restoreList($);
-  await resumeWatching($);
-  await syncSpinner($);
 }
 async function addTodo($, input, extra = {}) {
   await ensureLoaded($);
@@ -1936,7 +1937,7 @@ async function replyTo($, session, todo, from, outcome, log) {
         return false;
       }
     }
-    const pending = isSent ? {} : { pendingReply: { id: replyId, outcome: sent, ...log !== undefined && { log } } };
+    const pending = isSent ? { pendingReply: undefined } : { pendingReply: { id: replyId, outcome: sent, ...log !== undefined && { log } } };
     await patchSame($, session, todo, { ...settle(todo, outcome, log).patch, ...pending });
     await syncSpinner($);
     return isSent;
@@ -3201,16 +3202,16 @@ async function handle($, session, name, message) {
     case "reply": {
       const stub = (await listTodos($)).find((t) => t.id === message.itemId && t.forwardedTo);
       if (!stub || stub.status === "done" || stub.status === "skipped" || stub.status === "failed")
-        return true;
+        return savedOrSave($);
       if (message.id && stub.seenReplies?.includes(message.id))
-        return true;
+        return savedOrSave($);
       inBackground($, session, name, stub.id, () => deliver($, stub, message.outcome, message.log, toldFor(name), message.id));
       return false;
     }
     case "returned": {
       const stub = (await listTodos($)).find((t) => t.id === message.itemId && t.forwardedTo);
       if (!stub)
-        return true;
+        return savedOrSave($);
       const text = `#${stub.id} ${JSON.stringify(stub.title)}: the session that started you ended, so this step is back in your own ${TITLE} pane.`;
       inBackground($, session, name, stub.id, async () => {
         const told = toldFor(name);
@@ -3229,7 +3230,7 @@ async function handle($, session, name, message) {
     case "add": {
       const { from, itemId, label, input } = message;
       if ((await listTodos($)).some((t) => isSame(t, from, itemId)))
-        return await isListSaved($) || saveList($);
+        return savedOrSave($);
       const missing = checkKind(input);
       if (missing) {
         $.ui.log(`dropped #${itemId} from ${from}: ${missing}`, { to: "debug" });
@@ -3242,7 +3243,7 @@ async function handle($, session, name, message) {
     case "withdraw": {
       const match = (await listTodos($)).filter((t) => isSame(t, message.from, message.itemId));
       if (match.length === 0)
-        return true;
+        return savedOrSave($);
       try {
         await cleanup($, match);
       } catch {
@@ -3251,7 +3252,7 @@ async function handle($, session, name, message) {
       }
       await removeTodos($, (t) => isSame(t, message.from, message.itemId));
       await clampScroll($);
-      return true;
+      return isListSaved($);
     }
     default:
       return false;
@@ -3473,6 +3474,11 @@ function registerContract(on) {
       const label = await forwardLabel($);
       noteAlive(target);
       const stub = await addTodo($, input, { forwardedTo: target });
+      if (!await isListSaved($)) {
+        await patchTodo($, stub.id, { forwardedTo: undefined });
+        await openPane($);
+        return { result: `Added #${stub.id} to the user's ${TITLE} pane. ${after}` };
+      }
       try {
         await send($, target, { kind: "add", from: await $.session.id(), label, itemId: stub.id, input: addInput(input) });
         return { result: `Added #${stub.id} to the ${TITLE} pane of the session that started you (it shows there as ${JSON.stringify(`[${label}] ${stub.title}`)}). ${after}` };

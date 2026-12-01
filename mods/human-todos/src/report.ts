@@ -129,7 +129,7 @@ async function replyTo(
         return false
       }
     }
-    const pending = isSent ? {} : { pendingReply: { id: replyId, outcome: sent, ...(log !== undefined && { log }) } }
+    const pending = isSent ? { pendingReply: undefined } : { pendingReply: { id: replyId, outcome: sent, ...(log !== undefined && { log }) } }
     await patchSame($, session, todo, { ...settle(todo, outcome, log).patch, ...pending })
     await syncSpinner($)
     return isSent

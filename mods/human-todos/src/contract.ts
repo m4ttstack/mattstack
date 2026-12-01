@@ -6,7 +6,7 @@ import { noteAlive, startForwarding } from './intake'
 import { resumeWatching } from './herdr'
 import { pruneLogs } from './logs'
 import { KINDS, TITLE, checkKind, describe } from './items'
-import { addTodo, leaveList, listTodos, patchTodo, removeTodos, resetList, restoreList } from './store'
+import { addTodo, isListSaved, leaveList, listTodos, patchTodo, removeTodos, resetList, restoreList } from './store'
 import { clampScroll, cleanup, openPane, release, syncSpinner } from './wiring'
 
 const PREFIX = 'mcp__human-todos__'
@@ -173,6 +173,12 @@ export function registerContract(on: On): void {
       const label = await forwardLabel($)
       noteAlive(target)
       const stub = await addTodo($, input, { forwardedTo: target })
+      // A stub that is not saved would be gone after a restart while the shepherd still shows the step: it stays here.
+      if (!(await isListSaved($))) {
+        await patchTodo($, stub.id, { forwardedTo: undefined })
+        await openPane($)
+        return { result: `Added #${stub.id} to the user's ${TITLE} pane. ${after}` }
+      }
       try {
         await send($, target, { kind: 'add', from: await $.session.id(), label, itemId: stub.id, input: addInput(input) })
         return { result: `Added #${stub.id} to the ${TITLE} pane of the session that started you (it shows there as ${JSON.stringify(`[${label}] ${stub.title}`)}). ${after}` }
