@@ -5,7 +5,7 @@ import { BEAT_MS, POLL_MS, beat, consume, isAlive, readInbox, send } from './for
 import type { Message } from './forward'
 import { TITLE, checkKind } from './items'
 import { deliver, retryReplies, tell } from './report'
-import { addNotice, addTodo, isLeaving, listTodos, patchSame, patchTodo, removeTodos } from './store'
+import { addNotice, addTodo, isLeaving, isListSaved, listTodos, patchSame, patchTodo, removeTodos, saveList } from './store'
 import { clampScroll, cleanup, openPane } from './wiring'
 
 let timers: Timer[] = []
@@ -74,7 +74,8 @@ async function handle($: EngineInterface, session: string, name: string, message
       const stub = (await listTodos($)).find(t => t.id === message.itemId && t.forwardedTo)
       // A settled stub has had its one answer; anything after it would be a second.
       if (!stub || stub.status === 'done' || stub.status === 'skipped' || stub.status === 'failed') return true
-      inBackground($, session, name, stub.id, () => deliver($, stub, message.outcome, message.log, toldFor(name)))
+      if (message.id && stub.seenReplies?.includes(message.id)) return true
+      inBackground($, session, name, stub.id, () => deliver($, stub, message.outcome, message.log, toldFor(name), message.id))
       return false
     }
     case 'returned': {
@@ -96,7 +97,8 @@ async function handle($: EngineInterface, session: string, name: string, message
     }
     case 'add': {
       const { from, itemId, label, input } = message
-      if ((await listTodos($)).some(t => isSame(t, from, itemId))) return true
+      // Already here: it goes once the list holding it is saved, so a restart cannot lose it.
+      if ((await listTodos($)).some(t => isSame(t, from, itemId))) return (await isListSaved($)) || saveList($)
       const missing = checkKind(input)
       if (missing) {
         $.ui.log(`dropped #${itemId} from ${from}: ${missing}`, { to: 'debug' })
@@ -104,7 +106,7 @@ async function handle($: EngineInterface, session: string, name: string, message
       }
       await addTodo($, { ...input, title: `[${label}] ${input.title}` }, { from: { session: from, itemId, label } })
       await openPane($)
-      return true
+      return isListSaved($)
     }
     case 'withdraw': {
       // Its run is stopped before the item goes: one that will not stop keeps the item and the message for the next tick.

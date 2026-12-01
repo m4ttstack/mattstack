@@ -10,7 +10,8 @@ import type { Outcome } from './report'
 export type Message =
   | { kind: 'add'; from: string; label: string; itemId: string; input: AddInput }
   | { kind: 'withdraw'; from: string; itemId: string }
-  | { kind: 'reply'; itemId: string; outcome: Outcome; log?: string | null }
+  // `id` names one result, so a copy that arrives twice (a resend whose first try landed) is told once.
+  | { kind: 'reply'; itemId: string; outcome: Outcome; log?: string | null; id?: string }
   | { kind: 'returned'; itemId: string }
 
 export const POLL_MS = 1000
@@ -97,7 +98,7 @@ function isMessage(v: unknown): v is Message {
     case 'withdraw':
       return isSender && isText('itemId')
     case 'reply':
-      return isText('itemId') && isOutcome(v.outcome) && (v.log === undefined || v.log === null || typeof v.log === 'string')
+      return isText('itemId') && isOutcome(v.outcome) && (v.log === undefined || v.log === null || typeof v.log === 'string') && (v.id === undefined || typeof v.id === 'string')
     case 'returned':
       return isText('itemId')
     default:

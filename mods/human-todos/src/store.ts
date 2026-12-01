@@ -29,7 +29,8 @@ const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000
 type SavedList = { todos: Todo[]; nextId: number; notices?: string[]; savedAt: number }
 
 // The in-memory list stays the truth when the store refuses a write (it is capped), so the plugin keeps working and says so once.
-export async function saveList($: EngineInterface): Promise<void> {
+// True once the list is saved; work that must survive a restart (a message from another session) waits for that.
+export async function saveList($: EngineInterface): Promise<boolean> {
   try {
     const entry: SavedList = {
       todos: await read($, todos),
@@ -39,14 +40,21 @@ export async function saveList($: EngineInterface): Promise<void> {
     }
     // Work still in flight when a session is left must not save over the list it left behind.
     const owner = await read($, loadedFor)
-    if (owner === null) return
+    if (owner === null) return false
     await $.store.set(`${LIST_PREFIX}${owner}`, entry)
     await update($, isSaveFailed, () => false)
+    return true
   } catch {
-    if (await read($, isSaveFailed)) return
+    if (await read($, isSaveFailed)) return false
     await update($, isSaveFailed, () => true)
     $.ui.toast('Could not save the to-do list; it will not survive a restart')
+    return false
   }
+}
+
+// Whether the last write reached the store.
+export async function isListSaved($: EngineInterface): Promise<boolean> {
+  return !(await read($, isSaveFailed))
 }
 
 // Writers and tools call this; a render must not, because the engine refuses a state write while drawing.
@@ -64,6 +72,8 @@ export function isLeaving(id: string): boolean {
 }
 
 async function ensureLoaded($: EngineInterface): Promise<void> {
+  // A load for another session finishes first, so two restores never interleave and leave the wrong owner.
+  while (loading && loading.id !== (await $.session.id())) await loading.done.catch(() => {})
   const id = await $.session.id()
   if ((await read($, loadedFor)) === id || id === leaving) return
   const pending = loading
@@ -106,11 +116,11 @@ export async function patchTodo($: EngineInterface, id: string, change: Partial<
   await saveList($)
 }
 
-// Each notice names its item and outcome, so the same text twice is one dismissal retried, kept once.
-export async function addNotice($: EngineInterface, text: string): Promise<void> {
+// Each notice names its item and outcome, so the same text twice is one dismissal retried, kept once. True once saved.
+export async function addNotice($: EngineInterface, text: string): Promise<boolean> {
   await ensureLoaded($)
   await update($, notices, list => (list.includes(text) ? list : [...list, text]))
-  await saveList($)
+  return saveList($)
 }
 
 // For work that outlives an await (a prompt waiting out a busy turn): it changes the item only while `session`'s list
@@ -135,8 +145,7 @@ export async function patchSame(
       return { ...t, ...change }
     })
   })
-  if (isChanged) await saveList($)
-  return isChanged
+  return isChanged && (await saveList($))
 }
 
 export async function listNotices($: EngineInterface): Promise<string[]> {

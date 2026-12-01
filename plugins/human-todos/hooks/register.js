@@ -1120,15 +1120,20 @@ async function saveList($) {
     };
     const owner = await read($, loadedFor);
     if (owner === null)
-      return;
+      return false;
     await $.store.set(`${LIST_PREFIX}${owner}`, entry);
     await update($, isSaveFailed, () => false);
+    return true;
   } catch {
     if (await read($, isSaveFailed))
-      return;
+      return false;
     await update($, isSaveFailed, () => true);
     $.ui.toast("Could not save the to-do list; it will not survive a restart");
+    return false;
   }
+}
+async function isListSaved($) {
+  return !await read($, isSaveFailed);
 }
 var loading;
 var leaving;
@@ -1137,6 +1142,8 @@ function isLeaving(id) {
   return id === leaving;
 }
 async function ensureLoaded($) {
+  while (loading && loading.id !== await $.session.id())
+    await loading.done.catch(() => {});
   const id = await $.session.id();
   if (await read($, loadedFor) === id || id === leaving)
     return;
@@ -1179,7 +1186,7 @@ async function patchTodo($, id, change) {
 async function addNotice($, text) {
   await ensureLoaded($);
   await update($, notices, (list) => list.includes(text) ? list : [...list, text]);
-  await saveList($);
+  return saveList($);
 }
 async function patchSame($, session, was, change, also = () => true) {
   const isSame = (t) => t.id === was.id && t.title === was.title && t.forwardedTo === was.forwardedTo && t.from?.session === was.from?.session && t.from?.itemId === was.from?.itemId;
@@ -1194,9 +1201,7 @@ async function patchSame($, session, was, change, also = () => true) {
       return { ...t, ...change };
     });
   });
-  if (isChanged)
-    await saveList($);
-  return isChanged;
+  return isChanged && await saveList($);
 }
 async function listNotices($) {
   await ensureLoaded($);
@@ -1751,7 +1756,7 @@ function isMessage(v) {
     case "withdraw":
       return isSender && isText("itemId");
     case "reply":
-      return isText("itemId") && isOutcome(v.outcome) && (v.log === undefined || v.log === null || typeof v.log === "string");
+      return isText("itemId") && isOutcome(v.outcome) && (v.log === undefined || v.log === null || typeof v.log === "string") && (v.id === undefined || typeof v.id === "string");
     case "returned":
       return isText("itemId");
     default:
@@ -1904,10 +1909,11 @@ async function replyTo($, session, todo, from, outcome, log) {
   try {
     const { spill: _spill, ...rest } = outcome;
     const sent = rest;
+    const replyId = newToken();
     const isRunOutcome = outcome.kind === "ran" || outcome.kind === "stopped" || outcome.kind === "ended";
     let isSent = true;
     try {
-      await sendReply($, from, sent, log);
+      await sendReply($, from, replyId, sent, log);
     } catch {
       isSent = false;
       $.ui.log(`could not reply to ${from.session} about #${todo.id}`, { to: "debug" });
@@ -1916,7 +1922,7 @@ async function replyTo($, session, todo, from, outcome, log) {
         return false;
       }
     }
-    const pending = isSent ? {} : { pendingReply: { outcome: sent, ...log !== undefined && { log } } };
+    const pending = isSent ? {} : { pendingReply: { id: replyId, outcome: sent, ...log !== undefined && { log } } };
     await patchSame($, session, todo, { ...settle(todo, outcome, log).patch, ...pending });
     await syncSpinner($);
     return isSent;
@@ -1924,8 +1930,8 @@ async function replyTo($, session, todo, from, outcome, log) {
     replying.delete(claim);
   }
 }
-function sendReply($, from, outcome, log) {
-  return send($, from.session, { kind: "reply", itemId: from.itemId, outcome, ...log !== undefined && { log } });
+function sendReply($, from, id, outcome, log) {
+  return send($, from.session, { kind: "reply", itemId: from.itemId, id, outcome, ...log !== undefined && { log } });
 }
 var resending = new Set;
 async function retryReplies($, session, list) {
@@ -1936,27 +1942,29 @@ async function retryReplies($, session, list) {
       continue;
     resending.add(claim);
     try {
-      await sendReply($, t.from, reply.outcome, reply.log);
-      await patchSame($, session, t, { pendingReply: undefined }, (now) => JSON.stringify(now.pendingReply) === JSON.stringify(reply));
+      await sendReply($, t.from, reply.id, reply.outcome, reply.log);
+      await patchSame($, session, t, { pendingReply: undefined }, (now) => now.pendingReply?.id === reply.id);
     } catch {} finally {
       resending.delete(claim);
     }
   }
 }
-async function deliver($, todo, outcome, log, told) {
+async function deliver($, todo, outcome, log, told, replyId) {
   const session = await $.session.id();
   const { patch, text } = settle(todo, outcome, log);
   if (!told.isTold) {
     if (outcome.kind === "skipped") {
       if (await $.session.id() !== session)
         return false;
-      await addNotice($, `[${TITLE}] ${text}`);
+      if (!await addNotice($, `[${TITLE}] ${text}`))
+        return false;
     } else if (!await tell($, text)) {
       return false;
     }
     told.mark();
   }
-  return patchSame($, session, todo, patch);
+  const seen = replyId ? { seenReplies: [...todo.seenReplies ?? [], replyId] } : {};
+  return patchSame($, session, todo, { ...patch, ...seen });
 }
 async function tell($, text) {
   const sent = await submit($, text).catch(() => ({ drop: "failed" }));
@@ -3182,7 +3190,9 @@ async function handle($, session, name, message) {
       const stub = (await listTodos($)).find((t) => t.id === message.itemId && t.forwardedTo);
       if (!stub || stub.status === "done" || stub.status === "skipped" || stub.status === "failed")
         return true;
-      inBackground($, session, name, stub.id, () => deliver($, stub, message.outcome, message.log, toldFor(name)));
+      if (message.id && stub.seenReplies?.includes(message.id))
+        return true;
+      inBackground($, session, name, stub.id, () => deliver($, stub, message.outcome, message.log, toldFor(name), message.id));
       return false;
     }
     case "returned": {
@@ -3207,7 +3217,7 @@ async function handle($, session, name, message) {
     case "add": {
       const { from, itemId, label, input } = message;
       if ((await listTodos($)).some((t) => isSame(t, from, itemId)))
-        return true;
+        return await isListSaved($) || saveList($);
       const missing = checkKind(input);
       if (missing) {
         $.ui.log(`dropped #${itemId} from ${from}: ${missing}`, { to: "debug" });
@@ -3215,7 +3225,7 @@ async function handle($, session, name, message) {
       }
       await addTodo($, { ...input, title: `[${label}] ${input.title}` }, { from: { session: from, itemId, label } });
       await openPane($);
-      return true;
+      return isListSaved($);
     }
     case "withdraw": {
       const match = (await listTodos($)).filter((t) => isSame(t, message.from, message.itemId));

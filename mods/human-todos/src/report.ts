@@ -2,7 +2,7 @@ import type { EngineInterface, PromptSubmitInput, PromptSubmitResult } from 'cla
 
 import type { Todo } from '../types'
 import { send } from './forward'
-import { TITLE, tail } from './items'
+import { TITLE, newToken, tail } from './items'
 import { writeRunLog } from './logs'
 import { syncSpinner } from './spinner'
 import { addNotice, dropNotices, listNotices, patchSame, patchTodo } from './store'
@@ -115,11 +115,12 @@ async function replyTo(
   try {
     const { spill: _spill, ...rest } = outcome as Outcome & { spill?: unknown }
     const sent = rest as Outcome
+    const replyId = newToken()
     // A run's outcome cannot be pressed again (the run is over): its item settles and the reply waits for a later poll.
     const isRunOutcome = outcome.kind === 'ran' || outcome.kind === 'stopped' || outcome.kind === 'ended'
     let isSent = true
     try {
-      await sendReply($, from, sent, log)
+      await sendReply($, from, replyId, sent, log)
     } catch {
       isSent = false
       $.ui.log(`could not reply to ${from.session} about #${todo.id}`, { to: 'debug' })
@@ -128,7 +129,7 @@ async function replyTo(
         return false
       }
     }
-    const pending = isSent ? {} : { pendingReply: { outcome: sent, ...(log !== undefined && { log }) } }
+    const pending = isSent ? {} : { pendingReply: { id: replyId, outcome: sent, ...(log !== undefined && { log }) } }
     await patchSame($, session, todo, { ...settle(todo, outcome, log).patch, ...pending })
     await syncSpinner($)
     return isSent
@@ -137,8 +138,8 @@ async function replyTo(
   }
 }
 
-function sendReply($: EngineInterface, from: NonNullable<Todo['from']>, outcome: Outcome, log: string | null | undefined): Promise<void> {
-  return send($, from.session, { kind: 'reply', itemId: from.itemId, outcome, ...(log !== undefined && { log }) })
+function sendReply($: EngineInterface, from: NonNullable<Todo['from']>, id: string, outcome: Outcome, log: string | null | undefined): Promise<void> {
+  return send($, from.session, { kind: 'reply', itemId: from.itemId, id, outcome, ...(log !== undefined && { log }) })
 }
 
 // Sends the run results whose replies could not be written when their runs ended.
@@ -154,9 +155,9 @@ export async function retryReplies($: EngineInterface, session: string, list: re
     if (!t.from || !reply || resending.has(claim)) continue
     resending.add(claim)
     try {
-      await sendReply($, t.from, reply.outcome as Outcome, reply.log)
-      // The store hands back copies, so only that same reply is matched, by value; a newer one stays.
-      await patchSame($, session, t, { pendingReply: undefined }, now => JSON.stringify(now.pendingReply) === JSON.stringify(reply))
+      await sendReply($, t.from, reply.id, reply.outcome as Outcome, reply.log)
+      // Only that same reply goes, by its id; a newer one stays.
+      await patchSame($, session, t, { pendingReply: undefined }, now => now.pendingReply?.id === reply.id)
     } catch {
       // Still pending: the next poll tries again.
     } finally {
@@ -175,20 +176,22 @@ export async function deliver(
   outcome: Outcome,
   log: string | null | undefined,
   told: { isTold: boolean; mark: () => void },
+  replyId?: string,
 ): Promise<boolean> {
   const session = await $.session.id()
   const { patch, text } = settle(todo, outcome, log)
   if (!told.isTold) {
     if (outcome.kind === 'skipped') {
-      // The notice first: a stub settled with no notice behind it would drop the dismissal for good.
+      // The notice first, and only once it is saved: a stub settled with no notice behind it would drop the dismissal.
       if ((await $.session.id()) !== session) return false
-      await addNotice($, `[${TITLE}] ${text}`)
+      if (!(await addNotice($, `[${TITLE}] ${text}`))) return false
     } else if (!(await tell($, text))) {
       return false
     }
     told.mark()
   }
-  return patchSame($, session, todo, patch)
+  const seen = replyId ? { seenReplies: [...(todo.seenReplies ?? []), replyId] } : {}
+  return patchSame($, session, todo, { ...patch, ...seen })
 }
 
 // True once the agent took the prompt.

@@ -271,7 +271,8 @@ test('a forwarded run\'s result goes back to the worker with the log path, not t
   expect(log).toMatch(/\/runs\/sess-1-1-\d+\.log$/)
   expect(mail).toHaveLength(1)
   expect(mail[0]?.path).toMatch(/\/inbox\/sess-7\/\.\d+-[a-z0-9]+\.json\.tmp$/)
-  expect(mail[0]?.message).toEqual({ kind: 'reply', itemId: '4', outcome: { kind: 'ran', exitCode: 2, outputTail: 'nope\n' }, log })
+  expect(mail[0]?.message).toEqual({ kind: 'reply', itemId: '4', id: mail[0]?.message.id, outcome: { kind: 'ran', exitCode: 2, outputTail: 'nope\n' }, log })
+  expect(typeof mail[0]?.message.id).toBe('string')
 })
 
 test('a child that breaks mid-run ends the item with exit -1 and the error after its output', async ($, on) => {

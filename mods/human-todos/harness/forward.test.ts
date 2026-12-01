@@ -260,10 +260,11 @@ test('Done and Dismiss on forwarded items reply to the worker instead of prompti
 
   expect(w.sent).toEqual([])
   expect((w.store.get(`list:${SESSION}`) as Notices).notices ?? []).toEqual([])
-  expect(box.messages(WORKER)).toEqual([
+  expect(box.messages(WORKER)).toMatchObject([
     { kind: 'reply', itemId: '4', outcome: { kind: 'done' } },
     { kind: 'reply', itemId: '5', outcome: { kind: 'skipped' } },
   ])
+  expect(box.messages(WORKER).every(m => typeof m.id === 'string')).toBe(true)
   expect((w.store.get(`list:${SESSION}`) as Saved).todos.map(t => t.status)).toEqual(['done', 'skipped'])
 })
 
@@ -521,7 +522,7 @@ test('Done pressed twice while the reply is being written replies once', async (
   await first
   await w.clock.settle()
 
-  expect(box.messages(WORKER)).toEqual([{ kind: 'reply', itemId: '4', outcome: { kind: 'done' } }])
+  expect(box.messages(WORKER)).toMatchObject([{ kind: 'reply', itemId: '4', outcome: { kind: 'done' } }])
 })
 
 test('a reply for a stub already settled is consumed without a second prompt', async ($, on) => {
@@ -943,4 +944,56 @@ test('a return accepted after a /resume leaves an item that looks the same in th
   await w.clock.settle()
 
   expect((w.store.get('list:sess-2') as Saved).todos[0]?.forwardedTo).toBe(SHEPHERD)
+})
+
+test('a reply delivered twice under one id is told once', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on, { env: forwarding })
+  const stub = await worker($, w, box)
+  const stopped = { kind: 'reply', itemId: '1', id: 'r-1', outcome: { kind: 'stopped', outputTail: 'half' }, log: '/l.log' }
+  box.deliver(SESSION, stopped, '000000000000001-a.json')
+  await w.clock.advance(1000)
+  await w.clock.settle()
+  box.deliver(SESSION, stopped, '000000000000002-b.json')
+  await w.clock.advance(1000)
+  await w.clock.settle()
+
+  expect(w.sent).toEqual(['[Human Todos] The user stopped #1 "Look" before it finished. It is open again. Output: /l.log'])
+  expect(stub()?.status).toBe('open')
+  expect(box.messages(SESSION)).toEqual([])
+})
+
+test('a dismissal whose notice cannot be saved stays in the inbox until it can', async ($, on) => {
+  const w = world(on)
+  on('ui.toast', () => ({ value: undefined }))
+  const box = mailbox(on, { env: forwarding })
+  await worker($, w, box)
+  w.fail.save = true
+  box.deliver(SESSION, { kind: 'reply', itemId: '1', outcome: { kind: 'skipped' } })
+  await w.clock.advance(1000)
+  await w.clock.settle()
+  expect(box.messages(SESSION)).toHaveLength(1)
+
+  w.fail.save = false
+  await w.clock.advance(1000)
+  await w.clock.settle()
+  expect(box.messages(SESSION)).toEqual([])
+  expect((w.store.get(`list:${SESSION}`) as Notices).notices).toEqual(['[Human Todos] #1 "Look": the user dismissed it.'])
+})
+
+test('a forwarded add whose list cannot be saved stays in the inbox and lands once', async ($, on) => {
+  const w = world(on)
+  on('ui.toast', () => ({ value: undefined }))
+  const box = mailbox(on)
+  await startSession($)
+  box.alive(WORKER, NOW)
+  w.fail.save = true
+  box.deliver(SESSION, look)
+  await w.clock.advance(1000)
+  expect(box.messages(SESSION)).toHaveLength(1)
+
+  w.fail.save = false
+  await w.clock.advance(1000)
+  expect(box.messages(SESSION)).toEqual([])
+  expect((w.store.get(`list:${SESSION}`) as Saved).todos.map(t => t.title)).toEqual(['[board-79] Look'])
 })
