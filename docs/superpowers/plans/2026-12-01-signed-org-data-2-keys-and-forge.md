@@ -163,6 +163,7 @@ test("pushAccessOf and repoAdminOf map the levels", () => { expect(pushAccessOf(
 - Consumes: `ForgeRef`, `forgeApi`.
 - Produces:
   - `wasBranchTip(p: Probes, ref: ForgeRef, branch: string, commit: string): Promise<Access>` (GitHub `GET /repos/{o}/{r}/activity?ref=refs/heads/<branch>&per_page=100`, paginated: yes when any entry's `after` equals `commit`; GitLab `GET /projects/:id/events?action=pushed`, paginated: yes when any `push_data.commit_to` equals `commit` on that branch; no when the record was read in full back past the commit's author date and never shows it; a refusal to read the record → unreadable; transient errors → unknown)
+  - `pusherOf(p: Probes, ref: ForgeRef, branch: string, commit: string): Promise<string | null>` (the forge username on the push record entry whose `after` / `commit_to` is `commit`; null when not found or unreadable). Plan 4's notices use it to name who pushed a bad change.
 
 - [ ] **Step 1: Write the failing tests** on both fakes: a pushed tip is yes; a commit that only arrived as a merge parent is no; a refusal is unreadable; an outage is unknown.
 - [ ] **Step 2: Run** `bun test lib/team/signing/__tests__/forge-push-record.test.ts`. Expected: FAIL.
