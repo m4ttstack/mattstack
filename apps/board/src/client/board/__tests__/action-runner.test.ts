@@ -949,6 +949,6 @@ test('runMany ready names each MR whose steps failed apart from the clean ones',
   );
   await runMany({ kind: 'ready' }, [mr(1), mr(2)], a.deps);
   expect(a.events.join('\n')).toContain(
-    'ran ready actions on !1; !2: posted to the team channel failed (no channel)'
+    'ran ready actions on !1; !2: added label; posted to the team channel failed (no channel)'
   );
 });

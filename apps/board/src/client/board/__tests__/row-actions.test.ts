@@ -1587,3 +1587,15 @@ test('bulk set to ready asks first when it runs the team actions on several MRs'
     'run every ready action on 2?'
   );
 });
+
+test('a non-draft MR whose only ready action is clear draft is not offered set to ready', () => {
+  const onlyClear = {
+    ...ownEnv,
+    ready: {
+      signals: ['label' as const],
+      labels: [],
+      actions: [{ kind: 'clearDraft' as const }],
+    },
+  };
+  expect(sections(ownIdle, onlyClear)).not.toContain('top:set-ready');
+});

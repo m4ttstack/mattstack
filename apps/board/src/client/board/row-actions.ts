@@ -810,7 +810,8 @@ export function rowActions(
     const ready = env.ready ?? DEFAULT_READY;
     if (
       mrx.isDraft ||
-      (ready.actions.length > 0 && readySignal(mrx, ready) === null)
+      (ready.actions.some(a => a.kind !== 'clearDraft') &&
+        readySignal(mrx, ready) === null)
     )
       top.push(
         item(

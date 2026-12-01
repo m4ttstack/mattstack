@@ -294,9 +294,7 @@ function postSpec(req: PostRequest, people: People): PostSpec {
           const partial = done.filter(d => failed(d.result).length > 0);
           return [
             ...(clean.length ? [`ran ready actions on ${on(clean)}`] : []),
-            ...partial.map(
-              d => `${mrRef(d.mr)}: ${failed(d.result).join('; ')}`
-            ),
+            ...partial.map(d => summary(d.mr, d.result)),
           ].join('; ');
         },
         manyFail: list => `couldn't set ${list} ready`,
