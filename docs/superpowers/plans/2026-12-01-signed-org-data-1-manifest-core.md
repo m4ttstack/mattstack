@@ -69,6 +69,8 @@
   - `type FileEntry = { path: string; mode: "100644" | "100755"; sha256: string }`
   - `type ManifestBody = { v: 1; org: OrgIdentity; branch: string; scope: ScopeId; seq: number; prev: string | null; files: FileEntry[]; signer: { username: string; fingerprint: string } }`
   - `type Manifest = { body: ManifestBody; sig: string }`
+  - `type Tri = "yes" | "no" | "unknown"`
+  - `type LiveChecks = { keyListed(username: string, publicKey: string): Promise<Tri>; forgeKeys(username: string): Promise<string[] | "unknown">; pushAccess(username: string): Promise<Tri>; repoAdmin(username: string): Promise<Tri> }` (`pushAccess` and `repoAdmin` return `"unknown"` on a Mac that cannot read permissions)
   - `canonicalBytes(value: unknown): Uint8Array` (UTF-8 JSON, object keys sorted recursively, no whitespace, arrays kept in order)
   - `sha256Hex(bytes: Uint8Array | string): string`
   - `manifestPath(scope: ScopeId): string` (`"org"` → `mattstack/manifest.json`; `team:<t>` → `mattstack/teams/<t>/manifest.json`)
@@ -293,7 +295,7 @@ Fixtures are plain `OrgState` literals built in the test file.
   - `w.mergeOnTop(o: { first: string; second: string }): Promise<string>`: creates a merge commit with the given parent order (`git commit-tree`), moves the branch to it
   - `w.rewrite(commits: string[]): Promise<void>`: resets the branch onto a rebuilt history (for rewind tests)
   - `w.manifest(scope: ScopeId, commit?: string): Promise<Manifest>`
-  - `w.live`: a `FakeLiveChecks` (Task 8 type) whose answers tests set per username and key
+  - `w.live`: a `FakeLiveChecks` implementing `LiveChecks` (Task 1) whose answers tests set per username and key, defaulting to "yes"
 
 - [ ] **Step 1: Write the failing test**
 
@@ -369,14 +371,12 @@ test("a rewrite that drops an accepted manifest everywhere is rewound", async ()
 
 **Files:**
 - Create: `lib/team/signing/walk.ts`
-- Modify: `lib/team/signing/types.ts` (add `Outcome`, `LiveChecks`)
+- Modify: `lib/team/signing/types.ts` (add `Outcome`)
 - Test: `lib/team/signing/__tests__/walk.test.ts`
 
 **Interfaces:**
-- Consumes: everything above.
+- Consumes: everything above, including `Tri` and `LiveChecks` (Task 1).
 - Produces:
-  - `type Tri = "yes" | "no" | "unknown"`
-  - `type LiveChecks = { keyListed(username: string, publicKey: string): Promise<Tri>; forgeKeys(username: string): Promise<string[] | "unknown">; pushAccess(username: string): Promise<Tri>; repoAdmin(username: string): Promise<Tri> }` (`pushAccess` and `repoAdmin` return `"unknown"` on a Mac that cannot read permissions)
   - `type Outcome = { kind: "accepted"; link: AcceptedLink } | { kind: "unverifiable"; at: AcceptedLink | null } | { kind: "stale-signer"; at: AcceptedLink | null; tip: string } | { kind: "tampered"; at: AcceptedLink | null; reason: string } | { kind: "rewound" } | { kind: "cant-bridge"; at: AcceptedLink | null; reason: string } | { kind: "waiting"; at: AcceptedLink | null }`
   - `walk(o: { git: Git; identity: OrgIdentity; branch: string; state: TrustState; tip: string; live: LiveChecks }): Promise<{ outcomes: Partial<Record<ScopeId, Outcome>>; state: TrustState }>`
 
