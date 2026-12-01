@@ -44,8 +44,8 @@ export type Todo = {
   from?: { session: string; itemId: string; label: string }
   // The `from` session's heartbeat is stale: a reply waits until that session is resumed.
   isSenderGone?: boolean
-  // A finished run's reply that could not be written yet; the poll sends it. `outcome` is report.ts's Outcome.
-  pendingReply?: { id: string; outcome: { kind: string } & Record<string, unknown>; log?: string | null }
+  // Run results whose replies could not be written yet, oldest first; the poll sends them. `outcome` is report.ts's Outcome.
+  pendingReplies?: { id: string; outcome: { kind: string } & Record<string, unknown>; log?: string | null }[]
   // On a stub: the ids of the replies already told, so a second copy of one is dropped.
   seenReplies?: string[]
 }

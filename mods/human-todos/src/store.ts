@@ -67,9 +67,10 @@ export async function isListSaved($: EngineInterface): Promise<boolean> {
   return !(await read($, isSaveFailed))
 }
 
-// True once what the list holds is in the store, saving it again when the last write failed.
-export async function savedOrSave($: EngineInterface): Promise<boolean> {
-  return (await isListSaved($)) || saveList($)
+// True once what the list holds now is in the store. It always saves: an earlier save that succeeded may have read the
+// list before the change this caller is about to acknowledge.
+export function savedOrSave($: EngineInterface): Promise<boolean> {
+  return saveList($)
 }
 
 // Writers and tools call this; a render must not, because the engine refuses a state write while drawing.
@@ -167,7 +168,7 @@ export async function patchSame(
   $: EngineInterface,
   session: string,
   was: Todo,
-  change: Partial<Todo>,
+  change: Partial<Todo> | ((t: Todo) => Partial<Todo>),
   also: (t: Todo) => boolean = () => true,
 ): Promise<boolean> {
   const isSame = (t: Todo) =>
@@ -178,7 +179,7 @@ export async function patchSame(
     return list.map(t => {
       if (!isSame(t) || !also(t)) return t
       isChanged = true
-      return { ...t, ...change }
+      return { ...t, ...(typeof change === 'function' ? change(t) : change) }
     })
   })
   return isChanged && (await saveList($))
@@ -234,8 +235,10 @@ export async function restoreList($: EngineInterface): Promise<void> {
   }
 
   const id = await $.session.id()
-  // No owner while the list is replaced, so a patch still pending from the last session cannot land in this one.
+  // Nothing is loaded while the list is replaced: no owner, so a patch still pending from the last session cannot land
+  // in this one, and no loadedFor, so a caller for either session waits for this restore instead of taking its list.
   owner = null
+  await update($, loadedFor, () => null)
   const mine = (await $.store.get(`${LIST_PREFIX}${id}`)) as SavedList | undefined
   if (mine) {
     await update($, todos, () => mine.todos.map(resume))

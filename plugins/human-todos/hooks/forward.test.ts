@@ -1030,6 +1030,8 @@ test('an add whose stub cannot be saved stays in this pane', async ($, on) => {
   const added = await $.tool.call({ tool: ADD, kind: 'task', title: 'Look' })
   expect(added.result).toMatch(/^Added #1 to the user's Human Todos pane\./)
   expect(box.messages(SHEPHERD)).toEqual([])
+  expect((await $.tool.call({ tool: LIST })).result).toBe('#1 [open] "Look"')
+  expect(w.opened.length).toBeGreaterThan(0)
 })
 
 test('a withdraw whose removal cannot be saved stays in the inbox until it is', async ($, on) => {

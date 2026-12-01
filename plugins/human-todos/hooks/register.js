@@ -1141,8 +1141,8 @@ async function saveNow($) {
 async function isListSaved($) {
   return !await read($, isSaveFailed);
 }
-async function savedOrSave($) {
-  return await isListSaved($) || saveList($);
+function savedOrSave($) {
+  return saveList($);
 }
 var loading;
 var leaving;
@@ -1219,7 +1219,7 @@ async function patchSame($, session, was, change, also = () => true) {
       if (!isSame(t) || !also(t))
         return t;
       isChanged = true;
-      return { ...t, ...change };
+      return { ...t, ...typeof change === "function" ? change(t) : change };
     });
   });
   return isChanged && await saveList($);
@@ -1272,6 +1272,7 @@ async function restoreList($) {
   }
   const id = await $.session.id();
   owner = null;
+  await update($, loadedFor, () => null);
   const mine = await $.store.get(`${LIST_PREFIX}${id}`);
   if (mine) {
     await update($, todos, () => mine.todos.map(resume));
@@ -1943,8 +1944,9 @@ async function replyTo($, session, todo, from, outcome, log) {
         return false;
       }
     }
-    const pending = isSent ? { pendingReply: undefined } : { pendingReply: { id: replyId, outcome: sent, ...log !== undefined && { log } } };
-    await patchSame($, session, todo, { ...settle(todo, outcome, log).patch, ...pending });
+    const queued = { id: replyId, outcome: sent, ...log !== undefined && { log } };
+    const pending = (t) => isSent ? {} : { pendingReplies: [...t.pendingReplies ?? [], queued] };
+    await patchSame($, session, todo, (now) => ({ ...settle(todo, outcome, log).patch, ...pending(now) }));
     await syncSpinner($);
     return isSent;
   } finally {
@@ -1957,14 +1959,16 @@ function sendReply($, from, id, outcome, log) {
 var resending = new Set;
 async function retryReplies($, session, list) {
   for (const t of list) {
-    const reply = t.pendingReply;
+    const from = t.from;
     const claim = `${session}:${t.id}`;
-    if (!t.from || !reply || resending.has(claim))
+    if (!from || !t.pendingReplies?.length || resending.has(claim))
       continue;
     resending.add(claim);
     try {
-      await sendReply($, t.from, reply.id, reply.outcome, reply.log);
-      await patchSame($, session, t, { pendingReply: undefined }, (now) => now.pendingReply?.id === reply.id);
+      for (const reply of t.pendingReplies) {
+        await sendReply($, from, reply.id, reply.outcome, reply.log);
+        await patchSame($, session, t, (now) => ({ pendingReplies: (now.pendingReplies ?? []).filter((r) => r.id !== reply.id) }));
+      }
     } catch {} finally {
       resending.delete(claim);
     }
@@ -2692,7 +2696,7 @@ async function sendMessage($, todoId, text, done) {
   }
 }
 async function clearFinished($) {
-  const gone = await removeTodos($, (t) => !isActionable(t) && !t.pendingReply);
+  const gone = await removeTodos($, (t) => !isActionable(t) && !t.pendingReplies?.length);
   await clampScroll($);
   cleanup($, gone).catch(() => $.ui.toast("Could not tidy up after the cleared items"));
 }
