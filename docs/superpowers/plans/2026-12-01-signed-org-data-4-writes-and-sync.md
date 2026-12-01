@@ -220,6 +220,7 @@ test("a revert past a huge forged seq signs at the valid seq + 1", ...);
 test("a force-push that drops accepted links is restored link for link with original signatures", ...);
 test("the restoring Mac lands on the restored tip and its working tree matches HEAD (no reverse diff for the next commit)", ...);
 test("a member Mac holding the lost commits lands on the restored tip", ...);
+test("the empty commits cherry-pick --allow-empty makes read as present upstream to git cherry; if not, the fall-through rebase still lands the clone on the restored tip", ...);
 test("an owner with an unpushed change during someone else's restore keeps the change and lands on the restored tip", ...);
 test("a restore re-plays scopes this Mac has no role for, and they verify", ...);
 test("a second owner with a longer chain re-plays only what is missing", ...);

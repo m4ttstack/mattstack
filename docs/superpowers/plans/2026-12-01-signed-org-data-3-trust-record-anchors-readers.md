@@ -263,14 +263,14 @@ test("an invite from an admin on a signed org carries the anchor; join accepts i
 ### Task 8: Rename carries the trust folder
 
 **Files:**
-- Modify: `lib/team/org-folder-move.ts` (the records stage copies `~/.mattstack/rt/trust/<old>/` to `trust/<new>/` first, alongside the `teams` and `invites` records, and removes the old folder only in its cleanup stage)
+- Modify: `lib/team/org-folder-move.ts` (the records stage copies `~/.mattstack/rt/trust/<old>/` to `trust/<new>/` first, alongside the `teams` and `invites` records, and removes the old folder only in its cleanup stage; the copy step's transform rewrites each record's `org` field to the new name)
 - Test: extend `lib/team/__tests__/org-folder-move.test.ts` and `lib/team/__tests__/rename.test.ts`
 
 **Interfaces:**
 - Consumes: `trustRecordPath` (Task 1); `RecordCopies` and the move stages in `org-folder-move.ts`.
 - Produces: `RecordCopies` gains a `trust` piece (`copied` | `present` | `none`), and a move interrupted after copying leaves both folders, as the other records do.
 
-- [ ] **Step 1: Write the failing tests**: after `rt team rename`, every scope still serves on the renaming Mac; a second Mac whose folder converges through the same move still serves every scope; an interrupted move leaves the old folder intact and the record readable.
+- [ ] **Step 1: Write the failing tests**: after `rt team rename`, the record loads under the new name with `org` rewritten and every scope still serves on the renaming Mac; a second Mac whose folder converges through the same move still serves every scope; an interrupted move leaves the old folder intact and the record readable.
 - [ ] **Step 2: Run** the two test files. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** them plus `bun test lib/team`. Expected: PASS.

@@ -560,6 +560,7 @@ scopes as they change them.
 - After a rewind, a change signed before every owner Mac has restored can
   fork with a re-played link; the restore stops there and an org owner
   runs `rt team adopt`.
+- On an org that has not converted yet, a hand edit setting the marker to layout 6 makes Macs with no record treat the org as signed and hold their pulls (no candidate conversion passes). Putting the marker back does not undo it; converting the org does.
 - After a recovery, every member is asked to discard their record and
   re-anchor, which is the same request a forger would make. The new owner
   should send it through a channel the member already trusts.
