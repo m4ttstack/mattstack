@@ -185,6 +185,24 @@ renders. The row note (B10) adds `src/row-note.ts` (the kv-backed store and
 
 Implemented on branch `mr-row-b`.
 
+## Ready for review (approved 2026-11-30)
+
+`ready-menu.pen`, drawn on invented rows, light and dark:
+
+- `R1 · Set to ready in the row menu`: three placements; A is the chosen
+  one. Set to ready leads the menu in the accent, and Ready actions is a
+  flyout in the bottom list, one icon per action
+- `R2 · The Ready marker on the row`: a check, a check with a word, and
+  the signal's own glyph. Rejected: a check reads as approved
+- `R3 · Ready for eyes, not approved`: five "come look" glyphs in the
+  accent blue, each beside an APPROVED pill. The raised hand with the word
+  `ready` is the chosen one
+
+As built, the ready flag leads line 0's flags on the left (12px lucide
+`Hand`, 500 weight, `--text-accent`) rather than sitting by the Slack marks,
+and the hand also marks the Ready filter chip and the row menu's ready
+items. Hovering the flag names the signals that matched.
+
 ## Asks for your agent (approved 2026-10-06)
 
 Receiver consent for peer asks, specced in
