@@ -73,6 +73,20 @@ const AUTHOR_SIGNALS = ["threads", "changesRequested", "conflicts", "rebase", "c
 const REVIEWER_SIGNALS = ["assigned", "approvalReset", "repliedThreads"] as const;
 // board's ready.ts owns these lists, as with the turn signals above.
 const READY_SIGNALS = ["label", "slackPost", "reviewers", "notDraft"] as const;
+// A JsonLogic subset: strict objects so a typo or any other operator is
+// refused, not read as false. Unrolled to a fixed depth rather than recursive:
+// a recursive schema becomes a $ref in the lock, which the lock's schema
+// walkers (sample values, zod rebuild, diff, form shapes) cannot follow.
+const READY_RULE_DEPTH = 4;
+const readyRuleAt = (depth: number): z.ZodType =>
+  depth === 0
+    ? z.enum(READY_SIGNALS)
+    : z.union([
+        z.enum(READY_SIGNALS),
+        z.strictObject({ and: z.array(readyRuleAt(depth - 1)).min(1).meta({ title: "All of" }) }),
+        z.strictObject({ or: z.array(readyRuleAt(depth - 1)).min(1).meta({ title: "Any of" }) }),
+      ]);
+const readyRule = readyRuleAt(READY_RULE_DEPTH);
 const nonEmptyNames = z.array(z.string().min(1)).min(1);
 const readyKind = <K extends string>(kind: K) => z.literal(kind).meta({ title: "Action" });
 
@@ -348,6 +362,10 @@ export const SCHEMAS = {
         notDraft: "Out of draft",
       },
       default: ["slackPost"],
+    }),
+    rule: readyRule.optional().meta({
+      title: "Ready rule",
+      description: 'A JsonLogic rule over the signals, such as {"and": ["notDraft", {"or": ["label", "slackPost"]}]}. When set, it decides ready instead of the signals list. Nests up to four levels.',
     }),
   }),
   "board.readyActions": z.array(z.discriminatedUnion("kind", [

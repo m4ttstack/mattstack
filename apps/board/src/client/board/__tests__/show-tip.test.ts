@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 
-import { DEFAULT_READY, type ReadyConfig } from '../../../ready.ts';
+import {
+  DEFAULT_READY,
+  resolveReadyConfig,
+  type ReadyConfig,
+} from '../../../ready.ts';
 import { ALL_TURN } from '../../../turn.ts';
 import { showTip } from '../ShowChips.tsx';
 
@@ -10,7 +14,61 @@ const cfg = (signals: ReadyConfig['signals']): ReadyConfig => ({
   actions: [],
 });
 
+const ruled = (rule: unknown): ReadyConfig => resolveReadyConfig({ rule }, []);
+
 describe('the Ready chip tip', () => {
+  test('names an and over an or in words', () => {
+    expect(
+      showTip(
+        'ready',
+        ALL_TURN,
+        'gitlab',
+        ruled({ and: ['notDraft', { or: ['label', 'slackPost'] }] }),
+        'team'
+      )
+    ).toBe('Ready for review: out of draft, and labelled or posted in #team.');
+  });
+  test('names an or over an and in words', () => {
+    expect(
+      showTip(
+        'ready',
+        ALL_TURN,
+        'gitlab',
+        ruled({ or: [{ and: ['notDraft', 'reviewers'] }, 'label'] }),
+        null
+      )
+    ).toBe(
+      'Ready for review: out of draft and reviewers assigned, or labelled.'
+    );
+  });
+  test('brackets a third level', () => {
+    expect(
+      showTip(
+        'ready',
+        ALL_TURN,
+        'gitlab',
+        ruled({
+          and: [
+            'notDraft',
+            { or: ['label', { and: ['reviewers', 'slackPost'] }] },
+          ],
+        }),
+        'team'
+      )
+    ).toBe(
+      'Ready for review: out of draft, and labelled or (reviewers assigned and posted in #team).'
+    );
+  });
+  test('a bare signal rule names that signal', () => {
+    expect(showTip('ready', ALL_TURN, 'gitlab', ruled('notDraft'), null)).toBe(
+      'Ready for review: out of draft.'
+    );
+  });
+  test('a rule of only a Slack post keeps the Posted wording', () => {
+    expect(showTip('ready', ALL_TURN, 'gitlab', ruled('slackPost'), null)).toBe(
+      'Posted to the team Slack channel.'
+    );
+  });
   test('the default config keeps the Posted wording', () => {
     expect(
       showTip('ready', ALL_TURN, 'gitlab', DEFAULT_READY, 'team-mrs')
@@ -25,7 +83,7 @@ describe('the Ready chip tip', () => {
         cfg(['label', 'slackPost']),
         'team-mrs'
       )
-    ).toBe('Ready for review: ready label on the MR or posted in #team-mrs.');
+    ).toBe('Ready for review: labelled or posted in #team-mrs.');
   });
   test('without a channel the Slack signal names the team channel', () => {
     expect(
