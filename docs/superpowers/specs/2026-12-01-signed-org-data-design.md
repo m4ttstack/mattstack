@@ -500,7 +500,7 @@ scopes as they change them.
   wins"), even when owner Macs hold the genuine link: the restore stops, and
   an org owner has to adopt and re-apply the demotion.
 - Someone who still has push access can push a merge whose two sides both
-  descend from a stale Mac's accepted commit. That Mac holds as can't
+  descend from a stale Mac's walk mark. That Mac holds as can't
   bridge until it is re-anchored. This is a loud, attributable denial of
   service, never a takeover.
 - A forge-vouched link (self-service key, recovery, promotion) is checked
