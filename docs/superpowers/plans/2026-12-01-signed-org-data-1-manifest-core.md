@@ -59,18 +59,20 @@
 ### Task 1: Types, canonical bytes and manifests
 
 **Files:**
-- Create: `lib/team/signing/types.ts`, `lib/team/signing/canonical.ts`, `lib/team/signing/manifest.ts`
+- Create: `packages/rt-client/src/settings/signed-org.ts` (shared with rt-client readers in plan 3, which cannot import from `lib/`), `lib/team/signing/types.ts`, `lib/team/signing/canonical.ts`, `lib/team/signing/manifest.ts`
 - Test: `lib/team/signing/__tests__/manifest.test.ts`
 
 **Interfaces:**
 - Produces:
-  - `type ScopeId = "org" | \`team:${string}\``
+  - In `packages/rt-client/src/settings/signed-org.ts`: `type ScopeId = "org" | \`team:${string}\``, `SIGNED_LAYOUT = 6` (a literal, never derived from `ORG_LAYOUT`), `scopeDirName(scope: ScopeId): string` (`org` or `team-<name>`). `lib/team/signing/types.ts` re-exports them.
+  - `FORGE_HANDLE_RE = /^[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,38})$/`
   - `type OrgIdentity = { host: string; path: string }`
   - `type FileEntry = { path: string; mode: "100644" | "100755"; sha256: string }`
   - `type ManifestBody = { v: 1; org: OrgIdentity; branch: string; scope: ScopeId; seq: number; prev: string | null; files: FileEntry[]; signer: { username: string; fingerprint: string } }`
   - `type Manifest = { body: ManifestBody; sig: string }`
-  - `type Tri = "yes" | "no" | "unknown"`
-  - `type LiveChecks = { keyListed(username: string, publicKey: string): Promise<Tri>; forgeKeys(username: string): Promise<string[] | "unknown">; pushAccess(username: string): Promise<Tri>; repoAdmin(username: string): Promise<Tri> }` (`pushAccess` and `repoAdmin` return `"unknown"` on a Mac that cannot read permissions)
+  - `type Tri = "yes" | "no" | "unknown"` (`unknown`: the check could not run this time, such as an outage, a rate limit or an expired token)
+  - `type Access = Tri | "unreadable"` (`unreadable`: this Mac can never read the answer, such as a read-only member asking for someone else's repo permission)
+  - `type LiveChecks = { keyListed(username: string, publicKey: string): Promise<Tri>; forgeKeys(username: string): Promise<string[] | "unknown">; pushAccess(username: string): Promise<Access>; repoAdmin(username: string): Promise<Access>; wasTip(commit: string): Promise<Access> }` (`wasTip`: whether the forge's push record shows this commit was ever the branch tip)
   - `canonicalBytes(value: unknown): Uint8Array` (UTF-8 JSON, object keys sorted recursively, no whitespace, arrays kept in order)
   - `sha256Hex(bytes: Uint8Array | string): string`
   - `manifestPath(scope: ScopeId): string` (`"org"` → `mattstack/manifest.json`; `team:<t>` → `mattstack/teams/<t>/manifest.json`)
@@ -78,7 +80,7 @@
   - `signedBytes(body: ManifestBody): Uint8Array` (= `canonicalBytes(body)`)
   - `manifestHash(m: Manifest): string` (= `sha256Hex(canonicalBytes(m))`)
   - `serializeManifest(m: Manifest): string` (pretty JSON plus trailing newline)
-  - `parseManifest(text: string): Manifest | null` (null on any shape error: wrong `v`, `seq` not a positive integer, `prev` null with `seq` ≠ 1 or non-null with `seq` = 1, files unsorted or duplicated, mode not in the two allowed values, extra keys)
+  - `parseManifest(text: string): Manifest | null` (null on any shape error: wrong `v`, `seq` not a positive integer, `prev` null with `seq` ≠ 1 or non-null with `seq` = 1, files unsorted or duplicated, mode not in the two allowed values, extra keys, `signer.username` not matching `FORGE_HANDLE_RE`, since it reaches a forge API path and an allowed-signers file)
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -95,8 +97,8 @@ describe("manifest", () => {
     expect(parseManifest(serializeManifest(m))).toEqual(m);
     expect(manifestHash(m)).toBe(manifestHash(parseManifest(serializeManifest(m))!));
   });
-  test("rejects seq 1 with a prev, seq 2 without one, unsorted files, a symlink mode, an extra key", () => {
-    for (const bad of [withBody({ seq: 1, prev: "ab" }), withBody({ seq: 2, prev: null }), withFiles(["b", "a"]), withMode("120000"), { ...sampleManifest(), extra: 1 }])
+  test("rejects seq 1 with a prev, seq 2 without one, unsorted files, a symlink mode, an extra key, a signer that is not a forge handle", () => {
+    for (const bad of [withBody({ seq: 1, prev: "ab" }), withBody({ seq: 2, prev: null }), withFiles(["b", "a"]), withMode("120000"), { ...sampleManifest(), extra: 1 }, withSigner("../x\nevil")])
       expect(parseManifest(JSON.stringify(bad))).toBeNull();
   });
   test("manifestPath", () => {
@@ -127,7 +129,7 @@ describe("manifest", () => {
   - `fileSigner(username: string, privateKeyPath: string): Promise<Signer>` (reads `<path>.pub`; signs with `ssh-keygen -Y sign -n mattstack-manifest -f <path>` on stdin)
   - `verifySig(bytes: Uint8Array, sig: string, username: string, publicKey: string): Promise<boolean>` (writes a temp allowed-signers file `<username> <publicKey>`, runs `ssh-keygen -Y verify -n mattstack-manifest -I <username> -f <file> -s <sigfile>`; false on any non-zero exit)
   - `fingerprintOf(publicKey: string): Promise<string>` (`ssh-keygen -lf -`, the `SHA256:...` field)
-- Test helper (in `chain-world.ts`, Task 5, but first needed here): `makeKey(dir: string, name: string): Promise<string>` runs `ssh-keygen -q -t ed25519 -N "" -C <name> -f <dir>/<name>` and returns the private key path. Put it in `lib/team/signing/__tests__/keys.ts` now; Task 5 reuses it.
+- Test helper (used by `chain-world.ts` in Task 6, but first needed here): `makeKey(dir: string, name: string): Promise<string>` runs `ssh-keygen -q -t ed25519 -N "" -C <name> -f <dir>/<name>` and returns the private key path. Put it in `lib/team/signing/__tests__/keys.ts` now; Task 5 reuses it.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -168,6 +170,10 @@ test("fingerprintOf returns SHA256:", async () => { expect(await fingerprintOf(a
   - `type Git = { run(args: string[]): Promise<{ code: number; stdout: string }> }` and `gitAt(repoDir: string): Git` (prefixes `-C <dir> -c core.hooksPath=/dev/null`, 5 s timeout via `runCapture`)
   - `lsTree(git: Git, commit: string): Promise<{ mode: string; type: string; oid: string; path: string }[]>` (`ls-tree -r -z --full-tree`)
   - `blob(git: Git, oid: string): Promise<Uint8Array>`
+  - `isAncestor(git: Git, a: string, b: string): Promise<boolean>` (`merge-base --is-ancestor`)
+  - `mergeBase(git: Git, a: string, b: string): Promise<string | null>`
+  - `revList(git: Git, args: string[]): Promise<{ sha: string; parents: string[] }[]>` (`rev-list --parents` plus the given args, in git's output order)
+  - `ancestryPath(git: Git, from: string, to: string): Promise<{ sha: string; parents: string[] }[]>` (`rev-list --ancestry-path --topo-order --reverse --parents <from>..<to>`)
   - `teamsAt(git: Git, commit: string): Promise<string[]>` (roles block in `ORG_STORE_REL` at the commit; `[]` when absent or unparseable)
   - `scopeOf(path: string, teams: string[]): ScopeId` (inside a listed `mattstack/teams/<t>/` → `team:<t>`; everything else → `org`)
   - `type ScopeSnapshot = { entries: FileEntry[]; manifestOid: string | null; violations: string[] }`
@@ -243,7 +249,7 @@ test("checkShape passes a matching link and names each failure", () => {
 - Consumes: `OrgRoles`, `roleOf`, `orgStoreChangeRefusal` (rt-client); `KEYS_REL` (Task 1).
 - Produces:
   - `type KeyDirectory = Record<string, string[]>` and `parseKeyDirectory(text: string | null): KeyDirectory` (`{}` on absent or malformed)
-  - `type OrgState = { roles: OrgRoles; keys: KeyDirectory; storeText: string | null }`
+  - `type OrgState = { roles: OrgRoles; keys: KeyDirectory; storeText: string | null; layout: number }` (`layout` is the marker's layout at that commit; plan 5 makes `orgStoreChangeRefusal` depend on it)
   - `type LinkKind = "normal" | "self-service" | "recovery"`
   - `classifyOrgLink(o: { prior: OrgState; next: OrgState; signer: string; signerKey: string }): LinkKind` (self-service: `signerKey` is not in `prior.keys[signer]`, the signer holds a role in `prior.roles`, and the only difference between `prior` and `next` is `keys[signer]`; recovery: the signer holds no role in `prior.roles`; otherwise normal)
   - `orgLinkRefusal(o: { prior: OrgState; next: OrgState; signer: string; kind: LinkKind }): string | null` (normal: signer is an admin or org owner in `prior.roles`, `orgStoreChangeRefusal(roleOf(signer, prior.roles), priorStore, nextStore)` passes, and `keyChangeRefusal` passes; self-service: always null here, the live check decides; recovery: null here, the live checks decide, and the `orgStoreChangeRefusal` rerun is skipped)
@@ -329,11 +335,12 @@ test("change chains the next link", async () => { const { manifest } = await w.c
 - Consumes: `Git`, `isAncestor`, `revList` (Task 3); `ScopeId`.
 - Produces:
   - `type AcceptedLink = { manifestHash: string; seq: number; commit: string }`
-  - `type TrustState = { mark: string; foreign: string[]; scopes: Partial<Record<ScopeId, AcceptedLink>>; anchored: Partial<Record<ScopeId, { manifestHash: string; seq: number }>> }`
-  - `type Line = { kind: "line"; walked: string[]; fresh: string[]; foreign: string[]; undecided: { merge: string; split: string } | null; nextMark: string } | { kind: "relocated"; mark: string; fresh: string[] } | { kind: "rewound"; missing: ScopeId[] }`
-  - `lineFrom(git: Git, state: TrustState, tip: string, acceptedAt: (commit: string) => Promise<boolean>): Promise<Line>`
-    - When `state.mark` is an ancestor of `tip`: `fresh` = commits on `git rev-list --ancestry-path --topo-order --reverse <mark>..<tip>`; for each merge among them, a parent that is not `mark` and not on the ancestry path is foreign (its commits go in `foreign`); a merge with two or more parents on the ancestry path (or equal to `mark`) sets `undecided` to that merge and the merge-base of those parents, and `fresh` is cut to commits that are ancestors of that split. `nextMark` is `tip`, or the split when `undecided` is set. `walked` = commits reachable from `mark`, minus `state.foreign`.
-    - When it is not: `relocated` with `mark` = the first commit in `rev-list --topo-order --reverse <tip>` for which `acceptedAt(commit)` is true (the caller checks that the commit's tree holds every accepted manifest, byte-equal), and `fresh` = commits after it on the ancestry path to `tip`; `rewound` with the scopes whose accepted manifest is in no commit's tree when none qualifies.
+  - `type TrustState = { start: string; mark: string; foreign: string[]; scopes: Partial<Record<ScopeId, AcceptedLink>>; anchored: Partial<Record<ScopeId, { manifestHash: string; seq: number }>> }` (`start` is the mark's first value: the anchored commit, the conversion commit or the creating commit; it never moves except on a relocation, where it becomes the new mark)
+  - `type Line = { kind: "line"; walked: string[]; fresh: string[]; foreign: string[]; mergesDecided: string[]; undecided: { merge: string; split: string } | null; nextMark: string } | { kind: "rewound"; missing: ScopeId[] }`
+  - `lineFrom(git: Git, state: TrustState, tip: string, o: { acceptedAt: (commit: string) => Promise<boolean>; wasTip: (commit: string) => Promise<Access> }): Promise<Line>`
+    - **Normal case**, `state.mark` an ancestor of `tip`: `fresh` = `ancestryPath(mark, tip)`. For each merge among them: a parent that is not `mark` and not on the ancestry path is foreign (its commits go in `foreign`) and the merge goes in `mergesDecided`. A merge with two or more parents on the ancestry path (or equal to `mark`) asks `wasTip` of each such parent: a parent answering "no" is foreign; if every one answers "no", all are foreign and the merge is in `mergesDecided`; if two or more answer "yes", or any answers "unknown" or "unreadable", it sets `undecided` to that merge and the merge-base of those parents, and `fresh` is cut to commits that are ancestors of that split. `nextMark` is `tip`, or the split when `undecided` is set.
+    - **walked** = commits on `ancestryPath(state.start, state.mark)` plus `state.start`, minus `state.foreign`. Commits before `start` never appear, so nothing before a Mac's anchor yields a candidate.
+    - **Rewrite**, `state.mark` not an ancestor of `tip`: the new mark is the first commit in `ancestryPath`-order from the root to `tip` (`rev-list --topo-order --reverse --parents <tip>`) for which `acceptedAt(commit)` is true (the caller checks that the commit's tree holds every accepted manifest, byte-equal); the result is then computed exactly as the normal case from that mark, with `start` and `walked` reset to just that commit. When none qualifies: `rewound` with the scopes whose accepted manifest is in no commit's tree.
 
 - [ ] **Step 1: Write the failing tests** on `chainWorld()`:
 
@@ -345,18 +352,25 @@ test("a merge's foreign side never counts, even as the first parent", async () =
   expect(line.kind === "line" && line.fresh).not.toContain(B);
   expect(line.kind === "line" && line.foreign).toContain(B);
 });
-test("two parents both after the mark: undecided, fresh cut at the split, mark held before it", async () => {
-  // branch two changes from the tip; merge them
+test("two sibling parents after the mark with an unreadable push record: undecided, fresh cut at the split, mark held before it", async () => {
+  // branch two changes from the tip; merge them; wasTip answers "unreadable"
   expect(line.undecided).toEqual({ merge, split });
   expect(line.nextMark).toBe(split);
   expect(line.fresh.every(c => isAncestorSync(c, split))).toBe(true);
 });
+test("two sibling parents where the push record shows only one was ever the tip: the other is foreign", async () => { /* wasTip yes for A, no for B; expect foreign contains B's commits, undecided null */ });
+test("two sibling parents neither of which was ever the tip: both foreign, merge decided", async () => { /* expect mergesDecided contains merge */ });
 test("walked history excludes recorded foreign commits", async () => { /* state.foreign = [B]; walked not containing B */ });
+test("walked history never reaches before start, even through an old merge's foreign side", async () => {
+  // an old merge (before the anchor) whose foreign side holds a back-dated link; state.start = anchored commit
+  expect(line.kind === "line" && line.walked).not.toContain(backDated);
+});
 test("a rewrite relocates the mark to the first commit holding every accepted manifest", async () => {
   // rewrite: O11, slipped team link, O12 re-committed byte-for-byte
-  expect(line).toMatchObject({ kind: "relocated", mark: reCommittedO12 });
-  expect(line.kind === "relocated" && line.fresh).not.toContain(slipped);
+  expect(line.kind === "line" && line.walked).toEqual([reCommittedO12]);
+  expect(line.kind === "line" && [...line.walked, ...line.fresh]).not.toContain(slipped);
 });
+test("after a rewrite the merge rules still apply from the relocated mark", async () => { /* add a back-dated merge after the relocated mark; expect it foreign */ });
 test("a rewrite that drops an accepted manifest everywhere is rewound", async () => { expect(line).toEqual({ kind: "rewound", missing: ["team:widgets"] }); });
 ```
 
@@ -378,17 +392,24 @@ test("a rewrite that drops an accepted manifest everywhere is rewound", async ()
 - Consumes: everything above, including `Tri` and `LiveChecks` (Task 1).
 - Produces:
   - `type Outcome = { kind: "accepted"; link: AcceptedLink } | { kind: "unverifiable"; at: AcceptedLink | null } | { kind: "stale-signer"; at: AcceptedLink | null; tip: string } | { kind: "tampered"; at: AcceptedLink | null; reason: string } | { kind: "rewound" } | { kind: "cant-bridge"; at: AcceptedLink | null; reason: string } | { kind: "waiting"; at: AcceptedLink | null }`
-  - `walk(o: { git: Git; identity: OrgIdentity; branch: string; state: TrustState; tip: string; live: LiveChecks }): Promise<{ outcomes: Partial<Record<ScopeId, Outcome>>; state: TrustState }>`
+  - `type Choice = { scope: ScopeId; kind: "fork" | "merge"; keep: string }` (an org owner's pick through `rt team adopt` in plan 5: the commit whose side wins a fork or an undecided merge)
+  - `walk(o: { git: Git; identity: OrgIdentity; branch: string; state: TrustState; tip: string; live: LiveChecks; choices?: Choice[] }): Promise<{ outcomes: Partial<Record<ScopeId, Outcome>>; state: TrustState; mergesDecided: string[] }>`
 
 The walk, per scope, org first:
-1. Build the counting order: `walked` then `fresh` from `lineFrom` (relocated: `[mark, ...fresh]`). Index each scope's manifest blob at each commit; a manifest whose bytes equal an earlier one is the same link (first occurrence).
-2. Start from `state.scopes[scope]`, else `state.anchored[scope]`, else genesis (no accepted link; the `seq` 1 link is the first candidate).
-3. Candidates = indexed manifests whose `prev` is the current link's hash (or `seq` 1 at genesis). Drop any that fail `checkShape`, the signature (key from the directory of the org state accepted at the previous org link, or, for a team link, the newest accepted org link at or before its commit; from `live.forgeKeys` for self-service and recovery links) or authority (`orgLinkRefusal` / `teamLinkRefusal`). Of the rest, the earliest in counting order wins.
-4. Forge-vouched links (self-service, recovery, any org link where `promotedOwners` is non-empty: each promoted owner's every directory key must be `keyListed` "yes"; recovery also needs `repoAdmin` "yes" and every prior owner and admin `pushAccess` "no") get live checks at any position: `unknown` → `unverifiable`; `no` before the tip → `cant-bridge`; `no` at the tip → `tampered`.
-5. Team scope: if the org scope's outcome is not `accepted` and the team link's commit is after the org scope's last accepted commit, stop with `waiting`.
-6. At the end: the tip's scope must be the last accepted link (tip manifest bytes equal, files match); otherwise `tampered`. A new tip link's signer gets `keyListed` and, where not `unknown`, `pushAccess`: `unknown` → `unverifiable`; `no` → `stale-signer`. Held outcomes keep `at` = the last accepted link, and `state.scopes` keeps it too.
-7. `rewound` from `lineFrom` gives `rewound` for its missing scopes. An undecided merge gives `cant-bridge` for any scope whose next link would be past the split.
-8. The returned `state.mark` is `nextMark` (or the relocated mark), and `state.foreign` adds the new foreign commits.
+1. Build the counting order: `walked` then `fresh` from `lineFrom`. Index each scope's manifest blob at each commit; a manifest whose bytes equal an earlier one is the same link (first occurrence). On the normal path only `fresh` is indexed; `walked` is indexed lazily, only when a scope has a held link or needs a first acceptance.
+2. The set of team scopes at any point comes from the org state accepted at that point, never from the commit's own roles block. A team listed at the tip but not in the accepted org state is not a scope yet; a team dropped by a tampered org link is still a scope.
+3. Start from `state.scopes[scope]`, else `state.anchored[scope]`, else genesis (no accepted link; the `seq` 1 link is the first candidate). A first acceptance whose `seq` 1 link lies before `state.start` (after a relocation) is `cant-bridge`.
+4. Candidates = indexed manifests whose `prev` is the current link's hash (or `seq` 1 at genesis). Drop any that fail `checkShape`, the signature (key from the directory of the org state accepted at the previous org link, or, for a team link, the newest accepted org link at or before its commit; from `live.forgeKeys` for self-service and recovery links) or authority (`orgLinkRefusal` with the layout at that commit / `teamLinkRefusal`). Of the rest, the earliest in counting order wins, unless a `Choice` for this scope names a fork's other side.
+5. Forge-vouched links (self-service, recovery, any org link where `promotedOwners` is non-empty: each promoted owner's every directory key must be `keyListed` "yes"; recovery also needs `repoAdmin` "yes" and every prior owner and admin `pushAccess` "no") get live checks at any position:
+   - `unknown` → `unverifiable`; `unreadable` → `cant-bridge`;
+   - `no` at the tip → `tampered`;
+   - `no` before the tip → `cant-bridge` only when a later candidate link vouches for it (signed by a key the directory listed before it, or by the same person with a key `forgeKeys` lists now); otherwise `tampered`;
+   - a recovery link whose signer gets `repoAdmin` "no" → `tampered` at any position.
+6. Team scope: if the org scope's outcome is not `accepted` and the team link's commit is after the org scope's last accepted commit, stop with `waiting`.
+7. At the end: the tip's scope must be the last accepted link (tip manifest bytes equal, files match); otherwise `tampered`. A new tip link's signer gets `keyListed` and `pushAccess`: `unknown` → `unverifiable`; `no` → `stale-signer`; `unreadable` skips the push-access part. Held outcomes keep `at` = the last accepted link, and `state.scopes` keeps it too.
+8. `rewound` from `lineFrom` gives `rewound` for its missing scopes. An undecided merge gives `cant-bridge` for any scope whose next link would be past the split, unless a `Choice` of kind "merge" names the side to keep, which then counts as the only side.
+9. A decided merge whose foreign side changed files in a scope leaves that scope's tip files unmatched, so it reads as `tampered`; every decided merge is returned in `mergesDecided` so plan 4 can send a notice even when no scope changed.
+10. The returned `state.mark` is `nextMark` (and on a rewrite, `state.start` is the relocated mark), and `state.foreign` adds the new foreign commits.
 
 - [ ] **Step 1: Write the failing tests** (each on `chainWorld()`, live answers default to "yes"):
 
@@ -403,11 +424,18 @@ test("a forged tip with a junk prev keeps the legitimate links behind it", ...);
 test("forge down at the tip is unverifiable and the link is accepted on a later walk", ...); // Review Focus 4
 test("a tip signer who lost push access is stale-signer, not tampered", ...);
 test("a self-service key link with the new key listed is accepted", ...);
-test("a self-service link whose key the forge no longer lists, before the tip, is cant-bridge", ...);
+test("a self-service link whose key the forge no longer lists, vouched by a later link, is cant-bridge", ...);
+test("a forged self-service link under someone else's name with nothing vouching for it is tampered", ...);
 test("an admin's key under the org owner's name is tampered", ...);
 test("a promotion keeping an unlisted key is tampered at the tip", ...);
 test("a recovery link is accepted only when the signer is repo admin and no prior owner has push access", ...);
-test("a recovery link on a Mac that cannot read permissions is unverifiable", ...);
+test("a recovery link whose signer is not a repo admin is tampered, even before the tip", ...);
+test("a recovery link on a Mac that cannot read permissions is cant-bridge", ...);   // unreadable
+test("a recovery link during a forge outage is unverifiable", ...);                   // unknown
+test("a team listed only by a tampered org link is not a scope; one dropped by it still is", ...);
+test("a decided merge with foreign content is tampered and listed in mergesDecided", ...);
+test("a first acceptance needing a link before a relocated mark is cant-bridge", ...);
+test("a sibling merge resolved by the push record walks on; an owner's merge choice resolves an undecided one", ...);
 test("a team link signed by a removed owner after the removal is tampered", ...);
 test("a team link waits while the org scope ahead of it is tampered", ...);              // waiting
 test("a team owner's link made while the org scope sat tampered is judged by the last good org state", ...);
