@@ -189,6 +189,8 @@ export async function restoreList($: EngineInterface): Promise<void> {
   }
 
   const id = await $.session.id()
+  // No owner while the list is replaced, so a patch still pending from the last session cannot land in this one.
+  owner = null
   const mine = (await $.store.get(`${LIST_PREFIX}${id}`)) as SavedList | undefined
   if (mine) {
     await update($, todos, () => mine.todos.map(resume))
@@ -205,13 +207,15 @@ export async function restoreList($: EngineInterface): Promise<void> {
 
 // The list stays saved under the session being left; the next touch loads whichever session is current.
 export async function leaveList($: EngineInterface): Promise<void> {
+  owner = null
   leaving = await $.session.id()
   await update($, loadedFor, () => null)
-  owner = null
   await resetList($)
 }
 
+// A /clear resets the list too, so the owner goes with it; restoreList names the next one.
 export async function resetList($: EngineInterface): Promise<void> {
+  owner = null
   await update($, todos, () => [])
   await update($, expanded, () => [])
   await update($, composing, () => null)

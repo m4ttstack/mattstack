@@ -142,37 +142,52 @@ function sendReply($: EngineInterface, from: NonNullable<Todo['from']>, outcome:
 }
 
 // Sends the run results whose replies could not be written when their runs ended.
-// Each reply is taken off its item before it is sent, so a session switch mid-send cannot leave it to be sent again,
-// and only that same reply is taken, never a newer one. A send that fails puts it back.
+// The replies being resent, by session and item, so overlapping polls send each once.
+const resending = new Set<string>()
+
+// A reply stays on its item until it is placed, so nothing between (Clear finished, a session switch, a failed send)
+// can lose it. A switch mid-send can leave it to be sent again; the worker drops a reply to a stub already settled.
 export async function retryReplies($: EngineInterface, session: string, list: readonly Todo[]): Promise<void> {
   for (const t of list) {
     const reply = t.pendingReply
-    if (!t.from || !reply) continue
-    // The store hands back copies, so the reply is matched by value.
-    const isThisReply = (now: Todo) => JSON.stringify(now.pendingReply) === JSON.stringify(reply)
-    if (!(await patchSame($, session, t, { pendingReply: undefined }, isThisReply))) continue
+    const claim = `${session}:${t.id}`
+    if (!t.from || !reply || resending.has(claim)) continue
+    resending.add(claim)
     try {
       await sendReply($, t.from, reply.outcome as Outcome, reply.log)
+      // The store hands back copies, so only that same reply is matched, by value; a newer one stays.
+      await patchSame($, session, t, { pendingReply: undefined }, now => JSON.stringify(now.pendingReply) === JSON.stringify(reply))
     } catch {
-      await patchSame($, session, t, { pendingReply: reply }, now => now.pendingReply === undefined)
+      // Still pending: the next poll tries again.
+    } finally {
+      resending.delete(claim)
     }
   }
 }
 
 // Settles a stub this session handed to another with the outcome that session's person chose, as report would a local
 // item. True only once the agent has it (a prompt accepted, or a dismissal's notice stored), so a refused prompt is retried.
-export async function deliver($: EngineInterface, todo: Todo, outcome: Outcome, log?: string | null): Promise<boolean> {
+// `told` says whether an earlier try already reached the agent: the prompt is recorded as soon as it is accepted, so
+// a retry after a failed settle (its session switched while the prompt waited) only settles the stub.
+export async function deliver(
+  $: EngineInterface,
+  todo: Todo,
+  outcome: Outcome,
+  log: string | null | undefined,
+  told: { isTold: boolean; mark: () => void },
+): Promise<boolean> {
   const session = await $.session.id()
   const { patch, text } = settle(todo, outcome, log)
-  if (outcome.kind === 'skipped') {
-    // The notice first: a stub settled with no notice behind it would drop the dismissal for good. The notice is
-    // idempotent, so a retry after a failed patch stores it once.
-    if ((await $.session.id()) !== session) return false
-    await addNotice($, `[${TITLE}] ${text}`)
-    return patchSame($, session, todo, patch)
+  if (!told.isTold) {
+    if (outcome.kind === 'skipped') {
+      // The notice first: a stub settled with no notice behind it would drop the dismissal for good.
+      if ((await $.session.id()) !== session) return false
+      await addNotice($, `[${TITLE}] ${text}`)
+    } else if (!(await tell($, text))) {
+      return false
+    }
+    told.mark()
   }
-  if (!(await tell($, text))) return false
-  // A stub left as it was (its session switched while the prompt waited) keeps its reply for when it is back.
   return patchSame($, session, todo, patch)
 }
 

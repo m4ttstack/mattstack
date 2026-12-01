@@ -863,3 +863,84 @@ test('a withdraw whose run cannot be stopped keeps the shepherd item for the nex
   expect((w.store.get(`list:${SESSION}`) as Saved).todos[0]).toMatchObject({ status: 'running' })
   expect(box.messages(SESSION)).toEqual([{ kind: 'withdraw', from: WORKER, itemId: '4' }])
 })
+
+test('a resent run reply that fails again after Clear finished is still kept and sent later', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on, { run: argv => (argv[0] === '/bin/sh' ? { exitCode: 0, stdout: '', stderr: '' } : undefined) })
+  children(on, () => exits([pid(7), { stream: 'stderr', text: 'nope\n' }], 2))
+  await startSession($)
+  await $.command.run({ command: 'todos-runner', args: 'local' })
+  box.alive(WORKER, NOW)
+  box.deliver(SESSION, { ...look, input: { kind: 'run', title: 'Build', script: 'make', cwd: '/w' } })
+  await w.clock.advance(1000)
+  const pane = await $.ui.mount(PANE)
+  box.fail.mv = true
+  await press(pane, '1', 'run')
+  await press(pane, '1', 'confirm')
+  await w.clock.settle()
+
+  // The retry's move waits while the person clears finished items, then fails.
+  box.fail.mv = false
+  let release = () => {}
+  box.hold.run = new Promise<void>(resolve => {
+    release = resolve
+  })
+  await w.clock.advance(1000)
+  await pane.post({ type: 'clear' }, { in: 'human-todos-pane' })
+  box.fail.mv = true
+  release()
+  await w.clock.settle()
+  expect((w.store.get(`list:${SESSION}`) as Saved).todos).toHaveLength(1)
+
+  box.fail.mv = false
+  await w.clock.advance(1000)
+  await w.clock.settle()
+  expect(box.messages(WORKER)).toMatchObject([{ kind: 'reply', itemId: '4', outcome: { kind: 'ran', exitCode: 2 } }])
+})
+
+test('a reply told before a /resume is settled, not told again, when its session is back', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on, { env: forwarding })
+  const stub = await worker($, w, box)
+  box.deliver(SESSION, { kind: 'reply', itemId: '1', outcome: { kind: 'done' } })
+  let accept = () => {}
+  w.fail.holdSubmit = new Promise<void>(resolve => {
+    accept = resolve
+  })
+  await w.clock.advance(1000)
+  await $.session.end({ reason: 'resume', sessionId: SESSION, resume: { id: 'sess-2' } })
+  w.setSession('sess-2')
+  await $.tool.call({ tool: LIST })
+  accept()
+  await w.clock.settle()
+
+  await $.session.end({ reason: 'resume', sessionId: 'sess-2', resume: { id: SESSION } })
+  w.setSession(SESSION)
+  await $.tool.call({ tool: LIST })
+  await w.clock.advance(1000)
+  await w.clock.settle()
+
+  expect(w.sent).toEqual(['[Human Todos] #1 "Look": the user marked it done.'])
+  expect(stub()?.status).toBe('done')
+  expect(box.messages(SESSION)).toEqual([])
+})
+
+test('a return accepted after a /resume leaves an item that looks the same in the next session alone', async ($, on) => {
+  const twin = { id: '1', kind: 'image', title: 'Look', paths: ['/a.png'], status: 'open', forwardedTo: SHEPHERD }
+  const w = world(on, { entries: { 'list:sess-2': { todos: [twin], nextId: 2, savedAt: NOW } } })
+  const box = mailbox(on, { env: forwarding })
+  await worker($, w, box)
+  box.deliver(SESSION, { kind: 'returned', itemId: '1' })
+  let accept = () => {}
+  w.fail.holdSubmit = new Promise<void>(resolve => {
+    accept = resolve
+  })
+  await w.clock.advance(1000)
+  await $.session.end({ reason: 'resume', sessionId: SESSION, resume: { id: 'sess-2' } })
+  w.setSession('sess-2')
+  await $.tool.call({ tool: LIST })
+  accept()
+  await w.clock.settle()
+
+  expect((w.store.get('list:sess-2') as Saved).todos[0]?.forwardedTo).toBe(SHEPHERD)
+})

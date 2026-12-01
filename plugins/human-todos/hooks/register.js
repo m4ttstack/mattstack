@@ -1245,6 +1245,7 @@ async function restoreList($) {
       await $.store.delete(key);
   }
   const id = await $.session.id();
+  owner = null;
   const mine = await $.store.get(`${LIST_PREFIX}${id}`);
   if (mine) {
     await update($, todos, () => mine.todos.map(resume));
@@ -1258,12 +1259,13 @@ async function restoreList($) {
   owner = id;
 }
 async function leaveList($) {
+  owner = null;
   leaving = await $.session.id();
   await update($, loadedFor, () => null);
-  owner = null;
   await resetList($);
 }
 async function resetList($) {
+  owner = null;
   await update($, todos, () => []);
   await update($, expanded, () => []);
   await update($, composing, () => null);
@@ -1925,32 +1927,35 @@ async function replyTo($, session, todo, from, outcome, log) {
 function sendReply($, from, outcome, log) {
   return send($, from.session, { kind: "reply", itemId: from.itemId, outcome, ...log !== undefined && { log } });
 }
+var resending = new Set;
 async function retryReplies($, session, list) {
   for (const t of list) {
     const reply = t.pendingReply;
-    if (!t.from || !reply)
+    const claim = `${session}:${t.id}`;
+    if (!t.from || !reply || resending.has(claim))
       continue;
-    const isThisReply = (now) => JSON.stringify(now.pendingReply) === JSON.stringify(reply);
-    if (!await patchSame($, session, t, { pendingReply: undefined }, isThisReply))
-      continue;
+    resending.add(claim);
     try {
       await sendReply($, t.from, reply.outcome, reply.log);
-    } catch {
-      await patchSame($, session, t, { pendingReply: reply }, (now) => now.pendingReply === undefined);
+      await patchSame($, session, t, { pendingReply: undefined }, (now) => JSON.stringify(now.pendingReply) === JSON.stringify(reply));
+    } catch {} finally {
+      resending.delete(claim);
     }
   }
 }
-async function deliver($, todo, outcome, log) {
+async function deliver($, todo, outcome, log, told) {
   const session = await $.session.id();
   const { patch, text } = settle(todo, outcome, log);
-  if (outcome.kind === "skipped") {
-    if (await $.session.id() !== session)
+  if (!told.isTold) {
+    if (outcome.kind === "skipped") {
+      if (await $.session.id() !== session)
+        return false;
+      await addNotice($, `[${TITLE}] ${text}`);
+    } else if (!await tell($, text)) {
       return false;
-    await addNotice($, `[${TITLE}] ${text}`);
-    return patchSame($, session, todo, patch);
+    }
+    told.mark();
   }
-  if (!await tell($, text))
-    return false;
   return patchSame($, session, todo, patch);
 }
 async function tell($, text) {
@@ -3150,6 +3155,8 @@ async function beatHere($) {
 var isSame = (t, session, itemId) => t.from?.session === session && t.from.itemId === itemId;
 var delivering = new Set;
 var taken = new Set;
+var told = new Set;
+var toldFor = (name) => ({ isTold: told.has(name), mark: () => void told.add(name) });
 var busyStubs = new Set;
 function inBackground($, session, name, stubId, deliver) {
   const stub = `${session}:${stubId}`;
@@ -3175,7 +3182,7 @@ async function handle($, session, name, message) {
       const stub = (await listTodos($)).find((t) => t.id === message.itemId && t.forwardedTo);
       if (!stub || stub.status === "done" || stub.status === "skipped" || stub.status === "failed")
         return true;
-      inBackground($, session, name, stub.id, () => deliver($, stub, message.outcome, message.log));
+      inBackground($, session, name, stub.id, () => deliver($, stub, message.outcome, message.log, toldFor(name)));
       return false;
     }
     case "returned": {
@@ -3184,8 +3191,12 @@ async function handle($, session, name, message) {
         return true;
       const text = `#${stub.id} ${JSON.stringify(stub.title)}: the session that started you ended, so this step is back in your own ${TITLE} pane.`;
       inBackground($, session, name, stub.id, async () => {
-        if (!await tell($, text))
-          return false;
+        const told = toldFor(name);
+        if (!told.isTold) {
+          if (!await tell($, text))
+            return false;
+          told.mark();
+        }
         if (!await patchSame($, session, stub, { forwardedTo: undefined }))
           return false;
         await openPane($);

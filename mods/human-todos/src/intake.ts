@@ -39,6 +39,12 @@ const isSame = (t: Todo, session: string, itemId: string) => t.from?.session ===
 const delivering = new Set<string>()
 const taken = new Set<string>()
 
+// Messages whose prompt the agent already took, by file name, though their stub has not settled yet: a retry only
+// settles it. Kept in memory, like `taken`.
+const told = new Set<string>()
+
+const toldFor = (name: string) => ({ isTold: told.has(name), mark: () => void told.add(name) })
+
 // The stubs with a delivery on its way, so a second message for one waits until the first has settled it, in order.
 const busyStubs = new Set<string>()
 
@@ -68,7 +74,7 @@ async function handle($: EngineInterface, session: string, name: string, message
       const stub = (await listTodos($)).find(t => t.id === message.itemId && t.forwardedTo)
       // A settled stub has had its one answer; anything after it would be a second.
       if (!stub || stub.status === 'done' || stub.status === 'skipped' || stub.status === 'failed') return true
-      inBackground($, session, name, stub.id, () => deliver($, stub, message.outcome, message.log))
+      inBackground($, session, name, stub.id, () => deliver($, stub, message.outcome, message.log, toldFor(name)))
       return false
     }
     case 'returned': {
@@ -76,7 +82,11 @@ async function handle($: EngineInterface, session: string, name: string, message
       if (!stub) return true
       const text = `#${stub.id} ${JSON.stringify(stub.title)}: the session that started you ended, so this step is back in your own ${TITLE} pane.`
       inBackground($, session, name, stub.id, async () => {
-        if (!(await tell($, text))) return false
+        const told = toldFor(name)
+        if (!told.isTold) {
+          if (!(await tell($, text))) return false
+          told.mark()
+        }
         // A /resume while the prompt waited out a busy turn leaves this message for when its session is back.
         if (!(await patchSame($, session, stub, { forwardedTo: undefined }))) return false
         await openPane($)
