@@ -1,3 +1,5 @@
+import { Hand } from 'lucide-react';
+
 import { Tooltip } from '@mattstack/tui-kit';
 import { mrNouns, type ForgeKind } from '../../mr-ref.ts';
 import {
@@ -108,6 +110,11 @@ export function ShowChips({ show }: { show: ShowMenuModel }) {
                   checked={on}
                   onChange={() => show.toggle(item)}
                 />
+                {item === 'ready' && (
+                  <span className="tui-show-chip-icon" aria-hidden="true">
+                    <Hand size={14} strokeWidth={2.25} aria-hidden />
+                  </span>
+                )}
                 <span className="tui-show-chip-label">
                   {showLabel(item, show.channel, show.prs, show.forge)}
                 </span>

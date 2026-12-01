@@ -550,6 +550,10 @@ body {
 .tui-flag[data-flag='stood-down'] {
   --flag: color-mix(in srgb, var(--text-4) 75%, transparent);
 }
+.tui-flag[data-flag='ready'] {
+  /* Accent blue, never green: green is the approved pill's color. */
+  --flag: var(--text-accent);
+}
 .tui-flag[data-flag='stacked'] {
   --flag: var(--text-cyan-vivid);
 }
@@ -3938,6 +3942,11 @@ a.tui-id-card-ref:focus-visible {
 .tui-menu-icon-label svg {
   color: var(--text-3);
   flex-shrink: 0;
+}
+.tui-menu-icon-label[data-tone='accent'],
+.tui-menu-icon-label[data-tone='accent'] svg {
+  font-weight: 600;
+  color: var(--text-accent);
 }
 .tui-menu-emoji {
   font-size: 13px;
@@ -7665,6 +7674,14 @@ a.tui-id-card-ref:focus-visible {
 }
 .tui-show-chip-label {
   line-height: 1;
+}
+.tui-show-chip-icon {
+  display: inline-flex;
+  align-items: center;
+  margin-right: -2px;
+}
+.tui-show-chip-icon svg {
+  display: block;
 }
 .tui-show-chip-count {
   display: inline-flex;

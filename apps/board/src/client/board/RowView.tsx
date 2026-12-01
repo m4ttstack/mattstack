@@ -24,6 +24,7 @@ import {
 import { MemberInvadr } from './MemberInvadr.tsx';
 import { mrRef } from './MrLinks.tsx';
 import { useBoardPeople, usePeople } from './people.ts';
+import { ReadyMark } from './ReadyMark.tsx';
 import { rowStatus, statusPhrase, statusReasons } from './row-status.ts';
 import { RowNote } from './RowNote.tsx';
 import {
@@ -332,6 +333,7 @@ function RowView({
           <div className="tui-row-0">
             <span className="tui-row-lead">
               {showAuthor && <AuthorTag mr={mr} />}
+              <ReadyMark mr={mr} ready={ctx.ready} />
               <StatusFlags mr={mr} nested={nested} />
               {behind && (
                 <span className="tui-behind" title={behind.title}>

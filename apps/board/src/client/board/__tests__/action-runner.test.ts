@@ -879,3 +879,76 @@ test('a merge answered 504 with no reason releases the hold and keeps its wordin
   expect(events).toContain("fail couldn't merge !7 (504)");
   expect(events.filter(e => /^release/.test(e))).toEqual(['release 7']);
 });
+
+test('runOne ready posts /ready and words the steps it ran and the ones that failed', async () => {
+  const a = fakeDeps(() =>
+    ok({
+      steps: [
+        { kind: 'clearDraft', status: 'done' },
+        { kind: 'label', status: 'done' },
+        { kind: 'slack', status: 'failed', note: 'no channel' },
+      ],
+    } as never)
+  );
+  await runOne({ kind: 'ready' }, mr(7), a.deps);
+  expect(a.events).toContain(`post /ready {"mrUrl":"${mr(7).webUrl}","iid":7}`);
+  expect(a.events).toContain('toast setting !7 ready…');
+  expect(a.events).toContain(
+    'done !7: cleared draft, added label; posted to the team channel failed (no channel)'
+  );
+});
+
+test('runOne ready with one action sends it and names only that step', async () => {
+  const a = fakeDeps(() =>
+    ok({ steps: [{ kind: 'label', status: 'done' }] } as never)
+  );
+  await runOne({ kind: 'ready', action: 'label' }, mr(7), a.deps);
+  expect(a.events).toContain(
+    `post /ready {"mrUrl":"${mr(7).webUrl}","iid":7,"action":"label"}`
+  );
+  expect(a.events).toContain('done !7: added label');
+});
+
+test('runOne ready words a done step that wrote nothing by its note', async () => {
+  const a = fakeDeps(() =>
+    ok({
+      steps: [
+        { kind: 'slack', status: 'done', note: 'already in slack' },
+        {
+          kind: 'notifyPeers',
+          status: 'done',
+          note: 'no teammates on mattstack',
+        },
+      ],
+    } as never)
+  );
+  await runOne({ kind: 'ready' }, mr(7), a.deps);
+  expect(a.events).toContain(
+    'done !7: already in slack, no teammates on mattstack'
+  );
+});
+
+test("runOne ready shows the server's plain-text refusal", async () => {
+  const a = fakeDeps(() => fail(409, 'ready actions already running for !7\n'));
+  await runOne({ kind: 'ready' }, mr(7), a.deps);
+  expect(a.events).toContain(
+    "fail couldn't set !7 ready: ready actions already running for !7"
+  );
+});
+
+test('runMany ready names each MR whose steps failed apart from the clean ones', async () => {
+  const a = fakeDeps(p =>
+    p.iid === 2
+      ? ok({
+          steps: [
+            { kind: 'label', status: 'done' },
+            { kind: 'slack', status: 'failed', note: 'no channel' },
+          ],
+        } as never)
+      : ok({ steps: [{ kind: 'label', status: 'done' }] } as never)
+  );
+  await runMany({ kind: 'ready' }, [mr(1), mr(2)], a.deps);
+  expect(a.events.join('\n')).toContain(
+    'ran ready actions on !1; !2: added label; posted to the team channel failed (no channel)'
+  );
+});

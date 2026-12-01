@@ -6,6 +6,12 @@ import { mergeBlockedReason } from '@mattstack/glance';
 import type { BoardMR } from '../../data.ts';
 import type { MrAction } from '../../mr-action.ts';
 import { forgeWord, mrNoun, mrRef, onGitHub } from '../../mr-ref.ts';
+import {
+  DEFAULT_READY,
+  readySignal,
+  type ReadyActionKind,
+  type ReadyConfig,
+} from '../../ready.ts';
 import { hasStackDescendants, isOwnMr, stackParents } from '../../view.ts';
 import type { BoardMRWithReview, OrgTeam } from '../types.ts';
 import { askPickerModel, type AskPickerModel } from './ask-picker.ts';
@@ -34,9 +40,86 @@ import { boardPeople, NO_PEOPLE, type People } from './people.ts';
 import { laneDismissed } from './row-status.ts';
 import { slackPosts } from './slack-posts.ts';
 
+const READY_ACTION_LABEL: Record<ReadyActionKind, string> = {
+  clearDraft: 'clear draft',
+  label: 'add label',
+  slack: 'post to team channel',
+  reviewers: 'assign reviewers',
+  githubTeam: 'request a GitHub team',
+  notifyPeers: 'notify teammates',
+};
+
+const READY_ACTION_GLYPH: Record<ReadyActionKind, ActionGlyph> = {
+  clearDraft: { kind: 'flag', name: 'draft' },
+  label: { kind: 'menu', name: 'tag' },
+  slack: { kind: 'slack' },
+  reviewers: { kind: 'menu', name: 'people' },
+  githubTeam: { kind: 'menu', name: 'people' },
+  notifyPeers: { kind: 'menu', name: 'bell' },
+};
+
+/** The Ready actions flyout: clear draft while it is a draft, then each of
+    the team's actions once, in the team's order. */
+export function readyActionOptions(
+  mr: { isDraft: boolean; slackChannel?: string | null },
+  ready: ReadyConfig
+): Array<{ value: string; label: string; hint?: string; glyph: ActionGlyph }> {
+  const seen = new Set<ReadyActionKind>();
+  const out: Array<{
+    value: string;
+    label: string;
+    hint?: string;
+    glyph: ActionGlyph;
+  }> = [];
+  if (mr.isDraft) {
+    seen.add('clearDraft');
+    out.push({
+      value: 'clearDraft',
+      label: READY_ACTION_LABEL.clearDraft,
+      glyph: READY_ACTION_GLYPH.clearDraft,
+    });
+  }
+  for (const a of ready.actions) {
+    if (a.kind === 'clearDraft' && !mr.isDraft) continue;
+    if (seen.has(a.kind)) continue;
+    seen.add(a.kind);
+    const hint =
+      a.kind === 'label'
+        ? ready.actions
+            .flatMap(x => (x.kind === 'label' ? x.names : []))
+            .join(', ')
+        : a.kind === 'slack' && mr.slackChannel
+          ? `#${mr.slackChannel}`
+          : a.kind === 'reviewers'
+            ? ready.actions
+                .flatMap(x => (x.kind === 'reviewers' ? x.usernames : []))
+                .join(', ')
+            : a.kind === 'githubTeam'
+              ? ready.actions
+                  .flatMap(x => (x.kind === 'githubTeam' ? [x.slug] : []))
+                  .join(', ')
+              : undefined;
+    out.push({
+      value: a.kind,
+      label: READY_ACTION_LABEL[a.kind],
+      glyph: READY_ACTION_GLYPH[a.kind],
+      ...(hint ? { hint } : {}),
+    });
+  }
+  return out;
+}
+
 export type Lane = 'review' | 'respond' | 'doctor';
 export type Section =
-  'top' | 'agent' | 'flock' | 'sessions' | 'gitlab' | 'slack' | 'more' | 'help';
+  | 'top'
+  | 'agent'
+  | 'flock'
+  | 'sessions'
+  | 'ready'
+  | 'gitlab'
+  | 'slack'
+  | 'more'
+  | 'help';
 
 export type ActionGlyph =
   | {
@@ -55,7 +138,10 @@ export type ActionGlyph =
         | 'cd'
         | 'folder'
         | 'play'
-        | 'pulse';
+        | 'pulse'
+        | 'checks'
+        | 'tag'
+        | 'bell';
     }
   | { kind: 'flag'; name: 'conflicts' | 'auto-merge' | 'draft' }
   | { kind: 'out' }
@@ -65,6 +151,7 @@ export type ActionGlyph =
   | { kind: 'flock' }
   | { kind: 'rt' }
   | { kind: 'shredder' }
+  | { kind: 'hand' }
   | { kind: 'help' }
   | { kind: 'emoji'; glyph: string };
 
@@ -82,6 +169,7 @@ export type ActionRequest =
   | { kind: 'mr'; action: MrAction }
   | { kind: 'refresh' }
   | { kind: 'draft'; draft: boolean }
+  | { kind: 'ready'; action?: ReadyActionKind }
   | { kind: 'react'; emoji: string; glyph: string; remove: boolean }
   | {
       kind: 'ask';
@@ -124,11 +212,15 @@ export interface MenuEntry {
   section: Section;
   /** A top entry's home section: the heading it leads under. */
   from?: 'gitlab' | 'slack';
+  /** The bulk menu heading for a loose top entry, which has no `from`. */
+  bulkSection?: BulkSection;
   label: string;
   /** Null for an agent action, which leads with the bot mark in its lane's
       color instead. */
   glyph: ActionGlyph | null;
   lane?: Lane;
+  /** The menu's lead action for this MR: drawn in the accent colour. */
+  tone?: 'accent';
   hint?: string;
   /** The first click arms the item and swaps its label for this; the
       second click fires it. */
@@ -146,7 +238,13 @@ export interface MenuEntry {
   pick?: {
     title: string;
     aria: string;
-    options: Array<{ value: string; label?: string; hint?: string }>;
+    options: Array<{
+      value: string;
+      label?: string;
+      hint?: string;
+      /** Overrides the entry's own glyph for this option. */
+      glyph?: ActionGlyph;
+    }>;
   };
   /** A row menu opens this two-view picker in place of the pick submenu.
       The bulk menu keeps `pick`: owning teams differ per MR. */
@@ -198,6 +296,8 @@ export interface ActionEnv {
   allMrs: BoardMR[];
   /** The open row's flock menu once loaded; absent while it loads. */
   flock?: FlockMenuData;
+  /** The team's ready signals and actions; absent means the default. */
+  ready?: ReadyConfig;
 }
 
 export interface RunOpts {
@@ -214,6 +314,7 @@ const COPY: ActionGlyph = { kind: 'menu', name: 'copy' };
 const NOTE: ActionGlyph = { kind: 'menu', name: 'note' };
 const REFRESH: ActionGlyph = { kind: 'menu', name: 'refresh' };
 const DRAFT: ActionGlyph = { kind: 'flag', name: 'draft' };
+const READY: ActionGlyph = { kind: 'hand' };
 const AGENT_CLOUD: ActionGlyph = { kind: 'agent-cloud' };
 const SLACK: ActionGlyph = { kind: 'slack' };
 const SHELL: ActionGlyph = { kind: 'menu', name: 'shell' };
@@ -279,6 +380,7 @@ export function rowActions(
   const top: RowAction[] = [];
   const agent: RowAction[] = [];
   const sessions: RowAction[] = [];
+  const readyActions: RowAction[] = [];
   const gitlab: RowAction[] = [];
   const slack: RowAction[] = [];
   const more: RowAction[] = [];
@@ -703,26 +805,53 @@ export function rowActions(
             }
           )
     );
-    // A draft of your own waits on you to mark it ready, so that leads too.
-    (mrx.isDraft ? top : gitlab).push(
-      mrx.isDraft
-        ? item(
-            'top',
-            'mark-ready',
-            'mark ready',
-            DRAFT,
-            { kind: 'draft', draft: false },
-            { bulk: 'mark ready', from: 'gitlab' }
-          )
-        : item(
-            'gitlab',
-            'mark-draft',
-            'mark as draft',
-            DRAFT,
-            { kind: 'draft', draft: true },
-            { bulk: 'mark as draft' }
-          )
-    );
+    // An MR of yours that is not ready yet leads with Set to ready: a draft,
+    // or one with ready actions to run and no ready signal showing.
+    const ready = env.ready ?? DEFAULT_READY;
+    if (
+      mrx.isDraft ||
+      (ready.actions.some(a => a.kind !== 'clearDraft') &&
+        readySignal(mrx, ready) === null)
+    )
+      top.push(
+        item(
+          'top',
+          'set-ready',
+          'set to ready',
+          READY,
+          { kind: 'ready' },
+          { bulk: 'set to ready', tone: 'accent', bulkSection: 'gitlab' }
+        )
+      );
+    const readyOptions = readyActionOptions(mrx, ready);
+    if (readyOptions.length > 0)
+      readyActions.push(
+        item(
+          'ready',
+          'ready-actions',
+          'ready actions',
+          READY,
+          { kind: 'ready' },
+          {
+            pick: {
+              title: 'ready actions',
+              aria: 'ready actions',
+              options: readyOptions,
+            },
+          }
+        )
+      );
+    if (!mrx.isDraft)
+      gitlab.push(
+        item(
+          'gitlab',
+          'mark-draft',
+          'mark as draft',
+          DRAFT,
+          { kind: 'draft', draft: true },
+          { bulk: 'mark as draft' }
+        )
+      );
   }
   gitlab.push(
     item(
@@ -847,6 +976,7 @@ export function rowActions(
     ...agent,
     ...flock,
     ...sessions.filter(a => !a.blocked || !ABSENT.has(a.blocked.trim())),
+    ...readyActions,
     ...gitlab,
     ...slack,
     ...more,
@@ -888,7 +1018,7 @@ const AUTHOR_ONLY_BULK = new Set([
   'setAutoMerge',
   'cancelAutoMerge',
   'doctor',
-  'mark-ready',
+  'set-ready',
   'mark-draft',
   'request-review',
 ]);
@@ -918,10 +1048,11 @@ function alreadyThere(
       return offered.has('cancelAutoMerge');
     case 'cancelAutoMerge':
       return offered.has('setAutoMerge');
-    case 'mark-ready':
-      return offered.has('mark-draft');
+    // An own row that does not offer it is ready already.
+    case 'set-ready':
+      return true;
     case 'mark-draft':
-      return offered.has('mark-ready');
+      return offered.has('set-ready');
     default:
       return false;
   }
@@ -934,6 +1065,7 @@ export const BULK_SECTION: Record<Section, BulkSection> = {
   agent: 'agent',
   flock: 'agent',
   sessions: 'agent',
+  ready: 'gitlab',
   gitlab: 'gitlab',
   slack: 'slack',
   more: 'slack',
@@ -952,7 +1084,7 @@ const BULK_RANK = [
   'rebase',
   'setAutoMerge',
   'cancelAutoMerge',
-  'mark-ready',
+  'set-ready',
   'mark-draft',
   'merge',
   'react',
@@ -988,6 +1120,7 @@ const BULK_CONFIRM: Record<string, (n: number) => string | undefined> = {
       : undefined,
   doctor: n =>
     n > LAUNCH_CONFIRM_OVER ? `really call doctor on ${n}?` : undefined,
+  'set-ready': n => (n > 1 ? `run every ready action on ${n}?` : undefined),
 };
 
 /** Merging a child before its parent lands it in the parent's branch, not
@@ -1069,7 +1202,8 @@ export function bulkActions(
   const entries = [...groups].map(([key, g]): BulkEntry => {
     const entry: BulkEntry = {
       key,
-      section: BULK_SECTION[g.first.from ?? g.first.section],
+      section:
+        g.first.bulkSection ?? BULK_SECTION[g.first.from ?? g.first.section],
       label:
         g.redo && g.redoCount === g.targets.length
           ? g.first.label

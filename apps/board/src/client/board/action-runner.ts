@@ -57,6 +57,7 @@ export type RunnableRequest = Extract<
       | 'launch'
       | 'mr'
       | 'draft'
+      | 'ready'
       | 'react'
       | 'ask'
       | 'refresh'
@@ -70,6 +71,7 @@ const RUNNABLE = new Set<ActionRequest['kind']>([
   'launch',
   'mr',
   'draft',
+  'ready',
   'react',
   'ask',
   'refresh',
@@ -240,6 +242,62 @@ function postSpec(req: PostRequest, people: People): PostSpec {
         fresh: true,
         manyDone: done => `marked ${verb} on ${on(done)}`,
         manyFail: list => `couldn't mark ${list} ${verb}`,
+      };
+    }
+    case 'ready': {
+      type Step = { kind: string; status: string; note?: string };
+      const word: Record<string, string> = {
+        clearDraft: 'cleared draft',
+        label: 'added label',
+        slack: 'posted to the team channel',
+        reviewers: 'assigned reviewers',
+        githubTeam: 'requested the GitHub team',
+        notifyPeers: 'notified teammates',
+      };
+      const stepsOf = (r: ActionResult): Step[] =>
+        (r.body as { steps?: Step[] } | undefined)?.steps ?? [];
+      // A done step with a note made no new write ("already in slack", "no
+      // teammates on mattstack"), so the note says what happened.
+      const ran = (r: ActionResult) =>
+        stepsOf(r)
+          .filter(s => s.status === 'done')
+          .map(s => s.note ?? word[s.kind] ?? s.kind);
+      const failed = (r: ActionResult) =>
+        stepsOf(r)
+          .filter(s => s.status === 'failed')
+          .map(
+            s =>
+              `${word[s.kind] ?? s.kind} failed${s.note ? ` (${s.note})` : ''}`
+          );
+      const summary = (mr: BoardMR, r: ActionResult) => {
+        const head = `${mrRef(mr)}: ${ran(r).join(', ') || 'nothing to do'}`;
+        const bad = failed(r);
+        return bad.length ? `${head}; ${bad.join('; ')}` : head;
+      };
+      return {
+        path: '/ready',
+        payload: (mr, url) => ({
+          mrUrl: url,
+          iid: mr.iid,
+          ...(req.action ? { action: req.action } : {}),
+        }),
+        pending: mr => `setting ${mrRef(mr)} ready…`,
+        done: summary,
+        fail: (mr, r) => {
+          if (isUnanswered(r)) return unanswered(mr, r);
+          const why = r.body?.reason ?? (r.text.trim() || null);
+          return `couldn't set ${mrRef(mr)} ready${why ? `: ${why}` : ` (${r.status})`}`;
+        },
+        fresh: true,
+        manyDone: done => {
+          const clean = done.filter(d => failed(d.result).length === 0);
+          const partial = done.filter(d => failed(d.result).length > 0);
+          return [
+            ...(clean.length ? [`ran ready actions on ${on(clean)}`] : []),
+            ...partial.map(d => summary(d.mr, d.result)),
+          ].join('; ');
+        },
+        manyFail: list => `couldn't set ${list} ready`,
       };
     }
     case 'react': {
@@ -612,6 +670,14 @@ export function dispatchRowAction(
       return undefined;
     case 'ask':
       return runOne({ ...req, reviewer: opts.pick ?? req.reviewer }, mr, deps);
+    case 'ready':
+      return runOne(
+        opts.pick
+          ? { ...req, action: opts.pick as NonNullable<typeof req.action> }
+          : req,
+        mr,
+        deps
+      );
     case 'launch':
       return runOne(
         { ...req, person: opts.pick ?? req.person },

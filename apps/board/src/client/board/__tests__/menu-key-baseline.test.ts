@@ -75,7 +75,7 @@ const BASELINE: Record<string, string[]> = {
   ],
   'own draft': [
     'copy',
-    'mark-ready',
+    'set-ready',
     'note',
     'open-gitlab',
     'open-slack-post',
@@ -91,7 +91,7 @@ const BASELINE: Record<string, string[]> = {
     'copy',
     'doctor',
     'focus-review',
-    'mark-ready',
+    'set-ready',
     'note',
     'open-gitlab',
     'request-review',
