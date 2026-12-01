@@ -83,17 +83,20 @@ function toAction(raw: unknown): ReadyAction | null {
 const isSignal = (v: unknown): v is ReadySignal =>
   (READY_SIGNALS as readonly unknown[]).includes(v);
 
+/** rt-client's board.ready schema refuses a rule nested deeper than this. */
+const READY_RULE_DEPTH = 4;
+
 /** Null for anything outside the subset, so a typo is never read as false. */
-function toRule(raw: unknown): ReadyRule | null {
+function toRule(raw: unknown, depth = READY_RULE_DEPTH): ReadyRule | null {
   if (isSignal(raw)) return raw;
-  if (!isRecord(raw)) return null;
+  if (!isRecord(raw) || depth === 0) return null;
   const keys = Object.keys(raw);
   if (keys.length !== 1) return null;
   const op = keys[0];
   const parts = raw[op as string];
   if ((op !== 'and' && op !== 'or') || !Array.isArray(parts)) return null;
   if (parts.length === 0) return null;
-  const rules = parts.map(toRule);
+  const rules = parts.map(p => toRule(p, depth - 1));
   if (rules.some(r => r === null)) return null;
   return op === 'and'
     ? { and: rules as ReadyRule[] }

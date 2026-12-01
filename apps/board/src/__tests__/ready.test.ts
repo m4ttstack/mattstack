@@ -6,6 +6,7 @@ import {
   readySignal,
   resolveReadyConfig,
   type ReadyConfig,
+  type ReadyRule,
 } from '../ready.ts';
 
 describe('resolveReadyConfig', () => {
@@ -154,6 +155,20 @@ describe('the ready rule', () => {
       readySignal({ isDraft: true, slack: { posted: true } }, cfg)
     ).toBeNull();
     expect(readySignal({ isDraft: false }, cfg)).toBeNull();
+  });
+  test('a rule nested past four levels falls back, as the setter refuses it', () => {
+    const four: ReadyRule = {
+      or: [{ and: [{ or: [{ and: ['notDraft'] }] }] }],
+    };
+    const five = { or: [{ and: [{ or: [{ and: [{ or: ['notDraft'] }] }] }] }] };
+    expect(
+      resolveReadyConfig({ signals: ['label'], rule: four }, []).rule
+    ).toEqual(four);
+    expect(
+      resolveReadyConfig({ signals: ['label'], rule: five }, []).rule
+    ).toEqual({
+      or: ['label'],
+    });
   });
   test('a malformed rule falls back to the signals', () => {
     for (const rule of [
