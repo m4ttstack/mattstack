@@ -244,7 +244,13 @@ record remembers which side of each walked merge was foreign.
   rewound (even when no single manifest is missing) and an owner's Mac
   restores.
 
-After each finished walk the mark moves to the tip it walked.
+After each finished walk the mark moves to the tip it walked, but never
+past an undecided merge: while a split is held as can't bridge, the mark
+stays before it, so nothing pushed after the merge counts on that Mac.
+
+The trust record keeps the anchor's entry for every scope, read or not, so
+a person added to a team later starts from the admin's anchored manifest
+for it rather than walking history older than their join.
 
 Links are manifests, joined by `prev`. Commits whose files match no
 manifest (the intermediate commits a rebase leaves before its re-sign) are
@@ -343,8 +349,10 @@ the chain and is tamper.
   manifest is back in the history and it carries on.
 - **Can't bridge:** the Mac cannot get from its accepted state to the tip
   for a reason no owner's Mac can fix: a forge-vouched link it cannot check,
-  or a rewound branch with no restore after an owner has looked. It holds
-  and asks for a re-anchor. It never reverts.
+  a merge whose two sides both descend from its walk mark, a first
+  acceptance that needs commits before a moved mark, or a rewound branch
+  with no restore after an owner has looked. It holds and asks for a
+  re-anchor. It never reverts.
 
 In every outcome but accepted the whole scope holds, never single files.
 After the layout bump, being signed is permanent: a missing manifest is
@@ -527,6 +535,10 @@ scopes as they change them.
   should send it through a channel the member already trusts.
 - Tampering produces reverts and notifications but never changes what
   anyone runs.
+- A forge-vouched link rejected at the tip (its key not yet on the forge)
+  can look valid to a Mac that walks it later, once the key is listed. A
+  revert link that names the link it rejects would keep every Mac on the
+  same side; this needs a role holder acting in bad faith and a stale Mac.
 - A Mac that is not anchored runs without shared scopes until an admin
   anchors it.
 
