@@ -147,8 +147,9 @@ narrowed clone can check scopes it has not checked out.
   the signer's rt re-checks that person's whole directory entry against the
   forge and drops any key the forge does not list, in the same link.
   Verifying Macs refuse a promotion link whose new owner's entry still holds
-  a key the forge does not list (checked live, like a forge-vouched link).
-  So an admin cannot plant a key under another admin's name and wait for a
+  a key the forge does not list (checked live, like a forge-vouched link;
+  the outcome follows "Live checks" below: tamper at the tip, can't bridge
+  further back). So an admin cannot plant a key under another admin's name and wait for a
   promotion.
 - **Self-service key link** (a new Mac, a reset, a lost Mac): a person who
   holds a role in the previous accepted roles block may sign, with their new
@@ -204,13 +205,23 @@ every earlier state of its scope.
 
 ### Accepting new states: follow the chain
 
-**Linear history only.** After the conversion commit, links are read only
-from the data branch's first-parent history, in that order. rt itself only
-fast-forwards and rebases, so honest work never makes a merge commit. A
-merge commit on the data branch is tamper: nothing it brings in through its
-other parents counts, wherever those commits sit, so a commit cannot be
-back-dated into the chain. (A restore, below, re-plays commits linearly and
-never merges.)
+**Linear history only.** rt itself only fast-forwards and rebases
+(`merge --ff-only` in `lib/team/org-pull.ts` and `home-snapshot.ts`), so
+honest work never makes a merge commit. A merge commit on the data branch is
+tamper. (A restore, below, re-plays commits linearly and never merges.)
+
+The line a Mac reads is defined from its own accepted commit, never by
+first parent, since whoever pushes a merge picks which parent is first. For
+each merge commit between the accepted commit and the tip:
+
+- a parent that does not descend from the accepted commit is the foreign
+  side, and nothing on it counts, so a commit cannot be back-dated into the
+  chain;
+- if two parents both descend from the accepted commit (the split happened
+  after this Mac's accepted state), the Mac cannot tell which side is
+  genuine. It accepts nothing from the split onward and holds as can't
+  bridge, unless the forge's push record, where this Mac can read it, shows
+  which side was on the branch first.
 
 Links are manifests, joined by `prev`. Commits whose files match no
 manifest (the intermediate commits a rebase leaves before its re-sign) are
@@ -351,8 +362,21 @@ Two owner Macs with different accepted states: the one with the shorter
 chain may restore first; the other then finds its chain's earlier links
 already back and re-plays only the rest on top. If a re-played link would
 land after a different valid link with the same `prev` (someone signed a new
-change in between), the restore stops before it, since that link would lose
-the fork, and notifies the owners to decide.
+change in between, or a rewrite placed a link there), the restore stops
+before it, since that link would lose the fork, and notifies the owners.
+
+**Adopt** (the exit when a restore stops). An org owner runs
+`rt team adopt <scope>`. It shows both chains (what is in the history, and
+what this Mac holds but could not re-play) and, on confirmation, discards
+this Mac's record for that scope and accepts the chain in the history, as a
+logged, deliberate step. The owner then re-applies any lost changes they
+still want as new signed links, which reverses a demotion the rewrite
+undid, and re-anchors the Macs that stay rewound. Adopt is the only way
+past a stopped restore; nothing does it automatically.
+
+**After a restore** a link's commit sha changes. A Mac moves its trust
+record's commit, and the pack marketplace pin that uses it, to the
+re-played commit; the old sha may no longer be reachable.
 
 **Both:** rt notifies the scope's owners, naming who pushed the bad change
 from the forge's push record where the forge provides one, otherwise the
@@ -455,8 +479,14 @@ scopes as they change them.
 - Roles name forge usernames. A forge rename drops that person's role until
   an admin edits the roles block.
 - A rewritten history (no branch protection is required) rewinds Macs
-  until an owner's or admin's Mac restores it. If every owner and admin Mac
-  is behind the demotion the rewrite hid, the restore cannot bring it back.
+  until an owner's or admin's Mac restores it. A rewrite that puts a demoted
+  person's own link where the genuine one was wins the fork ("earlier
+  wins"), even when owner Macs hold the genuine link: the restore stops, and
+  an org owner has to adopt and re-apply the demotion.
+- Someone who still has push access can push a merge whose two sides both
+  descend from a stale Mac's accepted commit. That Mac holds as can't
+  bridge until it is re-anchored. This is a loud, attributable denial of
+  service, never a takeover.
 - A forge-vouched link (self-service key, recovery, promotion) is checked
   live. If its key has since been removed from the forge (a later reset
   before a Mac caught up), a Mac that had not yet accepted it gets "can't
