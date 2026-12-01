@@ -62,10 +62,11 @@
 - Consumes: `scopesAt`, `signScope`, `manifestPath`, `serializeManifest`, `orgLinkRefusal`, `teamLinkRefusal`, `classifyOrgLink`, `keyChangeRefusal`, `promotedOwners`, `parseKeyDirectory`, `KEYS_REL` (plan 1); `TrustRecord`, `recordLocalSign` (plan 3); `listSigningKeys` (plan 2); `Signer`.
 - Produces:
   - `commitSigned(o: { git: Git; p: Probes; org: string; record: TrustRecord | null; signer: Signer | null; identity: OrgIdentity; branch: string; message: string; paths?: string[] }): Promise<{ commit: string | null; signed: ScopeId[]; held: { scope: ScopeId; why: string }[] }>`:
-    - unsigned org (`record` null and marker below 6): plain `git commit`, exactly as today;
+    - unsigned org (`orgIsSigned` false): plain `git commit`, exactly as today;
+    - signed with no record (not anchored): holds every scope and commits nothing;
     - signed: writes the index to a tree, finds each scope whose entries differ from its base link (`record.local[scope]` if present, else `record.state.scopes[scope]`);
     - holds (unstages, leaves dirty) any scope whose base outcome is not accepted, any scope this signer has no authority for under the base org state, and everything when `signer` is null (a member);
-    - for an org-scope change that edits roles: demotes or removes someone → also deletes their key entry and re-signs every scope whose base manifest they signed, in the same commit; promotes someone to org owner → drops each of their directory keys `listSigningKeys` does not return;
+    - for an org-scope change that edits roles: demotes or removes someone → also deletes their key entry and re-signs every scope whose base manifest they signed, in the same commit; promotes someone to org owner → drops each of their directory keys `listSigningKeys` does not return, and holds the org-scope change when `listSigningKeys` answers `unknown`;
     - signs each remaining scope with `prev` = its base link, adds the manifests to the index, commits, and calls `recordLocalSign` for each.
 
 - [ ] **Step 1: Write the failing tests** on `chainWorld()`:
@@ -101,7 +102,8 @@ test("the result walks as accepted on a second Mac", ...);
   - `type CheckedPull = { outcome: "up-to-date" | "fast-forwarded" | "rebased" | "held"; why?: string; record?: TrustRecord }`
   - `checkedPull(o: { p: Probes; org: string; dir: string; branch: string; fetch: () => Promise<void> }): Promise<CheckedPull>`:
     - unsigned org: today's behaviour (fetch, fast-forward or rebase), returned in the same shape;
-    - signed: fetch; if the fetched tip carries a layout-6 marker and the Mac has no record, save `preBumpHead` = current `HEAD` (plan 5's bootstrap reads it); `checkOrg` on the remote-tracking ref, under the caller's git lock;
+    - fetch first, always. A Mac with no record decides signed-ness from history, never from the tip's marker alone: when any commit in `HEAD`'s history or on the path from `HEAD` to the fetched tip carries a layout-6 marker, the org is signed. Before integrating anything it then saves `preBumpHead` = current `HEAD` (if not saved yet) for plan 5's bootstrap. A later commit setting the marker back to 5 changes nothing;
+    - signed: `checkOrg` on the remote-tracking ref, under the caller's git lock;
     - a throwing check, `notAnchored`, or any scope `rewound` → `held` with the reason; nothing is integrated;
     - otherwise integrate: fast-forward when not ahead, else Task 3's strip, rebase, re-sign;
     - after integrating, re-run `applyWalk` with the new `HEAD` so `tree` is granted for it.
@@ -115,6 +117,8 @@ test("a throwing check holds the pull", ...);
 test("a force-push while this Mac has local commits holds as rewound and integrates nothing", ...);  // Review Focus 3
 test("a not-anchored Mac holds and integrates nothing", ...);
 test("the first layout-6 tip records preBumpHead before integrating", ...);
+test("conversion C, then a pusher's D (marker back to 5, self as admin), then E (a forged conversion): a Mac at C's parent bootstraps from C and reads D and E as tampered", ...);
+test("a Mac whose older rt fast-forwarded through D holds and asks for a re-anchor", ...);
 ```
 
 - [ ] **Step 2: Run** `bun test lib/team/signing/__tests__/checked-pull.test.ts`. Expected: FAIL.
@@ -133,8 +137,11 @@ test("the first layout-6 tip records preBumpHead before integrating", ...);
 **Interfaces:**
 - Consumes: `commitSigned` (Task 1).
 - Produces:
-  - `stripLocalManifests(git: Git, base: string): Promise<{ stripped: boolean; message: string | null }>`: when local commits since `base` (the merge base with the remote-tracking ref) change any manifest, soft-resets to `base`, restores every manifest path to its `base` version, and leaves the content staged; no-op when no local commit touched a manifest.
-  - `resignAfterRebase(o: same fields as commitSigned): Promise<{ commit: string | null; held: ... }>`: after the rebase (or after the strip, when the content is then re-committed on top of the remote tip), `commitSigned` with the record the check just saved, so the base is the remote tip's accepted link.
+  - The one sequence, on a signed org with local commits:
+    1. `stripLocalManifests(git: Git, base: string): Promise<{ stripped: boolean }>`: when local commits since `base` (the merge base with the remote-tracking ref) change any manifest, soft-resets to `base`, restores every manifest path to its `base` version, and commits the content as one plain commit (no manifests), with the first local commit's message; no-op when no local commit touched a manifest.
+    2. The existing rebase onto the remote-tracking ref, with today's conflict handling in `home-snapshot.ts` unchanged.
+    3. `resignAfterRebase(o: same fields as commitSigned): Promise<{ commit: string | null; held: ... }>`: `commitSigned` with `amend: true` against the record the check just saved, so the base is the remote tip's accepted link and the manifests land in the rebased commit.
+  - `commitSigned` gains `amend?: boolean` (sign the scopes `HEAD` changed against the base and `git commit --amend`).
   - When `commitSigned` holds a scope (its remote base is tampered or stale-signer), the content stays staged and uncommitted, and the daemon's push waits until a revert or review clears it; the status says why.
   - A content conflict still stops as today.
 
@@ -199,13 +206,15 @@ test("a revert past a huge forged seq signs at the valid seq + 1", ...);
     2. re-play this Mac's lost commits after that point in order (`git cherry-pick --allow-empty`), each bringing its original manifest;
     3. before each re-played commit, if its manifest's `prev` already has a different valid successor in the new history, stop before it and return `stopped`;
     4. return the result commit. It signs nothing.
-  - The caller fast-forwards the clone to `result` (a plain `merge --ff-only` from the clone, so its working tree moves with `HEAD`), pushes, then `checkedPull` re-checks and moves the record and pack pins to the re-played commits.
+  - The caller pushes `result`, then every Mac (the restoring one included) moves through `checkedPull`.
+  - **Leaving lost commits behind** (in `checkedPull`, Task 2): when the clone's `HEAD` is not an ancestor of the checked tip, and `git cherry <tip> HEAD` marks every local-only commit as already present (`-`), the clone moves to the tip with `git reset --keep <tip>`, which keeps uncommitted changes and refuses rather than overwrite them. A local-only commit not present upstream holds the move and is reported.
 
 - [ ] **Step 1: Write the failing tests**:
 
 ```ts
 test("a force-push that drops accepted links is restored link for link with original signatures", ...);
-test("the clone's working tree matches HEAD after a restore (no reverse diff for the next commit)", ...);
+test("the restoring Mac lands on the restored tip and its working tree matches HEAD (no reverse diff for the next commit)", ...);
+test("a member Mac holding the lost commits lands on the restored tip", ...);
 test("a restore re-plays scopes this Mac has no role for, and they verify", ...);
 test("a second owner with a longer chain re-plays only what is missing", ...);
 test("a re-played link that would lose a fork stops the restore and reports it", ...);
@@ -250,6 +259,7 @@ test("restore never runs on a member's Mac", ...);
 - Consumes: `commitSigned`, `parseKeyDirectory`, `KEYS_REL`.
 - Produces:
   - `selfServiceKeyLink(o: { git; p; org; record; signer: Signer; username: string; publicKey: string; dropKeys?: string[] }): Promise<string>`: edits only `keys.json[username]` (adds `publicKey`, removes `dropKeys`), signs the org scope with the new key through `commitSigned`, commits. Refuses when the person holds no role.
+  - `resignScopesSignedBy(o: { git; p; org; record; signer: Signer; fingerprint: string }): Promise<ScopeId[]>`: every scope whose latest link (local, else accepted) was signed by the key with that fingerprint gets a link with unchanged files, signed by `signer`, in one commit. `rt team keys reset` calls it right after its self-service link, with the old key's fingerprint, so nothing that key last signed reads as stale signer.
 
 - [ ] **Step 1: Write the failing tests**:
 
@@ -257,6 +267,7 @@ test("restore never runs on a member's Mac", ...);
 test("register adds the key by a self-service link that other Macs accept", ...);
 test("reset swaps the key by a self-service link signed with the new key", ...);
 test("a sole owner can reset with no other admin", ...);
+test("a reset re-signs the scopes the old key last signed, so another Mac never sees stale signer", ...);
 test("removing the last signer of a team re-signs that team and deletes their key entry in one commit", ...); // Review Focus 5
 test("a self-service link that also edits roles is refused", ...);
 ```
@@ -277,7 +288,7 @@ test("a self-service link that also edits roles is refused", ...);
 
 **Interfaces:**
 - Consumes: `loadTrustRecord`, `commitSigned`, `revertScope`.
-- Produces: `rt team review <scope> [--json]` (an owner of the scope, an admin or an org owner): shows the held stale-signer change (who signed it, what files changed against the last accepted link), then asks "keep it (re-sign as you) or put it back?". Keep → a link with the tip's files signed by the caller, `prev` = the stale link (accepting it as part of the chain). Put back → `revertScope`. Asks at a terminal; not on the agent verb roster.
+- Produces: `rt team review <scope> [--json]` (an owner of the scope, an admin or an org owner): shows the held stale-signer change (who signed it, what files changed against the last accepted link), then asks "keep it (re-sign as you) or put it back?". Keep → a link with the tip's files signed by the caller, `prev` = the stale link, built with the same one-commit bypass of the "base not accepted" hold that `revertScope` uses, with the stale link as its base. Put back → `revertScope`. Asks at a terminal; not on the agent verb roster (added to the MCP roster guard test beside anchor and adopt).
 
 - [ ] **Step 1: Write the failing tests**: keep makes the scope accepted on another Mac; put back reverts; a member is refused; no TTY refuses.
 - [ ] **Step 2: Run** `bun test commands/__tests__/team-review.test.ts`. Expected: FAIL.
