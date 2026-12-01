@@ -1142,20 +1142,24 @@ function isLeaving(id) {
   return id === leaving;
 }
 async function ensureLoaded($) {
-  while (loading && loading.id !== await $.session.id())
-    await loading.done.catch(() => {});
-  const id = await $.session.id();
-  if (await read($, loadedFor) === id || id === leaving)
-    return;
-  const pending = loading;
-  if (pending && pending.id === id)
-    return pending.done;
-  const done = loadResumed($).finally(() => {
-    if (loading?.done === done)
-      loading = undefined;
-  });
-  loading = { id, done };
-  await done;
+  for (;; ) {
+    const id = await $.session.id();
+    if (await read($, loadedFor) === id || id === leaving)
+      return;
+    const pending = loading;
+    if (pending) {
+      await pending.done.catch(() => {});
+      if (pending.id === id)
+        return;
+      continue;
+    }
+    const done = loadResumed($).finally(() => {
+      if (loading?.done === done)
+        loading = undefined;
+    });
+    loading = { id, done };
+    return done;
+  }
 }
 async function loadResumed($) {
   await restoreList($);
@@ -1187,6 +1191,16 @@ async function addNotice($, text) {
   await ensureLoaded($);
   await update($, notices, (list) => list.includes(text) ? list : [...list, text]);
   return saveList($);
+}
+async function addNoticeIn($, session, text) {
+  let isAdded = false;
+  await update($, notices, (list) => {
+    if (owner !== session || session === leaving)
+      return list;
+    isAdded = true;
+    return list.includes(text) ? list : [...list, text];
+  });
+  return isAdded && await saveList($) && owner === session;
 }
 async function patchSame($, session, was, change, also = () => true) {
   const isSame = (t) => t.id === was.id && t.title === was.title && t.forwardedTo === was.forwardedTo && t.from?.session === was.from?.session && t.from?.itemId === was.from?.itemId;
@@ -1954,9 +1968,7 @@ async function deliver($, todo, outcome, log, told, replyId) {
   const { patch, text } = settle(todo, outcome, log);
   if (!told.isTold) {
     if (outcome.kind === "skipped") {
-      if (await $.session.id() !== session)
-        return false;
-      if (!await addNotice($, `[${TITLE}] ${text}`))
+      if (!await addNoticeIn($, session, `[${TITLE}] ${text}`))
         return false;
     } else if (!await tell($, text)) {
       return false;

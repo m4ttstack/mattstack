@@ -5,7 +5,7 @@ import { send } from './forward'
 import { TITLE, newToken, tail } from './items'
 import { writeRunLog } from './logs'
 import { syncSpinner } from './spinner'
-import { addNotice, dropNotices, listNotices, patchSame, patchTodo } from './store'
+import { addNotice, addNoticeIn, dropNotices, listNotices, patchSame, patchTodo } from './store'
 
 // `spill` is the output a local run held before `outputTail`, as writeRunLog takes it.
 export type Outcome =
@@ -182,9 +182,9 @@ export async function deliver(
   const { patch, text } = settle(todo, outcome, log)
   if (!told.isTold) {
     if (outcome.kind === 'skipped') {
-      // The notice first, and only once it is saved: a stub settled with no notice behind it would drop the dismissal.
-      if ((await $.session.id()) !== session) return false
-      if (!(await addNotice($, `[${TITLE}] ${text}`))) return false
+      // The notice first, saved in this stub's own session: a stub settled with no notice behind it would drop the
+      // dismissal, and one saved in another session would never reach this agent.
+      if (!(await addNoticeIn($, session, `[${TITLE}] ${text}`))) return false
     } else if (!(await tell($, text))) {
       return false
     }

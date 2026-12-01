@@ -71,18 +71,24 @@ export function isLeaving(id: string): boolean {
   return id === leaving
 }
 
+// `loading` is read and set with no await between, so two callers can never both start a restore; one for another
+// session finishes first, then the check runs again.
 async function ensureLoaded($: EngineInterface): Promise<void> {
-  // A load for another session finishes first, so two restores never interleave and leave the wrong owner.
-  while (loading && loading.id !== (await $.session.id())) await loading.done.catch(() => {})
-  const id = await $.session.id()
-  if ((await read($, loadedFor)) === id || id === leaving) return
-  const pending = loading
-  if (pending && pending.id === id) return pending.done
-  const done = loadResumed($).finally(() => {
-    if (loading?.done === done) loading = undefined
-  })
-  loading = { id, done }
-  await done
+  for (;;) {
+    const id = await $.session.id()
+    if ((await read($, loadedFor)) === id || id === leaving) return
+    const pending = loading
+    if (pending) {
+      await pending.done.catch(() => {})
+      if (pending.id === id) return
+      continue
+    }
+    const done = loadResumed($).finally(() => {
+      if (loading?.done === done) loading = undefined
+    })
+    loading = { id, done }
+    return done
+  }
 }
 
 // The resumed session's herdr runs are still in their tabs, so watching starts again as session.start would.
@@ -121,6 +127,19 @@ export async function addNotice($: EngineInterface, text: string): Promise<boole
   await ensureLoaded($)
   await update($, notices, list => (list.includes(text) ? list : [...list, text]))
   return saveList($)
+}
+
+// addNotice for work that outlives an await: the notice joins only `session`'s list, checked inside the write, and is
+// saved under that session. False when that list is not the loaded one, or the save failed.
+export async function addNoticeIn($: EngineInterface, session: string, text: string): Promise<boolean> {
+  let isAdded = false
+  await update($, notices, list => {
+    if (owner !== session || session === leaving) return list
+    isAdded = true
+    return list.includes(text) ? list : [...list, text]
+  })
+  // A switch before the save would save the next session's list instead, so the owner is checked again after it.
+  return isAdded && (await saveList($)) && owner === session
 }
 
 // For work that outlives an await (a prompt waiting out a busy turn): it changes the item only while `session`'s list
