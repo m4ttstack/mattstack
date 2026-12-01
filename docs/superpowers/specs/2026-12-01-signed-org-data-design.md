@@ -211,10 +211,19 @@ honest work never makes a merge commit. A merge commit on the data branch is
 tamper. (A restore, below, re-plays commits linearly and never merges.)
 
 **The walk mark.** The trust record holds one mark per org and branch: the
-last remote tip this Mac finished walking. It is not per scope. A link this
-Mac has not already accepted counts only when its commit comes after the
-mark, never by first parent, since whoever pushes a merge picks which
-parent is first.
+last remote tip this Mac finished walking. It is not per scope. Its first
+value is the commit holding the anchored manifests (join or re-anchor) or
+the conversion commit (upgrade bootstrap).
+
+A link counts when its commit is on the line this Mac has walked (at or
+before the mark, excluding foreign sides) or comes after the mark. Walked
+history is fixed by git's own hashes, so a link that was held (unverifiable,
+stale signer, can't bridge, a team link waiting on the org scope) can still
+be accepted later, and a newly read team scope can be walked from `seq` 1. A
+commit that is neither never counts: a merge's foreign side, or anything a
+rewrite placed before the moved mark. Position never comes from first
+parent, since whoever pushes a merge picks which parent is first. The trust
+record remembers which side of each walked merge was foreign.
 
 - **The mark is an ancestor of the tip** (the normal case). For each merge
   commit between the mark and the tip:
@@ -226,11 +235,14 @@ parent is first.
     the forge's push record, where this Mac can read it, shows which side
     was on the branch first.
 - **The mark is not an ancestor of the tip** (a rewrite or a restore). The
-  mark moves to the first commit in the new history at which every manifest
-  this Mac had accepted, in every scope, is present again. Links before
-  that commit never count as new, so a rewrite that slips a link in before
-  re-committing an accepted one is tamper, not history. If there is no such
-  commit, the scopes whose manifests are missing are rewound.
+  mark moves to the first commit in the new history whose tree holds every
+  manifest this Mac had accepted, in every scope. Links before that commit
+  never count as new, so a rewrite that slips a link in before re-committing
+  an accepted one is tamper, not history. Commits before the moved mark are
+  not walked history either, so a first acceptance that needs them holds
+  and asks for a re-anchor. If there is no such commit, the Mac treats it as
+  rewound (even when no single manifest is missing) and an owner's Mac
+  restores.
 
 After each finished walk the mark moves to the tip it walked.
 
@@ -542,8 +554,8 @@ scopes as they change them.
 - A scope holds as a whole, never per file.
 - Checks read git objects, not the working tree.
 - Ordering is a strict per-scope `seq` chain, never wall-clock time.
-- Manifests are hash-chained by `prev`. New links count only after the
-  Mac's walk mark, never by first parent; a merge commit is tamper and its
+- Manifests are hash-chained by `prev`. A link counts only on history the
+  Mac has walked or after its walk mark, never by first parent; a merge commit is tamper and its
   foreign side never counts. A Mac checks every link, never just the tip.
 - A restore re-plays lost commits linearly and signs nothing.
 - Only "tampered" reverts and only "rewound" restores. Unverifiable, stale
