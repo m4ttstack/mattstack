@@ -159,6 +159,24 @@ path), recorded at join.
 - Fallback is per scope, not per file.
 - The last-good snapshot lives outside the org clone, so a `git clean` or a
   hard reset cannot remove it.
+- **Check git objects, not the working tree.** Hashes are taken from the
+  scope's tree at the fetched commit (`git ls-tree`/`git show`), so a
+  member's sparse cone can still check `.claude-plugin` and other folders,
+  and uncommitted local edits are never tamper. "Last good" per scope is a
+  commit sha plus the copy of its files.
+- **No rollback to an older signed state.** Each manifest names the hash of
+  the manifest it replaces and must be signed later than the last good one
+  a Mac holds. A force-push or a repointed data branch that brings back an
+  older, validly signed tree is treated as tamper. The root pointer
+  `.mattstack.jsonc` and `ADMIN_ROOT_FILES` join the org scope.
+- **Revert is a new commit on top**, never a reset, so it stays clear of
+  the data-branch guard. Two owners restoring at once: the second push
+  rebases, finds the scope already restored, and drops its commit.
+- **Older rt during rollout:** signing ships behind an `ORG_LAYOUT` bump, so
+  an owner's older rt holds its pull instead of writing unsigned changes
+  that newer rt would revert. It follows the layout-bump runbook.
+- **Conversion scripts and `rt team rename` sign** as their last step, with
+  the running admin's key, across every scope they touched, in one commit.
 
 ## Left to the builder
 
