@@ -36,7 +36,8 @@ undone.
   and takes effect at the new layout: shuffling people between teams is the
   org's job, and a team owner's domain is what sits in their team's folder.
   A team owner who tries gets "ask an org admin". The org scope is then
-  signed by admins and org owners only.
+  signed by admins and org owners only, except a team owner's
+  self-service link changing their own key entry.
 - A tampered scope is ignored on every Mac (last accepted state used) and
   reverted in the repo by the next owner's or admin's rt that sees it;
   owners are told who pushed the change.
@@ -142,6 +143,13 @@ narrowed clone can check scopes it has not checked out.
   - an admin's or team owner's entry: an admin or org owner, or that person
     themselves.
   So an admin cannot add a key under an org owner's name.
+- **Promotion re-checks keys.** When a link promotes someone to org owner,
+  the signer's rt re-checks that person's whole directory entry against the
+  forge and drops any key the forge does not list, in the same link.
+  Verifying Macs refuse a promotion link whose new owner's entry still holds
+  a key the forge does not list (checked live, like a forge-vouched link).
+  So an admin cannot plant a key under another admin's name and wait for a
+  promotion.
 - **Self-service key link** (a new Mac, a reset, a lost Mac): a person who
   holds a role in the previous accepted roles block may sign, with their new
   key, a link that changes only their own directory entry. It is accepted
@@ -196,13 +204,28 @@ every earlier state of its scope.
 
 ### Accepting new states: follow the chain
 
-Links are manifests, joined by `prev`, never by commit order, so merges,
-rebases and skipped intermediate commits do not matter. rt indexes every
-manifest for the scope in the fetched history by its hash.
+Links are manifests, joined by `prev`, so rebases and skipped intermediate
+commits do not matter. rt indexes every manifest for the scope in the
+fetched history by its hash.
 
-To move a scope forward, a Mac takes the manifest at the tip, follows
-`prev` back until it reaches its accepted manifest, then checks each link
-forward from there. Org scope first, then each team scope.
+To move a scope forward, a Mac searches **forward** from its accepted
+manifest over every indexed manifest (never only back from the tip), and
+accepts the next valid link, then the next, until none is left. Org scope
+first, then each team scope.
+
+**Forks.** When two valid links share a `prev`, the one whose commit is an
+ancestor of the other's wins, and the later one is tamper. The forge
+serialises pushes, so a genuine change (a demotion, say) is always the
+ancestor of anything pushed on top of it: Mallory, demoted at M12, cannot
+win with her own M12' pushed later. Two valid links whose commits are
+unrelated can only come from a rewrite; the Mac holds at the shared
+`prev`, notifies the owners, and never reverts on its own. An owner picks
+one side and re-signs on top of it.
+
+The tested "accepted manifest" for tamper, rewound and forks is the last
+accepted manifest that came from the remote. This Mac's own signed,
+unpushed state counts as accepted for its readers, but a colleague pushing
+first makes it a normal rebase, never "rewound".
 
 Each link is accepted when:
 
@@ -211,7 +234,7 @@ Each link is accepted when:
    plus one, and its `prev` is the previous link's hash.
 3. **Signature:** it verifies with a key that the key directory, in the org
    state accepted at the previous link, lists for the signer. For a team
-   link, that is the org state accepted at the same commit.
+   link, that is the newest accepted org link at or before its commit.
 4. **Authority:**
    - Org scope: the signer's role is judged by the roles block in the
      previous accepted org state, never the one being accepted, so an edit
@@ -219,9 +242,12 @@ Each link is accepted when:
      `orgStoreChangeRefusal` on the roles block, and the key-change rule
      above on `keys.json`, from the previous state to this one, with the
      signer's prior role.
-   - Team scope: the signer's role is judged by the org state accepted at
-     the same commit. A team scope is never judged tampered on authority
-     grounds while the org scope at that commit is not accepted; it waits.
+   - Team scope: the signer's role and keys are judged by the newest
+     accepted org link at or before the team link's commit. So a team owner
+     whose daemon commits while the org scope sits tampered is still judged,
+     by the last good org state. A team link is never judged tampered on
+     authority grounds while the org scope ahead of it is still being
+     checked; it waits.
 
 Checking link by link applies a role change in the middle of a pull interval
 in order: Carol made admin at seq 12 can sign seq 13, and Mallory demoted at
@@ -290,8 +316,10 @@ tamper, never "not yet signed".
 **Revert** (tampered). An owner's or admin's rt, for a scope it holds the
 role for:
 
-1. Takes the newest accepted link the chain reached, not its own snapshot,
-   which may be stale after time offline.
+1. Searches forward from its accepted manifest over every indexed manifest
+   and takes the newest valid link, not its own snapshot and not only what
+   the tip's `prev` reaches. Legitimate links pushed while it was offline
+   are kept even when a forged tip with a junk `prev` sits on top.
 2. Commits those files on top of the tip, with a manifest at that link's
    `seq` plus one and `prev` pointing at it. Tampered manifests never count,
    so a huge `seq` or a forged `prev` changes nothing. It never resets
@@ -303,9 +331,19 @@ role for:
 commits in its local git objects. It merges that history back on top of the
 new tip, so every manifest it accepted is reachable again, then signs the
 scope at its accepted `seq` plus one with `prev` at its accepted manifest,
-and pushes. Two owner Macs with different accepted states both restore; the
-later push rebases onto the first and re-signs at the higher chain's `seq`
-plus one, keeping both chains reachable.
+and pushes. The merge brings back whole commits, so scopes the restoring
+Mac holds no role for come back too, but it signs only its own scopes;
+the others are restored and re-signed by their own owners' Macs.
+
+Two owner Macs with different accepted states: a stale owner may restore
+first (M14' on M13), then the up-to-date owner restores the real chain
+(M14, M15). M14 and M14' share `prev` M13. The fork rule decides by
+ancestry: whichever was pushed first is the ancestor and wins. To keep a
+stale restore from winning, a restore never signs a new link on top of a
+`prev` that already has a valid successor anywhere in the fetched or local
+history; it re-pushes the history it holds and stops. A Mac that accepted
+the losing side of a fork holds, shows the fork to the owners, and accepts
+whichever side an owner re-signs on top of; it never reverts on its own.
 
 **Both:** rt notifies the scope's owners, naming who pushed the bad change
 from the forge's push record where the forge provides one, otherwise the
@@ -420,8 +458,6 @@ scopes as they change them.
   anyone runs.
 - A Mac that is not anchored runs without shared scopes until an admin
   anchors it.
-- After a recovery, member Macs need a re-anchor each.
-
 ## Decisions made with Matt
 
 - Code settings and signed org data are separate projects; signed org data
