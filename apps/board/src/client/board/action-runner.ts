@@ -254,19 +254,25 @@ function postSpec(req: PostRequest, people: People): PostSpec {
         githubTeam: 'requested the GitHub team',
         notifyPeers: 'notified teammates',
       };
-      const summary = (mr: BoardMR, r: ActionResult) => {
-        const steps = ((r.body as { steps?: Step[] } | undefined)?.steps ??
-          []) as Step[];
-        const done = steps
+      const stepsOf = (r: ActionResult): Step[] =>
+        (r.body as { steps?: Step[] } | undefined)?.steps ?? [];
+      // A done step with a note made no new write ("already in slack", "no
+      // teammates on mattstack"), so the note says what happened.
+      const ran = (r: ActionResult) =>
+        stepsOf(r)
           .filter(s => s.status === 'done')
-          .map(s => word[s.kind] ?? s.kind);
-        const failed = steps
+          .map(s => s.note ?? word[s.kind] ?? s.kind);
+      const failed = (r: ActionResult) =>
+        stepsOf(r)
           .filter(s => s.status === 'failed')
-          .map(s => `${word[s.kind] ?? s.kind} failed${s.note ? ` (${s.note})` : ''}`);
-        const head = req.action
-          ? `${mrRef(mr)}: ${done.join(', ') || 'nothing to do'}`
-          : `${mrRef(mr)} is ready${done.length ? `: ${done.join(', ')}` : ''}`;
-        return failed.length ? `${head}; ${failed.join('; ')}` : head;
+          .map(
+            s =>
+              `${word[s.kind] ?? s.kind} failed${s.note ? ` (${s.note})` : ''}`
+          );
+      const summary = (mr: BoardMR, r: ActionResult) => {
+        const head = `${mrRef(mr)}: ${ran(r).join(', ') || 'nothing to do'}`;
+        const bad = failed(r);
+        return bad.length ? `${head}; ${bad.join('; ')}` : head;
       };
       return {
         path: '/ready',
@@ -277,12 +283,22 @@ function postSpec(req: PostRequest, people: People): PostSpec {
         }),
         pending: mr => `setting ${mrRef(mr)} ready…`,
         done: summary,
-        fail: (mr, r) =>
-          isUnanswered(r)
-            ? unanswered(mr, r)
-            : `couldn't set ${mrRef(mr)} ready${r.body?.reason ? `: ${r.body.reason}` : ` (${r.status})`}`,
+        fail: (mr, r) => {
+          if (isUnanswered(r)) return unanswered(mr, r);
+          const why = r.body?.reason ?? (r.text.trim() || null);
+          return `couldn't set ${mrRef(mr)} ready${why ? `: ${why}` : ` (${r.status})`}`;
+        },
         fresh: true,
-        manyDone: done => `set ready: ${on(done)}`,
+        manyDone: done => {
+          const clean = done.filter(d => failed(d.result).length === 0);
+          const partial = done.filter(d => failed(d.result).length > 0);
+          return [
+            ...(clean.length ? [`ran ready actions on ${on(clean)}`] : []),
+            ...partial.map(
+              d => `${mrRef(d.mr)}: ${failed(d.result).join('; ')}`
+            ),
+          ].join('; ');
+        },
         manyFail: list => `couldn't set ${list} ready`,
       };
     }

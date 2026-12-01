@@ -80,6 +80,7 @@ export function readyActionOptions(
     });
   }
   for (const a of ready.actions) {
+    if (a.kind === 'clearDraft' && !mr.isDraft) continue;
     if (seen.has(a.kind)) continue;
     seen.add(a.kind);
     const hint =
@@ -90,9 +91,13 @@ export function readyActionOptions(
         : a.kind === 'slack' && mr.slackChannel
           ? `#${mr.slackChannel}`
           : a.kind === 'reviewers'
-            ? a.usernames.join(', ')
+            ? ready.actions
+                .flatMap(x => (x.kind === 'reviewers' ? x.usernames : []))
+                .join(', ')
             : a.kind === 'githubTeam'
-              ? a.slug
+              ? ready.actions
+                  .flatMap(x => (x.kind === 'githubTeam' ? [x.slug] : []))
+                  .join(', ')
               : undefined;
     out.push({
       value: a.kind,
@@ -1114,6 +1119,7 @@ const BULK_CONFIRM: Record<string, (n: number) => string | undefined> = {
       : undefined,
   doctor: n =>
     n > LAUNCH_CONFIRM_OVER ? `really call doctor on ${n}?` : undefined,
+  'set-ready': n => (n > 1 ? `run every ready action on ${n}?` : undefined),
 };
 
 /** Merging a child before its parent lands it in the parent's branch, not

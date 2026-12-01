@@ -78,6 +78,8 @@ function effectOf(req: ActionRequest, opts: RunOpts): string {
       return `dismiss:${req.lane}`;
     case 'stand-down':
       return `stand-down:${req.on}`;
+    case 'ready':
+      return opts.pick ? `ready:${opts.pick}` : 'ready';
     case 'post-slack':
       return opts.channel ? `post-slack:${opts.channel}` : 'post-slack';
     default:

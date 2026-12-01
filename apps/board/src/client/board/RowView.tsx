@@ -24,8 +24,8 @@ import {
 import { MemberInvadr } from './MemberInvadr.tsx';
 import { mrRef } from './MrLinks.tsx';
 import { useBoardPeople, usePeople } from './people.ts';
-import { rowStatus, statusPhrase, statusReasons } from './row-status.ts';
 import { ReadyMark } from './ReadyMark.tsx';
+import { rowStatus, statusPhrase, statusReasons } from './row-status.ts';
 import { RowNote } from './RowNote.tsx';
 import {
   furthestAcross,

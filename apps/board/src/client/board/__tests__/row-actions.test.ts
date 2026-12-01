@@ -1576,3 +1576,14 @@ test('discard review shows only while a review gate waits, and confirms first', 
   ).toBeUndefined();
   expect(drop([])).toBeUndefined();
 });
+
+test('bulk set to ready asks first when it runs the team actions on several MRs', () => {
+  const a = mrx(1418, { ...ownIdle, isDraft: true } as never);
+  const b = mrx(1419, { ...ownIdle, isDraft: true } as never);
+  const one = bulkActions([a], actionEnvOf(ownEnv, a));
+  const two = bulkActions([a, b], actionEnvOf(ownEnv, a));
+  expect(one.find(e => e.key === 'set-ready')?.confirm).toBeUndefined();
+  expect(two.find(e => e.key === 'set-ready')?.confirm).toBe(
+    'run every ready action on 2?'
+  );
+});

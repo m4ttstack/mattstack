@@ -31,10 +31,7 @@ test('readyMatches under an and/or rule names only the leaves the row shows', ()
     rule: { and: ['notDraft', { or: ['label', 'slackPost'] }] },
   };
   expect(
-    readyMatches(
-      { isDraft: false, labels: [], slack: { posted: true } },
-      rule
-    )
+    readyMatches({ isDraft: false, labels: [], slack: { posted: true } }, rule)
   ).toEqual(['out of draft', 'posted in Slack']);
 });
 
@@ -90,4 +87,22 @@ test('the ready actions flyout: clear draft first on a draft, then each team act
       o => o.value
     )
   ).toEqual(['label', 'slack']);
+});
+
+test('the flyout hints every reviewer and team across actions, and offers clear draft only on a draft', () => {
+  const many: ReadyConfig = {
+    ...cfg,
+    actions: [
+      { kind: 'clearDraft' },
+      { kind: 'reviewers', usernames: ['ana'] },
+      { kind: 'reviewers', usernames: ['bo'] },
+      { kind: 'githubTeam', slug: 'web' },
+      { kind: 'githubTeam', slug: 'api' },
+    ],
+  };
+  const opts = readyActionOptions({ isDraft: false }, many);
+  expect(opts.map(o => [o.value, o.hint])).toEqual([
+    ['reviewers', 'ana, bo'],
+    ['githubTeam', 'web, api'],
+  ]);
 });

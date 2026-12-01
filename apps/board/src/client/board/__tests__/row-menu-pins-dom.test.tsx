@@ -131,7 +131,7 @@ test('own MR with lanes running, a broken pipeline, a draft and a stack above it
       "request review from… → (nothing) (stays open)",
       "resume review → launch:resume-review",
       "resume response → launch:resume-respond",
-      "clear draft → ready",
+      "clear draft → ready:clearDraft",
       "mergedraft → (nothing) (stays open)",
       "set auto-mergedraft → (nothing) (stays open)",
       "open in gitlab → open:https://gitlab.example.com/acme/webapp/-/merge_requests/1420",
