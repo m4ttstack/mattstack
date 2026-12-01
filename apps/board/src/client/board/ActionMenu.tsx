@@ -37,7 +37,7 @@ type FlyoutSection = Exclude<Section, 'top' | 'agent' | 'help'>;
 const FLYOUT: Record<FlyoutSection, [string, ActionGlyph]> = {
   flock: ['flock', { kind: 'flock' }],
   sessions: ['all agent actions', { kind: 'agent' }],
-  ready: ['ready actions', { kind: 'menu', name: 'checks' }],
+  ready: ['ready actions', { kind: 'menu', name: 'hand' }],
   gitlab: ['gitlab', { kind: 'menu', name: 'branch' }],
   slack: ['slack', { kind: 'slack' }],
   more: ['more', { kind: 'menu', name: 'note' }],

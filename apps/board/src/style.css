@@ -602,13 +602,16 @@ body {
 .tui-ready-mark {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   flex-shrink: 0;
+  font-size: 0.72rem;
   font-weight: 600;
   color: var(--text-accent);
 }
 .tui-ready-mark svg {
   display: block;
+  width: 14px;
+  height: 14px;
 }
 .tui-mark {
   display: inline-flex;

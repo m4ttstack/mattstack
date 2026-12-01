@@ -137,6 +137,7 @@ export type ActionGlyph =
         | 'pulse'
         | 'checks'
         | 'ready'
+        | 'hand'
         | 'tag'
         | 'bell';
     }
@@ -308,8 +309,7 @@ const COPY: ActionGlyph = { kind: 'menu', name: 'copy' };
 const NOTE: ActionGlyph = { kind: 'menu', name: 'note' };
 const REFRESH: ActionGlyph = { kind: 'menu', name: 'refresh' };
 const DRAFT: ActionGlyph = { kind: 'flag', name: 'draft' };
-const READY: ActionGlyph = { kind: 'menu', name: 'ready' };
-const CHECKS: ActionGlyph = { kind: 'menu', name: 'checks' };
+const READY: ActionGlyph = { kind: 'menu', name: 'hand' };
 const AGENT_CLOUD: ActionGlyph = { kind: 'agent-cloud' };
 const SLACK: ActionGlyph = { kind: 'slack' };
 const SHELL: ActionGlyph = { kind: 'menu', name: 'shell' };
@@ -824,7 +824,7 @@ export function rowActions(
           'ready',
           'ready-actions',
           'ready actions',
-          CHECKS,
+          READY,
           { kind: 'ready' },
           {
             pick: {
