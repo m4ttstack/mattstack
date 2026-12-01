@@ -24,6 +24,20 @@ test('readyMatches names every signal the row shows, labels by name, in the team
   ).toEqual(['ready for review label', 'posted in Slack', 'out of draft']);
 });
 
+test('readyMatches under an and/or rule names only the leaves the row shows', () => {
+  const rule: ReadyConfig = {
+    ...cfg,
+    signals: ['notDraft', 'label', 'slackPost'],
+    rule: { and: ['notDraft', { or: ['label', 'slackPost'] }] },
+  };
+  expect(
+    readyMatches(
+      { isDraft: false, labels: [], slack: { posted: true } },
+      rule
+    )
+  ).toEqual(['out of draft', 'posted in Slack']);
+});
+
 test('the ready flag renders as a header flag with the matched signals in its tip', () => {
   const html = renderToStaticMarkup(
     <ReadyMark mr={{ isDraft: false, slack: { posted: true } }} ready={cfg} />

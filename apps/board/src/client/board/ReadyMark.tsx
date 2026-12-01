@@ -19,7 +19,7 @@ const SIGNAL_WORDS: Record<ReadySignal, string> = {
     the marker's tooltip; a label signal names the labels that matched. */
 export function readyMatches(mr: ReadyRow, cfg: ReadyConfig): string[] {
   return cfg.signals
-    .filter(s => readySignal(mr, { ...cfg, signals: [s] }) !== null)
+    .filter(s => readySignal(mr, { ...cfg, signals: [s], rule: s }) !== null)
     .map(s => {
       if (s !== 'label') return SIGNAL_WORDS[s];
       const wanted = new Set(cfg.labels.map(l => l.toLowerCase()));
