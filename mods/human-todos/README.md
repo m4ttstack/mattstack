@@ -57,7 +57,7 @@ The first key only shows where the selection is; the next one moves or presses. 
 
 A session started with `HUMAN_TODOS_FORWARD_TO=<session id>` adds its steps to that session's pane instead of its own, while that session is running. Each one is labelled with `HUMAN_TODOS_FORWARD_LABEL`, or the repo name when that is unset: `[board-79] Look at the screenshots`. Whatever you do with it there (Done, Dismiss, a run, a note) goes back to the session that added it, in the same words it would have heard from its own pane. If that other session is not running, the step stays in the adding session's own pane.
 
-When the other session's list is cleared, or it moves to another session, the steps still waiting come back to the sessions that added them. mattstack's herds set both variables, so a worker's steps show in the shepherd's pane, labelled with the job.
+When the other session's list is cleared, or it moves to another session, the steps still waiting come back to the sessions that added them. If it quits or crashes instead, each adding session takes its steps back once the other has been gone for a minute. mattstack's herds set both variables, so a worker's steps show in the shepherd's pane, labelled with the job.
 
 ## Where Run executes
 

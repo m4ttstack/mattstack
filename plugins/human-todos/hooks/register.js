@@ -3140,6 +3140,35 @@ async function markSenders($) {
       await patchTodo($, t.id, { isSenderGone: isGone });
   }
 }
+var GONE_MS = 60000;
+var goneSince = new Map;
+async function reclaimStubs($, session) {
+  const stubs = (await listTodos($)).filter((t) => t.forwardedTo && (t.status === "open" || t.status === "confirming"));
+  const now = await $.clock.now();
+  const checked = new Map;
+  for (const t of stubs) {
+    const to = t.forwardedTo ?? "";
+    if (!checked.has(to))
+      checked.set(to, await isAlive($, to));
+    if (checked.get(to)) {
+      goneSince.delete(to);
+      continue;
+    }
+    const since = goneSince.get(to) ?? now;
+    goneSince.set(to, since);
+    const stub = `${session}:${t.id}`;
+    if (now - since < GONE_MS || busyStubs.has(stub))
+      continue;
+    busyStubs.add(stub);
+    const text = `#${t.id} ${JSON.stringify(t.title)}: the session that started you has stopped, so this step is back in your own ${TITLE} pane.`;
+    tell($, text).then(async (isTaken) => {
+      if (!isTaken || await $.session.id() !== session)
+        return;
+      await patchTodo($, t.id, { forwardedTo: undefined });
+      await openPane($);
+    }).catch(() => {}).finally(() => busyStubs.delete(stub));
+  }
+}
 async function pollInbox($) {
   if (isPolling)
     return;
@@ -3156,6 +3185,7 @@ async function pollInbox($) {
         await consume($, session, name);
     }
     await markSenders($);
+    await reclaimStubs($, session);
   } catch {} finally {
     isPolling = false;
   }

@@ -555,3 +555,40 @@ test('a clear writes every hand-back at once rather than one after another', asy
   await ended
   expect(returned(box).map(m => m.itemId).sort()).toEqual(['4', '5', '6'])
 })
+
+const RECLAIMED = '[Human Todos] #1 "Look": the session that started you has stopped, so this step is back in your own Human Todos pane.'
+
+test('a worker takes its step back once the shepherd has been gone for a minute', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on, { env: forwarding })
+  const stub = await worker($, w, box)
+  box.alive(SHEPHERD, 0)
+  await w.clock.advance(59_000)
+  expect(stub()?.forwardedTo).toBe(SHEPHERD)
+  expect(w.sent).toEqual([])
+
+  await w.clock.advance(2000)
+  await w.clock.settle()
+  expect(w.sent).toEqual([RECLAIMED])
+  expect(stub()?.forwardedTo).toBeUndefined()
+  expect((await $.tool.call({ tool: LIST })).result).toBe('#1 [open] "Look"\n    images: /a.png')
+
+  box.deliver(SESSION, { kind: 'reply', itemId: '1', outcome: { kind: 'done' } })
+  await w.clock.advance(1000)
+  await w.clock.settle()
+  expect(w.sent).toEqual([RECLAIMED])
+})
+
+test('a shepherd back within the minute keeps the step', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on, { env: forwarding })
+  const stub = await worker($, w, box)
+  box.alive(SHEPHERD, 0)
+  await w.clock.advance(30_000)
+  box.alive(SHEPHERD, NOW + 10_000_000)
+  await w.clock.advance(61_000)
+  await w.clock.settle()
+
+  expect(stub()?.forwardedTo).toBe(SHEPHERD)
+  expect(w.sent).toEqual([])
+})

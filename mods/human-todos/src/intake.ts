@@ -119,6 +119,40 @@ async function markSenders($: EngineInterface): Promise<void> {
   }
 }
 
+// A session that quit or crashed hands nothing back, so its stubs come back here once it has been gone this long.
+// A minute rides out a quick quit and resume under the same id (an account hop).
+const GONE_MS = 60_000
+// When each target was first seen without a heartbeat, by session id.
+const goneSince = new Map<string, number>()
+
+async function reclaimStubs($: EngineInterface, session: string): Promise<void> {
+  const stubs = (await listTodos($)).filter(t => t.forwardedTo && (t.status === 'open' || t.status === 'confirming'))
+  const now = await $.clock.now()
+  const checked = new Map<string, boolean>()
+  for (const t of stubs) {
+    const to = t.forwardedTo ?? ''
+    if (!checked.has(to)) checked.set(to, await isAlive($, to))
+    if (checked.get(to)) {
+      goneSince.delete(to)
+      continue
+    }
+    const since = goneSince.get(to) ?? now
+    goneSince.set(to, since)
+    const stub = `${session}:${t.id}`
+    if (now - since < GONE_MS || busyStubs.has(stub)) continue
+    busyStubs.add(stub)
+    const text = `#${t.id} ${JSON.stringify(t.title)}: the session that started you has stopped, so this step is back in your own ${TITLE} pane.`
+    void tell($, text)
+      .then(async isTaken => {
+        if (!isTaken || (await $.session.id()) !== session) return
+        await patchTodo($, t.id, { forwardedTo: undefined })
+        await openPane($)
+      })
+      .catch(() => {})
+      .finally(() => busyStubs.delete(stub))
+  }
+}
+
 // A tick that finds the last poll still running skips, so a slow disk never handles one message twice.
 export async function pollInbox($: EngineInterface): Promise<void> {
   if (isPolling) return
@@ -133,6 +167,7 @@ export async function pollInbox($: EngineInterface): Promise<void> {
       if (await handle($, session, name, message)) await consume($, session, name)
     }
     await markSenders($)
+    await reclaimStubs($, session)
   } catch {
     // The next tick tries again.
   } finally {
