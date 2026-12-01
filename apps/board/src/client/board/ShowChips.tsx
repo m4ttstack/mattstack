@@ -2,7 +2,9 @@ import { Tooltip } from '@mattstack/tui-kit';
 import { mrNouns, type ForgeKind } from '../../mr-ref.ts';
 import {
   DEFAULT_READY,
+  readyRule,
   type ReadyConfig,
+  type ReadyRule,
   type ReadySignal,
 } from '../../ready.ts';
 import { ALL_TURN, type TurnConfig } from '../../turn.ts';
@@ -17,21 +19,40 @@ const READY_SIGNAL_TIP: Record<
   ReadySignal,
   (channel: string | null) => string
 > = {
-  label: () => 'ready label on the MR',
+  label: () => 'labelled',
   slackPost: channel =>
     channel ? `posted in #${channel}` : 'posted in the team channel',
   reviewers: () => 'reviewers assigned',
   notDraft: () => 'out of draft',
 };
 
-const isSlackOnly = (ready: ReadyConfig) =>
-  ready.signals.length === 1 && ready.signals[0] === 'slackPost';
+const isSlackOnly = (ready: ReadyConfig) => {
+  const rule = readyRule(ready);
+  if (typeof rule === 'string') return rule === 'slackPost';
+  return 'or' in rule && rule.or.length === 1 && rule.or[0] === 'slackPost';
+};
+
+/** Commas mark the top-level joins once a part is itself compound; from the
+    third level down a part gets brackets. */
+function rulePhrase(
+  rule: ReadyRule,
+  channel: string | null,
+  depth: number
+): string {
+  if (typeof rule === 'string') return READY_SIGNAL_TIP[rule](channel);
+  const [op, parts] = 'and' in rule ? ['and', rule.and] : ['or', rule.or];
+  const compound = depth === 0 && parts.some(p => typeof p !== 'string');
+  const joined = parts
+    .map(p => rulePhrase(p, channel, depth + 1))
+    .join(compound ? `, ${op} ` : ` ${op} `);
+  return depth >= 2 ? `(${joined})` : joined;
+}
 
 function readyTip(ready: ReadyConfig, channel: string | null): string {
   if (ready.signals.length === 0)
     return 'Nothing counts as ready yet. Configure this behavior in settings.';
   if (isSlackOnly(ready)) return 'Posted to the team Slack channel.';
-  return `Ready for review: ${ready.signals.map(s => READY_SIGNAL_TIP[s](channel)).join(' or ')}.`;
+  return `Ready for review: ${rulePhrase(readyRule(ready), channel, 0)}.`;
 }
 
 export function showTip(
