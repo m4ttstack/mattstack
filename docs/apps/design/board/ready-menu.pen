@@ -7187,6 +7187,3288 @@
           ]
         }
       ]
+    },
+    {
+      "type": "frame",
+      "id": "KvFJs",
+      "x": 1370,
+      "y": 1501,
+      "name": "R2 · The Ready marker on the row",
+      "theme": {
+        "mode": "light"
+      },
+      "clip": true,
+      "width": 1960,
+      "fill": "$ground",
+      "layout": "vertical",
+      "gap": 28,
+      "padding": 56,
+      "children": [
+        {
+          "type": "text",
+          "id": "Et5KU",
+          "name": "Title",
+          "fill": "$ink1",
+          "content": "R2 · The Ready marker on the row",
+          "fontFamily": "Inter",
+          "fontSize": 26,
+          "fontWeight": "600"
+        },
+        {
+          "type": "text",
+          "id": "MLmbY",
+          "name": "Lede",
+          "fill": "$ink2",
+          "textGrowth": "fixed-width",
+          "width": "fill_container",
+          "content": "Line 0's right corner, where the Slack marks and the pill live. The marker shows once the team's ready rule matches, beside the Slack logo, in color so it reads at a glance. Hovering it names the signals that matched. A teammate's heads-up (board-79) is a marker too, in its own color. Not ready shows nothing.",
+          "lineHeight": 1.5,
+          "fontFamily": "Inter",
+          "fontSize": 15,
+          "fontWeight": "normal"
+        },
+        {
+          "type": "frame",
+          "id": "R4K4T",
+          "name": "Grid",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 12,
+          "children": [
+            {
+              "type": "frame",
+              "id": "F0guzb",
+              "name": "Header",
+              "width": "fill_container",
+              "gap": 16,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "VjopQ",
+                  "name": "Spacer",
+                  "width": 200,
+                  "height": 1
+                },
+                {
+                  "type": "text",
+                  "id": "XEBfv",
+                  "name": "READY · POSTED IN SLACK",
+                  "fill": "$muted",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "content": "READY · POSTED IN SLACK",
+                  "fontFamily": "Inter",
+                  "fontSize": 11,
+                  "fontWeight": "600",
+                  "letterSpacing": 1
+                },
+                {
+                  "type": "text",
+                  "id": "i92SJf",
+                  "name": "READY · LABEL, NOT POSTED",
+                  "fill": "$muted",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "content": "READY · LABEL, NOT POSTED",
+                  "fontFamily": "Inter",
+                  "fontSize": 11,
+                  "fontWeight": "600",
+                  "letterSpacing": 1
+                },
+                {
+                  "type": "text",
+                  "id": "rjvSO",
+                  "name": "READY · OUT OF DRAFT",
+                  "fill": "$muted",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "content": "READY · OUT OF DRAFT",
+                  "fontFamily": "Inter",
+                  "fontSize": 11,
+                  "fontWeight": "600",
+                  "letterSpacing": 1
+                },
+                {
+                  "type": "text",
+                  "id": "BmDWR",
+                  "name": "HEADS-UP FROM A TEAMMATE",
+                  "fill": "$muted",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "content": "HEADS-UP FROM A TEAMMATE",
+                  "fontFamily": "Inter",
+                  "fontSize": 11,
+                  "fontWeight": "600",
+                  "letterSpacing": 1
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "s7NTH2",
+              "name": "A · ONE CHECK",
+              "width": "fill_container",
+              "gap": 16,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "zMrIt",
+                  "name": "Label",
+                  "width": 200,
+                  "layout": "vertical",
+                  "gap": 6,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "aqsWp",
+                      "name": "Caption",
+                      "fill": "$ink1",
+                      "content": "A · ONE CHECK",
+                      "fontFamily": "Inter",
+                      "fontSize": 12,
+                      "fontWeight": "600",
+                      "letterSpacing": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "Ermyy",
+                      "name": "Desc",
+                      "fill": "$ink2",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Same green check whatever matched. Quietest; the tooltip says which signals.",
+                      "lineHeight": 1.4,
+                      "fontFamily": "Inter",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "WWG7Z",
+                  "name": "Cell slack",
+                  "width": "fill_container",
+                  "fill": "$card",
+                  "cornerRadius": 6,
+                  "gap": 6,
+                  "padding": [
+                    10,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "pLMxP",
+                      "name": "Title",
+                      "fill": "$ink1",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Show refund reasons",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "k5kSKG",
+                      "name": "Marker",
+                      "gap": 4,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "L00i7",
+                          "name": "circle-check-big",
+                          "width": 14,
+                          "height": 14,
+                          "icon": "circle-check-big",
+                          "library": "lucide",
+                          "fill": "$okText"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "l650Rc",
+                      "name": "Slack marks",
+                      "gap": 6,
+                      "padding": [
+                        2,
+                        4
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "NW9Zu",
+                          "name": "Emoji",
+                          "fill": "$ink2",
+                          "content": "👀",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "Ml2XV",
+                          "name": "Slack logo",
+                          "context": "Ka - svg",
+                          "clip": true,
+                          "width": 14,
+                          "height": 14,
+                          "layout": "none",
+                          "children": [
+                            {
+                              "type": "path",
+                              "id": "X4106",
+                              "x": 0,
+                              "y": 7.376214981079102,
+                              "geometry": "M2.94136 1.4707c0 0.80944-0.66125 1.4707-1.47069 1.4707-0.80945 0-1.47067-0.66126-1.47067-1.4707 0-0.80945 0.66126-1.4707 1.4707-1.4707l1.4707 0 0 1.4707-0.00004 0z m0.74106 0c0-0.80945 0.66125-1.4707 1.4707-1.4707 0.80944 0 1.4707 0.66125 1.4707 1.4707l0 3.68242c0 0.80945-0.66125 1.4707-1.4707 1.4707-0.80944 0-1.4707-0.66125-1.4707-1.4707l0-3.68242z",
+                              "fill": "#E3066A",
+                              "width": 6.6238203048706055,
+                              "height": 6.623819351196289
+                            },
+                            {
+                              "type": "path",
+                              "id": "Qfkjs",
+                              "x": 0,
+                              "y": 0,
+                              "geometry": "M5.15309 2.94136c-0.80944 0-1.4707-0.66125-1.4707-1.47069 0-0.80945 0.66125-1.47067 1.4707-1.47067 0.80944 0 1.4707 0.66126 1.4707 1.4707l0 1.4707-1.4707 0 0-0.00004z m0 0.74106c0.80944 0 1.4707 0.66125 1.4707 1.4707 0 0.80944-0.66126 1.4707-1.4707 1.4707l-3.68239 0c-0.80944 0-1.4707-0.66125-1.4707-1.4707 0-0.80944 0.66126-1.4707 1.4707-1.4707l3.68242 0-0.00003 0z",
+                              "fill": "#00B3FF",
+                              "width": 6.623785495758057,
+                              "height": 6.6238203048706055
+                            },
+                            {
+                              "type": "path",
+                              "id": "odjcj",
+                              "x": 7.3761796951293945,
+                              "y": 0,
+                              "geometry": "M3.68246 5.15309c0-0.80944 0.66126-1.4707 1.4707-1.4707 0.80944 0 1.4707 0.66125 1.47069 1.4707 0 0.80944-0.66125 1.4707-1.47069 1.4707l-1.4707 0 0-1.4707z m-0.74106 0c0 0.80944-0.66126 1.4707-1.4707 1.4707-0.80945 0-1.4707-0.66126-1.4707-1.4707l0-3.68239c0-0.80944 0.66125-1.4707 1.4707-1.4707 0.80944 0 1.4707 0.66126 1.4707 1.4707l0 3.68242 0-0.00003z",
+                              "fill": "#41B658",
+                              "width": 6.623854637145996,
+                              "height": 6.623785495758057
+                            },
+                            {
+                              "type": "path",
+                              "id": "yQ2Ts",
+                              "x": 7.376214981079102,
+                              "y": 7.3761796951293945,
+                              "geometry": "M1.4707 3.68246c0.80944 0 1.4707 0.66126 1.4707 1.4707 0 0.80944-0.66126 1.4707-1.4707 1.47069-0.80945 0-1.4707-0.66125-1.4707-1.47069l0-1.4707 1.4707 0z m0-0.74106c-0.80945 0-1.4707-0.66126-1.4707-1.4707 0-0.80945 0.66125-1.4707 1.4707-1.4707l3.68242 0c0.80945 0 1.4707 0.66125 1.4707 1.4707 0 0.80944-0.66125 1.4707-1.4707 1.4707l-3.68242 0z",
+                              "fill": "#FCC003",
+                              "width": 6.623819351196289,
+                              "height": 6.623854637145996
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "yZr3v",
+                      "name": "Pill",
+                      "fill": "#f76b1526",
+                      "cornerRadius": 4,
+                      "padding": [
+                        3,
+                        6
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "R72spw",
+                          "name": "Pill text",
+                          "fill": "$amberText",
+                          "content": "NEEDS REVIEW",
+                          "fontFamily": "Roboto",
+                          "fontSize": 10.5,
+                          "fontWeight": "700",
+                          "letterSpacing": 0.4
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "GnNxP",
+                  "name": "Cell label",
+                  "width": "fill_container",
+                  "fill": "$card",
+                  "cornerRadius": 6,
+                  "gap": 6,
+                  "padding": [
+                    10,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "TxTFa",
+                      "name": "Title",
+                      "fill": "$ink1",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Split the export job",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "q9kUl",
+                      "name": "Marker",
+                      "gap": 4,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "CSP4b",
+                          "name": "circle-check-big",
+                          "width": 14,
+                          "height": 14,
+                          "icon": "circle-check-big",
+                          "library": "lucide",
+                          "fill": "$okText"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "vbMGf",
+                      "name": "Pill",
+                      "fill": "#f76b1526",
+                      "cornerRadius": 4,
+                      "padding": [
+                        3,
+                        6
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "RCYXx",
+                          "name": "Pill text",
+                          "fill": "$amberText",
+                          "content": "NEEDS REVIEW",
+                          "fontFamily": "Roboto",
+                          "fontSize": 10.5,
+                          "fontWeight": "700",
+                          "letterSpacing": 0.4
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "wBjYs",
+                  "name": "Cell draft",
+                  "width": "fill_container",
+                  "fill": "$card",
+                  "cornerRadius": 6,
+                  "gap": 6,
+                  "padding": [
+                    10,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "y59WF",
+                      "name": "Title",
+                      "fill": "$ink1",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Retry webhook deliveries",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "eYeG2",
+                      "name": "Marker",
+                      "gap": 4,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "J6PYI",
+                          "name": "circle-check-big",
+                          "width": 14,
+                          "height": 14,
+                          "icon": "circle-check-big",
+                          "library": "lucide",
+                          "fill": "$okText"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "YxxnS",
+                      "name": "Pill",
+                      "fill": "#f76b1526",
+                      "cornerRadius": 4,
+                      "padding": [
+                        3,
+                        6
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "bWxcc",
+                          "name": "Pill text",
+                          "fill": "$amberText",
+                          "content": "NEEDS REVIEW",
+                          "fontFamily": "Roboto",
+                          "fontSize": 10.5,
+                          "fontWeight": "700",
+                          "letterSpacing": 0.4
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "YBg6d",
+                  "name": "Cell heads",
+                  "width": "fill_container",
+                  "fill": "$card",
+                  "cornerRadius": 6,
+                  "gap": 6,
+                  "padding": [
+                    10,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "d8LAMJ",
+                      "name": "Title",
+                      "fill": "$ink1",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Cache the rate table",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "PdkeQ",
+                      "name": "Marker",
+                      "gap": 4,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "y3x5Xo",
+                          "name": "bell",
+                          "width": 14,
+                          "height": 14,
+                          "icon": "bell",
+                          "library": "lucide",
+                          "fill": "$accentText"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "y1ojgl",
+                      "name": "Slack marks",
+                      "gap": 6,
+                      "padding": [
+                        2,
+                        4
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "lptxm",
+                          "name": "Emoji",
+                          "fill": "$ink2",
+                          "content": "👀",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "v0sWz",
+                          "name": "Slack logo",
+                          "context": "Ka - svg",
+                          "clip": true,
+                          "width": 14,
+                          "height": 14,
+                          "layout": "none",
+                          "children": [
+                            {
+                              "type": "path",
+                              "id": "TDxwc",
+                              "x": 0,
+                              "y": 7.376214981079102,
+                              "geometry": "M2.94136 1.4707c0 0.80944-0.66125 1.4707-1.47069 1.4707-0.80945 0-1.47067-0.66126-1.47067-1.4707 0-0.80945 0.66126-1.4707 1.4707-1.4707l1.4707 0 0 1.4707-0.00004 0z m0.74106 0c0-0.80945 0.66125-1.4707 1.4707-1.4707 0.80944 0 1.4707 0.66125 1.4707 1.4707l0 3.68242c0 0.80945-0.66125 1.4707-1.4707 1.4707-0.80944 0-1.4707-0.66125-1.4707-1.4707l0-3.68242z",
+                              "fill": "#E3066A",
+                              "width": 6.6238203048706055,
+                              "height": 6.623819351196289
+                            },
+                            {
+                              "type": "path",
+                              "id": "TLe2Z",
+                              "x": 0,
+                              "y": 0,
+                              "geometry": "M5.15309 2.94136c-0.80944 0-1.4707-0.66125-1.4707-1.47069 0-0.80945 0.66125-1.47067 1.4707-1.47067 0.80944 0 1.4707 0.66126 1.4707 1.4707l0 1.4707-1.4707 0 0-0.00004z m0 0.74106c0.80944 0 1.4707 0.66125 1.4707 1.4707 0 0.80944-0.66126 1.4707-1.4707 1.4707l-3.68239 0c-0.80944 0-1.4707-0.66125-1.4707-1.4707 0-0.80944 0.66126-1.4707 1.4707-1.4707l3.68242 0-0.00003 0z",
+                              "fill": "#00B3FF",
+                              "width": 6.623785495758057,
+                              "height": 6.6238203048706055
+                            },
+                            {
+                              "type": "path",
+                              "id": "Gf4TJ",
+                              "x": 7.3761796951293945,
+                              "y": 0,
+                              "geometry": "M3.68246 5.15309c0-0.80944 0.66126-1.4707 1.4707-1.4707 0.80944 0 1.4707 0.66125 1.47069 1.4707 0 0.80944-0.66125 1.4707-1.47069 1.4707l-1.4707 0 0-1.4707z m-0.74106 0c0 0.80944-0.66126 1.4707-1.4707 1.4707-0.80945 0-1.4707-0.66126-1.4707-1.4707l0-3.68239c0-0.80944 0.66125-1.4707 1.4707-1.4707 0.80944 0 1.4707 0.66126 1.4707 1.4707l0 3.68242 0-0.00003z",
+                              "fill": "#41B658",
+                              "width": 6.623854637145996,
+                              "height": 6.623785495758057
+                            },
+                            {
+                              "type": "path",
+                              "id": "f2CRjY",
+                              "x": 7.376214981079102,
+                              "y": 7.3761796951293945,
+                              "geometry": "M1.4707 3.68246c0.80944 0 1.4707 0.66126 1.4707 1.4707 0 0.80944-0.66126 1.4707-1.4707 1.47069-0.80945 0-1.4707-0.66125-1.4707-1.47069l0-1.4707 1.4707 0z m0-0.74106c-0.80945 0-1.4707-0.66126-1.4707-1.4707 0-0.80945 0.66125-1.4707 1.4707-1.4707l3.68242 0c0.80945 0 1.4707 0.66125 1.4707 1.4707 0 0.80944-0.66125 1.4707-1.4707 1.4707l-3.68242 0z",
+                              "fill": "#FCC003",
+                              "width": 6.623819351196289,
+                              "height": 6.623854637145996
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "lXky1",
+                      "name": "Pill",
+                      "fill": "#3e63dd2b",
+                      "cornerRadius": 4,
+                      "padding": [
+                        3,
+                        6
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "YYGLA",
+                          "name": "Pill text",
+                          "fill": "$accentText",
+                          "content": "COMMENTED",
+                          "fontFamily": "Roboto",
+                          "fontSize": 10.5,
+                          "fontWeight": "700",
+                          "letterSpacing": 0.4
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "IQj15",
+              "name": "B · CHECK AND WORD",
+              "width": "fill_container",
+              "gap": 16,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "UPPXG",
+                  "name": "Label",
+                  "width": 200,
+                  "layout": "vertical",
+                  "gap": 6,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "RFzoY",
+                      "name": "Caption",
+                      "fill": "$ink1",
+                      "content": "B · CHECK AND WORD",
+                      "fontFamily": "Inter",
+                      "fontSize": 12,
+                      "fontWeight": "600",
+                      "letterSpacing": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "Z6yxQY",
+                      "name": "Desc",
+                      "fill": "$ink2",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "The header's flag grammar: icon plus a colored word. Loudest, costs about 50px.",
+                      "lineHeight": 1.4,
+                      "fontFamily": "Inter",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "e5jkct",
+                  "name": "Cell slack",
+                  "width": "fill_container",
+                  "fill": "$card",
+                  "cornerRadius": 6,
+                  "gap": 6,
+                  "padding": [
+                    10,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "z5vhu",
+                      "name": "Title",
+                      "fill": "$ink1",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Show refund reasons",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "oAmwz",
+                      "name": "Marker",
+                      "gap": 4,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "etcEO",
+                          "name": "circle-check-big",
+                          "width": 14,
+                          "height": 14,
+                          "icon": "circle-check-big",
+                          "library": "lucide",
+                          "fill": "$okText"
+                        },
+                        {
+                          "type": "text",
+                          "id": "iXUJj",
+                          "name": "Word",
+                          "fill": "$okText",
+                          "content": "ready",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "FE95Q",
+                      "name": "Slack marks",
+                      "gap": 6,
+                      "padding": [
+                        2,
+                        4
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "VNzVX",
+                          "name": "Emoji",
+                          "fill": "$ink2",
+                          "content": "👀",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "A89da",
+                          "name": "Slack logo",
+                          "context": "Ka - svg",
+                          "clip": true,
+                          "width": 14,
+                          "height": 14,
+                          "layout": "none",
+                          "children": [
+                            {
+                              "type": "path",
+                              "id": "U2PmFc",
+                              "x": 0,
+                              "y": 7.376214981079102,
+                              "geometry": "M2.94136 1.4707c0 0.80944-0.66125 1.4707-1.47069 1.4707-0.80945 0-1.47067-0.66126-1.47067-1.4707 0-0.80945 0.66126-1.4707 1.4707-1.4707l1.4707 0 0 1.4707-0.00004 0z m0.74106 0c0-0.80945 0.66125-1.4707 1.4707-1.4707 0.80944 0 1.4707 0.66125 1.4707 1.4707l0 3.68242c0 0.80945-0.66125 1.4707-1.4707 1.4707-0.80944 0-1.4707-0.66125-1.4707-1.4707l0-3.68242z",
+                              "fill": "#E3066A",
+                              "width": 6.6238203048706055,
+                              "height": 6.623819351196289
+                            },
+                            {
+                              "type": "path",
+                              "id": "h8Qu1Z",
+                              "x": 0,
+                              "y": 0,
+                              "geometry": "M5.15309 2.94136c-0.80944 0-1.4707-0.66125-1.4707-1.47069 0-0.80945 0.66125-1.47067 1.4707-1.47067 0.80944 0 1.4707 0.66126 1.4707 1.4707l0 1.4707-1.4707 0 0-0.00004z m0 0.74106c0.80944 0 1.4707 0.66125 1.4707 1.4707 0 0.80944-0.66126 1.4707-1.4707 1.4707l-3.68239 0c-0.80944 0-1.4707-0.66125-1.4707-1.4707 0-0.80944 0.66126-1.4707 1.4707-1.4707l3.68242 0-0.00003 0z",
+                              "fill": "#00B3FF",
+                              "width": 6.623785495758057,
+                              "height": 6.6238203048706055
+                            },
+                            {
+                              "type": "path",
+                              "id": "paSkz",
+                              "x": 7.3761796951293945,
+                              "y": 0,
+                              "geometry": "M3.68246 5.15309c0-0.80944 0.66126-1.4707 1.4707-1.4707 0.80944 0 1.4707 0.66125 1.47069 1.4707 0 0.80944-0.66125 1.4707-1.47069 1.4707l-1.4707 0 0-1.4707z m-0.74106 0c0 0.80944-0.66126 1.4707-1.4707 1.4707-0.80945 0-1.4707-0.66126-1.4707-1.4707l0-3.68239c0-0.80944 0.66125-1.4707 1.4707-1.4707 0.80944 0 1.4707 0.66126 1.4707 1.4707l0 3.68242 0-0.00003z",
+                              "fill": "#41B658",
+                              "width": 6.623854637145996,
+                              "height": 6.623785495758057
+                            },
+                            {
+                              "type": "path",
+                              "id": "Ct546",
+                              "x": 7.376214981079102,
+                              "y": 7.3761796951293945,
+                              "geometry": "M1.4707 3.68246c0.80944 0 1.4707 0.66126 1.4707 1.4707 0 0.80944-0.66126 1.4707-1.4707 1.47069-0.80945 0-1.4707-0.66125-1.4707-1.47069l0-1.4707 1.4707 0z m0-0.74106c-0.80945 0-1.4707-0.66126-1.4707-1.4707 0-0.80945 0.66125-1.4707 1.4707-1.4707l3.68242 0c0.80945 0 1.4707 0.66125 1.4707 1.4707 0 0.80944-0.66125 1.4707-1.4707 1.4707l-3.68242 0z",
+                              "fill": "#FCC003",
+                              "width": 6.623819351196289,
+                              "height": 6.623854637145996
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "KzZ4a",
+                      "name": "Pill",
+                      "fill": "#f76b1526",
+                      "cornerRadius": 4,
+                      "padding": [
+                        3,
+                        6
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "l5u2a",
+                          "name": "Pill text",
+                          "fill": "$amberText",
+                          "content": "NEEDS REVIEW",
+                          "fontFamily": "Roboto",
+                          "fontSize": 10.5,
+                          "fontWeight": "700",
+                          "letterSpacing": 0.4
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "aEKa8",
+                  "name": "Cell label",
+                  "width": "fill_container",
+                  "fill": "$card",
+                  "cornerRadius": 6,
+                  "gap": 6,
+                  "padding": [
+                    10,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "BE8Tg",
+                      "name": "Title",
+                      "fill": "$ink1",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Split the export job",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "ObdbG",
+                      "name": "Marker",
+                      "gap": 4,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "O8spNG",
+                          "name": "circle-check-big",
+                          "width": 14,
+                          "height": 14,
+                          "icon": "circle-check-big",
+                          "library": "lucide",
+                          "fill": "$okText"
+                        },
+                        {
+                          "type": "text",
+                          "id": "Nd2Cd",
+                          "name": "Word",
+                          "fill": "$okText",
+                          "content": "ready",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "UM1iV",
+                      "name": "Pill",
+                      "fill": "#f76b1526",
+                      "cornerRadius": 4,
+                      "padding": [
+                        3,
+                        6
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "ddfRC",
+                          "name": "Pill text",
+                          "fill": "$amberText",
+                          "content": "NEEDS REVIEW",
+                          "fontFamily": "Roboto",
+                          "fontSize": 10.5,
+                          "fontWeight": "700",
+                          "letterSpacing": 0.4
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "K1ToP",
+                  "name": "Cell draft",
+                  "width": "fill_container",
+                  "fill": "$card",
+                  "cornerRadius": 6,
+                  "gap": 6,
+                  "padding": [
+                    10,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "N9U5D",
+                      "name": "Title",
+                      "fill": "$ink1",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Retry webhook deliveries",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "R7cJK",
+                      "name": "Marker",
+                      "gap": 4,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "w8A6Cc",
+                          "name": "circle-check-big",
+                          "width": 14,
+                          "height": 14,
+                          "icon": "circle-check-big",
+                          "library": "lucide",
+                          "fill": "$okText"
+                        },
+                        {
+                          "type": "text",
+                          "id": "Spn1K",
+                          "name": "Word",
+                          "fill": "$okText",
+                          "content": "ready",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "ssPfM",
+                      "name": "Pill",
+                      "fill": "#f76b1526",
+                      "cornerRadius": 4,
+                      "padding": [
+                        3,
+                        6
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "vqXJp",
+                          "name": "Pill text",
+                          "fill": "$amberText",
+                          "content": "NEEDS REVIEW",
+                          "fontFamily": "Roboto",
+                          "fontSize": 10.5,
+                          "fontWeight": "700",
+                          "letterSpacing": 0.4
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "HLWuI",
+                  "name": "Cell heads",
+                  "width": "fill_container",
+                  "fill": "$card",
+                  "cornerRadius": 6,
+                  "gap": 6,
+                  "padding": [
+                    10,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "fpJWF",
+                      "name": "Title",
+                      "fill": "$ink1",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Cache the rate table",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "N9JrNw",
+                      "name": "Marker",
+                      "gap": 4,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "C5e8Ew",
+                          "name": "bell",
+                          "width": 14,
+                          "height": 14,
+                          "icon": "bell",
+                          "library": "lucide",
+                          "fill": "$accentText"
+                        },
+                        {
+                          "type": "text",
+                          "id": "TspAR",
+                          "name": "Word",
+                          "fill": "$accentText",
+                          "content": "Dana: ready",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "CptoF",
+                      "name": "Slack marks",
+                      "gap": 6,
+                      "padding": [
+                        2,
+                        4
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "Ye0LH",
+                          "name": "Emoji",
+                          "fill": "$ink2",
+                          "content": "👀",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "QJALY",
+                          "name": "Slack logo",
+                          "context": "Ka - svg",
+                          "clip": true,
+                          "width": 14,
+                          "height": 14,
+                          "layout": "none",
+                          "children": [
+                            {
+                              "type": "path",
+                              "id": "QZMBb",
+                              "x": 0,
+                              "y": 7.376214981079102,
+                              "geometry": "M2.94136 1.4707c0 0.80944-0.66125 1.4707-1.47069 1.4707-0.80945 0-1.47067-0.66126-1.47067-1.4707 0-0.80945 0.66126-1.4707 1.4707-1.4707l1.4707 0 0 1.4707-0.00004 0z m0.74106 0c0-0.80945 0.66125-1.4707 1.4707-1.4707 0.80944 0 1.4707 0.66125 1.4707 1.4707l0 3.68242c0 0.80945-0.66125 1.4707-1.4707 1.4707-0.80944 0-1.4707-0.66125-1.4707-1.4707l0-3.68242z",
+                              "fill": "#E3066A",
+                              "width": 6.6238203048706055,
+                              "height": 6.623819351196289
+                            },
+                            {
+                              "type": "path",
+                              "id": "HpTJc",
+                              "x": 0,
+                              "y": 0,
+                              "geometry": "M5.15309 2.94136c-0.80944 0-1.4707-0.66125-1.4707-1.47069 0-0.80945 0.66125-1.47067 1.4707-1.47067 0.80944 0 1.4707 0.66126 1.4707 1.4707l0 1.4707-1.4707 0 0-0.00004z m0 0.74106c0.80944 0 1.4707 0.66125 1.4707 1.4707 0 0.80944-0.66126 1.4707-1.4707 1.4707l-3.68239 0c-0.80944 0-1.4707-0.66125-1.4707-1.4707 0-0.80944 0.66126-1.4707 1.4707-1.4707l3.68242 0-0.00003 0z",
+                              "fill": "#00B3FF",
+                              "width": 6.623785495758057,
+                              "height": 6.6238203048706055
+                            },
+                            {
+                              "type": "path",
+                              "id": "VpOKK",
+                              "x": 7.3761796951293945,
+                              "y": 0,
+                              "geometry": "M3.68246 5.15309c0-0.80944 0.66126-1.4707 1.4707-1.4707 0.80944 0 1.4707 0.66125 1.47069 1.4707 0 0.80944-0.66125 1.4707-1.47069 1.4707l-1.4707 0 0-1.4707z m-0.74106 0c0 0.80944-0.66126 1.4707-1.4707 1.4707-0.80945 0-1.4707-0.66126-1.4707-1.4707l0-3.68239c0-0.80944 0.66125-1.4707 1.4707-1.4707 0.80944 0 1.4707 0.66126 1.4707 1.4707l0 3.68242 0-0.00003z",
+                              "fill": "#41B658",
+                              "width": 6.623854637145996,
+                              "height": 6.623785495758057
+                            },
+                            {
+                              "type": "path",
+                              "id": "VBKhV",
+                              "x": 7.376214981079102,
+                              "y": 7.3761796951293945,
+                              "geometry": "M1.4707 3.68246c0.80944 0 1.4707 0.66126 1.4707 1.4707 0 0.80944-0.66126 1.4707-1.4707 1.47069-0.80945 0-1.4707-0.66125-1.4707-1.47069l0-1.4707 1.4707 0z m0-0.74106c-0.80945 0-1.4707-0.66126-1.4707-1.4707 0-0.80945 0.66125-1.4707 1.4707-1.4707l3.68242 0c0.80945 0 1.4707 0.66125 1.4707 1.4707 0 0.80944-0.66125 1.4707-1.4707 1.4707l-3.68242 0z",
+                              "fill": "#FCC003",
+                              "width": 6.623819351196289,
+                              "height": 6.623854637145996
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "oJei8",
+                      "name": "Pill",
+                      "fill": "#3e63dd2b",
+                      "cornerRadius": 4,
+                      "padding": [
+                        3,
+                        6
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "vT4ml",
+                          "name": "Pill text",
+                          "fill": "$accentText",
+                          "content": "COMMENTED",
+                          "fontFamily": "Roboto",
+                          "fontSize": 10.5,
+                          "fontWeight": "700",
+                          "letterSpacing": 0.4
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "Cil4t",
+              "name": "C · THE SIGNAL'S OWN GLYPH",
+              "width": "fill_container",
+              "gap": 16,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "cPTxl",
+                  "name": "Label",
+                  "width": 200,
+                  "layout": "vertical",
+                  "gap": 6,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "h82am",
+                      "name": "Caption",
+                      "fill": "$ink1",
+                      "content": "C · THE SIGNAL'S OWN GLYPH",
+                      "fontFamily": "Inter",
+                      "fontSize": 12,
+                      "fontWeight": "600",
+                      "letterSpacing": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "ZT2yW",
+                      "name": "Desc",
+                      "fill": "$ink2",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "What matched, drawn: the label as a tag in its GitLab color, a check for out of draft. Slack is already its logo.",
+                      "lineHeight": 1.4,
+                      "fontFamily": "Inter",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "sLruE",
+                  "name": "Cell slack",
+                  "width": "fill_container",
+                  "fill": "$card",
+                  "cornerRadius": 6,
+                  "gap": 6,
+                  "padding": [
+                    10,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "Vq79I",
+                      "name": "Title",
+                      "fill": "$ink1",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Show refund reasons",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "XVa4E",
+                      "name": "Slack marks",
+                      "gap": 6,
+                      "padding": [
+                        2,
+                        4
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "XEDsp",
+                          "name": "Emoji",
+                          "fill": "$ink2",
+                          "content": "👀",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "HUBDa",
+                          "name": "Slack logo",
+                          "context": "Ka - svg",
+                          "clip": true,
+                          "width": 14,
+                          "height": 14,
+                          "layout": "none",
+                          "children": [
+                            {
+                              "type": "path",
+                              "id": "l3rvsw",
+                              "x": 0,
+                              "y": 7.376214981079102,
+                              "geometry": "M2.94136 1.4707c0 0.80944-0.66125 1.4707-1.47069 1.4707-0.80945 0-1.47067-0.66126-1.47067-1.4707 0-0.80945 0.66126-1.4707 1.4707-1.4707l1.4707 0 0 1.4707-0.00004 0z m0.74106 0c0-0.80945 0.66125-1.4707 1.4707-1.4707 0.80944 0 1.4707 0.66125 1.4707 1.4707l0 3.68242c0 0.80945-0.66125 1.4707-1.4707 1.4707-0.80944 0-1.4707-0.66125-1.4707-1.4707l0-3.68242z",
+                              "fill": "#E3066A",
+                              "width": 6.6238203048706055,
+                              "height": 6.623819351196289
+                            },
+                            {
+                              "type": "path",
+                              "id": "Zdtn8",
+                              "x": 0,
+                              "y": 0,
+                              "geometry": "M5.15309 2.94136c-0.80944 0-1.4707-0.66125-1.4707-1.47069 0-0.80945 0.66125-1.47067 1.4707-1.47067 0.80944 0 1.4707 0.66126 1.4707 1.4707l0 1.4707-1.4707 0 0-0.00004z m0 0.74106c0.80944 0 1.4707 0.66125 1.4707 1.4707 0 0.80944-0.66126 1.4707-1.4707 1.4707l-3.68239 0c-0.80944 0-1.4707-0.66125-1.4707-1.4707 0-0.80944 0.66126-1.4707 1.4707-1.4707l3.68242 0-0.00003 0z",
+                              "fill": "#00B3FF",
+                              "width": 6.623785495758057,
+                              "height": 6.6238203048706055
+                            },
+                            {
+                              "type": "path",
+                              "id": "PnLBH",
+                              "x": 7.3761796951293945,
+                              "y": 0,
+                              "geometry": "M3.68246 5.15309c0-0.80944 0.66126-1.4707 1.4707-1.4707 0.80944 0 1.4707 0.66125 1.47069 1.4707 0 0.80944-0.66125 1.4707-1.47069 1.4707l-1.4707 0 0-1.4707z m-0.74106 0c0 0.80944-0.66126 1.4707-1.4707 1.4707-0.80945 0-1.4707-0.66126-1.4707-1.4707l0-3.68239c0-0.80944 0.66125-1.4707 1.4707-1.4707 0.80944 0 1.4707 0.66126 1.4707 1.4707l0 3.68242 0-0.00003z",
+                              "fill": "#41B658",
+                              "width": 6.623854637145996,
+                              "height": 6.623785495758057
+                            },
+                            {
+                              "type": "path",
+                              "id": "AXv2d",
+                              "x": 7.376214981079102,
+                              "y": 7.3761796951293945,
+                              "geometry": "M1.4707 3.68246c0.80944 0 1.4707 0.66126 1.4707 1.4707 0 0.80944-0.66126 1.4707-1.4707 1.47069-0.80945 0-1.4707-0.66125-1.4707-1.47069l0-1.4707 1.4707 0z m0-0.74106c-0.80945 0-1.4707-0.66126-1.4707-1.4707 0-0.80945 0.66125-1.4707 1.4707-1.4707l3.68242 0c0.80945 0 1.4707 0.66125 1.4707 1.4707 0 0.80944-0.66125 1.4707-1.4707 1.4707l-3.68242 0z",
+                              "fill": "#FCC003",
+                              "width": 6.623819351196289,
+                              "height": 6.623854637145996
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "qH41r",
+                      "name": "Pill",
+                      "fill": "#f76b1526",
+                      "cornerRadius": 4,
+                      "padding": [
+                        3,
+                        6
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "Oq0Fe",
+                          "name": "Pill text",
+                          "fill": "$amberText",
+                          "content": "NEEDS REVIEW",
+                          "fontFamily": "Roboto",
+                          "fontSize": 10.5,
+                          "fontWeight": "700",
+                          "letterSpacing": 0.4
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "wJJF0",
+                  "name": "Cell label",
+                  "width": "fill_container",
+                  "fill": "$card",
+                  "cornerRadius": 6,
+                  "gap": 6,
+                  "padding": [
+                    10,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "ggUc1",
+                      "name": "Title",
+                      "fill": "$ink1",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Split the export job",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "vD0tu",
+                      "name": "Marker",
+                      "gap": 4,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "GY8a5",
+                          "name": "tag",
+                          "width": 14,
+                          "height": 14,
+                          "icon": "tag",
+                          "library": "lucide",
+                          "fill": "#1F75CB"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "x0UOL",
+                      "name": "Pill",
+                      "fill": "#f76b1526",
+                      "cornerRadius": 4,
+                      "padding": [
+                        3,
+                        6
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "q0xV6",
+                          "name": "Pill text",
+                          "fill": "$amberText",
+                          "content": "NEEDS REVIEW",
+                          "fontFamily": "Roboto",
+                          "fontSize": 10.5,
+                          "fontWeight": "700",
+                          "letterSpacing": 0.4
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "jt6e7",
+                  "name": "Cell draft",
+                  "width": "fill_container",
+                  "fill": "$card",
+                  "cornerRadius": 6,
+                  "gap": 6,
+                  "padding": [
+                    10,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "sAtFf",
+                      "name": "Title",
+                      "fill": "$ink1",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Retry webhook deliveries",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "chlPW",
+                      "name": "Marker",
+                      "gap": 4,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "Pyp4s",
+                          "name": "circle-check-big",
+                          "width": 14,
+                          "height": 14,
+                          "icon": "circle-check-big",
+                          "library": "lucide",
+                          "fill": "$okText"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "ewSYm",
+                      "name": "Pill",
+                      "fill": "#f76b1526",
+                      "cornerRadius": 4,
+                      "padding": [
+                        3,
+                        6
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "n7LFi",
+                          "name": "Pill text",
+                          "fill": "$amberText",
+                          "content": "NEEDS REVIEW",
+                          "fontFamily": "Roboto",
+                          "fontSize": 10.5,
+                          "fontWeight": "700",
+                          "letterSpacing": 0.4
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "vq0hs",
+                  "name": "Cell heads",
+                  "width": "fill_container",
+                  "fill": "$card",
+                  "cornerRadius": 6,
+                  "gap": 6,
+                  "padding": [
+                    10,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "QMRMx",
+                      "name": "Title",
+                      "fill": "$ink1",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Cache the rate table",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "Bf6tQ",
+                      "name": "Marker",
+                      "gap": 4,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "OvlV8",
+                          "name": "bell",
+                          "width": 14,
+                          "height": 14,
+                          "icon": "bell",
+                          "library": "lucide",
+                          "fill": "$accentText"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "nKamU",
+                      "name": "Slack marks",
+                      "gap": 6,
+                      "padding": [
+                        2,
+                        4
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "jhTC9",
+                          "name": "Emoji",
+                          "fill": "$ink2",
+                          "content": "👀",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "OlETI",
+                          "name": "Slack logo",
+                          "context": "Ka - svg",
+                          "clip": true,
+                          "width": 14,
+                          "height": 14,
+                          "layout": "none",
+                          "children": [
+                            {
+                              "type": "path",
+                              "id": "oa2dA",
+                              "x": 0,
+                              "y": 7.376214981079102,
+                              "geometry": "M2.94136 1.4707c0 0.80944-0.66125 1.4707-1.47069 1.4707-0.80945 0-1.47067-0.66126-1.47067-1.4707 0-0.80945 0.66126-1.4707 1.4707-1.4707l1.4707 0 0 1.4707-0.00004 0z m0.74106 0c0-0.80945 0.66125-1.4707 1.4707-1.4707 0.80944 0 1.4707 0.66125 1.4707 1.4707l0 3.68242c0 0.80945-0.66125 1.4707-1.4707 1.4707-0.80944 0-1.4707-0.66125-1.4707-1.4707l0-3.68242z",
+                              "fill": "#E3066A",
+                              "width": 6.6238203048706055,
+                              "height": 6.623819351196289
+                            },
+                            {
+                              "type": "path",
+                              "id": "j5gSA",
+                              "x": 0,
+                              "y": 0,
+                              "geometry": "M5.15309 2.94136c-0.80944 0-1.4707-0.66125-1.4707-1.47069 0-0.80945 0.66125-1.47067 1.4707-1.47067 0.80944 0 1.4707 0.66126 1.4707 1.4707l0 1.4707-1.4707 0 0-0.00004z m0 0.74106c0.80944 0 1.4707 0.66125 1.4707 1.4707 0 0.80944-0.66126 1.4707-1.4707 1.4707l-3.68239 0c-0.80944 0-1.4707-0.66125-1.4707-1.4707 0-0.80944 0.66126-1.4707 1.4707-1.4707l3.68242 0-0.00003 0z",
+                              "fill": "#00B3FF",
+                              "width": 6.623785495758057,
+                              "height": 6.6238203048706055
+                            },
+                            {
+                              "type": "path",
+                              "id": "kWMqn",
+                              "x": 7.3761796951293945,
+                              "y": 0,
+                              "geometry": "M3.68246 5.15309c0-0.80944 0.66126-1.4707 1.4707-1.4707 0.80944 0 1.4707 0.66125 1.47069 1.4707 0 0.80944-0.66125 1.4707-1.47069 1.4707l-1.4707 0 0-1.4707z m-0.74106 0c0 0.80944-0.66126 1.4707-1.4707 1.4707-0.80945 0-1.4707-0.66126-1.4707-1.4707l0-3.68239c0-0.80944 0.66125-1.4707 1.4707-1.4707 0.80944 0 1.4707 0.66126 1.4707 1.4707l0 3.68242 0-0.00003z",
+                              "fill": "#41B658",
+                              "width": 6.623854637145996,
+                              "height": 6.623785495758057
+                            },
+                            {
+                              "type": "path",
+                              "id": "BVtNJ",
+                              "x": 7.376214981079102,
+                              "y": 7.3761796951293945,
+                              "geometry": "M1.4707 3.68246c0.80944 0 1.4707 0.66126 1.4707 1.4707 0 0.80944-0.66126 1.4707-1.4707 1.47069-0.80945 0-1.4707-0.66125-1.4707-1.47069l0-1.4707 1.4707 0z m0-0.74106c-0.80945 0-1.4707-0.66126-1.4707-1.4707 0-0.80945 0.66125-1.4707 1.4707-1.4707l3.68242 0c0.80945 0 1.4707 0.66125 1.4707 1.4707 0 0.80944-0.66125 1.4707-1.4707 1.4707l-3.68242 0z",
+                              "fill": "#FCC003",
+                              "width": 6.623819351196289,
+                              "height": 6.623854637145996
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "W69udJ",
+                      "name": "Pill",
+                      "fill": "#3e63dd2b",
+                      "cornerRadius": 4,
+                      "padding": [
+                        3,
+                        6
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "wjqR1",
+                          "name": "Pill text",
+                          "fill": "$accentText",
+                          "content": "COMMENTED",
+                          "fontFamily": "Roboto",
+                          "fontSize": 10.5,
+                          "fontWeight": "700",
+                          "letterSpacing": 0.4
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "oDv49",
+              "name": "Tooltip row",
+              "width": "fill_container",
+              "gap": 16,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "jiJIl",
+                  "name": "Label",
+                  "width": 200,
+                  "layout": "vertical",
+                  "gap": 6,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "bmrZA",
+                      "name": "Caption",
+                      "fill": "$ink1",
+                      "content": "HOVER, ANY OPTION",
+                      "fontFamily": "Inter",
+                      "fontSize": 12,
+                      "fontWeight": "600",
+                      "letterSpacing": 1
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "tBfTy",
+                  "name": "Tooltip",
+                  "fill": "$ink1",
+                  "cornerRadius": 6,
+                  "layout": "vertical",
+                  "gap": 4,
+                  "padding": [
+                    8,
+                    10
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "diBA8",
+                      "name": "Line 1",
+                      "fill": "$card",
+                      "content": "Ready: Ready For Review label, out of draft",
+                      "fontFamily": "Inter",
+                      "fontSize": 12,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "type": "text",
+                      "id": "S0qJx",
+                      "name": "Line 2",
+                      "opacity": 0.75,
+                      "fill": "$card",
+                      "content": "Rule: label and not draft",
+                      "fontFamily": "Inter",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "jSpY5",
+      "x": 1370,
+      "y": 2150,
+      "name": "R2 · The Ready marker on the row (dark)",
+      "theme": {
+        "mode": "dark"
+      },
+      "clip": true,
+      "width": 1960,
+      "fill": "$ground",
+      "layout": "vertical",
+      "gap": 28,
+      "padding": 56,
+      "children": [
+        {
+          "type": "text",
+          "id": "JRifJ",
+          "name": "Title",
+          "fill": "$ink1",
+          "content": "R2 · The Ready marker on the row",
+          "fontFamily": "Inter",
+          "fontSize": 26,
+          "fontWeight": "600"
+        },
+        {
+          "type": "text",
+          "id": "kuboY",
+          "name": "Lede",
+          "fill": "$ink2",
+          "textGrowth": "fixed-width",
+          "width": "fill_container",
+          "content": "Line 0's right corner, where the Slack marks and the pill live. The marker shows once the team's ready rule matches, beside the Slack logo, in color so it reads at a glance. Hovering it names the signals that matched. A teammate's heads-up (board-79) is a marker too, in its own color. Not ready shows nothing.",
+          "lineHeight": 1.5,
+          "fontFamily": "Inter",
+          "fontSize": 15,
+          "fontWeight": "normal"
+        },
+        {
+          "type": "frame",
+          "id": "w7XJ2T",
+          "name": "Grid",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 12,
+          "children": [
+            {
+              "type": "frame",
+              "id": "HUWZp",
+              "name": "Header",
+              "width": "fill_container",
+              "gap": 16,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "fGCAl",
+                  "name": "Spacer",
+                  "width": 200,
+                  "height": 1
+                },
+                {
+                  "type": "text",
+                  "id": "ZqF3i",
+                  "name": "READY · POSTED IN SLACK",
+                  "fill": "$muted",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "content": "READY · POSTED IN SLACK",
+                  "fontFamily": "Inter",
+                  "fontSize": 11,
+                  "fontWeight": "600",
+                  "letterSpacing": 1
+                },
+                {
+                  "type": "text",
+                  "id": "tIpJY",
+                  "name": "READY · LABEL, NOT POSTED",
+                  "fill": "$muted",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "content": "READY · LABEL, NOT POSTED",
+                  "fontFamily": "Inter",
+                  "fontSize": 11,
+                  "fontWeight": "600",
+                  "letterSpacing": 1
+                },
+                {
+                  "type": "text",
+                  "id": "XMA3O",
+                  "name": "READY · OUT OF DRAFT",
+                  "fill": "$muted",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "content": "READY · OUT OF DRAFT",
+                  "fontFamily": "Inter",
+                  "fontSize": 11,
+                  "fontWeight": "600",
+                  "letterSpacing": 1
+                },
+                {
+                  "type": "text",
+                  "id": "wG4xK",
+                  "name": "HEADS-UP FROM A TEAMMATE",
+                  "fill": "$muted",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "content": "HEADS-UP FROM A TEAMMATE",
+                  "fontFamily": "Inter",
+                  "fontSize": 11,
+                  "fontWeight": "600",
+                  "letterSpacing": 1
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "ofshB",
+              "name": "A · ONE CHECK",
+              "width": "fill_container",
+              "gap": 16,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "vkPFO",
+                  "name": "Label",
+                  "width": 200,
+                  "layout": "vertical",
+                  "gap": 6,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "QXBTL",
+                      "name": "Caption",
+                      "fill": "$ink1",
+                      "content": "A · ONE CHECK",
+                      "fontFamily": "Inter",
+                      "fontSize": 12,
+                      "fontWeight": "600",
+                      "letterSpacing": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "ILjcX",
+                      "name": "Desc",
+                      "fill": "$ink2",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Same green check whatever matched. Quietest; the tooltip says which signals.",
+                      "lineHeight": 1.4,
+                      "fontFamily": "Inter",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "tj9at",
+                  "name": "Cell slack",
+                  "width": "fill_container",
+                  "fill": "$card",
+                  "cornerRadius": 6,
+                  "gap": 6,
+                  "padding": [
+                    10,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "sozFI",
+                      "name": "Title",
+                      "fill": "$ink1",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Show refund reasons",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "VRnBH",
+                      "name": "Marker",
+                      "gap": 4,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "M754h",
+                          "name": "circle-check-big",
+                          "width": 14,
+                          "height": 14,
+                          "icon": "circle-check-big",
+                          "library": "lucide",
+                          "fill": "$okText"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "Lb3qU",
+                      "name": "Slack marks",
+                      "gap": 6,
+                      "padding": [
+                        2,
+                        4
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "Mu7lC",
+                          "name": "Emoji",
+                          "fill": "$ink2",
+                          "content": "👀",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "QxlFr",
+                          "name": "Slack logo",
+                          "context": "Ka - svg",
+                          "clip": true,
+                          "width": 14,
+                          "height": 14,
+                          "layout": "none",
+                          "children": [
+                            {
+                              "type": "path",
+                              "id": "HfytC",
+                              "x": 0,
+                              "y": 7.376214981079102,
+                              "geometry": "M2.94136 1.4707c0 0.80944-0.66125 1.4707-1.47069 1.4707-0.80945 0-1.47067-0.66126-1.47067-1.4707 0-0.80945 0.66126-1.4707 1.4707-1.4707l1.4707 0 0 1.4707-0.00004 0z m0.74106 0c0-0.80945 0.66125-1.4707 1.4707-1.4707 0.80944 0 1.4707 0.66125 1.4707 1.4707l0 3.68242c0 0.80945-0.66125 1.4707-1.4707 1.4707-0.80944 0-1.4707-0.66125-1.4707-1.4707l0-3.68242z",
+                              "fill": "#E3066A",
+                              "width": 6.6238203048706055,
+                              "height": 6.623819351196289
+                            },
+                            {
+                              "type": "path",
+                              "id": "fF07l",
+                              "x": 0,
+                              "y": 0,
+                              "geometry": "M5.15309 2.94136c-0.80944 0-1.4707-0.66125-1.4707-1.47069 0-0.80945 0.66125-1.47067 1.4707-1.47067 0.80944 0 1.4707 0.66126 1.4707 1.4707l0 1.4707-1.4707 0 0-0.00004z m0 0.74106c0.80944 0 1.4707 0.66125 1.4707 1.4707 0 0.80944-0.66126 1.4707-1.4707 1.4707l-3.68239 0c-0.80944 0-1.4707-0.66125-1.4707-1.4707 0-0.80944 0.66126-1.4707 1.4707-1.4707l3.68242 0-0.00003 0z",
+                              "fill": "#00B3FF",
+                              "width": 6.623785495758057,
+                              "height": 6.6238203048706055
+                            },
+                            {
+                              "type": "path",
+                              "id": "LON9S",
+                              "x": 7.3761796951293945,
+                              "y": 0,
+                              "geometry": "M3.68246 5.15309c0-0.80944 0.66126-1.4707 1.4707-1.4707 0.80944 0 1.4707 0.66125 1.47069 1.4707 0 0.80944-0.66125 1.4707-1.47069 1.4707l-1.4707 0 0-1.4707z m-0.74106 0c0 0.80944-0.66126 1.4707-1.4707 1.4707-0.80945 0-1.4707-0.66126-1.4707-1.4707l0-3.68239c0-0.80944 0.66125-1.4707 1.4707-1.4707 0.80944 0 1.4707 0.66126 1.4707 1.4707l0 3.68242 0-0.00003z",
+                              "fill": "#41B658",
+                              "width": 6.623854637145996,
+                              "height": 6.623785495758057
+                            },
+                            {
+                              "type": "path",
+                              "id": "NfzRh",
+                              "x": 7.376214981079102,
+                              "y": 7.3761796951293945,
+                              "geometry": "M1.4707 3.68246c0.80944 0 1.4707 0.66126 1.4707 1.4707 0 0.80944-0.66126 1.4707-1.4707 1.47069-0.80945 0-1.4707-0.66125-1.4707-1.47069l0-1.4707 1.4707 0z m0-0.74106c-0.80945 0-1.4707-0.66126-1.4707-1.4707 0-0.80945 0.66125-1.4707 1.4707-1.4707l3.68242 0c0.80945 0 1.4707 0.66125 1.4707 1.4707 0 0.80944-0.66125 1.4707-1.4707 1.4707l-3.68242 0z",
+                              "fill": "#FCC003",
+                              "width": 6.623819351196289,
+                              "height": 6.623854637145996
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "N8LPA",
+                      "name": "Pill",
+                      "fill": "#f76b1526",
+                      "cornerRadius": 4,
+                      "padding": [
+                        3,
+                        6
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "TcqZh",
+                          "name": "Pill text",
+                          "fill": "$amberText",
+                          "content": "NEEDS REVIEW",
+                          "fontFamily": "Roboto",
+                          "fontSize": 10.5,
+                          "fontWeight": "700",
+                          "letterSpacing": 0.4
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "igzpn",
+                  "name": "Cell label",
+                  "width": "fill_container",
+                  "fill": "$card",
+                  "cornerRadius": 6,
+                  "gap": 6,
+                  "padding": [
+                    10,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "cwKsM",
+                      "name": "Title",
+                      "fill": "$ink1",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Split the export job",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "MOgDV",
+                      "name": "Marker",
+                      "gap": 4,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "T7jix9",
+                          "name": "circle-check-big",
+                          "width": 14,
+                          "height": 14,
+                          "icon": "circle-check-big",
+                          "library": "lucide",
+                          "fill": "$okText"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "i10Mm",
+                      "name": "Pill",
+                      "fill": "#f76b1526",
+                      "cornerRadius": 4,
+                      "padding": [
+                        3,
+                        6
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "caeAq",
+                          "name": "Pill text",
+                          "fill": "$amberText",
+                          "content": "NEEDS REVIEW",
+                          "fontFamily": "Roboto",
+                          "fontSize": 10.5,
+                          "fontWeight": "700",
+                          "letterSpacing": 0.4
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "zPtkf",
+                  "name": "Cell draft",
+                  "width": "fill_container",
+                  "fill": "$card",
+                  "cornerRadius": 6,
+                  "gap": 6,
+                  "padding": [
+                    10,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "lhtDk",
+                      "name": "Title",
+                      "fill": "$ink1",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Retry webhook deliveries",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "Icyj6",
+                      "name": "Marker",
+                      "gap": 4,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "j475aj",
+                          "name": "circle-check-big",
+                          "width": 14,
+                          "height": 14,
+                          "icon": "circle-check-big",
+                          "library": "lucide",
+                          "fill": "$okText"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "XMxf3",
+                      "name": "Pill",
+                      "fill": "#f76b1526",
+                      "cornerRadius": 4,
+                      "padding": [
+                        3,
+                        6
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "MitUP",
+                          "name": "Pill text",
+                          "fill": "$amberText",
+                          "content": "NEEDS REVIEW",
+                          "fontFamily": "Roboto",
+                          "fontSize": 10.5,
+                          "fontWeight": "700",
+                          "letterSpacing": 0.4
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "JrTHD",
+                  "name": "Cell heads",
+                  "width": "fill_container",
+                  "fill": "$card",
+                  "cornerRadius": 6,
+                  "gap": 6,
+                  "padding": [
+                    10,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "iMqrs",
+                      "name": "Title",
+                      "fill": "$ink1",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Cache the rate table",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "f4K92",
+                      "name": "Marker",
+                      "gap": 4,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "U4vi8",
+                          "name": "bell",
+                          "width": 14,
+                          "height": 14,
+                          "icon": "bell",
+                          "library": "lucide",
+                          "fill": "$accentText"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "ChRi6",
+                      "name": "Slack marks",
+                      "gap": 6,
+                      "padding": [
+                        2,
+                        4
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "iXH0F",
+                          "name": "Emoji",
+                          "fill": "$ink2",
+                          "content": "👀",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "M6bxH1",
+                          "name": "Slack logo",
+                          "context": "Ka - svg",
+                          "clip": true,
+                          "width": 14,
+                          "height": 14,
+                          "layout": "none",
+                          "children": [
+                            {
+                              "type": "path",
+                              "id": "Q4hRFb",
+                              "x": 0,
+                              "y": 7.376214981079102,
+                              "geometry": "M2.94136 1.4707c0 0.80944-0.66125 1.4707-1.47069 1.4707-0.80945 0-1.47067-0.66126-1.47067-1.4707 0-0.80945 0.66126-1.4707 1.4707-1.4707l1.4707 0 0 1.4707-0.00004 0z m0.74106 0c0-0.80945 0.66125-1.4707 1.4707-1.4707 0.80944 0 1.4707 0.66125 1.4707 1.4707l0 3.68242c0 0.80945-0.66125 1.4707-1.4707 1.4707-0.80944 0-1.4707-0.66125-1.4707-1.4707l0-3.68242z",
+                              "fill": "#E3066A",
+                              "width": 6.6238203048706055,
+                              "height": 6.623819351196289
+                            },
+                            {
+                              "type": "path",
+                              "id": "z1lAa",
+                              "x": 0,
+                              "y": 0,
+                              "geometry": "M5.15309 2.94136c-0.80944 0-1.4707-0.66125-1.4707-1.47069 0-0.80945 0.66125-1.47067 1.4707-1.47067 0.80944 0 1.4707 0.66126 1.4707 1.4707l0 1.4707-1.4707 0 0-0.00004z m0 0.74106c0.80944 0 1.4707 0.66125 1.4707 1.4707 0 0.80944-0.66126 1.4707-1.4707 1.4707l-3.68239 0c-0.80944 0-1.4707-0.66125-1.4707-1.4707 0-0.80944 0.66126-1.4707 1.4707-1.4707l3.68242 0-0.00003 0z",
+                              "fill": "#00B3FF",
+                              "width": 6.623785495758057,
+                              "height": 6.6238203048706055
+                            },
+                            {
+                              "type": "path",
+                              "id": "ssqtn",
+                              "x": 7.3761796951293945,
+                              "y": 0,
+                              "geometry": "M3.68246 5.15309c0-0.80944 0.66126-1.4707 1.4707-1.4707 0.80944 0 1.4707 0.66125 1.47069 1.4707 0 0.80944-0.66125 1.4707-1.47069 1.4707l-1.4707 0 0-1.4707z m-0.74106 0c0 0.80944-0.66126 1.4707-1.4707 1.4707-0.80945 0-1.4707-0.66126-1.4707-1.4707l0-3.68239c0-0.80944 0.66125-1.4707 1.4707-1.4707 0.80944 0 1.4707 0.66126 1.4707 1.4707l0 3.68242 0-0.00003z",
+                              "fill": "#41B658",
+                              "width": 6.623854637145996,
+                              "height": 6.623785495758057
+                            },
+                            {
+                              "type": "path",
+                              "id": "vBpKK",
+                              "x": 7.376214981079102,
+                              "y": 7.3761796951293945,
+                              "geometry": "M1.4707 3.68246c0.80944 0 1.4707 0.66126 1.4707 1.4707 0 0.80944-0.66126 1.4707-1.4707 1.47069-0.80945 0-1.4707-0.66125-1.4707-1.47069l0-1.4707 1.4707 0z m0-0.74106c-0.80945 0-1.4707-0.66126-1.4707-1.4707 0-0.80945 0.66125-1.4707 1.4707-1.4707l3.68242 0c0.80945 0 1.4707 0.66125 1.4707 1.4707 0 0.80944-0.66125 1.4707-1.4707 1.4707l-3.68242 0z",
+                              "fill": "#FCC003",
+                              "width": 6.623819351196289,
+                              "height": 6.623854637145996
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "BrynT",
+                      "name": "Pill",
+                      "fill": "#3e63dd2b",
+                      "cornerRadius": 4,
+                      "padding": [
+                        3,
+                        6
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "GmxYv",
+                          "name": "Pill text",
+                          "fill": "$accentText",
+                          "content": "COMMENTED",
+                          "fontFamily": "Roboto",
+                          "fontSize": 10.5,
+                          "fontWeight": "700",
+                          "letterSpacing": 0.4
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "kYMlr",
+              "name": "B · CHECK AND WORD",
+              "width": "fill_container",
+              "gap": 16,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "xmPNE",
+                  "name": "Label",
+                  "width": 200,
+                  "layout": "vertical",
+                  "gap": 6,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "SAqZz",
+                      "name": "Caption",
+                      "fill": "$ink1",
+                      "content": "B · CHECK AND WORD",
+                      "fontFamily": "Inter",
+                      "fontSize": 12,
+                      "fontWeight": "600",
+                      "letterSpacing": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "k3QeAp",
+                      "name": "Desc",
+                      "fill": "$ink2",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "The header's flag grammar: icon plus a colored word. Loudest, costs about 50px.",
+                      "lineHeight": 1.4,
+                      "fontFamily": "Inter",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "eSnVm",
+                  "name": "Cell slack",
+                  "width": "fill_container",
+                  "fill": "$card",
+                  "cornerRadius": 6,
+                  "gap": 6,
+                  "padding": [
+                    10,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "sEeDl",
+                      "name": "Title",
+                      "fill": "$ink1",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Show refund reasons",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "YMJZf",
+                      "name": "Marker",
+                      "gap": 4,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "s0BsFh",
+                          "name": "circle-check-big",
+                          "width": 14,
+                          "height": 14,
+                          "icon": "circle-check-big",
+                          "library": "lucide",
+                          "fill": "$okText"
+                        },
+                        {
+                          "type": "text",
+                          "id": "FbSf2",
+                          "name": "Word",
+                          "fill": "$okText",
+                          "content": "ready",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "MkqAF",
+                      "name": "Slack marks",
+                      "gap": 6,
+                      "padding": [
+                        2,
+                        4
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "HeUbP",
+                          "name": "Emoji",
+                          "fill": "$ink2",
+                          "content": "👀",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "VG2dE",
+                          "name": "Slack logo",
+                          "context": "Ka - svg",
+                          "clip": true,
+                          "width": 14,
+                          "height": 14,
+                          "layout": "none",
+                          "children": [
+                            {
+                              "type": "path",
+                              "id": "oznQh",
+                              "x": 0,
+                              "y": 7.376214981079102,
+                              "geometry": "M2.94136 1.4707c0 0.80944-0.66125 1.4707-1.47069 1.4707-0.80945 0-1.47067-0.66126-1.47067-1.4707 0-0.80945 0.66126-1.4707 1.4707-1.4707l1.4707 0 0 1.4707-0.00004 0z m0.74106 0c0-0.80945 0.66125-1.4707 1.4707-1.4707 0.80944 0 1.4707 0.66125 1.4707 1.4707l0 3.68242c0 0.80945-0.66125 1.4707-1.4707 1.4707-0.80944 0-1.4707-0.66125-1.4707-1.4707l0-3.68242z",
+                              "fill": "#E3066A",
+                              "width": 6.6238203048706055,
+                              "height": 6.623819351196289
+                            },
+                            {
+                              "type": "path",
+                              "id": "ETYq7",
+                              "x": 0,
+                              "y": 0,
+                              "geometry": "M5.15309 2.94136c-0.80944 0-1.4707-0.66125-1.4707-1.47069 0-0.80945 0.66125-1.47067 1.4707-1.47067 0.80944 0 1.4707 0.66126 1.4707 1.4707l0 1.4707-1.4707 0 0-0.00004z m0 0.74106c0.80944 0 1.4707 0.66125 1.4707 1.4707 0 0.80944-0.66126 1.4707-1.4707 1.4707l-3.68239 0c-0.80944 0-1.4707-0.66125-1.4707-1.4707 0-0.80944 0.66126-1.4707 1.4707-1.4707l3.68242 0-0.00003 0z",
+                              "fill": "#00B3FF",
+                              "width": 6.623785495758057,
+                              "height": 6.6238203048706055
+                            },
+                            {
+                              "type": "path",
+                              "id": "b3tp9",
+                              "x": 7.3761796951293945,
+                              "y": 0,
+                              "geometry": "M3.68246 5.15309c0-0.80944 0.66126-1.4707 1.4707-1.4707 0.80944 0 1.4707 0.66125 1.47069 1.4707 0 0.80944-0.66125 1.4707-1.47069 1.4707l-1.4707 0 0-1.4707z m-0.74106 0c0 0.80944-0.66126 1.4707-1.4707 1.4707-0.80945 0-1.4707-0.66126-1.4707-1.4707l0-3.68239c0-0.80944 0.66125-1.4707 1.4707-1.4707 0.80944 0 1.4707 0.66126 1.4707 1.4707l0 3.68242 0-0.00003z",
+                              "fill": "#41B658",
+                              "width": 6.623854637145996,
+                              "height": 6.623785495758057
+                            },
+                            {
+                              "type": "path",
+                              "id": "TkD5W",
+                              "x": 7.376214981079102,
+                              "y": 7.3761796951293945,
+                              "geometry": "M1.4707 3.68246c0.80944 0 1.4707 0.66126 1.4707 1.4707 0 0.80944-0.66126 1.4707-1.4707 1.47069-0.80945 0-1.4707-0.66125-1.4707-1.47069l0-1.4707 1.4707 0z m0-0.74106c-0.80945 0-1.4707-0.66126-1.4707-1.4707 0-0.80945 0.66125-1.4707 1.4707-1.4707l3.68242 0c0.80945 0 1.4707 0.66125 1.4707 1.4707 0 0.80944-0.66125 1.4707-1.4707 1.4707l-3.68242 0z",
+                              "fill": "#FCC003",
+                              "width": 6.623819351196289,
+                              "height": 6.623854637145996
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "SsqbV",
+                      "name": "Pill",
+                      "fill": "#f76b1526",
+                      "cornerRadius": 4,
+                      "padding": [
+                        3,
+                        6
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "nBuPY",
+                          "name": "Pill text",
+                          "fill": "$amberText",
+                          "content": "NEEDS REVIEW",
+                          "fontFamily": "Roboto",
+                          "fontSize": 10.5,
+                          "fontWeight": "700",
+                          "letterSpacing": 0.4
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "b0lzMy",
+                  "name": "Cell label",
+                  "width": "fill_container",
+                  "fill": "$card",
+                  "cornerRadius": 6,
+                  "gap": 6,
+                  "padding": [
+                    10,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "jQqr5",
+                      "name": "Title",
+                      "fill": "$ink1",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Split the export job",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "u3DEvx",
+                      "name": "Marker",
+                      "gap": 4,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "bPmbB",
+                          "name": "circle-check-big",
+                          "width": 14,
+                          "height": 14,
+                          "icon": "circle-check-big",
+                          "library": "lucide",
+                          "fill": "$okText"
+                        },
+                        {
+                          "type": "text",
+                          "id": "ZmdFj",
+                          "name": "Word",
+                          "fill": "$okText",
+                          "content": "ready",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "VpLnq",
+                      "name": "Pill",
+                      "fill": "#f76b1526",
+                      "cornerRadius": 4,
+                      "padding": [
+                        3,
+                        6
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "iHgaC",
+                          "name": "Pill text",
+                          "fill": "$amberText",
+                          "content": "NEEDS REVIEW",
+                          "fontFamily": "Roboto",
+                          "fontSize": 10.5,
+                          "fontWeight": "700",
+                          "letterSpacing": 0.4
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "z0NA9r",
+                  "name": "Cell draft",
+                  "width": "fill_container",
+                  "fill": "$card",
+                  "cornerRadius": 6,
+                  "gap": 6,
+                  "padding": [
+                    10,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "P8ApwB",
+                      "name": "Title",
+                      "fill": "$ink1",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Retry webhook deliveries",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "stE7E",
+                      "name": "Marker",
+                      "gap": 4,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "jcSmF",
+                          "name": "circle-check-big",
+                          "width": 14,
+                          "height": 14,
+                          "icon": "circle-check-big",
+                          "library": "lucide",
+                          "fill": "$okText"
+                        },
+                        {
+                          "type": "text",
+                          "id": "ujej5",
+                          "name": "Word",
+                          "fill": "$okText",
+                          "content": "ready",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "dhGvh",
+                      "name": "Pill",
+                      "fill": "#f76b1526",
+                      "cornerRadius": 4,
+                      "padding": [
+                        3,
+                        6
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "WfHB6",
+                          "name": "Pill text",
+                          "fill": "$amberText",
+                          "content": "NEEDS REVIEW",
+                          "fontFamily": "Roboto",
+                          "fontSize": 10.5,
+                          "fontWeight": "700",
+                          "letterSpacing": 0.4
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "U6YJg4",
+                  "name": "Cell heads",
+                  "width": "fill_container",
+                  "fill": "$card",
+                  "cornerRadius": 6,
+                  "gap": 6,
+                  "padding": [
+                    10,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "NBy37",
+                      "name": "Title",
+                      "fill": "$ink1",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Cache the rate table",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "nFNWo",
+                      "name": "Marker",
+                      "gap": 4,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "vRu1o",
+                          "name": "bell",
+                          "width": 14,
+                          "height": 14,
+                          "icon": "bell",
+                          "library": "lucide",
+                          "fill": "$accentText"
+                        },
+                        {
+                          "type": "text",
+                          "id": "Vn8xl",
+                          "name": "Word",
+                          "fill": "$accentText",
+                          "content": "Dana: ready",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "PPQVy",
+                      "name": "Slack marks",
+                      "gap": 6,
+                      "padding": [
+                        2,
+                        4
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "hXhYA",
+                          "name": "Emoji",
+                          "fill": "$ink2",
+                          "content": "👀",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "deB4j",
+                          "name": "Slack logo",
+                          "context": "Ka - svg",
+                          "clip": true,
+                          "width": 14,
+                          "height": 14,
+                          "layout": "none",
+                          "children": [
+                            {
+                              "type": "path",
+                              "id": "hPEAf",
+                              "x": 0,
+                              "y": 7.376214981079102,
+                              "geometry": "M2.94136 1.4707c0 0.80944-0.66125 1.4707-1.47069 1.4707-0.80945 0-1.47067-0.66126-1.47067-1.4707 0-0.80945 0.66126-1.4707 1.4707-1.4707l1.4707 0 0 1.4707-0.00004 0z m0.74106 0c0-0.80945 0.66125-1.4707 1.4707-1.4707 0.80944 0 1.4707 0.66125 1.4707 1.4707l0 3.68242c0 0.80945-0.66125 1.4707-1.4707 1.4707-0.80944 0-1.4707-0.66125-1.4707-1.4707l0-3.68242z",
+                              "fill": "#E3066A",
+                              "width": 6.6238203048706055,
+                              "height": 6.623819351196289
+                            },
+                            {
+                              "type": "path",
+                              "id": "AQ2Pr",
+                              "x": 0,
+                              "y": 0,
+                              "geometry": "M5.15309 2.94136c-0.80944 0-1.4707-0.66125-1.4707-1.47069 0-0.80945 0.66125-1.47067 1.4707-1.47067 0.80944 0 1.4707 0.66126 1.4707 1.4707l0 1.4707-1.4707 0 0-0.00004z m0 0.74106c0.80944 0 1.4707 0.66125 1.4707 1.4707 0 0.80944-0.66126 1.4707-1.4707 1.4707l-3.68239 0c-0.80944 0-1.4707-0.66125-1.4707-1.4707 0-0.80944 0.66126-1.4707 1.4707-1.4707l3.68242 0-0.00003 0z",
+                              "fill": "#00B3FF",
+                              "width": 6.623785495758057,
+                              "height": 6.6238203048706055
+                            },
+                            {
+                              "type": "path",
+                              "id": "EvJL9",
+                              "x": 7.3761796951293945,
+                              "y": 0,
+                              "geometry": "M3.68246 5.15309c0-0.80944 0.66126-1.4707 1.4707-1.4707 0.80944 0 1.4707 0.66125 1.47069 1.4707 0 0.80944-0.66125 1.4707-1.47069 1.4707l-1.4707 0 0-1.4707z m-0.74106 0c0 0.80944-0.66126 1.4707-1.4707 1.4707-0.80945 0-1.4707-0.66126-1.4707-1.4707l0-3.68239c0-0.80944 0.66125-1.4707 1.4707-1.4707 0.80944 0 1.4707 0.66126 1.4707 1.4707l0 3.68242 0-0.00003z",
+                              "fill": "#41B658",
+                              "width": 6.623854637145996,
+                              "height": 6.623785495758057
+                            },
+                            {
+                              "type": "path",
+                              "id": "p1EJr",
+                              "x": 7.376214981079102,
+                              "y": 7.3761796951293945,
+                              "geometry": "M1.4707 3.68246c0.80944 0 1.4707 0.66126 1.4707 1.4707 0 0.80944-0.66126 1.4707-1.4707 1.47069-0.80945 0-1.4707-0.66125-1.4707-1.47069l0-1.4707 1.4707 0z m0-0.74106c-0.80945 0-1.4707-0.66126-1.4707-1.4707 0-0.80945 0.66125-1.4707 1.4707-1.4707l3.68242 0c0.80945 0 1.4707 0.66125 1.4707 1.4707 0 0.80944-0.66125 1.4707-1.4707 1.4707l-3.68242 0z",
+                              "fill": "#FCC003",
+                              "width": 6.623819351196289,
+                              "height": 6.623854637145996
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "FnSkY",
+                      "name": "Pill",
+                      "fill": "#3e63dd2b",
+                      "cornerRadius": 4,
+                      "padding": [
+                        3,
+                        6
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "QI8pZ",
+                          "name": "Pill text",
+                          "fill": "$accentText",
+                          "content": "COMMENTED",
+                          "fontFamily": "Roboto",
+                          "fontSize": 10.5,
+                          "fontWeight": "700",
+                          "letterSpacing": 0.4
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "U8rOX",
+              "name": "C · THE SIGNAL'S OWN GLYPH",
+              "width": "fill_container",
+              "gap": 16,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "yRsd1",
+                  "name": "Label",
+                  "width": 200,
+                  "layout": "vertical",
+                  "gap": 6,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "DRS6x",
+                      "name": "Caption",
+                      "fill": "$ink1",
+                      "content": "C · THE SIGNAL'S OWN GLYPH",
+                      "fontFamily": "Inter",
+                      "fontSize": 12,
+                      "fontWeight": "600",
+                      "letterSpacing": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "Zjb95",
+                      "name": "Desc",
+                      "fill": "$ink2",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "What matched, drawn: the label as a tag in its GitLab color, a check for out of draft. Slack is already its logo.",
+                      "lineHeight": 1.4,
+                      "fontFamily": "Inter",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "aUbgf",
+                  "name": "Cell slack",
+                  "width": "fill_container",
+                  "fill": "$card",
+                  "cornerRadius": 6,
+                  "gap": 6,
+                  "padding": [
+                    10,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "K3vOe",
+                      "name": "Title",
+                      "fill": "$ink1",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Show refund reasons",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "QSwQX",
+                      "name": "Slack marks",
+                      "gap": 6,
+                      "padding": [
+                        2,
+                        4
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "IIqu4",
+                          "name": "Emoji",
+                          "fill": "$ink2",
+                          "content": "👀",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "eslY5",
+                          "name": "Slack logo",
+                          "context": "Ka - svg",
+                          "clip": true,
+                          "width": 14,
+                          "height": 14,
+                          "layout": "none",
+                          "children": [
+                            {
+                              "type": "path",
+                              "id": "kWaC5",
+                              "x": 0,
+                              "y": 7.376214981079102,
+                              "geometry": "M2.94136 1.4707c0 0.80944-0.66125 1.4707-1.47069 1.4707-0.80945 0-1.47067-0.66126-1.47067-1.4707 0-0.80945 0.66126-1.4707 1.4707-1.4707l1.4707 0 0 1.4707-0.00004 0z m0.74106 0c0-0.80945 0.66125-1.4707 1.4707-1.4707 0.80944 0 1.4707 0.66125 1.4707 1.4707l0 3.68242c0 0.80945-0.66125 1.4707-1.4707 1.4707-0.80944 0-1.4707-0.66125-1.4707-1.4707l0-3.68242z",
+                              "fill": "#E3066A",
+                              "width": 6.6238203048706055,
+                              "height": 6.623819351196289
+                            },
+                            {
+                              "type": "path",
+                              "id": "aEQAm",
+                              "x": 0,
+                              "y": 0,
+                              "geometry": "M5.15309 2.94136c-0.80944 0-1.4707-0.66125-1.4707-1.47069 0-0.80945 0.66125-1.47067 1.4707-1.47067 0.80944 0 1.4707 0.66126 1.4707 1.4707l0 1.4707-1.4707 0 0-0.00004z m0 0.74106c0.80944 0 1.4707 0.66125 1.4707 1.4707 0 0.80944-0.66126 1.4707-1.4707 1.4707l-3.68239 0c-0.80944 0-1.4707-0.66125-1.4707-1.4707 0-0.80944 0.66126-1.4707 1.4707-1.4707l3.68242 0-0.00003 0z",
+                              "fill": "#00B3FF",
+                              "width": 6.623785495758057,
+                              "height": 6.6238203048706055
+                            },
+                            {
+                              "type": "path",
+                              "id": "Al45l",
+                              "x": 7.3761796951293945,
+                              "y": 0,
+                              "geometry": "M3.68246 5.15309c0-0.80944 0.66126-1.4707 1.4707-1.4707 0.80944 0 1.4707 0.66125 1.47069 1.4707 0 0.80944-0.66125 1.4707-1.47069 1.4707l-1.4707 0 0-1.4707z m-0.74106 0c0 0.80944-0.66126 1.4707-1.4707 1.4707-0.80945 0-1.4707-0.66126-1.4707-1.4707l0-3.68239c0-0.80944 0.66125-1.4707 1.4707-1.4707 0.80944 0 1.4707 0.66126 1.4707 1.4707l0 3.68242 0-0.00003z",
+                              "fill": "#41B658",
+                              "width": 6.623854637145996,
+                              "height": 6.623785495758057
+                            },
+                            {
+                              "type": "path",
+                              "id": "a7dAgK",
+                              "x": 7.376214981079102,
+                              "y": 7.3761796951293945,
+                              "geometry": "M1.4707 3.68246c0.80944 0 1.4707 0.66126 1.4707 1.4707 0 0.80944-0.66126 1.4707-1.4707 1.47069-0.80945 0-1.4707-0.66125-1.4707-1.47069l0-1.4707 1.4707 0z m0-0.74106c-0.80945 0-1.4707-0.66126-1.4707-1.4707 0-0.80945 0.66125-1.4707 1.4707-1.4707l3.68242 0c0.80945 0 1.4707 0.66125 1.4707 1.4707 0 0.80944-0.66125 1.4707-1.4707 1.4707l-3.68242 0z",
+                              "fill": "#FCC003",
+                              "width": 6.623819351196289,
+                              "height": 6.623854637145996
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "Li1HH",
+                      "name": "Pill",
+                      "fill": "#f76b1526",
+                      "cornerRadius": 4,
+                      "padding": [
+                        3,
+                        6
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "U1Gb06",
+                          "name": "Pill text",
+                          "fill": "$amberText",
+                          "content": "NEEDS REVIEW",
+                          "fontFamily": "Roboto",
+                          "fontSize": 10.5,
+                          "fontWeight": "700",
+                          "letterSpacing": 0.4
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "PiwW3",
+                  "name": "Cell label",
+                  "width": "fill_container",
+                  "fill": "$card",
+                  "cornerRadius": 6,
+                  "gap": 6,
+                  "padding": [
+                    10,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "uMSBx",
+                      "name": "Title",
+                      "fill": "$ink1",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Split the export job",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "i2V1LQ",
+                      "name": "Marker",
+                      "gap": 4,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "tMGGI",
+                          "name": "tag",
+                          "width": 14,
+                          "height": 14,
+                          "icon": "tag",
+                          "library": "lucide",
+                          "fill": "#1F75CB"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "P8n45O",
+                      "name": "Pill",
+                      "fill": "#f76b1526",
+                      "cornerRadius": 4,
+                      "padding": [
+                        3,
+                        6
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "Wwgzv",
+                          "name": "Pill text",
+                          "fill": "$amberText",
+                          "content": "NEEDS REVIEW",
+                          "fontFamily": "Roboto",
+                          "fontSize": 10.5,
+                          "fontWeight": "700",
+                          "letterSpacing": 0.4
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "eHV4W",
+                  "name": "Cell draft",
+                  "width": "fill_container",
+                  "fill": "$card",
+                  "cornerRadius": 6,
+                  "gap": 6,
+                  "padding": [
+                    10,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "WGaQ8",
+                      "name": "Title",
+                      "fill": "$ink1",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Retry webhook deliveries",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "PCvxL",
+                      "name": "Marker",
+                      "gap": 4,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "KYs7a",
+                          "name": "circle-check-big",
+                          "width": 14,
+                          "height": 14,
+                          "icon": "circle-check-big",
+                          "library": "lucide",
+                          "fill": "$okText"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "b7GCq",
+                      "name": "Pill",
+                      "fill": "#f76b1526",
+                      "cornerRadius": 4,
+                      "padding": [
+                        3,
+                        6
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "aOnpu",
+                          "name": "Pill text",
+                          "fill": "$amberText",
+                          "content": "NEEDS REVIEW",
+                          "fontFamily": "Roboto",
+                          "fontSize": 10.5,
+                          "fontWeight": "700",
+                          "letterSpacing": 0.4
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "SZzrh",
+                  "name": "Cell heads",
+                  "width": "fill_container",
+                  "fill": "$card",
+                  "cornerRadius": 6,
+                  "gap": 6,
+                  "padding": [
+                    10,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "DnNjX",
+                      "name": "Title",
+                      "fill": "$ink1",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Cache the rate table",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "I5N4nF",
+                      "name": "Marker",
+                      "gap": 4,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "Xo18j",
+                          "name": "bell",
+                          "width": 14,
+                          "height": 14,
+                          "icon": "bell",
+                          "library": "lucide",
+                          "fill": "$accentText"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "UkSV7",
+                      "name": "Slack marks",
+                      "gap": 6,
+                      "padding": [
+                        2,
+                        4
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "rzRTg",
+                          "name": "Emoji",
+                          "fill": "$ink2",
+                          "content": "👀",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "ak21Q",
+                          "name": "Slack logo",
+                          "context": "Ka - svg",
+                          "clip": true,
+                          "width": 14,
+                          "height": 14,
+                          "layout": "none",
+                          "children": [
+                            {
+                              "type": "path",
+                              "id": "rZORe",
+                              "x": 0,
+                              "y": 7.376214981079102,
+                              "geometry": "M2.94136 1.4707c0 0.80944-0.66125 1.4707-1.47069 1.4707-0.80945 0-1.47067-0.66126-1.47067-1.4707 0-0.80945 0.66126-1.4707 1.4707-1.4707l1.4707 0 0 1.4707-0.00004 0z m0.74106 0c0-0.80945 0.66125-1.4707 1.4707-1.4707 0.80944 0 1.4707 0.66125 1.4707 1.4707l0 3.68242c0 0.80945-0.66125 1.4707-1.4707 1.4707-0.80944 0-1.4707-0.66125-1.4707-1.4707l0-3.68242z",
+                              "fill": "#E3066A",
+                              "width": 6.6238203048706055,
+                              "height": 6.623819351196289
+                            },
+                            {
+                              "type": "path",
+                              "id": "DzSdW",
+                              "x": 0,
+                              "y": 0,
+                              "geometry": "M5.15309 2.94136c-0.80944 0-1.4707-0.66125-1.4707-1.47069 0-0.80945 0.66125-1.47067 1.4707-1.47067 0.80944 0 1.4707 0.66126 1.4707 1.4707l0 1.4707-1.4707 0 0-0.00004z m0 0.74106c0.80944 0 1.4707 0.66125 1.4707 1.4707 0 0.80944-0.66126 1.4707-1.4707 1.4707l-3.68239 0c-0.80944 0-1.4707-0.66125-1.4707-1.4707 0-0.80944 0.66126-1.4707 1.4707-1.4707l3.68242 0-0.00003 0z",
+                              "fill": "#00B3FF",
+                              "width": 6.623785495758057,
+                              "height": 6.6238203048706055
+                            },
+                            {
+                              "type": "path",
+                              "id": "DohZf",
+                              "x": 7.3761796951293945,
+                              "y": 0,
+                              "geometry": "M3.68246 5.15309c0-0.80944 0.66126-1.4707 1.4707-1.4707 0.80944 0 1.4707 0.66125 1.47069 1.4707 0 0.80944-0.66125 1.4707-1.47069 1.4707l-1.4707 0 0-1.4707z m-0.74106 0c0 0.80944-0.66126 1.4707-1.4707 1.4707-0.80945 0-1.4707-0.66126-1.4707-1.4707l0-3.68239c0-0.80944 0.66125-1.4707 1.4707-1.4707 0.80944 0 1.4707 0.66126 1.4707 1.4707l0 3.68242 0-0.00003z",
+                              "fill": "#41B658",
+                              "width": 6.623854637145996,
+                              "height": 6.623785495758057
+                            },
+                            {
+                              "type": "path",
+                              "id": "XR5U6",
+                              "x": 7.376214981079102,
+                              "y": 7.3761796951293945,
+                              "geometry": "M1.4707 3.68246c0.80944 0 1.4707 0.66126 1.4707 1.4707 0 0.80944-0.66126 1.4707-1.4707 1.47069-0.80945 0-1.4707-0.66125-1.4707-1.47069l0-1.4707 1.4707 0z m0-0.74106c-0.80945 0-1.4707-0.66126-1.4707-1.4707 0-0.80945 0.66125-1.4707 1.4707-1.4707l3.68242 0c0.80945 0 1.4707 0.66125 1.4707 1.4707 0 0.80944-0.66125 1.4707-1.4707 1.4707l-3.68242 0z",
+                              "fill": "#FCC003",
+                              "width": 6.623819351196289,
+                              "height": 6.623854637145996
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "v3qpvU",
+                      "name": "Pill",
+                      "fill": "#3e63dd2b",
+                      "cornerRadius": 4,
+                      "padding": [
+                        3,
+                        6
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "L6uS04",
+                          "name": "Pill text",
+                          "fill": "$accentText",
+                          "content": "COMMENTED",
+                          "fontFamily": "Roboto",
+                          "fontSize": 10.5,
+                          "fontWeight": "700",
+                          "letterSpacing": 0.4
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "IRT7O",
+              "name": "Tooltip row",
+              "width": "fill_container",
+              "gap": 16,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "uTFM6",
+                  "name": "Label",
+                  "width": 200,
+                  "layout": "vertical",
+                  "gap": 6,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "SvvgJ",
+                      "name": "Caption",
+                      "fill": "$ink1",
+                      "content": "HOVER, ANY OPTION",
+                      "fontFamily": "Inter",
+                      "fontSize": 12,
+                      "fontWeight": "600",
+                      "letterSpacing": 1
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "E9x8H",
+                  "name": "Tooltip",
+                  "fill": "$ink1",
+                  "cornerRadius": 6,
+                  "layout": "vertical",
+                  "gap": 4,
+                  "padding": [
+                    8,
+                    10
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "egMLJ",
+                      "name": "Line 1",
+                      "fill": "$card",
+                      "content": "Ready: Ready For Review label, out of draft",
+                      "fontFamily": "Inter",
+                      "fontSize": 12,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "type": "text",
+                      "id": "X0VCZ7",
+                      "name": "Line 2",
+                      "opacity": 0.75,
+                      "fill": "$card",
+                      "content": "Rule: label and not draft",
+                      "fontFamily": "Inter",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
     }
   ],
   "themes": {
