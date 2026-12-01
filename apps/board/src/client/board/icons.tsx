@@ -141,6 +141,15 @@ export function FlagGlyph({ kind }: { kind: FlagKey }) {
   );
 }
 
+/** The ready-notice pennant, filled so it reads beside the Slack logo. */
+export function ReadyFlagGlyph() {
+  return (
+    <svg {...GLYPH} width={14} height={14} fill="currentColor">
+      <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1zM4 22v-7" />
+    </svg>
+  );
+}
+
 export function ArrowDownGlyph() {
   return (
     <svg {...GLYPH}>

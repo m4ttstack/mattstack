@@ -771,6 +771,16 @@ function rosterFromStore(resolve: GetSettingFn): {
     : { members: all, team: null };
 }
 
+/** The active team's usernames, lowercased; null on a Mac on no team. */
+export function activeTeamUsernames(
+  resolve: GetSettingFn = getSetting
+): string[] | null {
+  const { members, team } = rosterFromStore(resolve);
+  return team === null
+    ? null
+    : members.map(m => m.username.trim().toLowerCase());
+}
+
 /** Why this Mac may not change the roster (it lives in the org store, which
     only an org admin writes); null when it may. */
 export function rosterWriteRefusal(): string | null {

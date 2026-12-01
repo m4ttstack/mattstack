@@ -175,6 +175,13 @@ export interface PeerReviewInfo {
   /** When this board's owner dismissed an errored or parked review from the row. */
   dismissedAt?: number;
 }
+/** A teammate's board told this one the MR is ready for review. */
+export interface ReadyNoticeInfo {
+  from: string;
+  /** The roster's name for the sender, when the roster has one. */
+  fromName?: string;
+  receivedAt: number;
+}
 /** The re-review this board asked a peer for, and where that ask now stands.
     `reason` only comes with a rejection (the peer's own words for the refusal). */
 export interface SentNudgeInfo {
@@ -256,6 +263,7 @@ export type BoardMRWithReview = BoardMR & {
   noteAt?: string;
   peerReviews?: PeerReviewInfo[];
   sentNudge?: SentNudgeInfo;
+  readyNotice?: ReadyNoticeInfo;
   /** Each gate carries `executor` when the reconciler sweep's `openGateIds`
       names it -- the pane state currently blocking on that gate. */
   gates: Array<GateRow & { executor?: ExecutorState }>;

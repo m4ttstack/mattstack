@@ -7,7 +7,13 @@ import {
   type StepOutcome,
 } from '../ready-actions.ts';
 
-type PortName = 'clearDraft' | 'addLabels' | 'postTeam';
+type PortName =
+  | 'clearDraft'
+  | 'addLabels'
+  | 'postTeam'
+  | 'addReviewers'
+  | 'requestTeam'
+  | 'notifyPeers';
 
 function fakePorts(
   answers: Partial<Record<PortName, StepOutcome | Error>> = {}
@@ -30,6 +36,18 @@ function fakePorts(
     postTeam: () => {
       calls.push('postTeam');
       return answer('postTeam');
+    },
+    addReviewers: usernames => {
+      calls.push(`addReviewers:${usernames.join(',')}`);
+      return answer('addReviewers');
+    },
+    requestTeam: slug => {
+      calls.push(`requestTeam:${slug}`);
+      return answer('requestTeam');
+    },
+    notifyPeers: () => {
+      calls.push('notifyPeers');
+      return answer('notifyPeers');
     },
   };
   return { ports, calls };
@@ -175,17 +193,105 @@ describe('runReadyActions', () => {
     ).rejects.toBeInstanceOf(UnknownReadyAction);
   });
 
-  test('not-yet actions are skipped', async () => {
+  test('reviewers and githubTeam run with their usernames and slug', async () => {
+    const p = fakePorts();
     const steps = await runReadyActions({
-      actions: [{ kind: 'notifyPeers' }],
+      actions: [
+        { kind: 'reviewers', usernames: ['ana', 'bo'] },
+        { kind: 'githubTeam', slug: 'core' },
+      ],
       which: 'all',
       isDraft: false,
-      ports: fakePorts().ports,
+      ports: p.ports,
     });
-    expect(steps[1]).toEqual({
-      kind: 'notifyPeers',
-      status: 'skipped',
-      note: 'not available yet',
+    expect(p.calls).toEqual(['addReviewers:ana,bo', 'requestTeam:core']);
+    expect(steps.slice(1)).toEqual([
+      { kind: 'reviewers', status: 'done' },
+      { kind: 'githubTeam', status: 'done' },
+    ]);
+  });
+
+  test("a refused team request is a failed step carrying the forge's reason", async () => {
+    const p = fakePorts({
+      requestTeam: { ok: false, error: 'works only on GitHub' },
     });
+    const steps = await runReadyActions({
+      actions: [{ kind: 'githubTeam', slug: 'core' }],
+      which: 'githubTeam',
+      isDraft: false,
+      ports: p.ports,
+    });
+    expect(steps).toEqual([
+      { kind: 'githubTeam', status: 'failed', note: 'works only on GitHub' },
+    ]);
+  });
+
+  test('all runs reviewers, githubTeam and notifyPeers together in order', async () => {
+    const p = fakePorts({
+      requestTeam: { ok: false, error: 'works only on GitHub' },
+      notifyPeers: { ok: true, note: 'notified 1 teammate' },
+    });
+    const steps = await runReadyActions({
+      actions: [
+        { kind: 'reviewers', usernames: ['ana'] },
+        { kind: 'githubTeam', slug: 'core' },
+        { kind: 'notifyPeers' },
+      ],
+      which: 'all',
+      isDraft: true,
+      ports: p.ports,
+    });
+    expect(p.calls).toEqual([
+      'clearDraft',
+      'addReviewers:ana',
+      'requestTeam:core',
+      'notifyPeers',
+    ]);
+    expect(steps).toEqual([
+      { kind: 'clearDraft', status: 'done' },
+      { kind: 'reviewers', status: 'done' },
+      { kind: 'githubTeam', status: 'failed', note: 'works only on GitHub' },
+      { kind: 'notifyPeers', status: 'done', note: 'notified 1 teammate' },
+    ]);
+  });
+
+  test('notifyPeers alone runs the port and keeps its note', async () => {
+    const p = fakePorts({
+      notifyPeers: { ok: true, note: 'notified 2 teammates' },
+    });
+    const steps = await runReadyActions({
+      actions: [{ kind: 'notifyPeers' }],
+      which: 'notifyPeers',
+      isDraft: true,
+      ports: p.ports,
+    });
+    expect(p.calls).toEqual(['notifyPeers']);
+    expect(steps).toEqual([
+      { kind: 'notifyPeers', status: 'done', note: 'notified 2 teammates' },
+    ]);
+  });
+
+  test('all runs notifyPeers after clearDraft', async () => {
+    const p = fakePorts();
+    await runReadyActions({
+      actions: [{ kind: 'notifyPeers' }],
+      which: 'all',
+      isDraft: true,
+      ports: p.ports,
+    });
+    expect(p.calls).toEqual(['clearDraft', 'notifyPeers']);
+  });
+
+  test('a notifyPeers that throws is a failed step', async () => {
+    const p = fakePorts({ notifyPeers: new Error('disk full') });
+    const steps = await runReadyActions({
+      actions: [{ kind: 'notifyPeers' }],
+      which: 'notifyPeers',
+      isDraft: false,
+      ports: p.ports,
+    });
+    expect(steps).toEqual([
+      { kind: 'notifyPeers', status: 'failed', note: 'disk full' },
+    ]);
   });
 });

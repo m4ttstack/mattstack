@@ -20,6 +20,7 @@ import {
   type SettingScope,
 } from '@mattstack/rt-client';
 import {
+  activeTeamUsernames,
   applyRosterEdit,
   boardConfigured,
   DEFAULT_SLACK_EMOJI,
@@ -428,6 +429,18 @@ describe('loadConfig: store values get the normalization and validation parseCon
     teamView.team = () => 'sprockets';
     const empty = loadConfig(withRoster(twoTeams));
     expect(empty.members.map(m => m.username)).toEqual(['dev1', 'dev3']);
+  });
+
+  test('activeTeamUsernames is the active team, lowercased, and null on no team', () => {
+    const roster = withRoster([
+      { username: 'Dev1', teams: ['widgets'] },
+      { username: 'dev3', teams: ['gadgets'] },
+    ]);
+    expect(activeTeamUsernames(roster)).toBeNull();
+    teamView.team = () => 'widgets';
+    expect(activeTeamUsernames(roster)).toEqual(['dev1']);
+    teamView.team = () => 'sprockets';
+    expect(activeTeamUsernames(roster)).toBeNull();
   });
 
   test('a save from the everyone view replaces the roster as edited and puts nobody on a team', () => {

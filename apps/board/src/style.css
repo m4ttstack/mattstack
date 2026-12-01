@@ -601,6 +601,14 @@ body {
   gap: 6px;
   flex-shrink: 0;
 }
+/* Sits in the Slack marks' 6px rhythm, not line 0's 10px gap; the pennant's
+   weight is in its top half, so it drops a pixel to center on the logo. */
+.tui-ready-notice {
+  flex-shrink: 0;
+  margin-right: -4px;
+  transform: translateY(1px);
+  color: var(--text-cyan-vivid);
+}
 .tui-mark {
   display: inline-flex;
   align-items: center;

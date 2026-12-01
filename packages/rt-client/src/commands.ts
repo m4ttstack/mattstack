@@ -1065,9 +1065,12 @@ export interface Commands {
       Glance first, then REST; a partial failure is ok:false naming what
       landed, and every field is idempotent, so retrying with the failed
       fields is safe. `applied` lists the fields that landed, in write order.
-      Refused as `nothing to update` when no field would change anything. */
+      Refused as `nothing to update` when no field would change anything.
+      addReviewers requests review from usernames not already on the MR,
+      keeping the rest (a name already there is a no-op); requestTeam asks a
+      GitHub team (by slug) for review and is refused on GitLab. Both run last. */
   "mr:update": {
-    payload: { repoName: string; iid: number; title?: string; description?: string; addLabels?: string[]; removeLabels?: string[]; squash?: boolean };
+    payload: { repoName: string; iid: number; title?: string; description?: string; addLabels?: string[]; removeLabels?: string[]; squash?: boolean; addReviewers?: string[]; requestTeam?: string };
     data: { iid: number; url: string; applied: string[] };
   };
 

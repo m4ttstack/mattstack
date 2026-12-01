@@ -113,21 +113,52 @@ export async function githubSetDraft(
   return { kind: 'refused', reason: refusedReason(res.error, 'mr:action') };
 }
 
-export async function githubAddLabels(
+type MrUpdateFields = {
+  addLabels?: string[];
+  addReviewers?: string[];
+  requestTeam?: string;
+};
+
+async function mrUpdateWrite(
+  repoName: string,
+  iid: number,
+  fields: MrUpdateFields,
+  command: Command
+): Promise<GithubWriteResult> {
+  const res = await command('mr:update', { repoName, iid, ...fields }, OPTS);
+  if (res.ok) return { kind: 'done' };
+  if (unanswered(res.error))
+    return { kind: 'unanswered', reason: ACTION_UNANSWERED };
+  return { kind: 'refused', reason: refusedReason(res.error, 'mr:update') };
+}
+
+export function githubAddLabels(
   repoName: string,
   iid: number,
   labels: string[],
   command: Command = rtCommand
 ): Promise<GithubWriteResult> {
-  const res = await command(
-    'mr:update',
-    { repoName, iid, addLabels: labels },
-    OPTS
-  );
-  if (res.ok) return { kind: 'done' };
-  if (unanswered(res.error))
-    return { kind: 'unanswered', reason: ACTION_UNANSWERED };
-  return { kind: 'refused', reason: refusedReason(res.error, 'mr:update') };
+  return mrUpdateWrite(repoName, iid, { addLabels: labels }, command);
+}
+
+/** Either forge: the daemon keeps existing reviewers and skips names already on the MR. */
+export function forgeAddReviewers(
+  repoName: string,
+  iid: number,
+  usernames: string[],
+  command: Command = rtCommand
+): Promise<GithubWriteResult> {
+  return mrUpdateWrite(repoName, iid, { addReviewers: usernames }, command);
+}
+
+/** GitHub only; on a GitLab repo the daemon refuses, and that comes back as `refused`. */
+export function forgeRequestTeam(
+  repoName: string,
+  iid: number,
+  slug: string,
+  command: Command = rtCommand
+): Promise<GithubWriteResult> {
+  return mrUpdateWrite(repoName, iid, { requestTeam: slug }, command);
 }
 
 export async function githubPostNote(

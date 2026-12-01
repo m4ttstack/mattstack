@@ -108,6 +108,7 @@ function fakeDeps(): MaterializeDeps & {
     isOrgAdmin: () => true,
     async notifyAnnouncement() {},
     keepAnnouncement() {},
+    writeReadyNotice() {},
     writePeerReview(s) {
       peerReviews.push(s);
       return true;
@@ -190,6 +191,28 @@ describe('runPeerTick', () => {
       outbox
     );
     expect(client.acked).toEqual([['b', 'c']]);
+  });
+
+  test('a ready notice that could not be written is not acked, so the relay sends it again', async () => {
+    const outbox = freshDb();
+    const notice = (id: string, iid: number) =>
+      envelope({
+        id,
+        type: 'ready-notice',
+        payload: { mrUrl: `https://github.test/o/r/pull/${iid}`, iid },
+      });
+    const client = fakeClient([notice('a', 1), notice('b', 2)]);
+    await runPeerTick(
+      client,
+      {
+        ...fakeDeps(),
+        writeReadyNotice(n) {
+          if (n.iid === 1) throw new Error('database is locked');
+        },
+      },
+      outbox
+    );
+    expect(client.acked).toEqual([['b']]);
   });
 
   test("a throwing materialize doesn't stop the batch or skip the ack", async () => {
