@@ -60,7 +60,7 @@
 - Consumes: `scopesAt`, `signScope`, `KEYS_REL` (plan 1); `saveTrustRecord`, `writeScopeCopy` (plan 3); `Signer`.
 - Produces:
   - `signAllScopes(o: { git: Git; identity: OrgIdentity; branch: string; signer: Signer; keys: KeyDirectory; markerLayout: 6 }): Promise<{ manifests: Manifest[] }>`: writes `keys.json` and `layout: 6` in the marker, then every scope's `manifest.json` at `seq` 1, into the index.
-  - `recordSignedOrigin(o: { git; org; identity; branch; commit: string }): Promise<TrustRecord>`: the signing Mac's own record, `start` = `mark` = `commit`, every scope accepted at `seq` 1, and writes the one-time bootstrap marker (`trust/<org>/bootstrapped`), so this Mac never bootstraps.
+  - `recordSignedOrigin(o: { git; org; identity; branch; commit: string }): Promise<TrustRecord>`: the signing Mac's own record, `start` = `mark` = `commit`, each scope accepted at the manifest present at that commit (whatever its `seq`: 1 after create or convert, higher after recover or a trial), and writes the one-time bootstrap marker (`trust/<org>/bootstrapped`), so this Mac never bootstraps.
 
 - [ ] **Step 1: Write the failing tests** on `orgWorld()`: every scope signed at `seq` 1 verifies; the signer's record serves every scope from the tree; a second Mac anchored at that commit walks it as accepted.
 - [ ] **Step 2: Run** `bun test lib/team/signing/__tests__/sign-all.test.ts`. Expected: FAIL.
@@ -117,7 +117,7 @@ test("rt team create at layout 6 signs and records the creator's org (seam force
   - `bootstrapFromConversion(o: { git; org; branch; identity; tip: string; live: LiveChecks }): Promise<{ record: TrustRecord } | { hold: string }>`:
     - refuses (hold, "ask an org admin to re-anchor this Mac") when a bootstrap marker file exists in the trust folder: a Mac bootstraps once;
     - reads `preBumpHead` from the trust folder; none → hold;
-    - finds the conversion commit: the first commit on `ancestryPath(preBumpHead, tip)` whose marker says layout 6;
+    - finds the conversion commit: the earliest commit carrying a layout-6 marker in `preBumpHead`'s history or on `ancestryPath(preBumpHead, tip)`; bootstraps only when `preBumpHead` is an ancestor of it (otherwise hold, "ask an org admin to re-anchor this Mac"), so a Mac that already sits past a forged marker change never bootstraps onto a later forged conversion;
     - for **every** scope at that commit: `checkShape` at `seq` 1, signature verified against a key the forge lists for the signer (`forgeKeys`); the signer must be an admin or org owner in `preBumpHead`'s org store roles, with `keyListed` yes and `pushAccess` yes (`unreadable` skips the push part);
     - on success writes the bootstrap marker and a record with `start` = `mark` = the conversion commit and every scope accepted at `seq` 1, then `checkOrg` walks forward;
     - on any failure, hold with "ask an org admin to anchor this Mac"; never tampered.
@@ -170,7 +170,7 @@ test("an unverifiable forge holds without writing a record", ...);
 - Produces: `rt team recover --owners <u1,u2> [--json]`, runnable from a fresh clone with no trust record (the spec's case: every owner gone, an IT admin who never joined):
   - the prior owners and admins are taken from the caller's trust record when it has one, else from the roles block of the newest org manifest at the tip whose own signature verifies against the key directory at its commit (it need not be accepted: the check below is about forge access, which the forge answers, not the repo);
   - refuses unless the caller is repo admin (`repoAdmin` yes) and every one of those prior owners and admins has `pushAccess` "no"; any "unknown" or "unreadable" refuses with "rt can't confirm the old owners lost access";
-  - writes a roles block naming the new owners and a key directory holding the caller's forge-listed key, signs the org scope with that key (a recovery link), commits, pushes, and writes the caller's own record with `recordSignedOrigin`;
+  - writes a roles block naming the new owners and a key directory holding the caller's forge-listed key, builds the recovery link directly with `signScope` (not `commitSigned`, which needs a record), `prev` = the tip org manifest it verified, commits, pushes, and writes the caller's own record with `recordSignedOrigin`;
   - prints the follow-up: "Re-anchor each member: rt team anchor issue <username>".
 
 - [ ] **Step 1: Write the failing tests**: Review Focus 5 (push access yes → refused; unreadable → refused); a successful recovery from a fresh clone is accepted by an owner-capable Mac's walk; a read-only member Mac's walk holds at the recovery link as can't bridge; a non-admin is refused.
@@ -195,6 +195,7 @@ test("an unverifiable forge holds without writing a record", ...);
   - shows the candidates side by side (links, signers, files changed);
   - after the owner picks and confirms, adds a `Choice` to `record.choices` and an entry to `record.adopted`, then runs `checkOrg`; the walk accepts the chosen side only when it is valid by the normal rules from a link this Mac had already accepted, otherwise adopt refuses and removes the choice;
   - for a stopped restore, the choice keeps the history's chain, and the follow-up says to re-apply lost changes as new signed changes and re-anchor Macs that stay rewound;
+  - the follow-up always says: this choice lives on this Mac only; other Macs follow it only through an anchor issued after it (`rt team anchor issue <username>`);
   - when the chosen chain no longer names the caller as an org owner, refuses and prints the exit: remove the other person's push access on the forge, then `rt team recover`;
   - no `--yes`; refuses when stdin is not a TTY.
 
