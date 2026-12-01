@@ -242,14 +242,14 @@ test('every blocked row carries a reason', () => {
         );
 });
 
-test('a draft blocks merge and auto-merge, and offers mark ready', () => {
+test('a draft blocks merge and auto-merge, and offers set to ready', () => {
   const mr = MENU_STATES['own draft']!.mr;
   const by = Object.fromEntries(
     rowActions(mr, actionEnvOf(ownEnv, mr)).map(a => [a.key, a])
   );
   expect(by.merge?.blocked).toBe('draft');
   expect(by.setAutoMerge?.blocked).toBe('draft');
-  expect(by['mark-ready']?.blocked).toBeUndefined();
+  expect(by['set-ready']?.blocked).toBeUndefined();
   expect(by.rebase).toBeUndefined();
 });
 
@@ -704,7 +704,7 @@ test('bulk rebase skips an MR whose behind count is unknown', () => {
 
 test('one checked MR that cannot take an action hides it', () => {
   const keys = bulkActions([a, b, c], env3([a, b, c])).map(e => e.key);
-  for (const k of ['merge', 'request-review', 'mark-ready', 'mark-draft'])
+  for (const k of ['merge', 'request-review', 'set-ready', 'mark-draft'])
     expect(keys).not.toContain(k);
 });
 
@@ -1377,22 +1377,21 @@ test('approved and only waiting on ci: set auto-merge leads the menu', () => {
   expect(bulk.find(e => e.key === 'setAutoMerge')?.section).toBe('gitlab');
 });
 
-test('a draft of your own: mark ready leads the menu', () => {
+test('a draft of your own: set to ready leads the menu, in the accent', () => {
   const draft = mrx(1418, { ...ownIdle, isDraft: true } as never);
   expect(sections(draft, ownEnv).slice(0, 2)).toEqual([
-    'top:mark-ready',
+    'top:set-ready',
     'top:post-slack',
   ]);
-  expect(sections(draft, ownEnv)).not.toContain('gitlab:mark-ready');
-  expect(
-    rowActions(draft, actionEnvOf(ownEnv, draft)).find(
-      a => a.key === 'mark-ready'
-    )?.from
-  ).toBe('gitlab');
+  const setReady = rowActions(draft, actionEnvOf(ownEnv, draft)).find(
+    a => a.key === 'set-ready'
+  );
+  expect(setReady?.request).toEqual({ kind: 'ready' });
+  expect(setReady?.tone).toBe('accent');
   expect(sections(ownIdle, ownEnv)).toContain('gitlab:mark-draft');
 
   const bulk = bulkActions([draft], actionEnvOf(ownEnv, draft));
-  expect(bulk.find(e => e.key === 'mark-ready')?.section).toBe('gitlab');
+  expect(bulk.find(e => e.key === 'set-ready')?.section).toBe('gitlab');
 });
 
 const FORGE_WRITES = [
@@ -1400,7 +1399,7 @@ const FORGE_WRITES = [
   'setAutoMerge',
   'cancelAutoMerge',
   'mark-draft',
-  'mark-ready',
+  'set-ready',
   'refresh-mr',
 ];
 

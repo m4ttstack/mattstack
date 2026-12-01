@@ -879,3 +879,32 @@ test('a merge answered 504 with no reason releases the hold and keeps its wordin
   expect(events).toContain("fail couldn't merge !7 (504)");
   expect(events.filter(e => /^release/.test(e))).toEqual(['release 7']);
 });
+
+test('runOne ready posts /ready and words the steps it ran and the ones that failed', async () => {
+  const a = fakeDeps(() =>
+    ok({
+      steps: [
+        { kind: 'clearDraft', status: 'done' },
+        { kind: 'label', status: 'done' },
+        { kind: 'slack', status: 'failed', note: 'no channel' },
+      ],
+    } as never)
+  );
+  await runOne({ kind: 'ready' }, mr(7), a.deps);
+  expect(a.events).toContain(`post /ready {"mrUrl":"${mr(7).webUrl}","iid":7}`);
+  expect(a.events).toContain('toast setting !7 ready…');
+  expect(a.events).toContain(
+    'done !7 is ready: cleared draft, added label; posted to the team channel failed (no channel)'
+  );
+});
+
+test('runOne ready with one action sends it and names only that step', async () => {
+  const a = fakeDeps(() =>
+    ok({ steps: [{ kind: 'label', status: 'done' }] } as never)
+  );
+  await runOne({ kind: 'ready', action: 'label' }, mr(7), a.deps);
+  expect(a.events).toContain(
+    `post /ready {"mrUrl":"${mr(7).webUrl}","iid":7,"action":"label"}`
+  );
+  expect(a.events).toContain('done !7: added label');
+});

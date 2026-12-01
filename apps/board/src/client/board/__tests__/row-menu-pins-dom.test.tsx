@@ -106,8 +106,7 @@ test('own MR with lanes running, a broken pipeline, a draft and a stack above it
   expect(menuLines()).toMatchInlineSnapshot(`
     [
       "# !1420",
-      "# gitlab actions",
-      "mark ready",
+      "set to ready",
       "---",
       "# agent actions",
       "focus review",
@@ -117,6 +116,7 @@ test('own MR with lanes running, a broken pipeline, a draft and a stack above it
       "request review from…",
       "---",
       "> all agent actions",
+      "> ready actions",
       "> gitlab",
       "copy for slack",
       "> more",
@@ -124,13 +124,14 @@ test('own MR with lanes running, a broken pipeline, a draft and a stack above it
   `);
   expect(await clickEach(ownBusy, busyEnv)).toMatchInlineSnapshot(`
     [
-      "mark ready → draft:false",
+      "set to ready → ready",
       "focus review → launch:review:focus",
       "redo response → launch:respond",
       "call doctor → launch:doctor",
       "request review from… → (nothing) (stays open)",
       "resume review → launch:resume-review",
       "resume response → launch:resume-respond",
+      "clear draft → ready",
       "mergedraft → (nothing) (stays open)",
       "set auto-mergedraft → (nothing) (stays open)",
       "open in gitlab → open:https://gitlab.example.com/acme/webapp/-/merge_requests/1420",

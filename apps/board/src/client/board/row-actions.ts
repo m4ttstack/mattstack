@@ -207,6 +207,8 @@ export interface MenuEntry {
   section: Section;
   /** A top entry's home section: the heading it leads under. */
   from?: 'gitlab' | 'slack';
+  /** The bulk menu heading for a loose top entry, which has no `from`. */
+  bulkSection?: BulkSection;
   label: string;
   /** Null for an agent action, which leads with the bot mark in its lane's
       color instead. */
@@ -812,7 +814,7 @@ export function rowActions(
           'set to ready',
           READY,
           { kind: 'ready' },
-          { bulk: 'set to ready', tone: 'accent' }
+          { bulk: 'set to ready', tone: 'accent', bulkSection: 'gitlab' }
         )
       );
     const readyOptions = readyActionOptions(mrx, ready);
@@ -1010,7 +1012,7 @@ const AUTHOR_ONLY_BULK = new Set([
   'setAutoMerge',
   'cancelAutoMerge',
   'doctor',
-  'mark-ready',
+  'set-ready',
   'mark-draft',
   'request-review',
 ]);
@@ -1040,10 +1042,11 @@ function alreadyThere(
       return offered.has('cancelAutoMerge');
     case 'cancelAutoMerge':
       return offered.has('setAutoMerge');
-    case 'mark-ready':
-      return offered.has('mark-draft');
+    // An own row that does not offer it is ready already.
+    case 'set-ready':
+      return true;
     case 'mark-draft':
-      return offered.has('mark-ready');
+      return offered.has('set-ready');
     default:
       return false;
   }
@@ -1075,7 +1078,7 @@ const BULK_RANK = [
   'rebase',
   'setAutoMerge',
   'cancelAutoMerge',
-  'mark-ready',
+  'set-ready',
   'mark-draft',
   'merge',
   'react',
@@ -1192,7 +1195,8 @@ export function bulkActions(
   const entries = [...groups].map(([key, g]): BulkEntry => {
     const entry: BulkEntry = {
       key,
-      section: BULK_SECTION[g.first.from ?? g.first.section],
+      section:
+        g.first.bulkSection ?? BULK_SECTION[g.first.from ?? g.first.section],
       label:
         g.redo && g.redoCount === g.targets.length
           ? g.first.label
