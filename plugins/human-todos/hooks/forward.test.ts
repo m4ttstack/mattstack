@@ -1052,3 +1052,24 @@ test('a withdraw whose removal cannot be saved stays in the inbox until it is', 
   expect(box.messages(SESSION)).toEqual([])
   expect((w.store.get(`list:${SESSION}`) as Saved).todos).toEqual([])
 })
+
+test('a /clear sends a finished run result still waiting to go before the list resets', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on, { run: argv => (argv[0] === '/bin/sh' ? { exitCode: 0, stdout: '', stderr: '' } : undefined) })
+  children(on, () => exits([pid(7), { stream: 'stderr', text: 'nope\n' }], 2))
+  await startSession($)
+  await $.command.run({ command: 'todos-runner', args: 'local' })
+  box.alive(WORKER, NOW)
+  box.deliver(SESSION, { ...look, input: { kind: 'run', title: 'Build', script: 'make', cwd: '/w' } })
+  await w.clock.advance(1000)
+  const pane = await $.ui.mount(PANE)
+  box.fail.mv = true
+  await press(pane, '1', 'run')
+  await press(pane, '1', 'confirm')
+  await w.clock.settle()
+  expect(box.messages(WORKER)).toEqual([])
+
+  box.fail.mv = false
+  await $.session.end({ reason: 'clear', sessionId: SESSION })
+  expect(box.messages(WORKER)).toMatchObject([{ kind: 'reply', itemId: '4', outcome: { kind: 'ran', exitCode: 2 } }])
+})

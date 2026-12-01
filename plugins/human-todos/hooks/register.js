@@ -1173,16 +1173,44 @@ async function ensureLoaded($) {
     return;
   }
 }
+async function boundWrite($, write) {
+  for (let tries = 0;tries < 3; tries++) {
+    await ensureLoaded($);
+    const session = await $.session.id();
+    if (await write(() => owner === session && session !== leaving))
+      return;
+  }
+  await write(() => true);
+}
 async function addTodo($, input, extra = {}) {
-  await ensureLoaded($);
-  let id = 0;
-  await update($, nextId, (n) => {
-    id = n;
-    return n + 1;
+  let todo;
+  await boundWrite($, async (isMine) => {
+    let id = 0;
+    let isNumbered = false;
+    await update($, nextId, (n) => {
+      if (!isMine())
+        return n;
+      isNumbered = true;
+      id = n;
+      return n + 1;
+    });
+    if (!isNumbered)
+      return false;
+    const made = { ...toTodo(String(id), input), ...extra };
+    let isAdded = false;
+    await update($, todos, (list) => {
+      if (!isMine())
+        return list;
+      isAdded = true;
+      return [...list, made];
+    });
+    if (isAdded)
+      todo = made;
+    return isAdded;
   });
-  const todo = { ...toTodo(String(id), input), ...extra };
-  await update($, todos, (list) => [...list, todo]);
   await saveList($);
+  if (!todo)
+    throw new Error("the to-do list could not take the item");
   return todo;
 }
 async function listTodos($) {
@@ -1190,13 +1218,29 @@ async function listTodos($) {
   return read($, todos);
 }
 async function patchTodo($, id, change) {
-  await ensureLoaded($);
-  await update($, todos, (list) => list.map((t) => t.id === id ? { ...t, ...change } : t));
+  await boundWrite($, async (isMine) => {
+    let isApplied = false;
+    await update($, todos, (list) => {
+      if (!isMine())
+        return list;
+      isApplied = true;
+      return list.map((t) => t.id === id ? { ...t, ...change } : t);
+    });
+    return isApplied;
+  });
   await saveList($);
 }
 async function addNotice($, text) {
-  await ensureLoaded($);
-  await update($, notices, (list) => list.includes(text) ? list : [...list, text]);
+  await boundWrite($, async (isMine) => {
+    let isApplied = false;
+    await update($, notices, (list) => {
+      if (!isMine())
+        return list;
+      isApplied = true;
+      return list.includes(text) ? list : [...list, text];
+    });
+    return isApplied;
+  });
   return saveList($);
 }
 async function addNoticeIn($, session, text) {
@@ -1235,14 +1279,20 @@ async function dropNotices($, sent) {
   await saveList($);
 }
 async function removeTodos($, pick) {
-  await ensureLoaded($);
   const removed = [];
-  await update($, todos, (list) => {
-    removed.length = 0;
-    for (const t of list)
-      if (pick(t))
-        removed.push(t);
-    return list.filter((t) => !pick(t));
+  await boundWrite($, async (isMine) => {
+    let isApplied = false;
+    await update($, todos, (list) => {
+      if (!isMine())
+        return list;
+      isApplied = true;
+      removed.length = 0;
+      for (const t of list)
+        if (pick(t))
+          removed.push(t);
+      return list.filter((t) => !pick(t));
+    });
+    return isApplied;
   });
   await saveList($);
   return removed;
@@ -1287,6 +1337,7 @@ async function restoreList($) {
 }
 async function leaveList($) {
   owner = null;
+  await saveList($);
   leaving = await $.session.id();
   await update($, loadedFor, () => null);
   await resetList($);
@@ -3441,6 +3492,7 @@ function registerContract(on) {
     await dropBeat($, e.sessionId).catch(() => {});
     if (e.reason === "clear") {
       const dropped = await listTodos($);
+      await retryReplies($, e.sessionId, dropped).catch(() => {});
       await resetList($);
       await clampScroll($);
       await release($).catch(() => $.ui.toast("Could not stop the runs of the cleared items"));

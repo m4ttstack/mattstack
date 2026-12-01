@@ -3,6 +3,7 @@ import type { EngineInterface, On } from 'claude-code'
 import type { AddInput, Todo } from '../types'
 import { dropBeat, forwardLabel, forwardSetting, handBack, isAlive, send } from './forward'
 import { noteAlive, startForwarding } from './intake'
+import { retryReplies } from './report'
 import { resumeWatching } from './herdr'
 import { pruneLogs } from './logs'
 import { KINDS, TITLE, checkKind, describe } from './items'
@@ -125,6 +126,8 @@ export function registerContract(on: On): void {
     // has a short time budget, so the hand-back comes before the slower tidying.
     if (e.reason === 'clear') {
       const dropped = await listTodos($)
+      // A finished run's result still queued for its worker goes before the list it sits on is dropped.
+      await retryReplies($, e.sessionId, dropped).catch(() => {})
       await resetList($)
       await clampScroll($)
       await release($).catch(() => $.ui.toast('Could not stop the runs of the cleared items'))
