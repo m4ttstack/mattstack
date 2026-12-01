@@ -118,15 +118,15 @@ async function ensureLoaded($: EngineInterface): Promise<void> {
 
 // A writer changes the list only while it is still the one loaded for the session it loaded it for: the check runs
 // inside each write, so an in-session /resume that restores another list between them makes the write load again and
-// retry rather than land in that other list. A session being left has no list of its own; after a few tries its write
-// goes to whatever is loaded, which is then saved nowhere, as before.
+// retry rather than land in that other list. A session being left has no list of its own, so after a few tries the
+// write fails: its caller keeps whatever asked for it (an inbox message stays for the next poll).
 async function boundWrite($: EngineInterface, write: (isMine: () => boolean) => Promise<boolean>): Promise<void> {
   for (let tries = 0; tries < 3; tries++) {
     await ensureLoaded($)
     const session = await $.session.id()
     if (await write(() => owner === session && session !== leaving)) return
   }
-  await write(() => true)
+  throw new Error('no to-do list is loaded for this session')
 }
 
 export async function addTodo($: EngineInterface, input: AddInput, extra: Pick<Todo, 'forwardedTo' | 'from'> = {}): Promise<Todo> {
@@ -152,8 +152,7 @@ export async function addTodo($: EngineInterface, input: AddInput, extra: Pick<T
     return isAdded
   })
   await saveList($)
-  if (!todo) throw new Error('the to-do list could not take the item')
-  return todo
+  return todo as Todo
 }
 
 export async function listTodos($: EngineInterface): Promise<Todo[]> {

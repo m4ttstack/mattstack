@@ -1180,7 +1180,7 @@ async function boundWrite($, write) {
     if (await write(() => owner === session && session !== leaving))
       return;
   }
-  await write(() => true);
+  throw new Error("no to-do list is loaded for this session");
 }
 async function addTodo($, input, extra = {}) {
   let todo;
@@ -1209,8 +1209,6 @@ async function addTodo($, input, extra = {}) {
     return isAdded;
   });
   await saveList($);
-  if (!todo)
-    throw new Error("the to-do list could not take the item");
   return todo;
 }
 async function listTodos($) {
