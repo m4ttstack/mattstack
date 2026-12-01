@@ -210,18 +210,29 @@ every earlier state of its scope.
 honest work never makes a merge commit. A merge commit on the data branch is
 tamper. (A restore, below, re-plays commits linearly and never merges.)
 
-The line a Mac reads is defined from its own accepted commit, never by
-first parent, since whoever pushes a merge picks which parent is first. For
-each merge commit between the accepted commit and the tip:
+**The walk mark.** The trust record holds one mark per org and branch: the
+last remote tip this Mac finished walking. It is not per scope. A link this
+Mac has not already accepted counts only when its commit comes after the
+mark, never by first parent, since whoever pushes a merge picks which
+parent is first.
 
-- a parent that does not descend from the accepted commit is the foreign
-  side, and nothing on it counts, so a commit cannot be back-dated into the
-  chain;
-- if two parents both descend from the accepted commit (the split happened
-  after this Mac's accepted state), the Mac cannot tell which side is
-  genuine. It accepts nothing from the split onward and holds as can't
-  bridge, unless the forge's push record, where this Mac can read it, shows
-  which side was on the branch first.
+- **The mark is an ancestor of the tip** (the normal case). For each merge
+  commit between the mark and the tip:
+  - a parent that does not descend from the mark is the foreign side, and
+    nothing on it counts, so a commit cannot be back-dated into the chain;
+  - if two parents both descend from the mark (the split happened after
+    this Mac's last walk), the Mac cannot tell which side is genuine. It
+    accepts nothing from the split onward and holds as can't bridge, unless
+    the forge's push record, where this Mac can read it, shows which side
+    was on the branch first.
+- **The mark is not an ancestor of the tip** (a rewrite or a restore). The
+  mark moves to the first commit in the new history at which every manifest
+  this Mac had accepted, in every scope, is present again. Links before
+  that commit never count as new, so a rewrite that slips a link in before
+  re-committing an accepted one is tamper, not history. If there is no such
+  commit, the scopes whose manifests are missing are rewound.
+
+After each finished walk the mark moves to the tip it walked.
 
 Links are manifests, joined by `prev`. Commits whose files match no
 manifest (the intermediate commits a rebase leaves before its re-sign) are
@@ -372,7 +383,12 @@ this Mac's record for that scope and accepts the chain in the history, as a
 logged, deliberate step. The owner then re-applies any lost changes they
 still want as new signed links, which reverses a demotion the rewrite
 undid, and re-anchors the Macs that stay rewound. Adopt is the only way
-past a stopped restore; nothing does it automatically.
+past a stopped restore; nothing does it automatically. Adopt accepts only a
+chain that is valid by the normal rules from a link this Mac had already
+accepted; it never accepts an arbitrary tip. If the chain in the history no
+longer names the adopting owner (a rewrite that removed them), adopt cannot
+help: the exit is to remove the other person's push access on the forge and
+run `rt team recover`.
 
 **After a restore** a link's commit sha changes. A Mac moves its trust
 record's commit, and the pack marketplace pin that uses it, to the
@@ -492,7 +508,8 @@ scopes as they change them.
   before a Mac caught up), a Mac that had not yet accepted it gets "can't
   bridge".
 - After a rewind, a change signed before every owner Mac has restored can
-  fork with a re-played link; the restore stops there and the owners decide.
+  fork with a re-played link; the restore stops there and an org owner
+  runs `rt team adopt`.
 - After a recovery, every member is asked to discard their record and
   re-anchor, which is the same request a forger would make. The new owner
   should send it through a channel the member already trusts.
@@ -525,9 +542,9 @@ scopes as they change them.
 - A scope holds as a whole, never per file.
 - Checks read git objects, not the working tree.
 - Ordering is a strict per-scope `seq` chain, never wall-clock time.
-- Manifests are hash-chained by `prev` and read only from first-parent
-  history; a merge commit is tamper. A Mac checks every link, never just
-  the tip.
+- Manifests are hash-chained by `prev`. New links count only after the
+  Mac's walk mark, never by first parent; a merge commit is tamper and its
+  foreign side never counts. A Mac checks every link, never just the tip.
 - A restore re-plays lost commits linearly and signs nothing.
 - Only "tampered" reverts and only "rewound" restores. Unverifiable, stale
   signer and can't bridge all hold.
