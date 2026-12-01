@@ -26,7 +26,11 @@ export async function inboxRoot($: EngineInterface): Promise<string> {
   return `${home}/Library/Caches/human-todos/inbox`
 }
 
+// A session id from the env or a message becomes a folder name, so it must be one plain path segment.
+export const isSessionId = (id: string): boolean => /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id)
+
 async function inboxOf($: EngineInterface, session: string): Promise<string> {
+  if (!isSessionId(session)) throw new Error(`not a session id: ${JSON.stringify(session)}`)
   return `${await inboxRoot($)}/${session}`
 }
 
@@ -54,11 +58,12 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 function isMessage(v: unknown): v is Message {
   if (!isRecord(v)) return false
   const isText = (key: string) => typeof v[key] === 'string'
+  const isSender = typeof v.from === 'string' && isSessionId(v.from)
   switch (v.kind) {
     case 'add':
-      return isText('from') && isText('label') && isText('itemId') && isRecord(v.input) && typeof v.input.kind === 'string' && typeof v.input.title === 'string'
+      return isSender && isText('label') && isText('itemId') && isRecord(v.input) && typeof v.input.kind === 'string' && typeof v.input.title === 'string'
     case 'withdraw':
-      return isText('from') && isText('itemId')
+      return isSender && isText('itemId')
     case 'reply':
       return isText('itemId') && isRecord(v.outcome) && typeof v.outcome.kind === 'string'
     case 'returned':
@@ -93,12 +98,18 @@ export async function readInbox($: EngineInterface, session: string): Promise<{ 
       read.push({ name, message })
       continue
     }
-    $.ui.log(`moved unreadable message ${name} to bad/`, { to: 'debug' })
-    await run($, ['mkdir', '-p', '--', `${folder}/bad`])
-      .then(() => run($, ['mv', '-f', '--', `${folder}/${name}`, `${folder}/bad/${name}`]))
-      .catch(() => {})
+    await quarantine($, session, name)
   }
   return read
+}
+
+// A message that cannot be read or handled moves aside, so it never blocks the ones behind it.
+export async function quarantine($: EngineInterface, session: string, name: string): Promise<void> {
+  const folder = await inboxOf($, session)
+  $.ui.log(`moved unreadable message ${name} to bad/`, { to: 'debug' })
+  await run($, ['mkdir', '-p', '--', `${folder}/bad`])
+    .then(() => run($, ['mv', '-f', '--', `${folder}/${name}`, `${folder}/bad/${name}`]))
+    .catch(() => {})
 }
 
 export async function consume($: EngineInterface, session: string, name: string): Promise<void> {
@@ -119,21 +130,28 @@ export async function dropBeat($: EngineInterface, session: string): Promise<voi
 
 // Items still waiting on the person go back to the sessions that handed them over, before this list is left behind.
 // All at once: a session.end hook has a short time budget, and one item after another can outrun it.
-export async function handBack($: EngineInterface, list: readonly Todo[]): Promise<void> {
+// Returns the items that went back.
+export async function handBack($: EngineInterface, list: readonly Todo[]): Promise<Todo[]> {
   const waiting = list.filter(t => t.from && (t.status === 'open' || t.status === 'confirming' || t.status === 'running'))
-  await Promise.all(
+  const sent = await Promise.all(
     waiting.map(t =>
-      send($, t.from?.session ?? '', { kind: 'returned', itemId: t.from?.itemId ?? '' }).catch(() =>
-        $.ui.log(`could not hand #${t.id} back to ${t.from?.session}`, { to: 'debug' }),
+      send($, t.from?.session ?? '', { kind: 'returned', itemId: t.from?.itemId ?? '' }).then(
+        () => true,
+        () => {
+          $.ui.log(`could not hand #${t.id} back to ${t.from?.session}`, { to: 'debug' })
+          return false
+        },
       ),
     ),
   )
+  return waiting.filter((_, n) => sent[n])
 }
 
-// The session this one hands its items to, as its parent set it; null when none is named, or it names this session.
+// The session this one hands its items to, as its parent set it; null when none is named, it names this session, or
+// it is not a plain session id.
 export async function forwardSetting($: EngineInterface): Promise<string | null> {
   const to = (await $.env.get('HUMAN_TODOS_FORWARD_TO').catch(() => undefined))?.trim()
-  if (!to || to === (await $.session.id())) return null
+  if (!to || !isSessionId(to) || to === (await $.session.id())) return null
   return to
 }
 

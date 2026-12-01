@@ -592,3 +592,79 @@ test('a shepherd back within the minute keeps the step', async ($, on) => {
   expect(stub()?.forwardedTo).toBe(SHEPHERD)
   expect(w.sent).toEqual([])
 })
+
+test('a reclaimed step is withdrawn from the shepherd, so a resumed shepherd drops its copy', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on, { env: forwarding })
+  await worker($, w, box)
+  box.alive(SHEPHERD, 0)
+  await w.clock.advance(61_000)
+  await w.clock.settle()
+
+  expect(box.messages(SHEPHERD).at(-1)).toEqual({ kind: 'withdraw', from: SESSION, itemId: '1' })
+})
+
+test('a shepherd gone again after a reclaim waits out a fresh minute', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on, { env: forwarding })
+  await worker($, w, box)
+  box.alive(SHEPHERD, 0)
+  await w.clock.advance(61_000)
+  await w.clock.settle()
+  expect(w.sent).toHaveLength(1)
+
+  box.alive(SHEPHERD, NOW + 10_000_000)
+  await $.tool.call({ tool: ADD, kind: 'task', title: 'Again' })
+  box.alive(SHEPHERD, 0)
+  await w.clock.advance(2000)
+  await w.clock.settle()
+  expect(w.sent).toHaveLength(1)
+})
+
+test('a withdraw that cannot reach the shepherd keeps the stub to try again', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on, { env: forwarding })
+  const stub = await worker($, w, box)
+  box.fail.mv = true
+
+  expect((await $.tool.call({ tool: WITHDRAW, id: '1' })).result).toBe('Could not withdraw #1 from the session that started you, so it is still there. Try again.')
+  expect(stub()?.forwardedTo).toBe(SHEPHERD)
+  box.fail.mv = false
+  expect((await $.tool.call({ tool: WITHDRAW, id: '1' })).result).toBe('Withdrew #1.')
+})
+
+test('one malformed message goes to bad/ and the rest of the inbox still flows', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on)
+  await startSession($)
+  box.alive(WORKER, NOW)
+  box.deliver(SESSION, { ...look, itemId: '7', input: { kind: 'run', title: 'Bad', script: 5 } }, '000000000000001-a.json')
+  box.deliver(SESSION, look, '000000000000002-b.json')
+  await w.clock.advance(1000)
+
+  expect((w.store.get(`list:${SESSION}`) as Saved).todos.map(t => t.title)).toEqual(['[board-79] Look'])
+  expect(box.files.has(`${box.inbox(SESSION)}/bad/000000000000001-a.json`)).toBe(true)
+  expect(box.messages(SESSION)).toEqual([])
+})
+
+test('a session id that is not one plain name is never used as a folder', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on, { env: { HUMAN_TODOS_FORWARD_TO: '../evil' } })
+  await startSession($)
+
+  const added = await $.tool.call({ tool: ADD, kind: 'task', title: 'Sign in' })
+  expect(added.result).toBe("Added #1 to the user's Human Todos pane. You will get a message when they act on it; carry on with other work meanwhile.")
+  box.deliver(SESSION, { ...look, from: '../evil' }, '000000000000001-a.json')
+  await w.clock.advance(1000)
+  expect(box.files.has(`${box.inbox(SESSION)}/bad/000000000000001-a.json`)).toBe(true)
+  expect([...box.files.keys()].some(k => k.includes('evil'))).toBe(false)
+})
+
+test('a resume away drops the steps it handed back from the list it leaves', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on)
+  await shepherd($, w, box)
+  await $.session.end({ reason: 'resume', sessionId: SESSION, resume: { id: 'sess-2' } })
+
+  expect((w.store.get(`list:${SESSION}`) as Saved).todos.map(t => t.id)).toEqual(['2'])
+})

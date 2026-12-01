@@ -114,16 +114,22 @@ async function replyTo(
   replying.add(claim)
   try {
     const { spill: _spill, ...sent } = outcome as Outcome & { spill?: unknown }
+    // A run's outcome cannot be pressed again (the run is over), so its item settles even when the reply fails.
+    const isRunOutcome = outcome.kind === 'ran' || outcome.kind === 'stopped' || outcome.kind === 'ended'
+    let isSent = true
     try {
       await send($, from.session, { kind: 'reply', itemId: from.itemId, outcome: sent as Outcome, ...(log !== undefined && { log }) })
     } catch {
+      isSent = false
       $.ui.log(`could not reply to ${from.session} about #${todo.id}`, { to: 'debug' })
       $.ui.toast(`Could not tell the worker about #${todo.id}`)
-      return false
+      if (!isRunOutcome) return false
     }
+    // patchTodo matches by id alone, so after a session switch it would settle the new session's item of the same number.
+    if ((await $.session.id()) !== session) return isSent
     await patchTodo($, todo.id, settle(todo, outcome, log).patch)
     await syncSpinner($)
-    return true
+    return isSent
   } finally {
     replying.delete(claim)
   }
@@ -135,8 +141,9 @@ export async function deliver($: EngineInterface, todo: Todo, outcome: Outcome, 
   const session = await $.session.id()
   const { patch, text } = settle(todo, outcome, log)
   if (outcome.kind === 'skipped') {
-    await patchTodo($, todo.id, patch)
+    // The notice first: a stub settled with no notice behind it would drop the dismissal for good.
     await addNotice($, `[${TITLE}] ${text}`)
+    await patchTodo($, todo.id, patch)
     return true
   }
   if (!(await tell($, text))) return false

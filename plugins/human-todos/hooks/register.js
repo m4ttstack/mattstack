@@ -1664,7 +1664,10 @@ async function inboxRoot($) {
     throw new Error("no home folder for the inbox");
   return `${home}/Library/Caches/human-todos/inbox`;
 }
+var isSessionId = (id) => /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id);
 async function inboxOf($, session) {
+  if (!isSessionId(session))
+    throw new Error(`not a session id: ${JSON.stringify(session)}`);
   return `${await inboxRoot($)}/${session}`;
 }
 async function run($, argv) {
@@ -1686,11 +1689,12 @@ function isMessage(v) {
   if (!isRecord(v))
     return false;
   const isText = (key) => typeof v[key] === "string";
+  const isSender = typeof v.from === "string" && isSessionId(v.from);
   switch (v.kind) {
     case "add":
-      return isText("from") && isText("label") && isText("itemId") && isRecord(v.input) && typeof v.input.kind === "string" && typeof v.input.title === "string";
+      return isSender && isText("label") && isText("itemId") && isRecord(v.input) && typeof v.input.kind === "string" && typeof v.input.title === "string";
     case "withdraw":
-      return isText("from") && isText("itemId");
+      return isSender && isText("itemId");
     case "reply":
       return isText("itemId") && isRecord(v.outcome) && typeof v.outcome.kind === "string";
     case "returned":
@@ -1721,10 +1725,14 @@ async function readInbox($, session) {
       read.push({ name, message });
       continue;
     }
-    $.ui.log(`moved unreadable message ${name} to bad/`, { to: "debug" });
-    await run($, ["mkdir", "-p", "--", `${folder}/bad`]).then(() => run($, ["mv", "-f", "--", `${folder}/${name}`, `${folder}/bad/${name}`])).catch(() => {});
+    await quarantine($, session, name);
   }
   return read;
+}
+async function quarantine($, session, name) {
+  const folder = await inboxOf($, session);
+  $.ui.log(`moved unreadable message ${name} to bad/`, { to: "debug" });
+  await run($, ["mkdir", "-p", "--", `${folder}/bad`]).then(() => run($, ["mv", "-f", "--", `${folder}/${name}`, `${folder}/bad/${name}`])).catch(() => {});
 }
 async function consume($, session, name) {
   const folder = await inboxOf($, session);
@@ -1739,13 +1747,17 @@ async function dropBeat($, session) {
 }
 async function handBack($, list) {
   const waiting = list.filter((t) => t.from && (t.status === "open" || t.status === "confirming" || t.status === "running"));
-  await Promise.all(waiting.map((t) => send($, t.from?.session ?? "", { kind: "returned", itemId: t.from?.itemId ?? "" }).catch(() => $.ui.log(`could not hand #${t.id} back to ${t.from?.session}`, { to: "debug" }))));
+  const sent = await Promise.all(waiting.map((t) => send($, t.from?.session ?? "", { kind: "returned", itemId: t.from?.itemId ?? "" }).then(() => true, () => {
+    $.ui.log(`could not hand #${t.id} back to ${t.from?.session}`, { to: "debug" });
+    return false;
+  })));
+  return waiting.filter((_, n) => sent[n]);
 }
 async function forwardSetting($) {
   const to = (await $.env.get("HUMAN_TODOS_FORWARD_TO").catch(() => {
     return;
   }))?.trim();
-  if (!to || to === await $.session.id())
+  if (!to || !isSessionId(to) || to === await $.session.id())
     return null;
   return to;
 }
@@ -1836,16 +1848,22 @@ async function replyTo($, session, todo, from, outcome, log) {
   replying.add(claim);
   try {
     const { spill: _spill, ...sent } = outcome;
+    const isRunOutcome = outcome.kind === "ran" || outcome.kind === "stopped" || outcome.kind === "ended";
+    let isSent = true;
     try {
       await send($, from.session, { kind: "reply", itemId: from.itemId, outcome: sent, ...log !== undefined && { log } });
     } catch {
+      isSent = false;
       $.ui.log(`could not reply to ${from.session} about #${todo.id}`, { to: "debug" });
       $.ui.toast(`Could not tell the worker about #${todo.id}`);
-      return false;
+      if (!isRunOutcome)
+        return false;
     }
+    if (await $.session.id() !== session)
+      return isSent;
     await patchTodo($, todo.id, settle(todo, outcome, log).patch);
     await syncSpinner($);
-    return true;
+    return isSent;
   } finally {
     replying.delete(claim);
   }
@@ -1854,8 +1872,8 @@ async function deliver($, todo, outcome, log) {
   const session = await $.session.id();
   const { patch, text } = settle(todo, outcome, log);
   if (outcome.kind === "skipped") {
-    await patchTodo($, todo.id, patch);
     await addNotice($, `[${TITLE}] ${text}`);
+    await patchTodo($, todo.id, patch);
     return true;
   }
   if (!await tell($, text))
@@ -3097,6 +3115,8 @@ async function handle($, session, name, message) {
       inBackground($, session, name, stub.id, async () => {
         if (!await tell($, text))
           return false;
+        if (await $.session.id() !== session)
+          return false;
         await patchTodo($, stub.id, { forwardedTo: undefined });
         await openPane($);
         return true;
@@ -3142,6 +3162,9 @@ async function markSenders($) {
 }
 var GONE_MS = 60000;
 var goneSince = new Map;
+function noteAlive(session) {
+  goneSince.delete(session);
+}
 async function reclaimStubs($, session) {
   const stubs = (await listTodos($)).filter((t) => t.forwardedTo && (t.status === "open" || t.status === "confirming"));
   const now = await $.clock.now();
@@ -3150,10 +3173,8 @@ async function reclaimStubs($, session) {
     const to = t.forwardedTo ?? "";
     if (!checked.has(to))
       checked.set(to, await isAlive($, to));
-    if (checked.get(to)) {
-      goneSince.delete(to);
+    if (checked.get(to))
       continue;
-    }
     const since = goneSince.get(to) ?? now;
     goneSince.set(to, since);
     const stub = `${session}:${t.id}`;
@@ -3164,10 +3185,14 @@ async function reclaimStubs($, session) {
     tell($, text).then(async (isTaken) => {
       if (!isTaken || await $.session.id() !== session)
         return;
+      await send($, to, { kind: "withdraw", from: session, itemId: t.id }).catch(() => {});
       await patchTodo($, t.id, { forwardedTo: undefined });
       await openPane($);
     }).catch(() => {}).finally(() => busyStubs.delete(stub));
   }
+  for (const to of goneSince.keys())
+    if (checked.get(to) !== false)
+      goneSince.delete(to);
 }
 async function pollInbox($) {
   if (isPolling)
@@ -3181,7 +3206,14 @@ async function pollInbox($) {
     for (const { name, message } of await readInbox($, session)) {
       if (!await isHere())
         return;
-      if (await handle($, session, name, message))
+      let isHandled;
+      try {
+        isHandled = await handle($, session, name, message);
+      } catch {
+        await quarantine($, session, name);
+        continue;
+      }
+      if (isHandled)
         await consume($, session, name);
     }
     await markSenders($);
@@ -3212,6 +3244,16 @@ When you need the user to do something you cannot do yourself (a command that ne
 var INPUT_KEYS = ["kind", "title", "detail", "script", "url", "paths", "cwd", "doneLabel"];
 function addInput(event) {
   return Object.fromEntries(INPUT_KEYS.filter((k) => event[k] !== undefined).map((k) => [k, event[k]]));
+}
+async function stopForwardedRuns($, list) {
+  const runs = list.filter((t) => t.from && t.status === "running");
+  try {
+    await cleanup($, runs);
+    return [...list];
+  } catch {
+    $.ui.toast("Could not stop the forwarded runs");
+    return list.filter((t) => !runs.includes(t));
+  }
 }
 function registerContract(on) {
   let names = { add: `${PREFIX}add`, list: `${PREFIX}list`, withdraw: `${PREFIX}withdraw` };
@@ -3284,13 +3326,13 @@ function registerContract(on) {
       await resetList($);
       await clampScroll($);
       await release($).catch(() => $.ui.toast("Could not stop the runs of the cleared items"));
-      await handBack($, dropped);
+      await handBack($, await stopForwardedRuns($, dropped));
       await cleanup($, dropped).catch(() => $.ui.toast("Could not tidy up after the cleared items"));
     } else if (e.reason === "resume" && e.resume?.id !== e.sessionId) {
       const left = await listTodos($);
       await release($).catch(() => $.ui.toast("Could not stop the runs of the session you left"));
-      await cleanup($, left.filter((t) => t.from && t.status === "running")).catch(() => $.ui.toast("Could not stop the forwarded runs"));
-      await handBack($, left);
+      const handed = await handBack($, await stopForwardedRuns($, left));
+      await removeTodos($, (t) => handed.some((h2) => h2.id === t.id));
       await leaveList($);
       await clampScroll($);
     }
@@ -3322,6 +3364,7 @@ function registerContract(on) {
     const target = setting && await isAlive($, setting) ? setting : null;
     if (target) {
       const label = await forwardLabel($);
+      noteAlive(target);
       const stub = await addTodo($, input, { forwardedTo: target });
       try {
         await send($, target, { kind: "add", from: await $.session.id(), label, itemId: stub.id, input: addInput(input) });
@@ -3342,14 +3385,19 @@ function registerContract(on) {
   });
   on("tool.call", { tool: "mcp__human-todos__withdraw" }, async ($, e) => {
     const id = String(e.id).replace(/^#/, "");
-    const gone = await removeTodos($, (t) => t.id === id);
-    if (gone.length === 0)
-      return { result: `No to-do #${id}.` };
-    const from = await $.session.id();
-    for (const stub of gone) {
-      if (!stub.forwardedTo)
-        continue;
-      await send($, stub.forwardedTo, { kind: "withdraw", from, itemId: stub.id }).catch(() => $.ui.toast(`Could not withdraw #${stub.id} from the session that started this one`));
+    let gone = await removeTodos($, (t) => t.id === id && !t.forwardedTo);
+    if (gone.length === 0) {
+      const stub = (await listTodos($)).find((t) => t.id === id && t.forwardedTo);
+      if (!stub?.forwardedTo)
+        return { result: `No to-do #${id}.` };
+      try {
+        await send($, stub.forwardedTo, { kind: "withdraw", from: await $.session.id(), itemId: stub.id });
+      } catch {
+        return { result: `Could not withdraw #${id} from the session that started you, so it is still there. Try again.` };
+      }
+      gone = await removeTodos($, (t) => t.id === id);
+      if (gone.length === 0)
+        return { result: `No to-do #${id}.` };
     }
     await clampScroll($);
     await cleanup($, gone).catch(() => $.ui.toast(`Could not tidy up after #${id}`));

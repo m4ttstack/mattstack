@@ -1,7 +1,7 @@
 import type { EngineInterface, Timer } from 'claude-code'
 
 import type { Todo } from '../types'
-import { BEAT_MS, POLL_MS, beat, consume, isAlive, readInbox } from './forward'
+import { BEAT_MS, POLL_MS, beat, consume, isAlive, quarantine, readInbox, send } from './forward'
 import type { Message } from './forward'
 import { TITLE, checkKind } from './items'
 import { deliver, tell } from './report'
@@ -77,6 +77,8 @@ async function handle($: EngineInterface, session: string, name: string, message
       const text = `#${stub.id} ${JSON.stringify(stub.title)}: the session that started you ended, so this step is back in your own ${TITLE} pane.`
       inBackground($, session, name, stub.id, async () => {
         if (!(await tell($, text))) return false
+        // A /resume while the prompt waited out a busy turn leaves this message for when its session is back.
+        if ((await $.session.id()) !== session) return false
         await patchTodo($, stub.id, { forwardedTo: undefined })
         await openPane($)
         return true
@@ -125,6 +127,11 @@ const GONE_MS = 60_000
 // When each target was first seen without a heartbeat, by session id.
 const goneSince = new Map<string, number>()
 
+// A session just seen alive (the add that forwarded to it) starts any later outage on a fresh minute.
+export function noteAlive(session: string): void {
+  goneSince.delete(session)
+}
+
 async function reclaimStubs($: EngineInterface, session: string): Promise<void> {
   const stubs = (await listTodos($)).filter(t => t.forwardedTo && (t.status === 'open' || t.status === 'confirming'))
   const now = await $.clock.now()
@@ -132,10 +139,7 @@ async function reclaimStubs($: EngineInterface, session: string): Promise<void> 
   for (const t of stubs) {
     const to = t.forwardedTo ?? ''
     if (!checked.has(to)) checked.set(to, await isAlive($, to))
-    if (checked.get(to)) {
-      goneSince.delete(to)
-      continue
-    }
+    if (checked.get(to)) continue
     const since = goneSince.get(to) ?? now
     goneSince.set(to, since)
     const stub = `${session}:${t.id}`
@@ -145,12 +149,17 @@ async function reclaimStubs($: EngineInterface, session: string): Promise<void> 
     void tell($, text)
       .then(async isTaken => {
         if (!isTaken || (await $.session.id()) !== session) return
+        // The shepherd may yet be resumed with its copy, or be back already: the withdraw waits in its inbox, so the
+        // step lives in one pane only.
+        await send($, to, { kind: 'withdraw', from: session, itemId: t.id }).catch(() => {})
         await patchTodo($, t.id, { forwardedTo: undefined })
         await openPane($)
       })
       .catch(() => {})
       .finally(() => busyStubs.delete(stub))
   }
+  // Only a target still gone, with stubs still waiting on it, keeps its clock: a later outage starts a fresh minute.
+  for (const to of goneSince.keys()) if (checked.get(to) !== false) goneSince.delete(to)
 }
 
 // A tick that finds the last poll still running skips, so a slow disk never handles one message twice.
@@ -164,7 +173,14 @@ export async function pollInbox($: EngineInterface): Promise<void> {
     if (!(await isHere())) return
     for (const { name, message } of await readInbox($, session)) {
       if (!(await isHere())) return
-      if (await handle($, session, name, message)) await consume($, session, name)
+      let isHandled: boolean
+      try {
+        isHandled = await handle($, session, name, message)
+      } catch {
+        await quarantine($, session, name)
+        continue
+      }
+      if (isHandled) await consume($, session, name)
     }
     await markSenders($)
     await reclaimStubs($, session)

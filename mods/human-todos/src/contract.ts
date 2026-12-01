@@ -1,8 +1,8 @@
-import type { On } from 'claude-code'
+import type { EngineInterface, On } from 'claude-code'
 
-import type { AddInput } from '../types'
+import type { AddInput, Todo } from '../types'
 import { dropBeat, forwardLabel, forwardSetting, handBack, isAlive, send } from './forward'
-import { startForwarding } from './intake'
+import { noteAlive, startForwarding } from './intake'
 import { resumeWatching } from './herdr'
 import { pruneLogs } from './logs'
 import { KINDS, TITLE, checkKind, describe } from './items'
@@ -36,6 +36,19 @@ const INPUT_KEYS = ['kind', 'title', 'detail', 'script', 'url', 'paths', 'cwd', 
 
 function addInput(event: AddInput): AddInput {
   return Object.fromEntries(INPUT_KEYS.filter(k => event[k] !== undefined).map(k => [k, event[k]])) as AddInput
+}
+
+// A herdr run outlives a release, so a forwarded one is stopped, as a withdraw would, before its item goes back. One
+// that will not stop stays here rather than run on while its worker takes the step back.
+async function stopForwardedRuns($: EngineInterface, list: readonly Todo[]): Promise<Todo[]> {
+  const runs = list.filter(t => t.from && t.status === 'running')
+  try {
+    await cleanup($, runs)
+    return [...list]
+  } catch {
+    $.ui.toast('Could not stop the forwarded runs')
+    return list.filter(t => !runs.includes(t))
+  }
 }
 
 export function registerContract(on: On): void {
@@ -115,15 +128,15 @@ export function registerContract(on: On): void {
       await resetList($)
       await clampScroll($)
       await release($).catch(() => $.ui.toast('Could not stop the runs of the cleared items'))
-      await handBack($, dropped)
+      await handBack($, await stopForwardedRuns($, dropped))
       await cleanup($, dropped).catch(() => $.ui.toast('Could not tidy up after the cleared items'))
     } else if (e.reason === 'resume' && e.resume?.id !== e.sessionId) {
       const left = await listTodos($)
       // Every run is marked gone before its first await, so none can touch the list once it is unloaded.
       await release($).catch(() => $.ui.toast('Could not stop the runs of the session you left'))
-      // A herdr run outlives a release, so a forwarded one is stopped, as a withdraw would, before it goes back.
-      await cleanup($, left.filter(t => t.from && t.status === 'running')).catch(() => $.ui.toast('Could not stop the forwarded runs'))
-      await handBack($, left)
+      const handed = await handBack($, await stopForwardedRuns($, left))
+      // The list stays saved for this session, so what went back leaves it: a later resume must not bring it back too.
+      await removeTodos($, t => handed.some(h => h.id === t.id))
       await leaveList($)
       await clampScroll($)
     }
@@ -158,6 +171,7 @@ export function registerContract(on: On): void {
     const target = setting && (await isAlive($, setting)) ? setting : null
     if (target) {
       const label = await forwardLabel($)
+      noteAlive(target)
       const stub = await addTodo($, input, { forwardedTo: target })
       try {
         await send($, target, { kind: 'add', from: await $.session.id(), label, itemId: stub.id, input: addInput(input) })
@@ -180,14 +194,18 @@ export function registerContract(on: On): void {
 
   on('tool.call', { tool: 'mcp__human-todos__withdraw' }, async ($, e) => {
     const id = String((e as unknown as { id: string | number }).id).replace(/^#/, '')
-    const gone = await removeTodos($, t => t.id === id)
-    if (gone.length === 0) return { result: `No to-do #${id}.` }
-    const from = await $.session.id()
-    for (const stub of gone) {
-      if (!stub.forwardedTo) continue
-      await send($, stub.forwardedTo, { kind: 'withdraw', from, itemId: stub.id }).catch(() =>
-        $.ui.toast(`Could not withdraw #${stub.id} from the session that started this one`),
-      )
+    let gone = await removeTodos($, t => t.id === id && !t.forwardedTo)
+    if (gone.length === 0) {
+      // A stub goes only once its withdraw is sent, so a failed send can be tried again.
+      const stub = (await listTodos($)).find(t => t.id === id && t.forwardedTo)
+      if (!stub?.forwardedTo) return { result: `No to-do #${id}.` }
+      try {
+        await send($, stub.forwardedTo, { kind: 'withdraw', from: await $.session.id(), itemId: stub.id })
+      } catch {
+        return { result: `Could not withdraw #${id} from the session that started you, so it is still there. Try again.` }
+      }
+      gone = await removeTodos($, t => t.id === id)
+      if (gone.length === 0) return { result: `No to-do #${id}.` }
     }
     await clampScroll($)
     await cleanup($, gone).catch(() => $.ui.toast(`Could not tidy up after #${id}`))
