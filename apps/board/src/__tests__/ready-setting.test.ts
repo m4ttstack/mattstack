@@ -26,6 +26,7 @@ describe('readReadyConfig', () => {
     );
     expect(cfg).toEqual({
       signals: ['label'],
+      rule: { or: ['label'] },
       labels: ['ready-for-review'],
       actions: [{ kind: 'label', names: ['ready-for-review'] }],
     });
