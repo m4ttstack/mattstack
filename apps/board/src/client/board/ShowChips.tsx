@@ -90,7 +90,7 @@ export function ShowChips({ show }: { show: ShowMenuModel }) {
                 />
                 {item === 'ready' && (
                   <span className="tui-show-chip-icon" aria-hidden="true">
-                    <MenuGlyph kind="ready" />
+                    <MenuGlyph kind="hand" />
                   </span>
                 )}
                 <span className="tui-show-chip-label">

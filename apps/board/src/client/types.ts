@@ -452,6 +452,8 @@ export interface RowContext {
   self: string | null;
   slackTemplates: SlackTemplates;
   slackEnabled: boolean;
+  /** The team's ready signals; absent means no ready marker. */
+  ready?: ReadyConfig;
   onContext: (e: MouseEvent, mr: BoardMR) => void;
   onOpenReview: (mr: BoardMRWithReview) => void;
   onOpenRespond: (mr: BoardMRWithReview) => void;

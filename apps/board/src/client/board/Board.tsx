@@ -1893,6 +1893,7 @@ export function Board() {
     self: seat,
     slackTemplates: data.slackTemplates,
     slackEnabled: data.slackEnabled,
+    ready: data.ready ?? DEFAULT_READY,
     onContext: openRowMenu,
     onOpenReview: setReviewModal,
     onOpenRespond: setRespondModal,

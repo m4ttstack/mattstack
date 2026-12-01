@@ -24,6 +24,7 @@ import { MemberInvadr } from './MemberInvadr.tsx';
 import { mrRef } from './MrLinks.tsx';
 import { useBoardPeople, usePeople } from './people.ts';
 import { rowStatus, statusPhrase, statusReasons } from './row-status.ts';
+import { ReadyMark } from './ReadyMark.tsx';
 import { RowNote } from './RowNote.tsx';
 import {
   furthestAcross,
@@ -317,6 +318,7 @@ function RowView({
                 </span>
               )}
             </span>
+            <ReadyMark mr={mr} ready={ctx.ready} />
             <SlackMarks
               mr={mr}
               onChoose={ctx.onOpenSlackPosts}
