@@ -18,6 +18,7 @@ import {
   ArrowDownGlyph,
   ArrowOutGlyph,
   FlagGlyph,
+  ReadyFlagGlyph,
   SlackLogo,
 } from './icons.tsx';
 import { MemberInvadr } from './MemberInvadr.tsx';
@@ -89,6 +90,28 @@ function StatusPhrase({ mr }: { mr: BoardMR }) {
     <span className="tui-phrase" data-hue={hue} title={statusReasons(mr)}>
       {text}
     </span>
+  );
+}
+
+/** A teammate's board said this MR is ready for review. A draft, merged or
+    closed row no longer needs the heads-up, so it hides without a write. */
+function ReadyNoticeMark({ mr, now }: { mr: BoardMRWithReview; now: number }) {
+  const n = mr.readyNotice;
+  if (!n || mr.isDraft || mr.state === 'merged' || mr.state === 'closed')
+    return null;
+  const name = n.fromName ?? n.from;
+  const tip = `${name} flagged this ready for review ${ago(new Date(n.receivedAt).toISOString(), now)} ago`;
+  return (
+    <Tooltip tip={tip}>
+      <span
+        className="tui-mark tui-ready-notice"
+        role="img"
+        aria-label={tip}
+        title=""
+      >
+        <ReadyFlagGlyph />
+      </span>
+    </Tooltip>
   );
 }
 
@@ -317,6 +340,7 @@ function RowView({
                 </span>
               )}
             </span>
+            <ReadyNoticeMark mr={mr} now={now} />
             <SlackMarks
               mr={mr}
               onChoose={ctx.onOpenSlackPosts}

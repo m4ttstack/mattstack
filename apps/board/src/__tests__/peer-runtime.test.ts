@@ -41,6 +41,7 @@ function fakeClient(
 const noDeps = {
   writePeerReview: () => {},
   writeNudge: () => {},
+  writeReadyNotice: () => {},
   resolveSentNudge: () => {},
   finishSentNudge: () => {},
   isOrgAdmin: () => false,

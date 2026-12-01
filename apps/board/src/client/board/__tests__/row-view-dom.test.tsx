@@ -874,3 +874,35 @@ test('a code owner post alone still shows the marks, opening that post', async (
   expect(marks.tagName).toBe('BUTTON');
   expect(marks.querySelector('.tui-slack-count')).toBeNull();
 });
+
+test("a teammate's ready notice shows on line 0 with who and when", async () => {
+  const readyNotice = {
+    from: 'bob',
+    fromName: 'Bob',
+    receivedAt: NOW - 3 * 3600_000,
+  };
+  await render([mr({ readyNotice })]);
+  const mark = container.querySelector('.tui-row-0 .tui-ready-notice')!;
+  expect(mark.querySelector('svg')).not.toBeNull();
+  expect(mark.getAttribute('aria-label')).toBe(
+    'Bob flagged this ready for review 3h ago'
+  );
+
+  await render([mr({ readyNotice: { from: 'bob', receivedAt: NOW } })]);
+  expect(
+    container.querySelector('.tui-ready-notice')!.getAttribute('aria-label')
+  ).toBe('bob flagged this ready for review 0m ago');
+});
+
+test('no ready notice on a draft, merged or closed row, or without one', async () => {
+  const readyNotice = { from: 'bob', fromName: 'Bob', receivedAt: NOW };
+  for (const over of [
+    { readyNotice, isDraft: true },
+    { readyNotice, state: 'merged' },
+    { readyNotice, state: 'closed' },
+    {},
+  ] as Partial<BoardMRWithReview>[]) {
+    await render([mr(over)]);
+    expect(container.querySelector('.tui-ready-notice')).toBeNull();
+  }
+});

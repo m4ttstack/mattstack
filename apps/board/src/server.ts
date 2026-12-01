@@ -85,6 +85,7 @@ import {
   type OwnersPostPlan,
 } from './codeowner-posts.ts';
 import {
+  activeTeamUsernames,
   applyRosterEdit,
   boardSecretsFailure,
   boardSetting,
@@ -186,6 +187,8 @@ import {
 } from './forge-rebase.ts';
 import { createForgeSelf, launchIdentity } from './forge-self.ts';
 import {
+  forgeAddReviewers,
+  forgeRequestTeam,
   githubAddLabels,
   githubMrWrite,
   githubPostNote,
@@ -368,6 +371,11 @@ import {
   respondStateEnvelope,
   reviewPresenceRecipients,
 } from './peer/presence.ts';
+import {
+  pruneReadyNotices,
+  readReadyNotices,
+  sendReadyNotice,
+} from './peer/ready-notice.ts';
 import { createReminder } from './peer/remind.ts';
 import {
   makePeering,
@@ -988,6 +996,7 @@ function jsonOk(): Response {
 interface PeerAttachments {
   peerReviews?: PeerReviewState[];
   sentNudge?: SentNudgeView;
+  readyNotice?: { from: string; fromName?: string; receivedAt: number };
 }
 
 /** A config that fails to parse also stops the triage pass, so it reads as
@@ -1008,8 +1017,20 @@ function attachPeerState<T extends { webUrl?: string | null }>(
   now: number = Date.now()
 ): Array<T & PeerAttachments> {
   const sent = readSentNudges();
+  const notices = readReadyNotices();
   return attachPeerReviews(mrs, readPeerReviews(), sealedReader).map(mr => {
     if (!mr.webUrl) return mr;
+    const notice = notices.get(mr.webUrl);
+    const noticeName = notice
+      ? reviewerDisplayName(notice.from, config.members, memberNames)
+      : undefined;
+    const readyNotice = notice
+      ? {
+          from: notice.from,
+          ...(noticeName ? { fromName: noticeName } : {}),
+          receivedAt: notice.receivedAt,
+        }
+      : undefined;
     const s = sent.get(mr.webUrl);
     const view = s ? sentNudgeView(s, now, sealedReader) : null;
     const reviewerName = s
@@ -1018,8 +1039,12 @@ function attachPeerState<T extends { webUrl?: string | null }>(
     const sentNudge = view
       ? { ...view, ...(reviewerName ? { reviewerName } : {}) }
       : null;
-    if (!sentNudge) return mr;
-    return { ...mr, sentNudge };
+    if (!sentNudge && !readyNotice) return mr;
+    return {
+      ...mr,
+      ...(sentNudge ? { sentNudge } : {}),
+      ...(readyNotice ? { readyNotice } : {}),
+    };
   });
 }
 
@@ -1425,6 +1450,20 @@ async function addLabelsFor(
   return result.kind === 'done'
     ? { ok: true }
     : { ok: false, error: `gitlab update failed: ${result.message}` };
+}
+
+/** Reviewer writes go through the daemon on both forges; on GitLab a team
+    request comes back as the daemon's refusal, a failed step. */
+async function reviewerWriteFor(
+  mr: BoardMR,
+  write: (repoName: string) => Promise<GithubWriteResult>
+): Promise<StepOutcome> {
+  const repoName = githubRepoName(mr);
+  if (!repoName) return { ok: false, error: noRtRepo() };
+  const result = await write(repoName);
+  return result.kind === 'done'
+    ? { ok: true }
+    : { ok: false, error: result.reason };
 }
 
 function githubWriteFailure(
@@ -2837,6 +2876,7 @@ const httpServer = Bun.serve({
           pruneSentNudges(onBoard);
           pruneFinishedSentNudges();
           pruneNudges(onBoard);
+          pruneReadyNotices(onBoard);
         }
         if (!snapshot.fetchError) {
           refreshOwnerTeamsInBackground(snapshot.mrs);
@@ -4265,6 +4305,14 @@ const httpServer = Bun.serve({
         const ports = readyPortsFor(mr, {
           setDraft: setDraftFor,
           addLabels: addLabelsFor,
+          addReviewers: (current, usernames) =>
+            reviewerWriteFor(current, repoName =>
+              forgeAddReviewers(repoName, current.iid, usernames)
+            ),
+          requestTeam: (current, slug) =>
+            reviewerWriteFor(current, repoName =>
+              forgeRequestTeam(repoName, current.iid, slug)
+            ),
           postTeam: async current => {
             if (!slackToken)
               return { ok: false, error: 'slack not configured' };
@@ -4288,6 +4336,22 @@ const httpServer = Bun.serve({
               case 'failed':
                 return { ok: false, error: result.error };
             }
+          },
+          notifyPeers: async current => {
+            const pc = peering.current();
+            const out = sendReadyNotice(
+              { webUrl: parsed.mrUrl, iid: current.iid },
+              {
+                team: activeTeamUsernames(),
+                self: peerUsername(config.defaultMember),
+                peered: !!pc,
+                enrolled: pc?.enrolled() ?? null,
+                enqueue: d => enqueueOutbox(d),
+              }
+            );
+            if (pc && out.ok && out.note?.startsWith('notified'))
+              kickOutbox(pc.client);
+            return out;
           },
         });
         let steps;

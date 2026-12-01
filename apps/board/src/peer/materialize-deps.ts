@@ -10,6 +10,7 @@ import { announcementNotice, notifyEscalation } from '../triage/notify.ts';
 import type { MaterializeDeps } from './inbox.ts';
 import { finishSentNudge, resolveSentNudge, writeNudge } from './nudges.ts';
 import { writePeerReview } from './peer-reviews.ts';
+import { writeReadyNotice } from './ready-notice.ts';
 import {
   keepAnnouncement,
   openKeptAnnouncements,
@@ -51,6 +52,7 @@ export function boardMaterializeDeps(
   return {
     writePeerReview,
     writeNudge,
+    writeReadyNotice: n => writeReadyNotice(n),
     resolveSentNudge: (mrUrl, resolution, from, nudgeId) =>
       resolveSentNudge(mrUrl, resolution, undefined, from, nudgeId),
     finishSentNudge: (mrUrl, finish, ifSentBefore, nudgeId, from) =>

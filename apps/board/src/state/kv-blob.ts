@@ -31,6 +31,24 @@ export function setKvValue(
   ).run(ns, key, JSON.stringify(value), Date.now());
 }
 
+/** First write wins: an existing value is left alone. Whether this call
+    stored it. */
+export function setKvValueIfAbsent(
+  ns: string,
+  key: string,
+  value: unknown,
+  db: Database = getStateDb()
+): boolean {
+  return (
+    db
+      .query(
+        `INSERT INTO kv (ns, k, v, updated_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT(ns, k) DO NOTHING`
+      )
+      .run(ns, key, JSON.stringify(value), Date.now()).changes > 0
+  );
+}
+
 /** Whether this call deleted it. */
 export function deleteKvValue(
   ns: string,

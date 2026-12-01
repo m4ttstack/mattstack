@@ -3,7 +3,9 @@ import { describe, expect, test } from 'bun:test';
 import { ReadBackFailedError } from '@mattstack/glance';
 import {
   FORGE_WRITE_TIMEOUT_MS,
+  forgeAddReviewers,
   forgeReason,
+  forgeRequestTeam,
   githubAddLabels,
   githubMrWrite,
   githubPostNote,
@@ -483,6 +485,81 @@ describe('githubAddLabels', () => {
   test('unanswered says it may still apply', async () => {
     const f = fake([UNREACHABLE]);
     expect(await githubAddLabels('r', 1, ['x'], f.command)).toEqual({
+      kind: 'unanswered',
+      reason: 'it may still apply',
+    });
+  });
+});
+
+describe('forgeAddReviewers', () => {
+  test('sends mr:update with addReviewers and the write timeout', async () => {
+    const f = fake([
+      { ok: true, data: { iid: 7, url: 'u', applied: ['addReviewers'] } },
+    ]);
+    expect(await forgeAddReviewers('remote:x', 7, ['ana'], f.command)).toEqual({
+      kind: 'done',
+    });
+    expect(f.calls).toEqual([
+      [
+        'mr:update',
+        { repoName: 'remote:x', iid: 7, addReviewers: ['ana'] },
+        { timeoutMs: FORGE_WRITE_TIMEOUT_MS },
+      ],
+    ]);
+  });
+
+  test('a refusal carries the forge reason', async () => {
+    const f = fake([
+      {
+        ok: false,
+        error: 'addReviewers did not: no GitLab user found for username "x"',
+      },
+    ]);
+    expect(await forgeAddReviewers('r', 1, ['x'], f.command)).toEqual({
+      kind: 'refused',
+      reason: 'addReviewers did not: no GitLab user found for username "x"',
+    });
+  });
+
+  test('unanswered says it may still apply', async () => {
+    const f = fake([UNREACHABLE]);
+    expect(await forgeAddReviewers('r', 1, ['x'], f.command)).toEqual({
+      kind: 'unanswered',
+      reason: 'it may still apply',
+    });
+  });
+});
+
+describe('forgeRequestTeam', () => {
+  test('sends mr:update with requestTeam and the write timeout', async () => {
+    const f = fake([
+      { ok: true, data: { iid: 7, url: 'u', applied: ['requestTeam'] } },
+    ]);
+    expect(await forgeRequestTeam('remote:x', 7, 'core', f.command)).toEqual({
+      kind: 'done',
+    });
+    expect(f.calls).toEqual([
+      [
+        'mr:update',
+        { repoName: 'remote:x', iid: 7, requestTeam: 'core' },
+        { timeoutMs: FORGE_WRITE_TIMEOUT_MS },
+      ],
+    ]);
+  });
+
+  test("the daemon's GitLab refusal comes back as refused", async () => {
+    const reason =
+      'a GitHub team review request works only on GitHub; this repo is on GitLab';
+    const f = fake([{ ok: false, error: reason }]);
+    expect(await forgeRequestTeam('r', 1, 'core', f.command)).toEqual({
+      kind: 'refused',
+      reason,
+    });
+  });
+
+  test('unanswered says it may still apply', async () => {
+    const f = fake([UNREACHABLE]);
+    expect(await forgeRequestTeam('r', 1, 'core', f.command)).toEqual({
       kind: 'unanswered',
       reason: 'it may still apply',
     });

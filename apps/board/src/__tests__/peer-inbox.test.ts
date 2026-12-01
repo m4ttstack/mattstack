@@ -5,6 +5,7 @@ import type { Envelope, NudgeResult } from '../peer/envelope.ts';
 import { materializeEnvelope, type MaterializeDeps } from '../peer/inbox.ts';
 import type { NudgeState } from '../peer/nudges.ts';
 import type { PeerReviewState } from '../peer/peer-reviews.ts';
+import type { ReceivedReadyNotice } from '../peer/ready-notice.ts';
 
 const URL_A = 'https://gitlab.com/acme/webapp/-/merge_requests/4821';
 
@@ -35,6 +36,7 @@ function fakeDeps(): MaterializeDeps & {
   }>;
   finishes: FinishCall[];
   announced: Array<{ id: string; payload: AnnouncementPayload; from: string }>;
+  readyNotices: ReceivedReadyNotice[];
   /** The sender each resolve or finish call named, in call order. */
   froms: Array<string | undefined>;
   logs: string[];
@@ -52,6 +54,7 @@ function fakeDeps(): MaterializeDeps & {
   const finishes: FinishCall[] = [];
   const froms: Array<string | undefined> = [];
   const logs: string[] = [];
+  const readyNotices: ReceivedReadyNotice[] = [];
   const announced: Array<{
     id: string;
     payload: AnnouncementPayload;
@@ -59,6 +62,10 @@ function fakeDeps(): MaterializeDeps & {
   }> = [];
   return {
     announced,
+    readyNotices,
+    writeReadyNotice(n) {
+      readyNotices.push(n);
+    },
     isOrgAdmin: u => u === 'admin1',
     async notifyAnnouncement(id, payload, from) {
       announced.push({ id, payload, from });
@@ -808,5 +815,38 @@ describe('announcement', () => {
     );
     expect(deps.announced).toEqual([]);
     expect(deps.logs).toHaveLength(1);
+  });
+});
+
+describe('ready-notice', () => {
+  test('writes the notice with the sender and the relay clock', () => {
+    const deps = fakeDeps();
+    materializeEnvelope(
+      envelope({
+        type: 'ready-notice',
+        from: 'bob',
+        receivedAt: 300,
+        payload: { mrUrl: URL_A, iid: 4 },
+      }),
+      deps,
+      1000
+    );
+    expect(deps.readyNotices).toEqual([
+      { mrUrl: URL_A, iid: 4, from: 'bob', receivedAt: 300 },
+    ]);
+    expect(deps.logs).toEqual([]);
+  });
+  test('a payload without iid is logged and dropped', () => {
+    const deps = fakeDeps();
+    materializeEnvelope(
+      envelope({
+        type: 'ready-notice',
+        from: 'bob',
+        payload: { mrUrl: URL_A },
+      }),
+      deps
+    );
+    expect(deps.readyNotices).toEqual([]);
+    expect(deps.logs.join('\n')).toContain('malformed ready-notice');
   });
 });
