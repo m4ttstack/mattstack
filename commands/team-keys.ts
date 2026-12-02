@@ -236,9 +236,19 @@ function processAlive(pid: number): boolean {
   }
 }
 
-/** Holds the public key a reset is taking off the forge until the keychain holds the new one. */
+/** Holds the public key a reset is taking off the forge until the keychain holds the new one, with the account and org it was running on. */
 export function keysResetPendingPath(home: string): string {
   return join(home, ".mattstack", "rt", "keys-reset-pending");
+}
+
+type ResetPending = { publicKey: string; account: string | null; slug: string | null };
+
+function readPending(p: Probes): ResetPending | null {
+  const raw = p.readFile(keysResetPendingPath(p.home))?.trim();
+  if (!raw) return null;
+  const parsed = parseJson(raw) as Partial<ResetPending> | null;
+  if (parsed && typeof parsed.publicKey === "string") return { publicKey: parsed.publicKey, account: parsed.account ?? null, slug: parsed.slug ?? null };
+  return { publicKey: raw, account: null, slug: null };
 }
 
 export function keysLockPath(home: string): string {
@@ -345,7 +355,7 @@ export async function registerKey(ctx: KeysContext, deps: KeysDeps): Promise<Key
 async function registerLocked(deps: KeysDeps, username: string, ref: ForgeRef): Promise<KeysResult> {
   const { publicKey, minted } = await fromKeychain("register", () => ensureSigningKey(deps.keychain));
   const pendingPath = keysResetPendingPath(deps.probes.home);
-  const pending = deps.probes.readFile(pendingPath)?.trim();
+  const pending = readPending(deps.probes)?.publicKey;
   if (pending && pending === normalizeKey(publicKey)) {
     throw new UserActionableError("keys-reset-unfinished", "A reset of this Mac's signing key stopped partway, so rt won't add the old key back", {}, {
       why: "The old key already came off your forge account, but the keychain still holds it.",
@@ -377,11 +387,21 @@ async function registerLocked(deps: KeysDeps, username: string, ref: ForgeRef): 
  */
 export async function resetKeys(ctx: KeysContext, deps: KeysDeps, all: boolean): Promise<KeysResult> {
   const { username, ref } = requireSigner(ctx);
-  return withKeysLock(deps, "reset", () => resetLocked(deps, username, ref, all));
+  return withKeysLock(deps, "reset", () => resetLocked(deps, username, ref, all, ctx.slug));
 }
 
-async function resetLocked(deps: KeysDeps, username: string, ref: ForgeRef, all: boolean): Promise<KeysResult> {
+async function resetLocked(deps: KeysDeps, username: string, ref: ForgeRef, all: boolean, slug: string): Promise<KeysResult> {
   const again = all ? "rt team keys reset --all" : "rt team keys reset";
+  const account = `${ref.host}/${username}`;
+  const pending = readPending(deps.probes);
+  const keyNow = await currentPublicKey(deps);
+  // One Mac key serves every org; a reset stopped on one account finishes there before another account replaces the key.
+  if (pending && pending.account && pending.account !== account && pending.publicKey === keyNow) {
+    throw new UserActionableError("keys-reset-unfinished", `A reset of this Mac's signing key for ${pending.account} stopped partway`, {}, {
+      why: "Finish it on that account first, so its old key comes off before this Mac's key changes.",
+      next: pending.slug ? `rt team keys reset --team ${pending.slug}` : "rt team keys reset",
+    });
+  }
   await requireOwnAccount(deps, ref, username, "reset");
   const own = await listOwnSigningKeys(deps.probes, ref);
   if (own === "no-scope") throw scopeError(ref);
@@ -394,7 +414,7 @@ async function resetLocked(deps: KeysDeps, username: string, ref: ForgeRef, all:
   // Old keys come off the account before the keychain changes: a stop here leaves this Mac's key as it was, so the same reset can run again.
   // The pending record keeps register from putting the old key back if this run stops before the keychain changes.
   const pendingPath = keysResetPendingPath(deps.probes.home);
-  if (current !== null) deps.probes.writeFile(pendingPath, current);
+  if (current !== null) deps.probes.writeFile(pendingPath, JSON.stringify({ publicKey: current, account, slug }));
   const removed: string[] = [];
   const failed: string[] = [];
   for (const [i, key] of targets.entries()) {
