@@ -30,6 +30,8 @@ interface SyncDeps {
   runRt?: RunRt;
   orgs?: () => string[];
   fixture?: OrgSync[] | null;
+  /** Shared with the code setting routes, so their saves join one round. */
+  pushOrg?: PushOrg;
 }
 
 function parseJson(stdout: string): Record<string, unknown> | null {
@@ -62,7 +64,7 @@ async function readStatus(
   }
 }
 
-type PushOutcome =
+export type PushOutcome =
   | {
       status: 200;
       body: {
@@ -126,11 +128,14 @@ async function runPush(org: string, runRt: RunRt): Promise<PushOutcome> {
   }
 }
 
-export function syncRoutes({
-  runRt = liveRunRt,
-  orgs = () => listOrgs(),
-  fixture = null,
-}: SyncDeps = {}) {
+export type PushOrg = (org: string) => Promise<PushOutcome>;
+
+/**
+ * One push per org at a time. Saves close together share one round: a push
+ * asked for while one runs waits for it, then every such caller shares one
+ * trailing push, which takes what the running round did not.
+ */
+export function createOrgPusher(runRt: RunRt = liveRunRt): PushOrg {
   const running = new Map<string, Promise<PushOutcome>>();
   const trailing = new Map<string, Promise<PushOutcome>>();
 
@@ -142,10 +147,7 @@ export function syncRoutes({
     return p;
   };
 
-  // Saves close together share one round: a push asked for while one runs
-  // waits for it, then every such caller shares one trailing push, which takes
-  // what the running round did not.
-  const pushOrg = (org: string): Promise<PushOutcome> => {
+  return (org: string): Promise<PushOutcome> => {
     const current = running.get(org);
     if (!current) return startPush(org);
     let next = trailing.get(org);
@@ -158,7 +160,14 @@ export function syncRoutes({
     }
     return next;
   };
+}
 
+export function syncRoutes({
+  runRt = liveRunRt,
+  orgs = () => listOrgs(),
+  fixture = null,
+  pushOrg = createOrgPusher(runRt),
+}: SyncDeps = {}) {
   return new Hono()
     .get('/api/settings/sync', async c => {
       if (fixture) return c.json({ orgs: fixture }, 200);
