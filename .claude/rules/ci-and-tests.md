@@ -16,9 +16,9 @@ halves of its shard in parallel (`bun test --shard=i/6
 --timings=test-timings.json`, balanced by the committed timings file,
 which the Timings workflow regenerates). The tests in
 `scripts/ci/macos-only-tests.txt` run in `unit-macos` instead, and
-`nightly-macos.yml` runs the whole suite on macOS, plus `deck-dom` and
-`tray-compile`, which the merge queue runs only when the batch's diff
-reaches them (`jobsFor` in `test-scope.ts`). A new test that fails
+`nightly-macos.yml` runs the whole suite on macOS, plus `deck-macos`,
+`deck-dom` and `tray-compile`, which the merge queue runs only when the
+batch's diff reaches them (`jobsFor` in `test-scope.ts`). A new test that fails
 on ubuntu goes on that list only if it cannot pass there: one that names a
 Mac path, identity or tool gets made portable (`docs/ci.md`, "Tests that
 need a Mac"). Two bun processes share a runner safely because the preload keys
