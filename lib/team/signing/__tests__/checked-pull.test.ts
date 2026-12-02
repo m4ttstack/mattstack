@@ -1,0 +1,204 @@
+import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { existsSync, readFileSync, writeFileSync } from "fs";
+import { join } from "path";
+import { markerScanPath, preBumpHeadPath, trustRecordPath } from "../../../../packages/rt-client/src/settings/trust-paths.ts";
+import { cleanupOrgWorlds, orgWorld } from "../../__tests__/org-world.ts";
+import { checkedPull } from "../checked-pull.ts";
+import { commitSigned } from "../commit-signed.ts";
+import { gitAt } from "../git.ts";
+import { loadTrustRecord } from "../trust-store.ts";
+import { chainWorld, rolesEdit, setTitle, type ChainWorld } from "./chain-world.ts";
+import { headOf, walkToHead } from "./records.ts";
+
+setDefaultTimeout(60_000);
+afterEach(() => cleanupOrgWorlds());
+
+const MARKER = "mattstack/mattstack.jsonc";
+
+function markerLayout(layout: number): (root: string) => void {
+  return (root) => {
+    const marker = JSON.parse(readFileSync(join(root, MARKER), "utf8")) as Record<string, unknown>;
+    writeFileSync(join(root, MARKER), `${JSON.stringify({ ...marker, layout }, null, 2)}\n`);
+  };
+}
+
+const pull = (w: ChainWorld) =>
+  checkedPull({
+    p: w.p,
+    org: "acme",
+    dir: w.root,
+    branch: w.branch,
+    identity: w.identity,
+    live: w.live,
+    signer: w.signers.dev1!,
+    fetch: async () => {
+      w.git_("fetch", "-q", "origin");
+    },
+  });
+
+/** origin holds this clone's history plus `remote`; the clone is set back to where it was, with a record that accepted it. */
+async function remoteAhead(w: ChainWorld, remote: () => Promise<unknown>, o: { anchored?: boolean } = {}): Promise<string> {
+  if (o.anchored ?? true) await walkToHead(w);
+  const here = headOf(w);
+  w.git_("push", "-q", "origin", "main");
+  await remote();
+  w.git_("push", "-q", "-f", "origin", "main");
+  const tip = headOf(w);
+  w.git_("reset", "-q", "--hard", here);
+  return tip;
+}
+
+describe("checkedPull", () => {
+  test("an unsigned org pulls exactly as before", async () => {
+    const world = orgWorld();
+    const here = world.git("rev-parse", "HEAD").trim();
+    writeFileSync(join(world.root, "mattstack/teams/widgets/settings.team.jsonc"), "{}\n");
+    world.git("commit", "-qam", "remote change");
+    world.git("push", "-q", "origin", "main");
+    const tip = world.git("rev-parse", "HEAD").trim();
+    world.git("reset", "-q", "--hard", here);
+    const r = await checkedPull({ p: world.p, org: "acme", dir: world.root, branch: "main", identity: { host: "github.com", path: "acme/org" }, live: null, signer: null, fetch: async () => void world.git("fetch", "-q", "origin") });
+    expect(r.outcome).toBe("fast-forwarded");
+    expect(world.git("rev-parse", "HEAD").trim()).toBe(tip);
+    expect(existsSync(preBumpHeadPath("acme"))).toBe(false);
+    expect(await gitAt(world.root).run(["rev-parse", "--verify", "--quiet", "refs/tags/mattstack/accepted/org"])).toMatchObject({ code: 1 });
+  });
+
+  test("a valid remote change fast-forwards and serves the tree at the new HEAD", async () => {
+    const w = await chainWorld();
+    const tip = await remoteAhead(w, () => w.change({ scope: "team:widgets", edit: setTitle("theirs"), signer: "dev2" }));
+    const r = await pull(w);
+    expect(r.outcome).toBe("fast-forwarded");
+    expect(r.scopesHeld).toEqual([]);
+    expect(headOf(w)).toBe(tip);
+    const record = loadTrustRecord("acme", w.branch)!;
+    expect(record.serve["team:widgets"]).toEqual({ mode: "tree", head: tip });
+    expect(record.serve.org).toEqual({ mode: "tree", head: tip });
+  });
+
+  test("a tampered tip still moves the clone: the scope serves its accepted copy, writes to it hold, and the pull says so", async () => {
+    const w = await chainWorld();
+    const tip = await remoteAhead(w, () => w.tamper(setTitle("forged")));
+    const r = await pull(w);
+    expect(r.outcome).toBe("fast-forwarded");
+    expect(headOf(w)).toBe(tip);
+    expect(r.scopesHeld).toEqual([{ scope: "team:widgets", kind: "tampered" }]);
+    const record = loadTrustRecord("acme", w.branch)!;
+    expect(record.serve["team:widgets"]?.mode).toBe("copy");
+    setTitle("mine")(w.root);
+    w.git_("add", "-A");
+    const c = await commitSigned({ git: w.git, p: w.p, org: "acme", record, signer: w.signers.dev1!, identity: w.identity, branch: w.branch, message: "write", live: w.live });
+    expect(c.held.map((h) => h.scope)).toEqual(["team:widgets"]);
+  });
+
+  test("a throwing check holds the pull", async () => {
+    const w = await chainWorld();
+    const here = headOf(w);
+    await remoteAhead(w, () => w.change({ scope: "team:widgets", edit: setTitle("theirs"), signer: "dev2" }));
+    writeFileSync(trustRecordPath("acme", w.branch), "{ not json");
+    const r = await pull(w);
+    expect(r.outcome).toBe("held");
+    expect(r.why).toContain("could not check");
+    expect(headOf(w)).toBe(here);
+  });
+
+  test("a force-push while this Mac has local commits holds as rewound and integrates nothing", async () => {
+    const w = await chainWorld();
+    await w.change({ scope: "team:widgets", edit: setTitle("accepted"), signer: "dev2" });
+    await walkToHead(w);
+    w.git_("push", "-q", "origin", "main");
+    setTitle("local")(w.root);
+    w.git_("add", "-A");
+    const local = await commitSigned({ git: w.git, p: w.p, org: "acme", record: loadTrustRecord("acme", w.branch), signer: w.signers.dev1!, identity: w.identity, branch: w.branch, message: "local", live: w.live });
+    w.git_("push", "-q", "-f", "origin", `${w.conversion}^:main`);
+    const r = await pull(w);
+    expect(r.outcome).toBe("held");
+    expect(r.why).toContain("restore");
+    expect(headOf(w)).toBe(local.commit!);
+  });
+
+  test("a not-anchored Mac holds and integrates nothing", async () => {
+    const w = await chainWorld();
+    const here = headOf(w);
+    await remoteAhead(w, () => w.change({ scope: "team:widgets", edit: setTitle("theirs"), signer: "dev2" }), { anchored: false });
+    const r = await pull(w);
+    expect(r.outcome).toBe("held");
+    expect(r.why).toContain("re-anchor");
+    expect(headOf(w)).toBe(here);
+  });
+
+  test("the first layout-6 tip records preBumpHead before integrating", async () => {
+    const w = await chainWorld();
+    w.git_("push", "-q", "origin", "main");
+    const before = w.git_("rev-parse", `${w.conversion}^`).trim();
+    w.git_("reset", "-q", "--hard", before);
+    const r = await pull(w);
+    expect(r.outcome).toBe("held");
+    expect(readFileSync(preBumpHeadPath("acme"), "utf8").trim()).toBe(before);
+    expect(headOf(w)).toBe(before);
+    expect(readFileSync(markerScanPath("acme"), "utf8")).toContain(w.conversion);
+  });
+
+  test("conversion C, then a pusher's D (marker back to 5, self as admin), then E (a forged conversion): a Mac at C's parent reads the org as signed, keeps its own HEAD as preBumpHead and integrates nothing", async () => {
+    const w = await chainWorld();
+    const before = w.git_("rev-parse", `${w.conversion}^`).trim();
+    await w.tamper((root) => {
+      markerLayout(5)(root);
+      rolesEdit((roles) => {
+        roles.admins.push("dev3");
+      })(root);
+    });
+    await w.tamper(markerLayout(6));
+    w.git_("push", "-q", "origin", "main");
+    w.git_("reset", "-q", "--hard", before);
+    const r = await pull(w);
+    expect(r.outcome).toBe("held");
+    expect(readFileSync(preBumpHeadPath("acme"), "utf8").trim()).toBe(before);
+    expect(headOf(w)).toBe(before);
+  });
+
+  test("a Mac whose older rt fast-forwarded through D holds and asks for a re-anchor", async () => {
+    const w = await chainWorld();
+    const d = await w.tamper(markerLayout(5));
+    await w.tamper(markerLayout(6));
+    w.git_("push", "-q", "origin", "main");
+    w.git_("reset", "-q", "--hard", d);
+    const r = await pull(w);
+    expect(r.outcome).toBe("held");
+    expect(r.why).toContain("re-anchor");
+    expect(headOf(w)).toBe(d);
+  });
+
+  test("local commits all present upstream are left behind with reset --keep", async () => {
+    const w = await chainWorld();
+    await walkToHead(w);
+    w.git_("push", "-q", "origin", "main");
+    const upstream = await w.change({ scope: "team:widgets", edit: setTitle("theirs"), signer: "dev2" });
+    w.git_("push", "-q", "origin", "main");
+    const patch = w.git_("format-patch", "-1", "--stdout", upstream.commit);
+    w.git_("reset", "-q", "--hard", w.conversion);
+    writeFileSync(join(w.root, "..", "same.patch"), patch);
+    w.git_("am", "-q", join(w.root, "..", "same.patch"));
+    w.git_("commit", "-q", "--amend", "-m", "the same change, applied again");
+    expect(headOf(w)).not.toBe(upstream.commit);
+    const r = await pull(w);
+    expect(r.outcome).toBe("reset");
+    expect(headOf(w)).toBe(upstream.commit);
+  });
+
+  test("a local signed change and a colleague's push rebase and re-sign, and readers serve the new links", async () => {
+    const w = await chainWorld();
+    const tip = await remoteAhead(w, () => w.change({ scope: "team:widgets", edit: setTitle("theirs"), signer: "dev2" }));
+    writeFileSync(join(w.root, "mattstack/org/notes.md"), "mine\n");
+    w.git_("add", "-A");
+    await commitSigned({ git: w.git, p: w.p, org: "acme", record: loadTrustRecord("acme", w.branch), signer: w.signers.dev1!, identity: w.identity, branch: w.branch, message: "local", live: w.live });
+    const r = await pull(w);
+    expect(r.outcome).toBe("rebased");
+    expect(w.git_("rev-parse", "HEAD^").trim()).toBe(tip);
+    const record = loadTrustRecord("acme", w.branch)!;
+    expect(record.local.org?.commit).toBe(headOf(w));
+    expect(record.serve.org).toEqual({ mode: "copy", manifestHash: record.local.org!.manifestHash });
+    expect(record.serve["team:widgets"]).toEqual({ mode: "copy", manifestHash: record.state.scopes["team:widgets"]!.manifestHash });
+  });
+});
+
