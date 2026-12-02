@@ -674,7 +674,7 @@ const PULL_COPY: Record<string, { status: RenderStatus; title: (slug: string) =>
 };
 
 const HELD_COPY = { status: "needs-you" as RenderStatus, title: (slug: string) => `The ${slug} team pull is waiting on you` };
-const SIGNING_HELD_COPY = { status: "needs-you" as RenderStatus, title: (slug: string) => `rt held the ${slug} team pull` };
+const SIGNING_HELD_COPY = { status: "needs-you" as RenderStatus, title: (slug: string) => `The ${slug} team pull is waiting` };
 
 export async function teamPull(args: string[], _ctx: CommandContext = {}, deps: TeamDeps = realTeamDeps()): Promise<void> {
   const json = args.includes("--json");

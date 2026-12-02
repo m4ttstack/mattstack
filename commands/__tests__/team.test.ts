@@ -1217,7 +1217,7 @@ describe("teamPull", () => {
     ui.__test__.setHuman(() => false);
     try {
       await teamPull(["--team", "acme"], {}, depsWithZone({ daemon: async () => ({ ok: true, data: { outcome: "skipped", detail, signingHeld: true } }) }));
-      expect(io.stdout()).toBe(`[needs you] rt held the acme team pull  ${detail}\n`);
+      expect(io.stdout()).toBe(`[needs you] The acme team pull is waiting  ${detail}\n`);
     } finally {
       io.restore();
     }

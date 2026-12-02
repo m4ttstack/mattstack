@@ -29,8 +29,8 @@ import type { LiveChecks, OrgIdentity, Outcome, ScopeId } from "./types.ts";
 export type OrgSigning = {
   /** Null on a Mac with no signing key or no recorded username: it never signs, so its writes into signed scopes hold. */
   signer(p: Probes, org: string): Promise<Signer | null>;
-  /** Null where the forge cannot be asked from this Mac. */
-  live(p: Probes, org: string, branch: string, git: Git): Promise<LiveChecks | null>;
+  /** Null where the forge cannot be asked from this Mac. `dir` is the clone, whose origin names the forge. */
+  live(p: Probes, org: string, branch: string, git: Git, dir: string): Promise<LiveChecks | null>;
 };
 
 function originOf(p: Probes, dir: string): string | null {
@@ -47,8 +47,8 @@ export function realOrgSigning(): OrgSigning {
       if ("absent" in (await readSigningKey(seam))) return null;
       return keychainSigner(seam, username);
     },
-    async live(p, org, branch, git) {
-      const remote = originOf(p, orgDirUnder(p.home, org));
+    async live(p, org, branch, git, dir) {
+      const remote = originOf(p, dir);
       if (remote === null) return null;
       const ref = forgeRefOf(remote, await storedForgeToken(p, remote));
       return ref === null ? null : realLiveChecks(p, ref, branch, git);
@@ -92,7 +92,7 @@ export async function commitInOrg(
   o: { message: string; paths?: string[]; dir?: string; signing?: OrgSigning } & Pick<CommitSignedInput, "stage" | "baseOverride" | "force" | "noGpgSign">,
 ): Promise<CommitSignedResult> {
   const c = await orgContext(p, org, o);
-  const live = c.signed ? await (o.signing ?? realOrgSigning()).live(p, org, c.branch, c.git) : null;
+  const live = c.signed ? await (o.signing ?? realOrgSigning()).live(p, org, c.branch, c.git, c.dir) : null;
   return commitSigned({
     git: c.git,
     p,
@@ -114,7 +114,7 @@ export async function commitInOrg(
 /** Moves the org clone through `checkedPull`; `fetch` brings origin's tip to `tipRef` (the remote-tracking branch by default). */
 export async function pullOrg(p: Probes, org: string, o: { fetch: () => Promise<void>; tipRef?: string; rebase?: RebaseStep; dir?: string; signing?: OrgSigning }): Promise<CheckedPull> {
   const c = await orgContext(p, org, o);
-  const live = c.signed ? await (o.signing ?? realOrgSigning()).live(p, org, c.branch, c.git) : null;
+  const live = c.signed ? await (o.signing ?? realOrgSigning()).live(p, org, c.branch, c.git, c.dir) : null;
   return checkedPull({
     p,
     org,

@@ -728,20 +728,6 @@ export async function joinRedeem(
 
   const unchecked = alreadyCloned ? await followDataBranch(p, dir, token) : null;
 
-  if (!rosterLists(p, pointer.team, pointer.username)) {
-    const fetch = gitWithRtCredential(["fetch", "-q", "origin"], Boolean(token), GIT_ENV, { remote: pointer.remote });
-    // Unchecked failures stay quiet here: the roster check below says what is missing.
-    await pullOrg(p, pointer.team, { dir, fetch: async () => void (await p.exec(fetch.argv, { cwd: dir, env: fetch.env })) }).catch(() => undefined);
-    if (!rosterLists(p, pointer.team, pointer.username)) {
-      if (unchecked !== null) {
-        throw new UserActionableError("org-copy-unchecked", "rt could not reach the org repo to check where its settings live now", {}, {
-          why: "The invite has not been used yet, so joining again works once the repo answers.",
-          log: unchecked,
-        });
-      }
-      throw new UserActionableError("roster-not-ready", "Your admin's roster change has not reached the org repo yet; try again in a minute", {}, { log: `the org roster does not list ${pointer.username}` });
-    }
-  }
   await rememberDataBranch(p, dir, clonedBranch ?? undefined);
 
   // Before the redeem, so an anchor this Mac refuses leaves the invite unused, and before the settings are read: a
@@ -754,6 +740,22 @@ export async function joinRedeem(
         why: `${(err instanceof Error ? err.message : String(err)).replace(/\.$/, "")}. Ask ${pointer.owner} for a fresh invite.`,
         log: `the team is cloned at ${dir}`,
       });
+    }
+  }
+
+  // After the anchor: on a signed org the roster pull is a checked pull, which needs the record the anchor makes.
+  if (!rosterLists(p, pointer.team, pointer.username)) {
+    const fetch = gitWithRtCredential(["fetch", "-q", "origin"], Boolean(token), GIT_ENV, { remote: pointer.remote });
+    // Unchecked failures stay quiet here: the roster check below says what is missing.
+    await pullOrg(p, pointer.team, { dir, fetch: async () => void (await p.exec(fetch.argv, { cwd: dir, env: fetch.env })) }).catch(() => undefined);
+    if (!rosterLists(p, pointer.team, pointer.username)) {
+      if (unchecked !== null) {
+        throw new UserActionableError("org-copy-unchecked", "rt could not reach the org repo to check where its settings live now", {}, {
+          why: "The invite has not been used yet, so joining again works once the repo answers.",
+          log: unchecked,
+        });
+      }
+      throw new UserActionableError("roster-not-ready", "Your admin's roster change has not reached the org repo yet; try again in a minute", {}, { log: `the org roster does not list ${pointer.username}` });
     }
   }
 

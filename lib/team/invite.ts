@@ -245,7 +245,13 @@ export function realMintInviteSeams(signing?: OrgSigning): MintInviteSeams {
         throw changedConcurrently(dir, slug, wanted, withoutUrls(pulled.why ?? ""));
       }
       if (pulled.outcome === "held") throw new UserActionableError("org-pull-held", `${heldSentence("pull", pulled.why ?? "rt could not check the org's changes")}, so rt made no invite`);
-      if (pulled.outcome === "refused") throw new Error(withoutUrls(pulled.why ?? "git could not move your copy of the org"));
+      if (pulled.outcome === "refused") {
+        throw new UserActionableError("org-pull-refused", "rt could not bring your copy of the org up to date, so it made no invite", {}, {
+          why: `Git would not move it (${withoutUrls((pulled.why ?? "").split("\n")[0] ?? "").replace(/\.$/, "") || "no reason given"}). Changes in your copy that are not committed can stop it: commit them or set them aside, then invite again.`,
+          next: `git -C ${shellQuote(dir)} status`,
+          log: withoutUrls(pulled.why ?? ""),
+        });
+      }
       return { dataBranch };
     },
     publishRoster: async (p, slug, handle, remote, token) => {

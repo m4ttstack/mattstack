@@ -46,7 +46,8 @@ export function teamSpecSigning(slug: string, repoDir: string, probes: Probes, s
         if (!SHA.test(head) || !SHA.test(tip)) return false;
         return await signedFromHistory(slug, pg, head, tip);
       } catch {
-        return false;
+        // A scan that fails cannot say the org is unsigned; the checked pull then holds on the same failure.
+        return true;
       }
     },
     commit: (message, pathspec) => commitInOrg(probes, slug, { message, paths: pathspec, dir: repoDir, signing, noGpgSign: true }),
@@ -57,7 +58,8 @@ export function teamSpecSigning(slug: string, repoDir: string, probes: Probes, s
       const signer = await signing.signer(probes, slug);
       if (signer === null) return { committed: false, notes };
       let committed = false;
-      for (const held of pull.scopesHeld) {
+      // A whole held pull leaves the clone on history a restore may replace, so nothing is reverted onto it.
+      for (const held of pull.outcome === "held" ? [] : pull.scopesHeld) {
         if (held.kind !== "tampered") continue;
         const record = loadTrustRecord(slug, branch, probes.home) ?? pull.record;
         const r = await revertScope({ git, p: probes, org: slug, record, scope: held.scope, signer, identity: record.identity, branch });

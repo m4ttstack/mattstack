@@ -1219,6 +1219,100 @@ describe("a pull that conflicts with another admin's roster change", () => {
       expect(git(dir, ["status", "--porcelain"])).toBe(" M notes.txt\n");
     } finally { rmSync(home, { recursive: true, force: true }); }
   });
+
+  test("a fast-forward that would overwrite uncommitted edits is refused in rt's words, and the edits stay", async () => {
+    const home = realpathSync(mkdtempSync(join(tmpdir(), "rt-invite-pull-")));
+    const env = { ...childEnv(), HOME: home, GIT_AUTHOR_NAME: "dev1", GIT_AUTHOR_EMAIL: "dev1@example.com", GIT_COMMITTER_NAME: "dev1", GIT_COMMITTER_EMAIL: "dev1@example.com", GIT_CONFIG_NOSYSTEM: "1" };
+    const git = (cwd: string, args: string[]) => {
+      const res = Bun.spawnSync(["git", ...args], { cwd, env, stdout: "pipe", stderr: "pipe" });
+      expect(res.exitCode).toBe(0);
+      return res.stdout.toString();
+    };
+    const roster = (names: string[]) => JSON.stringify({ "mattstack.org": { admins: ["dev1", "dev2"], teams: {} }, "mattstack.roster": names.map((username) => ({ username, teams: ["widgets"] })) });
+    const store = join("mattstack", "org", "settings.org.jsonc");
+    try {
+      const remote = join(home, "remote.git");
+      const other = join(home, "other");
+      const dir = join(home, ".mattstack", "orgs", "acme");
+      git(home, ["init", "--bare", "-b", "main", remote]);
+      git(home, ["clone", remote, other]);
+      mkdirSync(join(other, "mattstack", "org"), { recursive: true });
+      writeFileSync(join(other, store), roster(["dev1", "dev2"]));
+      writeFileSync(join(other, "notes.txt"), "original\n");
+      git(other, ["add", "--", store, "notes.txt"]);
+      git(other, ["commit", "-m", "fixture"]);
+      git(other, ["push", "origin", "main"]);
+      mkdirSync(join(home, ".mattstack", "orgs"), { recursive: true });
+      git(home, ["clone", remote, dir]);
+
+      writeFileSync(join(other, store), roster(["dev1", "dev2", "dev3"]));
+      git(other, ["commit", "-am", "team: invite dev3"]);
+      git(other, ["push", "origin", "main"]);
+
+      const local = roster(["dev1", "dev2", "dev4"]);
+      writeFileSync(join(dir, store), local);
+      const head = git(dir, ["rev-parse", "HEAD"]);
+
+      const p = { ...createRealProbes(), home, env };
+      p.exec = async (argv, opts) => {
+        const res = Bun.spawnSync(argv, { cwd: opts?.cwd, env: { ...env, ...opts?.env }, stdout: "pipe", stderr: "pipe" });
+        return { code: res.exitCode, stdout: res.stdout.toString(), stderr: res.stderr.toString() };
+      };
+      const err = await realMintInviteSeams().pullOrg(p, "acme", remote, null).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(UserActionableError);
+      expect(err).toMatchObject({ code: "org-pull-refused", message: "rt could not bring your copy of the org up to date, so it made no invite" });
+      expect(git(dir, ["rev-parse", "HEAD"])).toBe(head);
+      expect(readFileSync(join(dir, store), "utf8")).toBe(local);
+    } finally { rmSync(home, { recursive: true, force: true }); }
+  });
+
+  test("a stopped rebase that will not abort says how to undo it by hand", async () => {
+    const home = realpathSync(mkdtempSync(join(tmpdir(), "rt-invite-pull-")));
+    const env = { ...childEnv(), HOME: home, GIT_AUTHOR_NAME: "dev1", GIT_AUTHOR_EMAIL: "dev1@example.com", GIT_COMMITTER_NAME: "dev1", GIT_COMMITTER_EMAIL: "dev1@example.com", GIT_CONFIG_NOSYSTEM: "1" };
+    const git = (cwd: string, args: string[]) => {
+      const res = Bun.spawnSync(["git", ...args], { cwd, env, stdout: "pipe", stderr: "pipe" });
+      expect(res.exitCode).toBe(0);
+      return res.stdout.toString();
+    };
+    const roster = (names: string[]) => JSON.stringify({ "mattstack.org": { admins: ["dev1", "dev2"], teams: {} }, "mattstack.roster": names.map((username) => ({ username, teams: ["widgets"] })) });
+    const store = join("mattstack", "org", "settings.org.jsonc");
+    try {
+      const remote = join(home, "remote.git");
+      const other = join(home, "other");
+      const dir = join(home, ".mattstack", "orgs", "acme");
+      git(home, ["init", "--bare", "-b", "main", remote]);
+      git(home, ["clone", remote, other]);
+      mkdirSync(join(other, "mattstack", "org"), { recursive: true });
+      writeFileSync(join(other, store), roster(["dev1", "dev2"]));
+      writeFileSync(join(other, "notes.txt"), "original\n");
+      git(other, ["add", "--", store, "notes.txt"]);
+      git(other, ["commit", "-m", "fixture"]);
+      git(other, ["push", "origin", "main"]);
+      mkdirSync(join(home, ".mattstack", "orgs"), { recursive: true });
+      git(home, ["clone", remote, dir]);
+
+      writeFileSync(join(other, store), roster(["dev1", "dev2", "dev3"]));
+      git(other, ["commit", "-am", "team: invite dev3"]);
+      git(other, ["push", "origin", "main"]);
+
+      const local = roster(["dev1", "dev2", "dev4"]);
+      writeFileSync(join(dir, store), local);
+      git(dir, ["commit", "-am", "team: invite dev4"]);
+      writeFileSync(join(dir, "notes.txt"), "uncommitted\n");
+      const head = git(dir, ["rev-parse", "HEAD"]);
+
+      const p = { ...createRealProbes(), home, env };
+      p.exec = async (argv, opts) => {
+        if (argv.includes("rebase") && argv.includes("--abort")) return { code: 128, stdout: "", stderr: "fatal: could not abort" };
+        const res = Bun.spawnSync(argv, { cwd: opts?.cwd, env: { ...env, ...opts?.env }, stdout: "pipe", stderr: "pipe" });
+        return { code: res.exitCode, stdout: res.stdout.toString(), stderr: res.stderr.toString() };
+      };
+      const err = await realMintInviteSeams().pullOrg(p, "acme", remote, null).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(UserActionableError);
+      expect(err).toMatchObject({ code: "org-mid-rebase", next: `git -C ${dir} rebase --abort` });
+      expect(existsSync(join(dir, ".git", "rebase-merge")) || existsSync(join(dir, ".git", "rebase-apply"))).toBe(true);
+    } finally { rmSync(home, { recursive: true, force: true }); }
+  });
 });
 
 describe("roster publication in an existing clone", () => {

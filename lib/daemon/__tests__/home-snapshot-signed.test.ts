@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { writeFileSync } from "fs";
 import { join } from "path";
 import type { Logger } from "pino";
 import type { Owners } from "../../home/snapshot-owners.ts";
@@ -8,7 +9,9 @@ import { chainWorld, setTitle, type ChainWorld } from "../../team/signing/__test
 import { conversionState, headOf, walkToHead } from "../../team/signing/__tests__/records.ts";
 import type { OrgSigning } from "../../team/signing/org-writes.ts";
 import { walk } from "../../team/signing/walk.ts";
-import { startSnapshot, teamSnapshotSpec, type HomeSnapshotSettings } from "../home-snapshot.ts";
+import { fakeProbes } from "../../setup/__tests__/fakes.ts";
+import { teamSpecSigning } from "../team-signing.ts";
+import { startSnapshot, teamSnapshotSpec, type HomeSnapshotSettings, type SnapshotSpec } from "../home-snapshot.ts";
 
 setDefaultTimeout(90_000);
 afterEach(() => cleanupOrgWorlds());
@@ -19,9 +22,9 @@ const quietLog = (): Logger => ({ info() {}, warn() {}, error() {}, debug() {}, 
 
 const signingAs = (w: ChainWorld, who = "dev1"): OrgSigning => ({ signer: async () => w.signers[who]!, live: async () => w.live });
 
-function engine(w: ChainWorld) {
+function engine(w: ChainWorld, wrap: (spec: SnapshotSpec) => SnapshotSpec = (s) => s) {
   const db = openStateDb(join(w.home, "state.db"), "cli");
-  const spec = teamSnapshotSpec("acme", w.root, {
+  const spec = wrap(teamSnapshotSpec("acme", w.root, {
     ownedRoots: ["mattstack", ".claude-plugin"],
     pullIntervalSec: 3600,
     originUrl: w.remote,
@@ -29,7 +32,7 @@ function engine(w: ChainWorld) {
     readToken: async () => null,
     signing: signingAs(w),
     gate: async () => null,
-  });
+  }));
   const handle = startSnapshot(spec, { log: quietLog(), broadcast: () => {}, db, readSettings: () => SETTINGS, readOwners: () => NO_OWNERS });
   return { handle, close: () => { handle.stop(); db.close(); } };
 }
@@ -76,5 +79,88 @@ describe("the daemon on a signed org", () => {
     } finally {
       close();
     }
+  });
+
+  test("a clone saved as conflicted on a signed org is moved only by the checked pull, never by a plain reset", async () => {
+    const w = await chainWorld();
+    await walkToHead(w);
+    w.git_("push", "-q", "origin", "main");
+    const base = headOf(w);
+    // Origin: two signed changes; this Mac holds a copy of the first, so its one commit adds nothing origin lacks.
+    const first = await w.change({ scope: "team:widgets", edit: setTitle("first"), signer: "dev2" });
+    await w.change({ scope: "org", edit: (root) => writeFileSync(join(root, "mattstack/org/notes.md"), "second\n"), signer: "dev1" });
+    w.git_("push", "-q", "origin", "main");
+    w.git_("reset", "-q", "--hard", base);
+    w.git_("cherry-pick", "-x", first.commit);
+    expect(headOf(w)).not.toBe(first.commit);
+    let pulls = 0;
+    const { handle, close } = engine(w, (spec) => ({
+      ...spec,
+      signing: { ...spec.signing!, pull: async (branch) => (++pulls === 1 ? { outcome: "conflict", why: "CONFLICT (content)", scopesHeld: [] } : spec.signing!.pull(branch)) },
+    }));
+    try {
+      await handle.ready;
+      expect((await handle.pullNow()).outcome).toBe("conflict");
+      const second = await handle.pullNow();
+      expect(pulls).toBe(2);
+      expect(["reset", "fast-forwarded"]).toContain(second.outcome);
+      expect(headOf(w)).toBe(w.atOrigin("rev-parse", "refs/heads/main").trim());
+      expect(second.scopesHeld).toBeUndefined();
+      expect(handle.status().conflicted).toBeNull();
+    } finally {
+      close();
+    }
+  });
+
+  test("an owner's daemon restores history a force-push dropped, pushes it, and the next pull lands on it", async () => {
+    const w = await chainWorld();
+    await w.change({ scope: "team:widgets", edit: setTitle("l1"), signer: "dev2" });
+    await walkToHead(w);
+    w.git_("push", "-q", "origin", "main");
+    w.git_("push", "-q", "-f", "origin", `${w.conversion}:main`);
+    const { handle, close } = engine(w);
+    try {
+      await handle.ready;
+      const held = await handle.pullNow();
+      expect(held).toMatchObject({ outcome: "skipped", signingHeld: true });
+      const restored = w.atOrigin("rev-parse", "refs/heads/main").trim();
+      expect(restored).not.toBe(w.conversion);
+      expect(w.atOrigin("show", `${restored}:mattstack/teams/widgets/settings.team.jsonc`)).toContain("l1");
+      const landed = await handle.pullNow();
+      expect(landed.signingHeld).toBeUndefined();
+      expect(headOf(w)).toBe(restored);
+      const walked = await walk({ git: w.git, identity: w.identity, branch: w.branch, state: await conversionState(w), tip: restored, live: w.live });
+      expect(walked.outcomes["team:widgets"]?.kind).toBe("accepted");
+    } finally {
+      close();
+    }
+  });
+
+  test("a marker scan that fails reads as signed, so the checked pull holds instead of the plain path moving the clone", async () => {
+    const sha = "a".repeat(40);
+    const probes = fakeProbes({
+      home: "/fake-home",
+      exec: (argv) => {
+        if (argv.includes("symbolic-ref")) return { code: 0, stdout: "main\n", stderr: "" };
+        if (argv.includes("rev-parse")) return { code: 0, stdout: `${sha}\n`, stderr: "" };
+        if (argv.includes("rev-list")) return { code: 128, stdout: "", stderr: "fatal: bad object" };
+        return { code: 0, stdout: "", stderr: "" };
+      },
+    });
+    expect(await teamSpecSigning("acme", "/fake-home/.mattstack/orgs/acme", probes).active()).toBe(true);
+  });
+
+  test("while the whole pull is held, settle reverts nothing onto the history a restore is about to replace", async () => {
+    const w = await chainWorld();
+    await w.tamper(setTitle("forged"));
+    const record = await walkToHead(w);
+    const before = headOf(w);
+    const settled = await teamSpecSigning("acme", w.root, w.p, signingAs(w)).settle(
+      { outcome: "held", why: "rewound", record, scopesHeld: [{ scope: "team:widgets", kind: "tampered" }] },
+      w.branch,
+      async () => true,
+    );
+    expect(settled.committed).toBe(false);
+    expect(headOf(w)).toBe(before);
   });
 });

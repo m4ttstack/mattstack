@@ -28,7 +28,7 @@ const CHOKE_POINTS = new Set([
 ]);
 
 const NOT_AN_ORG_CLONE: Record<string, { lines: number; why: string }> = {
-  "lib/daemon/home-snapshot.ts": { lines: 5, why: "the engine's plain path, taken only by a spec without `signing`: the home repo (which never pulls) and the engine's own tests; teamSnapshotSpec always passes signing" },
+  "lib/daemon/home-snapshot.ts": { lines: 5, why: "the engine's plain path: the home repo (which never pulls), and an org clone only while its signing reports the org unsigned, where commitSigned and checkedPull are plain git too" },
   "lib/daemon/reconciler/freshen.ts": { lines: 1, why: "fast-forwards a worktree of a code repo" },
   "lib/daemon/reconciler/reactor.ts": { lines: 1, why: "fast-forwards a worktree of a code repo" },
   "lib/daemon/handlers/worktree-triage.ts": { lines: 1, why: "commits in a worktree of a code repo" },
@@ -70,7 +70,8 @@ function rawSites(): Map<string, string[]> {
 describe("no unsigned org commits", () => {
   test("every git commit, pull, rebase or merge outside the choke points is a listed non-org site", () => {
     const problems: string[] = [];
-    for (const [rel, lines] of rawSites()) {
+    const sites = rawSites();
+    for (const [rel, lines] of sites) {
       if (CHOKE_POINTS.has(rel)) continue;
       const allowed = NOT_AN_ORG_CLONE[rel];
       if (allowed === undefined) {
@@ -80,7 +81,7 @@ describe("no unsigned org commits", () => {
       }
     }
     for (const rel of Object.keys(NOT_AN_ORG_CLONE)) {
-      if (!rawSites().has(rel)) problems.push(`${rel} is listed but holds no raw git line; drop it from the list`);
+      if (!sites.has(rel)) problems.push(`${rel} is listed but holds no raw git line; drop it from the list`);
     }
     expect(problems).toEqual([]);
   });

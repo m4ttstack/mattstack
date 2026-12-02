@@ -13,6 +13,9 @@ import { admit, updateArgs } from "../setup/plugin-calls.ts";
 import { mattstackFloor } from "../setup/mattstack-floor.ts";
 import { createRealProbes } from "../setup/probes.ts";
 import { scopeOfManifestPath } from "../team/signing/manifest.ts";
+import { gitAt, isAncestor } from "../team/signing/git.ts";
+import { scopeOf } from "../team/signing/scopes.ts";
+import type { ScopeId } from "../team/signing/types.ts";
 import { commitInOrg, heldSentence, pullOrg, scopeHeldSentence, type OrgSigning } from "../team/signing/org-writes.ts";
 import { generatedMarketplaceRef } from "../setup/generated-marketplace.ts";
 import { disableModelInvocationConfigDirs, disableModelInvocationHome, readDisableModelInvocationChoices, reconcileDisableModelInvocation } from "./disable-model-invocation.ts";
@@ -206,20 +209,35 @@ function realRoot(root: string | null): string | null {
  */
 type GitOut = { code: number; stdout: string; stderr: string };
 
-/** `held` is rt's sentence for each scope a pull moved past, or for a commit it held (nothing committed then). */
+/**
+ * `held` is rt's sentence for each scope a pull moved past, or for what a commit held back. A commit that held every
+ * scope fails; one that held some commits the rest and lists the held scopes, whose files stay uncommitted.
+ */
 export type OrgCloneGit = {
-  /** Integrates the fetched `tip` into the clone. */
+  /** Fast-forwards the clone to the fetched `tip`, through the check. */
   pull(clone: string, tip: string): Promise<GitOut & { held?: string[] }>;
   /** Commits the clone's whole index, as `git commit` does; stdout carries git's `[branch sha] subject` line. */
-  commit(clone: string, message: string): Promise<GitOut & { held?: string }>;
+  commit(clone: string, message: string): Promise<GitOut & { held?: string; heldScopes?: ScopeId[] }>;
 };
+
+/** The org a clone belongs to, by its marker; its folder name only when the marker names none. */
+function orgOfClone(clone: string): string {
+  const marker = parseMarker(readFileOrNull(join(clone, ORG_MARKER_REL)));
+  return marker.kind === "org" ? marker.org : basename(clone);
+}
 
 export function realOrgCloneGit(signing?: OrgSigning): OrgCloneGit {
   const probes = createRealProbes();
   const via = signing === undefined ? {} : { signing };
   return {
     async pull(clone, tip) {
-      const r = await pullOrg(probes, basename(clone), { dir: clone, tipRef: tip, fetch: async () => {}, ...via });
+      const git = gitAt(clone);
+      const head = (await git.run(["rev-parse", "--verify", "HEAD"])).stdout.trim();
+      // A merge of the gated tip, as before signing: a clone with commits of its own that origin moved past is left for rt team pull.
+      if (!(await isAncestor(git, head, tip)) && !(await isAncestor(git, tip, head))) {
+        return { code: 1, stdout: "", stderr: "your copy of the org has commits origin does not, and origin moved past them, so it is not possible to fast-forward. Run rt team pull to bring them together" };
+      }
+      const r = await pullOrg(probes, orgOfClone(clone), { dir: clone, tipRef: tip, fetch: async () => {}, ...via });
       const held = r.scopesHeld.map((s) => scopeHeldSentence(s.scope, s.kind));
       if (r.outcome === "held") return { code: 1, stdout: "", stderr: heldSentence("pull", r.why ?? "rt could not check the org's changes") };
       if (r.outcome === "refused" || r.outcome === "conflict") return { code: 1, stdout: "", stderr: r.why ?? `the pull ${r.outcome === "conflict" ? "clashed with your changes" : "was refused"}` };
@@ -227,13 +245,11 @@ export function realOrgCloneGit(signing?: OrgSigning): OrgCloneGit {
     },
     async commit(clone, message) {
       try {
-        const r = await commitInOrg(probes, basename(clone), { message, dir: clone, ...via });
-        if (r.held.length > 0 || r.commit === null) {
-          const why = r.held.length > 0 ? heldSentence("commit", r.held[0]!.why) : "nothing to commit";
-          return { code: 1, stdout: "", stderr: why, ...(r.held.length > 0 ? { held: why } : {}) };
-        }
+        const r = await commitInOrg(probes, orgOfClone(clone), { message, dir: clone, ...via });
+        const why = r.held.length > 0 ? heldSentence("commit", r.held[0]!.why) : null;
+        if (r.commit === null) return { code: 1, stdout: "", stderr: why ?? "nothing to commit", ...(why === null ? {} : { held: why }) };
         const branch = (await probes.exec(["git", "symbolic-ref", "-q", "--short", "HEAD"], { cwd: clone })).stdout.trim();
-        return { code: 0, stdout: `[${branch} ${r.commit.slice(0, 12)}] ${message}\n`, stderr: "" };
+        return { code: 0, stdout: `[${branch} ${r.commit.slice(0, 12)}] ${message}\n`, stderr: "", ...(why === null ? {} : { held: why, heldScopes: r.held.map((h) => h.scope) }) };
       } catch (err) {
         return { code: 1, stdout: "", stderr: err instanceof Error ? err.message : String(err) };
       }
@@ -1141,12 +1157,15 @@ export async function syncPack(pack: PackInfo, engine: SyncEngine, deps: SyncDep
       }
     };
     /** Refuses when the commit's tree is not the index snapshot taken just before it: whatever was staged meanwhile rode in. */
-    const rodeIn = async (sha: string, snapshot: string, what: string, versionStaged: string[]): Promise<Outcome | null> => {
+    const rodeIn = async (sha: string, snapshot: string, what: string, versionStaged: string[], heldScopes: ScopeId[] = []): Promise<Outcome | null> => {
       const tree = await deps.run("git", ["rev-parse", `${sha}^{tree}`], { cwd: pack.dir });
       if (tree.code === 0 && tree.stdout.trim() === snapshot) return null;
       const diff = await deps.run("git", ["diff", "--name-only", "-z", "--no-renames", "--no-relative", snapshot, `${sha}^{tree}`], { cwd: pack.dir });
       // A signed org's commit adds the manifests it signed; only anything else rode in.
-      const paths = diff.stdout.split("\0").filter(Boolean).filter((p) => scopeOfManifestPath(p) === null);
+      const changed = diff.stdout.split("\0").filter(Boolean);
+      const teams = [...new Set(changed.map((p) => /^mattstack\/teams\/([^/]+)\//.exec(p)?.[1]).filter((t): t is string => t !== undefined))];
+      // The manifests a signed commit adds, and the files of a scope the commit held back, are not things that rode in.
+      const paths = changed.filter((p) => scopeOfManifestPath(p) === null && !heldScopes.includes(scopeOf(p, teams)));
       if (diff.code === 0 && paths.length === 0) return null;
       const prefix = await prefixOfPack();
       const where = prefix === "" ? pack.dir : await repoRootOf();
@@ -1190,11 +1209,13 @@ export async function syncPack(pack: PackInfo, engine: SyncEngine, deps: SyncDep
     const commit = inClone !== null ? await (deps.orgGit ?? realOrgCloneGit()).commit(inClone, syncSubject) : await deps.run("git", ["commit", "-m", syncSubject], { cwd: pack.dir });
     const heldWhy = "held" in commit && typeof commit.held === "string" ? commit.held : null;
     if (commit.code !== 0) return stop(heldWhy ?? `git commit failed: ${commit.stderr.trim()}`, versionStaged);
+    const heldScopes: ScopeId[] = "heldScopes" in commit && Array.isArray(commit.heldScopes) ? commit.heldScopes : [];
+    if (heldWhy !== null) warnings.push(heldWhy);
     const id = await madeCommit(deps, pack.dir, commit.stdout);
     made.push({ subject: syncSubject, ...id });
     const what = published ? "your pack edits and the version bump" : "the version bump";
     if (id.sha === null) return abandon(`rt could not tell which commit git made for ${what}`, [], versionStaged, refused, "Look over the commit, then run this again");
-    const rode = await rodeIn(id.sha, snapshot.stdout.trim(), what, versionStaged);
+    const rode = await rodeIn(id.sha, snapshot.stdout.trim(), what, versionStaged, heldScopes);
     if (rode !== null) return rode;
     const push = await originGit(deps, ["push"], { cwd: pack.dir, push: true });
     if (push.code !== 0) return stop(`git push failed: ${push.stderr.trim()}`, versionStaged, true);

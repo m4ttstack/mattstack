@@ -685,6 +685,7 @@ export function startSnapshot(spec: SnapshotSpec, rawDeps: SnapshotDeps): Snapsh
   let lastPullSkipped: string | null = null;
   let layoutHold: PullHold | null = null;
   let loggedHold: string | null = null;
+  let loggedSettleNotes = "";
   let loggedGateError: string | null = null;
   let conflicted: { at: number; detail: string } | null = null;
   /** Caches the offer decision per pull interval, not the secret: `rt git credential` reads the token afresh on each authed call. */
@@ -1213,12 +1214,18 @@ export function startSnapshot(spec: SnapshotSpec, rawDeps: SnapshotDeps): Snapsh
       loggedHold = null;
       if (!threw) loggedGateError = null;
     }
+    const signedRound = spec.signing !== undefined && (await spec.signing.active());
     if (conflicted) {
+      // A signed clone moves only through the checked pull, which drops commits a rewrite already carried upstream.
+      if (signedRound) {
+        clearConflict();
+        return signedPull(branch);
+      }
       if (!(await resetToOrigin(branch, ahead))) return { outcome: "skipped", detail: conflicted.detail };
       clearConflict();
       return { outcome: "reset", detail: null };
     }
-    if (spec.signing && (await spec.signing.active())) return signedPull(branch);
+    if (signedRound) return signedPull(branch);
     if (behind === 0) return { outcome: "up-to-date", detail: null };
     if (ahead === 0) {
       const ff = await deps.exec(["git", "merge", "-q", "--ff-only", `refs/remotes/origin/${branch}`], { cwd: deps.repoDir, timeoutMs: GIT_TIMEOUT_MS, stderr: "pipe" });
@@ -1303,9 +1310,12 @@ export function startSnapshot(spec: SnapshotSpec, rawDeps: SnapshotDeps): Snapsh
     }
     if (pulled.record !== undefined) {
       try {
-        const pushCommit = async (sha: string) => (await remoteGit(["push", "-q", "origin", `${sha}:refs/heads/${branch}`], PUSH_TIMEOUT_MS)).exitCode === 0;
+        // A restore pushes a commit that is not HEAD, so it checks this Mac may push at all (approved branch, a role).
+        const pushCommit = async (sha: string) => !(await authorization()).pullOnly && (await remoteGit(["push", "-q", "origin", `${sha}:refs/heads/${branch}`], PUSH_TIMEOUT_MS)).exitCode === 0;
         const settled = await signing.settle(pulled, branch, pushCommit);
-        for (const note of settled.notes) deps.log.info({ id: spec.id }, `${label}: ${note}`);
+        const notes = settled.notes.join("\n");
+        if (notes !== "" && notes !== loggedSettleNotes) for (const note of settled.notes) deps.log.info({ id: spec.id }, `${label}: ${note}`);
+        loggedSettleNotes = notes;
         if (settled.committed) {
           pushPending = true;
           schedulePush();

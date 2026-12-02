@@ -550,6 +550,25 @@ describe("joinRedeem", () => {
     expect(relay.callOrder).toEqual(["fetch", "anchor", "redeem", "reply"]);
   });
 
+  test("a signed org's roster retry runs after the anchor, so the checked pull has a record to check against", async () => {
+    const order: string[] = [];
+    const p = redeemProbes({
+      files: { [ORG_STORE]: rosterWith("dev1") },
+      exec: (argv) => {
+        if (argv.slice(-3).join(" ") === "fetch -q origin") {
+          order.push("roster fetch");
+          p.writeFile(ORG_STORE, rosterWith("dev2"));
+        }
+        if (argv.includes("ls-remote")) return { code: 0, stdout: `${"a".repeat(40)}\trefs/heads/main\n`, stderr: "" };
+        return { code: 0, stdout: "", stderr: "" };
+      },
+    });
+    const relay = fakeRelay({ fetch: relayServing({ ...POINTER, anchor: ANCHOR }) });
+    const { seams } = baseJoinRedeemSeams({ acceptAnchor: async () => void order.push("anchor") });
+    expect((await joinRedeem(p, relay.client, () => NO_SECRETS, { code: CODE }, seams)).access).toBe("ok");
+    expect(order).toEqual(["anchor", "roster fetch"]);
+  });
+
   test("an anchor this Mac refuses leaves the invite unused", async () => {
     const p = redeemProbes();
     const relay = fakeRelay({ fetch: relayServing({ ...POINTER, anchor: ANCHOR }) });
