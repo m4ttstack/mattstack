@@ -118,7 +118,7 @@ export function orgLinkRefusal(o: { prior: OrgState; next: OrgState; signer: str
   if (!isOrgAdmin(role)) return `${o.signer} is not an org admin or owner, so they cannot sign a change to the org's shared files.`;
   const before = parseStoreTextStrict(ORG_STORE_REL, o.prior.storeText ?? "");
   if (before === null) return "The org's settings store does not parse.";
-  return orgStoreChangeRefusal(role, before, after) ?? keyChangeRefusal(o);
+  return orgStoreChangeRefusal(role, before, after, o.prior.layout) ?? keyChangeRefusal(o);
 }
 
 /** With no owners listed the admins are the org owners (roleOf), so they count as owners here too. */

@@ -7,6 +7,7 @@ import { orgSettingsPath } from "../paths.ts";
 import { readStore } from "../stores.ts";
 import { setSetting, SettingsOwnershipRefusal, unsetSetting } from "../write.ts";
 import { seedOrg } from "../../../test/org-fixture.ts";
+import { fakeHead, HASH_1, SHA_A, writeTrustRecord } from "../../../test/trust-fixture.ts";
 
 describe("settings/write: the org store guard", () => {
   const origHome = process.env.HOME;
@@ -37,6 +38,13 @@ describe("settings/write: the org store guard", () => {
     seedAs("dev2");
     setSetting("mattstack.roster", withTeams("dev4", ["gadgets", "widgets"]), "org");
     expect(readOrgRoster("acme").find((e) => e.username === "dev4")?.teams).toEqual(["gadgets", "widgets"]);
+  });
+
+  test("from the signed layout a team owner may not put anyone on their team, as an invite for someone already on the roster would", () => {
+    seedOrg({ org: "acme", username: "dev2", roster, roles, layout: 6, settings: { "board.gitlabHost": "gitlab.example.com" } });
+    fakeHead("acme", SHA_A);
+    writeTrustRecord("acme", { serve: { org: { mode: "tree", head: SHA_A } }, scopes: { org: { manifestHash: HASH_1, seq: 1, commit: SHA_A } } });
+    expect(() => setSetting("mattstack.roster", withTeams("dev4", ["gadgets", "widgets"]), "org")).toThrow("rt: Only an org admin can move people between teams. Ask an org admin.");
   });
 
   test("a team owner may not change another team's membership", () => {

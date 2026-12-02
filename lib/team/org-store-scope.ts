@@ -2,6 +2,7 @@ import { readFile } from "fs/promises";
 import { join } from "path";
 import { rolesFrom, type OrgRoles } from "../../packages/rt-client/src/settings/active-team.ts";
 import { hasMalformedOrgBlock, orgStoreChangeRefusal } from "../../packages/rt-client/src/settings/org-store-guard.ts";
+import { markerLayoutAt } from "../../packages/rt-client/src/settings/trust-serve.ts";
 import { roleOf, type OrgRole } from "../../packages/rt-client/src/settings/org-roles.ts";
 import { ORG_STORE_REL } from "../../packages/rt-client/src/settings/paths.ts";
 import { parseStoreTextStrict, type StoreFile } from "../../packages/rt-client/src/settings/stores.ts";
@@ -88,5 +89,5 @@ export async function orgStoreInScope(repoDir: string, base: BaseStore, judge: O
   const [was, now] = [parseStoreTextStrict(ORG_STORE_REL, before), parseStoreTextStrict(ORG_STORE_REL, after)];
   if (was === null || now === null) return "refused";
   if (before === after) return "in-scope";
-  return orgStoreChangeRefusal(judge, was, now) === null ? "in-scope" : "refused";
+  return orgStoreChangeRefusal(judge, was, now, markerLayoutAt(repoDir)) === null ? "in-scope" : "refused";
 }

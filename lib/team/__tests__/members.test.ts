@@ -1024,14 +1024,29 @@ describe("membersSetTeams", () => {
     { username: "Dev2", name: "Dev Two", agePublicKey: "age1...", extra: { keep: true }, teams: ["widgets"] },
   ];
 
-  function world(username = "dev1", currentOrg: string | null = "acme") {
+  function world(username = "dev1", currentOrg: string | null = "acme", layout = 5) {
     const p = fakeProbes({ home: HOME, files: {
       [teamLocalPath(HOME, "acme")]: JSON.stringify({ forgeUsername: username }),
       [`${HOME}/.mattstack/orgs/acme/mattstack/teams/widgets/settings.team.jsonc`]: "{}",
       [`${HOME}/.mattstack/orgs/acme/mattstack/teams/gadgets/settings.team.jsonc`]: "{}",
+      [`${HOME}/.mattstack/orgs/acme/mattstack/mattstack.jsonc`]: JSON.stringify({ role: "org", org: "acme", layout, dataBranch: "mattstack" }),
     } });
     return { p, ...fakeMembersSeams({ readTeamStore: () => ({ "mattstack.roster": roster }), currentOrg: () => currentOrg }) };
   }
+
+  test("a team owner sets who is on their own team at layout 5, and is told to ask an org admin at layout 6", () => {
+    const five = world("dev2", "acme", 5);
+    expect(memberActions.membersSetTeams(five.p, five.seams, "acme", "dev2", [])).toMatchObject({ teams: [] });
+    const six = world("dev2", "acme", 6);
+    expect(() => memberActions.membersSetTeams(six.p, six.seams, "acme", "dev2", [])).toThrow("Only an org admin can move people between teams. Ask an org admin");
+    expect(six.writes).toEqual([]);
+  });
+
+  test("an org admin still moves people between teams at layout 6", () => {
+    const { p, seams, writes } = world("dev1", "acme", 6);
+    expect(memberActions.membersSetTeams(p, seams, "acme", "dev2", ["gadgets"])).toMatchObject({ teams: ["gadgets"] });
+    expect(writes).toHaveLength(1);
+  });
 
   test("replaces ordered teams case insensitively while preserving roster order and metadata", () => {
     const { p, seams, writes } = world("DEV1");

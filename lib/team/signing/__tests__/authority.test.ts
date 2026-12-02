@@ -15,6 +15,18 @@ const withRoles = (patch: Partial<OrgRoles>) => state({ ...rolesA, ...patch });
 const withKeys = (patch: KeyDirectory) => state(rolesA, { ...keysA, ...patch });
 const asSigner = (signer: string, next = withRoles({ admins: [...rolesA.admins, "dev7"] })) => ({ prior: org, next, signer, kind: "normal" as const });
 
+describe("roster moves at the signed layout", () => {
+  const roster = (teams: string[]) => state(rolesA, keysA, { "mattstack.roster": [{ username: "dev3", teams }] });
+  test("a team owner's roster move is never a normal org link: it reads as a recovery, which a team owner cannot pass", () => {
+    const [prior, next] = [roster(["gadgets"]), roster(["gadgets", "widgets"])];
+    expect(classifyOrgLink({ prior, next, signer: "dev2", changedPaths: ["mattstack/org/settings.org.jsonc"] })).toBe("recovery");
+    expect(orgLinkRefusal({ prior, next, signer: "dev2", kind: "normal" })).not.toBeNull();
+  });
+  test("an admin's roster move is a normal link the verifier accepts", () => {
+    expect(orgLinkRefusal({ prior: roster(["gadgets"]), next: roster(["widgets"]), signer: "dev1", kind: "normal" })).toBeNull();
+  });
+});
+
 describe("org links", () => {
   test("a member cannot sign an org link", () => expect(orgLinkRefusal(asSigner("dev3"))).not.toBeNull());
   test("a team owner cannot sign a normal org link", () => expect(orgLinkRefusal(asSigner("dev2"))).not.toBeNull());

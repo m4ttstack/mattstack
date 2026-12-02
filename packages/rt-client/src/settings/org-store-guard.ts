@@ -7,6 +7,7 @@
 import { isDeepStrictEqual } from "util";
 import { rolesFrom, sameUser, type RosterEntry } from "./active-team.ts";
 import type { OrgRole } from "./org-roles.ts";
+import { SIGNED_LAYOUT } from "./signed-org.ts";
 import type { StoreFile } from "./stores.ts";
 
 const ROSTER = "mattstack.roster";
@@ -54,6 +55,7 @@ const ROLES_REFUSAL = "The org's admins and owners must each be a list of userna
 const OWNER_REFUSAL = "A team owner can only change which teams people are on in the org's settings.";
 const ORDER_REFUSAL = "A team owner can add or remove their own team on someone's list, but not change its order: the first team is where that person starts.";
 const ADD_REMOVE_REFUSAL = "A team owner can't add people to the org or remove them from it. An org admin does that.";
+const MOVE_REFUSAL = "Only an org admin can move people between teams. Ask an org admin.";
 
 interface RawRoster {
   flat: unknown;
@@ -120,7 +122,8 @@ function rosterRefusal(ownTeams: string[], before: RawRoster, after: RawRoster):
   return null;
 }
 
-export function orgStoreChangeRefusal(role: OrgRole, before: StoreFile, after: StoreFile): string | null {
+/** `layout` is the org's: from the signed layout on, team owners no longer change who is on a team. */
+export function orgStoreChangeRefusal(role: OrgRole, before: StoreFile, after: StoreFile, layout: number): string | null {
   if (hasMalformedOrgBlock(after)) return ROLES_REFUSAL;
   if (role.kind === "org-owner") return null;
   // Plain admin test on purpose: isOrgAdmin would include org owners, who returned above.
@@ -130,5 +133,6 @@ export function orgStoreChangeRefusal(role: OrgRole, before: StoreFile, after: S
   }
   if (role.kind !== "owner") return isDeepStrictEqual(before.global, after.global) && isDeepStrictEqual(before.repos, after.repos) ? null : "The org's shared settings belong to its admins.";
   if (!isDeepStrictEqual(withoutKeys(before, [ROSTER]), withoutKeys(after, [ROSTER]))) return OWNER_REFUSAL;
+  if (layout >= SIGNED_LAYOUT && !isDeepStrictEqual(rawRoster(before), rawRoster(after))) return MOVE_REFUSAL;
   return rosterRefusal(role.teams, rawRoster(before), rawRoster(after));
 }

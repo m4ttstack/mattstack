@@ -208,7 +208,8 @@ export async function publishTeam(p: Probes, slug: string, remote: string | null
         why: `Fix the mistake in ${ORG_STORE_REL}, commit the fix, then publish again.`,
       });
     }
-    const refusal = orgStoreChangeRefusal(judge, before, after);
+    const own = markerState(p, orgDirUnder(p.home, slug));
+    const refusal = orgStoreChangeRefusal(judge, before, after, own.kind === "org" ? own.layout : 0);
     if (refusal) {
       const roles = baseRoles ?? rolesFor(p, slug);
       const why = writeRefusalFor(judge, roles, ORG_STORE_REL)?.why ?? orgOwnersAsk(roles);
