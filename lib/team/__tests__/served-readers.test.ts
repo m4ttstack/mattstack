@@ -80,7 +80,7 @@ describe("lib readers of shared data", () => {
     expect(asked).toEqual([]);
     servedCopies();
     await readTeamSecret("acme", "rt", "token", noSecretSeams(asked));
-    expect(asked).toEqual([join(home, ".mattstack", "rt", "trust", "acme", "main", "org", HASH_1, "mattstack/org/secrets/rt.json")]);
+    expect(asked).toEqual([join(trustCopyDir("acme", "main", "org", HASH_1), "mattstack/org/secrets/rt.json")]);
   });
 
   test("pack rules of a signed org come from the served folders, with no git", async () => {

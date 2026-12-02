@@ -54,7 +54,7 @@ export function trustLockPathUnder(homeDir: string, org: string, branch: string)
   return `${trustRecordPathUnder(homeDir, org, branch)}.lock`;
 }
 
-/** The record a trust folder's file name holds, or null for any other entry (a lock, a scope folder, a marker file). */
+/** The record a trust folder's file name holds, or null for any other entry (a lock, the copies folder, a marker file). */
 export function trustRecordBranch(fileName: string): string | null {
   if (!fileName.endsWith(".json")) return null;
   try {
@@ -64,9 +64,15 @@ export function trustRecordBranch(fileName: string): string | null {
   }
 }
 
+/**
+ * Copies live under one `copies` folder, apart from the records, locks and marker files beside them, so no branch name
+ * (`release.json`, `bootstrapped`) can name a folder that is one of those files.
+ */
+const COPIES = "copies";
+
 /** Holds one folder per scope, each holding one folder per copied manifest hash. */
 export function trustBranchDir(org: string, branch: string): string {
-  return join(trustOrgDir(org), branchSegment(branch));
+  return join(trustOrgDir(org), COPIES, branchSegment(branch));
 }
 
 export function trustScopeDir(org: string, branch: string, scope: ScopeId): string {
@@ -80,7 +86,7 @@ export function trustCopyDir(org: string, branch: string, scope: ScopeId, manife
 
 export function trustCopyDirUnder(homeDir: string, org: string, branch: string, scope: ScopeId, manifestHash: string): string {
   if (!MANIFEST_HASH_RE.test(manifestHash)) throw new Error(`not a manifest hash: ${JSON.stringify(manifestHash)}`);
-  return join(trustOrgDirUnder(homeDir, org), branchSegment(branch), scopeDirName(scope), manifestHash);
+  return join(trustOrgDirUnder(homeDir, org), COPIES, branchSegment(branch), scopeDirName(scope), manifestHash);
 }
 
 /** These outlive a lost record, so they sit beside the records rather than in one. */

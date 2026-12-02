@@ -143,13 +143,20 @@ describe("trust record", () => {
     const w = await chainWorld();
     expect(trustRecordPath("acme", "a/org")).toBe(join(trustOrgDir("acme"), "a%2Forg.json"));
     const hash = (await link(w, "org", w.conversion)).manifestHash;
-    expect(dirname(dirname(dirname(trustCopyDir("acme", "a/org", "org", hash))))).toBe(trustOrgDir("acme"));
+    expect(dirname(dirname(dirname(trustCopyDir("acme", "a/org", "org", hash))))).toBe(join(trustOrgDir("acme"), "copies"));
     saveTrustRecord(await freshRecord(w, { branch: "a" }));
     saveTrustRecord(await freshRecord(w, { branch: "a/org" }));
     await writeScopeCopy(w.git, "acme", "a/org", "org", w.conversion, hash);
     expect(loadTrustRecord("acme", "a")?.branch).toBe("a");
     expect(loadTrustRecord("acme", "a/org")?.branch).toBe("a/org");
-    expect(readdirSync(trustOrgDir("acme")).sort()).toEqual(["a%2Forg", "a%2Forg.json", "a.json"]);
+    expect(readdirSync(trustOrgDir("acme")).sort()).toEqual(["a%2Forg.json", "a.json", "copies"]);
+    expect(readdirSync(join(trustOrgDir("acme"), "copies"))).toEqual(["a%2Forg"]);
+  });
+
+  test("no branch's copies folder can take the name of a record, a lock or a marker file", async () => {
+    const { bootstrappedPath, markerScanPath, preBumpHeadPath, trustBranchDir, trustLockPath } = await import("../../../../packages/rt-client/src/settings/trust-paths.ts");
+    const taken = [trustRecordPath("acme", "release"), trustLockPath("acme", "release"), bootstrappedPath("acme"), markerScanPath("acme"), preBumpHeadPath("acme")];
+    for (const branch of ["release.json", "release.json.lock", "bootstrapped", "marker-scan", "pre-bump-head"]) expect(taken).not.toContain(trustBranchDir("acme", branch));
   });
 
   test("a crash after copies but before the record keeps the old record and old copies in force", async () => {
