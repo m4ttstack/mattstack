@@ -10,7 +10,9 @@
  * review, respond and doctor skills post discussions and replies on MRs as
  * the member, so a member needs `api` like the owner (whose home-repo push
  * and `rt team members sync` need it too). GitHub's classic `repo` covers
- * clone, push and PR review comments together.
+ * clone, push and PR review comments together; owners and admins also need
+ * `admin:ssh_signing_key` to put this Mac's signing key on their account
+ * (GitLab's `api` already covers `/user/keys`).
  */
 
 import type { OrgRole } from "../../packages/rt-client/src/settings/org-roles.ts";
@@ -20,7 +22,7 @@ export type ForgeProvider = "github" | "gitlab";
 export type ForgeRole = "owner" | "member";
 
 const SCOPES: Record<ForgeProvider, Record<ForgeRole, readonly string[]>> = {
-  github: { owner: ["repo", "read:org"], member: ["repo", "read:org"] },
+  github: { owner: ["repo", "read:org", "admin:ssh_signing_key"], member: ["repo", "read:org"] },
   gitlab: { owner: ["api"], member: ["api"] },
 };
 
@@ -44,6 +46,10 @@ const IMPLIES: Record<string, readonly string[]> = {
 };
 
 const REASONS: Partial<Record<ForgeProvider, Record<ForgeRole, Record<string, string>>>> = {
+  github: {
+    owner: { "admin:ssh_signing_key": "needs admin:ssh_signing_key to add this Mac's signing key to your account" },
+    member: {},
+  },
   gitlab: {
     owner: { api: "needs api for the home-repo push and members sync" },
     member: { api: "needs api to post board review comments" },
