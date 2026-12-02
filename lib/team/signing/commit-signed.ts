@@ -135,7 +135,7 @@ async function signedCommit(o: CommitSignedInput, dir: string, gitDir: string, s
   }
   const plan = await planSigning({ o, ix, ref, refSnaps: await scopesAt(o.git, ref), forgeKeys: cachedForgeKeys(o) });
   // Held paths are unstaged from the real index too, but only within `paths` when given, so other staged work stays staged.
-  const heldPaths = plan.held.size === 0 || o.amend ? [] : await pathsOfScopes(o.git, real, head, [...plan.held.keys()], o.paths);
+  const heldPaths = plan.held.size === 0 || o.amend || o.stage !== undefined ? [] : await pathsOfScopes(o.git, real, head, [...plan.held.keys()], o.paths);
   const held = [...plan.held].map(([scope, why]) => ({ scope, why }));
   const tree = (await mustRun(ix, ["write-tree"])).trim();
   const refTree = (await mustRun(real, ["rev-parse", `${ref}^{tree}`])).trim();
@@ -174,7 +174,8 @@ async function recordAll(o: CommitSignedInput, scopes: ScopeId[], commit: string
 async function followClean(real: GitRunner, dir: string, before: string, after: string): Promise<void> {
   for (const path of zList(await mustRun(real, ["diff", "--name-only", "-z", "--no-renames", before, after]))) {
     const tracked = (await real(["cat-file", "-e", `${before}:${path}`])).code === 0;
-    const untouched = tracked ? (await real(["diff", "--quiet", before, "--", path])).code === 0 : !existsSync(join(dir, path));
+    // Untouched means both the work tree and the index still hold the old HEAD's version.
+    const untouched = tracked ? (await real(["diff", "--quiet", before, "--", path])).code === 0 && (await real(["diff", "--quiet", "--cached", before, "--", path])).code === 0 : !existsSync(join(dir, path));
     if (!untouched) {
       await mustRun(real, ["reset", "-q", "--", path]);
     } else if ((await real(["cat-file", "-e", `${after}:${path}`])).code === 0) {

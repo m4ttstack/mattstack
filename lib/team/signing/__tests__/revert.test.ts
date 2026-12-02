@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { readFileSync } from "fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "fs";
 import { join } from "path";
 import { cleanupOrgWorlds } from "../../__tests__/org-world.ts";
 import { manifestHash } from "../manifest.ts";
@@ -7,7 +7,7 @@ import { revertScope, settleRejectedRevert } from "../revert.ts";
 import { loadTrustRecord, type TrustRecord } from "../trust-store.ts";
 import type { Manifest, ScopeId } from "../types.ts";
 import { walk } from "../walk.ts";
-import { chainWorld, setTitle, type ChainWorld } from "./chain-world.ts";
+import { chainWorld, rolesEdit, setTitle, type ChainWorld } from "./chain-world.ts";
 import { conversionState, headOf, linkAt, walkToHead } from "./records.ts";
 
 setDefaultTimeout(60_000);
@@ -96,11 +96,76 @@ describe("revertScope", () => {
     const w = await chainWorld();
     await w.tamper((root) => {
       setTitle("forged")(root);
+      writeFileSync(join(root, "mattstack/org/forged.json"), "{}\n");
     });
     const record = await walkToHead(w);
+    expect(record.outcomes.org?.kind).toBe("tampered");
     const before = headOf(w);
     expect("skipped" in (await revert(w, record, "dev3"))).toBe(true);
+    expect("skipped" in (await revert(w, record, "dev2", "org"))).toBe(true);
     expect(headOf(w)).toBe(before);
+  });
+
+  test("a hand edit to the org's shared files is reverted by an admin", async () => {
+    const w = await chainWorld();
+    const valid = await w.manifest("org");
+    await w.tamper((root) => writeFileSync(join(root, "mattstack/org/forged.json"), "{}\n"));
+    const record = await walkToHead(w);
+    const r = await revert(w, record, "dev1", "org");
+    expect("commit" in r).toBe(true);
+    expect(w.git_("ls-tree", "--name-only", "HEAD", "mattstack/org/").includes("forged.json")).toBe(false);
+    expect((await w.manifest("org")).body.prev).toBe(manifestHash(valid));
+    expect((await acceptedOnSecondMac(w, "org"))?.kind).toBe("accepted");
+  });
+
+  test("a stale Mac's org revert splits files by the newest valid link's teams, not its own older ones", async () => {
+    const w = await chainWorld();
+    await w.changeMany({
+      edit: (root) => {
+        rolesEdit((roles) => {
+          roles.teams.gadgets = { owners: ["dev1"] };
+        })(root);
+        setTitle("gadgets", "gadgets")(root);
+      },
+      links: [
+        { scope: "org", signer: "owner1" },
+        { scope: "team:gadgets", signer: "owner1", prev: null },
+      ],
+    });
+    const stale = await walkToHead(w);
+    await w.change({
+      scope: "org",
+      edit: (root) => {
+        rolesEdit((roles) => {
+          delete roles.teams.gadgets;
+        })(root);
+        rmSync(join(root, "mattstack/teams/gadgets"), { recursive: true, force: true });
+      },
+      signer: "owner1",
+    });
+    await w.tamper((root) => {
+      mkdirSync(join(root, "mattstack/teams/gadgets"), { recursive: true });
+      writeFileSync(join(root, "mattstack/teams/gadgets/evil.json"), "{}\n");
+    });
+    const record = await walkToHead(w, stale);
+    expect(record.outcomes.org?.kind).toBe("tampered");
+    const r = await revert(w, record, "dev1", "org");
+    expect("commit" in r).toBe(true);
+    expect(w.git_("ls-tree", "-r", "--name-only", "HEAD").includes("mattstack/teams/gadgets/evil.json")).toBe(false);
+    expect((await acceptedOnSecondMac(w, "org"))?.kind).toBe("accepted");
+  });
+
+  test("a revert that holds leaves the owner's staged work in the scope staged", async () => {
+    const w = await chainWorld();
+    await w.tamper(setTitle("forged"));
+    const record = await walkToHead(w);
+    const notes = "mattstack/teams/widgets/notes.md";
+    writeFileSync(join(w.root, notes), "staged\n");
+    w.git_("add", notes);
+    const stranger = await w.newKey("dev1");
+    const r = await revertScope({ git: w.git, p: w.p, org: "acme", record, scope: "team:widgets", signer: stranger, identity: w.identity, branch: w.branch });
+    expect("skipped" in r && r.skipped).toContain("key directory");
+    expect(w.git_("diff", "--cached", "--name-only").trim()).toBe(notes);
   });
 
   test("unverifiable, stale-signer and cant-bridge are never reverted", async () => {

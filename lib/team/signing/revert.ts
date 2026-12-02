@@ -3,7 +3,7 @@ import type { Probes } from "../../setup/probes.ts";
 import { teamLinkRefusal } from "./authority.ts";
 import { checkedPull, type CheckedPull, type CheckedPullInput } from "./checked-pull.ts";
 import { commitSigned, orgStateAt, scopeName } from "./commit-signed.ts";
-import type { GitRunner } from "./git-run.ts";
+import { mustRun, type GitRunner } from "./git-run.ts";
 import { lsTree, type Git } from "./git.ts";
 import { manifestPath, parseManifest } from "./manifest.ts";
 import { scopeOf } from "./scopes.ts";
@@ -47,18 +47,18 @@ export async function revertScope(o: RevertInput): Promise<{ commit: string } | 
   if (!(await holdsScopeRole(o.git, o.record, o.scope, o.signer.username))) return { skipped: `${o.signer.username} holds no role for ${scopeName(o.scope)}` };
   const valid = parseManifest((await o.git.run(["cat-file", "blob", `${at.commit}:${manifestPath(o.scope)}`])).stdout);
   if (valid === null) return { skipped: `the valid link of ${scopeName(o.scope)} is not readable` };
-  const acceptedOrg = o.record.local.org ?? o.record.state.scopes.org;
-  const teams = acceptedOrg === undefined ? [] : Object.keys((await orgStateAt(o.git, acceptedOrg.commit)).roles.teams);
+  // Split as the walk splits the link being restored: an org link by its own roles block, a team by any list naming it.
+  const teams = o.scope === "org" ? Object.keys((await orgStateAt(o.git, at.commit)).roles.teams) : [o.scope.slice("team:".length)];
   const atTree = new Map((await lsTree(o.git, at.commit)).map((e) => [e.path, e]));
   const stage = async (ix: GitRunner, head: string): Promise<void> => {
     const keep = new Set(valid.body.files.map((f) => f.path));
     for (const e of await lsTree(o.git, head)) {
-      if (e.path !== manifestPath(o.scope) && scopeOf(e.path, teams) === o.scope && !keep.has(e.path)) await ix(["update-index", "--force-remove", "--", e.path]);
+      if (e.path !== manifestPath(o.scope) && scopeOf(e.path, teams) === o.scope && !keep.has(e.path)) await mustRun(ix, ["update-index", "--force-remove", "--", e.path]);
     }
     for (const f of valid.body.files) {
       const e = atTree.get(f.path);
       if (e === undefined) throw new Error(`${f.path} is missing at ${at.commit}`);
-      await ix(["update-index", "--add", "--cacheinfo", `${f.mode},${e.oid},${f.path}`]);
+      await mustRun(ix, ["update-index", "--add", "--cacheinfo", `${f.mode},${e.oid},${f.path}`]);
     }
   };
   const r = await commitSigned({
@@ -74,7 +74,7 @@ export async function revertScope(o: RevertInput): Promise<{ commit: string } | 
     baseOverride: { [o.scope]: at },
     force: [o.scope],
   });
-  if (r.commit === null) return { skipped: r.held.find((h) => h.scope === o.scope)?.why ?? `nothing in ${scopeName(o.scope)} differs from its valid link` };
+  if (r.commit === null) return { skipped: (r.held.find((h) => h.scope === o.scope) ?? r.held[0])?.why ?? `nothing in ${scopeName(o.scope)} differs from its valid link` };
   return { commit: r.commit };
 }
 
@@ -99,5 +99,6 @@ export async function settleRejectedRevert(o: CheckedPullInput & { scope: ScopeI
   }
   const pull = await checkedPull(o);
   const outcome = pull.record?.outcomes[o.scope];
-  return { dropped: outcome?.kind === "accepted", pull };
+  const stillHere = (await run(["merge-base", "--is-ancestor", o.revertCommit, "HEAD"])).code === 0;
+  return { dropped: outcome?.kind === "accepted" && !stillHere, pull };
 }
