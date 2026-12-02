@@ -1,7 +1,7 @@
 import { rolesFrom, sameUser, type OrgRoles } from "../../../packages/rt-client/src/settings/active-team.ts";
 import { ORG_STORE_REL } from "../../../packages/rt-client/src/settings/paths.ts";
 import { parseStoreTextStrict } from "../../../packages/rt-client/src/settings/stores.ts";
-import { classifyOrgLink, orgLinkRefusal, parseKeyDirectory, promotedOwners, signerKeyFor, teamLinkRefusal, type KeyDirectory, type LinkKind, type OrgState } from "./authority.ts";
+import { classifyOrgLink, orgLinkRefusal, parseKeyDirectoryStrict, promotedOwners, signerKeyFor, teamLinkRefusal, type KeyDirectory, type LinkKind, type OrgState } from "./authority.ts";
 import { blob, blobRefs, eachBlob, isAncestor, lsTree, revList, type BlobRef, type Git, type TreeEntry } from "./git.ts";
 import { acceptedHashes, lineFrom, type Line } from "./line.ts";
 import { KEYS_REL, manifestHash, manifestPath, parseManifest, signedBytes } from "./manifest.ts";
@@ -109,7 +109,8 @@ class Reader {
         const store = storeText === null ? null : parseStoreTextStrict(ORG_STORE_REL, storeText);
         const marker = await this.text(commit, MARKER_REL);
         const layout = marker === null ? null : parseStoreTextStrict(MARKER_REL, marker)?.global.layout;
-        return { roles: store === null ? EMPTY_ROLES : rolesFrom(store), keys: parseKeyDirectory(await this.text(commit, KEYS_REL)), storeText, layout: typeof layout === "number" ? layout : 0 };
+        const keys = parseKeyDirectoryStrict(await this.text(commit, KEYS_REL));
+        return { roles: store === null ? EMPTY_ROLES : rolesFrom(store), keys: keys ?? {}, keysMalformed: keys === null, storeText, layout: typeof layout === "number" ? layout : 0 };
       })());
     }
     return this.states.get(commit)!;
@@ -471,6 +472,9 @@ async function walkTeam(
     if (next === null && undecidable !== null) return w.held(undecidable, base, path, fallback);
     if (next === null) break;
     current = next;
+  }
+  if (current === null && w.line.undecided !== null) {
+    return result({ kind: "cant-bridge", at: null, reason: "a merge after the walk mark could not be decided, so the team's first link was not reached" }, null);
   }
   if (current === null) {
     // A re-add in the walked org chain puts this generation's whole history in reach, so a missing root is tampered on

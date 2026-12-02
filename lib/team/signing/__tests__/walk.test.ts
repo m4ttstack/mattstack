@@ -709,7 +709,7 @@ describe("final review", () => {
     const before = await run(w);
     expect(ks(before.outcomes["team:gadgets"])).toEqual(["accepted", 2]);
     await w.change({ scope: "org", edit: (root) => { rolesEdit((r) => { delete r.teams.gadgets; })(root); rmSync(join(root, "mattstack/teams/gadgets"), { recursive: true }); }, signer: "owner1" });
-    const mid = await run(w);
+    const mid = await run(w, { state: before.state });
     expect(mid.state.scopes["team:gadgets"]).toBeUndefined();
     await w.changeMany({ edit: (root) => { rolesEdit((r) => { r.teams.gadgets = { owners: ["dev1"] }; })(root); setTitle("brand new", "gadgets")(root); }, links: [{ scope: "org", signer: "owner1" }, { scope: "team:gadgets", signer: "dev1", prev: null }] });
     for (const state of [await initial(w), mid.state, before.state]) expect(ks((await run(w, { state })).outcomes["team:gadgets"])).toEqual(["accepted", 1]);
@@ -931,5 +931,28 @@ describe("final review", () => {
     expect(ks(r.outcomes["team:widgets"])).toEqual(["tampered", null]);
     const retry = await run(w, { state: r.state });
     expect(ks(retry.outcomes["team:widgets"])).toEqual(["tampered", null]);
+  });
+
+  test("a team owner who is a repo admin can recover the org when no prior owner or admin has push access", async () => {
+    const w = await chainWorld();
+    await w.change({ scope: "org", edit: rolesEdit((r) => { r.owners = ["dev2"]; r.admins = []; }), signer: "dev2" });
+    w.live.setRepoAdmin("dev2", "yes");
+    for (const u of ["owner1", "dev1"]) w.live.setPushAccess(u, "no");
+    expect(ks((await run(w)).outcomes.org)).toEqual(["accepted", 2]);
+  });
+
+  test("a team whose first link lies past an undecided merge holds as cant-bridge, not tampered", async () => {
+    const w = await chainWorld();
+    const addCommit = (await w.change({ scope: "org", edit: rolesEdit((r) => { r.teams.gadgets = { owners: ["dev2"] }; }), signer: "owner1" })).commit;
+    const a = await w.tamper(noteEdit("a"));
+    w.git_("reset", "-q", "--hard", addCommit);
+    const b = await w.tamper(noteEdit("b"));
+    await w.mergeOnTop({ first: a, second: b, tree: treeOf(w, a) });
+    w.live.setWasTip(a, "unreadable");
+    w.live.setWasTip(b, "unreadable");
+    await w.change({ scope: "team:gadgets", edit: setTitle("g1", "gadgets"), signer: "dev2", prev: null });
+    const r = await run(w);
+    expect(ks(r.outcomes.org)).toEqual(["cant-bridge", 2]);
+    expect(ks(r.outcomes["team:gadgets"])).toEqual(["cant-bridge", null]);
   });
 });
