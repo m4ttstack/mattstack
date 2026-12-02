@@ -1,0 +1,42 @@
+{
+  "name": "@mattstack/code-settings",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Team code settings: the QuickJS sandbox that runs them and the TypeScript checker that compiles them.",
+  "type": "module",
+  "exports": {
+    "./sandbox": {
+      "types": "./dist/sandbox.d.ts",
+      "bun": "./src/sandbox.ts",
+      "import": "./dist/sandbox.js",
+      "default": "./dist/sandbox.js"
+    },
+    "./check": {
+      "types": "./dist/check.d.ts",
+      "bun": "./src/check.ts",
+      "import": "./dist/check.js",
+      "default": "./dist/check.js"
+    },
+    "./convert": {
+      "types": "./dist/convert.d.ts",
+      "bun": "./src/convert.ts",
+      "import": "./dist/convert.js",
+      "default": "./dist/convert.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.ts"
+  ],
+  "scripts": {
+    "build": "bun scripts/build.ts",
+    "check-types": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@jitl/quickjs-singlefile-mjs-release-sync": "catalog:",
+    "quickjs-emscripten-core": "catalog:",
+    "typescript": "catalog:"
+  },
+  "license": "MIT"
+}

@@ -51,6 +51,8 @@
       "lucide-react": "^0.577.0",
       "omggif": "1.0.10",
       "prettier": "^3.9.5",
+      "@jitl/quickjs-singlefile-mjs-release-sync": "0.31.0",
+      "quickjs-emscripten-core": "0.31.0",
       "radix-ui": "^1.4.3",
       "recharts": "^3.2.1",
       "tailwind-merge": "^3.5.0",
@@ -69,7 +71,7 @@
     "rt": "./cli.ts"
   },
   "scripts": {
-    "test": "bun test ./lib ./commands ./packages/rt-client ./packages/settings-kit ./packages/git-core ./scripts ./rt-tray/Tests/stub-rt ./rt-tray/vm/run/helpers",
+    "test": "bun test ./lib ./commands ./packages/rt-client ./packages/settings-kit ./packages/code-settings ./packages/git-core ./scripts ./rt-tray/Tests/stub-rt ./rt-tray/vm/run/helpers",
     "mods:test": "bun test --tsconfig-override=./packages/mod-kit/tsconfig.json --preload ./packages/mod-kit/test/jsx-preload.ts ./packages/mod-kit/src ./mods/*/src",
     "mods:typecheck": "bunx tsc -p packages/mod-kit && bunx tsc -p mods/gate-form && bunx tsc -p mods/kit-gallery && bunx tsc -p mods/human-todos && bunx tsc -p mods/fresh-context",
     "mods:check-readme": "bun --tsconfig-override=./packages/mod-kit/tsconfig.json --preload ./packages/mod-kit/test/jsx-preload.ts scripts/mods/check-readme.ts",
@@ -94,7 +96,7 @@
     "docs:update": "bun scripts/update-docs.ts",
     "docs:deploy": "bash scripts/deploy-docs.sh",
     "purity": "scripts/repo-purity.sh && bun test ./lib/__tests__/no-rt-cool-links.test.ts",
-    "postinstall": "bun run --cwd packages/glance build && bun run --cwd packages/rt-client build && bun run --cwd packages/settings-kit build && bun run --cwd packages/tui-kit build",
+    "postinstall": "bun run --cwd packages/glance build && bun run --cwd packages/rt-client build && bun run --cwd packages/settings-kit build && bun run --cwd packages/code-settings build && bun run --cwd packages/tui-kit build",
     "ui:build": "cd ui && CGO_ENABLED=0 go build -trimpath -ldflags \"-s -w -X main.version=${RT_VERSION:-dev}\" -o dist/rt-ui ./cmd/rt-ui",
     "ui:test": "cd ui && go vet ./... && go test ./...",
     "check": "scripts/turbo.sh check",
