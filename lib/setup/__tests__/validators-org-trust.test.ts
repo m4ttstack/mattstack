@@ -61,11 +61,11 @@ describe("org.trust", () => {
   test("each held scope gets its line in the spec's words", () => {
     clone(6);
     const cases: [Record<string, unknown>, string][] = [
-      [{ kind: "unverifiable", at: link(HASH_2) }, "can't check widgets right now"],
-      [{ kind: "tampered", at: link(HASH_2), reason: "x" }, "widgets was changed outside mattstack"],
-      [{ kind: "rewound" }, "waiting for an owner to restore widgets"],
-      [{ kind: "stale-signer", at: link(HASH_2), tip: SHA_A }, "widgets' latest change was signed by someone who no longer has access"],
-      [{ kind: "cant-bridge", at: link(HASH_2), reason: "x" }, "ask an org admin to re-anchor this Mac"],
+      [{ kind: "unverifiable", at: link(HASH_2) }, "Can't check widgets right now"],
+      [{ kind: "tampered", at: link(HASH_2), reason: "x" }, "Widgets was changed outside mattstack"],
+      [{ kind: "rewound" }, "Waiting for an owner to restore widgets"],
+      [{ kind: "stale-signer", at: link(HASH_2), tip: SHA_A }, "Widgets' latest change was signed by someone who no longer has access"],
+      [{ kind: "cant-bridge", at: link(HASH_2), reason: "x" }, "Ask an org admin to re-anchor this Mac"],
     ];
     for (const [outcome, line] of cases) {
       recordWith({ org: accepted(HASH_1), "team:widgets": outcome });
@@ -77,7 +77,7 @@ describe("org.trust", () => {
     clone(6);
     recordWith({ org: { kind: "unverifiable", at: link(HASH_1) }, "team:widgets": { kind: "tampered", at: link(HASH_2), reason: "x" } });
     const row = orgTrustRow(p)!;
-    expect(row.detail).toBe("can't check the org right now; widgets was changed outside mattstack");
+    expect(row.detail).toBe("Can't check the org right now; widgets was changed outside mattstack");
     expect(row.action).toMatchObject({ type: "steps", steps: ["can't check the org right now", "widgets was changed outside mattstack"] });
   });
 
@@ -85,10 +85,46 @@ describe("org.trust", () => {
     clone(6);
     mkdirSync(dirname(trustRecordPath("acme", "main")), { recursive: true });
     writeFileSync(trustRecordPath("acme", "main"), "{ broken");
-    expect(orgTrustRow(p)).toMatchObject({ status: "needs-you", detail: "ask an org admin to re-anchor this Mac" });
+    expect(orgTrustRow(p)).toMatchObject({ status: "needs-you", detail: "Ask an org admin to re-anchor this Mac" });
   });
 
   test("no org on this Mac: no row", () => {
     expect(orgTrustRow(p)).toBeNull();
+  });
+
+  test("a scope this Mac signed itself, served with no outcome yet, is not held; a held one with no outcome asks for a re-anchor", () => {
+    clone(6);
+    recordWith({ org: accepted(HASH_1) });
+    expect(orgTrustRow(p)).toMatchObject({ status: "ready" });
+    writeTrustRecord("acme", { serve: { org: { mode: "copy", manifestHash: HASH_1 }, "team:widgets": { mode: "held" } }, scopes: { org: link(HASH_1) } });
+    const path = trustRecordPath("acme", "main");
+    writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, "utf8")), outcomes: { org: accepted(HASH_1) } }));
+    expect(orgTrustRow(p)).toMatchObject({ status: "needs-you", detail: "Ask an org admin to re-anchor this Mac" });
+  });
+
+  test("a team waiting on the org reads as a check that will run again", () => {
+    clone(6);
+    recordWith({ org: accepted(HASH_1), "team:widgets": { kind: "waiting", at: link(HASH_2) } });
+    expect(orgTrustRow(p)).toMatchObject({ status: "needs-you", detail: "Can't check widgets right now" });
+  });
+
+  test("the steps say what this Mac runs after the admin's part", () => {
+    clone(6);
+    expect(orgTrustRow(p)?.action).toMatchObject({ type: "steps", steps: ["Ask an org admin to anchor this Mac: rt team anchor issue dev3", "Then run: rt team anchor accept"] });
+    recordWith({ org: accepted(HASH_1), "team:widgets": { kind: "cant-bridge", at: link(HASH_2), reason: "x" } });
+    expect(orgTrustRow(p)?.action).toMatchObject({ type: "steps", steps: ["ask an org admin to re-anchor this Mac", "Ask an org admin to run: rt team anchor issue dev3", "Then run: rt team anchor accept"] });
+  });
+
+  test("a detached org copy with no remembered data branch says so", () => {
+    clone(6);
+    writeFileSync(join(home, ".mattstack", "orgs", "acme", ".git", "HEAD"), `${SHA_A}\n`);
+    expect(orgTrustRow(p)).toMatchObject({ status: "needs-you", detail: "Your org copy is not on a branch, so rt cannot tell which trust record to read" });
+  });
+
+  test("the row reads every path under the probes' home", () => {
+    clone(6);
+    recordWith({ org: accepted(HASH_1), "team:widgets": accepted(HASH_2) });
+    process.env.HOME = "/nonexistent-home";
+    expect(orgTrustRow(p)).toMatchObject({ status: "ready" });
   });
 });

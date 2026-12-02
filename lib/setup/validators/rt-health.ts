@@ -7,7 +7,6 @@
  * implementation.
  */
 
-import { orgTrustRow } from "./org-trust.ts";
 import { basename, join } from "path";
 import { RT_BUNDLE_PATH } from "../../bundle-layout.ts";
 import type { DaemonResponse } from "../../daemon-client.ts";
@@ -44,6 +43,7 @@ import { discoverOrgs } from "../team-settings.ts";
 import { BUNDLED_VSIX_FILES } from "../tools-install.ts";
 import { detectEditorsVia, type DetectedEditorWithExtensions } from "../../editors.ts";
 import { ONE_TEAM_RULE } from "../../team/one-team.ts";
+import { orgTrustRow } from "./org-trust.ts";
 import { named } from "./tools.ts";
 
 // ─── rt-context extension check (moved from commands/verify.ts) ──────────────

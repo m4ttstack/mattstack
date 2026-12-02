@@ -1,6 +1,6 @@
 import { chmodSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeSync } from "fs";
 import { dirname, join } from "path";
-import { TRUST_LOCK_OWNER, trustBranchDir, trustCopyDir, trustLockPath, trustRecordPath, trustScopeDir } from "../../../packages/rt-client/src/settings/trust-paths.ts";
+import { TRUST_LOCK_OWNER, trustBranchDir, trustCopyDir, trustLockPath, trustRecordPath, trustRecordPathUnder, trustScopeDir } from "../../../packages/rt-client/src/settings/trust-paths.ts";
 import { sha256Hex } from "./canonical.ts";
 import { blobs, isAncestor, lsTree, type Git } from "./git.ts";
 import { manifestHash, manifestPath, parseManifest } from "./manifest.ts";
@@ -38,8 +38,8 @@ function malformed(path: string, why: string): Error {
 }
 
 /** Null only when no record exists; a record that is there but unreadable throws, so it never reads as "not anchored". */
-export function loadTrustRecord(org: string, branch: string): TrustRecord | null {
-  const path = trustRecordPath(org, branch);
+export function loadTrustRecord(org: string, branch: string, home?: string): TrustRecord | null {
+  const path = home === undefined ? trustRecordPath(org, branch) : trustRecordPathUnder(home, org, branch);
   let text: string;
   try {
     text = readFileSync(path, "utf8");

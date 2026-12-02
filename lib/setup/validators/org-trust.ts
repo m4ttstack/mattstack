@@ -4,7 +4,7 @@ import { orgLayoutState } from "../../team/org-layout.ts";
 import { loadTrustRecord, type TrustRecord } from "../../team/signing/trust-store.ts";
 import type { Outcome } from "../../team/signing/types.ts";
 import { readTeamLocal } from "../../team/team-local.ts";
-import { row, type Row } from "../contract.ts";
+import { row, type Action, type Row } from "../contract.ts";
 import type { Probes } from "../probes.ts";
 
 export const ORG_TRUST_ROW_ID = "org.trust";
@@ -39,13 +39,21 @@ function heldLine(scope: ScopeId, outcome: Outcome | undefined): string | null {
   }
 }
 
+/** A scope with no outcome is one this Mac signed itself and serves (its own state counts as accepted) unless it is held. */
 function heldLines(record: TrustRecord): string[] {
   const scopes = [...new Set([...Object.keys(record.serve), ...Object.keys(record.outcomes)])].sort() as ScopeId[];
   const lines = scopes.flatMap((scope) => {
-    const line = record.serve[scope]?.mode === "held" && record.outcomes[scope] === undefined ? RE_ANCHOR : heldLine(scope, record.outcomes[scope]);
+    const outcome = record.outcomes[scope];
+    const line = outcome !== undefined ? heldLine(scope, outcome) : record.serve[scope]?.mode === "held" ? RE_ANCHOR : null;
     return line === null ? [] : [line];
   });
   return [...new Set(lines)];
+}
+
+const sentence = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+
+function steps(lines: string[]): Action {
+  return { type: "steps", label: "Show steps…", steps: lines };
 }
 
 /** Whether this Mac reads the org's shared data as it last accepted it, and which scopes are held and why. */
@@ -63,18 +71,24 @@ export function orgTrustRow(p: Probes): Row | null {
   };
   if (!orgIsSigned(org, p.home)) return row({ ...base, status: "skipped", detail: "Your org's data is not signed yet, so there is nothing to check" });
   const branch = trustRecordBranchOf(org, p.home);
+  if (branch === null) {
+    return row({ ...base, status: "needs-you", detail: "Your org copy is not on a branch, so rt cannot tell which trust record to read", action: steps(["Switch the org copy back to the org's data branch: rt team status names it"]) });
+  }
+  const you = readTeamLocal(p, org).forgeUsername ?? "<your username>";
+  const accept = "Then run: rt team anchor accept";
+  const reAnchor = [RE_ANCHOR, `Ask an org admin to run: rt team anchor issue ${you}`, accept];
   let record: TrustRecord | null;
   try {
-    record = branch === null ? null : loadTrustRecord(org, branch);
+    record = loadTrustRecord(org, branch, p.home);
   } catch {
-    return row({ ...base, status: "needs-you", detail: RE_ANCHOR, action: { type: "steps", label: "Show steps…", steps: [RE_ANCHOR] } });
+    return row({ ...base, status: "needs-you", detail: sentence(RE_ANCHOR), action: steps(reAnchor) });
   }
   if (record === null) {
-    const you = readTeamLocal(p, org).forgeUsername ?? "<your username>";
     const ask = `Ask an org admin to anchor this Mac: rt team anchor issue ${you}`;
-    return row({ ...base, status: "needs-you", detail: ask, action: { type: "steps", label: "Show steps…", steps: [ask] } });
+    return row({ ...base, status: "needs-you", detail: ask, action: steps([ask, accept]) });
   }
   const lines = heldLines(record);
   if (lines.length === 0) return row({ ...base, status: "ready", detail: "Every part of the org this Mac reads is checked and accepted" });
-  return row({ ...base, status: "needs-you", detail: lines.join("; "), action: { type: "steps", label: "Show steps…", steps: lines } });
+  const remedy = lines.includes(RE_ANCHOR) ? reAnchor.slice(1) : [];
+  return row({ ...base, status: "needs-you", detail: sentence(lines.join("; ")), action: steps([...lines, ...remedy]) });
 }
