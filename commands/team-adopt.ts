@@ -133,6 +133,17 @@ export async function teamAdopt(args: string[], _ctx: CommandContext = {}, deps:
   const tip = fetched.code === 0 ? fetched.stdout.trim() : head;
   const c: AdoptContext = { git, org: slug, branch, identity, tip, head, live: await deps.live(p, slug, branch, git) };
 
+  // Every way out of the run shows the picks this Mac holds that decide nothing, with why; listing them never fails the run.
+  const showUnused = async () => {
+    try {
+      const now = readableTrustRecord(slug, branch, p.home);
+      const unused = now === null ? [] : await unusedChoicesNow(c, now);
+      if (unused.length > 0) out.print(out.section("Picks that decided nothing", undefined, ...unused.map((u) => out.kv(u.choice.keep.slice(0, 12), u.reason))));
+    } catch {
+      // The list is a courtesy; whatever stopped the run is what the person needs to see.
+    }
+  };
+
   const positional = args.filter((a, i) => !a.startsWith("--") && args[i - 1] !== "--team");
   let scope: ScopeId;
   if (positional[0] !== undefined) scope = scopeOf(positional[0]);
@@ -140,10 +151,14 @@ export async function teamAdopt(args: string[], _ctx: CommandContext = {}, deps:
     const held = (Object.entries(record.outcomes) as [ScopeId, { kind: string }][]).filter(([, o]) => o.kind !== "accepted").map(([s]) => s);
     if (held.length === 0) {
       out.print(out.line("done", `Nothing in ${slug} is held on this Mac`));
+      await showUnused();
       return;
     }
     const picked = await deps.pick("Which scope?", held.map((s) => ({ value: s, label: scopeWords(s) })));
-    if (picked === null) return;
+    if (picked === null) {
+      await showUnused();
+      return;
+    }
     scope = picked as ScopeId;
   }
 
@@ -151,12 +166,6 @@ export async function teamAdopt(args: string[], _ctx: CommandContext = {}, deps:
   let restored = false;
   // Merge picks made in this run and not saved yet: an inner one waits until the merges out of it are decided too.
   let pending: Choice[] = [];
-  // Every way out of the run shows the picks this Mac holds that decide nothing, with why.
-  const showUnused = async () => {
-    const now = readableTrustRecord(slug, branch, p.home);
-    const unused = now === null ? [] : await unusedChoicesNow(c, now);
-    if (unused.length > 0) out.print(out.section("Picks that decided nothing", undefined, ...unused.map((u) => out.kv(u.choice.keep.slice(0, 12), u.reason))));
-  };
   const stopWith = async (title: string) => {
     out.note(out.line("refused", pending.length > 0 ? `${title}; the picks so far wait on the merge that is still open, so they were not kept` : title));
     await showUnused();

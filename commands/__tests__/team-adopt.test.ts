@@ -210,6 +210,22 @@ describe("rt team adopt", () => {
     expect(cap.stdout()).toContain("Picks that decided nothing");
   });
 
+  test("with nothing held on this Mac, picks that decide nothing are still listed", async () => {
+    const w = await chainWorld();
+    await owner(w);
+    publish(w);
+    const seeded = await walkToHead(w);
+    saveTrustRecord({ ...seeded, choices: [{ scope: "team:widgets", kind: "merge", keep: w.conversion }] });
+    const cap = captureOut();
+    try {
+      await teamAdopt([], {}, deps(w));
+    } finally {
+      cap.restore();
+    }
+    expect(cap.stdout()).toContain("is held on this Mac");
+    expect(cap.stdout()).toContain("Picks that decided nothing");
+  });
+
   test("someone who is not an org owner is refused", async () => {
     const w = await chainWorld();
     await owner(w, "dev1");
