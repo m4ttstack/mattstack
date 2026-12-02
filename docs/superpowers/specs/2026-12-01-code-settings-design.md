@@ -261,7 +261,7 @@ Each gets its own spec section and plan when it comes up.
   the MR.
 - The board server runs the functions once per refresh, batched, and only
   for changed rows after that.
-- A failing function falls back to the default and warns.
+- A failing function falls back and warns: to the default, or to the old setting's value before the team converts.
 - Limits: 50 ms per call and 16 MB per sandbox.
 - Code settings wait for signed org data; on unsigned orgs team code does not run.
 - `readyActions` runs on every refresh too, so the row menu keeps working;

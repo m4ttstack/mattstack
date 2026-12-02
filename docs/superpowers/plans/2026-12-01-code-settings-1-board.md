@@ -40,7 +40,7 @@
 |---|---|
 | `packages/code-settings/src/sandbox.ts` | QuickJS runtime: load once, run a compiled function over a batch, limits |
 | `packages/code-settings/src/check.ts` | `compileCode` and `checkCode` with the TypeScript compiler API |
-| `packages/code-settings/scripts/gen-texts.ts` | Writes `libs.generated.ts` and the board's `api-text.generated.ts` |
+| `packages/code-settings/scripts/gen-texts.ts` | Writes `libs.generated.ts` and the board's `api-text.generated.ts` and `defaults-text.generated.ts` |
 | `packages/code-settings/src/convert.ts` | Generate team code from old setting values (no board imports) |
 | `packages/rt-client/src/settings/code.ts` | `readCode`, `writeCode`, `removeCode`, path helpers |
 | `packages/rt-client/src/settings/registry-defs.ts`, `registry-machinery.ts`, `write.ts` | `type: "code"`, the four entries, set and unset refusals |
@@ -49,7 +49,7 @@
 | `apps/board/src/code/defaults/*.ts` | The four default functions |
 | `apps/board/src/code/legacy.ts` | Today's computation from the old keys, used until a team converts |
 | `apps/board/src/code/runner.ts` | Load, run, cache, fall back, warn, re-check |
-| `apps/board/src/code/api-text.generated.ts`, `version.ts` | `api.d.ts` as a string; the runtime `CODE_API_VERSION` |
+| `apps/board/src/code/api-text.generated.ts`, `defaults-text.generated.ts`, `version.ts` | `api.d.ts` and the default sources as strings; the runtime `CODE_API_VERSION` |
 | `apps/board/src/server.ts`, `apps/board/src/client/**` | Payload and consumers |
 | `apps/console/src/server/codeSettings.ts` | Console code endpoints |
 | `commands/settings-code.ts` | `rt settings code convert` |
@@ -288,9 +288,9 @@ Text imports of `.d.ts` files work only under Bun's runtime (tsc refuses them an
 **Files:**
 - Modify: `.claude/rules/settings.md` (code settings: where the files live, served reads only, the sandbox, the four keys, the later retirement of the old keys), `skills/rt-settings/SKILL.md` (adding a code setting: `type: "code"`, `CodeMeta`, a global types file, defaults served as generated text, a host runner; after a TypeScript bump run `bun run gen:code-texts`), `apps/board/AGENTS.md` (the code runner and the `CodeMR` stability rule: grow `CodeMR` or bump `CODE_API_VERSION`, never reshape it in place)
 - Create: `packages/code-settings/scripts/bundle-probe.ts` (imports `@mattstack/code-settings/sandbox` and `/check`, compiles and runs a function, checks its source, prints `ok`), `apps/board/scripts/code-bundle-probe.ts` (imports the board's `DEFAULT_SOURCES` and one default as code, prints `ok` when every source is a non-empty string)
-- Test: `packages/code-settings/src/bundle.test.ts`
+- Test: `packages/code-settings/src/bundle.test.ts` (the package probe), `apps/board/src/code/bundle.test.ts` (the board probe, in the board suite so a board-only PR runs it)
 
 - [ ] **Step 1: Write the bundle proof**: `bun build --target bun --outdir <temp> scripts/bundle-probe.ts` (the flags the board's and console's `build:bundle` scripts use), copy nothing else, run `bun <temp>/bundle-probe.js` from the temp folder (spawned with `childEnv()` from `lib/subprocess.ts`) so no `node_modules` resolves, and expect `ok`. Then the same once with `bun build --compile`, running the binary. Do the same for `apps/board/scripts/code-bundle-probe.ts`. Both pass with no `typescript/lib` or `.wasm` file present.
-- [ ] **Step 2: Run** `bun test packages/code-settings/src/bundle.test.ts`. Expected: PASS. If it fails, fix the packaging (the single-file variant, the generated lib texts) before going on.
+- [ ] **Step 2: Run** `bun test packages/code-settings/src/bundle.test.ts` and `bun run board:test -- src/code/bundle.test.ts`. Expected: PASS. If it fails, fix the packaging (the single-file variant, the generated lib texts) before going on.
 - [ ] **Step 3: Write** the three doc sections and run `bun run skills:check:board` and the doc checks in `bun run check` for the touched files. Expected: PASS.
 - [ ] **Step 4: Commit** `"code-settings: bundle proofs and docs"`
