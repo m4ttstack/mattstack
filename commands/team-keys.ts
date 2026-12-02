@@ -246,7 +246,7 @@ export function keysResetPendingPath(home: string): string {
 
 /** `publicKey`: this Mac's own key when the reset was taking it off the forge (else null); `targets`: every key that reset set out to remove. */
 /** `phase: "replaced"`: the keychain already holds `newKey` and the forge may not have it yet; `revoked`: whether that run took any old key off. */
-type ResetPending = { publicKey: string | null; account: string | null; slug: string | null; targets: OwnSigningKey[]; phase?: "replaced"; newKey?: string; revoked?: boolean };
+type ResetPending = { publicKey: string | null; account: string | null; slug: string | null; targets: OwnSigningKey[]; phase?: "replaced"; newKey?: string; revoked?: boolean; removed?: string[] };
 
 /** Written aside and renamed into place, so a reader never sees it empty or half written. */
 function writeAtomically(p: Probes, path: string, text: string): void {
@@ -271,6 +271,7 @@ function readPending(p: Probes): ResetPending | null {
       slug: typeof parsed.slug === "string" ? parsed.slug : null,
       targets: Array.isArray(parsed.targets) ? parsed.targets.filter((t): t is OwnSigningKey => typeof t?.id === "string" && typeof t?.key === "string") : [],
       ...(parsed.phase === "replaced" && typeof parsed.newKey === "string" ? { phase: "replaced" as const, newKey: parsed.newKey, revoked: parsed.revoked === true } : {}),
+      ...(Array.isArray(parsed.removed) ? { removed: parsed.removed.filter((r): r is string => typeof r === "string") } : {}),
     };
   }
   return { publicKey: raw, account: null, slug: null, targets: [] };
@@ -362,6 +363,10 @@ async function withKeysLock<T>(deps: KeysDeps, verb: Verb, run: () => Promise<T>
         continue;
       }
       announce();
+      // readDir reads an unreadable folder as empty; this run's own marker must show, or no rival would either.
+      if (!p.readDir(dir).includes(mine.slice(dir.length + 1))) {
+        throw new UserActionableError("keys-lock-unreadable", "rt can't list the folder that keeps two keys runs apart", {}, { why: `Check that rt can read ${dir}.`, next: `rt team keys ${verb}` });
+      }
       if (others().length === 0) {
         held = true;
         break;
@@ -457,11 +462,33 @@ async function resetLocked(deps: KeysDeps, username: string, ref: ForgeRef, all:
   const ours = rtKeys(ref, own);
   const pendingPath = keysResetPendingPath(deps.probes.home);
   // An earlier reset on this account already put a new key in the keychain: finish it by adding that key, never start another rotation.
-  if (pending && pending.account?.toLowerCase() === account && pending.phase === "replaced" && pending.newKey === current && current !== null) {
+  const sameAccount = pending !== null && pending.account?.toLowerCase() === account;
+  const earlierRemoved = sameAccount ? (pending.removed ?? []) : [];
+  if (sameAccount && pending.phase === "replaced" && pending.newKey === current && current !== null) {
+    // With --all, the other rt keys come off too before the record goes; keys an earlier finish set out to remove are resumed whatever the scope now.
+    const resumed = pending.targets.filter((t) => t.key !== current && ours.some((key) => key.id === t.id));
+    const extra = all ? ours.filter((key) => key.key !== current && !resumed.some((t) => t.id === key.id)) : [];
+    const others = [...resumed.map((t) => ours.find((key) => key.id === t.id)!), ...extra];
+    const othersPrints = await viaSshKeygen("reset", () => Promise.all(others.map((key) => deps.fingerprint(key.key))));
+    const removedNow: string[] = [];
+    // Each confirmed removal is saved as it lands, so a stop partway leaves the rest for the next try.
+    const checkpoint = () => writeAtomically(deps.probes, pendingPath, JSON.stringify({ ...pending, targets: others, removed: [...earlierRemoved, ...removedNow] }));
+    if (others.length > 0) checkpoint();
+    for (const [i, key] of others.entries()) {
+      if (!(await removeOwnSigningKey(deps.probes, ref, key.id))) {
+        throw new UserActionableError("keys-remove-failed", `rt couldn't remove ${othersPrints[i]} from your forge account`, { stuck: [othersPrints[i]], removed: removedNow, keysPage: keysPage(ref) }, {
+          why: `The forge refused the removal or did not answer. Run the reset again, or remove it by hand at ${keysPage(ref)}.`,
+          next: again,
+        });
+      }
+      removedNow.push(othersPrints[i]!);
+      checkpoint();
+    }
     const onForge = own.some((key) => key.key === current);
     if (!onForge) await addKey(ref, deps, current, "This Mac's keychain already holds the new key from the reset that stopped.");
     deps.probes.removeFile(pendingPath);
-    return { fingerprint: await viaSshKeygen("reset", () => deps.fingerprint(current)), registered: true, removed: [], minted: false, added: !onForge, leftOnForge: ours.filter((key) => key.key !== current).length, previousFound: true, revoked: pending.revoked === true };
+    const removed = [...earlierRemoved, ...removedNow];
+    return { fingerprint: await viaSshKeygen("reset", () => deps.fingerprint(current)), registered: true, removed, minted: false, added: !onForge, leftOnForge: ours.length - others.length - (onForge ? 1 : 0), previousFound: true, revoked: pending.revoked === true || removed.length > 0 };
   }
   // An earlier reset on this account that stopped partway is finished first: its keys still on the account are removed too.
   const leftover = pending && pending.account?.toLowerCase() === account ? pending.targets.filter((t) => ours.some((key) => key.id === t.id)) : [];
@@ -474,7 +501,8 @@ async function resetLocked(deps: KeysDeps, username: string, ref: ForgeRef, all:
   // Only when this Mac's own key is about to come off the forge: with nothing of it removed, register has nothing to refuse.
   if (targets.length > 0) {
     // A retry keeps the key an earlier run already took off the forge, so register still refuses it.
-    const carried = pending?.account?.toLowerCase() === account ? pending.publicKey : null;
+    // A legacy record names no account; its key is kept too, until the keychain no longer holds it.
+    const carried = pending && (pending.account === null || pending.account.toLowerCase() === account) ? pending.publicKey : null;
     const ownKeyGoing = current !== null && targets.some((key) => key.key === current) ? current : carried;
     writeAtomically(deps.probes, pendingPath, JSON.stringify({ publicKey: ownKeyGoing, account, slug, targets }));
   }
@@ -483,6 +511,12 @@ async function resetLocked(deps: KeysDeps, username: string, ref: ForgeRef, all:
   for (const [i, key] of targets.entries()) {
     if (await removeOwnSigningKey(deps.probes, ref, key.id)) removed.push(targetPrints[i]!);
     else failed.push(targetPrints[i]!);
+  }
+  const allRemoved = [...earlierRemoved, ...removed];
+  // What came off so far survives a keychain failure below, so the retry still reports it as revoked.
+  if (targets.length > 0 || earlierRemoved.length > 0) {
+    const prior = readPending(deps.probes);
+    writeAtomically(deps.probes, pendingPath, JSON.stringify({ ...(prior ?? { publicKey: null, account, slug, targets: [] }), removed: allRemoved }));
   }
   if (failed.length > 0) {
     const gone = removed.length > 0 ? ` It did remove ${removed.join(", ")}.` : "";
@@ -494,7 +528,7 @@ async function resetLocked(deps: KeysDeps, username: string, ref: ForgeRef, all:
 
   const { publicKey, previous } = await fromKeychain("reset", () => replaceSigningKey(deps.keychain));
   // Kept until the forge has the new key, so a retry finishes this rotation rather than starting another.
-  writeAtomically(deps.probes, pendingPath, JSON.stringify({ publicKey: null, account, slug, targets: [], phase: "replaced", newKey: normalizeKey(publicKey), revoked: removed.length > 0 }));
+  writeAtomically(deps.probes, pendingPath, JSON.stringify({ publicKey: null, account, slug, targets: [], phase: "replaced", newKey: normalizeKey(publicKey), revoked: allRemoved.length > 0, removed: allRemoved }));
   const stand = ["This Mac's keychain already holds the new key", removed.length > 0 ? `the old key is off your forge account (${removed.join(", ")})` : null]
     .filter((part): part is string => part !== null)
     .join(", and ");
@@ -504,12 +538,12 @@ async function resetLocked(deps: KeysDeps, username: string, ref: ForgeRef, all:
   return {
     fingerprint,
     registered: true,
-    removed,
+    removed: allRemoved,
     minted: true,
     added: true,
     leftOnForge: ours.length - targets.length,
     previousFound: previous !== null,
-    revoked: removed.length > 0,
+    revoked: allRemoved.length > 0,
   };
 }
 

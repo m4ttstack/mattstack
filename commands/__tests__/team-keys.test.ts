@@ -753,3 +753,81 @@ describe("talia #9622: a reset stopped after the new key, and what a reset revok
   });
 });
 
+describe("talia #9629: the resume path", () => {
+  test("finishing a stopped reset with --all also takes off the other rt keys", async () => {
+    let failAdd = false;
+    const { forge, deps } = world("owner1", { signingKeys: { owner1: [{ title: "mattstack laptop", key: LAPTOP_KEY }] } }, {
+      wrap: (exec) => (argv, opts) => (failAdd && /POST \/user\/ssh_signing_keys/.test(argv.join(" ")) ? { code: 1, stdout: '{"message":"Server Error"}', stderr: "gh: Server Error (HTTP 502)" } : exec(argv, opts)),
+    });
+    const ctx = await keysContext(deps, ARGS);
+    await registerKey(ctx, deps);
+    failAdd = true;
+    await expect(resetKeys(ctx, deps, false)).rejects.toMatchObject({ code: "keys-forge-unreachable" });
+    failAdd = false;
+    const done = await resetKeys(ctx, deps, true);
+    expect(done.removed).toContain(await fingerprintOf(LAPTOP_KEY));
+    expect(forge.keys().owner1!.map((k) => k.title)).toEqual(["mattstack studio"]);
+  });
+
+  test("a key revoked before the keychain failed still counts as revoked when the retry finishes", async () => {
+    const { keychain, deps } = world("owner1");
+    const ctx = await keysContext(deps, ARGS);
+    const first = await registerKey(ctx, deps);
+    keychain.failAdds();
+    await expect(resetKeys(ctx, deps, false)).rejects.toMatchObject({ code: "keys-keychain" });
+    keychain.failAdds(false);
+    const done = await resetKeys(ctx, deps, false);
+    expect(done.revoked).toBe(true);
+    expect(done.removed).toEqual([first.fingerprint]);
+  });
+});
+
+describe("talia #9633: #1309's review of the keys code", () => {
+  test("a lock folder that cannot be listed stops the run instead of reading as empty", async () => {
+    const { forge, deps } = world("owner1");
+    const readDir = deps.probes.readDir.bind(deps.probes);
+    const probes = Object.assign(Object.create(deps.probes), { readDir: (path: string) => (path === keysLockPath(HOME) ? [] : readDir(path)) });
+    await expect(registerKey(await keysContext(deps, ARGS), { ...deps, probes })).rejects.toMatchObject({ code: "keys-lock-unreadable" });
+    expect(forge.writes).toEqual([]);
+  });
+
+  test("a legacy pending key with no account is kept when a later reset checkpoints its deletions", async () => {
+    const { forge, keychain, deps } = world("owner1", { signingKeys: { owner1: [{ title: "mattstack laptop", key: LAPTOP_KEY }] } });
+    const { publicKey } = await ensureSigningKey(keychain);
+    deps.probes.writeFile(keysResetPendingPath(HOME), publicKey);
+    keychain.failAdds();
+    await expect(resetKeys(await keysContext(deps, ARGS), deps, true)).rejects.toMatchObject({ code: "keys-keychain" });
+    keychain.failAdds(false);
+    expect(forge.keys().owner1 ?? []).toHaveLength(0);
+    await expect(registerKey(await keysContext(deps, ARGS), deps)).rejects.toMatchObject({ code: "keys-reset-unfinished" });
+  });
+});
+
+describe("talia #9637: resuming a finished --all", () => {
+  test("a --all finish that stops partway is completed by a plain retry, with every removal reported", async () => {
+    const M_KEY = (await ensureSigningKey(new FakeKeychain())).publicKey;
+    let failAdd = false;
+    let failM = false;
+    const { forge, deps } = world("owner1", { signingKeys: { owner1: [{ title: "mattstack laptop", key: LAPTOP_KEY }, { title: "mattstack mini", key: M_KEY }] } }, {
+      wrap: (exec) => (argv, opts) => {
+        const call = argv.join(" ");
+        if (failAdd && /POST \/user\/ssh_signing_keys/.test(call)) return { code: 1, stdout: '{"message":"Server Error"}', stderr: "gh: Server Error (HTTP 502)" };
+        if (failM && /DELETE \/user\/ssh_signing_keys\/2$/.test(call)) return { code: 1, stdout: '{"message":"Server Error"}', stderr: "gh: Server Error (HTTP 502)" };
+        return exec(argv, opts);
+      },
+    });
+    const ctx = await keysContext(deps, ARGS);
+    const first = await registerKey(ctx, deps);
+    failAdd = true;
+    await expect(resetKeys(ctx, deps, false)).rejects.toMatchObject({ code: "keys-forge-unreachable" });
+    failAdd = false;
+    failM = true;
+    await expect(resetKeys(ctx, deps, true)).rejects.toMatchObject({ code: "keys-remove-failed" });
+    failM = false;
+    const done = await resetKeys(ctx, deps, false);
+    expect(done.removed).toEqual([first.fingerprint, await fingerprintOf(LAPTOP_KEY), await fingerprintOf(M_KEY)]);
+    expect(forge.keys().owner1!.map((k) => k.title)).toEqual(["mattstack studio"]);
+    expect(deps.probes.exists(keysResetPendingPath(HOME))).toBe(false);
+  });
+});
+
