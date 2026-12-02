@@ -136,7 +136,8 @@ describe("live checks at the tip", () => {
     await w.change({ scope: "team:widgets", edit: setTitle("3"), signer: "dev2" });
     w.live.setKeyListed("dev2", "unknown");
     const later = await run(w, { state: first.state });
-    expect(ks(later.outcomes["team:widgets"])).toEqual(["unverifiable", 2]);
+    // seq 2 was first accepted in this walk too, so with dev2's access unreadable it is not kept either.
+    expect(ks(later.outcomes["team:widgets"])).toEqual(["unverifiable", 1]);
   });
 
   test("a tip signer who lost push access is stale-signer, not tampered", async () => {
@@ -611,9 +612,12 @@ describe("review round 2", () => {
 });
 
 describe("final review", () => {
+  // A test that runs several walks over real git and ssh-keygen takes about 5 s on a loaded Mac, past bun's 5 s default.
+  const MULTI_WALK_MS = 30_000;
   const deep = `{"a": ${"[".repeat(200000)}${"]".repeat(200000)}}`;
 
   test("a keyless junk link beside hostile store, marker or oversized bytes is tampered, and the owner's revert is accepted", async () => {
+    // The junk link parses (valid armor), so judging it reads the hostile store, marker and keys before any signature check.
     const hostile: Record<string, (root: string) => void> = {
       store: (root) => writeFileSync(join(root, "mattstack/org/settings.org.jsonc"), deep),
       marker: (root) => writeFileSync(join(root, "mattstack/mattstack.jsonc"), deep),
@@ -623,7 +627,7 @@ describe("final review", () => {
     for (const [name, edit] of Object.entries(hostile)) {
       const w = await chainWorld();
       const m1 = await w.manifest("org");
-      const junk = { body: { ...m1.body, seq: 2, prev: manifestHash(m1), signer: { username: "nobody", fingerprint: "SHA256:x" } }, sig: "x" };
+      const junk = { body: { ...m1.body, seq: 2, prev: manifestHash(m1), signer: { username: "nobody", fingerprint: "SHA256:x" } }, sig: "-----BEGIN SSH SIGNATURE-----\nAAAA\n-----END SSH SIGNATURE-----\n" };
       await w.tamper((root) => {
         edit(root);
         writeFileSync(join(root, manifestPath("org")), serializeManifest(junk));
@@ -633,7 +637,7 @@ describe("final review", () => {
       expect([name, ks((await run(w)).outcomes.org)]).toEqual([name, ["accepted", 2]]);
       cleanupOrgWorlds();
     }
-  }, 60000);
+  }, MULTI_WALK_MS * 2);
 
   test("a stale signer's team link under a tampered tip is held at the link before it", async () => {
     const w = await chainWorld();
@@ -693,7 +697,7 @@ describe("final review", () => {
     await w.change({ scope: "team:widgets", edit: setTitle("later"), signer: "dev2" });
     const r = await run(w);
     expect([ks(r.outcomes.org), ks(r.outcomes["team:widgets"])]).toEqual([["accepted", 2], ["accepted", 2]]);
-  });
+  }, MULTI_WALK_MS);
 
   test("a team removed and created again is walked from its new first link", async () => {
     const w = await chainWorld();
@@ -706,7 +710,7 @@ describe("final review", () => {
     expect(mid.state.scopes["team:gadgets"]).toBeUndefined();
     await w.changeMany({ edit: (root) => { rolesEdit((r) => { r.teams.gadgets = { owners: ["dev1"] }; })(root); setTitle("brand new", "gadgets")(root); }, links: [{ scope: "org", signer: "owner1" }, { scope: "team:gadgets", signer: "dev1", prev: null }] });
     for (const state of [await initial(w), mid.state, before.state]) expect(ks((await run(w, { state })).outcomes["team:gadgets"])).toEqual(["accepted", 1]);
-  });
+  }, MULTI_WALK_MS);
 
   test("an anchored entry for a team the accepted org state removed is dropped, so a later rewrite still relocates", async () => {
     const w = await chainWorld();
@@ -717,7 +721,7 @@ describe("final review", () => {
     expect(Object.keys(s1.state.anchored)).toEqual(["org"]);
     await w.rewrite([w.conversion, c2]);
     expect(ks((await run(w, { state: s1.state })).outcomes.org)).toEqual(["accepted", 2]);
-  });
+  }, MULTI_WALK_MS);
 
   test("a team's starting link whose files were edited where it first appears is never used", async () => {
     const w = await chainWorld();
@@ -773,5 +777,54 @@ describe("final review", () => {
       writeFileSync(p, JSON.stringify(store, null, 2));
     }, signer: "dev1" });
     expect(ks((await run(w)).outcomes.org)).toEqual(["tampered", 1]);
+  });
+
+  test("when the newest link's signer lost access, an earlier link from this walk is kept only if its signer passes too", async () => {
+    const w = await chainWorld();
+    await w.change({ scope: "team:widgets", edit: setTitle("2"), signer: "dev2" });
+    await w.change({ scope: "team:widgets", edit: setTitle("3"), signer: "dev2" });
+    w.live.setPushAccess("dev2", "no");
+    const r = await run(w);
+    expect(ks(r.outcomes["team:widgets"])).toEqual(["stale-signer", 1]);
+    expect(r.state.scopes["team:widgets"]?.seq).toBe(1);
+  });
+
+  test("a later candidate's hold keeps a link from this walk only if its signer passes the live check", async () => {
+    const w = await chainWorld();
+    await w.change({ scope: "org", edit: noteEdit("by a removed admin"), signer: "dev1" });
+    const k2 = await w.newKey("dev2");
+    await w.change({ scope: "org", edit: keysEdit((k) => { k.dev2 = [...k.dev2!, k2.publicKey]; }), signer: k2 });
+    w.live.setForgeKeys("dev2", "unknown");
+    expect(ks((await run(w)).outcomes.org)).toEqual(["unverifiable", 2]);
+    w.live.setPushAccess("dev1", "no");
+    const r = await run(w);
+    expect(ks(r.outcomes.org)).toEqual(["stale-signer", 1]);
+    expect(r.state.scopes.org?.seq).toBe(1);
+  });
+
+  test("an anchor from a team's retired generation is dropped once the org chain adds the team back", async () => {
+    const w = await chainWorld();
+    const st = await initial(w);
+    st.anchored = { "team:widgets": { manifestHash: st.scopes["team:widgets"]!.manifestHash, seq: 1 } };
+    delete st.scopes["team:widgets"];
+    await w.change({ scope: "org", edit: (root) => { rolesEdit((r) => { delete r.teams.widgets; })(root); rmSync(join(root, "mattstack/teams/widgets"), { recursive: true }); }, signer: "owner1" });
+    await w.change({ scope: "org", edit: rolesEdit((r) => { r.teams.widgets = { owners: ["dev2"] }; }), signer: "owner1" });
+    const r = await run(w, { state: st });
+    expect(ks(r.outcomes.org)).toEqual(["accepted", 3]);
+    expect(r.state.anchored["team:widgets"]).toBeUndefined();
+  }, MULTI_WALK_MS);
+
+  test("a commit once foreign that a rewritten line now counts leaves the foreign list", async () => {
+    const w = await chainWorld();
+    const c1 = (await w.change({ scope: "org", edit: noteEdit("x"), signer: "owner1" })).commit;
+    w.git_("reset", "-q", "--hard", w.conversion);
+    const b = (await w.change({ scope: "team:widgets", edit: setTitle("side"), signer: "dev2" })).commit;
+    const merge = await w.mergeOnTop({ first: c1, second: b });
+    const state: TrustState = { ...(await initial(w)), mark: merge, foreign: [b] };
+    w.git_("reset", "-q", "--hard", b);
+    const r = await run(w, { state });
+    expect(r.state.start).toBe(w.conversion);
+    expect(ks(r.outcomes["team:widgets"])).toEqual(["accepted", 2]);
+    expect(r.state.foreign).not.toContain(b);
   });
 });

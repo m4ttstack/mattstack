@@ -131,4 +131,12 @@ describe("manifest", () => {
     expect(FORGE_HANDLE_RE.test("dev-1")).toBe(true);
     expect(FORGE_HANDLE_RE.test("-dev")).toBe(false);
   });
+
+  test("a GitLab username up to 255 characters is a forge handle, and a manifest it signs round-trips", () => {
+    const long = `d${"e".repeat(39)}`;
+    expect(FORGE_HANDLE_RE.test(`d${"e".repeat(254)}`)).toBe(true);
+    expect(FORGE_HANDLE_RE.test(`d${"e".repeat(255)}`)).toBe(false);
+    const m = withBody({ signer: { username: long, fingerprint: "SHA256:abc" } });
+    expect(parseManifest(serializeManifest(m))).toEqual(m);
+  });
 });

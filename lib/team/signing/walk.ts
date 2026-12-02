@@ -2,7 +2,7 @@ import { rolesFrom, sameUser, type OrgRoles } from "../../../packages/rt-client/
 import { ORG_STORE_REL } from "../../../packages/rt-client/src/settings/paths.ts";
 import { parseStoreTextStrict } from "../../../packages/rt-client/src/settings/stores.ts";
 import { classifyOrgLink, orgLinkRefusal, parseKeyDirectory, promotedOwners, signerKeyFor, teamLinkRefusal, type KeyDirectory, type LinkKind, type OrgState } from "./authority.ts";
-import { blob, blobs, isAncestor, lsTree, revList, type Git, type TreeEntry } from "./git.ts";
+import { blob, blobRefs, eachBlob, isAncestor, lsTree, revList, type BlobRef, type Git, type TreeEntry } from "./git.ts";
 import { acceptedHashes, lineFrom, type Line } from "./line.ts";
 import { KEYS_REL, manifestHash, manifestPath, parseManifest, signedBytes } from "./manifest.ts";
 import { MAX_FILE_BYTES, scopesAt, type ScopeSnapshot } from "./scopes.ts";
@@ -155,31 +155,24 @@ class Reader {
     const asked = new Set([order[0], ...(await revList(this.git, ["--full-history", tip, bound, "--", path])).map((r) => r.sha), ...(await revList(this.git, ["--merges", tip, bound])).map((r) => r.sha)]);
     const commits = order.filter((c) => asked.has(c) && counted.has(c));
     if (commits.length === 0) return [];
-    const r = await this.git.bytes(["cat-file", "--batch-check"], `${commits.map((c) => `${c}:${path}`).join("\n")}\n`);
-    if (r.code !== 0) throw new Error(`git cat-file --batch-check failed (exit ${r.code})`);
-    const lines = new TextDecoder().decode(r.stdout).split("\n").filter((l) => l !== "");
-    if (lines.length !== commits.length) throw new Error("git cat-file --batch-check returned a short answer");
-    const firsts: { oid: string; commit: string }[] = [];
+    const refs = await blobRefs(this.git, commits.map((c) => `${c}:${path}`), MAX_FILE_BYTES);
+    const firsts: (BlobRef & { commit: string })[] = [];
     const seen = new Set<string>();
-    lines.forEach((l, i) => {
-      if (!/^[0-9a-f]{40,64} blob \d+$/.test(l) || Number(l.split(" ")[2]) > MAX_FILE_BYTES) return;
-      const oid = l.split(" ")[0]!;
-      if (!seen.has(oid)) {
-        seen.add(oid);
-        firsts.push({ oid, commit: commits[i]! });
-      }
+    refs.forEach((ref, i) => {
+      if (ref === null || seen.has(ref.oid)) return;
+      seen.add(ref.oid);
+      firsts.push({ ...ref, commit: commits[i]! });
     });
     const pos = new Map(order.map((c, i) => [c, i]));
-    const contents = await blobs(this.git, firsts.map((f) => f.oid));
     const out: Link[] = [];
     const hashes = new Set<string>();
-    firsts.forEach((f, i) => {
-      const manifest = parseManifest(new TextDecoder().decode(contents[i]!));
+    await eachBlob(this.git, firsts, (bytes, i) => {
+      const manifest = parseManifest(new TextDecoder().decode(bytes));
       if (manifest === null) return;
       const hash = manifestHash(manifest);
       if (hashes.has(hash)) return;
       hashes.add(hash);
-      out.push({ manifest, hash, commit: f.commit, pos: pos.get(f.commit)! });
+      out.push({ manifest, hash, commit: firsts[i]!.commit, pos: pos.get(firsts[i]!.commit)! });
     });
     return out;
   }
@@ -334,18 +327,41 @@ class ScopeWalk {
     return null;
   }
 
-  /** The outcome once the newest valid link is known; a failed signer check keeps the link before it. */
-  async settle(scope: ScopeId, current: Link, before: Link | null, key: string | null, teams: string[]): Promise<ScopeResult> {
-    if (key !== null) {
-      const hold = await this.signerCheck(current, key);
-      if (hold !== null) return result(heldOutcome(hold.kind, before === null ? null : asAccepted(before), hold.reason, this.o.tip), before);
+  /**
+   * The newest link safe to keep: links accepted in this walk are walked back, newest first, until one's signer passes the
+   * live check; `base`, trusted before this walk, needs none. `hold` is the newest link's failed check, if it failed.
+   */
+  async keepable(base: Link | null, path: Accepted[]): Promise<{ kept: Link | null; hold: Hold | null }> {
+    let hold: Hold | null = null;
+    for (let i = path.length - 1; i >= 0; i--) {
+      const h = await this.signerCheck(path[i]!.link, path[i]!.key);
+      if (h === null) return { kept: path[i]!.link, hold };
+      hold ??= h;
     }
-    const hold = await this.tipMatch(scope, current, teams);
-    if (hold !== null && this.line.undecided !== null) return result({ kind: "cant-bridge", at: asAccepted(current), reason: "a merge after the walk mark could not be decided" }, current);
-    if (hold !== null) return result(heldOutcome(hold.kind, asAccepted(current), hold.reason, this.o.tip), current);
+    return { kept: base, hold };
+  }
+
+  /** A hold met while walking keeps only a link `keepable` allows; a failed signer check outranks the hold. */
+  async held(v: Hold, base: Link | null, path: Accepted[], fallback: AcceptedLink | null = null): Promise<ScopeResult> {
+    const { kept, hold } = await this.keepable(base, path);
+    const h = hold ?? v;
+    return result(heldOutcome(h.kind, kept === null ? null : asAccepted(kept), h.reason, this.o.tip), kept, fallback);
+  }
+
+  /** The outcome once the newest valid link is known. */
+  async settle(scope: ScopeId, base: Link | null, path: Accepted[], teams: string[]): Promise<ScopeResult> {
+    const { kept, hold } = await this.keepable(base, path);
+    if (hold !== null) return result(heldOutcome(hold.kind, kept === null ? null : asAccepted(kept), hold.reason, this.o.tip), kept);
+    const current = path.at(-1)?.link ?? base!;
+    const tip = await this.tipMatch(scope, current, teams);
+    if (tip !== null && this.line.undecided !== null) return result({ kind: "cant-bridge", at: asAccepted(current), reason: "a merge after the walk mark could not be decided" }, current);
+    if (tip !== null) return result(heldOutcome(tip.kind, asAccepted(current), tip.reason, this.o.tip), current);
     return result({ kind: "accepted", link: asAccepted(current) }, current);
   }
 }
+
+/** A link accepted in this walk, with the key that verified it. */
+type Accepted = { link: Link; key: string };
 
 /** Candidates in counting order, with any an owner chose through a fork Choice first. */
 function pickFirst(cands: Link[], keep: Set<string>): Link[] {
@@ -370,9 +386,8 @@ async function walkOrg(w: ScopeWalk, startHash: string | null, startLink: Accept
     return result({ kind: "cant-bridge", at: startLink, reason: "the org files where the accepted link first appears do not match it" }, null, startLink);
   }
   const tipHash = await w.r.manifestHashAt(w.o.tip, "org");
-  let beforeCurrent: Link | null = null;
-  let key: string | null = null;
-  let fresh = false;
+  const base = current;
+  const path: Accepted[] = [];
   for (;;) {
     const cur = current;
     const cands = pickFirst(all.filter((l) => l.manifest.body.prev === cur.hash && l.pos > cur.pos), keep);
@@ -384,20 +399,18 @@ async function walkOrg(w: ScopeWalk, startHash: string | null, startLink: Accept
         undecidable ??= v;
         continue;
       }
-      if (v instanceof Hold && v.kind !== "tampered") return result(heldOutcome(v.kind, asAccepted(cur), v.reason, w.o.tip), cur);
+      if (v instanceof Hold && v.kind !== "tampered") return w.held(v, base, path);
       if (!(v instanceof Hold) && v.ok) {
         next = cand;
-        key = v.key;
+        path.push({ link: cand, key: v.key });
         break;
       }
     }
-    if (next === null && undecidable !== null) return result(heldOutcome(undecidable.kind, asAccepted(cur), undecidable.reason, w.o.tip), cur);
+    if (next === null && undecidable !== null) return w.held(undecidable, base, path);
     if (next === null) break;
-    beforeCurrent = cur;
     current = next;
-    fresh = true;
   }
-  return w.settle("org", current, beforeCurrent, fresh ? key : null, await teamsOf(current));
+  return w.settle("org", base, path, await teamsOf(current));
 }
 
 async function walkTeam(
@@ -424,31 +437,29 @@ async function walkTeam(
       return result({ kind: "cant-bridge", at: startLink, reason: "the team's files where the accepted link first appears do not match it" }, null, startLink);
     }
   }
-  const startedAt = current;
-  let beforeCurrent: Link | null = null;
-  let key: string | null = null;
+  const base = current;
+  const path: Accepted[] = [];
   for (;;) {
     const cur = current;
     const cands = pickFirst(all.filter((l) => (cur === null ? l.manifest.body.seq === 1 && l.manifest.body.prev === null && l.pos >= addedAt : l.manifest.body.prev === cur.hash && l.pos > cur.pos)), keep);
     let next: Link | null = null;
     let undecidable: Hold | null = null;
     for (const cand of cands) {
-      if (!org.accepted && cand.pos > org.lastPos) return result({ kind: "waiting", at: cur === null ? null : asAccepted(cur) }, cur, startLink);
+      if (!org.accepted && cand.pos > org.lastPos) return w.held(new Hold("waiting", "the org scope is not accepted this far"), base, path, startLink);
       const v = await w.judgeTeam(cand, cur, team, org.at);
       if (v instanceof Hold && v.kind === "cant-bridge") {
         undecidable ??= v;
         continue;
       }
-      if (v instanceof Hold && v.kind !== "tampered") return result(heldOutcome(v.kind, cur === null ? null : asAccepted(cur), v.reason, w.o.tip), cur, startLink);
+      if (v instanceof Hold && v.kind !== "tampered") return w.held(v, base, path, startLink);
       if (!(v instanceof Hold) && v.ok) {
         next = cand;
-        key = v.key;
+        path.push({ link: cand, key: v.key });
         break;
       }
     }
-    if (next === null && undecidable !== null) return result(heldOutcome(undecidable.kind, cur === null ? null : asAccepted(cur), undecidable.reason, w.o.tip), cur, startLink);
+    if (next === null && undecidable !== null) return w.held(undecidable, base, path, startLink);
     if (next === null) break;
-    beforeCurrent = cur;
     current = next;
   }
   if (current === null) {
@@ -457,7 +468,7 @@ async function walkTeam(
       ? result({ kind: "cant-bridge", at: null, reason: "the scope's first link is before the history this Mac walks" }, null)
       : result({ kind: "tampered", at: null, reason: "no valid first link" }, null);
   }
-  return w.settle(scope, current, beforeCurrent, current !== startedAt ? key : null, teamsAtTip);
+  return w.settle(scope, base, path, teamsAtTip);
 }
 
 /** The commits only one side of `merge` holds: reachable from a parent, and not from a common ancestor of any two parents. */
@@ -521,11 +532,13 @@ export async function walk(o: WalkInput): Promise<WalkResult> {
     line = alt;
   }
   const relocated = line.start !== o.state.start;
+  // A rewrite can relocate onto the stored start; a commit the stored state ruled foreign that this line counts is foreign no longer.
+  const counted = new Set([...line.walked, ...line.fresh]);
   const outcomes: Partial<Record<ScopeId, Outcome>> = {};
   const scopes: TrustState["scopes"] = {};
   const settled = (anchored: TrustState["anchored"]): WalkResult => ({
     outcomes,
-    state: { start: line.start, mark: line.nextMark, foreign: [...new Set([...(relocated ? [] : o.state.foreign), ...line.foreign])], scopes, anchored },
+    state: { start: line.start, mark: line.nextMark, foreign: [...new Set([...(relocated ? [] : o.state.foreign.filter((c) => !counted.has(c))), ...line.foreign])], scopes, anchored },
     mergesDecided: line.mergesDecided,
   });
   const w = new ScopeWalk(r, o, line);
@@ -574,7 +587,12 @@ export async function walk(o: WalkInput): Promise<WalkResult> {
     if (res.kept !== null) scopes[scope] = res.kept;
   }
 
-  // An anchor for a team the accepted org state no longer lists would otherwise be required in every relocation's tree.
-  const anchored = Object.fromEntries(Object.entries(o.state.anchored).filter(([scope]) => scope === "org" || teamsAccepted.includes(scope.slice("team:".length)))) as TrustState["anchored"];
-  return settled(anchored);
+  // An anchor for a team the accepted org state no longer lists, or that the org chain added back since (a new generation),
+  // would otherwise be required in every relocation's tree.
+  const current: [string, unknown][] = [];
+  for (const [scope, a] of Object.entries(o.state.anchored)) {
+    const team = scope.slice("team:".length);
+    if (scope === "org" || (teamsAccepted.includes(team) && (await addedAt(team)) === -1)) current.push([scope, a]);
+  }
+  return settled(Object.fromEntries(current) as TrustState["anchored"]);
 }

@@ -1,8 +1,8 @@
 export { SIGNED_LAYOUT, scopeDirName, type ScopeId } from "../../../packages/rt-client/src/settings/signed-org.ts";
 import type { ScopeId } from "../../../packages/rt-client/src/settings/signed-org.ts";
 
-/** A forge username: it reaches a forge API path and an allowed-signers file, so nothing else may pass. */
-export const FORGE_HANDLE_RE = /^[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,38})$/;
+/** A forge username (GitHub allows 39 characters, GitLab 255): it reaches a forge API path and an allowed-signers file, so nothing else may pass. */
+export const FORGE_HANDLE_RE = /^[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,254})$/;
 
 export type OrgIdentity = { host: string; path: string };
 

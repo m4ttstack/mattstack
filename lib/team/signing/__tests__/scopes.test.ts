@@ -3,9 +3,9 @@ import { chmodSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "
 import { join } from "path";
 import { cleanupOrgWorlds, orgWorld } from "../../__tests__/org-world.ts";
 import { sha256Hex } from "../canonical.ts";
-import { ancestryPath, blob, blobs, gitAt, isAncestor, lsTree, mergeBase, revList, type Git } from "../git.ts";
+import { ancestryPath, blob, blobs, eachBlob, gitAt, isAncestor, lsTree, mergeBase, revList, type Git } from "../git.ts";
 import { pathOrder } from "../manifest.ts";
-import { MAX_FILE_BYTES, MAX_TREE_BYTES, scopeOf, scopesAt, teamsAt } from "../scopes.ts";
+import { MAX_FILE_BYTES, MAX_SCOPE_BYTES, scopeOf, scopesAt, teamsAt } from "../scopes.ts";
 import { childEnv } from "../../../subprocess.ts";
 
 afterEach(() => cleanupOrgWorlds());
@@ -80,6 +80,24 @@ describe("git reads", () => {
     const other = w.git("rev-parse", "HEAD:other.txt").trim();
     w.git("replace", real, other);
     expect(new TextDecoder().decode(await blob(git, real))).toBe("real");
+  });
+
+  test("eachBlob reads in batches bounded by the blobs' sizes and visits in request order", async () => {
+    const batches: string[][] = [];
+    const fake: Git = {
+      run: async () => ({ code: 0, stdout: "" }),
+      bytes: async (_args, stdin) => {
+        const oids = stdin!.split("\n").filter((l) => l !== "");
+        batches.push(oids);
+        return { code: 0, stdout: new TextEncoder().encode(oids.map((o) => `${o} blob 1\n${o[0]}\n`).join("")) };
+      },
+    };
+    const mib = 1024 * 1024;
+    const refs = [{ oid: "a".repeat(40), size: 20 * mib }, { oid: "b".repeat(40), size: 20 * mib }, { oid: "c".repeat(40), size: 1 }];
+    const seen: string[] = [];
+    await eachBlob(fake, refs, (bytes, i) => seen.push(`${i}:${new TextDecoder().decode(bytes)}`));
+    expect(batches.map((b) => b.length)).toEqual([1, 2]);
+    expect(seen).toEqual(["0:a", "1:b", "2:c"]);
   });
 
   test("an unknown commit throws rather than answering", async () => {
@@ -198,16 +216,16 @@ describe("scopes", () => {
     expect(s.entries.map((e) => e.path)).not.toContain("mattstack/teams/widgets/big.bin");
   });
 
-  test("a tree whose files together pass the size limit is a violation in every scope", async () => {
+  test("a scope whose files together pass the size limit is a violation in that scope only", async () => {
     const w = orgWorld();
     const each = MAX_FILE_BYTES - 1;
-    for (let i = 0; i * each <= MAX_TREE_BYTES; i++) put(w.root, `mattstack/org/part${i}.bin`, String(i).repeat(each).slice(0, each));
+    for (let i = 0; i * each <= MAX_SCOPE_BYTES; i++) put(w.root, `mattstack/teams/widgets/part${i}.bin`, String(i).repeat(each).slice(0, each));
     commitAll(w);
     const s = await scopesAt(gitAt(w.root), "HEAD");
-    for (const snap of s.values()) {
-      expect(snap.violations.length).toBeGreaterThan(0);
-      expect(snap.entries).toEqual([]);
-    }
+    expect(s.get("team:widgets")!.violations.length).toBeGreaterThan(0);
+    expect(s.get("team:widgets")!.entries).toEqual([]);
+    expect(s.get("org")!.violations).toEqual([]);
+    expect(s.get("org")!.entries.map((e) => e.path)).toContain("mattstack/org/settings.org.jsonc");
   });
 
   test("two paths that are not valid UTF-8 are violations, never read as one name", async () => {
@@ -229,6 +247,29 @@ describe("scopes", () => {
     const commit = w.git("commit-tree", new TextDecoder().decode(mk3.stdout).trim(), "-p", "HEAD", "-m", "bad names").trim();
     const s = (await scopesAt(gitAt(w.root), commit)).get("org")!;
     expect(s.violations.filter((v) => v.includes("not valid UTF-8")).length).toBe(2);
+  });
+
+  test("a path that starts with a byte order mark keeps it", async () => {
+    const w = orgWorld();
+    put(w.root, "mattstack/teams/widgets/\uFEFFnotes.txt", "x");
+    commitAll(w);
+    const s = (await scopesAt(gitAt(w.root), "HEAD")).get("team:widgets")!;
+    expect(s.entries.map((e) => e.path)).toContain("mattstack/teams/widgets/\uFEFFnotes.txt");
+    const w2 = orgWorld();
+    put(w2.root, "\uFEFFnotes.txt", "x");
+    commitAll(w2);
+    expect((await lsTree(gitAt(w2.root), "HEAD")).map((e) => e.path)).toContain("\uFEFFnotes.txt");
+  });
+
+  test("an org store larger than a file may be is never read for its teams", async () => {
+    const w = orgWorld();
+    const store = readFileSync(join(w.root, "mattstack/org/settings.org.jsonc"), "utf8");
+    writeFileSync(join(w.root, "mattstack/org/settings.org.jsonc"), store + " ".repeat(MAX_FILE_BYTES));
+    commitAll(w);
+    expect(await teamsAt(gitAt(w.root), "HEAD")).toEqual([]);
+    const s = await scopesAt(gitAt(w.root), "HEAD");
+    expect([...s.keys()]).toEqual(["org"]);
+    expect(s.get("org")!.violations.some((v) => v.includes("settings.org.jsonc"))).toBe(true);
   });
 
   test("the scope's manifest.json is reported, not listed", async () => {

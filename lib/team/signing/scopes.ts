@@ -2,7 +2,7 @@ import { rolesFrom } from "../../../packages/rt-client/src/settings/active-team.
 import { ORG_STORE_REL } from "../../../packages/rt-client/src/settings/paths.ts";
 import { parseStoreTextStrict } from "../../../packages/rt-client/src/settings/stores.ts";
 import { sha256Hex } from "./canonical.ts";
-import { blob, blobs, lsTree, type Git, type TreeEntry } from "./git.ts";
+import { blob, eachBlob, lsTree, type Git, type TreeEntry } from "./git.ts";
 import { manifestPath, pathOrder } from "./manifest.ts";
 import type { FileEntry, ScopeId } from "./types.ts";
 
@@ -10,14 +10,14 @@ export type ScopeSnapshot = { entries: FileEntry[]; manifestOid: string | null; 
 
 const REGULAR = new Set(["100644", "100755"]);
 
-/** Every blob of a commit is read in one batch with a timeout, so a tree past these limits is refused unread. */
+/** A file or a scope past these limits is refused unread, so one scope's bulk never stops another scope's check. */
 export const MAX_FILE_BYTES = 4 * 1024 * 1024;
-export const MAX_TREE_BYTES = 32 * 1024 * 1024;
+export const MAX_SCOPE_BYTES = 32 * 1024 * 1024;
 
-/** Empty when the org store is absent or unparseable; a git failure throws, so it is never read as "no teams". */
+/** Empty when the org store is absent, larger than a file may be, or unparseable; a git failure throws, so it is never read as "no teams". */
 async function teamsIn(git: Git, tree: TreeEntry[]): Promise<string[]> {
   const entry = tree.find((e) => e.path === ORG_STORE_REL && e.type === "blob");
-  if (entry === undefined) return [];
+  if (entry === undefined || (entry.size ?? 0) > MAX_FILE_BYTES) return [];
   const store = parseStoreTextStrict(ORG_STORE_REL, new TextDecoder().decode(await blob(git, entry.oid)));
   return store === null ? [] : Object.keys(rolesFrom(store).teams).sort();
 }
@@ -40,15 +40,14 @@ export async function scopesAt(git: Git, commit: string, teams?: string[], hashe
   teams ??= await teamsIn(git, tree);
   const scopes = new Map<ScopeId, ScopeSnapshot>([["org", { entries: [], manifestOid: null, violations: [] }]]);
   for (const team of teams) scopes.set(`team:${team}`, { entries: [], manifestOid: null, violations: [] });
-  const total = tree.reduce((n, e) => n + (e.size ?? 0), 0);
-  if (total > MAX_TREE_BYTES) {
-    for (const snap of scopes.values()) snap.violations.push(`the tree holds ${total} bytes, more than a signed org may hold`);
-    return scopes;
-  }
-  const wanted: { scope: ScopeId; path: string; mode: FileEntry["mode"]; oid: string }[] = [];
+  const totals = new Map<ScopeId, number>();
+  for (const e of tree) totals.set(scopeOf(e.path, teams), (totals.get(scopeOf(e.path, teams)) ?? 0) + (e.size ?? 0));
+  for (const [scope, total] of totals) if (total > MAX_SCOPE_BYTES) scopes.get(scope)!.violations.push(`the scope holds ${total} bytes, more than a signed scope may hold`);
+  const wanted: { scope: ScopeId; path: string; mode: FileEntry["mode"]; oid: string; size: number }[] = [];
   for (const e of tree) {
     const scope = scopeOf(e.path, teams);
     const snap = scopes.get(scope)!;
+    if ((totals.get(scope) ?? 0) > MAX_SCOPE_BYTES) continue;
     if (!e.utf8) {
       snap.violations.push(`${e.path}: the path is not valid UTF-8`);
     } else if (e.type !== "blob" || !REGULAR.has(e.mode)) {
@@ -58,11 +57,11 @@ export async function scopesAt(git: Git, commit: string, teams?: string[], hashe
     } else if (e.path === manifestPath(scope)) {
       snap.manifestOid = e.oid;
     } else {
-      wanted.push({ scope, path: e.path, mode: e.mode as FileEntry["mode"], oid: e.oid });
+      wanted.push({ scope, path: e.path, mode: e.mode as FileEntry["mode"], oid: e.oid, size: e.size ?? 0 });
     }
   }
-  const unread = [...new Set(wanted.map((w) => w.oid).filter((oid) => !hashes.has(oid)))];
-  (await blobs(git, unread)).forEach((bytes, i) => hashes.set(unread[i]!, sha256Hex(bytes)));
+  const unread = [...new Map(wanted.filter((w) => !hashes.has(w.oid)).map((w) => [w.oid, { oid: w.oid, size: w.size }])).values()];
+  await eachBlob(git, unread, (bytes, i) => hashes.set(unread[i]!.oid, sha256Hex(bytes)));
   for (const w of wanted) scopes.get(w.scope)!.entries.push({ path: w.path, mode: w.mode, sha256: hashes.get(w.oid)! });
   for (const snap of scopes.values()) snap.entries.sort((a, b) => pathOrder(a.path, b.path));
   return scopes;
