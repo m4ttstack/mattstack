@@ -135,7 +135,10 @@ function refused(code: string, message: string, why: string): UserActionableErro
   return new UserActionableError(code, message, {}, { why });
 }
 
-/** Puts back the record `seed` replaced (or removes a first seed), only while the seed is still what is on disk; the caller holds the lock. */
+/**
+ * Puts back the record `seed` replaced (or removes a first record), only while what is on disk is still this accept's:
+ * the seed, or a walk from it (a walk keeps the seed's token). The caller holds the lock.
+ */
 function takeBackSeed(org: string, branch: string, seed: TrustRecord, previous: string | null): void {
   let onDisk: TrustRecord | null = null;
   try {
@@ -143,7 +146,7 @@ function takeBackSeed(org: string, branch: string, seed: TrustRecord, previous: 
   } catch {
     onDisk = null;
   }
-  if (onDisk === null || onDisk.updatedAt !== seed.updatedAt || JSON.stringify(onDisk.state) !== JSON.stringify(seed.state)) return;
+  if (onDisk === null || seed.seed === undefined || onDisk.seed !== seed.seed) return;
   if (previous !== null) writeTrustRecordText(org, branch, previous);
   else rmSync(trustRecordPath(org, branch), { force: true });
 }
@@ -210,7 +213,7 @@ export async function acceptAnchor(o: { org: string; anchor: Anchor; git: Git; l
     });
   }
   const state = await anchoredState(git, anchor);
-  const fresh: TrustRecord = { v: 1, org: o.org, branch: anchor.branch, identity: anchor.identity, state, local: {}, outcomes: {}, serve: {}, adopted: [], choices: [], updatedAt: new Date().toISOString() };
+  const fresh: TrustRecord = { v: 1, org: o.org, branch: anchor.branch, identity: anchor.identity, state, local: {}, outcomes: {}, serve: {}, adopted: [], choices: [], updatedAt: new Date().toISOString(), seed: crypto.randomUUID() };
   // Saved before the walk, under the record lock: the anchor is the starting point, and checkOrg walks only from a record.
   // The replace check runs again under the lock, since another accept may have saved one since the check above; the
   // record it replaces is kept as text, to put back if the first walk fails.

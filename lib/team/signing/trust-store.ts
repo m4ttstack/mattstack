@@ -31,6 +31,8 @@ export type TrustRecord = {
   adopted: Adoption[];
   choices: Choice[];
   updatedAt: string;
+  /** The anchor accept that saved this record's seed; walks keep it, so a failed accept can tell its own record from another writer's. */
+  seed?: string;
 };
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
