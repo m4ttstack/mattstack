@@ -7,8 +7,7 @@ import { join } from "path";
 import { UserActionableError } from "../errors.ts";
 import { forgeTokenLookupReal, tokenLookupRemoteForHost, tokenOrNull } from "../team/forge-token.ts";
 import type { Probes } from "./probes.ts";
-import { orgsDirUnder } from "../rt-paths.ts";
-import { orgStoreFile } from "../team/org-store.ts";
+import { orgsWithSharedData } from "../team/served.ts";
 import { roleFor } from "../team/roles.ts";
 import { readIntent } from "./intent.ts";
 import { forgeRole, linkScopes, type ForgeRole } from "./token-create.ts";
@@ -67,7 +66,7 @@ function githubAnswered(cause: string | undefined, status: number): string {
  * included), so only they are asked for the signing-key scope.
  */
 export function signInRole(p: Pick<Probes, "readFile" | "readDir" | "exists" | "home">): ForgeRole {
-  const orgs = p.readDir(orgsDirUnder(p.home)).filter((name) => p.exists(orgStoreFile(p.home, name)));
+  const orgs = orgsWithSharedData(p);
   const intentMode = readIntent(p)?.mode ?? null;
   if (orgs.length === 0) return forgeRole({ intentMode, role: null, hasTeam: false });
   return orgs.some((org) => forgeRole({ intentMode, role: roleFor(p, org).kind, hasTeam: true }) === "owner") ? "owner" : "member";

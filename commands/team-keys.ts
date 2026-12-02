@@ -17,7 +17,7 @@ import { join } from "path";
 import type { CommandContext } from "../lib/command-tree.ts";
 import { exitUserError, UserActionableError } from "../lib/errors.ts";
 import { dirname } from "path";
-import { orgDirUnder, orgsDirUnder } from "../lib/rt-paths.ts";
+import { orgDirUnder } from "../lib/rt-paths.ts";
 import { envelope } from "../lib/setup/contract.ts";
 import { createRealProbes, type Probes } from "../lib/setup/probes.ts";
 import { parseOriginUrl } from "../lib/setup/team-settings.ts";
@@ -28,7 +28,7 @@ import { forgeCall } from "../lib/team/signing/forge-call.ts";
 import { parseJson } from "../lib/team/forge-access.ts";
 import { addOwnSigningKey, forgeRefOf, listOwnSigningKeys, listSigningKeys, normalizeKey, removeOwnSigningKey, type ForgeRef, type OwnSigningKey } from "../lib/team/signing/forge-keys.ts";
 import { createRealSigningKeySeam, ensureSigningKey, readSigningKey, replaceSigningKey, SigningKeyMintError, SigningKeyUnreadableError, type SigningKeySeam } from "../lib/team/signing/keychain-key.ts";
-import { orgStoreFile } from "../lib/team/org-store.ts";
+import { orgsWithSharedData } from "../lib/team/served.ts";
 import { fingerprintOf } from "../lib/team/signing/sshsig.ts";
 import { readTeamLocal } from "../lib/team/team-local.ts";
 import type { Block } from "../lib/ui/protocol.ts";
@@ -119,7 +119,7 @@ const USAGE: Record<Verb, string> = {
 
 /** The org named by `--team`, else this Mac's only org (from the probes' home). */
 function pickOrg(p: Probes, args: string[], verb: Verb): { slug: string; multiOrg: boolean } {
-  const orgs = p.readDir(orgsDirUnder(p.home)).filter((name) => p.exists(orgStoreFile(p.home, name)));
+  const orgs = orgsWithSharedData(p);
   const i = args.indexOf("--team");
   if (i >= 0) {
     const named = args[i + 1];

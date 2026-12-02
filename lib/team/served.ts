@@ -1,4 +1,7 @@
+import { join } from "path";
 import { ORG_STORE_REL, teamFolderRel } from "../../packages/rt-client/src/settings/paths.ts";
+import { orgDirUnder, orgsDirUnder } from "../rt-paths.ts";
+import type { Probes } from "../setup/probes.ts";
 import { servedPath, servedRoot, servedTeamPath, servedTeamRoot, teamFolderCandidates } from "../../packages/rt-client/src/settings/trust-serve.ts";
 
 /**
@@ -29,4 +32,16 @@ export function servedTeamNames(home: string, org: string, cloneNames: readonly 
 /** The root a team folder's repo-relative paths join onto. */
 export function servedTeamRootUnder(home: string, org: string, team: string): string | null {
   return servedTeamRoot(org, team, home);
+}
+
+/**
+ * The orgs on this Mac that hold shared data: a clone folder whose org store is in the clone, or, in a signed org,
+ * in the accepted copy. Readers still read roles through the served store.
+ */
+export function orgsWithSharedData(p: Pick<Probes, "readDir" | "exists" | "home">): string[] {
+  return p.readDir(orgsDirUnder(p.home)).filter((org) => {
+    if (p.exists(join(orgDirUnder(p.home, org), ORG_STORE_REL))) return true;
+    const served = servedOrgStoreFile(p.home, org);
+    return served !== null && p.exists(served);
+  });
 }

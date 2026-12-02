@@ -10,6 +10,8 @@ import { readTeamSecret } from "../../secrets/team-store.ts";
 import type { SecretsSeams } from "../../secrets/store.ts";
 import { createRealProbes, type Probes } from "../../setup/probes.ts";
 import { activeTeamFor } from "../active-team.ts";
+import { orgsWithSharedData } from "../served.ts";
+import { signInRole } from "../../setup/github-signin.ts";
 import { roleConeOf } from "../org-cone.ts";
 import { rolesFor } from "../roles.ts";
 import { orgStoreKeys } from "../forge-access-apply.ts";
@@ -129,6 +131,14 @@ describe("lib readers of shared data", () => {
     expect(readZonesFrom(p, orgs, { home }).map((z) => z.team)).toEqual(["widgets"]);
     const fs = { readDir: (d: string) => p.readDir(d), readFile: (f: string) => p.readFile(f) } as Parameters<typeof anyHuskPack>[0];
     expect(anyHuskPack(fs, home)).toBe(true);
+  });
+
+  test("an org whose clone lost its org store is still found from its accepted copy, with the copy's roles", () => {
+    servedCopies();
+    writeTrustCopy("acme", "org", HASH_1, { [ORG_STORE_REL]: { "mattstack.org": { ...COPY_ROLES, admins: ["dev3"] } } });
+    rmSync(join(home, ".mattstack", "orgs", "acme", ORG_STORE_REL));
+    expect(orgsWithSharedData(p)).toEqual(["acme"]);
+    expect(signInRole(p)).toBe("owner");
   });
 
   test("required tools come from the served org and team files, and a held team requires nothing", () => {
