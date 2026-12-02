@@ -708,6 +708,7 @@ export function startSnapshot(spec: SnapshotSpec, rawDeps: SnapshotDeps): Snapsh
   let lastRunAt = 0;
   let lastCommit: { sha: string; message: string; at: number } | null = null;
   let lastCommitError: string | null = null;
+  let loggedCommitHold: string | null = null;
   let lastLoggedCommitError: string | null = null;
   let lastLoggedAddError: string | null = null;
   let lastLoggedPushError: string | null = null;
@@ -1288,14 +1289,17 @@ export function startSnapshot(spec: SnapshotSpec, rawDeps: SnapshotDeps): Snapsh
   }
 
   /** The engine's own `git commit` for an unsigned org returns null here; a signed org commits through `commitSigned`. */
-  async function signedCommit(message: string, pathspec: string[]): Promise<{ exitCode: number; stderr: string } | null> {
+  async function signedCommit(message: string, pathspec: string[]): Promise<{ exitCode: number; stderr: string; held?: true } | null> {
     if (!spec.signing || !(await spec.signing.active())) return null;
     try {
       const made = await spec.signing.commit(message, pathspec);
       commitHeld = [...new Set([...commitHeld, ...made.held.map((h) => h.scope)])];
-      if (made.held.length > 0) deps.log.warn({ id: spec.id, held: made.held }, `${label}: ${heldSentence("commit", made.held[0]!.why)}`);
+      // A hold is policy, not a failure: said once while it stands, and status shows it as waiting.
+      const said = made.held.map((h) => heldSentence("commit", h.why)).join("\n");
+      if (made.held.length > 0 && said !== loggedCommitHold) deps.log.warn({ id: spec.id, held: made.held }, `${label}: ${heldSentence("commit", made.held[0]!.why)}`);
+      loggedCommitHold = made.held.length > 0 ? said : null;
       if (made.commit !== null) return { exitCode: 0, stderr: "" };
-      return { exitCode: 1, stderr: made.held.length > 0 ? made.held.map((h) => heldSentence("commit", h.why)).join("\n") : "nothing to commit" };
+      return made.held.length > 0 ? { exitCode: 1, stderr: said, held: true } : { exitCode: 1, stderr: "nothing to commit" };
     } catch (err) {
       return { exitCode: 1, stderr: redactCredentials(err instanceof Error ? err.message : String(err)) };
     }
@@ -1863,6 +1867,8 @@ export function startSnapshot(spec: SnapshotSpec, rawDeps: SnapshotDeps): Snapsh
         lastLoggedCommitError = null;
         deps.log.info({ sha, paths: plan.autoPaths.length, reason }, `${label}: committed`);
         deps.broadcast(`${spec.eventPrefix}:snapshot`, { sha, paths: plan.autoPaths, reason });
+      } else if ("held" in commitResult && commitResult.held) {
+        lastCommitError = null;
       } else {
         lastCommitError = commitResult.stderr;
         if (commitResult.stderr !== lastLoggedCommitError) {
@@ -1908,6 +1914,8 @@ export function startSnapshot(spec: SnapshotSpec, rawDeps: SnapshotDeps): Snapsh
           lastLoggedCommitError = null;
           deps.log.info({ sha, paths: commitPaths.length, reason }, `${label}: committed`);
           deps.broadcast(`${spec.eventPrefix}:snapshot`, { sha, paths: commitPaths, reason });
+        } else if ("held" in commitResult && commitResult.held) {
+          lastCommitError = null;
         } else {
           lastCommitError = commitResult.stderr;
           if (commitResult.stderr !== lastLoggedCommitError) {

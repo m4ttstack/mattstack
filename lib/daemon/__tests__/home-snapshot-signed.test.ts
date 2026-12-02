@@ -28,7 +28,7 @@ const signingAs = (w: ChainWorld, who = "dev1"): OrgSigning => ({ signer: async 
 /** Tests never reach the real notifier, which falls back to a desktop notification on this Mac. */
 const quietNotices = () => ({ notify: () => true, limiter: memoryLimiter(), pusher: async () => null, now: () => 0 });
 
-function engine(w: ChainWorld, wrap: (spec: SnapshotSpec) => SnapshotSpec = (s) => s) {
+function engine(w: ChainWorld, wrap: (spec: SnapshotSpec) => SnapshotSpec = (s) => s, log: Logger = quietLog()) {
   const db = openStateDb(join(w.home, "state.db"), "cli");
   const spec = wrap(teamSnapshotSpec("acme", w.root, {
     ownedRoots: ["mattstack", ".claude-plugin"],
@@ -40,7 +40,7 @@ function engine(w: ChainWorld, wrap: (spec: SnapshotSpec) => SnapshotSpec = (s) 
     gate: async () => null,
     notices: quietNotices(),
   }));
-  const handle = startSnapshot(spec, { log: quietLog(), broadcast: () => {}, db, readSettings: () => SETTINGS, readOwners: () => NO_OWNERS });
+  const handle = startSnapshot(spec, { log, broadcast: () => {}, db, readSettings: () => SETTINGS, readOwners: () => NO_OWNERS });
   return { handle, close: () => { handle.stop(); db.close(); } };
 }
 
@@ -301,6 +301,27 @@ describe("the daemon on a signed org", () => {
       rmSync(join(w.root, "mattstack/teams/widgets/notes.md"));
       await handle.runNow("manual");
       expect(handle.status().pushWaitsOn).toEqual([]);
+    } finally {
+      close();
+    }
+  });
+
+  test("an auto-commit the signing step held is a hold, not a failed commit, and is logged once while it stands", async () => {
+    const w = await chainWorld();
+    await w.tamper(setTitle("forged"));
+    await walkToHead(w);
+    w.git_("push", "-q", "origin", "main");
+    writeFileSync(join(w.root, "mattstack/teams/widgets/notes.md"), "mine\n");
+    const warned: string[] = [];
+    const log = { ...quietLog(), warn: (...a: unknown[]) => void warned.push(String(a.at(-1))) } as unknown as Logger;
+    const { handle, close } = engine(w, (spec) => ({ ...spec, signing: { ...spec.signing!, settle: async () => ({ committed: false, notes: [] }) } }), log);
+    try {
+      await handle.ready;
+      await handle.runNow("manual");
+      await handle.runNow("manual");
+      expect(handle.status().lastCommitError).toBeNull();
+      expect(warned.filter((m) => m.includes("rt held the commit"))).toHaveLength(1);
+      expect(warned.filter((m) => m.includes("commit failed"))).toEqual([]);
     } finally {
       close();
     }
