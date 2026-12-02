@@ -10,7 +10,7 @@ import { resolveTool } from "../deps/resolve.ts";
 import { stripJsonc } from "../jsonc.ts";
 import { activeTeamFor } from "../team/active-team.ts";
 import { FLOOR_REL, readFloor, runnableEngine } from "../engine-floor.ts";
-import { packRefs, refForPath } from "./generated-marketplace.ts";
+import { packRefs, readRef, refForPath } from "./generated-marketplace.ts";
 import { admit, installArgs, PACK_EXEC_TIMEOUT_MS, updateArgs, type Admitted } from "./plugin-calls.ts";
 import type { ExecResult, Probes } from "./probes.ts";
 import { claudeConfigDirs } from "./tools-install.ts";
@@ -132,7 +132,7 @@ export async function readServedPacks(p: Pick<Probes, "readFile" | "home" | "exe
   const ref = refs.marketplace;
   if (ref === null) return { packs: [], error: null };
   const pluginRef = refForPath(refs);
-  const shown = await showAt(p, clone, ref, ".claude-plugin/marketplace.json");
+  const shown = await showAt(p, clone, readRef(refs, ref), ".claude-plugin/marketplace.json");
   if (shown.kind === "missing") return { packs: [], error: null };
   if (shown.kind === "unreadable") return { packs: [], error: `git could not read ${path} on ${ref}` };
 
@@ -159,7 +159,7 @@ export async function readServedPacks(p: Pick<Probes, "readFile" | "home" | "exe
       const at = (file: string): string => (rel === "" ? file : `${rel}/${file}`);
       const packRef = pluginRef(rel);
       if (packRef === null) return unknown;
-      const [manifest, floorShown] = await Promise.all([showAt(p, clone, packRef, at(".claude-plugin/plugin.json")), showAt(p, clone, packRef, at(FLOOR_REL))]);
+      const [manifest, floorShown] = await Promise.all([showAt(p, clone, readRef(refs, packRef), at(".claude-plugin/plugin.json")), showAt(p, clone, readRef(refs, packRef), at(FLOOR_REL))]);
       if (manifest.kind === "unreadable" || floorShown.kind === "unreadable") return unknown;
       const floor = readFloor(() => (floorShown.kind === "text" ? floorShown.text : null), `${packRef}:${rel === "" ? "." : rel}`);
       return { id, name: entry.name, servedVersion: parseVersion(manifest.kind === "text" ? manifest.text : null), floor };

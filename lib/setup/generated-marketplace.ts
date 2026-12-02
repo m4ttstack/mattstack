@@ -132,6 +132,11 @@ function listedTeams(p: Pick<Probes, "readFile" | "home">, org: string): string[
   return raw === null || file === null ? [] : Object.keys(rolesFrom(parseStoreText(file, raw)).teams).sort();
 }
 
+/** What rt itself reads a pack ref at: a pin's commit, never its short name, which a ref under refs/ would outrank. */
+export function readRef(refs: PackRefs, ref: string): string {
+  return refs.commits[ref] ?? ref;
+}
+
 /** `mattstack/teams/<team>/...` names its team; any other folder is the org scope's. */
 export function refForPath(refs: PackRefs): PluginRef {
   return (path) => {
@@ -202,7 +207,7 @@ export async function writeGeneratedMarketplace(
   const ref = refs.marketplace;
   if (ref === null) return clearServedPacks(p, path, { held: true, why: "this Mac holds the org's own settings, so it serves no team packs yet" });
   if (stuck.has(ref)) return clearServedPacks(p, path, { held: false, why: `the org's pin ${ref} could not be moved to the accepted commit, so no team packs are served until it can` });
-  const shown = await p.exec(["git", "-C", cloneDir, "show", `${ref}:.claude-plugin/marketplace.json`], { env: { LC_ALL: "C" }, timeoutMs: PACK_EXEC_TIMEOUT_MS });
+  const shown = await p.exec(["git", "-C", cloneDir, "show", `${readRef(refs, ref)}:.claude-plugin/marketplace.json`], { env: { LC_ALL: "C" }, timeoutMs: PACK_EXEC_TIMEOUT_MS });
   if (shown.code !== 0) {
     const missing = /does not exist in|exists on disk, but not in|invalid object name/.test(shown.stderr);
     return { path, changed: false, skipped: `the org repo has no .claude-plugin/marketplace.json on ${ref}`, dropped: [], ...(missing ? { missing: true } : {}) };

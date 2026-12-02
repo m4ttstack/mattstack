@@ -96,6 +96,7 @@ describe("signed orgs pin each team pack to its accepted commit", () => {
     manifest: await import("../../team/signing/manifest.ts"),
     fs: await import("fs"),
     gm: await import("../generated-marketplace.ts"),
+    cache: await import("../pack-cache.ts"),
   });
 
   /** A signed acme whose org marketplace lists the widgets pack, with a pack file at plugin/skill.md; this Mac checked to the tip. */
@@ -135,6 +136,23 @@ describe("signed orgs pin each team pack to its accepted commit", () => {
       expect(s.w.git_("rev-parse", "mattstack/accepted/team-widgets^{commit}").trim()).toBe(s.accepted);
       const orgCommit = s.w.git_("rev-parse", "mattstack/accepted/org^{commit}").trim();
       expect(s.m.gm.packRefs(s.w.p, "acme")).toEqual({ marketplace: "mattstack/accepted/org", teams: { widgets: "mattstack/accepted/team-widgets" }, others: "mattstack/accepted/org", commits: { "mattstack/accepted/org": orgCommit, "mattstack/accepted/team-widgets": s.accepted } });
+    } finally {
+      s.cleanup();
+    }
+  });
+
+  test("rt reads a pin at its commit, so a ref git would resolve before the tag cannot stand in for it", async () => {
+    const s = await signedWorld();
+    try {
+      await s.check();
+      // refs/<name> outranks refs/tags/<name> when git resolves a short name.
+      s.w.git_("update-ref", "refs/mattstack/accepted/org", s.w.conversion);
+      const r = await s.m.gm.writeGeneratedMarketplace(s.w.p, "acme");
+      expect(r.skipped).toBeUndefined();
+      expect(generated(s.m, s.w.home).plugins).toHaveLength(1);
+      const served = await s.m.cache.readServedPacks(s.w.p, "acme");
+      expect(served.error).toBeNull();
+      expect(served.packs.map((pk: { name: string }) => pk.name)).toEqual(["widgets"]);
     } finally {
       s.cleanup();
     }
