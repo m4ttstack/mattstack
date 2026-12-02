@@ -5,7 +5,7 @@ import { cleanupOrgWorlds } from "../../__tests__/org-world.ts";
 import { checkedPull } from "../checked-pull.ts";
 import { commitSigned } from "../commit-signed.ts";
 import { manifestHash } from "../manifest.ts";
-import { restoreRewound } from "../restore.ts";
+import { manifestsIn, restoreRewound } from "../restore.ts";
 import { loadTrustRecord, type TrustRecord } from "../trust-store.ts";
 import type { ScopeId } from "../types.ts";
 import { walk } from "../walk.ts";
@@ -49,6 +49,21 @@ async function walkedFromConversion(w: ChainWorld, tip: string) {
 function pushResult(w: ChainWorld, result: string): void {
   w.git_("push", "-q", "origin", `${result}:refs/heads/main`);
 }
+
+test("every manifest in a tip's history is found, one a merge hid from the path's history too", async () => {
+  const w = await chainWorld();
+  const base = headOf(w);
+  w.git_("checkout", "-q", "-b", "side");
+  const l1 = await w.change({ scope: "team:widgets", edit: setTitle("l1"), signer: "dev2" });
+  w.git_("checkout", "-q", base, "--", "mattstack/teams/widgets");
+  w.git_("commit", "-qm", "side: widgets as it was");
+  w.git_("checkout", "-q", "main");
+  writeFileSync(join(w.root, "mattstack/org/notes.md"), "main\n");
+  w.git_("add", "-A");
+  w.git_("commit", "-qm", "main: unrelated");
+  w.git_("merge", "-q", "--no-edit", "side");
+  expect((await manifestsIn(w.git, headOf(w), "team:widgets")).map((s) => s.commit)).toContain(l1.commit);
+});
 
 describe("restoreRewound", () => {
   test("a force-push that drops accepted links is restored link for link with original signatures", async () => {

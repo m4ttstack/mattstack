@@ -18,8 +18,8 @@ export type RestoreResult = { result: string; replayed: string[] } | { stopped: 
 type Seen = { manifest: Manifest; hash: string; commit: string };
 
 /** Every manifest of `scope` in `tip`'s history. */
-async function manifestsIn(git: Git, tip: string, scope: ScopeId): Promise<Seen[]> {
-  const r = await git.run(["rev-list", tip, "--", manifestPath(scope)]);
+export async function manifestsIn(git: Git, tip: string, scope: ScopeId): Promise<Seen[]> {
+  const r = await git.run(["rev-list", "--full-history", tip, "--", manifestPath(scope)]);
   if (r.code !== 0) throw new Error(`git rev-list failed (exit ${r.code})`);
   const out: Seen[] = [];
   for (const commit of r.stdout.split("\n").filter((l) => l !== "")) {

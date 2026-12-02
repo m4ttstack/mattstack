@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
 import { markerScanPath, preBumpHeadPath, trustRecordPath } from "../../../../packages/rt-client/src/settings/trust-paths.ts";
 import { cleanupOrgWorlds, orgWorld } from "../../__tests__/org-world.ts";
-import { checkedPull } from "../checked-pull.ts";
+import { checkedPull, signedFromHistory } from "../checked-pull.ts";
 import { commitSigned } from "../commit-signed.ts";
 import { gitAt } from "../git.ts";
 import { loadTrustRecord } from "../trust-store.ts";
@@ -224,6 +224,24 @@ describe("checkedPull", () => {
     rmSync(markerScanPath("acme"));
     const signed = await pull(w);
     expect(signed.outcome).toBe("held");
+  });
+
+  test("a layout-6 marker on a side branch that a merge hid from the path's history still reads as signed", async () => {
+    const world = orgWorld();
+    const git = (...a: string[]) => world.git(...a);
+    const base = git("rev-parse", "HEAD").trim();
+    git("checkout", "-q", "-b", "side");
+    markerLayout(6)(world.root);
+    git("commit", "-qam", "side: layout 6");
+    git("checkout", "-q", base, "--", MARKER);
+    git("commit", "-qam", "side: back to the marker it had");
+    git("checkout", "-q", "main");
+    writeFileSync(join(world.root, "mattstack/org/notes.md"), "main\n");
+    git("add", "-A");
+    git("commit", "-qm", "main: unrelated");
+    git("merge", "-q", "--no-edit", "side");
+    const tip = git("rev-parse", "HEAD").trim();
+    expect(await signedFromHistory("acme", gitAt(world.root), base, tip)).toBe(true);
   });
 
   test("an unsigned org with local commits already upstream rebases as before, never resets", async () => {

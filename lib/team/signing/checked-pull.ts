@@ -73,7 +73,7 @@ export async function signedFromHistory(org: string, git: Git, head: string, tip
   if (memo.signed) return true;
   const known: string[] = [];
   for (const s of memo.scanned) if ((await git.run(["cat-file", "-e", `${s}^{commit}`])).code === 0) known.push(s);
-  const r = await git.run(["rev-list", head, tip, ...known.map((s) => `^${s}`), "--", MARKER_REL]);
+  const r = await git.run(["rev-list", "--full-history", head, tip, ...known.map((s) => `^${s}`), "--", MARKER_REL]);
   if (r.code !== 0) throw new Error(`git rev-list failed (exit ${r.code})`);
   let signed = false;
   for (const c of r.stdout.split("\n").filter((l) => l !== "")) {
