@@ -10,6 +10,10 @@
  *
  * Reset and `--all` only ever remove keys whose title starts `mattstack `,
  * the title rt gives the keys it adds.
+ *
+ * Known limit: a reset stopped in the instant between writing the new key to
+ * the keychain and recording it makes the next reset rotate once more, which
+ * leaves the account correct but uses a fresh key.
  */
 
 import { hostname as osHostname } from "os";
@@ -272,6 +276,7 @@ function readPending(p: Probes): ResetPending | null {
       targets: Array.isArray(parsed.targets) ? parsed.targets.filter((t): t is OwnSigningKey => typeof t?.id === "string" && typeof t?.key === "string") : [],
       ...(parsed.phase === "replaced" && typeof parsed.newKey === "string" ? { phase: "replaced" as const, newKey: parsed.newKey, revoked: parsed.revoked === true } : {}),
       ...(Array.isArray(parsed.removed) ? { removed: parsed.removed.filter((r): r is string => typeof r === "string") } : {}),
+      ...(parsed.revoked === true ? { revoked: true } : {}),
     };
   }
   return { publicKey: raw, account: null, slug: null, targets: [] };
@@ -484,11 +489,20 @@ async function resetLocked(deps: KeysDeps, username: string, ref: ForgeRef, all:
       removedNow.push(othersPrints[i]!);
       checkpoint();
     }
-    const onForge = own.some((key) => key.key === current);
+    // Only a key the forge still counts: an expired copy is in the account's own list but not its public signing keys.
+    const listed = await listSigningKeys(deps.probes, ref, username);
+    if (listed === "unknown") throw unreachable(again);
+    const onForge = listed.includes(current);
+    if (!onForge && own.some((key) => key.key === current)) {
+      throw new UserActionableError("keys-expired", "This Mac's new signing key is on your forge account but no longer counts", {}, {
+        why: `It has expired. Remove it at ${keysPage(ref)}, then run the reset again.`,
+        next: again,
+      });
+    }
     if (!onForge) await addKey(ref, deps, current, "This Mac's keychain already holds the new key from the reset that stopped.");
     deps.probes.removeFile(pendingPath);
     const removed = [...earlierRemoved, ...removedNow];
-    return { fingerprint: await viaSshKeygen("reset", () => deps.fingerprint(current)), registered: true, removed, minted: false, added: !onForge, leftOnForge: ours.length - others.length - (onForge ? 1 : 0), previousFound: true, revoked: pending.revoked === true || removed.length > 0 };
+    return { fingerprint: await viaSshKeygen("reset", () => deps.fingerprint(current)), registered: true, removed, minted: false, added: !onForge, leftOnForge: ours.length - others.length - (onForge ? 1 : 0), previousFound: true, revoked: pending.revoked === true };
   }
   // An earlier reset on this account that stopped partway is finished first: its keys still on the account are removed too.
   const leftover = pending && pending.account?.toLowerCase() === account ? pending.targets.filter((t) => ours.some((key) => key.id === t.id)) : [];
@@ -499,24 +513,26 @@ async function resetLocked(deps: KeysDeps, username: string, ref: ForgeRef, all:
   // Old keys come off the account before the keychain changes: a stop here leaves this Mac's key as it was, so the same reset can run again.
   // The pending record keeps register from putting the old key back if this run stops before the keychain changes.
   // Only when this Mac's own key is about to come off the forge: with nothing of it removed, register has nothing to refuse.
-  if (targets.length > 0) {
-    // A retry keeps the key an earlier run already took off the forge, so register still refuses it.
-    // A legacy record names no account; its key is kept too, until the keychain no longer holds it.
-    const carried = pending && (pending.account === null || pending.account.toLowerCase() === account) ? pending.publicKey : null;
-    const ownKeyGoing = current !== null && targets.some((key) => key.key === current) ? current : carried;
-    writeAtomically(deps.probes, pendingPath, JSON.stringify({ publicKey: ownKeyGoing, account, slug, targets }));
-  }
+  // A retry keeps the key an earlier run already took off the forge, so register still refuses it.
+  // A legacy record names no account; its key is kept too, until the keychain no longer holds it.
+  const carried = pending && (pending.account === null || pending.account.toLowerCase() === account) ? pending.publicKey : null;
+  const ownKeyGoing = current !== null && targets.some((key) => key.key === current) ? current : carried;
+  // `revoked` speaks only of this Mac's own old key, never another Mac's key that --all took off.
+  let revokedOwn = sameAccount && pending.revoked === true;
+  if (targets.length > 0) writeAtomically(deps.probes, pendingPath, JSON.stringify({ publicKey: ownKeyGoing, account, slug, targets, revoked: revokedOwn }));
   const removed: string[] = [];
   const failed: string[] = [];
   for (const [i, key] of targets.entries()) {
-    if (await removeOwnSigningKey(deps.probes, ref, key.id)) removed.push(targetPrints[i]!);
-    else failed.push(targetPrints[i]!);
+    if (await removeOwnSigningKey(deps.probes, ref, key.id)) {
+      removed.push(targetPrints[i]!);
+      if (key.key === ownKeyGoing) revokedOwn = true;
+    } else failed.push(targetPrints[i]!);
   }
   const allRemoved = [...earlierRemoved, ...removed];
   // What came off so far survives a keychain failure below, so the retry still reports it as revoked.
   if (targets.length > 0 || earlierRemoved.length > 0) {
     const prior = readPending(deps.probes);
-    writeAtomically(deps.probes, pendingPath, JSON.stringify({ ...(prior ?? { publicKey: null, account, slug, targets: [] }), removed: allRemoved }));
+    writeAtomically(deps.probes, pendingPath, JSON.stringify({ ...(prior ?? { publicKey: null, account, slug, targets: [] }), removed: allRemoved, revoked: revokedOwn }));
   }
   if (failed.length > 0) {
     const gone = removed.length > 0 ? ` It did remove ${removed.join(", ")}.` : "";
@@ -528,7 +544,7 @@ async function resetLocked(deps: KeysDeps, username: string, ref: ForgeRef, all:
 
   const { publicKey, previous } = await fromKeychain("reset", () => replaceSigningKey(deps.keychain));
   // Kept until the forge has the new key, so a retry finishes this rotation rather than starting another.
-  writeAtomically(deps.probes, pendingPath, JSON.stringify({ publicKey: null, account, slug, targets: [], phase: "replaced", newKey: normalizeKey(publicKey), revoked: allRemoved.length > 0, removed: allRemoved }));
+  writeAtomically(deps.probes, pendingPath, JSON.stringify({ publicKey: null, account, slug, targets: [], phase: "replaced", newKey: normalizeKey(publicKey), revoked: revokedOwn, removed: allRemoved }));
   const stand = ["This Mac's keychain already holds the new key", removed.length > 0 ? `the old key is off your forge account (${removed.join(", ")})` : null]
     .filter((part): part is string => part !== null)
     .join(", and ");
@@ -543,7 +559,7 @@ async function resetLocked(deps: KeysDeps, username: string, ref: ForgeRef, all:
     added: true,
     leftOnForge: ours.length - targets.length,
     previousFound: previous !== null,
-    revoked: allRemoved.length > 0,
+    revoked: revokedOwn,
   };
 }
 
