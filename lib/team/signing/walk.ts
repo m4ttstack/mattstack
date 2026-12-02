@@ -521,8 +521,21 @@ export async function walk(o: WalkInput): Promise<WalkResult> {
     const merge = line.undecided.merge;
     decidedBy.add(merge);
     // A pick names its merge's parent, so a pick for an inner merge on one side never votes in this one.
-    const { parents, sides } = await mergeSides(o.git, merge);
-    const keeps = mergeKeeps.filter((k) => parents.includes(k));
+    let { parents, sides } = await mergeSides(o.git, merge);
+    let keeps = mergeKeeps.filter((k) => parents.includes(k));
+    if (keeps.length === 0) {
+      // With no pick of its own, an enclosing merge's pick may decide it: one that holds this merge on a side rules it first.
+      for (const row of await revList(o.git, ["--merges", "--topo-order", "--reverse", "--ancestry-path", `${merge}..${o.tip}`])) {
+        if (decidedBy.has(row.sha)) continue;
+        const outer = await mergeSides(o.git, row.sha);
+        const outerKeeps = mergeKeeps.filter((k) => outer.parents.includes(k));
+        if (outerKeeps.length === 0 || !outer.sides.has(merge)) continue;
+        decidedBy.add(row.sha);
+        ({ parents, sides } = outer);
+        keeps = outerKeeps;
+        break;
+      }
+    }
     if (keeps.length === 0) break;
     picks.push({ sides, keeps });
     // The newest pick answers first: an outer merge's pick rules its whole losing side foreign, inner picks included. Inside
