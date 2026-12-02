@@ -231,6 +231,8 @@ describe("the daemon on a signed org", () => {
   test("after a check, the owner's daemon tells them what it put back, naming who pushed it, once an hour", async () => {
     const w = await chainWorld();
     await w.tamper(setTitle("forged"));
+    w.git_("push", "-q", "origin", "main");
+    w.git_("fetch", "-q", "origin");
     const record = await walkToHead(w);
     const sent: { category?: string; message: string; team?: string }[] = [];
     const notices = { notify: (e: { category?: string; message: string; team?: string }) => (sent.push(e), true), limiter: memoryLimiter(), pusher: async () => ({ name: "sam", verified: false }), now: () => 0 };
@@ -240,6 +242,21 @@ describe("the daemon on a signed org", () => {
     expect(sent).toEqual([expect.objectContaining({ category: "org_reverted", team: "acme", message: "widgets was changed outside mattstack by sam (unverified). rt put it back." })]);
     await signing.settle({ ...pulled, record: loadTrustRecord("acme", w.branch)! }, w.branch, async () => true);
     expect(sent).toHaveLength(1);
+  });
+
+  test("a tamper notice names whoever pushed the tampering commit, not whoever pushed the tip after it", async () => {
+    const w = await chainWorld();
+    const tampered = await w.tamper(setTitle("forged"));
+    const later = await w.change({ scope: "org", edit: (root) => writeFileSync(join(root, "mattstack/org/notes.md"), "later\n"), signer: "dev1" });
+    w.git_("push", "-q", "origin", "main");
+    w.git_("fetch", "-q", "origin");
+    const record = await walkToHead(w);
+    const sent: { message: string }[] = [];
+    const names: Record<string, string> = { [tampered]: "mallory", [later.commit]: "dev1" };
+    const notices = { notify: (e: { message: string }) => (sent.push(e), true), limiter: memoryLimiter(), pusher: async (c: string) => ({ name: names[c] ?? "unknown", verified: true }), now: () => 0 };
+    const signing = teamSpecSigning("acme", w.root, w.p, signingAs(w), notices);
+    await signing.settle({ outcome: "fast-forwarded", record, scopesHeld: [{ scope: "team:widgets", kind: "tampered" }] }, w.branch, async () => true);
+    expect(sent.map((n) => n.message)).toEqual(["widgets was changed outside mattstack by mallory. rt put it back."]);
   });
 
   test("a member's daemon sends no notice", async () => {
