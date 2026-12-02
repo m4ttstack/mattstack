@@ -80,7 +80,6 @@ async function freshFrom(git: Git, mark: string, tip: string, wasTip: LineChecks
     if (row.parents.length < 2) continue;
     const on = await tips(git, row.parents.filter((p) => onPath.has(p)));
     const foreignParents = row.parents.filter((p) => !onPath.has(p));
-    let keep = on;
     let notList = [mark];
     if (on.length >= 2) {
       const bases = await mergeBases(git, on, mark, onPath, foreign);
@@ -90,7 +89,7 @@ async function freshFrom(git: Git, mark: string, tip: string, wasTip: LineChecks
       if (answers.some((a) => a === "unknown" || a === "unreadable") || answers.filter((a) => a === "yes").length >= 2) {
         return cutAt(git, path, mark, tip, split, foreign, mergesDecided, row.sha);
       }
-      keep = on.filter((_, i) => answers[i] === "yes");
+      const keep = on.filter((_, i) => answers[i] === "yes");
       notList = [...keep, mark, ...bases.all];
       // A side whose newest commit was never the tip can still hold commits that were: those, and what they reach, count.
       // Two sides that each held the tip (a yes parent, or a yes commit under a no parent) are a fork: the merge holds.
