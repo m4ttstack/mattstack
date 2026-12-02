@@ -38,7 +38,7 @@ describe('a value that behaves as the default generates nothing', () => {
     expect(
       generateReady({ signals: ['slackPost'], rule: { xor: ['label'] } }, [])
     ).toBeNull();
-    // Label actions alone do not change a rule that never looks at labels.
+    // Actions that are not a list leave the plan empty: the default.
     expect(generateReady(undefined, 'clearDraft')).toBeNull();
     // An action the board would drop leaves the plan empty: the default.
     expect(generateReady(undefined, [{ kind: 'bogus' }])).toBeNull();

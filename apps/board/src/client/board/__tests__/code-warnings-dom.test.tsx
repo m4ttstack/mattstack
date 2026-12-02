@@ -48,7 +48,21 @@ test('a function that fell back gets a bad banner naming it, with the error unde
     '⚠ waiting on author code failed'
   );
   expect(banner!.querySelector('.tui-banner-detail')!.textContent).toBe(
-    'TypeError: boom. Using the built-in rule for now.'
+    'TypeError: boom. Using the old settings for now.'
+  );
+});
+
+test('a failing ready function says Set to ready does nothing meanwhile', () => {
+  const [banner] = show([
+    {
+      key: 'board.code.ready',
+      kind: 'timeout',
+      message: 'Stopped after 50 ms.',
+      ownersOnly: false,
+    },
+  ]);
+  expect(banner!.querySelector('.tui-banner-detail')!.textContent).toBe(
+    'Stopped after 50 ms. Using the old settings for now. Set to ready does nothing.'
   );
 });
 

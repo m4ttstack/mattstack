@@ -32,7 +32,8 @@ export function CodeWarnings({ warnings }: { warnings: CodeWarning[] }) {
               ⚠ {LABEL[w.key] ?? w.key} code failed
             </p>
             <p className="tui-banner-detail">
-              {w.message} Using the built-in rule for now.
+              {w.message} Using the old settings for now.
+              {w.key === 'board.code.ready' && ' Set to ready does nothing.'}
             </p>
           </div>
         )
