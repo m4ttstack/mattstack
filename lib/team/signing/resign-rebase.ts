@@ -166,7 +166,7 @@ export async function stripRebaseResign(o: {
       show: {
         title: "rt could not put your org copy back after a pull went wrong",
         hint: keptAt === null ? `Your commits are saved at ${before}. Reset the org copy to it by hand.` : `Your commits are saved at ${before}, your uncommitted changes at ${keptAt}. Reset the org copy to the first and put the second back by hand.`,
-        next: keptAt === null ? `git reset --hard ${before}` : `git reset --hard ${before} && git stash apply --index ${keptAt}`,
+        next: keptAt === null ? `git reset --keep ${before}` : `git reset --keep ${before} && git stash apply --index ${keptAt}`,
       },
     });
     return { outcome, detail: `${detail}. rt could not put the copy back where it was (${before}).`, commit: null, held: [], pushWaits: false, ...(keptAt === null ? {} : { keptWorkAt: keptAt }) };
