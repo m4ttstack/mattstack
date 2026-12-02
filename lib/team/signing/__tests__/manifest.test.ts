@@ -1,0 +1,107 @@
+import { describe, expect, test } from "bun:test";
+import { canonicalBytes, sha256Hex } from "../canonical.ts";
+import { KEYS_REL, manifestHash, manifestPath, parseManifest, serializeManifest, signedBytes } from "../manifest.ts";
+import { FORGE_HANDLE_RE, SIGNED_LAYOUT, scopeDirName, type Manifest, type ManifestBody } from "../types.ts";
+
+function sampleManifest(): Manifest {
+  return {
+    body: {
+      v: 1,
+      org: { host: "github.com", path: "acme/org" },
+      branch: "main",
+      scope: "team:widgets",
+      seq: 2,
+      prev: "a".repeat(64),
+      files: [
+        { path: "mattstack/teams/widgets/plugin/x.md", mode: "100644", sha256: "b".repeat(64) },
+        { path: "mattstack/teams/widgets/settings.team.jsonc", mode: "100755", sha256: "c".repeat(64) },
+      ],
+      signer: { username: "dev2", fingerprint: "SHA256:abc" },
+    },
+    sig: "-----BEGIN SSH SIGNATURE-----\nxyz\n-----END SSH SIGNATURE-----\n",
+  };
+}
+
+function withBody(patch: Partial<ManifestBody>): Manifest {
+  const m = sampleManifest();
+  return { ...m, body: { ...m.body, ...patch } };
+}
+
+function withFiles(paths: string[]): Manifest {
+  return withBody({ files: paths.map((path) => ({ path, mode: "100644" as const, sha256: "d".repeat(64) })) });
+}
+
+function withMode(mode: string): Manifest {
+  const m = sampleManifest();
+  return { ...m, body: { ...m.body, files: [{ ...m.body.files[0]!, mode: mode as "100644" }] } };
+}
+
+function withSigner(username: string): Manifest {
+  return withBody({ signer: { username, fingerprint: "SHA256:abc" } });
+}
+
+describe("canonicalBytes", () => {
+  test("sorts keys recursively and drops whitespace", () => {
+    expect(new TextDecoder().decode(canonicalBytes({ b: 1, a: { d: 2, c: [3, { f: 1, e: 0 }] } })))
+      .toBe('{"a":{"c":[3,{"e":0,"f":1}],"d":2},"b":1}');
+  });
+
+  test("sha256Hex hashes strings and bytes alike", () => {
+    expect(sha256Hex("abc")).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    expect(sha256Hex(new TextEncoder().encode("abc"))).toBe(sha256Hex("abc"));
+  });
+});
+
+describe("manifest", () => {
+  test("round-trips and hashes stably", () => {
+    const m = sampleManifest();
+    expect(parseManifest(serializeManifest(m))).toEqual(m);
+    expect(manifestHash(m)).toBe(manifestHash(parseManifest(serializeManifest(m))!));
+    expect(serializeManifest(m).endsWith("}\n")).toBe(true);
+  });
+
+  test("the signed bytes are the canonical body, and the hash covers the signature", () => {
+    const m = sampleManifest();
+    expect(signedBytes(m.body)).toEqual(canonicalBytes(m.body));
+    expect(manifestHash(m)).not.toBe(manifestHash({ ...m, sig: `${m.sig}x` }));
+  });
+
+  test("rejects seq 1 with a prev, seq 2 without one, unsorted files, a symlink mode, an extra key, a signer that is not a forge handle", () => {
+    for (const bad of [withBody({ seq: 1, prev: "ab" }), withBody({ seq: 2, prev: null }), withFiles(["b", "a"]), withMode("120000"), { ...sampleManifest(), extra: 1 }, withSigner("../x\nevil")])
+      expect(parseManifest(JSON.stringify(bad))).toBeNull();
+  });
+
+  test("rejects a wrong version, a non-integer seq, duplicate files, extra keys in the body, a file or the signer, and bad JSON", () => {
+    const m = sampleManifest();
+    for (const bad of [
+      withBody({ v: 2 as 1 }),
+      withBody({ seq: 0, prev: null }),
+      withBody({ seq: 2.5 }),
+      withFiles(["a", "a"]),
+      { ...m, body: { ...m.body, extra: 1 } },
+      { ...m, body: { ...m.body, files: [{ ...m.body.files[0]!, extra: 1 }] } },
+      { ...m, body: { ...m.body, signer: { ...m.body.signer, extra: 1 } } },
+      { ...m, body: { ...m.body, org: { ...m.body.org, extra: 1 } } },
+      withBody({ scope: "team:" as "org" }),
+      withBody({ scope: "teams" as "org" }),
+      { body: m.body },
+    ])
+      expect(parseManifest(JSON.stringify(bad))).toBeNull();
+    expect(parseManifest("{")).toBeNull();
+    expect(parseManifest("null")).toBeNull();
+  });
+
+  test("manifestPath", () => {
+    expect(manifestPath("org")).toBe("mattstack/manifest.json");
+    expect(manifestPath("team:widgets")).toBe("mattstack/teams/widgets/manifest.json");
+  });
+
+  test("shared constants", () => {
+    expect(KEYS_REL).toBe("mattstack/org/keys.json");
+    expect(SIGNED_LAYOUT).toBe(6);
+    expect(scopeDirName("org")).toBe("org");
+    expect(scopeDirName("team:widgets")).toBe("team-widgets");
+    expect(FORGE_HANDLE_RE.test("dev-1")).toBe(true);
+    expect(FORGE_HANDLE_RE.test("-dev")).toBe(false);
+  });
+});
