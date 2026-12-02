@@ -109,6 +109,6 @@ describe("checkOrg", () => {
   test("a record for another org identity is refused", async () => {
     const w = await chainWorld();
     await anchored(w, { identity: { host: "github.com", path: "other/org" } });
-    await expect(check(w)).rejects.toThrow();
+    await expect(check(w)).rejects.toMatchObject({ code: "trust-record-identity" });
   });
 });

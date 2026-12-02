@@ -15,7 +15,7 @@
  * | definition | rt-client paths.ts and index.ts, lib/rt-paths.ts, lib/team/org-store.ts, team-pack-path.ts, signing/manifest.ts | define the paths, as git names them or under a home |
  * | served | lib/team/served.ts, rt-client trust-serve.ts and stores.ts's served readers, requirements.ts, the admin-secrets, support-key and team-slack-secret readers, approval.ts, lib/team/active-team.ts, skills materialize.ts and render-paths.ts, claude-rules packs.ts, commands/team.ts's status and team use | name a repo-relative path and pass it to a served helper; claude-rules' unsigned path reads the data ref exactly as before |
  * | writer | rt-client write.ts, org-roles.ts, validate-write.ts, migrate-stores.ts; sdm-resources-key migration; lib/team publish, create, invite, members, trial-branch, org-store-scope, join, roles (storedOrgValue), add, admin-secrets, team-names, org-data-branch; lib/support/enable.ts; secrets team-store (writes; reads decrypt the served copy); the daemon's home-snapshot, team-pending, team-snapshots; skills init.ts; commands/team.ts's members pickers | change, publish, classify or validate the clone itself; join checks the clone it just made, before any record exists (anchors arrive in Task 5) |
- * | detection | rt-client stores.ts listOrgs, org-layout.ts, team-settings.ts discoverOrgs, github-signin.ts signInRole, commands/team-keys.ts pickOrg, org-cone.ts | find or classify a clone by its files; org-cone reads the served store for the org's own clone and the raw one only for a clone outside the org's home path |
+ * | detection | rt-client stores.ts listOrgs, org-layout.ts, team-settings.ts discoverOrgs, lib/team/served.ts orgsWithSharedData (which team keys and GitHub sign-in use), org-cone.ts | find or classify a clone by its files; org-cone reads the served store for the org's own clone and the raw one only for a clone outside the org's home path |
  * | signing | lib/team/signing authority, scopes, walk | the walk reads git objects at each commit |
  * | author tool | skills packs.ts, sources.ts, render-cache.ts, base-attachments.ts, commands/skills.ts | compile and render the pack an author is editing in the working tree |
  * | path only | lib/runs/installed-provenance.ts | computes a pack's repo-relative path; reads nothing |
@@ -47,8 +47,6 @@ const ALLOWED: Record<string, { kind: string; lines: number }> = {
   "lib/setup/migrations/sdm-resources-key.ts": { kind: "writer", lines: 4 },
   "lib/setup/requirements.ts": { kind: "served", lines: 1 },
   "lib/setup/team-settings.ts": { kind: "detection", lines: 1 },
-  "lib/setup/github-signin.ts": { kind: "detection", lines: 2 },
-  "commands/team-keys.ts": { kind: "detection", lines: 2 },
   "lib/setup/validators/admin-secrets.ts": { kind: "served", lines: 1 },
   "lib/setup/validators/support-key.ts": { kind: "served", lines: 1 },
   "lib/setup/team-slack-secret.ts": { kind: "served", lines: 1 },
@@ -70,7 +68,7 @@ const ALLOWED: Record<string, { kind: string; lines: number }> = {
   "lib/team/invite.ts": { kind: "writer", lines: 4 },
   "lib/team/org-store.ts": { kind: "definition", lines: 2 },
   "lib/team/team-pack-path.ts": { kind: "definition", lines: 2 },
-  "lib/team/served.ts": { kind: "served", lines: 2 },
+  "lib/team/served.ts": { kind: "served", lines: 3 },
   "lib/team/members.ts": { kind: "writer", lines: 6 },
   "lib/team/roles.ts": { kind: "writer", lines: 2 },
   "lib/team/create.ts": { kind: "writer", lines: 8 },
@@ -92,7 +90,7 @@ const ALLOWED: Record<string, { kind: string; lines: number }> = {
   "packages/rt-client/src/settings/validate-write.ts": { kind: "writer", lines: 2 },
   "packages/rt-client/src/settings/stores.ts": { kind: "definition, detection, served", lines: 9 },
   "packages/rt-client/src/settings/org-roles.ts": { kind: "writer", lines: 4 },
-  "packages/rt-client/src/settings/trust-serve.ts": { kind: "served", lines: 2 },
+  "packages/rt-client/src/settings/trust-serve.ts": { kind: "served", lines: 3 },
   "packages/rt-client/src/settings/write.ts": { kind: "writer", lines: 3 },
   "packages/rt-client/src/settings/paths.ts": { kind: "definition", lines: 16 },
   "packages/rt-client/src/index.ts": { kind: "definition", lines: 1 },

@@ -136,6 +136,16 @@ describe("2026-11-02-team-packs-from-git", () => {
     expect(await teamPacksFromGitMigration.run(ctx)).toEqual({ state: "done", detail: `Reinstalled widgets@${MARKET} from the org repo.` });
   });
 
+  test("an org whose signed data this Mac does not trust yet leaves the move unrecorded, to run once it does", async () => {
+    const { ctx } = harness({ layout: 5, installed: { [defaultDir()]: [{ id: `widgets@${MARKET}`, enabled: true }] } });
+    // Any trust record makes the org signed on this Mac; with none for its branch, the org scope is held.
+    mkdirSync(join(home, ".mattstack", "rt", "trust", "acme"), { recursive: true });
+    writeFileSync(join(home, ".mattstack", "rt", "trust", "acme", "trial.json"), "{}");
+    const outcome = await teamPacksFromGitMigration.run(ctx);
+    expect(outcome.state).toBe("partial");
+    expect(outcome.detail).toContain("acme");
+  });
+
   test("re-points the marketplace, then uninstalls and reinstalls each pack keeping scope and enabled state", async () => {
     const { ctx, calls, p } = harness({
       installed: { [defaultDir()]: [{ id: `widgets@${MARKET}`, enabled: true }, { id: `gadgets@${MARKET}`, enabled: false }] },

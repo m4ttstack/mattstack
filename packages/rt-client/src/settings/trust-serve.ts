@@ -102,11 +102,16 @@ function gitDir(h: string, org: string): string {
   return join(orgDirUnder(h, org), ".git");
 }
 
-/** The branch HEAD names, or null when HEAD is detached or unreadable. */
+/** The branch HEAD names, or null when HEAD is detached, unreadable, or names something git would never write as a branch. */
 function headBranch(h: string, org: string): string | null {
   const head = readText(join(gitDir(h, org), "HEAD"))?.trim();
   const m = head === undefined ? null : /^ref: refs\/heads\/(.+)$/.exec(head);
-  return m === null ? null : m[1]!;
+  return m === null ? null : plainBranch(m[1]!);
+}
+
+/** A name that can name a trust path: no empty, "." or ".." part, which git never writes and a path would climb on. */
+function plainBranch(name: string): string | null {
+  return name === "" || name.split("/").some((part) => part === "" || part === "." || part === "..") ? null : name;
 }
 
 function packedRef(h: string, org: string, ref: string): string | null {
@@ -150,19 +155,56 @@ function recordBranch(h: string, org: string): string | null {
   const branch = headBranch(h, org);
   if (branch !== null) return branch;
   const remembered = readJsonc(teamLocalPathUnder(h, org))?.dataBranch;
-  return typeof remembered === "string" && remembered !== "" ? remembered : null;
+  return typeof remembered === "string" ? plainBranch(remembered) : null;
 }
+
+/**
+ * The branch whose record a team pack's pin follows: the data branch (the one this Mac remembers, else the marker's,
+ * never this Mac's trial), so a clone on a trial branch keeps its packs at the data branch's accepted state, as an
+ * unsigned org's packs stay at the data branch. HEAD's branch only when neither names one and HEAD is not this Mac's
+ * trial; otherwise null.
+ */
+export function pinRecordBranchOf(org: string, homeDir: string = ambientHome()): string | null {
+  const local = readJsonc(teamLocalPathUnder(homeDir, org));
+  if (typeof local?.dataBranch === "string" && local.dataBranch !== "") return plainBranch(local.dataBranch);
+  for (const rel of [POINTER_REL, MARKER_REL]) {
+    const named = readJsonc(join(orgDirUnder(homeDir, org), rel))?.dataBranch;
+    if (typeof named === "string" && named !== "" && named !== local?.trialBranch) return plainBranch(named);
+  }
+  // HEAD only when it is not this Mac's trial: a trial never chooses what installs, so none is chosen (packs hold).
+  const head = headBranch(homeDir, org);
+  return head !== null && head === local?.trialBranch ? null : head;
+}
+
+const isPlainObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+function entriesAre(v: unknown, ok: (entry: unknown) => boolean): boolean {
+  return isPlainObject(v) && Object.values(v).every(ok);
+}
+
+function isServeEntry(e: unknown): boolean {
+  if (!isPlainObject(e)) return false;
+  if (e.mode === "held") return true;
+  if (e.mode === "tree") return typeof e.head === "string";
+  return e.mode === "copy" && typeof e.manifestHash === "string";
+}
+
+const isLink = (l: unknown): boolean => isPlainObject(l) && typeof l.manifestHash === "string";
 
 const recordCache = new Map<string, { sig: string | null; value: ServedRecord | null }>();
 
-/** Null when absent or unreadable: a reader never throws, and a broken record serves nothing rather than the clone. */
+/** Null when absent, unreadable or malformed (any serve entry or link of the wrong shape): a reader never throws, and a broken record serves nothing rather than the clone. */
 function readServedRecord(h: string, org: string, branch: string): ServedRecord | null {
   const path = trustRecordPathUnder(h, org, branch);
   return cachedRead(recordCache, [path], () => {
     const raw = readJsonc(path);
     const state = raw?.state as Record<string, unknown> | undefined;
-    if (raw === null || raw.v !== 1 || raw.org !== org || raw.branch !== branch || typeof raw.serve !== "object" || raw.serve === null || typeof state?.scopes !== "object" || state.scopes === null) return null;
-    return { serve: raw.serve as ServedRecord["serve"], local: (raw.local ?? {}) as ServedRecord["local"], scopes: state.scopes as ServedRecord["scopes"] };
+    if (raw === null || raw.v !== 1 || raw.org !== org || raw.branch !== branch) return null;
+    const serve = raw.serve;
+    const local = raw.local ?? {};
+    const scopes = state?.scopes;
+    if (!entriesAre(serve, isServeEntry) || !entriesAre(local, isLink) || !entriesAre(scopes, isLink)) return null;
+    return { serve: serve as ServedRecord["serve"], local: local as ServedRecord["local"], scopes: scopes as ServedRecord["scopes"] };
   });
 }
 
@@ -177,15 +219,17 @@ function copyOrNull(h: string, org: string, branch: string, scope: ScopeId, hash
 
 type Served = { root: string | null; record: ServedRecord | null };
 
-function served(h: string, org: string, scope: ScopeId): Served {
+/** `copyOnly`: never the clone, even at the granted HEAD; a reader that keeps what it reads past the read wants a folder nothing moves. */
+function served(h: string, org: string, scope: ScopeId, copyOnly = false): Served {
   if (!orgIsSigned(org, h)) return { root: orgDirUnder(h, org), record: null };
-  const branch = recordBranch(h, org);
+  // A copy-only reader installs what it reads, as packs install, so it follows the data branch's record, not a trial's.
+  const branch = copyOnly ? pinRecordBranchOf(org, h) : recordBranch(h, org);
   if (branch === null) return { root: null, record: null };
   const record = readServedRecord(h, org, branch);
   const entry = record?.serve[scope];
   if (record === null || entry === undefined) return { root: null, record };
   if (entry.mode === "tree") {
-    if (entry.head === headSha(org, h)) return { root: orgDirUnder(h, org), record };
+    if (!copyOnly && entry.head === headSha(org, h)) return { root: orgDirUnder(h, org), record };
     return { root: copyOrNull(h, org, branch, scope, record.local[scope]?.manifestHash ?? record.scopes[scope]?.manifestHash), record };
   }
   if (entry.mode === "copy") return { root: copyOrNull(h, org, branch, scope, entry.manifestHash), record };
@@ -211,10 +255,29 @@ export function servedPath(org: string, scope: ScopeId, rel: string, homeDir: st
  * by name; a folder no accepted roles list belongs to the org scope.
  */
 export function servedTeamRoot(org: string, team: string, homeDir: string = ambientHome()): string | null {
-  const own = served(homeDir, org, `team:${team}`);
+  return teamRoot(homeDir, org, team, false);
+}
+
+/**
+ * The accepted copy a scope's files are read from, never the clone, from the data branch's record (pinRecordBranchOf):
+ * a copy, or in tree mode the copy of the same accepted link. For a reader that installs what it reads elsewhere
+ * (Claude rules, from the data branch as packs are), so neither a trial branch nor a clone that moves between finding
+ * the files and reading them changes what is installed. Unsigned: the clone.
+ */
+export function acceptedCopyRoot(org: string, scope: ScopeId, homeDir: string = ambientHome()): string | null {
+  return served(homeDir, org, scope, true).root;
+}
+
+/** servedTeamRoot's accepted copy, as acceptedCopyRoot is servedRoot's. */
+export function acceptedTeamCopyRoot(org: string, team: string, homeDir: string = ambientHome()): string | null {
+  return teamRoot(homeDir, org, team, true);
+}
+
+function teamRoot(h: string, org: string, team: string, copyOnly: boolean): string | null {
+  const own = served(h, org, `team:${team}`, copyOnly);
   if (own.record === null || own.record.serve[`team:${team}`] !== undefined) return own.root;
   // No entry: a team the served roles list was not checked, so it is held; any other folder is the org scope's.
-  const orgRoot = servedRoot(org, "org", homeDir);
+  const orgRoot = served(h, org, "org", copyOnly).root;
   if (orgRoot === null || listedTeams(join(orgRoot, ORG_STORE_REL)).includes(team)) return null;
   return orgRoot;
 }
@@ -223,6 +286,18 @@ function listedTeams(orgStore: string): string[] {
   const roles = readJsonc(orgStore)?.["mattstack.org"];
   const teams = typeof roles === "object" && roles !== null ? (roles as { teams?: unknown }).teams : undefined;
   return typeof teams === "object" && teams !== null && !Array.isArray(teams) ? Object.keys(teams) : [];
+}
+
+/**
+ * The team names a reader looks at: the clone's folders, and in a signed org every team the served org roles list too,
+ * so a team whose folder the clone lost (or never checked out) is still read from what this Mac accepted. Callers still
+ * check each name's served root, which keeps a held team out.
+ */
+export function teamFolderCandidates(org: string, cloneNames: readonly string[], homeDir: string = ambientHome()): string[] {
+  if (!orgIsSigned(org, homeDir)) return [...cloneNames];
+  const orgRoot = servedRoot(org, "org", homeDir);
+  const listed = orgRoot === null ? [] : listedTeams(join(orgRoot, ORG_STORE_REL));
+  return [...new Set([...cloneNames, ...listed])].sort();
 }
 
 export function servedTeamPath(org: string, team: string, rel: string, homeDir: string = ambientHome()): string | null {

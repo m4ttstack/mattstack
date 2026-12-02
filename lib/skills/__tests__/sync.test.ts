@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
-import { dirname, join } from "path";
+import { basename, dirname, join } from "path";
 import type { PackInfo } from "../packs.ts";
 import { heldCopy, refusalCopy } from "../../engine-floor.ts";
 import { execFileSync } from "child_process";
@@ -1356,6 +1356,22 @@ describe("an org clone's pack installs from the data branch", () => {
     ]);
     expect(report.ok).toBe(true);
     expect(calls.some((c) => c.args[0] === "plugin" && c.args[1] === "update")).toBe(false);
+  });
+
+  test("a signed org's warning says the work must also be accepted, wherever the org clones live", async () => {
+    const { clone, pack } = dataBranchClone();
+    const engine = fixturePack("beacon", "local", "2.0.0");
+    const { trustOrgDir } = await import("../../../packages/rt-client/src/settings/trust-paths.ts");
+    // The org is the clone folder's name; the trust folder is under this Mac's home, not beside the clones.
+    const org = basename(clone);
+    mkdirSync(trustOrgDir(org), { recursive: true });
+    writeFileSync(join(trustOrgDir(org), "main.json"), "{}");
+    try {
+      const report = await syncPack(pack, engine, depsOn(clone, pack, engine, [], "mattstack-trial"));
+      expect(report.warnings.filter((w) => w.includes("mattstack-trial"))[0]).toContain("Only work committed on mattstack and accepted installs");
+    } finally {
+      rmSync(trustOrgDir(org), { recursive: true, force: true });
+    }
   });
 
   test("on the data branch, verify-installed reads the version committed there", async () => {

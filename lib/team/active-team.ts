@@ -3,7 +3,7 @@ import { decideActiveTeam, rosterFrom, type ActiveTeam } from "../../packages/rt
 import { parseStoreText, TEAM_NAME_RE } from "../settings/stores.ts";
 import type { Probes } from "../setup/probes.ts";
 import { orgIsSigned } from "../../packages/rt-client/src/settings/trust-serve.ts";
-import { servedOrgStoreFile, servedTeamDir } from "./served.ts";
+import { servedOrgStoreFile, servedTeamDir, servedTeamNames } from "./served.ts";
 import { readTeamLocal } from "./team-local.ts";
 import { orgDirUnder } from "../rt-paths.ts";
 
@@ -21,8 +21,7 @@ export function activeTeamFor(p: Pick<Probes, "readFile" | "readDir" | "exists" 
     roster: orgRaw === null || orgFile === null ? [] : rosterFrom(parseStoreText(orgFile, orgRaw)),
     setting: typeof setting === "string" ? setting : undefined,
     teamFolders: () =>
-      p
-        .readDir(join(orgDirUnder(p.home, org), "mattstack", "teams"))
+      servedTeamNames(p.home, org, p.readDir(join(orgDirUnder(p.home, org), "mattstack", "teams")))
         .filter((name) => TEAM_NAME_RE.test(name))
         .filter((name) => {
           if (!signed) return true;
