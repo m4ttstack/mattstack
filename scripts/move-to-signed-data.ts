@@ -1,0 +1,121 @@
+#!/usr/bin/env bun
+import { UserActionableError, failureFor, logFailureDetail } from "../lib/errors.ts";
+import { orgDir } from "../lib/rt-paths.ts";
+import { createRealProbes } from "../lib/setup/probes.ts";
+import { shellQuote } from "../lib/team/org-branch.ts";
+import { ORG_CLONE_FOLDERS } from "../lib/team/org-clone.ts";
+import { conversionReviewBlocks, planSignedConversion, SignedConversionRefusal, writeSignedConversion, type ConversionPlan } from "../lib/team/signed-conversion.ts";
+import { forgeRefOf } from "../lib/team/signing/forge-call.ts";
+import { listSigningKeys } from "../lib/team/signing/forge-keys.ts";
+import { createRealSigningKeySeam, keychainSigner } from "../lib/team/signing/keychain-key.ts";
+import { storedForgeToken } from "../lib/team/stored-forge-token.ts";
+import * as out from "../lib/ui/out.ts";
+import { usageFailure } from "../lib/ui/usage.ts";
+import { currentOrg } from "../packages/rt-client/src/settings/stores.ts";
+import { ConversionRefusal, cloneRoot, preflight } from "./lib/org-conversion.ts";
+
+const USAGE = "bun scripts/move-to-signed-data.ts <clone-dir> --admin <username> [--write]";
+
+function refuse(title: string, why?: string, next?: string | string[]): never {
+  const commands = next === undefined ? [] : Array.isArray(next) ? next : [next];
+  out.note(out.line("refused", title), ...(why ? [out.callout("why", why)] : []), ...(commands.length ? [out.callout("next", ...commands.map(out.cmd))] : []));
+  process.exit(2);
+}
+
+const errorText = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+
+async function guarded<T>(check: () => T | Promise<T>): Promise<T> {
+  try {
+    return await check();
+  } catch (err) {
+    if (err instanceof ConversionRefusal || err instanceof SignedConversionRefusal) refuse(err.message, err.why, err.next);
+    throw err;
+  }
+}
+
+/** Asks at a terminal; there is no --yes, so the review is always read before anything is signed. */
+async function confirmAtTerminal(plan: ConversionPlan): Promise<boolean> {
+  if (!process.stdin.isTTY) refuse("Run this at a terminal", "It asks before signing, and there is no way to answer without one.");
+  out.print(out.line("needs-you", `Sign every scope of the ${plan.org} org as it stands now?`, "Type yes to sign, anything else to stop"));
+  for await (const line of console) return line.trim().toLowerCase() === "yes";
+  return false;
+}
+
+async function main(): Promise<void> {
+  const args = process.argv.slice(2);
+  const cloneArg = args.shift();
+  if (!cloneArg || cloneArg.startsWith("--")) {
+    out.fail(usageFailure("Name the org clone to sign", USAGE));
+    process.exit(2);
+  }
+  let admin: string | undefined;
+  let write = false;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!;
+    if (arg === "--write") write = true;
+    else if (arg === "--admin" && args[i + 1] && !args[i + 1]!.startsWith("--") && admin === undefined) admin = args[++i]!;
+    else {
+      out.fail(usageFailure("Check the arguments", USAGE));
+      process.exit(2);
+    }
+  }
+  if (!admin) {
+    out.fail(usageFailure("Name the org admin who signs the org's data", USAGE));
+    process.exit(2);
+  }
+  const adminName = admin;
+  const repo = await guarded(() => cloneRoot(cloneArg));
+  const p = createRealProbes();
+  const remote = repo.git("config", "--get", "remote.origin.url").trim();
+  const ref = forgeRefOf(remote, await storedForgeToken(p, remote));
+  const plan = await guarded(() => planSignedConversion({ dir: repo.path, admin: adminName, forgeKeys: async (u) => (ref === null ? "unknown" : listSigningKeys(p, ref, u)) }));
+  // rt reads, pulls and publishes the clone under ~/.mattstack/orgs, so a conversion made in any other clone would never reach the org.
+  if (repo.path !== orgDir(plan.org) || currentOrg() !== plan.org) {
+    refuse("Run this on the org clone rt reads", undefined, `bun scripts/move-to-signed-data.ts ~/.mattstack/orgs/${plan.org} --admin ${shellQuote(adminName)}`);
+  }
+  out.print(...conversionReviewBlocks(plan));
+  const rerun = `bun scripts/move-to-signed-data.ts ${shellQuote(repo.path)} --admin ${shellQuote(adminName)}`;
+  if (!write) {
+    out.print(out.line("off", "Nothing was written", "Review the roles and files above, then run again with --write"), out.callout("next", out.cmd(`${rerun} --write`)));
+    return;
+  }
+  const { start } = await guarded(() => preflight(repo, adminName, { managedFolders: ORG_CLONE_FOLDERS, usage: USAGE }));
+  const signer = await keychainSigner(createRealSigningKeySeam(), adminName);
+  let done: Awaited<ReturnType<typeof writeSignedConversion>>;
+  try {
+    done = await guarded(() => writeSignedConversion({ plan, signer, confirm: confirmAtTerminal }));
+  } catch (err) {
+    if (repo.git("rev-parse", "HEAD").trim() !== start || repo.git("status", "--porcelain").trim() !== "") {
+      try {
+        repo.git("reset", "-q", "--hard", start);
+      } catch (resetErr) {
+        throw new UserActionableError("move-rollback-failed", "The conversion stopped partway, and the clone could not be put back", {}, { log: `conversion: ${errorText(err)}\nreset: ${errorText(resetErr)}`, next: `git -C ${shellQuote(repo.path)} status` });
+      }
+    }
+    throw new UserActionableError("move-stopped", "The conversion stopped partway, and the clone is back as it was", {}, { log: errorText(err) });
+  }
+  if ("declined" in done) {
+    out.print(out.line("off", "Nothing was signed"));
+    return;
+  }
+  if (done.pushError !== null) {
+    out.print(
+      out.line("needs-you", `Signed every scope of the ${plan.org} org in ${done.commit.slice(0, 12)}, but the push failed`, done.pushError),
+      out.callout("next", out.cmd("rt team publish")),
+    );
+    return;
+  }
+  out.print(
+    out.line("done", `Signed every scope of the ${plan.org} org in ${done.commit.slice(0, 12)} and published it`, "Existing Macs accept it once they update; turn team sync back on"),
+    out.callout("next", out.cmd("rt settings set rt.teamSnapshot '{\"enabled\": true}' --scope machine")),
+  );
+}
+
+try {
+  await main();
+} catch (err) {
+  const failure = err instanceof UserActionableError ? err : new UserActionableError("move-failed", "The conversion could not continue", {}, { log: errorText(err) });
+  logFailureDetail(failure);
+  out.fail(failureFor(failure));
+  process.exit(1);
+}

@@ -1,0 +1,147 @@
+import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "fs";
+import { tmpdir } from "os";
+import { join } from "path";
+import { stripJsonc } from "../../lib/jsonc.ts";
+import { childEnv } from "../../lib/subprocess.ts";
+import { cleanupOrgWorlds, orgWorld } from "../../lib/team/__tests__/org-world.ts";
+import { conversionReviewBlocks, planSignedConversion, SignedConversionRefusal, writeSignedConversion } from "../../lib/team/signed-conversion.ts";
+import { anchoredState, anchorFrom } from "../../lib/team/signing/anchor.ts";
+import { gitAt } from "../../lib/team/signing/git.ts";
+import { KEYS_REL, manifestPath, parseManifest } from "../../lib/team/signing/manifest.ts";
+import { fileSigner, type Signer } from "../../lib/team/signing/sshsig.ts";
+import { loadTrustRecord } from "../../lib/team/signing/trust-store.ts";
+import { walk } from "../../lib/team/signing/walk.ts";
+import { FakeLiveChecks } from "../../lib/team/signing/__tests__/chain-world.ts";
+import { makeKey } from "../../lib/team/signing/__tests__/keys.ts";
+import { renderPlain } from "../../lib/ui/out-plain.ts";
+import { bootstrappedPath } from "../../packages/rt-client/src/settings/trust-paths.ts";
+
+setDefaultTimeout(120_000);
+
+const REMOTE = "https://github.com/acme/org.git";
+const script = join(import.meta.dir, "..", "move-to-signed-data.ts");
+
+let keyDir: string;
+let dev1: Signer;
+beforeAll(async () => {
+  keyDir = realpathSync(mkdtempSync(join(tmpdir(), "rt-signed-conversion-")));
+  dev1 = await fileSigner("dev1", await makeKey(keyDir, "dev1"));
+});
+afterAll(() => rmSync(keyDir, { recursive: true, force: true }));
+afterEach(() => cleanupOrgWorlds());
+
+/** A layout 5 org whose origin reads as a GitHub repo; git rewrites the URL to the bare origin. */
+function world(roles?: { owners?: string[]; admins: string[]; teams: Record<string, { owners: string[] }> }) {
+  const w = orgWorld("dev1", roles === undefined ? {} : { roles });
+  w.git("remote", "set-url", "origin", REMOTE);
+  w.git("config", `url.${w.remote}.insteadOf`, REMOTE);
+  return w;
+}
+
+const forgeKeys = (listed: Record<string, string[]>) => async (username: string) => listed[username] ?? [];
+
+describe("planning", () => {
+  test("planning prints the roles block first and changes nothing", async () => {
+    const w = world();
+    const head = w.git("rev-parse", "HEAD").trim();
+    const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });
+    const text = renderPlain(conversionReviewBlocks(plan));
+    const firstLine = text.split("\n").find((l) => l.trim() !== "")!;
+    expect(firstLine).toContain("Roles");
+    expect(text.indexOf("dev1")).toBeLessThan(text.indexOf("settings.org.jsonc"));
+    expect(text).toContain("mattstack/teams/widgets/settings.team.jsonc");
+    expect(text).toMatch(/last changed .* by dev1/);
+    expect(w.git("rev-parse", "HEAD").trim()).toBe(head);
+    expect(w.git("status", "--porcelain").trim()).toBe("");
+    expect(loadTrustRecord("acme", "main")).toBeNull();
+  });
+
+  test("it refuses a non-admin and a clone not on layout 5", async () => {
+    const w = world();
+    await expect(planSignedConversion({ dir: w.root, admin: "dev2", forgeKeys: forgeKeys({}) })).rejects.toThrow(SignedConversionRefusal);
+    await expect(planSignedConversion({ dir: w.root, admin: "dev2", forgeKeys: forgeKeys({}) })).rejects.toThrow(/dev2 is not an admin/);
+    const cli = Bun.spawnSync(["bun", script, w.root, "--admin", "dev2"], { env: { ...childEnv(), HOME: w.home }, stdout: "pipe", stderr: "pipe" });
+    expect(cli.exitCode).toBe(2);
+    expect(cli.stderr.toString()).toContain("dev2 is not an admin");
+    const marker = JSON.parse(stripJsonc(w.git("show", "HEAD:mattstack/mattstack.jsonc"))) as Record<string, unknown>;
+    writeFileSync(join(w.root, "mattstack/mattstack.jsonc"), `${JSON.stringify({ ...marker, layout: 4 }, null, 2)}\n`);
+    w.git("commit", "-q", "-am", "layout 4");
+    await expect(planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({}) })).rejects.toThrow(/layout 4/);
+  });
+
+  test("owners and admins with no signing key are listed, not blocking", async () => {
+    const w = world({ owners: ["owner1"], admins: ["dev1"], teams: { widgets: { owners: ["dev2"] } } });
+    const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });
+    expect(plan.keyless.sort()).toEqual(["dev2", "owner1"]);
+    expect(plan.keys).toEqual({ dev1: [dev1.publicKey] });
+    expect(renderPlain(conversionReviewBlocks(plan))).toContain("rt team keys register");
+    const done = await writeSignedConversion({ plan, signer: dev1, confirm: async () => true });
+    expect("commit" in done).toBe(true);
+  });
+
+  test("a forge that cannot be read refuses instead of leaving someone out", async () => {
+    const w = world();
+    await expect(planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: async () => "unknown" })).rejects.toThrow(/signing keys/);
+  });
+});
+
+describe("writing", () => {
+  test("--write signs every scope at seq 1 in one commit, marks layout 6 and writes the admin's record", async () => {
+    const w = world();
+    const before = w.git("rev-parse", "HEAD").trim();
+    const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });
+    const done = await writeSignedConversion({ plan, signer: dev1, confirm: async () => true });
+    if (!("commit" in done)) throw new Error("declined");
+    expect(w.git("rev-parse", "HEAD~1").trim()).toBe(before);
+    expect(done.commit).toBe(w.git("rev-parse", "HEAD").trim());
+    for (const scope of ["org", "team:widgets"] as const) expect(parseManifest(w.git("show", `HEAD:${manifestPath(scope)}`))?.body.seq).toBe(1);
+    expect((JSON.parse(stripJsonc(w.git("show", "HEAD:mattstack/mattstack.jsonc"))) as { layout: number }).layout).toBe(6);
+    expect(JSON.parse(w.git("show", `HEAD:${KEYS_REL}`))).toEqual({ dev1: [dev1.publicKey] });
+    expect(loadTrustRecord("acme", "main")?.state.start).toBe(done.commit);
+    expect(existsSync(bootstrappedPath("acme"))).toBe(true);
+    expect(w.atOrigin("rev-parse", "main").trim()).toBe(done.commit);
+    expect(done.pushError).toBeNull();
+  });
+
+  test("a failed push keeps the signed commit and the record and says so", async () => {
+    const w = world();
+    const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });
+    const done = await writeSignedConversion({ plan, signer: dev1, confirm: async () => true, push: async () => { throw new Error("origin refused"); } });
+    if (!("commit" in done)) throw new Error("declined");
+    expect(done.pushError).toBe("origin refused");
+    expect(w.git("rev-parse", "HEAD").trim()).toBe(done.commit);
+    expect(loadTrustRecord("acme", "main")?.state.start).toBe(done.commit);
+  });
+
+  test("a declined confirmation writes nothing", async () => {
+    const w = world();
+    const before = w.git("rev-parse", "HEAD").trim();
+    const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });
+    expect(await writeSignedConversion({ plan, signer: dev1, confirm: async () => false })).toEqual({ declined: true });
+    expect(w.git("rev-parse", "HEAD").trim()).toBe(before);
+    expect(w.git("status", "--porcelain").trim()).toBe("");
+    expect(loadTrustRecord("acme", "main")).toBeNull();
+  });
+
+  test("an admin whose own key the forge does not list is told to register it before anything is signed", async () => {
+    const w = world();
+    const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({}) });
+    let asked = false;
+    await expect(writeSignedConversion({ plan, signer: dev1, confirm: async () => ((asked = true), true) })).rejects.toMatchObject({ next: "rt team keys register" });
+    expect(asked).toBe(false);
+    expect(w.git("status", "--porcelain").trim()).toBe("");
+  });
+
+  test("the converted org walks as accepted on a second Mac anchored at the conversion commit", async () => {
+    const w = world();
+    const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });
+    const done = await writeSignedConversion({ plan, signer: dev1, confirm: async () => true });
+    if (!("commit" in done)) throw new Error("declined");
+    const live = new FakeLiveChecks();
+    live.addForgeKey("dev1", dev1.publicKey);
+    const git = gitAt(w.root);
+    const r = await walk({ git, identity: { host: "github.com", path: "acme/org" }, branch: "main", state: await anchoredState(git, anchorFrom(done.record)), tip: done.commit, live });
+    expect(Object.fromEntries(Object.entries(r.outcomes).map(([s, o]) => [s, o!.kind]))).toEqual({ org: "accepted", "team:widgets": "accepted" });
+  });
+});

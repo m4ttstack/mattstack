@@ -1,0 +1,197 @@
+/**
+ * The conversion to signed org data (layout 6): an admin's review of what is about to be signed, then one commit that
+ * writes the key directory and signs every scope at seq 1, the admin's own trust record, and a push.
+ * `scripts/move-to-signed-data.ts` is its shell; tests drive it through the `forgeKeys`, `confirm` and `push` seams.
+ */
+
+import { rolesFrom, type OrgRoles } from "../../packages/rt-client/src/settings/active-team.ts";
+import { isOrgAdmin, roleOf } from "../../packages/rt-client/src/settings/org-roles.ts";
+import { ORG_STORE_REL } from "../../packages/rt-client/src/settings/paths.ts";
+import { parseStoreTextStrict } from "../../packages/rt-client/src/settings/stores.ts";
+import { runCapture, childEnv } from "../subprocess.ts";
+import * as out from "../ui/out.ts";
+import type { Block } from "../ui/protocol.ts";
+import { parseMarker } from "./org-marker.ts";
+import { orgIdentityOf } from "./signing/anchor.ts";
+import { MARKER_REL, type KeyDirectory } from "./signing/authority.ts";
+import { gitAt, type Git } from "./signing/git.ts";
+import { scopeOf } from "./signing/scopes.ts";
+import { recordSignedOrigin, signAllScopes } from "./signing/sign-all.ts";
+import { bareKey, type Signer } from "./signing/sshsig.ts";
+import type { TrustRecord } from "./signing/trust-store.ts";
+import { SIGNED_LAYOUT, type OrgIdentity, type ScopeId } from "./signing/types.ts";
+
+/** The layout a conversion starts from: block packs. */
+export const CONVERTIBLE_LAYOUT = 5;
+
+/** A conversion that declines by policy; the script prints it as a refusal and exits 2. */
+export class SignedConversionRefusal extends Error {
+  constructor(message: string, readonly why?: string, readonly next?: string) {
+    super(message);
+  }
+}
+
+export type ConversionPlan = {
+  dir: string;
+  org: string;
+  branch: string;
+  identity: OrgIdentity;
+  admin: string;
+  head: string;
+  roles: OrgRoles;
+  /** The newest commit whose roles block differs from its first parent's; null when no commit holds the org store. */
+  rolesChange: { commit: string; author: string } | null;
+  scopes: { scope: ScopeId; files: { path: string; author: string }[] }[];
+  keys: KeyDirectory;
+  /** Owners and admins the forge lists no signing key for: they sign once they register one. */
+  keyless: string[];
+};
+
+export type ForgeKeys = (username: string) => Promise<string[] | "unknown">;
+
+async function read(git: Git, args: string[]): Promise<string | null> {
+  const r = await git.run(args);
+  return r.code === 0 ? r.stdout : null;
+}
+
+function rolesAt(text: string | null): OrgRoles | null {
+  const store = text === null ? null : parseStoreTextStrict(ORG_STORE_REL, text);
+  return store === null ? null : rolesFrom(store);
+}
+
+const sameRoles = (a: OrgRoles | null, b: OrgRoles | null) => JSON.stringify(a) === JSON.stringify(b);
+
+async function lastRolesChange(git: Git): Promise<ConversionPlan["rolesChange"]> {
+  const log = (await read(git, ["log", "--format=%H%x09%an", "HEAD", "--", ORG_STORE_REL])) ?? "";
+  for (const row of log.split("\n").filter((l) => l !== "")) {
+    const [commit, author] = row.split("\t") as [string, string];
+    const at = rolesAt(await read(git, ["show", `${commit}:${ORG_STORE_REL}`]));
+    const before = rolesAt(await read(git, ["show", `${commit}^:${ORG_STORE_REL}`]));
+    if (!sameRoles(at, before)) return { commit, author };
+  }
+  return null;
+}
+
+/** Each tracked file's last author, from one pass over the history. */
+async function lastAuthors(git: Git): Promise<Map<string, string>> {
+  const log = (await read(git, ["-c", "core.quotePath=false", "log", "--format=%x01%an", "--name-only", "HEAD"])) ?? "";
+  const authors = new Map<string, string>();
+  let author = "";
+  for (const line of log.split("\n")) {
+    if (line.startsWith("\x01")) author = line.slice(1);
+    else if (line !== "" && !authors.has(line)) authors.set(line, author);
+  }
+  return authors;
+}
+
+/**
+ * Everything the review shows and the write needs, read from the clone's HEAD; writes nothing. Refuses a clone not on
+ * layout 5, an admin who is not an admin or org owner there, a detached HEAD, a remote with no forge identity, and a
+ * forge whose key list cannot be read for someone.
+ */
+export async function planSignedConversion(o: { dir: string; admin: string; forgeKeys: ForgeKeys }): Promise<ConversionPlan> {
+  const git = gitAt(o.dir);
+  const marker = parseMarker(await read(git, ["show", `HEAD:${MARKER_REL}`]));
+  if (marker.kind !== "org") throw new SignedConversionRefusal("This is not a mattstack org repo", `${MARKER_REL} at HEAD does not name an org.`);
+  if (marker.layout === SIGNED_LAYOUT) throw new SignedConversionRefusal("This org's data is already signed");
+  if (marker.layout !== CONVERTIBLE_LAYOUT) throw new SignedConversionRefusal(`This org is on layout ${marker.layout}`, `Signing starts from layout ${CONVERTIBLE_LAYOUT}. Move the org there first.`);
+  const roles = rolesAt(await read(git, ["show", `HEAD:${ORG_STORE_REL}`]));
+  if (roles === null) throw new SignedConversionRefusal("The org store cannot be read", `${ORG_STORE_REL} at HEAD is missing or has a syntax error. Fix it, then run this again.`);
+  if (!isOrgAdmin(roleOf(o.admin, roles))) throw new SignedConversionRefusal(`${o.admin} is not an admin or owner of this org`, "Only an org admin or owner signs the org's data into being.");
+  const branch = (await read(git, ["symbolic-ref", "-q", "--short", "HEAD"]))?.trim() ?? "";
+  if (branch === "") throw new SignedConversionRefusal("The clone has no branch checked out", "Check out the org's data branch.");
+  const remote = (await read(git, ["config", "--get", "remote.origin.url"]))?.trim() ?? "";
+  const identity = orgIdentityOf(remote);
+  if (identity === null) throw new SignedConversionRefusal("rt signs org data only on a GitHub or GitLab repo", "The org's origin is not a repo rt can check signing keys on.");
+  const head = (await read(git, ["rev-parse", "HEAD"]))!.trim();
+
+  const people = [...new Set([...roles.owners, ...roles.admins, ...Object.values(roles.teams).flatMap((t) => t.owners)])].sort();
+  const keys: KeyDirectory = {};
+  const keyless: string[] = [];
+  for (const person of people) {
+    const listed = await o.forgeKeys(person);
+    if (listed === "unknown") throw new SignedConversionRefusal(`rt could not read ${person}'s signing keys from the forge`, "Every owner's and admin's keys go into the key directory, so rt will not convert without them. Try again in a moment.");
+    if (listed.length === 0) keyless.push(person);
+    else keys[person] = [...new Set(listed.map(bareKey))];
+  }
+
+  const teams = Object.keys(roles.teams).sort();
+  const authors = await lastAuthors(git);
+  const files = ((await read(git, ["-c", "core.quotePath=false", "ls-tree", "-r", "--name-only", "HEAD"])) ?? "").split("\n").filter((l) => l !== "");
+  const byScope = new Map<ScopeId, { path: string; author: string }[]>([["org", []], ...teams.map((t) => [`team:${t}` as ScopeId, []] as [ScopeId, { path: string; author: string }[]])]);
+  for (const path of files) byScope.get(scopeOf(path, teams))!.push({ path, author: authors.get(path) ?? "unknown" });
+  return {
+    dir: o.dir,
+    org: marker.org,
+    branch,
+    identity,
+    admin: o.admin,
+    head,
+    roles,
+    rolesChange: await lastRolesChange(git),
+    scopes: [...byScope].map(([scope, f]) => ({ scope, files: f })),
+    keys,
+    keyless,
+  };
+}
+
+const names = (list: string[]) => (list.length === 0 ? "nobody" : list.join(", "));
+
+/** The review, roles block first: who is an owner or admin and who last changed that, then each scope's files and who last changed each. */
+export function conversionReviewBlocks(plan: ConversionPlan): Block[] {
+  const r = plan.roles;
+  const changed = plan.rolesChange === null ? "no commit set it" : `last changed in ${plan.rolesChange.commit.slice(0, 12)} by ${plan.rolesChange.author}`;
+  const blocks: Block[] = [
+    out.section(
+      "Roles",
+      changed,
+      out.kv("org owners", names(r.owners.length > 0 ? r.owners : r.admins)),
+      out.kv("admins", names(r.admins)),
+      ...Object.entries(r.teams).sort(([a], [b]) => a.localeCompare(b)).map(([team, t]) => out.kv(`${team} team owners`, names(t.owners))),
+    ),
+  ];
+  for (const s of plan.scopes) {
+    const title = s.scope === "org" ? "The org's shared files" : `The ${s.scope.slice("team:".length)} team's files`;
+    blocks.push(out.section(title, `${s.files.length} file${s.files.length === 1 ? "" : "s"}`, out.table(s.files.map((f) => [f.path, f.author]), ["file", "last changed by"])));
+  }
+  blocks.push(out.section("Key directory", undefined, ...Object.entries(plan.keys).map(([u, k]) => out.kv(u, `${k.length} signing key${k.length === 1 ? "" : "s"}`))));
+  if (plan.keyless.length > 0) blocks.push(out.callout("note", `No signing key yet for ${plan.keyless.join(", ")}. They can sign once they run `, out.cmd("rt team keys register")));
+  return blocks;
+}
+
+async function gitPush(dir: string, branch: string): Promise<void> {
+  const r = await runCapture(["git", "-C", dir, "push", "-q", "origin", `HEAD:refs/heads/${branch}`], { env: { ...childEnv(), GIT_TERMINAL_PROMPT: "0" }, stderr: "pipe" });
+  if (r.exitCode !== 0) throw new Error(`git push failed (exit ${r.exitCode}): ${r.stderr.trim()}`);
+}
+
+/**
+ * Asks through `confirm`, then signs every scope in one commit with the admin's key, writes the admin's trust record
+ * and pushes; a push that fails is reported in `pushError` with the commit kept. Refuses before asking when the forge does not list the admin's own key, since every existing Mac
+ * bootstraps by checking the conversion against the keys the forge lists.
+ */
+export async function writeSignedConversion(o: {
+  plan: ConversionPlan;
+  signer: Signer;
+  confirm: (plan: ConversionPlan) => Promise<boolean>;
+  push?: (dir: string, branch: string) => Promise<void>;
+}): Promise<{ commit: string; record: TrustRecord; pushError: string | null } | { declined: true }> {
+  const { plan, signer } = o;
+  if (!(plan.keys[plan.admin] ?? []).includes(bareKey(signer.publicKey))) {
+    throw new SignedConversionRefusal("The forge does not list this Mac's signing key for you yet", "Every Mac in the org checks the conversion against the keys the forge lists, so register this Mac's key first.", "rt team keys register");
+  }
+  if (!(await o.confirm(plan))) return { declined: true };
+  const git = gitAt(plan.dir);
+  await signAllScopes({ git, identity: plan.identity, branch: plan.branch, signer, keys: plan.keys, markerLayout: SIGNED_LAYOUT });
+  const commit = await git.run(["commit", "-q", "-m", `org: sign the org's data (layout ${SIGNED_LAYOUT})`]);
+  if (commit.code !== 0) throw new Error(`git commit failed (exit ${commit.code})`);
+  const head = (await read(git, ["rev-parse", "HEAD"]))!.trim();
+  const record = await recordSignedOrigin({ git, org: plan.org, identity: plan.identity, branch: plan.branch, commit: head });
+  // Signed and recorded: a failed push keeps the commit, so publishing later sends this same conversion.
+  let pushError: string | null = null;
+  try {
+    await (o.push ?? gitPush)(plan.dir, plan.branch);
+  } catch (err) {
+    pushError = err instanceof Error ? err.message : String(err);
+  }
+  return { commit: head, record, pushError };
+}
