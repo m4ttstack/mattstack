@@ -236,6 +236,13 @@ describe("rt settings code convert", () => {
     expect(body.keys[0]).toEqual({ key: "board.code.ready", from: ["board.ready", "board.readyActions"], outcome: "written" });
   });
 
+  test("a default ready rule and plan say both old keys work as the built-in function", async () => {
+    world({ team: { "board.ready": { signals: ["slackPost"] }, "board.turn": { reviewer: [] }, ...OTHER } });
+    await run([]);
+    expect(cap.stdout()).toContain("board.code.ready needs no code  board.ready and board.readyActions work as the built-in function");
+    expect(cap.stdout()).toContain("board.code.authorTurn needs no code  board.turn works as the built-in function");
+  });
+
   test("a team whose old values are all defaults gets no file and no push", async () => {
     world({ team: { "board.ready": { signals: ["slackPost"] }, "board.turn": {}, ...OTHER } });
     await run([]);

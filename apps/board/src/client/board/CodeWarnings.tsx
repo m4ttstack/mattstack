@@ -15,6 +15,10 @@ const STATE: Partial<Record<CodeWarningKind, string>> = {
   types: 'has a type error',
 };
 
+/** Runner messages often end without a full stop; the fallback line follows. */
+const sentence = (message: string) =>
+  /[.!?]$/.test(message.trim()) ? message : `${message}.`;
+
 /** What follows the message. A failing ready function keeps the old reason
     but plans nothing, so Set to ready carries out no actions. */
 function detailAfter(w: CodeWarning): string {
@@ -51,7 +55,7 @@ export function CodeWarnings({ warnings }: { warnings: CodeWarning[] }) {
               ⚠ {LABEL[w.key] ?? w.key} code {STATE[w.kind] ?? 'failed'}
             </p>
             <p className="tui-banner-detail">
-              {w.message}
+              {sentence(w.message)}
               {detailAfter(w)}
             </p>
           </div>

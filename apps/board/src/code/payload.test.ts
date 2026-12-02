@@ -385,7 +385,7 @@ describe('readyPlanFor', () => {
     });
     expect(await readyPlanFor(runner, async () => fixtureRow(), CTX)).toEqual({
       ok: false,
-      message: 'boom',
+      message: "The team's ready code failed, so nothing ran: boom",
     });
   });
 });
@@ -442,7 +442,12 @@ describe('readyPlanFor with a failing ready function', () => {
           isDraft: false,
           ports,
         });
-      } else expect(answer.message).toContain('no ready today');
+      } else {
+        expect(answer.message).toStartWith(
+          "The team's ready code failed, so nothing ran: "
+        );
+        expect(answer.message).toContain('no ready today');
+      }
     }
     expect(calls).toEqual([]);
   });

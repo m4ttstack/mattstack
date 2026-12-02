@@ -303,6 +303,47 @@ describe('evaluate', () => {
     }
   });
 
+  test('a shape warning says which part of the ReadyConfig is wrong', async () => {
+    for (const [value, why] of <[string, string][]>[
+      [
+        `{ ready: 'x', actions: [{ kind: 'slack' }, { kind: 'clearDraft' }, { kind: 'nope' }] }`,
+        "action 3 is not one of the board's actions",
+      ],
+      [
+        `{ ready: 'x', actions: [{ kind: 'label', names: [] }] }`,
+        "action 1 is not one of the board's actions",
+      ],
+      [`{ ready: 3, actions: [] }`, 'ready is not a string or null'],
+      [`{ ready: 'x', actions: { kind: 'slack' } }`, 'actions is not a list'],
+      [`{ ready: 'x' }`, 'it needs exactly ready and actions'],
+      [`'posted'`, 'it is not an object'],
+    ]) {
+      const { run } = runner({
+        'board.code.ready': team(readyReturning(value)),
+      });
+      const { warnings } = await run.evaluate(ROWS.slice(0, 1), CTX);
+      expect(warnings[0]!.message).toEndWith(
+        `which is not ReadyConfig: ${why}`
+      );
+    }
+  });
+
+  test('a sandbox that did not start is one load warning, under ready when ready has code, so its banner names Set to ready', async () => {
+    const { run } = runner(
+      {
+        'board.code.ready': team(READY_ALWAYS),
+        'board.code.authorTurn': team(
+          "export default function (): AuthorReason | null {\n  return 'threads';\n}\n"
+        ),
+      },
+      { sandbox: () => Promise.reject(new Error('wasm would not start')) }
+    );
+    const { warnings } = await run.evaluate(ROWS, CTX);
+    expect(warnings.map(w => [w.key, w.kind])).toEqual([
+      ['board.code.ready', 'load'],
+    ]);
+  });
+
   test('a config missing a field, with an extra field, or not a plain object is the wrong shape', async () => {
     for (const value of [
       `{ ready: 'x' }`,

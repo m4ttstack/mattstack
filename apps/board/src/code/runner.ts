@@ -151,7 +151,8 @@ const INCOMPLETE: Record<'no-js' | 'no-ts' | 'stale', string> = {
     "The compiled file does not match its source, so the board falls back. Save the code again on the console's settings page.",
 };
 
-type Valid = { ok: true; value: unknown } | { ok: false };
+/** A failed check may say which part was wrong. */
+type Valid = { ok: true; value: unknown } | { ok: false; why?: string };
 
 const oneOf =
   (list: readonly string[]) =>
@@ -170,26 +171,33 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> => {
     action outside the menu makes the whole result the wrong shape. */
 const VALIDATE: Record<CodeKey, (value: unknown) => Valid> = {
   'board.code.ready': value => {
-    if (!isPlainObject(value)) return { ok: false };
+    if (!isPlainObject(value)) return { ok: false, why: 'it is not an object' };
     const keys = Object.keys(value);
     if (
       keys.length !== 2 ||
       !keys.includes('ready') ||
       !keys.includes('actions')
     )
-      return { ok: false };
+      return { ok: false, why: 'it needs exactly ready and actions' };
     const { ready, actions } = value;
-    if (ready !== null && typeof ready !== 'string') return { ok: false };
-    if (!Array.isArray(actions)) return { ok: false };
+    if (ready !== null && typeof ready !== 'string')
+      return { ok: false, why: 'ready is not a string or null' };
+    if (!Array.isArray(actions))
+      return { ok: false, why: 'actions is not a list' };
     const plan = actions.map(toAction);
-    if (!plan.every(item => item !== null)) return { ok: false };
+    const bad = plan.findIndex(item => item === null);
+    if (bad >= 0)
+      return {
+        ok: false,
+        why: `action ${bad + 1} is not one of the board's actions`,
+      };
     return {
       ok: true,
       value: {
         // A blank reason would draw a Ready mark with nothing to say: not ready.
         ready:
           ready === null || ready.trim() === '' ? null : capReadyReason(ready),
-        actions: plan,
+        actions: plan as ReadyPlan,
       } satisfies ReadyConfig,
     };
   },
@@ -249,7 +257,7 @@ export function runCandidate(
         warning: warning(
           key,
           'shape',
-          `Returned ${describe(raw)} for ${mrs[i]!.url}, which is not ${CODE_KEYS[key].returns}`
+          `Returned ${describe(raw)} for ${mrs[i]!.url}, which is not ${CODE_KEYS[key].returns}${checked.why ? `: ${checked.why}` : ''}`
         ),
       };
     values.push(checked.value);
@@ -421,6 +429,8 @@ export function createCodeRunner(deps: CodeRunnerDeps): CodeRunner {
           continue;
         }
         if (sandbox instanceof Error) {
+          // One load warning, under the first key with code: ready leads
+          // CODE_KEYS, so a failing ready function's banner says so.
           if (!warnings.some(w => w.kind === 'load'))
             warnings.push(
               warning(

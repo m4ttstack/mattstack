@@ -104,7 +104,7 @@ function flagValue(args: string[], flag: string): string | undefined | null {
 function outcomeBlock(o: Outcome): Block {
   const from = o.from.join(" and ");
   if (o.outcome === "written") return out.line("done", `Wrote ${o.key}`, `from ${from}`);
-  if (o.outcome === "default") return out.line("skipped", `${o.key} needs no code`, `${from} works as the built-in function`);
+  if (o.outcome === "default") return out.line("skipped", `${o.key} needs no code`, `${from} ${o.from.length > 1 ? "work" : "works"} as the built-in function`);
   if (o.state === "held") return out.line("skipped", `${o.key} is held by signed org data, so rt left it alone`);
   if (o.state === "unpushed") return out.line("skipped", `${o.key} has code on this Mac that is not pushed yet, so rt left it alone`);
   return out.line("skipped", `${o.key} already has team code, so rt left it alone`);

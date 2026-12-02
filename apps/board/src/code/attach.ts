@@ -218,5 +218,8 @@ export async function readyPlanFor(
   }
   return answer.ok
     ? { ok: true, plan: (answer.value as ReadyConfig).actions }
-    : { ok: false, message: answer.warning.message };
+    : {
+        ok: false,
+        message: `The team's ready code failed, so nothing ran: ${answer.warning.message}`,
+      };
 }

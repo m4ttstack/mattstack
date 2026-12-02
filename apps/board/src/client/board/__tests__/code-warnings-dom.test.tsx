@@ -157,3 +157,26 @@ test('code that no longer type-checks still runs, and the banner says so', () =>
     "The saved code no longer type-checks: line 2: Cannot find name 'x'. It still runs."
   );
 });
+
+test('a runner message without a full stop gets one before the fallback line', () => {
+  const banners = show([
+    {
+      key: 'board.code.ready',
+      kind: 'timeout',
+      message: 'Stopped after 50 ms',
+      ownersOnly: false,
+    },
+    {
+      key: 'board.code.authorTurn',
+      kind: 'threw',
+      message: 'Is mr.threads loaded?',
+      ownersOnly: false,
+    },
+  ]);
+  expect(
+    banners.map(b => b.querySelector('.tui-banner-detail')!.textContent)
+  ).toEqual([
+    'Stopped after 50 ms. Using the old settings for now. Set to ready does nothing.',
+    'Is mr.threads loaded? Using the old settings for now.',
+  ]);
+});
