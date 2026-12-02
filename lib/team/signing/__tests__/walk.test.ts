@@ -578,6 +578,28 @@ describe("review round 2", () => {
     expect(chosen.state.foreign).not.toContain(a1b);
   });
 
+  test("a merge inside the kept side keeps the push record's answer under an owner's merge pick", async () => {
+    const w = await chainWorld();
+    await w.change({ scope: "team:widgets", edit: setTitle("x1"), signer: "dev2" });
+    const x2 = (await w.change({ scope: "team:widgets", edit: setTitle("x2"), signer: "dev2" })).commit;
+    w.git_("reset", "-q", "--hard", w.conversion);
+    const y = await w.tamper(noteEdit("y"));
+    await w.mergeOnTop({ first: x2, second: y, tree: treeOf(w, x2) });
+    w.live.setWasTip(y, "no");
+    const a2 = (await w.change({ scope: "team:widgets", edit: setTitle("a2"), signer: "dev2" })).commit;
+    w.git_("reset", "-q", "--hard", w.conversion);
+    const b = await w.tamper(noteEdit("b"));
+    await w.mergeOnTop({ first: a2, second: b, tree: treeOf(w, a2) });
+    w.live.setWasTip(a2, "unreadable");
+    w.live.setWasTip(b, "unreadable");
+    expect(ks((await run(w)).outcomes["team:widgets"])).toEqual(["cant-bridge", 1]);
+    const chosen = await run(w, { choices: [{ scope: "team:widgets", kind: "merge", keep: a2 }] });
+    expect(ks(chosen.outcomes["team:widgets"])).toEqual(["accepted", 4]);
+    expect(chosen.state.foreign).toContain(y);
+    expect(chosen.state.foreign).toContain(b);
+    expect(chosen.state.foreign).not.toContain(x2);
+  });
+
   test("an anchor-only org that holds keeps nothing in the trust state's scopes", async () => {
     const w = await chainWorld();
     await w.change({ scope: "team:widgets", edit: setTitle("1"), signer: "dev2" });

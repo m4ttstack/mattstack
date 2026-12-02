@@ -474,7 +474,7 @@ export async function walk(o: WalkInput): Promise<WalkResult> {
   }
   const mergeKeeps = (o.choices ?? []).filter((c) => c.kind === "merge").map((c) => c.keep);
   // An owner's merge pick is a fact about the history, so it resolves the line for every scope, but only for the sides of
-  // the merge it picks within: every other commit keeps the push record's answer.
+  // the merge it picks within, and there only past the kept commit's own history: every other commit keeps the push record's answer.
   const picks: { sides: Set<string>; keeps: string[] }[] = [];
   const decidedBy = new Set<string>();
   while (line.kind === "line" && line.undecided !== null && !decidedBy.has(line.undecided.merge)) {
@@ -488,6 +488,7 @@ export async function walk(o: WalkInput): Promise<WalkResult> {
       for (const p of picks) {
         if (!p.sides.has(c)) continue;
         for (const k of p.keeps) if (c === k || (await isAncestor(o.git, k, c))) return "yes";
+        for (const k of p.keeps) if (await isAncestor(o.git, c, k)) return o.live.wasTip(c, since);
         return "no";
       }
       return o.live.wasTip(c, since);
