@@ -425,7 +425,8 @@ describe("merges and rewrites", () => {
     const state: TrustState = { ...(await initial(w)), mark: c3, scopes: { org: await link(w, "org", c3), "team:widgets": await link(w, "team:widgets", w.conversion) } };
     await w.rewrite([w.conversion, c2, c3]);
     const r = await run(w, { state });
-    expect(ks(r.outcomes.org)).toEqual(["accepted", 3]);
+    // The walk is pinned by gadgets (below), so the org reports no advance and holds at the link it came in with.
+    expect(ks(r.outcomes.org)).toEqual(["cant-bridge", 3]);
     expect(ks(r.outcomes["team:gadgets"])).toEqual(["cant-bridge", null]);
     // gadgets is listed at the relocated start with no link here, so the walk returns the trust state unchanged (see "after a rewrite").
     expect(r.state).toEqual(state);
@@ -893,6 +894,9 @@ describe("final review", () => {
     expect(r.state.scopes["team:widgets"]).toBeUndefined();
     // The walk returns the trust state unchanged, so a retry from it relocates against the same hashes and holds again.
     expect(r.state).toEqual(first.state);
+    // Nothing the walk decided is kept, so no outcome reports an advance.
+    expect(r.mergesDecided).toEqual([]);
+    for (const o of Object.values(r.outcomes)) expect(o!.kind).not.toBe("accepted");
     const retry = await run(w, { state: r.state });
     expect(ks(retry.outcomes["team:widgets"])).toEqual(["cant-bridge", null]);
     expect(retry.state.scopes["team:widgets"]).toBeUndefined();
@@ -915,5 +919,17 @@ describe("final review", () => {
     expect(r.unusedChoices).toEqual([{ choice, reason: expect.stringContaining("innermost") }]);
     expect(r.state).toEqual(without.state);
     expect(r.mergesDecided).not.toContain(outer);
+  });
+
+  test("a re-added team with no first link reads tampered on a relocated walk and on its retry", async () => {
+    const w = await chainWorld();
+    const removal = (await w.change({ scope: "org", edit: (root) => { rolesEdit((r) => { delete r.teams.widgets; })(root); rmSync(join(root, "mattstack/teams/widgets"), { recursive: true }); }, signer: "owner1" })).commit;
+    const readd = (await w.change({ scope: "org", edit: rolesEdit((r) => { r.teams.widgets = { owners: ["dev2"] }; }), signer: "owner1" })).commit;
+    await w.rewrite([w.conversion, removal, readd], { onto: `${w.conversion}^` });
+    const r = await run(w);
+    expect(r.state.start).not.toBe(w.conversion);
+    expect(ks(r.outcomes["team:widgets"])).toEqual(["tampered", null]);
+    const retry = await run(w, { state: r.state });
+    expect(ks(retry.outcomes["team:widgets"])).toEqual(["tampered", null]);
   });
 });

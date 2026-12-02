@@ -22,6 +22,7 @@ export type WalkInput = { git: Git; identity: OrgIdentity; branch: string; state
 /** `unusedChoices`: merge picks that named no parent of an undecided merge this walk reached, with why; they changed nothing. */
 export type WalkResult = { outcomes: Partial<Record<ScopeId, Outcome>>; state: TrustState; mergesDecided: string[]; unusedChoices: { choice: Choice; reason: string }[] };
 
+const PINNED_REASON = "the walk held for a re-created team after a rewrite, so it kept nothing it decided";
 const UNUSED_MERGE_PICK = "A merge pick must name a parent of the first undecided merge. Pick nested merges innermost-out, through rt team adopt.";
 
 const MARKER_REL = "mattstack/mattstack.jsonc";
@@ -472,8 +473,10 @@ async function walkTeam(
     current = next;
   }
   if (current === null) {
-    const atStart = (await w.r.manifestHashAt(w.order[0]!, scope)) !== null;
-    return relocated || atStart
+    // A re-add in the walked org chain puts this generation's whole history in reach, so a missing root is tampered on
+    // every walk; only a team whose add is before the walked history can have its first link out of reach.
+    const atStart = addedAt === -1 && (await w.r.manifestHashAt(w.order[0]!, scope)) !== null;
+    return (relocated && addedAt === -1) || atStart
       ? result({ kind: "cant-bridge", at: null, reason: "the scope's first link is before the history this Mac walks" }, null)
       : result({ kind: "tampered", at: null, reason: "no valid first link" }, null);
   }
@@ -551,14 +554,22 @@ export async function walk(o: WalkInput): Promise<WalkResult> {
   const scopes: TrustState["scopes"] = {};
   let pinned = false;
   const unusedChoices = (o.choices ?? []).filter((c) => c.kind === "merge" && !used.has(c.keep)).map((choice) => ({ choice, reason: UNUSED_MERGE_PICK }));
-  const settled = (anchored: TrustState["anchored"]): WalkResult => ({
-    outcomes,
-    unusedChoices,
-    state: pinned
-      ? o.state
-      : { start: line.start, mark: line.nextMark, foreign: [...new Set([...(relocated ? [] : o.state.foreign.filter((c) => !counted.has(c))), ...line.foreign])], scopes, anchored },
-    mergesDecided: line.mergesDecided,
-  });
+  const settled = (anchored: TrustState["anchored"]): WalkResult => {
+    if (!pinned) {
+      return {
+        outcomes,
+        unusedChoices,
+        state: { start: line.start, mark: line.nextMark, foreign: [...new Set([...(relocated ? [] : o.state.foreign.filter((c) => !counted.has(c))), ...line.foreign])], scopes, anchored },
+        mergesDecided: line.mergesDecided,
+      };
+    }
+    // A pinned walk keeps none of its decisions, so no scope reports an advance past the state it returns.
+    const kept: Partial<Record<ScopeId, Outcome>> = {};
+    for (const [scope, outcome] of Object.entries(outcomes) as [ScopeId, Outcome][]) {
+      kept[scope] = outcome.kind === "accepted" ? { kind: "cant-bridge", at: o.state.scopes[scope] ?? null, reason: PINNED_REASON } : outcome;
+    }
+    return { outcomes: kept, unusedChoices, state: o.state, mergesDecided: [] };
+  };
   const w = new ScopeWalk(r, o, line);
 
   const orgResult = await walkOrg(w, accepted.get("org") ?? null, o.state.scopes.org ?? null, forkKeeps(o.choices, "org"));
