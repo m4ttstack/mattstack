@@ -1,6 +1,6 @@
 import { dirname, join, relative } from "path";
 import { orgIsSigned } from "../../packages/rt-client/src/settings/trust-serve.ts";
-import { servedOrgRoot, servedTeamDir } from "../team/served.ts";
+import { servedOrgRoot, servedTeamDir, servedTeamNames } from "../team/served.ts";
 import { shellQuote } from "../nav-fs.ts";
 import { applyEdits, modify } from "jsonc-parser";
 import { logFailureDetail, UserActionableError } from "../errors.ts";
@@ -204,7 +204,7 @@ export function readZonesFrom(fs: InitFs, teams: string, served?: { home: string
   const market = readJsonc(fs, join(orgDir, ".claude-plugin", "marketplace.json"));
   const marketplace = typeof market?.name === "string" ? market.name : null;
   const teamsRoot = join(teams, org, "mattstack", "teams");
-  for (const team of [...fs.readDir(teamsRoot)].sort()) {
+  for (const team of signed ? servedTeamNames(served.home, org, fs.readDir(teamsRoot)) : [...fs.readDir(teamsRoot)].sort()) {
     if (!TEAM_NAME_RE.test(team)) continue;
     const dir = signed ? servedTeamDir(served.home, org, team) : join(teamsRoot, team);
     if (dir === null) continue;

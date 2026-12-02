@@ -20,7 +20,7 @@ import { existsSync, readdirSync, readFileSync, statSync, type Dirent } from "fs
 import { parse, type ParseError } from "jsonc-parser";
 import { join, resolve } from "path";
 import { ORG_STORE_REL, orgSettingsPath, orgsDir, teamFolderRel, teamFoldersDir, teamSettingsPath, teamSettingsRel } from "./paths.ts";
-import { servedPath, servedTeamPath, servedTeamRoot } from "./trust-serve.ts";
+import { servedPath, servedTeamPath, servedTeamRoot, teamFolderCandidates } from "./trust-serve.ts";
 
 export interface StoreFile {
   /** Top-level keys other than "repos" — the global scope for this store. */
@@ -233,7 +233,8 @@ export function listTeamFolders(org: string): string[] {
  * Writers list the clone's folders with listTeamFolders.
  */
 export function listServedTeamFolders(org: string): string[] {
-  return listTeamFolders(org).filter((team) => {
+  return teamFolderCandidates(org, listTeamFolders(org)).filter((team) => {
+    if (!TEAM_NAME_RE.test(team)) return false;
     const root = servedTeamRoot(org, team);
     return root !== null && existsSync(join(root, teamFolderRel(team)));
   });

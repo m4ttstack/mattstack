@@ -264,6 +264,18 @@ function listedTeams(orgStore: string): string[] {
   return typeof teams === "object" && teams !== null && !Array.isArray(teams) ? Object.keys(teams) : [];
 }
 
+/**
+ * The team names a reader looks at: the clone's folders, and in a signed org every team the served org roles list too,
+ * so a team whose folder the clone lost (or never checked out) is still read from what this Mac accepted. Callers still
+ * check each name's served root, which keeps a held team out.
+ */
+export function teamFolderCandidates(org: string, cloneNames: readonly string[], homeDir: string = ambientHome()): string[] {
+  if (!orgIsSigned(org, homeDir)) return [...cloneNames];
+  const orgRoot = servedRoot(org, "org", homeDir);
+  const listed = orgRoot === null ? [] : listedTeams(join(orgRoot, ORG_STORE_REL));
+  return [...new Set([...cloneNames, ...listed])].sort();
+}
+
 export function servedTeamPath(org: string, team: string, rel: string, homeDir: string = ambientHome()): string | null {
   const root = servedTeamRoot(org, team, homeDir);
   return root === null ? null : join(root, rel);

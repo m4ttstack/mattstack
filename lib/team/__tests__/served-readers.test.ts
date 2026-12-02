@@ -109,6 +109,19 @@ describe("lib readers of shared data", () => {
     expect(readZonesFrom(p, orgs).map((z) => z.team)).toEqual(["gadgets", "widgets"]);
   });
 
+  test("a team whose folder the clone lost is still read from its accepted copy", () => {
+    servedCopies();
+    const orgs = join(home, ".mattstack", "orgs");
+    rmSync(join(orgs, "acme", "mattstack", "teams", "widgets"), { recursive: true, force: true });
+    writeFileSync(join(orgs, "acme", ".git", "config"), "");
+    writeFileSync(join(orgs, "acme", "mattstack", "mattstack.jsonc"), JSON.stringify({ role: "org", org: "acme", layout: 5 }));
+    writeTrustCopy("acme", "team:widgets", HASH_2, { "mattstack/teams/widgets/plugin/pack/skills.jsonc": { husks: true } });
+    expect(activeTeamFor(p, "acme")).toMatchObject({ team: "widgets" });
+    expect(readZonesFrom(p, orgs, { home }).map((z) => z.team)).toEqual(["widgets"]);
+    const fs = { readDir: (d: string) => p.readDir(d), readFile: (f: string) => p.readFile(f) } as Parameters<typeof anyHuskPack>[0];
+    expect(anyHuskPack(fs, home)).toBe(true);
+  });
+
   test("required tools come from the served org and team files, and a held team requires nothing", () => {
     const clone = join(home, ".mattstack", "orgs", "acme");
     writeFileSync(join(clone, "mattstack/org/requirements.jsonc"), JSON.stringify({ tools: [{ name: "planted", why: "x" }] }));

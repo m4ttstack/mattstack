@@ -1,5 +1,5 @@
 import { ORG_STORE_REL, teamFolderRel } from "../../packages/rt-client/src/settings/paths.ts";
-import { servedPath, servedRoot, servedTeamPath, servedTeamRoot } from "../../packages/rt-client/src/settings/trust-serve.ts";
+import { servedPath, servedRoot, servedTeamPath, servedTeamRoot, teamFolderCandidates } from "../../packages/rt-client/src/settings/trust-serve.ts";
 
 /**
  * Where a Probes-seamed reader reads the org's shared data under `home`: the clone in an unsigned org, the accepted
@@ -19,6 +19,11 @@ export function servedOrgPath(home: string, org: string, rel: string): string | 
 
 export function servedTeamDir(home: string, org: string, team: string): string | null {
   return servedTeamPath(org, team, teamFolderRel(team), home);
+}
+
+/** The team names a reader looks at: the clone's folders, plus in a signed org each team the served roles list. */
+export function servedTeamNames(home: string, org: string, cloneNames: readonly string[]): string[] {
+  return teamFolderCandidates(org, cloneNames, home);
 }
 
 /** The root a team folder's repo-relative paths join onto. */

@@ -92,7 +92,7 @@ const ALLOWED: Record<string, { kind: string; lines: number }> = {
   "packages/rt-client/src/settings/validate-write.ts": { kind: "writer", lines: 2 },
   "packages/rt-client/src/settings/stores.ts": { kind: "definition, detection, served", lines: 9 },
   "packages/rt-client/src/settings/org-roles.ts": { kind: "writer", lines: 4 },
-  "packages/rt-client/src/settings/trust-serve.ts": { kind: "served", lines: 2 },
+  "packages/rt-client/src/settings/trust-serve.ts": { kind: "served", lines: 3 },
   "packages/rt-client/src/settings/write.ts": { kind: "writer", lines: 3 },
   "packages/rt-client/src/settings/paths.ts": { kind: "definition", lines: 16 },
   "packages/rt-client/src/index.ts": { kind: "definition", lines: 1 },

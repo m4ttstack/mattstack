@@ -1,5 +1,5 @@
 import { activeTeam, decideActiveTeam, readOrgRoster, type RosterEntry } from "../packages/rt-client/src/settings/active-team.ts";
-import { servedTeamDir } from "../lib/team/served.ts";
+import { servedTeamDir, servedTeamNames } from "../lib/team/served.ts";
 import { useTeam, type UseTeamSeams } from "../lib/team/use.ts";
 import type { SecretsSeams } from "../lib/secrets/store.ts";
 import type { SecretPresence } from "../lib/setup/validators/accounts.ts";
@@ -1498,7 +1498,7 @@ export async function teamStatus(args: string[], _ctx: CommandContext = {}, deps
     const active = activeTeamFor(deps.probes, slug);
     const roles = rolesFor(deps.probes, slug);
     const role = roleFor(deps.probes, slug).kind;
-    const orgTeams = deps.probes.readDir(join(dir, "mattstack", "teams"))
+    const orgTeams = servedTeamNames(deps.probes.home, slug, deps.probes.readDir(join(dir, "mattstack", "teams")))
       .filter((team) => {
         const served = TEAM_NAME_RE.test(team) ? servedTeamDir(deps.probes.home, slug, team) : null;
         return served !== null && deps.probes.exists(join(served, "settings.team.jsonc"));
@@ -1614,7 +1614,7 @@ export async function realUseTeamSeams(deps: TeamDeps): Promise<UseTeamSeams> {
         roster: getSetting<RosterEntry[]>("mattstack.roster").value ?? [],
         setting: getSetting<string>("mattstack.activeTeam").value,
         teamFolders: () =>
-          deps.probes.readDir(join(orgDirUnder(deps.probes.home, before.org!), "mattstack", "teams")).filter((team) => {
+          servedTeamNames(deps.probes.home, before.org!, deps.probes.readDir(join(orgDirUnder(deps.probes.home, before.org!), "mattstack", "teams"))).filter((team) => {
             const served = TEAM_NAME_RE.test(team) ? servedTeamDir(deps.probes.home, before.org!, team) : null;
             return served !== null && deps.probes.exists(served);
           }),
