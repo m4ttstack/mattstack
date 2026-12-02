@@ -155,3 +155,15 @@ describe("#1309 review: GitLab bulk push events", () => {
   });
 });
 
+describe("talia #9633: GitLab bulk branch deletions", () => {
+  test("a bulk deletion with no ref is not evidence of a missing tip", async () => {
+    const rows = [
+      { action_name: "pushed to", push_data: { commit_to: "c4", ref: "main", ref_type: "branch", action: "pushed" } },
+      { action_name: "deleted", push_data: { commit_to: null, ref: null, ref_count: 4, ref_type: "branch", action: "removed" } },
+      { action_name: "pushed to", push_data: { commit_to: "c1", ref: "main", ref_type: "branch", action: "pushed" } },
+    ];
+    const p = fakeProbes({ exec: (argv) => (argv.join(" ").includes("/events") ? { code: 0, stdout: JSON.stringify(rows), stderr: "" } : { code: 1, stdout: "", stderr: "unexpected" }) });
+    expect(await wasBranchTip(p, forgeRefOf("https://gitlab.com/acme/widgets.git", "t")!, "main", "m1", { since: "c1", isAncestor })).toBe("no");
+  });
+});
+

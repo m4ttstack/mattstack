@@ -363,6 +363,10 @@ async function withKeysLock<T>(deps: KeysDeps, verb: Verb, run: () => Promise<T>
         continue;
       }
       announce();
+      // readDir reads an unreadable folder as empty; this run's own marker must show, or no rival would either.
+      if (!p.readDir(dir).includes(mine.slice(dir.length + 1))) {
+        throw new UserActionableError("keys-lock-unreadable", "rt can't list the folder that keeps two keys runs apart", {}, { why: `Check that rt can read ${dir}.`, next: `rt team keys ${verb}` });
+      }
       if (others().length === 0) {
         held = true;
         break;
@@ -491,7 +495,8 @@ async function resetLocked(deps: KeysDeps, username: string, ref: ForgeRef, all:
   // Only when this Mac's own key is about to come off the forge: with nothing of it removed, register has nothing to refuse.
   if (targets.length > 0) {
     // A retry keeps the key an earlier run already took off the forge, so register still refuses it.
-    const carried = pending?.account?.toLowerCase() === account ? pending.publicKey : null;
+    // A legacy record names no account; its key is kept too, until the keychain no longer holds it.
+    const carried = pending && (pending.account === null || pending.account.toLowerCase() === account) ? pending.publicKey : null;
     const ownKeyGoing = current !== null && targets.some((key) => key.key === current) ? current : carried;
     writeAtomically(deps.probes, pendingPath, JSON.stringify({ publicKey: ownKeyGoing, account, slug, targets }));
   }

@@ -33,8 +33,10 @@ function toPush(ref: ForgeRef, branch: string, row: Record<string, unknown>): Pu
     // GitHub's activity entries name the pusher as `actor`; some carry `pusher` too, which wins when present.
     return { tip, pusher: str((row.pusher as { login?: unknown } | null)?.login) ?? str((row.actor as { login?: unknown } | null)?.login) };
   }
-  const data = row.push_data as { commit_to?: unknown; ref?: unknown; ref_type?: unknown } | null;
+  const data = row.push_data as { commit_to?: unknown; ref?: unknown; ref_type?: unknown; action?: unknown } | null;
   if (!data || (data.ref_type !== undefined && data.ref_type !== null && data.ref_type !== "branch")) return null;
+  // A deletion, bulk or named, never sets a tip.
+  if (data.action === "removed") return null;
   if (data.ref === null || data.ref === undefined) return { incomplete: true };
   if (data.ref !== branch) return null;
   const tip = str(data.commit_to);

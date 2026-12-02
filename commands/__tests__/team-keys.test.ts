@@ -782,3 +782,24 @@ describe("talia #9629: the resume path", () => {
   });
 });
 
+describe("talia #9633: #1309's review of the keys code", () => {
+  test("a lock folder that cannot be listed stops the run instead of reading as empty", async () => {
+    const { forge, deps } = world("owner1");
+    const readDir = deps.probes.readDir.bind(deps.probes);
+    const probes = Object.assign(Object.create(deps.probes), { readDir: (path: string) => (path === keysLockPath(HOME) ? [] : readDir(path)) });
+    await expect(registerKey(await keysContext(deps, ARGS), { ...deps, probes })).rejects.toMatchObject({ code: "keys-lock-unreadable" });
+    expect(forge.writes).toEqual([]);
+  });
+
+  test("a legacy pending key with no account is kept when a later reset checkpoints its deletions", async () => {
+    const { forge, keychain, deps } = world("owner1", { signingKeys: { owner1: [{ title: "mattstack laptop", key: LAPTOP_KEY }] } });
+    const { publicKey } = await ensureSigningKey(keychain);
+    deps.probes.writeFile(keysResetPendingPath(HOME), publicKey);
+    keychain.failAdds();
+    await expect(resetKeys(await keysContext(deps, ARGS), deps, true)).rejects.toMatchObject({ code: "keys-keychain" });
+    keychain.failAdds(false);
+    expect(forge.keys().owner1 ?? []).toHaveLength(0);
+    await expect(registerKey(await keysContext(deps, ARGS), deps)).rejects.toMatchObject({ code: "keys-reset-unfinished" });
+  });
+});
+
