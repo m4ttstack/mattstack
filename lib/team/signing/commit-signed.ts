@@ -175,9 +175,11 @@ async function followClean(real: GitRunner, dir: string, before: string, after: 
   for (const path of zList(await mustRun(real, ["diff", "--name-only", "-z", "--no-renames", before, after]))) {
     const tracked = (await real(["cat-file", "-e", `${before}:${path}`])).code === 0;
     // Untouched means both the work tree and the index still hold the old HEAD's version.
-    const untouched = tracked ? (await real(["diff", "--quiet", before, "--", path])).code === 0 && (await real(["diff", "--quiet", "--cached", before, "--", path])).code === 0 : !existsSync(join(dir, path));
+    const indexClean = !tracked || (await real(["diff", "--quiet", "--cached", before, "--", path])).code === 0;
+    const untouched = tracked ? indexClean && (await real(["diff", "--quiet", before, "--", path])).code === 0 : !existsSync(join(dir, path));
     if (!untouched) {
-      await mustRun(real, ["reset", "-q", "--", path]);
+      // An index entry the owner staged stays as it is: it is their change, on top of the new HEAD.
+      if (indexClean) await mustRun(real, ["reset", "-q", "--", path]);
     } else if ((await real(["cat-file", "-e", `${after}:${path}`])).code === 0) {
       await mustRun(real, ["checkout", "-q", after, "--", path]);
     } else {

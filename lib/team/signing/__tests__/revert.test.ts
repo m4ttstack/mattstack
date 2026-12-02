@@ -220,5 +220,16 @@ describe("revertScope", () => {
     expect(m.body.prev).toBe(manifestHash(valid));
     expect(m.body.seq).toBe(valid.body.seq + 1);
   });
+
+  test("an owner's staged-only version of a reverted path stays staged", async () => {
+    const w = await chainWorld();
+    const forged = await w.tamper(setTitle("forged"));
+    const record = await walkToHead(w);
+    setTitle("staged by the owner")(w.root);
+    w.git_("add", TEAM_STORE);
+    writeFileSync(join(w.root, TEAM_STORE), w.git_("show", `${forged}:${TEAM_STORE}`));
+    await revert(w, record, "dev1");
+    expect(w.git_("show", `:${TEAM_STORE}`)).toContain("staged by the owner");
+  });
 });
 
