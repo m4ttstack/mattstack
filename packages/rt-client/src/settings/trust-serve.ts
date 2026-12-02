@@ -173,16 +173,35 @@ export function pinRecordBranchOf(org: string, homeDir: string = ambientHome()):
   return headBranch(homeDir, org);
 }
 
+const isPlainObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+function entriesAre(v: unknown, ok: (entry: unknown) => boolean): boolean {
+  return isPlainObject(v) && Object.values(v).every(ok);
+}
+
+function isServeEntry(e: unknown): boolean {
+  if (!isPlainObject(e)) return false;
+  if (e.mode === "held") return true;
+  if (e.mode === "tree") return typeof e.head === "string";
+  return e.mode === "copy" && typeof e.manifestHash === "string";
+}
+
+const isLink = (l: unknown): boolean => isPlainObject(l) && typeof l.manifestHash === "string";
+
 const recordCache = new Map<string, { sig: string | null; value: ServedRecord | null }>();
 
-/** Null when absent or unreadable: a reader never throws, and a broken record serves nothing rather than the clone. */
+/** Null when absent, unreadable or malformed (any serve entry or link of the wrong shape): a reader never throws, and a broken record serves nothing rather than the clone. */
 function readServedRecord(h: string, org: string, branch: string): ServedRecord | null {
   const path = trustRecordPathUnder(h, org, branch);
   return cachedRead(recordCache, [path], () => {
     const raw = readJsonc(path);
     const state = raw?.state as Record<string, unknown> | undefined;
-    if (raw === null || raw.v !== 1 || raw.org !== org || raw.branch !== branch || typeof raw.serve !== "object" || raw.serve === null || typeof state?.scopes !== "object" || state.scopes === null) return null;
-    return { serve: raw.serve as ServedRecord["serve"], local: (raw.local ?? {}) as ServedRecord["local"], scopes: state.scopes as ServedRecord["scopes"] };
+    if (raw === null || raw.v !== 1 || raw.org !== org || raw.branch !== branch) return null;
+    const serve = raw.serve;
+    const local = raw.local ?? {};
+    const scopes = state?.scopes;
+    if (!entriesAre(serve, isServeEntry) || !entriesAre(local, isLink) || !entriesAre(scopes, isLink)) return null;
+    return { serve: serve as ServedRecord["serve"], local: local as ServedRecord["local"], scopes: scopes as ServedRecord["scopes"] };
   });
 }
 

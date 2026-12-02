@@ -120,6 +120,25 @@ describe("served roots", () => {
     expect(servedRoot("acme", "org")).toBeNull();
   });
 
+  test("a record with a malformed serve entry or link serves nothing and never throws", () => {
+    clone({ layout: 6 });
+    const cases: [Record<string, unknown>, { local?: Record<string, unknown>; scopes?: Record<string, unknown> }][] = [
+      [{ org: null }, {}],
+      [{ org: "tree" }, {}],
+      [{ org: { mode: "tree" } }, {}],
+      [{ org: { mode: "copy" } }, {}],
+      [{ org: { mode: "copy", manifestHash: 7 } }, {}],
+      [{ org: { mode: "shrug" } }, {}],
+      [{ org: { mode: "tree", head: "f".repeat(40) } }, { local: { org: null } }],
+      [{ org: { mode: "tree", head: "f".repeat(40) } }, { scopes: { org: 3 } }],
+    ];
+    for (const [serve, o] of cases) {
+      record(serve, o);
+      expect(() => servedRoot("acme", "org")).not.toThrow();
+      expect(servedRoot("acme", "org")).toBeNull();
+    }
+  });
+
   test("copy mode serves the copy folder at the same relative paths", () => {
     clone({ layout: 6 });
     record({ "team:widgets": { mode: "copy", manifestHash: HASH } });
