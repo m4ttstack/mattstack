@@ -831,3 +831,70 @@ describe("talia #9637: resuming a finished --all", () => {
   });
 });
 
+describe("talia #9639: what revoked means", () => {
+  test("removing only another Mac's key with --all does not say this Mac's old key was revoked", async () => {
+    const { deps } = world("owner1", { signingKeys: { owner1: [{ title: "mattstack laptop", key: LAPTOP_KEY }] } });
+    const done = await resetKeys(await keysContext(deps, ARGS), deps, true);
+    expect(done.removed).toEqual([await fingerprintOf(LAPTOP_KEY)]);
+    expect(done.revoked).toBe(false);
+  });
+
+  test("finishing a stopped reset does not count an expired GitLab copy of the new key as registered", async () => {
+    let failAdd = false;
+    const { deps } = world("owner1", {}, {
+      provider: "gitlab",
+      wrap: (exec) => (argv, opts) => (failAdd && /POST user\/keys/.test(argv.join(" ")) ? { code: 1, stdout: '{"message":"Server Error"}', stderr: "glab: Server Error (HTTP 502)" } : exec(argv, opts)),
+    });
+    const ctx = await keysContext(deps, ARGS);
+    await registerKey(ctx, deps);
+    failAdd = true;
+    await expect(resetKeys(ctx, deps, false)).rejects.toMatchObject({ code: "keys-forge-unreachable" });
+    failAdd = false;
+    // An expired copy of the new key sits on the account (added by hand, or left over): it must not count.
+    const pending = JSON.parse(deps.probes.readFile(keysResetPendingPath(HOME))!) as { newKey: string };
+    await expect(resetKeys(ctx, { ...deps, probes: withExpiredOwnKey(deps.probes, pending.newKey) }, false)).rejects.toMatchObject({ code: "keys-expired" });
+  });
+});
+
+/** Answers the account's own key list with one extra key that has expired. */
+function withExpiredOwnKey(p: KeysDeps["probes"], key: string): KeysDeps["probes"] {
+  const exec = p.exec.bind(p);
+  return Object.assign(Object.create(p), {
+    exec: async (argv: string[], opts?: Parameters<typeof p.exec>[1]) => {
+      const r = await exec(argv, opts);
+      if (!/GET user\/keys( |$)/.test(argv.join(" ")) || r.code !== 0) return r;
+      const rows = JSON.parse(r.stdout) as unknown[];
+      return { ...r, stdout: JSON.stringify([...rows, { id: 9999, title: "mattstack studio", key, usage_type: "signing", expires_at: "2020-01-01T00:00:00Z" }]) };
+    },
+  });
+}
+
+describe("talia #9648: register finishes a stopped reset's record", () => {
+  test("register clears a replaced-phase record once the forge has the new key", async () => {
+    let failAdd = false;
+    const { forge, deps } = world("owner1", {}, {
+      wrap: (exec) => (argv, opts) => (failAdd && /POST \/user\/ssh_signing_keys/.test(argv.join(" ")) ? { code: 1, stdout: '{"message":"Server Error"}', stderr: "gh: Server Error (HTTP 502)" } : exec(argv, opts)),
+    });
+    const ctx = await keysContext(deps, ARGS);
+    await registerKey(ctx, deps);
+    failAdd = true;
+    await expect(resetKeys(ctx, deps, false)).rejects.toMatchObject({ code: "keys-forge-unreachable" });
+    failAdd = false;
+    expect((await registerKey(ctx, deps)).added).toBe(true);
+    expect(deps.probes.exists(keysResetPendingPath(HOME))).toBe(false);
+    expect(forge.keys().owner1).toHaveLength(1);
+  });
+
+  test("register leaves a record that still lists deletions to finish", async () => {
+    const failOther = true;
+    const { deps } = world("owner1", { signingKeys: { owner1: [{ title: "mattstack laptop", key: LAPTOP_KEY }] } }, {
+      wrap: (exec) => (argv, opts) => (failOther && /DELETE \/user\/ssh_signing_keys\/1$/.test(argv.join(" ")) ? { code: 1, stdout: '{"message":"Server Error"}', stderr: "gh: Server Error (HTTP 502)" } : exec(argv, opts)),
+    });
+    const ctx = await keysContext(deps, ARGS);
+    await registerKey(ctx, deps);
+    await expect(resetKeys(ctx, deps, true)).rejects.toMatchObject({ code: "keys-remove-failed" });
+    await expect(registerKey(ctx, deps)).rejects.toMatchObject({ code: "keys-reset-unfinished" });
+    expect(deps.probes.exists(keysResetPendingPath(HOME))).toBe(true);
+  });
+});
+
