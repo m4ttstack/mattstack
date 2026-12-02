@@ -149,8 +149,11 @@ export function teamSpecSigning(slug: string, repoDir: string, probes: Probes, s
       const reverted: ScopeId[] = [];
       const restoreStopped: ScopeId[] = [];
       let restored = false;
-      // A whole held pull leaves the clone on history a restore may replace, so nothing is reverted onto it.
-      for (const held of pull.outcome === "held" ? [] : pull.scopesHeld) {
+      // A whole held pull leaves the clone on history a restore may replace, and a refused one leaves it off origin's
+      // tip, so nothing is reverted onto either: a revert goes only on a HEAD that holds the tip.
+      const tipR = await git.run(["rev-parse", "--verify", `refs/remotes/origin/${branch}`]);
+      const onTip = pull.outcome !== "held" && pull.outcome !== "refused" && pull.outcome !== "conflict" && tipR.code === 0 && (await git.run(["merge-base", "--is-ancestor", tipR.stdout.trim(), "HEAD"])).code === 0;
+      for (const held of onTip ? pull.scopesHeld : []) {
         if (held.kind !== "tampered") continue;
         const record = loadTrustRecord(slug, branch, probes.home) ?? pull.record;
         const r = await revertScope({ git, p: probes, org: slug, record, scope: held.scope, signer, identity: record.identity, branch });

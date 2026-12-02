@@ -259,6 +259,22 @@ describe("the daemon on a signed org", () => {
     expect(sent.map((n) => n.message)).toEqual(["widgets was changed outside mattstack by mallory. rt put it back."]);
   });
 
+  test("after a refused pull that left the clone off origin's tip, settle reverts nothing", async () => {
+    const w = await chainWorld();
+    await walkToHead(w);
+    w.git_("push", "-q", "origin", "main");
+    const here = headOf(w);
+    await w.tamper(setTitle("forged"));
+    w.git_("push", "-q", "origin", "main");
+    w.git_("fetch", "-q", "origin");
+    const record = await walkToHead(w);
+    w.git_("reset", "-q", "--hard", here);
+    const signing = teamSpecSigning("acme", w.root, w.p, signingAs(w), quietNotices());
+    const settled = await signing.settle({ outcome: "refused", why: "git could not fast-forward the copy", record, scopesHeld: [{ scope: "team:widgets", kind: "tampered" }] }, w.branch, async () => true);
+    expect(settled.committed).toBe(false);
+    expect(headOf(w)).toBe(here);
+  });
+
   test("a member's daemon sends no notice", async () => {
     const w = await chainWorld();
     await w.tamper(setTitle("forged"));
