@@ -226,6 +226,56 @@ describe("the trust folder", () => {
       expect(read("acme")).toMatchObject({ org: "acme", title: "stale save" });
     });
 
+    test("a file that vanishes or a link in the new trust folder never stops cleanup's sync", async () => {
+      const p = realFsProbes(home);
+      copyOrgRecords(p, "widgets", "acme");
+      const { symlinkSync } = await import("fs");
+      symlinkSync(join(home, "gone"), join(rt, "trust", "acme", "stray-link"));
+      await cleanupMovedRecords(p, "acme", () => false);
+      expect(existsSync(join(rt, "trust", "widgets"))).toBe(false);
+    });
+
+    test("after its rename the copied trust folder's own entry is synced, not its whole tree again", () => {
+      const calls: { path: string; entryOnly: boolean }[] = [];
+      const p = { ...realFsProbes(home), durable: (path: string, o?: { entryOnly?: boolean }) => void calls.push({ path, entryOnly: o?.entryOnly === true }) };
+      copyOrgRecords(p, "widgets", "acme");
+      expect(calls.filter((c) => c.path === join(rt, "trust", "acme"))).toEqual([{ path: join(rt, "trust", "acme"), entryOnly: true }]);
+    });
+
+    test("the team and invite records under the new name are durable when copied and before cleanup removes the old ones", async () => {
+      mkdirSync(join(rt, "invites"), { recursive: true });
+      writeFileSync(join(rt, "invites", "widgets.json"), invites);
+      const synced: { path: string; oldThere: boolean }[] = [];
+      const p = { ...realFsProbes(home), durable: (path: string) => void synced.push({ path, oldThere: existsSync(join(rt, "teams", "widgets.json")) }) };
+      copyOrgRecords(p, "widgets", "acme");
+      for (const kind of ["teams", "invites"]) expect(synced.map((s) => s.path)).toContain(join(rt, kind, "acme.json"));
+      synced.length = 0;
+      await cleanupMovedRecords(p, "acme", () => false);
+      expect(existsSync(join(rt, "teams", "widgets.json"))).toBe(false);
+      for (const kind of ["teams", "invites"]) expect(synced).toContainEqual({ path: join(rt, kind, "acme.json"), oldThere: true });
+    });
+
+    test("a branch that appears under the old name after the locks were chosen keeps the old folder for the next cleanup", async () => {
+      const base = realFsProbes(home);
+      const widgets = join(rt, "trust", "widgets");
+      let lists = 0;
+      const p = {
+        ...base,
+        listDir: (dir: string) => {
+          const names = base.listDir(dir);
+          if (dir === widgets && ++lists === 2) writeFileSync(join(widgets, "preview.json"), JSON.stringify({ v: 1, org: "widgets", branch: "preview", title: "late branch", updatedAt: "2026-01-06T00:00:00.000Z" }));
+          return names;
+        },
+      };
+      copyOrgRecords(p, "widgets", "acme");
+      lists = 0;
+      await cleanupMovedRecords(p, "acme", () => false);
+      expect(existsSync(join(widgets, "preview.json"))).toBe(true);
+      await cleanupMovedRecords(base, "acme", () => false);
+      expect(JSON.parse(readFileSync(join(rt, "trust", "acme", "preview.json"), "utf8"))).toMatchObject({ org: "acme", title: "late branch" });
+      expect(existsSync(widgets)).toBe(false);
+    });
+
     test("cleanup keeps the new name's record when it is the newer one", async () => {
       const p = realFsProbes(home);
       copyOrgRecords(p, "widgets", "acme");
