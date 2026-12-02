@@ -280,6 +280,64 @@ describe("checkedPull", () => {
     expect(r.resignHeld?.[0]?.why).toContain("changed outside mattstack");
   });
 
+  /** The remote takes back a commit this clone fast-forwarded onto while its scope was held. */
+  async function heldThenDropped(w: ChainWorld, remote: () => Promise<unknown>): Promise<{ accepted: string; dropped: string }> {
+    await walkToHead(w);
+    w.git_("push", "-q", "origin", "main");
+    const accepted = headOf(w);
+    await remote();
+    w.git_("push", "-q", "origin", "main");
+    const dropped = headOf(w);
+    w.git_("reset", "-q", "--hard", accepted);
+    const first = await pull(w);
+    expect(first.outcome).toBe("fast-forwarded");
+    expect(headOf(w)).toBe(dropped);
+    w.git_("push", "-q", "-f", "origin", `${accepted}:main`);
+    return { accepted, dropped };
+  }
+
+  const titleAt = (w: ChainWorld) => JSON.parse(readFileSync(join(w.root, "mattstack/teams/widgets/settings.team.jsonc"), "utf8"))["board.title"];
+
+  test("a tamper the clone fast-forwarded onto, then force-pushed away, is left behind and never re-signed", async () => {
+    const w = await chainWorld();
+    const { accepted } = await heldThenDropped(w, () => w.tamper(setTitle("forged")));
+    const r = await pull(w);
+    expect(r.outcome).toBe("reset");
+    expect(headOf(w)).toBe(accepted);
+    expect(titleAt(w)).not.toBe("forged");
+    expect(loadTrustRecord("acme", w.branch)!.local["team:widgets"]).toBeUndefined();
+  });
+
+  test("a stale signer's change the clone fast-forwarded onto, then force-pushed away, is left behind and never re-signed", async () => {
+    const w = await chainWorld();
+    const { accepted } = await heldThenDropped(w, async () => {
+      await w.change({ scope: "team:widgets", edit: setTitle("by a stale signer"), signer: "dev2" });
+      w.live.setPushAccess("dev2", "no");
+    });
+    const r = await pull(w);
+    expect(r.outcome).toBe("reset");
+    expect(headOf(w)).toBe(accepted);
+    expect(titleAt(w)).not.toBe("by a stale signer");
+  });
+
+  test("this Mac's own commit on top of a dropped tamper is kept and re-signed without the tamper", async () => {
+    const w = await chainWorld();
+    const { accepted } = await heldThenDropped(w, () => w.tamper(setTitle("forged")));
+    writeFileSync(join(w.root, "mattstack/org/notes.md"), "mine\n");
+    w.git_("add", "-A");
+    const c = await commitSigned({ git: w.git, p: w.p, org: "acme", record: loadTrustRecord("acme", w.branch), signer: w.signers.dev1!, identity: w.identity, branch: w.branch, message: "mine", live: w.live });
+    expect(c.commit).not.toBeNull();
+    const r = await pull(w);
+    expect(["rebased", "up-to-date"]).toContain(r.outcome);
+    expect(w.git_("merge-base", "--is-ancestor", accepted, "HEAD") === "").toBe(true);
+    expect(w.git_("rev-list", "--count", `${accepted}..HEAD`).trim()).toBe("1");
+    expect(titleAt(w)).not.toBe("forged");
+    expect(readFileSync(join(w.root, "mattstack/org/notes.md"), "utf8")).toBe("mine\n");
+    const other = await walk({ git: w.git, identity: w.identity, branch: w.branch, state: await conversionState(w), tip: headOf(w), live: w.live });
+    expect(other.outcomes.org?.kind).toBe("accepted");
+    expect(other.outcomes["team:widgets"]?.kind).toBe("accepted");
+  });
+
   test("a rebase step that throws is reported, and the clone is put back", async () => {
     const w = await chainWorld();
     await remoteAhead(w, () => w.change({ scope: "team:widgets", edit: setTitle("theirs"), signer: "dev2" }));

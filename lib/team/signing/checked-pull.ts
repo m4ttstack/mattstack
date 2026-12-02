@@ -9,7 +9,7 @@ import { manifestAt, type HeldScope } from "./commit-signed.ts";
 import { gitAt, isAncestor, type Git } from "./git.ts";
 import { gitRunner, type GitRunner } from "./git-run.ts";
 import { manifestHash, sameFiles } from "./manifest.ts";
-import { plainRebase, stripRebaseResign, type RebaseStep } from "./resign-rebase.ts";
+import { leaveFetchedBehind, plainRebase, stripRebaseResign, type RebaseStep } from "./resign-rebase.ts";
 import { scopesAt } from "./scopes.ts";
 import type { Signer } from "./sshsig.ts";
 import { applyWalk, loadTrustRecord, writeFileDurably, type TrustRecord } from "./trust-store.ts";
@@ -113,12 +113,15 @@ export async function checkedPull(o: CheckedPullInput): Promise<CheckedPull> {
   } catch (err) {
     return { outcome: "held", why: `rt could not check the org's history: ${err instanceof Error ? err.message : String(err)}`, scopesHeld: [] };
   }
-  if (!signed) return integrate(o, git, run, head, tip, null);
+  if (!signed) return integrate(o, git, run, head, tip, null, []);
 
   let record: TrustRecord;
   let mergesDecided: string[] = [];
+  const fetched: string[] = [];
   try {
     const existing = loadTrustRecord(o.org, o.branch);
+    // Read before the check moves it: what the remote served before this fetch is never this Mac's own work.
+    if (existing !== null) fetched.push(existing.state.mark);
     if (existing === null) {
       // A bootstrap judges the conversion by the HEAD this Mac held before it ever saw a signed tip, so only the first is kept.
       if (!existsSync(preBumpHeadPath(o.org))) writeFileDurably(preBumpHeadPath(o.org), `${head}\n`);
@@ -134,7 +137,9 @@ export async function checkedPull(o: CheckedPullInput): Promise<CheckedPull> {
   }
   const rewound = heldScopes(record).filter((s) => s.kind === "rewound").map((s) => s.scope);
   if (rewound.length > 0) return { outcome: "held", why: `The org's history was rewritten, so rt is waiting for an owner to restore ${rewound.join(", ")}.`, record, scopesHeld: heldScopes(record) };
-  const integrated = await integrate(o, git, run, head, tip, record);
+  const reflog = await git.run(["log", "-g", "--format=%H", tipRef]);
+  if (reflog.code === 0) fetched.push(...reflog.stdout.split("\n").filter((l) => /^[0-9a-f]{40,64}$/.test(l)));
+  const integrated = await integrate(o, git, run, head, tip, record, fetched);
   return mergesDecided.length > 0 ? { ...integrated, mergesDecided } : integrated;
 }
 
@@ -152,7 +157,7 @@ async function unsignedAhead(git: Git, record: TrustRecord, tip: string, head: s
   return false;
 }
 
-async function integrate(o: CheckedPullInput, git: Git, run: GitRunner, head: string, tip: string, record: TrustRecord | null): Promise<CheckedPull> {
+async function integrate(o: CheckedPullInput, git: Git, run: GitRunner, head: string, tip: string, record: TrustRecord | null, fetched: string[]): Promise<CheckedPull> {
   const scopesHeld = record === null ? [] : heldScopes(record);
   const done = async (r: Omit<CheckedPull, "scopesHeld" | "record">): Promise<CheckedPull> => {
     if (record === null) return { ...r, scopesHeld };
@@ -174,12 +179,18 @@ async function integrate(o: CheckedPullInput, git: Git, run: GitRunner, head: st
   };
   try {
     if (head === tip) return done({ outcome: "up-to-date" });
-    if (await isAncestor(git, tip, head)) return record !== null && (await unsignedAhead(git, record, tip, head)) ? resign() : done({ outcome: "up-to-date" });
     if (await isAncestor(git, head, tip)) {
       const ff = await run(["merge", "-q", "--ff-only", tip]);
       if (ff.code !== 0) return done({ outcome: "refused", why: (ff.stderr || ff.stdout).trim() || "git could not fast-forward the copy" });
       return done({ outcome: "fast-forwarded" });
     }
+    if (record !== null) {
+      const left = await leaveFetchedBehind({ git, p: o.p, org: o.org, branch: o.branch, tip, fetched });
+      if ("refused" in left) return done({ outcome: "refused", why: left.refused });
+      if (left.moved === "reset") return done({ outcome: "reset" });
+      if (left.moved === "replayed") return resign();
+    }
+    if (await isAncestor(git, tip, head)) return record !== null && (await unsignedAhead(git, record, tip, head)) ? resign() : done({ outcome: "up-to-date" });
     if (record === null) {
       const r = await (o.rebase ?? plainRebase(o.p, o.dir))(tip);
       return done(r.ok ? { outcome: "rebased" } : { outcome: r.outcome, why: r.detail });

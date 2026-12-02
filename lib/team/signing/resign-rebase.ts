@@ -126,6 +126,48 @@ async function putBack(real: GitRunner, kept: string): Promise<boolean> {
   return false;
 }
 
+export type LeftBehind = { moved: "none" } | { moved: "reset" } | { moved: "replayed" } | { refused: string };
+
+/**
+ * Commits ahead of `tip` that came from the remote (reachable from a tip this clone fetched before) are never this Mac's
+ * to re-sign: the remote dropped them. They are left behind; this Mac's own commits on top are replayed onto the last
+ * commit they share with `tip`, so the strip, rebase and re-sign that follow see only this Mac's work.
+ */
+export async function leaveFetchedBehind(o: { git: Git; p: Probes; org: string; branch: string; tip: string; fetched: string[] }): Promise<LeftBehind> {
+  const { dir } = await dirOf(o.git);
+  const real = gitRunner(o.p, dir);
+  const known: string[] = [];
+  for (const f of new Set(o.fetched)) if (f !== o.tip && (await real(["cat-file", "-e", `${f}^{commit}`])).code === 0) known.push(f);
+  if (known.length === 0) return { moved: "none" };
+  const ahead = (await mustRun(real, ["rev-list", "--count", "HEAD", `^${o.tip}`])).trim();
+  const own = (await mustRun(real, ["rev-list", "--reverse", "--topo-order", "HEAD", `^${o.tip}`, ...known.map((f) => `^${f}`)])).split("\n").filter((l) => l !== "");
+  if (own.length === Number(ahead)) return { moved: "none" };
+  if (own.length === 0) {
+    const reset = await real(["reset", "-q", "--keep", o.tip]);
+    return reset.code === 0 ? { moved: "reset" } : { refused: (reset.stderr || reset.stdout).trim() || "git could not move the copy" };
+  }
+  const upstream = (await mustRun(real, ["rev-parse", "--verify", `${own[0]}^`])).trim();
+  const between = (await mustRun(real, ["rev-list", "--count", `${upstream}..HEAD`])).trim();
+  const base = await real(["merge-base", upstream, o.tip]);
+  if (Number(between) !== own.length || base.code !== 0) return { refused: "The org's branch dropped changes this copy holds under its own commits, so rt left the copy alone. Ask an org admin." };
+  const before = (await mustRun(real, ["rev-parse", "--verify", "HEAD"])).trim();
+  const localBefore = { ...(loadTrustRecord(o.org, o.branch)?.local ?? {}) };
+  const kept = await keepWork(real);
+  // The manifests are set aside as the main path does, so the replay never text-merges one; the re-sign writes them anew.
+  await stripLocalManifests({ git: o.git, p: o.p, org: o.org, branch: o.branch, base: upstream });
+  const replay = await real(["rebase", "-q", "--onto", base.stdout.trim(), upstream]);
+  if (replay.code !== 0) {
+    const gitDir = (await mustRun(real, ["rev-parse", "--absolute-git-dir"])).trim();
+    if (existsSync(join(gitDir, "rebase-merge")) || existsSync(join(gitDir, "rebase-apply"))) await real(["rebase", "--abort"]);
+    await mustRun(real, ["reset", "-q", "--hard", before]);
+    await editLocal(o.org, o.branch, () => localBefore);
+    if (kept !== null) await putBack(real, kept);
+    return { refused: `The org's branch dropped changes this copy's own commits build on, so rt left the copy alone: ${`${replay.stdout}\n${replay.stderr}`.trim() || "the replay stopped"}` };
+  }
+  if (kept !== null) await putBack(real, kept);
+  return { moved: "replayed" };
+}
+
 /**
  * The one way a signed clone with local commits takes in the remote: uncommitted work is kept under its own ref and the
  * tree cleaned, local manifests are stripped, the rebase runs, the kept work goes back, and everything since the tip is
