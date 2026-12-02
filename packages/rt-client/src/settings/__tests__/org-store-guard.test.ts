@@ -50,6 +50,13 @@ describe("admins and org owners", () => {
     expect(orgStoreChangeRefusal({ kind: "admin" }, store(), store({ "board.tabs": ["b"] }))).toBeNull();
     expect(orgStoreChangeRefusal({ kind: "admin" }, store(), owners(["dev0", "dev1"]))).toMatch(/owner/);
   });
+
+  test("an admin may not plant or change a versioned spelling of the roles block", () => {
+    expect(orgStoreChangeRefusal({ kind: "admin" }, store(), store({ "mattstack.org@2": { owners: ["dev1"], admins: [], teams: {} } }))).toMatch(/owner/);
+    expect(orgStoreChangeRefusal({ kind: "admin" }, store(), store({ "mattstack.org@2": { owners: [], admins: ["dev1"] } }))).toMatch(/owner/);
+    const versioned = store({ "mattstack.org@2": { owners: ["dev0"] } });
+    expect(orgStoreChangeRefusal({ kind: "admin" }, versioned, store({ "mattstack.org@2": { owners: ["dev0"] }, "board.tabs": ["b"] }))).toBeNull();
+  });
   test("an org owner may change the owners list", () => {
     expect(orgStoreChangeRefusal({ kind: "org-owner" }, store(), owners(["dev0", "dev1"]))).toBeNull();
   });
