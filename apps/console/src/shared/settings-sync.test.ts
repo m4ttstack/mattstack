@@ -25,6 +25,31 @@ function status(over: Partial<TeamStatusJson> = {}): TeamStatusJson {
 }
 
 describe('deriveSyncState', () => {
+  it('reads the sync fields whatever the signing state says, null or held', () => {
+    expect(deriveSyncState(status({ signing: null }), NOW)).toEqual({
+      kind: 'pushed',
+      lastPushAt: Date.parse('2026-11-23T11:50:00.000Z'),
+    });
+    const held = status({
+      pending: [{ path: 'mattstack/teams/web/settings.team.jsonc' }],
+      signing: {
+        anchored: true,
+        held: [
+          {
+            scope: 'team:web',
+            reason: 'stale-signer',
+            since: '2026-11-23T11:00:00.000Z',
+            by: { name: 'dev2', verified: true },
+            files: ['mattstack/teams/web/settings.team.jsonc'],
+            clears: 'review',
+          },
+        ],
+        pushWaitsOn: ['team:web'],
+      },
+    });
+    expect(deriveSyncState(held, NOW)).toEqual({ kind: 'waiting', count: 1 });
+  });
+
   it('a missing status reads unknown', () => {
     expect(deriveSyncState(null, NOW)).toEqual({ kind: 'unknown' });
   });
