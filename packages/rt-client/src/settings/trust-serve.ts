@@ -161,7 +161,8 @@ function recordBranch(h: string, org: string): string | null {
 /**
  * The branch whose record a team pack's pin follows: the data branch (the one this Mac remembers, else the marker's,
  * never this Mac's trial), so a clone on a trial branch keeps its packs at the data branch's accepted state, as an
- * unsigned org's packs stay at the data branch. HEAD's branch only when neither names one.
+ * unsigned org's packs stay at the data branch. HEAD's branch only when neither names one and HEAD is not this Mac's
+ * trial; otherwise null.
  */
 export function pinRecordBranchOf(org: string, homeDir: string = ambientHome()): string | null {
   const local = readJsonc(teamLocalPathUnder(homeDir, org));
@@ -170,7 +171,9 @@ export function pinRecordBranchOf(org: string, homeDir: string = ambientHome()):
     const named = readJsonc(join(orgDirUnder(homeDir, org), rel))?.dataBranch;
     if (typeof named === "string" && named !== "" && named !== local?.trialBranch) return plainBranch(named);
   }
-  return headBranch(homeDir, org);
+  // HEAD only when it is not this Mac's trial: a trial never chooses what installs, so none is chosen (packs hold).
+  const head = headBranch(homeDir, org);
+  return head !== null && head === local?.trialBranch ? null : head;
 }
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
