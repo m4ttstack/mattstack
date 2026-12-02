@@ -240,7 +240,8 @@ processes) with `test-timings.json`, then the tests CI reads by path in their
 own call. A diff the scope script would skip runs nothing. A diff it would
 make full does not run the whole suite here, where it takes about three times
 as long as CI's shards and CI runs it on the PR and in the queue anyway: it
-runs what the rest of the diff reaches, and the summary's `leftToCi` names
+runs the test files the rest of the diff reaches by name (`--changed` would
+read the files left to CI from git too), and the summary's `leftToCi` names
 each file that alone sends CI to the full suite (20 at most).
 `RT_CHECK_FULL=1` runs the whole suite here, `no-*` guards included; otherwise
 the guards are left to the `guards` job. A full run builds

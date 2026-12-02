@@ -76,9 +76,16 @@ export function planLocalCheck(
     }
   }
   const extra = (decision.extra ?? []).map((f) => `./${f}`);
-  const reached = selectedTests(local, scope.tests, scope.graph).length;
+  const selected = selectedTests(local, scope.tests, scope.graph);
+  const reached = selected.length;
   if (decision.mode === "skip" || (reached === 0 && extra.length === 0)) {
     return { mode: "skip", buildClient: false, dirs: [], changedArg: null, extra: [], processes: 0, leftToCi };
+  }
+  // --changed would read the files left to CI from git all the same and could
+  // select most of the suite through them, so this run names its tests instead.
+  if (leftToCi.length > 0) {
+    const files = [...new Set([...selected.map((f) => `./${f}`), ...extra])];
+    return { mode: "changed", buildClient: false, dirs: files, changedArg: null, extra: [], processes: Math.min(processes, files.length), leftToCi };
   }
   return {
     mode: "changed",
@@ -220,8 +227,8 @@ async function main(started: number): Promise<number> {
   const scope = collectSources();
   const changed = changedFiles(base, head, cwd);
   const plan = planLocalCheck(base, head, full, scope, changed);
-  const reached = plan.mode === "changed" ? selectedTests(changed, scope.tests, scope.graph) : plan.mode === "full" ? scope.tests : [];
-  const files = new Set([...reached, ...plan.extra.map((f) => f.replace(/^\.\//, ""))]).size;
+  const reached = plan.mode === "full" ? scope.tests : plan.changedArg ? selectedTests(changed, scope.tests, scope.graph) : plan.dirs;
+  const files = new Set([...reached, ...plan.extra].map((f) => f.replace(/^\.\//, ""))).size;
   console.error(`local-check: ${plan.mode}, ${files} test file(s), ${plan.processes} process(es)`);
   if (plan.leftToCi.length) console.error(`local-check: CI runs the full suite for ${plan.leftToCi.join(", ")}; RT_CHECK_FULL=1 runs it here`);
 

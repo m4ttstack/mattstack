@@ -80,11 +80,13 @@ describe("planLocalCheck", () => {
   });
 
   describe("a diff CI would run in full", () => {
-    test("leaves the full suite to CI and runs what the rest of the diff reaches", () => {
+    test("leaves the full suite to CI and names the tests the rest of the diff reaches, with no --changed", () => {
       const plan = planLocalCheck(BASE, HEAD, false, scope, ["bun.lock", "lib/cart.ts", "rt-tray/build.sh"]);
       expect(plan.mode).toBe("changed");
-      expect(plan.changedArg).toBe(`--changed=${BASE}`);
-      expect(plan.extra).toEqual(["./lib/__tests__/dev-mode.test.ts"]);
+      expect(plan.changedArg).toBeNull();
+      expect(plan.dirs).toEqual(["./lib/__tests__/cart.test.ts", "./lib/__tests__/dev-mode.test.ts"]);
+      expect(plan.extra).toEqual([]);
+      expect(plan.processes).toBe(Math.min(2, processCount(availableParallelism())));
       expect(plan.buildClient).toBe(false);
       expect(plan.leftToCi).toEqual(["bun.lock"]);
     });
