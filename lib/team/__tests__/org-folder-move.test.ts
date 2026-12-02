@@ -155,6 +155,33 @@ describe("the trust folder", () => {
     expect(result).toMatchObject({ ok: true, records: { trust: "copied" } });
   });
 
+  test("cleanup carries a record a writer created under the old name after the copy, and drops set-aside stale folders", () => {
+    const moved = JSON.stringify({ joinedByRt: true, forgeUsername: "dev1", movedFrom: "widgets" });
+    const t = trustFiles("widgets");
+    const p = probes({ [`${RT}/teams/widgets.json`]: record, ...t.files }, { ...t.dirs, [TRUST]: ["widgets", "acme.stale-1"], [`${TRUST}/acme.stale-1`]: [] });
+    copyOrgRecords(p, "widgets", "acme");
+    p.writeFile(`${RT}/teams/acme.json`, moved);
+    p.writeFile(`${TRUST}/widgets/trial.json`, JSON.stringify({ v: 1, org: "widgets", branch: "trial" }));
+    p.calls.renames.length = 0;
+    t.dirs[`${TRUST}/widgets`]!.push("trial.json");
+    cleanupMovedRecords(p, "acme", () => false);
+    expect(JSON.parse(p.readFile(`${TRUST}/acme/trial.json`)!)).toMatchObject({ org: "acme", branch: "trial" });
+    expect(p.exists(`${TRUST}/widgets/trial.json`)).toBe(false);
+    expect(p.exists(`${TRUST}/acme.stale-1`)).toBe(false);
+  });
+
+  test("a move whose folder already has its name takes no trust lock", async () => {
+    const t = trustFiles("acme");
+    t.dirs[`${TRUST}/acme`]!.push("main.json.lock");
+    t.dirs[`${TRUST}/acme/main.json.lock`] = [];
+    const p = probes({ [`${RT}/teams/acme.json`]: record, ...t.files }, { ...t.dirs, ...dirsFor(`${MS}/orgs`, "acme") });
+    const started = Date.now();
+    const result = await runOrgMove(p, { from: `${MS}/orgs/acme`, to: `${MS}/orgs/acme`, locate: async () => ({ ok: true, moved: false }) });
+    expect(result.ok).toBe(true);
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(p.exists(`${TRUST}/acme/main.json.lock`)).toBe(true);
+  });
+
   test("an interrupted move leaves the old trust folder intact and the new record readable", async () => {
     const t = trustFiles("widgets");
     const p = probes({ [`${RT}/teams/widgets.json`]: record, ...t.files }, { ...t.dirs, ...dirsFor(`${MS}/orgs`, "widgets") });

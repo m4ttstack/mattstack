@@ -127,6 +127,22 @@ export function copyOrgRecords(p: MoveProbes, folder: string, org: string): Reco
   });
 }
 
+/** A record a writer created under the old name after the records stage copied the folder: carried before the old folder goes, with its scope copies. */
+function carryLateTrustRecords(p: MoveProbes, old: string, org: string): void {
+  const from = trustOrgDirUnder(p.home, old);
+  const to = trustOrgDirUnder(p.home, org);
+  for (const name of p.readDir(from)) {
+    if (trustRecordBranch(name) === null || p.exists(join(to, name))) continue;
+    const branchDir = name.slice(0, -".json".length);
+    if (p.exists(join(from, branchDir)) && !p.exists(join(to, branchDir))) copyTree(p, join(from, branchDir), join(to, branchDir));
+    const raw = p.readFile(join(from, name));
+    if (raw === null) continue;
+    const temp = join(to, `${name}.${process.pid}.tmp`);
+    p.writeFile(temp, renameTrustRecord(raw, old, org), RECORD_MODE);
+    p.rename(temp, join(to, name));
+  }
+}
+
 /** Removes the records a copied `<org>.json` says it came from, once no folder of that name is left, and clears the tie. A record with no `movedFrom` is never touched. */
 export function cleanupMovedRecords(p: MoveProbes, org: string, folderExists: (name: string) => boolean): string[] {
   const teamsTie = readTeamLocal(p, org).movedFrom;
@@ -141,8 +157,15 @@ export function cleanupMovedRecords(p: MoveProbes, org: string, folderExists: (n
   }
   const oldTrust = trustOrgDirUnder(p.home, old);
   if (p.exists(oldTrust)) {
+    carryLateTrustRecords(p, old, org);
     p.removeDir(oldTrust);
     removed.push(oldTrust);
+  }
+  const trustRoot = dirname(oldTrust);
+  for (const name of p.readDir(trustRoot)) {
+    if (!name.startsWith(`${org}.stale-`)) continue;
+    p.removeDir(join(trustRoot, name));
+    removed.push(join(trustRoot, name));
   }
   if (trustTie !== undefined) p.removeFile(join(trustOrgDirUnder(p.home, org), TRUST_MOVED_FROM));
   withRecordLock(p, org, () => {
@@ -211,7 +234,7 @@ export async function runOrgMove(p: MoveProbes, req: { from: string; to: string;
   if (req.from !== req.to && p.exists(req.to) && p.exists(req.from)) return fail("folder", `${req.to} already exists`);
 
   try {
-    base.records = await withTrustLocks(p, folder, () => copyOrgRecords(p, folder, org));
+    base.records = folder === org ? copyOrgRecords(p, folder, org) : await withTrustLocks(p, folder, () => copyOrgRecords(p, folder, org));
   } catch (err) {
     return fail("records", err instanceof Error ? err.message : String(err));
   }
