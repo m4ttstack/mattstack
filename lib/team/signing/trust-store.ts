@@ -276,39 +276,48 @@ export function acceptedPinRef(scope: ScopeId): string {
   return `mattstack/accepted/${scopeDirName(scope)}`;
 }
 
+/** A tag at either of these leaves no room for the pin tags under it; a fetch can bring one from origin. */
+const PIN_BLOCKERS = ["refs/tags/mattstack", "refs/tags/mattstack/accepted"];
+
 /**
  * Points each scope's pin tag at its newest local or accepted link's commit and removes the tag of a scope with neither.
- * A branch of the same name goes too: Claude Code's `clone --branch` would take it before the tag. Returns the tags git
- * could not point; the record is already saved, and the next write points them again.
+ * A branch of the same name is set aside too, since Claude Code's `clone --branch` would take it before the tag, and so
+ * is a tag that blocks the pins' folder. One listing says what is there, and only refs that differ are written. Returns
+ * the tags git could not point; the record is already saved, and the next write points them again.
  */
 export async function syncPinTags(git: Git, record: TrustRecord): Promise<string[]> {
+  const listed = await git.run(["for-each-ref", "--format=%(refname) %(objectname)", "refs/tags/mattstack", "refs/heads/mattstack/accepted"]);
+  // Unlisted, every ref is treated as possibly there and written.
+  const there = listed.code === 0 ? new Map(listed.stdout.split("\n").filter(Boolean).map((l) => l.split(" ") as [string, string])) : null;
+  const present = (ref: string): boolean => there === null || there.has(ref);
+  for (const blocker of PIN_BLOCKERS) if (present(blocker)) await setAside(git, record, blocker, "would leave no room for the accepted pins");
   const failed: string[] = [];
   for (const scope of scopesOf(record.state.scopes, record.local, record.serve)) {
     const commit = record.local[scope]?.commit ?? record.state.scopes[scope]?.commit;
     const ref = `refs/tags/${acceptedPinRef(scope)}`;
     // A branch left in place would install in place of the tag, so its pack counts as stuck.
-    if (!(await setAsideShadowingBranch(git, record, acceptedPinRef(scope)))) {
+    if (present(`refs/heads/${acceptedPinRef(scope)}`) && !(await setAside(git, record, `refs/heads/${acceptedPinRef(scope)}`, "would shadow the accepted pin"))) {
       failed.push(ref);
       continue;
     }
+    if (there !== null && (commit === undefined ? !there.has(ref) : there.get(ref) === commit)) continue;
     const r = commit === undefined ? await git.run(["update-ref", "-d", ref]) : await git.run(["update-ref", ref, commit]);
     if (r.code !== 0 && commit !== undefined) failed.push(ref);
   }
   return failed;
 }
 
-/** A branch named like a pin is moved under refs/mattstack/shadowed/, so the commits it reached stay reachable, and said so. False when one is still there. */
-async function setAsideShadowingBranch(git: Git, record: TrustRecord, pin: string): Promise<boolean> {
-  const branch = `refs/heads/${pin}`;
-  const at = await git.run(["rev-parse", "--verify", "--quiet", branch]);
+/** Moves `ref` under refs/mattstack/shadowed/, so the commits it reached stay reachable, and says so. False when it is still there. */
+async function setAside(git: Git, record: TrustRecord, ref: string, harm: string): Promise<boolean> {
+  const at = await git.run(["rev-parse", "--verify", "--quiet", ref]);
   if (at.code !== 0) return true;
-  const aside = `refs/mattstack/shadowed/${pin.split("/").pop()}-${Date.now()}`;
-  if ((await git.run(["update-ref", aside, at.stdout.trim()])).code !== 0) {
-    warn("trust-store", `a branch named ${pin} would shadow the accepted pin, and rt could not set it aside, so it left it`, { context: { org: record.org } });
+  const shown = ref.replace(/^refs\/(heads|tags)\//, "");
+  const aside = `refs/mattstack/shadowed/${shown.replaceAll("/", "-")}-${Date.now()}`;
+  if ((await git.run(["update-ref", aside, at.stdout.trim()])).code !== 0 || (await git.run(["update-ref", "-d", ref])).code !== 0) {
+    warn("trust-store", `${ref} ${harm}, and rt could not set it aside, so it left it`, { context: { org: record.org } });
     return false;
   }
-  await git.run(["update-ref", "-d", branch]);
-  warn("trust-store", `moved the branch ${pin} to ${aside}: Claude Code would install it in place of the accepted pin`, { context: { org: record.org } });
+  warn("trust-store", `moved ${ref} to ${aside}: it ${harm}`, { context: { org: record.org } });
   return true;
 }
 

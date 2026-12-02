@@ -240,6 +240,50 @@ describe("signed orgs pin each team pack to its accepted commit", () => {
     }
   });
 
+  test("a tag named mattstack or mattstack/accepted (a fetch can bring one) is set aside, so the pins under it can be written", async () => {
+    for (const blocker of ["mattstack", "mattstack/accepted"]) {
+      const s = await signedWorld();
+      try {
+        const record = await s.check();
+        for (const tag of s.w.git_("tag", "--list", "mattstack/*").split("\n").filter(Boolean)) s.w.git_("tag", "-d", tag);
+        s.w.git_("tag", blocker, s.w.conversion);
+        expect(await s.m.store.syncPinTags(s.w.git, record)).toEqual([]);
+        expect(s.w.git_("rev-parse", "refs/tags/mattstack/accepted/team-widgets^{commit}").trim()).toBe(s.accepted);
+        expect(s.w.git_("for-each-ref", "--format=%(objectname)", "refs/mattstack/shadowed/").trim()).toBe(s.w.conversion);
+      } finally {
+        s.cleanup();
+      }
+    }
+  });
+
+  test("pins already at their commits are left alone: no ref is written", async () => {
+    const s = await signedWorld();
+    try {
+      const record = await s.check();
+      const writes: string[][] = [];
+      const counting = { run: async (args: string[]) => (args[0] === "update-ref" && writes.push(args), s.w.git.run(args)), bytes: s.w.git.bytes };
+      expect(await s.m.store.syncPinTags(counting, record)).toEqual([]);
+      expect(writes).toEqual([]);
+    } finally {
+      s.cleanup();
+    }
+  });
+
+  test("a shadowing branch git cannot delete counts as left in place", async () => {
+    const s = await signedWorld();
+    try {
+      const record = await s.check();
+      s.w.git_("branch", "mattstack/accepted/team-widgets", s.w.conversion);
+      const failing = {
+        run: async (args: string[]) => (args[0] === "update-ref" && args[1] === "-d" && args[2] === "refs/heads/mattstack/accepted/team-widgets" ? { code: 1, stdout: "" } : s.w.git.run(args)),
+        bytes: s.w.git.bytes,
+      };
+      expect(await s.m.store.syncPinTags(failing, record)).toEqual(["refs/tags/mattstack/accepted/team-widgets"]);
+    } finally {
+      s.cleanup();
+    }
+  });
+
   test("a pin tag git cannot move is reported, not thrown, after the record is saved", async () => {
     const s = await signedWorld();
     try {
@@ -263,6 +307,7 @@ describe("signed orgs pin each team pack to its accepted commit", () => {
     try {
       await s.check();
       const tags = join(s.w.root, ".git", "refs", "tags", "mattstack", "accepted");
+      s.w.git_("tag", "-f", "mattstack/accepted/team-widgets", s.w.conversion);
       s.m.fs.mkdirSync(tags, { recursive: true });
       s.m.fs.writeFileSync(join(tags, "team-widgets.lock"), "");
       const r = await s.m.gm.writeGeneratedMarketplace(s.w.p, "acme");
@@ -282,6 +327,7 @@ describe("signed orgs pin each team pack to its accepted commit", () => {
     try {
       await s.check();
       const tags = join(s.w.root, ".git", "refs", "tags", "mattstack", "accepted");
+      s.w.git_("tag", "-f", "mattstack/accepted/org", s.w.conversion);
       s.m.fs.mkdirSync(tags, { recursive: true });
       s.m.fs.writeFileSync(join(tags, "org.lock"), "");
       const r = await s.m.gm.writeGeneratedMarketplace(s.w.p, "acme");

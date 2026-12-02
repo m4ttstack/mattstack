@@ -676,7 +676,7 @@ export async function joinRedeem(
       updateTeamLocal(p, pointer.team, { joinedByRt: priorJoined });
       return gitAccessResult(pointer, lastGit ?? { code: 1, stdout: "", stderr: err.log ?? "" });
     }
-    const git = gitWithRtCredential(["clone", "--sparse", ...(branch ? ["--single-branch", "--branch", branch] : []), pointer.remote, dir], Boolean(token), GIT_ENV, { remote: pointer.remote });
+    const git = gitWithRtCredential(["clone", "--sparse", "--no-tags", ...(branch ? ["--single-branch", "--branch", branch] : []), pointer.remote, dir], Boolean(token), GIT_ENV, { remote: pointer.remote });
     const clone = await p.exec(git.argv, { env: git.env });
     if (clone.code !== 0) {
       updateTeamLocal(p, pointer.team, { joinedByRt: priorJoined });

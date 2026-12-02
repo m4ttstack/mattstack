@@ -576,7 +576,7 @@ describe("joinRedeem", () => {
     const result = await joinRedeem(p, relay.client, () => NO_SECRETS, { code: CODE }, seams);
 
     expect(result.access).toBe("ok");
-    expect(p.calls.exec).toContainEqual(["git", "clone", "--sparse", REMOTE, TEAM_DIR]);
+    expect(p.calls.exec).toContainEqual(["git", "clone", "--sparse", "--no-tags", REMOTE, TEAM_DIR]);
     expect(relay.callOrder).toEqual(["fetch", "redeem", "reply"]);
     expect(relay.redeemCalls).toEqual([ID_HEX]);
 
@@ -629,7 +629,7 @@ describe("joinRedeem", () => {
       const result = await joinRedeem(p, relay.client, () => NO_SECRETS, { code: CODE }, baseJoinRedeemSeams().seams);
 
       expect(result.access).toBe("ok");
-      expect(clonesOf(calls)).toEqual([["git", "clone", "--sparse", "--single-branch", "--branch", "mattstack", REMOTE, TEAM_DIR]]);
+      expect(clonesOf(calls)).toEqual([["git", "clone", "--sparse", "--no-tags", "--single-branch", "--branch", "mattstack", REMOTE, TEAM_DIR]]);
       expect(calls.some((argv) => argv.includes("show"))).toBe(false);
     });
 
@@ -640,7 +640,7 @@ describe("joinRedeem", () => {
       const result = await joinRedeem(p, fakeRelay().client, () => NO_SECRETS, { code: CODE }, baseJoinRedeemSeams().seams);
 
       expect(result.access).toBe("ok");
-      expect(clonesOf(calls)).toEqual([["git", "clone", "--sparse", "--single-branch", "--branch", "mattstack", REMOTE, TEAM_DIR]]);
+      expect(clonesOf(calls)).toEqual([["git", "clone", "--sparse", "--no-tags", "--single-branch", "--branch", "mattstack", REMOTE, TEAM_DIR]]);
     });
 
     test("an invite without dataBranch against a layout 3 org clones the default branch as before", async () => {
@@ -650,7 +650,7 @@ describe("joinRedeem", () => {
       const result = await joinRedeem(p, fakeRelay().client, () => NO_SECRETS, { code: CODE }, baseJoinRedeemSeams().seams);
 
       expect(result.access).toBe("ok");
-      expect(clonesOf(calls)).toEqual([["git", "clone", "--sparse", REMOTE, TEAM_DIR]]);
+      expect(clonesOf(calls)).toEqual([["git", "clone", "--sparse", "--no-tags", REMOTE, TEAM_DIR]]);
       expect(calls).toContainEqual(["git", "sparse-checkout", "set", "--cone", ...ORG_CLONE_FOLDERS]);
     });
 
@@ -676,7 +676,7 @@ describe("joinRedeem", () => {
         const result = await joinRedeem(p, fakeRelay().client, () => NO_SECRETS, { code: CODE }, baseJoinRedeemSeams().seams);
 
         expect(result.access).toBe("ok");
-        expect(clonesOf(calls)).toEqual([["git", "clone", "--sparse", "--single-branch", "--branch", "mattstack", REMOTE, TEAM_DIR]]);
+        expect(clonesOf(calls)).toEqual([["git", "clone", "--sparse", "--no-tags", "--single-branch", "--branch", "mattstack", REMOTE, TEAM_DIR]]);
       });
     }
 
@@ -687,7 +687,7 @@ describe("joinRedeem", () => {
       const result = await joinRedeem(p, fakeRelay().client, () => NO_SECRETS, { code: CODE }, baseJoinRedeemSeams().seams);
 
       expect(result.access).toBe("ok");
-      expect(clonesOf(calls)).toEqual([["git", "clone", "--sparse", "--single-branch", "--branch", "mattstack", REMOTE, TEAM_DIR]]);
+      expect(clonesOf(calls)).toEqual([["git", "clone", "--sparse", "--no-tags", "--single-branch", "--branch", "mattstack", REMOTE, TEAM_DIR]]);
     });
 
     test("with no pointer and no mattstack branch, join asks for a new invite and leaves the invite unused", async () => {
@@ -1790,7 +1790,7 @@ describe("joinRedeem", () => {
       const result = await joinRedeem(p, relay.client, () => NO_SECRETS, { code: CODE }, seams);
 
       expect(result.access).toBe("unreachable");
-      expect(p.calls.exec).toContainEqual(["git", "clone", "--sparse", REMOTE, TEAM_DIR]);
+      expect(p.calls.exec).toContainEqual(["git", "clone", "--sparse", "--no-tags", REMOTE, TEAM_DIR]);
       expect(result.message).not.toMatch(/invite.*(dead|unknown|expired)/i);
     });
 
@@ -1885,7 +1885,7 @@ describe("joinRedeem", () => {
     expect(message).toContain("Join again to finish; you do not need a new code.");
     expect((caught as JoinKeyExchangeError).detail).toBeDefined();
     // The clone and the redeem really did happen — this is a reportable half-state, not a rollback.
-    expect(p.calls.exec).toContainEqual(["git", "clone", "--sparse", REMOTE, TEAM_DIR]);
+    expect(p.calls.exec).toContainEqual(["git", "clone", "--sparse", "--no-tags", REMOTE, TEAM_DIR]);
     expect(relay.redeemCalls).toEqual([ID_HEX]);
   });
 
@@ -1910,7 +1910,7 @@ describe("joinRedeem", () => {
     expect((caught as UserActionableError).next).toBe("gh auth login");
     // The team WAS cloned (identity resolution needs the just-cloned settings), but
     // relay.redeem must never have run — the invite is still valid for a retry.
-    expect(p.calls.exec).toContainEqual(["git", "clone", "--sparse", REMOTE, TEAM_DIR]);
+    expect(p.calls.exec).toContainEqual(["git", "clone", "--sparse", "--no-tags", REMOTE, TEAM_DIR]);
     expect(relay.redeemCalls).toHaveLength(0);
     expect(relay.replyCalls).toHaveLength(0);
   });
