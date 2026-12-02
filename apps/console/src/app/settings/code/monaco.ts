@@ -1,6 +1,7 @@
 import type { MonacoApi } from '@mattstack/app-kit/lazy';
 
 import type { Signature } from './codeApi';
+import { keyName } from './keyName';
 
 let typesLib: { text: string; lib: { dispose(): void } } | null = null;
 
@@ -31,11 +32,10 @@ export function setTypes(api: MonacoApi, text: string) {
   };
 }
 
-const short = (key: string) => key.slice(key.lastIndexOf('.') + 1);
+export const codePath = (key: string) => `file:///team/${keyName(key)}.ts`;
 
-export const codePath = (key: string) => `file:///team/${short(key)}.ts`;
-
-const checkPath = (key: string) => `file:///team/__signature_${short(key)}.ts`;
+const checkPath = (key: string) =>
+  `file:///team/__signature_${keyName(key)}.ts`;
 
 export const expectedType = (sig: Signature) =>
   `(${sig.params.map((t, i) => `p${i}: ${t}`).join(', ')}) => ${sig.returns}`;
@@ -47,7 +47,7 @@ export const expectedType = (sig: Signature) =>
  */
 export function signatureModel(api: MonacoApi, key: string, sig: Signature) {
   const uri = api.Uri.parse(checkPath(key));
-  const check = `import fn from './${short(key)}';\nconst signature: ${expectedType(sig)} = fn;\nexport {};\n`;
+  const check = `import fn from './${keyName(key)}';\nconst signature: ${expectedType(sig)} = fn;\nexport {};\n`;
   const hidden = api.editor.getModel(uri);
   if (hidden) hidden.setValue(check);
   else api.editor.createModel(check, 'typescript', uri);

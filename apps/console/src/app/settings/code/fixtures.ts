@@ -1,4 +1,5 @@
 import type { PreviewChange } from './codeApi';
+import { keyName } from './keyName';
 
 export type SpikeKey = 'ready' | 'authorTurn' | 'reviewerTurn';
 
@@ -114,4 +115,4 @@ export const PREVIEWS: Record<SpikeKey, PreviewChange[]> = {
 
 /** The fixture rows for a full setting key such as `board.code.ready`. */
 export const previewFor = (key: string): PreviewChange[] =>
-  PREVIEWS[key.slice(key.lastIndexOf('.') + 1) as SpikeKey] ?? [];
+  PREVIEWS[keyName(key) as SpikeKey] ?? [];

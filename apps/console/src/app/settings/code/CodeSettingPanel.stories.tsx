@@ -5,6 +5,7 @@ import type { CodeLoad, CodeSettingApi } from './codeApi';
 import { CodeSettingPanel } from './CodeSettingPanel';
 import TYPES from './fixture-api.d.ts.txt?raw';
 import { DEFAULTS, previewFor, type SpikeKey } from './fixtures';
+import { keyName } from './keyName';
 
 const SIGNATURES: Record<SpikeKey, string> = {
   ready: 'ReadyConfig',
@@ -20,7 +21,7 @@ function fakeApi(
   return {
     async load(key) {
       await wait(250);
-      const k = key.slice(key.lastIndexOf('.') + 1) as SpikeKey;
+      const k = keyName(key) as SpikeKey;
       return {
         state: 'ok',
         ts: DEFAULTS[k],

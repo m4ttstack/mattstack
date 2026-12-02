@@ -25,6 +25,7 @@ import type {
 import { CodeEditor, type EditorHandle, type Problem } from './CodeEditor';
 import { refreshCodeList } from './codeList';
 import classes from './CodeSettingPanel.module.css';
+import { keyName } from './keyName';
 
 export type CodeTab = 'code' | 'preview' | 'where';
 
@@ -34,8 +35,6 @@ const sentence = (s: string) => {
   const up = t.charAt(0).toUpperCase() + t.slice(1);
   return /[.!?]$/.test(up) ? up : `${up}.`;
 };
-
-const suffix = (key: string) => key.slice(key.lastIndexOf('.') + 1);
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -50,7 +49,7 @@ function actionText(a: unknown): string {
 
 /** One cell of a preview row, in the board's own words. */
 export function answerText(key: string, v: unknown): string {
-  const k = suffix(key);
+  const k = keyName(key);
   if (k === 'ready') {
     // Anything but a ReadyConfig is shown as it came, never as "not ready".
     if (
