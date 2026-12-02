@@ -1,12 +1,18 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { execFileSync } from "child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { join } from "path";
 import { childEnv } from "../../subprocess.ts";
 import { inviteRecordsPath } from "../invite-records.ts";
 import { renameOrg, type ConvergeOutcome, type RenameSeams } from "../rename.ts";
 import { teamLocalPath } from "../team-local.ts";
 import { cleanupOrgWorlds, orgWorld } from "./org-world.ts";
+import { HASH_1, writeTrustCopy, writeTrustRecord } from "../../../packages/rt-client/test/trust-fixture.ts";
+import { trustCopyDir, trustOrgDir, trustRecordPath } from "../../../packages/rt-client/src/settings/trust-paths.ts";
+import { orgDir } from "../../../packages/rt-client/src/settings/paths.ts";
+import { servedRoot } from "../../../packages/rt-client/src/settings/trust-serve.ts";
+import { loadTrustRecord } from "../signing/trust-store.ts";
+import { runOrgMove } from "../org-folder-move.ts";
 
 afterEach(cleanupOrgWorlds);
 
@@ -51,6 +57,12 @@ describe("renameOrg refusals", () => {
   test("a name with a leftover rt record is refused", async () => {
     const w = orgWorld();
     writeFileSync(teamLocalPath(w.home, "gadgets"), "{}\n");
+    await expect(renameOrg(w.p, "acme", "gadgets", seams())).rejects.toMatchObject({ code: "rename-name-taken", message: "This Mac still has a record of an org called gadgets", why: "Pick another name." });
+  });
+
+  test("a name with a leftover trust folder is refused", async () => {
+    const w = orgWorld();
+    mkdirSync(trustOrgDir("gadgets"), { recursive: true });
     await expect(renameOrg(w.p, "acme", "gadgets", seams())).rejects.toMatchObject({ code: "rename-name-taken", message: "This Mac still has a record of an org called gadgets", why: "Pick another name." });
   });
 
@@ -228,4 +240,40 @@ describe("renameOrg", () => {
     expect(text).toContain("// the org marker");
     expect(text).toContain(`"org": "gadgets"`);
   }, 15_000);
+});
+
+describe("a rename carries the trust folder", () => {
+  /** A signed acme: the org scope served from a copy of the clone's org store, widgets from the tree at HEAD. */
+  function signedWorld() {
+    const w = orgWorld();
+    const head = w.git("rev-parse", "HEAD").trim();
+    writeTrustCopy("acme", "org", HASH_1, { "mattstack/org/settings.org.jsonc": readFileSync(join(w.root, "mattstack/org/settings.org.jsonc"), "utf8") });
+    writeTrustRecord("acme", { serve: { org: { mode: "copy", manifestHash: HASH_1 }, "team:widgets": { mode: "tree", head } } });
+    return { w, head };
+  }
+
+  const move = (w: ReturnType<typeof orgWorld>) => (to: string) => runOrgMove(w.p, { from: orgDir("acme"), to: orgDir(to), locate: async () => ({ ok: true, moved: true }) });
+
+  test("after rt team rename the record loads under the new name and every scope still serves on the renaming Mac", async () => {
+    const { w } = signedWorld();
+    const converge: RenameSeams["converge"] = async () => {
+      const r = await move(w)("gadgets");
+      return r.ok ? { state: "done", detail: "Moved acme" } : { state: "failed", detail: r.error ?? "" };
+    };
+    await renameOrg(w.p, "acme", "gadgets", { forgeToken: async () => null, converge });
+    expect(loadTrustRecord("gadgets", "main")).toMatchObject({ org: "gadgets", branch: "main" });
+    expect(servedRoot("gadgets", "org")).toBe(trustCopyDir("gadgets", "main", "org", HASH_1));
+    // The rename commit moved HEAD past the sha widgets was granted for, and this record holds no accepted copy of it.
+    expect(servedRoot("gadgets", "team:widgets")).toBeNull();
+    expect(existsSync(trustRecordPath("acme", "main"))).toBe(false);
+  }, 15_000);
+
+  test("a second Mac whose folder converges through the same move still serves every scope", async () => {
+    const { w } = signedWorld();
+    const r = await move(w)("gadgets");
+    expect(r).toMatchObject({ ok: true, records: { trust: "copied" } });
+    expect(servedRoot("gadgets", "org")).toBe(trustCopyDir("gadgets", "main", "org", HASH_1));
+    expect(servedRoot("gadgets", "team:widgets")).toBe(orgDir("gadgets"));
+    expect(existsSync(trustOrgDir("acme"))).toBe(false);
+  });
 });

@@ -6,7 +6,8 @@
  * reader keyed on the old folder with its record.
  */
 
-import { basename, dirname } from "path";
+import { basename, dirname, join } from "path";
+import { trustOrgDirUnder } from "../../packages/rt-client/src/settings/trust-paths.ts";
 import type { Probes } from "../setup/probes.ts";
 import { clearInviteMovedFrom, inviteRecordsPath, readInviteMovedFrom } from "./invite-records.ts";
 import { readTeamLocal, teamLocalPath, withRecordLock, writeTeamLocal } from "./team-local.ts";
@@ -15,6 +16,8 @@ export type RecordPiece = "copied" | "present" | "none";
 export interface RecordCopies {
   teams: RecordPiece;
   invites: RecordPiece;
+  /** `rt/trust/<org>/`: the trust records and the copies of what this Mac accepted. */
+  trust: RecordPiece;
 }
 export type LocateFn = (newPath: string) => Promise<{ ok: true; moved: boolean } | { ok: false; error: string }>;
 export type MoveStage = "records" | "folder" | "index" | "cleanup";
@@ -29,7 +32,7 @@ export interface OrgMoveResult {
   stage?: MoveStage;
   error?: string;
 }
-export type MoveProbes = Pick<Probes, "home" | "exists" | "readFile" | "writeFile" | "mkdirp" | "mkdirExclusive" | "removeDir" | "removeFile" | "chmod" | "rename" | "readDir" | "sleepSync">;
+export type MoveProbes = Pick<Probes, "home" | "exists" | "readFile" | "writeFile" | "mkdirp" | "mkdirExclusive" | "removeDir" | "removeFile" | "chmod" | "rename" | "readDir" | "sleepSync" | "statPath" | "copyFile">;
 
 const RECORD_MODE = 0o600;
 
@@ -59,18 +62,57 @@ function stampMovedFrom(folder: string): (raw: string) => string {
   };
 }
 
+function copyTree(p: MoveProbes, from: string, to: string): void {
+  p.mkdirp(to);
+  for (const name of p.readDir(from)) {
+    const src = join(from, name);
+    if (p.statPath(src)?.isDirectory) copyTree(p, src, join(to, name));
+    else p.copyFile(src, join(to, name));
+  }
+}
+
+/** A trust record names its org; the copy names the new one. */
+function renameTrustRecord(raw: string, folder: string, org: string): string {
+  try {
+    const value: unknown = JSON.parse(raw);
+    if (value && typeof value === "object" && !Array.isArray(value) && (value as { org?: unknown }).org === folder) return `${JSON.stringify({ ...value, org }, null, 2)}\n`;
+  } catch {
+    // Not a record rt can read: copied as it is, and loading it under the new name refuses it as it would have under the old.
+  }
+  return raw;
+}
+
+/** Copies `rt/trust/<folder>/` whole into a staging folder, renames each record's org, then renames the folder into place, so a reader sees all of it or none. */
+function copyTrustFolder(p: MoveProbes, folder: string, org: string): RecordPiece {
+  const to = trustOrgDirUnder(p.home, org);
+  if (p.exists(to)) return "present";
+  const from = trustOrgDirUnder(p.home, folder);
+  if (!p.exists(from)) return "none";
+  const staging = `${to}.${process.pid}.tmp`;
+  p.removeDir(staging);
+  copyTree(p, from, staging);
+  for (const name of p.readDir(staging)) {
+    if (!name.endsWith(".json")) continue;
+    const raw = p.readFile(join(staging, name));
+    if (raw !== null) p.writeFile(join(staging, name), renameTrustRecord(raw, folder, org), RECORD_MODE);
+  }
+  p.rename(staging, to);
+  return "copied";
+}
+
 /** `rt/teams/<folder>.json` and `rt/invites/<folder>.json` to `<org>.json`, under the team record lock so a concurrent share or publish cannot land between the read and the copy. With no team record to carry the tie, the invites copy carries it. */
 export function copyOrgRecords(p: MoveProbes, folder: string, org: string): RecordCopies {
   if (folder === org) {
     return {
       teams: p.exists(teamLocalPath(p.home, org)) ? "present" : "none",
       invites: p.exists(inviteRecordsPath(p.home, org)) ? "present" : "none",
+      trust: p.exists(trustOrgDirUnder(p.home, org)) ? "present" : "none",
     };
   }
   return withRecordLock(p, folder, () => {
     const teams = copyFile(p, teamLocalPath(p.home, folder), teamLocalPath(p.home, org), stampMovedFrom(folder));
     const invites = copyFile(p, inviteRecordsPath(p.home, folder), inviteRecordsPath(p.home, org), teams === "none" ? stampMovedFrom(folder) : undefined);
-    return { teams, invites };
+    return { teams, invites, trust: copyTrustFolder(p, folder, org) };
   });
 }
 
@@ -84,6 +126,11 @@ export function cleanupMovedRecords(p: MoveProbes, org: string, folderExists: (n
     if (!p.exists(path)) continue;
     p.removeFile(path);
     removed.push(path);
+  }
+  const oldTrust = trustOrgDirUnder(p.home, old);
+  if (p.exists(oldTrust)) {
+    p.removeDir(oldTrust);
+    removed.push(oldTrust);
   }
   withRecordLock(p, org, () => {
     // writeTeamLocal creates the file, so a move that copied only invites must not reach it.
@@ -114,7 +161,7 @@ function folderExistsBeside(p: MoveProbes, roots: string[]): (name: string) => b
 export async function runOrgMove(p: MoveProbes, req: { from: string; to: string; locate: LocateFn }): Promise<OrgMoveResult> {
   const folder = basename(req.from);
   const org = basename(req.to);
-  const base: OrgMoveResult = { ok: false, from: req.from, to: req.to, records: { teams: "none", invites: "none" }, folderMoved: false, index: "failed", removed: [] };
+  const base: OrgMoveResult = { ok: false, from: req.from, to: req.to, records: { teams: "none", invites: "none", trust: "none" }, folderMoved: false, index: "failed", removed: [] };
   const fail = (stage: MoveStage, error: string): OrgMoveResult => ({ ...base, ok: false, stage, error });
 
   if (req.from !== req.to && p.exists(req.to) && p.exists(req.from)) return fail("folder", `${req.to} already exists`);
