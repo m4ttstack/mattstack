@@ -3,7 +3,8 @@ import { createHash } from "node:crypto";
 function canonicalValue(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonicalValue);
   if (value !== null && typeof value === "object") {
-    const out: Record<string, unknown> = {};
+    // A null prototype keeps an own "__proto__" key a plain object's setter would swallow.
+    const out: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
     for (const key of Object.keys(value).sort()) {
       const v = (value as Record<string, unknown>)[key];
       if (v !== undefined) out[key] = canonicalValue(v);

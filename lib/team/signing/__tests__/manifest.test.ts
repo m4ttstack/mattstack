@@ -67,7 +67,7 @@ describe("manifest", () => {
   });
 
   test("rejects seq 1 with a prev, seq 2 without one, unsorted files, a symlink mode, an extra key, a signer that is not a forge handle", () => {
-    for (const bad of [withBody({ seq: 1, prev: "ab" }), withBody({ seq: 2, prev: null }), withFiles(["b", "a"]), withMode("120000"), { ...sampleManifest(), extra: 1 }, withSigner("../x\nevil")])
+    for (const bad of [withBody({ seq: 1, prev: "a".repeat(64) }), withBody({ seq: 2, prev: null }), withFiles(["b", "a"]), withMode("120000"), { ...sampleManifest(), extra: 1 }, withSigner("../x\nevil")])
       expect(parseManifest(JSON.stringify(bad))).toBeNull();
   });
 
@@ -109,6 +109,12 @@ describe("manifest", () => {
     for (const sig of [`${canonical}\n`, armor([body.slice(0, 75), body.slice(75)]), armor([body]), armor([body.slice(0, 70), body.slice(70, 140), body.slice(140)], ""), ` ${canonical}`, armor(["A!"])]) {
       expect(parseManifest(JSON.stringify({ ...sampleManifest(), sig }))).toBeNull();
     }
+  });
+
+  test("canonical bytes keep an own __proto__ key", () => {
+    const withProto = JSON.parse('{"__proto__": {"x": 1}, "a": 1}') as unknown;
+    expect(new TextDecoder().decode(canonicalBytes(withProto))).toBe('{"__proto__":{"x":1},"a":1}');
+    expect(sha256Hex(canonicalBytes(withProto))).not.toBe(sha256Hex(canonicalBytes({ a: 1 })));
   });
 
   test("files are ordered by UTF-8 bytes, not by locale", () => {

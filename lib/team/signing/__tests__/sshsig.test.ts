@@ -104,9 +104,30 @@ test("ssh-keygen killed by a signal is a check that could not run, not a bad sig
   const sig = await s.sign(bytes("hello"));
   const stub = join(tmp, "stub");
   mkdirSync(stub);
-  writeFileSync(join(stub, "ssh-keygen"), "#!/bin/sh\nexit 143\n");
+  writeFileSync(join(stub, "ssh-keygen"), "#!/bin/sh\nkill -TERM $$\n");
   chmodSync(join(stub, "ssh-keygen"), 0o755);
   await expect(withPath(stub, () => verifySig(bytes("hello"), sig, "dev1", s.publicKey))).rejects.toBeInstanceOf(SignatureCheckUnavailable);
+});
+
+test("an ssh-keygen that cannot read its inputs is a check that could not run, even on exit 255", async () => {
+  const s = await fileSigner("dev1", await makeKey(tmp, "dev1"));
+  const sig = await s.sign(bytes("hello"));
+  const stub = join(tmp, "stub-io");
+  mkdirSync(stub);
+  writeFileSync(join(stub, "ssh-keygen"), "#!/bin/sh\necho \"Couldn't read signature file: Permission denied\" >&2\nexit 255\n");
+  chmodSync(join(stub, "ssh-keygen"), 0o755);
+  await expect(withPath(stub, () => verifySig(bytes("hello"), sig, "dev1", s.publicKey))).rejects.toBeInstanceOf(SignatureCheckUnavailable);
+});
+
+test("an ssh-keygen that exits 255 without rejecting anything (a startup failure) is a check that could not run", async () => {
+  const s = await fileSigner("dev1", await makeKey(tmp, "dev1"));
+  const sig = await s.sign(bytes("hello"));
+  const stub = join(tmp, "stub-fatal");
+  mkdirSync(stub);
+  writeFileSync(join(stub, "ssh-keygen"), "#!/bin/sh\necho \"No user exists for uid 501\" >&2\nexit 255\n");
+  chmodSync(join(stub, "ssh-keygen"), 0o755);
+  await expect(withPath(stub, () => verifySig(bytes("hello"), sig, "dev1", s.publicKey))).rejects.toBeInstanceOf(SignatureCheckUnavailable);
+  await expect(withPath(stub, () => fingerprintOf(s.publicKey))).rejects.toBeInstanceOf(SignatureCheckUnavailable);
 });
 
 test("a temp folder that cannot be made is a check that could not run", async () => {

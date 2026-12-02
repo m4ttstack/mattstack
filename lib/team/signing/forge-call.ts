@@ -37,7 +37,8 @@ const AMBIENT_TOKENS: Record<ForgeRef["provider"], readonly string[]> = {
 export function forgeEnv(ref: ForgeRef): Record<string, string> {
   const blank = Object.fromEntries(AMBIENT_TOKENS[ref.provider].map((name) => [name, ""]));
   if (ref.provider === "github") return { ...blank, GH_HOST: "github.com", ...(ref.token ? { GH_TOKEN: ref.token } : {}) };
-  return { ...blank, GITLAB_HOST: ref.host, ...(ref.token ? { GITLAB_TOKEN: ref.token } : {}) };
+  // glab also reads GITLAB_API_HOST and its API protocol from the environment; pinned, so an ambient http or another server never sees the token.
+  return { ...blank, GITLAB_HOST: ref.host, GITLAB_API_HOST: ref.host, GLAB_API_PROTOCOL: "https", API_PROTOCOL: "https", ...(ref.token ? { GITLAB_TOKEN: ref.token } : {}) };
 }
 
 export function forgeCall(p: Probes, ref: ForgeRef, call: ApiCall): Promise<ExecResult> {
