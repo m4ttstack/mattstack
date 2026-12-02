@@ -63,6 +63,8 @@ describe("git reads", () => {
     await expect(blobs(fake(`${oid} blob 10\nabc`), [oid])).rejects.toThrow();
     await expect(blobs(fake(`${oid} blob x\nabc\n`), [oid])).rejects.toThrow();
     await expect(blobs(fake(`${oid} blob 3\nabcX`), [oid])).rejects.toThrow();
+    await expect(blobs(fake(`${oid} blob \n\n`), [oid])).rejects.toThrow();
+    await expect(blobs(fake(`${oid} blob 0x3\nabc\n`), [oid])).rejects.toThrow();
     expect(await blobs(fake(`${oid} blob 3\nabc\n`), [oid])).toEqual([new TextEncoder().encode("abc")]);
   });
 
@@ -215,7 +217,7 @@ describe("teamsAt and scopeOf", () => {
   test("a git failure reading the org store throws instead of reading as no teams", async () => {
     const w = orgWorld();
     const real = gitAt(w.root);
-    const flaky: Git = { run: async (args) => (args[0] === "cat-file" ? { code: -1, stdout: "" } : real.run(args)), bytes: async (args, stdin) => (args[0] === "cat-file" ? { code: -1, stdout: new Uint8Array() } : real.bytes(args, stdin)) };
+    const flaky: Git = { run: (args) => real.run(args), bytes: async (args, stdin) => (args[0] === "cat-file" ? { code: -1, stdout: new Uint8Array() } : real.bytes(args, stdin)) };
     await expect(teamsAt(flaky, "HEAD")).rejects.toThrow();
     await expect(scopesAt(flaky, "HEAD")).rejects.toThrow();
   });
