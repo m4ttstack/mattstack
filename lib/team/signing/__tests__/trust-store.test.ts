@@ -45,6 +45,25 @@ describe("trust record", () => {
     expect(loadTrustRecord("acme", "other")).toBeNull();
   });
 
+  test("a write the filesystem accepts only part of is finished before the record is published", async () => {
+    const w = await chainWorld();
+    const record = await freshRecord(w);
+    const fs = await import("fs");
+    const write = fs.writeSync;
+    const spy = spyOn(fs, "writeSync").mockImplementation(((fd: number, data: string | Uint8Array, offset?: number, length?: number) => {
+      const bytes = typeof data === "string" ? Buffer.from(data) : Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+      const from = typeof offset === "number" ? offset : 0;
+      const len = typeof length === "number" ? length : bytes.length - from;
+      return write(fd, bytes.subarray(from, from + Math.max(1, Math.floor(len / 2))));
+    }) as typeof fs.writeSync);
+    try {
+      saveTrustRecord(record);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(loadTrustRecord("acme", "main")).toEqual(record);
+  });
+
   test("an unparseable record throws rather than reading as absent", async () => {
     await chainWorld();
     mkdirSync(dirname(trustRecordPath("acme", "main")), { recursive: true });
@@ -84,6 +103,34 @@ describe("trust record", () => {
     expect(statSync(dir).mode & 0o777).toBe(0o700);
     expect(statSync(dirname(dir)).mode & 0o777).toBe(0o700);
     expect(statSync(join(dir, TEAM_STORE)).mode & 0o777).toBe(0o600);
+  });
+
+  test("a copy whose folder sync failed after the rename is synced on the next write before any record names it", async () => {
+    const w = await chainWorld();
+    const hash = (await link(w, "team:widgets", w.conversion)).manifestHash;
+    const parent = dirname(trustCopyDir("acme", "main", "team:widgets", hash));
+    const fs = await import("fs");
+    const open = fs.openSync;
+    let failNext = true;
+    const synced: string[] = [];
+    const spy = spyOn(fs, "openSync").mockImplementation(((path: string, flags: string, mode?: number) => {
+      if (String(path) === parent && flags === "r") {
+        if (failNext) {
+          failNext = false;
+          throw new Error("EIO: the folder could not be synced");
+        }
+        synced.push(String(path));
+      }
+      return open(path, flags, mode);
+    }) as typeof fs.openSync);
+    try {
+      await expect(writeScopeCopy(w.git, "acme", "main", "team:widgets", w.conversion, hash)).rejects.toThrow("EIO");
+      expect(existsSync(trustCopyDir("acme", "main", "team:widgets", hash))).toBe(true);
+      await writeScopeCopy(w.git, "acme", "main", "team:widgets", w.conversion, hash);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(synced).toEqual([parent]);
   });
 
   test("a tampered tip serves the copy of the last accepted link", async () => {

@@ -62,11 +62,16 @@ export function loadTrustRecord(org: string, branch: string, home?: string): Tru
   return raw as unknown as TrustRecord;
 }
 
+/** Writes every byte (a write may take only part), then syncs; a write that makes no progress throws. */
 function writeDurably(path: string, data: string | Uint8Array, mode = 0o600): void {
+  const bytes = typeof data === "string" ? Buffer.from(data) : data;
   const fd = openSync(path, "w", mode);
   try {
-    if (typeof data === "string") writeSync(fd, data);
-    else writeSync(fd, data);
+    for (let off = 0; off < bytes.length; ) {
+      const n = writeSync(fd, bytes, off, bytes.length - off);
+      if (n <= 0) throw new Error(`no progress writing ${path}`);
+      off += n;
+    }
     fsyncSync(fd);
   } finally {
     closeSync(fd);
@@ -107,7 +112,11 @@ export function saveTrustRecord(record: TrustRecord): void {
  */
 export async function writeScopeCopy(git: Git, org: string, branch: string, scope: ScopeId, commit: string, hash: string): Promise<void> {
   const dest = trustCopyDir(org, branch, scope, hash);
-  if (existsSync(dest)) return;
+  // An existing copy may be one whose folder sync failed after its rename; syncing again is cheap and makes it durable.
+  if (existsSync(dest)) {
+    syncDir(dirname(dest));
+    return;
+  }
   const tree = new Map((await lsTree(git, commit)).map((e) => [e.path, e]));
   const manifestEntry = tree.get(manifestPath(scope));
   if (manifestEntry === undefined) throw new Error(`${commit} holds no ${scope} manifest to copy`);
@@ -140,9 +149,8 @@ export async function writeScopeCopy(git: Git, org: string, branch: string, scop
     renameSync(staging, dest);
   } catch (err) {
     rmSync(staging, { recursive: true, force: true });
-    // Another writer published the same copy first; theirs is as whole as this one.
-    if (existsSync(dest)) return;
-    throw err;
+    // Another writer published the same copy first; theirs is as whole as this one, once its folder entry is synced.
+    if (!existsSync(dest)) throw err;
   }
   // Not swallowed: a record must never be saved naming a copy whose folder entry may not survive a crash.
   syncDir(dirname(dest));
