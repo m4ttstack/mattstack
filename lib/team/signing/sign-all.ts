@@ -77,15 +77,16 @@ export async function signAllScopes(o: { git: Git; identity: OrgIdentity; branch
   }
 }
 
+const COMMIT_TIMEOUT_MS = 30_000;
+
 /**
  * Commits what the index holds as one signed state of the org and returns the commit: the one place an org is signed
  * into being (create, the conversion, a recovery), since commitSigned needs a record those steps have not written yet.
  */
-const COMMIT_TIMEOUT_MS = 30_000;
-
 export async function commitSignedState(git: Git, dir: string, message: string): Promise<string> {
   // gitAt's command line, with stderr kept and a longer limit for a signing commit; a commit stuck on a prompt fails, never hangs.
   const r = await runCapture(["git", "--no-replace-objects", "-C", dir, "-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", message], { env: childEnv(), stderr: "pipe", timeoutMs: COMMIT_TIMEOUT_MS });
+  if (r.timedOut) throw new Error(`git commit did not finish within ${COMMIT_TIMEOUT_MS / 1000} s; it may be waiting on a prompt, such as a commit-signing passphrase`);
   if (r.exitCode !== 0) throw new Error(`git commit failed (exit ${r.exitCode}): ${(r.stderr || r.stdout).trim()}`);
   return (await must(git, ["rev-parse", "HEAD"])).trim();
 }
