@@ -82,6 +82,17 @@ Editing `mattstack.org` in Settings warns when admins are listed with no owners 
 Team read on save. The design fixture draws one `org-owner` team with someone waiting, an `admin`
 team whose access needs updating, and a third team whose read fails.
 
+Team code (`src/app/settings/code/`, `src/server/codeSettings.ts`): the settings list leaves out
+`type: "code"` keys, so the Board group draws them itself as a "Team code" run of rows
+(`CodeSettingRows`), each opening `CodeSettingPanel` in place, flat in the list, with Code,
+Preview and Where it's set. The editor is the kit's lazy `Monaco` (`@mattstack/app-kit/lazy`);
+the console adds the board's types, a hidden model that checks the default export against the
+setting's declared signature as the server does, and the problems strip. `GET
+/api/settings/code` lists the code settings with each one's state and, under `replaced`, the old
+keys whose value team code now replaces (`codeReplacing`), which `ReplacedNote` shows on those
+rows; the per-key routes load, check, preview, save and delete. The design fixture answers them
+from an invented board (`fixtures/design/codeBoard.ts`) and refuses writes.
+
 Settings shows whether org and team changes have left this Mac (`src/server/settingsSync.ts`,
 `src/shared/settings-sync.ts`). `GET /api/settings/sync` reads `rt team status --json` per org
 clone and derives one state (`deriveSyncState`): unknown (no status, or a daemon whose status has

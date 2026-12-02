@@ -40,3 +40,8 @@ Until a team has code for one, the board computes it from the old keys
 `rt settings code convert` writes a team's old values as code, skips a key
 that already has code, and leaves the old keys in the team store; a later
 release retires them.
+
+Warnings reach the board as `codeWarnings`; the server drops `ownersOnly`
+ones for anyone who cannot write the team's code (`code/viewer.ts`), and
+the client draws one banner each (`CodeWarnings.tsx`). Team code is edited
+on the console's Settings page; `apps/console/AGENTS.md` describes it.

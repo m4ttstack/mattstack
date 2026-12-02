@@ -50,7 +50,7 @@ save and delete endpoints, and the board's preview.
 
 - The code setting opens in place on the approved B4 open row, with tabs
   Code, Preview and Where it's set.
-- Monaco and its TypeScript worker are bundled with the console (no CDN)
+- Monaco and its TypeScript worker are bundled (no CDN)
   and lazy-loaded the way the kit lazy-loads CodeMirror.
 - The return type is checked against the setting's declared signature even
   when the author deletes the annotation (the spike only checked it while
@@ -67,7 +67,30 @@ save and delete endpoints, and the board's preview.
 - Vite needs Monaco's editor and TypeScript workers wired through
   `MonacoEnvironment.getWorker` with `?worker` imports.
 
-## Left to the builder
+## Decided while building it with Matt
 
-- Exact component split inside the console's settings code.
-- How the hidden signature check is wired into Monaco's model.
+- The open code row stays flat in the list: no lift, shadow or margin.
+- The panel follows the page's own JSON editor: the description under the
+  tabs, Reset to default in the toolbar slot, problems inside the editor's
+  frame, and a "Saves to team (x), signed by you" / Cancel / Save footer.
+  A member sees one muted line with a lock instead of the buttons.
+- Monaco keeps VS Code's `vs` / `vs-dark` syntax colours on the kit's
+  surfaces, font and lint tokens, with a CodeMirror-style gutter edge.
+- Monaco lives in the kit, as `Monaco` in `@mattstack/app-kit/lazy`, and
+  the import wall keeps apps on that loader.
+- The board shows each team code warning as a banner: a short title, the
+  detail under it. Owners-only notes reach owners alone.
+- The old `board.ready`, `board.readyActions` and `board.turn` rows say when
+  team code replaces them.
+- Next: `board.code.ready` and `board.code.readyActions` become one function
+  returning `{ ready, actions }`, in a follow-up after code settings plan 1.
+
+## Built
+
+- Hidden signature check: a model the editor never shows assigns the
+  default export to the declared function type; its errors are drawn on the
+  bad literal (or the export line) in the visible model.
+- Components: `CodeSettingRows` (the Board group's rows), `CodeSettingPanel`,
+  `CodeEditor` (the code-setting logic over the kit's `Monaco`), `codeList`
+  (one shared, refreshable read of `GET /api/settings/code`) and
+  `ReplacedNote`.
