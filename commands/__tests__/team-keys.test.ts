@@ -229,6 +229,17 @@ describe("keychain trouble", () => {
   });
 });
 
+describe("key-making trouble", () => {
+  test("ssh-keygen failing is not blamed on the keychain", async () => {
+    const { keychain, deps } = world("owner1");
+    const run = keychain.run.bind(keychain);
+    keychain.run = async (cmd, opts) => (cmd[0] === "ssh-keygen" && cmd.includes("-t") ? { code: 1, stdout: "", stderr: "ssh-keygen: broken" } : run(cmd, opts));
+    const err = await registerKey(await keysContext(deps, ARGS), deps).catch((e: unknown) => e);
+    expect(err).toMatchObject({ code: "keys-keygen" });
+    expect((err as { why?: string }).why ?? "").not.toContain("unlocked");
+  });
+});
+
 describe("reset partial failures", () => {
   test("a key the forge will not remove is named by fingerprint, with the forge page, never --all", async () => {
     const { keychain, deps } = world("owner1", {}, { wrap: failing(/DELETE \/user\/ssh_signing_keys/, 502, "Server Error") });
@@ -236,11 +247,11 @@ describe("reset partial failures", () => {
     const before = await registerKey(ctx, deps);
     const err = await resetKeys(ctx, deps, false).catch((e: unknown) => e);
     expect(err).toMatchObject({ code: "keys-remove-failed" });
-    const e = err as { message: string; why?: string; next?: string; extra: { fingerprint?: string } };
+    const e = err as { message: string; why?: string; next?: string; extra: Record<string, unknown> };
     expect(e.message).toContain(before.fingerprint);
     expect(e.why).toContain("https://github.com/settings/keys");
     expect(e.next ?? "").not.toContain("--all");
-    expect(e.extra.fingerprint).toBe(await fingerprintOf((await ensureSigningKey(keychain)).publicKey));
+    expect(e.extra).toEqual({ newFingerprint: await fingerprintOf((await ensureSigningKey(keychain)).publicKey), stuck: [before.fingerprint], keysPage: "https://github.com/settings/keys" });
   });
 
   test("an add that fails after the old key came off says where things stand", async () => {
@@ -277,9 +288,19 @@ describe("context edges", () => {
     await expect(keysContext(deps, [], "reset")).rejects.toMatchObject({ code: "ambiguous-team", next: "rt team keys reset --team <slug>" });
   });
 
-  test("a bare --team is a usage error", async () => {
+  test("a bare --team is a usage error that asks for the org and gives the usage line", async () => {
     const { deps } = world("dev1");
-    await expect(keysContext(deps, ["--team"])).rejects.toMatchObject({ code: "usage" });
+    await expect(keysContext(deps, ["--team"], "reset")).rejects.toMatchObject({ code: "usage", message: "Name the org after --team", next: "rt team keys reset [--all] [--team <org>] [--json]" });
+    const cap = captureOut();
+    let code: number | undefined;
+    try {
+      code = await runExit(() => teamKeysReset(["--team"], {}, deps));
+    } finally {
+      cap.restore();
+    }
+    expect(code).toBe(2);
+    expect(cap.stderr()).toStartWith("Name the org after --team");
+    expect(cap.stderr()).toContain("rt team keys reset [--all] [--team <org>] [--json]");
   });
 
   test("status without a forge remote still reports the key and the role", async () => {

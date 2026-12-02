@@ -29,6 +29,7 @@ import { fingerprintOf } from "../lib/team/signing/plan1-interim.ts";
 import { readTeamLocal } from "../lib/team/team-local.ts";
 import type { Block } from "../lib/ui/protocol.ts";
 import * as out from "../lib/ui/out.ts";
+import { usageFailure } from "../lib/ui/usage.ts";
 import type { OrgRole } from "../packages/rt-client/src/settings/org-roles.ts";
 
 export interface KeysDeps {
@@ -88,7 +89,8 @@ export interface KeysStatus {
 
 const RT_TITLE = "mattstack ";
 
-const isSigner = (role: OrgRole) => role.kind === "org-owner" || role.kind === "admin" || role.kind === "owner";
+const signsAs = (kind: OrgRole["kind"]) => kind === "org-owner" || kind === "admin" || kind === "owner";
+const isSigner = (role: OrgRole) => signsAs(role.kind);
 
 const USAGE: Record<Verb, string> = {
   register: "rt team keys register [--team <org>] [--json]",
@@ -101,7 +103,7 @@ function pickOrg(p: Probes, args: string[], verb: Verb): string {
   const i = args.indexOf("--team");
   if (i >= 0) {
     const named = args[i + 1];
-    if (!named || named.startsWith("--")) throw new UserActionableError("usage", `usage: ${USAGE[verb]}`, {}, { why: "--team needs the org's name after it." });
+    if (!named || named.startsWith("--")) throw new UserActionableError("usage", "Name the org after --team", {}, { next: USAGE[verb] });
     return named;
   }
   const orgs = p.readDir(orgsDirUnder(p.home)).filter((name) => p.exists(orgStoreFile(p.home, name)));
@@ -144,8 +146,12 @@ async function fromKeychain<T>(verb: Verb, run: () => Promise<T>): Promise<T> {
     if (err instanceof SigningKeyUnreadableError) {
       throw new UserActionableError("keys-unreadable", "This Mac's signing key in the keychain can't be read", {}, { why: err.message, next: "rt team keys reset" });
     }
+    const first = (err as Error).message.split("\n")[0] ?? "";
+    if (first.startsWith("ssh-keygen")) {
+      throw new UserActionableError("keys-keygen", "rt couldn't make a signing key on this Mac", {}, { why: first, next: `rt team keys ${verb}` });
+    }
     throw new UserActionableError("keys-keychain", "rt couldn't use the keychain for this Mac's signing key", {}, {
-      why: `Check that your keychain is unlocked, then try again. ${(err as Error).message.split("\n")[0] ?? ""}`.trim(),
+      why: `Check that your keychain is unlocked, then try again. ${first}`.trim(),
       next: `rt team keys ${verb}`,
     });
   }
@@ -209,7 +215,7 @@ export async function resetKeys(ctx: KeysContext, deps: KeysDeps, all: boolean):
   await addKey(ref, deps, publicKey, `${stand}.`);
   const fingerprint = await deps.fingerprint(publicKey);
   if (failed.length > 0) {
-    throw new UserActionableError("keys-remove-failed", `This Mac's new signing key is on your forge account, but rt couldn't remove the old one (${failed.join(", ")})`, { fingerprint }, {
+    throw new UserActionableError("keys-remove-failed", `This Mac's new signing key is on your forge account, but rt couldn't remove the old one (${failed.join(", ")})`, { newFingerprint: fingerprint, stuck: failed, keysPage: keysPage(ref) }, {
       why: `The forge refused the removal or did not answer. Remove it by hand at ${keysPage(ref)}; it has the same title as the new key, so match the fingerprint.`,
     });
   }
@@ -263,7 +269,7 @@ export function keysStatusBlocks(status: KeysStatus): Block[] {
   const fingerprint = status.unreadable ? "can't be read" : (status.fingerprint ?? "none yet");
   const blocks: Block[] = [out.kv("fingerprint", fingerprint), out.kv("on your forge account", registered), out.kv("your role", ROLE_WORDS[status.role])];
   if (status.unreadable) blocks.push(out.callout("next", out.cmd("rt team keys reset")));
-  else if (status.fingerprint === null && isSigner({ kind: status.role } as OrgRole)) blocks.push(out.callout("next", out.cmd("rt team keys register")));
+  else if (status.fingerprint === null && signsAs(status.role)) blocks.push(out.callout("next", out.cmd("rt team keys register")));
   return blocks;
 }
 
@@ -271,6 +277,10 @@ const REFUSALS = new Set(["keys-not-a-signer"]);
 
 function exitKeysError(err: unknown, json: boolean, deps: KeysDeps): never {
   if (!(err instanceof UserActionableError)) throw err;
+  if (err.code === "usage" && !json && err.next) {
+    out.fail(usageFailure(err.message, err.next));
+    process.exit(2);
+  }
   if (json || !REFUSALS.has(err.code)) exitUserError(err, json, deps.print);
   out.note(out.line("refused", err.message));
   process.exit(2);
