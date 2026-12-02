@@ -215,7 +215,8 @@ export async function cleanupMovedRecords(p: MoveProbes, org: string, folderExis
     }
     const gone = await withTrustLocksFor(p, old, branches, () => {
       p.removeDir(oldTrust);
-      return true;
+      // removeDir swallows a failure; only a folder that is really gone lets the records and ties go.
+      return !p.exists(oldTrust);
     }, wait).catch(() => false);
     if (!gone) return removed;
     removed.push(oldTrust);
