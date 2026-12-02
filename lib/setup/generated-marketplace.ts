@@ -14,6 +14,7 @@ import { join } from "path";
 import { pathToFileURL } from "url";
 import { stripJsonc } from "../jsonc.ts";
 import { generatedMarketplaceDir, orgDirUnder } from "../rt-paths.ts";
+import { warn } from "../ui/warn.ts";
 import { knownDataBranch } from "../team/org-branch.ts";
 import { rolesFrom } from "../../packages/rt-client/src/settings/active-team.ts";
 import { orgIsSigned, trustRecordBranchOf } from "../../packages/rt-client/src/settings/trust-serve.ts";
@@ -131,24 +132,24 @@ export function refForPath(refs: PackRefs): PluginRef {
  * A held org scope serves no packs: a marketplace written before (an unsigned org, or an accepted state since lost)
  * keeps its name and drops every plugin, so Claude Code's next update installs nothing from the tip.
  */
-function clearServedPacks(p: Pick<Probes, "readFile" | "writeFile" | "rename" | "mkdirp">, path: string): GeneratedMarketplaceResult {
+function clearServedPacks(p: Pick<Probes, "readFile" | "writeFile" | "rename" | "mkdirp">, path: string, o: { held: boolean; why: string }): GeneratedMarketplaceResult {
   const file = join(path, ".claude-plugin", "marketplace.json");
-  const held = "this Mac holds the org's own settings, so it serves no team packs yet";
+  const result = (changed: boolean): GeneratedMarketplaceResult => ({ path, changed, skipped: o.why, ...(o.held ? { held: true as const } : {}), dropped: [] });
   const raw = p.readFile(file);
-  if (raw === null) return { path, changed: false, skipped: held, held: true, dropped: [] };
+  if (raw === null) return result(false);
   let existing: Record<string, unknown>;
   try {
     existing = JSON.parse(raw) as Record<string, unknown>;
   } catch {
     existing = {};
   }
-  if (typeof existing.name !== "string" || existing.name === "") return { path, changed: false, skipped: held, held: true, dropped: [] };
+  if (typeof existing.name !== "string" || existing.name === "") return result(false);
   const json = `${JSON.stringify({ ...existing, plugins: [] }, null, 2)}\n`;
-  if (raw === json) return { path, changed: false, skipped: held, held: true, dropped: [] };
+  if (raw === json) return result(false);
   const tmp = `${file}.tmp-${process.pid}`;
   p.writeFile(tmp, json);
   p.rename(tmp, file);
-  return { path, changed: true, skipped: held, held: true, dropped: [] };
+  return result(true);
 }
 
 export interface GeneratedMarketplaceResult {
@@ -185,8 +186,10 @@ export async function writeGeneratedMarketplace(
   } else {
     refs = packRefs(p, org);
   }
+  if (stuck.size > 0) warn("generated-marketplace", `git could not point ${[...stuck].join(", ")} at the accepted commits, so those packs are not served until it can`, { context: { org } });
   const ref = refs.marketplace;
-  if (ref === null || stuck.has(ref)) return clearServedPacks(p, path);
+  if (ref === null) return clearServedPacks(p, path, { held: true, why: "this Mac holds the org's own settings, so it serves no team packs yet" });
+  if (stuck.has(ref)) return clearServedPacks(p, path, { held: false, why: `the org's pin ${ref} could not be moved to the accepted commit, so no team packs are served until it can` });
   const shown = await p.exec(["git", "-C", cloneDir, "show", `${ref}:.claude-plugin/marketplace.json`], { env: { LC_ALL: "C" }, timeoutMs: PACK_EXEC_TIMEOUT_MS });
   if (shown.code !== 0) {
     const missing = /does not exist in|exists on disk, but not in|invalid object name/.test(shown.stderr);

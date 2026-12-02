@@ -253,4 +253,43 @@ describe("signed orgs pin each team pack to its accepted commit", () => {
       s.cleanup();
     }
   });
+
+  test("a stuck org pin is not reported as a held org, and it warns", async () => {
+    const s = await signedWorld();
+    const warnMod = await import("../../ui/warn.ts");
+    const logged: string[] = [];
+    warnMod.__test__.reset();
+    warnMod.setWarningLog((_module: string, message: string) => logged.push(message));
+    try {
+      await s.check();
+      const tags = join(s.w.root, ".git", "refs", "tags", "mattstack", "accepted");
+      s.m.fs.mkdirSync(tags, { recursive: true });
+      s.m.fs.writeFileSync(join(tags, "org.lock"), "");
+      const r = await s.m.gm.writeGeneratedMarketplace(s.w.p, "acme");
+      expect(r.held).toBeUndefined();
+      expect(r.skipped).toContain("could not be moved");
+      expect(logged.join("\n")).toContain("mattstack/accepted/org");
+    } finally {
+      warnMod.setWarningLog(null);
+      warnMod.__test__.reset();
+      s.cleanup();
+    }
+  });
+
+  test("a shadowing branch that cannot be set aside is left in place", async () => {
+    const s = await signedWorld();
+    try {
+      s.w.git_("branch", "mattstack/accepted/team-widgets", s.w.conversion);
+      const failing = {
+        run: async (args: string[]) => (args[0] === "update-ref" && args[1]?.startsWith("refs/mattstack/shadowed/") ? { code: 1, stdout: "" } : s.w.git.run(args)),
+        bytes: s.w.git.bytes,
+      };
+      const record = await s.check();
+      s.w.git_("branch", "-f", "mattstack/accepted/team-widgets", s.w.conversion);
+      await s.m.store.syncPinTags(failing, record);
+      expect(s.w.git_("rev-parse", "refs/heads/mattstack/accepted/team-widgets").trim()).toBe(s.w.conversion);
+    } finally {
+      s.cleanup();
+    }
+  });
 });

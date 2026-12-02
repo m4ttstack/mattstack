@@ -86,7 +86,8 @@ function reapplyDisableModelInvocation(ctx: ApplyContext): boolean {
  * reinstalled is reinstalled again then, which changes nothing. A clone on a
  * layout this rt does not read returns `partial`, also unrecorded, so the
  * move runs once the org's layout (or the app) catches up, without the
- * notification a `failed` raises.
+ * notification a `failed` raises; so does a signed org whose data this Mac
+ * does not trust yet, whose packs move once it does.
  */
 export const teamPacksFromGitMigration: MigrationDef = {
   id: ID,
@@ -107,6 +108,8 @@ export const teamPacksFromGitMigration: MigrationDef = {
     /** What to run by hand for a pack this run uninstalled and could not put back. */
     const commands: string[] = [];
     const held: string[] = [];
+    /** Orgs whose signed data this Mac does not trust yet: their move waits, unrecorded, until it does. */
+    const untrusted: string[] = [];
     const projectCopies: string[] = [];
     const handedBack: string[] = [];
     const offCatalog: string[] = [];
@@ -115,7 +118,10 @@ export const teamPacksFromGitMigration: MigrationDef = {
 
     for (const slug of slugs) {
       const generated = await writeGeneratedMarketplace(ctx.p, slug);
-      if (generated.held) continue;
+      if (generated.held) {
+        untrusted.push(slug);
+        continue;
+      }
       if (generated.skipped !== undefined) {
         // An org with no marketplace at all has no packs to move; one that declares a marketplace has packs left on their copies.
         if (marketplaceName(ctx.p, orgDirUnder(ctx.p.home, slug)) !== null) failures.push(`rt could not write this Mac's copy of the ${slug} marketplace (${generated.skipped})`);
@@ -217,7 +223,10 @@ export const teamPacksFromGitMigration: MigrationDef = {
       }
     }
 
-    if (!sawPacks && droppedFromRecord.length === 0 && failures.length === 0) return { state: "skipped", detail: "No team plugins are installed on this Mac" };
+    const waiting = untrusted.length === 0 ? null : `The ${untrusted.join(", ")} team plugins move to the org repo's copy once this Mac trusts the org's signed data.`;
+    if (!sawPacks && droppedFromRecord.length === 0 && failures.length === 0) {
+      return waiting === null ? { state: "skipped", detail: "No team plugins are installed on this Mac" } : { state: "partial", detail: waiting };
+    }
 
     const notes: string[] = [];
     if (reinstalled.length > 0) notes.push(`Reinstalled ${reinstalled.join(", ")} from the org repo.`);
@@ -239,6 +248,7 @@ export const teamPacksFromGitMigration: MigrationDef = {
       notes.push(`${n.list} ${n.is} not in the org's marketplace any more, so ${n.it} cannot be reinstalled.`);
     }
     notes.push(...held);
+    if (failures.length === 0 && waiting !== null) return { state: "partial", detail: [...notes, waiting].join(" ") };
     if (failures.length === 0) return { state: "done", detail: notes.join(" ") };
     notes.push(`Not finished: ${failures.join("; ")}.`);
     const remedy = commands.length > 0 ? `Run ${commands.join(", then ")}, then rt setup update --force` : ORG_FOLDER_REMEDY;

@@ -299,7 +299,10 @@ async function setAsideShadowingBranch(git: Git, record: TrustRecord, pin: strin
   const at = await git.run(["rev-parse", "--verify", "--quiet", branch]);
   if (at.code !== 0) return;
   const aside = `refs/mattstack/shadowed/${pin.split("/").pop()}-${Date.now()}`;
-  await git.run(["update-ref", aside, at.stdout.trim()]);
+  if ((await git.run(["update-ref", aside, at.stdout.trim()])).code !== 0) {
+    warn("trust-store", `a branch named ${pin} would shadow the accepted pin, and rt could not set it aside, so it left it`, { context: { org: record.org } });
+    return;
+  }
   await git.run(["update-ref", "-d", branch]);
   warn("trust-store", `moved the branch ${pin} to ${aside}: Claude Code would install it in place of the accepted pin`, { context: { org: record.org } });
 }
