@@ -413,7 +413,8 @@ export async function registerKey(ctx: KeysContext, deps: KeysDeps): Promise<Key
 async function registerLocked(deps: KeysDeps, username: string, ref: ForgeRef): Promise<KeysResult> {
   const { publicKey, minted } = await fromKeychain("register", () => ensureSigningKey(deps.keychain));
   const pendingPath = keysResetPendingPath(deps.probes.home);
-  const pending = readPending(deps.probes)?.publicKey;
+  const record = readPending(deps.probes);
+  const pending = record?.publicKey;
   if (pending && pending === normalizeKey(publicKey)) {
     throw new UserActionableError("keys-reset-unfinished", "A reset of this Mac's signing key stopped partway, so rt won't add the old key back", {}, {
       why: "The old key already came off your forge account, but the keychain still holds it.",
@@ -434,6 +435,8 @@ async function registerLocked(deps: KeysDeps, username: string, ref: ForgeRef): 
     }
     await addKey(ref, deps, publicKey);
   }
+  // A reset that stopped before the forge took its new key is finished now that it has.
+  if (record?.phase === "replaced" && record.newKey === normalizeKey(publicKey)) deps.probes.removeFile(pendingPath);
   return { fingerprint: await viaSshKeygen("register", () => deps.fingerprint(publicKey)), registered: true, removed: [], minted, added };
 }
 

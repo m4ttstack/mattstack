@@ -869,3 +869,32 @@ function withExpiredOwnKey(p: KeysDeps["probes"], key: string): KeysDeps["probes
   });
 }
 
+describe("talia #9648: register finishes a stopped reset's record", () => {
+  test("register clears a replaced-phase record once the forge has the new key", async () => {
+    let failAdd = false;
+    const { forge, deps } = world("owner1", {}, {
+      wrap: (exec) => (argv, opts) => (failAdd && /POST \/user\/ssh_signing_keys/.test(argv.join(" ")) ? { code: 1, stdout: '{"message":"Server Error"}', stderr: "gh: Server Error (HTTP 502)" } : exec(argv, opts)),
+    });
+    const ctx = await keysContext(deps, ARGS);
+    await registerKey(ctx, deps);
+    failAdd = true;
+    await expect(resetKeys(ctx, deps, false)).rejects.toMatchObject({ code: "keys-forge-unreachable" });
+    failAdd = false;
+    expect((await registerKey(ctx, deps)).added).toBe(true);
+    expect(deps.probes.exists(keysResetPendingPath(HOME))).toBe(false);
+    expect(forge.keys().owner1).toHaveLength(1);
+  });
+
+  test("register leaves a record that still lists deletions to finish", async () => {
+    const failOther = true;
+    const { deps } = world("owner1", { signingKeys: { owner1: [{ title: "mattstack laptop", key: LAPTOP_KEY }] } }, {
+      wrap: (exec) => (argv, opts) => (failOther && /DELETE \/user\/ssh_signing_keys\/1$/.test(argv.join(" ")) ? { code: 1, stdout: '{"message":"Server Error"}', stderr: "gh: Server Error (HTTP 502)" } : exec(argv, opts)),
+    });
+    const ctx = await keysContext(deps, ARGS);
+    await registerKey(ctx, deps);
+    await expect(resetKeys(ctx, deps, true)).rejects.toMatchObject({ code: "keys-remove-failed" });
+    await expect(registerKey(ctx, deps)).rejects.toMatchObject({ code: "keys-reset-unfinished" });
+    expect(deps.probes.exists(keysResetPendingPath(HOME))).toBe(true);
+  });
+});
+
