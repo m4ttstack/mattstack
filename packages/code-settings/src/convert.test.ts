@@ -1,7 +1,10 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, test } from 'bun:test';
 
 import { compileCode } from './check.ts';
 import {
+  compileGenerated,
+  CONVERSIONS,
   generateAuthorTurn,
   generateReady,
   generateReadyActions,
@@ -129,5 +132,54 @@ describe('any other value generates one module that compiles', () => {
 
   test('an empty author list compiles too', () => {
     compiles(generateAuthorTurn({ author: [] }));
+  });
+});
+
+describe('CONVERSIONS', () => {
+  test('names each board code key once, with the old key it comes from', () => {
+    expect(CONVERSIONS.map(c => [c.key, c.from])).toEqual([
+      ['board.code.ready', 'board.ready'],
+      ['board.code.readyActions', 'board.readyActions'],
+      ['board.code.authorTurn', 'board.turn'],
+      ['board.code.reviewerTurn', 'board.turn'],
+    ]);
+  });
+
+  test('each generate reads the old values the key depends on', () => {
+    const old = {
+      ready: { signals: ['label'] },
+      readyActions: [{ kind: 'label', names: ['Ready'] }],
+      turn: { author: ['threads'], reviewer: [] },
+    };
+    expect(CONVERSIONS.map(c => c.generate(old))).toEqual([
+      generateReady(old.ready, old.readyActions),
+      generateReadyActions(old.readyActions),
+      generateAuthorTurn(old.turn),
+      generateReviewerTurn(old.turn),
+    ]);
+  });
+});
+
+describe('compileGenerated', () => {
+  const old = {
+    ready: { rule: { or: ['reviewers', { and: ['notDraft', 'label'] }] } },
+    readyActions: [{ kind: 'label', names: ['Ready'] }],
+    turn: { author: ['threads'], reviewer: ['assigned'] },
+  };
+
+  test('writes a sandbox module whose header hashes the source', () => {
+    for (const c of CONVERSIONS) {
+      const ts = c.generate(old)!;
+      const js = compileGenerated(ts);
+      const hash = createHash('sha256').update(ts).digest('hex');
+      expect(js.startsWith(`// source-sha256: ${hash}\n`)).toBe(true);
+      expect(js).toContain('exports.default = function');
+      expect(js).not.toMatch(/^export /m);
+      expect(js).not.toContain(': CodeMR');
+    }
+  });
+
+  test('refuses source that is not one export default function', () => {
+    expect(() => compileGenerated('const x = 1;\n')).toThrow();
   });
 });

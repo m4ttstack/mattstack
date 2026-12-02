@@ -11,7 +11,9 @@ const board: CodeBoard = {
 };
 const app = codeSettingsRoutes({
   board,
-  pushOrg: async () => ({ status: 200, body: {} }),
+  pushOrg: async () => {
+    throw new Error('the probe never saves');
+  },
 });
 
 async function check(ts: string): Promise<unknown[]> {

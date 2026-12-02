@@ -5,12 +5,7 @@
 import { createHash } from 'node:crypto';
 
 import { checkCode, type Diagnostic } from '@mattstack/code-settings/check';
-import {
-  generateAuthorTurn,
-  generateReady,
-  generateReadyActions,
-  generateReviewerTurn,
-} from '@mattstack/code-settings/convert';
+import { CONVERSIONS } from '@mattstack/code-settings/convert';
 import {
   DEFAULT_LIMITS,
   type BatchResult,
@@ -49,6 +44,7 @@ export type CodeWarning = {
 };
 
 export type CodeRunnerDeps = {
+  /** A throw reads as no code for running, and is never a convert prompt. */
   readCode: (key: string) => CodeRead;
   readLegacy: () => LegacyRaw;
   /** The old settings as the active team's own store holds them; drives the
@@ -95,15 +91,6 @@ const OWNERS_ONLY: ReadonlySet<CodeWarningKind> = new Set([
 const GLOBALS = { CODE_API_VERSION };
 const CONVERT_MESSAGE =
   "This team's ready and turn settings can move to code: rt settings code convert";
-
-/** The code `rt settings code convert` would write for `key`; null when the
-    team's old value works as the built-in function. */
-const CONVERTED: Record<CodeKey, (raw: LegacyRaw) => string | null> = {
-  'board.code.ready': raw => generateReady(raw.ready, raw.readyActions),
-  'board.code.readyActions': raw => generateReadyActions(raw.readyActions),
-  'board.code.authorTurn': raw => generateAuthorTurn(raw.turn),
-  'board.code.reviewerTurn': raw => generateReviewerTurn(raw.turn),
-};
 
 export const isCodeKey = (key: unknown): key is CodeKey =>
   typeof key === 'string' && (KEYS as string[]).includes(key);
@@ -236,6 +223,14 @@ export function createCodeRunner(deps: CodeRunnerDeps): CodeRunner {
       setTimeout(fn, 0).unref?.();
     });
   const keys = new Map<CodeKey, KeyState>();
+
+  function readCodeOf(key: CodeKey): CodeRead | null {
+    try {
+      return deps.readCode(key);
+    } catch {
+      return null;
+    }
+  }
   const types = new Map<CodeKey, TypeState>();
 
   function stateFor(key: CodeKey, js: string): KeyState {
@@ -311,11 +306,12 @@ export function createCodeRunner(deps: CodeRunnerDeps): CodeRunner {
       const seat = `${ctx.me ?? ''}\0${ctx.roster.join(',')}`;
       let mrs: { url: string; mr: CodeMR; rowKey: string }[] | null = null;
       let sandbox: Sandbox | Error | null = null;
-      const kinds = new Map<CodeKey, CodeRead['kind']>();
+      const kinds = new Map<CodeKey, CodeRead['kind'] | 'unreadable'>();
 
       for (const key of KEYS) {
-        const read = deps.readCode(key);
-        kinds.set(key, read.kind);
+        const got = readCodeOf(key);
+        const read = got ?? { kind: 'none' as const };
+        kinds.set(key, got === null ? 'unreadable' : got.kind);
         if (read.kind === 'none' || read.kind === 'unsigned') continue;
         if (read.kind === 'held') {
           warnings.push(
@@ -390,14 +386,12 @@ export function createCodeRunner(deps: CodeRunnerDeps): CodeRunner {
       }
       // A key counts once its old value would convert to code and the team
       // has none: a held key may hold code, and an unsigned org takes none.
+      // A read that threw may hide code, so it never counts as none.
+      const without = CONVERSIONS.filter(c => kinds.get(c.key) === 'none');
       const signed = ![...kinds.values()].includes('unsigned');
-      if (signed && deps.readTeamLegacy) {
+      if (signed && without.length > 0 && deps.readTeamLegacy) {
         const teamRaw = deps.readTeamLegacy();
-        if (
-          KEYS.some(
-            key => kinds.get(key) === 'none' && CONVERTED[key](teamRaw) !== null
-          )
-        )
+        if (without.some(c => c.generate(teamRaw) !== null))
           warnings.push(warning('board.code', 'convert', CONVERT_MESSAGE));
       }
       return { byUrl, warnings, teamKeys, legacy: raw };
@@ -409,8 +403,8 @@ export function createCodeRunner(deps: CodeRunnerDeps): CodeRunner {
         value: legacyRowCode(row, ctx, deps.readLegacy())[FIELD[key]],
         source: 'legacy',
       });
-      const read = deps.readCode(key);
-      if (read.kind !== 'ok') return legacy();
+      const read = readCodeOf(key);
+      if (read?.kind !== 'ok') return legacy();
       const state = stateFor(key, read.js);
       if (state.failure) return legacy();
       const sandbox = await loadSandbox();

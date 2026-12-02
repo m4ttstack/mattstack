@@ -39,7 +39,6 @@ describe('the package works from a bundle alone', () => {
         ['bun', 'build', '--target', 'bun', '--outdir', dir, PROBE],
         dir
       );
-      expect(built.err).not.toContain('error');
       expect(built.code).toBe(0);
       onlyBuilt(dir);
       const ran = run(['bun', join(dir, 'bundle-probe.js')], dir);

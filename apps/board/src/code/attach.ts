@@ -79,19 +79,20 @@ export function readTeamLegacySettings(
   }
 }
 
-/** A broken store must not take the board down: no code is read as none. */
-function readCodeSafely(key: string): CodeRead {
+/** Logs a broken read once and lets the runner see it: the runner runs the
+    old computation for that key and never reads it as a key without code. */
+function readCodeLogged(key: string): CodeRead {
   try {
     return readCode(key);
   } catch (err) {
     warnOnce(key, err);
-    return { kind: 'none' };
+    throw err;
   }
 }
 
 export function createBoardCodeRunner(): CodeRunner {
   return createCodeRunner({
-    readCode: readCodeSafely,
+    readCode: readCodeLogged,
     readLegacy: () => readLegacySettings(),
     readTeamLegacy: () => readTeamLegacySettings(),
     sandbox: loadSandbox,

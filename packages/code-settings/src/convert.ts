@@ -4,6 +4,7 @@
 // dropped, and a value that leaves a list unusable falls back to the default.
 // The board's equality test runs the generated code against the board's own
 // reading of the same values.
+import { createHash } from 'node:crypto';
 
 const READY_SIGNALS = ['label', 'slackPost', 'reviewers', 'notDraft'] as const;
 type ReadySignal = (typeof READY_SIGNALS)[number];
@@ -315,4 +316,59 @@ export function generateReviewerTurn(raw: unknown): string | null {
       "  if (state === 'UNREVIEWED' || state === 'REVIEW_STARTED') return 'assigned';"
     );
   return [...head, ...body, '  return null;', '}', ''].join('\n');
+}
+
+/** The old board settings as a team's store holds them. */
+export type OldBoardSettings = {
+  ready: unknown;
+  readyActions: unknown;
+  turn: unknown;
+};
+
+/** Each board code key, the old key it comes from, and its generator. */
+export const CONVERSIONS: readonly {
+  key:
+    | 'board.code.ready'
+    | 'board.code.readyActions'
+    | 'board.code.authorTurn'
+    | 'board.code.reviewerTurn';
+  from: 'board.ready' | 'board.readyActions' | 'board.turn';
+  generate: (old: OldBoardSettings) => string | null;
+}[] = [
+  {
+    key: 'board.code.ready',
+    from: 'board.ready',
+    generate: old => generateReady(old.ready, old.readyActions),
+  },
+  {
+    key: 'board.code.readyActions',
+    from: 'board.readyActions',
+    generate: old => generateReadyActions(old.readyActions),
+  },
+  {
+    key: 'board.code.authorTurn',
+    from: 'board.turn',
+    generate: old => generateAuthorTurn(old.turn),
+  },
+  {
+    key: 'board.code.reviewerTurn',
+    from: 'board.turn',
+    generate: old => generateReviewerTurn(old.turn),
+  },
+];
+
+const DEFAULT_EXPORT = /^export default function /m;
+
+/** A generated module as the sandbox runs it, with the header that ties it
+    to its source. The generators write only one default function, so Bun's
+    own transpiler strips the types; rt needs no TypeScript to convert. */
+export function compileGenerated(ts: string): string {
+  const esm = new Bun.Transpiler({ loader: 'ts' }).transformSync(ts);
+  const parts = esm.split(DEFAULT_EXPORT);
+  if (parts.length !== 2)
+    throw new Error(
+      'A generated module has exactly one export default function.'
+    );
+  const hash = createHash('sha256').update(ts).digest('hex');
+  return `// source-sha256: ${hash}\n"use strict";\n${parts[0]}exports.default = function ${parts[1]}`;
 }

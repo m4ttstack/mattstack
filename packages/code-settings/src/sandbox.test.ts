@@ -145,14 +145,22 @@ describe('sandbox', () => {
   });
   test('globals the host passes are readable by team code', async () => {
     const sandbox = await loadSandbox();
-    const result = sandbox.runBatch(fn('return CODE_API_VERSION;'), [1], {}, DEFAULT_LIMITS, { CODE_API_VERSION: 1 });
+    const result = sandbox.runBatch(
+      fn('return CODE_API_VERSION;'),
+      [1],
+      {},
+      DEFAULT_LIMITS,
+      { CODE_API_VERSION: 1 }
+    );
     expect(result).toEqual({ ok: true, values: [1] });
   });
 
   test('team code may declare a top-level name that a global or the runner also uses', async () => {
     const sandbox = await loadSandbox();
     const js = `const CODE_API_VERSION = 2;\nconst __json = 'mine';\nexports.default = function () { return [CODE_API_VERSION, __json]; };\n`;
-    const result = sandbox.runBatch(js, [1], {}, DEFAULT_LIMITS, { CODE_API_VERSION: 1 });
+    const result = sandbox.runBatch(js, [1], {}, DEFAULT_LIMITS, {
+      CODE_API_VERSION: 1,
+    });
     expect(result).toEqual({ ok: true, values: [[2, 'mine']] });
   });
 });

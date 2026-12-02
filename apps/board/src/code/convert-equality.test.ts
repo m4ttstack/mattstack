@@ -5,10 +5,8 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 
 import { checkCode, compileCode } from '@mattstack/code-settings/check';
 import {
-  generateAuthorTurn,
-  generateReady,
-  generateReadyActions,
-  generateReviewerTurn,
+  compileGenerated,
+  CONVERSIONS,
 } from '@mattstack/code-settings/convert';
 import { loadSandbox, type Sandbox } from '@mattstack/code-settings/sandbox';
 import { API_TEXT } from './api-text.generated.ts';
@@ -55,6 +53,11 @@ const VALUES: Record<string, LegacyRaw> = {
   'notDraft and (label or slackPost)': {
     ready: { rule: { and: ['notDraft', { or: ['label', 'slackPost'] }] } },
     readyActions: [{ kind: 'label', names: ['Ready'] }, { kind: 'slack' }],
+    turn: undefined,
+  },
+  'reviewers or (notDraft and label)': {
+    ready: { rule: { or: ['reviewers', { and: ['notDraft', 'label'] }] } },
+    readyActions: [{ kind: 'label', names: ['ready'] }],
     turn: undefined,
   },
   'every signal listed': {
@@ -106,18 +109,8 @@ const VALUES: Record<string, LegacyRaw> = {
   },
 };
 
-function generated(key: CodeKey, raw: LegacyRaw): string | null {
-  switch (key) {
-    case 'board.code.ready':
-      return generateReady(raw.ready, raw.readyActions);
-    case 'board.code.readyActions':
-      return generateReadyActions(raw.readyActions);
-    case 'board.code.authorTurn':
-      return generateAuthorTurn(raw.turn);
-    case 'board.code.reviewerTurn':
-      return generateReviewerTurn(raw.turn);
-  }
-}
+const generated = (key: CodeKey, raw: LegacyRaw): string | null =>
+  CONVERSIONS.find(c => c.key === key)!.generate(raw);
 
 const KEYS = Object.keys(CODE_KEYS) as CodeKey[];
 const reviewersSeen = ROWS.flatMap(row =>
@@ -142,9 +135,17 @@ describe('generated code matches the old settings row for row', () => {
     for (const key of KEYS) {
       test(`${name}: ${key}`, () => {
         // A key that generates nothing keeps the built-in function.
-        const source = generated(key, raw) ?? DEFAULT_SOURCES[key]!;
-        const compiled = compileCode(source);
-        if (!compiled.ok) throw new Error(JSON.stringify(compiled.diagnostics));
+        const converted = generated(key, raw);
+        const source = converted ?? DEFAULT_SOURCES[key]!;
+        // The module convert writes, or the console's compile of a default.
+        let js: string;
+        if (converted !== null) js = compileGenerated(converted);
+        else {
+          const compiled = compileCode(source);
+          if (!compiled.ok)
+            throw new Error(JSON.stringify(compiled.diagnostics));
+          js = compiled.js;
+        }
         expect(
           checkCode(source, API_TEXT, {
             params: ['CodeMR', 'CodeCtx'],
@@ -161,7 +162,7 @@ describe('generated code matches the old settings row for row', () => {
             now: '2026-11-22T12:00:00Z',
             roster: FIXTURE_ROSTER,
           };
-          const ran = runCandidate(key, sandbox, compiled.js, mrs, ctx);
+          const ran = runCandidate(key, sandbox, js, mrs, ctx);
           if (!ran.ok) throw new Error(ran.warning.message);
           const want = ROWS.map(
             row => legacyRowCode(row, ctx, raw)[FIELD[key]]

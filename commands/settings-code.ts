@@ -6,21 +6,21 @@
  */
 
 import type { CommandContext } from "../lib/command-tree.ts";
-import { daemonQuery } from "../lib/daemon-client.ts";
 import { exitUserError, UserActionableError } from "../lib/errors.ts";
+import { rtSelfArgv } from "../lib/rt-self.ts";
 import { envelope } from "../lib/setup/contract.ts";
+import { childEnv } from "../lib/subprocess.ts";
 import * as out from "../lib/ui/out.ts";
 import type { Block } from "../lib/ui/protocol.ts";
-import { compileCode } from "../packages/code-settings/src/check.ts";
-import { generateAuthorTurn, generateReady, generateReadyActions, generateReviewerTurn } from "../packages/code-settings/src/convert.ts";
+import { compileGenerated, CONVERSIONS } from "../packages/code-settings/src/convert.ts";
 import { activeTeam } from "../packages/rt-client/src/settings/active-team.ts";
-import { codeWriteRefusal, readCode, teamBoardSettings, writeCode, type CodeRead, type TeamBoardSettings } from "../packages/rt-client/src/settings/code.ts";
+import { codeWriteRefusal, readCode, teamBoardSettings, writeCode, type CodeRead } from "../packages/rt-client/src/settings/code.ts";
 import { currentOrg, TEAM_NAME_RE } from "../packages/rt-client/src/settings/stores.ts";
 
-export type PushResult = { pushed: true; committed: boolean } | { pushed: false; error: string };
+export type PushResult = { pushed: true; committed: boolean } | { pushed: false; code: string; error: string };
 
 export interface ConvertDeps {
-  /** Pushes the org repo; the daemon's team push by default. */
+  /** Pushes the org repo; `rt team push` by default. */
   push?: (org: string) => Promise<PushResult>;
   /** Carries the --json envelope line. */
   print?: (line: string) => void;
@@ -34,26 +34,35 @@ type Outcome =
 const PUSH_TIMEOUT_MS = 180_000;
 const UNSIGNED = "Team code needs signed org data, and this org is not signed yet";
 
-const CONVERSIONS: { key: string; from: string; generate: (v: TeamBoardSettings) => string | null }[] = [
-  { key: "board.code.ready", from: "board.ready", generate: (v) => generateReady(v.ready, v.readyActions) },
-  { key: "board.code.readyActions", from: "board.readyActions", generate: (v) => generateReadyActions(v.readyActions) },
-  { key: "board.code.authorTurn", from: "board.turn", generate: (v) => generateAuthorTurn(v.turn) },
-  { key: "board.code.reviewerTurn", from: "board.turn", generate: (v) => generateReviewerTurn(v.turn) },
-];
+/** What `rt team push --json` answered: its envelope, or its error with the words and code it chose. */
+type PushEnvelope = { pushed?: unknown; committed?: unknown; error?: { code?: unknown; message?: unknown } | null };
 
-async function daemonPush(org: string): Promise<PushResult> {
-  const res = (await daemonQuery("team:snapshot-run", { slug: org }, PUSH_TIMEOUT_MS)) as
-    | { ok: boolean; data?: { committed: boolean; pushed: boolean; error: string | null; skipped: string | null }; error?: string; failure?: { message: string } }
-    | null;
-  if (!res) return { pushed: false, error: "the rt daemon is not running" };
-  if (!res.ok || !res.data) return { pushed: false, error: res.failure?.message ?? res.error ?? "the push failed" };
-  if (!res.data.pushed) return { pushed: false, error: res.data.error ?? `the push was skipped (${res.data.skipped ?? "unknown"})` };
-  return { pushed: true, committed: res.data.committed };
+export function pushResultFrom(exitCode: number | null, stdout: string): PushResult {
+  let body: PushEnvelope | null;
+  try {
+    body = JSON.parse(stdout.trim().split("\n").pop() ?? "") as PushEnvelope | null;
+  } catch {
+    body = null;
+  }
+  if (exitCode === 0 && body?.pushed === true) return { pushed: true, committed: body.committed === true };
+  const error = body?.error;
+  if (error && typeof error.message === "string") return { pushed: false, code: typeof error.code === "string" ? error.code : "team-push-failed", error: error.message };
+  return { pushed: false, code: "team-push-failed", error: "rt team push did not answer" };
 }
 
-function flagValue(args: string[], flag: string): string | undefined {
+/** Runs `rt team push`, so every push guard and its copy apply here unchanged. */
+async function rtTeamPush(org: string): Promise<PushResult> {
+  const child = Bun.spawn([...rtSelfArgv(), "team", "push", "--team", org, "--json"], { env: childEnv(), stdout: "pipe", stderr: "ignore" });
+  const stdout = await new Response(child.stdout).text();
+  return pushResultFrom(await child.exited, stdout);
+}
+
+/** The flag's value; null when the flag is given with none. */
+function flagValue(args: string[], flag: string): string | undefined | null {
   const i = args.indexOf(flag);
-  return i >= 0 ? args[i + 1] : undefined;
+  if (i < 0) return undefined;
+  const value = args[i + 1];
+  return value === undefined || value.startsWith("--") ? null : value;
 }
 
 function outcomeBlock(o: Outcome): Block {
@@ -70,15 +79,20 @@ export async function settingsCodeConvert(args: string[], _ctx: CommandContext =
   const print = deps.print ?? out.payload;
   try {
     const named = flagValue(args, "--team");
+    if (named === null) throw new UserActionableError("no-team", "Name the team after --team", {}, { next: "rt settings code convert --team <team>" });
     if (named !== undefined && !TEAM_NAME_RE.test(named)) throw new UserActionableError("bad-team", `"${named}" is not a team name`);
     const org = currentOrg();
     if (org === null) throw new UserActionableError("no-org", "This Mac has no org, so there is no team code to write", {}, { next: "rt team join" });
     const team = named ?? activeTeam().team;
     if (team === null) throw new UserActionableError("no-team", "Name the team to convert", {}, { next: "rt settings code convert --team <team>" });
-    if (readCode(CONVERSIONS[0]!.key, { team }).kind === "unsigned") throw new UserActionableError("unsigned", UNSIGNED);
-    const refusal = codeWriteRefusal(CONVERSIONS[0]!.key, team);
+    // Both are refusals by policy, not failures: team code never runs on an
+    // unsigned org, and a role decides who writes it.
+    const refusal =
+      readCode(CONVERSIONS[0]!.key, { team }).kind === "unsigned"
+        ? { kind: "unsigned", message: UNSIGNED }
+        : codeWriteRefusal(CONVERSIONS[0]!.key, team);
     if (refusal) {
-      if (json) print(JSON.stringify({ ok: false, error: { code: `refused-${refusal.kind}`, message: refusal.message } }));
+      if (json) print(JSON.stringify(envelope({ error: { code: `refused-${refusal.kind}`, message: refusal.message } })));
       else out.note(out.line("refused", refusal.message));
       process.exit(2);
     }
@@ -96,14 +110,12 @@ export async function settingsCodeConvert(args: string[], _ctx: CommandContext =
         outcomes.push({ key: c.key, from: c.from, outcome: "default" });
         continue;
       }
-      const compiled = compileCode(ts);
-      if (!compiled.ok) throw new Error(`generated ${c.key} does not compile: ${compiled.diagnostics[0]?.message ?? "unknown"}`);
-      writeCode(c.key, team, ts, compiled.js);
+      writeCode(c.key, team, ts, compileGenerated(ts));
       outcomes.push({ key: c.key, from: c.from, outcome: "written" });
     }
 
     const wrote = outcomes.some((o) => o.outcome === "written");
-    const push = wrote ? await (deps.push ?? daemonPush)(org) : null;
+    const push = wrote ? await (deps.push ?? rtTeamPush)(org) : null;
     if (push && !push.pushed) process.exitCode = 1;
 
     if (json) {

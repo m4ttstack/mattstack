@@ -8,7 +8,7 @@ import { createHash } from "crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
-import { settingsCodeConvert, type ConvertDeps, type PushResult } from "../settings-code.ts";
+import { pushResultFrom, settingsCodeConvert, type ConvertDeps, type PushResult } from "../settings-code.ts";
 import { setSettingsNoticeSink } from "../../lib/settings/write.ts";
 import { closeStateDb } from "../../lib/state/index.ts";
 import * as out from "../../lib/ui/out.ts";
@@ -111,11 +111,38 @@ describe("rt settings code convert", () => {
     expect(pushes).toEqual([]);
   });
 
-  test("refuses on an unsigned org", async () => {
+  test("refuses on an unsigned org as a refusal, not a failure", async () => {
     world({ layout: 5 });
     await run([]);
     expect(exits).toEqual([2]);
-    expect(cap.stderr()).toContain("signed org data");
+    expect(cap.stderr()).toMatch(/^\[refused\] .*signed org data/);
+    expect(codeFiles()).toEqual([]);
+  });
+
+  test("a --json role refusal prints one envelope through print, the same shape as every other envelope", async () => {
+    world({ username: "dev1" });
+    await run(["--json"]);
+    expect(exits).toEqual([2]);
+    expect(printed).toHaveLength(1);
+    const body = JSON.parse(printed[0]!);
+    expect(body).toMatchObject({ contract: 1, error: { code: "refused-role" } });
+    expect(typeof body.at).toBe("string");
+    expect(body.error.message).toContain("dev2");
+    expect("ok" in body).toBe(false);
+    expect(cap.stdout()).toBe("");
+  });
+
+  test("a --json unsigned refusal prints the same shape", async () => {
+    world({ layout: 5 });
+    await run(["--json"]);
+    expect(exits).toEqual([2]);
+    expect(printed.map((p) => JSON.parse(p))).toMatchObject([{ contract: 1, error: { code: "refused-unsigned" } }]);
+  });
+
+  test("a bare --team is refused, not read as the active team", async () => {
+    world();
+    await run(["--team"]);
+    expect(exits).toEqual([2]);
     expect(codeFiles()).toEqual([]);
   });
 
@@ -188,7 +215,7 @@ describe("rt settings code convert", () => {
 
   test("a failed push keeps the files, says how to push, and exits 1", async () => {
     world();
-    await run([], deps({ pushed: false, error: "the daemon is not running" }));
+    await run([], deps({ pushed: false, code: "daemon-unreachable", error: "The rt daemon is not running" }));
     expect(existsSync(join(codeDir(), "board.code.ready.ts"))).toBe(true);
     expect(process.exitCode).toBe(1);
     expect(cap.stdout() + cap.stderr()).toContain("rt team push");
@@ -200,4 +227,29 @@ describe("rt settings code convert", () => {
     expect(exits).toEqual([2]);
     expect(codeFiles()).toEqual([]);
   });
+});
+
+describe("pushResultFrom", () => {
+  test("a pushed envelope reads pushed", () => {
+    expect(pushResultFrom(0, JSON.stringify({ contract: 1, at: "x", slug: "acme", committed: true, pushed: true, error: null, skipped: null }))).toEqual({ pushed: true, committed: true });
+  });
+
+  test("a refused or failed push keeps rt team push's own words and code", () => {
+    const failed = JSON.stringify({ contract: 1, at: "x", error: { code: "team-push-skipped", message: "Your copy of the acme org has changes that clash with origin, so rt is not pushing until they are sorted out" } });
+    expect(pushResultFrom(2, failed)).toEqual({ pushed: false, code: "team-push-skipped", error: "Your copy of the acme org has changes that clash with origin, so rt is not pushing until they are sorted out" });
+  });
+
+  test("output that is not an envelope reads as a failed push", () => {
+    expect(pushResultFrom(1, "")).toEqual({ pushed: false, code: "team-push-failed", error: "rt team push did not answer" });
+  });
+});
+
+describe("what the command adds to the rt binary", () => {
+  test("its bundle carries no TypeScript compiler and no lib texts", async () => {
+    const built = await Bun.build({ entrypoints: [join(import.meta.dir, "..", "settings-code.ts")], target: "bun" });
+    expect(built.success).toBe(true);
+    const text = await built.outputs[0]!.text();
+    expect(text).not.toContain("transpileModule");
+    expect(text).not.toContain("LIB_FILES");
+  }, 60_000);
 });

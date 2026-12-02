@@ -578,6 +578,64 @@ describe('the convert warning', () => {
     expect(converts((await run.evaluate(ROWS, CTX)).warnings)).toEqual([]);
   });
 
+  test('the team store is not read when no key reads none', async () => {
+    let reads = 0;
+    const all = {
+      'board.code.ready': team(READY_ALWAYS),
+      'board.code.readyActions': { kind: 'held' },
+      'board.code.authorTurn': { kind: 'held' },
+      'board.code.reviewerTurn': { kind: 'held' },
+    } as const;
+    const { run } = runner(all, {
+      readTeamLegacy: () => {
+        reads++;
+        return OLD;
+      },
+    });
+    await run.evaluate(ROWS, CTX);
+    expect(reads).toBe(0);
+  });
+
+  test('a code read that throws runs the old computation but asks owners for nothing', async () => {
+    const { run } = runner(
+      {},
+      {
+        readCode: key => {
+          if (key === 'board.code.ready') throw new Error('unreadable copy');
+          return key === 'board.code.authorTurn'
+            ? { kind: 'none' }
+            : team(
+                key === 'board.code.readyActions'
+                  ? 'export default function (): ReadyPlan {\n  return [];\n}\n'
+                  : 'export default function (): ReviewerReason | null {\n  return null;\n}\n'
+              );
+        },
+        readTeamLegacy: () => ({ ...OLD, readyActions: undefined }),
+      }
+    );
+    const { byUrl, warnings } = await run.evaluate(ROWS, CTX);
+    expect(converts(warnings)).toEqual([]);
+    for (const row of ROWS)
+      expect(byUrl.get(row.webUrl ?? '')!.ready).toEqual(legacy(row).ready);
+  });
+
+  test('runOne reads a throwing code read as the old computation', async () => {
+    const { run } = runner(
+      {},
+      {
+        readCode: () => {
+          throw new Error('unreadable copy');
+        },
+      }
+    );
+    const row = ROWS[0]!;
+    expect(await run.runOne('board.code.ready', row, CTX)).toEqual({
+      ok: true,
+      value: legacy(row).ready,
+      source: 'legacy',
+    });
+  });
+
   test('a held key is not a key without code', async () => {
     const held = {
       'board.code.ready': { kind: 'held' },
