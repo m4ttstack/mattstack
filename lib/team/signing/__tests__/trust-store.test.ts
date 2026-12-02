@@ -105,24 +105,73 @@ describe("trust record", () => {
     expect(statSync(join(dir, TEAM_STORE)).mode & 0o777).toBe(0o600);
   });
 
-  test("a branch's first copy syncs every folder it creates into its parent before it is published", async () => {
+  /** Records each folder fsync (by the path its descriptor was opened on) and each rename, in order; `failSync` fails one folder's first sync. */
+  async function watchSyncs(failSync?: string) {
+    const fs = await import("fs");
+    const [open, fsync, rename] = [fs.openSync, fs.fsyncSync, fs.renameSync];
+    const pathOf = new Map<number, string>();
+    const events: string[] = [];
+    let failed = false;
+    const spies = [
+      spyOn(fs, "openSync").mockImplementation(((path: string, flags: string, mode?: number) => {
+        const fd = open(path, flags, mode);
+        if (flags === "r") pathOf.set(fd, String(path));
+        return fd;
+      }) as typeof fs.openSync),
+      spyOn(fs, "fsyncSync").mockImplementation(((fd: number) => {
+        const path = pathOf.get(fd);
+        if (path !== undefined && path === failSync && !failed) {
+          failed = true;
+          throw new Error("EIO: the folder could not be synced");
+        }
+        fsync(fd);
+        if (path !== undefined) events.push(`sync ${path}`);
+      }) as typeof fs.fsyncSync),
+      spyOn(fs, "renameSync").mockImplementation(((from: string, to: string) => {
+        rename(from, to);
+        events.push(`rename ${to}`);
+      }) as typeof fs.renameSync),
+    ];
+    return { events, restore: () => spies.forEach((spy) => spy.mockRestore()) };
+  }
+
+  test("a branch's first copy syncs every folder it creates into its parent before the copy is renamed into place", async () => {
     const w = await chainWorld();
     saveTrustRecord(await freshRecord(w));
     const hash = (await link(w, "team:widgets", w.conversion)).manifestHash;
-    const fs = await import("fs");
-    const open = fs.openSync;
-    const synced: string[] = [];
-    const spy = spyOn(fs, "openSync").mockImplementation(((path: string, flags: string, mode?: number) => {
-      if (flags === "r") synced.push(String(path));
-      return open(path, flags, mode);
-    }) as typeof fs.openSync);
+    const watch = await watchSyncs();
     try {
       await writeScopeCopy(w.git, "acme", "main", "team:widgets", w.conversion, hash);
     } finally {
-      spy.mockRestore();
+      watch.restore();
     }
     const org = trustOrgDir("acme");
-    for (const parent of [org, join(org, "copies"), join(org, "copies", "main")]) expect(synced).toContain(parent);
+    const published = watch.events.indexOf(`rename ${trustCopyDir("acme", "main", "team:widgets", hash)}`);
+    expect(published).toBeGreaterThan(0);
+    for (const parent of [org, join(org, "copies"), join(org, "copies", "main")]) {
+      const synced = watch.events.indexOf(`sync ${parent}`);
+      expect([parent, synced >= 0 && synced < published]).toEqual([parent, true]);
+    }
+  });
+
+  test("a parent whose sync failed is synced again on the retry, though its folder now exists", async () => {
+    const w = await chainWorld();
+    saveTrustRecord(await freshRecord(w));
+    const hash = (await link(w, "team:widgets", w.conversion)).manifestHash;
+    const copies = join(trustOrgDir("acme"), "copies");
+    let watch = await watchSyncs(copies);
+    try {
+      await expect(writeScopeCopy(w.git, "acme", "main", "team:widgets", w.conversion, hash)).rejects.toThrow("EIO");
+    } finally {
+      watch.restore();
+    }
+    watch = await watchSyncs();
+    try {
+      await writeScopeCopy(w.git, "acme", "main", "team:widgets", w.conversion, hash);
+    } finally {
+      watch.restore();
+    }
+    expect(watch.events).toContain(`sync ${copies}`);
   });
 
   test("a copy whose folder sync failed after the rename is synced on the next write before any record names it", async () => {

@@ -1,7 +1,7 @@
 import { chmodSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeSync } from "fs";
 import { warn } from "../../ui/warn.ts";
 import { dirname, join } from "path";
-import { trustBranchDir, trustCopyDir, trustLockPath, trustRecordPath, trustRecordPathUnder, trustScopeDir } from "../../../packages/rt-client/src/settings/trust-paths.ts";
+import { trustBranchDir, trustCopyDir, trustLockPath, trustOrgDir, trustRecordPath, trustRecordPathUnder, trustScopeDir } from "../../../packages/rt-client/src/settings/trust-paths.ts";
 import { sha256Hex } from "./canonical.ts";
 import { blobs, isAncestor, lsTree, type Git } from "./git.ts";
 import { manifestHash, manifestPath, parseManifest } from "./manifest.ts";
@@ -148,6 +148,7 @@ export async function writeScopeCopy(git: Git, org: string, branch: string, scop
   const dest = trustCopyDir(org, branch, scope, hash);
   // An existing copy may be one whose folder sync failed after its rename; syncing again is cheap and makes it durable.
   if (existsSync(dest)) {
+    mkdirDurable(dirname(dest), trustOrgDir(org));
     syncDir(dirname(dest));
     return;
   }
@@ -164,7 +165,7 @@ export async function writeScopeCopy(git: Git, org: string, branch: string, scop
     files.push({ path: f.path, mode: f.mode, oid: e.oid, sha256: f.sha256 });
   }
   const contents = await blobs(git, files.map((f) => f.oid));
-  mkdirDurable(dirname(dest));
+  mkdirDurable(dirname(dest), trustOrgDir(org));
   const staging = `${dest}.tmp-${process.pid}-${Math.random().toString(36).slice(2)}`;
   try {
     files.forEach((f, i) => {
@@ -192,13 +193,15 @@ export async function writeScopeCopy(git: Git, org: string, branch: string, scop
 }
 
 /**
- * Makes `dir` and any missing folder above it, syncing each new folder's parent once it exists, so a record saved
- * later never names a copy whose path a crash could lose.
+ * Makes `dir` and any missing folder above it up to `top`, and syncs the parent of every folder on that path, new or
+ * not: an earlier write may have made a folder and failed before syncing its entry. A record saved later then never
+ * names a copy whose path a crash could lose.
  */
-function mkdirDurable(dir: string): void {
-  const missing: string[] = [];
-  for (let at = dir; !existsSync(at); at = dirname(at)) missing.unshift(at);
-  for (const folder of missing) {
+function mkdirDurable(dir: string, top: string): void {
+  mkdirSync(dirname(top), { recursive: true, mode: 0o700 });
+  const path: string[] = [];
+  for (let at = dir; at !== dirname(top) && at !== dirname(at); at = dirname(at)) path.unshift(at);
+  for (const folder of path) {
     try {
       mkdirSync(folder, { mode: 0o700 });
     } catch (err) {
