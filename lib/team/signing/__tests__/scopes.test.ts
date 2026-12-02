@@ -1,0 +1,198 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { chmodSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "fs";
+import { join } from "path";
+import { cleanupOrgWorlds, orgWorld } from "../../__tests__/org-world.ts";
+import { sha256Hex } from "../canonical.ts";
+import { ancestryPath, blob, gitAt, isAncestor, lsTree, mergeBase, revList } from "../git.ts";
+import { scopeOf, scopesAt, teamsAt } from "../scopes.ts";
+
+afterEach(() => cleanupOrgWorlds());
+
+function commitAll(w: ReturnType<typeof orgWorld>, message = "change"): string {
+  w.git("add", "-A");
+  w.git("commit", "-q", "-m", message);
+  return w.git("rev-parse", "HEAD").trim();
+}
+
+function put(root: string, rel: string, text: string): void {
+  mkdirSync(join(root, rel, ".."), { recursive: true });
+  writeFileSync(join(root, rel), text);
+}
+
+describe("git reads", () => {
+  test("lsTree lists every blob with its mode, and blob returns its bytes", async () => {
+    const w = orgWorld();
+    const git = gitAt(w.root);
+    const entries = await lsTree(git, "HEAD");
+    const store = entries.find((e) => e.path === "mattstack/org/settings.org.jsonc")!;
+    expect(store).toMatchObject({ mode: "100644", type: "blob" });
+    expect(new TextDecoder().decode(await blob(git, store.oid))).toBe(readFileSync(join(w.root, store.path), "utf8"));
+  });
+
+  test("blob keeps binary bytes intact", async () => {
+    const w = orgWorld();
+    const bytes = new Uint8Array([0, 255, 254, 10, 13, 128]);
+    mkdirSync(join(w.root, "mattstack", "org"), { recursive: true });
+    writeFileSync(join(w.root, "mattstack", "org", "bin.dat"), bytes);
+    commitAll(w);
+    const git = gitAt(w.root);
+    const e = (await lsTree(git, "HEAD")).find((x) => x.path === "mattstack/org/bin.dat")!;
+    expect(await blob(git, e.oid)).toEqual(bytes);
+  });
+
+  test("ancestry helpers follow commit parents", async () => {
+    const w = orgWorld();
+    const git = gitAt(w.root);
+    const a = w.git("rev-parse", "HEAD").trim();
+    put(w.root, "notes.txt", "1");
+    const b = commitAll(w);
+    put(w.root, "notes.txt", "2");
+    const c = commitAll(w);
+    expect(await isAncestor(git, a, c)).toBe(true);
+    expect(await isAncestor(git, c, a)).toBe(false);
+    expect(await mergeBase(git, b, c)).toBe(b);
+    expect((await ancestryPath(git, a, c)).map((x) => x.sha)).toEqual([b, c]);
+    expect((await ancestryPath(git, a, c))[0]!.parents).toEqual([a]);
+    expect((await revList(git, ["--topo-order", "--reverse", c])).map((x) => x.sha)).toEqual([a, b, c]);
+  });
+
+  test("an unknown commit throws rather than answering", async () => {
+    const w = orgWorld();
+    const git = gitAt(w.root);
+    await expect(lsTree(git, "0".repeat(40))).rejects.toThrow();
+    await expect(isAncestor(git, "0".repeat(40), "HEAD")).rejects.toThrow();
+  });
+});
+
+describe("scopes", () => {
+  test("team folders listed in the roles block are team scopes; everything else is org", async () => {
+    const w = orgWorld();
+    const s = await scopesAt(gitAt(w.root), "HEAD");
+    expect([...s.keys()].sort()).toEqual(["org", "team:widgets"]);
+    expect(s.get("team:widgets")!.entries.map((e) => e.path)).toContain("mattstack/teams/widgets/settings.team.jsonc");
+    expect(s.get("org")!.entries.map((e) => e.path)).toContain(".claude-plugin/marketplace.json");
+    expect(s.get("org")!.entries.map((e) => e.path)).not.toContain("mattstack/teams/widgets/settings.team.jsonc");
+  });
+
+  test("an unlisted folder under teams/, or one with an invalid team name, belongs to the org scope", async () => {
+    const w = orgWorld();
+    put(w.root, "mattstack/teams/rogue/x", "x");
+    put(w.root, "mattstack/teams/Bad/y", "y");
+    commitAll(w);
+    const paths = (await scopesAt(gitAt(w.root), "HEAD")).get("org")!.entries.map((e) => e.path);
+    expect(paths).toContain("mattstack/teams/rogue/x");
+    expect(paths).toContain("mattstack/teams/Bad/y");
+  });
+
+  test("a stray root file belongs to the org scope", async () => {
+    const w = orgWorld();
+    put(w.root, "notes.txt", "hi");
+    commitAll(w);
+    expect((await scopesAt(gitAt(w.root), "HEAD")).get("org")!.entries.map((e) => e.path)).toContain("notes.txt");
+  });
+
+  test("a team listed in the roles block with no folder still gets an empty scope", async () => {
+    const w = orgWorld("dev1", { roles: { admins: ["dev1"], teams: { widgets: { owners: ["dev2"] }, gadgets: { owners: ["dev2"] } } } });
+    const s = await scopesAt(gitAt(w.root), "HEAD");
+    expect(s.get("team:gadgets")).toEqual({ entries: [], manifestOid: null, violations: [] });
+  });
+
+  test("sha256 is of the blob content, mode is recorded, entries are sorted", async () => {
+    const w = orgWorld();
+    put(w.root, "mattstack/teams/widgets/run.sh", "#!/bin/sh\necho hi\n");
+    chmodSync(join(w.root, "mattstack/teams/widgets/run.sh"), 0o755);
+    commitAll(w);
+    const entries = (await scopesAt(gitAt(w.root), "HEAD")).get("team:widgets")!.entries;
+    expect(entries.find((e) => e.path === "mattstack/teams/widgets/run.sh")).toEqual({ path: "mattstack/teams/widgets/run.sh", mode: "100755", sha256: sha256Hex("#!/bin/sh\necho hi\n") });
+    expect(entries.find((e) => e.path.endsWith("settings.team.jsonc"))!.mode).toBe("100644");
+    expect(entries.map((e) => e.path)).toEqual([...entries.map((e) => e.path)].sort());
+  });
+
+  test("hashes are taken from the commit, not the working tree", async () => {
+    const w = orgWorld();
+    const path = "mattstack/teams/widgets/settings.team.jsonc";
+    const committed = readFileSync(join(w.root, path), "utf8");
+    writeFileSync(join(w.root, path), "{}");
+    const e = (await scopesAt(gitAt(w.root), "HEAD")).get("team:widgets")!.entries.find((x) => x.path === path)!;
+    expect(e.sha256).toBe(sha256Hex(committed));
+  });
+
+  test("a symlink inside a scope is a violation even with the same content", async () => {
+    const w = orgWorld();
+    put(w.root, "mattstack/teams/widgets/target", "same");
+    commitAll(w);
+    const before = (await scopesAt(gitAt(w.root), "HEAD")).get("team:widgets")!;
+    symlinkSync("same", join(w.root, "mattstack/teams/widgets/link"));
+    commitAll(w);
+    const s = (await scopesAt(gitAt(w.root), "HEAD")).get("team:widgets")!;
+    expect(s.violations.some((v) => v.includes("mattstack/teams/widgets/link"))).toBe(true);
+    expect(s.entries).toEqual(before.entries);
+  });
+
+  test("a file swapped for a symlink whose blob is the same bytes is a violation", async () => {
+    const w = orgWorld();
+    put(w.root, "mattstack/teams/widgets/doc", "target");
+    commitAll(w);
+    w.git("rm", "-q", "mattstack/teams/widgets/doc");
+    symlinkSync("target", join(w.root, "mattstack/teams/widgets/doc"));
+    commitAll(w);
+    const s = (await scopesAt(gitAt(w.root), "HEAD")).get("team:widgets")!;
+    expect(s.violations.some((v) => v.includes("mattstack/teams/widgets/doc"))).toBe(true);
+    expect(s.entries.map((e) => e.path)).not.toContain("mattstack/teams/widgets/doc");
+  });
+
+  test("a submodule entry is a violation", async () => {
+    const w = orgWorld();
+    const head = w.git("rev-parse", "HEAD").trim();
+    w.git("update-index", "--add", "--cacheinfo", `160000,${head},mattstack/org/sub`);
+    w.git("commit", "-q", "-m", "sub");
+    const s = (await scopesAt(gitAt(w.root), "HEAD")).get("org")!;
+    expect(s.violations.some((v) => v.includes("mattstack/org/sub"))).toBe(true);
+  });
+
+  test("the scope's manifest.json is reported, not listed", async () => {
+    const w = orgWorld();
+    put(w.root, "mattstack/manifest.json", "{}\n");
+    put(w.root, "mattstack/teams/widgets/manifest.json", "{}\n");
+    commitAll(w);
+    const s = await scopesAt(gitAt(w.root), "HEAD");
+    const tree = await lsTree(gitAt(w.root), "HEAD");
+    for (const [scope, path] of [["org", "mattstack/manifest.json"], ["team:widgets", "mattstack/teams/widgets/manifest.json"]] as const) {
+      expect(s.get(scope)!.manifestOid).toBe(tree.find((e) => e.path === path)!.oid);
+      expect(s.get(scope)!.entries.map((e) => e.path)).not.toContain(path);
+    }
+  });
+
+  test("a manifest.json that is a symlink is a violation and not reported", async () => {
+    const w = orgWorld();
+    symlinkSync("org/settings.org.jsonc", join(w.root, "mattstack/manifest.json"));
+    commitAll(w);
+    const s = (await scopesAt(gitAt(w.root), "HEAD")).get("org")!;
+    expect(s.manifestOid).toBeNull();
+    expect(s.violations.some((v) => v.includes("mattstack/manifest.json"))).toBe(true);
+  });
+});
+
+describe("teamsAt and scopeOf", () => {
+  test("teamsAt reads the roles block at the commit", async () => {
+    const w = orgWorld();
+    expect(await teamsAt(gitAt(w.root), "HEAD")).toEqual(["widgets"]);
+  });
+
+  test("teamsAt is empty when the org store is absent or unparseable", async () => {
+    const w = orgWorld();
+    writeFileSync(join(w.root, "mattstack/org/settings.org.jsonc"), "{ not json");
+    const broken = commitAll(w);
+    w.git("rm", "-q", "mattstack/org/settings.org.jsonc");
+    const gone = commitAll(w);
+    expect(await teamsAt(gitAt(w.root), broken)).toEqual([]);
+    expect(await teamsAt(gitAt(w.root), gone)).toEqual([]);
+  });
+
+  test("scopeOf", () => {
+    expect(scopeOf("mattstack/teams/widgets/x", ["widgets"])).toBe("team:widgets");
+    expect(scopeOf("mattstack/teams/widgets", ["widgets"])).toBe("org");
+    expect(scopeOf("mattstack/teams/gadgets/x", ["widgets"])).toBe("org");
+    expect(scopeOf(".sops.yaml", ["widgets"])).toBe("org");
+  });
+});
