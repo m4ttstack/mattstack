@@ -1,8 +1,10 @@
 /// <reference path="./api.d.ts" />
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 
+import { getDef } from '@mattstack/rt-client';
 import type { ReadyPorts } from '../ready-actions.ts';
 import { runReadyActions } from '../ready-actions.ts';
+import { ALL_TURN } from '../turn.ts';
 import {
   attachCode,
   codeCtx,
@@ -191,6 +193,50 @@ describe('readLegacySettings', () => {
       () => {}
     );
     expect(raw).toEqual({ ready: [], readyActions: [], turn: undefined });
+  });
+});
+
+describe('the old settings the built-in path reads', () => {
+  test("board.ready's registry default is a Slack post only", () => {
+    expect(getDef('board.ready')!.default).toEqual({ signals: ['slackPost'] });
+  });
+  test("board.turn's registry default is every signal", () => {
+    expect(getDef('board.turn')!.default).toEqual(ALL_TURN);
+  });
+  test('a key that cannot be read warns once, not on every poll', () => {
+    const warn = spyOn(console, 'warn').mockImplementation(() => {});
+    const throwing = (key: string) => {
+      if (key === 'board.readyActions') throw new Error('unknown key');
+      return { value: undefined };
+    };
+    readLegacySettings(throwing);
+    readLegacySettings(throwing);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+});
+
+describe('attachCode when the runner itself fails', () => {
+  test('every row reads as NO_CODE, one warning says why, and nothing can be ready', async () => {
+    const error = spyOn(console, 'error').mockImplementation(() => {});
+    const runner = stubRunner({
+      evaluate: async () => {
+        throw new Error('host side broke');
+      },
+    });
+    const rows = [fixtureRow(), fixtureRow()];
+    const r = await attachCode(runner, rows, CTX, { slackEnabled: true });
+    expect(r.mrs.map(m => m.code)).toEqual([NO_CODE, NO_CODE]);
+    expect(r.codeWarnings).toEqual([
+      {
+        key: 'board.code',
+        kind: 'threw',
+        message: 'The board could not run its code checks: host side broke',
+        ownersOnly: false,
+      },
+    ]);
+    expect(r.readyCanMatch).toBe(false);
+    error.mockRestore();
   });
 });
 

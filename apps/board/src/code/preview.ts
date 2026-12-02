@@ -15,6 +15,26 @@ export type PreviewDeps = {
   sandbox: () => Promise<Sandbox>;
 };
 
+/** The body as text, or null once it passes `max` bytes; a streamed body
+    with no length stops being read there. */
+async function readCapped(req: Request, max: number): Promise<string | null> {
+  if (!req.body) return '';
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks));
+}
+
 const same = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b);
 
@@ -32,9 +52,8 @@ export async function codePreviewResponse(
   const declared = Number(req.headers.get('content-length') ?? 0);
   if (declared > PREVIEW_BODY_MAX)
     return new Response('body too large', { status: 413 });
-  const text = await req.text();
-  if (new TextEncoder().encode(text).length > PREVIEW_BODY_MAX)
-    return new Response('body too large', { status: 413 });
+  const text = await readCapped(req, PREVIEW_BODY_MAX);
+  if (text === null) return new Response('body too large', { status: 413 });
   let body: unknown;
   try {
     body = JSON.parse(text);

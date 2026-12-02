@@ -53,6 +53,7 @@ const BOARD_DATA = {
   fetchError: null,
   local: true,
   slackEnabled: true,
+  readyCanMatch: true,
   slackTemplates: {
     single: '{title}: {url}',
     multiHeader: '{count} ready',
@@ -429,6 +430,28 @@ test('the toolbar drops the copy-summary button and the old filter chips', async
 function rowCount(container: HTMLElement): number {
   return container.querySelectorAll('[data-mr-iid]').length;
 }
+
+test('a new client meeting an older server (no readyCanMatch, rows without code) shows every row and no ready chips', async () => {
+  const { code: _code, ...plain } = needsMeMr(1);
+  const { code: _code2, ...plain2 } = needsMeMr(2);
+  const { readyCanMatch: _flag, ...older } = withRows([plain, plain2]);
+  servedData = older;
+  await mount(async container => {
+    expect(rowCount(container)).toBe(2);
+    const labels = chips(container).map(c => c.textContent ?? '');
+    expect(labels.some(l => l.startsWith('Ready'))).toBe(false);
+    expect(labels.some(l => l.startsWith('Not ready'))).toBe(false);
+  });
+});
+
+test('an unverified seat needs nothing: Needs me follows the verified seat, as the server does', async () => {
+  history.replaceState(null, '', '/?off=');
+  servedData = { ...withRows([needsMeMr(1)]), seatUnverified: true };
+  await mount(async container => {
+    const line = container.querySelector('.tui-turn-summary');
+    expect(line?.textContent ?? '').not.toContain('need you');
+  });
+});
 
 test('a Slack-less board with no team code shows every row by default and no ready chips', async () => {
   servedData = {

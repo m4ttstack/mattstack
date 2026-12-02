@@ -1478,9 +1478,13 @@ export function Board() {
       overlay(data.mrs, optimisticLifecycle.state),
       merging.merging
     );
-    const readyCanMatch = data.readyCanMatch ?? true;
+    // An older server sends no flag and no code, so nothing can be ready:
+    // offering Not ready there would hide every row.
+    const readyCanMatch = data.readyCanMatch ?? false;
+    // The server answers turns for the verified seat, so Needs me does too.
+    const needSeat = boardSeat(data);
     const need = (mr: BoardMRWithReview) =>
-      self === null ? null : needOf(mr, self, now, draftResolved);
+      needSeat === null ? null : needOf(mr, needSeat, now, draftResolved);
     const needsMe = (rows: BoardMRWithReview[]) =>
       rows.filter(mr => need(mr) !== null);
     const tabFiltered = isSeatTab
@@ -1503,7 +1507,7 @@ export function Board() {
     // The seat tab's count shows on the tab strip from every tab, and counts
     // what picking it shows: its All view under the current Show picks.
     const needsMeCount =
-      self === null
+      needSeat === null
         ? null
         : filterByShow(
             needsMe(filterByTab(mrs, NEEDS_ME_TAB, rosterUsernames, tabs)),
@@ -1553,7 +1557,7 @@ export function Board() {
     // the roster's numbers do.
     const summary = turnSummary(
       filtered,
-      self === null ? null : mr => need(mr) !== null
+      needSeat === null ? null : mr => need(mr) !== null
     );
     const sub = effectiveSort(
       state.sort,

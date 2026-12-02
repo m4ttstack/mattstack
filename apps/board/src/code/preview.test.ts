@@ -166,6 +166,27 @@ describe('POST /code/preview', () => {
     expect(res.status).toBe(413);
   });
 
+  test('a streamed body with no length is cut off at 256 KB', async () => {
+    const chunk = new TextEncoder().encode('x'.repeat(64 * 1024));
+    let sent = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (sent++ < 8) controller.enqueue(chunk);
+        else controller.close();
+      },
+    });
+    const req = new Request('http://localhost/code/preview', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body,
+      duplex: 'half',
+    });
+    expect(req.headers.get('content-length')).toBeNull();
+    const res = await codePreviewResponse(req, deps());
+    expect(res.status).toBe(413);
+    expect(sent).toBeLessThan(8);
+  });
+
   test('only POST is allowed', async () => {
     const res = await codePreviewResponse(
       new Request('http://localhost/code/preview'),

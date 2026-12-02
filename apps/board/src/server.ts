@@ -2665,18 +2665,6 @@ const httpServer = Bun.serve({
         return new Response('ok');
       case '/code/types':
         return codeTypesResponse(req, isLocalRequest(req, server));
-      case '/code/preview':
-        return codePreviewResponse(req, {
-          isLocal: isLocalRequest(req, server),
-          rows: async () => {
-            const visible = config.members.filter(m => !m.hidden);
-            const snapshot = await cache.get();
-            return (await withRowState(visibleMrsFor(snapshot.mrs, visible)))
-              .mrs;
-          },
-          ctx: () => codeCtx({ me: actingSeat(), members: config.members }),
-          sandbox: loadSandbox,
-        });
       case '/api/health':
         return Response.json({
           ok: true,
@@ -4318,6 +4306,19 @@ const httpServer = Bun.serve({
           }
         );
       }
+      case '/code/preview':
+        // Reads the snapshot (a daemon call), so it waits here with the rest.
+        return codePreviewResponse(req, {
+          isLocal: isLocalRequest(req, server),
+          rows: async () => {
+            const visible = config.members.filter(m => !m.hidden);
+            const snapshot = await cache.get();
+            return (await withRowState(visibleMrsFor(snapshot.mrs, visible)))
+              .mrs;
+          },
+          ctx: () => codeCtx({ me: actingSeat(), members: config.members }),
+          sandbox: loadSandbox,
+        });
       case '/ready': {
         // Set to ready: clear draft, then run the team's ready actions; or,
         // with `action`, run that one kind alone. Same guards as /draft.

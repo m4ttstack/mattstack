@@ -1,6 +1,7 @@
 /** Pure helpers behind the `?gate=<id>`, `?mr=<url>` and `?ask=<id>` deep links -- the DOM
     effect (scroll, flash, strip) that consumes them lives in Board.tsx. */
 
+import type { RowCode } from '../../code/types.ts';
 import type { TabConfig } from '../../config.ts';
 import type { BoardMR } from '../../data.ts';
 import { filterByTab, matchesShowItem, SHOW_ITEMS } from '../../view.ts';
@@ -46,9 +47,7 @@ export function mrForGate(
     one would not show the MR, switching to the first configured tab whose
     filterByTab result includes it; the slack and drafts filters only clear
     when they would otherwise filter the MR out. */
-export function viewStateForMr<
-  T extends BoardMR & { slack?: { posted?: boolean } | null },
->(
+export function viewStateForMr<T extends BoardMR & { code?: RowCode }>(
   state: ViewState,
   mrs: T[],
   tabs: TabConfig[],

@@ -365,6 +365,94 @@ describe('evaluate', () => {
   });
 });
 
+describe('evaluate: fix round', () => {
+  const AUTHOR_THREADS = `export default function (): AuthorReason | null {\n  return 'threads';\n}\n`;
+
+  test("one key's failure leaves the other keys on team code", async () => {
+    const { run } = runner({
+      'board.code.ready': team(READY_THROWS),
+      'board.code.authorTurn': team(AUTHOR_THREADS),
+    });
+    const { byUrl, warnings } = await run.evaluate(ROWS, CTX);
+    for (const row of ROWS) {
+      expect(byUrl.get(row.webUrl!)?.ready).toEqual(legacy(row).ready);
+      expect(byUrl.get(row.webUrl!)?.authorTurn).toBe('threads');
+    }
+    expect(warnings.map(w => [w.key, w.kind])).toEqual([
+      ['board.code.ready', 'threw'],
+    ]);
+  });
+
+  test('a .js that is not valid JavaScript falls back with a load warning that sticks until it changes', async () => {
+    const broken: CodeRead = {
+      kind: 'ok',
+      ts: READY_ALWAYS,
+      js: '"use strict";\nexports.default = function ( {',
+      team: 'widgets',
+    };
+    const { run, batches } = runner({ 'board.code.ready': broken });
+    const first = await run.evaluate(ROWS, CTX);
+    expect(first.warnings.map(w => w.kind)).toEqual(['load']);
+    for (const row of ROWS)
+      expect(first.byUrl.get(row.webUrl!)).toEqual(legacy(row));
+    const again = await run.evaluate(ROWS, CTX);
+    expect(again.warnings.map(w => w.kind)).toEqual(['load']);
+    expect(batches).toHaveLength(1);
+  });
+
+  test('an empty or blank ready reason reads as not ready', async () => {
+    const blank = `export default function (mr: CodeMR): string | null {\n  return mr.title.length > 3 ? '   ' : '';\n}\n`;
+    const { run } = runner({ 'board.code.ready': team(blank) });
+    const { byUrl, warnings } = await run.evaluate(ROWS, CTX);
+    for (const row of ROWS) expect(byUrl.get(row.webUrl!)?.ready).toBeNull();
+    expect(warnings).toEqual([]);
+  });
+
+  test("a /member evaluate of one author's rows does not throw away the other rows' cache", async () => {
+    const { run, batches } = runner({ 'board.code.ready': team(READY_ALWAYS) });
+    await run.evaluate(ROWS, CTX);
+    await run.evaluate(ROWS.slice(0, 1), CTX);
+    await run.evaluate(ROWS, CTX);
+    expect(batches).toHaveLength(1);
+  });
+
+  test('cache entries for rows that left the board go once they are stale', async () => {
+    const { run, batches } = runner({ 'board.code.ready': team(READY_ALWAYS) });
+    await run.evaluate(ROWS, CTX);
+    const later = {
+      ...CTX,
+      now: new Date(Date.parse(CTX.now) + 6 * 60_000).toISOString(),
+    };
+    await run.evaluate(ROWS.slice(0, 1), later);
+    await run.evaluate(ROWS, later);
+    expect(batches.map(b => b.length)).toEqual([
+      ROWS.length,
+      1,
+      ROWS.length - 1,
+    ]);
+  });
+
+  test('a function that reads absent late fields without a guard throws, and stays fallen back until its .js changes (spec: a failure sticks)', async () => {
+    const unguarded = `export default function (mr: CodeMR): string | null {\n  return mr.threads!.awaiting > 0 ? 'busy' : null;\n}\n`;
+    const early = fixtureRow({
+      threadSummary: undefined,
+      myThreads: undefined,
+    });
+    const { run } = runner({ 'board.code.ready': team(unguarded) });
+    const first = await run.evaluate([early], CTX);
+    expect(first.warnings.map(w => w.kind)).toEqual(['threw']);
+    const arrived = {
+      ...early,
+      threadSummary: { awaiting: 1, replied: 0, resolved: 0 },
+    } as ServedRow;
+    const second = await run.evaluate([arrived], CTX);
+    expect(second.byUrl.get(arrived.webUrl!)?.ready).toEqual(
+      legacy(arrived).ready
+    );
+    expect(second.warnings.map(w => w.kind)).toEqual(['threw']);
+  });
+});
+
 describe('runOne', () => {
   test('a key with no team code answers the legacy value', async () => {
     const { run } = runner({});

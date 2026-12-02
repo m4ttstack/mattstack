@@ -130,11 +130,15 @@ const oneOf =
 
 /** Each key's return check. A plan keeps only the menu's fields. */
 const VALIDATE: Record<CodeKey, (value: unknown) => Valid> = {
+  // A blank reason would draw a Ready mark with nothing to say: not ready.
   'board.code.ready': value =>
     value === null
       ? { ok: true, value }
       : typeof value === 'string'
-        ? { ok: true, value: capReadyReason(value) }
+        ? {
+            ok: true,
+            value: value.trim() === '' ? null : capReadyReason(value),
+          }
         : { ok: false },
   'board.code.readyActions': value => {
     if (!Array.isArray(value)) return { ok: false };
@@ -348,7 +352,11 @@ export function createCodeRunner(deps: CodeRunnerDeps): CodeRunner {
             state.cache.set(m.rowKey, { value: ran.values[i], at: now })
           );
         }
+        // A /member evaluate sees one author's rows, so rows outside this
+        // run keep their entries until they go stale.
         const kept = new Map<string, { value: unknown; at: number }>();
+        for (const [rowKey, entry] of state.cache)
+          if (fresh(entry)) kept.set(rowKey, entry);
         for (const m of mrs) {
           const entry = state.cache.get(m.rowKey)!;
           kept.set(m.rowKey, entry);

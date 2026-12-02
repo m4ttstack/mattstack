@@ -10,12 +10,12 @@ import {
   stripDeepLinkParams,
   viewStateForMr,
 } from '../client/board/deep-link.ts';
-import { NO_CODE } from '../code/types.ts';
+import { NO_CODE, type RowCode } from '../code/types.ts';
 import type { TabConfig } from '../config.ts';
 import type { BoardMR } from '../data.ts';
 import { DEFAULT_VIEW } from '../view.ts';
 
-type GateLinkMR = BoardMR & { slack?: { posted?: boolean } | null };
+type GateLinkMR = BoardMR & { code?: RowCode };
 
 function mr(overrides: Partial<GateLinkMR>): GateLinkMR {
   return {

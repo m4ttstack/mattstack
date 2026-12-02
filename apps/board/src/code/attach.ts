@@ -105,10 +105,27 @@ export async function attachCode<T extends ServedRow>(
   codeWarnings: CodeWarning[];
   readyCanMatch: boolean;
 }> {
-  const { byUrl, warnings, teamKeys, legacy } = await runner.evaluate(
-    rows,
-    ctx
-  );
+  let evaluation: Awaited<ReturnType<CodeRunner['evaluate']>>;
+  try {
+    evaluation = await runner.evaluate(rows, ctx);
+  } catch (err) {
+    // A host-side failure must not take the snapshot down with it.
+    const message = err instanceof Error ? err.message : String(err);
+    console.error('board: code evaluate failed', err);
+    return {
+      mrs: rows.map(row => ({ ...row, code: NO_CODE })),
+      codeWarnings: [
+        {
+          key: 'board.code',
+          kind: 'threw',
+          message: `The board could not run its code checks: ${message}`,
+          ownersOnly: false,
+        },
+      ],
+      readyCanMatch: false,
+    };
+  }
+  const { byUrl, warnings, teamKeys, legacy } = evaluation;
   return {
     mrs: rows.map(row => ({
       ...row,
