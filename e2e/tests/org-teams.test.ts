@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { execFileSync } from "child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
+import { gitAt } from "../../lib/team/signing/git.ts";
+import { recordSignedOrigin, signAllScopes } from "../../lib/team/signing/sign-all.ts";
+import { fileSigner } from "../../lib/team/signing/sshsig.ts";
 import { createTestHome, rt } from "../harness.ts";
 
 let home = "";
@@ -125,4 +129,42 @@ describe("an org with two teams", () => {
       orgTeams: ["gadgets", "widgets"],
     });
   });
+});
+
+describe("a signed org (layout 6)", () => {
+  /** The org on disk as a real clone, signed by dev1 at layout 6, with dev1's Mac holding the record the signing wrote. */
+  async function signOrg(): Promise<void> {
+    const dir = org();
+    write("mattstack/mattstack.jsonc", { role: "org", org: "acme", layout: 5, dataBranch: "mattstack" });
+    const env = { ...process.env, HOME: home, GIT_CONFIG_GLOBAL: join(home, ".gitconfig") };
+    const git = (...args: string[]) => execFileSync("git", ["-C", dir, ...args], { env, encoding: "utf8" });
+    git("init", "-q", "-b", "mattstack");
+    git("add", "-A");
+    git("commit", "-q", "-m", "seed");
+    const key = join(home, "dev1-signing-key");
+    execFileSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-C", "dev1", "-f", key]);
+    const signer = await fileSigner("dev1", key);
+    const identity = { host: "github.com", path: "acme/org" };
+    const prior = process.env.HOME;
+    process.env.HOME = home;
+    try {
+      const repo = gitAt(dir);
+      await signAllScopes({ git: repo, identity, branch: "mattstack", signer, keys: { dev1: [signer.publicKey] }, markerLayout: 6 });
+      git("commit", "-q", "-m", "sign");
+      await recordSignedOrigin({ git: repo, org: "acme", identity, branch: "mattstack", commit: git("rev-parse", "HEAD").trim() });
+    } finally {
+      process.env.HOME = prior;
+    }
+  }
+
+  test("readers serve the signed state, and an unsigned change that reaches the clone is never read", async () => {
+    identifyAs("dev1");
+    await signOrg();
+    expect(await get("board.title")).toBe("Widgets");
+    expect(await json(["team", "status"])).toHaveProperty("signing");
+    // A hand edit pushed to the origin, then pulled into this clone, signed by nobody.
+    write("mattstack/teams/widgets/settings.team.jsonc", { "board.title": "Hijacked" });
+    execFileSync("git", ["-C", org(), "commit", "-q", "-am", "hand edit"], { env: { ...process.env, HOME: home, GIT_CONFIG_GLOBAL: join(home, ".gitconfig") } });
+    expect(await get("board.title")).toBe("Widgets");
+  }, 60_000);
 });

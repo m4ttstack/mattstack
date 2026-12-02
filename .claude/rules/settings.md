@@ -27,11 +27,10 @@ refused unless this Mac's role owns the file
 `docs/superpowers/specs/2026-10-01-org-and-teams-design.md` for the layout,
 selection and ownership rules.
 
+From layout 6 the org's data is signed (`docs/superpowers/specs/2026-12-01-signed-org-data-design.md`; "Signed org data" in `docs/settings-architecture.md`).
 The org store is guarded by `orgStoreChangeRefusal`
 (`packages/rt-client/src/settings/org-store-guard.ts`) in `setSetting`,
-`publishTeam` and the daemon's auto-commit scope: a team owner may change
-only which of their own teams people are on, and only an org owner may change
-`owners`. A team owner may append or remove their own team on a member's
+`publishTeam` and the daemon's auto-commit scope: below layout 6 a team owner may change only which of their own teams people are on (from 6, only org admins and owners move people), and only an org owner may change `owners`. A team owner may append or remove their own team on a member's
 list but never reorder it, since the first team is the start team. For every
 role the guard refuses a pending change whose `mattstack.org` roles block is
 malformed (admins and owners must be lists of usernames, teams an object);
@@ -143,8 +142,9 @@ marker rt writes carries an explicit `layout`: `rt team create` writes
 a pointer `main` refuses lands on `<data branch>-pointer`), and
 `scripts/move-to-block-packs.ts` writes 5 on the checked-out branch, keeping
 `dataBranch`, once every pack is in block form (no pointer on `main`).
-`ORG_LAYOUT` in `lib/team/org-marker.ts` is 5 (block packs); layouts 3, 4
-and 5 (`READABLE_LAYOUTS`) share every path, so all three are readable. It moves only with a breaking change to the repo's shape or to the shared settings' shape, never with a
+`scripts/move-to-signed-data.ts` writes 6 and signs every scope in the same
+commit. `ORG_LAYOUT` in `lib/team/org-marker.ts` is 6 (signed org data);
+layouts 3, 4, 5 and 6 (`READABLE_LAYOUTS`) share every path, so all four are readable. It moves only with a breaking change to the repo's shape or to the shared settings' shape, never with a
 release; the admin's runbook for such a change is the `rt-settings` skill
 (`skills/rt-settings/SKILL.md`, "Changing the org repo's layout"). `orgLayoutState` (`lib/team/org-layout.ts`) is the one classifier
 every reader uses, and it shares `pickOrgClone` with `readZonesFrom`: a clone

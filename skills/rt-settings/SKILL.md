@@ -176,7 +176,7 @@ flow below. The marker
 (`mattstack/mattstack.jsonc`) carries `layout`; `ORG_LAYOUT` in
 `lib/team/org-marker.ts` is the highest layout this rt reads, and it moves
 only with such a change, never with a release. A clone on a layout outside
-`READABLE_LAYOUTS` (3, 4 and 5, which share every path) is
+`READABLE_LAYOUTS` (3, 4, 5 and 6, which share every path) is
 `waiting`, not a failure: materialize writes nothing, the `rt skills`
 verbs refuse with the waiting sentence, the apps run as on a Mac with no
 org, and the `org.layout` row of `rt setup status` says why. The daemon
@@ -209,6 +209,10 @@ is the `dataBranch` it names, or `main` itself when it names none.
 `rt team branch use main` (layout 3) or `rt team branch use <data
 branch>` (layout 4 or 5) switches back and clears the trial.
 
+From layout 6 every scope is signed, so every later conversion script
+(`scripts/move-*.ts`) signs as its last step through `commitSigned`, with
+the running admin's key.
+
 In this order:
 
 1. **Land the rt change on main** (a PR, as any rt change): bump `ORG_LAYOUT`, write the readers
@@ -218,14 +222,17 @@ In this order:
    `bun scripts/move-to-team-directory.ts <clone-dir> --admin <username>`
    layout 4's is
    `bun scripts/move-to-data-branch.ts <clone-dir> --admin <username>`
-   and layout 5's (every pack in block form) is
+   layout 5's (every pack in block form) is
    `bun scripts/move-to-block-packs.ts <clone-dir> --admin <username>`
-   (each plans; `--write` acts). A conversion to layout 3 or later
+   and layout 6's (signed org data) is
+   `bun scripts/move-to-signed-data.ts <clone-dir> --admin <username>`
+   (each plans; `--write` acts; layout 6's shows the roles and every file
+   first and asks before it signs). A conversion to layout 3 or later
    also writes `layout: <n>` in the marker. Every marker rt writes carries
    an explicit `layout` (`rt team create` writes `ORG_LAYOUT`, the layout 2
    script writes 2, the layout 3 script writes 3, the layout 4 script
    writes 4 with `dataBranch`, the layout 5 script writes 5 and keeps
-   `dataBranch`), and a `role: "org"`
+   `dataBranch`, the layout 6 script writes 6 and signs every scope), and a `role: "org"`
    marker with no field reads 2, a fixed default
    (`ORG_LAYOUT_ABSENT_DEFAULT`) that never follows the bump, so an
    unconverted clone never reads as ready.
