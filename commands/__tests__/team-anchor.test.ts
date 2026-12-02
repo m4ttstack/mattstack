@@ -89,7 +89,7 @@ describe("rt team anchor", () => {
     await anchoredMac(w);
     const relay = memoryRelay();
     const issuing = deps(w, { relay });
-    await teamAnchorIssue(["dev3", "--json"], {}, issuing);
+    await teamAnchorIssue(["dev1", "--json"], {}, issuing);
     const code = codeIn(issuing.printed);
     rmSync(trustRecordPath("acme", "main"));
     const accepting = deps(w, { relay, code, answers: [true] });
@@ -105,6 +105,20 @@ describe("rt team anchor", () => {
     expect(relay.redeemed).toHaveLength(1);
   });
 
+  test("an anchor code issued for someone else is refused on this Mac before any question", async () => {
+    const w = await chainWorld();
+    await anchoredMac(w);
+    w.p.writeFile(`${w.home}/.mattstack/rt/teams/acme.json`, JSON.stringify({ forgeUsername: "dev1" }));
+    const relay = memoryRelay();
+    const issuing = deps(w, { relay });
+    await teamAnchorIssue(["dev3", "--json"], {}, issuing);
+    rmSync(trustRecordPath("acme", "main"));
+    const accepting = deps(w, { relay, code: codeIn(issuing.printed), answers: [true] });
+    await expect(teamAnchorAccept([], {}, accepting)).rejects.toMatchObject({ code: "anchor-for-someone-else" });
+    expect(accepting.asked).toEqual([]);
+    expect(relay.redeemed).toEqual([]);
+  });
+
   test("accept with no terminal refuses", async () => {
     const w = await chainWorld();
     await expect(teamAnchorAccept([], {}, deps(w, { isTTY: () => false }))).rejects.toMatchObject({ code: "anchor-needs-terminal" });
@@ -115,7 +129,7 @@ describe("rt team anchor", () => {
     const record = await anchoredMac(w);
     const relay = memoryRelay();
     const issuing = deps(w, { relay });
-    await teamAnchorIssue(["dev3", "--json"], {}, issuing);
+    await teamAnchorIssue(["dev1", "--json"], {}, issuing);
     await w.change({ scope: "team:widgets", edit: setTitle("later"), signer: "dev2" });
     const accepting = deps(w, { relay, code: codeIn(issuing.printed), answers: [true, false] });
     const cap = captureOut();
@@ -135,7 +149,7 @@ describe("rt team anchor", () => {
     await anchoredMac(w);
     const relay = memoryRelay();
     const issuing = deps(w, { relay });
-    await teamAnchorIssue(["dev3", "--json"], {}, issuing);
+    await teamAnchorIssue(["dev1", "--json"], {}, issuing);
     const code = codeIn(issuing.printed);
     rmSync(trustRecordPath("acme", "main"));
     const cap = captureOut();
@@ -170,7 +184,7 @@ describe("rt team anchor", () => {
     await anchoredMac(w);
     const relay = memoryRelay();
     const issuing = deps(w, { relay });
-    await teamAnchorIssue(["dev3", "--json"], {}, issuing);
+    await teamAnchorIssue(["dev1", "--json"], {}, issuing);
     rmSync(trustRecordPath("acme", "main"));
     const flaky = { ...relay, redeem: async () => { throw new Error("relay down"); } };
     const cap = captureOut();

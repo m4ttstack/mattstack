@@ -9,7 +9,7 @@ import { manifestHash, manifestPath, parseManifest } from "./manifest.ts";
 import { orgIsSigned, trustRecordBranchOf } from "../../../packages/rt-client/src/settings/trust-serve.ts";
 import type { Probes } from "../../setup/probes.ts";
 import { loadTrustRecord, saveTrustRecord, withTrustLock, type TrustRecord } from "./trust-store.ts";
-import type { FileEntry, LiveChecks, Manifest, OrgIdentity, ScopeId, TrustState } from "./types.ts";
+import { FORGE_HANDLE_RE, type FileEntry, type LiveChecks, type Manifest, type OrgIdentity, type ScopeId, type TrustState } from "./types.ts";
 import { scopesAt } from "./scopes.ts";
 
 /** What a Mac with no record starts trusting: an admin's accepted links for every scope, and their walk mark. */
@@ -18,7 +18,8 @@ import { scopesAt } from "./scopes.ts";
  * `start`: where the issuing Mac's own walked history begins; a new Mac's walk never starts before it, since the
  * issuer's `foreign` covers nothing earlier.
  */
-export type Anchor = { v: 1; identity: OrgIdentity; branch: string; mark: string; scopes: Partial<Record<ScopeId, { manifestHash: string; seq: number }>>; foreign?: string[]; start?: string };
+/** `for`: the forge username an anchor code was issued for; an invite's anchor carries none, since the invite binds its own. */
+export type Anchor = { v: 1; identity: OrgIdentity; branch: string; mark: string; scopes: Partial<Record<ScopeId, { manifestHash: string; seq: number }>>; foreign?: string[]; start?: string; for?: string };
 
 /** The identity a remote's manifests sign for: the forge host and the repo path. */
 export function orgIdentityOf(remote: string): OrgIdentity | null {
@@ -37,6 +38,7 @@ export function isAnchor(value: unknown): value is Anchor {
   if (!isSha(a.mark)) return false;
   if (a.foreign !== undefined && (!Array.isArray(a.foreign) || !a.foreign.every(isSha))) return false;
   if (a.start !== undefined && !isSha(a.start)) return false;
+  if (a.for !== undefined && (typeof a.for !== "string" || !FORGE_HANDLE_RE.test(a.for))) return false;
   const id = a.identity as Record<string, unknown> | null;
   if (typeof id !== "object" || id === null || typeof id.host !== "string" || typeof id.path !== "string" || id.host === "" || id.path === "") return false;
   const scopes = a.scopes as Record<string, unknown> | null;

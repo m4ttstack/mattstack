@@ -4,7 +4,7 @@
  *   rt team anchor issue <username> [--team <org>] [--json]
  *   rt team anchor accept [--team <org>]
  *
- * Issue seals what this Mac trusts into a one-time code on the invite relay,
+ * Issue seals what this Mac trusts, and who it is for, into a one-time code on the invite relay,
  * the same fresh-key code an invite uses, since a reinstalled Mac may no
  * longer hold the roster age key sealed text needs. Accept changes what a Mac
  * trusts, so it reads the code at a terminal (never an argument, never
@@ -23,7 +23,8 @@ import { forgeTokenLookupReal } from "../lib/team/forge-token.ts";
 import { decodeCode, encodeCode, extractInviteCode, generateId, generateKey, openAnchor, sealAnchor } from "../lib/team/invite-crypto.ts";
 import { createRelayClient, type RelayClient } from "../lib/team/relay-client.ts";
 import { rolesFor, roleFor } from "../lib/team/roles.ts";
-import { acceptAnchor, anchorFrom, orgIdentityOf, readableTrustRecord } from "../lib/team/signing/anchor.ts";
+import { readTeamLocal } from "../lib/team/team-local.ts";
+import { acceptAnchor, anchorFrom, orgIdentityOf, readableTrustRecord, type Anchor } from "../lib/team/signing/anchor.ts";
 import { forgeRefOf } from "../lib/team/signing/forge-call.ts";
 import { gitAt, type Git } from "../lib/team/signing/git.ts";
 import { realLiveChecks } from "../lib/team/signing/live-checks.ts";
@@ -33,6 +34,7 @@ import type { Block } from "../lib/ui/protocol.ts";
 import * as out from "../lib/ui/out.ts";
 import { confirm as confirmPrompt } from "../lib/ui/prompts.ts";
 import { usageFailure } from "../lib/ui/usage.ts";
+import { sameUser } from "../packages/rt-client/src/settings/active-team.ts";
 import { isOrgAdmin } from "../packages/rt-client/src/settings/org-roles.ts";
 import { switchboardUrl } from "../packages/rt-client/src/switchboard.ts";
 import { trustRecordBranchOf } from "../packages/rt-client/src/settings/trust-serve.ts";
@@ -146,7 +148,7 @@ export async function teamAnchorIssue(args: string[], _ctx: CommandContext = {},
       why: "Another org admin can anchor this Mac first.",
     });
   }
-  const anchor = anchorFrom(record);
+  const anchor: Anchor = { ...anchorFrom(record), for: username };
   const key = generateKey();
   const idHex = generateId();
   const expiresAt = new Date(deps.now().getTime() + ANCHOR_TTL_DAYS * 24 * 60 * 60 * 1000).toISOString();
@@ -182,7 +184,13 @@ export async function teamAnchorAccept(args: string[], _ctx: CommandContext = {}
   if (known !== null && (known.host !== anchor.identity.host || known.path !== anchor.identity.path)) {
     throw new UserActionableError("anchor-identity-mismatch", "This anchor is for a different org repo", {}, { why: `It names ${named}; this Mac's org is ${known.host}/${known.path}.` });
   }
+  // Bound to the person it was issued for: a code passed to someone else anchors nothing.
+  const me = readTeamLocal(p, slug).forgeUsername;
+  if (anchor.for !== undefined && me !== undefined && !sameUser(me, anchor.for)) {
+    throw new UserActionableError("anchor-for-someone-else", `This anchor code is for ${anchor.for}, not ${me}`, {}, { why: "Ask an org admin for a code issued to you." });
+  }
   const shown: Block[] = [
+    ...(anchor.for !== undefined ? [out.kv("for", anchor.for)] : []),
     out.kv("org repo", named),
     out.kv("branch", anchor.branch),
     out.kv("trusts", (Object.keys(anchor.scopes) as ScopeId[]).map(scopeWords).join(", ")),
