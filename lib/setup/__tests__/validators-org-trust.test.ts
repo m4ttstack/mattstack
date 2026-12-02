@@ -144,4 +144,14 @@ describe("org.trust", () => {
     writeFileSync(trustRecordPath("acme", "main"), "{ broken");
     expect(orgTrustRow(p)?.action).toMatchObject({ type: "steps", steps: ["Ask an org admin to re-anchor this Mac: rt team anchor issue dev3", "Then run: rt team anchor accept"] });
   });
+
+  test("a team named like a phrase's first word does not keep that phrase lowercase", () => {
+    seedOrg({ org: "acme", layout: 6, username: "dev3", roles: { admins: ["dev1"], teams: { waiting: { owners: ["dev2"] } } }, teams: { waiting: {} } });
+    fakeHead("acme", SHA_A);
+    writeFileSync(join(home, ".mattstack", "orgs", "acme", ".git", "config"), "");
+    writeTrustRecord("acme", { serve: { org: { mode: "copy", manifestHash: HASH_1 }, "team:waiting": { mode: "copy", manifestHash: HASH_2 } }, scopes: { org: link(HASH_1), "team:waiting": link(HASH_2) } });
+    const path = trustRecordPath("acme", "main");
+    writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, "utf8")), outcomes: { org: { kind: "rewound" }, "team:waiting": accepted(HASH_2) } }));
+    expect(orgTrustRow(p)).toMatchObject({ detail: "Waiting for an owner to restore the org" });
+  });
 });

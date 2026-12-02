@@ -39,21 +39,24 @@ function heldLine(scope: ScopeId, outcome: Outcome | undefined): string | null {
   }
 }
 
+type HeldLine = { text: string; nameFirst: boolean };
+
 /** A scope with no outcome is one this Mac signed itself and serves (its own state counts as accepted) unless it is held. */
-function heldLines(record: TrustRecord): string[] {
+function heldLines(record: TrustRecord): HeldLine[] {
   const scopes = [...new Set([...Object.keys(record.serve), ...Object.keys(record.outcomes)])].sort() as ScopeId[];
-  const lines = scopes.flatMap((scope) => {
+  const seen = new Set<string>();
+  return scopes.flatMap((scope) => {
     const outcome = record.outcomes[scope];
-    const line = outcome !== undefined ? heldLine(scope, outcome) : record.serve[scope]?.mode === "held" ? RE_ANCHOR : null;
-    return line === null ? [] : [line];
+    const text = outcome !== undefined ? heldLine(scope, outcome) : record.serve[scope]?.mode === "held" ? RE_ANCHOR : null;
+    if (text === null || seen.has(text)) return [];
+    seen.add(text);
+    // A team's name opens the tampered and stale-signer lines; it is a slug and keeps its spelling.
+    return [{ text, nameFirst: scope !== "org" && (outcome?.kind === "tampered" || outcome?.kind === "stale-signer") }];
   });
-  return [...new Set(lines)];
 }
 
-/** Capitalised for a person, unless the line opens with a team's name, which is a slug and keeps its spelling. */
-function sentence(text: string, teams: string[]): string {
-  const opensWithTeam = teams.some((team) => [`${team} `, `${team}'s `, `${team}' `].some((start) => text.startsWith(start)));
-  return opensWithTeam ? text : text.charAt(0).toUpperCase() + text.slice(1);
+function sentence(line: HeldLine): string {
+  return line.nameFirst ? line.text : line.text.charAt(0).toUpperCase() + line.text.slice(1);
 }
 
 function steps(lines: string[]): Action {
@@ -85,7 +88,7 @@ export function orgTrustRow(p: Probes): Row | null {
   try {
     record = loadTrustRecord(org, branch, p.home);
   } catch {
-    return row({ ...base, status: "needs-you", detail: sentence(RE_ANCHOR, []), action: steps(reAnchor) });
+    return row({ ...base, status: "needs-you", detail: sentence({ text: RE_ANCHOR, nameFirst: false }), action: steps(reAnchor) });
   }
   if (record === null) {
     const ask = `Ask an org admin to anchor this Mac: rt team anchor issue ${you}`;
@@ -93,8 +96,8 @@ export function orgTrustRow(p: Probes): Row | null {
   }
   const lines = heldLines(record);
   if (lines.length === 0) return row({ ...base, status: "ready", detail: "Every part of the org this Mac reads is checked and accepted" });
-  const teams = Object.keys({ ...record.serve, ...record.outcomes }).filter((s) => s !== "org").map((s) => s.slice("team:".length));
-  const shown = lines.filter((line) => line !== RE_ANCHOR).map((line) => sentence(line, teams));
-  const remedy = lines.includes(RE_ANCHOR) ? reAnchor : [];
-  return row({ ...base, status: "needs-you", detail: sentence(lines.join("; "), teams), action: steps([...shown, ...remedy]) });
+  const shown = lines.filter((line) => line.text !== RE_ANCHOR).map(sentence);
+  const remedy = lines.some((line) => line.text === RE_ANCHOR) ? reAnchor : [];
+  const detail = sentence({ text: lines.map((line) => line.text).join("; "), nameFirst: lines[0]!.nameFirst });
+  return row({ ...base, status: "needs-you", detail, action: steps([...shown, ...remedy]) });
 }
