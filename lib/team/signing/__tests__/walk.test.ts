@@ -894,9 +894,12 @@ describe("final review", () => {
     expect(r.state.scopes["team:widgets"]).toBeUndefined();
     // The walk returns the trust state unchanged, so a retry from it relocates against the same hashes and holds again.
     expect(r.state).toEqual(first.state);
-    // Nothing the walk decided is kept, so no outcome reports an advance.
+    // Nothing the walk decided is kept, so no outcome reports an advance, held ones included.
     expect(r.mergesDecided).toEqual([]);
-    for (const o of Object.values(r.outcomes)) expect(o!.kind).not.toBe("accepted");
+    for (const [scope, o] of Object.entries(r.outcomes) as [ScopeId, Outcome][]) {
+      expect(o.kind).not.toBe("accepted");
+      if (o.kind !== "rewound" && o.kind !== "accepted") expect([scope, o.at]).toEqual([scope, first.state.scopes[scope] ?? null]);
+    }
     const retry = await run(w, { state: r.state });
     expect(ks(retry.outcomes["team:widgets"])).toEqual(["cant-bridge", null]);
     expect(retry.state.scopes["team:widgets"]).toBeUndefined();
@@ -954,5 +957,20 @@ describe("final review", () => {
     const r = await run(w);
     expect(ks(r.outcomes.org)).toEqual(["cant-bridge", 2]);
     expect(ks(r.outcomes["team:gadgets"])).toEqual(["cant-bridge", null]);
+  });
+
+  test("a pinned walk resets every held outcome to the link it came in with", async () => {
+    const w = await chainWorld();
+    const c2 = (await w.changeMany({ edit: (root) => { rolesEdit((r) => { r.teams.gadgets = { owners: ["dev2"] }; })(root); setTitle("g1", "gadgets")(root); }, links: [{ scope: "org", signer: "owner1" }, { scope: "team:gadgets", signer: "dev2" }] })).commit;
+    const c3 = (await w.changeMany({ edit: (root) => { noteEdit("3")(root); setTitle("g2", "gadgets")(root); }, links: [{ scope: "org", signer: "owner1" }, { scope: "team:gadgets", signer: "dev2" }] })).commit;
+    const state: TrustState = { ...(await initial(w)), mark: c3, scopes: { org: await link(w, "org", c3), "team:widgets": await link(w, "team:widgets", w.conversion) } };
+    await w.rewrite([w.conversion, c2, c3]);
+    await w.change({ scope: "team:widgets", edit: setTitle("2"), signer: "dev2" });
+    await w.tamper(setTitle("junk"));
+    const r = await run(w, { state });
+    expect(ks(r.outcomes["team:gadgets"])).toEqual(["cant-bridge", null]);
+    expect(r.outcomes["team:widgets"]!.kind).toBe("tampered");
+    expect((r.outcomes["team:widgets"] as { at: AcceptedLink | null }).at).toEqual(state.scopes["team:widgets"]!);
+    expect(r.state).toEqual(state);
   });
 });
