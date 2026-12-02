@@ -1,0 +1,41 @@
+---
+paths:
+  - "packages/code-settings/**"
+  - "apps/board/src/code/**"
+  - "packages/rt-client/src/settings/code.ts"
+  - "apps/console/src/server/codeSettings.ts"
+  - "commands/settings-code.ts"
+---
+
+# Code settings
+
+A code setting is a registry row with `type: "code"` and a `code` block
+(`CodeMeta`: the host app, the parameter types and the return type). Its
+value is team code, never a stored value: a `.ts` and `.js` pair in
+`mattstack/teams/<team>/code/<key>.ts` and `<key>.js` (`codeFileRel` in
+`packages/rt-client/src/settings/code.ts`). The `.js` is the compiled `.ts`
+and opens with `// source-sha256: <sha256 of the .ts>`; `writeCode` refuses
+a pair whose header does not hash its source, and writes both files under
+the same role rules as the team store (the team's owners, an org admin, an
+org owner).
+
+Code is read only from served org data: `readCode` answers `unsigned` on an
+org that is not signed, `held` when the team's scope is held, and otherwise
+reads the folder `servedTeamRoot` names (the clone while HEAD is the sha
+its tree grant names, else this Mac's accepted copy), so working-tree files
+an unsigned org or a moved HEAD carries never run. A missing half or a
+stale header reads `incomplete`.
+
+The host runs team code in a QuickJS sandbox (`@mattstack/code-settings/sandbox`,
+the single-file build with its wasm embedded): one batch per key over the
+rows it has no fresh result for, 50 ms and 16 MB per batch, one retry after
+a first timeout. Any failure gives that key what the host computes with no
+team code, with a warning, and the failure sticks until the `.js` changes.
+
+The board owns four: `board.code.ready`, `board.code.readyActions`,
+`board.code.authorTurn` and `board.code.reviewerTurn`, team scope only.
+Until a team has code for one, the board computes it from the old keys
+(`board.ready`, `board.readyActions`, `board.turn`) as before.
+`rt settings code convert` writes a team's old values as code, skips a key
+that already has code, and leaves the old keys in the team store; a later
+release retires them.
