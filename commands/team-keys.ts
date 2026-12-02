@@ -465,10 +465,15 @@ async function resetLocked(deps: KeysDeps, username: string, ref: ForgeRef, all:
   const sameAccount = pending !== null && pending.account?.toLowerCase() === account;
   const earlierRemoved = sameAccount ? (pending.removed ?? []) : [];
   if (sameAccount && pending.phase === "replaced" && pending.newKey === current && current !== null) {
-    // With --all, the other rt keys come off too before the record goes.
-    const others = all ? ours.filter((key) => key.key !== current) : [];
+    // With --all, the other rt keys come off too before the record goes; keys an earlier finish set out to remove are resumed whatever the scope now.
+    const resumed = pending.targets.filter((t) => t.key !== current && ours.some((key) => key.id === t.id));
+    const extra = all ? ours.filter((key) => key.key !== current && !resumed.some((t) => t.id === key.id)) : [];
+    const others = [...resumed.map((t) => ours.find((key) => key.id === t.id)!), ...extra];
     const othersPrints = await viaSshKeygen("reset", () => Promise.all(others.map((key) => deps.fingerprint(key.key))));
     const removedNow: string[] = [];
+    // Each confirmed removal is saved as it lands, so a stop partway leaves the rest for the next try.
+    const checkpoint = () => writeAtomically(deps.probes, pendingPath, JSON.stringify({ ...pending, targets: others, removed: [...earlierRemoved, ...removedNow] }));
+    if (others.length > 0) checkpoint();
     for (const [i, key] of others.entries()) {
       if (!(await removeOwnSigningKey(deps.probes, ref, key.id))) {
         throw new UserActionableError("keys-remove-failed", `rt couldn't remove ${othersPrints[i]} from your forge account`, { stuck: [othersPrints[i]], removed: removedNow, keysPage: keysPage(ref) }, {
@@ -477,6 +482,7 @@ async function resetLocked(deps: KeysDeps, username: string, ref: ForgeRef, all:
         });
       }
       removedNow.push(othersPrints[i]!);
+      checkpoint();
     }
     const onForge = own.some((key) => key.key === current);
     if (!onForge) await addKey(ref, deps, current, "This Mac's keychain already holds the new key from the reset that stopped.");
