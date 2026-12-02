@@ -133,7 +133,7 @@ export function refuseSharedWrites(sentence: string | null): string | null {
   return was;
 }
 
-function assertSharedWriteAllowed(scope: SettingScope): void {
+export function assertSharedWriteAllowed(scope: SettingScope): void {
   if (sharedWriteRefusal !== null && (scope === "org" || scope === "team")) throw new SharedStoreWriteRefused(sharedWriteRefusal);
 }
 
@@ -160,6 +160,8 @@ export function setSetting(key: string, value: unknown, scope: SettingScope, opt
   if (!def) {
     refuse(`unknown setting "${key}" — not in the settings registry (see \`rt settings list\`)`);
   }
+
+  if (def.type === "code") refuse(codeKeyMessage(key));
 
   if (!isMigrated(def)) {
     refuse(migratedFalseMessage(key, def));
@@ -381,6 +383,8 @@ export function unsetSetting(key: string, scope: SettingScope, opts: SetSettingO
     refuse(`unknown setting "${key}" — not in the settings registry (see \`rt settings list\`)`);
   }
 
+  if (def.type === "code") refuse(codeKeyMessage(key));
+
   if (!isMigrated(def)) {
     refuse(migratedFalseMessage(key, def));
   }
@@ -423,6 +427,10 @@ function removeKeyFromScope(key: string, scope: SettingScope, opts: SetSettingOp
   return removed;
 }
 
+function codeKeyMessage(key: string): string {
+  return `"${key}" is team code, not a stored value: edit it on the console's settings page`;
+}
+
 function migratedFalseMessage(key: string, def: SettingDef): string {
   const legacyPart = def.legacyFile ? ` — it is still read from ${def.legacyFile}` : "";
   return `"${key}" is not writable through the settings resolver yet${legacyPart}`;
@@ -446,7 +454,7 @@ export class SettingsOwnershipRefusal extends Error {
   }
 }
 
-function refuseUnlessOwned(org: string, storePath: string): void {
+export function refuseUnlessOwned(org: string, storePath: string): void {
   const { role, refusal } = ownershipRefusal(org, storePath);
   if (refusal) throw new SettingsOwnershipRefusal(role, refusal);
 }

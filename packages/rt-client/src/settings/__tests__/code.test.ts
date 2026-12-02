@@ -1,0 +1,204 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { createHash } from "crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "fs";
+import { tmpdir } from "os";
+import { dirname, join } from "path";
+import { seedOrg } from "../../../test/org-fixture.ts";
+import { fakeHead, HASH_1, SHA_A, writeTrustCopy, writeTrustRecord } from "../../../test/trust-fixture.ts";
+import { codeFileRel, readCode, removeCode, writeCode } from "../code.ts";
+import { orgDir, teamLocalPath } from "../paths.ts";
+import { getDef } from "../registry-machinery.ts";
+import { forgetStoreReads } from "../stores.ts";
+import { setSetting, unsetSetting } from "../write.ts";
+
+const KEY = "board.code.ready";
+const ROLES = { owners: ["boss"], admins: [], teams: { widgets: { owners: ["dev2"] } } };
+const TS = "export default function (mr: CodeMR): string | null {\n  return null;\n}\n";
+const sha = (text: string) => createHash("sha256").update(text).digest("hex");
+const jsFor = (ts: string) => `// source-sha256: ${sha(ts)}\n"use strict";\nexports.default = function () { return null; };\n`;
+
+let home: string;
+let prior: string | undefined;
+
+beforeEach(() => {
+  prior = process.env.HOME;
+  home = realpathSync(mkdtempSync(join(tmpdir(), "rt-code-settings-")));
+  process.env.HOME = home;
+  forgetStoreReads();
+});
+
+afterEach(() => {
+  process.env.HOME = prior;
+  forgetStoreReads();
+  rmSync(home, { recursive: true, force: true });
+});
+
+function world(layout: number, username = "dev2"): void {
+  seedOrg({ org: "acme", layout, username, roles: ROLES, roster: [{ username, teams: ["widgets"] }], teams: { widgets: {} } });
+  fakeHead("acme", SHA_A);
+}
+
+function cloneFile(rel: string, text: string): void {
+  const path = join(orgDir("acme"), rel);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, text);
+}
+
+function servedFromTree(): void {
+  writeTrustRecord("acme", {
+    serve: { org: { mode: "tree", head: SHA_A }, "team:widgets": { mode: "tree", head: SHA_A } },
+    scopes: { org: { manifestHash: HASH_1, seq: 1, commit: SHA_A }, "team:widgets": { manifestHash: HASH_1, seq: 1, commit: SHA_A } },
+  });
+}
+
+describe("the code setting type", () => {
+  test("the four board keys are team-only code entries with no default", () => {
+    for (const [key, returns] of [
+      ["board.code.ready", "string | null"],
+      ["board.code.readyActions", "ReadyPlan"],
+      ["board.code.authorTurn", "AuthorReason | null"],
+      ["board.code.reviewerTurn", "ReviewerReason | null"],
+    ] as const) {
+      const def = getDef(key)!;
+      expect(def).toMatchObject({ type: "code", scopes: ["team"], merge: "replace", code: { host: "board", params: ["CodeMR", "CodeCtx"], returns } });
+      expect("default" in def).toBe(false);
+      expect(def.defaultNote).toBe("The board's built-in function.");
+    }
+  });
+
+  test("codeFileRel names the team's code folder and refuses a bad team or a non-code key", () => {
+    expect(codeFileRel("widgets", KEY, "ts")).toBe("mattstack/teams/widgets/code/board.code.ready.ts");
+    expect(codeFileRel("widgets", KEY, "js")).toBe("mattstack/teams/widgets/code/board.code.ready.js");
+    expect(() => codeFileRel("../org", KEY, "ts")).toThrow();
+    expect(() => codeFileRel("widgets", "board.title", "ts")).toThrow();
+  });
+});
+
+describe("readCode", () => {
+  test("an unsigned org reads unsigned even with both files present", () => {
+    world(5);
+    cloneFile(codeFileRel("widgets", KEY, "ts"), TS);
+    cloneFile(codeFileRel("widgets", KEY, "js"), jsFor(TS));
+    expect(readCode(KEY)).toEqual({ kind: "unsigned" });
+  });
+
+  test("a held scope reads held, and the working tree's files never run", () => {
+    world(6);
+    cloneFile(codeFileRel("widgets", KEY, "ts"), TS);
+    cloneFile(codeFileRel("widgets", KEY, "js"), jsFor(TS));
+    writeTrustRecord("acme", { serve: { org: { mode: "tree", head: SHA_A }, "team:widgets": { mode: "held" } } });
+    expect(readCode(KEY)).toEqual({ kind: "held" });
+  });
+
+  test("a served copy that differs from the working tree reads the copy's content", () => {
+    world(6);
+    cloneFile(codeFileRel("widgets", KEY, "ts"), "// tampered\n");
+    cloneFile(codeFileRel("widgets", KEY, "js"), jsFor("// tampered\n"));
+    writeTrustCopy("acme", "team:widgets", HASH_1, { [codeFileRel("widgets", KEY, "ts")]: TS, [codeFileRel("widgets", KEY, "js")]: jsFor(TS) });
+    writeTrustRecord("acme", { serve: { org: { mode: "tree", head: SHA_A }, "team:widgets": { mode: "copy", manifestHash: HASH_1 } } });
+    expect(readCode(KEY)).toEqual({ kind: "ok", ts: TS, js: jsFor(TS), team: "widgets" });
+  });
+
+  test("no files read none", () => {
+    world(6);
+    servedFromTree();
+    expect(readCode(KEY)).toEqual({ kind: "none" });
+  });
+
+  test("a missing .js reads incomplete/no-js with the .ts", () => {
+    world(6);
+    servedFromTree();
+    cloneFile(codeFileRel("widgets", KEY, "ts"), TS);
+    expect(readCode(KEY)).toEqual({ kind: "incomplete", ts: TS, why: "no-js" });
+  });
+
+  test("a .js with no .ts reads incomplete/no-ts", () => {
+    world(6);
+    servedFromTree();
+    cloneFile(codeFileRel("widgets", KEY, "js"), jsFor(TS));
+    expect(readCode(KEY)).toEqual({ kind: "incomplete", ts: null, why: "no-ts" });
+  });
+
+  test("a .js whose header hash differs from the .ts reads incomplete/stale", () => {
+    world(6);
+    servedFromTree();
+    cloneFile(codeFileRel("widgets", KEY, "ts"), TS);
+    cloneFile(codeFileRel("widgets", KEY, "js"), jsFor("export default function () { return 'old'; }\n"));
+    expect(readCode(KEY)).toEqual({ kind: "incomplete", ts: TS, why: "stale" });
+  });
+
+  test("a .js with no header reads incomplete/stale", () => {
+    world(6);
+    servedFromTree();
+    cloneFile(codeFileRel("widgets", KEY, "ts"), TS);
+    cloneFile(codeFileRel("widgets", KEY, "js"), "exports.default = function () { return null; };\n");
+    expect(readCode(KEY)).toEqual({ kind: "incomplete", ts: TS, why: "stale" });
+  });
+
+  test("both files with a matching header read ok, for the active team or a named one", () => {
+    world(6);
+    servedFromTree();
+    cloneFile(codeFileRel("widgets", KEY, "ts"), TS);
+    cloneFile(codeFileRel("widgets", KEY, "js"), jsFor(TS));
+    expect(readCode(KEY)).toEqual({ kind: "ok", ts: TS, js: jsFor(TS), team: "widgets" });
+    expect(readCode(KEY, { team: "widgets" })).toEqual({ kind: "ok", ts: TS, js: jsFor(TS), team: "widgets" });
+  });
+
+  test("a Mac with no org reads none", () => {
+    expect(readCode(KEY)).toEqual({ kind: "none" });
+  });
+
+  test("a bad team name throws", () => {
+    world(6);
+    expect(() => readCode(KEY, { team: "../org" })).toThrow();
+  });
+});
+
+describe("writeCode and removeCode", () => {
+  test("writeCode writes both files into the clone", () => {
+    world(6);
+    servedFromTree();
+    writeCode(KEY, "widgets", TS, jsFor(TS));
+    expect(readFileSync(join(orgDir("acme"), codeFileRel("widgets", KEY, "ts")), "utf8")).toBe(TS);
+    expect(readFileSync(join(orgDir("acme"), codeFileRel("widgets", KEY, "js")), "utf8")).toBe(jsFor(TS));
+  });
+
+  test("a member is refused and nothing is written", () => {
+    world(6, "someone");
+    servedFromTree();
+    expect(() => writeCode(KEY, "widgets", TS, jsFor(TS))).toThrow(/dev2/);
+    expect(existsSync(join(orgDir("acme"), codeFileRel("widgets", KEY, "ts")))).toBe(false);
+  });
+
+  test("a bad team name throws before any write", () => {
+    world(6);
+    expect(() => writeCode(KEY, "../org", TS, jsFor(TS))).toThrow();
+    expect(() => removeCode(KEY, "../org")).toThrow();
+  });
+
+  test("removeCode removes both files", () => {
+    world(6);
+    servedFromTree();
+    writeCode(KEY, "widgets", TS, jsFor(TS));
+    removeCode(KEY, "widgets");
+    expect(existsSync(join(orgDir("acme"), codeFileRel("widgets", KEY, "ts")))).toBe(false);
+    expect(existsSync(join(orgDir("acme"), codeFileRel("widgets", KEY, "js")))).toBe(false);
+  });
+
+  test("a member cannot remove team code", () => {
+    world(6);
+    servedFromTree();
+    writeCode(KEY, "widgets", TS, jsFor(TS));
+    writeFileSync(teamLocalPath("acme"), JSON.stringify({ forgeUsername: "someone" }));
+    forgetStoreReads();
+    expect(() => removeCode(KEY, "widgets")).toThrow(/dev2/);
+  });
+});
+
+describe("the settings verbs refuse code keys", () => {
+  test("setSetting and unsetSetting name the console's settings page", () => {
+    world(6);
+    expect(() => setSetting(KEY, "x", "team")).toThrow(/console's settings page/);
+    expect(() => unsetSetting(KEY, "team")).toThrow(/console's settings page/);
+  });
+});

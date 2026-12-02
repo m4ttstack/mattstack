@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { execSync } from "child_process";
-import { mkdtempSync, realpathSync, rmSync } from "fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { settingsExplain, settingsGet, settingsList } from "../settings-keys.ts";
@@ -43,6 +43,22 @@ describe("rt settings get / list / explain", () => {
     process.env.HOME = origHome;
     closeStateDb();
     rmSync(home, { recursive: true, force: true });
+  });
+
+  test("a code key with no team code says the built-in function runs", async () => {
+    await settingsGet(["board.code.ready", "--json"]);
+    expect(JSON.parse(cap.stdout())).toEqual({ ok: true, key: "board.code.ready", state: "none", team: null, source: null });
+  });
+
+  test("a code key on an unsigned org says team code does not run, and prints no source", async () => {
+    seedOrg({ org: "acme", layout: 5, username: "dev1", roster: [{ username: "dev1", teams: ["widgets"] }], teams: { widgets: {} } });
+    const rel = join(home, ".mattstack", "orgs", "acme", "mattstack", "teams", "widgets", "code");
+    mkdirSync(rel, { recursive: true });
+    writeFileSync(join(rel, "board.code.ready.ts"), "export default function () { return null; }\n");
+    await settingsGet(["board.code.ready"]);
+    expect(cap.stdout()).toBe("");
+    expect(cap.stderr()).toContain("board.code.ready:");
+    expect(cap.stderr()).toContain("not signed");
   });
 
   test("an unset key prints no value on stdout", async () => {
