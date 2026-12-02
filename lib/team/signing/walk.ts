@@ -334,18 +334,41 @@ class ScopeWalk {
     return null;
   }
 
-  /** The outcome once the newest valid link is known; a failed signer check keeps the link before it. */
-  async settle(scope: ScopeId, current: Link, before: Link | null, key: string | null, teams: string[]): Promise<ScopeResult> {
-    if (key !== null) {
-      const hold = await this.signerCheck(current, key);
-      if (hold !== null) return result(heldOutcome(hold.kind, before === null ? null : asAccepted(before), hold.reason, this.o.tip), before);
+  /**
+   * The newest link safe to keep: links accepted in this walk are walked back, newest first, until one's signer passes the
+   * live check; `base`, trusted before this walk, needs none. `hold` is the newest link's failed check, if it failed.
+   */
+  async keepable(base: Link | null, path: Accepted[]): Promise<{ kept: Link | null; hold: Hold | null }> {
+    let hold: Hold | null = null;
+    for (let i = path.length - 1; i >= 0; i--) {
+      const h = await this.signerCheck(path[i]!.link, path[i]!.key);
+      if (h === null) return { kept: path[i]!.link, hold };
+      hold ??= h;
     }
-    const hold = await this.tipMatch(scope, current, teams);
-    if (hold !== null && this.line.undecided !== null) return result({ kind: "cant-bridge", at: asAccepted(current), reason: "a merge after the walk mark could not be decided" }, current);
-    if (hold !== null) return result(heldOutcome(hold.kind, asAccepted(current), hold.reason, this.o.tip), current);
+    return { kept: base, hold };
+  }
+
+  /** A hold met while walking keeps only a link `keepable` allows; a failed signer check outranks the hold. */
+  async held(v: Hold, base: Link | null, path: Accepted[], fallback: AcceptedLink | null = null): Promise<ScopeResult> {
+    const { kept, hold } = await this.keepable(base, path);
+    const h = hold ?? v;
+    return result(heldOutcome(h.kind, kept === null ? null : asAccepted(kept), h.reason, this.o.tip), kept, fallback);
+  }
+
+  /** The outcome once the newest valid link is known. */
+  async settle(scope: ScopeId, base: Link | null, path: Accepted[], teams: string[]): Promise<ScopeResult> {
+    const { kept, hold } = await this.keepable(base, path);
+    if (hold !== null) return result(heldOutcome(hold.kind, kept === null ? null : asAccepted(kept), hold.reason, this.o.tip), kept);
+    const current = path.at(-1)?.link ?? base!;
+    const tip = await this.tipMatch(scope, current, teams);
+    if (tip !== null && this.line.undecided !== null) return result({ kind: "cant-bridge", at: asAccepted(current), reason: "a merge after the walk mark could not be decided" }, current);
+    if (tip !== null) return result(heldOutcome(tip.kind, asAccepted(current), tip.reason, this.o.tip), current);
     return result({ kind: "accepted", link: asAccepted(current) }, current);
   }
 }
+
+/** A link accepted in this walk, with the key that verified it. */
+type Accepted = { link: Link; key: string };
 
 /** Candidates in counting order, with any an owner chose through a fork Choice first. */
 function pickFirst(cands: Link[], keep: Set<string>): Link[] {
@@ -370,9 +393,8 @@ async function walkOrg(w: ScopeWalk, startHash: string | null, startLink: Accept
     return result({ kind: "cant-bridge", at: startLink, reason: "the org files where the accepted link first appears do not match it" }, null, startLink);
   }
   const tipHash = await w.r.manifestHashAt(w.o.tip, "org");
-  let beforeCurrent: Link | null = null;
-  let key: string | null = null;
-  let fresh = false;
+  const base = current;
+  const path: Accepted[] = [];
   for (;;) {
     const cur = current;
     const cands = pickFirst(all.filter((l) => l.manifest.body.prev === cur.hash && l.pos > cur.pos), keep);
@@ -384,20 +406,18 @@ async function walkOrg(w: ScopeWalk, startHash: string | null, startLink: Accept
         undecidable ??= v;
         continue;
       }
-      if (v instanceof Hold && v.kind !== "tampered") return result(heldOutcome(v.kind, asAccepted(cur), v.reason, w.o.tip), cur);
+      if (v instanceof Hold && v.kind !== "tampered") return w.held(v, base, path);
       if (!(v instanceof Hold) && v.ok) {
         next = cand;
-        key = v.key;
+        path.push({ link: cand, key: v.key });
         break;
       }
     }
-    if (next === null && undecidable !== null) return result(heldOutcome(undecidable.kind, asAccepted(cur), undecidable.reason, w.o.tip), cur);
+    if (next === null && undecidable !== null) return w.held(undecidable, base, path);
     if (next === null) break;
-    beforeCurrent = cur;
     current = next;
-    fresh = true;
   }
-  return w.settle("org", current, beforeCurrent, fresh ? key : null, await teamsOf(current));
+  return w.settle("org", base, path, await teamsOf(current));
 }
 
 async function walkTeam(
@@ -424,31 +444,29 @@ async function walkTeam(
       return result({ kind: "cant-bridge", at: startLink, reason: "the team's files where the accepted link first appears do not match it" }, null, startLink);
     }
   }
-  const startedAt = current;
-  let beforeCurrent: Link | null = null;
-  let key: string | null = null;
+  const base = current;
+  const path: Accepted[] = [];
   for (;;) {
     const cur = current;
     const cands = pickFirst(all.filter((l) => (cur === null ? l.manifest.body.seq === 1 && l.manifest.body.prev === null && l.pos >= addedAt : l.manifest.body.prev === cur.hash && l.pos > cur.pos)), keep);
     let next: Link | null = null;
     let undecidable: Hold | null = null;
     for (const cand of cands) {
-      if (!org.accepted && cand.pos > org.lastPos) return result({ kind: "waiting", at: cur === null ? null : asAccepted(cur) }, cur, startLink);
+      if (!org.accepted && cand.pos > org.lastPos) return w.held(new Hold("waiting", "the org scope is not accepted this far"), base, path, startLink);
       const v = await w.judgeTeam(cand, cur, team, org.at);
       if (v instanceof Hold && v.kind === "cant-bridge") {
         undecidable ??= v;
         continue;
       }
-      if (v instanceof Hold && v.kind !== "tampered") return result(heldOutcome(v.kind, cur === null ? null : asAccepted(cur), v.reason, w.o.tip), cur, startLink);
+      if (v instanceof Hold && v.kind !== "tampered") return w.held(v, base, path, startLink);
       if (!(v instanceof Hold) && v.ok) {
         next = cand;
-        key = v.key;
+        path.push({ link: cand, key: v.key });
         break;
       }
     }
-    if (next === null && undecidable !== null) return result(heldOutcome(undecidable.kind, cur === null ? null : asAccepted(cur), undecidable.reason, w.o.tip), cur, startLink);
+    if (next === null && undecidable !== null) return w.held(undecidable, base, path, startLink);
     if (next === null) break;
-    beforeCurrent = cur;
     current = next;
   }
   if (current === null) {
@@ -457,7 +475,7 @@ async function walkTeam(
       ? result({ kind: "cant-bridge", at: null, reason: "the scope's first link is before the history this Mac walks" }, null)
       : result({ kind: "tampered", at: null, reason: "no valid first link" }, null);
   }
-  return w.settle(scope, current, beforeCurrent, current !== startedAt ? key : null, teamsAtTip);
+  return w.settle(scope, base, path, teamsAtTip);
 }
 
 /** The commits only one side of `merge` holds: reachable from a parent, and not from a common ancestor of any two parents. */

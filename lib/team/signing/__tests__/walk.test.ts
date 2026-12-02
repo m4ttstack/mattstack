@@ -136,7 +136,8 @@ describe("live checks at the tip", () => {
     await w.change({ scope: "team:widgets", edit: setTitle("3"), signer: "dev2" });
     w.live.setKeyListed("dev2", "unknown");
     const later = await run(w, { state: first.state });
-    expect(ks(later.outcomes["team:widgets"])).toEqual(["unverifiable", 2]);
+    // seq 2 was first accepted in this walk too, so with dev2's access unreadable it is not kept either.
+    expect(ks(later.outcomes["team:widgets"])).toEqual(["unverifiable", 1]);
   });
 
   test("a tip signer who lost push access is stale-signer, not tampered", async () => {
@@ -775,5 +776,28 @@ describe("final review", () => {
       writeFileSync(p, JSON.stringify(store, null, 2));
     }, signer: "dev1" });
     expect(ks((await run(w)).outcomes.org)).toEqual(["tampered", 1]);
+  });
+
+  test("when the newest link's signer lost access, an earlier link from this walk is kept only if its signer passes too", async () => {
+    const w = await chainWorld();
+    await w.change({ scope: "team:widgets", edit: setTitle("2"), signer: "dev2" });
+    await w.change({ scope: "team:widgets", edit: setTitle("3"), signer: "dev2" });
+    w.live.setPushAccess("dev2", "no");
+    const r = await run(w);
+    expect(ks(r.outcomes["team:widgets"])).toEqual(["stale-signer", 1]);
+    expect(r.state.scopes["team:widgets"]?.seq).toBe(1);
+  });
+
+  test("a later candidate's hold keeps a link from this walk only if its signer passes the live check", async () => {
+    const w = await chainWorld();
+    await w.change({ scope: "org", edit: noteEdit("by a removed admin"), signer: "dev1" });
+    const k2 = await w.newKey("dev2");
+    await w.change({ scope: "org", edit: keysEdit((k) => { k.dev2 = [...k.dev2!, k2.publicKey]; }), signer: k2 });
+    w.live.setForgeKeys("dev2", "unknown");
+    expect(ks((await run(w)).outcomes.org)).toEqual(["unverifiable", 2]);
+    w.live.setPushAccess("dev1", "no");
+    const r = await run(w);
+    expect(ks(r.outcomes.org)).toEqual(["stale-signer", 1]);
+    expect(r.state.scopes.org?.seq).toBe(1);
   });
 });
