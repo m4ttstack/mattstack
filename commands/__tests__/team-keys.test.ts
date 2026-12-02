@@ -460,3 +460,20 @@ describe("usher round 1", () => {
     expect(gatedToken(token, "https://gitlab.com/acme/widgets.git", null)).toBe("glpat-x");
   });
 });
+
+describe("usher round 2", () => {
+  test("a lock with no timestamp, left by a run killed right after taking it, is taken over", async () => {
+    const { deps } = world("owner1");
+    expect(deps.probes.mkdirExclusive(keysLockPath(HOME))).toBe(true);
+    expect((await resetKeys(await keysContext(deps, ARGS), { ...deps, lockWaitMs: 1 }, false)).registered).toBe(true);
+    expect(deps.probes.exists(keysLockPath(HOME))).toBe(false);
+  });
+
+  test("a timestamp write that throws still releases the lock", async () => {
+    const { deps } = world("owner1");
+    const writeFile = deps.probes.writeFile.bind(deps.probes);
+    const probes = { ...deps.probes, writeFile: (path: string, text: string, mode?: number) => (path.endsWith("keys.lock/at") ? (() => { throw new Error("disk full"); })() : writeFile(path, text, mode)) };
+    await expect(resetKeys(await keysContext(deps, ARGS), { ...deps, probes, lockWaitMs: 1 }, false)).rejects.toThrow("disk full");
+    expect(deps.probes.exists(keysLockPath(HOME))).toBe(false);
+  });
+});

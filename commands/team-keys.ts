@@ -245,21 +245,30 @@ async function withKeysLock<T>(deps: KeysDeps, verb: Verb, run: () => Promise<T>
   const stamp = join(lock, "at");
   p.mkdirp(dirname(lock));
   let held = false;
+  const stampedAt = () => {
+    const at = Number(p.readFile(stamp) ?? "");
+    return Number.isFinite(at) && at > 0 ? at : null;
+  };
   for (let i = 0; i < LOCK_TRIES && !held; i++) {
     held = p.mkdirExclusive(lock);
     if (held) break;
-    const at = Number(p.readFile(stamp) ?? "");
-    if (Number.isFinite(at) && at > 0 && Date.now() - at > LOCK_STALE_MS) {
+    const at = stampedAt();
+    if (at !== null && Date.now() - at > LOCK_STALE_MS) {
       p.removeDir(lock);
       continue;
     }
     await Bun.sleep(deps.lockWaitMs ?? 200);
   }
+  // A live run stamps right after taking the lock, so one still unstamped after every try died between the two.
+  if (!held && stampedAt() === null) {
+    p.removeDir(lock);
+    held = p.mkdirExclusive(lock);
+  }
   if (!held) {
     throw new UserActionableError("keys-busy", "Another rt team keys run is changing this Mac's signing key", {}, { why: "rt waited for it to finish, and it is still going.", next: `rt team keys ${verb}` });
   }
-  p.writeFile(stamp, String(Date.now()));
   try {
+    p.writeFile(stamp, String(Date.now()));
     return await run();
   } finally {
     p.removeDir(lock);

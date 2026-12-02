@@ -20,10 +20,13 @@ let gitRuns = 0;
 const git: Git = {
   async run(args) {
     gitRuns++;
-    if (args[0] === "cat-file" && args[1] === "-e") return { code: args[2]!.startsWith("gone") ? 1 : 0, stdout: "" };
+    if (args[0] === "rev-parse" && args[1] === "--verify") {
+      const tip = args[3]!.replace("^{commit}", "");
+      return { code: tip.startsWith("gone") ? 1 : tip === "flaky" ? 128 : 0, stdout: "" };
+    }
     if (args[0] !== "merge-base" || args[1] !== "--is-ancestor") throw new Error(`unexpected git ${args.join(" ")}`);
     const [a, b] = [args[2]!, args[3]!];
-    if (a.startsWith("gone") || a === "broken") return { code: 128, stdout: "" };
+    if (a.startsWith("gone") || a === "broken" || a === "flaky") return { code: 128, stdout: "" };
     return { code: a === b || ancestors(b).has(a) ? 0 : 1, stdout: "" };
   },
   async bytes() {
@@ -184,5 +187,12 @@ describe("usher round 1", () => {
     expect(await gone.live.wasTip("m1", "c1")).toBe("no");
     const broken = world({ pushes: { main: [{ tip: "c1", pusher: "dev1" }, { tip: "broken", pusher: "dev1" }, { tip: "c3", pusher: "dev1" }] } });
     expect(await broken.live.wasTip("m1", "c1")).toBe("unknown");
+  });
+});
+
+describe("usher round 2", () => {
+  test("a tip whose presence git cannot confirm is unknown, never passed over", async () => {
+    const { live } = world({ pushes: { main: [{ tip: "c2", pusher: "dev1" }, { tip: "c1", pusher: "dev1" }, { tip: "flaky", pusher: "dev1" }] } });
+    expect(await live.wasTip("c2", "c1")).toBe("unknown");
   });
 });

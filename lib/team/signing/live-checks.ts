@@ -58,7 +58,8 @@ export function realLiveChecks(probes: Probes, forgeRef: ForgeRef, branch: strin
       try {
         return await isAncestor(git, a, b);
       } catch (err) {
-        if ((await git.run(["cat-file", "-e", `${a}^{commit}`])).code !== 0) return false;
+        // rev-parse --verify --quiet exits 1 only when the commit is positively absent; 128 is git failing, which must read unknown.
+        if ((await git.run(["rev-parse", "--verify", "--quiet", `${a}^{commit}`])).code === 1) return false;
         throw err;
       }
     });
