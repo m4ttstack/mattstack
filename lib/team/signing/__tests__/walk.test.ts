@@ -800,4 +800,16 @@ describe("final review", () => {
     expect(ks(r.outcomes.org)).toEqual(["stale-signer", 1]);
     expect(r.state.scopes.org?.seq).toBe(1);
   });
+
+  test("an anchor from a team's retired generation is dropped once the org chain adds the team back", async () => {
+    const w = await chainWorld();
+    const st = await initial(w);
+    st.anchored = { "team:widgets": { manifestHash: st.scopes["team:widgets"]!.manifestHash, seq: 1 } };
+    delete st.scopes["team:widgets"];
+    await w.change({ scope: "org", edit: (root) => { rolesEdit((r) => { delete r.teams.widgets; })(root); rmSync(join(root, "mattstack/teams/widgets"), { recursive: true }); }, signer: "owner1" });
+    await w.change({ scope: "org", edit: rolesEdit((r) => { r.teams.widgets = { owners: ["dev2"] }; }), signer: "owner1" });
+    const r = await run(w, { state: st });
+    expect(ks(r.outcomes.org)).toEqual(["accepted", 3]);
+    expect(r.state.anchored["team:widgets"]).toBeUndefined();
+  }, MULTI_WALK_MS);
 });

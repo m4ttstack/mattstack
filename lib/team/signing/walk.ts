@@ -592,7 +592,12 @@ export async function walk(o: WalkInput): Promise<WalkResult> {
     if (res.kept !== null) scopes[scope] = res.kept;
   }
 
-  // An anchor for a team the accepted org state no longer lists would otherwise be required in every relocation's tree.
-  const anchored = Object.fromEntries(Object.entries(o.state.anchored).filter(([scope]) => scope === "org" || teamsAccepted.includes(scope.slice("team:".length)))) as TrustState["anchored"];
-  return settled(anchored);
+  // An anchor for a team the accepted org state no longer lists, or that the org chain added back since (a new generation),
+  // would otherwise be required in every relocation's tree.
+  const current: [string, unknown][] = [];
+  for (const [scope, a] of Object.entries(o.state.anchored)) {
+    const team = scope.slice("team:".length);
+    if (scope === "org" || (teamsAccepted.includes(team) && (await addedAt(team)) === -1)) current.push([scope, a]);
+  }
+  return settled(Object.fromEntries(current) as TrustState["anchored"]);
 }
