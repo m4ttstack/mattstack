@@ -381,6 +381,21 @@ describe("normal case", () => {
     expect(results[0]).toEqual({ undecided: false, fresh: [x, y].sort(), foreign: [a, b, c].sort() });
   });
 
+  test("history two sides share under the kept tip is not foreign, though a losing side also reaches it", async () => {
+    const w = await chainWorld();
+    const shared = await sideChange(w, w.conversion, "s");
+    const a = await sideChange(w, shared, "a");
+    const t = await sideChange(w, shared, "t");
+    const b = await sideChange(w, t, "b");
+    const c = await sideChange(w, w.conversion, "c");
+    const answers: Record<string, Access> = { [t]: "yes", [a]: "no", [b]: "no", [c]: "no" };
+    const merge = w.git_("commit-tree", treeOf(w, b), "-p", a, "-p", b, "-p", c, "-m", "octopus").trim();
+    const l = line(await lineFrom(w.git, stateAt(w.conversion), merge, { acceptedAt: async () => true, wasTip: async (q) => answers[q] ?? "unknown" }));
+    expect(l.fresh).toContain(shared);
+    expect(l.foreign).not.toContain(shared);
+    expect([...l.foreign].sort()).toEqual([a, b, c].sort());
+  });
+
   test("a foreign parent already brought in by an earlier merge adds nothing new, but its merge is still listed", async () => {
     const w = await chainWorld();
     const seed = w.git_("rev-parse", `${w.conversion}^`).trim();
