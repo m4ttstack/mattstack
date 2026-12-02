@@ -8,7 +8,7 @@ import { fingerprintOf } from "../../lib/team/signing/sshsig.ts";
 import * as out from "../../lib/ui/out.ts";
 import { renderPlain } from "../../lib/ui/out-plain.ts";
 import { captureOut } from "../../lib/ui/__tests__/capture-out.ts";
-import { gatedToken, keysContext, keysBlocks, keysLockPath, keysResetPendingPath, registerKey, resetKeys, keysStatus, teamKeysRegister, teamKeysReset, teamKeysStatus, type KeysDeps } from "../team-keys.ts";
+import { gatedToken, keysContext, keysBlocks, keysLockPath, keysResetPendingPath, registerKey, resetKeys, keysStatus, keysStatusBlocks, teamKeysRegister, teamKeysReset, teamKeysStatus, type KeysDeps } from "../team-keys.ts";
 
 async function runExit(fn: () => Promise<void>): Promise<number | undefined> {
   const exit = spyOn(process, "exit").mockImplementation(() => {
@@ -266,6 +266,12 @@ describe("rt team keys status", () => {
     const reg = await registerKey(ctx, deps);
     await teamKeysStatus([...ARGS, "--json"], {}, deps);
     expect(JSON.parse(printed.at(-1)!)).toMatchObject({ fingerprint: reg.fingerprint, registered: true, removed: [], role: "org-owner" });
+  });
+
+  test("status for a signer whose key is not on the forge account names rt team keys register", () => {
+    const text = renderPlain(keysStatusBlocks({ fingerprint: "SHA256:abc", registered: false, removed: [], role: "admin", unreadable: false }));
+    expect(text).toContain("rt team keys register");
+    expect(renderPlain(keysStatusBlocks({ fingerprint: "SHA256:abc", registered: true, removed: [], role: "admin", unreadable: false }))).not.toContain("rt team keys register");
   });
 
   test("status on a Mac with no key mints nothing", async () => {

@@ -27,7 +27,8 @@ import { readTeamLocal, updateTeamLocal } from "./team-local.ts";
 import { CommitFailedError, manifestAt, type CommitSignedResult } from "./signing/commit-signed.ts";
 import { commitInOrgWhole, type OrgSigning } from "./signing/org-writes.ts";
 import { orgIdentityOf } from "./signing/anchor.ts";
-import { forgeRefOf } from "./signing/forge-call.ts";
+import { forgeCall, forgeRefOf } from "./signing/forge-call.ts";
+import { parseJson } from "./forge-access.ts";
 import { addOwnSigningKey, listSigningKeys } from "./signing/forge-keys.ts";
 import { hostname } from "os";
 import { gitAt } from "./signing/git.ts";
@@ -115,9 +116,15 @@ function keychainCreateSigning(seam: AgeKeySeam): CreateSigning {
   };
 }
 
-async function registerForgeKey(p: Probes, remote: string, _username: string, publicKey: string): Promise<"added" | { refused: string }> {
+async function registerForgeKey(p: Probes, remote: string, username: string, publicKey: string): Promise<"added" | { refused: string }> {
   const ref = forgeRefOf(remote, await storedForgeToken(p, remote));
   if (ref === null) return { refused: "rt has no forge token for this org's host" };
+  // The key goes on the signed-in account, which must be the creator's, as rt team keys register checks.
+  const me = await forgeCall(p, ref, { method: "GET", path: "user" });
+  const body = me.code === 0 ? (parseJson(me.stdout) as { login?: unknown; username?: unknown } | null) : null;
+  const login = ref.provider === "github" ? body?.login : body?.username;
+  if (typeof login !== "string" || login === "") return { refused: "rt could not read which forge account this Mac is signed in to" };
+  if (!sameUser(login, username)) return { refused: `this Mac's forge sign-in is ${login}, not ${username}` };
   const added = await addOwnSigningKey(p, ref, `mattstack ${hostname().replace(/\.local$/i, "")}`, publicKey);
   if (!("refused" in added)) return "added";
   return { refused: added.scope ? "this Mac's forge token can't add signing keys" : added.refused };
@@ -341,8 +348,14 @@ async function signNewOrg(p: Probes, slug: string, username: string, remote: str
   }
   await recordSignedOrigin({ git, org: slug, identity, branch, commit });
   updateTeamLocal(p, slug, { signingPending: undefined });
-  if (listed !== "unknown" && listed.map(bareKey).includes(bareKey(signer.publicKey))) return undefined;
-  const registered = await signing.registerKey(p, remote, username, signer.publicKey).catch((err: unknown) => ({ refused: err instanceof Error ? err.message : String(err) }));
+  return registerUnlisted(p, remote, username, signer.publicKey, signing, listed);
+}
+
+/** Puts `publicKey` on the creator's forge account unless the forge already lists it; returns why that did not happen. */
+async function registerUnlisted(p: Probes, remote: string, username: string, publicKey: string, signing: CreateSigning, listed?: string[] | "unknown"): Promise<string | undefined> {
+  const known = listed ?? (await signing.forgeKeys(p, remote, username));
+  if (known !== "unknown" && known.map(bareKey).includes(bareKey(publicKey))) return undefined;
+  const registered = await signing.registerKey(p, remote, username, publicKey).catch((err: unknown) => ({ refused: err instanceof Error ? err.message : String(err) }));
   return registered === "added" ? undefined : registered.refused;
 }
 
@@ -371,6 +384,7 @@ async function finishSigning(p: Probes, slug: string, username: string, remote: 
   if (org === null || mine === null || !sameUser(org.body.signer.username, username) || org.body.signer.fingerprint !== (await fingerprintOf(mine))) return;
   await recordSignedOrigin({ git: gitAt(cwd), org: slug, identity: orgIdentityFor(remote), branch, commit: head.stdout.trim() });
   updateTeamLocal(p, slug, { signingPending: undefined });
+  return registerUnlisted(p, remote, username, mine, signed.signing);
 }
 
 /** `main`'s pointer carries the marker's layout, so at a signed layout it waits until the org is signed. */

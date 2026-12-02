@@ -86,6 +86,10 @@ async function teamCreateRun(ctx: ApplyContext): Promise<StepOutcome> {
   try {
     token = await forgeTokenFor(ctx, created.remote);
     const published = await publishTeam(ctx.p, created.slug, null, { token, tokenRemote: created.remote });
+    // Every Mac checks the org's signatures against the keys the forge lists, the creator's own Macs included.
+    if (created.keyUnregistered !== undefined) {
+      return { state: "partial", detail: `${published.detail}, but your signing key is not on your forge account yet: ${created.keyUnregistered}`, remedy: "Run rt team keys register" };
+    }
     return { state: "done", detail: published.detail };
   } catch (err) {
     if (err instanceof UserActionableError) {

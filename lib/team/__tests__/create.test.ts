@@ -855,10 +855,13 @@ describe("an org created at the signed layout (seam forces layout 6)", () => {
     const created = await createTeam(p, { name: "Acme", remote: REMOTE, others: false }, new FakeAgeKeySeam(), signedSeams());
     rmSync(trustRecordPath("acme", "mattstack"));
     updateTeamLocal(p, "acme", { signingPending: true });
-    await createTeam(p, { name: "Acme", remote: REMOTE, others: false }, new FakeAgeKeySeam(), signedSeams());
+    registered.length = 0;
+    const again = await createTeam(p, { name: "Acme", remote: REMOTE, others: false }, new FakeAgeKeySeam(), signedSeams([], async () => ({ refused: "no token" })));
     const head = Bun.spawnSync(["git", "-C", created.dir, "rev-parse", "HEAD"], { env: childEnv(), stdout: "pipe" }).stdout.toString().trim();
     expect(loadTrustRecord("acme", "mattstack")?.state.start).toBe(head);
     expect(readTeamLocal(p, "acme").signingPending).toBeUndefined();
+    expect(registered).toEqual([{ username: "dev1", publicKey: creator.publicKey }]);
+    expect(again.keyUnregistered).toBe("no token");
   });
 
   test("the record-only resume reads this Mac's key and never makes one", async () => {
