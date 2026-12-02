@@ -694,4 +694,17 @@ describe("final review", () => {
     const r = await run(w);
     expect([ks(r.outcomes.org), ks(r.outcomes["team:widgets"])]).toEqual([["accepted", 2], ["accepted", 2]]);
   });
+
+  test("a team removed and created again is walked from its new first link", async () => {
+    const w = await chainWorld();
+    await w.changeMany({ edit: (root) => { rolesEdit((r) => { r.teams.gadgets = { owners: ["dev2"] }; })(root); setTitle("g1", "gadgets")(root); }, links: [{ scope: "org", signer: "owner1" }, { scope: "team:gadgets", signer: "dev2" }] });
+    await w.change({ scope: "team:gadgets", edit: setTitle("g2", "gadgets"), signer: "dev2" });
+    const before = await run(w);
+    expect(ks(before.outcomes["team:gadgets"])).toEqual(["accepted", 2]);
+    await w.change({ scope: "org", edit: (root) => { rolesEdit((r) => { delete r.teams.gadgets; })(root); rmSync(join(root, "mattstack/teams/gadgets"), { recursive: true }); }, signer: "owner1" });
+    const mid = await run(w);
+    expect(mid.state.scopes["team:gadgets"]).toBeUndefined();
+    await w.changeMany({ edit: (root) => { rolesEdit((r) => { r.teams.gadgets = { owners: ["dev1"] }; })(root); setTitle("brand new", "gadgets")(root); }, links: [{ scope: "org", signer: "owner1" }, { scope: "team:gadgets", signer: "dev1", prev: null }] });
+    for (const state of [await initial(w), mid.state, before.state]) expect(ks((await run(w, { state })).outcomes["team:gadgets"])).toEqual(["accepted", 1]);
+  });
 });

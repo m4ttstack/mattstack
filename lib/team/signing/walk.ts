@@ -402,7 +402,7 @@ async function walkTeam(
   team: string,
   startLink: AcceptedLink | null,
   startHash: string | null,
-  org: { accepted: boolean; lastPos: number; at: (pos: number) => Promise<OrgState | null | Hold> },
+  org: { accepted: boolean; lastPos: number; at: (pos: number) => Promise<OrgState | null | Hold>; addedAt: (team: string) => Promise<number> },
   relocated: boolean,
   keep: Set<string>,
   teamsAtTip: string[],
@@ -410,17 +410,20 @@ async function walkTeam(
   const scope: ScopeId = `team:${team}`;
   const all = await w.r.links(scope, w.order, w.o.tip);
   const byHash = new Map(all.map((l) => [l.hash, l]));
+  // A team removed and added again starts a new chain at the org link that added it back; links before it are the old team's.
+  const addedAt = await org.addedAt(team);
   let current: Link | null = null;
   if (startHash !== null) {
     current = byHash.get(startHash) ?? null;
     if (current === null) return result({ kind: "cant-bridge", at: startLink, reason: "the accepted link is not in the history this Mac walks" }, null, startLink);
+    if (current.pos < addedAt) current = null;
   }
   const startedAt = current;
   let beforeCurrent: Link | null = null;
   let key: string | null = null;
   for (;;) {
     const cur = current;
-    const cands = pickFirst(all.filter((l) => (cur === null ? l.manifest.body.seq === 1 && l.manifest.body.prev === null : l.manifest.body.prev === cur.hash && l.pos > cur.pos)), keep);
+    const cands = pickFirst(all.filter((l) => (cur === null ? l.manifest.body.seq === 1 && l.manifest.body.prev === null && l.pos >= addedAt : l.manifest.body.prev === cur.hash && l.pos > cur.pos)), keep);
     let next: Link | null = null;
     let undecidable: Hold | null = null;
     for (const cand of cands) {
@@ -541,7 +544,17 @@ export async function walk(o: WalkInput): Promise<WalkResult> {
     if (!(await r.filesMatch(l.commit, "org", l.manifest))) return new Hold("cant-bridge", "the org files where an accepted org link first appears do not match it");
     return r.orgState(l.commit);
   };
-  const orgInfo = { accepted: orgResult.outcome.kind === "accepted", lastPos: orgResult.accepted.pos, at: orgAt };
+  /** The position of the newest accepted org link that added `team` back after a link without it; -1 when no such link is walked. */
+  const addedAt = async (team: string): Promise<number> => {
+    let pos = -1;
+    for (let i = 1; i < chain.length; i++) {
+      const had = Object.hasOwn((await r.orgState(chain[i - 1]!.commit)).roles.teams, team);
+      const has = Object.hasOwn((await r.orgState(chain[i]!.commit)).roles.teams, team);
+      if (has && !had) pos = chain[i]!.pos;
+    }
+    return pos;
+  };
+  const orgInfo = { accepted: orgResult.outcome.kind === "accepted", lastPos: orgResult.accepted.pos, at: orgAt, addedAt };
 
   for (const team of teamsAccepted) {
     const scope: ScopeId = `team:${team}`;
