@@ -9,7 +9,11 @@ import {
 import type { CodeRead } from '@mattstack/rt-client';
 import { FIXTURE_ROSTER, FIXTURE_ROWS, fixtureRow } from './fixtures.ts';
 import { legacyRowCode, type LegacyRaw } from './legacy.ts';
-import { createCodeRunner, type CodeRunnerDeps } from './runner.ts';
+import {
+  createCodeRunner,
+  type CodeRunnerDeps,
+  type CodeWarning,
+} from './runner.ts';
 import type { ServedRow } from './to-code-mr.ts';
 import type { CodeKey } from './types.ts';
 
@@ -501,5 +505,86 @@ describe('runOne', () => {
       value: [],
       source: 'legacy',
     });
+  });
+});
+
+describe('the convert warning', () => {
+  const OLD: LegacyRaw = {
+    ready: { signals: ['label'] },
+    readyActions: [{ kind: 'label', names: ['Ready'] }],
+    turn: { reviewer: [] },
+  };
+  const converts = (warnings: CodeWarning[]) =>
+    warnings.filter(w => w.kind === 'convert');
+
+  test('a signed org whose team store still holds old values and no code gets one owners-only warning', async () => {
+    const { run } = runner({}, { readTeamLegacy: () => OLD });
+    const { warnings } = await run.evaluate(ROWS, CTX);
+    expect(converts(warnings)).toEqual([
+      {
+        key: 'board.code',
+        kind: 'convert',
+        ownersOnly: true,
+        message:
+          "This team's ready and turn settings can move to code: rt settings code convert",
+      },
+    ]);
+  });
+
+  test('it goes away once every key the old values change has code', async () => {
+    const reads = {
+      'board.code.ready': team(READY_ALWAYS),
+      'board.code.readyActions': team(
+        'export default function (): ReadyPlan {\n  return [];\n}\n'
+      ),
+      'board.code.reviewerTurn': team(
+        'export default function (): ReviewerReason | null {\n  return null;\n}\n'
+      ),
+    };
+    const { run } = runner(reads, { readTeamLegacy: () => OLD });
+    expect(converts((await run.evaluate(ROWS, CTX)).warnings)).toEqual([]);
+  });
+
+  test('one key the old values change still without code keeps it', async () => {
+    const { run } = runner(
+      { 'board.code.ready': team(READY_ALWAYS) },
+      { readTeamLegacy: () => OLD }
+    );
+    expect(converts((await run.evaluate(ROWS, CTX)).warnings)).toHaveLength(1);
+  });
+
+  test('old values that work as the defaults ask for nothing', async () => {
+    const { run } = runner(
+      {},
+      {
+        readTeamLegacy: () => ({
+          ready: { signals: ['slackPost'] },
+          readyActions: [],
+          turn: {},
+        }),
+      }
+    );
+    expect(converts((await run.evaluate(ROWS, CTX)).warnings)).toEqual([]);
+  });
+
+  test('an unsigned org gets no warning', async () => {
+    const unsigned = {
+      'board.code.ready': { kind: 'unsigned' },
+      'board.code.readyActions': { kind: 'unsigned' },
+      'board.code.authorTurn': { kind: 'unsigned' },
+      'board.code.reviewerTurn': { kind: 'unsigned' },
+    } as const;
+    const { run } = runner(unsigned, { readTeamLegacy: () => OLD });
+    expect(converts((await run.evaluate(ROWS, CTX)).warnings)).toEqual([]);
+  });
+
+  test('a held key is not a key without code', async () => {
+    const held = {
+      'board.code.ready': { kind: 'held' },
+      'board.code.readyActions': { kind: 'held' },
+      'board.code.reviewerTurn': { kind: 'held' },
+    } as const;
+    const { run } = runner(held, { readTeamLegacy: () => OLD });
+    expect(converts((await run.evaluate(ROWS, CTX)).warnings)).toEqual([]);
   });
 });

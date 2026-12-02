@@ -2,7 +2,12 @@
 // Wires the code runner into the board server: the settings it reads, the
 // runner fixture mode uses, and the code attached to every served row.
 import { loadSandbox } from '@mattstack/code-settings/sandbox';
-import { getSetting, readCode, type CodeRead } from '@mattstack/rt-client';
+import {
+  getSetting,
+  readCode,
+  teamBoardSettings,
+  type CodeRead,
+} from '@mattstack/rt-client';
 import { readyCanMatch, resolveReadyConfig, type LegacyRaw } from './legacy.ts';
 import {
   createCodeRunner,
@@ -53,6 +58,27 @@ export function readLegacySettings(
   };
 }
 
+const NOTHING_SET: LegacyRaw = {
+  ready: undefined,
+  readyActions: undefined,
+  turn: undefined,
+};
+
+/** The old settings as the active team's own store holds them: what
+    `rt settings code convert` reads. A store that cannot be read reads as
+    nothing set, which asks owners for nothing. */
+export function readTeamLegacySettings(
+  read: () => LegacyRaw = () => teamBoardSettings(),
+  warn: (key: string, err: unknown) => void = warnOnce
+): LegacyRaw {
+  try {
+    return read();
+  } catch (err) {
+    warn('board.code', err);
+    return NOTHING_SET;
+  }
+}
+
 /** A broken store must not take the board down: no code is read as none. */
 function readCodeSafely(key: string): CodeRead {
   try {
@@ -67,6 +93,7 @@ export function createBoardCodeRunner(): CodeRunner {
   return createCodeRunner({
     readCode: readCodeSafely,
     readLegacy: () => readLegacySettings(),
+    readTeamLegacy: () => readTeamLegacySettings(),
     sandbox: loadSandbox,
   });
 }

@@ -5,7 +5,7 @@ import { tmpdir } from "os";
 import { dirname, join } from "path";
 import { seedOrg } from "../../../test/org-fixture.ts";
 import { fakeHead, HASH_1, SHA_A, SHA_B, writeTrustCopy, writeTrustRecord } from "../../../test/trust-fixture.ts";
-import { codeFileRel, codeWriteRefusal, readCode, removeCode, writeCode } from "../code.ts";
+import { codeFileRel, codeWriteRefusal, readCode, removeCode, teamBoardSettings, writeCode } from "../code.ts";
 import { orgDir, teamLocalPath } from "../paths.ts";
 import { getDef } from "../registry-machinery.ts";
 import { forgetStoreReads } from "../stores.ts";
@@ -312,5 +312,21 @@ describe("the settings verbs refuse code keys", () => {
     world(6);
     expect(() => setSetting(KEY, "x", "team")).toThrow(/console's settings page/);
     expect(() => unsetSetting(KEY, "team")).toThrow(/console's settings page/);
+  });
+});
+
+describe("teamBoardSettings", () => {
+  test("reads the old board keys from the team's own store, not the user's or the default", () => {
+    seedOrg({ org: "acme", layout: 6, username: "dev2", roles: ROLES, roster: [{ username: "dev2", teams: ["widgets"] }], teams: { widgets: { "board.ready": { signals: ["label"] }, "board.turn": { reviewer: [] } } } });
+    fakeHead("acme", SHA_A);
+    servedFromTree();
+    setSetting("board.readyActions", [{ kind: "clearDraft" }], "user");
+    forgetStoreReads();
+    expect(teamBoardSettings()).toEqual({ ready: { signals: ["label"] }, readyActions: undefined, turn: { reviewer: [] } });
+    expect(teamBoardSettings({ team: "widgets" })).toEqual(teamBoardSettings());
+  });
+
+  test("a Mac with no org reads every key as unset", () => {
+    expect(teamBoardSettings()).toEqual({ ready: undefined, readyActions: undefined, turn: undefined });
   });
 });

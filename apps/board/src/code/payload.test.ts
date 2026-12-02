@@ -10,6 +10,7 @@ import {
   codeCtx,
   fixtureCodeRunner,
   readLegacySettings,
+  readTeamLegacySettings,
   readyPlanFor,
   resetLegacyWarnings,
 } from './attach.ts';
@@ -194,6 +195,33 @@ describe('readLegacySettings', () => {
       () => {}
     );
     expect(raw).toEqual({ ready: [], readyActions: [], turn: undefined });
+  });
+});
+
+describe('readTeamLegacySettings', () => {
+  test("passes the team store's values through", () => {
+    const team = {
+      ready: { signals: ['label'] },
+      readyActions: undefined,
+      turn: { reviewer: [] },
+    };
+    expect(readTeamLegacySettings(() => team)).toEqual(team);
+  });
+
+  test('a store that cannot be read reads as nothing set, and warns', () => {
+    const warned: string[] = [];
+    const raw = readTeamLegacySettings(
+      () => {
+        throw new Error('malformed store');
+      },
+      key => void warned.push(key)
+    );
+    expect(raw).toEqual({
+      ready: undefined,
+      readyActions: undefined,
+      turn: undefined,
+    });
+    expect(warned).toEqual(['board.code']);
   });
 });
 

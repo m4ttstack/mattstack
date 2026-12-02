@@ -1,0 +1,133 @@
+import { describe, expect, test } from 'bun:test';
+
+import { compileCode } from './check.ts';
+import {
+  generateAuthorTurn,
+  generateReady,
+  generateReadyActions,
+  generateReviewerTurn,
+} from './convert.ts';
+
+const ALL_AUTHOR = [
+  'threads',
+  'changesRequested',
+  'conflicts',
+  'rebase',
+  'ciFailing',
+  'readyToMerge',
+];
+const ALL_REVIEWER = ['assigned', 'approvalReset', 'repliedThreads'];
+
+function compiles(source: string | null): void {
+  expect(source).not.toBeNull();
+  const compiled = compileCode(source!);
+  expect(compiled.ok).toBe(true);
+}
+
+describe('a value that behaves as the default generates nothing', () => {
+  test('board.ready', () => {
+    expect(generateReady(undefined, undefined)).toBeNull();
+    expect(generateReady({ signals: ['slackPost'] }, [])).toBeNull();
+    expect(generateReady({ rule: { or: ['slackPost'] } }, [])).toBeNull();
+    expect(generateReady({ rule: { and: ['slackPost'] } }, [])).toBeNull();
+    // An unknown signal is dropped, as the board drops it.
+    expect(generateReady({ signals: ['slackPost', 'typo'] }, [])).toBeNull();
+    // A rule outside the subset falls back to the signals list.
+    expect(
+      generateReady({ signals: ['slackPost'], rule: { xor: ['label'] } }, [])
+    ).toBeNull();
+    // Label actions alone do not change a rule that never looks at labels.
+    expect(
+      generateReady(undefined, [{ kind: 'label', names: ['Ready'] }])
+    ).toBeNull();
+  });
+
+  test('board.readyActions', () => {
+    expect(generateReadyActions(undefined)).toBeNull();
+    expect(generateReadyActions([])).toBeNull();
+    expect(generateReadyActions('clearDraft')).toBeNull();
+    expect(generateReadyActions([{ kind: 'bogus' }])).toBeNull();
+  });
+
+  test("board.turn's author and reviewer lists", () => {
+    for (const raw of [
+      undefined,
+      {},
+      'threads',
+      { author: ALL_AUTHOR, reviewer: ALL_REVIEWER },
+      { author: 'threads', reviewer: 'assigned' },
+      { author: ['nope'], reviewer: ['nope'] },
+    ]) {
+      expect(generateAuthorTurn(raw)).toBeNull();
+      expect(generateReviewerTurn(raw)).toBeNull();
+    }
+  });
+});
+
+describe('any other value generates one module that compiles', () => {
+  test('board.ready, naming where it came from', () => {
+    const source = generateReady(
+      { rule: { and: ['notDraft', { or: ['label', 'slackPost'] }] } },
+      [{ kind: 'label', names: ['Ready'] }]
+    );
+    compiles(source);
+    expect(source).toContain('board.ready');
+    expect(source).toContain('rt settings code convert');
+    expect(source).toContain('export default function');
+  });
+
+  test('a rule that names no signal is never ready', () => {
+    const source = generateReady({ signals: [] }, []);
+    compiles(source);
+    expect(source).toContain('return null;');
+  });
+
+  test('label names are written as string literals, quotes and all', () => {
+    const name = 'it\'s "ready" \\ now';
+    const source = generateReady({ signals: ['label'] }, [
+      { kind: 'label', names: [name] },
+    ]);
+    compiles(source);
+    expect(source).toContain(JSON.stringify(name.toLowerCase()));
+  });
+
+  test('board.readyActions keeps only the actions the board accepts, in order', () => {
+    const source = generateReadyActions([
+      { kind: 'clearDraft', extra: true },
+      { kind: 'bogus' },
+      { kind: 'label', names: ['a,b'] },
+      { kind: 'reviewers', usernames: ['kim'] },
+      { kind: 'githubTeam', slug: 'core' },
+    ]);
+    compiles(source);
+    expect(source).toContain('board.readyActions');
+    expect(source).not.toContain('extra');
+    expect(source).not.toContain('a,b');
+    expect(source!.indexOf('clearDraft')).toBeLessThan(
+      source!.indexOf('reviewers')
+    );
+  });
+
+  test("board.turn's author list", () => {
+    const source = generateAuthorTurn({ author: ['threads', 'ciFailing'] });
+    compiles(source);
+    expect(source).toContain('board.turn');
+    expect(source).toContain("'threads'");
+    expect(source).toContain("'ciFailing'");
+    expect(source).not.toContain("'rebase'");
+  });
+
+  test("board.turn's reviewer list, empty or partial", () => {
+    compiles(generateReviewerTurn({ reviewer: [] }));
+    for (const only of ALL_REVIEWER) {
+      const source = generateReviewerTurn({ reviewer: [only] });
+      compiles(source);
+      for (const other of ALL_REVIEWER.filter(r => r !== only))
+        expect(source).not.toContain(`'${other}'`);
+    }
+  });
+
+  test('an empty author list compiles too', () => {
+    compiles(generateAuthorTurn({ author: [] }));
+  });
+});

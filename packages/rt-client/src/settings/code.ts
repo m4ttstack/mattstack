@@ -9,6 +9,7 @@ import { assertNotRealStoreInTest } from "../test-isolation.ts";
 import { activeTeam } from "./active-team.ts";
 import { orgDir, teamFolderRel } from "./paths.ts";
 import { getDef } from "./registry-machinery.ts";
+import { explainSetting } from "./resolve.ts";
 import { currentOrg, TEAM_NAME_RE } from "./stores.ts";
 import { orgIsSigned, servedTeamRoot } from "./trust-serve.ts";
 import { assertSharedWriteAllowed, refuseUnlessOwned, SettingsOwnershipRefusal, SharedStoreWriteRefused } from "./write.ts";
@@ -147,4 +148,16 @@ export function removeCode(key: string, team: string): boolean {
   rmSync(paths.js, { force: true });
   rmSync(paths.ts, { force: true });
   return present;
+}
+
+/** The old board settings a team converts to code, as the team's own store holds them: no user layer, no default. */
+export type TeamBoardSettings = { ready: unknown; readyActions: unknown; turn: unknown };
+
+/** What `rt settings code convert` reads: each old board key's value in the team's store, undefined where it holds none. */
+export function teamBoardSettings(opts: { team?: string } = {}): TeamBoardSettings {
+  const read = (key: string): unknown => {
+    const row = explainSetting(key, { team: opts.team }).find((r) => r.scope === "team");
+    return row?.present ? row.value : undefined;
+  };
+  return { ready: read("board.ready"), readyActions: read("board.readyActions"), turn: read("board.turn") };
 }
