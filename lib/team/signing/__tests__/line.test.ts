@@ -126,7 +126,7 @@ describe("normal case", () => {
     const b1 = await w.tamper(noteEdit("b1"));
     const b2 = await w.tamper(noteEdit("b2"));
     const merge = await w.mergeOnTop({ first: b2, second: a, tree: w.git_("rev-parse", `${a}^{tree}`).trim() });
-    const answers: Record<string, Access> = { [a]: "yes", [b2]: "no" };
+    const answers: Record<string, Access> = { [a]: "yes", [b2]: "no", [b1]: "no" };
     const l = line(await lineFrom(w.git, stateAt(w.conversion), merge, { acceptedAt: async () => true, wasTip: async (c) => answers[c] ?? "unknown" }));
     expect(l.undecided).toBeNull();
     expect([...l.foreign].sort()).toEqual([b1, b2].sort());
@@ -233,6 +233,56 @@ describe("normal case", () => {
     expect(l.foreign).toContain(f);
     expect(l.foreign).not.toContain(z);
     expect(l.fresh).toEqual([z, m2]);
+  });
+
+  test("a commit that was once the tip counts even when the side's newest commit never was", async () => {
+    const w = await chainWorld();
+    const a1 = await sideChange(w, w.conversion, "real demotion");
+    const a2 = await w.tamper(noteEdit("a2"));
+    w.git_("reset", "-q", "--hard", w.conversion);
+    const y = await w.tamper(noteEdit("y"));
+    const e = await w.mergeOnTop({ first: a2, second: y, tree: treeOf(w, a2) });
+    const b1 = await w.tamper(noteEdit("after"));
+    const answers: Record<string, Access> = { [a1]: "yes", [a2]: "no", [y]: "no" };
+    const asked: string[] = [];
+    const l = line(await lineFrom(w.git, stateAt(w.conversion), b1, { acceptedAt: async () => true, wasTip: async (c) => { asked.push(c); return answers[c] ?? "unknown"; } }));
+    expect(l.undecided).toBeNull();
+    expect([...l.foreign].sort()).toEqual([a2, y].sort());
+    expect(l.fresh).toEqual([a1, e, b1]);
+    expect(asked).toContain(a1);
+  });
+
+  test("a side commit whose push record cannot be read holds the merge", async () => {
+    const w = await chainWorld();
+    const a1 = await sideChange(w, w.conversion, "a1");
+    const a2 = await w.tamper(noteEdit("a2"));
+    w.git_("reset", "-q", "--hard", w.conversion);
+    const y = await w.tamper(noteEdit("y"));
+    const e = await w.mergeOnTop({ first: a2, second: y, tree: treeOf(w, a2) });
+    const answers: Record<string, Access> = { [a1]: "unreadable", [a2]: "no", [y]: "no" };
+    const l = line(await lineFrom(w.git, stateAt(w.conversion), e, { acceptedAt: async () => true, wasTip: async (c) => answers[c] ?? "unknown" }));
+    expect(l.undecided).toEqual({ merge: e, split: w.conversion });
+    expect(l.fresh).toEqual([]);
+  });
+
+  test("a decided merge whose only base is already foreign keeps the legitimate commits beneath it", async () => {
+    const w = await chainWorld();
+    const s0 = await w.tamper(noteEdit("s"));
+    const a1 = await sideChange(w, s0, "a1");
+    const b1 = await sideChange(w, s0, "b1");
+    const d = await w.mergeOnTop({ first: a1, second: b1, tree: treeOf(w, a1) });
+    w.git_("reset", "-q", "--hard", b1);
+    const x = await w.tamper(noteEdit("x"));
+    w.git_("reset", "-q", "--hard", b1);
+    const c = await w.tamper(noteEdit("c"));
+    const l2 = await w.mergeOnTop({ first: x, second: c, tree: treeOf(w, x) });
+    const t = await w.mergeOnTop({ first: d, second: l2, tree: treeOf(w, a1) });
+    const answers: Record<string, Access> = { [a1]: "yes", [b1]: "no", [x]: "no", [c]: "no", [d]: "yes", [l2]: "no" };
+    const l = line(await lineFrom(w.git, stateAt(w.conversion), t, { acceptedAt: async () => true, wasTip: async (q) => answers[q] ?? "unknown" }));
+    expect(l.undecided).toBeNull();
+    expect(l.foreign).not.toContain(s0);
+    expect([...l.foreign].sort()).toEqual([b1, x, c, l2].sort());
+    expect(l.fresh).toEqual([s0, a1, d, t]);
   });
 
   test("unknown answers hold a sibling merge just as unreadable ones do", async () => {

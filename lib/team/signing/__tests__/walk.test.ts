@@ -390,6 +390,21 @@ describe("merges and rewrites", () => {
     expect(ks(chosen.outcomes["team:widgets"])).toEqual(["accepted", 2]);
   });
 
+  test("a demotion that was the tip is not undone by a merge of sides that never were", async () => {
+    const w = await chainWorld();
+    const m1 = await w.manifest("org");
+    const a1 = (await w.change({ scope: "org", edit: rolesEdit((r) => { r.admins = []; }), signer: "owner1" })).commit;
+    const a2 = await w.tamper(noteEdit("a2"));
+    w.git_("reset", "-q", "--hard", w.conversion);
+    const y = await w.tamper(noteEdit("y"));
+    await w.mergeOnTop({ first: a2, second: y, tree: treeOf(w, a2) });
+    await w.change({ scope: "org", edit: rolesEdit((r) => { r.admins = ["dev1"]; }), signer: "dev1", prev: m1 });
+    w.live.setWasTip(a1, "yes");
+    w.live.setWasTip(a2, "no");
+    w.live.setWasTip(y, "no");
+    expect(ks((await run(w)).outcomes.org)).toEqual(["tampered", 2]);
+  });
+
   test("an owner's fork choice picks the later side of a fork", async () => {
     const w = await chainWorld();
     const m1 = await w.manifest("team:widgets");

@@ -39,12 +39,12 @@ async function tips(git: Git, parents: string[]): Promise<string[]> {
   return out;
 }
 
-/** The best common ancestors of `parents` that count: the mark, or commits on the line that are not foreign. */
-async function countedBases(git: Git, parents: string[], mark: string, onPath: Set<string>, foreign: Set<string>): Promise<{ bases: string[]; all: number }> {
+/** Every best common ancestor of `parents`, and those that count (the mark, or commits on the line that are not foreign). */
+async function mergeBases(git: Git, parents: string[], mark: string, onPath: Set<string>, foreign: Set<string>): Promise<{ all: string[]; counted: string[] }> {
   const r = await git.run(["merge-base", "--octopus", "--all", ...parents]);
   if (r.code !== 0) throw new Error(`git merge-base --octopus failed (exit ${r.code})`);
   const all = r.stdout.split("\n").filter((l) => l !== "");
-  return { bases: all.filter((b) => b === mark || (onPath.has(b) && !foreign.has(b))), all: all.length };
+  return { all, counted: all.filter((b) => b === mark || (onPath.has(b) && !foreign.has(b))) };
 }
 
 /**
@@ -80,23 +80,33 @@ async function freshFrom(git: Git, mark: string, tip: string, wasTip: LineChecks
     const on = await tips(git, row.parents.filter((p) => onPath.has(p)));
     const foreignParents = row.parents.filter((p) => !onPath.has(p));
     let keep = on;
-    let split: string | null = null;
-    let notBases: string[] = [];
+    let notList = [mark];
     if (on.length >= 2) {
-      const { bases, all } = await countedBases(git, on, mark, onPath, foreign);
-      split = bases.length === 1 && all === 1 ? bases[0]! : mark;
+      const bases = await mergeBases(git, on, mark, onPath, foreign);
+      const split = bases.counted.length === 1 && bases.all.length === 1 ? bases.counted[0]! : mark;
       const answers: Access[] = [];
       for (const p of on) answers.push(await wasTip(p, split));
       if (answers.some((a) => a === "unknown" || a === "unreadable") || answers.filter((a) => a === "yes").length >= 2) {
         return cutAt(git, path, mark, tip, split, foreign, mergesDecided, row.sha);
       }
-      notBases = bases.length > 0 ? bases : [mark];
       keep = on.filter((_, i) => answers[i] === "yes");
-      foreignParents.push(...on.filter((_, i) => answers[i] === "no"));
+      notList = [...keep, mark, ...bases.all];
+      // A side whose newest commit was never the tip can still hold commits that were: those, and what they reach, count.
+      for (const p of on.filter((_, i) => answers[i] === "no")) {
+        const side = await shas(git, ["--topo-order", p, "--not", ...notList]);
+        const counted = new Set<string>();
+        for (const c of side) {
+          if (counted.has(c) || foreign.has(c)) continue;
+          const a = c === p ? "no" : await wasTip(c, split);
+          if (a === "unknown" || a === "unreadable") return cutAt(git, path, mark, tip, split, foreign, mergesDecided, row.sha);
+          if (a === "yes") for (const x of [c, ...(await shas(git, [c, "--not", ...notList]))]) counted.add(x);
+        }
+        for (const c of side) if (!counted.has(c)) foreign.add(c);
+      }
     }
     mergesDecided.push(row.sha);
     if (foreignParents.length === 0) continue;
-    for (const c of await shas(git, [...foreignParents, "--not", ...keep, mark, ...notBases])) foreign.add(c);
+    for (const c of await shas(git, [...foreignParents, "--not", ...notList])) foreign.add(c);
   }
   return {
     fresh: path.map((r) => r.sha).filter((c) => !foreign.has(c)),
