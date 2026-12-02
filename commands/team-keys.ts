@@ -415,13 +415,15 @@ async function registerLocked(deps: KeysDeps, username: string, ref: ForgeRef): 
   const pendingPath = keysResetPendingPath(deps.probes.home);
   const record = readPending(deps.probes);
   const pending = record?.publicKey;
+  // Only this account's record (or a legacy one naming none) is register's to clear; another account's reset finishes there.
+  const recordIsMine = record !== null && (record.account === null || record.account.toLowerCase() === `${ref.host}/${username}`.toLowerCase());
   if (pending && pending === normalizeKey(publicKey)) {
     throw new UserActionableError("keys-reset-unfinished", "A reset of this Mac's signing key stopped partway, so rt won't add the old key back", {}, {
       why: "The old key already came off your forge account, but the keychain still holds it.",
       next: "rt team keys reset",
     });
   }
-  if (pending) deps.probes.removeFile(pendingPath);
+  if (pending && recordIsMine) deps.probes.removeFile(pendingPath);
   const listed = await listSigningKeys(deps.probes, ref, username);
   if (listed === "unknown") throw unreachable("rt team keys register");
   const added = !listed.includes(normalizeKey(publicKey));
@@ -436,7 +438,7 @@ async function registerLocked(deps: KeysDeps, username: string, ref: ForgeRef): 
     await addKey(ref, deps, publicKey);
   }
   // A reset that stopped before the forge took its new key is finished now that it has.
-  if (record?.phase === "replaced" && record.newKey === normalizeKey(publicKey)) deps.probes.removeFile(pendingPath);
+  if (recordIsMine && record.phase === "replaced" && record.newKey === normalizeKey(publicKey)) deps.probes.removeFile(pendingPath);
   return { fingerprint: await viaSshKeygen("register", () => deps.fingerprint(publicKey)), registered: true, removed: [], minted, added };
 }
 
