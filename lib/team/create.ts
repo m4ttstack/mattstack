@@ -13,7 +13,7 @@
 
 import { applyEdits, modify, parse } from "jsonc-parser";
 import { orgStoreFile } from "./org-store.ts";
-import { DATA_README, DATA_README_REL, markerState, ORG_LAYOUT, POINTER_REL, pointerText } from "./org-marker.ts";
+import { DATA_README, DATA_README_REL, markerState, ORG_LAYOUT, parseMarker as parseMarkerText, POINTER_REL, pointerText } from "./org-marker.ts";
 import { checkedOutBranch } from "./org-branch.ts";
 import { dataBranchRefspec, DEFAULT_DATA_BRANCH, POINTER_BRANCH } from "./org-data-branch.ts";
 import { publishTeam } from "./publish.ts";
@@ -26,6 +26,16 @@ import { assertOnlyTeam } from "./one-team.ts";
 import { readTeamLocal, updateTeamLocal } from "./team-local.ts";
 import { CommitFailedError, type CommitSignedResult } from "./signing/commit-signed.ts";
 import { commitInOrg, heldCommitError, type OrgSigning } from "./signing/org-writes.ts";
+import { orgIdentityOf } from "./signing/anchor.ts";
+import { forgeRefOf } from "./signing/forge-call.ts";
+import { listSigningKeys } from "./signing/forge-keys.ts";
+import { gitAt } from "./signing/git.ts";
+import { createRealSigningKeySeam, ensureSigningKey, keychainSigner } from "./signing/keychain-key.ts";
+import { recordSignedOrigin, signAllScopes } from "./signing/sign-all.ts";
+import { bareKey, type Signer } from "./signing/sshsig.ts";
+import { loadTrustRecord } from "./signing/trust-store.ts";
+import { SIGNED_LAYOUT } from "./signing/types.ts";
+import { CONVERTIBLE_LAYOUT } from "./signed-conversion.ts";
 import { UserActionableError } from "../errors.ts";
 import { readIntent, writeIntent } from "../setup/intent.ts";
 import { gitUsable } from "../setup/home-git.ts";
@@ -67,12 +77,36 @@ export interface CreateTeamResult {
   rolesDeferred?: true;
 }
 
+/** The creator's signer and the forge's signing keys for them, used when a new org starts at a signed layout. */
+export interface CreateSigning {
+  signer(username: string): Promise<Signer>;
+  forgeKeys(p: Probes, remote: string, username: string): Promise<string[] | "unknown">;
+}
+
 export interface CreateTeamSeams {
   forgeLogin: typeof forgeLogin;
   forgeToken: typeof storedForgeToken;
+  /** The layout a new org starts at; ORG_LAYOUT unless a test forces another. */
+  layout?: number;
+  signing?: CreateSigning;
 }
 
+const REAL_CREATE_SIGNING: CreateSigning = {
+  async signer(username) {
+    const seam = createRealSigningKeySeam();
+    await ensureSigningKey(seam);
+    return keychainSigner(seam, username);
+  },
+  async forgeKeys(p, remote, username) {
+    const ref = forgeRefOf(remote, await storedForgeToken(p, remote));
+    return ref === null ? "unknown" : listSigningKeys(p, ref, username);
+  },
+};
+
 const REAL_SEAMS: CreateTeamSeams = { forgeLogin, forgeToken: storedForgeToken };
+
+type SignedCreate = { layout: number; signing: CreateSigning };
+const signedCreate = (seams: Pick<CreateTeamSeams, "layout" | "signing">): SignedCreate => ({ layout: seams.layout ?? ORG_LAYOUT, signing: seams.signing ?? REAL_CREATE_SIGNING });
 const JSONC_EDIT = { formattingOptions: { insertSpaces: true, tabSize: 2 } };
 const ORG_STORE_RELATIVE = "mattstack/org/settings.org.jsonc";
 const teamStoreRelative = (team: string) => `mattstack/teams/${team}/settings.team.jsonc`;
@@ -148,7 +182,8 @@ async function commitCreator(p: Probes, slug: string, username: string): Promise
 }
 
 /** Only this Mac's pending create may claim or finish its creator's role commit. */
-export async function claimPendingAdmin(p: Probes, slug: string, username: string, token: string | null): Promise<{ claimed: boolean; published: boolean; detail?: string }> {
+export async function claimPendingAdmin(p: Probes, slug: string, username: string, token: string | null, seams: Pick<CreateTeamSeams, "layout" | "signing"> = {}): Promise<{ claimed: boolean; published: boolean; detail?: string }> {
+  const signed = signedCreate(seams);
   const pending = readTeamLocal(p, slug).creatorPending;
   if (!pending) return { claimed: false, published: false };
   const file = orgStoreFile(p.home, slug);
@@ -163,9 +198,10 @@ export async function claimPendingAdmin(p: Probes, slug: string, username: strin
   try {
     const origin = readExistingOrigin(p, orgDirUnder(p.home, slug));
     if (!origin) throw new UserActionableError("no-team-remote", "Your org has no repo to publish to");
-    if (!(await scaffoldInHead(p, slug, pending.team))) await completeScaffold(p, slug, pending.team, readIntent(p)?.team?.name ?? slug, origin, pending.agePublicKey);
-    await buildPointer(p, orgDirUnder(p.home, slug));
+    if (!(await scaffoldInHead(p, slug, pending.team))) await completeScaffold(p, slug, pending.team, readIntent(p)?.team?.name ?? slug, origin, pending.agePublicKey, signed, username);
     await commitCreator(p, slug, username);
+    await finishSigning(p, slug, username, origin, signed);
+    await buildPointer(p, orgDirUnder(p.home, slug));
     updateTeamLocal(p, slug, { creatorPending: undefined });
     await publishTeam(p, slug, null, { token, tokenRemote: origin });
     return { claimed: true, published: true };
@@ -192,7 +228,7 @@ export function defaultTeamName(orgSlug: string): string {
  * `board.projects` is deliberately not written: a present value claims repos
  * for the team's pack.
  */
-export function scaffoldFiles(slug: string, name: string, remote: string, recipients: string[] = [], team: string = defaultTeamName(slug)): Record<string, string> {
+export function scaffoldFiles(slug: string, name: string, remote: string, recipients: string[] = [], team: string = defaultTeamName(slug), layout: number = ORG_LAYOUT): Record<string, string> {
   const forge = forgeFromRemote(remote);
 
   const orgSettings: Record<string, unknown> = { "mattstack.integrations": { forge } };
@@ -201,7 +237,7 @@ export function scaffoldFiles(slug: string, name: string, remote: string, recipi
   const marketplace = { name: slug, owner: { name }, plugins: [] };
 
   return {
-    [SCAFFOLD_MARKER]: `${JSON.stringify({ role: "org", org: slug, layout: ORG_LAYOUT, dataBranch: DEFAULT_DATA_BRANCH }, null, 2)}\n`,
+    [SCAFFOLD_MARKER]: `${JSON.stringify({ role: "org", org: slug, layout, dataBranch: DEFAULT_DATA_BRANCH }, null, 2)}\n`,
     [ORG_STORE_RELATIVE]: `${ORG_SETTINGS_HEADER}${JSON.stringify(orgSettings, null, 2)}\n`,
     [teamStoreRelative(team)]: `${TEAM_SETTINGS_HEADER}${JSON.stringify(teamSettings, null, 2)}\n`,
     ".claude-plugin/marketplace.json": `${JSON.stringify(marketplace, null, 2)}\n`,
@@ -228,11 +264,82 @@ function writeScaffoldFiles(p: Probes, dir: string, files: Record<string, string
   }
 }
 
-async function completeScaffold(p: Probes, slug: string, team: string, name: string, remote: string, publicKey?: string): Promise<void> {
+/**
+ * At a signed layout the first commit is the signed one when the creator is known. A creator not known yet gets an
+ * unsigned scaffold at the last unsigned layout, which `finishSigning` signs once the claim names them.
+ */
+async function completeScaffold(p: Probes, slug: string, team: string, name: string, remote: string, publicKey: string | undefined, signed: SignedCreate, creator: string | null): Promise<void> {
   const cwd = orgDirUnder(p.home, slug);
-  const files = scaffoldFiles(slug, name, remote, publicKey ? [publicKey] : [], team);
+  const signs = signed.layout >= SIGNED_LAYOUT;
+  if (signs) orgIdentityFor(remote);
+  const files = scaffoldFiles(slug, name, remote, publicKey ? [publicKey] : [], team, signs ? CONVERTIBLE_LAYOUT : signed.layout);
   writeScaffoldFiles(p, cwd, files);
-  await commitFiles(p, slug, Object.keys(files), `team: scaffold ${slug}`);
+  if (!signs || creator === null) {
+    await commitFiles(p, slug, Object.keys(files), `team: scaffold ${slug}`);
+    return;
+  }
+  const add = await p.exec(["git", "add", "--", ...Object.keys(files)], { cwd });
+  if (add.code !== 0) throw gitStepError("git-add-failed", "git add", add);
+  await signNewOrg(p, slug, creator, remote, signed.signing);
+}
+
+function orgIdentityFor(remote: string): { host: string; path: string } {
+  const identity = orgIdentityOf(remote);
+  if (identity === null) {
+    throw new UserActionableError("create-unsigned-remote", "rt signs an org's data only on a GitHub or GitLab repo", {}, {
+      why: "Every Mac in the org checks signatures against the keys the forge lists, so the org needs a forge repo.",
+      next: "rt team create <name> --remote <GitHub or GitLab url>",
+    });
+  }
+  return identity;
+}
+
+/** Signs everything staged into one commit with the creator's key and writes this Mac's trust record. */
+async function signNewOrg(p: Probes, slug: string, username: string, remote: string, signing: CreateSigning): Promise<void> {
+  const cwd = orgDirUnder(p.home, slug);
+  const identity = orgIdentityFor(remote);
+  const signer = await signing.signer(username);
+  const listed = await signing.forgeKeys(p, remote, username);
+  // The new org's first state is trusted through this Mac's own record, so the creator's key goes in whether or not the forge lists it yet.
+  const keys = { [username]: [...new Set([...(listed === "unknown" ? [] : listed.map(bareKey)), bareKey(signer.publicKey)])] };
+  const branch = (await checkedOutBranch(p, cwd)) ?? DEFAULT_DATA_BRANCH;
+  const git = gitAt(cwd);
+  await signAllScopes({ git, identity, branch, signer, keys, markerLayout: SIGNED_LAYOUT });
+  const commit = await p.exec(["git", "commit", "-q", "-m", `team: sign the ${slug} org's data`], { cwd });
+  if (commit.code !== 0) throw gitStepError("git-commit-failed", "git commit", commit);
+  const head = await p.exec(["git", "rev-parse", "HEAD"], { cwd });
+  if (head.code !== 0) throw gitStepError("git-commit-failed", "git rev-parse HEAD", head);
+  await recordSignedOrigin({ git, org: slug, identity, branch, commit: head.stdout.trim() });
+}
+
+/**
+ * At a signed layout, once the creator is known: signs an org still unsigned at HEAD, or records an org signed at HEAD
+ * that this Mac holds no record for (a run that stopped after the signed commit).
+ */
+async function finishSigning(p: Probes, slug: string, username: string, remote: string, signed: SignedCreate): Promise<void> {
+  if (signed.layout < SIGNED_LAYOUT) return;
+  const cwd = orgDirUnder(p.home, slug);
+  const marker = await p.exec(["git", "show", `HEAD:${SCAFFOLD_MARKER}`], { cwd });
+  const atHead = marker.code === 0 ? markerLayoutOf(marker.stdout) : null;
+  if (atHead === null || atHead < SIGNED_LAYOUT) {
+    await signNewOrg(p, slug, username, remote, signed.signing);
+    return;
+  }
+  const branch = (await checkedOutBranch(p, cwd)) ?? DEFAULT_DATA_BRANCH;
+  if (loadTrustRecord(slug, branch, p.home) !== null) return;
+  const head = await p.exec(["git", "rev-parse", "HEAD"], { cwd });
+  if (head.code !== 0) throw gitStepError("git-commit-failed", "git rev-parse HEAD", head);
+  await recordSignedOrigin({ git: gitAt(cwd), org: slug, identity: orgIdentityFor(remote), branch, commit: head.stdout.trim() });
+}
+
+/** `main`'s pointer carries the marker's layout, so at a signed layout it waits until the org is signed. */
+function pointerReady(signed: SignedCreate, creator: string | null): boolean {
+  return signed.layout < SIGNED_LAYOUT || creator !== null;
+}
+
+function markerLayoutOf(text: string): number | null {
+  const parsed = parseMarkerText(text);
+  return parsed.kind === "org" ? parsed.layout : null;
 }
 
 /**
@@ -384,6 +491,7 @@ async function inHead(p: Probes, cwd: string, path: string): Promise<boolean> {
 
 export async function createTeam(p: Probes, opts: CreateTeamOpts, ageKeySeam: AgeKeySeam = createRealAgeKeySeam(), seams: CreateTeamSeams = REAL_SEAMS): Promise<CreateTeamResult> {
   const slug = slugify(opts.name);
+  const signed = signedCreate(seams);
   const recorded = recordedFirstTeam(p, slug);
   if (recorded && opts.firstTeam && opts.firstTeam !== recorded) throw firstTeamSet(slug, recorded, opts.firstTeam);
   const team = opts.firstTeam ?? recorded ?? defaultTeamName(slug);
@@ -426,12 +534,13 @@ export async function createTeam(p: Probes, opts: CreateTeamOpts, ageKeySeam: Ag
     throw firstTeamSet(slug, recorded, team);
   }
   if (originConfigured !== null && scaffolded) {
-    await buildPointer(p, dir);
     const creator = await recordCreator(originConfigured);
     if (creator.needsCommit && creator.username) {
       await commitCreator(p, slug, creator.username);
       updateTeamLocal(p, slug, { creatorPending: undefined });
     }
+    if (creator.username) await finishSigning(p, slug, creator.username, originConfigured, signed);
+    if (pointerReady(signed, creator.username)) await buildPointer(p, dir);
     writeIntent(p, {
       v: 1,
       at: p.now().toISOString(),
@@ -449,7 +558,7 @@ export async function createTeam(p: Probes, opts: CreateTeamOpts, ageKeySeam: Ag
   p.mkdirp(dir);
 
   const { publicKey } = await ensureAgeKey(ageKeySeam);
-  const scaffold = scaffoldFiles(slug, opts.name, remote, [publicKey], team);
+  const scaffold = scaffoldFiles(slug, opts.name, remote, [publicKey], team, signed.layout >= SIGNED_LAYOUT ? CONVERTIBLE_LAYOUT : signed.layout);
   const writeScaffold = () => writeScaffoldFiles(p, dir, scaffold);
   const recordIntent = () =>
     writeIntent(p, {
@@ -489,8 +598,8 @@ export async function createTeam(p: Probes, opts: CreateTeamOpts, ageKeySeam: Ag
   writeScaffold();
   const creator = await recordCreator(remote);
 
-  await completeScaffold(p, slug, team, opts.name, remote, publicKey);
-  await buildPointer(p, dir);
+  await completeScaffold(p, slug, team, opts.name, remote, publicKey, signed, creator.username);
+  if (pointerReady(signed, creator.username)) await buildPointer(p, dir);
 
   const creatorLocal = readTeamLocal(p, slug);
   if (creatorLocal.forgeUsername && creatorLocal.creatorPending) updateTeamLocal(p, slug, { creatorPending: undefined });
