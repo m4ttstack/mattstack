@@ -3,8 +3,9 @@
  * where the scope is served (`servedPath`, `servedTeamPath`, `servedTeamRoot` in rt-client's trust-serve.ts and the
  * helpers in `lib/team/served.ts`), never the clone's raw path: in a signed org the clone can hold changes nobody
  * signed. Two kinds of line count as naming a raw path: a raw helper (RAW_NAMES), or an org path built by hand
- * (`"mattstack", "org"` / `"mattstack", "teams"` arguments, a `mattstack/org/` or `mattstack/teams/` literal, a
- * `".sops.yaml"` literal). Comments do not count. Each allowed module carries its kind and its exact count of such
+ * (`"mattstack", "org"` / `"mattstack", "teams"` arguments, a `mattstack/org` or `mattstack/teams` literal with or
+ * without a trailing slash, a `".sops.yaml"` literal). Comments do not count. It is a line heuristic: a join split
+ * across lines or built in two steps (`join(join(dir, "mattstack"), "org")`) is not seen, so review still owns those. Each allowed module carries its kind and its exact count of such
  * lines, so a new raw read inside an allowed module still fails. Named no-* so it runs on every PR.
  *
  * Kinds (the inventory: rg of RAW_NAMES and the hand-built forms over lib, packages, commands and apps):
@@ -32,11 +33,11 @@ const SCAN = ["cli.ts", "commands", "lib", "packages/rt-client/src", "packages/s
 const SKIP_DIRS = new Set(["node_modules", "dist", "__tests__", "fixtures", "test"]);
 const RAW_NAMES = ["orgSettingsPath", "teamSettingsPath", "teamFolderDir", "teamFoldersDir", "orgSecretsDir", "teamPackDir", "orgPacksDir", "ORG_STORE_REL", "listTeamFolders", "orgStoreFile"];
 const RAW_RE = new RegExp(`\\b(${RAW_NAMES.join("|")})\\b`);
-const HAND_RE = /["']mattstack["'],\s*["'](org|teams)["']|["'`]mattstack\/(org|teams)\/|["'`]\.sops\.yaml["'`]/;
+const HAND_RE = /["']mattstack["'],\s*["'](org|teams)["']|["'`]mattstack\/(org|teams)\/|["'`]mattstack\/(org|teams)["'`]|["'`]\.sops\.yaml["'`]/;
 const COMMENT_RE = /^\s*(\*|\/\/|\/\*)/;
 
 const ALLOWED: Record<string, { kind: string; lines: number }> = {
-  "commands/team.ts": { kind: "writer, served", lines: 6 },
+  "commands/team.ts": { kind: "writer, served", lines: 7 },
   "commands/skills.ts": { kind: "author tool", lines: 1 },
   "commands/home.ts": { kind: "personal store", lines: 2 },
   "lib/home/restore.ts": { kind: "personal store", lines: 1 },
@@ -61,7 +62,7 @@ const ALLOWED: Record<string, { kind: string; lines: number }> = {
   "lib/team/signing/scopes.ts": { kind: "signing", lines: 3 },
   "lib/team/approval.ts": { kind: "served", lines: 3 },
   "lib/team/team-names.ts": { kind: "writer", lines: 1 },
-  "lib/team/org-cone.ts": { kind: "detection", lines: 3 },
+  "lib/team/org-cone.ts": { kind: "detection", lines: 5 },
   "lib/team/org-layout.ts": { kind: "detection", lines: 3 },
   "lib/team/join.ts": { kind: "writer", lines: 3 },
   "lib/team/invite.ts": { kind: "writer", lines: 4 },
@@ -156,6 +157,7 @@ describe("no-unserved-org-reads", () => {
   test("a hand-built org path fails, and a new raw read inside an allowed module fails too", () => {
     const hand = { path: "lib/board/hand.ts", text: `const f = join(orgDirUnder(home, org), "mattstack", "org", "requirements.jsonc");\n` };
     expect(unservedUses([hand], ALLOWED)).toHaveLength(1);
+    expect(unservedUses([{ path: "lib/board/rel.ts", text: `const TEAMS_REL = "mattstack/teams";\n` }], ALLOWED)).toHaveLength(1);
     const roles = readFileSync(join(ROOT, "lib/team/roles.ts"), "utf8");
     expect(unservedUses([{ path: "lib/team/roles.ts", text: `${roles}\nconst raw = readFile(orgStoreFile(home, org));\n` }], ALLOWED)).toHaveLength(1);
     expect(unservedUses([{ path: "lib/team/roles.ts", text: roles }], ALLOWED)).toEqual([]);

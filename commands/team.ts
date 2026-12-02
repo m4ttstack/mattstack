@@ -1,6 +1,5 @@
 import { activeTeam, decideActiveTeam, readOrgRoster, type RosterEntry } from "../packages/rt-client/src/settings/active-team.ts";
 import { servedTeamDir } from "../lib/team/served.ts";
-import { listServedTeamFolders } from "../packages/rt-client/src/settings/stores.ts";
 import { useTeam, type UseTeamSeams } from "../lib/team/use.ts";
 import type { SecretsSeams } from "../lib/secrets/store.ts";
 import type { SecretPresence } from "../lib/setup/validators/accounts.ts";
@@ -1608,7 +1607,11 @@ export async function realUseTeamSeams(deps: TeamDeps): Promise<UseTeamSeams> {
         username: before.username,
         roster: getSetting<RosterEntry[]>("mattstack.roster").value ?? [],
         setting: getSetting<string>("mattstack.activeTeam").value,
-        teamFolders: () => listServedTeamFolders(before.org!),
+        teamFolders: () =>
+          deps.probes.readDir(join(orgDirUnder(deps.probes.home, before.org!), "mattstack", "teams")).filter((team) => {
+            const served = TEAM_NAME_RE.test(team) ? servedTeamDir(deps.probes.home, before.org!, team) : null;
+            return served !== null && deps.probes.exists(served);
+          }),
       });
       return { ...before, ...decision };
     },

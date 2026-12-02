@@ -42,6 +42,10 @@ export function trustRecordPathUnder(homeDir: string, org: string, branch: strin
 }
 
 /** The mkdir lock every writer of one record takes, the org move included. */
+export function trustLockPath(org: string, branch: string): string {
+  return trustLockPathUnder(home(), org, branch);
+}
+
 export function trustLockPathUnder(homeDir: string, org: string, branch: string): string {
   return `${trustRecordPathUnder(homeDir, org, branch)}.lock`;
 }
