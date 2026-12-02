@@ -177,7 +177,7 @@ one takes these parts:
 
 The files live in the team's folder, `mattstack/teams/<team>/code/<key>.ts`
 and `<key>.js`; `writeCode` writes the pair and `readCode` reads the copy
-signed org data serves, never an unsigned working tree (on an unsigned org
+signed org data serves, never the working tree (on an unsigned org
 it answers `unsigned`). `.claude/rules/code-settings.md` in the mattstack
 checkout has the read and run rules.
 

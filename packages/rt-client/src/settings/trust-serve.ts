@@ -219,11 +219,17 @@ function copyOrNull(h: string, org: string, branch: string, scope: ScopeId, hash
 
 type Served = { root: string | null; record: ServedRecord | null };
 
-/** `copyOnly`: never the clone, even at the granted HEAD; a reader that keeps what it reads past the read wants a folder nothing moves. */
-function served(h: string, org: string, scope: ScopeId, copyOnly = false): Served {
+/**
+ * `copy`: never the clone, even at the granted HEAD. `pinned` (with `copy`): the data branch's record, not a trial's;
+ * a reader that installs what it reads elsewhere, as packs install, wants that.
+ */
+type ServeHow = { copy: boolean; pinned: boolean };
+const FROM_CLONE: ServeHow = { copy: false, pinned: false };
+
+function served(h: string, org: string, scope: ScopeId, how: ServeHow = FROM_CLONE): Served {
   if (!orgIsSigned(org, h)) return { root: orgDirUnder(h, org), record: null };
-  // A copy-only reader installs what it reads, as packs install, so it follows the data branch's record, not a trial's.
-  const branch = copyOnly ? pinRecordBranchOf(org, h) : recordBranch(h, org);
+  const copyOnly = how.copy;
+  const branch = how.pinned ? pinRecordBranchOf(org, h) : recordBranch(h, org);
   if (branch === null) return { root: null, record: null };
   const record = readServedRecord(h, org, branch);
   const entry = record?.serve[scope];
@@ -255,7 +261,7 @@ export function servedPath(org: string, scope: ScopeId, rel: string, homeDir: st
  * by name; a folder no accepted roles list belongs to the org scope.
  */
 export function servedTeamRoot(org: string, team: string, homeDir: string = ambientHome()): string | null {
-  return teamRoot(homeDir, org, team, false);
+  return teamRoot(homeDir, org, team, FROM_CLONE);
 }
 
 /**
@@ -265,19 +271,27 @@ export function servedTeamRoot(org: string, team: string, homeDir: string = ambi
  * the files and reading them changes what is installed. Unsigned: the clone.
  */
 export function acceptedCopyRoot(org: string, scope: ScopeId, homeDir: string = ambientHome()): string | null {
-  return served(homeDir, org, scope, true).root;
+  return served(homeDir, org, scope, { copy: true, pinned: true }).root;
 }
 
 /** servedTeamRoot's accepted copy, as acceptedCopyRoot is servedRoot's. */
 export function acceptedTeamCopyRoot(org: string, team: string, homeDir: string = ambientHome()): string | null {
-  return teamRoot(homeDir, org, team, true);
+  return teamRoot(homeDir, org, team, { copy: true, pinned: true });
 }
 
-function teamRoot(h: string, org: string, team: string, copyOnly: boolean): string | null {
-  const own = served(h, org, `team:${team}`, copyOnly);
+/**
+ * servedTeamRoot, but in tree mode the copy of the same link instead of the clone: what was signed, never a working
+ * tree edit made at the granted HEAD. For a reader that runs what it reads (team code).
+ */
+export function signedTeamRoot(org: string, team: string, homeDir: string = ambientHome()): string | null {
+  return teamRoot(homeDir, org, team, { copy: true, pinned: false });
+}
+
+function teamRoot(h: string, org: string, team: string, how: ServeHow): string | null {
+  const own = served(h, org, `team:${team}`, how);
   if (own.record === null || own.record.serve[`team:${team}`] !== undefined) return own.root;
   // No entry: a team the served roles list was not checked, so it is held; any other folder is the org scope's.
-  const orgRoot = served(h, org, "org", copyOnly).root;
+  const orgRoot = served(h, org, "org", how).root;
   if (orgRoot === null || listedTeams(join(orgRoot, ORG_STORE_REL)).includes(team)) return null;
   return orgRoot;
 }

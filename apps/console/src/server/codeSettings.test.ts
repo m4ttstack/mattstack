@@ -18,6 +18,7 @@ import {
   fakeHead,
   HASH_1,
   SHA_A,
+  writeTrustCopy,
   writeTrustRecord,
 } from '../../../../packages/rt-client/test/trust-fixture';
 import {
@@ -96,6 +97,18 @@ function world(layout = 6, username = 'dev2'): void {
       'team:widgets': { manifestHash: HASH_1, seq: 1, commit: SHA_A },
     },
   });
+  signedCopy({});
+}
+
+const codeRel = (ext: 'ts' | 'js') =>
+  `mattstack/teams/widgets/code/${KEY}.${ext}`;
+
+/** The team's signed copy, which a tree-served team's code is read from. */
+function signedCopy(files: Record<string, string>): void {
+  writeTrustCopy('acme', 'team:widgets', HASH_1, {
+    'mattstack/teams/widgets/settings.team.jsonc': '{}\n',
+    ...files,
+  });
 }
 
 function board(over: Partial<CodeBoard> = {}): CodeBoard {
@@ -156,6 +169,7 @@ describe('GET /api/settings/code/:key', () => {
     world();
     mkdirSync(dirname(codePath('ts')), { recursive: true });
     writeFileSync(codePath('ts'), TYPE_ERROR_TS);
+    signedCopy({ [codeRel('ts')]: TYPE_ERROR_TS });
     const res = await app().app.request(send('GET', `/${KEY}?team=widgets`));
     const body = (await res.json()) as {
       state: string;

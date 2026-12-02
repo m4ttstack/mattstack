@@ -32,6 +32,9 @@
     "@mattstack/glance-react#typecheck": {
       "dependsOn": ["^build", "build"]
     },
+    "@mattstack/code-settings#typecheck": {
+      "dependsOn": ["^build", "build"]
+    },
     "serve-check": {},
     "chat#serve-check": {
       "dependsOn": ["build"],

@@ -32,6 +32,15 @@ describe('turbo task graph', () => {
     expect(realIds(run)).toContain('@mattstack/code-settings#typecheck');
   });
 
+  test("code-settings' typecheck builds the package first, since its scripts import its own dist", () => {
+    const tasks = byId(
+      dryRun(['typecheck', '--filter=@mattstack/code-settings'])
+    );
+    expect(
+      tasks.get('@mattstack/code-settings#typecheck')?.dependencies
+    ).toContain('@mattstack/code-settings#build');
+  });
+
   test('app-kit reruns when tokyo changes', () => {
     const tasks = byId(dryRun(['typecheck', '--filter=@mattstack/app-kit']));
     // tokyo has no `build` script, so the node lists with command
