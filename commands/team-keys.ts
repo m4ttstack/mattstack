@@ -241,14 +241,22 @@ export function keysResetPendingPath(home: string): string {
   return join(home, ".mattstack", "rt", "keys-reset-pending");
 }
 
-type ResetPending = { publicKey: string; account: string | null; slug: string | null };
+/** `publicKey`: this Mac's own key when the reset was taking it off the forge (else null); `targets`: every key that reset set out to remove. */
+type ResetPending = { publicKey: string | null; account: string | null; slug: string | null; targets: OwnSigningKey[] };
 
 function readPending(p: Probes): ResetPending | null {
   const raw = p.readFile(keysResetPendingPath(p.home))?.trim();
   if (!raw) return null;
   const parsed = parseJson(raw) as Partial<ResetPending> | null;
-  if (parsed && typeof parsed.publicKey === "string") return { publicKey: parsed.publicKey, account: parsed.account ?? null, slug: parsed.slug ?? null };
-  return { publicKey: raw, account: null, slug: null };
+  if (parsed && typeof parsed === "object" && ("publicKey" in parsed || "targets" in parsed)) {
+    return {
+      publicKey: typeof parsed.publicKey === "string" ? parsed.publicKey : null,
+      account: typeof parsed.account === "string" ? parsed.account : null,
+      slug: typeof parsed.slug === "string" ? parsed.slug : null,
+      targets: Array.isArray(parsed.targets) ? parsed.targets.filter((t): t is OwnSigningKey => typeof t?.id === "string" && typeof t?.key === "string") : [],
+    };
+  }
+  return { publicKey: raw, account: null, slug: null, targets: [] };
 }
 
 export function keysLockPath(home: string): string {
@@ -261,83 +269,61 @@ const LOCK_TRIES = 50;
  * One register or reset at a time on this Mac: the key is per Mac, and two
  * resets crossing would each remove the key the other just added.
  *
- * The lock is a folder holding a stamp (`<ms> <pid>-<random>`), built under a
- * temporary name and renamed into place, so it never exists without its
- * owner: the rename fails while another run's stamped lock is there. A lock
- * is taken over only when the process its stamp names has exited, never on
- * age alone.
+ * A ticket queue under `keys.lock/`: each run claims the next number by
+ * renaming a folder already stamped with its pid into `keys.lock/<n>` (the
+ * rename fails if that number is taken), and the lowest ticket whose run is
+ * still alive holds the lock. A ticket whose run has exited is removed,
+ * which is safe because a number is never claimed again while a lower one
+ * is live. No run ever moves or deletes another live run's ticket.
  */
 async function withKeysLock<T>(deps: KeysDeps, verb: Verb, run: () => Promise<T>): Promise<T> {
   const p = deps.probes;
-  const lock = keysLockPath(p.home);
-  const stamp = join(lock, "at");
-  p.mkdirp(dirname(lock));
+  const queue = keysLockPath(p.home);
+  p.mkdirp(queue);
   const ownerId = `${process.pid}-${Math.random().toString(36).slice(2)}`;
-  const owner = `${Date.now()} ${ownerId}`;
-  const readStamp = () => p.readFile(stamp);
-  const ownerAlive = (text: string | null) => {
-    const pid = /^\d+ (\d+)-/.exec(text ?? "")?.[1];
+  const tickets = (): number[] =>
+    p
+      .readDir(queue)
+      .filter((name) => /^\d+$/.test(name) && p.exists(join(queue, name)))
+      .map(Number)
+      .sort((a, b) => a - b);
+  const alive = (n: number): boolean => {
+    const pid = /^\d+ (\d+)-/.exec(p.readFile(join(queue, String(n), "pid")) ?? "")?.[1];
     return pid !== undefined && processAlive(Number(pid));
   };
 
-  const acquire = (): boolean => {
-    const fresh = `${lock}.new-${ownerId}`;
-    p.mkdirp(fresh);
-    try {
-      p.writeFile(join(fresh, "at"), owner);
-      p.rename(fresh, lock);
-      return true;
-    } catch (err) {
-      p.removeDir(fresh);
-      if (p.exists(lock)) return false;
-      throw err;
+  const claim = (): number => {
+    for (;;) {
+      const n = (tickets().at(-1) ?? 0) + 1;
+      const fresh = `${queue}.new-${ownerId}`;
+      p.mkdirp(fresh);
+      try {
+        p.writeFile(join(fresh, "pid"), `${Date.now()} ${ownerId}`);
+        p.rename(fresh, join(queue, String(n)));
+        return n;
+      } catch (err) {
+        p.removeDir(fresh);
+        if (!p.exists(join(queue, String(n)))) throw err;
+      }
     }
   };
 
-  /**
-   * Takes over a lock whose owner has exited (`seen` is its stamp then). The
-   * rename is atomic, so only one reclaimer moves a given lock; the moved
-   * stamp is checked before deleting, and a replacement lock the rename
-   * caught is put back.
-   */
-  const reclaim = (seen: string | null) => {
-    const grave = `${lock}.stale-${ownerId}`;
-    try {
-      p.rename(lock, grave);
-    } catch {
-      return;
-    }
-    if (p.readFile(join(grave, "at")) === seen) {
-      p.removeDir(grave);
-      return;
-    }
-    try {
-      p.rename(grave, lock);
-    } catch {
-      p.removeDir(grave);
-    }
-  };
-
-  let held = false;
-  for (let i = 0; i < LOCK_TRIES && !held; i++) {
-    held = acquire();
-    if (held) break;
-    const seen = readStamp();
-    if (!ownerAlive(seen)) {
-      reclaim(seen);
-      continue;
-    }
-    await Bun.sleep(deps.lockWaitMs ?? 200);
-  }
-  if (!held) {
-    throw new UserActionableError("keys-busy", "Another rt team keys run is changing this Mac's signing key", {}, { why: "rt waited for it to finish, and it is still going.", next: `rt team keys ${verb}` });
-  }
+  const mine = claim();
+  const mineDir = join(queue, String(mine));
   try {
+    let held = false;
+    for (let i = 0; i < LOCK_TRIES && !held; i++) {
+      const ahead = tickets().filter((n) => n < mine);
+      for (const n of ahead) if (!alive(n)) p.removeDir(join(queue, String(n)));
+      held = ahead.every((n) => !alive(n));
+      if (!held) await Bun.sleep(deps.lockWaitMs ?? 200);
+    }
+    if (!held) {
+      throw new UserActionableError("keys-busy", "Another rt team keys run is changing this Mac's signing key", {}, { why: "rt waited for it to finish, and it is still going.", next: `rt team keys ${verb}` });
+    }
     return await run();
   } finally {
-    // A lock this run no longer owns belongs to whoever holds it now.
-    const now = readStamp();
-    if (now === owner || now === null) p.removeDir(lock);
+    p.removeDir(mineDir);
   }
 }
 
@@ -403,11 +389,10 @@ export async function resetKeys(ctx: KeysContext, deps: KeysDeps, all: boolean):
 
 async function resetLocked(deps: KeysDeps, username: string, ref: ForgeRef, all: boolean, slug: string): Promise<KeysResult> {
   const again = all ? "rt team keys reset --all" : "rt team keys reset";
-  const account = `${ref.host}/${username}`;
+  const account = `${ref.host}/${username}`.toLowerCase();
   const pending = readPending(deps.probes);
-  const keyNow = await currentPublicKey(deps);
   // One Mac key serves every org; a reset stopped on one account finishes there before another account replaces the key.
-  if (pending && pending.account && pending.account !== account && pending.publicKey === keyNow) {
+  if (pending && pending.account && pending.account.toLowerCase() !== account) {
     throw new UserActionableError("keys-reset-unfinished", `A reset of this Mac's signing key for ${pending.account} stopped partway`, {}, {
       why: "Finish it on that account first, so its old key comes off before this Mac's key changes.",
       next: pending.slug ? `rt team keys reset --team ${pending.slug}` : "rt team keys reset",
@@ -419,14 +404,20 @@ async function resetLocked(deps: KeysDeps, username: string, ref: ForgeRef, all:
   if (own === "unknown") throw unreachable(again);
   const current = await currentPublicKey(deps);
   const ours = rtKeys(ref, own);
-  const targets = all ? ours : ours.filter((key) => key.key === current);
+  // An earlier reset on this account that stopped partway is finished first: its keys still on the account are removed too.
+  const leftover = pending && pending.account?.toLowerCase() === account ? pending.targets.filter((t) => ours.some((key) => key.id === t.id)) : [];
+  const chosen = all ? ours : ours.filter((key) => key.key === current);
+  const targets = [...chosen, ...leftover.filter((t) => !chosen.some((key) => key.id === t.id)).map((t) => ours.find((key) => key.id === t.id)!)];
   const targetPrints = await viaSshKeygen("reset", () => Promise.all(targets.map((key) => deps.fingerprint(key.key))));
 
   // Old keys come off the account before the keychain changes: a stop here leaves this Mac's key as it was, so the same reset can run again.
   // The pending record keeps register from putting the old key back if this run stops before the keychain changes.
   const pendingPath = keysResetPendingPath(deps.probes.home);
   // Only when this Mac's own key is about to come off the forge: with nothing of it removed, register has nothing to refuse.
-  if (current !== null && targets.some((key) => key.key === current)) deps.probes.writeFile(pendingPath, JSON.stringify({ publicKey: current, account, slug }));
+  if (targets.length > 0) {
+    const ownKeyGoing = current !== null && targets.some((key) => key.key === current) ? current : null;
+    deps.probes.writeFile(pendingPath, JSON.stringify({ publicKey: ownKeyGoing, account, slug, targets }));
+  }
   const removed: string[] = [];
   const failed: string[] = [];
   for (const [i, key] of targets.entries()) {
