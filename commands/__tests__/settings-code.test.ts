@@ -322,6 +322,15 @@ describe("runPush", () => {
     expect(Date.now() - started).toBeLessThan(5000);
   }, 10_000);
 
+  test("a push whose own process has answered is read even while a process it left behind holds the output open", async () => {
+    const line = JSON.stringify({ contract: 1, at: "x", pushed: true, committed: true });
+    const started = Date.now();
+    // The background sleep inherits stdout, so the pipe stays open after sh exits.
+    const result = await runPush(["/bin/sh", "-c", `sleep 4 & printf '%s\\n' '${line}'`], 10_000);
+    expect(result).toEqual({ pushed: true, committed: true });
+    expect(Date.now() - started).toBeLessThan(3_000);
+  }, 10_000);
+
   test("a child that answers is parsed", async () => {
     const line = JSON.stringify({ contract: 1, at: "x", pushed: true, committed: false });
     expect(await runPush([process.execPath, "-e", `console.log(${JSON.stringify(line)})`], 10_000)).toEqual({ pushed: true, committed: false });

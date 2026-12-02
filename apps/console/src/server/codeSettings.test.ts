@@ -151,6 +151,21 @@ const send = (method: string, path: string, body?: unknown) =>
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
 
+const jsFor = (ts: string) =>
+  `// source-sha256: ${createHash('sha256').update(ts).digest('hex')}\n"use strict";\nexports.default = function () { return null; };\n`;
+
+/** A pair in the clone's working tree: what a save writes before its push. */
+function clonePair(ts: string): void {
+  mkdirSync(dirname(codePath('ts')), { recursive: true });
+  writeFileSync(codePath('ts'), ts);
+  writeFileSync(codePath('js'), jsFor(ts));
+}
+
+const getBody = async () =>
+  (await (
+    await app().app.request(send('GET', `/${KEY}?team=widgets`))
+  ).json()) as Record<string, unknown>;
+
 describe('GET /api/settings/code/:key', () => {
   it('with no team code answers none and the default', async () => {
     world();
@@ -164,6 +179,41 @@ describe('GET /api/settings/code/:key', () => {
       canEdit: true,
       readOnlyReason: null,
       diagnostics: [],
+      unpublished: null,
+    });
+  });
+
+  it('a save the push has not published yet is what the editor shows, marked unpublished', async () => {
+    world();
+    clonePair(VALID_TS);
+    const body = await getBody();
+    expect(body).toMatchObject({
+      state: 'none',
+      ts: VALID_TS,
+      unpublished: { ts: VALID_TS },
+    });
+  });
+
+  it('a removal the push has not published yet shows the default, marked unpublished', async () => {
+    world();
+    signedCopy({ [codeRel('ts')]: VALID_TS, [codeRel('js')]: jsFor(VALID_TS) });
+    const body = await getBody();
+    expect(body).toMatchObject({
+      state: 'ok',
+      ts: DEFAULT_TS,
+      unpublished: { ts: null },
+    });
+  });
+
+  it('a clone that holds the signed pair is not marked', async () => {
+    world();
+    signedCopy({ [codeRel('ts')]: VALID_TS, [codeRel('js')]: jsFor(VALID_TS) });
+    clonePair(VALID_TS);
+    const body = await getBody();
+    expect(body).toMatchObject({
+      state: 'ok',
+      ts: VALID_TS,
+      unpublished: null,
     });
   });
 

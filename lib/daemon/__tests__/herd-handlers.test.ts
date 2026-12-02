@@ -130,6 +130,10 @@ export function harness(over: Partial<HerdDeps> = {}, trustTestBudgets: { regist
   // same fake herdr the socket-side assertions above already read from --
   // repointing THIS call is what keeps the trust tests exercising the real
   // path instead of a fallback herd.ts no longer has.
+  // The register poll's budget runs on this clock, so how many polls a test
+  // sees never depends on how loaded the host running it is.
+  let trustNow = 0;
+  const trustClock = { now: () => trustNow, sleep: async (ms: number) => void (trustNow += ms) };
   const agent = {
     "agent:start": async (p: any) => {
       agentCalls.push(p);
@@ -142,6 +146,7 @@ export function harness(over: Partial<HerdDeps> = {}, trustTestBudgets: { regist
           pane: barePane, log, context: {},
           waitBudgetMs: p.trustWaitMs ?? 3_000,
           registerBudgetMs: trustTestBudgets.registerBudgetMs ?? 2_000,
+          clock: trustClock,
           settleMs: trustTestBudgets.settleMs ?? 5,
           stepMs: trustTestBudgets.stepMs ?? 1,
         })

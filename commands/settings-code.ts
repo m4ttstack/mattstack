@@ -53,6 +53,8 @@ export function pushResultFrom(exitCode: number | null, stdout: string): PushRes
 
 /** A stopped push gets this long to exit on SIGTERM before SIGKILL. */
 const KILL_GRACE_MS = 1_000;
+/** After the push exits, how long its last output may take to arrive. */
+const DRAIN_MS = 500;
 
 /** Runs a push command and reads its answer; one that runs past `timeoutMs` is stopped, by SIGKILL if SIGTERM does not end it. */
 export async function runPush(argv: string[], timeoutMs: number): Promise<PushResult> {
@@ -64,11 +66,25 @@ export async function runPush(argv: string[], timeoutMs: number): Promise<PushRe
     child.kill("SIGTERM");
     killer = setTimeout(() => child.kill("SIGKILL"), KILL_GRACE_MS);
   }, timeoutMs);
+  // Read as it arrives: a process the push left behind can hold the pipe open
+  // after the push itself exits, so its end never comes.
+  const reader = child.stdout.getReader();
+  const decoder = new TextDecoder();
+  let stdout = "";
+  const drained = (async () => {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return;
+      stdout += decoder.decode(value, { stream: true });
+    }
+  })().catch(() => {});
   try {
-    const [stdout, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
+    const code = await child.exited;
     if (timedOut) return { pushed: false, code: "team-push-timeout", error: "rt team push did not finish in time" };
+    await Promise.race([drained, Bun.sleep(DRAIN_MS)]);
     return pushResultFrom(code, stdout);
   } finally {
+    reader.cancel().catch(() => {});
     clearTimeout(timer);
     if (killer) clearTimeout(killer);
   }

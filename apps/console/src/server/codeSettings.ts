@@ -23,6 +23,7 @@ import {
   SettingsOwnershipRefusal,
   SharedStoreWriteRefused,
   TEAM_NAME_RE,
+  unpublishedCode,
   writeCode,
   type CodeMeta,
 } from '@mattstack/rt-client';
@@ -273,19 +274,24 @@ export function codeSettingsRoutes({
       const team = teamOf(c.req.query('team'));
       if (team === undefined) return c.json({ error: 'not a team name' }, 400);
       if (team === null) return c.json({ error: 'name a team' }, 400);
-      const read = readCode(key, { team });
+      const org = currentOrg() ?? undefined;
+      const read = readCode(key, { team, org });
+      // A save whose push failed stays in the clone; the editor shows it, so
+      // the next save builds on it instead of silently dropping it.
+      const unpublished = unpublishedCode(key, team, { org });
       const served = await board.types();
       if (!served) return c.json(BOARD_OFFLINE, 503);
       const defaultTs = served.defaults[key] ?? '';
-      const ts =
+      const signedTs =
         (read.kind === 'ok' || read.kind === 'incomplete') && read.ts !== null
           ? read.ts
           : defaultTs;
+      const ts = unpublished ? (unpublished.ts ?? defaultTs) : signedTs;
       const readOnlyReason = readOnly
         ? FIXTURE_READ_ONLY
         : read.kind === 'unsigned'
           ? UNSIGNED
-          : (codeWriteRefusal(key, team)?.message ?? null);
+          : (codeWriteRefusal(key, team, { org })?.message ?? null);
       return c.json(
         {
           state: read.kind,
@@ -295,6 +301,7 @@ export function codeSettingsRoutes({
           canEdit: readOnlyReason === null,
           readOnlyReason,
           diagnostics: diagnose(ts, served.types, meta).diagnostics,
+          unpublished,
         },
         200
       );
@@ -351,7 +358,7 @@ export function codeSettingsRoutes({
       if (team === null) return c.json({ error: 'name a team' }, 400);
       const org = currentOrg();
       if (org === null) return c.json({ error: 'this Mac has no org' }, 409);
-      if (readCode(key, { team }).kind === 'unsigned')
+      if (readCode(key, { team, org }).kind === 'unsigned')
         return c.json({ error: UNSIGNED }, 409);
       // The final refusal first: a member's save is refused for the role
       // before the board or the type check is asked.

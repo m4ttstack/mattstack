@@ -5,7 +5,7 @@ import { tmpdir } from "os";
 import { dirname, join } from "path";
 import { seedOrg } from "../../../test/org-fixture.ts";
 import { fakeHead, HASH_1, SHA_A, SHA_B, writeTrustCopy, writeTrustRecord } from "../../../test/trust-fixture.ts";
-import { codeFileRel, codeInClone, codeWriteRefusal, readCode, removeCode, teamBoardSettings, writeCode } from "../code.ts";
+import { codeFileRel, codeInClone, codeWriteRefusal, readCode, removeCode, teamBoardSettings, unpublishedCode, writeCode } from "../code.ts";
 import { orgDir, teamLocalPath } from "../paths.ts";
 import { getDef } from "../registry-machinery.ts";
 import { forgetStoreReads } from "../stores.ts";
@@ -440,5 +440,46 @@ describe("codeInClone and a named org", () => {
     expect(codeInClone(KEY, "widgets", { org: "beta" })).toBe(true);
     expect(removeCode(KEY, "widgets", { org: "beta" })).toBe(true);
     expect(existsSync(join(orgDir("beta"), codeFileRel("widgets", KEY, "ts")))).toBe(false);
+  });
+});
+
+describe("unpublishedCode", () => {
+  const OTHER = "export default function (mr: CodeMR): string | null {\n  return 'saved';\n}\n";
+  const signed = (ts: string) => {
+    copyFile(codeFileRel("widgets", KEY, "ts"), ts);
+    copyFile(codeFileRel("widgets", KEY, "js"), jsFor(ts));
+  };
+  const cloned = (ts: string) => {
+    cloneFile(codeFileRel("widgets", KEY, "ts"), ts);
+    cloneFile(codeFileRel("widgets", KEY, "js"), jsFor(ts));
+  };
+
+  test("a clone pair that differs from the signed one is the clone's .ts", () => {
+    world(6);
+    servedFromTree();
+    signed(TS);
+    cloned(OTHER);
+    expect(unpublishedCode(KEY, "widgets")).toEqual({ ts: OTHER });
+  });
+
+  test("a clone that holds the signed pair is nothing unpublished", () => {
+    world(6);
+    servedFromTree();
+    signed(TS);
+    cloned(TS);
+    expect(unpublishedCode(KEY, "widgets")).toBeNull();
+  });
+
+  test("signed code the clone no longer holds is an unpublished removal", () => {
+    world(6);
+    servedFromTree();
+    signed(TS);
+    expect(unpublishedCode(KEY, "widgets")).toEqual({ ts: null });
+  });
+
+  test("an unsigned org has nothing signed to compare, so nothing reads unpublished", () => {
+    world(5);
+    cloned(OTHER);
+    expect(unpublishedCode(KEY, "widgets")).toBeNull();
   });
 });

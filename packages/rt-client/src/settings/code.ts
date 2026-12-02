@@ -57,11 +57,11 @@ function headerHash(js: string): string | null {
 
 const pairMatches = (ts: string, js: string) => headerHash(js) === createHash("sha256").update(ts).digest("hex");
 
-export function readCode(key: string, opts: { team?: string } = {}): CodeRead {
+export function readCode(key: string, opts: { team?: string } & CodeOrgOpts = {}): CodeRead {
   assertCodeKey(key);
   if (opts.team !== undefined) assertTeam(opts.team);
   const active = opts.team === undefined ? activeTeam() : null;
-  const org = active ? active.org : currentOrg();
+  const org = active ? active.org : (opts.org ?? currentOrg());
   if (org === null) return { kind: "none" };
   const team = opts.team ?? active?.team ?? null;
   if (team === null) return { kind: "none" };
@@ -191,6 +191,24 @@ export function codeReplacing(key: string, team: string | null): string[] {
 }
 
 /** Whether the clone holds either half of a key's pair, served or not: code saved on this Mac that is not pushed yet still counts. */
+/**
+ * The clone's pair when it differs from the signed one, the code a push would publish: a save whose push failed,
+ * or `{ ts: null }` for a removal not pushed yet. Null when they match, and on an org with nothing signed.
+ */
+export function unpublishedCode(key: string, team: string, opts: CodeOrgOpts = {}): { ts: string | null } | null {
+  assertTeam(team);
+  assertCodeKey(key);
+  const org = opts.org ?? currentOrg();
+  if (org === null || !orgIsSigned(org)) return null;
+  const root = signedTeamRoot(org, team);
+  const signedTs = root === null ? null : readOrNull(join(root, codeFileRel(team, key, "ts")));
+  const signedJs = root === null ? null : readOrNull(join(root, codeFileRel(team, key, "js")));
+  const clone = clonePair(key, team, org);
+  const ts = readOrNull(clone.ts);
+  const js = readOrNull(clone.js);
+  return ts === signedTs && js === signedJs ? null : { ts };
+}
+
 export function codeInClone(key: string, team: string, opts: CodeOrgOpts = {}): boolean {
   assertTeam(team);
   assertCodeKey(key);
