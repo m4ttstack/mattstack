@@ -30,7 +30,7 @@ async function freshRecord(w: ChainWorld, o: { branch?: string; state?: TrustSta
 async function walkAndApply(w: ChainWorld, record: TrustRecord, o: { tip?: string; head?: string } = {}): Promise<TrustRecord> {
   const tip = o.tip ?? head(w);
   const result = await walk({ git: w.git, identity: w.identity, branch: record.branch, state: record.state, tip, live: w.live, choices: record.choices });
-  return applyWalk({ git: w.git, record, result, tip, head: o.head ?? tip });
+  return applyWalk({ git: w.git, record, result, tip, head: o.head ?? tip, first: loadTrustRecord(record.org, record.branch) === null });
 }
 
 const titleIn = (dir: string) => JSON.parse(readFileSync(join(dir, TEAM_STORE), "utf8"))["board.title"];
@@ -168,7 +168,7 @@ describe("trust record", () => {
     const state = await initialState(w);
     delete state.scopes["team:widgets"];
     const record = await freshRecord(w, { state });
-    const after = await applyWalk({ git: w.git, record, result: { outcomes: { org: { kind: "accepted", link: state.scopes.org! }, "team:widgets": { kind: "waiting", at: null } }, state }, tip: head(w), head: head(w) });
+    const after = await applyWalk({ git: w.git, record, result: { outcomes: { org: { kind: "accepted", link: state.scopes.org! }, "team:widgets": { kind: "waiting", at: null } }, state }, tip: head(w), head: head(w), first: true });
     expect(after.serve["team:widgets"]).toEqual({ mode: "held" });
     expect(after.serve.org).toEqual({ mode: "tree", head: head(w) });
   });
@@ -372,6 +372,16 @@ describe("trust record", () => {
     const result = await walk({ git: w.git, identity: w.identity, branch: w.branch, state: stale.state, tip: w.conversion, live: w.live });
     await expect(applyWalk({ git: w.git, record: stale, result, tip: w.conversion, head: tip })).rejects.toBeInstanceOf(StaleWalkError);
     expect(loadTrustRecord("acme", "main")).toEqual(newer);
+  });
+
+  test("a walk whose saved record was removed meanwhile is stale, and does not bring the record back", async () => {
+    const w = await chainWorld();
+    const record = await walkAndApply(w, await freshRecord(w));
+    const tip = (await w.change({ scope: "team:widgets", edit: setTitle("next"), signer: "dev2" })).commit;
+    const result = await walk({ git: w.git, identity: w.identity, branch: w.branch, state: record.state, tip, live: w.live });
+    rmSync(trustRecordPath("acme", "main"));
+    await expect(applyWalk({ git: w.git, record, result, tip, head: tip })).rejects.toBeInstanceOf(StaleWalkError);
+    expect(loadTrustRecord("acme", "main")).toBeNull();
   });
 
   test("fields a walk does not decide come from the saved record", async () => {

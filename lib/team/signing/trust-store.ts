@@ -400,14 +400,16 @@ async function remoteHas(git: Git, local: AcceptedLink, accepted: AcceptedLink |
  * and serves each scope from the tree (accepted, `HEAD` is the tip, nothing local pending), a copy of its newest
  * local or accepted link, or nothing. The record is saved before old copies are pruned.
  */
-export async function applyWalk(o: { git: Git; record: TrustRecord; result: { outcomes: Partial<Record<ScopeId, Outcome>>; state: TrustState }; tip: string; head: string }): Promise<TrustRecord> {
+export async function applyWalk(o: { git: Git; record: TrustRecord; result: { outcomes: Partial<Record<ScopeId, Outcome>>; state: TrustState }; tip: string; head: string; first?: boolean }): Promise<TrustRecord> {
   const { git, record, tip, head } = o;
   const { state, outcomes } = o.result;
   for (const [scope, accepted] of Object.entries(state.scopes) as [ScopeId, AcceptedLink][]) await writeScopeCopy(git, record.org, record.branch, scope, accepted.commit, accepted.manifestHash);
   return withTrustLock(record.org, record.branch, async () => {
     // A local link another writer recorded since `record` was read is kept: it is this Mac's own signed state.
     const onDisk = loadTrustRecord(record.org, record.branch);
-    if (onDisk !== null && !sameState(onDisk.state, record.state)) throw new StaleWalkError(record.org, record.branch);
+    // A record removed since the walk began (forgotten, or replaced by a re-anchor's rollback) is stale too; only a
+    // caller publishing a first record says so with `first`.
+    if (onDisk === null ? !o.first : !sameState(onDisk.state, record.state)) throw new StaleWalkError(record.org, record.branch);
     const candidates = mergeLocal(record.local, onDisk?.local ?? {});
     const local: TrustRecord["local"] = {};
     for (const [scope, l] of Object.entries(candidates) as [ScopeId, AcceptedLink][]) {
@@ -440,7 +442,9 @@ export async function recordLocalSign(o: { git: Git; record: TrustRecord; scope:
   await writeScopeCopy(git, record.org, record.branch, scope, commit, link.manifestHash);
   return withTrustLock(record.org, record.branch, async () => {
     const onDisk = loadTrustRecord(record.org, record.branch);
-    const base = onDisk ?? record;
+    // A local sign adds to the saved record; one removed meanwhile is not brought back.
+    if (onDisk === null) throw new StaleWalkError(record.org, record.branch);
+    const base = onDisk;
     const next: TrustRecord = { ...base, local: { ...base.local, [scope]: link }, serve: { ...base.serve, [scope]: { mode: "tree", head } }, updatedAt: new Date().toISOString() };
     await ensureCopies(git, next);
     saveTrustRecord(next);
