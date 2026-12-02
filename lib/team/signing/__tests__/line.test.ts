@@ -197,6 +197,44 @@ describe("normal case", () => {
     expect(l.fresh).not.toContain(b1);
   });
 
+  test("a split on a side a later merge would rule foreign never becomes the mark", async () => {
+    const w = await chainWorld();
+    const a1 = await sideChange(w, w.conversion, "real");
+    const b1 = await sideChange(w, w.conversion, "forged");
+    const x = await w.tamper(noteEdit("x"));
+    w.git_("reset", "-q", "--hard", b1);
+    const c = await w.tamper(noteEdit("c"));
+    const m2 = await w.mergeOnTop({ first: x, second: c, tree: treeOf(w, x) });
+    const tip = await w.mergeOnTop({ first: a1, second: m2, tree: treeOf(w, a1) });
+    for (const answer of [async (): Promise<Access> => "unreadable", async (commit: string): Promise<Access> => (commit === a1 ? "yes" : "unreadable")]) {
+      const checks = { acceptedAt: async () => true, wasTip: answer };
+      const l = line(await lineFrom(w.git, stateAt(w.conversion), tip, checks));
+      expect(l.nextMark).toBe(w.conversion);
+      expect(l.fresh).not.toContain(b1);
+      const again = line(await lineFrom(w.git, stateAt(w.conversion, l.nextMark, l.foreign), tip, checks));
+      expect(again.walked).not.toContain(b1);
+    }
+  });
+
+  test("a decided criss-cross merge keeps the shared commits before the fork", async () => {
+    const w = await chainWorld();
+    const s1 = await w.tamper(noteEdit("s1"));
+    const k = await w.tamper(noteEdit("k"));
+    const z = await w.tamper(noteEdit("z"));
+    const a1 = await sideChange(w, z, "a1");
+    const b1 = await sideChange(w, z, "b1");
+    w.git_("reset", "-q", "--hard", s1);
+    const f = await w.tamper(noteEdit("back-dated"));
+    const p = await w.mergeOnTop({ first: a1, second: f, tree: treeOf(w, a1) });
+    const q = await w.mergeOnTop({ first: b1, second: f, tree: treeOf(w, b1) });
+    const m2 = await w.mergeOnTop({ first: p, second: q, tree: treeOf(w, a1) });
+    const l = line(await lineFrom(w.git, stateAt(w.conversion, k), m2, { acceptedAt: async () => true, wasTip: async () => "no" }));
+    expect(l.undecided).toBeNull();
+    expect(l.foreign).toContain(f);
+    expect(l.foreign).not.toContain(z);
+    expect(l.fresh).toEqual([z, m2]);
+  });
+
   test("unknown answers hold a sibling merge just as unreadable ones do", async () => {
     const w = await chainWorld();
     const a = await sideChange(w, w.conversion, "a");

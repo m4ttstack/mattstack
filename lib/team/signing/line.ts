@@ -39,15 +39,35 @@ async function tips(git: Git, parents: string[]): Promise<string[]> {
   return out;
 }
 
-/**
- * The split of an undecided merge must be a commit that counts: with several best common ancestors (a criss-cross that can
- * run through a back-dated commit), or one that is foreign, it falls back to the mark, which accepts nothing new.
- */
-async function splitOf(git: Git, parents: string[], mark: string, onPath: Set<string>, foreign: Set<string>): Promise<string> {
+/** The best common ancestors of `parents` that count: the mark, or commits on the line that are not foreign. */
+async function countedBases(git: Git, parents: string[], mark: string, onPath: Set<string>, foreign: Set<string>): Promise<{ bases: string[]; all: number }> {
   const r = await git.run(["merge-base", "--octopus", "--all", ...parents]);
   if (r.code !== 0) throw new Error(`git merge-base --octopus failed (exit ${r.code})`);
-  const bases = r.stdout.split("\n").filter((l) => l !== "");
-  return bases.length === 1 && (bases[0] === mark || (onPath.has(bases[0]!) && !foreign.has(bases[0]!))) ? bases[0]! : mark;
+  const all = r.stdout.split("\n").filter((l) => l !== "");
+  return { bases: all.filter((b) => b === mark || (onPath.has(b) && !foreign.has(b))), all: all.length };
+}
+
+/**
+ * The cut at an undecided merge. A split counts only if every commit on the line that is not foreign is at or before it, or
+ * after it: then no later merge can rule a commit at or before it foreign. Otherwise the cut falls back to the mark.
+ */
+async function cutAt(git: Git, path: { sha: string }[], mark: string, tip: string, split: string, foreign: Set<string>, decided: string[], merge: string): Promise<Fresh> {
+  const reach = async (s: string) => new Set([s, ...(s === mark ? [] : await shas(git, [s, "--not", mark]))]);
+  let before = await reach(split);
+  if (split !== mark) {
+    const after = new Set((await ancestryPath(git, split, tip)).map((r) => r.sha));
+    if (!path.every((r) => before.has(r.sha) || after.has(r.sha) || foreign.has(r.sha))) {
+      split = mark;
+      before = await reach(mark);
+    }
+  }
+  return {
+    fresh: path.map((r) => r.sha).filter((c) => before.has(c) && !foreign.has(c)),
+    foreign: [...foreign].filter((c) => before.has(c)),
+    mergesDecided: decided.filter((m) => before.has(m)),
+    undecided: { merge, split },
+    nextMark: split,
+  };
 }
 
 async function freshFrom(git: Git, mark: string, tip: string, wasTip: LineChecks["wasTip"]): Promise<Fresh> {
@@ -61,26 +81,22 @@ async function freshFrom(git: Git, mark: string, tip: string, wasTip: LineChecks
     const foreignParents = row.parents.filter((p) => !onPath.has(p));
     let keep = on;
     let split: string | null = null;
+    let notBases: string[] = [];
     if (on.length >= 2) {
-      split = await splitOf(git, on, mark, onPath, foreign);
+      const { bases, all } = await countedBases(git, on, mark, onPath, foreign);
+      split = bases.length === 1 && all === 1 ? bases[0]! : mark;
       const answers: Access[] = [];
       for (const p of on) answers.push(await wasTip(p, split));
       if (answers.some((a) => a === "unknown" || a === "unreadable") || answers.filter((a) => a === "yes").length >= 2) {
-        const before = new Set([split, ...(split === mark ? [] : await shas(git, [split, "--not", mark]))]);
-        return {
-          fresh: path.map((r) => r.sha).filter((c) => before.has(c) && !foreign.has(c)),
-          foreign: [...foreign].filter((c) => before.has(c)),
-          mergesDecided: mergesDecided.filter((m) => before.has(m)),
-          undecided: { merge: row.sha, split },
-          nextMark: split,
-        };
+        return cutAt(git, path, mark, tip, split, foreign, mergesDecided, row.sha);
       }
+      notBases = bases.length > 0 ? bases : [mark];
       keep = on.filter((_, i) => answers[i] === "yes");
       foreignParents.push(...on.filter((_, i) => answers[i] === "no"));
     }
     mergesDecided.push(row.sha);
     if (foreignParents.length === 0) continue;
-    for (const c of await shas(git, [...foreignParents, "--not", ...keep, mark, ...(split !== null ? [split] : [])])) foreign.add(c);
+    for (const c of await shas(git, [...foreignParents, "--not", ...keep, mark, ...notBases])) foreign.add(c);
   }
   return {
     fresh: path.map((r) => r.sha).filter((c) => !foreign.has(c)),
@@ -97,7 +113,8 @@ async function walkedFrom(git: Git, start: string, mark: string, foreign: string
   return [start, ...rows.map((r) => r.sha)].filter((c) => !skip.has(c));
 }
 
-function acceptedHashes(state: TrustState): Map<ScopeId, string> {
+/** Each scope's accepted manifest hash: the anchor's, overlaid by links accepted since. */
+export function acceptedHashes(state: TrustState): Map<ScopeId, string> {
   const accepted = new Map<ScopeId, string>();
   for (const [scope, a] of Object.entries(state.anchored) as [ScopeId, { manifestHash: string }][]) accepted.set(scope, a.manifestHash);
   for (const [scope, a] of Object.entries(state.scopes) as [ScopeId, { manifestHash: string }][]) accepted.set(scope, a.manifestHash);
