@@ -359,6 +359,11 @@ export function createCodeRunner(deps: CodeRunnerDeps): CodeRunner {
           continue;
         }
         sandbox ??= await loadSandbox();
+        // Another run may have failed this key while this one waited.
+        if (state.failure) {
+          warnings.push(state.failure);
+          continue;
+        }
         if (sandbox instanceof Error) {
           if (!warnings.some(w => w.kind === 'load'))
             warnings.push(
@@ -432,6 +437,7 @@ export function createCodeRunner(deps: CodeRunnerDeps): CodeRunner {
       const state = stateFor(key, read.js);
       if (state.failure) return legacy();
       const sandbox = await loadSandbox();
+      if (state.failure) return legacy();
       if (sandbox instanceof Error)
         return {
           ok: false,

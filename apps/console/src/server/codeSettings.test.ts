@@ -635,3 +635,26 @@ describe('code too large to save', () => {
     expect(pushOrg).not.toHaveBeenCalled();
   });
 });
+
+describe('a save or delete that waits on the push', () => {
+  it("lifts Bun's idle timeout first, so the answer arrives after a long push", async () => {
+    world();
+    const timeout = vi.fn();
+    const server = { timeout, requestIP: () => ({ address: '127.0.0.1' }) };
+    const { app: a } = app();
+    const saved = await a.request(
+      send('PUT', `/${KEY}`, { ts: VALID_TS, team: 'widgets' }),
+      undefined,
+      server
+    );
+    expect(saved.status).toBe(200);
+    const removed = await a.request(
+      send('DELETE', `/${KEY}?team=widgets`),
+      undefined,
+      server
+    );
+    expect(removed.status).toBe(200);
+    expect(timeout).toHaveBeenCalledTimes(2);
+    expect(timeout).toHaveBeenCalledWith(expect.any(Request), 0);
+  });
+});

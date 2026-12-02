@@ -59,6 +59,20 @@ describe('sandbox', () => {
     expect(elapsed).toBeLessThan(DEFAULT_LIMITS.timeoutMs + 500);
   });
 
+  test('a thrown value the host cannot print is a threw failure, and the sandbox keeps working', async () => {
+    const sandbox = await loadSandbox();
+    const result = sandbox.runBatch(
+      fn('throw { toString: 1, valueOf: 1 };'),
+      [1],
+      {}
+    );
+    expect(result).toMatchObject({ ok: false, kind: 'threw' });
+    expect(sandbox.runBatch(fn('return input + 1;'), [1], {})).toEqual({
+      ok: true,
+      values: [2],
+    });
+  });
+
   test('allocation past memoryBytes fails with kind memory', async () => {
     const sandbox = await loadSandbox();
     const result = sandbox.runBatch(

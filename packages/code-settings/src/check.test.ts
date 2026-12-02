@@ -115,6 +115,24 @@ describe('compileCode', () => {
     ]);
   });
 
+  test('a directive before a property-access dot is refused too', () => {
+    const source = `export default function (mr: CodeMR, ctx: CodeCtx): string | null {
+  return mr
+    // @ts-ignore
+    .titel;
+}
+`;
+    const compiled = compileCode(source);
+    expect(compiled.ok).toBe(false);
+    if (compiled.ok) return;
+    expect(compiled.diagnostics).toEqual([
+      expect.objectContaining({
+        line: 3,
+        message: 'Team code cannot turn off the type check.',
+      }),
+    ]);
+  });
+
   test('the same words inside a string are not a directive', () => {
     const compiled = compileCode(
       VALID.replace("'Labelled ready'", "'// @ts-ignore'")

@@ -171,6 +171,13 @@ export function createLiveCodeBoard(
 /** The board on this Mac, at the loopback port deck reports for it. */
 export const liveCodeBoard: CodeBoard = createLiveCodeBoard();
 
+/** Bun's server as Hono passes it in `c.env`; 0 seconds lifts the idle timeout for one request. */
+type BunTimeout = { timeout?: (req: Request, seconds: number) => void };
+
+/** A push can wait out a running one and then its own round, past the server's 255 s idle timeout. */
+const holdOpen = (c: { env: unknown; req: { raw: Request } }) =>
+  (c.env as BunTimeout | undefined)?.timeout?.(c.req.raw, 0);
+
 const codeMeta = (key: string): CodeMeta | null => {
   const def = getDef(key);
   return def?.type === 'code' && def.code ? def.code : null;
@@ -313,7 +320,7 @@ export function codeSettingsRoutes({
         return c.json({ error: UNSIGNED }, 409);
       // The final refusal first: a member's save is refused for the role
       // before the board or the type check is asked.
-      const refusal = codeWriteRefusal(key, team);
+      const refusal = codeWriteRefusal(key, team, { org });
       if (refusal)
         return c.json(
           { error: refusal.message },
@@ -324,12 +331,13 @@ export function codeSettingsRoutes({
       const { diagnostics, js } = diagnose(body.ts, served.types, meta);
       if (js === null) return c.json({ diagnostics }, 422);
       try {
-        writeCode(key, team, body.ts, js);
+        writeCode(key, team, body.ts, js, { org });
       } catch (err) {
         const status = refusalStatus(err);
         if (status === null) throw err;
         return c.json({ error: (err as Error).message }, status);
       }
+      holdOpen(c);
       const push = await pushOrg(org);
       return c.json({ saved: true as const, push: push.body }, 200);
     })
@@ -343,7 +351,7 @@ export function codeSettingsRoutes({
       if (org === null) return c.json({ error: 'this Mac has no org' }, 409);
       let removed: boolean;
       try {
-        removed = removeCode(key, team);
+        removed = removeCode(key, team, { org });
       } catch (err) {
         const status = refusalStatus(err);
         if (status === null) throw err;
@@ -351,6 +359,7 @@ export function codeSettingsRoutes({
       }
       // Pushed either way: a DELETE retried after a failed push finds the
       // files gone, and its push is what carries the removal.
+      holdOpen(c);
       const push = await pushOrg(org);
       return c.json({ saved: removed, push: push.body }, 200);
     });

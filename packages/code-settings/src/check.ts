@@ -129,7 +129,9 @@ function moduleShapeDiagnostics(
         message: 'Team code cannot turn off the type check.',
       });
     }
-    t.forEachChild(node, directives);
+    // getChildren, not forEachChild: a comment can sit before a token (the
+    // dot of a property access) that only getChildren visits.
+    for (const child of node.getChildren(file)) directives(child);
   };
   directives(file);
   directives(file.endOfFileToken);

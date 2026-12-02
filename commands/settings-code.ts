@@ -14,7 +14,7 @@ import * as out from "../lib/ui/out.ts";
 import type { Block } from "../lib/ui/protocol.ts";
 import { compileGenerated, CONVERSIONS } from "../packages/code-settings/src/convert.ts";
 import { activeTeam } from "../packages/rt-client/src/settings/active-team.ts";
-import { codeWriteRefusal, readCode, teamBoardSettings, writeCode, type CodeRead } from "../packages/rt-client/src/settings/code.ts";
+import { codeInClone, codeWriteRefusal, readCode, teamBoardSettings, writeCode, type CodeRead } from "../packages/rt-client/src/settings/code.ts";
 import { currentOrg, TEAM_NAME_RE } from "../packages/rt-client/src/settings/stores.ts";
 
 export type PushResult = { pushed: true; committed: boolean } | { pushed: false; code: string; error: string };
@@ -28,7 +28,7 @@ export interface ConvertDeps {
 
 type Outcome =
   | { key: string; from: string; outcome: "written" }
-  | { key: string; from: string; outcome: "skipped"; state: CodeRead["kind"] }
+  | { key: string; from: string; outcome: "skipped"; state: CodeRead["kind"] | "unpushed" }
   | { key: string; from: string; outcome: "default" };
 
 /** Past `rt team push`'s own 180 s daemon wait, so its answer comes first. */
@@ -51,21 +51,26 @@ export function pushResultFrom(exitCode: number | null, stdout: string): PushRes
   return { pushed: false, code: "team-push-failed", error: "rt team push did not answer" };
 }
 
-/** Runs a push command and reads its answer; one that runs past `timeoutMs` is stopped. */
+/** A stopped push gets this long to exit on SIGTERM before SIGKILL. */
+const KILL_GRACE_MS = 1_000;
+
+/** Runs a push command and reads its answer; one that runs past `timeoutMs` is stopped, by SIGKILL if SIGTERM does not end it. */
 export async function runPush(argv: string[], timeoutMs: number): Promise<PushResult> {
   const child = Bun.spawn(argv, { env: childEnv(), stdout: "pipe", stderr: "ignore" });
   let timedOut = false;
+  let killer: ReturnType<typeof setTimeout> | undefined;
   const timer = setTimeout(() => {
     timedOut = true;
-    child.kill();
+    child.kill("SIGTERM");
+    killer = setTimeout(() => child.kill("SIGKILL"), KILL_GRACE_MS);
   }, timeoutMs);
   try {
-    const stdout = await new Response(child.stdout).text();
-    const code = await child.exited;
+    const [stdout, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
     if (timedOut) return { pushed: false, code: "team-push-timeout", error: "rt team push did not finish in time" };
     return pushResultFrom(code, stdout);
   } finally {
     clearTimeout(timer);
+    if (killer) clearTimeout(killer);
   }
 }
 
@@ -83,9 +88,9 @@ function flagValue(args: string[], flag: string): string | undefined | null {
 function outcomeBlock(o: Outcome): Block {
   if (o.outcome === "written") return out.line("done", `Wrote ${o.key}`, `from ${o.from}`);
   if (o.outcome === "default") return out.line("skipped", `${o.key} needs no code`, `${o.from} works as the built-in function`);
-  return o.state === "held"
-    ? out.line("skipped", `${o.key} is held by signed org data, so rt left it alone`)
-    : out.line("skipped", `${o.key} already has team code, so rt left it alone`);
+  if (o.state === "held") return out.line("skipped", `${o.key} is held by signed org data, so rt left it alone`);
+  if (o.state === "unpushed") return out.line("skipped", `${o.key} has code on this Mac that is not pushed yet, so rt left it alone`);
+  return out.line("skipped", `${o.key} already has team code, so rt left it alone`);
 }
 
 export async function settingsCodeConvert(args: string[], _ctx: CommandContext = {}, deps: ConvertDeps = {}): Promise<void> {
@@ -105,7 +110,7 @@ export async function settingsCodeConvert(args: string[], _ctx: CommandContext =
     const refusal =
       readCode(CONVERSIONS[0]!.key, { team }).kind === "unsigned"
         ? { kind: "unsigned", message: UNSIGNED }
-        : codeWriteRefusal(CONVERSIONS[0]!.key, team);
+        : codeWriteRefusal(CONVERSIONS[0]!.key, team, { org });
     if (refusal) {
       if (json) print(JSON.stringify(envelope({ error: { code: `refused-${refusal.kind}`, message: refusal.message } })));
       else out.note(out.line("refused", refusal.message));
@@ -120,12 +125,18 @@ export async function settingsCodeConvert(args: string[], _ctx: CommandContext =
         outcomes.push({ key: c.key, from: c.from, outcome: "skipped", state });
         continue;
       }
+      // The served copy can lag the clone: a pair saved here and not yet
+      // pushed is never replaced.
+      if (codeInClone(c.key, team, { org })) {
+        outcomes.push({ key: c.key, from: c.from, outcome: "skipped", state: "unpushed" });
+        continue;
+      }
       const ts = c.generate(values);
       if (ts === null) {
         outcomes.push({ key: c.key, from: c.from, outcome: "default" });
         continue;
       }
-      writeCode(c.key, team, ts, compileGenerated(ts));
+      writeCode(c.key, team, ts, compileGenerated(ts), { org });
       outcomes.push({ key: c.key, from: c.from, outcome: "written" });
     }
 

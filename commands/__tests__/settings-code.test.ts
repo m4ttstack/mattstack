@@ -14,7 +14,7 @@ import { closeStateDb } from "../../lib/state/index.ts";
 import * as out from "../../lib/ui/out.ts";
 import { captureOut } from "../../lib/ui/__tests__/capture-out.ts";
 import { seedOrg } from "../../packages/rt-client/test/org-fixture.ts";
-import { fakeHead, HASH_1, SHA_A, writeTrustRecord } from "../../packages/rt-client/test/trust-fixture.ts";
+import { fakeHead, HASH_1, SHA_A, SHA_B, writeTrustCopy, writeTrustRecord } from "../../packages/rt-client/test/trust-fixture.ts";
 import { readCode } from "../../packages/rt-client/src/settings/code.ts";
 import { forgetStoreReads } from "../../packages/rt-client/src/settings/stores.ts";
 
@@ -184,6 +184,26 @@ describe("rt settings code convert", () => {
     expect(cap.stdout()).toMatch(/board\.code\.ready\b.*already has team code/);
   });
 
+  test("code on this Mac that is not pushed yet is skipped, never replaced", async () => {
+    world();
+    // HEAD moved past the tree grant, so the board reads the accepted copy,
+    // which has no code; the clone holds a saved pair that is not pushed.
+    writeTrustCopy("acme", "team:widgets", HASH_1, {});
+    writeTrustRecord("acme", {
+      serve: { org: { mode: "tree", head: SHA_A }, "team:widgets": { mode: "tree", head: SHA_B } },
+      scopes: { org: { manifestHash: HASH_1, seq: 1, commit: SHA_A }, "team:widgets": { manifestHash: HASH_1, seq: 1, commit: SHA_A } },
+    });
+    mkdirSync(codeDir(), { recursive: true });
+    writeFileSync(join(codeDir(), "board.code.ready.ts"), KEPT_TS);
+    writeFileSync(join(codeDir(), "board.code.ready.js"), KEPT_JS);
+    forgetStoreReads();
+    await run(["--json"]);
+    expect(readFileSync(join(codeDir(), "board.code.ready.ts"), "utf8")).toBe(KEPT_TS);
+    expect(readFileSync(join(codeDir(), "board.code.ready.js"), "utf8")).toBe(KEPT_JS);
+    const body = JSON.parse(printed[0]!);
+    expect(body.keys[0]).toEqual({ key: "board.code.ready", from: "board.ready", outcome: "skipped", state: "unpushed" });
+  });
+
   test("a team whose old values are all defaults gets no file and no push", async () => {
     world({ team: { "board.ready": { signals: ["slackPost"] }, "board.turn": {}, ...OTHER } });
     await run([]);
@@ -261,6 +281,14 @@ describe("runPush", () => {
     expect(result).toEqual({ pushed: false, code: "team-push-timeout", error: "rt team push did not finish in time" });
     expect(Date.now() - started).toBeLessThan(5000);
   });
+
+  test("a child that ignores SIGTERM is killed after a short grace, and the push reads as timed out", async () => {
+    const started = Date.now();
+    const stubborn = `process.on("SIGTERM", () => {}); setInterval(() => {}, 1000);`;
+    const result = await runPush([process.execPath, "-e", stubborn], 200);
+    expect(result).toEqual({ pushed: false, code: "team-push-timeout", error: "rt team push did not finish in time" });
+    expect(Date.now() - started).toBeLessThan(5000);
+  }, 10_000);
 
   test("a child that answers is parsed", async () => {
     const line = JSON.stringify({ contract: 1, at: "x", pushed: true, committed: false });

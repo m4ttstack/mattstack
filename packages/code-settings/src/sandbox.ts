@@ -108,9 +108,14 @@ function runBatch(
       handle: QuickJSHandle,
       fallback: FailureKind
     ): BatchResult => {
-      const message = describeError(vm, handle);
-      // dump disposes a promise handle itself.
-      if (handle.alive) handle.dispose();
+      let message: string;
+      try {
+        message = describeError(vm, handle);
+      } finally {
+        // dump disposes a promise handle itself. A handle left alive aborts
+        // the runtime's teardown and takes the whole module with it.
+        if (handle.alive) handle.dispose();
+      }
       if (interrupted)
         return {
           ok: false,
@@ -192,12 +197,19 @@ function setString(vm: QuickJSContext, name: string, value: string): void {
   handle.dispose();
 }
 
+/** Never throws: team code chooses what it throws, and the host prints it. */
 function describeError(vm: QuickJSContext, handle: QuickJSHandle): string {
-  const dumped = vm.dump(handle) as unknown;
-  if (dumped && typeof dumped === 'object') {
-    const { name, message } = dumped as { name?: unknown; message?: unknown };
-    if (typeof message === 'string')
-      return typeof name === 'string' && name ? `${name}: ${message}` : message;
+  try {
+    const dumped = vm.dump(handle) as unknown;
+    if (dumped && typeof dumped === 'object') {
+      const { name, message } = dumped as { name?: unknown; message?: unknown };
+      if (typeof message === 'string')
+        return typeof name === 'string' && name
+          ? `${name}: ${message}`
+          : message;
+    }
+    return String(dumped);
+  } catch {
+    return 'threw a value that cannot be printed';
   }
-  return String(dumped);
 }

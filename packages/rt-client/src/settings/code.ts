@@ -80,14 +80,20 @@ export function readCode(key: string, opts: { team?: string } = {}): CodeRead {
 class NoOrgForCode extends Error {}
 
 /** The clone paths of the pair, after the checks every writer makes. */
-function writablePair(key: string, team: string): { ts: string; js: string } {
+/** A caller that writes and then pushes names the org once, so both act on the same one. */
+export type CodeOrgOpts = { org?: string };
+
+function clonePair(key: string, team: string, org: string): { ts: string; js: string } {
+  return { ts: join(orgDir(org), codeFileRel(team, key, "ts")), js: join(orgDir(org), codeFileRel(team, key, "js")) };
+}
+
+function writablePair(key: string, team: string, opts: CodeOrgOpts = {}): { ts: string; js: string } {
   assertTeam(team);
   assertCodeKey(key);
   assertSharedWriteAllowed("team");
-  const org = currentOrg();
+  const org = opts.org ?? currentOrg();
   if (org === null) throw new NoOrgForCode("rt: this Mac has no org, so there is no team code to change");
-  const ts = join(orgDir(org), codeFileRel(team, key, "ts"));
-  const js = join(orgDir(org), codeFileRel(team, key, "js"));
+  const { ts, js } = clonePair(key, team, org);
   for (const path of [ts, js]) {
     assertNotRealStoreInTest(path);
     refuseUnlessOwned(org, path);
@@ -98,11 +104,11 @@ function writablePair(key: string, team: string): { ts: string; js: string } {
 export type CodeWriteRefusal = { kind: "role" | "paused" | "no-org"; message: string };
 
 /** Why this Mac may not change the team's code, or null when it may; the same checks a write makes, without writing. */
-export function codeWriteRefusal(key: string, team: string): CodeWriteRefusal | null {
+export function codeWriteRefusal(key: string, team: string, opts: CodeOrgOpts = {}): CodeWriteRefusal | null {
   assertTeam(team);
   assertCodeKey(key);
   try {
-    writablePair(key, team);
+    writablePair(key, team, opts);
     return null;
   } catch (err) {
     if (err instanceof SettingsOwnershipRefusal) return { kind: "role", message: err.message };
@@ -135,15 +141,15 @@ function writePair(paths: { ts: string; js: string }, ts: string, js: string): v
 }
 
 /** Writes the source and its compiled file together; the caller pushes. */
-export function writeCode(key: string, team: string, ts: string, js: string): void {
-  const paths = writablePair(key, team);
+export function writeCode(key: string, team: string, ts: string, js: string, opts: CodeOrgOpts = {}): void {
+  const paths = writablePair(key, team, opts);
   if (!pairMatches(ts, js)) throw new Error(`rt: the compiled ${key} does not match its source, so it was not saved`);
   writePair(paths, ts, js);
 }
 
 /** Removes the pair; true when there was a file to remove. The caller pushes. */
-export function removeCode(key: string, team: string): boolean {
-  const paths = writablePair(key, team);
+export function removeCode(key: string, team: string, opts: CodeOrgOpts = {}): boolean {
+  const paths = writablePair(key, team, opts);
   const present = existsSync(paths.ts) || existsSync(paths.js);
   rmSync(paths.js, { force: true });
   rmSync(paths.ts, { force: true });
@@ -181,4 +187,14 @@ export function codeReplacing(key: string, team: string | null): string[] {
       return false;
     }
   });
+}
+
+/** Whether the clone holds either half of a key's pair, served or not: code saved on this Mac that is not pushed yet still counts. */
+export function codeInClone(key: string, team: string, opts: CodeOrgOpts = {}): boolean {
+  assertTeam(team);
+  assertCodeKey(key);
+  const org = opts.org ?? currentOrg();
+  if (org === null) return false;
+  const { ts, js } = clonePair(key, team, org);
+  return existsSync(ts) || existsSync(js);
 }

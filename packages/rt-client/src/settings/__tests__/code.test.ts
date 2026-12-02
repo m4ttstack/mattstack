@@ -5,7 +5,7 @@ import { tmpdir } from "os";
 import { dirname, join } from "path";
 import { seedOrg } from "../../../test/org-fixture.ts";
 import { fakeHead, HASH_1, SHA_A, SHA_B, writeTrustCopy, writeTrustRecord } from "../../../test/trust-fixture.ts";
-import { codeFileRel, codeWriteRefusal, readCode, removeCode, teamBoardSettings, writeCode } from "../code.ts";
+import { codeFileRel, codeInClone, codeWriteRefusal, readCode, removeCode, teamBoardSettings, writeCode } from "../code.ts";
 import { orgDir, teamLocalPath } from "../paths.ts";
 import { getDef } from "../registry-machinery.ts";
 import { forgetStoreReads } from "../stores.ts";
@@ -380,5 +380,32 @@ describe("writing an old board key the team's code replaces", () => {
     signedWithCode("board.code.ready");
     setSetting("board.readyActions", [{ kind: "clearDraft" }], "team");
     expect(notices.some((n) => n.includes("board.code"))).toBe(false);
+  });
+});
+
+describe("codeInClone and a named org", () => {
+  test("codeInClone sees either half of a pair in the clone, whatever is served", () => {
+    world(6);
+    expect(codeInClone(KEY, "widgets")).toBe(false);
+    cloneFile(codeFileRel("widgets", KEY, "js"), jsFor(TS));
+    expect(codeInClone(KEY, "widgets")).toBe(true);
+  });
+
+  test("writeCode, removeCode and codeWriteRefusal act on the org the caller names", () => {
+    world(6);
+    seedOrg({ org: "beta", layout: 6, username: "dev2", roles: ROLES, roster: [{ username: "dev2", teams: ["widgets"] }], teams: { widgets: {} } });
+    fakeHead("beta", SHA_A);
+    writeTrustRecord("beta", {
+      serve: { org: { mode: "tree", head: SHA_A }, "team:widgets": { mode: "tree", head: SHA_A } },
+      scopes: { org: { manifestHash: HASH_1, seq: 1, commit: SHA_A }, "team:widgets": { manifestHash: HASH_1, seq: 1, commit: SHA_A } },
+    });
+    forgetStoreReads();
+    expect(codeWriteRefusal(KEY, "widgets", { org: "beta" })).toBeNull();
+    writeCode(KEY, "widgets", TS, jsFor(TS), { org: "beta" });
+    expect(existsSync(join(orgDir("beta"), codeFileRel("widgets", KEY, "ts")))).toBe(true);
+    expect(existsSync(join(orgDir("acme"), codeFileRel("widgets", KEY, "ts")))).toBe(false);
+    expect(codeInClone(KEY, "widgets", { org: "beta" })).toBe(true);
+    expect(removeCode(KEY, "widgets", { org: "beta" })).toBe(true);
+    expect(existsSync(join(orgDir("beta"), codeFileRel("widgets", KEY, "ts")))).toBe(false);
   });
 });

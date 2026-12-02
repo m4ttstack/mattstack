@@ -698,3 +698,73 @@ describe('a fallback leaves a trace', () => {
     );
   });
 });
+
+describe('a failure recorded while a run waited for the sandbox', () => {
+  test('evaluate and runOne take the fallback instead of running the failed code again', async () => {
+    const real = await loadSandbox();
+    let batches = 0;
+    const counted: Sandbox = {
+      runBatch: (js, inputs, ctx, limits, globals) => {
+        batches++;
+        return real.runBatch(js, inputs, ctx, limits, globals);
+      },
+    };
+    let release!: () => void;
+    const held = new Promise<void>(resolve => (release = resolve));
+    let calls = 0;
+    const { run } = runner(
+      { 'board.code.ready': team(READY_THROWS) },
+      {
+        sandbox: async () => {
+          // The first caller waits; the second gets the sandbox at once.
+          if (calls++ === 0) await held;
+          return counted;
+        },
+      }
+    );
+    const first = run.evaluate(ROWS, CTX);
+    const second = await run.evaluate(ROWS, CTX);
+    expect(batches).toBe(1);
+    expect(second.warnings.map(w => w.kind)).toEqual(['threw']);
+    release();
+    const late = await first;
+    expect(batches).toBe(1);
+    expect(late.warnings.map(w => w.kind)).toEqual(['threw']);
+    for (const row of ROWS)
+      expect(late.byUrl.get(row.webUrl ?? '')!.ready).toEqual(
+        legacy(row).ready
+      );
+  });
+
+  test('runOne takes the fallback the same way', async () => {
+    const real = await loadSandbox();
+    let batches = 0;
+    let release!: () => void;
+    const held = new Promise<void>(resolve => (release = resolve));
+    let calls = 0;
+    const { run } = runner(
+      { 'board.code.ready': team(READY_THROWS) },
+      {
+        sandbox: async () => {
+          if (calls++ === 0) await held;
+          return {
+            runBatch: (js, inputs, ctx, limits, globals) => {
+              batches++;
+              return real.runBatch(js, inputs, ctx, limits, globals);
+            },
+          };
+        },
+      }
+    );
+    const row = ROWS[0]!;
+    const pending = run.runOne('board.code.ready', row, CTX);
+    await run.evaluate(ROWS, CTX);
+    release();
+    expect(await pending).toEqual({
+      ok: true,
+      value: legacy(row).ready,
+      source: 'legacy',
+    });
+    expect(batches).toBe(1);
+  });
+});
