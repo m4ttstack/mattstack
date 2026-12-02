@@ -31,10 +31,12 @@ does not run: every function runs its default.
   - `authorTurn(mr, ctx)`, replacing `board.turn.author`.
   - `reviewerTurn(mr, ctx)`, replacing `board.turn.reviewer`.
 - Owners edit on the console settings page, with type checking as they
-  write and a live preview on the board's current MRs before saving.
-- One sandbox, QuickJS compiled to WebAssembly, in every host: the board
-  server, the browser (preview), rt's command shim and the VS Code
-  extension.
+  write and a live preview on the board's current MRs before saving. The
+  console server compiles on save, so the saved `.js` is always derived
+  from the checked `.ts`.
+- One sandbox, QuickJS compiled to WebAssembly, in every host that runs
+  team code: the board server (which also runs previews), rt's command
+  shim and the VS Code extension.
 - Later plans, in this order: `rt.branchNaming` (VS Code extension host),
   then `rt.intercepts` (rt's command shim host).
 
@@ -99,7 +101,8 @@ gains a `type: "code"` with:
   `BoardMR`, `CodeCtx` and the return types below).
 - `host`: where it runs (`board`, `shim`, `vscode`).
 - `scopes`: as any setting. The board four are `["team"]`.
-- `default`: the built-in function's source, shipped with the app.
+- No registry `default`: the app that hosts the setting owns the built-in
+  function and its source (the board serves its defaults with its types).
 - Limits: `timeoutMs` (default 50) and `memoryBytes` (default 16 MB).
 
 The value is not stored in the settings jsonc. It is a pair of files in the
@@ -212,6 +215,11 @@ and `board.turn` values as generated functions in the team's `code/`
 folder, signed by the owner who runs it, and removes the old keys. A team
 that set nothing gets no file and runs the default. Personal (user-scope)
 values of the three keys are dropped; nobody has one today.
+
+Until a team converts, the board keeps computing each key from the old
+setting exactly as today, and tells owners on a signed org that the
+settings can move to code. Conversion refuses on an unsigned org. A later
+release retires the old keys once teams have converted.
 
 ### Later hosts
 
