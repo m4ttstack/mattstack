@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { fakeProbes } from "../../../setup/__tests__/fakes.ts";
-import { fakeGitHub, type FakeForgeOpts } from "../../__tests__/forge-fakes.ts";
+import { fakeGitHub, fakeGitLab, type FakeForgeOpts } from "../../__tests__/forge-fakes.ts";
 import { forgeRefOf } from "../forge-keys.ts";
 import type { Git } from "../git.ts";
 import { realLiveChecks } from "../live-checks.ts";
@@ -104,5 +104,46 @@ describe("realLiveChecks", () => {
     await live.wasTip("c3", "c1");
     await live.wasTip("c3", "c1");
     expect(forge.calls.filter((c) => c.includes("/activity"))).toHaveLength(1);
+  });
+
+  test("usernames that differ only in case share one call", async () => {
+    const { forge, live } = world();
+    await live.keyListed("dev1", KEY);
+    await live.keyListed("Dev1", KEY);
+    expect(forge.calls.filter((c) => c.toLowerCase().includes("/users/dev1/ssh_signing_keys"))).toHaveLength(1);
+  });
+
+  test("two calls at once for one user share one forge call", async () => {
+    const { forge, live } = world();
+    await Promise.all([live.keyListed("dev1", KEY), live.keyListed("dev1", OTHER), live.pushAccess("dev1"), live.repoAdmin("dev1")]);
+    expect(forge.calls.filter((c) => c.includes("/users/dev1/ssh_signing_keys"))).toHaveLength(1);
+    expect(forge.calls.filter((c) => c.includes("/collaborators/dev1/permission"))).toHaveLength(1);
+  });
+
+  test("a call that throws is not kept, so the next call asks again", async () => {
+    const forge = fakeGitHub({ users: ["me", "dev1"], caller: "me", signingKeys: { dev1: [{ title: "mattstack studio", key: KEY }] } });
+    let throws = true;
+    const p = fakeProbes({
+      exec: (argv, o) => {
+        if (throws && argv.join(" ").includes("ssh_signing_keys")) {
+          throws = false;
+          throw new Error("probe blew up");
+        }
+        return forge.exec(argv, o);
+      },
+    });
+    const live = realLiveChecks(p, forgeRefOf("git@github.com:acme/widgets.git", "token")!, "main", git);
+    await expect(live.keyListed("dev1", KEY)).rejects.toThrow("probe blew up");
+    expect(await live.keyListed("dev1", KEY)).toBe("yes");
+  });
+});
+
+describe("realLiveChecks on GitLab", () => {
+  test("a person's GitLab user id is looked up once for keys and permission", async () => {
+    const forge = fakeGitLab({ users: ["me", "dev1"], caller: "me", members: { me: { level: "admin" }, dev1: { level: "admin", gitlabLevel: 50 } }, signingKeys: { dev1: [{ title: "mattstack studio", key: KEY }] } });
+    const live = realLiveChecks(fakeProbes({ exec: forge.exec }), forgeRefOf("https://gitlab.com/acme/widgets.git", "token")!, "main", git);
+    expect(await live.keyListed("dev1", KEY)).toBe("yes");
+    expect(await live.repoAdmin("dev1")).toBe("yes");
+    expect(forge.calls.filter((c) => c.includes("users?username=dev1"))).toHaveLength(1);
   });
 });

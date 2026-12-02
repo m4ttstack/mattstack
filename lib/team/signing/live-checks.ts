@@ -18,12 +18,36 @@ function memo<T>(): (key: string, ask: () => Promise<T>) => Promise<T> {
     if (known) return known;
     const next = ask();
     asked.set(key, next);
+    // A throw is not an answer: drop it so the next call asks again.
+    next.catch(() => asked.delete(key));
     return next;
   };
 }
 
+/**
+ * Keys and permission each look a GitLab user up by name; this shares one
+ * successful lookup per name across both for the life of the value.
+ */
+function sharingGitlabLookups(p: Probes): Probes {
+  const lookups = new Map<string, ReturnType<Probes["exec"]>>();
+  return {
+    ...p,
+    exec(argv, opts) {
+      const query = argv.find((arg) => arg.startsWith("users?username="));
+      if (query === undefined) return p.exec(argv, opts);
+      const known = lookups.get(query.toLowerCase());
+      if (known) return known;
+      const next = p.exec(argv, opts);
+      lookups.set(query.toLowerCase(), next);
+      next.then((r) => r.code !== 0 && lookups.delete(query.toLowerCase()), () => lookups.delete(query.toLowerCase()));
+      return next;
+    },
+  };
+}
+
 /** `git` reads the org clone, for whether a push's tip is an ancestor of `since`. */
-export function realLiveChecks(p: Probes, ref: ForgeRef, branch: string, git: Git): LiveChecks {
+export function realLiveChecks(probes: Probes, ref: ForgeRef, branch: string, git: Git): LiveChecks {
+  const p = ref.provider === "gitlab" ? sharingGitlabLookups(probes) : probes;
   const keys = memo<string[] | "unknown">();
   const levels = memo<RepoLevel>();
   const tips = memo<Access>();
