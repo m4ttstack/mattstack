@@ -10,7 +10,8 @@
  * review, respond and doctor skills post discussions and replies on MRs as
  * the member, so a member needs `api` like the owner (whose home-repo push
  * and `rt team members sync` need it too). GitHub's classic `repo` covers
- * clone, push and PR review comments together.
+ * clone, push and PR review comments together. GitLab's `api` already
+ * covers `/user/keys` for signing keys.
  */
 
 import type { OrgRole } from "../../packages/rt-client/src/settings/org-roles.ts";
@@ -24,10 +25,15 @@ const SCOPES: Record<ForgeProvider, Record<ForgeRole, readonly string[]>> = {
   gitlab: { owner: ["api"], member: ["api"] },
 };
 
-/** Scopes rt asks new tokens for without requiring them, so a token people already have keeps working. */
-const RECOMMENDED: Partial<Record<ForgeProvider, readonly string[]>> = {
-  // GitHub refuses an https push that changes .github/workflows without it.
-  github: ["workflow"],
+/**
+ * Scopes rt asks new tokens for without requiring them, so a token people
+ * already have keeps working. GitHub refuses an https push that changes
+ * .github/workflows without `workflow`; owners and admins also need
+ * `admin:ssh_signing_key` to put this Mac's signing key on their account,
+ * which `rt team keys register` asks for when it is missing.
+ */
+const RECOMMENDED: Partial<Record<ForgeProvider, Record<ForgeRole, readonly string[]>>> = {
+  github: { owner: ["workflow", "admin:ssh_signing_key"], member: ["workflow"] },
 };
 
 /** Scopes the create link pre-checks beyond the required ones; the check and the hint never read them. */
@@ -65,7 +71,7 @@ export function forgeScopes(provider: ForgeProvider, role: ForgeRole): string[] 
 
 /** What the create link pre-checks: the required scopes plus the extras. */
 export function linkScopes(provider: ForgeProvider, role: ForgeRole): string[] {
-  return [...new Set([...forgeScopes(provider, role), ...(RECOMMENDED[provider] ?? []), ...(LINK_EXTRAS[provider] ?? [])])];
+  return [...new Set([...forgeScopes(provider, role), ...(RECOMMENDED[provider]?.[role] ?? []), ...(LINK_EXTRAS[provider] ?? [])])];
 }
 
 export function tokenField(provider: ForgeProvider, role: ForgeRole): ConnectField {
@@ -93,9 +99,9 @@ export function missingScopes(provider: ForgeProvider, role: ForgeRole, scopesSe
 }
 
 /** Empty for a token that reports no scopes, as `missingScopes` is. */
-export function missingRecommended(provider: ForgeProvider, scopesSeen: readonly string[]): string[] {
+export function missingRecommended(provider: ForgeProvider, scopesSeen: readonly string[], role: ForgeRole = "member"): string[] {
   if (scopesSeen.length === 0) return [];
-  return (RECOMMENDED[provider] ?? []).filter((scope) => !scopesSeen.includes(scope));
+  return (RECOMMENDED[provider]?.[role] ?? []).filter((scope) => !scopesSeen.includes(scope));
 }
 
 /** A clause that follows a "token works" detail, or nothing. */

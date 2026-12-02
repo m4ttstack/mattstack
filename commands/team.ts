@@ -24,6 +24,7 @@ import { isOrgAdmin, roleOf } from "../packages/rt-client/src/settings/org-roles
  *   rt team join [--dry-run] [--json]   (code on stdin as {"code":"..."}, or a prompt on a TTY)
  *   rt team members sync [--team <slug>] [--json]
  *   rt team members remove <handle> [--key <age1...>] [--team <slug>] [--json]
+ *   rt team keys register|reset [--all]|status [--team <slug>] [--json] (commands/team-keys.ts)
  *   rt team status [--team <slug>] [--json]
  *   rt team peer [--team <slug>] [--rotate] [--json]
  *   rt team support on [--host <username>]|off|status [--team <slug>] [--json]
@@ -93,6 +94,8 @@ import type { TeamSnapshotEntry } from "../lib/daemon/team-snapshots.ts";
 import type { PendingEntry } from "../lib/daemon/team-pending.ts";
 import { clampPullIntervalSec } from "../lib/daemon/snapshot-interval.ts";
 import type { PullHold } from "../lib/team/org-layout.ts";
+
+export { teamKeysRegister, teamKeysReset, teamKeysStatus } from "./team-keys.ts";
 
 export interface TeamDeps {
   useTeamSeams?: UseTeamSeams;

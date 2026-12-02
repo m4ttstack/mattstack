@@ -20,6 +20,12 @@ test("a signature verifies for its signer and bytes", async () => {
   expect(await verifySig(bytes("hello"), sig, "dev1", s.publicKey)).toBe(true);
 });
 
+test("a signer with a 40-character GitLab username verifies", async () => {
+  const name = `d${"e".repeat(39)}`;
+  const s = await fileSigner(name, await makeKey(tmp, "long"));
+  expect(await verifySig(bytes("hello"), await s.sign(bytes("hello")), name, s.publicKey)).toBe(true);
+});
+
 test("it fails for other bytes or another key; the allowed-signers name does not bind identity", async () => {
   const a = await fileSigner("dev1", await makeKey(tmp, "a"));
   const b = await fileSigner("dev2", await makeKey(tmp, "b"));
