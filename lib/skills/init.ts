@@ -428,7 +428,7 @@ export type InitOutcome =
       tryNext: string;
       published: Extract<PackShare, { pushed: true }>;
     }
-  | { ok: false; refused: true; code: InitRefusalCode; detail: string; next?: string; why?: string; wrote?: string[] }
+  | { ok: false; refused: true; code: InitRefusalCode; detail: string; next?: string; why?: string; wrote?: string[]; then?: string[] }
   | { ok: false; refused: false; code: FailureCode; detail: string; wrote: string[]; remedy?: InitRemedy; why?: string; next?: string };
 
 /** rt declining by rule, drawn as refused; every other refusal code is a missing prerequisite or a usage slip, drawn as a failure. */
@@ -437,8 +437,9 @@ export const POLICY_REFUSALS: ReadonlySet<InitRefusalCode> = new Set(["not-yours
 /** A missing setting only the user can supply: drawn as needs-you, never as a failure. */
 export const NEEDS_YOU_REFUSALS: ReadonlySet<InitRefusalCode> = new Set(["zone-no-host", "params-missing", "awaits-acceptance"]);
 
-function refuse(code: InitRefusalCode, detail: string, next?: string, why?: string, wrote?: string[]): InitOutcome {
-  return { ok: false, refused: true, code, detail, ...(next ? { next } : {}), ...(why ? { why } : {}), ...(wrote ? { wrote } : {}) };
+/** `then`: the commands to run after `next`, in order, when the refusal leaves more than one step. */
+function refuse(code: InitRefusalCode, detail: string, next?: string, why?: string, wrote?: string[], then?: string[]): InitOutcome {
+  return { ok: false, refused: true, code, detail, ...(next ? { next } : {}), ...(why ? { why } : {}), ...(wrote ? { wrote } : {}), ...(then ? { then } : {}) };
 }
 
 function missingDetail(missing: MissingMarker[]): string {
@@ -715,8 +716,9 @@ export async function initPack(opts: { repoDir: string; repoFlag?: string | null
       "awaits-acceptance",
       `The ${pack} pack is written, but ${zone.org}'s data is signed, so rt binds and installs it only once the change is accepted`,
       share,
-      `Publish it. Once this Mac accepts the change, run rt skills materialize --dir ${opts.repoDir}.`,
+      "Publish it. Once this Mac accepts the change, run the steps init stopped before, in order.",
       wrote,
+      [`rt skills materialize --dir ${opts.repoDir}`, `rt skills compile --pack-dir ${packDir}`, `rt skills check --pack-dir ${packDir}`, ...installSteps()],
     );
   }
   const registered = await attempt("materialize-failed", () => deps.registerRepo(opts.repoDir));

@@ -1368,6 +1368,10 @@ describe("initPack", () => {
     const { deps, calls } = world({ orgSigned: () => true });
     const out = await initPack({ repoDir: REPO, zone: null, team: null, extendsBase: null }, deps);
     expect(out).toMatchObject({ ok: false, refused: true, code: "awaits-acceptance", next: "rt team publish --team acme" });
+    // Once this Mac accepts the change, every step the early stop skipped, in order.
+    const then = (out as { then?: string[] }).then ?? [];
+    expect(then.slice(0, 4)).toEqual([`rt skills materialize --dir ${REPO}`, `rt skills compile --pack-dir ${ACME_PACK}`, `rt skills check --pack-dir ${ACME_PACK}`, "rt setup update --force"]);
+    expect(then[4]).toStartWith("claude plugin install");
     expect(NEEDS_YOU_REFUSALS.has("awaits-acceptance")).toBe(true);
     expect((out as { wrote?: string[] }).wrote?.length).toBeGreaterThan(0);
     expect(calls.materialized).toEqual([]);
