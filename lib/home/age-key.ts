@@ -339,7 +339,7 @@ function createRawAgeKeySeam(): AgeKeySeam {
       // The keychain is the account's own, whatever HOME a test sets, so a test run never reaches it: a test passes a fake seam.
       const testRun = testRunSignal(process.env, Bun.main);
       if (testRun !== null && cmd[0] === "security") {
-        throw new Error(`a test run reached the real keychain (${testRun}: ${cmd.slice(0, 2).join(" ")}); pass a fake keychain seam`);
+        throw new Error(`a test run reached the real keychain (${testRun}: ${cmd.slice(0, 2).join(" ")}); a test passes a fake keychain seam, and a person whose shell sets this should unset NODE_ENV or VITEST to use the keychain`);
       }
       // argv[0] resolves to the copy inside mattstack.app before PATH, so an
       // installed machine does not need age-keygen installed separately.
