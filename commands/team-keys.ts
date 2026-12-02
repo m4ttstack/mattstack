@@ -522,13 +522,17 @@ async function resetLocked(deps: KeysDeps, username: string, ref: ForgeRef, all:
   const ownKeyGoing = current !== null && targets.some((key) => key.key === current) ? current : carried;
   // `revoked` speaks only of this Mac's own old key, never another Mac's key that --all took off.
   let revokedOwn = sameAccount && pending.revoked === true;
-  if (targets.length > 0) writeAtomically(deps.probes, pendingPath, JSON.stringify({ publicKey: ownKeyGoing, account, slug, targets, revoked: revokedOwn }));
+  const checkpoint = (removedSoFar: string[]) =>
+    writeAtomically(deps.probes, pendingPath, JSON.stringify({ publicKey: ownKeyGoing, account, slug, targets, revoked: revokedOwn, removed: [...earlierRemoved, ...removedSoFar] }));
+  if (targets.length > 0) checkpoint([]);
   const removed: string[] = [];
   const failed: string[] = [];
   for (const [i, key] of targets.entries()) {
     if (await removeOwnSigningKey(deps.probes, ref, key.id)) {
       removed.push(targetPrints[i]!);
       if (key.key === ownKeyGoing) revokedOwn = true;
+      // Saved before the next deletion, so a stop there still reports this one.
+      checkpoint(removed);
     } else failed.push(targetPrints[i]!);
   }
   const allRemoved = [...earlierRemoved, ...removed];

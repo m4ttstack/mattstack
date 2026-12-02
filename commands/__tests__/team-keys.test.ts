@@ -898,3 +898,27 @@ describe("talia #9648: register finishes a stopped reset's record", () => {
   });
 });
 
+describe("talia #9654: removal history across checkpoints", () => {
+  test("every deletion starts from a record that already holds the earlier removals and the ones before it", async () => {
+    const seen: string[][] = [];
+    let watch = false;
+    const { keychain, deps } = world("owner1", { signingKeys: { owner1: [{ title: "mattstack laptop", key: LAPTOP_KEY }, { title: "mattstack mini", key: OTHER_KEY }] } }, {
+      wrap: (exec) => (argv, opts) => {
+        if (watch && /DELETE \/user\/ssh_signing_keys/.test(argv.join(" "))) {
+          const record = JSON.parse(deps.probes.readFile(keysResetPendingPath(HOME)) ?? "{}") as { removed?: string[] };
+          seen.push(record.removed ?? []);
+        }
+        return exec(argv, opts);
+      },
+    });
+    const ctx = await keysContext(deps, ARGS);
+    const first = await registerKey(ctx, deps);
+    keychain.failAdds();
+    await expect(resetKeys(ctx, deps, false)).rejects.toMatchObject({ code: "keys-keychain" });
+    keychain.failAdds(false);
+    watch = true;
+    await resetKeys(ctx, deps, true);
+    expect(seen).toEqual([[first.fingerprint], [first.fingerprint, await fingerprintOf(LAPTOP_KEY)]]);
+  });
+});
+
