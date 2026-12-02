@@ -1,6 +1,11 @@
 // The board owns these lists; rt-client's board.ready and board.readyActions
 // schemas mirror them for validation.
-export { readyRule, readySignal, resolveReadyConfig } from './code/legacy.ts';
+export {
+  readyCanMatch,
+  readyRule,
+  readySignal,
+  resolveReadyConfig,
+} from './code/legacy.ts';
 
 export const READY_SIGNALS = [
   'label',

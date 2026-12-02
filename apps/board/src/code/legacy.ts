@@ -92,6 +92,21 @@ function ruleSignals(rule: ReadyRule, out: ReadySignal[] = []): ReadySignal[] {
 export const readyRule = (cfg: ReadyConfig): ReadyRule =>
   cfg.rule ?? { or: cfg.signals };
 
+/** Whether the old rule can ever match on this board: a label signal needs
+    label names (from the team's label actions), a Slack post needs Slack. */
+export function readyCanMatch(
+  cfg: ReadyConfig,
+  slackEnabled: boolean
+): boolean {
+  const live = (rule: ReadyRule): boolean => {
+    if (rule === 'label') return cfg.labels.length > 0;
+    if (rule === 'slackPost') return slackEnabled;
+    if (typeof rule === 'string') return true;
+    return 'and' in rule ? rule.and.every(live) : rule.or.some(live);
+  };
+  return live(readyRule(cfg));
+}
+
 export function resolveReadyConfig(
   rawReady: unknown,
   rawActions: unknown

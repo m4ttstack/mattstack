@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import {
   DEFAULT_READY,
+  readyCanMatch,
   readySignal,
   resolveReadyConfig,
   type ReadyConfig,
@@ -205,16 +206,35 @@ describe('the ready rule', () => {
     expect(
       readySignal({ isDraft: false, labels: ['ready-for-review'] }, cfg)
     ).toBeNull();
+    expect(readyCanMatch(cfg, true)).toBe(false);
   });
 });
 
-describe('a hand-built config', () => {
-  test('without a rule reads its signals', () => {
+describe('readyCanMatch', () => {
+  test('an or can match when any part can', () => {
+    const cfg = resolveReadyConfig({ rule: { or: ['label', 'notDraft'] } }, []);
+    expect(readyCanMatch(cfg, false)).toBe(true);
+  });
+  test('a Slack part needs Slack', () => {
+    const cfg = resolveReadyConfig(
+      { rule: { and: ['notDraft', 'slackPost'] } },
+      []
+    );
+    expect(readyCanMatch(cfg, false)).toBe(false);
+    expect(readyCanMatch(cfg, true)).toBe(true);
+  });
+  test('empty signals can never match', () => {
+    expect(readyCanMatch(resolveReadyConfig({ signals: [] }, []), true)).toBe(
+      false
+    );
+  });
+  test('a hand-built config without a rule reads its signals', () => {
     const cfg = {
       signals: ['notDraft'],
       labels: [],
       actions: [],
     } as ReadyConfig;
+    expect(readyCanMatch(cfg, false)).toBe(true);
     expect(readySignal({ isDraft: false }, cfg)).toBe('notDraft');
   });
 });

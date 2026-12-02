@@ -593,8 +593,9 @@ async function fixtureDataJson(): Promise<string> {
     mrs: ServedRow[];
     defaultMember?: string;
     members?: { username: string }[];
+    slackEnabled?: boolean;
   };
-  const { mrs, codeWarnings } = await attachCode(
+  const { mrs, codeWarnings, readyCanMatch } = await attachCode(
     fixtureCodeRunner(),
     fixture.mrs,
     codeCtx({
@@ -603,9 +604,16 @@ async function fixtureDataJson(): Promise<string> {
           ? fixture.defaultMember
           : null,
       members: fixture.members ?? [],
-    })
+    }),
+    { slackEnabled: !!fixture.slackEnabled }
   );
-  return JSON.stringify({ ...data, mrs, codeWarnings, seatUnverified: false });
+  return JSON.stringify({
+    ...data,
+    mrs,
+    codeWarnings,
+    readyCanMatch,
+    seatUnverified: false,
+  });
 }
 
 // Containment must be structural, not route-enumeration-dependent: pin
@@ -1534,14 +1542,15 @@ function canonicalMarks<
 }
 
 /** Every join a served row carries, then the four code results on top. */
-async function withRowState(mrs: BoardMR[]) {
+async function withRowState(mrs: BoardMR[], slackEnabled = false) {
   const joined = await joinRowState(mrs);
-  const { mrs: coded, codeWarnings } = await attachCode(
+  const { mrs: coded, ...code } = await attachCode(
     codeRunner,
     joined.mrs,
-    codeCtx({ me: actingSeat(), members: config.members })
+    codeCtx({ me: actingSeat(), members: config.members }),
+    { slackEnabled }
   );
-  return { mrs: coded, orphans: joined.orphans, codeWarnings };
+  return { mrs: coded, orphans: joined.orphans, ...code };
 }
 
 async function joinRowState(mrs: BoardMR[]) {
@@ -2927,7 +2936,8 @@ const httpServer = Bun.serve({
           mrs: mrsWithOrphans,
           orphans,
           codeWarnings,
-        } = await withRowState(visibleMrs);
+          readyCanMatch,
+        } = await withRowState(visibleMrs, !!slackToken);
         return new Response(
           JSON.stringify({
             title: config.title,
@@ -2997,6 +3007,7 @@ const httpServer = Bun.serve({
             scopeKnownSections: snapshot.scopeKnownSections,
             staleAfterDays: config.staleAfterDays,
             codeWarnings,
+            readyCanMatch,
             tabs: config.tabs,
           }),
           { headers: { 'content-type': 'application/json' } }

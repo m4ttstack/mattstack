@@ -54,11 +54,17 @@ export type RunOneAnswer =
   | { ok: true; value: unknown; source: 'team' | 'legacy' }
   | { ok: false; warning: CodeWarning };
 
+export type Evaluation = {
+  byUrl: Map<string, RowCode>;
+  warnings: CodeWarning[];
+  /** The keys whose results came from team code on this run. */
+  teamKeys: Set<CodeKey>;
+  /** The old settings this run read, for what the board derives from them. */
+  legacy: LegacyRaw;
+};
+
 export type CodeRunner = {
-  evaluate(
-    rows: ServedRow[],
-    ctx: CodeCtx
-  ): Promise<{ byUrl: Map<string, RowCode>; warnings: CodeWarning[] }>;
+  evaluate(rows: ServedRow[], ctx: CodeCtx): Promise<Evaluation>;
   runOne(key: CodeKey, row: ServedRow, ctx: CodeCtx): Promise<RunOneAnswer>;
 };
 
@@ -260,6 +266,7 @@ export function createCodeRunner(deps: CodeRunnerDeps): CodeRunner {
       for (const row of rows)
         byUrl.set(urlOf(row), legacyRowCode(row, ctx, raw));
       const warnings: CodeWarning[] = [];
+      const teamKeys = new Set<CodeKey>();
       const now = Date.parse(ctx.now);
       const seat = `${ctx.me ?? ''}\0${ctx.roster.join(',')}`;
       let mrs: { url: string; mr: CodeMR; rowKey: string }[] | null = null;
@@ -333,8 +340,9 @@ export function createCodeRunner(deps: CodeRunnerDeps): CodeRunner {
           byUrl.set(m.url, { ...code, [FIELD[key]]: entry.value });
         }
         state.cache = kept;
+        teamKeys.add(key);
       }
-      return { byUrl, warnings };
+      return { byUrl, warnings, teamKeys, legacy: raw };
     },
 
     async runOne(key, row, ctx) {

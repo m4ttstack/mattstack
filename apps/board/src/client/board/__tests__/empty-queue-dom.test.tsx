@@ -387,6 +387,7 @@ test('on a board without Slack, taking Not ready off re-checks nothing', async (
       { ...needsMeMr(2), labels: [] },
     ]),
     slackEnabled: false,
+    readyCanMatch: true,
   };
   await mount(async container => {
     await React.act(async () => chip(container, 'Not ready').click());
@@ -429,13 +430,32 @@ function rowCount(container: HTMLElement): number {
   return container.querySelectorAll('[data-mr-iid]').length;
 }
 
-test('a board without Slack still offers Not ready, and a stored pick hides the rows the ready check does not mark', async () => {
+test('a Slack-less board with no team code shows every row by default and no ready chips', async () => {
+  servedData = {
+    ...withRows([needsMeMr(1), needsMeMr(2)]),
+    slackEnabled: false,
+    readyCanMatch: false,
+  };
+  localStorage.setItem(
+    'mrs-view-state',
+    JSON.stringify({ off: ['notPosted'] })
+  );
+  await mount(async container => {
+    expect(rowCount(container)).toBe(2);
+    const labels = chips(container).map(c => c.textContent ?? '');
+    expect(labels.some(l => l.startsWith('Ready'))).toBe(false);
+    expect(labels.some(l => l.startsWith('Not ready'))).toBe(false);
+  });
+});
+
+test('with team code answering ready, a Slack-less board shows the chips and the pick applies', async () => {
   servedData = {
     ...withRows([
       { ...needsMeMr(1), code: { ...needsMeMr(1).code, ready: 'labelled' } },
       needsMeMr(2),
     ]),
     slackEnabled: false,
+    readyCanMatch: true,
   };
   localStorage.setItem(
     'mrs-view-state',
@@ -443,9 +463,9 @@ test('a board without Slack still offers Not ready, and a stored pick hides the 
   );
   await mount(async container => {
     expect(rowCount(container)).toBe(1);
-    expect(chips(container).map(c => c.textContent)).toContainEqual(
-      expect.stringContaining('Not ready')
-    );
+    const labels = chips(container).map(c => c.textContent ?? '');
+    expect(labels.some(l => l.startsWith('Ready'))).toBe(true);
+    expect(labels.some(l => l.startsWith('Not ready'))).toBe(true);
   });
 });
 

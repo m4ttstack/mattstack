@@ -1478,6 +1478,7 @@ export function Board() {
       overlay(data.mrs, optimisticLifecycle.state),
       merging.merging
     );
+    const readyCanMatch = data.readyCanMatch ?? true;
     const need = (mr: BoardMRWithReview) =>
       self === null ? null : needOf(mr, self, now, draftResolved);
     const needsMe = (rows: BoardMRWithReview[]) =>
@@ -1492,7 +1493,12 @@ export function Board() {
     // gears that live in this panel) available.
     const inferred = isCodeownersTab || isSeatTab;
     const offeredFor = (member: string) =>
-      offeredShowItems({ seatTab: isSeatTab, seat: self, member });
+      offeredShowItems({
+        seatTab: isSeatTab,
+        seat: self,
+        member,
+        readyCanMatch,
+      });
     const offered = offeredFor(state.member);
     // The seat tab's count shows on the tab strip from every tab, and counts
     // what picking it shows: its All view under the current Show picks.
@@ -1502,7 +1508,12 @@ export function Board() {
         : filterByShow(
             needsMe(filterByTab(mrs, NEEDS_ME_TAB, rosterUsernames, tabs)),
             state.off,
-            offeredShowItems({ seatTab: true, seat: self, member: 'all' }),
+            offeredShowItems({
+              seatTab: true,
+              seat: self,
+              member: 'all',
+              readyCanMatch,
+            }),
             self
           ).rows.length;
     // The roster counts this tab's All view, so a member's number matches the

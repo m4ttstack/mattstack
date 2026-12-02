@@ -37,6 +37,8 @@ function stubRunner(over: Partial<CodeRunner> = {}): CodeRunner {
         ])
       ),
       warnings: [WARNING],
+      teamKeys: new Set(),
+      legacy: { ready: undefined, readyActions: undefined, turn: undefined },
     }),
     runOne: async () => ({ ok: true, value: [], source: 'legacy' }),
     ...over,
@@ -56,10 +58,62 @@ describe('attachCode', () => {
 
   test('a row the runner did not answer reads as NO_CODE', async () => {
     const runner = stubRunner({
-      evaluate: async () => ({ byUrl: new Map(), warnings: [] }),
+      evaluate: async () => ({
+        byUrl: new Map(),
+        warnings: [],
+        teamKeys: new Set(),
+        legacy: { ready: undefined, readyActions: undefined, turn: undefined },
+      }),
     });
     const { mrs } = await attachCode(runner, [fixtureRow()], CTX);
     expect(mrs[0]!.code).toEqual(NO_CODE);
+  });
+});
+
+describe('readyCanMatch', () => {
+  const legacyOnly = (ready: unknown, readyActions: unknown = []) =>
+    stubRunner({
+      evaluate: async () => ({
+        byUrl: new Map(),
+        warnings: [],
+        teamKeys: new Set(),
+        legacy: { ready, readyActions, turn: undefined },
+      }),
+    });
+
+  test('the built-in check is a Slack post, so it can match only with Slack on', async () => {
+    const off = await attachCode(legacyOnly(undefined), [], CTX, {
+      slackEnabled: false,
+    });
+    expect(off.readyCanMatch).toBe(false);
+    const on = await attachCode(legacyOnly(undefined), [], CTX, {
+      slackEnabled: true,
+    });
+    expect(on.readyCanMatch).toBe(true);
+  });
+
+  test('an old label rule can match without Slack once the team names labels', async () => {
+    const labels = [{ kind: 'label', names: ['ready-for-review'] }];
+    const r = await attachCode(
+      legacyOnly({ signals: ['label'] }, labels),
+      [],
+      CTX,
+      { slackEnabled: false }
+    );
+    expect(r.readyCanMatch).toBe(true);
+  });
+
+  test('when team code answered ready, the board cannot tell, so the chips show', async () => {
+    const runner = stubRunner({
+      evaluate: async () => ({
+        byUrl: new Map(),
+        warnings: [],
+        teamKeys: new Set(['board.code.ready' as const]),
+        legacy: { ready: undefined, readyActions: undefined, turn: undefined },
+      }),
+    });
+    const r = await attachCode(runner, [], CTX, { slackEnabled: false });
+    expect(r.readyCanMatch).toBe(true);
   });
 });
 

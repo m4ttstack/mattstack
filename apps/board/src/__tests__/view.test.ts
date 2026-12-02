@@ -285,6 +285,7 @@ describe('offeredShowItems', () => {
     seatTab: false,
     seat: 'alice',
     member: 'all',
+    readyCanMatch: true,
   };
   test('the All view offers everything but your drafts, plus My MRs', () => {
     expect(offeredShowItems(base)).toEqual([
@@ -307,7 +308,7 @@ describe('offeredShowItems', () => {
     expect(items).not.toContain('myDrafts');
     expect(items).not.toContain('mine');
   });
-  test('the seat tab and a seatless board drop their items; Ready and Not ready stay without Slack', () => {
+  test('the seat tab and a seatless board drop their items', () => {
     expect(offeredShowItems({ ...base, seatTab: true })).not.toContain(
       'authorTurn'
     );
@@ -1870,9 +1871,27 @@ describe('the Ready Show item', () => {
       ownOff: ['ready'],
     });
   });
-  test('Ready and Not ready are offered on every board, Slack or not', () => {
+  test('Ready and Not ready are offered when the ready check can match, and neither when it cannot', () => {
     const base = { seatTab: false, seat: 'alice', member: 'all' };
-    expect(offeredShowItems(base)).toContain('ready');
-    expect(offeredShowItems(base)).toContain('notPosted');
+    const can = offeredShowItems({ ...base, readyCanMatch: true });
+    expect(can).toContain('ready');
+    expect(can).toContain('notPosted');
+    const cannot = offeredShowItems({ ...base, readyCanMatch: false });
+    expect(cannot).not.toContain('ready');
+    expect(cannot).not.toContain('notPosted');
+  });
+  test('with neither offered, the default picks hide no unready row', () => {
+    const offered = offeredShowItems({
+      seatTab: false,
+      seat: 'alice',
+      member: 'all',
+      readyCanMatch: false,
+    });
+    const r = filterByShow(
+      [labelled, plain, posted],
+      DEFAULT_VIEW.off,
+      offered
+    );
+    expect(r.rows).toHaveLength(3);
   });
 });

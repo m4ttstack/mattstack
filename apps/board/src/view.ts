@@ -521,20 +521,20 @@ export function filterByShow<T extends ShowRow>(
   return { rows, counts };
 }
 
-/** The items the toolbar renders. Ready and Not ready always show: team
-    code decides what ready means, so the board cannot know nothing will
-    match. My drafts shows only on your own roster entry, My MRs only on All
+/** The items the toolbar renders. Ready and Not ready show only when the
+    server says something can be ready: otherwise Not ready would hide every
+    row. My drafts shows only on your own roster entry, My MRs only on All
     (to hide your own rows from the team view), Needs me is already
     turn-based, and none of your own MRs waits on its author. */
 export function offeredShowItems(o: {
   seatTab: boolean;
   seat: string | null;
   member: string;
+  readyCanMatch: boolean;
 }): ShowItem[] {
   const own = isOwnMr({ author: { username: o.member } }, o.seat);
   return [
-    'ready',
-    'notPosted',
+    ...(o.readyCanMatch ? (['ready', 'notPosted'] as const) : []),
     ...(o.seatTab || own ? [] : (['authorTurn'] as const)),
     ...(own ? (['myDrafts'] as const) : []),
     ...(o.member === 'all' && o.seat !== null && !o.seatTab

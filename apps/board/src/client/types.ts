@@ -395,6 +395,10 @@ export interface BoardData {
   staleAfterDays: number | null;
   /** Why team code fell back on this snapshot. Absent from an older server. */
   codeWarnings?: CodeWarning[];
+  /** False when nothing on this board can be ready (the built-in check with
+      no Slack, say), so the Ready and Not ready chips hide. Absent from an
+      older server: read it as true. */
+  readyCanMatch?: boolean;
   /** Whether this board can hand out peer-board invites: local request, and the
       board holds the switchboard admin credential. */
   canInvite: boolean;

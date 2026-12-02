@@ -3,7 +3,7 @@
 // runner fixture mode uses, and the code attached to every served row.
 import { loadSandbox } from '@mattstack/code-settings/sandbox';
 import { getSetting, readCode, type CodeRead } from '@mattstack/rt-client';
-import type { LegacyRaw } from './legacy.ts';
+import { readyCanMatch, resolveReadyConfig, type LegacyRaw } from './legacy.ts';
 import {
   createCodeRunner,
   type CodeRunner,
@@ -92,18 +92,35 @@ export function codeCtx(o: {
   };
 }
 
+/** `readyCanMatch` says whether the Ready and Not ready chips can mean
+    anything: team code cannot be inspected, so it is true when team code
+    answered ready; otherwise it is the old rule's answer on this board. */
 export async function attachCode<T extends ServedRow>(
   runner: CodeRunner,
   rows: T[],
-  ctx: CodeCtx
-): Promise<{ mrs: (T & { code: RowCode })[]; codeWarnings: CodeWarning[] }> {
-  const { byUrl, warnings } = await runner.evaluate(rows, ctx);
+  ctx: CodeCtx,
+  opts: { slackEnabled?: boolean } = {}
+): Promise<{
+  mrs: (T & { code: RowCode })[];
+  codeWarnings: CodeWarning[];
+  readyCanMatch: boolean;
+}> {
+  const { byUrl, warnings, teamKeys, legacy } = await runner.evaluate(
+    rows,
+    ctx
+  );
   return {
     mrs: rows.map(row => ({
       ...row,
       code: byUrl.get(row.webUrl ?? '') ?? NO_CODE,
     })),
     codeWarnings: warnings,
+    readyCanMatch:
+      teamKeys.has('board.code.ready') ||
+      readyCanMatch(
+        resolveReadyConfig(legacy.ready, legacy.readyActions),
+        !!opts.slackEnabled
+      ),
   };
 }
 

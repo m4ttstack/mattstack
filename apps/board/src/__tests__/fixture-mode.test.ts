@@ -112,9 +112,12 @@ test('fixture mode rows carry code from the built-in functions', async () => {
   const data = (await (await fetch(`${board.origin}/data.json`)).json()) as {
     mrs: Array<{ code?: unknown }>;
     codeWarnings?: unknown[];
+    readyCanMatch?: boolean;
   };
   expect(data.mrs[0]!.code).toEqual(NONE);
   expect(data.codeWarnings).toEqual([]);
+  // Slack is off in this fixture and no team code runs, so nothing can be ready.
+  expect(data.readyCanMatch).toBe(false);
   const member = (await (
     await fetch(`${board.origin}/member?u=matt`)
   ).json()) as { mrs: Array<{ code?: unknown }> };

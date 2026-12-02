@@ -277,6 +277,17 @@ describe('rows carry code', () => {
     expect('ready' in data).toBe(false);
   }, 20_000);
 
+  test('readyCanMatch follows Slack on the built-in check', async () => {
+    const read = async (b: Board) =>
+      (
+        (await (await fetch(`${b.server.origin}/data.json`)).json()) as {
+          readyCanMatch?: boolean;
+        }
+      ).readyCanMatch;
+    expect(await read(withSlack)).toBe(true);
+    expect(await read(noSlack)).toBe(false);
+  }, 20_000);
+
   test('/member rows carry code too', async () => {
     const res = await fetch(`${withSlack.server.origin}/member?u=alice`);
     const data = (await res.json()) as {

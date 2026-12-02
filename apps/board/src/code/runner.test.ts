@@ -118,6 +118,23 @@ describe('evaluate', () => {
     expect(batches[0]).toHaveLength(ROWS.length);
   });
 
+  test('evaluate says which keys team code answered, and hands back the old settings it read', async () => {
+    const raw: LegacyRaw = {
+      ready: { signals: ['notDraft'] },
+      readyActions: [],
+      turn: undefined,
+    };
+    const teamRan = runner({ 'board.code.ready': team(READY_ALWAYS) }, {}, raw);
+    const ran = await teamRan.run.evaluate(ROWS, CTX);
+    expect([...ran.teamKeys]).toEqual(['board.code.ready']);
+    expect(ran.legacy).toEqual(raw);
+    const failing = runner({ 'board.code.ready': team(READY_THROWS) });
+    expect([...(await failing.run.evaluate(ROWS, CTX)).teamKeys]).toEqual([]);
+    expect([...(await runner({}).run.evaluate(ROWS, CTX)).teamKeys]).toEqual(
+      []
+    );
+  });
+
   test('team code can read CODE_API_VERSION', async () => {
     const ts = `export default function (): string | null {\n  return 'v' + CODE_API_VERSION;\n}\n`;
     const { run } = runner({ 'board.code.ready': team(ts) });
