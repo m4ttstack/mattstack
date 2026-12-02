@@ -1,7 +1,7 @@
 import { identityForRootReadOnly } from "../repo.ts";
 import { realGitRunner } from "../mcp/git-tools.ts";
 import { runCapture } from "../subprocess.ts";
-import { cacheKey, readCached, realCacheDeps, writeCached, type CacheDeps } from "./cache.ts";
+import { cacheKey, dropCached, readCached, realCacheDeps, writeCached, type CacheDeps } from "./cache.ts";
 import { readConfig, realSetting, runCheck, stopped, treeState, type CheckResult, type RunDeps } from "./run.ts";
 import { postStatus, realStatusDeps, type StatusDeps, type StatusOutcome } from "./status.ts";
 
@@ -46,6 +46,8 @@ async function verdictFor(tree: string, opts: CheckOpts, deps: CheckDeps): Promi
 
   const result = await runCheck(tree, opts, deps);
   if (cacheable && result.configured) writeCached(cacheKey(tree, result.sha, result.command), result, deps);
+  // A scoped green can leave out what a full run just failed, so it must not let a later push through.
+  if (!cacheable && result.configured && result.verdict === "red") dropCached(cacheKey(tree, result.sha, result.command), deps);
   return result;
 }
 
