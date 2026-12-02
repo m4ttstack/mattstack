@@ -90,13 +90,28 @@ function syncDir(dir: string): void {
 
 /** A reader sees the old record or the new one, never part of either. */
 export function saveTrustRecord(record: TrustRecord): void {
-  const path = trustRecordPath(record.org, record.branch);
+  writeTrustRecordText(record.org, record.branch, `${JSON.stringify(record, null, 2)}\n`);
+}
+
+/** The record file's text as it is on disk, or null when there is none; a record that cannot be read throws. */
+export function readTrustRecordText(org: string, branch: string): string | null {
+  try {
+    return readFileSync(trustRecordPath(org, branch), "utf8");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw err;
+  }
+}
+
+/** Puts a record's exact text back, as atomically as a save; the caller holds the record lock. */
+export function writeTrustRecordText(org: string, branch: string, text: string): void {
+  const path = trustRecordPath(org, branch);
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   // A folder made before copies were private is narrowed on the next save.
   chmodSync(dirname(path), 0o700);
   const tmp = `${path}.tmp-${process.pid}-${Math.random().toString(36).slice(2)}`;
   try {
-    writeDurably(tmp, `${JSON.stringify(record, null, 2)}\n`);
+    writeDurably(tmp, text);
     renameSync(tmp, path);
     syncDir(dirname(path));
   } catch (err) {

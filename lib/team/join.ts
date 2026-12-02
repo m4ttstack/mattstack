@@ -50,7 +50,8 @@ import { scrub, withoutUrls } from "./redact.ts";
 import { acceptAnchor, orgIdentityOf, type Anchor } from "./signing/anchor.ts";
 import { loadTrustRecord } from "./signing/trust-store.ts";
 import { forgeRefOf } from "./signing/forge-call.ts";
-import { gitAt } from "./signing/git.ts";
+import { gitAt, type Git } from "./signing/git.ts";
+import type { OrgIdentity } from "./signing/types.ts";
 import { realLiveChecks } from "./signing/live-checks.ts";
 import { assertNotRealStoreInTest } from "../../packages/rt-client/src/test-isolation.ts";
 import type { RelayClient } from "./relay-client.ts";
@@ -337,27 +338,31 @@ export interface JoinRedeemSeams {
  * repo keeps it: join asks nobody, and replacing what a Mac trusts needs `rt team anchor accept`'s question. A record
  * for another repo under the org's name, or one that cannot be read, refuses the join rather than being kept.
  */
-export async function acceptJoinAnchor(p: Probes, anchor: Anchor, pointer: InvitePointer, dir: string, token: string | null): Promise<void> {
+export async function acceptJoinAnchor(p: Probes, anchor: Anchor, pointer: InvitePointer, dir: string, token: string | null, git: Git = gitAt(dir)): Promise<void> {
   const ref = forgeRefOf(pointer.remote, token);
   const known = orgIdentityOf(pointer.remote);
   if (ref === null || known === null) throw new Error(`rt cannot check signatures for ${withoutUrls(pointer.remote)}`);
-  let kept: ReturnType<typeof loadTrustRecord>;
-  try {
-    kept = loadTrustRecord(pointer.team, anchor.branch);
-  } catch {
-    throw new Error(`this Mac's trust record for ${pointer.team} cannot be read; an org admin can re-anchor this Mac with rt team anchor accept`);
-  }
-  if (kept !== null) {
-    if (kept.identity.host === known.host && kept.identity.path === known.path) return;
-    throw new Error(`this Mac already trusts ${kept.identity.host}/${kept.identity.path} under the name ${pointer.team}, not ${known.host}/${known.path}`);
-  }
-  const git = gitAt(dir);
+  if (keptRecordFits(pointer.team, anchor.branch, known)) return;
   try {
     await acceptAnchor({ org: pointer.team, anchor, git, live: realLiveChecks(p, ref, anchor.branch, git), knownIdentity: known, discardRecord: false });
   } catch (err) {
-    if (err instanceof UserActionableError && err.code === "anchor-record-exists") return;
+    // Another accept saved a record while this one checked: it is kept only when it names the same repo.
+    if (err instanceof UserActionableError && err.code === "anchor-record-exists" && keptRecordFits(pointer.team, anchor.branch, known)) return;
     throw err;
   }
+}
+
+/** True when this Mac holds a record for the same repo, false when it holds none; a record for another repo, or one that cannot be read, throws. */
+function keptRecordFits(org: string, branch: string, known: OrgIdentity): boolean {
+  let kept: ReturnType<typeof loadTrustRecord>;
+  try {
+    kept = loadTrustRecord(org, branch);
+  } catch {
+    throw new Error(`this Mac's trust record for ${org} cannot be read; an org admin can re-anchor this Mac with rt team anchor accept`);
+  }
+  if (kept === null) return false;
+  if (kept.identity.host === known.host && kept.identity.path === known.path) return true;
+  throw new Error(`this Mac already trusts ${kept.identity.host}/${kept.identity.path} under the name ${org}, not ${known.host}/${known.path}`);
 }
 
 /** Degrades to `undefined` on a resolver-layer throw rather than taking the redeem down with it — mirrors invite.ts's own default reader. */

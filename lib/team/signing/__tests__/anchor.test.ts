@@ -126,6 +126,29 @@ describe("anchors", () => {
     expect(state.anchored["team:widgets"]).toEqual({ manifestHash: held.manifestHash, seq: held.seq });
   });
 
+  test("a record another accept saved after the first check is not overwritten without discardRecord", async () => {
+    const w = await chainWorld();
+    const record = await adminRecord(w);
+    const anchor = anchorFrom(record);
+    forget();
+    const racing = { ...w.git, run: async (args: string[]) => {
+      if (args[0] === "symbolic-ref" && loadTrustRecord("acme", "main") === null) saveTrustRecord(record);
+      return w.git.run(args);
+    } };
+    await expect(acceptAnchor({ org: "acme", anchor, git: racing as typeof w.git, live: w.live, knownIdentity: null, discardRecord: false })).rejects.toMatchObject({ code: "anchor-record-exists" });
+    expect(loadTrustRecord("acme", "main")).toEqual(record);
+  });
+
+  test("a re-anchor whose first walk fails puts back the record this Mac had", async () => {
+    const w = await chainWorld();
+    const record = await adminRecord(w);
+    const anchor = anchorFrom(record);
+    await w.change({ scope: "team:widgets", edit: setTitle("later"), signer: "dev2" });
+    const broken = { ...w.live, keyListed: async () => { throw new Error("the forge did not answer"); }, forgeKeys: async () => { throw new Error("the forge did not answer"); } };
+    await expect(acceptAnchor({ org: "acme", anchor, git: w.git, live: broken as unknown as typeof w.live, knownIdentity: null, discardRecord: true })).rejects.toThrow("the forge did not answer");
+    expect(loadTrustRecord("acme", "main")).toEqual(record);
+  });
+
   test("a Mac holding a record refuses an anchor without discardRecord", async () => {
     const w = await chainWorld();
     const record = await adminRecord(w);
@@ -188,6 +211,18 @@ describe("anchors", () => {
     const pointer = { v: 2 as const, team: "acme", name: "acme", remote: "https://github.com/acme/org.git", owner: "dev1", forge: "github.com", createdAt: "x", username: "dev3", teams: ["widgets"] };
     await acceptJoinAnchor(w.p, anchorFrom(record), pointer, w.root, null);
     expect(loadTrustRecord("acme", "main")).toEqual(record);
+  });
+
+  test("join refuses a record for another repo that another accept saved while it checked", async () => {
+    const w = await chainWorld();
+    const record = await adminRecord(w);
+    forget();
+    const pointer = { v: 2 as const, team: "acme", name: "acme", remote: "https://github.com/acme/org.git", owner: "dev1", forge: "github.com", createdAt: "x", username: "dev3", teams: ["widgets"] };
+    const racing = { ...w.git, run: async (args: string[]) => {
+      if (args[0] === "symbolic-ref" && loadTrustRecord("acme", "main") === null) saveTrustRecord({ ...record, identity: { host: "github.com", path: "other/repo" } });
+      return w.git.run(args);
+    } };
+    await expect(acceptJoinAnchor(w.p, anchorFrom(record), pointer, w.root, null, racing as typeof w.git)).rejects.toThrow("other/repo");
   });
 
   test("an anchor whose branch would leave the trust folder is not an anchor", async () => {

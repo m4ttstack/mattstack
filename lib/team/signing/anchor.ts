@@ -8,7 +8,7 @@ import { validBranch } from "../org-marker.ts";
 import { manifestHash, manifestPath, parseManifest } from "./manifest.ts";
 import { orgIsSigned, trustRecordBranchOf } from "../../../packages/rt-client/src/settings/trust-serve.ts";
 import type { Probes } from "../../setup/probes.ts";
-import { loadTrustRecord, saveTrustRecord, withTrustLock, type TrustRecord } from "./trust-store.ts";
+import { loadTrustRecord, readTrustRecordText, saveTrustRecord, withTrustLock, writeTrustRecordText, type TrustRecord } from "./trust-store.ts";
 import { FORGE_HANDLE_RE, type FileEntry, type LiveChecks, type Manifest, type OrgIdentity, type ScopeId, type TrustState } from "./types.ts";
 import { scopesAt } from "./scopes.ts";
 
@@ -135,6 +135,9 @@ function refused(code: string, message: string, why: string): UserActionableErro
   return new UserActionableError(code, message, {}, { why });
 }
 
+const recordExists = (): UserActionableError =>
+  refused("anchor-record-exists", "This Mac already trusts a state of the org", "Accepting the anchor replaces what this Mac trusts now, so it has to be confirmed.");
+
 /**
  * The trust state an anchor starts from. The walked history runs from start to the mark; a held scope's anchored link
  * is older than the mark's tree, so start moves back to where it first appears, and the issuer's foreign commits keep
@@ -174,9 +177,7 @@ export async function acceptAnchor(o: { org: string; anchor: Anchor; git: Git; l
   } catch {
     exists = true;
   }
-  if (exists && !o.discardRecord) {
-    throw refused("anchor-record-exists", "This Mac already trusts a state of the org", "Accepting the anchor replaces what this Mac trusts now, so it has to be confirmed.");
-  }
+  if (exists && !o.discardRecord) throw recordExists();
   const onBranch = (await git.run(["symbolic-ref", "--quiet", "--short", "HEAD"])).stdout.trim();
   if (onBranch !== anchor.branch) {
     throw refused("anchor-branch-mismatch", "This anchor is for a different branch of the org repo", `It is for ${anchor.branch}; this Mac's copy is on ${onBranch || "no branch"}.`);
@@ -198,12 +199,26 @@ export async function acceptAnchor(o: { org: string; anchor: Anchor; git: Git; l
   const state = await anchoredState(git, anchor);
   const fresh: TrustRecord = { v: 1, org: o.org, branch: anchor.branch, identity: anchor.identity, state, local: {}, outcomes: {}, serve: {}, adopted: [], choices: [], updatedAt: new Date().toISOString() };
   // Saved before the walk, under the record lock: the anchor is the starting point, and checkOrg walks only from a record.
-  await withTrustLock(o.org, anchor.branch, () => saveTrustRecord(fresh));
+  // The replace check runs again under the lock, since another accept may have saved one since the check above; the
+  // record it replaces is kept as text, to put back if the first walk fails.
+  const previous = await withTrustLock(o.org, anchor.branch, () => {
+    let text: string | null;
+    try {
+      text = readTrustRecordText(o.org, anchor.branch);
+    } catch {
+      text = null;
+      if (!o.discardRecord) throw recordExists();
+    }
+    if (text !== null && !o.discardRecord) throw recordExists();
+    saveTrustRecord(fresh);
+    return text;
+  });
   let checked: Awaited<ReturnType<typeof checkOrg>>;
   try {
     checked = await checkOrg({ org: o.org, branch: anchor.branch, identity: anchor.identity, git, tip, head, live: o.live });
   } catch (err) {
-    // An unwalked seed serves nothing and would read as a kept record to a retry, so it goes unless a walk replaced it.
+    // An unwalked seed serves nothing and would read as a kept record to a retry: it goes, or the record it replaced
+    // comes back, unless a walk replaced it meanwhile.
     await withTrustLock(o.org, anchor.branch, () => {
       let onDisk: TrustRecord | null = null;
       try {
@@ -211,7 +226,9 @@ export async function acceptAnchor(o: { org: string; anchor: Anchor; git: Git; l
       } catch {
         onDisk = null;
       }
-      if (onDisk !== null && onDisk.updatedAt === fresh.updatedAt && JSON.stringify(onDisk.state) === JSON.stringify(fresh.state)) rmSync(trustRecordPath(o.org, anchor.branch), { force: true });
+      if (onDisk === null || onDisk.updatedAt !== fresh.updatedAt || JSON.stringify(onDisk.state) !== JSON.stringify(fresh.state)) return;
+      if (previous !== null) writeTrustRecordText(o.org, anchor.branch, previous);
+      else rmSync(trustRecordPath(o.org, anchor.branch), { force: true });
     });
     throw err;
   }
