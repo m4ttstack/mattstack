@@ -517,6 +517,11 @@ export async function walk(o: WalkInput): Promise<WalkResult> {
   const relocated = line.start !== o.state.start;
   const outcomes: Partial<Record<ScopeId, Outcome>> = {};
   const scopes: TrustState["scopes"] = {};
+  const settled = (anchored: TrustState["anchored"]): WalkResult => ({
+    outcomes,
+    state: { start: line.start, mark: line.nextMark, foreign: [...new Set([...(relocated ? [] : o.state.foreign), ...line.foreign])], scopes, anchored },
+    mergesDecided: line.mergesDecided,
+  });
   const w = new ScopeWalk(r, o, line);
 
   const orgResult = await walkOrg(w, accepted.get("org") ?? null, o.state.scopes.org ?? null, forkKeeps(o.choices, "org"));
@@ -530,7 +535,7 @@ export async function walk(o: WalkInput): Promise<WalkResult> {
       outcomes[scope] = { kind: "cant-bridge", at: kept, reason: "the org scope this team is judged by could not be walked" };
       if (kept !== null) scopes[scope] = kept;
     }
-    return { outcomes, state: { start: line.start, mark: line.nextMark, foreign: [...new Set([...(relocated ? [] : o.state.foreign), ...line.foreign])], scopes, anchored: o.state.anchored }, mergesDecided: line.mergesDecided };
+    return settled(o.state.anchored);
   }
 
   const teamsAccepted = Object.keys((await r.orgState(orgResult.accepted.commit)).roles.teams).sort();
@@ -563,15 +568,7 @@ export async function walk(o: WalkInput): Promise<WalkResult> {
     if (res.kept !== null) scopes[scope] = res.kept;
   }
 
-  return {
-    outcomes,
-    state: {
-      start: line.start,
-      mark: line.nextMark,
-      foreign: [...new Set([...(relocated ? [] : o.state.foreign), ...line.foreign])],
-      scopes,
-      anchored: o.state.anchored,
-    },
-    mergesDecided: line.mergesDecided,
-  };
+  // An anchor for a team the accepted org state no longer lists would otherwise be required in every relocation's tree.
+  const anchored = Object.fromEntries(Object.entries(o.state.anchored).filter(([scope]) => scope === "org" || teamsAccepted.includes(scope.slice("team:".length)))) as TrustState["anchored"];
+  return settled(anchored);
 }

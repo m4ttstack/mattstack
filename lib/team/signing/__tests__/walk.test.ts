@@ -707,4 +707,15 @@ describe("final review", () => {
     await w.changeMany({ edit: (root) => { rolesEdit((r) => { r.teams.gadgets = { owners: ["dev1"] }; })(root); setTitle("brand new", "gadgets")(root); }, links: [{ scope: "org", signer: "owner1" }, { scope: "team:gadgets", signer: "dev1", prev: null }] });
     for (const state of [await initial(w), mid.state, before.state]) expect(ks((await run(w, { state })).outcomes["team:gadgets"])).toEqual(["accepted", 1]);
   });
+
+  test("an anchored entry for a team the accepted org state removed is dropped, so a later rewrite still relocates", async () => {
+    const w = await chainWorld();
+    const st = await initial(w);
+    st.anchored = { "team:widgets": { manifestHash: st.scopes["team:widgets"]!.manifestHash, seq: 1 }, org: { manifestHash: st.scopes.org!.manifestHash, seq: 1 } };
+    const c2 = (await w.change({ scope: "org", edit: (root) => { rolesEdit((r) => { r.teams = {}; })(root); rmSync(join(root, "mattstack/teams/widgets"), { recursive: true }); }, signer: "owner1" })).commit;
+    const s1 = await run(w, { state: st });
+    expect(Object.keys(s1.state.anchored)).toEqual(["org"]);
+    await w.rewrite([w.conversion, c2]);
+    expect(ks((await run(w, { state: s1.state })).outcomes.org)).toEqual(["accepted", 2]);
+  });
 });
