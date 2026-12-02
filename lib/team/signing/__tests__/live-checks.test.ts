@@ -1,0 +1,108 @@
+import { describe, expect, test } from "bun:test";
+import { fakeProbes } from "../../../setup/__tests__/fakes.ts";
+import { fakeGitHub, type FakeForgeOpts } from "../../__tests__/forge-fakes.ts";
+import { forgeRefOf } from "../forge-keys.ts";
+import type { Git } from "../git.ts";
+import { realLiveChecks } from "../live-checks.ts";
+import { FakeKeychain } from "./fake-keychain.ts";
+import { ensureSigningKey } from "../keychain-key.ts";
+
+const KEY = (await ensureSigningKey(new FakeKeychain())).publicKey;
+const OTHER = (await ensureSigningKey(new FakeKeychain())).publicKey;
+
+// History on main: c1 <- c2 <- c3, and m1, a side commit merged by c3 that was never a tip.
+const PARENTS: Record<string, string[]> = { c1: [], c2: ["c1"], m1: ["c1"], c3: ["c2", "m1"] };
+function ancestors(c: string, seen = new Set<string>()): Set<string> {
+  for (const parent of PARENTS[c] ?? []) if (!seen.has(parent)) (seen.add(parent), ancestors(parent, seen));
+  return seen;
+}
+const git: Git = {
+  async run(args) {
+    if (args[0] !== "merge-base" || args[1] !== "--is-ancestor") throw new Error(`unexpected git ${args.join(" ")}`);
+    const [a, b] = [args[2]!, args[3]!];
+    return { code: a === b || ancestors(b).has(a) ? 0 : 1, stdout: "" };
+  },
+  async bytes() {
+    throw new Error("unexpected git bytes");
+  },
+};
+
+function world(opts: Partial<FakeForgeOpts> = {}) {
+  const forge = fakeGitHub({
+    users: ["me", "dev1", "dev2"],
+    caller: "me",
+    members: { me: { level: "admin" }, dev1: { level: "admin" }, dev2: { level: "write", roleName: "maintain" } },
+    signingKeys: { dev1: [{ title: "mattstack studio", key: `${KEY} mattstack` }] },
+    pushes: { main: [{ tip: "c1", pusher: "dev1" }, { tip: "c2", pusher: "dev1" }, { tip: "c3", pusher: "dev2" }] },
+    ...opts,
+  });
+  const p = fakeProbes({ exec: forge.exec });
+  const live = realLiveChecks(p, forgeRefOf("git@github.com:acme/widgets.git", "token")!, "main", git);
+  return { forge, live };
+}
+
+describe("realLiveChecks", () => {
+  test("a listed key is yes", async () => {
+    expect(await world().live.keyListed("dev1", KEY)).toBe("yes");
+  });
+
+  test("an unlisted key is no", async () => {
+    const { live } = world();
+    expect(await live.keyListed("dev1", OTHER)).toBe("no");
+    expect(await live.keyListed("dev2", KEY)).toBe("no");
+  });
+
+  test("forgeKeys lists a user's signing keys, comment-free", async () => {
+    expect(await world().live.forgeKeys("dev1")).toEqual([KEY]);
+  });
+
+  test("push access and repo admin follow the repo level", async () => {
+    const { live } = world();
+    expect(await live.pushAccess("dev2")).toBe("yes");
+    expect(await live.repoAdmin("dev2")).toBe("no");
+    expect(await live.repoAdmin("dev1")).toBe("yes");
+  });
+
+  test("wasTip reads the push record back to since", async () => {
+    const { live } = world();
+    expect(await live.wasTip("c3", "c1")).toBe("yes");
+    expect(await live.wasTip("m1", "c1")).toBe("no");
+  });
+
+  test("a forge outage is unknown for all five", async () => {
+    const { live } = world({ outage: 503 });
+    expect(await live.keyListed("dev1", KEY)).toBe("unknown");
+    expect(await live.forgeKeys("dev1")).toBe("unknown");
+    expect(await live.pushAccess("dev1")).toBe("unknown");
+    expect(await live.repoAdmin("dev1")).toBe("unknown");
+    expect(await live.wasTip("c3", "c1")).toBe("unknown");
+  });
+
+  test("a read-only caller gets unreadable from pushAccess", async () => {
+    const { live } = world({ members: { me: { level: "read" }, dev1: { level: "admin" } }, hidesPermissionsBelowPush: 404 });
+    expect(await live.pushAccess("dev1")).toBe("unreadable");
+    expect(await live.repoAdmin("dev1")).toBe("unreadable");
+  });
+
+  test("two keyListed calls for one user make one API call", async () => {
+    const { forge, live } = world();
+    await live.keyListed("dev1", KEY);
+    await live.keyListed("dev1", OTHER);
+    await live.forgeKeys("dev1");
+    expect(forge.calls.filter((c) => c.includes("/users/dev1/ssh_signing_keys"))).toHaveLength(1);
+  });
+
+  test("pushAccess and repoAdmin for one user share one permission call", async () => {
+    const { forge, live } = world();
+    await live.pushAccess("dev1");
+    await live.repoAdmin("dev1");
+    expect(forge.calls.filter((c) => c.includes("/collaborators/dev1/permission"))).toHaveLength(1);
+  });
+
+  test("wasTip asks the forge once per commit and since", async () => {
+    const { forge, live } = world();
+    await live.wasTip("c3", "c1");
+    await live.wasTip("c3", "c1");
+    expect(forge.calls.filter((c) => c.includes("/activity"))).toHaveLength(1);
+  });
+});
