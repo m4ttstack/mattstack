@@ -9,7 +9,7 @@ import { codeFileRel, codeWriteRefusal, readCode, removeCode, teamBoardSettings,
 import { orgDir, teamLocalPath } from "../paths.ts";
 import { getDef } from "../registry-machinery.ts";
 import { forgetStoreReads } from "../stores.ts";
-import { refuseSharedWrites, setSetting, unsetSetting } from "../write.ts";
+import { refuseSharedWrites, setSetting, setSettingsNoticeSink, unsetSetting } from "../write.ts";
 
 const KEY = "board.code.ready";
 const ROLES = { owners: ["boss"], admins: [], teams: { widgets: { owners: ["dev2"] } } };
@@ -328,5 +328,57 @@ describe("teamBoardSettings", () => {
 
   test("a Mac with no org reads every key as unset", () => {
     expect(teamBoardSettings()).toEqual({ ready: undefined, readyActions: undefined, turn: undefined });
+  });
+});
+
+describe("teamBoardSettings with an org value", () => {
+  test("a key the team store does not hold reads the org store's value, and the team's wins over it", () => {
+    seedOrg({ org: "acme", layout: 6, username: "dev2", roles: ROLES, roster: [{ username: "dev2", teams: ["widgets"] }], settings: { "board.readyActions": [{ kind: "label", names: ["Ready"] }], "board.turn": { reviewer: [] } }, teams: { widgets: { "board.ready": { signals: ["label"] }, "board.turn": { author: ["threads"] } } } });
+    fakeHead("acme", SHA_A);
+    servedFromTree();
+    forgetStoreReads();
+    expect(teamBoardSettings()).toEqual({ ready: { signals: ["label"] }, readyActions: [{ kind: "label", names: ["Ready"] }], turn: { author: ["threads"] } });
+  });
+});
+
+describe("writing an old board key the team's code replaces", () => {
+  let notices: string[];
+  let restore: () => void;
+  beforeEach(() => {
+    notices = [];
+    const previous = setSettingsNoticeSink((line) => notices.push(line));
+    restore = () => void setSettingsNoticeSink(previous);
+  });
+  afterEach(() => restore());
+
+  function signedWithCode(key: string): void {
+    world(6);
+    servedFromTree();
+    cloneFile(codeFileRel("widgets", key, "ts"), TS);
+    cloneFile(codeFileRel("widgets", key, "js"), jsFor(TS));
+    forgetStoreReads();
+  }
+
+  test("says the team's code replaces it, at team or user scope", () => {
+    signedWithCode("board.code.ready");
+    setSetting("board.ready", { signals: ["label"] }, "team");
+    setSetting("board.ready", { signals: ["notDraft"] }, "user");
+    const said = notices.filter((n) => n.includes("board.code.ready"));
+    expect(said).toHaveLength(2);
+    expect(said[0]).toContain("board.ready");
+    expect(said[0]).toContain("widgets");
+  });
+
+  test("board.turn names whichever turn key has code", () => {
+    signedWithCode("board.code.reviewerTurn");
+    setSetting("board.turn", { reviewer: [] }, "team");
+    expect(notices.filter((n) => n.includes("board.code.reviewerTurn"))).toHaveLength(1);
+    expect(notices.some((n) => n.includes("board.code.authorTurn"))).toBe(false);
+  });
+
+  test("says nothing when the matching key has no code", () => {
+    signedWithCode("board.code.ready");
+    setSetting("board.readyActions", [{ kind: "clearDraft" }], "team");
+    expect(notices.some((n) => n.includes("board.code"))).toBe(false);
   });
 });

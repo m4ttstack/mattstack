@@ -153,11 +153,32 @@ export function removeCode(key: string, team: string): boolean {
 /** The old board settings a team converts to code, as the team's own store holds them: no user layer, no default. */
 export type TeamBoardSettings = { ready: unknown; readyActions: unknown; turn: unknown };
 
-/** What `rt settings code convert` reads: each old board key's value in the team's store, undefined where it holds none. */
+/** What `rt settings code convert` reads: each old board key as the team resolves it without the user layer (the team's store, else the org's), undefined where neither holds one. */
 export function teamBoardSettings(opts: { team?: string } = {}): TeamBoardSettings {
   const read = (key: string): unknown => {
-    const row = explainSetting(key, { team: opts.team }).find((r) => r.scope === "team");
-    return row?.present ? row.value : undefined;
+    const rows = explainSetting(key, { team: opts.team });
+    const row = rows.find((r) => r.scope === "team" && r.present) ?? rows.find((r) => r.scope === "org" && r.present);
+    return row?.value;
   };
   return { ready: read("board.ready"), readyActions: read("board.readyActions"), turn: read("board.turn") };
+}
+
+/** The board code keys that replace each old board key once a team has code for them. */
+const REPLACED_BY: Record<string, string[]> = {
+  "board.ready": ["board.code.ready"],
+  "board.readyActions": ["board.code.readyActions"],
+  "board.turn": ["board.code.authorTurn", "board.code.reviewerTurn"],
+};
+
+/** The code keys whose team code replaces `key` for `team` (only running code counts); empty when none does or a read fails. */
+export function codeReplacing(key: string, team: string | null): string[] {
+  const replacedBy = REPLACED_BY[key];
+  if (!replacedBy || team === null || !TEAM_NAME_RE.test(team)) return [];
+  return replacedBy.filter((codeKey) => {
+    try {
+      return readCode(codeKey, { team }).kind === "ok";
+    } catch {
+      return false;
+    }
+  });
 }
