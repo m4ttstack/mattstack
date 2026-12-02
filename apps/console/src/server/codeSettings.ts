@@ -52,6 +52,10 @@ const UNSIGNED =
 const DECK_TIMEOUT_MS = 2_000;
 const TYPES_TIMEOUT_MS = 5_000;
 const PREVIEW_TIMEOUT_MS = 30_000;
+/** The board's own cap on a preview body; source past it is refused everywhere. */
+const CODE_MAX_BYTES = 256 * 1024;
+const TOO_LARGE = { error: 'the code is larger than 256 KB' } as const;
+const tooLarge = (ts: string) => Buffer.byteLength(ts, 'utf8') > CODE_MAX_BYTES;
 
 /** The one fetch call these helpers make, so a test can stand in for it. */
 export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
@@ -262,6 +266,7 @@ export function codeSettingsRoutes({
       } | null;
       if (typeof body?.ts !== 'string')
         return c.json({ error: 'expected { ts: string }' }, 400);
+      if (tooLarge(body.ts)) return c.json(TOO_LARGE, 413);
       const served = await board.types();
       if (!served) return c.json(BOARD_OFFLINE, 503);
       return c.json(
@@ -277,6 +282,7 @@ export function codeSettingsRoutes({
       } | null;
       if (typeof body?.ts !== 'string')
         return c.json({ error: 'expected { ts: string }' }, 400);
+      if (tooLarge(body.ts)) return c.json(TOO_LARGE, 413);
       const compiled = compileCode(body.ts);
       if (!compiled.ok)
         return c.json({ diagnostics: compiled.diagnostics }, 422);
@@ -297,6 +303,7 @@ export function codeSettingsRoutes({
       } | null;
       if (typeof body?.ts !== 'string')
         return c.json({ error: 'expected { ts: string, team?: string }' }, 400);
+      if (tooLarge(body.ts)) return c.json(TOO_LARGE, 413);
       const team = teamOf(body.team);
       if (team === undefined) return c.json({ error: 'not a team name' }, 400);
       if (team === null) return c.json({ error: 'name a team' }, 400);

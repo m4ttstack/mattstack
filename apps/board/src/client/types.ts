@@ -397,7 +397,8 @@ export interface BoardData {
   codeWarnings?: CodeWarning[];
   /** False when nothing on this board can be ready (the built-in check with
       no Slack, say), so the Ready and Not ready chips hide. Absent from an
-      older server: read it as true. */
+      older server: read it as false, since that server's rows carry no code
+      and none of them can be ready. */
   readyCanMatch?: boolean;
   /** Whether this board can hand out peer-board invites: local request, and the
       board holds the switchboard admin credential. */

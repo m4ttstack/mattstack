@@ -616,3 +616,22 @@ describe('createLiveCodeBoard', () => {
       expect(await live(respond).board.preview(KEY, 'js')).toBeNull();
   });
 });
+
+describe('code too large to save', () => {
+  const huge = `// ${'x'.repeat(256 * 1024)}\n${DEFAULT_TS}`;
+
+  it('check, preview and save refuse it with 413 and write nothing', async () => {
+    world();
+    const { app: a, pushOrg } = app();
+    for (const [method, path, body] of [
+      ['POST', `/${KEY}/check`, { ts: huge }],
+      ['POST', `/${KEY}/preview`, { ts: huge }],
+      ['PUT', `/${KEY}`, { ts: huge, team: 'widgets' }],
+    ] as const) {
+      const res = await a.request(send(method, path, body));
+      expect(res.status).toBe(413);
+    }
+    expect(existsSync(codePath('ts'))).toBe(false);
+    expect(pushOrg).not.toHaveBeenCalled();
+  });
+});

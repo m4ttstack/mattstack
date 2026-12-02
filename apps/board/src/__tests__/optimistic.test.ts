@@ -136,6 +136,23 @@ test('overlayMerging: a fired merge reads as GitLab merging on that row only', (
   expect(overlayMerging(rows, new Map())).toBe(rows);
 });
 
+test("overlayMerging: a fired merge ends the author's turn at once, as the server would once GitLab reports it", () => {
+  const code = {
+    ready: 'posted in Slack',
+    plan: [],
+    authorTurn: 'readyToMerge' as const,
+    reviewerTurn: 'assigned' as const,
+  };
+  const [one] = overlayMerging(
+    [{ ...open('u1'), code }],
+    new Map([['u1', 0]])
+  );
+  expect(one!.code).toEqual({ ...code, authorTurn: null });
+  // A row from an older server has no code to change.
+  const [bare] = overlayMerging([open('u2')], new Map([['u2', 0]]));
+  expect(bare!.code).toBeUndefined();
+});
+
 test('settleMerging holds through a lagging sync and lets go once the MR leaves or GitLab records a merge error', () => {
   const held = new Map([
     ['u1', 0],

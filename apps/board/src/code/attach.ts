@@ -16,6 +16,7 @@ import {
 } from './legacy.ts';
 import {
   createCodeRunner,
+  rowKey,
   type CodeRunner,
   type CodeWarning,
 } from './runner.ts';
@@ -180,9 +181,9 @@ export async function attachCode<T extends ServedRow>(
   }
   const { byUrl, warnings, teamKeys, legacy } = evaluation;
   return {
-    mrs: rows.map(row => ({
+    mrs: rows.map((row, i) => ({
       ...row,
-      code: byUrl.get(row.webUrl ?? '') ?? NO_CODE,
+      code: byUrl.get(rowKey(row, i)) ?? NO_CODE,
     })),
     codeWarnings: warnings,
     readyCanMatch:

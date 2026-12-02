@@ -197,7 +197,12 @@ export function overlayMerging(
   if (merging.size === 0) return mrs;
   return mrs.map(mr =>
     mr.webUrl && merging.has(mr.webUrl)
-      ? { ...mr, mergeButton: { ...mr.mergeButton, loading: true } }
+      ? {
+          ...mr,
+          mergeButton: { ...mr.mergeButton, loading: true },
+          // The server computes the turn; a merge in flight ends it.
+          ...(mr.code ? { code: { ...mr.code, authorTurn: null } } : {}),
+        }
       : mr
   );
 }

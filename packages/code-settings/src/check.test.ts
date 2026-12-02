@@ -95,6 +95,33 @@ describe('compileCode', () => {
     expect(compiled.diagnostics[0]?.line).toBe(2);
   });
 
+  test.each([
+    ['// @ts-nocheck', 1],
+    ['  // @ts-ignore', 2],
+    ['  /* @ts-expect-error */', 2],
+  ])('%s, which turns the type check off, is refused', (comment, line) => {
+    const source =
+      line === 1
+        ? `${comment}\n${VALID}`
+        : VALID.replace('  return', `${comment}\n  return`);
+    const compiled = compileCode(source);
+    expect(compiled.ok).toBe(false);
+    if (compiled.ok) return;
+    expect(compiled.diagnostics).toEqual([
+      expect.objectContaining({
+        line,
+        message: 'Team code cannot turn off the type check.',
+      }),
+    ]);
+  });
+
+  test('the same words inside a string are not a directive', () => {
+    const compiled = compileCode(
+      VALID.replace("'Labelled ready'", "'// @ts-ignore'")
+    );
+    expect(compiled.ok).toBe(true);
+  });
+
   test('a second default export is reported at its own line', () => {
     const compiled = compileCode(
       `export default function () { return null; }\nconst x = 1;\nexport default x;\n`

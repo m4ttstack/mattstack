@@ -108,6 +108,31 @@ function moduleShapeDiagnostics(
       if (exported && isDefault) countDefault(statement);
     }
   }
+  // A directive that turns the type check off would let a save through
+  // that the check exists to refuse. Comments come from the tree, so the
+  // same words in a string are never read as one.
+  const seen = new Set<number>();
+  const directives = (node: TS.Node) => {
+    const ranges = [
+      ...(t.getLeadingCommentRanges(file.text, node.pos) ?? []),
+      ...(t.getTrailingCommentRanges(file.text, node.end) ?? []),
+    ];
+    for (const range of ranges) {
+      if (seen.has(range.pos)) continue;
+      seen.add(range.pos);
+      const text = file.text.slice(range.pos, range.end);
+      if (!/@ts-(nocheck|ignore|expect-error)\b/.test(text)) continue;
+      const { line, character } = file.getLineAndCharacterOfPosition(range.pos);
+      out.push({
+        line: line + 1,
+        column: character + 1,
+        message: 'Team code cannot turn off the type check.',
+      });
+    }
+    t.forEachChild(node, directives);
+  };
+  directives(file);
+  directives(file.endOfFileToken);
   const visit = (node: TS.Node) => {
     const importCall =
       t.isCallExpression(node) &&

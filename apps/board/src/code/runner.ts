@@ -98,6 +98,10 @@ export const isCodeKey = (key: unknown): key is CodeKey =>
   typeof key === 'string' && (KEYS as string[]).includes(key);
 
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
+/** A row's key in byUrl: its url, or its place in the run when it has none,
+    so two rows without a url never share a result. */
+export const rowKey = (row: ServedRow, index: number) =>
+  row.webUrl || `\0row:${index}`;
 const urlOf = (row: ServedRow) => row.webUrl ?? '';
 
 function cap(message: string): string {
@@ -317,8 +321,9 @@ export function createCodeRunner(deps: CodeRunnerDeps): CodeRunner {
     async evaluate(rows, ctx) {
       const raw = deps.readLegacy();
       const byUrl = new Map<string, RowCode>();
-      for (const row of rows)
-        byUrl.set(urlOf(row), legacyRowCode(row, ctx, raw));
+      rows.forEach((row, i) =>
+        byUrl.set(rowKey(row, i), legacyRowCode(row, ctx, raw))
+      );
       const warnings: CodeWarning[] = [];
       const teamKeys = new Set<CodeKey>();
       const now = Date.parse(ctx.now);
@@ -365,10 +370,10 @@ export function createCodeRunner(deps: CodeRunnerDeps): CodeRunner {
             );
           continue;
         }
-        mrs ??= rows.map(row => {
+        mrs ??= rows.map((row, i) => {
           const mr = toCodeMR(row);
           return {
-            url: urlOf(row),
+            url: rowKey(row, i),
             mr,
             rowKey: hash(`${JSON.stringify(mr)}\0${seat}`),
           };

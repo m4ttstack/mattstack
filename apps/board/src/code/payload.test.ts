@@ -1,6 +1,7 @@
 /// <reference path="./api.d.ts" />
 import { describe, expect, spyOn, test } from 'bun:test';
 
+import { loadSandbox } from '@mattstack/code-settings/sandbox';
 import { getDef } from '@mattstack/rt-client';
 import type { ReadyPorts } from '../ready-actions.ts';
 import { runReadyActions } from '../ready-actions.ts';
@@ -16,7 +17,11 @@ import {
 } from './attach.ts';
 import { fixtureRow } from './fixtures.ts';
 import { legacyRowCode } from './legacy.ts';
-import type { CodeRunner, CodeWarning } from './runner.ts';
+import {
+  createCodeRunner,
+  type CodeRunner,
+  type CodeWarning,
+} from './runner.ts';
 import { codeOf, NO_CODE, type RowCode } from './types.ts';
 
 const CTX: CodeCtx = {
@@ -373,5 +378,27 @@ describe('readyPlanFor', () => {
       ok: false,
       message: 'boom',
     });
+  });
+});
+
+describe('rows with no url', () => {
+  test('each keeps its own result', async () => {
+    const NOTHING = {
+      ready: undefined,
+      readyActions: undefined,
+      turn: undefined,
+    };
+    const runner = createCodeRunner({
+      readCode: () => ({ kind: 'none' }),
+      readLegacy: () => NOTHING,
+      sandbox: loadSandbox,
+    });
+    const posted = {
+      ...fixtureRow({ webUrl: undefined }),
+      slack: { status: 'found', reactions: [], posted: true },
+    } as never;
+    const quiet = fixtureRow({ webUrl: undefined });
+    const r = await attachCode(runner, [posted, quiet], CTX);
+    expect(r.mrs.map(m => m.code.ready)).toEqual(['posted in Slack', null]);
   });
 });
