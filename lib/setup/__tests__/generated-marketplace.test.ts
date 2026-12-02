@@ -178,4 +178,61 @@ describe("signed orgs pin each team pack to its accepted commit", () => {
       m.world.cleanupOrgWorlds();
     }
   });
+
+  test("a Mac whose org scope is held clears the generated marketplace it wrote before", async () => {
+    const s = await signedWorld();
+    try {
+      await s.check();
+      await s.m.gm.writeGeneratedMarketplace(s.w.p, "acme");
+      expect(generated(s.m, s.w.home).plugins).toHaveLength(1);
+      s.m.fs.rmSync((await import("../../../packages/rt-client/src/settings/trust-paths.ts")).trustRecordPath("acme", "main"));
+      const r = await s.m.gm.writeGeneratedMarketplace(s.w.p, "acme");
+      expect(generated(s.m, s.w.home)).toMatchObject({ name: "acme", plugins: [] });
+      expect(r.changed).toBe(true);
+    } finally {
+      s.cleanup();
+    }
+  });
+
+  test("a local link pins its team to this Mac's unpushed commit", async () => {
+    const s = await signedWorld();
+    try {
+      const record = await s.check();
+      const { commit, manifest } = await s.w.change({ scope: "team:widgets", edit: s.pack("mine"), signer: "dev2" });
+      await s.m.store.recordLocalSign({ git: s.w.git, record, scope: "team:widgets", manifest, commit, head: commit });
+      expect(s.w.git_("rev-parse", "mattstack/accepted/team-widgets^{commit}").trim()).toBe(commit);
+    } finally {
+      s.cleanup();
+    }
+  });
+
+  test("a branch named like a pin tag is removed, so it cannot shadow the tag for Claude Code", async () => {
+    const s = await signedWorld();
+    try {
+      s.w.git_("branch", "mattstack/accepted/team-widgets", s.w.conversion);
+      await s.check();
+      expect(s.w.git_("branch", "--list", "mattstack/accepted/*").trim()).toBe("");
+      expect(s.w.git_("rev-parse", "mattstack/accepted/team-widgets^{commit}").trim()).toBe(s.accepted);
+    } finally {
+      s.cleanup();
+    }
+  });
+
+  test("a pin tag git cannot move is reported, not thrown, after the record is saved", async () => {
+    const s = await signedWorld();
+    try {
+      const record = await s.check();
+      const failing = { run: async () => ({ code: 1, stdout: "" }), bytes: s.w.git.bytes };
+      expect(await s.m.store.syncPinTags(failing, record)).toEqual(["refs/tags/mattstack/accepted/org", "refs/tags/mattstack/accepted/team-widgets"]);
+    } finally {
+      s.cleanup();
+    }
+  });
+
+  test("a pack folder named like an object's own property is not taken for a listed team", async () => {
+    const m = await signedImports();
+    const refs = { marketplace: "mattstack/accepted/org", teams: { widgets: "mattstack/accepted/team-widgets" }, others: "mattstack/accepted/org" };
+    expect(m.gm.refForPath(refs)("mattstack/teams/constructor/plugin")).toBe("mattstack/accepted/org");
+    expect(m.gm.refForPath(refs)("mattstack/teams/__proto__/plugin")).toBe("mattstack/accepted/org");
+  });
 });

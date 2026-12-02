@@ -1,8 +1,8 @@
 /**
  * Which `ref` a git-subdir plugin source can take, proven against the installed Claude Code under a throwaway HOME
  * and config folder. Claude Code clones with `--branch`, so a branch or tag name works and a bare commit sha or a
- * non-branch ref does not; rt pins a signed org's packs with a tag for that reason. Skipped where no `claude` is on
- * PATH (CI).
+ * non-branch ref does not; rt pins a signed org's packs with a tag for that reason, and an update after the tag moves
+ * lands the newer commit. Skipped where no `claude` is on PATH (CI).
  */
 
 import { describe, expect, test } from "bun:test";
@@ -12,9 +12,21 @@ import { join } from "path";
 
 const claude = Bun.which("claude");
 
+/** A setup git call; a failure throws, so it never reads as a pin form failing. */
 function sh(cwd: string, ...argv: string[]): string {
   const r = Bun.spawnSync(argv, { cwd, env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: cwd, GIT_CONFIG_NOSYSTEM: "1" }, stdout: "pipe", stderr: "pipe" });
+  if (r.exitCode !== 0) throw new Error(`${argv.join(" ")} failed: ${new TextDecoder().decode(r.stderr)}`);
   return new TextDecoder().decode(r.stdout).trim();
+}
+
+function claudeEnv(root: string, label: string): Record<string, string> {
+  const home = join(root, `home-${label}`);
+  return { HOME: home, PATH: process.env.PATH ?? "/usr/bin:/bin", CLAUDE_CONFIG_DIR: join(home, ".claude") };
+}
+
+function installedSkill(root: string, label: string): string | null {
+  const skills = filesUnder(join(root, `home-${label}`, ".claude", "plugins", "cache")).filter((f) => f.endsWith("SKILL.md"));
+  return skills.length === 0 ? null : skills.map((f) => readFileSync(f, "utf8")).join("\n");
 }
 
 function filesUnder(dir: string): string[] {
@@ -35,7 +47,7 @@ function installAt(root: string, ref: string, label: string): string | null {
   mkdirSync(join(market, ".claude-plugin"), { recursive: true });
   mkdirSync(home, { recursive: true });
   writeFileSync(join(market, ".claude-plugin", "marketplace.json"), JSON.stringify({ name: `m${label}`, owner: { name: "t" }, plugins: [{ name: "p", source: { source: "git-subdir", url: `file://${join(root, "repo")}`, path: "packs/p", ref } }] }));
-  const env = { HOME: home, PATH: process.env.PATH ?? "/usr/bin:/bin", CLAUDE_CONFIG_DIR: join(home, ".claude") };
+  const env = claudeEnv(root, label);
   Bun.spawnSync([claude!, "plugin", "marketplace", "add", market], { cwd: root, env, stdout: "ignore", stderr: "ignore", timeout: 60_000 });
   const installed = Bun.spawnSync([claude!, "plugin", "install", `p@m${label}`], { cwd: root, env, stdout: "ignore", stderr: "ignore", timeout: 120_000 });
   if (installed.exitCode !== 0) return null;
@@ -44,7 +56,7 @@ function installAt(root: string, ref: string, label: string): string | null {
 }
 
 describe.skipIf(claude === null)("git-subdir pin forms", () => {
-  test("a tag pins the plugin to its commit; a bare sha and a non-branch ref do not install", () => {
+  test("a tag pins the plugin to its commit, and moving the tag lands the newer commit on update", () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "rt-pin-proof-")));
     try {
       const repo = join(root, "repo");
@@ -62,10 +74,19 @@ describe.skipIf(claude === null)("git-subdir pin forms", () => {
       sh(repo, "git", "tag", "mattstack/accepted/team-p", first);
       sh(repo, "git", "update-ref", "refs/mattstack/accepted/team-p", first);
       expect(installAt(root, "mattstack/accepted/team-p", "tag")).toContain("hi v1");
-      expect(installAt(root, first, "sha")).toBeNull();
-      expect(installAt(root, "refs/mattstack/accepted/team-p", "ref")).toBeNull();
+      // Moving the tag to a newer accepted commit with a new version lands through Claude Code's own update.
+      writeFileSync(join(repo, "packs", "p", ".claude-plugin", "plugin.json"), '{"name":"p","version":"1.0.1"}\n');
+      sh(repo, "git", "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-qam", "three");
+      sh(repo, "git", "tag", "-f", "mattstack/accepted/team-p", "HEAD");
+      const env = claudeEnv(root, "tag");
+      Bun.spawnSync([claude!, "plugin", "marketplace", "update", "mtag"], { cwd: root, env, stdout: "ignore", stderr: "ignore", timeout: 60_000 });
+      Bun.spawnSync([claude!, "plugin", "update", "p@mtag"], { cwd: root, env, stdout: "ignore", stderr: "ignore", timeout: 120_000 });
+      expect(installedSkill(root, "tag")).toContain("hi v2");
+      // A bare sha and a refs/mattstack/accepted/* ref failed to install on Claude Code 2.1.334 (the plan's Step 1,
+      // ledgered); they are not asserted, since a Claude Code that learns either form changes nothing for rt.
+      void first;
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
-  }, 600_000);
+  }, 300_000);
 });

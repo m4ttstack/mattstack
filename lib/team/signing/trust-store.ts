@@ -1,4 +1,5 @@
 import { chmodSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeSync } from "fs";
+import { warn } from "../../ui/warn.ts";
 import { dirname, join } from "path";
 import { TRUST_LOCK_OWNER, trustBranchDir, trustCopyDir, trustLockPath, trustRecordPath, trustRecordPathUnder, trustScopeDir } from "../../../packages/rt-client/src/settings/trust-paths.ts";
 import { sha256Hex } from "./canonical.ts";
@@ -275,14 +276,26 @@ export function acceptedPinRef(scope: ScopeId): string {
   return `mattstack/accepted/${scopeDirName(scope)}`;
 }
 
-/** Points each scope's pin tag at its newest local or accepted link's commit, and removes the tag of a scope with neither. */
-export async function syncPinTags(git: Git, record: TrustRecord): Promise<void> {
+/**
+ * Points each scope's pin tag at its newest local or accepted link's commit and removes the tag of a scope with neither.
+ * A branch of the same name goes too: Claude Code's `clone --branch` would take it before the tag. Returns the tags git
+ * could not point; the record is already saved, and the next write points them again.
+ */
+export async function syncPinTags(git: Git, record: TrustRecord): Promise<string[]> {
+  const failed: string[] = [];
   for (const scope of scopesOf(record.state.scopes, record.local, record.serve)) {
     const commit = record.local[scope]?.commit ?? record.state.scopes[scope]?.commit;
     const ref = `refs/tags/${acceptedPinRef(scope)}`;
+    await git.run(["update-ref", "-d", `refs/heads/${acceptedPinRef(scope)}`]);
     const r = commit === undefined ? await git.run(["update-ref", "-d", ref]) : await git.run(["update-ref", ref, commit]);
-    if (r.code !== 0 && commit !== undefined) throw new Error(`git could not point ${ref} at ${commit} (exit ${r.code})`);
+    if (r.code !== 0 && commit !== undefined) failed.push(ref);
   }
+  return failed;
+}
+
+async function repointPins(git: Git, record: TrustRecord): Promise<void> {
+  const failed = await syncPinTags(git, record);
+  if (failed.length > 0) warn("trust-store", `git could not point ${failed.join(", ")} at the accepted commits; the next write tries again`, { context: { org: record.org, branch: record.branch } });
 }
 
 const scopesOf = (...maps: Partial<Record<ScopeId, unknown>>[]): ScopeId[] => [...new Set(maps.flatMap((m) => Object.keys(m) as ScopeId[]))].sort();
@@ -328,7 +341,7 @@ export async function applyWalk(o: { git: Git; record: TrustRecord; result: { ou
     await ensureCopies(git, next);
     saveTrustRecord(next);
     prune(next, onDisk);
-    await syncPinTags(git, next);
+    await repointPins(git, next);
     return next;
   });
 }
@@ -345,7 +358,7 @@ export async function recordLocalSign(o: { git: Git; record: TrustRecord; scope:
     await ensureCopies(git, next);
     saveTrustRecord(next);
     prune(next, onDisk);
-    await syncPinTags(git, next);
+    await repointPins(git, next);
     return next;
   });
 }

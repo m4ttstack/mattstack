@@ -1,5 +1,6 @@
 import { existsSync, lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, writeFileSync } from "fs";
-import { dirname, join, posix, relative, sep } from "path";
+import { orgIsSigned } from "../../packages/rt-client/src/settings/trust-serve.ts";
+import { basename, dirname, join, posix, relative, sep } from "path";
 import { CLAUDE_BIN_FALLBACKS } from "../claude-bin.ts";
 import { fullyInScope, needsStaging, outOfScopeSides, packRelative, packSideChanges, parsePorcelain, parsePorcelainEntries, pendingSignature, pruneEmptiedDirs, touchesPack, withHashes, type HashedFile, type PendingFile, type PorcelainEntry } from "./changes.ts";
 import { gateVerdict, MOVED_SENTENCE, showMarkerAt, shownDataBranch, updateSentence, type GateVerdict } from "../team/org-layout.ts";
@@ -693,8 +694,9 @@ export async function syncPack(pack: PackInfo, engine: SyncEngine, deps: SyncDep
       if (orgClone !== null) {
         orgRef = (deps.orgInstallRef ?? ((dir: string) => generatedMarketplaceRef(createRealProbes(), dir)))(orgClone);
         if (packBranch !== orgRef) {
-          orgOffRef = `the org clone is on ${packBranch}, not ${orgRef}, and only work committed on ${orgRef} installs`;
-          warnings.push(`The org clone at ${orgClone} is on ${packBranch}, not ${orgRef}. Only work committed on ${orgRef} installs, so the installed pack stays as it is until the clone is back on ${orgRef}`);
+          const lands = orgIsSigned(basename(orgClone)) ? `committed on ${orgRef} and accepted` : `committed on ${orgRef}`;
+          orgOffRef = `the org clone is on ${packBranch}, not ${orgRef}, and only work ${lands} installs`;
+          warnings.push(`The org clone at ${orgClone} is on ${packBranch}, not ${orgRef}. Only work ${lands} installs, so the installed pack stays as it is until the clone is back on ${orgRef}`);
         }
       }
     }

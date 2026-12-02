@@ -88,14 +88,16 @@ export function generatedMarketplaceRef(p: Pick<Probes, "readFile" | "home">, cl
 export type PackRefs = { marketplace: string | null; teams: Record<string, string | null>; others: string | null };
 
 export function packRefs(p: Pick<Probes, "readFile" | "home">, org: string): PackRefs {
-  const cloneDir = orgDirUnder(p.home, org);
   if (!orgIsSigned(org, p.home)) {
-    const branch = generatedMarketplaceRef(p, cloneDir);
+    const branch = generatedMarketplaceRef(p, orgDirUnder(p.home, org));
     return { marketplace: branch, teams: {}, others: branch };
   }
-  const record = signedRecord(p, org);
+  return signedPackRefs(p, org, signedRecord(p, org));
+}
+
+function signedPackRefs(p: Pick<Probes, "readFile" | "home">, org: string, record: TrustRecord | null): PackRefs {
   if (record === null) return { marketplace: null, teams: {}, others: null };
-  const pin = (scope: ScopeId): string | null => (record.local[scope] ?? record.state.scopes[scope] ? acceptedPinRef(scope) : null);
+  const pin = (scope: ScopeId): string | null => (scope in record.local || scope in record.state.scopes ? acceptedPinRef(scope) : null);
   const teams: Record<string, string | null> = {};
   for (const team of listedTeams(p, org)) teams[team] = pin(`team:${team}`);
   return { marketplace: pin("org"), teams, others: pin("org") };
@@ -121,8 +123,32 @@ function listedTeams(p: Pick<Probes, "readFile" | "home">, org: string): string[
 export function refForPath(refs: PackRefs): PluginRef {
   return (path) => {
     const team = /^mattstack\/teams\/([^/]+)\//.exec(`${path}/`)?.[1];
-    return team !== undefined && team in refs.teams ? refs.teams[team]! : refs.others;
+    return team !== undefined && Object.hasOwn(refs.teams, team) ? refs.teams[team]! : refs.others;
   };
+}
+
+/**
+ * A held org scope serves no packs: a marketplace written before (an unsigned org, or an accepted state since lost)
+ * keeps its name and drops every plugin, so Claude Code's next update installs nothing from the tip.
+ */
+function clearServedPacks(p: Pick<Probes, "readFile" | "writeFile" | "rename" | "mkdirp">, path: string): GeneratedMarketplaceResult {
+  const file = join(path, ".claude-plugin", "marketplace.json");
+  const held = "this Mac holds the org's own settings, so it serves no team packs yet";
+  const raw = p.readFile(file);
+  if (raw === null) return { path, changed: false, skipped: held, dropped: [] };
+  let existing: Record<string, unknown>;
+  try {
+    existing = JSON.parse(raw) as Record<string, unknown>;
+  } catch {
+    existing = {};
+  }
+  if (typeof existing.name !== "string" || existing.name === "") return { path, changed: false, skipped: held, dropped: [] };
+  const json = `${JSON.stringify({ ...existing, plugins: [] }, null, 2)}\n`;
+  if (raw === json) return { path, changed: false, skipped: held, dropped: [] };
+  const tmp = `${file}.tmp-${process.pid}`;
+  p.writeFile(tmp, json);
+  p.rename(tmp, file);
+  return { path, changed: true, skipped: held, dropped: [] };
 }
 
 export interface GeneratedMarketplaceResult {
@@ -142,12 +168,14 @@ export async function writeGeneratedMarketplace(
 ): Promise<GeneratedMarketplaceResult> {
   const path = generatedMarketplaceDir(p.home, org);
   const cloneDir = orgDirUnder(p.home, org);
-  const refs = packRefs(p, org);
-  const record = orgIsSigned(org, p.home) ? signedRecord(p, org) : null;
+  const signed = orgIsSigned(org, p.home);
+  // One read of the record: the refs and the tags they name come from the same state.
+  const record = signed ? signedRecord(p, org) : null;
+  const refs = signed ? signedPackRefs(p, org, record) : packRefs(p, org);
   // The tags are rt's own; re-pointed from the record first, so a tag a fetch brought in is never what installs.
   if (record !== null) await syncPinTags(gitAt(cloneDir), record);
   const ref = refs.marketplace;
-  if (ref === null) return { path, changed: false, skipped: "this Mac holds the org's own settings, so it serves no team packs yet", dropped: [] };
+  if (ref === null) return clearServedPacks(p, path);
   const shown = await p.exec(["git", "-C", cloneDir, "show", `${ref}:.claude-plugin/marketplace.json`], { env: { LC_ALL: "C" }, timeoutMs: PACK_EXEC_TIMEOUT_MS });
   if (shown.code !== 0) {
     const missing = /does not exist in|exists on disk, but not in|invalid object name/.test(shown.stderr);

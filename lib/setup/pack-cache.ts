@@ -116,9 +116,10 @@ async function showAt(p: Pick<Probes, "exec">, clone: string, ref: string, path:
  * manifest or floor git could not read). Callers must treat that as
  * "outside the converge", never as a version mismatch.
  *
- * The org file, each version and each floor are read at the org's data
- * branch, the ref Claude installs from through the generated marketplace: a
- * working tree ahead of it must not read as an update Claude can never land.
+ * The org file, each version and each floor are read at the ref Claude
+ * installs from through the generated marketplace (packRefs: the data branch,
+ * or on a signed org each scope's accepted pin): a working tree ahead of it
+ * must not read as an update Claude can never land.
  *
  * `only` unset serves every entry; a name serves that pack alone; null serves
  * none, for a Mac on no team.
