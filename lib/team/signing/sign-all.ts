@@ -77,6 +77,21 @@ export async function signAllScopes(o: { git: Git; identity: OrgIdentity; branch
 }
 
 /**
+ * Commits what the index holds as one signed state of the org and returns the commit: the one place an org is signed
+ * into being (create, the conversion, a recovery), since commitSigned needs a record those steps have not written yet.
+ */
+export async function commitSignedState(git: Git, message: string): Promise<string> {
+  const r = await git.run(["commit", "-q", "-m", message]);
+  if (r.code !== 0) throw new Error(`git commit failed (exit ${r.code})`);
+  return (await must(git, ["rev-parse", "HEAD"])).trim();
+}
+
+/** Takes back a signed state commitSignedState made that was not published: the clone goes back to `to`. */
+export async function dropSignedState(git: Git, to: string): Promise<void> {
+  await must(git, ["reset", "-q", "--hard", to]);
+}
+
+/**
  * This Mac's own trust record for an org it signed into being at `commit` (create, convert, recover): every scope
  * accepted at the manifest there, whatever its seq, served from the tree when HEAD is `commit`. It replaces any record
  * this Mac held, and marks the Mac bootstrapped, so it never bootstraps from a conversion. Refuses, writing nothing, a

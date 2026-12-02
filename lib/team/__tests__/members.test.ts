@@ -1042,6 +1042,13 @@ describe("membersSetTeams", () => {
     expect(six.writes).toEqual([]);
   });
 
+  test("a copy whose pointer still says 5 while its marker says 6 reads as 6, as setSetting's guard does", () => {
+    const { p, seams, writes } = world("dev2", "acme", 6);
+    p.writeFile(`${HOME}/.mattstack/orgs/acme/.mattstack.jsonc`, JSON.stringify({ role: "org", org: "acme", layout: 5, dataBranch: "mattstack" }));
+    expect(() => memberActions.membersSetTeams(p, seams, "acme", "dev2", [])).toThrow("Only an org admin can move people between teams");
+    expect(writes).toEqual([]);
+  });
+
   test("an org admin still moves people between teams at layout 6", () => {
     const { p, seams, writes } = world("dev1", "acme", 6);
     expect(memberActions.membersSetTeams(p, seams, "acme", "dev2", ["gadgets"])).toMatchObject({ teams: ["gadgets"] });

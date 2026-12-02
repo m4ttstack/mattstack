@@ -14,11 +14,10 @@
 import { roleOf } from "../../packages/rt-client/src/settings/org-roles.ts";
 import { UserActionableError } from "../errors.ts";
 import { anchoredState, type Anchor } from "./signing/anchor.ts";
-import { checkOrg } from "./signing/check-org.ts";
 import type { Git } from "./signing/git.ts";
 import { manifestHash, manifestPath, parseManifest } from "./signing/manifest.ts";
 import { orgStateAt } from "./signing/org-state.ts";
-import { loadTrustRecord, saveTrustRecord, withTrustLock, type TrustRecord } from "./signing/trust-store.ts";
+import { applyWalk, loadTrustRecord, saveTrustRecord, withTrustLock, type TrustRecord } from "./signing/trust-store.ts";
 import type { LiveChecks, Manifest, OrgIdentity, ScopeId } from "./signing/types.ts";
 import type { Choice, WalkResult } from "./signing/walk.ts";
 import { walk } from "./signing/walk.ts";
@@ -62,22 +61,24 @@ async function acceptedChain(c: AdoptContext, record: TrustRecord, scope: ScopeI
   return chain;
 }
 
-async function side(c: AdoptContext, scope: ScopeId, keep: string, title: string, links: Seen[], base: string | null): Promise<Side> {
-  const files = base === null ? [] : await lines(c.git, ["diff", "--name-only", base, keep]);
+/** `to` is the commit the side's changes run to, `keep` unless the pick names an earlier commit (a restore's fork point). */
+async function side(c: AdoptContext, scope: ScopeId, keep: string, title: string, links: Seen[], base: string | null, to: string = keep): Promise<Side> {
+  const files = base === null ? [] : await lines(c.git, ["diff", "--name-only", base, to]);
   return { keep, title, links: links.map((l) => ({ seq: l.manifest.body.seq, signer: l.manifest.body.signer.username, commit: l.commit })), files: files.filter((f) => f.startsWith(scope === "org" ? "" : `mattstack/teams/${scope.slice("team:".length)}/`)) };
 }
 
 /** What is stuck for `scope`: a stopped restore first, then an undecided merge, then a fork in this Mac's chain. */
-export async function findStuck(c: AdoptContext, record: TrustRecord, scope: ScopeId): Promise<Stuck> {
+/** `pending`: merge picks made earlier in this run and not saved yet, which the walk applies first, innermost out. */
+export async function findStuck(c: AdoptContext, record: TrustRecord, scope: ScopeId, pending: Choice[] = []): Promise<Stuck> {
   if (record.outcomes[scope]?.kind === "rewound") {
     const chain = await acceptedChain(c, record, scope);
     const inHistory = await manifestsIn(c.git, c.tip, scope);
     const fork = chain.find((l) => inHistory.has(l.hash));
     const newest = [...inHistory.values()].sort((a, b) => b.manifest.body.seq - a.manifest.body.seq)[0];
     if (fork === undefined || newest === undefined || chain[0] === undefined) return { kind: "none" };
-    return { kind: "restore", mine: { seq: chain[0].manifest.body.seq, signer: chain[0].manifest.body.signer.username }, history: await side(c, scope, fork.commit, "the chain in the history", [newest], fork.commit) };
+    return { kind: "restore", mine: { seq: chain[0].manifest.body.seq, signer: chain[0].manifest.body.signer.username }, history: await side(c, scope, fork.commit, "the chain in the history", [newest], fork.commit, newest.commit) };
   }
-  const result = await walk({ git: c.git, identity: c.identity, branch: c.branch, state: record.state, tip: c.tip, live: c.live, choices: record.choices });
+  const result = await walk({ git: c.git, identity: c.identity, branch: c.branch, state: record.state, tip: c.tip, live: c.live, choices: [...record.choices, ...pending] });
   if (result.undecidedMerge !== null) {
     const { merge, parents } = result.undecidedMerge;
     const base = (await lines(c.git, ["merge-base", "--octopus", ...parents]))[0] ?? null;
@@ -104,19 +105,36 @@ export async function findStuck(c: AdoptContext, record: TrustRecord, scope: Sco
   return { kind: "none" };
 }
 
+/** How the walk words a hold at an undecided merge (settle and walkTeam). */
+const MERGE_HOLD = "a merge after the walk mark could not be decided";
+
+/** The merge picks this Mac holds that decide nothing now, with why. */
+export async function unusedChoicesNow(c: AdoptContext, record: TrustRecord): Promise<WalkResult["unusedChoices"]> {
+  return (await walk({ git: c.git, identity: c.identity, branch: c.branch, state: record.state, tip: c.tip, live: c.live, choices: record.choices })).unusedChoices;
+}
+
 export const ADOPT_RECOVER_HINT = "remove the other person's push access on the forge, then run rt team recover";
 
 /**
  * Applies an owner's pick for what `findStuck` found and walks. Refuses, putting the record back, when the walk does
  * not accept the scope, a merge pick goes unused, or the accepted roles no longer name `by` as an org owner.
  */
-export async function adoptPick(c: AdoptContext, o: { scope: ScopeId; stuck: Exclude<Stuck, { kind: "none" }>; keep: string; by: string; now: Date }): Promise<{ record: TrustRecord; unusedChoices: WalkResult["unusedChoices"] }> {
+export type AdoptOutcome = { saved: true; record: TrustRecord; unusedChoices: WalkResult["unusedChoices"] } | { saved: false; pending: Choice[] };
+
+/**
+ * `pending`: merge picks made earlier in this run. A merge pick that leaves the scope held only at a further merge out is
+ * returned unsaved with the others (`saved: false`), and all of them are judged and saved together once the walk
+ * accepts the scope, so an inner pick is never kept on its own word.
+ */
+export async function adoptPick(c: AdoptContext, o: { scope: ScopeId; stuck: Exclude<Stuck, { kind: "none" }>; keep: string; by: string; now: Date; pending?: Choice[] }): Promise<AdoptOutcome> {
   const before = loadTrustRecord(c.org, c.branch);
   if (before === null) throw new UserActionableError("adopt-not-anchored", "This Mac does not trust the org's signed data yet, so there is nothing to adopt from");
   const adoption = { scope: o.scope, kind: o.stuck.kind, keep: o.keep, at: o.now.toISOString(), by: o.by };
   let next: TrustRecord;
+  const pending = o.pending ?? [];
   if (o.stuck.kind === "merge") {
-    next = { ...before, choices: [...before.choices, { scope: o.scope, kind: "merge", keep: o.keep }], adopted: [...before.adopted, adoption] };
+    const picks: Choice[] = [...pending, { scope: o.scope, kind: "merge", keep: o.keep }];
+    next = { ...before, choices: [...before.choices, ...picks], adopted: [...before.adopted, ...picks.map((p) => ({ ...adoption, keep: p.keep }))] };
   } else {
     // Back to links this Mac already accepted and the history still holds; the walk then judges the pick by the normal rules.
     const scopes: Anchor["scopes"] = {};
@@ -131,31 +149,28 @@ export async function adoptPick(c: AdoptContext, o: { scope: ScopeId; stuck: Exc
     const choices: Choice[] = o.stuck.kind === "fork" ? [...before.choices.filter((x) => !(x.kind === "fork" && x.scope === o.scope)), { scope: o.scope, kind: "fork", keep: o.keep }] : before.choices;
     next = { ...before, state, local: {}, outcomes: {}, serve: {}, choices, adopted: [...before.adopted, adoption] };
   }
-  await withTrustLock(c.org, c.branch, () => saveTrustRecord(next));
-  const putBack = async (title: string, why: string, nextStep?: string): Promise<never> => {
-    await withTrustLock(c.org, c.branch, () => saveTrustRecord(before));
+  // Judged in memory first: a pick the walk does not accept never reaches the record.
+  const result = await walk({ git: c.git, identity: c.identity, branch: c.branch, state: next.state, tip: c.tip, live: c.live, choices: next.choices });
+  const refuse: (title: string, why: string, nextStep?: string) => never = (title, why, nextStep) => {
     throw new UserActionableError("adopt-refused", title, {}, { why, ...(nextStep === undefined ? {} : { next: nextStep }) });
   };
-  let checked: Awaited<ReturnType<typeof checkOrg>>;
-  try {
-    checked = await checkOrg({ org: c.org, branch: c.branch, identity: c.identity, git: c.git, tip: c.tip, head: c.head, live: c.live });
-  } catch (err) {
-    await withTrustLock(c.org, c.branch, () => saveTrustRecord(before));
-    throw err;
+  const ours = new Set([...pending.map((p) => p.keep), o.keep]);
+  const unusedOurs = o.stuck.kind === "merge" ? result.unusedChoices.find((u) => ours.has(u.choice.keep)) : undefined;
+  if (unusedOurs !== undefined) refuse("That pick decided nothing", unusedOurs.reason);
+  const outcome = result.outcomes[o.scope];
+  // Held only at a further merge out: keep this pick with the earlier ones, unsaved, and ask about that merge next.
+  if (o.stuck.kind === "merge" && outcome?.kind === "cant-bridge" && outcome.reason.startsWith(MERGE_HOLD) && result.undecidedMerge !== null && result.undecidedMerge.merge !== o.stuck.merge) {
+    return { saved: false, pending: [...pending, { scope: o.scope, kind: "merge", keep: o.keep }] };
   }
-  if ("notAnchored" in checked) return putBack("This Mac lost its trust record while adopting", "Nothing changed.");
-  if (o.stuck.kind === "merge" && checked.unusedChoices.some((u) => u.choice.keep === o.keep)) {
-    return putBack("That pick decided nothing", checked.unusedChoices.find((u) => u.choice.keep === o.keep)!.reason);
+  if (outcome?.kind !== "accepted") {
+    refuse("The side you picked is not valid from what this Mac already accepted, so rt kept what it had", outcome === undefined ? "The walk did not reach the scope." : `It reads as ${outcome.kind.replace("-", " ")}.`);
   }
-  const outcome = checked.record.outcomes[o.scope];
-  // A merge pick that the walk used is progress even when it stops at the next merge out, which adopt asks about next.
-  const nextMerge = o.stuck.kind === "merge" && outcome?.kind === "cant-bridge" && checked.undecidedMerge !== null && checked.undecidedMerge.merge !== o.stuck.merge;
-  if (outcome?.kind !== "accepted" && !nextMerge) {
-    return putBack("The side you picked is not valid from what this Mac already accepted, so rt kept what it had", outcome === undefined ? "The walk did not reach the scope." : `It reads as ${outcome.kind.replace("-", " ")}.`);
+  const org = result.state.scopes.org;
+  if (org === undefined) refuse("The org's own state is not accepted on that side, so rt kept what it had", "Adopt needs the org's roles to know who owns it.");
+  if (roleOf(o.by, (await orgStateAt(c.git, org.commit)).roles).kind !== "org-owner") {
+    refuse(`The chain you picked no longer names ${o.by} as an org owner, so adopting it cannot help`, `To take the org back, ${ADOPT_RECOVER_HINT}.`, "rt team recover --owners <username>");
   }
-  const org = checked.record.state.scopes.org;
-  if (org !== undefined && roleOf(o.by, (await orgStateAt(c.git, org.commit)).roles).kind !== "org-owner") {
-    return putBack(`The chain you picked no longer names ${o.by} as an org owner, so adopting it cannot help`, `To take the org back, ${ADOPT_RECOVER_HINT}.`, "rt team recover --owners <username>");
-  }
-  return { record: checked.record, unusedChoices: checked.unusedChoices };
+  await withTrustLock(c.org, c.branch, () => saveTrustRecord(next));
+  const record = await applyWalk({ git: c.git, record: next, result, tip: c.tip, head: c.head });
+  return { saved: true, record, unusedChoices: result.unusedChoices };
 }

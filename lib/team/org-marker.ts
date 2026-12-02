@@ -76,6 +76,19 @@ export function parseMarker(raw: string | null): MarkerState {
   return { kind: "org", org, dataBranch: typeof dataBranch === "string" ? dataBranch : null, layout: typeof layout === "number" ? layout : role === "org" ? ORG_LAYOUT_ABSENT_DEFAULT : 1 };
 }
 
+/**
+ * The highest layout either marker file in `dir` names, read through the probes; 0 when neither names one. Like
+ * trust-serve's markerLayoutAt, a pointer and a folder marker that disagree err toward the newer rule.
+ */
+export function orgLayoutOn(p: Pick<Probes, "readFile">, dir: string): number {
+  let best = 0;
+  for (const rel of [POINTER_REL, ORG_MARKER_REL]) {
+    const m = parseMarker(p.readFile(join(dir, rel)));
+    if (m.kind === "org" && m.layout > best) best = m.layout;
+  }
+  return best;
+}
+
 /** A copy on `main` may hold only the root pointer, a copy on the data branch only the folder marker. */
 export function markerState(p: Pick<Probes, "readFile">, dir: string): MarkerState {
   return parseMarker(p.readFile(join(dir, POINTER_REL)) ?? p.readFile(join(dir, ORG_MARKER_REL)));

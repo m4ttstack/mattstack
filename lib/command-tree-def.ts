@@ -3557,7 +3557,7 @@ export const TREE: Record<string, CommandNode> = {
         fn: "teamAdopt",
         omitBehavior: "picker",
         args: [
-          { name: "Scope", type: "text", placeholder: "widgets", hint: "org, or the team that is held" },
+          { name: "Scope", type: "text", placeholder: "widgets", hint: "org, or the team that is held; a held one is offered when left out", optional: true },
           { name: "Team", flag: "--team", type: "text", placeholder: "acme", hint: "Which org clone; your only one when left out" },
         ],
       },

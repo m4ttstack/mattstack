@@ -99,12 +99,14 @@ export async function teamRecover(args: string[], _ctx: CommandContext = {}, dep
   if (identity === null) throw new UserActionableError("recover-no-forge", "rt signs org data only on a GitHub or GitLab repo");
   const git = gitAt(dir);
   const result = await recoverOrg({ git, dir, org: slug, branch, identity, caller, owners, live: await deps.live(p, slug, branch, git), signer: await deps.signer(caller), ...(deps.push === undefined ? {} : { push: deps.push }) });
+  const teamOwners = Object.fromEntries(Object.entries(result.teams).map(([team, t]) => [team, t.owners]));
   if (json) {
-    deps.print(JSON.stringify({ ok: true, commit: result.commit, owners }));
+    deps.print(JSON.stringify({ ok: true, commit: result.commit, owners, teamOwners }));
     return;
   }
   out.print(
     out.line("done", `Recovered ${slug} for ${owners.join(", ")}`, `Signed and published in ${result.commit.slice(0, 12)}`),
-    out.callout("next", "Re-anchor each member: ", out.cmd("rt team anchor issue <username>")),
+    ...(Object.keys(teamOwners).length > 0 ? [out.section("Team owners kept from the org's signed state", undefined, ...Object.entries(teamOwners).map(([team, list]) => out.kv(team, list.length === 0 ? "none" : list.join(", "))))] : []),
+    out.callout("next", ["Re-anchor each member: ", out.cmd("rt team anchor issue <username>")]),
   );
 }

@@ -36,7 +36,7 @@ import { SettingsOwnershipRefusal } from "../../packages/rt-client/src/settings/
 import { setSetting } from "../settings/write.ts";
 import { UserActionableError } from "../errors.ts";
 import type { Probes } from "../setup/probes.ts";
-import { markerState } from "./org-marker.ts";
+import { orgLayoutOn } from "./org-marker.ts";
 import { parseOriginUrl } from "../setup/team-settings.ts";
 import { revokeRead, type RevokeAccess } from "./forge.ts";
 import { canonicalHandle, realReadAdminSecret, realReadLocalSecret, revokeBoard, type ReadAdminSecret, type ReadLocalSecret } from "./board-peers.ts";
@@ -279,10 +279,8 @@ export interface MembersSetResult {
   previous: string[];
 }
 
-/** The org clone's layout as its marker names it, read through the probes. */
 function orgLayoutOf(p: Probes, slug: string): number {
-  const marker = markerState(p, orgDirUnder(p.home, slug));
-  return marker.kind === "org" ? marker.layout : 0;
+  return orgLayoutOn(p, orgDirUnder(p.home, slug));
 }
 
 function rosterOnlyStore(roster: unknown) {

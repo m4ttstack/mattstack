@@ -14,14 +14,15 @@ import { ORG_STORE_REL } from "../../packages/rt-client/src/settings/paths.ts";
 import type { OrgRoles } from "../../packages/rt-client/src/settings/active-team.ts";
 import { UserActionableError } from "../errors.ts";
 import { childEnv, runCapture } from "../subprocess.ts";
-import { KEYS_REL, manifestPath, parseManifest, serializeManifest, signedBytes } from "./signing/manifest.ts";
+import { KEYS_REL, manifestHash, manifestPath, parseManifest, sameFiles, serializeManifest, signedBytes } from "./signing/manifest.ts";
 import { orgStateAt } from "./signing/org-state.ts";
 import { revList, type Git } from "./signing/git.ts";
 import { scopesAt } from "./signing/scopes.ts";
 import { signScope } from "./signing/sign-scope.ts";
-import { recordSignedOrigin } from "./signing/sign-all.ts";
+import { commitSignedState, dropSignedState, recordSignedOrigin } from "./signing/sign-all.ts";
 import { bareKey, fingerprintOf, verifySig, type Signer } from "./signing/sshsig.ts";
-import { loadTrustRecord, type TrustRecord } from "./signing/trust-store.ts";
+import { applyWalk, loadTrustRecord, type TrustRecord } from "./signing/trust-store.ts";
+import { walk, type WalkResult } from "./signing/walk.ts";
 import type { LiveChecks, OrgIdentity } from "./signing/types.ts";
 
 const JSONC_EDIT = { formattingOptions: { insertSpaces: true, tabSize: 2 } };
@@ -40,7 +41,8 @@ export type RecoverInput = {
   push?: (dir: string, branch: string) => Promise<void>;
 };
 
-export type RecoverResult = { commit: string; record: TrustRecord; priorRoleHolders: string[] };
+/** `teams`: the team owners the recovery carried over from the org's newest signed state. */
+export type RecoverResult = { commit: string; record: TrustRecord; priorRoleHolders: string[]; teams: OrgRoles["teams"] };
 
 function refuse(code: string, title: string, why?: string, next?: string): never {
   throw new UserActionableError(code, title, {}, { ...(why === undefined ? {} : { why }), ...(next === undefined ? {} : { next }) });
@@ -71,7 +73,7 @@ export async function priorRoleHolders(git: Git, org: string, branch: string, ti
 
 async function gitPush(dir: string, branch: string): Promise<void> {
   const r = await runCapture(["git", "-C", dir, "push", "-q", "origin", `HEAD:refs/heads/${branch}`], { env: { ...childEnv(), GIT_TERMINAL_PROMPT: "0" }, stderr: "pipe" });
-  if (r.exitCode !== 0) throw new UserActionableError("recover-push-failed", "rt signed the recovery but could not push it", {}, { next: "rt team publish", log: r.stderr.trim() });
+  if (r.exitCode !== 0) throw new Error(r.stderr.trim() || `git push failed (exit ${r.exitCode})`);
 }
 
 async function must(git: Git, args: string[]): Promise<string> {
@@ -81,9 +83,11 @@ async function must(git: Git, args: string[]): Promise<string> {
 }
 
 /**
- * Refuses unless the caller is a repo admin, every prior owner and admin has no push access (an answer rt cannot read
- * refuses too), and the forge lists the caller's signing key. Then writes a roles block naming `owners`, a key
- * directory holding the caller's key, a recovery link chained on the tip's org manifest, commits, pushes and records.
+ * Refuses unless the caller is a repo admin, the clone is clean, the org files at the tip are exactly the tip manifest's
+ * (and, with a record, that manifest is the one this Mac accepted), every prior owner and admin has no push access (an
+ * answer rt cannot read refuses too), and the forge lists the caller's signing key. Then writes a roles block naming
+ * `owners`, a key directory holding the caller's key, and a recovery link chained on the tip's org manifest; with a
+ * record, this Mac's own walk must accept it; it pushes, and only then records. A failed check or push takes the commit back.
  */
 export async function recoverOrg(o: RecoverInput): Promise<RecoverResult> {
   const { git, live } = o;
@@ -93,6 +97,27 @@ export async function recoverOrg(o: RecoverInput): Promise<RecoverResult> {
     refuse("recover-not-repo-admin", admin === "no" ? `${o.caller} is not an admin of the org's repo on the forge` : "rt can't confirm you are an admin of the org's repo on the forge", "Only a repo admin on the forge can recover an org whose owners and admins are gone.");
   }
   const tip = (await must(git, ["rev-parse", "HEAD"])).trim();
+  if ((await must(git, ["status", "--porcelain", "--untracked-files=no"])).trim() !== "") {
+    refuse("recover-dirty", "Your copy of the org has changes that are not committed", "A recovery signs exactly what the org's newest signed state holds, so commit or discard them first.", `git -C ${o.dir} status`);
+  }
+  const tipText = await git.run(["show", `${tip}:${manifestPath("org")}`]);
+  const prev = tipText.code === 0 ? parseManifest(tipText.stdout) : null;
+  if (prev === null) refuse("recover-no-signed-state", "The org's copy holds no signed org state to recover from");
+  const atTip = await orgStateAt(git, tip);
+  const tipSnap = (await scopesAt(git, tip, Object.keys(atTip.roles.teams))).get("org");
+  if (tipSnap === undefined || tipSnap.violations.length > 0 || !sameFiles(prev.body.files, tipSnap.entries)) {
+    refuse("recover-tip-changed", "The org's files at the tip are not the ones its newest signed state lists", "Someone changed them without signing. Put them back to the signed state, then run this again.");
+  }
+  let record: TrustRecord | null;
+  try {
+    record = loadTrustRecord(o.org, o.branch);
+  } catch {
+    record = null;
+  }
+  // With a record, the recovery chains on the org state this Mac accepted, so every prior role holder is known to it.
+  if (record !== null && record.state.scopes.org?.manifestHash !== manifestHash(prev)) {
+    refuse("recover-not-walked", "This Mac has not accepted the org's newest signed state yet", "A recovery chains on the state this Mac trusts. Pull the org, then run this again.", "rt team pull");
+  }
   const prior = await priorRoleHolders(git, o.org, o.branch, tip);
   const stillIn: string[] = [];
   for (const u of prior) {
@@ -106,12 +131,7 @@ export async function recoverOrg(o: RecoverInput): Promise<RecoverResult> {
   const listed = await live.forgeKeys(o.caller);
   if (listed === "unknown") refuse("recover-unconfirmed", "rt could not read your signing keys from the forge", "Try again in a moment.");
   if (!listed.map(bareKey).includes(bareKey(o.signer.publicKey))) refuse("recover-key-not-listed", "The forge does not list this Mac's signing key for you yet", "Every Mac checks the recovery against the keys the forge lists.", "rt team keys register");
-
-  const tipText = await git.run(["show", `${tip}:${manifestPath("org")}`]);
-  const prev = tipText.code === 0 ? parseManifest(tipText.stdout) : null;
-  if (prev === null) refuse("recover-no-signed-state", "The org's copy holds no signed org state to recover from");
-  const keysAtTip = (await orgStateAt(git, tip)).keys;
-  const signerKeys = Object.entries(keysAtTip).filter(([u]) => u.toLowerCase() === prev.body.signer.username.toLowerCase()).flatMap(([, k]) => k);
+  const signerKeys = Object.entries(atTip.keys).filter(([u]) => u.toLowerCase() === prev.body.signer.username.toLowerCase()).flatMap(([, k]) => k);
   let verified = false;
   for (const k of signerKeys) {
     if ((await fingerprintOf(k).catch(() => null)) === prev.body.signer.fingerprint && (await verifySig(signedBytes(prev.body), prev.sig, prev.body.signer.username, bareKey(k)).catch(() => false))) verified = true;
@@ -120,7 +140,7 @@ export async function recoverOrg(o: RecoverInput): Promise<RecoverResult> {
 
   const storePath = join(o.dir, ORG_STORE_REL);
   const before = existsSync(storePath) ? readFileSync(storePath, "utf8") : "{}\n";
-  const teams = (await orgStateAt(git, tip)).roles.teams;
+  const teams = atTip.roles.teams;
   writeFileSync(storePath, applyEdits(before, modify(before, ["mattstack.org"], { owners: o.owners, admins: [], teams }, JSONC_EDIT)));
   writeFileSync(join(o.dir, KEYS_REL), `${JSON.stringify({ [o.caller]: [bareKey(o.signer.publicKey)] }, null, 2)}\n`);
   await must(git, ["add", "--", ORG_STORE_REL, KEYS_REL]);
@@ -128,9 +148,23 @@ export async function recoverOrg(o: RecoverInput): Promise<RecoverResult> {
   const link = await signScope({ org: o.identity, branch: o.branch, scope: "org", prev, entries: snap.entries, signer: o.signer });
   writeFileSync(join(o.dir, manifestPath("org")), serializeManifest(link));
   await must(git, ["add", "--", manifestPath("org")]);
-  await must(git, ["commit", "-q", "-m", `org: recover the org for ${o.owners.join(", ")}`]);
-  const commit = (await must(git, ["rev-parse", "HEAD"])).trim();
-  const record = await recordSignedOrigin({ git, org: o.org, identity: o.identity, branch: o.branch, commit });
-  await (o.push ?? gitPush)(o.dir, o.branch);
-  return { commit, record, priorRoleHolders: prior };
+  const commit = await commitSignedState(git, `org: recover the org for ${o.owners.join(", ")}`);
+  // Judged before anything leaves this Mac: with a record, by this Mac's own walk from what it accepted.
+  let walked: WalkResult | null = null;
+  if (record !== null) {
+    walked = await walk({ git, identity: o.identity, branch: o.branch, state: record.state, tip: commit, live, choices: record.choices });
+    const outcome = walked.outcomes.org;
+    if (outcome?.kind !== "accepted" || outcome.link.commit !== commit) {
+      await dropSignedState(git, tip);
+      refuse("recover-not-accepted", "This Mac's own check does not accept the recovery, so rt took it back", outcome === undefined ? undefined : `The org reads as ${outcome.kind.replace("-", " ")}.`);
+    }
+  }
+  try {
+    await (o.push ?? gitPush)(o.dir, o.branch);
+  } catch (err) {
+    await dropSignedState(git, tip);
+    throw new UserActionableError("recover-push-failed", "rt could not push the recovery, so it took it back and nothing changed", {}, { log: err instanceof Error ? err.message : String(err) });
+  }
+  const saved = record !== null && walked !== null ? await applyWalk({ git, record, result: walked, tip: commit, head: commit }) : await recordSignedOrigin({ git, org: o.org, identity: o.identity, branch: o.branch, commit });
+  return { commit, record: saved, priorRoleHolders: prior, teams };
 }

@@ -50,6 +50,23 @@ async function signForBranch(w: ChainWorld, o: { scope: ScopeId; branch: string;
   return w.tamper((root) => writeFileSync(join(root, manifestPath(o.scope)), serializeManifest(m)));
 }
 
+describe("membership at the signed layout", () => {
+  test("a team owner's own signed roster move reads as tampered; the same move by an admin is accepted", async () => {
+    const w = await chainWorld();
+    const roster = (teams: string[]) => (root: string) => {
+      const path = join(root, "mattstack/org/settings.org.jsonc");
+      const store = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
+      store["mattstack.roster"] = [{ username: "dev3", teams }];
+      writeFileSync(path, `${JSON.stringify(store, null, 2)}\n`);
+    };
+    await w.change({ scope: "org", edit: roster(["widgets"]), signer: "dev2" });
+    expect(ks((await run(w)).outcomes.org)[0]).toBe("tampered");
+    w.git_("reset", "-q", "--hard", w.conversion);
+    await w.change({ scope: "org", edit: roster(["widgets"]), signer: "dev1" });
+    expect(ks((await run(w)).outcomes.org)).toEqual(["accepted", 2]);
+  });
+});
+
 describe("chains", () => {
   test("a valid chain is accepted to the tip", async () => {
     const w = await chainWorld();

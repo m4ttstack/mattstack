@@ -81,9 +81,15 @@ describe("rt team adopt", () => {
     await walkToHead(w);
     expect(loadTrustRecord("acme", "main")?.outcomes["team:widgets"]?.kind).toBe("rewound");
     const d = deps(w);
-    await teamAdopt(["widgets"], {}, d);
+    const cap = captureOut();
+    try {
+      await teamAdopt(["widgets"], {}, d);
+    } finally {
+      cap.restore();
+    }
     expect(loadTrustRecord("acme", "main")?.outcomes["team:widgets"]).toMatchObject({ kind: "accepted", link: { seq: 2, commit: theirs } });
     expect(d.asked.at(-1)).toContain("Accept the chain in the history");
+    expect(cap.stdout()).toContain("mattstack/teams/widgets/settings.team.jsonc");
   });
 
   test("a chain that no longer names the caller as an org owner is refused with the way out", async () => {
@@ -133,6 +139,60 @@ describe("rt team adopt", () => {
     expect(d.asked.filter((q) => q.startsWith("Which side")).length).toBe(2);
     expect(cap.stdout()).toContain("Picks that decided nothing");
     expect(cap.stdout()).toContain("innermost");
+  });
+
+  test("an inner pick whose own side is invalid is refused, even though an outer merge is still undecided", async () => {
+    const w = await chainWorld();
+    await owner(w);
+    const p1 = (await w.change({ scope: "team:widgets", edit: setTitle("p1"), signer: "dev3" })).commit;
+    w.git_("reset", "-q", "--hard", w.conversion);
+    const q1 = await w.tamper(noteEdit("q1"));
+    await w.mergeOnTop({ first: p1, second: q1, tree: treeOf(w, p1) });
+    const outerP = await w.tamper(noteEdit("p2"));
+    w.git_("reset", "-q", "--hard", w.conversion);
+    const outerQ = await w.tamper(noteEdit("q"));
+    await w.mergeOnTop({ first: outerP, second: outerQ, tree: treeOf(w, outerP) });
+    for (const c of [p1, q1, outerP, outerQ]) w.live.setWasTip(c, "unreadable");
+    publish(w);
+    await walkToHead(w);
+    const before = loadTrustRecord("acme", "main");
+    // The inner pick waits unsaved; once the outer pick lets the walk judge it, the invalid side is refused and nothing is kept.
+    await expect(teamAdopt(["widgets"], {}, deps(w, { picks: [p1, outerP] }))).rejects.toMatchObject({ code: "adopt-refused" });
+    expect(loadTrustRecord("acme", "main")).toEqual(before);
+    // Stopping after the inner pick keeps nothing either.
+    await teamAdopt(["widgets"], {}, deps(w, { picks: [p1] }));
+    expect(loadTrustRecord("acme", "main")).toEqual(before);
+  });
+
+  test("an owner overturns a fork: the scope goes back to the shared link and the other side is accepted", async () => {
+    const w = await chainWorld();
+    await owner(w);
+    const root = await w.manifest("team:widgets", w.conversion);
+    await w.change({ scope: "team:widgets", edit: setTitle("a"), signer: "dev2" });
+    const b = (await w.change({ scope: "team:widgets", edit: setTitle("b"), signer: "dev2", prev: root })).commit;
+    publish(w);
+    await walkToHead(w);
+    expect(loadTrustRecord("acme", "main")?.outcomes["team:widgets"]?.kind).toBe("tampered");
+    await teamAdopt(["widgets"], {}, deps(w, { picks: [b] }));
+    const record = loadTrustRecord("acme", "main")!;
+    expect(record.outcomes["team:widgets"]).toMatchObject({ kind: "accepted", link: { seq: 2, commit: b } });
+    expect(record.choices).toContainEqual({ scope: "team:widgets", kind: "fork", keep: b });
+  });
+
+  test("with nothing stuck, picks that decide nothing are still shown with their reason", async () => {
+    const w = await chainWorld();
+    await owner(w);
+    publish(w);
+    const seeded = await walkToHead(w);
+    saveTrustRecord({ ...seeded, choices: [{ scope: "team:widgets", kind: "merge", keep: w.conversion }] });
+    const cap = captureOut();
+    try {
+      await teamAdopt(["widgets"], {}, deps(w));
+    } finally {
+      cap.restore();
+    }
+    expect(cap.stdout()).toContain("Nothing is stuck");
+    expect(cap.stdout()).toContain("Picks that decided nothing");
   });
 
   test("someone who is not an org owner is refused", async () => {

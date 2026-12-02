@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { writeFileSync } from "fs";
+import { join } from "path";
 import { cleanupOrgWorlds } from "../../lib/team/__tests__/org-world.ts";
 import { chainWorld, keysEdit, rolesEdit, type ChainWorld } from "../../lib/team/signing/__tests__/chain-world.ts";
 import { conversionState, walkToHead } from "../../lib/team/signing/__tests__/records.ts";
@@ -57,7 +59,7 @@ describe("rt team recover", () => {
     gone(w, "owner1", "dev1");
     await teamRecover(["--owners", "itadmin", "--json"], {}, deps);
     const commit = head(w);
-    expect(JSON.parse(printed[0]!)).toEqual({ ok: true, commit, owners: ["itadmin"] });
+    expect(JSON.parse(printed[0]!)).toEqual({ ok: true, commit, owners: ["itadmin"], teamOwners: { widgets: ["dev2"] } });
     expect(loadTrustRecord("acme", "main")?.state.start).toBe(commit);
     expect(w.atOrigin("rev-parse", "main").trim()).toBe(commit);
     const r = await walk({ git: w.git, identity: w.identity, branch: w.branch, state: other.state, tip: commit, live: w.live });
@@ -94,7 +96,44 @@ describe("rt team recover", () => {
     await walkToHead(w);
     gone(w, "owner1");
     await teamRecover(["--owners", "itadmin"], {}, deps);
-    expect(loadTrustRecord("acme", "main")?.state.start).toBe(head(w));
+    // This Mac's own walk accepted the recovery on top of what it already trusted.
+    expect(loadTrustRecord("acme", "main")?.state.scopes.org).toMatchObject({ seq: 3, commit: head(w) });
+  });
+
+  test("uncommitted changes in the copy refuse before anything is signed", async () => {
+    const { w, deps } = await world();
+    gone(w, "owner1", "dev1");
+    writeFileSync(join(w.root, "mattstack/org/notes.md"), "stray\n");
+    w.git_("add", "-A");
+    await expect(teamRecover(["--owners", "itadmin"], {}, deps)).rejects.toMatchObject({ code: "recover-dirty" });
+  });
+
+  test("an unsigned edit at the tip (a teams block naming someone) is refused, never signed into the recovery", async () => {
+    const { w, deps } = await world();
+    gone(w, "owner1", "dev1");
+    await w.tamper(rolesEdit((r) => { r.teams.widgets = { owners: ["mallory"] }; }));
+    const before = head(w);
+    await expect(teamRecover(["--owners", "itadmin"], {}, deps)).rejects.toMatchObject({ code: "recover-tip-changed" });
+    expect(head(w)).toBe(before);
+  });
+
+  test("a Mac whose record is behind the tip refuses, so an owner added since its last walk is never missed", async () => {
+    const { w, deps } = await world();
+    await walkToHead(w);
+    const owner2 = await w.addSigner("owner2");
+    await w.change({ scope: "org", edit: (root) => { rolesEdit((r) => { r.owners = ["owner1", "owner2"]; })(root); keysEdit((k) => { k.owner2 = [owner2.publicKey]; })(root); }, signer: "owner1" });
+    gone(w, "owner1", "dev1");
+    await expect(teamRecover(["--owners", "itadmin"], {}, deps)).rejects.toMatchObject({ code: "recover-not-walked", next: "rt team pull" });
+  });
+
+  test("a push that fails takes the recovery back and changes nothing", async () => {
+    const { w, deps } = await world();
+    gone(w, "owner1", "dev1");
+    const before = head(w);
+    await expect(teamRecover(["--owners", "itadmin"], {}, { ...deps, push: async () => { throw new Error("origin refused"); } })).rejects.toMatchObject({ code: "recover-push-failed" });
+    expect(head(w)).toBe(before);
+    expect(w.git_("status", "--porcelain").trim()).toBe("");
+    expect(loadTrustRecord("acme", "main")).toBeNull();
   });
 
   test("with no new owners named it says how to name them", async () => {

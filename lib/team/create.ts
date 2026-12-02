@@ -31,7 +31,7 @@ import { forgeRefOf } from "./signing/forge-call.ts";
 import { listSigningKeys } from "./signing/forge-keys.ts";
 import { gitAt } from "./signing/git.ts";
 import { createRealSigningKeySeam, ensureSigningKey, keychainSigner, readSigningKey } from "./signing/keychain-key.ts";
-import { recordSignedOrigin, signAllScopes } from "./signing/sign-all.ts";
+import { commitSignedState, recordSignedOrigin, signAllScopes } from "./signing/sign-all.ts";
 import { bareKey, fingerprintOf, type Signer } from "./signing/sshsig.ts";
 import { loadTrustRecord } from "./signing/trust-store.ts";
 import { SIGNED_LAYOUT } from "./signing/types.ts";
@@ -312,11 +312,13 @@ async function signNewOrg(p: Probes, slug: string, username: string, remote: str
   const branch = (await checkedOutBranch(p, cwd)) ?? DEFAULT_DATA_BRANCH;
   const git = gitAt(cwd);
   await signAllScopes({ git, identity, branch, signer, keys, markerLayout: SIGNED_LAYOUT });
-  const commit = await p.exec(["git", "commit", "-q", "-m", `team: sign the ${slug} org's data`], { cwd });
-  if (commit.code !== 0) throw gitStepError("git-commit-failed", "git commit", commit);
-  const head = await p.exec(["git", "rev-parse", "HEAD"], { cwd });
-  if (head.code !== 0) throw gitStepError("git-commit-failed", "git rev-parse HEAD", head);
-  await recordSignedOrigin({ git, org: slug, identity, branch, commit: head.stdout.trim() });
+  let commit: string;
+  try {
+    commit = await commitSignedState(git, `team: sign the ${slug} org's data`);
+  } catch (err) {
+    throw gitStepError("git-commit-failed", "git commit", { code: 1, stdout: "", stderr: err instanceof Error ? err.message : String(err) });
+  }
+  await recordSignedOrigin({ git, org: slug, identity, branch, commit });
   updateTeamLocal(p, slug, { signingPending: undefined });
 }
 

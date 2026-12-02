@@ -28,6 +28,7 @@ const CHOKE_POINTS = new Set([
   "lib/team/signing/restore.ts",
   "lib/team/signing/org-writes.ts",
   "lib/team/signing/trust-store.ts",
+  "lib/team/signing/sign-all.ts",
 ]);
 
 const NOT_AN_ORG_CLONE: Record<string, { lines: number; why: string }> = {

@@ -16,7 +16,7 @@ import { orgIdentityOf } from "./signing/anchor.ts";
 import { MARKER_REL, type KeyDirectory } from "./signing/authority.ts";
 import { gitAt, type Git } from "./signing/git.ts";
 import { scopeOf } from "./signing/scopes.ts";
-import { recordSignedOrigin, signAllScopes } from "./signing/sign-all.ts";
+import { commitSignedState, recordSignedOrigin, signAllScopes } from "./signing/sign-all.ts";
 import { bareKey, type Signer } from "./signing/sshsig.ts";
 import type { TrustRecord } from "./signing/trust-store.ts";
 import { SIGNED_LAYOUT, type OrgIdentity, type ScopeId } from "./signing/types.ts";
@@ -188,9 +188,7 @@ export async function writeSignedConversion(o: {
   }
   if (!(await o.confirm(plan))) return { declined: true };
   await signAllScopes({ git, identity: plan.identity, branch: plan.branch, signer, keys: plan.keys, markerLayout: SIGNED_LAYOUT });
-  const commit = await git.run(["commit", "-q", "-m", `org: sign the org's data (layout ${SIGNED_LAYOUT})`]);
-  if (commit.code !== 0) throw new Error(`git commit failed (exit ${commit.code})`);
-  const signedAt = (await read(git, ["rev-parse", "HEAD"]))!.trim();
+  const signedAt = await commitSignedState(git, `org: sign the org's data (layout ${SIGNED_LAYOUT})`);
   const record = await recordSignedOrigin({ git, org: plan.org, identity: plan.identity, branch: plan.branch, commit: signedAt });
   // Signed and recorded: a failed push keeps the commit, so publishing later sends this same conversion.
   let pushError: string | null = null;

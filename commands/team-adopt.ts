@@ -9,7 +9,7 @@ import { UserActionableError } from "../lib/errors.ts";
 import { orgDirUnder } from "../lib/rt-paths.ts";
 import { createRealProbes, type Probes } from "../lib/setup/probes.ts";
 import { discoverOrgs, parseOriginUrl, readUserIntegrationOverrides } from "../lib/setup/team-settings.ts";
-import { adoptPick, findStuck, type AdoptContext, type Side, type Stuck } from "../lib/team/adopt.ts";
+import { adoptPick, findStuck, unusedChoicesNow, type AdoptContext, type Side, type Stuck } from "../lib/team/adopt.ts";
 import { forgeTokenLookupReal } from "../lib/team/forge-token.ts";
 import { checkedOutBranch } from "../lib/team/org-branch.ts";
 import { rolesFor, roleFor } from "../lib/team/roles.ts";
@@ -18,6 +18,7 @@ import { forgeRefOf } from "../lib/team/signing/forge-call.ts";
 import { gitAt, type Git } from "../lib/team/signing/git.ts";
 import { realLiveChecks } from "../lib/team/signing/live-checks.ts";
 import type { LiveChecks, OrgIdentity, ScopeId } from "../lib/team/signing/types.ts";
+import type { Choice } from "../lib/team/signing/walk.ts";
 import { readTeamLocal } from "../lib/team/team-local.ts";
 import * as out from "../lib/ui/out.ts";
 import type { Block } from "../lib/ui/protocol.ts";
@@ -148,12 +149,21 @@ export async function teamAdopt(args: string[], _ctx: CommandContext = {}, deps:
 
   let adoptedAny = false;
   let restored = false;
-  // One merge at a time: each pick may uncover the next undecided merge, innermost first.
+  // Merge picks made in this run and not saved yet: an inner one waits until the merges out of it are decided too.
+  let pending: Choice[] = [];
+  const stopWith = (title: string) => {
+    out.note(out.line("refused", pending.length > 0 ? `${title}; the picks so far wait on the merge that is still open, so they were not kept` : title));
+  };
   for (;;) {
-    const current = readableTrustRecord(slug, branch, p.home)!;
-    const stuck = await findStuck(c, current, scope);
+    const current = readableTrustRecord(slug, branch, p.home);
+    if (current === null) throw new UserActionableError("adopt-not-anchored", "This Mac's trust record went away while adopting, so nothing more changed", {}, { next: "rt team anchor accept" });
+    const stuck = await findStuck(c, current, scope, pending);
     if (stuck.kind === "none") {
-      if (!adoptedAny) out.print(out.line("done", `Nothing is stuck for ${scopeWords(scope)}`, "There is no stopped restore, undecided merge or fork to pick"));
+      if (!adoptedAny) {
+        out.print(out.line("done", `Nothing is stuck for ${scopeWords(scope)}`, "There is no stopped restore, undecided merge or fork to pick"));
+        const unused = await unusedChoicesNow(c, current);
+        if (unused.length > 0) out.print(out.section("Picks that decided nothing", undefined, ...unused.map((u) => out.kv(u.choice.keep.slice(0, 12), u.reason))));
+      }
       break;
     }
     out.print(...shownStuck(scope, stuck));
@@ -163,24 +173,30 @@ export async function teamAdopt(args: string[], _ctx: CommandContext = {}, deps:
     } else {
       const picked = await deps.pick("Which side should this Mac trust?", stuck.sides.map((s) => ({ value: s.keep, label: s.title })));
       if (picked === null) {
-        out.note(out.line("refused", "Nothing changed: no side was picked"));
+        stopWith("Nothing changed: no side was picked");
         return;
       }
       keep = picked;
     }
     const question = stuck.kind === "restore" ? `Accept the chain in the history for ${scopeWords(scope)}, and drop what this Mac held past it?` : `Trust the side you picked for ${scopeWords(scope)}?`;
     if (!(await deps.confirm(question))) {
-      out.note(out.line("refused", "Nothing changed: this Mac keeps what it trusts now"));
+      stopWith("Nothing changed: this Mac keeps what it trusts now");
       return;
     }
-    const result = await adoptPick(c, { scope, stuck, keep, by, now: deps.now() });
+    const result = await adoptPick(c, { scope, stuck, keep, by, now: deps.now(), pending });
+    if (!result.saved) {
+      pending = result.pending;
+      out.print(out.line("pending", "That decides the merge inside; another merge out of it is still open"));
+      continue;
+    }
+    pending = [];
     adoptedAny = true;
     restored ||= stuck.kind === "restore";
     out.print(out.line("done", `This Mac now trusts ${scopeWords(scope)} from your pick`));
     if (result.unusedChoices.length > 0) {
       out.print(out.section("Picks that decided nothing", undefined, ...result.unusedChoices.map((u) => out.kv(u.choice.keep.slice(0, 12), u.reason))));
     }
-    if (stuck.kind !== "merge") break;
+    break;
   }
   if (!adoptedAny) return;
   out.print(
