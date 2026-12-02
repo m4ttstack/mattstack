@@ -272,7 +272,7 @@ export function realMintInviteSeams(signing?: OrgSigning): MintInviteSeams {
         if (err instanceof CommitFailedError) throw new UserActionableError("git-commit-failed", "rt could not commit the roster change", {}, { log: err.result.stderr });
         throw err;
       }
-      await publishTeam(p, slug, null, { token, tokenRemote: remote });
+      await publishTeam(p, slug, null, { token, tokenRemote: remote, ...(signing === undefined ? {} : { signing }) });
     },
 
     readTeamStore: defaultReadTeamStore,

@@ -19,7 +19,7 @@ import type { ExecResult, Probes } from "../setup/probes.ts";
 import { hostFromRemote, parseOriginUrl, stripUserinfo } from "../setup/team-settings.ts";
 import { withoutUrls } from "./redact.ts";
 import { CommitFailedError, type CommitSignedResult } from "./signing/commit-signed.ts";
-import { commitInOrgWhole } from "./signing/org-writes.ts";
+import { commitInOrgWhole, type OrgSigning } from "./signing/org-writes.ts";
 import { REPO_HIDDEN_PATTERN } from "./repo-access.ts";
 import { assertMayWrite, roleFor, rolesFor } from "./roles.ts";
 import { isOrgAdmin, mayWritePath, orgOwnersAsk, ownedRoots, roleOf, writeRefusalFor } from "../../packages/rt-client/src/settings/org-roles.ts";
@@ -71,7 +71,7 @@ const ADMIN_ROOT_FILES = [".gitignore", DATA_README_REL];
  * every Mac's rt carries, so a forge maintainer reading the branch is told
  * what it is. Any other branch, or a member, is left alone.
  */
-async function commitDataReadme(p: Probes, slug: string, dir: string, branch: string): Promise<void> {
+async function commitDataReadme(p: Probes, slug: string, dir: string, branch: string, signing?: OrgSigning): Promise<void> {
   const own = markerState(p, dir);
   if (own.kind !== "org" || own.dataBranch !== branch || !isOrgAdmin(roleFor(p, slug))) return;
   if ((await headHoldsOrgStore(p.exec, dir)) !== true) return;
@@ -86,7 +86,7 @@ async function commitDataReadme(p: Probes, slug: string, dir: string, branch: st
   if (add.code !== 0) throw failed(add);
   let made: CommitSignedResult;
   try {
-    made = await commitInOrgWhole(p, slug, { message: "team: say what the data branch is", paths: [DATA_README_REL], dir });
+    made = await commitInOrgWhole(p, slug, { message: "team: say what the data branch is", paths: [DATA_README_REL], dir, ...(signing === undefined ? {} : { signing }) });
   } catch (err) {
     if (err instanceof CommitFailedError) throw failed(err.result);
     throw err;
@@ -109,7 +109,7 @@ export function withheldPublishHost(remote: string, token: string | null | undef
 }
 
 /** `opts.tokenRemote` is the remote `opts.token` was looked up for; rt offers its helper for that https host only, where `rt git credential` would answer. */
-export async function publishTeam(p: Probes, slug: string, remote: string | null, opts: { token?: string | null; tokenRemote?: string | null } = {}): Promise<PublishTeamResult> {
+export async function publishTeam(p: Probes, slug: string, remote: string | null, opts: { token?: string | null; tokenRemote?: string | null; signing?: OrgSigning } = {}): Promise<PublishTeamResult> {
   try {
     validateSlug(slug);
   } catch (err) {
@@ -163,7 +163,7 @@ export async function publishTeam(p: Probes, slug: string, remote: string | null
   const head = () => remoteHead(p, dir, urls[0]!, ref, token, tokenRemote);
   const base = await head();
   if (!base.ok) throw inspectionFailure();
-  if (deferredRefusal === null) await commitDataReadme(p, slug, dir, branch);
+  if (deferredRefusal === null) await commitDataReadme(p, slug, dir, branch, opts.signing);
   const pointer = await pendingPointer(p, dir, branch);
   if (pointer !== null) await assertOriginTakesNewOrg(p, dir, pointer, urls[0]!, token, tokenRemote);
   const pending = await unpublishedPaths((argv) => p.exec(argv, { cwd: dir }), base.sha ? `${base.sha}..${ref}` : ref);

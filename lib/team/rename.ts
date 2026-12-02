@@ -183,7 +183,7 @@ export async function renameOrg(p: Probes, from: string, to: string, seams: Rena
     throw new UserActionableError("rename-commit-failed", "rt could not commit the new name", {}, { log: `${renamed.stdout}\n${renamed.stderr}`.trim() });
   }
   try {
-    await publishTeam(p, from, null, { token: prepared.token, tokenRemote: prepared.remote });
+    await publishTeam(p, from, null, { token: prepared.token, tokenRemote: prepared.remote, ...(seams.signing === undefined ? {} : { signing: seams.signing }) });
   } catch (err) {
     await undoRenameCommit(p, { dir, org: from, branch: prepared.branch }, before, renameSha, err);
     if (err instanceof UserActionableError && err.code === "org-moved") throw behindError(from, to, err.log ?? err.message);
