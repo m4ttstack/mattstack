@@ -1,4 +1,6 @@
+import { rmSync } from "fs";
 import { UserActionableError } from "../../errors.ts";
+import { trustRecordPath } from "../../../packages/rt-client/src/settings/trust-paths.ts";
 import { parseForgeRemote } from "../forge.ts";
 import { checkOrg } from "./check-org.ts";
 import { blobs, isAncestor, mergeBase, type Git } from "./git.ts";
@@ -181,7 +183,22 @@ export async function acceptAnchor(o: { org: string; anchor: Anchor; git: Git; l
   const fresh: TrustRecord = { v: 1, org: o.org, branch: anchor.branch, identity: anchor.identity, state, local: {}, outcomes: {}, serve: {}, adopted: [], choices: [], updatedAt: new Date().toISOString() };
   // Saved before the walk, under the record lock: the anchor is the starting point, and checkOrg walks only from a record.
   await withTrustLock(o.org, anchor.branch, () => saveTrustRecord(fresh));
-  const checked = await checkOrg({ org: o.org, branch: anchor.branch, identity: anchor.identity, git, tip, head, live: o.live });
+  let checked: Awaited<ReturnType<typeof checkOrg>>;
+  try {
+    checked = await checkOrg({ org: o.org, branch: anchor.branch, identity: anchor.identity, git, tip, head, live: o.live });
+  } catch (err) {
+    // An unwalked seed serves nothing and would read as a kept record to a retry, so it goes unless a walk replaced it.
+    await withTrustLock(o.org, anchor.branch, () => {
+      let onDisk: TrustRecord | null = null;
+      try {
+        onDisk = loadTrustRecord(o.org, anchor.branch);
+      } catch {
+        onDisk = null;
+      }
+      if (onDisk !== null && onDisk.updatedAt === fresh.updatedAt && JSON.stringify(onDisk.state) === JSON.stringify(fresh.state)) rmSync(trustRecordPath(o.org, anchor.branch), { force: true });
+    });
+    throw err;
+  }
   if ("notAnchored" in checked) throw new Error("the anchored record was not found after it was saved");
   return checked.record;
 }

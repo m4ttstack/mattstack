@@ -102,6 +102,16 @@ describe("anchors", () => {
     expect(record.serve["team:widgets"]).toEqual({ mode: "tree", head: tip });
   });
 
+  test("a first walk that fails leaves no unwalked record behind, so a retry walks again", async () => {
+    const w = await chainWorld();
+    const anchor = anchorFrom(await adminRecord(w));
+    forget();
+    await w.change({ scope: "team:widgets", edit: setTitle("later"), signer: "dev2" });
+    const broken = { ...w.live, keyListed: async () => { throw new Error("the forge did not answer"); }, forgeKeys: async () => { throw new Error("the forge did not answer"); } };
+    await expect(acceptAnchor({ org: "acme", anchor, git: w.git, live: broken as unknown as typeof w.live, knownIdentity: null, discardRecord: false })).rejects.toThrow("the forge did not answer");
+    expect(loadTrustRecord("acme", "main")).toBeNull();
+  });
+
   test("a Mac holding a record refuses an anchor without discardRecord", async () => {
     const w = await chainWorld();
     const record = await adminRecord(w);

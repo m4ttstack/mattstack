@@ -58,6 +58,14 @@ describe("org.trust", () => {
     expect(orgTrustRow(p)).toMatchObject({ id: "org.trust", status: "ready" });
   });
 
+  test("a record no walk has finished (it serves and judges nothing) is not ready: it asks for a re-anchor", () => {
+    clone(6);
+    writeTrustRecord("acme", { serve: {}, scopes: {} });
+    const path = trustRecordPath("acme", "main");
+    writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, "utf8")), outcomes: {} }));
+    expect(orgTrustRow(p)).toMatchObject({ id: "org.trust", status: "needs-you", detail: "Ask an org admin to re-anchor this Mac" });
+  });
+
   test("each held scope gets its line in the spec's words", () => {
     clone(6);
     const cases: [Record<string, unknown>, string][] = [

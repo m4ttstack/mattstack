@@ -43,6 +43,8 @@ type HeldLine = { text: string; nameFirst: boolean };
 
 /** A scope with no outcome is one this Mac signed itself and serves (its own state counts as accepted) unless it is held. */
 function heldLines(record: TrustRecord): HeldLine[] {
+  // A walk always judges the org scope, so a record with no outcome and nothing served is one no walk has finished.
+  if (Object.keys(record.serve).length === 0 && Object.keys(record.outcomes).length === 0) return [{ text: RE_ANCHOR, nameFirst: false }];
   const scopes = [...new Set([...Object.keys(record.serve), ...Object.keys(record.outcomes)])].sort() as ScopeId[];
   const seen = new Set<string>();
   return scopes.flatMap((scope) => {
