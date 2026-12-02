@@ -312,6 +312,43 @@ describe("trust record", () => {
     expect(readFileSync(join(lock, "owner"), "utf8")).toBe(`${process.pid}-live`);
   });
 
+  test("a lock whose owner cannot be read is never taken over", async () => {
+    await chainWorld();
+    const lock = `${trustRecordPath("acme", "main")}.lock`;
+    mkdirSync(join(lock, "owner"), { recursive: true });
+    let ran = false;
+    await expect(withTrustLock("acme", "main", () => (ran = true), { tries: 1, waitMs: 1 })).rejects.toThrow("cannot be read");
+    expect(ran).toBe(false);
+    expect(existsSync(join(lock, "owner"))).toBe(true);
+  });
+
+  test("a fresh lock with no owner yet (a writer between making it and naming itself) is not taken over; an old one is", async () => {
+    await chainWorld();
+    const lock = `${trustRecordPath("acme", "main")}.lock`;
+    mkdirSync(lock, { recursive: true });
+    let ran = false;
+    await expect(withTrustLock("acme", "main", () => (ran = true), { tries: 1, waitMs: 1 })).rejects.toThrow();
+    expect(ran).toBe(false);
+    expect(existsSync(lock)).toBe(true);
+    const old = new Date(Date.now() - 60_000);
+    utimesSync(lock, old, old);
+    await withTrustLock("acme", "main", () => (ran = true), { tries: 1, waitMs: 1 });
+    expect(ran).toBe(true);
+  });
+
+  test("while another live process is reclaiming the lock, no second reclaim runs", async () => {
+    await chainWorld();
+    const lock = `${trustRecordPath("acme", "main")}.lock`;
+    mkdirSync(lock, { recursive: true });
+    writeFileSync(join(lock, "owner"), "old");
+    mkdirSync(`${lock}.reap`);
+    writeFileSync(join(`${lock}.reap`, "owner"), `${process.pid}-reaper`);
+    let ran = false;
+    await expect(withTrustLock("acme", "main", () => (ran = true), { tries: 1, waitMs: 1 })).rejects.toThrow();
+    expect(ran).toBe(false);
+    expect(readFileSync(join(lock, "owner"), "utf8")).toBe("old");
+  });
+
   test("a takeover is not undone by the old holder's release", async () => {
     await chainWorld();
     const lock = `${trustRecordPath("acme", "main")}.lock`;

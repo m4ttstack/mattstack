@@ -254,8 +254,10 @@ async function withTrustLocks<T>(p: MoveProbes, folder: string, fn: () => T, wai
         got = take(lock);
       }
       if (!got) {
-        // Taken over only from a writer that is no longer running, as the trust store does.
+        // Taken over only from a named writer that is no longer running. Probes cannot tell a missing owner file from
+        // one it cannot read, nor a lock's age, so a lock with no readable owner is left to the trust store's reclaim.
         const owner = p.readFile(join(lock, TRUST_LOCK_OWNER));
+        if (owner === null) throw new Error(`could not lock the ${folder} trust record for ${branch}: its owner cannot be read`);
         if (lockOwnerAlive(owner)) throw new Error(`could not lock the ${folder} trust record for ${branch}: its writer (${owner}) is still running`);
         p.removeDir(lock);
         got = take(lock);

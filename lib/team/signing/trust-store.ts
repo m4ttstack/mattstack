@@ -249,62 +249,116 @@ export function lockOwnerAlive(owner: string | null): boolean {
 }
 
 function readOwner(lock: string): string | null {
+  const read = ownerOf(lock);
+  return read.kind === "token" ? read.token : null;
+}
+
+type OwnerRead = { kind: "token"; token: string } | { kind: "absent" } | { kind: "unreadable" };
+
+/** Only a missing file is an absent owner; any other failed read (permissions, I/O) proves nothing. */
+function ownerOf(lock: string): OwnerRead {
   try {
-    return readFileSync(join(lock, TRUST_LOCK_OWNER), "utf8");
+    return { kind: "token", token: readFileSync(join(lock, TRUST_LOCK_OWNER), "utf8") };
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === "ENOENT" ? { kind: "absent" } : { kind: "unreadable" };
+  }
+}
+
+const sameOwner = (a: OwnerRead, b: OwnerRead): boolean => a.kind === b.kind && (a.kind !== "token" || a.token === (b as { token: string }).token);
+
+/** A lock with no owner file may belong to a writer between making it and naming itself; past this age it was abandoned. */
+const ABANDONED_MS = LOCK_WAIT_MS * LOCK_TRIES;
+
+/** Makes `dir` holding `token`; false when it already exists. */
+function takeDir(dir: string, token: string): boolean {
+  try {
+    mkdirSync(dir);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "EEXIST") return false;
+    throw err;
+  }
+  writeDurably(join(dir, TRUST_LOCK_OWNER), token);
+  return true;
+}
+
+/**
+ * Why the lock at `lock` may not be reclaimed, or null when its owner is gone: a token naming a dead process, or no
+ * owner file on a lock older than ABANDONED_MS.
+ */
+function reclaimRefusal(lock: string, owner: OwnerRead): string | null {
+  if (owner.kind === "unreadable") return "its owner cannot be read";
+  if (owner.kind === "token") return lockOwnerAlive(owner.token) ? `its writer (${owner.token}) is still running` : null;
+  try {
+    return Date.now() - statSync(lock).mtimeMs > ABANDONED_MS ? null : "its writer is still starting";
   } catch {
     return null;
   }
 }
 
 /**
+ * Reclaims a lock whose owner is gone, one reclaimer at a time: the reclaimer holds `<lock>.reap`, reads the owner
+ * again under it, renames the lock aside and checks the owner it moved is the one it judged, putting it back
+ * otherwise. A reap lock left by a dead reclaimer is cleared for the next try. Returns whether `lock` is now this
+ * caller's; a refusal throws.
+ */
+function reclaim(lock: string, token: string, what: string): boolean {
+  const reap = `${lock}.reap`;
+  if (!takeDir(reap, token)) {
+    const reaper = ownerOf(reap);
+    if (reaper.kind === "token" && !lockOwnerAlive(reaper.token)) {
+      try {
+        renameSync(reap, `${reap}.stale-${token}`);
+        rmSync(`${reap}.stale-${token}`, { recursive: true, force: true });
+      } catch {
+        /* another reclaimer cleared it first */
+      }
+    }
+    throw new Error(`could not lock ${what}: another process is reclaiming its lock`);
+  }
+  try {
+    const owner = ownerOf(lock);
+    if (owner.kind === "absent" && !existsSync(lock)) return takeDir(lock, token);
+    const refusal = reclaimRefusal(lock, owner);
+    if (refusal !== null) throw new Error(`could not lock ${what}: ${refusal}`);
+    const aside = `${lock}.stale-${token}`;
+    try {
+      renameSync(lock, aside);
+    } catch {
+      return takeDir(lock, token);
+    }
+    if (!sameOwner(ownerOf(aside), owner)) {
+      try {
+        renameSync(aside, lock);
+      } catch {
+        /* a lock took its place meanwhile; the one set aside stays for a person to see */
+      }
+      throw new Error(`could not lock ${what}: its owner changed while rt reclaimed it`);
+    }
+    rmSync(aside, { recursive: true, force: true });
+    return takeDir(lock, token);
+  } finally {
+    if (readOwner(reap) === token) rmSync(reap, { recursive: true, force: true });
+  }
+}
+
+/**
  * One writer at a time per record, across processes: a mkdir lock beside the record, holding its owner's token. After
- * the wait a lock is taken over only when its owner is no longer running; a live owner, or a lock that still cannot be
- * taken, refuses, and `fn` never runs unlocked. The takeover renames the lock aside first and puts it back if a live
- * writer took it meanwhile. Waits without blocking the event loop.
+ * the wait a lock is reclaimed only from an owner that is gone, one reclaimer at a time (`reclaim`); a live, unreadable
+ * or still-starting owner refuses, and `fn` never runs unlocked. Waits without blocking the event loop.
  */
 export async function withTrustLock<T>(org: string, branch: string, fn: () => T | Promise<T>, o: { tries?: number; waitMs?: number } = {}): Promise<T> {
   const lock = trustLockPath(org, branch);
   const token = `${process.pid}-${Math.random().toString(36).slice(2)}`;
   mkdirSync(dirname(lock), { recursive: true, mode: 0o700 });
-  const take = (): boolean => {
-    try {
-      mkdirSync(lock);
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === "EEXIST") return false;
-      throw err;
-    }
-    writeDurably(join(lock, TRUST_LOCK_OWNER), token);
-    return true;
-  };
   const tries = o.tries ?? LOCK_TRIES;
-  let held = take();
+  let held = takeDir(lock, token);
   for (let i = 0; i < tries && !held; i++) {
     await Bun.sleep(o.waitMs ?? LOCK_WAIT_MS);
-    held = take();
+    held = takeDir(lock, token);
   }
-  if (!held) {
-    const owner = readOwner(lock);
-    if (lockOwnerAlive(owner)) throw new Error(`could not lock the ${org} trust record for ${branch}: its writer (${owner}) is still running`);
-    const aside = `${lock}.stale-${token}`;
-    let moved = false;
-    try {
-      renameSync(lock, aside);
-      moved = true;
-    } catch {
-      moved = false;
-    }
-    if (moved && readOwner(aside) !== owner) {
-      try {
-        renameSync(aside, lock);
-      } catch {
-        /* the live writer's lock is back, or another took its place */
-      }
-    } else if (moved) {
-      rmSync(aside, { recursive: true, force: true });
-    }
-    held = take();
-  }
-  if (!held) throw new Error(`could not lock the ${org} trust record for ${branch}`);
+  const what = `the ${org} trust record for ${branch}`;
+  if (!held) held = reclaim(lock, token, what);
+  if (!held) throw new Error(`could not lock ${what}`);
   try {
     return await fn();
   } finally {
