@@ -392,6 +392,10 @@
         "quickjs-emscripten-core": "catalog:",
         "typescript": "catalog:",
       },
+      "devDependencies": {
+        "@types/bun": "^1.3.14",
+        "prettier": "catalog:",
+      },
     },
     "packages/gate-kit": {
       "name": "@mattstack/gate-kit",

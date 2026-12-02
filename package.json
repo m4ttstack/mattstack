@@ -106,6 +106,7 @@
     "apps:build": "scripts/turbo.sh build",
     "lint:root": "eslint --no-error-on-unmatched-pattern packages/gate-kit packages/server packages/tokens packages/tokyo packages/tui-kit packages/ui .storybook stories 'apps/board/src/**/*.css'",
     "format": "prettier --write . --cache",
+    "gen:code-texts": "bun packages/code-settings/scripts/gen-texts.ts",
     "format:check": "prettier --check . --cache",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build",
