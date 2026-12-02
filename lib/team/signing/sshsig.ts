@@ -31,10 +31,10 @@ function why(r: RunResult): string {
   return r.timedOut === true ? "timed out" : `exit ${r.exitCode}${r.stderr.trim() !== "" ? `: ${r.stderr.trim()}` : ""}`;
 }
 
-/** Throws SignatureCheckUnavailable when ssh-keygen could not run, and a plain Error for a key it rejects (exit 255). */
+/** Throws SignatureCheckUnavailable when ssh-keygen could not run, and a plain Error for a key it rejects (exit 255 naming the key). */
 export async function fingerprintOf(publicKey: string): Promise<string> {
-  const r = await runCapture(["ssh-keygen", "-lf", "-"], { stdin: `${bareKey(publicKey)}\n` });
-  if (r.exitCode === 255) throw new Error("ssh-keygen could not read that public key");
+  const r = await runCapture(["ssh-keygen", "-lf", "-"], { stdin: `${bareKey(publicKey)}\n`, stderr: "pipe" });
+  if (r.exitCode === 255 && KEY_REJECTED.test(`${r.stdout}\n${r.stderr}`)) throw new Error("ssh-keygen could not read that public key");
   if (r.exitCode !== 0) throw new SignatureCheckUnavailable(`ssh-keygen could not fingerprint the key (${why(r)})`);
   const fp = r.stdout.split(/\s+/).find((f) => f.startsWith("SHA256:"));
   if (fp === undefined) throw new Error("ssh-keygen could not read that public key");
@@ -58,9 +58,12 @@ export async function fileSigner(username: string, privateKeyPath: string): Prom
   };
 }
 
+/** What OpenSSH prints when it reached a verdict; checked against this Mac's ssh-keygen (OpenSSH 10.5) in the tests. */
+const SIG_REJECTED = /Could not verify signature/;
+const KEY_REJECTED = /is not a public key file/;
 const INPUT_READ_FAILURE = /couldn'?t (read|open|load)|unable to (open|read|load)|no such file|permission denied/i;
 
-/** True on exit 0, false on a 255 that rejects the signature; anything else, a 255 for unreadable inputs included, throws SignatureCheckUnavailable. */
+/** True on exit 0, false on a 255 that rejects the signature; anything else, any other 255 included, throws SignatureCheckUnavailable. */
 export async function verifySig(bytes: Uint8Array, sig: string, username: string, publicKey: string): Promise<boolean> {
   const text = utf8(bytes);
   if (/[\r\n]/.test(publicKey)) return false;
@@ -83,8 +86,9 @@ export async function verifySig(bytes: Uint8Array, sig: string, username: string
     }
     const r = await runCapture(["ssh-keygen", "-Y", "verify", "-n", SSHSIG_NAMESPACE, "-I", username, "-f", signers, "-s", sigFile], { stdin: text, stderr: "pipe" });
     if (r.exitCode === 0) return true;
-    // ssh-keygen also exits 255 when it cannot read its own inputs; only a rejection of the signature is a bad signature.
-    if (r.exitCode === 255 && !INPUT_READ_FAILURE.test(r.stderr)) return false;
+    // ssh-keygen also exits 255 on a startup failure or when it cannot read its own inputs; only a run that reached the
+    // signature and rejected it is a bad signature.
+    if (r.exitCode === 255 && SIG_REJECTED.test(r.stdout) && !INPUT_READ_FAILURE.test(r.stderr)) return false;
     throw new SignatureCheckUnavailable(`ssh-keygen could not check the signature (${why(r)})`);
   } finally {
     await rm(dir, { recursive: true, force: true });

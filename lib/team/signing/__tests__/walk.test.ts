@@ -959,7 +959,7 @@ describe("final review", () => {
     expect(ks(r.outcomes["team:gadgets"])).toEqual(["cant-bridge", null]);
   });
 
-  test("a pinned walk resets every held outcome to the link it came in with", async () => {
+  test("a pinned walk holds every scope at the link it came in with and keeps no choice", async () => {
     const w = await chainWorld();
     const c2 = (await w.changeMany({ edit: (root) => { rolesEdit((r) => { r.teams.gadgets = { owners: ["dev2"] }; })(root); setTitle("g1", "gadgets")(root); }, links: [{ scope: "org", signer: "owner1" }, { scope: "team:gadgets", signer: "dev2" }] })).commit;
     const c3 = (await w.changeMany({ edit: (root) => { noteEdit("3")(root); setTitle("g2", "gadgets")(root); }, links: [{ scope: "org", signer: "owner1" }, { scope: "team:gadgets", signer: "dev2" }] })).commit;
@@ -967,10 +967,28 @@ describe("final review", () => {
     await w.rewrite([w.conversion, c2, c3]);
     await w.change({ scope: "team:widgets", edit: setTitle("2"), signer: "dev2" });
     await w.tamper(setTitle("junk"));
-    const r = await run(w, { state });
+    const choice: Choice = { scope: "team:widgets", kind: "merge", keep: w.conversion };
+    const r = await run(w, { state, choices: [choice] });
     expect(ks(r.outcomes["team:gadgets"])).toEqual(["cant-bridge", null]);
-    expect(r.outcomes["team:widgets"]!.kind).toBe("tampered");
+    // A tampered read on the discarded walk is never a revert instruction: it holds at the stored link.
+    expect(r.outcomes["team:widgets"]!.kind).toBe("cant-bridge");
     expect((r.outcomes["team:widgets"] as { at: AcceptedLink | null }).at).toEqual(state.scopes["team:widgets"]!);
+    expect(r.unusedChoices.map((u) => u.choice)).toEqual([choice]);
     expect(r.state).toEqual(state);
+  });
+
+  test("known limit: after a rewrite, a retired team root first seen past a visible re-add roots the new generation", async () => {
+    // Pinned so a later generation binding (a manifest field naming the re-add link) has a test to flip. It needs a rewritten
+    // history, an owner's own earlier signature and matching files; re-anchoring clears it.
+    const w = await chainWorld();
+    const removal = (await w.change({ scope: "org", edit: (root) => { rolesEdit((r) => { delete r.teams.widgets; })(root); rmSync(join(root, "mattstack/teams/widgets"), { recursive: true }); }, signer: "owner1" })).commit;
+    const afterRemoval = await run(w);
+    expect(afterRemoval.state.scopes["team:widgets"]).toBeUndefined();
+    const readd = (await w.change({ scope: "org", edit: rolesEdit((r) => { r.teams.widgets = { owners: ["dev2"] }; }), signer: "owner1" })).commit;
+    const replay = await w.tamper(() => w.git_("checkout", w.conversion, "--", "mattstack/teams/widgets"));
+    await w.rewrite([removal, readd, replay], { onto: `${w.conversion}^` });
+    const r = await run(w, { state: afterRemoval.state });
+    expect(r.state.start).not.toBe(afterRemoval.state.start);
+    expect(ks(r.outcomes["team:widgets"])).toEqual(["accepted", 1]);
   });
 });

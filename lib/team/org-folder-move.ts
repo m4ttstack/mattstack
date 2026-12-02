@@ -7,9 +7,9 @@
  */
 
 import { basename, dirname, join } from "path";
-import { TRUST_LOCK_OWNER, trustLockPathUnder, trustOrgDirUnder, trustRecordBranch } from "../../packages/rt-client/src/settings/trust-paths.ts";
+import { trustLockPathUnder, trustOrgDirUnder, trustRecordBranch } from "../../packages/rt-client/src/settings/trust-paths.ts";
 import type { Probes } from "../setup/probes.ts";
-import { lockOwnerAlive } from "./signing/trust-store.ts";
+import { withMarkerLock, type MarkerIo } from "./signing/marker-lock.ts";
 import { clearInviteMovedFrom, inviteRecordsPath, readInviteMovedFrom } from "./invite-records.ts";
 import { readTeamLocal, teamLocalPath, withRecordLock, writeTeamLocal } from "./team-local.ts";
 
@@ -33,9 +33,11 @@ export interface OrgMoveResult {
   stage?: MoveStage;
   error?: string;
 }
-export type MoveProbes = Pick<Probes, "home" | "exists" | "readFile" | "writeFile" | "mkdirp" | "mkdirExclusive" | "removeDir" | "removeFile" | "chmod" | "rename" | "readDir" | "sleepSync" | "statPath" | "copyFile" | "readlink">;
+export type MoveProbes = Pick<Probes, "home" | "exists" | "readFile" | "writeFile" | "mkdirp" | "mkdirExclusive" | "removeDir" | "removeFile" | "chmod" | "rename" | "readDir" | "sleepSync" | "statPath" | "copyFile" | "readlink" | "listDir">;
 
 const RECORD_MODE = 0o600;
+/** Trust folders are this user's alone, as the trust store makes them. */
+const TRUST_DIR_MODE = 0o700;
 
 function copyFile(p: MoveProbes, from: string, to: string, transform: (raw: string) => string = (raw) => raw): RecordPiece {
   if (p.exists(to)) return "present";
@@ -70,14 +72,18 @@ function stampMovedFrom(folder: string): (raw: string) => string {
  */
 function writerArtifact(rel: string[]): boolean {
   const name = rel[rel.length - 1]!;
-  if (rel.length === 1) return name.endsWith(".lock") || name.includes(".tmp-") || name.includes(".lock.stale-");
+  // A record (`<branch>.json`) is never an artifact, whatever its branch is called: `release.tmp-preview` is a branch.
+  if (rel.length === 1) return trustRecordBranch(name) === null && (name.endsWith(".lock") || name.includes(".tmp-"));
   return rel.length === 4 && rel[0] === "copies" && name.includes(".tmp-");
 }
 
-/** rt writes only regular files and folders here; a link or a writer's artifact is never carried. */
+/**
+ * rt writes only regular files and folders here; a link or a writer's artifact is never carried. Folders are made
+ * private, and a folder that cannot be listed throws, so a copy is never published with a folder left empty.
+ */
 function copyTree(p: MoveProbes, from: string, to: string, rel: string[] = []): void {
-  p.mkdirp(to);
-  for (const name of p.readDir(from)) {
+  p.mkdirp(to, TRUST_DIR_MODE);
+  for (const name of p.listDir(from)) {
     const src = join(from, name);
     if (p.readlink(src) !== null || writerArtifact([...rel, name])) continue;
     if (p.statPath(src)?.isDirectory) copyTree(p, src, join(to, name), [...rel, name]);
@@ -114,7 +120,7 @@ function copyTrustFolder(p: MoveProbes, folder: string, org: string): RecordPiec
   const staging = `${to}.${process.pid}.tmp`;
   copyTree(p, from, staging);
   p.writeFile(join(staging, TRUST_MOVED_FROM), folder, RECORD_MODE);
-  for (const name of p.readDir(staging)) {
+  for (const name of p.listDir(staging)) {
     if (!name.endsWith(".json")) continue;
     const raw = p.readFile(join(staging, name));
     if (raw !== null) p.writeFile(join(staging, name), renameTrustRecord(raw, folder, org), RECORD_MODE);
@@ -153,43 +159,71 @@ function updatedAtOf(raw: string | null): string {
  * old folder goes, with their branch's scope copies (hash folders never change, so carrying one again is harmless). A
  * record the new name already holds is replaced only by a newer one, so a write under the new name is never undone.
  */
-function carryLateTrustRecords(p: MoveProbes, old: string, org: string): void {
+async function carryLateTrustRecords(p: MoveProbes, old: string, org: string, wait: LockWait): Promise<boolean> {
   const from = trustOrgDirUnder(p.home, old);
   const to = trustOrgDirUnder(p.home, org);
-  for (const name of p.readDir(from)) {
+  let names: string[];
+  try {
+    names = p.listDir(from);
+  } catch {
+    // An old folder that cannot be listed may hold records not yet carried; it stays for a retry.
+    return false;
+  }
+  for (const name of names) {
     const branch = trustRecordBranch(name);
     if (branch === null) continue;
-    const raw = p.readFile(join(from, name));
-    if (raw === null) continue;
-    const renamed = renameTrustRecord(raw, old, org);
-    const there = p.readFile(join(to, name));
-    if (there !== null && (there === renamed || updatedAtOf(raw) <= updatedAtOf(there))) continue;
-    p.mkdirp(to);
-    const copies = join("copies", name.slice(0, -".json".length));
-    if (p.exists(join(from, copies))) copyTree(p, join(from, copies), join(to, copies), copies.split("/"));
-    const temp = join(to, `${name}.${process.pid}.tmp`);
-    p.writeFile(temp, renamed, RECORD_MODE);
-    p.rename(temp, join(to, name));
+    const carried = await withTrustLocksFor(p, org, [branch], async () => {
+      // Under the destination's own record lock, so a writer under the new name cannot land between the compare and the rename.
+      const raw = p.readFile(join(from, name));
+      // A record that is there but cannot be read may be newer than its copy; the old folder stays for a retry.
+      if (raw === null) return !p.exists(join(from, name));
+      const renamed = renameTrustRecord(raw, old, org);
+      const there = p.readFile(join(to, name));
+      // A destination record that is there but cannot be read may be the newer one: both stay for a retry.
+      if (there === null && p.exists(join(to, name))) return false;
+      if (there !== null && (there === renamed || updatedAtOf(raw) <= updatedAtOf(there))) return true;
+      p.mkdirp(to, TRUST_DIR_MODE);
+      const copies = join("copies", name.slice(0, -".json".length));
+      if (p.exists(join(from, copies))) copyTree(p, join(from, copies), join(to, copies), copies.split("/"));
+      const temp = join(to, `${name}.${process.pid}.tmp`);
+      p.writeFile(temp, renamed, RECORD_MODE);
+      p.rename(temp, join(to, name));
+      return true;
+    }, wait).catch(() => false);
+    if (!carried) return false;
   }
+  return true;
 }
 
 /** Removes the records a copied `<org>.json` says it came from, once no folder of that name is left, and clears the tie. A record with no `movedFrom` is never touched. */
-export function cleanupMovedRecords(p: MoveProbes, org: string, folderExists: (name: string) => boolean): string[] {
+export async function cleanupMovedRecords(p: MoveProbes, org: string, folderExists: (name: string) => boolean, wait: LockWait = { tries: LOCK_TRIES, waitMs: LOCK_WAIT_MS }): Promise<string[]> {
   const teamsTie = readTeamLocal(p, org).movedFrom;
   const trustTie = p.readFile(join(trustOrgDirUnder(p.home, org), TRUST_MOVED_FROM))?.trim() || undefined;
   const old = teamsTie ?? readInviteMovedFrom(p, org) ?? trustTie;
   if (old === undefined || old === org || folderExists(old)) return [];
+  const oldTrust = trustOrgDirUnder(p.home, old);
+  // Carried first: a trust record that cannot be read stops the whole cleanup, so the tie and every old record stay.
+  if (p.exists(oldTrust) && !(await carryLateTrustRecords(p, old, org, wait))) return [];
   const removed: string[] = [];
+  if (p.exists(oldTrust)) {
+    // Under every old-name record lock: a writer still on the old name holds its marker inside this folder.
+    let branches: string[];
+    try {
+      branches = p.listDir(oldTrust).map(trustRecordBranch).filter((b): b is string => b !== null);
+    } catch {
+      return removed;
+    }
+    const gone = await withTrustLocksFor(p, old, branches, () => {
+      p.removeDir(oldTrust);
+      return true;
+    }, wait).catch(() => false);
+    if (!gone) return removed;
+    removed.push(oldTrust);
+  }
   for (const path of [teamLocalPath(p.home, old), inviteRecordsPath(p.home, old)]) {
     if (!p.exists(path)) continue;
     p.removeFile(path);
     removed.push(path);
-  }
-  const oldTrust = trustOrgDirUnder(p.home, old);
-  if (p.exists(oldTrust)) {
-    carryLateTrustRecords(p, old, org);
-    p.removeDir(oldTrust);
-    removed.push(oldTrust);
   }
   const trustRoot = dirname(oldTrust);
   for (const name of p.readDir(trustRoot)) {
@@ -229,44 +263,41 @@ const LOCK_TRIES = 200;
 
 export type LockWait = { tries: number; waitMs: number };
 
-/**
- * Holds every record lock in `trust/<folder>/` while the records stage copies it, so a trust writer never lands
- * between the copy of its folder and the copy of its record. The trust store's protocol, through probes: the holder's
- * token in `owner`, a takeover after the wait only from a writer no longer running, a refusal otherwise, and a release
- * only while it still owns the lock.
- */
-async function withTrustLocks<T>(p: MoveProbes, folder: string, fn: () => T, wait: LockWait = { tries: LOCK_TRIES, waitMs: LOCK_WAIT_MS }): Promise<T> {
-  const dir = trustOrgDirUnder(p.home, folder);
-  const branches = p.readDir(dir).map(trustRecordBranch).filter((b): b is string => b !== null);
-  const token = `${process.pid}-${Math.random().toString(36).slice(2)}`;
-  const take = (lock: string): boolean => {
-    if (!p.mkdirExclusive(lock)) return false;
-    p.writeFile(join(lock, TRUST_LOCK_OWNER), token);
-    return true;
+/** The move's files for the trust store's record lock, through probes; trust folders stay private. */
+function moveIo(p: MoveProbes): MarkerIo {
+  return {
+    readDir: (path) => p.listDir(path),
+    exists: (path) => p.exists(path),
+    readFile: (path) => p.readFile(path),
+    writeFile: (path, data) => p.writeFile(path, data, RECORD_MODE),
+    mkdirp: (path) => p.mkdirp(path, TRUST_DIR_MODE),
+    rename: (from, to) => p.rename(from, to),
+    removeFile: (path) => p.removeFile(path),
   };
-  const held: string[] = [];
-  try {
-    for (const branch of branches) {
-      const lock = trustLockPathUnder(p.home, folder, branch);
-      let got = take(lock);
-      for (let i = 0; i < wait.tries && !got; i++) {
-        await Bun.sleep(wait.waitMs);
-        got = take(lock);
-      }
-      if (!got) {
-        // Taken over only from a writer that is no longer running, as the trust store does.
-        const owner = p.readFile(join(lock, TRUST_LOCK_OWNER));
-        if (lockOwnerAlive(owner)) throw new Error(`could not lock the ${folder} trust record for ${branch}: its writer (${owner}) is still running`);
-        p.removeDir(lock);
-        got = take(lock);
-      }
-      if (!got) throw new Error(`could not lock the ${folder} trust record for ${branch}`);
-      held.push(lock);
-    }
-    return fn();
-  } finally {
-    for (const lock of held) if (p.readFile(join(lock, TRUST_LOCK_OWNER)) === token) p.removeDir(lock);
-  }
+}
+
+/**
+ * Holds every record lock in `trust/<folder>/` while `fn` runs, so a trust writer never lands between the copy of its
+ * folder and the copy of its record: the trust store's own record lock (`withMarkerLock`), one record at a time.
+ */
+async function withTrustLocks<T>(p: MoveProbes, folder: string, fn: () => T | Promise<T>, wait: LockWait = { tries: LOCK_TRIES, waitMs: LOCK_WAIT_MS }): Promise<T> {
+  const dir = trustOrgDirUnder(p.home, folder);
+  const branches = p.exists(dir) ? p.listDir(dir).map(trustRecordBranch).filter((b): b is string => b !== null) : [];
+  return withTrustLocksFor(p, folder, branches, fn, wait);
+}
+
+/** Holds the record locks of `branches` in `trust/<folder>/`, one after another, while `fn` runs. */
+async function withTrustLocksFor<T>(p: MoveProbes, folder: string, branches: string[], fn: () => T | Promise<T>, wait: LockWait): Promise<T> {
+  const hold = async (i: number): Promise<T> => {
+    if (i === branches.length) return fn();
+    const branch = branches[i]!;
+    return withMarkerLock(moveIo(p), trustLockPathUnder(p.home, folder, branch), () => hold(i + 1), {
+      tries: wait.tries,
+      waitMs: wait.waitMs,
+      busy: () => new Error(`could not lock the ${folder} trust record for ${branch}: another writer still holds it`),
+    });
+  };
+  return hold(0);
 }
 
 export async function runOrgMove(p: MoveProbes, req: { from: string; to: string; locate: LocateFn; lockWait?: LockWait }): Promise<OrgMoveResult> {
@@ -304,7 +335,7 @@ export async function runOrgMove(p: MoveProbes, req: { from: string; to: string;
   else return fail("index", located.error);
 
   try {
-    base.removed = cleanupMovedRecords(p, org, folderExistsBeside(p, [dirname(req.from), dirname(req.to)]));
+    base.removed = await cleanupMovedRecords(p, org, folderExistsBeside(p, [dirname(req.from), dirname(req.to)]), req.lockWait);
   } catch (err) {
     return fail("cleanup", err instanceof Error ? err.message : String(err));
   }

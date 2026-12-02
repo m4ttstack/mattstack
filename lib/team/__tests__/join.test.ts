@@ -600,6 +600,54 @@ describe("joinRedeem", () => {
     expect(order.indexOf("anchor")).toBeLessThan(order.indexOf("mattstack.integrations"));
   });
 
+  test("a join refused after the anchor (the invite is for someone else) removes only a trust record it made", async () => {
+    const seed = { v: 1 as const, org: "acme", branch: "main", identity: { host: "github.com", path: "acme/team" }, state: { start: "a".repeat(40), mark: "a".repeat(40), foreign: [], scopes: {}, anchored: {} }, local: {}, outcomes: {}, serve: {}, adopted: [], choices: [], updatedAt: new Date(0).toISOString() };
+    // made: this join created the record; had: one was there before; raced: another accept saved one this join kept.
+    try {
+      for (const kind of ["made", "had", "raced"] as const) {
+        rmSync(trustOrgDir("acme"), { recursive: true, force: true });
+        if (kind === "had") saveTrustRecord({ ...seed, updatedAt: "had" });
+        const relay = fakeRelay({ fetch: relayServing({ ...POINTER, anchor: ANCHOR }) });
+        const { seams } = baseJoinRedeemSeams({
+          acceptAnchor: async () => {
+            if (kind === "had") return null;
+            saveTrustRecord(seed);
+            return kind === "made" ? seed : null;
+          },
+          forgeLogin: (async () => "mallory") as JoinRedeemSeams["forgeLogin"],
+        });
+        await expect(joinRedeem(redeemProbes(), relay.client, () => NO_SECRETS, { code: CODE }, seams)).rejects.toMatchObject({ code: "invite-login-mismatch" });
+        expect([kind, existsSync(trustRecordPath("acme", "main"))]).toEqual([kind, kind !== "made"]);
+      }
+    } finally {
+      rmSync(trustOrgDir("acme"), { recursive: true, force: true });
+    }
+  });
+
+  test("a fresh join that loses the redeem race removes the trust record it made", async () => {
+    const seed = { v: 1 as const, org: "acme", branch: "main", identity: { host: "github.com", path: "acme/team" }, state: { start: "a".repeat(40), mark: "a".repeat(40), foreign: [], scopes: {}, anchored: {} }, local: {}, outcomes: {}, serve: {}, adopted: [], choices: [], updatedAt: new Date(0).toISOString() };
+    try {
+      rmSync(trustOrgDir("acme"), { recursive: true, force: true });
+      const relay = fakeRelay({ fetch: relayServing({ ...POINTER, anchor: ANCHOR }), redeem: async () => "already" as const });
+      const { seams } = baseJoinRedeemSeams({
+        acceptAnchor: async () => {
+          saveTrustRecord(seed);
+          return seed;
+        },
+      });
+      const p = redeemProbes();
+      await expect(joinRedeem(p, relay.client, () => NO_SECRETS, { code: CODE }, seams)).rejects.toThrow("already used");
+      expect(existsSync(trustRecordPath("acme", "main"))).toBe(false);
+      // The clone stays, but nothing records this invite as one to resume: a retry stays refused and accepts nothing.
+      expect(readIntent(p)?.join?.id).toBeUndefined();
+      await expect(joinRedeem(p, relay.client, () => NO_SECRETS, {}, seams)).rejects.toMatchObject({ code: "no-join-intent" });
+      expect(existsSync(trustRecordPath("acme", "main"))).toBe(false);
+      expect(relay.redeemCalls).toHaveLength(1);
+    } finally {
+      rmSync(trustOrgDir("acme"), { recursive: true, force: true });
+    }
+  });
+
   describe("a Mac that already trusts a state of the org", () => {
     const existing = (identity: { host: string; path: string }) => ({ v: 1 as const, org: "acme", branch: "main", identity, state: { start: "a".repeat(40), mark: "a".repeat(40), foreign: [], scopes: {}, anchored: {} }, local: {}, outcomes: {}, serve: {}, adopted: [], choices: [], updatedAt: new Date(0).toISOString() });
     const remote = "https://github.com/acme/team.git";

@@ -133,3 +133,37 @@ describe("#1308 review: who pushed", () => {
     expect(await pusherOf(p, ref, "main", "c1")).toBe("dev1");
   });
 });
+
+describe("#1309 review: GitLab bulk push events", () => {
+  const events = (rows: unknown[]) =>
+    fakeProbes({ exec: (argv) => (argv.join(" ").includes("/events") ? { code: 0, stdout: JSON.stringify(rows), stderr: "" } : { code: 1, stdout: "", stderr: "unexpected" }) });
+  const ref = forgeRefOf("https://gitlab.com/acme/widgets.git", "t")!;
+  const pushed = (tip: string) => ({ action_name: "pushed to", author_username: "dev1", push_data: { commit_to: tip, ref: "main", ref_type: "branch", action: "pushed" } });
+  const bulk = { action_name: "pushed to", author_username: "dev2", push_data: { commit_count: 0, commit_from: null, commit_to: null, ref: null, ref_count: 3, ref_type: "branch", action: "pushed" } };
+
+  test("a bulk push event crossed before since makes a missing tip unknown, not no", async () => {
+    expect(await wasBranchTip(events([pushed("c4"), bulk, pushed("c1")]), ref, "main", "m1", { since: "c1", isAncestor })).toBe("unknown");
+  });
+
+  test("a complete record back to since still says no", async () => {
+    expect(await wasBranchTip(events([pushed("c4"), pushed("c1")]), ref, "main", "m1", { since: "c1", isAncestor })).toBe("no");
+  });
+
+  test("a branch deletion is not an incomplete event", async () => {
+    const removed = { action_name: "deleted", push_data: { commit_to: null, ref: "main", ref_type: "branch", action: "removed" } };
+    expect(await wasBranchTip(events([pushed("c4"), removed, pushed("c1")]), ref, "main", "m1", { since: "c1", isAncestor })).toBe("no");
+  });
+});
+
+describe("talia #9633: GitLab bulk branch deletions", () => {
+  test("a bulk deletion with no ref is not evidence of a missing tip", async () => {
+    const rows = [
+      { action_name: "pushed to", push_data: { commit_to: "c4", ref: "main", ref_type: "branch", action: "pushed" } },
+      { action_name: "deleted", push_data: { commit_to: null, ref: null, ref_count: 4, ref_type: "branch", action: "removed" } },
+      { action_name: "pushed to", push_data: { commit_to: "c1", ref: "main", ref_type: "branch", action: "pushed" } },
+    ];
+    const p = fakeProbes({ exec: (argv) => (argv.join(" ").includes("/events") ? { code: 0, stdout: JSON.stringify(rows), stderr: "" } : { code: 1, stdout: "", stderr: "unexpected" }) });
+    expect(await wasBranchTip(p, forgeRefOf("https://gitlab.com/acme/widgets.git", "t")!, "main", "m1", { since: "c1", isAncestor })).toBe("no");
+  });
+});
+

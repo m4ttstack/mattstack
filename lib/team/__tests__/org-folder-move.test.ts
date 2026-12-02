@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { fakeProbes, realFsProbes } from "../../setup/__tests__/fakes.ts";
@@ -90,14 +90,14 @@ describe("the trust folder", () => {
     expect(copyOrgRecords(probes({ ...t.files }, t.dirs), "acme", "acme").trust).toBe("present");
   });
 
-  test("cleanup removes the old trust folder once its clone folder is gone, and keeps it while one exists", () => {
+  test("cleanup removes the old trust folder once its clone folder is gone, and keeps it while one exists", async () => {
     const moved = JSON.stringify({ joinedByRt: true, forgeUsername: "dev1", movedFrom: "widgets" });
     const t = trustFiles("widgets");
     const kept = probes({ [`${RT}/teams/acme.json`]: moved, ...t.files }, t.dirs);
-    expect(cleanupMovedRecords(kept, "acme", (name) => name === "widgets")).toEqual([]);
+    expect(await cleanupMovedRecords(kept, "acme", (name) => name === "widgets")).toEqual([]);
     expect(kept.exists(`${TRUST}/widgets/main.json`)).toBe(true);
     const gone = probes({ [`${RT}/teams/acme.json`]: moved, ...t.files }, t.dirs);
-    expect(cleanupMovedRecords(gone, "acme", () => false)).toContain(`${TRUST}/widgets`);
+    expect(await cleanupMovedRecords(gone, "acme", () => false)).toContain(`${TRUST}/widgets`);
     expect(gone.exists(`${TRUST}/widgets/main.json`)).toBe(false);
   });
 
@@ -124,11 +124,11 @@ describe("the trust folder", () => {
     expect(p.exists(`${TRUST}/acme.4242.tmp`)).toBe(false);
   });
 
-  test("an old trust folder is cleaned up through the trust folder's own tie, with no team or invite record", () => {
+  test("an old trust folder is cleaned up through the trust folder's own tie, with no team or invite record", async () => {
     const t = trustFiles("widgets");
     const p = probes({ ...t.files }, t.dirs);
     expect(copyOrgRecords(p, "widgets", "acme")).toEqual({ teams: "none", invites: "none", trust: "copied" });
-    expect(cleanupMovedRecords(p, "acme", () => false)).toContain(`${TRUST}/widgets`);
+    expect(await cleanupMovedRecords(p, "acme", () => false)).toContain(`${TRUST}/widgets`);
     expect(p.exists(`${TRUST}/widgets/main.json`)).toBe(false);
     expect(p.exists(`${TRUST}/acme/moved-from`)).toBe(false);
   });
@@ -145,12 +145,11 @@ describe("the trust folder", () => {
 
   test("the records stage waits for a trust writer's lock and copies only once it is released", async () => {
     const t = trustFiles("widgets");
-    t.dirs[`${TRUST}/widgets`]!.push("main.json.lock");
-    t.dirs[`${TRUST}/widgets/main.json.lock`] = [];
-    const p = probes({ [`${RT}/teams/widgets.json`]: record, ...t.files }, { ...t.dirs, ...dirsFor(`${MS}/orgs`, "widgets") });
+    const marker = `${TRUST}/widgets/main.json.lock/writer`;
+    const p = probes({ [`${RT}/teams/widgets.json`]: record, ...t.files, [marker]: `${Date.now()} ${process.pid}-writer` }, { ...t.dirs, ...dirsFor(`${MS}/orgs`, "widgets"), [`${TRUST}/widgets/main.json.lock`]: ["writer"] });
     let released = false;
     setTimeout(() => {
-      p.removeDir(`${TRUST}/widgets/main.json.lock`);
+      p.removeFile(marker);
       released = true;
     }, 120);
     const result = await runOrgMove(p, { from: `${MS}/orgs/widgets`, to: `${MS}/orgs/acme`, locate: async () => ({ ok: true, moved: true }) });
@@ -158,7 +157,7 @@ describe("the trust folder", () => {
     expect(result).toMatchObject({ ok: true, records: { trust: "copied" } });
   });
 
-  test("cleanup carries a record a writer created under the old name after the copy, and drops set-aside stale folders", () => {
+  test("cleanup carries a record a writer created under the old name after the copy, and drops set-aside stale folders", async () => {
     const moved = JSON.stringify({ joinedByRt: true, forgeUsername: "dev1", movedFrom: "widgets" });
     const t = trustFiles("widgets");
     const p = probes({ [`${RT}/teams/widgets.json`]: record, ...t.files }, { ...t.dirs, [TRUST]: ["widgets", "acme.stale-1"], [`${TRUST}/acme.stale-1`]: [] });
@@ -167,7 +166,7 @@ describe("the trust folder", () => {
     p.writeFile(`${TRUST}/widgets/trial.json`, JSON.stringify({ v: 1, org: "widgets", branch: "trial" }));
     p.calls.renames.length = 0;
     t.dirs[`${TRUST}/widgets`]!.push("trial.json");
-    cleanupMovedRecords(p, "acme", () => false);
+    await cleanupMovedRecords(p, "acme", () => false);
     expect(JSON.parse(p.readFile(`${TRUST}/acme/trial.json`)!)).toMatchObject({ org: "acme", branch: "trial" });
     expect(p.exists(`${TRUST}/widgets/trial.json`)).toBe(false);
     expect(p.exists(`${TRUST}/acme.stale-1`)).toBe(false);
@@ -188,31 +187,121 @@ describe("the trust folder", () => {
     });
     afterEach(() => rmSync(home, { recursive: true, force: true }));
 
-    test("cleanup carries a record a writer under the old name changed after the copy, when it is the newer one", () => {
+    test("cleanup carries a record a writer under the old name changed after the copy, when it is the newer one", async () => {
       const p = realFsProbes(home);
       copyOrgRecords(p, "widgets", "acme");
       writeFileSync(join(rt, "trust", "widgets", "main.json"), rec("widgets", "2026-01-02T00:00:00.000Z", "late"));
-      cleanupMovedRecords(p, "acme", () => false);
+      await cleanupMovedRecords(p, "acme", () => false);
       expect(read("acme")).toMatchObject({ org: "acme", title: "late" });
     });
 
-    test("cleanup keeps the new name's record when it is the newer one", () => {
+    test("cleanup keeps the new name's record when it is the newer one", async () => {
       const p = realFsProbes(home);
       copyOrgRecords(p, "widgets", "acme");
       writeFileSync(join(rt, "trust", "acme", "main.json"), rec("acme", "2026-01-03T00:00:00.000Z", "renamed"));
       writeFileSync(join(rt, "trust", "widgets", "main.json"), rec("widgets", "2026-01-02T00:00:00.000Z", "late"));
-      cleanupMovedRecords(p, "acme", () => false);
+      await cleanupMovedRecords(p, "acme", () => false);
       expect(read("acme")).toMatchObject({ org: "acme", title: "renamed" });
     });
 
-    test("a late record's copies are carried from the copies folder", () => {
+    test("cleanup stops, keeping the old folder and the tie, when an old-name record cannot be read", async () => {
+      const p = realFsProbes(home);
+      copyOrgRecords(p, "widgets", "acme");
+      const late = join(rt, "trust", "widgets", "main.json");
+      writeFileSync(late, rec("widgets", "2026-01-02T00:00:00.000Z", "late"));
+      chmodSync(late, 0o000);
+      try {
+        expect(await cleanupMovedRecords(p, "acme", () => false)).toEqual([]);
+        expect(existsSync(late)).toBe(true);
+        expect(existsSync(join(rt, "teams", "widgets.json"))).toBe(true);
+        expect(readTeamLocal(p, "acme").movedFrom).toBe("widgets");
+      } finally {
+        chmodSync(late, 0o600);
+      }
+    });
+
+    test("the moved trust folder and its copies are this user's alone (0700)", async () => {
+      const p = realFsProbes(home);
+      const copy = join(rt, "trust", "widgets", "copies", "main", "org", HASH, "mattstack");
+      mkdirSync(copy, { recursive: true });
+      writeFileSync(join(copy, "f.json"), "{}");
+      copyOrgRecords(p, "widgets", "acme");
+      const { statSync } = await import("fs");
+      for (const dir of [join(rt, "trust", "acme"), join(rt, "trust", "acme", "copies"), join(rt, "trust", "acme", "copies", "main", "org", HASH)]) expect([dir, statSync(dir).mode & 0o777]).toEqual([dir, 0o700]);
+    });
+
+    test("a copy folder the move cannot list stops the copy instead of publishing it empty", () => {
+      const p = realFsProbes(home);
+      const hashDir = join(rt, "trust", "widgets", "copies", "main", "org", HASH);
+      mkdirSync(hashDir, { recursive: true });
+      writeFileSync(join(hashDir, "f.json"), "{}");
+      const list = p.listDir.bind(p);
+      p.listDir = (path: string) => {
+        if (path === hashDir) throw new Error("EIO: cannot list");
+        return list(path);
+      };
+      expect(() => copyOrgRecords(p, "widgets", "acme")).toThrow("EIO");
+      expect(existsSync(join(rt, "trust", "acme"))).toBe(false);
+    });
+
+    test("cleanup stops when the old trust folder cannot be listed, or a destination record is locked by a live writer", async () => {
+      const p = realFsProbes(home);
+      copyOrgRecords(p, "widgets", "acme");
+      const oldTrust = join(rt, "trust", "widgets");
+      const list = p.listDir.bind(p);
+      p.listDir = (path: string) => {
+        if (path === oldTrust) throw new Error("EIO: cannot list");
+        return list(path);
+      };
+      expect(await cleanupMovedRecords(p, "acme", () => false)).toEqual([]);
+      expect(existsSync(oldTrust)).toBe(true);
+      p.listDir = list;
+      writeFileSync(join(oldTrust, "main.json"), rec("widgets", "2026-01-02T00:00:00.000Z", "late"));
+      mkdirSync(join(rt, "trust", "acme", "main.json.lock"), { recursive: true });
+      writeFileSync(join(rt, "trust", "acme", "main.json.lock", "writer"), `${Date.now()} ${process.pid}-writer`);
+      expect(await cleanupMovedRecords(p, "acme", () => false, { tries: 1, waitMs: 1 })).toEqual([]);
+      expect(existsSync(oldTrust)).toBe(true);
+      expect(read("acme")).toMatchObject({ title: "copied" });
+    });
+
+    test("a record for a branch named like a temp file (release.tmp-preview) is moved", () => {
+      const p = realFsProbes(home);
+      writeFileSync(join(rt, "trust", "widgets", "release.tmp-preview.json"), JSON.stringify({ v: 1, org: "widgets", branch: "release.tmp-preview" }));
+      copyOrgRecords(p, "widgets", "acme");
+      expect(JSON.parse(readFileSync(join(rt, "trust", "acme", "release.tmp-preview.json"), "utf8")).org).toBe("acme");
+    });
+
+    test("a destination record the carry cannot read keeps both records and the tie", async () => {
+      const p = realFsProbes(home);
+      copyOrgRecords(p, "widgets", "acme");
+      writeFileSync(join(rt, "trust", "widgets", "main.json"), rec("widgets", "2026-01-02T00:00:00.000Z", "late"));
+      const dest = join(rt, "trust", "acme", "main.json");
+      const readFile = p.readFile.bind(p);
+      p.readFile = (path: string) => (path === dest ? null : readFile(path));
+      expect(await cleanupMovedRecords(p, "acme", () => false, { tries: 1, waitMs: 1 })).toEqual([]);
+      p.readFile = readFile;
+      expect(read("acme")).toMatchObject({ title: "copied" });
+      expect(existsSync(join(rt, "trust", "widgets", "main.json"))).toBe(true);
+    });
+
+    test("cleanup never removes the old folder while an old-name writer holds a record's lock", async () => {
+      const p = realFsProbes(home);
+      copyOrgRecords(p, "widgets", "acme");
+      const lock = join(rt, "trust", "widgets", "main.json.lock");
+      mkdirSync(lock, { recursive: true });
+      writeFileSync(join(lock, "writer"), `${Date.now()} ${process.pid}-writer`);
+      expect(await cleanupMovedRecords(p, "acme", () => false, { tries: 1, waitMs: 1 })).toEqual([]);
+      expect(existsSync(join(lock, "writer"))).toBe(true);
+    });
+
+    test("a late record's copies are carried from the copies folder", async () => {
       const p = realFsProbes(home);
       copyOrgRecords(p, "widgets", "acme");
       const copy = join(rt, "trust", "widgets", "copies", "trial", "org", HASH, "mattstack", "org");
       mkdirSync(copy, { recursive: true });
       writeFileSync(join(copy, "settings.org.jsonc"), "{}");
       writeFileSync(join(rt, "trust", "widgets", "trial.json"), JSON.stringify({ v: 1, org: "widgets", branch: "trial" }));
-      cleanupMovedRecords(p, "acme", () => false);
+      await cleanupMovedRecords(p, "acme", () => false);
       expect(existsSync(join(rt, "trust", "acme", "copies", "trial", "org", HASH, "mattstack", "org", "settings.org.jsonc"))).toBe(true);
     });
 
@@ -231,7 +320,7 @@ describe("the trust folder", () => {
     });
   });
 
-  test("a late record is carried even when the new name has no trust folder yet", () => {
+  test("a late record is carried even when the new name has no trust folder yet", async () => {
     const home = realpathSync(mkdtempSync(join(tmpdir(), "rt-trust-late-")));
     try {
       const p = realFsProbes(home);
@@ -240,7 +329,7 @@ describe("the trust folder", () => {
       mkdirSync(join(rt, "trust", "widgets"), { recursive: true });
       writeFileSync(join(rt, "teams", "acme.json"), JSON.stringify({ joinedByRt: true, forgeUsername: "dev1", movedFrom: "widgets" }));
       writeFileSync(join(rt, "trust", "widgets", "main.json"), trustRecord("widgets"));
-      cleanupMovedRecords(p, "acme", () => false);
+      await cleanupMovedRecords(p, "acme", () => false);
       expect(JSON.parse(readFileSync(join(rt, "trust", "acme", "main.json"), "utf8")).org).toBe("acme");
       expect(existsSync(join(rt, "trust", "widgets"))).toBe(false);
     } finally {
@@ -248,21 +337,35 @@ describe("the trust folder", () => {
     }
   });
 
-  test("the move never takes over a trust lock whose owner is still running", async () => {
+  test("the move never takes over a trust lock a live writer holds", async () => {
     const t = trustFiles("widgets");
-    const owner = `${TRUST}/widgets/main.json.lock/owner`;
-    const live = probes({ [`${RT}/teams/widgets.json`]: record, ...t.files, [owner]: `${process.pid}-live` }, { ...t.dirs, ...dirsFor(`${MS}/orgs`, "widgets"), [`${TRUST}/widgets/main.json.lock`]: ["owner"] });
+    const marker = `${TRUST}/widgets/main.json.lock/writer`;
+    const live = probes({ [`${RT}/teams/widgets.json`]: record, ...t.files, [marker]: `${Date.now()} ${process.pid}-writer` }, { ...t.dirs, ...dirsFor(`${MS}/orgs`, "widgets"), [`${TRUST}/widgets/main.json.lock`]: ["writer"] });
     const result = await runOrgMove(live, { from: `${MS}/orgs/widgets`, to: `${MS}/orgs/acme`, locate: async () => ({ ok: true, moved: true }), lockWait: { tries: 1, waitMs: 1 } });
     expect(result).toMatchObject({ ok: false, stage: "records" });
-    expect(live.readFile(owner)).toBe(`${process.pid}-live`);
+    expect(live.readFile(marker)).toContain(`${process.pid}-writer`);
   });
 
-  test("the move's trust lock carries its owner token, and a lock it cannot take stops the records stage", async () => {
+  test("the move never takes over a trust lock whose marker it cannot read", async () => {
+    const t = trustFiles("widgets");
+    const lock = `${TRUST}/widgets/main.json.lock`;
+    const unreadable = probes({ [`${RT}/teams/widgets.json`]: record, ...t.files }, { ...t.dirs, ...dirsFor(`${MS}/orgs`, "widgets"), [lock]: ["odd"], [`${lock}/odd`]: [] });
+    const result = await runOrgMove(unreadable, { from: `${MS}/orgs/widgets`, to: `${MS}/orgs/acme`, locate: async () => ({ ok: true, moved: true }), lockWait: { tries: 1, waitMs: 1 } });
+    expect(result).toMatchObject({ ok: false, stage: "records" });
+    expect(unreadable.exists(`${lock}/odd`)).toBe(true);
+  });
+
+  test("the move announces itself with a whole marker, and a lock folder it cannot list stops the records stage", async () => {
     const t = trustFiles("widgets");
     const ok = probes({ [`${RT}/teams/widgets.json`]: record, ...t.files }, { ...t.dirs, ...dirsFor(`${MS}/orgs`, "widgets") });
     await runOrgMove(ok, { from: `${MS}/orgs/widgets`, to: `${MS}/orgs/acme`, locate: async () => ({ ok: true, moved: true }) });
-    expect(Object.keys(ok.calls.writes)).toContain(`${TRUST}/widgets/main.json.lock/owner`);
-    const stuck = probes({ [`${RT}/teams/widgets.json`]: record, ...t.files, [`${TRUST}/widgets/main.json.lock`]: "" }, { ...t.dirs, ...dirsFor(`${MS}/orgs`, "widgets") });
+    expect(ok.calls.renames.some(([from, to]) => from.startsWith(`${TRUST}/widgets/main.json.lock/.tmp-`) && to.startsWith(`${TRUST}/widgets/main.json.lock/${process.pid}-`))).toBe(true);
+    const stuck = probes({ [`${RT}/teams/widgets.json`]: record, ...t.files }, { ...t.dirs, ...dirsFor(`${MS}/orgs`, "widgets") });
+    const list = stuck.listDir.bind(stuck);
+    stuck.listDir = (path: string) => {
+      if (path === `${TRUST}/widgets/main.json.lock`) throw new Error("EIO: cannot list");
+      return list(path);
+    };
     const result = await runOrgMove(stuck, { from: `${MS}/orgs/widgets`, to: `${MS}/orgs/acme`, locate: async () => ({ ok: true, moved: true }), lockWait: { tries: 1, waitMs: 1 } });
     expect(result).toMatchObject({ ok: false, stage: "records" });
     expect(stuck.exists(`${TRUST}/acme/main.json`)).toBe(false);
@@ -293,36 +396,36 @@ describe("the trust folder", () => {
 
 describe("cleanupMovedRecords", () => {
   const moved = JSON.stringify({ joinedByRt: true, forgeUsername: "dev1", movedFrom: "widgets" });
-  test("removes the records movedFrom names when no folder of that name exists, then clears movedFrom", () => {
+  test("removes the records movedFrom names when no folder of that name exists, then clears movedFrom", async () => {
     const p = probes({ [`${RT}/teams/widgets.json`]: record, [`${RT}/teams/acme.json`]: moved, [`${RT}/invites/widgets.json`]: invites });
-    expect(cleanupMovedRecords(p, "acme", () => false)).toEqual([`${RT}/teams/widgets.json`, `${RT}/invites/widgets.json`]);
+    expect(await cleanupMovedRecords(p, "acme", () => false)).toEqual([`${RT}/teams/widgets.json`, `${RT}/invites/widgets.json`]);
     expect(p.exists(`${RT}/teams/widgets.json`)).toBe(false);
     expect(readTeamLocal(p, "acme")).toEqual({ createdByRt: false, joinedByRt: true, rtMayManageMembership: false, forgeUsername: "dev1" });
   });
-  test("leaves the old records while a folder of that name still exists", () => {
+  test("leaves the old records while a folder of that name still exists", async () => {
     const p = probes({ [`${RT}/teams/widgets.json`]: record, [`${RT}/teams/acme.json`]: moved });
-    expect(cleanupMovedRecords(p, "acme", (name) => name === "widgets")).toEqual([]);
+    expect(await cleanupMovedRecords(p, "acme", (name) => name === "widgets")).toEqual([]);
     expect(p.exists(`${RT}/teams/widgets.json`)).toBe(true);
     expect(readTeamLocal(p, "acme").movedFrom).toBe("widgets");
   });
-  test("a movedFrom on the invites record alone is honoured, and no team record is created", () => {
+  test("a movedFrom on the invites record alone is honoured, and no team record is created", async () => {
     const p = probes({ [`${RT}/invites/widgets.json`]: invites, [`${RT}/invites/acme.json`]: JSON.stringify({ ...JSON.parse(invites), movedFrom: "widgets" }) });
-    expect(cleanupMovedRecords(p, "acme", () => false)).toEqual([`${RT}/invites/widgets.json`]);
+    expect(await cleanupMovedRecords(p, "acme", () => false)).toEqual([`${RT}/invites/widgets.json`]);
     expect(p.exists(`${RT}/invites/widgets.json`)).toBe(false);
     expect(readInviteMovedFrom(p, "acme")).toBeUndefined();
     expect(Object.keys(readInviteRecords(p, "acme"))).toEqual(["dev2"]);
     expect(p.exists(`${RT}/teams/acme.json`)).toBe(false);
   });
-  test("a movedFrom on both records is cleared from both", () => {
+  test("a movedFrom on both records is cleared from both", async () => {
     const moved = JSON.stringify({ joinedByRt: true, forgeUsername: "dev1", movedFrom: "widgets" });
     const p = probes({ [`${RT}/teams/acme.json`]: moved, [`${RT}/invites/acme.json`]: JSON.stringify({ ...JSON.parse(invites), movedFrom: "widgets" }) });
-    cleanupMovedRecords(p, "acme", () => false);
+    await cleanupMovedRecords(p, "acme", () => false);
     expect(readTeamLocal(p, "acme").movedFrom).toBeUndefined();
     expect(readInviteMovedFrom(p, "acme")).toBeUndefined();
   });
-  test("a record with no folder and no movedFrom is left alone", () => {
+  test("a record with no folder and no movedFrom is left alone", async () => {
     const p = probes({ [`${RT}/teams/widgets.json`]: record, [`${RT}/teams/acme.json`]: record });
-    expect(cleanupMovedRecords(p, "acme", () => false)).toEqual([]);
+    expect(await cleanupMovedRecords(p, "acme", () => false)).toEqual([]);
     expect(p.exists(`${RT}/teams/widgets.json`)).toBe(true);
   });
 });

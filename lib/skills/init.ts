@@ -368,6 +368,8 @@ function marketplaceSourceOf(marketplaceJson: string, pack: string): unknown {
 export type RunResult = { code: number; stdout: string; stderr: string };
 
 export type InitDeps = {
+  /** Whether the org's shared data is signed; orgIsSigned under `home` when left out. */
+  orgSigned?: (org: string) => boolean;
   mayWrite(zone: ZoneInfo, relPath: string): { message: string; why: string } | null;
   fs: InitFs;
   home: string;
@@ -408,7 +410,8 @@ function sharePathsFor(zone: ZoneInfo, packDir: string, wrote: string[]): string
 export type InitRefusalCode =
   | "not-yours" | "other-org"
   | "not-a-repo" | "no-remote" | "zone-ambiguous" | "zone-missing" | "zone-mismatch" | "zone-no-host" | "base-missing"
-  | "pack-exists" | "mattstack-missing" | "claude-missing" | "team-marketplace-conflict" | "needs-newer-app" | "params-missing" | "extends-conflict" | "base-chained";
+  | "pack-exists" | "mattstack-missing" | "claude-missing" | "team-marketplace-conflict" | "needs-newer-app" | "params-missing" | "extends-conflict" | "base-chained"
+  | "awaits-acceptance";
 
 export type FailureCode = "write-failed" | "materialize-failed" | "compile-failed" | "check-drift" | "hand-skill-failed" | "pointer-failed" | "share-failed" | "install-failed";
 
@@ -425,17 +428,18 @@ export type InitOutcome =
       tryNext: string;
       published: Extract<PackShare, { pushed: true }>;
     }
-  | { ok: false; refused: true; code: InitRefusalCode; detail: string; next?: string; why?: string; wrote?: string[] }
+  | { ok: false; refused: true; code: InitRefusalCode; detail: string; next?: string; why?: string; wrote?: string[]; then?: string[] }
   | { ok: false; refused: false; code: FailureCode; detail: string; wrote: string[]; remedy?: InitRemedy; why?: string; next?: string };
 
 /** rt declining by rule, drawn as refused; every other refusal code is a missing prerequisite or a usage slip, drawn as a failure. */
 export const POLICY_REFUSALS: ReadonlySet<InitRefusalCode> = new Set(["not-yours", "other-org", "pack-exists", "zone-mismatch", "team-marketplace-conflict", "needs-newer-app", "extends-conflict", "base-chained"]);
 
 /** A missing setting only the user can supply: drawn as needs-you, never as a failure. */
-export const NEEDS_YOU_REFUSALS: ReadonlySet<InitRefusalCode> = new Set(["zone-no-host", "params-missing"]);
+export const NEEDS_YOU_REFUSALS: ReadonlySet<InitRefusalCode> = new Set(["zone-no-host", "params-missing", "awaits-acceptance"]);
 
-function refuse(code: InitRefusalCode, detail: string, next?: string, why?: string, wrote?: string[]): InitOutcome {
-  return { ok: false, refused: true, code, detail, ...(next ? { next } : {}), ...(why ? { why } : {}), ...(wrote ? { wrote } : {}) };
+/** `then`: the commands to run after `next`, in order, when the refusal leaves more than one step. */
+function refuse(code: InitRefusalCode, detail: string, next?: string, why?: string, wrote?: string[], then?: string[]): InitOutcome {
+  return { ok: false, refused: true, code, detail, ...(next ? { next } : {}), ...(why ? { why } : {}), ...(wrote ? { wrote } : {}), ...(then ? { then } : {}) };
 }
 
 function missingDetail(missing: MissingMarker[]): string {
@@ -705,6 +709,18 @@ export async function initPack(opts: { repoDir: string; repoFlag?: string | null
     return failed("write-failed", err instanceof Error ? err.message : String(err));
   }
 
+  // A signed org's readers see only what this Mac accepted, and the new project claim is not accepted until it is
+  // published and signed, so binding, compiling and installing wait for that.
+  if ((deps.orgSigned ?? ((org: string) => orgIsSigned(org, deps.home)))(zone.org)) {
+    return refuse(
+      "awaits-acceptance",
+      `The ${pack} pack is written, but ${zone.org}'s data is signed, so rt binds and installs it only once the change is accepted`,
+      share,
+      "Publish it. Once this Mac accepts the change, run the steps init stopped before, in order.",
+      wrote,
+      [`rt skills materialize --dir ${opts.repoDir}`, `rt skills compile --pack-dir ${packDir}`, `rt skills check --pack-dir ${packDir}`, ...installSteps()],
+    );
+  }
   const registered = await attempt("materialize-failed", () => deps.registerRepo(opts.repoDir));
   if ("outcome" in registered) return registered.outcome;
   const materializedAttempt = await attempt("materialize-failed", () => deps.materialize(registered.value, pack));
