@@ -52,7 +52,8 @@ function heldLines(record: TrustRecord): string[] {
 
 /** Capitalised for a person, unless the line opens with a team's name, which is a slug and keeps its spelling. */
 function sentence(text: string, teams: string[]): string {
-  return teams.some((team) => text.startsWith(`${team} `) || text.startsWith(`${team}'`)) ? text : text.charAt(0).toUpperCase() + text.slice(1);
+  const opensWithTeam = teams.some((team) => [`${team} `, `${team}'s `, `${team}' `].some((start) => text.startsWith(start)));
+  return opensWithTeam ? text : text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 function steps(lines: string[]): Action {
