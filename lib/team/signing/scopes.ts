@@ -14,10 +14,10 @@ const REGULAR = new Set(["100644", "100755"]);
 export const MAX_FILE_BYTES = 4 * 1024 * 1024;
 export const MAX_TREE_BYTES = 32 * 1024 * 1024;
 
-/** Empty when the org store is absent or unparseable; a git failure throws, so it is never read as "no teams". */
+/** Empty when the org store is absent, larger than a file may be, or unparseable; a git failure throws, so it is never read as "no teams". */
 async function teamsIn(git: Git, tree: TreeEntry[]): Promise<string[]> {
   const entry = tree.find((e) => e.path === ORG_STORE_REL && e.type === "blob");
-  if (entry === undefined) return [];
+  if (entry === undefined || (entry.size ?? 0) > MAX_FILE_BYTES) return [];
   const store = parseStoreTextStrict(ORG_STORE_REL, new TextDecoder().decode(await blob(git, entry.oid)));
   return store === null ? [] : Object.keys(rolesFrom(store).teams).sort();
 }
@@ -37,10 +37,11 @@ export function scopeOf(path: string, teams: string[]): ScopeId {
  */
 export async function scopesAt(git: Git, commit: string, teams?: string[], hashes: Map<string, string> = new Map()): Promise<Map<ScopeId, ScopeSnapshot>> {
   const tree = await lsTree(git, commit);
+  const total = tree.reduce((n, e) => n + (e.size ?? 0), 0);
+  if (total > MAX_TREE_BYTES) teams ??= [];
   teams ??= await teamsIn(git, tree);
   const scopes = new Map<ScopeId, ScopeSnapshot>([["org", { entries: [], manifestOid: null, violations: [] }]]);
   for (const team of teams) scopes.set(`team:${team}`, { entries: [], manifestOid: null, violations: [] });
-  const total = tree.reduce((n, e) => n + (e.size ?? 0), 0);
   if (total > MAX_TREE_BYTES) {
     for (const snap of scopes.values()) snap.violations.push(`the tree holds ${total} bytes, more than a signed org may hold`);
     return scopes;

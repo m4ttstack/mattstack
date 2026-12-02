@@ -29,6 +29,11 @@ describe("org links", () => {
     const next: OrgState = { ...org, storeText: JSON.stringify({ "mattstack.org": { admins: "dev1", teams: {} } }) };
     expect(orgLinkRefusal({ prior: org, next, signer: "owner1", kind: "normal" })).not.toBeNull();
   });
+  test("a malformed roles block or unparseable store is refused for recovery and self-service links too", () => {
+    const malformed: OrgState = { ...withRoles({ owners: ["dev9"] }), storeText: JSON.stringify({ "mattstack.org": { owners: ["dev9"], admins: "dev1", teams: {} } }) };
+    expect(orgLinkRefusal({ prior: org, next: malformed, signer: "dev9", kind: "recovery" })).not.toBeNull();
+    expect(orgLinkRefusal({ prior: org, next: { ...org, storeText: "{ nope" }, signer: "dev2", kind: "self-service" })).not.toBeNull();
+  });
   test("an absent prior org store reads as empty", () => {
     expect(orgLinkRefusal({ prior: { ...org, storeText: null }, next: org, signer: "owner1", kind: "normal" })).toBeNull();
   });

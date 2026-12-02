@@ -231,6 +231,29 @@ describe("scopes", () => {
     expect(s.violations.filter((v) => v.includes("not valid UTF-8")).length).toBe(2);
   });
 
+  test("a path that starts with a byte order mark keeps it", async () => {
+    const w = orgWorld();
+    put(w.root, "mattstack/teams/widgets/\uFEFFnotes.txt", "x");
+    commitAll(w);
+    const s = (await scopesAt(gitAt(w.root), "HEAD")).get("team:widgets")!;
+    expect(s.entries.map((e) => e.path)).toContain("mattstack/teams/widgets/\uFEFFnotes.txt");
+    const w2 = orgWorld();
+    put(w2.root, "\uFEFFnotes.txt", "x");
+    commitAll(w2);
+    expect((await lsTree(gitAt(w2.root), "HEAD")).map((e) => e.path)).toContain("\uFEFFnotes.txt");
+  });
+
+  test("an org store larger than a file may be is never read for its teams", async () => {
+    const w = orgWorld();
+    const store = readFileSync(join(w.root, "mattstack/org/settings.org.jsonc"), "utf8");
+    writeFileSync(join(w.root, "mattstack/org/settings.org.jsonc"), store + " ".repeat(MAX_FILE_BYTES));
+    commitAll(w);
+    expect(await teamsAt(gitAt(w.root), "HEAD")).toEqual([]);
+    const s = await scopesAt(gitAt(w.root), "HEAD");
+    expect([...s.keys()]).toEqual(["org"]);
+    expect(s.get("org")!.violations.some((v) => v.includes("settings.org.jsonc"))).toBe(true);
+  });
+
   test("the scope's manifest.json is reported, not listed", async () => {
     const w = orgWorld();
     put(w.root, "mattstack/manifest.json", "{}\n");

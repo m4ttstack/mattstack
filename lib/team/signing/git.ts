@@ -49,8 +49,9 @@ async function must(git: Git, args: string[]): Promise<string> {
 export async function lsTree(git: Git, commit: string): Promise<TreeEntry[]> {
   const r = await git.bytes(["ls-tree", "-r", "-l", "-z", "--full-tree", commit]);
   if (r.code !== 0) throw new Error(`git ls-tree failed (exit ${r.code})`);
-  const strict = new TextDecoder("utf-8", { fatal: true });
-  const lossy = new TextDecoder();
+  // ignoreBOM keeps a leading U+FEFF in a path, so a renamed file never reads as the signed name.
+  const strict = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+  const lossy = new TextDecoder("utf-8", { ignoreBOM: true });
   const out: TreeEntry[] = [];
   let at = 0;
   while (at < r.stdout.length) {
