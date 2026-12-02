@@ -175,6 +175,25 @@ describe("restoreRewound", () => {
     expect(headOf(w)).toBe(l2.commit);
   });
 
+  test("a restore that stopped is not rebuilt while the mark and the tip stand still", async () => {
+    const { w, record } = await rewound();
+    const here = headOf(w);
+    w.git_("reset", "-q", "--hard", w.conversion);
+    await w.change({ scope: "team:widgets", edit: setTitle("someone else"), signer: "dev2" });
+    w.git_("push", "-q", "-f", "origin", "main");
+    w.git_("reset", "-q", "--hard", here);
+    w.git_("fetch", "-q", "origin");
+    const tip = w.git_("rev-parse", TIP).trim();
+    let calls = 0;
+    const counted = { run: (args: string[]) => (calls++, w.git.run(args)), bytes: (args: string[], stdin?: string) => (calls++, w.git.bytes(args, stdin)) };
+    const first = await restoreRewound({ git: counted, p: w.p, record, tip, username: "dev1" });
+    const firstCalls = calls;
+    calls = 0;
+    const second = await restoreRewound({ git: counted, p: w.p, record, tip, username: "dev1" });
+    expect(second).toEqual(first);
+    expect(calls).toBeLessThan(firstCalls / 2);
+  });
+
   test("restore never runs on a member's Mac", async () => {
     const { w, record, tip } = await rewound();
     const r = await restore(w, record, tip(), "dev3");

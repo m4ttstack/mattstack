@@ -60,7 +60,22 @@ async function manifestChanges(git: Git, commit: string, scopes: ScopeId[]): Pro
  * missing commits are cherry-picked in order, each bringing its original manifest. Nothing is signed. It stops before a
  * commit whose link would lose a fork to a different valid link already in the history.
  */
+/** Restores that stopped, by org, branch, user, mark and tip: nothing they read changes until one of those moves. */
+const stoppedAt = new Map<string, RestoreResult>();
+
 export async function restoreRewound(o: { git: Git; p: Probes; record: TrustRecord; tip: string; username: string }): Promise<RestoreResult> {
+  const key = [o.record.org, o.record.branch, o.username, o.record.state.mark, o.tip].join("\0");
+  const known = stoppedAt.get(key);
+  if (known !== undefined) return known;
+  const r = await restoreOnce(o);
+  if ("stopped" in r) {
+    if (stoppedAt.size >= 32) stoppedAt.delete(stoppedAt.keys().next().value!);
+    stoppedAt.set(key, r);
+  }
+  return r;
+}
+
+async function restoreOnce(o: { git: Git; p: Probes; record: TrustRecord; tip: string; username: string }): Promise<RestoreResult> {
   const { git, record, tip } = o;
   const scopes = Object.keys(record.state.scopes) as ScopeId[];
   let mayRestore = false;
@@ -80,7 +95,9 @@ export async function restoreRewound(o: { git: Git; p: Probes; record: TrustReco
   const start = lost.findIndex((c) => [...changes.get(c)!].some(([scope, m]) => !has(scope, manifestHash(m))));
   if (start === -1) return { nothing: true };
   const replay = lost.slice(start);
-  const before = (await git.run(["rev-parse", `${replay[0]}^`])).stdout.trim() || ((await mergeBase(git, mark, tip)) ?? "");
+  // --verify: without it git echoes a root commit's `<sha>^` back as if it named a commit.
+  const parent = await git.run(["rev-parse", "--verify", "-q", `${replay[0]}^`]);
+  const before = (parent.code === 0 ? parent.stdout.trim() : "") || ((await mergeBase(git, mark, tip)) ?? "");
 
   for (const c of replay) {
     for (const [scope, m] of changes.get(c)!) {
