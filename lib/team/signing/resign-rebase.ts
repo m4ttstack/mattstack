@@ -161,15 +161,15 @@ export async function stripRebaseResign(o: {
     await mustRun(real, ["reset", "-q", "--hard", before]);
     await editLocal(o.org, o.branch, (local) => ({ ...localBefore, ...Object.fromEntries(Object.entries(local).filter(([s]) => localBefore[s as ScopeId] === undefined)) }));
   };
-  const notPutBack = (detail: string, keptAt: string | null): ResignResult => {
+  const notPutBack = (detail: string, keptAt: string | null, outcome: ResignResult["outcome"] = "refused"): ResignResult => {
     warn("signing", `rt could not put the org copy back after a failed rebase: ${detail}`, {
       show: {
         title: "rt could not put your org copy back after a pull went wrong",
-        hint: keptAt === null ? "Your commits are still in its history; reset it to the commit before the pull by hand." : "Your uncommitted changes are saved. Put them back by hand in the org folder.",
-        ...(keptAt === null ? {} : { next: `git stash apply --index ${keptAt}` }),
+        hint: keptAt === null ? `Your commits are saved at ${before}. Reset the org copy to it by hand.` : `Your commits are saved at ${before}, your uncommitted changes at ${keptAt}. Reset the org copy to the first and put the second back by hand.`,
+        next: keptAt === null ? `git reset --hard ${before}` : `git reset --hard ${before} && git stash apply --index ${keptAt}`,
       },
     });
-    return { outcome: "refused", detail: `${detail}. rt could not put the copy back where it was.`, commit: null, held: [], pushWaits: false, ...(keptAt === null ? {} : { keptWorkAt: keptAt }) };
+    return { outcome, detail: `${detail}. rt could not put the copy back where it was (${before}).`, commit: null, held: [], pushWaits: false, ...(keptAt === null ? {} : { keptWorkAt: keptAt }) };
   };
   try {
     const base = (await mustRun(real, ["merge-base", "HEAD", o.tip])).trim();
@@ -181,7 +181,7 @@ export async function stripRebaseResign(o: {
       } catch {
         const keptAt = pending;
         pending = null;
-        return notPutBack(rebased.detail, keptAt);
+        return notPutBack(rebased.detail, keptAt, rebased.outcome);
       }
       const keptWorkAt = await settleKept();
       return { outcome: rebased.outcome, detail: rebased.detail, commit: null, held: [], pushWaits: false, ...(keptWorkAt === undefined ? {} : { keptWorkAt }) };
