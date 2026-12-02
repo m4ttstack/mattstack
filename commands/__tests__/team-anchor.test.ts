@@ -147,4 +147,39 @@ describe("rt team anchor", () => {
       cap.restore();
     }
   });
+
+  test("an anchor for another org repo is refused before any question", async () => {
+    const w = await chainWorld();
+    await anchoredMac(w);
+    const relay = memoryRelay();
+    const issuing = deps(w, { relay });
+    await teamAnchorIssue(["dev3", "--json"], {}, issuing);
+    rmSync(trustRecordPath("acme", "main"));
+    const accepting = deps(w, { relay, code: codeIn(issuing.printed), answers: [true], identity: () => ({ host: "github.com", path: "other/org" }) });
+    const cap = captureOut();
+    try {
+      await expect(teamAnchorAccept([], {}, accepting)).rejects.toMatchObject({ code: "anchor-identity-mismatch" });
+    } finally {
+      cap.restore();
+    }
+    expect(accepting.asked).toEqual([]);
+  });
+
+  test("a relay that cannot mark the code used after a good accept leaves the Mac anchored and says so", async () => {
+    const w = await chainWorld();
+    await anchoredMac(w);
+    const relay = memoryRelay();
+    const issuing = deps(w, { relay });
+    await teamAnchorIssue(["dev3", "--json"], {}, issuing);
+    rmSync(trustRecordPath("acme", "main"));
+    const flaky = { ...relay, redeem: async () => { throw new Error("relay down"); } };
+    const cap = captureOut();
+    try {
+      await teamAnchorAccept([], {}, deps(w, { relay: flaky, code: codeIn(issuing.printed), answers: [true] }));
+    } finally {
+      cap.restore();
+    }
+    expect(loadTrustRecord("acme", "main")?.org).toBe("acme");
+    expect(cap.stderr() + cap.stdout()).toContain("could not mark the anchor code used");
+  });
 });

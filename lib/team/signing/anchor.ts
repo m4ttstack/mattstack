@@ -1,15 +1,18 @@
 import { UserActionableError } from "../../errors.ts";
 import { parseForgeRemote } from "../forge.ts";
 import { checkOrg } from "./check-org.ts";
-import { isAncestor, mergeBase, type Git } from "./git.ts";
+import { blobs, isAncestor, mergeBase, type Git } from "./git.ts";
+import { validBranch } from "../org-marker.ts";
 import { manifestHash, manifestPath, parseManifest } from "./manifest.ts";
 import { orgIsSigned, trustRecordBranchOf } from "../../../packages/rt-client/src/settings/trust-serve.ts";
 import type { Probes } from "../../setup/probes.ts";
-import { loadTrustRecord, saveTrustRecord, type TrustRecord } from "./trust-store.ts";
-import type { LiveChecks, OrgIdentity, ScopeId, TrustState } from "./types.ts";
+import { loadTrustRecord, saveTrustRecord, withTrustLock, type TrustRecord } from "./trust-store.ts";
+import type { FileEntry, LiveChecks, Manifest, OrgIdentity, ScopeId, TrustState } from "./types.ts";
+import { scopesAt } from "./scopes.ts";
 
 /** What a Mac with no record starts trusting: an admin's accepted links for every scope, and their walk mark. */
-export type Anchor = { v: 1; identity: OrgIdentity; branch: string; mark: string; scopes: Partial<Record<ScopeId, { manifestHash: string; seq: number }>> };
+/** `foreign`: the issuing Mac's settled merges' losing sides, so a walk that starts before the mark loses the same forks. */
+export type Anchor = { v: 1; identity: OrgIdentity; branch: string; mark: string; scopes: Partial<Record<ScopeId, { manifestHash: string; seq: number }>>; foreign?: string[] };
 
 /** The identity a remote's manifests sign for: the forge host and the repo path. */
 export function orgIdentityOf(remote: string): OrgIdentity | null {
@@ -22,8 +25,11 @@ const HEX_RE = /^[0-9a-f]+$/;
 /** An anchor arrives sealed from another Mac; anything but this exact shape is refused before it is trusted. */
 export function isAnchor(value: unknown): value is Anchor {
   const a = value as Record<string, unknown> | null;
-  if (typeof a !== "object" || a === null || a.v !== 1 || typeof a.branch !== "string" || a.branch === "") return false;
-  if (typeof a.mark !== "string" || !HEX_RE.test(a.mark) || (a.mark.length !== 40 && a.mark.length !== 64)) return false;
+  const isSha = (v: unknown): boolean => typeof v === "string" && HEX_RE.test(v) && (v.length === 40 || v.length === 64);
+  // The branch names a folder in the trust store, so only a plain branch name may reach it.
+  if (typeof a !== "object" || a === null || a.v !== 1 || typeof a.branch !== "string" || !validBranch(a.branch)) return false;
+  if (!isSha(a.mark)) return false;
+  if (a.foreign !== undefined && (!Array.isArray(a.foreign) || !a.foreign.every(isSha))) return false;
   const id = a.identity as Record<string, unknown> | null;
   if (typeof id !== "object" || id === null || typeof id.host !== "string" || typeof id.path !== "string" || id.host === "" || id.path === "") return false;
   const scopes = a.scopes as Record<string, unknown> | null;
@@ -47,9 +53,12 @@ export function anchorFrom(record: TrustRecord): Anchor {
       why: "An anchor hands over what this Mac trusts, and it trusts nothing of the org's own scope yet.",
     });
   }
+  // A scope this Mac knows only by its own anchor is carried too, as the walk's accepted hashes overlay them.
   const scopes: Anchor["scopes"] = {};
-  for (const [scope, link] of Object.entries(record.state.scopes) as [ScopeId, { manifestHash: string; seq: number }][]) scopes[scope] = { manifestHash: link.manifestHash, seq: link.seq };
-  return { v: 1, identity: record.identity, branch: record.branch, mark: record.state.mark, scopes };
+  for (const links of [record.state.anchored, record.state.scopes]) {
+    for (const [scope, link] of Object.entries(links) as [ScopeId, { manifestHash: string; seq: number }][]) scopes[scope] = { manifestHash: link.manifestHash, seq: link.seq };
+  }
+  return { v: 1, identity: record.identity, branch: record.branch, mark: record.state.mark, scopes, ...(record.state.foreign.length > 0 ? { foreign: [...record.state.foreign] } : {}) };
 }
 
 /** The anchor an invite from this Mac carries: null for an org that is not signed; a refusal when this Mac trusts nothing to hand over. */
@@ -65,23 +74,60 @@ export function inviteAnchor(p: Pick<Probes, "home">, slug: string): Anchor | nu
   return anchorFrom(record);
 }
 
-/** The oldest commit at or before the mark that holds exactly this manifest for the scope, or null when none does. */
-async function manifestOnLine(git: Git, mark: string, scope: ScopeId, want: { manifestHash: string; seq: number }): Promise<string | null> {
+/**
+ * Where an anchored manifest sits on the history at or before the mark: `atMark` when the mark's own tree holds it,
+ * `first` the oldest commit (in topological order) that does, null when none does. Two git calls, whatever the length.
+ */
+async function manifestOnLine(git: Git, mark: string, scope: ScopeId, want: { manifestHash: string; seq: number }): Promise<{ atMark: boolean; first: string; manifest: Manifest } | null> {
   const path = manifestPath(scope);
-  const listed = await git.run(["rev-list", mark, "--", path]);
+  const listed = await git.run(["rev-list", "--topo-order", mark, "--", path]);
   if (listed.code !== 0) return null;
-  let oldest: string | null = null;
-  for (const commit of listed.stdout.split("\n").filter(Boolean)) {
-    const shown = await git.run(["cat-file", "blob", `${commit}:${path}`]);
-    if (shown.code !== 0) continue;
-    const m = parseManifest(shown.stdout);
-    if (m !== null && m.body.seq === want.seq && manifestHash(m) === want.manifestHash) oldest = commit;
-  }
-  return oldest;
+  const commits = [...new Set([mark, ...listed.stdout.split("\n").filter(Boolean)])];
+  const names = await git.bytes(["cat-file", "--batch-check=%(objectname) %(objecttype)"], `${commits.map((c) => `${c}:${path}`).join("\n")}\n`);
+  if (names.code !== 0) return null;
+  const rows = new TextDecoder().decode(names.stdout).split("\n").slice(0, commits.length);
+  const oids = rows.map((row) => (row.endsWith(" blob") ? row.split(" ")[0]! : null));
+  const present = [...new Set(oids.filter((o): o is string => o !== null))];
+  const matching = new Map<string, Manifest>();
+  (await blobs(git, present)).forEach((bytes, i) => {
+    const m = parseManifest(new TextDecoder().decode(bytes));
+    if (m !== null && m.body.seq === want.seq && manifestHash(m) === want.manifestHash) matching.set(present[i]!, m);
+  });
+  const holds = commits.filter((_, i) => oids[i] !== null && matching.has(oids[i]!));
+  if (holds.length === 0) return null;
+  return { atMark: holds.includes(mark), first: holds[holds.length - 1]!, manifest: matching.values().next().value! };
+}
+
+function filesMatch(entries: FileEntry[] | null, manifest: Manifest): boolean {
+  if (entries === null || entries.length !== manifest.body.files.length) return false;
+  return entries.every((e, i) => {
+    const f = manifest.body.files[i]!;
+    return e.path === f.path && e.mode === f.mode && e.sha256 === f.sha256;
+  });
 }
 
 function refused(code: string, message: string, why: string): UserActionableError {
   return new UserActionableError(code, message, {}, { why });
+}
+
+/**
+ * The trust state an anchor starts from. The walked history runs from start to the mark; a held scope's anchored link
+ * is older than the mark's tree, so start moves back to where it first appears, and the issuer's foreign commits keep
+ * the forks it settled on that range. Refuses an anchored manifest no commit at or before the mark holds.
+ */
+export async function anchoredState(git: Git, anchor: Anchor): Promise<TrustState> {
+  let start = anchor.mark;
+  const atMark = await scopesAt(git, anchor.mark);
+  for (const [scope, want] of Object.entries(anchor.scopes) as [ScopeId, { manifestHash: string; seq: number }][]) {
+    const found = await manifestOnLine(git, anchor.mark, scope, want);
+    if (found === null) {
+      throw refused("anchor-manifest-missing", "The anchor names a signed state the org's history does not hold", `No commit at or before ${anchor.mark.slice(0, 12)} holds the ${scope} manifest it names.`);
+    }
+    // Served from the mark's own tree only when the manifest and the scope's files there both match it.
+    if (!found.atMark || !filesMatch(atMark.get(scope)?.entries ?? null, found.manifest)) start = (await mergeBase(git, start, found.first)) ?? start;
+  }
+  const foreign = start === anchor.mark ? [] : [...(anchor.foreign ?? [])];
+  return { start, mark: anchor.mark, foreign, scopes: {}, anchored: { ...anchor.scopes } };
 }
 
 /**
@@ -104,6 +150,10 @@ export async function acceptAnchor(o: { org: string; anchor: Anchor; git: Git; l
   if (exists && !o.discardRecord) {
     throw refused("anchor-record-exists", "This Mac already trusts a state of the org", "Accepting the anchor replaces what this Mac trusts now, so it has to be confirmed.");
   }
+  const onBranch = (await git.run(["symbolic-ref", "--quiet", "--short", "HEAD"])).stdout.trim();
+  if (onBranch !== anchor.branch) {
+    throw refused("anchor-branch-mismatch", "This anchor is for a different branch of the org repo", `It is for ${anchor.branch}; this Mac's copy is on ${onBranch || "no branch"}.`);
+  }
   const head = o.head ?? (await git.run(["rev-parse", "HEAD"])).stdout.trim();
   const tip = o.tip ?? head;
   let markInHistory = false;
@@ -113,21 +163,15 @@ export async function acceptAnchor(o: { org: string; anchor: Anchor; git: Git; l
     markInHistory = false;
   }
   if (!markInHistory) {
-    throw refused("anchor-mark-missing", "The anchor names a commit this Mac's copy of the org does not have", "Pull the org repo, then accept the anchor again. A commit that is still missing means the anchor is for another history.");
+    throw new UserActionableError("anchor-mark-missing", "The anchor names a commit this Mac's copy of the org does not have", {}, {
+      why: "Pull the org repo, then accept the anchor again. A commit that is still missing means the anchor is for another history.",
+      next: "rt team pull",
+    });
   }
-  let start = anchor.mark;
-  for (const [scope, want] of Object.entries(anchor.scopes) as [ScopeId, { manifestHash: string; seq: number }][]) {
-    const first = await manifestOnLine(git, anchor.mark, scope, want);
-    if (first === null) {
-      throw refused("anchor-manifest-missing", "The anchor names a signed state the org's history does not hold", `No commit at or before ${anchor.mark.slice(0, 12)} holds the ${scope} manifest it names.`);
-    }
-    start = (await mergeBase(git, start, first)) ?? start;
-  }
-  // The walked history runs from start to the mark. A held scope's anchored link is older than the mark, so start is
-  // where the oldest anchored manifest first appears; the walk then finds every anchored link where the admin's Mac did.
-  const state: TrustState = { start, mark: anchor.mark, foreign: [], scopes: {}, anchored: { ...anchor.scopes } };
-  // Saved before the walk: the anchor is the starting point, and checkOrg walks only from a record.
-  saveTrustRecord({ v: 1, org: o.org, branch: anchor.branch, identity: anchor.identity, state, local: {}, outcomes: {}, serve: {}, adopted: [], choices: [], updatedAt: new Date().toISOString() });
+  const state = await anchoredState(git, anchor);
+  const fresh: TrustRecord = { v: 1, org: o.org, branch: anchor.branch, identity: anchor.identity, state, local: {}, outcomes: {}, serve: {}, adopted: [], choices: [], updatedAt: new Date().toISOString() };
+  // Saved before the walk, under the record lock: the anchor is the starting point, and checkOrg walks only from a record.
+  await withTrustLock(o.org, anchor.branch, () => saveTrustRecord(fresh));
   const checked = await checkOrg({ org: o.org, branch: anchor.branch, identity: anchor.identity, git, tip, head, live: o.live });
   if ("notAnchored" in checked) throw new Error("the anchored record was not found after it was saved");
   return checked.record;

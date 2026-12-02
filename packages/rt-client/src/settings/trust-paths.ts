@@ -28,8 +28,9 @@ export function trustOrgDirUnder(homeDir: string, org: string): string {
   return join(homeDir, ".mattstack", "rt", "trust", org);
 }
 
-/** The branch is URI-encoded so `a/org` never nests inside the folder of a branch named `a`. */
+/** The branch is URI-encoded so `a/org` never nests inside the folder of a branch named `a`; `.`, `..` and an empty name, which encoding leaves as they are, would name the folder itself or its parent, so they throw. */
 function branchSegment(branch: string): string {
+  if (branch === "" || branch === "." || branch === "..") throw new Error(`not a branch name: ${JSON.stringify(branch)}`);
   return encodeURIComponent(branch);
 }
 

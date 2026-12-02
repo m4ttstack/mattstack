@@ -3,7 +3,7 @@ import { mkdirSync, rmSync, writeFileSync } from "fs";
 import { dirname } from "path";
 import { trustRecordPath } from "../../../../packages/rt-client/src/settings/trust-paths.ts";
 import { cleanupOrgWorlds } from "../../__tests__/org-world.ts";
-import { acceptAnchor, anchorFrom, inviteAnchor, type Anchor } from "../anchor.ts";
+import { acceptAnchor, anchoredState, anchorFrom, inviteAnchor, isAnchor, type Anchor } from "../anchor.ts";
 import { acceptJoinAnchor } from "../../join.ts";
 import { checkOrg } from "../check-org.ts";
 import { manifestHash } from "../manifest.ts";
@@ -156,5 +156,50 @@ describe("anchors", () => {
     const pointer = { v: 2 as const, team: "acme", name: "acme", remote: "https://github.com/acme/org.git", owner: "dev1", forge: "github.com", createdAt: "x", username: "dev3", teams: ["widgets"] };
     await acceptJoinAnchor(w.p, anchorFrom(record), pointer, w.root, null);
     expect(loadTrustRecord("acme", "main")).toEqual(record);
+  });
+
+  test("an anchor whose branch would leave the trust folder is not an anchor", async () => {
+    const w = await chainWorld();
+    const anchor = anchorFrom(await adminRecord(w));
+    expect(isAnchor(anchor)).toBe(true);
+    for (const branch of ["..", ".", "", "a..b", "-x"]) expect(isAnchor({ ...anchor, branch })).toBe(false);
+  });
+
+  test("an anchor for another branch than the clone's is refused", async () => {
+    const w = await chainWorld();
+    const anchor = anchorFrom(await adminRecord(w));
+    forget();
+    await expect(accept(w, { ...anchor, branch: "trial" })).rejects.toMatchObject({ code: "anchor-branch-mismatch" });
+  });
+
+  test("an anchor whose manifests all sit at the mark starts the walk at the mark", async () => {
+    const w = await chainWorld();
+    await w.change({ scope: "team:widgets", edit: setTitle("next"), signer: "dev2" });
+    const anchor = anchorFrom(await adminRecord(w));
+    forget();
+    const record = await accept(w, anchor);
+    expect(record.state.start).toBe(anchor.mark);
+  });
+
+  test("an anchor carries the issuing Mac's foreign commits, and a walk that starts before the mark takes them", async () => {
+    const w = await chainWorld();
+    await w.tamper(setTitle("forged"));
+    const issued = await adminRecord(w);
+    const foreign = ["f".repeat(40)];
+    const anchor = anchorFrom({ ...issued, state: { ...issued.state, foreign } });
+    expect(anchor.foreign).toEqual(foreign);
+    const state = await anchoredState(w.git, anchor);
+    expect(state.start).not.toBe(anchor.mark);
+    expect(state.foreign).toEqual(foreign);
+    const atMark = await anchoredState(w.git, { ...anchor, scopes: { org: anchor.scopes.org! } });
+    expect(atMark).toMatchObject({ start: anchor.mark, foreign: [] });
+  });
+
+  test("anchorFrom carries a scope this Mac knows only by its anchor", async () => {
+    const w = await chainWorld();
+    const record = await adminRecord(w);
+    const { "team:widgets": widgets, ...scopes } = record.state.scopes;
+    const anchor = anchorFrom({ ...record, state: { ...record.state, scopes, anchored: { "team:widgets": { manifestHash: widgets!.manifestHash, seq: widgets!.seq } } } });
+    expect(anchor.scopes["team:widgets"]).toEqual({ manifestHash: widgets!.manifestHash, seq: widgets!.seq });
   });
 });

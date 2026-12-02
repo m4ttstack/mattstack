@@ -179,6 +179,9 @@ export async function teamAnchorAccept(args: string[], _ctx: CommandContext = {}
   const anchor = await openAnchor(fetched.ciphertext, key, idHex);
   const known = deps.identity(p, slug);
   const named = `${anchor.identity.host}/${anchor.identity.path}`;
+  if (known !== null && (known.host !== anchor.identity.host || known.path !== anchor.identity.path)) {
+    throw new UserActionableError("anchor-identity-mismatch", "This anchor is for a different org repo", {}, { why: `It names ${named}; this Mac's org is ${known.host}/${known.path}.` });
+  }
   const shown: Block[] = [
     out.kv("org repo", named),
     out.kv("branch", anchor.branch),
@@ -191,7 +194,7 @@ export async function teamAnchorAccept(args: string[], _ctx: CommandContext = {}
   }
   let exists: boolean;
   try {
-    exists = loadTrustRecord(slug, anchor.branch, p.home) !== null;
+    exists = loadTrustRecord(slug, anchor.branch) !== null;
   } catch {
     exists = true;
   }
@@ -202,7 +205,12 @@ export async function teamAnchorAccept(args: string[], _ctx: CommandContext = {}
   const git = gitAt(orgDirUnder(p.home, slug));
   const live = await deps.live(p, slug, anchor.branch, git);
   const record = await acceptAnchor({ org: slug, anchor, git, live, knownIdentity: known, discardRecord: exists });
-  await deps.relay.redeem(idHex);
+  try {
+    await deps.relay.redeem(idHex);
+  } catch (err) {
+    // The Mac is anchored either way; an unmarked code still expires, and accepting it again asks the discard question.
+    out.note(out.line("needs-you", "rt could not mark the anchor code used, so it stays valid until it expires", err instanceof Error ? err.message : String(err)));
+  }
   const held = Object.values(record.outcomes).filter((o) => o !== undefined && o.kind !== "accepted").length;
   out.print(
     out.line("done", `This Mac now trusts ${slug}'s data from the anchor`),

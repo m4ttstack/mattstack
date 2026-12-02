@@ -185,4 +185,8 @@ describe("served roots", () => {
     expect(headSha("acme")).toBe(B);
     expect(servedRoot("acme", "org")).toBe(trustCopyDir("acme", "main", "org", HASH));
   });
+
+  test("a branch named . or .. never names a trust path", () => {
+    for (const branch of [".", "..", ""]) expect(() => trustRecordPath("acme", branch)).toThrow();
+  });
 });
