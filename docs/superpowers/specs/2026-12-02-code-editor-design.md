@@ -82,8 +82,6 @@ save and delete endpoints, and the board's preview.
   detail under it. Owners-only notes reach owners alone.
 - The old `board.ready`, `board.readyActions` and `board.turn` rows say when
   team code replaces them.
-- Next: `board.code.ready` and `board.code.readyActions` become one function
-  returning `{ ready, actions }`, in a follow-up after code settings plan 1.
 
 ## Built
 
@@ -94,3 +92,6 @@ save and delete endpoints, and the board's preview.
   `CodeEditor` (the code-setting logic over the kit's `Monaco`), `codeList`
   (one shared, refreshable read of `GET /api/settings/code`) and
   `ReplacedNote`.
+- `board.code.ready` and `board.code.readyActions` are one function,
+  `board.code.ready`, returning `{ ready, actions }` (`ReadyConfig`), so the
+  Board group shows three Team code rows.

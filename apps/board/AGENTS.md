@@ -85,13 +85,17 @@ the same check runs in `bun run check` through
 
 ## Team code
 
-`src/code/runner.ts` runs the four code settings (`board.code.ready`,
-`board.code.readyActions`, `board.code.authorTurn`,
-`board.code.reviewerTurn`) over the served rows in the sandbox, and
-`src/code/attach.ts` attaches each row's results as `code`. A key with no
-team code, or whose code fails, takes the old settings' computation
-(`src/code/legacy.ts`); the built-in defaults in `src/code/defaults/` match
-it row for row (`defaults.test.ts`). The client reads only `codeOf(row)`.
+`src/code/runner.ts` runs the three code settings (`board.code.ready`,
+`board.code.authorTurn`, `board.code.reviewerTurn`) over the served rows in
+the sandbox, and `src/code/attach.ts` attaches each row's results as `code`.
+The ready function returns a `ReadyConfig` (`{ ready, actions }`), which
+fills the row's `ready` and `plan`; `fill` and `read` in `runner.ts` map
+each key to its fields. A key with no team code, or whose code fails, takes
+the old settings' computation (`src/code/legacy.ts`), except that failing
+ready code plans nothing: Set to ready then runs no actions and answers
+with the failure. The built-in defaults in `src/code/defaults/` match the
+old computation row for row (`defaults.test.ts`). The client reads only
+`codeOf(row)`.
 
 Team code is written against `CodeMR` and `CodeCtx` in `src/code/api.d.ts`,
 and `toCodeMR` maps a board row onto it. Saved code must keep working, so

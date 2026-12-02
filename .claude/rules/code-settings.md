@@ -34,11 +34,16 @@ a first timeout. Any failure gives that key what the host computes with no
 team code, with a warning, for five minutes or until the `.js` changes;
 then the key runs again, so it retries at most once per five minutes.
 
-The board owns four: `board.code.ready`, `board.code.readyActions`,
-`board.code.authorTurn` and `board.code.reviewerTurn`, team scope only.
-Until a team has code for one, the board computes it from the old keys
-(`board.ready`, `board.readyActions`, `board.turn`) as before.
-`rt settings code convert` writes a team's old values as code, skips a key
+The board owns three: `board.code.ready`, `board.code.authorTurn` and
+`board.code.reviewerTurn`, team scope only. `board.code.ready` returns a
+`ReadyConfig`, `{ ready, actions }`: the Ready mark's reason (or null) and
+the actions Set to ready carries out; one action outside the menu makes the
+whole result the wrong shape. Until a team has code for one, the board
+computes it from the old keys (`board.ready` and `board.readyActions` for
+ready, `board.turn` for the two turns) as before. A failing ready function
+keeps the old settings' reason with no actions, and a Set to ready click
+while it fails runs nothing and says why. `rt settings code convert` writes
+a team's old values as code (both ready keys as one function), skips a key
 that already has code, and leaves the old keys in the team store; a later
 release retires them.
 

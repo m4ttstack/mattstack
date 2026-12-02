@@ -238,7 +238,7 @@ export type BoardMRWithReview = BoardMR & {
   /** Worker handoffs whose edge still holds against this row. */
   handoffs?: Partial<Record<HandoffKind, Handoff>>;
   slack?: SlackInfo;
-  /** The four board functions' results for this row. Absent from an older
+  /** The three board functions' results for this row. Absent from an older
       server: read it through `codeOf`. */
   code?: RowCode;
   /** The channel "post to slack" sends this MR to. */

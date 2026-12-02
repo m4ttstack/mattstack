@@ -83,8 +83,9 @@ Team read on save. The design fixture draws one `org-owner` team with someone wa
 team whose access needs updating, and a third team whose read fails.
 
 Team code (`src/app/settings/code/`, `src/server/codeSettings.ts`): the settings list leaves out
-`type: "code"` keys, so the Board group draws them itself as a "Team code" run of rows
-(`CodeSettingRows`), each opening `CodeSettingPanel` in place, flat in the list, with Code,
+`type: "code"` keys, so the Board group draws them itself as a "Team code" run of three rows
+(`CodeSettingRows`: ready, authorTurn, reviewerTurn; a ready preview answer reads the reason, then
+"then" and its actions), each opening `CodeSettingPanel` in place, flat in the list, with Code,
 Preview and Where it's set. The editor is the kit's lazy `Monaco` (`@mattstack/app-kit/lazy`);
 the console adds the board's types, a hidden model that checks the default export against the
 setting's declared signature as the server does, and the problems strip. `GET

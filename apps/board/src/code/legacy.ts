@@ -7,9 +7,9 @@ import {
   DEFAULT_READY,
   READY_SIGNALS,
   type ReadyAction,
-  type ReadyRules,
   type ReadyRow,
   type ReadyRule,
+  type ReadyRules,
   type ReadySignal,
 } from '../ready.ts';
 import {
@@ -94,10 +94,7 @@ export const readyRule = (cfg: ReadyRules): ReadyRule =>
 
 /** Whether the old rule can ever match on this board: a label signal needs
     label names (from the team's label actions), a Slack post needs Slack. */
-export function readyCanMatch(
-  cfg: ReadyRules,
-  slackEnabled: boolean
-): boolean {
+export function readyCanMatch(cfg: ReadyRules, slackEnabled: boolean): boolean {
   const live = (rule: ReadyRule): boolean => {
     if (rule === 'label') return cfg.labels.length > 0;
     if (rule === 'slackPost') return slackEnabled;
@@ -137,10 +134,7 @@ export function resolveReadyRules(
 
 /** When the rule matches, the first signal in rule order that this row
     shows; null when the rule does not match. */
-export function readySignal(
-  mr: ReadyRow,
-  cfg: ReadyRules
-): ReadySignal | null {
+export function readySignal(mr: ReadyRow, cfg: ReadyRules): ReadySignal | null {
   const wanted = new Set(cfg.labels.map(l => l.toLowerCase()));
   const shows = (signal: ReadySignal): boolean => {
     switch (signal) {
@@ -262,7 +256,7 @@ export type LegacyRaw = {
   turn: unknown;
 };
 
-/** One row's four results from the old settings. With no reviewer seat
+/** One row's code from the old settings. With no reviewer seat
     there is no reviewer turn. */
 export function legacyRowCode(
   row: ServedRow,
