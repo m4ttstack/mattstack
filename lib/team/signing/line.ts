@@ -96,19 +96,18 @@ async function freshFrom(git: Git, mark: string, tip: string, wasTip: LineChecks
       // ordered against each other; otherwise the newest tip's history counts and the rest of each side is foreign. This
       // reads the same for any parent order.
       const noParents = on.filter((_, i) => answers[i] === "no");
-      const sides = new Map<string, string[]>();
-      for (const p of noParents) sides.set(p, await shas(git, ["--topo-order", p, "--not", ...notList]));
+      // One topo-ordered scan of every side together shows each commit after all its descendants, so a commit is asked only
+      // when nothing above it answered yes, whatever the parents' order.
+      const union = noParents.length === 0 ? [] : await shas(git, ["--topo-order", ...noParents, "--not", ...notList]);
       const evidence = [...keep];
       const counted = new Set<string>();
-      for (const p of noParents) {
-        for (const c of sides.get(p)!) {
-          if (counted.has(c) || foreign.has(c)) continue;
-          const a = c === p ? "no" : await wasTip(c, split);
-          if (a === "unknown" || a === "unreadable") return cutAt(git, path, mark, tip, split, foreign, mergesDecided, row.sha);
-          if (a !== "yes") continue;
-          evidence.push(c);
-          for (const x of [c, ...(await shas(git, [c, "--not", ...notList]))]) counted.add(x);
-        }
+      for (const c of union) {
+        if (counted.has(c) || foreign.has(c)) continue;
+        const a = noParents.includes(c) ? "no" : await wasTip(c, split);
+        if (a === "unknown" || a === "unreadable") return cutAt(git, path, mark, tip, split, foreign, mergesDecided, row.sha);
+        if (a !== "yes") continue;
+        evidence.push(c);
+        for (const x of [c, ...(await shas(git, [c, "--not", ...notList]))]) counted.add(x);
       }
       for (let i = 0; i < evidence.length; i++) {
         for (let j = i + 1; j < evidence.length; j++) {
@@ -116,8 +115,7 @@ async function freshFrom(git: Git, mark: string, tip: string, wasTip: LineChecks
           if (!(await isAncestor(git, x, y)) && !(await isAncestor(git, y, x))) return cutAt(git, path, mark, tip, split, foreign, mergesDecided, row.sha);
         }
       }
-      const ruled = new Set<string>();
-      for (const side of sides.values()) for (const c of side) if (!counted.has(c)) ruled.add(c);
+      const ruled = new Set(union.filter((c) => !counted.has(c)));
       for (const c of ruled) foreign.add(c);
     }
     mergesDecided.push(row.sha);

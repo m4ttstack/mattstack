@@ -363,6 +363,24 @@ describe("normal case", () => {
     expect(results[0]).toEqual({ undecided: false, fresh: [x, y].sort(), foreign: [a, b, c].sort() });
   });
 
+  test("an unknown answer under a newer tip reads the same whatever the order of the merge's parents", async () => {
+    const w = await chainWorld();
+    const x = await sideChange(w, w.conversion, "x");
+    const a = await sideChange(w, x, "a");
+    const y = await sideChange(w, x, "y");
+    const b = await sideChange(w, y, "b");
+    const c = await sideChange(w, w.conversion, "c");
+    const answers: Record<string, Access> = { [x]: "unknown", [y]: "yes", [a]: "no", [b]: "no", [c]: "no" };
+    const results = [];
+    for (const order of [[a, b, c], [b, a, c]]) {
+      const merge = w.git_("commit-tree", treeOf(w, b), ...order.flatMap((p) => ["-p", p]), "-m", "octopus").trim();
+      const l = line(await lineFrom(w.git, stateAt(w.conversion), merge, { acceptedAt: async () => true, wasTip: async (q) => answers[q] ?? "unknown" }));
+      results.push({ undecided: l.undecided !== null, fresh: l.fresh.filter((q) => q !== merge).sort(), foreign: [...l.foreign].sort() });
+    }
+    expect(results[1]).toEqual(results[0]!);
+    expect(results[0]).toEqual({ undecided: false, fresh: [x, y].sort(), foreign: [a, b, c].sort() });
+  });
+
   test("a foreign parent already brought in by an earlier merge adds nothing new, but its merge is still listed", async () => {
     const w = await chainWorld();
     const seed = w.git_("rev-parse", `${w.conversion}^`).trim();
