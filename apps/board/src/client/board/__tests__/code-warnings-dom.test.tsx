@@ -105,3 +105,55 @@ test('each board code key gets its own name, and ready is one function', () => {
     '⚠ reviewer turn code failed',
   ]);
 });
+
+test('held or incomplete ready code is not running: the old plan still runs, so no Set to ready line', () => {
+  const banners = show([
+    {
+      key: 'board.code.ready',
+      kind: 'held',
+      message:
+        "Signed org data is holding this team's code, so the board falls back.",
+      ownersOnly: false,
+    },
+    {
+      key: 'board.code.authorTurn',
+      kind: 'incomplete',
+      message:
+        "The compiled file is missing, so the board falls back. Save the code again on the console's settings page.",
+      ownersOnly: true,
+    },
+  ]);
+  expect(
+    banners.map(b => [
+      b.querySelector('.tui-banner-title')!.textContent,
+      b.querySelector('.tui-banner-detail')!.textContent,
+    ])
+  ).toEqual([
+    [
+      '⚠ ready code is not running',
+      "Signed org data is holding this team's code, so the board falls back.",
+    ],
+    [
+      '⚠ waiting on author code is not running',
+      "The compiled file is missing, so the board falls back. Save the code again on the console's settings page.",
+    ],
+  ]);
+});
+
+test('code that no longer type-checks still runs, and the banner says so', () => {
+  const [banner] = show([
+    {
+      key: 'board.code.ready',
+      kind: 'types',
+      message:
+        "The saved code no longer type-checks: line 2: Cannot find name 'x'.",
+      ownersOnly: true,
+    },
+  ]);
+  expect(banner!.querySelector('.tui-banner-title')!.textContent).toBe(
+    '⚠ ready code has a type error'
+  );
+  expect(banner!.querySelector('.tui-banner-detail')!.textContent).toBe(
+    "The saved code no longer type-checks: line 2: Cannot find name 'x'. It still runs."
+  );
+});
