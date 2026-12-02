@@ -264,6 +264,36 @@ describe("the trust folder", () => {
       expect(read("acme")).toMatchObject({ title: "copied" });
     });
 
+    test("a record for a branch named like a temp file (release.tmp-preview) is moved", () => {
+      const p = realFsProbes(home);
+      writeFileSync(join(rt, "trust", "widgets", "release.tmp-preview.json"), JSON.stringify({ v: 1, org: "widgets", branch: "release.tmp-preview" }));
+      copyOrgRecords(p, "widgets", "acme");
+      expect(JSON.parse(readFileSync(join(rt, "trust", "acme", "release.tmp-preview.json"), "utf8")).org).toBe("acme");
+    });
+
+    test("a destination record the carry cannot read keeps both records and the tie", async () => {
+      const p = realFsProbes(home);
+      copyOrgRecords(p, "widgets", "acme");
+      writeFileSync(join(rt, "trust", "widgets", "main.json"), rec("widgets", "2026-01-02T00:00:00.000Z", "late"));
+      const dest = join(rt, "trust", "acme", "main.json");
+      const readFile = p.readFile.bind(p);
+      p.readFile = (path: string) => (path === dest ? null : readFile(path));
+      expect(await cleanupMovedRecords(p, "acme", () => false, { tries: 1, waitMs: 1 })).toEqual([]);
+      p.readFile = readFile;
+      expect(read("acme")).toMatchObject({ title: "copied" });
+      expect(existsSync(join(rt, "trust", "widgets", "main.json"))).toBe(true);
+    });
+
+    test("cleanup never removes the old folder while an old-name writer holds a record's lock", async () => {
+      const p = realFsProbes(home);
+      copyOrgRecords(p, "widgets", "acme");
+      const lock = join(rt, "trust", "widgets", "main.json.lock");
+      mkdirSync(lock, { recursive: true });
+      writeFileSync(join(lock, "writer"), `${Date.now()} ${process.pid}-writer`);
+      expect(await cleanupMovedRecords(p, "acme", () => false, { tries: 1, waitMs: 1 })).toEqual([]);
+      expect(existsSync(join(lock, "writer"))).toBe(true);
+    });
+
     test("a late record's copies are carried from the copies folder", async () => {
       const p = realFsProbes(home);
       copyOrgRecords(p, "widgets", "acme");

@@ -72,7 +72,8 @@ function stampMovedFrom(folder: string): (raw: string) => string {
  */
 function writerArtifact(rel: string[]): boolean {
   const name = rel[rel.length - 1]!;
-  if (rel.length === 1) return name.endsWith(".lock") || name.includes(".tmp-");
+  // A record (`<branch>.json`) is never an artifact, whatever its branch is called: `release.tmp-preview` is a branch.
+  if (rel.length === 1) return trustRecordBranch(name) === null && (name.endsWith(".lock") || name.includes(".tmp-"));
   return rel.length === 4 && rel[0] === "copies" && name.includes(".tmp-");
 }
 
@@ -178,6 +179,8 @@ async function carryLateTrustRecords(p: MoveProbes, old: string, org: string, wa
       if (raw === null) return !p.exists(join(from, name));
       const renamed = renameTrustRecord(raw, old, org);
       const there = p.readFile(join(to, name));
+      // A destination record that is there but cannot be read may be the newer one: both stay for a retry.
+      if (there === null && p.exists(join(to, name))) return false;
       if (there !== null && (there === renamed || updatedAtOf(raw) <= updatedAtOf(there))) return true;
       p.mkdirp(to, TRUST_DIR_MODE);
       const copies = join("copies", name.slice(0, -".json".length));
@@ -202,14 +205,25 @@ export async function cleanupMovedRecords(p: MoveProbes, org: string, folderExis
   // Carried first: a trust record that cannot be read stops the whole cleanup, so the tie and every old record stay.
   if (p.exists(oldTrust) && !(await carryLateTrustRecords(p, old, org, wait))) return [];
   const removed: string[] = [];
+  if (p.exists(oldTrust)) {
+    // Under every old-name record lock: a writer still on the old name holds its marker inside this folder.
+    let branches: string[];
+    try {
+      branches = p.listDir(oldTrust).map(trustRecordBranch).filter((b): b is string => b !== null);
+    } catch {
+      return removed;
+    }
+    const gone = await withTrustLocksFor(p, old, branches, () => {
+      p.removeDir(oldTrust);
+      return true;
+    }, wait).catch(() => false);
+    if (!gone) return removed;
+    removed.push(oldTrust);
+  }
   for (const path of [teamLocalPath(p.home, old), inviteRecordsPath(p.home, old)]) {
     if (!p.exists(path)) continue;
     p.removeFile(path);
     removed.push(path);
-  }
-  if (p.exists(oldTrust)) {
-    p.removeDir(oldTrust);
-    removed.push(oldTrust);
   }
   const trustRoot = dirname(oldTrust);
   for (const name of p.readDir(trustRoot)) {
