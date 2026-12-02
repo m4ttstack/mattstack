@@ -98,6 +98,15 @@ describe("lib readers of shared data", () => {
     expect(ran).toEqual([]);
   });
 
+  test("a served rule file that cannot be read fails the whole pack, so reconcile keeps the installed entry", async () => {
+    servedCopies();
+    writeTrustCopy("acme", "org", HASH_1, { "mattstack/org/packs/base/rules/c.md": "# Second\n" });
+    const sources = await memberPackSources(p);
+    const real = p.readFile.bind(p);
+    p.readFile = (path: string) => (path.endsWith("/rules/c.md") ? null : real(path));
+    await expect(readPackRules(p, sources[0]!)).rejects.toThrow("c.md");
+  });
+
   test("materialize's zones read a signed org's served team folders and skip a held one", () => {
     servedCopies();
     const orgs = join(home, ".mattstack", "orgs");

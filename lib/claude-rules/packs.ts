@@ -77,15 +77,16 @@ function signedPackSources(p: Probes, org: string, cloneDir: string, ref: string
   return sources;
 }
 
-/** Regular `.md` files directly in the folder; a symlink is never a rule. */
+/** Regular `.md` files directly in the folder; a symlink is never a rule. A file listed but unreadable throws, as a git read that fails does, so reconcile keeps the installed entry rather than a partial one. */
 function readServedRules(p: Probes, dir: string | null): Map<string, string> | null {
   if (dir === null || p.readlink(dir) !== null) return null;
   const files = new Map<string, string>();
   for (const name of p.readDir(dir).sort()) {
     const path = join(dir, name);
-    if (!RULE_FILE.test(name) || p.readlink(path) !== null) continue;
+    if (!RULE_FILE.test(name) || p.readlink(path) !== null || p.statPath(path)?.isDirectory) continue;
     const body = p.readFile(path);
-    if (body !== null) files.set(name, body);
+    if (body === null) throw new Error(`cannot read the served rule ${path}`);
+    files.set(name, body);
   }
   return files.size === 0 ? null : files;
 }
