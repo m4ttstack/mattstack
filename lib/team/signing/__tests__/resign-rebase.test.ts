@@ -233,5 +233,24 @@ describe("strip, rebase, re-sign", () => {
     expect(w.git_("show", "--name-only", "--format=", "HEAD").trim().split("\n").sort()).toEqual(["mattstack/manifest.json", "mattstack/org/notes.md"]);
     expect(w.git_("diff", "--cached", "--name-only").trim()).toBe(NOTES);
   });
+
+  test("a rebase step that fails and leaves the rebase stopped is still rolled back", async () => {
+    const w = await chainWorld();
+    await withColleague(w, () => w.change({ scope: "team:widgets", edit: setTitle("theirs"), signer: "dev2" }));
+    const local = await localChange(w, setTitle("mine"));
+    const { tip } = await fetchAndCheck(w);
+    const r = await stripRebaseResign({
+      git: w.git, p: w.p, org: "acme", branch: w.branch, identity: w.identity, signer: w.signers.dev1!, live: w.live, tip,
+      rebase: async (t) => {
+        const run = await w.p.exec(["git", "rebase", "-q", t], { cwd: w.root });
+        return { ok: false, outcome: "conflict", detail: run.stderr };
+      },
+    });
+    expect(r.outcome).toBe("conflict");
+    const gitDir = w.git_("rev-parse", "--absolute-git-dir").trim();
+    expect(existsSync(join(gitDir, "rebase-merge")) || existsSync(join(gitDir, "rebase-apply"))).toBe(false);
+    expect(w.git_("symbolic-ref", "--short", "HEAD").trim()).toBe("main");
+    expect(headOf(w)).toBe(local.commit!);
+  });
 });
 

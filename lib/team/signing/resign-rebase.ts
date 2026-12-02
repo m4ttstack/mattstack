@@ -155,15 +155,34 @@ export async function stripRebaseResign(o: {
     return (await putBack(real, k)) ? undefined : k;
   };
   const rollBack = async (): Promise<void> => {
-    await real(["reset", "-q", "--hard", before]);
+    // A rebase step may fail and leave its rebase stopped; a reset there would move only the detached HEAD.
+    const gitDir = (await mustRun(real, ["rev-parse", "--absolute-git-dir"])).trim();
+    if (existsSync(join(gitDir, "rebase-merge")) || existsSync(join(gitDir, "rebase-apply"))) await mustRun(real, ["rebase", "--abort"]);
+    await mustRun(real, ["reset", "-q", "--hard", before]);
     await editLocal(o.org, o.branch, (local) => ({ ...localBefore, ...Object.fromEntries(Object.entries(local).filter(([s]) => localBefore[s as ScopeId] === undefined)) }));
+  };
+  const notPutBack = (detail: string, keptAt: string | null): ResignResult => {
+    warn("signing", `rt could not put the org copy back after a failed rebase: ${detail}`, {
+      show: {
+        title: "rt could not put your org copy back after a pull went wrong",
+        hint: keptAt === null ? "Your commits are still in its history; reset it to the commit before the pull by hand." : "Your uncommitted changes are saved. Put them back by hand in the org folder.",
+        ...(keptAt === null ? {} : { next: `git stash apply --index ${keptAt}` }),
+      },
+    });
+    return { outcome: "refused", detail: `${detail}. rt could not put the copy back where it was.`, commit: null, held: [], pushWaits: false, ...(keptAt === null ? {} : { keptWorkAt: keptAt }) };
   };
   try {
     const base = (await mustRun(real, ["merge-base", "HEAD", o.tip])).trim();
     await stripLocalManifests({ git: o.git, p: o.p, org: o.org, branch: o.branch, base });
     const rebased = await (o.rebase ?? plainRebase(o.p, dir))(o.tip);
     if (!rebased.ok) {
-      await rollBack();
+      try {
+        await rollBack();
+      } catch {
+        const keptAt = pending;
+        pending = null;
+        return notPutBack(rebased.detail, keptAt);
+      }
       const keptWorkAt = await settleKept();
       return { outcome: rebased.outcome, detail: rebased.detail, commit: null, held: [], pushWaits: false, ...(keptWorkAt === undefined ? {} : { keptWorkAt }) };
     }
@@ -179,9 +198,15 @@ export async function stripRebaseResign(o: {
     try {
       if (pending === null) pending = await keepWork(real);
     } catch {
-      return { outcome: "refused", detail, commit: null, held: [], pushWaits: false };
+      return notPutBack(detail, null);
     }
-    await rollBack();
+    try {
+      await rollBack();
+    } catch {
+      const keptAt = pending;
+      pending = null;
+      return notPutBack(detail, keptAt);
+    }
     const keptWorkAt = await settleKept();
     return { outcome: "refused", detail, commit: null, held: [], pushWaits: false, ...(keptWorkAt === undefined ? {} : { keptWorkAt }) };
   }
