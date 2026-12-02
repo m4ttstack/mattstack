@@ -24,7 +24,9 @@ export type Sandbox = {
     js: string,
     inputs: unknown[],
     ctx: unknown,
-    limits?: RunLimits
+    limits?: RunLimits,
+    /** Read-only globals team code sees, crossing as JSON. */
+    globals?: Record<string, unknown>
   ): BatchResult;
 };
 
@@ -35,15 +37,20 @@ let loading: Promise<Sandbox> | undefined;
 // The single-file variant embeds its wasm, so a bundle needs no .wasm file
 // beside it.
 export function loadSandbox(): Promise<Sandbox> {
-  loading ??=
-    newQuickJSWASMModuleFromVariant(singleFileVariant).then(sandboxOver);
+  // A failed load is not kept, so the next call tries again.
+  loading ??= newQuickJSWASMModuleFromVariant(singleFileVariant)
+    .then(sandboxOver)
+    .catch((err: unknown) => {
+      loading = undefined;
+      throw err;
+    });
   return loading;
 }
 
 function sandboxOver(module: QuickJSWASMModule): Sandbox {
   return {
-    runBatch: (js, inputs, ctx, limits = DEFAULT_LIMITS) =>
-      runBatch(module, js, inputs, ctx, limits),
+    runBatch: (js, inputs, ctx, limits = DEFAULT_LIMITS, globals = {}) =>
+      runBatch(module, js, inputs, ctx, limits, globals),
   };
 }
 
@@ -56,6 +63,12 @@ export function capError(message: string): string {
 // Captured before team code loads, so the runner never calls a JSON that
 // team code replaced.
 const PRELUDE = `const __json = Object.freeze({ parse: JSON.parse, stringify: JSON.stringify });`;
+
+const DEFINE_GLOBALS = `(() => {
+  const values = __json.parse(__globals);
+  for (const name of Object.keys(values))
+    Object.defineProperty(globalThis, name, { value: values[name], writable: false, configurable: false });
+})()`;
 
 // The runner reads its inputs from globals set as strings, so host values
 // cross only as JSON, and maps undefined to null so every value survives
@@ -77,7 +90,8 @@ function runBatch(
   js: string,
   inputs: unknown[],
   ctx: unknown,
-  limits: RunLimits
+  limits: RunLimits,
+  globals: Record<string, unknown>
 ): BatchResult {
   const runtime = module.newRuntime();
   runtime.setMemoryLimit(limits.memoryBytes);
@@ -114,7 +128,16 @@ function runBatch(
     const exportsHandle = vm.newObject();
     vm.setProp(vm.global, 'exports', exportsHandle);
     exportsHandle.dispose();
-    const loaded = vm.evalCode(js, 'code.js');
+    setString(vm, '__globals', JSON.stringify(globals));
+    const defined = vm.evalCode(DEFINE_GLOBALS, 'globals.js');
+    if (defined.error) return classify(defined.error, 'load');
+    defined.value.dispose();
+    // A function scope, so team code's own top-level names never collide
+    // with a global or the runner's.
+    const loaded = vm.evalCode(
+      `(function (exports) {${js}\n})(exports);`,
+      'code.js'
+    );
     if (loaded.error) return classify(loaded.error, 'load');
     loaded.value.dispose();
 
