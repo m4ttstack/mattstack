@@ -53,6 +53,8 @@ import { forgeRefOf } from "./signing/forge-call.ts";
 import { gitAt, type Git } from "./signing/git.ts";
 import type { OrgIdentity } from "./signing/types.ts";
 import { realLiveChecks } from "./signing/live-checks.ts";
+import { heldSentence, pullOrg } from "./signing/org-writes.ts";
+import type { CheckedPull } from "./signing/checked-pull.ts";
 import { assertNotRealStoreInTest } from "../../packages/rt-client/src/test-isolation.ts";
 import type { RelayClient } from "./relay-client.ts";
 import { warn as warnLine, type ShownWarning } from "../ui/warn.ts";
@@ -331,6 +333,8 @@ export interface JoinRedeemSeams {
   warn: (message: string, shown?: ShownWarning) => void;
   /** Starts trusting a signed org from the invite's anchor, in the fresh clone at `dir`; `acceptJoinAnchor` when left out. Resolves to the record it created, or null when it kept one this Mac already held. */
   acceptAnchor?: (p: Probes, anchor: Anchor, pointer: InvitePointer, dir: string, token: string | null) => Promise<TrustRecord | null | void>;
+  /** The roster retry's pull; `pullOrg` when left out. */
+  rosterPull?: (p: Probes, org: string, o: { dir: string; fetch: () => Promise<void> }) => Promise<CheckedPull>;
 }
 
 /**
@@ -733,19 +737,6 @@ export async function joinRedeem(
 
   const unchecked = alreadyCloned ? await followDataBranch(p, dir, token) : null;
 
-  if (!rosterLists(p, pointer.team, pointer.username)) {
-    const pull = gitWithRtCredential(["pull", "--ff-only"], Boolean(token), GIT_ENV, { remote: pointer.remote });
-    await p.exec(pull.argv, { cwd: dir, env: pull.env });
-    if (!rosterLists(p, pointer.team, pointer.username)) {
-      if (unchecked !== null) {
-        throw new UserActionableError("org-copy-unchecked", "rt could not reach the org repo to check where its settings live now", {}, {
-          why: "The invite has not been used yet, so joining again works once the repo answers.",
-          log: unchecked,
-        });
-      }
-      throw new UserActionableError("roster-not-ready", "Your admin's roster change has not reached the org repo yet; try again in a minute", {}, { log: `the org roster does not list ${pointer.username}` });
-    }
-  }
   await rememberDataBranch(p, dir, clonedBranch ?? undefined);
 
   // Before the redeem, so an anchor this Mac refuses leaves the invite unused, and before the settings are read: a
@@ -764,6 +755,27 @@ export async function joinRedeem(
         why: `${(err instanceof Error ? err.message : String(err)).replace(/\.$/, "")}. Ask ${pointer.owner} for a fresh invite.`,
         log: `the team is cloned at ${dir}`,
       });
+    }
+  }
+
+  // After the anchor: on a signed org the roster pull is a checked pull, which needs the record the anchor makes.
+  if (!rosterLists(p, pointer.team, pointer.username)) {
+    const fetch = gitWithRtCredential(["fetch", "-q", "origin"], Boolean(token), GIT_ENV, { remote: pointer.remote });
+    // Other failures stay quiet here: the roster check below says what is missing. A hold says its own reason.
+    const pulled = await (seams.rosterPull ?? pullOrg)(p, pointer.team, { dir, fetch: async () => void (await p.exec(fetch.argv, { cwd: dir, env: fetch.env })) }).catch(() => undefined);
+    if (!rosterLists(p, pointer.team, pointer.username)) {
+      if (pulled?.outcome === "held") {
+        throw new UserActionableError("roster-pull-held", heldSentence("pull", pulled.why ?? "rt could not check the org's changes"), {}, {
+          why: "rt could not see your roster entry, and the invite has not been used yet, so joining again works once that is sorted.",
+        });
+      }
+      if (unchecked !== null) {
+        throw new UserActionableError("org-copy-unchecked", "rt could not reach the org repo to check where its settings live now", {}, {
+          why: "The invite has not been used yet, so joining again works once the repo answers.",
+          log: unchecked,
+        });
+      }
+      throw new UserActionableError("roster-not-ready", "Your admin's roster change has not reached the org repo yet; try again in a minute", {}, { log: `the org roster does not list ${pointer.username}` });
     }
   }
 

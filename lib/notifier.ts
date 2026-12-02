@@ -128,6 +128,12 @@ export const NOTIFICATION_TYPES = [
   { key: "worktree_triage", label: "Worktree summary", description: "Once a day, when worktrees need a decision" },
   { key: "setup_update", label: "Setup after an update", description: "When an update or a new team tool needs you" },
   { key: "usage_limit", label: "Claude usage limit", description: "When a Claude account's usage crosses a threshold in rt.notify.usageLimits" },
+  { key: "org_tampered", label: "Org data changed outside mattstack", description: "When a scope you own was changed outside mattstack and is held" },
+  { key: "org_stale_signer", label: "Change waits for a review", description: "When a scope you own has a change signed by someone who lost access" },
+  { key: "org_rewound", label: "Org history rewritten", description: "When the org's history was rewritten and a scope you own waits for a restore" },
+  { key: "org_restore_stopped", label: "Restore stopped", description: "When rt stopped restoring a scope you own" },
+  { key: "org_reverted", label: "Org data put back", description: "When rt put back a scope you own after a change outside mattstack" },
+  { key: "org_merge_pushed", label: "Merge pushed to org data", description: "When someone pushed a merge into the org's data" },
 ] as const;
 
 export type NotificationPrefs = Record<string, boolean>;

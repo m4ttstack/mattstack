@@ -2612,6 +2612,24 @@
         },
         "usage_limit": {
           "type": "boolean"
+        },
+        "org_tampered": {
+          "type": "boolean"
+        },
+        "org_stale_signer": {
+          "type": "boolean"
+        },
+        "org_rewound": {
+          "type": "boolean"
+        },
+        "org_restore_stopped": {
+          "type": "boolean"
+        },
+        "org_reverted": {
+          "type": "boolean"
+        },
+        "org_merge_pushed": {
+          "type": "boolean"
         }
       },
       "additionalProperties": {}

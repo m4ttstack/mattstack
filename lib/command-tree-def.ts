@@ -3538,6 +3538,19 @@ export const TREE: Record<string, CommandNode> = {
           },
         },
       },
+      review: {
+        description: "Keep or put back a change signed by someone who lost access",
+        module: "./commands/team.ts",
+        fn: "teamReview",
+        omitBehavior: "picker",
+        args: [
+          { name: "Scope", type: "text", placeholder: "widgets", hint: "org, or the team whose change is held" },
+          { name: "Keep", flag: "--keep", type: "boolean", default: false, hint: "Re-sign the change as you" },
+          { name: "Put back", flag: "--put-back", type: "boolean", default: false, hint: "Revert to the last change rt accepted" },
+          { name: "Team", flag: "--team", type: "text", placeholder: "acme", hint: "Which org clone; your only one when left out" },
+          SETUP_JSON_ARG,
+        ],
+      },
       keys: {
         description: "Manage this Mac's key for signing the org's data",
         subcommands: {
