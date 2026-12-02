@@ -143,6 +143,17 @@ async function assertTeamsVouched(o: RecoverInput, tip: string, atTip: OrgState)
   );
 }
 
+/** The caller's key, and the keys of the team owners the recovery keeps, so the roles it keeps can still sign. */
+function recoveredKeys(o: RecoverInput, atTip: OrgState, teams: OrgRoles["teams"]): Record<string, string[]> {
+  const keys: Record<string, string[]> = { [o.caller]: [bareKey(o.signer.publicKey)] };
+  const teamOwners = new Set(Object.values(teams).flatMap((t) => t.owners.map((u) => u.toLowerCase())));
+  for (const [user, list] of Object.entries(atTip.keys)) {
+    if (user.toLowerCase() === o.caller.toLowerCase() || !teamOwners.has(user.toLowerCase())) continue;
+    keys[user] = list;
+  }
+  return keys;
+}
+
 async function must(git: Git, args: string[]): Promise<string> {
   const r = await git.run(args);
   if (r.code !== 0) throw new Error(`git ${args[0]} failed (exit ${r.code})`);
@@ -202,11 +213,15 @@ export async function recoverOrg(o: RecoverInput): Promise<RecoverResult> {
   if (record === null) await assertTeamsVouched(o, tip, atTip);
   const teams = atTip.roles.teams;
   if (o.confirm !== undefined && !(await o.confirm({ owners: o.owners, priorRoleHolders: prior, teams }))) refuse("recover-declined", "You did not confirm, so nothing changed");
+  // The checks above judged `tip`; a commit or an edit since then would be signed unchecked.
+  if ((await must(git, ["rev-parse", "HEAD"])).trim() !== tip || (await must(git, ["status", "--porcelain", "--untracked-files=no"])).trim() !== "") {
+    refuse("recover-moved", "Your copy of the org changed while the recovery waited, so nothing was signed", "Run it again so it checks what is there now.");
+  }
 
   const storePath = join(o.dir, ORG_STORE_REL);
   const before = existsSync(storePath) ? readFileSync(storePath, "utf8") : "{}\n";
   writeFileSync(storePath, applyEdits(before, modify(before, ["mattstack.org"], { owners: o.owners, admins: [], teams }, JSONC_EDIT)));
-  writeFileSync(join(o.dir, KEYS_REL), `${JSON.stringify({ [o.caller]: [bareKey(o.signer.publicKey)] }, null, 2)}\n`);
+  writeFileSync(join(o.dir, KEYS_REL), `${JSON.stringify(recoveredKeys(o, atTip, teams), null, 2)}\n`);
   await must(git, ["add", "--", ORG_STORE_REL, KEYS_REL]);
   const snap = (await scopesAt(git, (await must(git, ["write-tree"])).trim())).get("org")!;
   const link = await signScope({ org: o.identity, branch: o.branch, scope: "org", prev, entries: snap.entries, signer: o.signer });

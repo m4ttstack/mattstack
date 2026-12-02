@@ -11,12 +11,13 @@ import { parseStoreTextStrict } from "../../packages/rt-client/src/settings/stor
 import { runCapture, childEnv } from "../subprocess.ts";
 import * as out from "../ui/out.ts";
 import type { Block } from "../ui/protocol.ts";
+import { gitWithRtCredential } from "./git-credential.ts";
 import { parseMarker } from "./org-marker.ts";
 import { orgIdentityOf } from "./signing/anchor.ts";
 import { MARKER_REL, type KeyDirectory } from "./signing/authority.ts";
 import { gitAt, type Git } from "./signing/git.ts";
 import { scopeOf } from "./signing/scopes.ts";
-import { commitSignedState, recordSignedOrigin, signAllScopes } from "./signing/sign-all.ts";
+import { commitSignedState, dropSignedState, forgetSignedOrigin, recordSignedOrigin, signAllScopes } from "./signing/sign-all.ts";
 import { bareKey, type Signer } from "./signing/sshsig.ts";
 import type { TrustRecord } from "./signing/trust-store.ts";
 import { SIGNED_LAYOUT, type OrgIdentity, type ScopeId } from "./signing/types.ts";
@@ -159,23 +160,45 @@ export function conversionReviewBlocks(plan: ConversionPlan): Block[] {
   return blocks;
 }
 
-async function gitPush(dir: string, branch: string): Promise<void> {
-  const r = await runCapture(["git", "-C", dir, "push", "-q", "origin", `HEAD:refs/heads/${branch}`], { env: { ...childEnv(), GIT_TERMINAL_PROMPT: "0" }, stderr: "pipe" });
+/** `rtCredential`: name `rt git credential` as the helper, so git uses rt's forge token for origin's host. */
+async function gitArgs(dir: string, args: string[], rtCredential: boolean): Promise<{ argv: [string, ...string[]]; env: Record<string, string> }> {
+  const remote = (await read(gitAt(dir), ["config", "--get", "remote.origin.url"]))?.trim() ?? null;
+  const made = gitWithRtCredential(["-C", dir, ...args], rtCredential, { ...childEnv(), GIT_TERMINAL_PROMPT: "0" }, { remote });
+  return { argv: made.argv as [string, ...string[]], env: made.env };
+}
+
+async function gitPush(dir: string, branch: string, rtCredential: boolean): Promise<void> {
+  const { argv, env } = await gitArgs(dir, ["push", "-q", "origin", `HEAD:refs/heads/${branch}`], rtCredential);
+  const r = await runCapture(argv, { env, stderr: "pipe" });
   if (r.exitCode !== 0) throw new Error(`git push failed (exit ${r.exitCode}): ${r.stderr.trim()}`);
 }
 
+/** Origin's tip of `branch`, fetched now. */
+async function fetchOriginTip(dir: string, branch: string, rtCredential: boolean): Promise<string> {
+  const { argv, env } = await gitArgs(dir, ["fetch", "-q", "origin", `+refs/heads/${branch}:refs/remotes/origin/${branch}`], rtCredential);
+  const r = await runCapture(argv, { env, stderr: "pipe" });
+  if (r.exitCode !== 0) throw new SignedConversionRefusal("rt could not read origin after the review, so nothing was signed", r.stderr.trim() || `git fetch failed (exit ${r.exitCode})`);
+  const tip = await runCapture(["git", "-C", dir, "rev-parse", "--verify", "-q", `refs/remotes/origin/${branch}`], { env: childEnv(), stderr: "pipe" });
+  return tip.stdout.trim();
+}
+
 /**
- * Asks through `confirm`, then signs every scope in one commit with the admin's key, writes the admin's trust record
- * and pushes; a push that fails is reported in `pushError` with the commit kept. Refuses before asking when the forge does not list the admin's own key, since every existing Mac
- * bootstraps by checking the conversion against the keys the forge lists.
+ * Asks through `confirm`, reads origin again, then signs every scope in one commit with the admin's key, writes the
+ * admin's trust record and pushes. Refuses before asking when the forge does not list the admin's own key, since every
+ * existing Mac bootstraps by checking the conversion against the keys the forge lists; refuses after asking, signing
+ * nothing, when origin moved past what the review showed; a push that fails takes the commit, the record and the
+ * bootstrap marker back, so a rerun converts what origin holds then.
  */
 export async function writeSignedConversion(o: {
   plan: ConversionPlan;
   signer: Signer;
   confirm: (plan: ConversionPlan) => Promise<boolean>;
   push?: (dir: string, branch: string) => Promise<void>;
-}): Promise<{ commit: string; record: TrustRecord; pushError: string | null } | { declined: true }> {
+  originTip?: (dir: string, branch: string) => Promise<string>;
+  rtCredential?: boolean;
+}): Promise<{ commit: string; record: TrustRecord } | { declined: true }> {
   const { plan, signer } = o;
+  const rtCredential = o.rtCredential ?? false;
   if (!(plan.keys[plan.admin] ?? []).includes(bareKey(signer.publicKey))) {
     throw new SignedConversionRefusal("The forge does not list this Mac's signing key for you yet", "Every Mac in the org checks the conversion against the keys the forge lists, so register this Mac's key first.", "rt team keys register");
   }
@@ -187,15 +210,19 @@ export async function writeSignedConversion(o: {
     throw new SignedConversionRefusal("The clone changed since the review", "Run the script again so the review shows what will be signed.");
   }
   if (!(await o.confirm(plan))) return { declined: true };
+  // The review can sit open for a while; a teammate's push meanwhile would be rewound by this conversion.
+  if ((await (o.originTip ?? ((d, b) => fetchOriginTip(d, b, rtCredential)))(plan.dir, plan.branch)) !== plan.head) {
+    throw new SignedConversionRefusal("Someone published to the org since the review, so nothing was signed", "Run the script again so the review shows what is there now.");
+  }
   await signAllScopes({ git, identity: plan.identity, branch: plan.branch, signer, keys: plan.keys, markerLayout: SIGNED_LAYOUT });
   const signedAt = await commitSignedState(git, plan.dir, `org: sign the org's data (layout ${SIGNED_LAYOUT})`);
   const record = await recordSignedOrigin({ git, org: plan.org, identity: plan.identity, branch: plan.branch, commit: signedAt });
-  // Signed and recorded: a failed push keeps the commit, so publishing later sends this same conversion.
-  let pushError: string | null = null;
   try {
-    await (o.push ?? gitPush)(plan.dir, plan.branch);
+    await (o.push ?? ((d, b) => gitPush(d, b, rtCredential)))(plan.dir, plan.branch);
   } catch (err) {
-    pushError = err instanceof Error ? err.message : String(err);
+    await dropSignedState(git, plan.head);
+    forgetSignedOrigin(plan.org, plan.branch, signedAt);
+    throw new SignedConversionRefusal("The push did not go through, so rt took the conversion back", `${err instanceof Error ? err.message : String(err)}. Nothing changed on this Mac or on origin; run the script again.`);
   }
-  return { commit: signedAt, record, pushError };
+  return { commit: signedAt, record };
 }

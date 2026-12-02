@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from "fs";
 import { join } from "path";
 import { cleanupOrgWorlds } from "../../lib/team/__tests__/org-world.ts";
 import { chainWorld, keysEdit, rolesEdit, setTitle, type ChainWorld } from "../../lib/team/signing/__tests__/chain-world.ts";
-import { manifestPath } from "../../lib/team/signing/manifest.ts";
+import { KEYS_REL, manifestPath } from "../../lib/team/signing/manifest.ts";
 import { scopesAt } from "../../lib/team/signing/scopes.ts";
 import { conversionState, walkToHead } from "../../lib/team/signing/__tests__/records.ts";
 import { loadTrustRecord, saveTrustRecord } from "../../lib/team/signing/trust-store.ts";
@@ -212,6 +212,30 @@ describe("rt team recover", () => {
     await teamRecover(["--owners", "itadmin", "--yes"], {}, { ...deps, isTTY: () => false });
     expect(reviews).toEqual([]);
     expect(head(w)).not.toBe(before);
+  });
+
+  test("the new key directory keeps the keys of the team owners the recovery keeps", async () => {
+    const { w, deps } = await world();
+    gone(w, "owner1", "dev1");
+    const before = JSON.parse(w.git_("show", `HEAD:${KEYS_REL}`)) as Record<string, string[]>;
+    await teamRecover(["--owners", "itadmin", "--yes"], {}, deps);
+    const keys = JSON.parse(w.git_("show", `HEAD:${KEYS_REL}`)) as Record<string, string[]>;
+    expect(Object.keys(keys).sort()).toEqual(["dev2", "itadmin"]);
+    expect(keys.dev2).toEqual(before.dev2!);
+  });
+
+  test("a commit that lands while the recovery waits for its confirmation refuses, and nothing is signed", async () => {
+    const { w, deps } = await world();
+    gone(w, "owner1", "dev1");
+    const confirm = async () => {
+      writeFileSync(join(w.root, "notes.txt"), "landed meanwhile\n");
+      w.git_("add", "-A");
+      w.git_("commit", "-q", "-m", "meanwhile");
+      return true;
+    };
+    await expect(teamRecover(["--owners", "itadmin"], {}, { ...deps, confirm })).rejects.toMatchObject({ code: "recover-moved" });
+    expect(w.git_("log", "-1", "--format=%s").trim()).toBe("meanwhile");
+    expect(loadTrustRecord("acme", "main")).toBeNull();
   });
 
   test("with no new owners named it says how to name them", async () => {

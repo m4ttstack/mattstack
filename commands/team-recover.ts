@@ -10,6 +10,9 @@ import { orgDirUnder } from "../lib/rt-paths.ts";
 import { createRealProbes, type Probes } from "../lib/setup/probes.ts";
 import { discoverOrgs, parseOriginUrl, readUserIntegrationOverrides } from "../lib/setup/team-settings.ts";
 import { forgeTokenLookupReal } from "../lib/team/forge-token.ts";
+import { gitWithRtCredential } from "../lib/team/git-credential.ts";
+import { withoutUrls } from "../lib/team/redact.ts";
+import { childEnv, runCapture } from "../lib/subprocess.ts";
 import { checkedOutBranch } from "../lib/team/org-branch.ts";
 import { recoverOrg, type RecoverReview } from "../lib/team/recover.ts";
 import { orgIdentityOf } from "../lib/team/signing/anchor.ts";
@@ -34,6 +37,8 @@ export interface RecoverDeps {
   live: (p: Probes, slug: string, branch: string, git: Git) => Promise<LiveChecks>;
   signer: (username: string) => Promise<Signer>;
   push?: (dir: string, branch: string) => Promise<void>;
+  /** The push for one org's clone, used when `push` is not given. */
+  pushFor?: (slug: string) => (dir: string, branch: string) => Promise<void>;
   isTTY: () => boolean;
   /** Asks a yes or no question at the terminal. */
   confirm: (question: string) => Promise<boolean>;
@@ -44,9 +49,20 @@ function originOf(p: Probes, slug: string): string | null {
   return config === null ? null : parseOriginUrl(config);
 }
 
+/** Pushes with rt's forge token for origin's host, as every other org push does, so a Mac whose git holds no credential still publishes. */
+async function pushWithRtCredential(p: Probes, slug: string, dir: string, branch: string): Promise<void> {
+  const remote = originOf(p, slug);
+  const token = remote === null ? null : gatedToken(await forgeTokenLookupReal(p, remote), remote, readUserIntegrationOverrides().forgeHost);
+  const push = gitWithRtCredential(["-C", dir, "push", "-q", "origin", `HEAD:refs/heads/${branch}`], token !== null, { ...childEnv(), GIT_TERMINAL_PROMPT: "0" }, { remote });
+  const r = await runCapture(push.argv as [string, ...string[]], { env: push.env, stderr: "pipe" });
+  if (r.exitCode !== 0) throw new Error(withoutUrls(r.stderr.trim()) || `git push failed (exit ${r.exitCode})`);
+}
+
 export function realRecoverDeps(): RecoverDeps {
+  const probes = createRealProbes();
   return {
-    probes: createRealProbes(),
+    probes,
+    pushFor: (slug) => (dir, branch) => pushWithRtCredential(probes, slug, dir, branch),
     print: (s) => out.payload(`${s}\n`),
     identity: (p, slug) => {
       const remote = originOf(p, slug);
@@ -95,7 +111,7 @@ function teamOwnersSection(teamOwners: Record<string, string[]>, title: string):
 export function reviewBlocks(slug: string, review: RecoverReview): Block[] {
   return [
     out.section(`Recovering ${slug}`, undefined, out.kv("New owners", review.owners.join(", ")), out.kv("Lost access, checked", review.priorRoleHolders.length === 0 ? "nobody held a role" : review.priorRoleHolders.join(", "))),
-    ...teamOwnersSection(teamOwnersOf(review.teams), "Team owners it keeps"),
+    ...teamOwnersSection(teamOwnersOf(review.teams), "Team owners it keeps, with their signing keys"),
     out.callout("note", "Every member then discards their record and takes an anchor code from a new owner. Send each code through a channel they already trust."),
   ];
 }
@@ -129,7 +145,7 @@ export async function teamRecover(args: string[], _ctx: CommandContext = {}, dep
     out.print(...reviewBlocks(slug, review));
     return deps.confirm(`Make ${review.owners.join(", ")} the owners of ${slug}?`);
   };
-  const result = await recoverOrg({ git, dir, org: slug, branch, identity, caller, owners, live: await deps.live(p, slug, branch, git), signer: await deps.signer(caller), confirm, ...(deps.push === undefined ? {} : { push: deps.push }) });
+  const result = await recoverOrg({ git, dir, org: slug, branch, identity, caller, owners, live: await deps.live(p, slug, branch, git), signer: await deps.signer(caller), confirm, ...(deps.push !== undefined ? { push: deps.push } : deps.pushFor !== undefined ? { push: deps.pushFor(slug) } : {}) });
   const teamOwners = teamOwnersOf(result.teams);
   if (json) {
     deps.print(JSON.stringify({ ok: true, commit: result.commit, owners, teamOwners }));

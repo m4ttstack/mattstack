@@ -69,7 +69,8 @@ async function main(): Promise<void> {
   const repo = await guarded(() => cloneRoot(cloneArg));
   const p = createRealProbes();
   const remote = repo.git("config", "--get", "remote.origin.url").trim();
-  const ref = forgeRefOf(remote, await storedForgeToken(p, remote));
+  const token = await storedForgeToken(p, remote);
+  const ref = forgeRefOf(remote, token);
   const plan = await guarded(() => planSignedConversion({ dir: repo.path, admin: adminName, forgeKeys: async (u) => (ref === null ? "unknown" : listSigningKeys(p, ref, u)) }));
   // rt reads, pulls and publishes the clone under ~/.mattstack/orgs, so a conversion made in any other clone would never reach the org.
   if (repo.path !== orgDir(plan.org) || currentOrg() !== plan.org) {
@@ -90,7 +91,7 @@ async function main(): Promise<void> {
   }
   let done: Awaited<ReturnType<typeof writeSignedConversion>>;
   try {
-    done = await guarded(() => writeSignedConversion({ plan, signer, confirm: confirmAtTerminal }));
+    done = await guarded(() => writeSignedConversion({ plan, signer, confirm: confirmAtTerminal, rtCredential: token !== null }));
   } catch (err) {
     const reached = repo.git("rev-parse", "HEAD").trim();
     if (reached !== start || repo.git("status", "--porcelain").trim() !== "") {
@@ -106,13 +107,6 @@ async function main(): Promise<void> {
   }
   if ("declined" in done) {
     out.print(out.line("off", "Nothing was signed"));
-    return;
-  }
-  if (done.pushError !== null) {
-    out.print(
-      out.line("needs-you", `Signed every scope of the ${plan.org} org in ${done.commit.slice(0, 12)}, but the push failed`, done.pushError),
-      out.callout("next", out.cmd("rt team publish")),
-    );
     return;
   }
   out.print(

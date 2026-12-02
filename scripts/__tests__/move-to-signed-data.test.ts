@@ -101,17 +101,30 @@ describe("writing", () => {
     expect(loadTrustRecord("acme", "main")?.state.start).toBe(done.commit);
     expect(existsSync(bootstrappedPath("acme"))).toBe(true);
     expect(w.atOrigin("rev-parse", "main").trim()).toBe(done.commit);
-    expect(done.pushError).toBeNull();
   });
 
-  test("a failed push keeps the signed commit and the record and says so", async () => {
+  test("a push origin refuses takes the conversion back, record and marker too, and asks for a rerun", async () => {
     const w = world();
     const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });
-    const done = await writeSignedConversion({ plan, signer: dev1, confirm: async () => true, push: async () => { throw new Error("origin refused"); } });
-    if (!("commit" in done)) throw new Error("declined");
-    expect(done.pushError).toBe("origin refused");
-    expect(w.git("rev-parse", "HEAD").trim()).toBe(done.commit);
-    expect(loadTrustRecord("acme", "main")?.state.start).toBe(done.commit);
+    await expect(writeSignedConversion({ plan, signer: dev1, confirm: async () => true, push: async () => { throw new Error("origin refused"); } })).rejects.toMatchObject({ message: expect.stringContaining("took the conversion back"), why: expect.stringContaining("origin refused") });
+    expect(w.git("rev-parse", "HEAD").trim()).toBe(plan.head);
+    expect(w.git("status", "--porcelain").trim()).toBe("");
+    expect(loadTrustRecord("acme", "main")).toBeNull();
+    expect(existsSync(bootstrappedPath("acme"))).toBe(false);
+  });
+
+  test("a teammate's push that lands after the review is caught after the confirmation, before anything is signed", async () => {
+    const w = world();
+    const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });
+    const confirm = async () => {
+      w.git("commit", "-q", "--allow-empty", "-m", "a teammate's change");
+      w.git("push", "-q", "origin", "HEAD:main");
+      w.git("reset", "-q", "--hard", plan.head);
+      return true;
+    };
+    await expect(writeSignedConversion({ plan, signer: dev1, confirm })).rejects.toThrow(/published to the org since the review/);
+    expect(w.git("rev-parse", "HEAD").trim()).toBe(plan.head);
+    expect(loadTrustRecord("acme", "main")).toBeNull();
   });
 
   test("a clone that moved or changed since the review is refused before anything is asked or signed", async () => {
