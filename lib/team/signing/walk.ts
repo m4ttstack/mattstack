@@ -11,8 +11,8 @@ import { bareKey, fingerprintOf, SignatureCheckUnavailable, verifySig } from "./
 import type { Access, AcceptedLink, FileEntry, LiveChecks, Manifest, OrgIdentity, Outcome, ScopeId, Tri, TrustState } from "./types.ts";
 
 /**
- * An org owner's pick through `rt team adopt`: the commit whose side wins a fork or an undecided merge. For a merge, `keep` is
- * the merge's parent on the chosen side: a commit deeper in that side also settles any later merge between it and the parent.
+ * An org owner's pick through `rt team adopt`: the commit whose side wins a fork or an undecided merge. For a merge, `keep` must
+ * be the merge's parent on the chosen side; a pick naming any other commit decides nothing.
  * A merge pick ignores `scope`: a merge is a fact about the history, so it resolves the line for every scope.
  */
 export type Choice = { scope: ScopeId; kind: "fork" | "merge"; keep: string };
@@ -429,14 +429,19 @@ async function walkTeam(
   // A team removed and added again starts a new chain at the org link that added it back; links before it are the old team's.
   const addedAt = await org.addedAt(team);
   let current: Link | null = null;
+  let retired = false;
   if (startHash !== null) {
     current = byHash.get(startHash) ?? null;
     if (current === null) return result({ kind: "cant-bridge", at: startLink, reason: "the accepted link is not in the history this Mac walks" }, null, startLink);
-    if (current.pos < addedAt) current = null;
-    else if (!(await w.r.filesMatch(current.commit, scope, current.manifest))) {
+    if (current.pos < addedAt) {
+      current = null;
+      retired = true;
+    } else if (!(await w.r.filesMatch(current.commit, scope, current.manifest))) {
       return result({ kind: "cant-bridge", at: startLink, reason: "the team's files where the accepted link first appears do not match it" }, null, startLink);
     }
   }
+  // A hold never writes the retired generation's link back.
+  const fallback = retired ? null : startLink;
   const base = current;
   const path: Accepted[] = [];
   for (;;) {
@@ -445,20 +450,20 @@ async function walkTeam(
     let next: Link | null = null;
     let undecidable: Hold | null = null;
     for (const cand of cands) {
-      if (!org.accepted && cand.pos > org.lastPos) return w.held(new Hold("waiting", "the org scope is not accepted this far"), base, path, startLink);
+      if (!org.accepted && cand.pos > org.lastPos) return w.held(new Hold("waiting", "the org scope is not accepted this far"), base, path, fallback);
       const v = await w.judgeTeam(cand, cur, team, org.at);
       if (v instanceof Hold && v.kind === "cant-bridge") {
         undecidable ??= v;
         continue;
       }
-      if (v instanceof Hold && v.kind !== "tampered") return w.held(v, base, path, startLink);
+      if (v instanceof Hold && v.kind !== "tampered") return w.held(v, base, path, fallback);
       if (!(v instanceof Hold) && v.ok) {
         next = cand;
         path.push({ link: cand, key: v.key });
         break;
       }
     }
-    if (next === null && undecidable !== null) return w.held(undecidable, base, path, startLink);
+    if (next === null && undecidable !== null) return w.held(undecidable, base, path, fallback);
     if (next === null) break;
     current = next;
   }
@@ -471,8 +476,8 @@ async function walkTeam(
   return w.settle(scope, base, path, teamsAtTip);
 }
 
-/** The commits only one side of `merge` holds: reachable from a parent, and not from a common ancestor of any two parents. */
-async function mergeSides(git: Git, merge: string): Promise<Set<string>> {
+/** `merge`'s parents, and the commits only one side of it holds: reachable from a parent, and not from a common ancestor of any two parents. */
+async function mergeSides(git: Git, merge: string): Promise<{ parents: string[]; sides: Set<string> }> {
   const parents = (await revList(git, ["-n1", merge]))[0]!.parents;
   const bases: string[] = [];
   for (let i = 0; i < parents.length; i++) {
@@ -482,7 +487,7 @@ async function mergeSides(git: Git, merge: string): Promise<Set<string>> {
       bases.push(...r.stdout.split("\n").filter((l) => l !== ""));
     }
   }
-  return new Set((await revList(git, [...parents, ...(bases.length > 0 ? ["--not", ...bases] : [])])).map((r) => r.sha));
+  return { parents, sides: new Set((await revList(git, [...parents, ...(bases.length > 0 ? ["--not", ...bases] : [])])).map((r) => r.sha)) };
 }
 
 function forkKeeps(choices: Choice[] | undefined, scope: ScopeId): Set<string> {
@@ -508,22 +513,26 @@ export async function walk(o: WalkInput): Promise<WalkResult> {
   }
   const mergeKeeps = (o.choices ?? []).filter((c) => c.kind === "merge").map((c) => c.keep);
   // An owner's merge pick is a fact about the history, so it resolves the line for every scope, but only for the sides of
-  // the merge it picks within, and there only past the kept commit's own history: every other commit keeps the push record's answer.
+  // the merge it picks within, and there only past the kept commit's own history.
   const picks: { sides: Set<string>; keeps: string[] }[] = [];
   const decidedBy = new Set<string>();
   while (line.kind === "line" && line.undecided !== null && !decidedBy.has(line.undecided.merge)) {
     const merge = line.undecided.merge;
     decidedBy.add(merge);
-    const sides = await mergeSides(o.git, merge);
-    const keeps = mergeKeeps.filter((k) => sides.has(k));
+    // A pick names its merge's parent, so a pick for an inner merge on one side never votes in this one.
+    const { parents, sides } = await mergeSides(o.git, merge);
+    const keeps = mergeKeeps.filter((k) => parents.includes(k));
     if (keeps.length === 0) break;
     picks.push({ sides, keeps });
+    // The newest pick answers first: an outer merge's pick rules its whole losing side foreign, inner picks included. Inside
+    // the kept commit's own history it defers to older picks, then to the push record.
     const wasTip = async (c: string, since: string): Promise<Access> => {
-      for (const p of picks) {
+      for (const p of [...picks].reverse()) {
         if (!p.sides.has(c)) continue;
+        let inKeptHistory = false;
         for (const k of p.keeps) if (c === k || (await isAncestor(o.git, k, c))) return "yes";
-        for (const k of p.keeps) if (await isAncestor(o.git, c, k)) return o.live.wasTip(c, since);
-        return "no";
+        for (const k of p.keeps) if (await isAncestor(o.git, c, k)) inKeptHistory = true;
+        if (!inKeptHistory) return "no";
       }
       return o.live.wasTip(c, since);
     };
