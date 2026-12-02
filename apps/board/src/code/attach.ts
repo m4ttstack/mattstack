@@ -1,0 +1,124 @@
+/// <reference path="./api.d.ts" />
+// Wires the code runner into the board server: the settings it reads, the
+// runner fixture mode uses, and the code attached to every served row.
+import { loadSandbox } from '@mattstack/code-settings/sandbox';
+import { getSetting, readCode, type CodeRead } from '@mattstack/rt-client';
+import type { LegacyRaw } from './legacy.ts';
+import {
+  createCodeRunner,
+  type CodeRunner,
+  type CodeWarning,
+} from './runner.ts';
+import type { ServedRow } from './to-code-mr.ts';
+import { NO_CODE, type RowCode } from './types.ts';
+
+const LEGACY_KEYS = {
+  ready: 'board.ready',
+  readyActions: 'board.readyActions',
+  turn: 'board.turn',
+} as const;
+
+const warnedKeys = new Set<string>();
+
+function warnOnce(key: string, err: unknown): void {
+  if (warnedKeys.has(key)) return;
+  warnedKeys.add(key);
+  console.warn(`board: ${key} unavailable, using its default`, err);
+}
+
+/** Read per request, never cached, so a `rt settings set` lands on the next
+    poll. A key that cannot be read reads as unset, which is its default. */
+export function readLegacySettings(
+  resolve: (key: string) => { value: unknown } = key =>
+    getSetting<unknown>(key),
+  warn: (key: string, err: unknown) => void = warnOnce
+): LegacyRaw {
+  const read = (key: string): unknown => {
+    try {
+      return resolve(key).value;
+    } catch (err) {
+      warn(key, err);
+      return undefined;
+    }
+  };
+  return {
+    ready: read(LEGACY_KEYS.ready),
+    readyActions: read(LEGACY_KEYS.readyActions),
+    turn: read(LEGACY_KEYS.turn),
+  };
+}
+
+/** A broken store must not take the board down: no code is read as none. */
+function readCodeSafely(key: string): CodeRead {
+  try {
+    return readCode(key);
+  } catch (err) {
+    warnOnce(key, err);
+    return { kind: 'none' };
+  }
+}
+
+export function createBoardCodeRunner(): CodeRunner {
+  return createCodeRunner({
+    readCode: readCodeSafely,
+    readLegacy: () => readLegacySettings(),
+    sandbox: loadSandbox,
+  });
+}
+
+/** Fixture mode reads no settings and runs no team code: every row gets the
+    built-in results under default settings. */
+export function fixtureCodeRunner(): CodeRunner {
+  return createCodeRunner({
+    readCode: () => ({ kind: 'none' }),
+    readLegacy: () => ({
+      ready: undefined,
+      readyActions: undefined,
+      turn: undefined,
+    }),
+    sandbox: () => Promise.reject(new Error('fixture mode runs no team code')),
+  });
+}
+
+export function codeCtx(o: {
+  me: string | null;
+  members: readonly { username: string }[];
+  now?: Date;
+}): CodeCtx {
+  return {
+    me: o.me,
+    now: (o.now ?? new Date()).toISOString(),
+    roster: o.members.map(m => m.username),
+  };
+}
+
+export async function attachCode<T extends ServedRow>(
+  runner: CodeRunner,
+  rows: T[],
+  ctx: CodeCtx
+): Promise<{ mrs: (T & { code: RowCode })[]; codeWarnings: CodeWarning[] }> {
+  const { byUrl, warnings } = await runner.evaluate(rows, ctx);
+  return {
+    mrs: rows.map(row => ({
+      ...row,
+      code: byUrl.get(row.webUrl ?? '') ?? NO_CODE,
+    })),
+    codeWarnings: warnings,
+  };
+}
+
+export type ReadyPlanAnswer =
+  { ok: true; plan: ReadyPlan } | { ok: false; message: string };
+
+/** The plan Set to ready carries out for one served row, from team code or
+    the old settings; a failed run carries out nothing. */
+export async function readyPlanFor(
+  runner: CodeRunner,
+  row: ServedRow,
+  ctx: CodeCtx
+): Promise<ReadyPlanAnswer> {
+  const answer = await runner.runOne('board.code.readyActions', row, ctx);
+  return answer.ok
+    ? { ok: true, plan: answer.value as ReadyPlan }
+    : { ok: false, message: answer.warning.message };
+}

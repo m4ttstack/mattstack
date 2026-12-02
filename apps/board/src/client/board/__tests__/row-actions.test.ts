@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 
+import { NO_CODE } from '../../../code/types.ts';
 import { SEAT_HINT, SEAT_UNVERIFIED_HINT } from '../format.ts';
 import { bulkActions, rowActions } from '../row-actions.ts';
 import {
@@ -1588,14 +1589,39 @@ test('bulk set to ready asks first when it runs the team actions on several MRs'
   );
 });
 
-test('a non-draft MR whose only ready action is clear draft is not offered set to ready', () => {
+test('a non-draft MR whose plan is only clear draft is not offered set to ready', () => {
   const onlyClear = {
-    ...ownEnv,
-    ready: {
-      signals: ['label' as const],
-      labels: [],
-      actions: [{ kind: 'clearDraft' as const }],
+    ...ownIdle,
+    code: { ...NO_CODE, plan: [{ kind: 'clearDraft' as const }] },
+  } as typeof ownIdle;
+  expect(sections(onlyClear, ownEnv)).not.toContain('top:set-ready');
+});
+
+test('a team plan of a label and a Slack post: set to ready leads, and the menu lists both', () => {
+  const planned = {
+    ...ownIdle,
+    slackChannel: 'team-mrs',
+    code: {
+      ...NO_CODE,
+      plan: [
+        { kind: 'label' as const, names: ['ready-for-review'] },
+        { kind: 'slack' as const },
+      ],
     },
-  };
-  expect(sections(ownIdle, onlyClear)).not.toContain('top:set-ready');
+  } as typeof ownIdle;
+  const actions = rowActions(planned, actionEnvOf(ownEnv, planned));
+  expect(actions.map(a => `${a.section}:${a.key}`)).toContain('top:set-ready');
+  const menu = actions.find(a => a.key === 'ready-actions');
+  expect(menu?.pick?.options.map(o => [o.value, o.hint])).toEqual([
+    ['label', 'ready-for-review'],
+    ['slack', '#team-mrs'],
+  ]);
+});
+
+test("a row the team's ready check already marks ready does not lead with set to ready", () => {
+  const ready = {
+    ...ownIdle,
+    code: { ...NO_CODE, ready: 'labelled', plan: [{ kind: 'slack' as const }] },
+  } as typeof ownIdle;
+  expect(sections(ready, ownEnv)).not.toContain('top:set-ready');
 });

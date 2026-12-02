@@ -24,7 +24,6 @@ import { collapseLoginWithAliases } from '../../gates/login.ts';
 import type { GateRow } from '../../gates/store.ts';
 import { forgeWord, mrNoun, mrNouns, type ForgeKind } from '../../mr-ref.ts';
 import type { DeclineReason } from '../../peer/envelope.ts';
-import { DEFAULT_READY } from '../../ready.ts';
 import {
   sectionKey,
   sectionStatus,
@@ -36,7 +35,6 @@ import {
   selectionOf,
   tabChangeClearsSelection,
 } from '../../selection.ts';
-import { ALL_TURN } from '../../turn.ts';
 import {
   activeOff,
   arrangeGroups,
@@ -474,9 +472,7 @@ export function Board() {
           tabs,
           new Set(usernames),
           m => m.iid === linkedIid,
-          d.turn ?? ALL_TURN,
-          d.defaultMember === 'all' ? null : d.defaultMember,
-          d.ready ?? DEFAULT_READY
+          d.defaultMember === 'all' ? null : d.defaultMember
         );
         setDeepLink({ gateId: gateId!, iid: linkedIid, mrUrl: null });
       } else if (
@@ -495,9 +491,7 @@ export function Board() {
           tabs,
           new Set(usernames),
           m => m.webUrl === linkedUrl,
-          d.turn ?? ALL_TURN,
-          d.defaultMember === 'all' ? null : d.defaultMember,
-          d.ready ?? DEFAULT_READY
+          d.defaultMember === 'all' ? null : d.defaultMember
         );
         setDeepLink({ gateId: null, iid: null, mrUrl: linkedUrl });
       }
@@ -1484,10 +1478,8 @@ export function Board() {
       overlay(data.mrs, optimisticLifecycle.state),
       merging.merging
     );
-    const turnCfg = data.turn ?? ALL_TURN;
-    const readyCfg = data.ready ?? DEFAULT_READY;
     const need = (mr: BoardMRWithReview) =>
-      self === null ? null : needOf(mr, self, now, draftResolved, turnCfg);
+      self === null ? null : needOf(mr, self, now, draftResolved);
     const needsMe = (rows: BoardMRWithReview[]) =>
       rows.filter(mr => need(mr) !== null);
     const tabFiltered = isSeatTab
@@ -1500,13 +1492,7 @@ export function Board() {
     // gears that live in this panel) available.
     const inferred = isCodeownersTab || isSeatTab;
     const offeredFor = (member: string) =>
-      offeredShowItems({
-        slackEnabled: data.slackEnabled,
-        seatTab: isSeatTab,
-        seat: self,
-        member,
-        ready: readyCfg,
-      });
+      offeredShowItems({ seatTab: isSeatTab, seat: self, member });
     const offered = offeredFor(state.member);
     // The seat tab's count shows on the tab strip from every tab, and counts
     // what picking it shows: its All view under the current Show picks.
@@ -1516,16 +1502,8 @@ export function Board() {
         : filterByShow(
             needsMe(filterByTab(mrs, NEEDS_ME_TAB, rosterUsernames, tabs)),
             state.off,
-            offeredShowItems({
-              slackEnabled: data.slackEnabled,
-              seatTab: true,
-              seat: self,
-              member: 'all',
-              ready: readyCfg,
-            }),
-            turnCfg,
-            self,
-            readyCfg
+            offeredShowItems({ seatTab: true, seat: self, member: 'all' }),
+            self
           ).rows.length;
     // The roster counts this tab's All view, so a member's number matches the
     // rows that appear when they're picked and the numbers add up to All's.
@@ -1533,9 +1511,7 @@ export function Board() {
       tabFiltered,
       state.off,
       offeredFor('all'),
-      turnCfg,
-      self,
-      readyCfg
+      self
     );
     // Your own entry counts under your own view's picks, so it too matches
     // the rows picking it shows.
@@ -1544,9 +1520,7 @@ export function Board() {
         filterByMember(tabFiltered, username),
         state.ownOff,
         offeredFor(username),
-        turnCfg,
-        self,
-        readyCfg
+        self
       ).rows.length;
     const roster = (inferred ? inferRoster(tabFiltered) : data.members).map(
       m => ({
@@ -1562,15 +1536,12 @@ export function Board() {
       memberFiltered,
       off,
       offered,
-      turnCfg,
-      self,
-      readyCfg
+      self
     );
     // Counts what the board shows, after the person and Show picks, the way
     // the roster's numbers do.
     const summary = turnSummary(
       filtered,
-      turnCfg,
       self === null ? null : mr => need(mr) !== null
     );
     const sub = effectiveSort(
@@ -1893,7 +1864,6 @@ export function Board() {
     self: seat,
     slackTemplates: data.slackTemplates,
     slackEnabled: data.slackEnabled,
-    ready: data.ready ?? DEFAULT_READY,
     onContext: openRowMenu,
     onOpenReview: setReviewModal,
     onOpenRespond: setRespondModal,
@@ -1943,7 +1913,6 @@ export function Board() {
     ownTeam: data.ownTeam,
     help: help?.read.availability.state === 'ready',
     allMrs: data.mrs,
-    ready: data.ready ?? DEFAULT_READY,
   };
   // A remote board has no bulk actions (each needs the local server), so a
   // right-click there keeps the row's own menu instead of an empty one.
@@ -1962,7 +1931,7 @@ export function Board() {
     setShowConfig(true);
   };
   // Refs go stale between sweeps, so taking Not ready off re-checks Slack
-  // when Slack posts count as ready
+  // whenever Slack is on, since team code may read the post
   // (forced sweep, server-side); newly found rows land on the reload. The
   // other items ride the regular poll. Quiet unless it fails: a toast on
   // every chip click reads like something went wrong.
@@ -1970,10 +1939,12 @@ export function Board() {
     const turningOff = !off.includes(item);
     const nextOff = turningOff ? [...off, item] : off.filter(i => i !== item);
     update(isOwnView(state, self) ? { ownOff: nextOff } : { off: nextOff });
-    const readsSlack =
-      data.slackEnabled &&
-      (data.ready ?? DEFAULT_READY).signals.includes('slackPost');
-    if (!(turningOff && item === 'notPosted' && data.local && readsSlack))
+    if (!(
+      turningOff &&
+      item === 'notPosted' &&
+      data.local &&
+      data.slackEnabled
+    ))
       return;
     postAction('/slack/refresh', {}).then(result => {
       if (!result.ok)
@@ -2015,8 +1986,6 @@ export function Board() {
               memberFiltered.find(mr => mr.slackChannel)?.slackChannel ??
               null,
             toggle: toggleShow,
-            turn: data.turn ?? ALL_TURN,
-            ready: data.ready ?? DEFAULT_READY,
             prs: memberFiltered.some(mr => isOwnMr(mr, seat) && onGitHub(mr)),
             forge: boardForge,
           }

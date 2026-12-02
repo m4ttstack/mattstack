@@ -3,14 +3,8 @@
     off the status line so the tab and the row can never disagree; the rest
     is the seat's standing relationship to the MR (author or assigned
     reviewer), which the status line only shows when nothing hotter is on. */
-import {
-  ALL_TURN,
-  authorTurn,
-  reviewerTurn,
-  type AuthorSignal,
-  type ReviewerSignal,
-  type TurnConfig,
-} from '../../turn.ts';
+import { codeOf } from '../../code/types.ts';
+import type { AuthorSignal, ReviewerSignal } from '../../turn.ts';
 import type { BoardMRWithReview } from '../types.ts';
 import { reviewHeldStanding, rowStatus, type Verb } from './row-status.ts';
 
@@ -87,8 +81,7 @@ export function needOf(
   mr: BoardMRWithReview,
   self: string,
   now: number,
-  resolved: Resolved,
-  cfg: TurnConfig = ALL_TURN
+  resolved: Resolved
 ): Need | null {
   // A merge in flight spins like an agent's run, but it is the seat's own
   // move: the row keeps its place in the merge group until it leaves.
@@ -98,10 +91,11 @@ export function needOf(
   if (fromLine) return fromLine;
   // A review that stopped on purpose leaves nothing to do until the MR moves.
   if (reviewHeldStanding(mr)) return null;
+  // The row's code answers both sides; its reviewer turn is the seat's.
   if (mr.author.username === self) {
-    const s = authorTurn(mr, cfg);
+    const s = codeOf(mr).authorTurn;
     return s && AUTHOR_NEED[s];
   }
-  const s = reviewerTurn(mr, self, cfg);
+  const s = codeOf(mr).reviewerTurn;
   return s && REVIEWER_NEED[s];
 }

@@ -104,6 +104,23 @@ function needsMeMr(iid: number) {
     codeownerSections: [],
     gates: [],
     slack: { posted: false },
+    // As the server's built-in functions answer for this row: conflicts are
+    // the author's move, and nothing is posted, so it is not ready.
+    code: {
+      ready: null as string | null,
+      plan: [],
+      authorTurn: 'conflicts',
+      reviewerTurn: null,
+    },
+  };
+}
+
+/** The row once it is posted to the team channel, which the built-in ready check counts. */
+function posted(row: ReturnType<typeof needsMeMr>) {
+  return {
+    ...row,
+    slack: { posted: true, reactions: [] },
+    code: { ...row.code, ready: 'posted in Slack' },
   };
 }
 
@@ -281,13 +298,9 @@ test('unchecked drafts show as an unchecked chip, with no hidden-items note or f
 
 test('checking an unchecked chip brings its rows back', async () => {
   servedData = withRows([
-    { ...needsMeMr(1), slack: { posted: true, reactions: [] } },
+    posted(needsMeMr(1)),
     needsMeMr(2),
-    {
-      ...needsMeMr(3),
-      isDraft: true,
-      slack: { posted: true, reactions: [] },
-    },
+    posted({ ...needsMeMr(3), isDraft: true }),
   ]);
   history.replaceState(null, '', '?slack=posted&drafts=hide');
   await mount(async container => {
@@ -366,11 +379,14 @@ test('on a board without Slack, taking Not ready off re-checks nothing', async (
   history.replaceState(null, '', '/?off=');
   servedData = {
     ...withRows([
-      { ...needsMeMr(1), labels: ['ready-for-review'] },
+      {
+        ...needsMeMr(1),
+        labels: ['ready-for-review'],
+        code: { ...needsMeMr(1).code, ready: 'ready-for-review label' },
+      },
       { ...needsMeMr(2), labels: [] },
     ]),
     slackEnabled: false,
-    ready: { signals: ['label'], labels: ['ready-for-review'], actions: [] },
   };
   await mount(async container => {
     await React.act(async () => chip(container, 'Not ready').click());
@@ -382,15 +398,15 @@ test('on a board without Slack, taking Not ready off re-checks nothing', async (
   });
 });
 
-test('with no channel known the Ready chip keeps the team channel tip', async () => {
+test("the Ready chips' tips name the team's ready check", async () => {
   servedData = withRows([needsMeMr(1)]);
   await mount(async container => {
     expect(chips(container)[0]!.textContent).toContain('Ready');
     expect(chips(container)[0]!.getAttribute('aria-description')).toBe(
-      'Posted to the team Slack channel.'
+      "Rows your team's ready check marks ready."
     );
     expect(chips(container)[1]!.getAttribute('aria-description')).toBe(
-      'Not posted to the team Slack channel.'
+      "Rows your team's ready check does not mark ready yet."
     );
   });
 });
@@ -413,9 +429,12 @@ function rowCount(container: HTMLElement): number {
   return container.querySelectorAll('[data-mr-iid]').length;
 }
 
-test('a stored Not Posted pick hides nothing on a board without Slack', async () => {
+test('a board without Slack still offers Not ready, and a stored pick hides the rows the ready check does not mark', async () => {
   servedData = {
-    ...withRows([needsMeMr(1), needsMeMr(2)]),
+    ...withRows([
+      { ...needsMeMr(1), code: { ...needsMeMr(1).code, ready: 'labelled' } },
+      needsMeMr(2),
+    ]),
     slackEnabled: false,
   };
   localStorage.setItem(
@@ -423,8 +442,8 @@ test('a stored Not Posted pick hides nothing on a board without Slack', async ()
     JSON.stringify({ off: ['notPosted'] })
   );
   await mount(async container => {
-    expect(rowCount(container)).toBe(2);
-    expect(chips(container).map(c => c.textContent)).not.toContainEqual(
+    expect(rowCount(container)).toBe(1);
+    expect(chips(container).map(c => c.textContent)).toContainEqual(
       expect.stringContaining('Not ready')
     );
   });
@@ -481,11 +500,7 @@ test('Settings opens console at the top of the board group, and a save there rel
 });
 
 test('the roster counts only the rows the Show picks leave on the board', async () => {
-  servedData = withRows([
-    { ...needsMeMr(1), slack: { posted: true, reactions: [] } },
-    needsMeMr(2),
-    needsMeMr(3),
-  ]);
+  servedData = withRows([posted(needsMeMr(1)), needsMeMr(2), needsMeMr(3)]);
   history.replaceState(null, '', '/?off=');
   const counts = (container: HTMLElement) =>
     [...container.querySelectorAll('.tui-sidebar .tui-side-count')].map(
@@ -504,11 +519,7 @@ test('the roster counts only the rows the Show picks leave on the board', async 
 });
 
 test('your own entry and All each remember their own Show picks', async () => {
-  servedData = withRows([
-    { ...needsMeMr(1), slack: { posted: true, reactions: [] } },
-    needsMeMr(2),
-    needsMeMr(3),
-  ]);
+  servedData = withRows([posted(needsMeMr(1)), needsMeMr(2), needsMeMr(3)]);
   history.replaceState(null, '', '/?off=');
   const pick = (container: HTMLElement, name: string) =>
     [...container.querySelectorAll<HTMLElement>('.tui-sidebar button')]

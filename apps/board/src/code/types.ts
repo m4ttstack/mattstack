@@ -36,3 +36,15 @@ export function capReadyReason(reason: string): string {
     ? reason
     : `${reason.slice(0, READY_REASON_MAX - 3)}...`;
 }
+
+/** What a row from an older server, which sends no code, reads as. */
+export const NO_CODE: RowCode = Object.freeze({
+  ready: null,
+  plan: Object.freeze([]) as unknown as ReadyPlan,
+  authorTurn: null,
+  reviewerTurn: null,
+});
+
+export function codeOf(row: { code?: RowCode }): RowCode {
+  return row.code ?? NO_CODE;
+}

@@ -333,7 +333,7 @@ function RowView({
           <div className="tui-row-0">
             <span className="tui-row-lead">
               {showAuthor && <AuthorTag mr={mr} />}
-              <ReadyMark mr={mr} ready={ctx.ready} />
+              <ReadyMark mr={mr} />
               <StatusFlags mr={mr} nested={nested} />
               {behind && (
                 <span className="tui-behind" title={behind.title}>

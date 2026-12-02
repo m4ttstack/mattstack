@@ -138,7 +138,7 @@ test('the My MRs chip says My PRs when your own rows are on GitHub', async () =>
   expect(showLabel('mine', null, true)).toBe('My PRs');
 });
 
-test('a GitHub board says PRs in each chip tip', async () => {
+test('a GitHub board says PRs in each chip tip that names rows by kind', async () => {
   await React.act(async () => {
     root.render(
       <ShowChips
@@ -157,7 +157,7 @@ test('a GitHub board says PRs in each chip tip', async () => {
     c.getAttribute('aria-description')
   );
   expect(tips).toEqual([
-    'PRs waiting on the author to act. Configure this behavior in settings.',
+    "Rows where your team's turn check says the author moves next.",
     'Show or hide your own draft PRs. Other users’ drafts are never shown.',
     'Show or hide your own PRs, to see only your teammates’ work.',
   ]);

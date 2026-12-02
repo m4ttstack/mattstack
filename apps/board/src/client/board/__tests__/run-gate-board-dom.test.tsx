@@ -6,6 +6,14 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test';
 
+/** The served row's code: ready, so the default Show picks keep it on the board. */
+const READY_CODE = {
+  ready: 'posted in Slack',
+  plan: [],
+  authorTurn: null,
+  reviewerTurn: null,
+};
+
 GlobalRegistrator.register({ url: 'http://localhost/' });
 
 class FakeEventSource {
@@ -55,6 +63,7 @@ const boardData = () => ({
   mrs: [
     {
       iid: 301,
+      code: READY_CODE,
       title: 'guard the login redirect',
       webUrl: 'https://gitlab.example.com/acme/webapp/-/merge_requests/301',
       author: { username: 'matt', name: 'Matthew Goodwin' },

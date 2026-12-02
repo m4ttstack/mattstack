@@ -10,6 +10,7 @@ import {
   stripDeepLinkParams,
   viewStateForMr,
 } from '../client/board/deep-link.ts';
+import { NO_CODE } from '../code/types.ts';
 import type { TabConfig } from '../config.ts';
 import type { BoardMR } from '../data.ts';
 import { DEFAULT_VIEW } from '../view.ts';
@@ -168,8 +169,8 @@ describe('viewStateForMr', () => {
     expect(result.tab).toBe('team');
   });
 
-  test('clears a posted-only slack filter that would hide the row', () => {
-    const mrs = [mr({ iid: 5, slack: { posted: false } })];
+  test('clears a Not ready filter that would hide the row', () => {
+    const mrs = [mr({ iid: 5, code: NO_CODE } as Partial<GateLinkMR>)];
     const state = { ...DEFAULT_VIEW, tab: 'team', off: ['notPosted' as const] };
     const result = viewStateForMr(
       state,
@@ -194,12 +195,13 @@ describe('viewStateForMr', () => {
     expect(result.off).toEqual([]);
   });
 
-  test('reads Waiting on author through the board turn config', () => {
-    const mrs = [
+  test("reads Waiting on author from the row's code", () => {
+    const turned = (authorTurn: 'conflicts' | null) => [
       mr({
         iid: 5,
         blockers: { any: true, hasConflicts: true },
         reviews: { isApproved: false, reviewers: [] },
+        code: { ...NO_CODE, authorTurn },
       } as unknown as Partial<GateLinkMR>),
     ];
     const state = {
@@ -208,14 +210,12 @@ describe('viewStateForMr', () => {
       off: ['authorTurn' as const],
     };
     const roster = new Set(['bob']);
-    expect(viewStateForMr(state, mrs, [teamTab], roster, byIid(5)).off).toEqual(
-      []
-    );
     expect(
-      viewStateForMr(state, mrs, [teamTab], roster, byIid(5), {
-        author: [],
-        reviewer: [],
-      }).off
+      viewStateForMr(state, turned('conflicts'), [teamTab], roster, byIid(5))
+        .off
+    ).toEqual([]);
+    expect(
+      viewStateForMr(state, turned(null), [teamTab], roster, byIid(5)).off
     ).toEqual(['authorTurn']);
   });
 
@@ -225,6 +225,7 @@ describe('viewStateForMr', () => {
         iid: 5,
         blockers: { any: true, hasConflicts: true },
         reviews: { isApproved: false, reviewers: [] },
+        code: { ...NO_CODE, authorTurn: 'conflicts' },
       } as unknown as Partial<GateLinkMR>),
     ];
     const state = {
@@ -233,15 +234,8 @@ describe('viewStateForMr', () => {
       off: ['authorTurn' as const],
     };
     expect(
-      viewStateForMr(
-        state,
-        mrs,
-        [teamTab],
-        new Set(['bob']),
-        byIid(5),
-        undefined,
-        'bob'
-      ).off
+      viewStateForMr(state, mrs, [teamTab], new Set(['bob']), byIid(5), 'bob')
+        .off
     ).toEqual(['authorTurn']);
   });
 

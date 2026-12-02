@@ -76,6 +76,14 @@ import {
   type TabIdClearer,
   type TabIdResolver,
 } from './close-on-done.ts';
+import {
+  attachCode,
+  codeCtx,
+  createBoardCodeRunner,
+  fixtureCodeRunner,
+  readyPlanFor,
+} from './code/attach.ts';
+import type { ServedRow } from './code/to-code-mr.ts';
 import { codeTypesResponse } from './code/types-route.ts';
 import {
   NO_REVIEW_CHANNEL,
@@ -406,7 +414,6 @@ import {
   type StepOutcome,
 } from './ready-actions.ts';
 import { readyPortsFor } from './ready-ports.ts';
-import { readReadyConfig } from './ready-setting.ts';
 import { READY_ACTION_KINDS, type ReadyActionKind } from './ready.ts';
 import { runRebaseChain } from './rebase-chain.ts';
 import { launchReopen, type ReopenIo } from './reopen-launch.ts';
@@ -552,7 +559,6 @@ import {
   numericPipelineId,
   resolveDispatchIdentity,
 } from './triage/run.ts';
-import { readTurnConfig } from './turn-setting.ts';
 import {
   effectiveSeat,
   isOwnMr,
@@ -573,7 +579,7 @@ const fixtureFile = (name: string) => join(FIXTURE_DIR!, name);
     board served in real time would judge stale. Shift each to the same age
     from the wall clock; the capture harness freezes the browser clock to
     `now`, where a shifted state still reads fresh. */
-function fixtureDataJson(): string {
+async function fixtureDataJson(): Promise<string> {
   const metaFile = fixtureFile('meta.json');
   const shift = existsSync(metaFile)
     ? Date.now() -
@@ -583,7 +589,23 @@ function fixtureDataJson(): string {
     mrs: Array<{ peerReviews?: PeerReviewState[] }>;
   };
   shiftPeerReviews(data, shift);
-  return JSON.stringify({ ...data, seatUnverified: false });
+  const fixture = data as unknown as {
+    mrs: ServedRow[];
+    defaultMember?: string;
+    members?: { username: string }[];
+  };
+  const { mrs, codeWarnings } = await attachCode(
+    fixtureCodeRunner(),
+    fixture.mrs,
+    codeCtx({
+      me:
+        fixture.defaultMember && fixture.defaultMember !== 'all'
+          ? fixture.defaultMember
+          : null,
+      members: fixture.members ?? [],
+    })
+  );
+  return JSON.stringify({ ...data, mrs, codeWarnings, seatUnverified: false });
 }
 
 // Containment must be structural, not route-enumeration-dependent: pin
@@ -637,6 +659,9 @@ if (!FIXTURE_DIR) {
 const config = FIXTURE_DIR
   ? parseConfig(readFileSync(fixtureFile('config.json'), 'utf8'))
   : loadConfig();
+
+// One runner per process: its cache and each key's failure outlive a request.
+const codeRunner = FIXTURE_DIR ? fixtureCodeRunner() : createBoardCodeRunner();
 
 // Who owns this state root's autonomous side. Claimed here, above the peer
 // relay and every boot block, because each of those is an effect that must
@@ -1508,7 +1533,18 @@ function canonicalMarks<
   };
 }
 
+/** Every join a served row carries, then the four code results on top. */
 async function withRowState(mrs: BoardMR[]) {
+  const joined = await joinRowState(mrs);
+  const { mrs: coded, codeWarnings } = await attachCode(
+    codeRunner,
+    joined.mrs,
+    codeCtx({ me: actingSeat(), members: config.members })
+  );
+  return { mrs: coded, orphans: joined.orphans, codeWarnings };
+}
+
+async function joinRowState(mrs: BoardMR[]) {
   const reconciler = await fetchReconcilerView();
   const doctorTabsMemo = new Map<string, string[]>();
   const withReviewState = attachDoctors(
@@ -2560,7 +2596,7 @@ const httpServer = Bun.serve({
         return new Response('fixture mode is read-only', { status: 501 });
       switch (pathname) {
         case '/data.json':
-          return new Response(fixtureDataJson(), {
+          return new Response(await fixtureDataJson(), {
             headers: { 'content-type': 'application/json' },
           });
         case '/support':
@@ -2592,7 +2628,7 @@ const httpServer = Bun.serve({
           });
         case '/member': {
           const u = new URL(req.url).searchParams.get('u');
-          const data = JSON.parse(fixtureDataJson()) as {
+          const data = JSON.parse(await fixtureDataJson()) as {
             mrs: Array<{ author: { username: string } }>;
             fetchedAt: number;
           };
@@ -2887,7 +2923,11 @@ const httpServer = Bun.serve({
           sendReReviewRequestsInBackground(snapshot.mrs);
         }
         refreshSlackPeople();
-        const { mrs: mrsWithOrphans, orphans } = await withRowState(visibleMrs);
+        const {
+          mrs: mrsWithOrphans,
+          orphans,
+          codeWarnings,
+        } = await withRowState(visibleMrs);
         return new Response(
           JSON.stringify({
             title: config.title,
@@ -2956,8 +2996,7 @@ const httpServer = Bun.serve({
             scopeUncoveredSections: snapshot.scopeUncoveredSections,
             scopeKnownSections: snapshot.scopeKnownSections,
             staleAfterDays: config.staleAfterDays,
-            turn: readTurnConfig(),
-            ready: readReadyConfig(),
+            codeWarnings,
             tabs: config.tabs,
           }),
           { headers: { 'content-type': 'application/json' } }
@@ -4361,8 +4400,17 @@ const httpServer = Bun.serve({
         let steps;
         readyRunning.add(parsed.mrUrl);
         try {
+          // The plan comes from the served row, Slack and all, as the
+          // snapshot's code saw it.
+          const served = (await joinRowState([mr])).mrs[0]!;
+          const answer = await readyPlanFor(
+            codeRunner,
+            served,
+            codeCtx({ me: actingSeat(), members: config.members })
+          );
+          if (!answer.ok) return new Response(answer.message, { status: 409 });
           steps = await runReadyActions({
-            actions: readReadyConfig().actions,
+            actions: answer.plan,
             which: (action as ReadyActionKind | undefined) ?? 'all',
             isDraft: mr.isDraft,
             ports,

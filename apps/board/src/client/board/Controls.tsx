@@ -8,8 +8,6 @@ import {
   LabeledSeg,
 } from '@mattstack/tui-kit';
 import { mrNouns, type ForgeKind } from '../../mr-ref.ts';
-import type { ReadyConfig } from '../../ready.ts';
-import type { TurnConfig } from '../../turn.ts';
 import { effectiveSort, GROUP_KEYS, sortKeysFor } from '../../view.ts';
 import type { GroupKey, ShowItem, ViewState } from '../../view.ts';
 import type { ThemeMode } from '../types.ts';
@@ -33,14 +31,7 @@ export interface ShowMenuModel {
   prs?: boolean;
   /** The board's forge, which names MRs or PRs in the chip tips. */
   forge?: ForgeKind;
-  /** The board's whose-turn signals, which the Waiting on author tip names. */
-  turn?: TurnConfig;
-  /** The team's ready signals, which the Ready tip names. */
-  ready?: ReadyConfig;
 }
-
-const slackPlace = (channel: string | null) =>
-  channel ? `#${channel}` : 'team channel';
 
 export function showLabel(
   item: ShowItem,
@@ -71,7 +62,7 @@ export function showDescription(
     case 'ready':
       return 'ready for review';
     case 'notPosted':
-      return `not posted to ${slackPlace(channel)} yet`;
+      return 'not ready for review yet';
     case 'authorTurn':
       return 'comments, red CI, conflicts, ready to merge';
     case 'myDrafts':

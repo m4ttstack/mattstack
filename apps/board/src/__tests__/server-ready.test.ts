@@ -257,6 +257,36 @@ beforeAll(async () => {
   }
 }, 40_000);
 
+describe('rows carry code', () => {
+  const PLAN = [
+    { kind: 'label', names: ['ready-for-review'] },
+    { kind: 'slack' },
+    { kind: 'reviewers', usernames: ['bob'] },
+    { kind: 'notifyPeers' },
+  ];
+  test('/data.json rows carry the built-in results, with codeWarnings and no turn or ready', async () => {
+    const data = (await (
+      await fetch(`${withSlack.server.origin}/data.json`)
+    ).json()) as Record<string, unknown> & {
+      mrs: Array<{ webUrl: string; code?: { plan: unknown; ready: unknown } }>;
+    };
+    expect(data.mrs.length).toBeGreaterThan(0);
+    for (const row of data.mrs) expect(row.code?.plan).toEqual(PLAN);
+    expect(data.codeWarnings).toEqual([]);
+    expect('turn' in data).toBe(false);
+    expect('ready' in data).toBe(false);
+  }, 20_000);
+
+  test('/member rows carry code too', async () => {
+    const res = await fetch(`${withSlack.server.origin}/member?u=alice`);
+    const data = (await res.json()) as {
+      mrs: Array<{ code?: { plan: unknown } }>;
+    };
+    expect(data.mrs.length).toBeGreaterThan(0);
+    for (const row of data.mrs) expect(row.code?.plan).toEqual(PLAN);
+  }, 20_000);
+});
+
 describe('POST /ready', () => {
   test('a draft own PR clears draft, adds the label and posts once', async () => {
     const from = withSlack.writes.length;
