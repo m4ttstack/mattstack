@@ -2606,7 +2606,8 @@ const httpServer = Bun.serve({
         }
       }
     }
-    // Health/SSE/static-asset routes need no board secret -- handled here,
+    // Health/SSE/static-asset routes and the static code types need no board
+    // secret -- handled here,
     // BEFORE the token round trip below, so a wedged daemon (the exact thing
     // /healthz exists to let an operator detect) can never stall a health
     // check, the SSE nudge channel, or the page shell/assets it loads to
@@ -2615,6 +2616,8 @@ const httpServer = Bun.serve({
     switch (pathname) {
       case '/healthz':
         return new Response('ok');
+      case '/code/types':
+        return codeTypesResponse(req, isLocalRequest(req, server));
       case '/api/health':
         return Response.json({
           ok: true,
@@ -2960,8 +2963,6 @@ const httpServer = Bun.serve({
           { headers: { 'content-type': 'application/json' } }
         );
       }
-      case '/code/types':
-        return codeTypesResponse(req, isLocalRequest(req, server));
       case '/settings': {
         if (req.method !== 'POST')
           return new Response('method not allowed', { status: 405 });

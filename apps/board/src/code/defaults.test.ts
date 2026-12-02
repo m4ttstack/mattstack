@@ -115,7 +115,8 @@ describe('legacyRowCode with team values', () => {
       ],
       turn: undefined,
     });
-    expect(code.ready?.length).toBeLessThanOrEqual(80);
+    expect(code.ready?.length).toBe(80);
+    expect(code.ready?.endsWith('...')).toBe(true);
     expect(
       code.ready?.startsWith(
         'ready-for-a-very-careful-review-by-the-platform-group'

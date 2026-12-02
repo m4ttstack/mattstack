@@ -1,9 +1,9 @@
+// The board owns these lists; rt-client's board.ready and board.readyActions
+// schemas mirror them for validation.
 import { readyRule } from './code/legacy.ts';
 
 export { readyRule, readySignal, resolveReadyConfig } from './code/legacy.ts';
 
-// The board owns these lists; rt-client's board.ready and board.readyActions
-// schemas mirror them for validation.
 export const READY_SIGNALS = [
   'label',
   'slackPost',

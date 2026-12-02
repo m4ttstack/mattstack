@@ -138,6 +138,10 @@ export const FIXTURE_ROWS: ServedRow[] = [
     reviews: reviews({ reviewers: [reviewer('kim', 'REVIEWED')] }),
     myThreads: { awaiting: 1, replied: 1, resolved: 0 },
   }),
+  fixtureRow({
+    reviews: reviews({ reviewers: [reviewer('kim', 'UNAPPROVED')] }),
+    myThreads: { awaiting: 2, replied: 0, resolved: 0 },
+  }),
   fixtureRow({ myThreads: { awaiting: 0, replied: 0, resolved: 2 } }),
   fixtureRow({ myThreads: { awaiting: 0, replied: 3, resolved: 0 } }),
   fixtureRow({ isDraft: true, blockers: blocked({ isDraft: true }) }),

@@ -4,6 +4,21 @@ import type { BoardMRWithReview } from '../client/types.ts';
 /** A row as withRowState serves it, Slack included. */
 export type ServedRow = BoardMRWithReview;
 
+const REVIEW_STATES: ReadonlySet<string> = new Set<CodeReviewState>([
+  'APPROVED',
+  'REQUESTED_CHANGES',
+  'REVIEWED',
+  'REVIEW_STARTED',
+  'UNAPPROVED',
+  'UNREVIEWED',
+]);
+
+// The forge's state is a cast string; one CodeMR v1 does not name reads as null.
+const reviewState = (raw: unknown): CodeReviewState | null =>
+  typeof raw === 'string' && REVIEW_STATES.has(raw)
+    ? (raw as CodeReviewState)
+    : null;
+
 const counts = (c: {
   awaiting: number;
   replied: number;
@@ -30,7 +45,7 @@ export function toCodeMR(row: ServedRow): CodeMR {
     slack: { posted: !!row.slack?.posted },
     reviewers: (row.reviews?.reviewers ?? []).map(r => ({
       username: r.username,
-      state: r.reviewState ?? null,
+      state: reviewState(r.reviewState),
     })),
     approved: !!row.reviews?.isApproved,
     blockers: {

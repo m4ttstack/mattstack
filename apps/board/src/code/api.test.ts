@@ -109,6 +109,32 @@ describe('toCodeMR', () => {
     });
   });
 
+  test('a review state outside the known list reads as null', () => {
+    const row = fixtureRow({
+      reviews: {
+        required: 1,
+        given: 0,
+        remaining: 1,
+        isApproved: false,
+        approvedBy: [],
+        reviewers: [
+          {
+            id: 'gitlab:3',
+            username: 'kim',
+            name: 'Kim',
+            avatarUrl: null,
+            reviewState: 'SOMETHING_NEW',
+          },
+        ],
+        totalAssigned: 1,
+        haveActed: 0,
+        havePending: 1,
+        haveNotStarted: 0,
+      },
+    });
+    expect(toCodeMR(row).reviewers).toEqual([{ username: 'kim', state: null }]);
+  });
+
   test('a merge in flight reads as merging', () => {
     const row = fixtureRow({
       mergeButton: {
