@@ -86,7 +86,9 @@ function syncDir(dir: string): void {
 /** A reader sees the old record or the new one, never part of either. */
 export function saveTrustRecord(record: TrustRecord): void {
   const path = trustRecordPath(record.org, record.branch);
-  mkdirSync(dirname(path), { recursive: true });
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  // A folder made before copies were private is narrowed on the next save.
+  chmodSync(dirname(path), 0o700);
   const tmp = `${path}.tmp-${process.pid}-${Math.random().toString(36).slice(2)}`;
   try {
     writeDurably(tmp, `${JSON.stringify(record, null, 2)}\n`);
@@ -125,16 +127,33 @@ export async function writeScopeCopy(git: Git, org: string, branch: string, scop
       const bytes = contents[i]!;
       if (f.sha256 !== null && sha256Hex(bytes) !== f.sha256) throw new Error(`${f.path} at ${commit} does not match the ${scope} manifest`);
       const out = join(staging, f.path);
-      mkdirSync(dirname(out), { recursive: true });
-      writeDurably(out, bytes, 0o644);
-      if (f.mode === "100755") chmodSync(out, 0o755);
+      mkdirSync(dirname(out), { recursive: true, mode: 0o700 });
+      writeDurably(out, bytes, f.mode === "100755" ? 0o700 : 0o600);
     });
-    renameSync(staging, dest);
-    syncDir(dirname(dest));
+    // Every folder inside the copy is synced before the rename publishes it, so a published copy is whole after a crash.
+    for (const dir of foldersUnder(staging)) syncDir(dir);
   } catch (err) {
     rmSync(staging, { recursive: true, force: true });
-    if (!existsSync(dest)) throw err;
+    throw err;
   }
+  try {
+    renameSync(staging, dest);
+  } catch (err) {
+    rmSync(staging, { recursive: true, force: true });
+    // Another writer published the same copy first; theirs is as whole as this one.
+    if (existsSync(dest)) return;
+    throw err;
+  }
+  // Not swallowed: a record must never be saved naming a copy whose folder entry may not survive a crash.
+  syncDir(dirname(dest));
+}
+
+/** `dir` and every folder under it, deepest first. */
+function foldersUnder(dir: string): string[] {
+  const out: string[] = [];
+  for (const e of readdirSync(dir, { withFileTypes: true })) if (e.isDirectory()) out.push(...foldersUnder(join(dir, e.name)));
+  out.push(dir);
+  return out;
 }
 
 /** Copies are staged outside the record lock, so a staging folder younger than this may belong to a writer still running. */
@@ -238,7 +257,7 @@ function readOwner(lock: string): string | null {
 export async function withTrustLock<T>(org: string, branch: string, fn: () => T | Promise<T>, o: { tries?: number; waitMs?: number } = {}): Promise<T> {
   const lock = trustLockPath(org, branch);
   const token = `${process.pid}-${Math.random().toString(36).slice(2)}`;
-  mkdirSync(dirname(lock), { recursive: true });
+  mkdirSync(dirname(lock), { recursive: true, mode: 0o700 });
   const take = (): boolean => {
     try {
       mkdirSync(lock);

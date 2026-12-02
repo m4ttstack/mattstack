@@ -73,6 +73,19 @@ describe("trust record", () => {
     expect(elsewhere.serve["team:widgets"]).toEqual({ mode: "copy", manifestHash: next.manifestHash });
   });
 
+  test("copies and the trust folder are this user's alone: folders 0700, files 0600", async () => {
+    const w = await chainWorld();
+    const hash = (await link(w, "team:widgets", w.conversion)).manifestHash;
+    saveTrustRecord(await freshRecord(w));
+    await writeScopeCopy(w.git, "acme", "main", "team:widgets", w.conversion, hash);
+    const dir = trustCopyDir("acme", "main", "team:widgets", hash);
+    const { statSync } = await import("fs");
+    expect(statSync(trustOrgDir("acme")).mode & 0o777).toBe(0o700);
+    expect(statSync(dir).mode & 0o777).toBe(0o700);
+    expect(statSync(dirname(dir)).mode & 0o777).toBe(0o700);
+    expect(statSync(join(dir, TEAM_STORE)).mode & 0o777).toBe(0o600);
+  });
+
   test("a tampered tip serves the copy of the last accepted link", async () => {
     const w = await chainWorld();
     const before = await link(w, "team:widgets", w.conversion);
