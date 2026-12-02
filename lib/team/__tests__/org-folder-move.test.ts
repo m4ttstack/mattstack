@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { fakeProbes } from "../../setup/__tests__/fakes.ts";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "fs";
+import { tmpdir } from "os";
+import { join } from "path";
+import { fakeProbes, realFsProbes } from "../../setup/__tests__/fakes.ts";
 import { readInviteMovedFrom, readInviteRecords } from "../invite-records.ts";
 import { readTeamLocal } from "../team-local.ts";
 import { classifyLocate, cleanupMovedRecords, copyOrgRecords, runOrgMove, type LocateFn } from "../org-folder-move.ts";
@@ -168,6 +171,34 @@ describe("the trust folder", () => {
     expect(JSON.parse(p.readFile(`${TRUST}/acme/trial.json`)!)).toMatchObject({ org: "acme", branch: "trial" });
     expect(p.exists(`${TRUST}/widgets/trial.json`)).toBe(false);
     expect(p.exists(`${TRUST}/acme.stale-1`)).toBe(false);
+  });
+
+  test("a late record is carried even when the new name has no trust folder yet", () => {
+    const home = realpathSync(mkdtempSync(join(tmpdir(), "rt-trust-late-")));
+    try {
+      const p = realFsProbes(home);
+      const rt = join(home, ".mattstack", "rt");
+      mkdirSync(join(rt, "teams"), { recursive: true });
+      mkdirSync(join(rt, "trust", "widgets"), { recursive: true });
+      writeFileSync(join(rt, "teams", "acme.json"), JSON.stringify({ joinedByRt: true, forgeUsername: "dev1", movedFrom: "widgets" }));
+      writeFileSync(join(rt, "trust", "widgets", "main.json"), trustRecord("widgets"));
+      cleanupMovedRecords(p, "acme", () => false);
+      expect(JSON.parse(readFileSync(join(rt, "trust", "acme", "main.json"), "utf8")).org).toBe("acme");
+      expect(existsSync(join(rt, "trust", "widgets"))).toBe(false);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  test("the move's trust lock carries its owner token, and a lock it cannot take stops the records stage", async () => {
+    const t = trustFiles("widgets");
+    const ok = probes({ [`${RT}/teams/widgets.json`]: record, ...t.files }, { ...t.dirs, ...dirsFor(`${MS}/orgs`, "widgets") });
+    await runOrgMove(ok, { from: `${MS}/orgs/widgets`, to: `${MS}/orgs/acme`, locate: async () => ({ ok: true, moved: true }) });
+    expect(Object.keys(ok.calls.writes)).toContain(`${TRUST}/widgets/main.json.lock/owner`);
+    const stuck = probes({ [`${RT}/teams/widgets.json`]: record, ...t.files, [`${TRUST}/widgets/main.json.lock`]: "" }, { ...t.dirs, ...dirsFor(`${MS}/orgs`, "widgets") });
+    const result = await runOrgMove(stuck, { from: `${MS}/orgs/widgets`, to: `${MS}/orgs/acme`, locate: async () => ({ ok: true, moved: true }), lockWait: { tries: 1, waitMs: 1 } });
+    expect(result).toMatchObject({ ok: false, stage: "records" });
+    expect(stuck.exists(`${TRUST}/acme/main.json`)).toBe(false);
   });
 
   test("a move whose folder already has its name takes no trust lock", async () => {
