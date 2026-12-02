@@ -6,6 +6,7 @@
  * reader keyed on the old folder with its record.
  */
 
+import { closeSync, existsSync, fsyncSync, lstatSync, openSync, readdirSync } from "fs";
 import { basename, dirname, join } from "path";
 import { trustLockPathUnder, trustOrgDirUnder, trustRecordBranch } from "../../packages/rt-client/src/settings/trust-paths.ts";
 import type { Probes } from "../setup/probes.ts";
@@ -33,7 +34,35 @@ export interface OrgMoveResult {
   stage?: MoveStage;
   error?: string;
 }
-export type MoveProbes = Pick<Probes, "home" | "exists" | "readFile" | "writeFile" | "mkdirp" | "mkdirExclusive" | "removeDir" | "removeFile" | "chmod" | "rename" | "readDir" | "sleepSync" | "statPath" | "copyFile" | "readlink" | "listDir">;
+export type MoveProbes = Pick<Probes, "home" | "exists" | "readFile" | "writeFile" | "mkdirp" | "mkdirExclusive" | "removeDir" | "removeFile" | "chmod" | "rename" | "readDir" | "sleepSync" | "statPath" | "copyFile" | "readlink" | "listDir"> & {
+  /** Syncs every file and folder under `path`, and its parent; the disk's own fsync when left out. */
+  durable?: (path: string) => void;
+};
+
+function fsyncPath(path: string): void {
+  const fd = openSync(path, "r");
+  try {
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** A path the disk does not have (a fake home in tests) has nothing to sync. */
+function syncTreeOnDisk(path: string): void {
+  if (!existsSync(path)) return;
+  const walk = (at: string): void => {
+    if (lstatSync(at).isDirectory()) for (const name of readdirSync(at)) walk(join(at, name));
+    fsyncPath(at);
+  };
+  walk(path);
+  fsyncPath(dirname(path));
+}
+
+/** A copy is durable before it is published, and the new copy before the old one goes, so a crash never leaves neither. */
+function durable(p: MoveProbes, path: string): void {
+  (p.durable ?? syncTreeOnDisk)(path);
+}
 
 const RECORD_MODE = 0o600;
 /** Trust folders are this user's alone, as the trust store makes them. */
@@ -125,7 +154,9 @@ function copyTrustFolder(p: MoveProbes, folder: string, org: string): RecordPiec
     const raw = p.readFile(join(staging, name));
     if (raw !== null) p.writeFile(join(staging, name), renameTrustRecord(raw, folder, org), RECORD_MODE);
   }
+  durable(p, staging);
   p.rename(staging, to);
+  durable(p, to);
   return "copied";
 }
 
@@ -213,7 +244,10 @@ export async function cleanupMovedRecords(p: MoveProbes, org: string, folderExis
     } catch {
       return removed;
     }
-    const gone = await withTrustLocksFor(p, old, branches, () => {
+    const gone = await withTrustLocksFor(p, old, branches, async () => {
+      // Carried again under the old name's locks: a writer that saved there after the first carry is not lost with the folder.
+      if (!(await carryLateTrustRecords(p, old, org, wait))) return false;
+      durable(p, trustOrgDirUnder(p.home, org));
       p.removeDir(oldTrust);
       // removeDir swallows a failure; only a folder that is really gone lets the records and ties go.
       return !p.exists(oldTrust);

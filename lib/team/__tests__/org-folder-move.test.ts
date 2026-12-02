@@ -195,6 +195,37 @@ describe("the trust folder", () => {
       expect(read("acme")).toMatchObject({ org: "acme", title: "late" });
     });
 
+    test("the copied trust folder is made durable before its rename publishes it and before cleanup removes the old one", async () => {
+      const synced: { path: string; published: boolean; oldThere: boolean }[] = [];
+      const acme = join(rt, "trust", "acme");
+      const widgets = join(rt, "trust", "widgets");
+      const p = { ...realFsProbes(home), durable: (path: string) => void synced.push({ path, published: existsSync(acme), oldThere: existsSync(widgets) }) };
+      copyOrgRecords(p, "widgets", "acme");
+      expect(synced.some((s) => s.path.startsWith(`${acme}.`) && !s.published)).toBe(true);
+      expect(synced.some((s) => s.path === acme && s.published)).toBe(true);
+      synced.length = 0;
+      await cleanupMovedRecords(p, "acme", () => false);
+      expect(existsSync(widgets)).toBe(false);
+      expect(synced.some((s) => s.path === acme && s.oldThere)).toBe(true);
+    });
+
+    test("a save under the old name between the carry and the delete is carried, never removed with the folder", async () => {
+      const base = realFsProbes(home);
+      const widgets = join(rt, "trust", "widgets");
+      let lists = 0;
+      const p = {
+        ...base,
+        listDir: (dir: string) => {
+          if (dir === widgets && ++lists === 2) writeFileSync(join(widgets, "main.json"), rec("widgets", "2026-01-05T00:00:00.000Z", "stale save"));
+          return base.listDir(dir);
+        },
+      };
+      copyOrgRecords(p, "widgets", "acme");
+      lists = 0;
+      await cleanupMovedRecords(p, "acme", () => false);
+      expect(read("acme")).toMatchObject({ org: "acme", title: "stale save" });
+    });
+
     test("cleanup keeps the new name's record when it is the newer one", async () => {
       const p = realFsProbes(home);
       copyOrgRecords(p, "widgets", "acme");
