@@ -9,9 +9,7 @@ export type RowCode = {
 };
 
 export type CodeKey =
-  | 'board.code.ready'
-  | 'board.code.authorTurn'
-  | 'board.code.reviewerTurn';
+  'board.code.ready' | 'board.code.authorTurn' | 'board.code.reviewerTurn';
 
 /** Each key's default file under defaults/ and its declared return type. */
 export const CODE_KEYS: Record<CodeKey, { file: string; returns: string }> = {

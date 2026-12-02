@@ -5,8 +5,8 @@ import {
   readyCanMatch,
   readySignal,
   resolveReadyRules,
-  type ReadyRules,
   type ReadyRule,
+  type ReadyRules,
 } from '../ready.ts';
 
 describe('resolveReadyRules', () => {
@@ -34,8 +34,7 @@ describe('resolveReadyRules', () => {
   });
   test('malformed action entries are dropped', () => {
     expect(
-      resolveReadyRules({}, [{ kind: 'label' }, { kind: 'slack' }, 'x'])
-        .actions
+      resolveReadyRules({}, [{ kind: 'label' }, { kind: 'slack' }, 'x']).actions
     ).toEqual([{ kind: 'slack' }]);
   });
   test('a label action with a comma in a name is dropped', () => {
@@ -179,11 +178,9 @@ describe('the ready rule', () => {
       { or: ['notDraft', { var: 'label' }] },
       ['notDraft'],
     ]) {
-      expect(resolveReadyRules({ signals: ['label'], rule }, []).rule).toEqual(
-        {
-          or: ['label'],
-        }
-      );
+      expect(resolveReadyRules({ signals: ['label'], rule }, []).rule).toEqual({
+        or: ['label'],
+      });
     }
   });
   test("signals lists the rule's signals, in order, once each", () => {
@@ -199,10 +196,7 @@ describe('the ready rule', () => {
     ).toEqual(['notDraft', 'label', 'slackPost']);
   });
   test('an and holding a label part never matches without label names', () => {
-    const cfg = resolveReadyRules(
-      { rule: { and: ['notDraft', 'label'] } },
-      []
-    );
+    const cfg = resolveReadyRules({ rule: { and: ['notDraft', 'label'] } }, []);
     expect(
       readySignal({ isDraft: false, labels: ['ready-for-review'] }, cfg)
     ).toBeNull();
