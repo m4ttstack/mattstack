@@ -72,7 +72,9 @@ export async function signingStatus(p: Probes, slug: string, dir: string, o: { p
   const held: SigningHeldScope[] = [];
   for (const [scope, outcome] of (Object.entries(record.outcomes) as [ScopeId, Outcome][]).sort(([a], [b]) => orgFirst(a, b))) {
     if (outcome.kind === "accepted") continue;
-    const reason: HeldReason = outcome.kind === "rewound" && o.restoreStopped?.includes(scope) ? "restore-stopped" : outcome.kind;
+    // A review this Mac already signed waits only for its push.
+    const reason: HeldReason =
+      outcome.kind === "rewound" && o.restoreStopped?.includes(scope) ? "restore-stopped" : outcome.kind === "stale-signer" && record.local[scope] !== undefined ? "waiting" : outcome.kind;
     const detail =
       outcome.kind === "stale-signer"
         ? await staleChange(git, scope, outcome)

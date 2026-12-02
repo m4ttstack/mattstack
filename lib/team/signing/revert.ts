@@ -1,14 +1,13 @@
 import { isOrgAdmin, roleOf } from "../../../packages/rt-client/src/settings/org-roles.ts";
 import type { Probes } from "../../setup/probes.ts";
 import { teamLinkRefusal } from "./authority.ts";
-import { checkedPull, type CheckedPull, type CheckedPullInput } from "./checked-pull.ts";
 import { commitSigned, manifestAt, orgStateAt, scopeName } from "./commit-signed.ts";
 import { mustRun, type GitRunner } from "./git-run.ts";
 import { lsTree, type Git } from "./git.ts";
 import { manifestPath, parseManifest } from "./manifest.ts";
 import { scopeOf } from "./scopes.ts";
 import type { Signer } from "./sshsig.ts";
-import { loadTrustRecord, saveTrustRecord, withTrustLock, type TrustRecord } from "./trust-store.ts";
+import type { TrustRecord } from "./trust-store.ts";
 import type { AcceptedLink, OrgIdentity, Outcome, ScopeId } from "./types.ts";
 
 export type RevertInput = {
@@ -23,6 +22,11 @@ export type RevertInput = {
   /** The held kinds this revert may put back; only `tampered` unless an owner's review asks for a stale signer's change. */
   allow?: Outcome["kind"][];
 };
+
+/** A held scope with a link of this Mac's own already has its decision; a second one would sign a sibling and fork the chain. */
+function decided(scope: ScopeId): string {
+  return `this Mac already signed a decision on ${scopeName(scope)}; it goes out with the next push`;
+}
 
 /** Whether `signer` may sign `scope` under the org state this Mac accepted. */
 export async function holdsScopeRole(git: Git, record: TrustRecord, scope: ScopeId, username: string): Promise<boolean> {
@@ -42,6 +46,7 @@ export async function revertScope(o: RevertInput): Promise<{ commit: string } | 
   const outcome = o.record.outcomes[o.scope];
   const allow = o.allow ?? ["tampered"];
   if (outcome === undefined || !allow.includes(outcome.kind)) return { skipped: `${scopeName(o.scope)} is not held in a way rt puts back` };
+  if (o.record.local[o.scope] !== undefined) return { skipped: decided(o.scope) };
   const at: AcceptedLink | null = "at" in outcome ? outcome.at : null;
   if (at === null) return { skipped: `${scopeName(o.scope)} has no valid link to put back` };
   if (!(await holdsScopeRole(o.git, o.record, o.scope, o.signer.username))) return { skipped: `${o.signer.username} holds no role for ${scopeName(o.scope)}` };
@@ -56,6 +61,7 @@ export async function revertScope(o: RevertInput): Promise<{ commit: string } | 
 export async function keepScope(o: Omit<RevertInput, "allow">): Promise<{ commit: string } | { skipped: string }> {
   const outcome = o.record.outcomes[o.scope];
   if (outcome?.kind !== "stale-signer") return { skipped: `${scopeName(o.scope)} has no change waiting for a review` };
+  if (o.record.local[o.scope] !== undefined) return { skipped: decided(o.scope) };
   if (outcome.link === undefined) return { skipped: `rt needs a fresh check of ${scopeName(o.scope)} first: run rt team pull` };
   if (!(await holdsScopeRole(o.git, o.record, o.scope, o.signer.username))) return { skipped: `${o.signer.username} holds no role for ${scopeName(o.scope)}` };
   const signer = (await manifestAt(o.git, outcome.link.commit, o.scope))?.body.signer.username ?? "someone";
@@ -98,29 +104,4 @@ async function signScopeAs(o: Omit<RevertInput, "allow">, s: { base: AcceptedLin
   });
   if (r.commit === null) return { skipped: (r.held.find((h) => h.scope === o.scope) ?? r.held[0])?.why ?? `nothing in ${scopeName(o.scope)} differs from the link it goes back to` };
   return { commit: r.commit };
-}
-
-/**
- * After this Mac's revert push was rejected: drops the revert commit, pulls through the check, and reports whether the
- * scope is now accepted (another owner reverted first) or still needs reverting on the new tip.
- */
-export async function settleRejectedRevert(o: CheckedPullInput & { scope: ScopeId; revertCommit: string }): Promise<{ dropped: boolean; pull: CheckedPull }> {
-  const run = (args: string[]) => o.p.exec(["git", "-c", "core.hooksPath=/dev/null", ...args], { cwd: o.dir });
-  const head = (await run(["rev-parse", "HEAD"])).stdout.trim();
-  if (head === o.revertCommit) {
-    const reset = await run(["reset", "-q", "--keep", `${o.revertCommit}^`]);
-    if (reset.code === 0) {
-      await withTrustLock(o.org, o.branch, () => {
-        const record = loadTrustRecord(o.org, o.branch);
-        if (record === null || record.local[o.scope]?.commit !== o.revertCommit) return;
-        const local = { ...record.local };
-        delete local[o.scope];
-        saveTrustRecord({ ...record, local, updatedAt: new Date().toISOString() });
-      });
-    }
-  }
-  const pull = await checkedPull(o);
-  const outcome = pull.record?.outcomes[o.scope];
-  const stillHere = (await run(["merge-base", "--is-ancestor", o.revertCommit, "HEAD"])).code === 0;
-  return { dropped: outcome?.kind === "accepted" && !stillHere, pull };
 }

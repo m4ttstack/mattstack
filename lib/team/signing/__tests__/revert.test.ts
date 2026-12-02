@@ -3,8 +3,9 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "fs";
 import { join } from "path";
 import { cleanupOrgWorlds } from "../../__tests__/org-world.ts";
 import { manifestHash } from "../manifest.ts";
-import { revertScope, settleRejectedRevert } from "../revert.ts";
-import { loadTrustRecord, type TrustRecord } from "../trust-store.ts";
+import { checkedPull } from "../checked-pull.ts";
+import { revertScope } from "../revert.ts";
+import { loadTrustRecord, saveTrustRecord, type TrustRecord } from "../trust-store.ts";
 import type { Manifest, ScopeId } from "../types.ts";
 import { walk } from "../walk.ts";
 import { chainWorld, rolesEdit, setTitle, type ChainWorld } from "./chain-world.ts";
@@ -59,7 +60,7 @@ describe("revertScope", () => {
     expect((await acceptedOnSecondMac(w, "team:widgets"))?.kind).toBe("accepted");
   });
 
-  test("two owners reverting at once end with one revert link", async () => {
+  test("two owners reverting at once end with one revert link, through the checked pull the daemon runs", async () => {
     const w = await chainWorld();
     await walkToHead(w);
     w.git_("push", "-q", "origin", "main");
@@ -70,26 +71,27 @@ describe("revertScope", () => {
     expect("commit" in first).toBe(true);
     w.git_("push", "-q", "origin", "main");
     const firstRevert = headOf(w);
+    // The second owner's Mac: the same tampered HEAD, with no link of its own yet.
     w.git_("reset", "-q", "--hard", tampered);
+    saveTrustRecord({ ...loadTrustRecord("acme", w.branch)!, local: {} });
     const second = await revert(w, loadTrustRecord("acme", w.branch)!, "owner1");
     if (!("commit" in second)) throw new Error(second.skipped);
     expect(() => w.git_("push", "-q", "origin", "main")).toThrow();
-    const settled = await settleRejectedRevert({
-      p: w.p,
-      org: "acme",
-      dir: w.root,
-      branch: w.branch,
-      identity: w.identity,
-      live: w.live,
-      signer: w.signers.owner1!,
-      fetch: async () => void w.git_("fetch", "-q", "origin"),
-      scope: "team:widgets",
-      revertCommit: second.commit,
-    });
-    expect(settled.dropped).toBe(true);
+    const pulled = await checkedPull({ p: w.p, org: "acme", dir: w.root, branch: w.branch, identity: w.identity, live: w.live, signer: w.signers.owner1!, fetch: async () => void w.git_("fetch", "-q", "origin") });
+    expect(pulled.outcome).toBe("rebased");
     expect(headOf(w)).toBe(firstRevert);
     expect(w.git_("rev-list", "--count", `${tampered}..HEAD`).trim()).toBe("1");
+    expect(w.git_("status", "--porcelain")).toBe("");
     expect(loadTrustRecord("acme", w.branch)!.local["team:widgets"]).toBeUndefined();
+  });
+
+  test("a second revert on the same Mac before the push is skipped, so the chain never forks", async () => {
+    const w = await chainWorld();
+    await w.tamper(setTitle("forged"));
+    const record = await walkToHead(w);
+    expect("commit" in (await revert(w, record, "dev1"))).toBe(true);
+    const again = await revert(w, loadTrustRecord("acme", w.branch)!, "dev1");
+    expect(again).toEqual({ skipped: "this Mac already signed a decision on the widgets team; it goes out with the next push" });
   });
 
   test("a member's Mac never reverts, nor a team owner's for another scope", async () => {
