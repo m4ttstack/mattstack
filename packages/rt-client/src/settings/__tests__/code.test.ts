@@ -469,6 +469,46 @@ describe("unpublishedCode", () => {
     expect(unpublishedCode(KEY, "widgets")).toEqual({ ts: null });
   });
 
+  test("a held team reads nothing unpublished, whatever its clone holds", () => {
+    world(6);
+    writeTrustRecord("acme", { serve: { org: { mode: "tree", head: SHA_A }, "team:widgets": { mode: "held" } } });
+    cloned(OTHER);
+    expect(unpublishedCode(KEY, "widgets")).toBeNull();
+  });
+
+  test("an org with no trust record reads nothing unpublished", () => {
+    world(6);
+    cloned(OTHER);
+    expect(readCode(KEY, { team: "widgets" })).toEqual({ kind: "held" });
+    expect(unpublishedCode(KEY, "widgets")).toBeNull();
+  });
+
+  test("a tree-served team whose copy is missing reads nothing unpublished", () => {
+    world(6);
+    servedFromTree();
+    cloned(OTHER);
+    expect(unpublishedCode(KEY, "widgets")).toBeNull();
+  });
+
+  test("a clone whose HEAD moved past the grant (pulled, not accepted yet) reads nothing unpublished", () => {
+    world(6);
+    writeTrustRecord("acme", {
+      serve: { org: { mode: "tree", head: SHA_A }, "team:widgets": { mode: "tree", head: SHA_B } },
+      scopes: { org: { manifestHash: HASH_1, seq: 1, commit: SHA_A }, "team:widgets": { manifestHash: HASH_1, seq: 1, commit: SHA_B } },
+    });
+    signed(TS);
+    cloned(OTHER);
+    expect(unpublishedCode(KEY, "widgets")).toBeNull();
+  });
+
+  test("a copy-served team reads nothing unpublished: its clone is not what was signed", () => {
+    world(6);
+    writeTrustRecord("acme", { serve: { org: { mode: "tree", head: SHA_A }, "team:widgets": { mode: "copy", manifestHash: HASH_1 } } });
+    signed(TS);
+    cloned(OTHER);
+    expect(unpublishedCode(KEY, "widgets")).toBeNull();
+  });
+
   test("an unsigned org has nothing signed to compare, so nothing reads unpublished", () => {
     world(5);
     cloned(OTHER);
