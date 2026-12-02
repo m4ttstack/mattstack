@@ -298,7 +298,7 @@ test("a self-service link that also edits roles is refused", ...);
 - Produces: `rt team review <scope> [--json]` (an owner of the scope, an admin or an org owner): shows the held stale-signer change (who signed it, what files changed against the last accepted link), then asks "keep it (re-sign as you) or put it back?". Keep → a link with the tip's files signed by the caller, `prev` = the stale link, built with the same one-commit bypass of the "base not accepted" hold that `revertScope` uses, with the stale link as its base. Put back → `revertScope`. Asks at a terminal; not on the agent verb roster (added to the MCP roster guard test beside anchor and adopt). With `--json` it prints the held change (`{ scope, signer, signedAt, files: { path, change }[], lastAccepted }`) and decides nothing, so it runs without a TTY; the console's held change card reads it.
 
 - [ ] **Step 1: Write the failing tests**: keep makes the scope accepted on another Mac; put back reverts; a member is refused; no TTY refuses; `--json` with no TTY prints the held change and leaves the scope held.
-- [ ] **Step 2: Run** `bun test commands/__tests__/team-review.test.ts commands/__tests__/team-status-signing.test.ts`. Expected: FAIL.
+- [ ] **Step 2: Run** `bun test commands/__tests__/team-review.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** again. Expected: PASS.
 - [ ] **Step 5: Commit** `"team: rt team review for stale-signer changes"`
