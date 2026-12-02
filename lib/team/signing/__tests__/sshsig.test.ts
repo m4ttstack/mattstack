@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { execFileSync } from "child_process";
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from "fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { childEnv } from "../../../subprocess.ts";
@@ -91,4 +91,26 @@ test("a leading byte-order mark is part of the signed bytes", async () => {
   const sig = await s.sign(withBom);
   expect(await verifySig(withBom, sig, "dev1", s.publicKey)).toBe(true);
   expect(await verifySig(bytes("hello"), sig, "dev1", s.publicKey)).toBe(false);
+});
+
+test("ssh-keygen killed by a signal is a check that could not run, not a bad signature", async () => {
+  const s = await fileSigner("dev1", await makeKey(tmp, "dev1"));
+  const sig = await s.sign(bytes("hello"));
+  const stub = join(tmp, "stub");
+  mkdirSync(stub);
+  writeFileSync(join(stub, "ssh-keygen"), "#!/bin/sh\nexit 143\n");
+  chmodSync(join(stub, "ssh-keygen"), 0o755);
+  await expect(withPath(stub, () => verifySig(bytes("hello"), sig, "dev1", s.publicKey))).rejects.toBeInstanceOf(SignatureCheckUnavailable);
+});
+
+test("a temp folder that cannot be made is a check that could not run", async () => {
+  const s = await fileSigner("dev1", await makeKey(tmp, "dev1"));
+  const sig = await s.sign(bytes("hello"));
+  const prior = process.env.TMPDIR;
+  process.env.TMPDIR = join(tmp, "missing", "deeper");
+  try {
+    await expect(verifySig(bytes("hello"), sig, "dev1", s.publicKey)).rejects.toBeInstanceOf(SignatureCheckUnavailable);
+  } finally {
+    process.env.TMPDIR = prior;
+  }
 });

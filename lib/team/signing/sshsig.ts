@@ -8,7 +8,7 @@ export const SSHSIG_NAMESPACE = "mattstack-manifest";
 
 export type Signer = { username: string; publicKey: string; fingerprint: string; sign(bytes: Uint8Array): Promise<string> };
 
-/** ssh-keygen could not run (missing, killed, timed out). A walk reads it as unverifiable, never as a bad signature, which would be tamper. */
+/** The signature check could not run (ssh-keygen missing, killed or timed out, or no temp folder). A walk reads it as unverifiable, never as a bad signature, which would be tamper. */
 export class SignatureCheckUnavailable extends Error {}
 
 const PUBLIC_KEY_RE = /^[a-z][a-z0-9@.-]* [A-Za-z0-9+/]+={0,3}$/;
@@ -55,21 +55,31 @@ export async function fileSigner(username: string, privateKeyPath: string): Prom
   };
 }
 
-/** False when ssh-keygen ran and rejected the signature; throws SignatureCheckUnavailable when it could not run. */
+/** True on exit 0, false on 255 (ssh-keygen's only rejection); any other result throws SignatureCheckUnavailable. */
 export async function verifySig(bytes: Uint8Array, sig: string, username: string, publicKey: string): Promise<boolean> {
   const text = utf8(bytes);
   if (/[\r\n]/.test(publicKey)) return false;
   const key = bareKey(publicKey);
   if (text === null || !FORGE_HANDLE_RE.test(username) || !PUBLIC_KEY_RE.test(key)) return false;
-  const dir = await mkdtemp(join(tmpdir(), "rt-sshsig-"));
+  let dir: string;
+  try {
+    dir = await mkdtemp(join(tmpdir(), "rt-sshsig-"));
+  } catch (err) {
+    throw new SignatureCheckUnavailable(`could not make a temp folder to check the signature (${(err as Error).message})`);
+  }
   try {
     const signers = join(dir, "allowed_signers");
     const sigFile = join(dir, "data.sig");
-    await writeFile(signers, `${username} ${key}\n`);
-    await writeFile(sigFile, sig);
+    try {
+      await writeFile(signers, `${username} ${key}\n`);
+      await writeFile(sigFile, sig);
+    } catch (err) {
+      throw new SignatureCheckUnavailable(`could not write the signature check's files (${(err as Error).message})`);
+    }
     const r = await runCapture(["ssh-keygen", "-Y", "verify", "-n", SSHSIG_NAMESPACE, "-I", username, "-f", signers, "-s", sigFile], { stdin: text });
-    if (r.exitCode === -1) throw new SignatureCheckUnavailable(`ssh-keygen could not check the signature (${why(r)})`);
-    return r.exitCode === 0;
+    if (r.exitCode === 0) return true;
+    if (r.exitCode === 255) return false;
+    throw new SignatureCheckUnavailable(`ssh-keygen could not check the signature (${why(r)})`);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

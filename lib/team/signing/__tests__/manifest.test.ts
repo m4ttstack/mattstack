@@ -104,6 +104,8 @@ describe("manifest", () => {
   test("files are ordered by UTF-8 bytes, not by locale", () => {
     expect(parseManifest(JSON.stringify(withFiles(["B", "a"])))).not.toBeNull();
     expect(parseManifest(JSON.stringify(withFiles(["z", "\u00e9"])))).not.toBeNull();
+    expect(parseManifest(JSON.stringify(withFiles(["\uFFFD", "\u{1F600}"])))).not.toBeNull();
+    expect(parseManifest(JSON.stringify(withFiles(["\u{1F600}", "\uFFFD"])))).toBeNull();
   });
 
   test("manifestPath", () => {
