@@ -16,14 +16,15 @@ import { UserActionableError } from "../errors.ts";
 import { childEnv, runCapture } from "../subprocess.ts";
 import { KEYS_REL, manifestHash, manifestPath, parseManifest, sameFiles, serializeManifest, signedBytes } from "./signing/manifest.ts";
 import { orgStateAt } from "./signing/org-state.ts";
+import { teamLinkRefusal, type OrgState } from "./signing/authority.ts";
 import { revList, type Git } from "./signing/git.ts";
-import { scopesAt } from "./signing/scopes.ts";
+import { scopesAt, type ScopeSnapshot } from "./signing/scopes.ts";
 import { signScope } from "./signing/sign-scope.ts";
 import { commitSignedState, dropSignedState, recordSignedOrigin } from "./signing/sign-all.ts";
 import { bareKey, fingerprintOf, verifySig, type Signer } from "./signing/sshsig.ts";
 import { applyWalk, loadTrustRecord, StaleWalkError, type TrustRecord } from "./signing/trust-store.ts";
 import { walk, type WalkResult } from "./signing/walk.ts";
-import type { LiveChecks, OrgIdentity } from "./signing/types.ts";
+import type { LiveChecks, Manifest, OrgIdentity, ScopeId } from "./signing/types.ts";
 
 const JSONC_EDIT = { formattingOptions: { insertSpaces: true, tabSize: 2 } };
 
@@ -39,7 +40,12 @@ export type RecoverInput = {
   live: LiveChecks;
   signer: Signer;
   push?: (dir: string, branch: string) => Promise<void>;
+  /** Asked once every check passed and before anything is written; false changes nothing. */
+  confirm?: (review: RecoverReview) => Promise<boolean>;
 };
+
+/** What a recovery is about to do: who becomes owner, whose loss of access it checked, and the team owners it keeps. */
+export type RecoverReview = { owners: string[]; priorRoleHolders: string[]; teams: OrgRoles["teams"] };
 
 /** `teams`: the team owners the recovery carried over from the org's newest signed state. */
 export type RecoverResult = { commit: string; record: TrustRecord; priorRoleHolders: string[]; teams: OrgRoles["teams"] };
@@ -74,6 +80,67 @@ export async function priorRoleHolders(git: Git, org: string, branch: string, ti
 async function gitPush(dir: string, branch: string): Promise<void> {
   const r = await runCapture(["git", "-C", dir, "push", "-q", "origin", `HEAD:refs/heads/${branch}`], { env: { ...childEnv(), GIT_TERMINAL_PROMPT: "0" }, stderr: "pipe" });
   if (r.exitCode !== 0) throw new Error(r.stderr.trim() || `git push failed (exit ${r.exitCode})`);
+}
+
+/** Whether `m` verifies under one of its signer's keys in `keys`, the key directory of the org state that vouches for it. */
+async function verifiesWith(m: Manifest, keys: OrgState["keys"]): Promise<boolean> {
+  const signerKeys = Object.entries(keys).filter(([u]) => u.toLowerCase() === m.body.signer.username.toLowerCase()).flatMap(([, k]) => k);
+  for (const k of signerKeys) {
+    if ((await fingerprintOf(k).catch(() => null)) === m.body.signer.fingerprint && (await verifySig(signedBytes(m.body), m.sig, m.body.signer.username, bareKey(k)).catch(() => false))) return true;
+  }
+  return false;
+}
+
+/**
+ * Why a team scope is not one `org` vouches for, or null: its files are its manifest's, the manifest is for this org,
+ * branch and scope, its signer may sign the team in `org`, and it verifies against `org`'s key directory.
+ */
+async function teamUnvouched(git: Git, o: { scope: ScopeId; snap: ScopeSnapshot; org: OrgState; identity: OrgIdentity; branch: string }): Promise<string | null> {
+  const { scope, snap, org } = o;
+  if (snap.violations.length > 0) return snap.violations[0]!;
+  if (snap.manifestOid === null) return "it has no manifest";
+  const shown = await git.run(["cat-file", "blob", snap.manifestOid]);
+  const m = shown.code === 0 ? parseManifest(shown.stdout) : null;
+  if (m === null) return "its manifest cannot be read";
+  if (m.body.scope !== scope || m.body.branch !== o.branch || m.body.org.host !== o.identity.host || m.body.org.path !== o.identity.path) return "its manifest is for another org, branch or scope";
+  if (!sameFiles(m.body.files, snap.entries)) return "its files are not the ones its manifest lists";
+  const refusal = teamLinkRefusal({ org, team: scope.slice("team:".length), signer: m.body.signer.username });
+  if (refusal !== null) return refusal;
+  if (!(await verifiesWith(m, org.keys))) return "its manifest does not verify against the org's key directory";
+  return null;
+}
+
+/** The newest commit before `tip` that changed the team's folder and where the team is one `org` vouches for. */
+async function lastVouched(git: Git, tip: string, scope: ScopeId, org: OrgState, identity: OrgIdentity, branch: string): Promise<string | null> {
+  const folder = `mattstack/teams/${scope.slice("team:".length)}`;
+  for (const { sha } of (await revList(git, [tip, "--", folder])).slice(0, 200)) {
+    const snap = (await scopesAt(git, sha, Object.keys(org.roles.teams))).get(scope);
+    if (snap !== undefined && (await teamUnvouched(git, { scope, snap, org, identity, branch })) === null) return sha;
+  }
+  return null;
+}
+
+/**
+ * With no trust record nothing has checked the team scopes, and the recovery carries them to every member it re-anchors,
+ * so each must be one the tip's org state vouches for. Refuses, naming the commit to put the first failing team back to.
+ */
+async function assertTeamsVouched(o: RecoverInput, tip: string, atTip: OrgState): Promise<void> {
+  const failing: { scope: ScopeId; why: string }[] = [];
+  for (const [scope, snap] of await scopesAt(o.git, tip, Object.keys(atTip.roles.teams))) {
+    if (scope === "org") continue;
+    const why = await teamUnvouched(o.git, { scope, snap, org: atTip, identity: o.identity, branch: o.branch });
+    if (why !== null) failing.push({ scope, why });
+  }
+  const first = failing[0];
+  if (first === undefined) return;
+  const back = await lastVouched(o.git, tip, first.scope, atTip, o.identity, o.branch);
+  const folder = `mattstack/teams/${first.scope.slice("team:".length)}`;
+  refuse(
+    "recover-team-unsigned",
+    `${failing.map((f) => f.scope.slice("team:".length)).join(", ")} ${failing.length === 1 ? "is" : "are"} not signed by someone the org's newest signed state vouches for`,
+    `${failing.map((f) => `${f.scope.slice("team:".length)}: ${f.why}.`).join(" ")} Put ${failing.length === 1 ? "it" : "each"} back to its last signed state and commit that, then run this again.`,
+    back === null ? undefined : `git -C ${o.dir} checkout ${back} -- ${folder}`,
+  );
 }
 
 async function must(git: Git, args: string[]): Promise<string> {
@@ -131,16 +198,13 @@ export async function recoverOrg(o: RecoverInput): Promise<RecoverResult> {
   const listed = await live.forgeKeys(o.caller);
   if (listed === "unknown") refuse("recover-unconfirmed", "rt could not read your signing keys from the forge", "Try again in a moment.");
   if (!listed.map(bareKey).includes(bareKey(o.signer.publicKey))) refuse("recover-key-not-listed", "The forge does not list this Mac's signing key for you yet", "Every Mac checks the recovery against the keys the forge lists.", "rt team keys register");
-  const signerKeys = Object.entries(atTip.keys).filter(([u]) => u.toLowerCase() === prev.body.signer.username.toLowerCase()).flatMap(([, k]) => k);
-  let verified = false;
-  for (const k of signerKeys) {
-    if ((await fingerprintOf(k).catch(() => null)) === prev.body.signer.fingerprint && (await verifySig(signedBytes(prev.body), prev.sig, prev.body.signer.username, bareKey(k)).catch(() => false))) verified = true;
-  }
-  if (!verified) refuse("recover-no-signed-state", "The org's newest signed state does not verify against its own key directory", "Pull the org repo, then run this again.");
+  if (!(await verifiesWith(prev, atTip.keys))) refuse("recover-no-signed-state", "The org's newest signed state does not verify against its own key directory", "Pull the org repo, then run this again.");
+  if (record === null) await assertTeamsVouched(o, tip, atTip);
+  const teams = atTip.roles.teams;
+  if (o.confirm !== undefined && !(await o.confirm({ owners: o.owners, priorRoleHolders: prior, teams }))) refuse("recover-declined", "You did not confirm, so nothing changed");
 
   const storePath = join(o.dir, ORG_STORE_REL);
   const before = existsSync(storePath) ? readFileSync(storePath, "utf8") : "{}\n";
-  const teams = atTip.roles.teams;
   writeFileSync(storePath, applyEdits(before, modify(before, ["mattstack.org"], { owners: o.owners, admins: [], teams }, JSONC_EDIT)));
   writeFileSync(join(o.dir, KEYS_REL), `${JSON.stringify({ [o.caller]: [bareKey(o.signer.publicKey)] }, null, 2)}\n`);
   await must(git, ["add", "--", ORG_STORE_REL, KEYS_REL]);
@@ -169,9 +233,10 @@ export async function recoverOrg(o: RecoverInput): Promise<RecoverResult> {
   try {
     saved = record !== null && walked !== null ? await recordWalked(o, record, walked, commit) : await recordSignedOrigin({ git, org: o.org, identity: o.identity, branch: o.branch, commit });
   } catch (err) {
+    // With a record, the next pull walks onto the recovery; without one, the Mac has nothing to walk from until it is anchored.
     throw new UserActionableError("recover-not-recorded", "rt published the recovery but could not record it on this Mac", {}, {
-      why: "Other Macs check it as usual. This Mac catches up on its next pull.",
-      next: "rt team pull",
+      why: record !== null ? "Other Macs check it as usual. This Mac catches up on its next pull." : "Other Macs check it as usual. This Mac's pulls hold until it is anchored: ask another of the new owners for an anchor code.",
+      next: record !== null ? "rt team pull" : "rt team anchor accept",
       log: err instanceof Error ? err.message : String(err),
     });
   }

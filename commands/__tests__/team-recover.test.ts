@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { writeFileSync } from "fs";
+import { readFileSync, writeFileSync } from "fs";
 import { join } from "path";
 import { cleanupOrgWorlds } from "../../lib/team/__tests__/org-world.ts";
-import { chainWorld, keysEdit, rolesEdit, type ChainWorld } from "../../lib/team/signing/__tests__/chain-world.ts";
+import { chainWorld, keysEdit, rolesEdit, setTitle, type ChainWorld } from "../../lib/team/signing/__tests__/chain-world.ts";
+import { manifestPath } from "../../lib/team/signing/manifest.ts";
+import { scopesAt } from "../../lib/team/signing/scopes.ts";
 import { conversionState, walkToHead } from "../../lib/team/signing/__tests__/records.ts";
 import { loadTrustRecord, saveTrustRecord } from "../../lib/team/signing/trust-store.ts";
 import type { TrustState } from "../../lib/team/signing/types.ts";
@@ -20,8 +22,9 @@ async function world() {
   const itadmin = await w.addSigner("itadmin");
   updateTeamLocal(w.p, "acme", { forgeUsername: "itadmin" });
   const printed: string[] = [];
-  const deps: RecoverDeps = { probes: w.p, print: (s) => printed.push(s), identity: () => w.identity, live: async () => w.live, signer: async () => itadmin };
-  return { w, deps, printed };
+  const reviews: string[] = [];
+  const deps: RecoverDeps = { probes: w.p, print: (s) => printed.push(s), identity: () => w.identity, live: async () => w.live, signer: async () => itadmin, isTTY: () => true, confirm: async (question) => { reviews.push(question); return true; } };
+  return { w, deps, printed, reviews };
 }
 
 const gone = (w: ChainWorld, ...users: string[]) => users.forEach((u) => w.live.setPushAccess(u, "no"));
@@ -149,6 +152,66 @@ describe("rt team recover", () => {
     };
     await teamRecover(["--owners", "itadmin"], {}, { ...deps, push });
     expect(loadTrustRecord("acme", "main")?.state.scopes.org).toMatchObject({ seq: 2, commit: head(w) });
+  });
+
+  test("an unsigned team edit at the tip is refused before anything is signed or pushed, naming the commit to put the team back to", async () => {
+    const { w, deps } = await world();
+    gone(w, "owner1", "dev1");
+    const signed = head(w);
+    await w.tamper(setTitle("FORGED"));
+    w.git_("push", "-q", "-f", "origin", "HEAD:main");
+    const before = head(w);
+    const err = await teamRecover(["--owners", "itadmin"], {}, deps).catch((e: unknown) => e);
+    const last = w.git_("rev-list", "-1", signed, "--", "mattstack/teams/widgets").trim();
+    expect(err).toMatchObject({ code: "recover-team-unsigned", next: `git -C ${w.root} checkout ${last} -- mattstack/teams/widgets` });
+    expect(head(w)).toBe(before);
+    expect(w.atOrigin("rev-parse", "main").trim()).toBe(before);
+    expect(loadTrustRecord("acme", "main")).toBeNull();
+  });
+
+  test("a team manifest whose file list was rewritten under its old signature is refused, never carried into the recovery", async () => {
+    const { w, deps } = await world();
+    gone(w, "owner1", "dev1");
+    writeFileSync(join(w.root, "mattstack/teams/widgets/settings.team.jsonc"), '{"board.title":"FORGED"}\n');
+    w.git_("add", "-A");
+    const snap = (await scopesAt(w.git, w.git_("write-tree").trim())).get("team:widgets")!;
+    const mPath = join(w.root, manifestPath("team:widgets"));
+    const m = JSON.parse(readFileSync(mPath, "utf8"));
+    m.body.files = snap.entries;
+    writeFileSync(mPath, `${JSON.stringify(m, null, 2)}\n`);
+    w.git_("add", "-A");
+    w.git_("commit", "-q", "-m", "forged team state");
+    const before = head(w);
+    await expect(teamRecover(["--owners", "itadmin"], {}, deps)).rejects.toMatchObject({ code: "recover-team-unsigned" });
+    expect(head(w)).toBe(before);
+    expect(loadTrustRecord("acme", "main")).toBeNull();
+  });
+
+  test("the confirmation names the prior owners and admins it checked, and declining changes nothing", async () => {
+    const { w, deps, reviews } = await world();
+    gone(w, "owner1", "dev1");
+    const before = head(w);
+    const cap = captureOut();
+    try {
+      await expect(teamRecover(["--owners", "itadmin"], {}, { ...deps, confirm: async (q) => { reviews.push(q); return false; } })).rejects.toMatchObject({ code: "recover-declined" });
+    } finally {
+      cap.restore();
+    }
+    expect(cap.stdout() + cap.stderr()).toContain("dev1, owner1");
+    expect(reviews).toEqual(["Make itadmin the owners of acme?"]);
+    expect(head(w)).toBe(before);
+    expect(loadTrustRecord("acme", "main")).toBeNull();
+  });
+
+  test("off a terminal it needs --yes, and with it no question is asked", async () => {
+    const { w, deps, reviews } = await world();
+    gone(w, "owner1", "dev1");
+    const before = head(w);
+    await expect(teamRecover(["--owners", "itadmin"], {}, { ...deps, isTTY: () => false })).rejects.toMatchObject({ code: "recover-needs-yes" });
+    expect(head(w)).toBe(before);
+    await teamRecover(["--owners", "itadmin", "--yes"], {}, { ...deps, isTTY: () => false });
+    expect(reviews).toEqual([]);
+    expect(head(w)).not.toBe(before);
   });
 
   test("with no new owners named it says how to name them", async () => {

@@ -11,7 +11,7 @@ import { createRealProbes, type Probes } from "../lib/setup/probes.ts";
 import { discoverOrgs, parseOriginUrl, readUserIntegrationOverrides } from "../lib/setup/team-settings.ts";
 import { forgeTokenLookupReal } from "../lib/team/forge-token.ts";
 import { checkedOutBranch } from "../lib/team/org-branch.ts";
-import { recoverOrg } from "../lib/team/recover.ts";
+import { recoverOrg, type RecoverReview } from "../lib/team/recover.ts";
 import { orgIdentityOf } from "../lib/team/signing/anchor.ts";
 import { forgeRefOf } from "../lib/team/signing/forge-call.ts";
 import { gitAt, type Git } from "../lib/team/signing/git.ts";
@@ -21,6 +21,8 @@ import type { Signer } from "../lib/team/signing/sshsig.ts";
 import { FORGE_HANDLE_RE, type LiveChecks, type OrgIdentity } from "../lib/team/signing/types.ts";
 import { readTeamLocal } from "../lib/team/team-local.ts";
 import * as out from "../lib/ui/out.ts";
+import type { Block } from "../lib/ui/protocol.ts";
+import { confirm as confirmPrompt } from "../lib/ui/prompts.ts";
 import { usageFailure } from "../lib/ui/usage.ts";
 import { gatedToken } from "./team-keys.ts";
 
@@ -32,6 +34,9 @@ export interface RecoverDeps {
   live: (p: Probes, slug: string, branch: string, git: Git) => Promise<LiveChecks>;
   signer: (username: string) => Promise<Signer>;
   push?: (dir: string, branch: string) => Promise<void>;
+  isTTY: () => boolean;
+  /** Asks a yes or no question at the terminal. */
+  confirm: (question: string) => Promise<boolean>;
 }
 
 function originOf(p: Probes, slug: string): string | null {
@@ -55,10 +60,12 @@ export function realRecoverDeps(): RecoverDeps {
       return realLiveChecks(p, ref, branch, git);
     },
     signer: (username) => keychainSigner(createRealSigningKeySeam(), username),
+    isTTY: () => Boolean(process.stdin.isTTY && process.stdout.isTTY),
+    confirm: (message) => confirmPrompt({ message }),
   };
 }
 
-export const RECOVER_USAGE = "rt team recover --owners <username>[,<username>] [--team <org>] [--json]";
+export const RECOVER_USAGE = "rt team recover --owners <username>[,<username>] [--team <org>] [--yes] [--json]";
 
 function flag(args: string[], name: string): string | undefined {
   const i = args.indexOf(name);
@@ -75,6 +82,22 @@ function pickOrg(p: Probes, args: string[]): string {
   if (orgs.length === 1) return orgs[0]!;
   if (orgs.length === 0) throw new UserActionableError("org-not-on-this-mac", "This Mac has no copy of an org", {}, { why: "Clone the org's repo under ~/.mattstack/orgs first." });
   throw new UserActionableError("usage", "This Mac has more than one org; say which one", {}, { next: RECOVER_USAGE });
+}
+
+function teamOwnersOf(teams: RecoverReview["teams"]): Record<string, string[]> {
+  return Object.fromEntries(Object.entries(teams).map(([team, t]) => [team, t.owners]));
+}
+
+function teamOwnersSection(teamOwners: Record<string, string[]>, title: string): Block[] {
+  return Object.keys(teamOwners).length > 0 ? [out.section(title, undefined, ...Object.entries(teamOwners).map(([team, list]) => out.kv(team, list.length === 0 ? "none" : list.join(", "))))] : [];
+}
+
+export function reviewBlocks(slug: string, review: RecoverReview): Block[] {
+  return [
+    out.section(`Recovering ${slug}`, undefined, out.kv("New owners", review.owners.join(", ")), out.kv("Lost access, checked", review.priorRoleHolders.length === 0 ? "nobody held a role" : review.priorRoleHolders.join(", "))),
+    ...teamOwnersSection(teamOwnersOf(review.teams), "Team owners it keeps"),
+    out.callout("note", "Every member then discards their record and takes an anchor code from a new owner. Send each code through a channel they already trust."),
+  ];
 }
 
 export async function teamRecover(args: string[], _ctx: CommandContext = {}, deps: RecoverDeps = realRecoverDeps()): Promise<void> {
@@ -98,15 +121,23 @@ export async function teamRecover(args: string[], _ctx: CommandContext = {}, dep
   const identity = deps.identity(p, slug);
   if (identity === null) throw new UserActionableError("recover-no-forge", "rt signs org data only on a GitHub or GitLab repo");
   const git = gitAt(dir);
-  const result = await recoverOrg({ git, dir, org: slug, branch, identity, caller, owners, live: await deps.live(p, slug, branch, git), signer: await deps.signer(caller), ...(deps.push === undefined ? {} : { push: deps.push }) });
-  const teamOwners = Object.fromEntries(Object.entries(result.teams).map(([team, t]) => [team, t.owners]));
+  const yes = args.includes("--yes");
+  // Recovery re-roots the org for everyone, so a person reads what it checked and says yes, or passes --yes off a terminal.
+  const confirm = async (review: RecoverReview): Promise<boolean> => {
+    if (yes) return true;
+    if (!deps.isTTY()) throw new UserActionableError("recover-needs-yes", "Recovering an org needs your confirmation", {}, { why: "Run it at a terminal to read what it checked, or pass --yes.", next: `${RECOVER_USAGE.replace(" [--yes] [--json]", "")} --yes` });
+    out.print(...reviewBlocks(slug, review));
+    return deps.confirm(`Make ${review.owners.join(", ")} the owners of ${slug}?`);
+  };
+  const result = await recoverOrg({ git, dir, org: slug, branch, identity, caller, owners, live: await deps.live(p, slug, branch, git), signer: await deps.signer(caller), confirm, ...(deps.push === undefined ? {} : { push: deps.push }) });
+  const teamOwners = teamOwnersOf(result.teams);
   if (json) {
     deps.print(JSON.stringify({ ok: true, commit: result.commit, owners, teamOwners }));
     return;
   }
   out.print(
     out.line("done", `Recovered ${slug} for ${owners.join(", ")}`, `Signed and published in ${result.commit.slice(0, 12)}`),
-    ...(Object.keys(teamOwners).length > 0 ? [out.section("Team owners kept from the org's signed state", undefined, ...Object.entries(teamOwners).map(([team, list]) => out.kv(team, list.length === 0 ? "none" : list.join(", "))))] : []),
+    ...teamOwnersSection(teamOwners, "Team owners kept from the org's signed state"),
     out.callout("next", ["Re-anchor each member: ", out.cmd("rt team anchor issue <username>")]),
   );
 }

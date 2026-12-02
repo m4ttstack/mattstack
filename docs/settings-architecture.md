@@ -158,7 +158,10 @@ block says who may sign what. The design is
   or puts back a change signed by someone who lost access; `rt team adopt
   <scope>` (an org owner, at a terminal) picks a side where the history split
   or a restore stopped; `rt team recover --owners <u1,u2>` lets a repo admin
-  on the forge re-root an org whose owners and admins are all gone.
+  on the forge re-root an org whose owners and admins are all gone, after
+  it shows whose loss of access it checked and they confirm (`--yes` off a
+  terminal); without a trust record it refuses a team whose files or
+  manifest the org's newest signed state does not vouch for.
 - **Membership:** from layout 6 only org admins and owners move people
   between teams; team owners no longer change the roster.
 

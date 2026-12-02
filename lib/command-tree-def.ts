@@ -3568,6 +3568,7 @@ export const TREE: Record<string, CommandNode> = {
         args: [
           { name: "Owners", flag: "--owners", type: "text", placeholder: "dev1,dev2", hint: "The new org owners' forge usernames, comma separated" },
           { name: "Team", flag: "--team", type: "text", placeholder: "acme", hint: "Which org clone; your only one when left out" },
+          { name: "Yes", flag: "--yes", type: "boolean", default: false, hint: "Skip the question; needed off a terminal" },
           SETUP_JSON_ARG,
         ],
       },
