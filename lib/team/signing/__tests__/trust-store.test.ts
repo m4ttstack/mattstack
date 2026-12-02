@@ -229,6 +229,17 @@ describe("trust record", () => {
     expect(ran).toBe(false);
   });
 
+  test("a lock whose owner is still running is never taken over, however long the wait", async () => {
+    await chainWorld();
+    const lock = `${trustRecordPath("acme", "main")}.lock`;
+    mkdirSync(lock, { recursive: true });
+    writeFileSync(join(lock, "owner"), `${process.pid}-live`);
+    let ran = false;
+    await expect(withTrustLock("acme", "main", () => (ran = true), { tries: 1, waitMs: 1 })).rejects.toThrow("still running");
+    expect(ran).toBe(false);
+    expect(readFileSync(join(lock, "owner"), "utf8")).toBe(`${process.pid}-live`);
+  });
+
   test("a takeover is not undone by the old holder's release", async () => {
     await chainWorld();
     const lock = `${trustRecordPath("acme", "main")}.lock`;

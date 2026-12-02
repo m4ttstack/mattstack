@@ -190,6 +190,15 @@ describe("the trust folder", () => {
     }
   });
 
+  test("the move never takes over a trust lock whose owner is still running", async () => {
+    const t = trustFiles("widgets");
+    const owner = `${TRUST}/widgets/main.json.lock/owner`;
+    const live = probes({ [`${RT}/teams/widgets.json`]: record, ...t.files, [owner]: `${process.pid}-live` }, { ...t.dirs, ...dirsFor(`${MS}/orgs`, "widgets"), [`${TRUST}/widgets/main.json.lock`]: ["owner"] });
+    const result = await runOrgMove(live, { from: `${MS}/orgs/widgets`, to: `${MS}/orgs/acme`, locate: async () => ({ ok: true, moved: true }), lockWait: { tries: 1, waitMs: 1 } });
+    expect(result).toMatchObject({ ok: false, stage: "records" });
+    expect(live.readFile(owner)).toBe(`${process.pid}-live`);
+  });
+
   test("the move's trust lock carries its owner token, and a lock it cannot take stops the records stage", async () => {
     const t = trustFiles("widgets");
     const ok = probes({ [`${RT}/teams/widgets.json`]: record, ...t.files }, { ...t.dirs, ...dirsFor(`${MS}/orgs`, "widgets") });

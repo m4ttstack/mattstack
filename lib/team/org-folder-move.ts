@@ -9,6 +9,7 @@
 import { basename, dirname, join } from "path";
 import { TRUST_LOCK_OWNER, trustLockPathUnder, trustOrgDirUnder, trustRecordBranch } from "../../packages/rt-client/src/settings/trust-paths.ts";
 import type { Probes } from "../setup/probes.ts";
+import { lockOwnerAlive } from "./signing/trust-store.ts";
 import { clearInviteMovedFrom, inviteRecordsPath, readInviteMovedFrom } from "./invite-records.ts";
 import { readTeamLocal, teamLocalPath, withRecordLock, writeTeamLocal } from "./team-local.ts";
 
@@ -203,8 +204,8 @@ export type LockWait = { tries: number; waitMs: number };
 /**
  * Holds every record lock in `trust/<folder>/` while the records stage copies it, so a trust writer never lands
  * between the copy of its folder and the copy of its record. The trust store's protocol, through probes: the holder's
- * token in `owner`, a takeover after the wait, a refusal when even that fails, and a release only while it still owns
- * the lock.
+ * token in `owner`, a takeover after the wait only from a writer no longer running, a refusal otherwise, and a release
+ * only while it still owns the lock.
  */
 async function withTrustLocks<T>(p: MoveProbes, folder: string, fn: () => T, wait: LockWait = { tries: LOCK_TRIES, waitMs: LOCK_WAIT_MS }): Promise<T> {
   const dir = trustOrgDirUnder(p.home, folder);
@@ -225,6 +226,9 @@ async function withTrustLocks<T>(p: MoveProbes, folder: string, fn: () => T, wai
         got = take(lock);
       }
       if (!got) {
+        // Taken over only from a writer that is no longer running, as the trust store does.
+        const owner = p.readFile(join(lock, TRUST_LOCK_OWNER));
+        if (lockOwnerAlive(owner)) throw new Error(`could not lock the ${folder} trust record for ${branch}: its writer (${owner}) is still running`);
         p.removeDir(lock);
         got = take(lock);
       }

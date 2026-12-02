@@ -203,19 +203,37 @@ export class StaleWalkError extends Error {
 /** Removes the lock only while `token` still owns it, so a holder whose lock was taken over never drops the new one. */
 export function releaseTrustLock(org: string, branch: string, token: string): void {
   const lock = trustLockPath(org, branch);
-  let owner: string | null = null;
-  try {
-    owner = readFileSync(join(lock, TRUST_LOCK_OWNER), "utf8");
-  } catch {
-    owner = null;
-  }
-  if (owner === token) rmSync(lock, { recursive: true, force: true });
+  if (readOwner(lock) === token) rmSync(lock, { recursive: true, force: true });
 }
 
 /**
- * One writer at a time per record, across processes: a mkdir lock beside the record, holding its owner's token. A lock
- * left by a dead writer is taken over after the wait, as team-local's record lock does; a lock that still cannot be
- * taken refuses, and `fn` never runs unlocked. Waits without blocking the event loop.
+ * Whether the writer named by a lock's owner token (`<pid>-<random>`) is still running. A token rt never writes, or no
+ * token (a writer that died between making the lock and naming itself), counts as gone.
+ */
+export function lockOwnerAlive(owner: string | null): boolean {
+  const pid = owner === null ? NaN : Number(/^(\d+)-/.exec(owner)?.[1]);
+  if (!Number.isSafeInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+function readOwner(lock: string): string | null {
+  try {
+    return readFileSync(join(lock, TRUST_LOCK_OWNER), "utf8");
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * One writer at a time per record, across processes: a mkdir lock beside the record, holding its owner's token. After
+ * the wait a lock is taken over only when its owner is no longer running; a live owner, or a lock that still cannot be
+ * taken, refuses, and `fn` never runs unlocked. The takeover renames the lock aside first and puts it back if a live
+ * writer took it meanwhile. Waits without blocking the event loop.
  */
 export async function withTrustLock<T>(org: string, branch: string, fn: () => T | Promise<T>, o: { tries?: number; waitMs?: number } = {}): Promise<T> {
   const lock = trustLockPath(org, branch);
@@ -238,7 +256,25 @@ export async function withTrustLock<T>(org: string, branch: string, fn: () => T 
     held = take();
   }
   if (!held) {
-    rmSync(lock, { recursive: true, force: true });
+    const owner = readOwner(lock);
+    if (lockOwnerAlive(owner)) throw new Error(`could not lock the ${org} trust record for ${branch}: its writer (${owner}) is still running`);
+    const aside = `${lock}.stale-${token}`;
+    let moved = false;
+    try {
+      renameSync(lock, aside);
+      moved = true;
+    } catch {
+      moved = false;
+    }
+    if (moved && readOwner(aside) !== owner) {
+      try {
+        renameSync(aside, lock);
+      } catch {
+        /* the live writer's lock is back, or another took its place */
+      }
+    } else if (moved) {
+      rmSync(aside, { recursive: true, force: true });
+    }
     held = take();
   }
   if (!held) throw new Error(`could not lock the ${org} trust record for ${branch}`);
