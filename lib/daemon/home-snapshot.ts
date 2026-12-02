@@ -65,7 +65,7 @@ import type { CheckedPull } from "../team/signing/checked-pull.ts";
 import type { CommitSignedResult } from "../team/signing/commit-signed.ts";
 import { heldSentence, type OrgSigning } from "../team/signing/org-writes.ts";
 import type { Outcome, ScopeId } from "../team/signing/types.ts";
-import { teamSpecSigning } from "./team-signing.ts";
+import { teamSpecSigning, type NoticeDeps } from "./team-signing.ts";
 
 export type SnapshotReason = "manual" | "watch" | "janitor";
 
@@ -161,9 +161,9 @@ export interface SnapshotStatus {
   pending?: PendingEntry[];
   /** Set (and cleared) each time status() re-reads the owners file — surfaces a fail-closed readOwners throw without hiding it behind a stale cache. */
   ownersError: string | null;
-  /** A signed org's scopes whose saved changes wait because the signing step held them. Absent for an unsigned org and from a daemon that predates it. */
+  /** An org clone's scopes whose saved changes wait because the signing step held them; empty for an unsigned org. Absent for the home repo and from a daemon that predates it. */
   pushWaitsOn?: ScopeId[];
-  /** A signed org's scopes whose restore stopped at the last pull. Absent from a daemon that predates it. */
+  /** An org clone's scopes whose restore stopped at the last pull. Absent for the home repo and from a daemon that predates it. */
   restoreStopped?: ScopeId[];
 }
 
@@ -569,6 +569,8 @@ export function teamSnapshotSpec(
     onUpToDate?: () => Promise<void>;
     onMoved?: (dataBranch: string) => Promise<void>;
     signing?: OrgSigning;
+    /** How owner notices go out; the daemon's notifier by default. */
+    notices?: NoticeDeps;
     /** The layout gate; tests of a signed org skip it while ORG_LAYOUT is below the signed layout. */
     gate?: (ref: string, branch: string) => Promise<GateVerdict | null>;
   },
@@ -615,7 +617,7 @@ export function teamSnapshotSpec(
     watch: teamScope,
     pendingOf: (exec, pendingOpts) => readPending(repoDir, exec, pendingOpts),
     pull: { intervalSec: opts.pullIntervalSec, onPulled: opts.onPulled, onUpToDate: opts.onUpToDate, onMoved: opts.onMoved, gate: opts.gate ?? ((ref, branch) => layoutGate(opts.probes.exec, repoDir, ref, branch)) },
-    signing: teamSpecSigning(slug, repoDir, opts.probes, opts.signing),
+    signing: teamSpecSigning(slug, repoDir, opts.probes, opts.signing, opts.notices),
     pullOnly: opts.ownedRoots.length === 0,
     tokenFor: () => readToken(opts.probes, opts.originUrl),
     originUrl: opts.originUrl,
@@ -1287,7 +1289,7 @@ export function startSnapshot(spec: SnapshotSpec, rawDeps: SnapshotDeps): Snapsh
     if (!spec.signing || !(await spec.signing.active())) return null;
     try {
       const made = await spec.signing.commit(message, pathspec);
-      commitHeld = made.held.map((h) => h.scope);
+      commitHeld = [...new Set([...commitHeld, ...made.held.map((h) => h.scope)])];
       if (made.held.length > 0) deps.log.warn({ id: spec.id, held: made.held }, `${label}: ${heldSentence("commit", made.held[0]!.why)}`);
       if (made.commit !== null) return { exitCode: 0, stderr: "" };
       return { exitCode: 1, stderr: made.held.length > 0 ? made.held.map((h) => heldSentence("commit", h.why)).join("\n") : "nothing to commit" };
@@ -1637,6 +1639,8 @@ export function startSnapshot(spec: SnapshotSpec, rawDeps: SnapshotDeps): Snapsh
   async function doRun(reason: SnapshotReason): Promise<SnapshotResult> {
     lastRunAt = deps.now();
     heldBack = [];
+    // Collected afresh each round from every signed commit it makes; a round with nothing to sign leaves nothing waiting.
+    commitHeld = [];
 
     const settings = safeReadSettings();
     if (settings.enabled === false) {

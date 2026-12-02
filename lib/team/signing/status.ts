@@ -9,6 +9,7 @@ import type { Probes } from "../../setup/probes.ts";
 import { checkedOutBranch } from "../org-branch.ts";
 import { manifestAt, orgStateAt } from "./commit-signed.ts";
 import { gitAt, type Git } from "./git.ts";
+import { manifestPath } from "./manifest.ts";
 import { scopeOf, scopesAt } from "./scopes.ts";
 import { loadTrustRecord } from "./trust-store.ts";
 import type { AcceptedLink, Outcome, ScopeId } from "./types.ts";
@@ -37,7 +38,7 @@ async function commitDate(git: Git, commit: string): Promise<string> {
 
 /** The files a held scope's newest change touched since its last accepted link, with that change's author and date. */
 async function changedSince(git: Git, scope: ScopeId, at: AcceptedLink, teams: string[]): Promise<Pick<SigningHeldScope, "since" | "by" | "files">> {
-  const names = (await git.run(["diff", "--name-only", "--no-renames", at.commit, "HEAD"])).stdout.split("\n").filter((f) => f !== "" && !f.endsWith("manifest.json") && scopeOf(f, teams) === scope);
+  const names = (await git.run(["diff", "--name-only", "--no-renames", at.commit, "HEAD"])).stdout.split("\n").filter((f) => f !== "" && f !== manifestPath(scope) && scopeOf(f, teams) === scope);
   if (names.length === 0) return { since: await commitDate(git, at.commit), by: null, files: [] };
   const last = (await git.run(["log", "-1", "--format=%H%x00%an%x00%cI", `${at.commit}..HEAD`, "--", ...names])).stdout.trim().split("\0");
   return { since: last[2] ?? "", by: last[1] ? { name: last[1], verified: false } : null, files: names.sort() };

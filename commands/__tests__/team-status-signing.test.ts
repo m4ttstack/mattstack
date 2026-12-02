@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { mkdirSync, writeFileSync } from "fs";
+import { join } from "path";
 import { cleanupOrgWorlds, orgWorld } from "../../lib/team/__tests__/org-world.ts";
 import { chainWorld, setTitle, type ChainWorld } from "../../lib/team/signing/__tests__/chain-world.ts";
 import { walkToHead } from "../../lib/team/signing/__tests__/records.ts";
@@ -71,6 +73,17 @@ describe("rt team status --json signing", () => {
     await revertScope({ git: w.git, p: w.p, org: "acme", record, scope: "team:widgets", signer: w.signers.dev1!, identity: w.identity, branch: w.branch });
     const s = await signing(w);
     expect(s.held).toEqual([expect.objectContaining({ scope: "team:widgets", reason: "tampered", clears: "none" })]);
+  });
+
+  test("a tampered scope lists its changed files, a file named manifest.json included", async () => {
+    const w = await chainWorld();
+    await w.tamper((root) => {
+      mkdirSync(join(root, "mattstack/teams/widgets/plugin"), { recursive: true });
+      writeFileSync(join(root, "mattstack/teams/widgets/plugin/manifest.json"), "{}\n");
+    });
+    await walkToHead(w);
+    const s = await signing(w);
+    expect(s.held).toEqual([expect.objectContaining({ scope: "team:widgets", reason: "tampered", files: ["mattstack/teams/widgets/plugin/manifest.json"], by: { name: "dev1", verified: false } })]);
   });
 
   test("the human status prints one line per held scope with what clears it", () => {

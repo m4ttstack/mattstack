@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { writeFileSync } from "fs";
+import { rmSync, writeFileSync } from "fs";
 import { join } from "path";
 import type { Logger } from "pino";
 import type { Owners } from "../../home/snapshot-owners.ts";
@@ -24,6 +24,8 @@ const NO_OWNERS: Owners = { zones: {} };
 const quietLog = (): Logger => ({ info() {}, warn() {}, error() {}, debug() {}, child() { return quietLog(); } }) as unknown as Logger;
 
 const signingAs = (w: ChainWorld, who = "dev1"): OrgSigning => ({ signer: async () => w.signers[who]!, live: async () => w.live });
+/** Tests never reach the real notifier, which falls back to a desktop notification on this Mac. */
+const quietNotices = () => ({ notify: () => true, limiter: memoryLimiter(), pusher: async () => null, now: () => 0 });
 
 function engine(w: ChainWorld, wrap: (spec: SnapshotSpec) => SnapshotSpec = (s) => s) {
   const db = openStateDb(join(w.home, "state.db"), "cli");
@@ -35,6 +37,7 @@ function engine(w: ChainWorld, wrap: (spec: SnapshotSpec) => SnapshotSpec = (s) 
     readToken: async () => null,
     signing: signingAs(w),
     gate: async () => null,
+    notices: quietNotices(),
   }));
   const handle = startSnapshot(spec, { log: quietLog(), broadcast: () => {}, db, readSettings: () => SETTINGS, readOwners: () => NO_OWNERS });
   return { handle, close: () => { handle.stop(); db.close(); } };
@@ -158,7 +161,7 @@ describe("the daemon on a signed org", () => {
     await w.tamper(setTitle("forged"));
     const record = await walkToHead(w);
     const before = headOf(w);
-    const settled = await teamSpecSigning("acme", w.root, w.p, signingAs(w)).settle(
+    const settled = await teamSpecSigning("acme", w.root, w.p, signingAs(w), quietNotices()).settle(
       { outcome: "held", why: "rewound", record, scopesHeld: [{ scope: "team:widgets", kind: "tampered" }] },
       w.branch,
       async () => true,
@@ -203,8 +206,26 @@ describe("the daemon on a signed org", () => {
       await handle.ready;
       await handle.runNow("manual");
       expect(handle.status().pushWaitsOn).toEqual(["team:widgets"]);
+      // Discarded: the next round has nothing to sign, so nothing waits any more.
+      rmSync(join(w.root, "mattstack/teams/widgets/notes.md"));
+      await handle.runNow("manual");
+      expect(handle.status().pushWaitsOn).toEqual([]);
     } finally {
       close();
     }
+  });
+
+  test("a notice that fails never undoes what settle did: the revert still counts and is pushed", async () => {
+    const w = await chainWorld();
+    await w.tamper(setTitle("forged"));
+    const record = await walkToHead(w);
+    const notices = { ...quietNotices(), notify: () => { throw new Error("the notifier is down"); } };
+    const settled = await teamSpecSigning("acme", w.root, w.p, signingAs(w), notices).settle(
+      { outcome: "fast-forwarded", record, scopesHeld: [{ scope: "team:widgets", kind: "tampered" }] },
+      w.branch,
+      async () => true,
+    );
+    expect(settled.committed).toBe(true);
+    expect(settled.notes.join("\n")).toContain("could not send");
   });
 });

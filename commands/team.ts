@@ -1472,6 +1472,16 @@ async function readTeamSyncFields(deps: TeamDeps, slug: string): Promise<TeamSyn
 }
 
 /** The sync half of `rt team status --json` alone: local git and the daemon, with no roster, relay, switchboard or keychain read, so Console can refresh it on every event. */
+/** Like the sync fields, the signing state never fails the status: an unreadable one is left out, not reported as unsigned. */
+async function readSigning(deps: TeamDeps, slug: string, dir: string, inputs: TeamSyncFields["signingInputs"]): Promise<SigningStatus | null | undefined> {
+  try {
+    return await signingStatus(deps.probes, slug, dir, inputs);
+  } catch (err) {
+    warn("team", `the signing state of ${slug} could not be read: ${err instanceof Error ? err.message : String(err)}`);
+    return undefined;
+  }
+}
+
 async function teamSyncStatus(deps: TeamDeps, slug: string, dir: string) {
   const read = deps.statusRead ?? defaultStatusRead();
   const branch = await checkedOutBranch(deps.probes, dir);
@@ -1480,7 +1490,8 @@ async function teamSyncStatus(deps: TeamDeps, slug: string, dir: string) {
   const trial = branch !== null && branch === trialBranch && branch !== homeBranch;
   const { reachable: _reachable, signingInputs, ...sync } = await readTeamSyncFields(deps, slug);
   const pullIntervalSec = clampPullIntervalSec(Number(read<{ pullIntervalSec?: unknown }>("rt.teamSnapshot")?.pullIntervalSec));
-  return { slug, branch, trial, ...sync, pullIntervalSec, signing: await signingStatus(deps.probes, slug, dir, signingInputs) };
+  const signing = await readSigning(deps, slug, dir, signingInputs);
+  return { slug, branch, trial, ...sync, pullIntervalSec, ...(signing === undefined ? {} : { signing }) };
 }
 
 const CLEARS_LINE: Record<Clears, (scope: ScopeId, slug: string) => Block[]> = {
@@ -1573,7 +1584,7 @@ export async function teamStatus(args: string[], _ctx: CommandContext = {}, deps
     const remote = snapshot.remote !== null ? stripUserinfo(snapshot.remote) : null;
 
     const { reachable, signingInputs, ...sync } = await readTeamSyncFields(deps, slug);
-    const signing = await signingStatus(deps.probes, slug, dir, signingInputs);
+    const signing = await readSigning(deps, slug, dir, signingInputs);
     const heldBack = sync.heldBack;
     const pullIntervalSec = clampPullIntervalSec(Number(read<{ pullIntervalSec?: unknown }>("rt.teamSnapshot")?.pullIntervalSec));
 
@@ -1604,7 +1615,7 @@ export async function teamStatus(args: string[], _ctx: CommandContext = {}, deps
     const { invites, relayFailed } = inviteResult;
     const replied = invites.filter((invite) => invite.state === "replied").map((invite) => invite.handle);
 
-    const result = { slug, name, remote, branch, dataBranch: homeBranch, trial, lastPush, members: membersWithPeering, invites, role, activeTeam: active.team, teams: active.listedOn, orgTeams, ...sync, pullIntervalSec, relayFailed, adminSecrets, signing };
+    const result = { slug, name, remote, branch, dataBranch: homeBranch, trial, lastPush, members: membersWithPeering, invites, role, activeTeam: active.team, teams: active.listedOn, orgTeams, ...sync, pullIntervalSec, relayFailed, adminSecrets, ...(signing === undefined ? {} : { signing }) };
     if (json) {
       deps.print(JSON.stringify(envelope(result)));
       return;
@@ -1637,7 +1648,7 @@ export async function teamStatus(args: string[], _ctx: CommandContext = {}, deps
         out.kv("sync", syncState, syncNotes.length > 0 ? syncNotes.join("; ") : undefined),
         ...(sync.conflicted !== null ? [out.line("needs-you", "The team has changes that clash with yours", sync.conflicted.detail)] : []),
       ),
-      ...(signing === null ? [] : signingBlocks(signing, slug)),
+      ...(signing === null || signing === undefined ? [] : signingBlocks(signing, slug)),
       ...(heldBack.length > 0
         ? [
           out.line("pending", "A new pack is not shared with your org yet", "its marketplace entry stays on this Mac until then"),

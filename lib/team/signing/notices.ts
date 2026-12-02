@@ -39,17 +39,18 @@ function who(pusher: Pusher | null): string {
   return pusher.verified ? pusher.name : `${pusher.name} (unverified)`;
 }
 
-export function noticeFor(kind: NoticeKind, scope: ScopeId, pusher: Pusher | null): Notice | null {
+/** `org` goes into the command a notice names, so it acts on the right org on a Mac with several. */
+export function noticeFor(kind: NoticeKind, scope: ScopeId, pusher: Pusher | null, org: string): Notice | null {
   const { name, opening, were } = label(scope);
   const by = who(pusher);
   const key = NOTICE_KEYS[kind];
-  const reviewArg = scope === "org" ? "org" : name;
+  const reviewArg = `${scope === "org" ? "org" : name} --team ${org}`;
   if (kind === "tampered") return { key, title: `${opening} ${were} changed outside mattstack`, body: `${opening} ${were} changed outside mattstack by ${by}. rt keeps the last copy it checked until an owner's rt puts it back.` };
   if (kind === "reverted") return { key, title: `rt put back ${name}`, body: `${opening} ${were} changed outside mattstack by ${by}. rt put it back.` };
   if (kind === "stale-signer") return { key, title: `A change to ${name} waits for a review`, body: `The latest change to ${name} was signed by ${by}, who no longer has access. Keep it or put it back with rt team review ${reviewArg}.` };
   if (kind === "rewound") return { key, title: "The org's history was rewritten", body: `The org's history was rewritten by ${by}, so ${name} waits for an owner's rt to restore it.` };
   if (kind === "restore-stopped") return { key, title: `rt stopped restoring ${name}`, body: `rt stopped restoring ${name}: a different change already follows in the org's history, so an org owner decides which one stays.` };
-  if (kind === "merge-pushed") return { key, title: `A merge was pushed into ${name}`, body: `${by === "someone" ? "Someone" : by} pushed a merge into ${name}. rt checked both sides.` };
+  if (kind === "merge-pushed") return { key, title: "A merge was pushed into the org's data", body: `${by === "someone" ? "Someone" : by} pushed a merge into the org's data. rt checked both sides.` };
   return null;
 }
 
@@ -60,12 +61,15 @@ export function isNoticeRecipient(roles: OrgRoles, scope: ScopeId, username: str
   return scope !== "org" && role.kind === "owner" && role.teams.includes(scope.slice("team:".length));
 }
 
-/** When a notice for a scope and key last went out; the daemon keeps it in its KV so a restart does not repeat one. */
-export type NoticeLimiter = { last(id: string): number | null; mark(id: string, at: number): void };
+/**
+ * The last notice per scope and kind: when, and what event it told (the tip, or a stale signer's link). The daemon keeps
+ * it in its KV, so a restart repeats nothing.
+ */
+export type NoticeLimiter = { seen(id: string): { at: number; what: string } | null; mark(id: string, at: number, what: string): void };
 
 export function memoryLimiter(): NoticeLimiter {
-  const seen = new Map<string, number>();
-  return { last: (id) => seen.get(id) ?? null, mark: (id, at) => void seen.set(id, at) };
+  const seen = new Map<string, { at: number; what: string }>();
+  return { seen: (id) => seen.get(id) ?? null, mark: (id, at, what) => void seen.set(id, { at, what }) };
 }
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -73,36 +77,47 @@ const HOUR_MS = 60 * 60 * 1000;
 const HELD_KINDS: Partial<Record<string, NoticeKind>> = { tampered: "tampered", "stale-signer": "stale-signer", rewound: "rewound" };
 
 /**
- * The notices one checked pull owes this Mac's user. `reverted` and `restoreStopped` are what the owner's own rt did
- * after the check; a reverted scope says it was put back instead of held.
+ * The notices one checked pull owes this Mac's user. Each event is told once: a hold still standing at the next pull is
+ * not told again, and a new event for the same scope and kind waits out the hour since the last. `reverted`,
+ * `restoreStopped` and `restored` are what the owner's own rt did after the check. `signers` names a stale signer from
+ * their own signature. A `dryRun` reads the limiter without marking it.
  */
 export function ownerNotices(o: {
   pull: CheckedPull;
   username: string;
   roles: OrgRoles;
+  org: string;
+  tip: string;
   pusher: Pusher | null;
   limiter: NoticeLimiter;
   now: number;
   reverted?: ScopeId[];
   restoreStopped?: ScopeId[];
+  restored?: boolean;
+  signers?: Partial<Record<ScopeId, Pusher>>;
+  dryRun?: boolean;
 }): (Notice & { scope: ScopeId })[] {
-  const due: [NoticeKind, ScopeId][] = [];
+  const due: [NoticeKind, ScopeId, string][] = [];
   for (const held of o.pull.scopesHeld) {
     const kind = held.kind === "tampered" && o.reverted?.includes(held.scope) ? "reverted" : HELD_KINDS[held.kind];
-    if (kind !== undefined) due.push([kind, held.scope]);
+    if (kind === undefined || (kind === "rewound" && o.restored)) continue;
+    const outcome = o.pull.record?.outcomes?.[held.scope];
+    const what = outcome?.kind === "stale-signer" && outcome.link !== undefined ? outcome.link.commit : o.tip;
+    due.push([kind, held.scope, what]);
   }
-  for (const scope of o.restoreStopped ?? []) due.push(["restore-stopped", scope]);
-  if ((o.pull.mergesDecided ?? []).length > 0) due.push(["merge-pushed", "org"]);
+  for (const scope of o.restoreStopped ?? []) due.push(["restore-stopped", scope, o.tip]);
+  if ((o.pull.mergesDecided ?? []).length > 0) due.push(["merge-pushed", "org", o.pull.mergesDecided!.join(",")]);
   const out: (Notice & { scope: ScopeId })[] = [];
-  for (const [kind, scope] of due) {
+  for (const [kind, scope, what] of due) {
     if (!isNoticeRecipient(o.roles, scope, o.username)) continue;
-    const notice = noticeFor(kind, scope, o.pusher);
+    const pusher = kind === "stale-signer" ? (o.signers?.[scope] ?? o.pusher) : o.pusher;
+    const notice = noticeFor(kind, scope, pusher, o.org);
     if (notice === null) continue;
-    // A put-back and the hold it ended are one event to the owner, so they share the hour.
+    // A put-back and the hold it ended are one event to the owner, so they share a slot.
     const id = `${scope}\0${kind === "reverted" ? NOTICE_KEYS.tampered : notice.key}`;
-    const last = o.limiter.last(id);
-    if (last !== null && o.now - last < HOUR_MS) continue;
-    o.limiter.mark(id, o.now);
+    const last = o.limiter.seen(id);
+    if (last !== null && (last.what === what || o.now - last.at < HOUR_MS)) continue;
+    if (!o.dryRun) o.limiter.mark(id, o.now, what);
     out.push({ ...notice, scope });
   }
   return out;
