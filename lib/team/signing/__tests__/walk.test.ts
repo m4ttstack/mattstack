@@ -729,4 +729,16 @@ describe("final review", () => {
     expect(ks(r.outcomes["team:widgets"])).toEqual(["cant-bridge", null]);
     expect(r.state.scopes["team:widgets"]).toBeUndefined();
   });
+
+  test("relocation finds a rewritten commit that fixes only files under the accepted manifests", async () => {
+    const w = await chainWorld();
+    const c1 = (await w.change({ scope: "team:widgets", edit: setTitle("2"), signer: "dev2" })).commit;
+    const state: TrustState = { ...(await initial(w)), mark: c1, scopes: { org: await link(w, "org", w.conversion), "team:widgets": await link(w, "team:widgets", c1) } };
+    const x = await w.tamper(setTitle("junk"));
+    const y = await w.tamper(() => w.git_("checkout", c1, "--", "mattstack/teams/widgets"));
+    const out = await w.rewrite([w.conversion, x, y], { onto: `${w.conversion}^` });
+    const r = await run(w, { state });
+    expect([ks(r.outcomes.org), ks(r.outcomes["team:widgets"])]).toEqual([["accepted", 1], ["accepted", 2]]);
+    expect(r.state.start).toBe(out[2]!);
+  });
 });

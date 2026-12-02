@@ -10,7 +10,7 @@ export type Line =
   | { kind: "rewound"; missing: ScopeId[] };
 
 export type LineChecks = {
-  /** Whether the commit's tree holds every accepted manifest, byte-equal. */
+  /** Whether the commit's tree holds every accepted manifest and the files each lists; asked only of commits that hold the manifests. */
   acceptedAt: (commit: string) => Promise<boolean>;
   wasTip: (commit: string, since: string) => Promise<Access>;
 };
@@ -164,11 +164,36 @@ async function rewoundScopes(git: Git, state: TrustState, tip: string): Promise<
   return (missing.length > 0 ? missing : [...accepted.keys()]).sort();
 }
 
-/** A commit whose manifests equal its only parent's cannot be the first to hold them all, so only manifest changes and merges are asked. */
-async function relocationCandidates(git: Git, state: TrustState, tip: string): Promise<string[]> {
-  const paths = [...acceptedHashes(state).keys()].map(manifestPath);
+/** Whether `commit` holds every accepted manifest, compared by hash; `seen` caches each manifest blob's hash. */
+async function holdsManifests(git: Git, accepted: Map<ScopeId, string>, commit: string, seen: Map<string, string | null>): Promise<boolean> {
+  const scopes = [...accepted.keys()];
+  const ids = await blobIds(git, scopes.map((s) => `${commit}:${manifestPath(s)}`));
+  const unread = [...new Set(ids.filter((id): id is string => id !== null && !seen.has(id)))];
+  (await blobs(git, unread)).forEach((b, i) => {
+    const m = parseManifest(new TextDecoder().decode(b));
+    seen.set(unread[i]!, m === null ? null : manifestHash(m));
+  });
+  return scopes.every((s, i) => ids[i] !== null && seen.get(ids[i]!) === accepted.get(s));
+}
+
+/**
+ * The first commit, oldest first, whose tree holds every accepted manifest and the files they list. A commit with one
+ * parent that changes no manifest holds the manifests exactly when its parent does, so only manifest changes, merges and
+ * roots are read; the files check runs on every commit that holds the manifests, since a later commit can fix files alone.
+ */
+async function relocation(git: Git, state: TrustState, tip: string, acceptedAt: LineChecks["acceptedAt"]): Promise<string | null> {
+  const accepted = acceptedHashes(state);
+  const paths = [...accepted.keys()].map(manifestPath);
   const asked = new Set([...(await shas(git, ["--full-history", tip, "--", ...paths])), ...(await shas(git, ["--merges", tip]))]);
-  return (await shas(git, ["--topo-order", "--reverse", tip])).filter((c) => asked.has(c));
+  const holds = new Map<string, boolean>();
+  const seen = new Map<string, string | null>();
+  for (const row of await revList(git, ["--topo-order", "--reverse", tip])) {
+    const inherited = row.parents.length === 1 && !asked.has(row.sha) ? holds.get(row.parents[0]!) : undefined;
+    const held = inherited ?? (await holdsManifests(git, accepted, row.sha, seen));
+    holds.set(row.sha, held);
+    if (held && (await acceptedAt(row.sha))) return row.sha;
+  }
+  return null;
 }
 
 export async function lineFrom(git: Git, state: TrustState, tip: string, o: LineChecks): Promise<Line> {
@@ -176,8 +201,7 @@ export async function lineFrom(git: Git, state: TrustState, tip: string, o: Line
     const walked = await walkedFrom(git, state.start, state.mark, state.foreign);
     return { kind: "line", walked, ...(await freshFrom(git, state.mark, tip, o.wasTip)), start: state.start };
   }
-  for (const c of await relocationCandidates(git, state, tip)) {
-    if (await o.acceptedAt(c)) return { kind: "line", walked: [c], ...(await freshFrom(git, c, tip, o.wasTip)), start: c };
-  }
+  const c = await relocation(git, state, tip, o.acceptedAt);
+  if (c !== null) return { kind: "line", walked: [c], ...(await freshFrom(git, c, tip, o.wasTip)), start: c };
   return { kind: "rewound", missing: await rewoundScopes(git, state, tip) };
 }
