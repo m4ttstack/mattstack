@@ -14,7 +14,7 @@
 import { roleOf } from "../../packages/rt-client/src/settings/org-roles.ts";
 import { UserActionableError } from "../errors.ts";
 import { anchoredState, type Anchor } from "./signing/anchor.ts";
-import type { Git } from "./signing/git.ts";
+import { isAncestor, type Git } from "./signing/git.ts";
 import { manifestHash, manifestPath, parseManifest } from "./signing/manifest.ts";
 import { orgStateAt } from "./signing/org-state.ts";
 import { applyWalk, loadTrustRecord, saveTrustRecord, withTrustLock, type TrustRecord } from "./signing/trust-store.ts";
@@ -27,7 +27,8 @@ export type Side = { keep: string; title: string; links: { seq: number; signer: 
 
 export type Stuck =
   | { kind: "merge"; merge: string; sides: Side[] }
-  | { kind: "restore"; mine: { seq: number; signer: string }; history: Side }
+  /** `mine` and `history.links`: each chain past the link they share, newest first. */
+  | { kind: "restore"; mine: { seq: number; signer: string }[]; history: Side }
   | { kind: "fork"; at: { seq: number; hash: string; commit: string }; sides: Side[] }
   | { kind: "none" };
 
@@ -76,7 +77,10 @@ export async function findStuck(c: AdoptContext, record: TrustRecord, scope: Sco
     const fork = chain.find((l) => inHistory.has(l.hash));
     const newest = [...inHistory.values()].sort((a, b) => b.manifest.body.seq - a.manifest.body.seq)[0];
     if (fork === undefined || newest === undefined || chain[0] === undefined) return { kind: "none" };
-    return { kind: "restore", mine: { seq: chain[0].manifest.body.seq, signer: chain[0].manifest.body.signer.username }, history: await side(c, scope, fork.commit, "the chain in the history", [newest], fork.commit, newest.commit) };
+    const mine = chain.slice(0, chain.indexOf(fork)).map((l) => ({ seq: l.manifest.body.seq, signer: l.manifest.body.signer.username }));
+    const theirs: Seen[] = [];
+    for (let at: Seen | undefined = newest; at !== undefined && at.hash !== fork.hash; at = at.manifest.body.prev === null ? undefined : inHistory.get(at.manifest.body.prev)) theirs.push(at);
+    return { kind: "restore", mine, history: await side(c, scope, fork.commit, "the chain in the history", theirs, fork.commit, newest.commit) };
   }
   const result = await walk({ git: c.git, identity: c.identity, branch: c.branch, state: record.state, tip: c.tip, live: c.live, choices: [...record.choices, ...pending] });
   if (result.undecidedMerge !== null) {
@@ -92,7 +96,9 @@ export async function findStuck(c: AdoptContext, record: TrustRecord, scope: Sco
     return { kind: "merge", merge, sides };
   }
   const chain = await acceptedChain(c, record, scope);
-  const inHistory = [...(await manifestsIn(c.git, c.tip, scope)).values()];
+  // A link on a merge's foreign side never counts, so it is never a side to pick.
+  const foreign = new Set(record.state.foreign);
+  const inHistory = [...(await manifestsIn(c.git, c.tip, scope)).values()].filter((l) => !foreign.has(l.commit));
   for (const link of chain) {
     const siblings = inHistory.filter((l) => l.manifest.body.prev !== null && l.manifest.body.prev === link.manifest.body.prev);
     if (siblings.length < 2 || link.manifest.body.prev === null) continue;
@@ -103,6 +109,33 @@ export async function findStuck(c: AdoptContext, record: TrustRecord, scope: Sco
     return { kind: "fork", at: { seq: parent.manifest.body.seq, hash: parent.hash, commit: parent.commit }, sides };
   }
   return { kind: "none" };
+}
+
+/** Whether two reads of the record carry the same decisions; a save that only stamps a time is not a change. */
+function sameDecisions(a: TrustRecord, b: TrustRecord): boolean {
+  const of = (r: TrustRecord) => JSON.stringify([r.state, r.local, r.outcomes, r.choices, r.adopted]);
+  return of(a) === of(b);
+}
+
+/** Whether the accepted link `hash` is, or chains back to, the manifest the picked side `keep` holds. */
+async function chainsThrough(c: AdoptContext, scope: ScopeId, hash: string, keep: string): Promise<boolean> {
+  const shown = await c.git.run(["show", `${keep}:${manifestPath(scope)}`]);
+  const picked = shown.code === 0 ? parseManifest(shown.stdout) : null;
+  if (picked === null) return false;
+  const want = manifestHash(picked);
+  const known = await manifestsIn(c.git, c.tip, scope);
+  for (let at: string | null = hash; at !== null; at = known.get(at)?.manifest.body.prev ?? null) if (at === want) return true;
+  return false;
+}
+
+/** The one commit of `commits` every other one is an ancestor of, or null when they do not lie on one line. */
+async function relocationMark(git: Git, commits: string[]): Promise<string | null> {
+  for (const candidate of commits) {
+    let all = true;
+    for (const other of commits) if (other !== candidate && !(await isAncestor(git, other, candidate))) all = false;
+    if (all) return candidate;
+  }
+  return null;
 }
 
 /** How the walk words a hold at an undecided merge (settle and walkTeam). */
@@ -126,28 +159,40 @@ export type AdoptOutcome = { saved: true; record: TrustRecord; unusedChoices: Wa
  * returned unsaved with the others (`saved: false`), and all of them are judged and saved together once the walk
  * accepts the scope, so an inner pick is never kept on its own word.
  */
-export async function adoptPick(c: AdoptContext, o: { scope: ScopeId; stuck: Exclude<Stuck, { kind: "none" }>; keep: string; by: string; now: Date; pending?: Choice[] }): Promise<AdoptOutcome> {
+export async function adoptPick(c: AdoptContext, o: { scope: ScopeId; stuck: Exclude<Stuck, { kind: "none" }>; keep: string; by: string; now: Date; pending?: Choice[]; seen?: TrustRecord }): Promise<AdoptOutcome> {
   const before = loadTrustRecord(c.org, c.branch);
   if (before === null) throw new UserActionableError("adopt-not-anchored", "This Mac does not trust the org's signed data yet, so there is nothing to adopt from");
+  const changed = () => new UserActionableError("adopt-changed", "This Mac's trust record changed while you were picking, so rt kept it as it is now", {}, { why: "A pull or another adopt saved it meanwhile. Look at what is stuck again.", next: `rt team adopt ${o.scope === "org" ? "org" : o.scope.slice("team:".length)}` });
+  if (o.seen !== undefined && !sameDecisions(o.seen, before)) throw changed();
   const adoption = { scope: o.scope, kind: o.stuck.kind, keep: o.keep, at: o.now.toISOString(), by: o.by };
   let next: TrustRecord;
   const pending = o.pending ?? [];
   if (o.stuck.kind === "merge") {
     const picks: Choice[] = [...pending, { scope: o.scope, kind: "merge", keep: o.keep }];
     next = { ...before, choices: [...before.choices, ...picks], adopted: [...before.adopted, ...picks.map((p) => ({ ...adoption, keep: p.keep }))] };
+  } else if (o.stuck.kind === "fork") {
+    // Only the scope goes back, to the link both sides chain on; start, mark and the foreign sides stay as walked.
+    const at = o.stuck.at;
+    const state = { ...before.state, scopes: { ...before.state.scopes, [o.scope]: { manifestHash: at.hash, seq: at.seq, commit: at.commit } } };
+    const choices: Choice[] = [...before.choices.filter((x) => !(x.kind === "fork" && x.scope === o.scope)), { scope: o.scope, kind: "fork", keep: o.keep }];
+    next = { ...before, state, local: {}, outcomes: {}, serve: {}, choices, adopted: [...before.adopted, adoption] };
   } else {
-    // Back to links this Mac already accepted and the history still holds; the walk then judges the pick by the normal rules.
+    // Back to links this Mac already accepted and the history still holds, marked where they meet the history, so the
+    // walk judges everything after that point, merges and their foreign sides included, by the normal rules.
     const scopes: Anchor["scopes"] = {};
-    const forkAt = o.stuck.kind === "fork" ? o.stuck.at.hash : null;
+    const found: string[] = [];
     for (const s of Object.keys(before.state.scopes) as ScopeId[]) {
       const chain = await acceptedChain(c, before, s);
       const inHistory = await manifestsIn(c.git, c.tip, s);
-      const at = s === o.scope && forkAt !== null ? chain.find((l) => l.hash === forkAt) : chain.find((l) => inHistory.has(l.hash));
-      if (at !== undefined) scopes[s] = { manifestHash: at.hash, seq: at.manifest.body.seq };
+      const at = chain.find((l) => inHistory.has(l.hash));
+      if (at !== undefined) {
+        scopes[s] = { manifestHash: at.hash, seq: at.manifest.body.seq };
+        found.push(inHistory.get(at.hash)!.commit);
+      }
     }
-    const state = await anchoredState(c.git, { v: 1, identity: c.identity, branch: c.branch, mark: c.tip, scopes });
-    const choices: Choice[] = o.stuck.kind === "fork" ? [...before.choices.filter((x) => !(x.kind === "fork" && x.scope === o.scope)), { scope: o.scope, kind: "fork", keep: o.keep }] : before.choices;
-    next = { ...before, state, local: {}, outcomes: {}, serve: {}, choices, adopted: [...before.adopted, adoption] };
+    const mark = (await relocationMark(c.git, found)) ?? c.tip;
+    const state = await anchoredState(c.git, { v: 1, identity: c.identity, branch: c.branch, mark, scopes, foreign: before.state.foreign });
+    next = { ...before, state, local: {}, outcomes: {}, serve: {}, choices: before.choices, adopted: [...before.adopted, adoption] };
   }
   // Judged in memory first: a pick the walk does not accept never reaches the record.
   const result = await walk({ git: c.git, identity: c.identity, branch: c.branch, state: next.state, tip: c.tip, live: c.live, choices: next.choices });
@@ -165,12 +210,19 @@ export async function adoptPick(c: AdoptContext, o: { scope: ScopeId; stuck: Exc
   if (outcome?.kind !== "accepted") {
     refuse("The side you picked is not valid from what this Mac already accepted, so rt kept what it had", outcome === undefined ? "The walk did not reach the scope." : `It reads as ${outcome.kind.replace("-", " ")}.`);
   }
+  if (o.stuck.kind === "fork" && !(await chainsThrough(c, o.scope, outcome.link.manifestHash, o.keep))) {
+    refuse("The side you picked is not valid from what this Mac already accepted, so rt kept what it had", "The walk accepted the other side, not the one you picked.");
+  }
   const org = result.state.scopes.org;
   if (org === undefined) refuse("The org's own state is not accepted on that side, so rt kept what it had", "Adopt needs the org's roles to know who owns it.");
   if (roleOf(o.by, (await orgStateAt(c.git, org.commit)).roles).kind !== "org-owner") {
     refuse(`The chain you picked no longer names ${o.by} as an org owner, so adopting it cannot help`, `To take the org back, ${ADOPT_RECOVER_HINT}.`, "rt team recover --owners <username>");
   }
-  await withTrustLock(c.org, c.branch, () => saveTrustRecord(next));
+  await withTrustLock(c.org, c.branch, () => {
+    const now = loadTrustRecord(c.org, c.branch);
+    if (now === null || !sameDecisions(now, before)) throw changed();
+    saveTrustRecord(next);
+  });
   const record = await applyWalk({ git: c.git, record: next, result, tip: c.tip, head: c.head });
   return { saved: true, record, unusedChoices: result.unusedChoices };
 }

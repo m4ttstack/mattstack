@@ -99,7 +99,7 @@ function shownStuck(scope: ScopeId, stuck: Exclude<Stuck, { kind: "none" }>): Bl
   if (stuck.kind === "restore") {
     return [
       out.line("needs-you", `rt stopped restoring ${scopeWords(scope)}`, "The history and this Mac hold different changes"),
-      out.kv("this Mac holds", `seq ${stuck.mine.seq} by ${stuck.mine.signer}`),
+      out.kv("this Mac holds", stuck.mine.length === 0 ? "nothing past the shared change" : stuck.mine.map((l) => `seq ${l.seq} by ${l.signer}`).join("; ")),
       ...sideBlocks(stuck.history),
     ];
   }
@@ -200,7 +200,7 @@ export async function teamAdopt(args: string[], _ctx: CommandContext = {}, deps:
     }
     let result: Awaited<ReturnType<typeof adoptPick>>;
     try {
-      result = await adoptPick(c, { scope, stuck, keep, by, now: deps.now(), pending });
+      result = await adoptPick(c, { scope, stuck, keep, by, now: deps.now(), pending, seen: current });
     } catch (err) {
       await showUnused();
       throw err;

@@ -179,6 +179,96 @@ describe("rt team adopt", () => {
     expect(record.choices).toContainEqual({ scope: "team:widgets", kind: "fork", keep: b });
   });
 
+  test("a link on a merge's foreign side is never offered or accepted as a side of a fork", async () => {
+    const w = await chainWorld();
+    await owner(w);
+    const root = await w.manifest("team:widgets", w.conversion);
+    // A removed owner's link, made on a side branch from the conversion.
+    const cs = (await w.change({ scope: "team:widgets", edit: setTitle("by-removed-owner"), signer: "dev2", prev: root })).commit;
+    await new Promise((r) => setTimeout(r, 1100));
+    w.git_("reset", "-q", "--hard", w.conversion);
+    // The genuine line: owner1 removes dev2 from widgets and re-signs the team in the same commit.
+    const co = (await w.changeMany({ edit: (dir) => { rolesEdit((r) => { r.teams.widgets = { owners: [] }; })(dir); keysEdit((k) => { delete k.dev2; })(dir); setTitle("by-admin")(dir); }, links: [{ scope: "org", signer: "owner1" }, { scope: "team:widgets", signer: "owner1" }] })).commit;
+    publish(w);
+    await walkToHead(w);
+    // dev2 still pushes: a merge carrying dev2's team files with the genuine org files.
+    w.git_("checkout", "-q", cs, "--", "mattstack/teams/widgets");
+    w.git_("add", "-A");
+    const tree = w.git_("write-tree").trim();
+    w.git_("reset", "-q", "--hard", co);
+    await w.mergeOnTop({ first: cs, second: co, tree });
+    publish(w);
+    await walkToHead(w);
+    expect(loadTrustRecord("acme", "main")!.state.foreign).toContain(cs);
+    const d = deps(w, { picks: [cs] });
+    const cap = captureOut();
+    try {
+      await teamAdopt(["widgets"], {}, d).catch(() => undefined);
+    } finally {
+      cap.restore();
+    }
+    const after = loadTrustRecord("acme", "main")!;
+    expect(after.outcomes["team:widgets"]?.kind === "accepted" && after.outcomes["team:widgets"].link.commit === cs).toBe(false);
+    expect(after.state.foreign).toContain(cs);
+    expect(cap.stdout()).not.toContain(cs.slice(0, 12));
+  });
+
+  test("a fork pick the walk does not accept through the picked link is refused, and no pick is kept", async () => {
+    const w = await chainWorld();
+    await owner(w);
+    const root = await w.manifest("team:widgets", w.conversion);
+    const b = (await w.change({ scope: "team:widgets", edit: setTitle("b"), signer: "dev3", prev: root })).commit;
+    await w.change({ scope: "team:widgets", edit: setTitle("a"), signer: "dev2", prev: root });
+    publish(w);
+    await walkToHead(w);
+    const before = loadTrustRecord("acme", "main");
+    expect(before?.outcomes["team:widgets"]?.kind).toBe("accepted");
+    await expect(teamAdopt(["widgets"], {}, deps(w, { picks: [b] }))).rejects.toMatchObject({ code: "adopt-refused" });
+    expect(loadTrustRecord("acme", "main")).toEqual(before);
+  });
+
+  test("a record that changed while the owner was picking is never overwritten", async () => {
+    const w = await chainWorld();
+    await owner(w);
+    const root = await w.manifest("team:widgets", w.conversion);
+    await w.change({ scope: "team:widgets", edit: setTitle("a"), signer: "dev2" });
+    const b = (await w.change({ scope: "team:widgets", edit: setTitle("b"), signer: "dev2", prev: root })).commit;
+    publish(w);
+    await walkToHead(w);
+    const d = deps(w, { picks: [b] });
+    let saved: ReturnType<typeof loadTrustRecord> = null;
+    d.confirm = async () => {
+      const now = loadTrustRecord("acme", "main")!;
+      saved = { ...now, state: { ...now.state, foreign: [...now.state.foreign, "f".repeat(40)] } };
+      saveTrustRecord(saved);
+      return true;
+    };
+    await expect(teamAdopt(["widgets"], {}, d)).rejects.toMatchObject({ code: "adopt-changed", next: "rt team adopt widgets" });
+    expect(loadTrustRecord("acme", "main")).toEqual(saved);
+  });
+
+  test("a stopped restore shows both chains past the point they share", async () => {
+    const w = await chainWorld();
+    await owner(w);
+    await w.change({ scope: "team:widgets", edit: setTitle("mine 1"), signer: "dev2" });
+    await w.change({ scope: "team:widgets", edit: setTitle("mine 2"), signer: "dev2" });
+    publish(w);
+    await walkToHead(w);
+    w.git_("reset", "-q", "--hard", w.conversion);
+    const t1 = (await w.change({ scope: "team:widgets", edit: setTitle("theirs 1"), signer: "dev2" })).commit;
+    const t2 = (await w.change({ scope: "team:widgets", edit: setTitle("theirs 2"), signer: "dev2" })).commit;
+    publish(w);
+    await walkToHead(w);
+    const cap = captureOut();
+    try {
+      await teamAdopt(["widgets"], {}, deps(w));
+    } finally {
+      cap.restore();
+    }
+    expect(cap.stdout()).toContain("seq 3 by dev2; seq 2 by dev2");
+    expect(cap.stdout()).toContain(`seq 3 by dev2 in ${t2.slice(0, 12)}; seq 2 by dev2 in ${t1.slice(0, 12)}`);
+  });
+
   test("with nothing stuck, picks that decide nothing are still shown with their reason", async () => {
     const w = await chainWorld();
     await owner(w);
