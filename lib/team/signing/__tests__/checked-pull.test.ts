@@ -263,6 +263,23 @@ describe("checkedPull", () => {
     expect(readFileSync(notes, "utf8")).toBe("A\nb\nc\nd\nE\n");
   });
 
+  test("an unsigned org whose head and tip were already scanned costs no git process and no write", async () => {
+    const world = orgWorld();
+    const head = world.git("rev-parse", "HEAD").trim();
+    const real = gitAt(world.root);
+    expect(await signedFromHistory("acme", real, head, head)).toBe(false);
+    const written = readFileSync(markerScanPath("acme"), "utf8");
+    rmSync(markerScanPath("acme"));
+    writeFileSync(markerScanPath("acme"), written);
+    let calls = 0;
+    const counted = { run: (a: string[]) => (calls++, real.run(a)), bytes: (a: string[], i?: string) => (calls++, real.bytes(a, i)) };
+    const before = Bun.file(markerScanPath("acme")).lastModified;
+    await new Promise((r) => setTimeout(r, 20));
+    expect(await signedFromHistory("acme", counted, head, head)).toBe(false);
+    expect(calls).toBe(0);
+    expect(Bun.file(markerScanPath("acme")).lastModified).toBe(before);
+  });
+
   test("an unsigned org with local commits already upstream rebases as before, never resets", async () => {
     const world = orgWorld();
     const here = world.git("rev-parse", "HEAD").trim();

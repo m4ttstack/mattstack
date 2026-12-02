@@ -73,6 +73,8 @@ export async function signedFromHistory(org: string, git: Git, head: string, tip
   if (orgIsSigned(org)) return true;
   const memo = readScan(org);
   if (memo.signed) return true;
+  // Nothing moved since the last scan: no git process, no write.
+  if (memo.scanned.includes(head) && memo.scanned.includes(tip)) return false;
   const known: string[] = [];
   for (const s of memo.scanned) if ((await git.run(["cat-file", "-e", `${s}^{commit}`])).code === 0) known.push(s);
   const r = await git.run(["rev-list", "--full-history", head, tip, ...known.map((s) => `^${s}`), "--", MARKER_REL]);
@@ -187,6 +189,8 @@ async function integrate(o: CheckedPullInput, git: Git, run: GitRunner, head: st
     // The check granted the tree for the HEAD it saw; walk results are kept and re-applied at the HEAD the clone now has.
     const now = loadTrustRecord(o.org, o.branch)!;
     const newHead = (await git.run(["rev-parse", "--verify", "HEAD"])).stdout.trim();
+    // The check already applied its walk at this HEAD; only a HEAD that moved needs it again.
+    if (newHead === head) return { ...r, record: now, scopesHeld: heldScopes(now) };
     const applied = await applyWalk({ git, record: now, result: { outcomes: now.outcomes, state: now.state }, tip, head: newHead });
     return { ...r, record: applied, scopesHeld: heldScopes(applied) };
   };
