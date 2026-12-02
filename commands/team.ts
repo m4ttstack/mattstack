@@ -23,6 +23,7 @@ import { isOrgAdmin, roleOf } from "../packages/rt-client/src/settings/org-roles
  *   rt team join [--dry-run] [--json]   (code on stdin as {"code":"..."}, or a prompt on a TTY)
  *   rt team members sync [--team <slug>] [--json]
  *   rt team members remove <handle> [--key <age1...>] [--team <slug>] [--json]
+ *   rt team keys register|reset [--all]|status [--team <slug>] [--json] (commands/team-keys.ts)
  *   rt team status [--team <slug>] [--json]
  *   rt team peer [--team <slug>] [--rotate] [--json]
  *   rt team support on [--host <username>]|off|status [--team <slug>] [--json]
@@ -47,6 +48,8 @@ import { listOrgs, parseStoreText, readStore, TEAM_NAME_RE } from "../lib/settin
 import type { ApplyContext } from "../lib/setup/apply.ts";
 import { envelope } from "../lib/setup/contract.ts";
 import * as out from "../lib/ui/out.ts";
+
+export { teamKeysRegister, teamKeysReset, teamKeysStatus } from "./team-keys.ts";
 import type { Block, RenderStatus } from "../lib/ui/protocol.ts";
 import { usageFailure } from "../lib/ui/usage.ts";
 import { warn } from "../lib/ui/warn.ts";
