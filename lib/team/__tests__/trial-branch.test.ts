@@ -1,6 +1,16 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { rmSync, writeFileSync } from "fs";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "fs";
+import { tmpdir } from "os";
 import { join } from "path";
+import { trustRecordBranchOf } from "../../../packages/rt-client/src/settings/trust-serve.ts";
+import { gitAt } from "../signing/git.ts";
+import { manifestHash, manifestPath, parseManifest } from "../signing/manifest.ts";
+import { recordSignedOrigin, signAllScopes } from "../signing/sign-all.ts";
+import { fileSigner } from "../signing/sshsig.ts";
+import { loadTrustRecord } from "../signing/trust-store.ts";
+import { walk } from "../signing/walk.ts";
+import { FakeLiveChecks } from "../signing/__tests__/chain-world.ts";
+import { makeKey } from "../signing/__tests__/keys.ts";
 import { UserActionableError } from "../../errors.ts";
 import { readTeamLocal } from "../team-local.ts";
 import { useBranch } from "../trial-branch.ts";
@@ -273,4 +283,73 @@ describe("useBranch on a layout 3 clone", () => {
     expect(err.code).toBe("trial-branch-held");
     expect(w.git("symbolic-ref", "--short", "HEAD").trim()).toBe("main");
   }, 30_000);
+});
+
+describe("useBranch on a signed org", () => {
+  const identity = { host: "github.com", path: "acme/org" };
+
+  async function signedDataBranch() {
+    const w = dataBranchWorld();
+    const keyDir = realpathSync(mkdtempSync(join(tmpdir(), "rt-trial-keys-")));
+    const dev1 = await fileSigner("dev1", await makeKey(keyDir, "dev1"));
+    const git = gitAt(w.root);
+    await signAllScopes({ git, identity, branch: "mattstack", signer: dev1, keys: { dev1: [dev1.publicKey] }, markerLayout: 6 });
+    w.git("commit", "-q", "-m", "sign");
+    const signedAt = w.git("rev-parse", "HEAD").trim();
+    await recordSignedOrigin({ git, org: "acme", identity, branch: "mattstack", commit: signedAt });
+    w.git("push", "-q", "origin", "mattstack");
+    const live = new FakeLiveChecks();
+    live.addForgeKey("dev1", dev1.publicKey);
+    const opts = { readToken: async () => null, signing: { signer: async () => dev1, live: async () => live } };
+    return { w, git, live, opts, signedAt, keyDir };
+  }
+
+  test("a new trial re-signs every scope for its own name and walks as accepted on the admin's Mac", async () => {
+    const { w, git, live, opts, signedAt, keyDir } = await signedDataBranch();
+    try {
+      await useBranch(w.p, "acme", "trial-1", opts);
+      const head = w.git("rev-parse", "HEAD").trim();
+      expect(w.git("symbolic-ref", "--short", "HEAD").trim()).toBe("trial-1");
+      expect(w.git("rev-parse", "HEAD~1").trim()).toBe(signedAt);
+      for (const scope of ["org", "team:widgets"] as const) {
+        const m = parseManifest(w.git("show", `HEAD:${manifestPath(scope)}`))!;
+        expect([m.body.branch, m.body.seq]).toEqual(["trial-1", 2]);
+        expect(m.body.prev).toBe(manifestHash(parseManifest(w.git("show", `${signedAt}:${manifestPath(scope)}`))!));
+      }
+      const record = loadTrustRecord("acme", "trial-1")!;
+      expect(record.state.start).toBe(head);
+      const r = await walk({ git, identity, branch: "trial-1", state: record.state, tip: head, live });
+      expect(Object.values(r.outcomes).map((o) => o!.kind)).toEqual(["accepted", "accepted"]);
+      expect(w.atOrigin("rev-parse", "refs/heads/trial-1").trim()).toBe(head);
+    } finally {
+      rmSync(keyDir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  test("a trial manifest cherry-picked onto the data branch reads as tampered there", async () => {
+    const { w, git, live, opts, keyDir } = await signedDataBranch();
+    try {
+      await useBranch(w.p, "acme", "trial-1", opts);
+      const trialCommit = w.git("rev-parse", "HEAD").trim();
+      w.git("checkout", "-q", "mattstack");
+      w.git("cherry-pick", trialCommit);
+      const r = await walk({ git, identity, branch: "mattstack", state: loadTrustRecord("acme", "mattstack")!.state, tip: w.git("rev-parse", "HEAD").trim(), live });
+      expect(r.outcomes.org?.kind).toBe("tampered");
+    } finally {
+      rmSync(keyDir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  test("switching back to the data branch serves the data branch's record again", async () => {
+    const { w, opts, signedAt, keyDir } = await signedDataBranch();
+    try {
+      await useBranch(w.p, "acme", "trial-1", opts);
+      expect(trustRecordBranchOf("acme", w.home)).toBe("trial-1");
+      await useBranch(w.p, "acme", "mattstack", opts);
+      expect(trustRecordBranchOf("acme", w.home)).toBe("mattstack");
+      expect(loadTrustRecord("acme", "mattstack")?.state.scopes.org?.commit).toBe(signedAt);
+    } finally {
+      rmSync(keyDir, { recursive: true, force: true });
+    }
+  }, 60_000);
 });
