@@ -53,14 +53,15 @@ const DECK_TIMEOUT_MS = 2_000;
 const TYPES_TIMEOUT_MS = 5_000;
 const PREVIEW_TIMEOUT_MS = 30_000;
 
+/** The one fetch call these helpers make, so a test can stand in for it. */
+export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
+
 /**
  * The board's loopback origin from deck's status. Deck's row also carries a
  * display url (https://board.mattstack), which only the viewer app resolves,
  * so a server-side fetch takes the port. Where deck writes api.json mirrors
  * app-server's event-bridge, which keeps that path private.
  */
-/** The one fetch call these helpers make, so a test can stand in for it. */
-export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
 
 export async function boardLoopbackOrigin(
   opts: { stateDir?: string; fetch?: FetchLike } = {}
