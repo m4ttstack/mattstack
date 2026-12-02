@@ -532,11 +532,13 @@ export async function walk(o: WalkInput): Promise<WalkResult> {
     line = alt;
   }
   const relocated = line.start !== o.state.start;
+  // A rewrite can relocate onto the stored start; a commit the stored state ruled foreign that this line counts is foreign no longer.
+  const counted = new Set([...line.walked, ...line.fresh]);
   const outcomes: Partial<Record<ScopeId, Outcome>> = {};
   const scopes: TrustState["scopes"] = {};
   const settled = (anchored: TrustState["anchored"]): WalkResult => ({
     outcomes,
-    state: { start: line.start, mark: line.nextMark, foreign: [...new Set([...(relocated ? [] : o.state.foreign), ...line.foreign])], scopes, anchored },
+    state: { start: line.start, mark: line.nextMark, foreign: [...new Set([...(relocated ? [] : o.state.foreign.filter((c) => !counted.has(c))), ...line.foreign])], scopes, anchored },
     mergesDecided: line.mergesDecided,
   });
   const w = new ScopeWalk(r, o, line);

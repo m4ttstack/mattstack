@@ -813,4 +813,18 @@ describe("final review", () => {
     expect(ks(r.outcomes.org)).toEqual(["accepted", 3]);
     expect(r.state.anchored["team:widgets"]).toBeUndefined();
   }, MULTI_WALK_MS);
+
+  test("a commit once foreign that a rewritten line now counts leaves the foreign list", async () => {
+    const w = await chainWorld();
+    const c1 = (await w.change({ scope: "org", edit: noteEdit("x"), signer: "owner1" })).commit;
+    w.git_("reset", "-q", "--hard", w.conversion);
+    const b = (await w.change({ scope: "team:widgets", edit: setTitle("side"), signer: "dev2" })).commit;
+    const merge = await w.mergeOnTop({ first: c1, second: b });
+    const state: TrustState = { ...(await initial(w)), mark: merge, foreign: [b] };
+    w.git_("reset", "-q", "--hard", b);
+    const r = await run(w, { state });
+    expect(r.state.start).toBe(w.conversion);
+    expect(ks(r.outcomes["team:widgets"])).toEqual(["accepted", 2]);
+    expect(r.state.foreign).not.toContain(b);
+  });
 });
