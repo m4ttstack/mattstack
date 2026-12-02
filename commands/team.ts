@@ -48,8 +48,6 @@ import { listOrgs, parseStoreText, readStore, TEAM_NAME_RE } from "../lib/settin
 import type { ApplyContext } from "../lib/setup/apply.ts";
 import { envelope } from "../lib/setup/contract.ts";
 import * as out from "../lib/ui/out.ts";
-
-export { teamKeysRegister, teamKeysReset, teamKeysStatus } from "./team-keys.ts";
 import type { Block, RenderStatus } from "../lib/ui/protocol.ts";
 import { usageFailure } from "../lib/ui/usage.ts";
 import { warn } from "../lib/ui/warn.ts";
@@ -95,6 +93,8 @@ import type { TeamSnapshotEntry } from "../lib/daemon/team-snapshots.ts";
 import type { PendingEntry } from "../lib/daemon/team-pending.ts";
 import { clampPullIntervalSec } from "../lib/daemon/snapshot-interval.ts";
 import type { PullHold } from "../lib/team/org-layout.ts";
+
+export { teamKeysRegister, teamKeysReset, teamKeysStatus } from "./team-keys.ts";
 
 export interface TeamDeps {
   useTeamSeams?: UseTeamSeams;

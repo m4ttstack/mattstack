@@ -64,15 +64,16 @@ export async function listOwnSigningKeys(p: Probes, ref: ForgeRef): Promise<OwnS
     );
 }
 
-export async function addOwnSigningKey(p: Probes, ref: ForgeRef, title: string, publicKey: string): Promise<{ id: string } | { refused: string }> {
+/** `transient`: the forge did not answer (outage, timeout, expired token), so asking again may work. */
+export async function addOwnSigningKey(p: Probes, ref: ForgeRef, title: string, publicKey: string): Promise<{ id: string } | { refused: string; transient: boolean }> {
   const key = normalizeKey(publicKey);
   const r =
     ref.provider === "github"
       ? await forgeCall(p, ref, { method: "POST", path: "/user/ssh_signing_keys", fields: [`title=${title}`, `key=${key}`] })
       : await forgeCall(p, ref, { method: "POST", path: "user/keys", fields: [`title=${title}`, `key=${key}`, "usage_type=signing"] });
-  if (r.code !== 0) return { refused: failureText(r) };
+  if (r.code !== 0) return { refused: failureText(r), transient: failureKind(r) === "transient" };
   const id = (parseJson(r.stdout) as { id?: unknown } | null)?.id;
-  if (typeof id !== "number" && typeof id !== "string") return { refused: "the forge added the key but sent back no id" };
+  if (typeof id !== "number" && typeof id !== "string") return { refused: "the forge added the key but sent back no id", transient: false };
   return { id: String(id) };
 }
 
