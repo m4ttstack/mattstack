@@ -1,8 +1,13 @@
 # CI jobs and what triggers them
 
 A merge-queue run (`merge_group`) runs every job in full on the exact tree
-about to land. On a pull request, a job runs only when the diff touches a
-path it can be affected by. A push to `main` runs only `purity`: the queue
+about to land, except `deck-macos`, `deck-dom` and `tray-compile`: those run
+only when the batch's diff against the main it was built on touches their
+paths, as on a PR. Two of them can only run on GitHub's hosted macOS pool,
+which has left queue runs with no runner for hours, and main already passed
+them for any tree the batch leaves alone; `nightly-macos.yml` runs both on
+main every night in case a scope rule misses a path. On a pull request, a
+job runs only when the diff touches a path it can be affected by. A push to `main` runs only `purity`: the queue
 already tested that tree, and the org's five macOS slots were spending two
 thirds of their minutes on post-merge reruns. The `scope` job in
 `checks.yml` and the `changes` job in `e2e.yml` both run
@@ -32,7 +37,7 @@ own changes.
 | e2e | `glitter-pty` | macOS | the paths in `GLITTER_TRIGGERS` (the board's inputs, `e2e.yml`, the scope script) |
 | purity | `purity` | ubuntu | always |
 | timings | `timings` | ubuntu | its own workflow file, or by hand; never a required check |
-| nightly-macos | `unit` (3 shards), `report` | macOS, ubuntu | every night, by hand, or its own workflow file; never a required check |
+| nightly-macos | `unit` (3 shards), `deck-dom`, `tray-compile`, `report` | macOS, ubuntu | every night, by hand, or its own workflow file; never a required check |
 
 ## The unit shards' modes
 
