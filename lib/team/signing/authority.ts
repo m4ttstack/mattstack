@@ -63,13 +63,15 @@ function holdsRole(user: string, roles: OrgRoles): boolean {
  */
 export function classifyOrgLink(o: { prior: OrgState; next: OrgState; signer: string; changedPaths: string[] }): LinkKind {
   if (!holdsRole(o.signer, o.prior.roles)) return "recovery";
+  const changed = changedUsers(o.prior.keys, o.next.keys);
   const onlyOwnEntry =
+    changed.length > 0 &&
     o.changedPaths.every((p) => p === KEYS_REL) &&
-    changedUsers(o.prior.keys, o.next.keys).every((u) => sameUser(u, o.signer)) &&
+    changed.every((u) => sameUser(u, o.signer)) &&
     isDeepStrictEqual(o.prior.roles, o.next.roles) &&
     o.prior.storeText === o.next.storeText &&
     o.prior.layout === o.next.layout;
-  return onlyOwnEntry && changedUsers(o.prior.keys, o.next.keys).length > 0 ? "self-service" : "normal";
+  return onlyOwnEntry ? "self-service" : "normal";
 }
 
 export function keyChangeRefusal(o: { prior: OrgState; next: OrgState; signer: string }): string | null {
