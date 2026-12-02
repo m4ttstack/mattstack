@@ -53,19 +53,23 @@ export function capError(message: string): string {
     : `${message.slice(0, ERROR_CAP - 3)}...`;
 }
 
+// Captured before team code loads, so the runner never calls a JSON that
+// team code replaced.
+const PRELUDE = `const __json = Object.freeze({ parse: JSON.parse, stringify: JSON.stringify });`;
+
 // The runner reads its inputs from globals set as strings, so host values
 // cross only as JSON, and maps undefined to null so every value survives
-// JSON.stringify in place.
+// stringify in place. The host still checks the shape it gets back.
 const RUN_SCRIPT = `(() => {
   const fn = exports.default;
-  const inputs = JSON.parse(__inputs);
-  const ctx = JSON.parse(__ctx);
-  const out = [];
+  const inputs = __json.parse(__inputs);
+  const ctx = __json.parse(__ctx);
+  const out = new Array(inputs.length);
   for (let i = 0; i < inputs.length; i++) {
     const value = fn(inputs[i], ctx);
-    out.push(value === undefined ? null : value);
+    out[i] = value === undefined ? null : value;
   }
-  return JSON.stringify(out);
+  return __json.stringify(out);
 })()`;
 
 function runBatch(
@@ -91,7 +95,8 @@ function runBatch(
       fallback: FailureKind
     ): BatchResult => {
       const message = describeError(vm, handle);
-      handle.dispose();
+      // dump disposes a promise handle itself.
+      if (handle.alive) handle.dispose();
       if (interrupted)
         return {
           ok: false,
@@ -103,6 +108,9 @@ function runBatch(
       return { ok: false, kind: fallback, error: capError(message) };
     };
 
+    const prelude = vm.evalCode(PRELUDE, 'prelude.js');
+    if (prelude.error) return classify(prelude.error, 'load');
+    prelude.value.dispose();
     const exportsHandle = vm.newObject();
     vm.setProp(vm.global, 'exports', exportsHandle);
     exportsHandle.dispose();
@@ -125,9 +133,17 @@ function runBatch(
     setString(vm, '__ctx', JSON.stringify(ctx ?? null));
     const ran = vm.evalCode(RUN_SCRIPT, 'run.js');
     if (ran.error) return classify(ran.error, 'threw');
-    const text = vm.getString(ran.value);
+    const text =
+      vm.typeof(ran.value) === 'string' ? vm.getString(ran.value) : null;
     ran.value.dispose();
-    return { ok: true, values: JSON.parse(text) as unknown[] };
+    const values: unknown = text === null ? null : JSON.parse(text);
+    if (!Array.isArray(values) || values.length !== inputs.length)
+      return {
+        ok: false,
+        kind: 'threw',
+        error: 'The code changed the sandbox so its results could not be read',
+      };
+    return { ok: true, values };
   } catch (err) {
     if (interrupted)
       return {

@@ -86,6 +86,23 @@ describe('compileCode', () => {
     if (compiled.ok) return;
     expect(compiled.diagnostics[0]?.line).toBe(2);
   });
+  test('import.meta is refused', () => {
+    const compiled = compileCode(
+      `export default function () {\n  return import.meta.url;\n}`
+    );
+    expect(compiled.ok).toBe(false);
+    if (compiled.ok) return;
+    expect(compiled.diagnostics[0]?.line).toBe(2);
+  });
+
+  test('a second default export is reported at its own line', () => {
+    const compiled = compileCode(
+      `export default function () { return null; }\nconst x = 1;\nexport default x;\n`
+    );
+    expect(compiled.ok).toBe(false);
+    if (compiled.ok) return;
+    expect(compiled.diagnostics.map(d => d.line)).toContain(3);
+  });
 });
 
 describe('checkCode', () => {

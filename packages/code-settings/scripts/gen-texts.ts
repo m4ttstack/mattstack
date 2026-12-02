@@ -36,7 +36,7 @@ export function libFiles(libDir = typescriptLibDir()): Record<string, string> {
   };
   visit('lib.es2020.d.ts');
   return Object.fromEntries(
-    Object.entries(files).sort(([a], [b]) => a.localeCompare(b))
+    Object.entries(files).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
   );
 }
 

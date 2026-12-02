@@ -107,4 +107,40 @@ describe('sandbox', () => {
       values: [null, null],
     });
   });
+  test('team code that replaces JSON or push cannot change what the host reads', async () => {
+    const sandbox = await loadSandbox();
+    for (const override of [
+      "JSON.stringify = () => '[1,2,3,4]';",
+      'JSON.parse = () => [];',
+      'Array.prototype.push = function () { return 0; };',
+      "__json.stringify = () => '[1,2,3,4]';",
+    ]) {
+      const js = `${override}\nexports.default = function (input) { return input; };\n`;
+      expect(sandbox.runBatch(js, [1], {})).toEqual({ ok: true, values: [1] });
+    }
+  });
+
+  test('a batch whose output does not line up with its inputs fails with kind threw', async () => {
+    const sandbox = await loadSandbox();
+    const js = `Array.prototype.toJSON = function () { return [1, 2, 3, 4]; };\nexports.default = function (input) { return input; };\n`;
+    expect(sandbox.runBatch(js, [1], {})).toMatchObject({
+      ok: false,
+      kind: 'threw',
+    });
+  });
+
+  test('a thrown promise is reported as a throw, not a handle error', async () => {
+    const sandbox = await loadSandbox();
+    const result = sandbox.runBatch(fn('throw Promise.resolve(1);'), [1], {});
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.kind).toBe('threw');
+    expect(result.error).not.toContain('Lifetime');
+  });
+
+  test('a promise thrown while loading fails with kind load', async () => {
+    const sandbox = await loadSandbox();
+    const result = sandbox.runBatch('throw Promise.resolve(1);', [1], {});
+    expect(result).toMatchObject({ ok: false, kind: 'load' });
+  });
 });

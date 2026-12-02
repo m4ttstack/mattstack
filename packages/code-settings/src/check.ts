@@ -76,6 +76,10 @@ function moduleShapeDiagnostics(
     out.push({ line: line + 1, column: character + 1, message });
   };
   let defaults = 0;
+  const countDefault = (statement: TS.Statement) => {
+    defaults += 1;
+    if (defaults > 1) at(statement, 'Team code has one export default.');
+  };
   for (const statement of file.statements) {
     if (
       t.isImportDeclaration(statement) ||
@@ -90,7 +94,7 @@ function moduleShapeDiagnostics(
     } else if (t.isExportAssignment(statement)) {
       if (statement.isExportEquals)
         at(statement, 'Use export default, not export =.');
-      else defaults += 1;
+      else countDefault(statement);
     } else if (t.canHaveModifiers(statement)) {
       const modifiers = t.getModifiers(statement) ?? [];
       const exported = modifiers.some(
@@ -101,20 +105,17 @@ function moduleShapeDiagnostics(
       );
       if (exported && !isDefault)
         at(statement, 'Team code exports only its default function.');
-      if (exported && isDefault) defaults += 1;
+      if (exported && isDefault) countDefault(statement);
     }
   }
-  if (defaults > 1)
-    out.push({
-      line: 1,
-      column: 1,
-      message: 'Team code has one export default.',
-    });
   const visit = (node: TS.Node) => {
-    if (
+    const importCall =
       t.isCallExpression(node) &&
-      node.expression.kind === t.SyntaxKind.ImportKeyword
-    )
+      node.expression.kind === t.SyntaxKind.ImportKeyword;
+    const importMeta =
+      t.isMetaProperty(node) &&
+      node.keywordToken === t.SyntaxKind.ImportKeyword;
+    if (importCall || importMeta)
       at(
         node,
         'Team code cannot import. Everything it needs comes in as arguments.'
