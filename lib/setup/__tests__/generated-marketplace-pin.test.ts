@@ -2,7 +2,8 @@
  * Which `ref` a git-subdir plugin source can take, proven against the installed Claude Code under a throwaway HOME
  * and config folder. Claude Code clones with `--branch`, so a branch or tag name works and a bare commit sha or a
  * non-branch ref does not; rt pins a signed org's packs with a tag for that reason, and an update after the tag moves
- * lands the newer commit. Skipped where no `claude` is on PATH (CI).
+ * lands the newer commit. With both a tag and a `sha`, Claude Code checks out the sha, so rt names the accepted commit
+ * too. Skipped where no `claude` is on PATH (CI).
  */
 
 import { describe, expect, test } from "bun:test";
@@ -41,12 +42,12 @@ function filesUnder(dir: string): string[] {
 }
 
 /** Installs plugin `p` from a marketplace whose git-subdir source pins `ref`; returns the installed skill text, or null when the install failed. */
-function installAt(root: string, ref: string, label: string): string | null {
+function installAt(root: string, ref: string, label: string, sha?: string): string | null {
   const home = join(root, `home-${label}`);
   const market = join(root, `market-${label}`);
   mkdirSync(join(market, ".claude-plugin"), { recursive: true });
   mkdirSync(home, { recursive: true });
-  writeFileSync(join(market, ".claude-plugin", "marketplace.json"), JSON.stringify({ name: `m${label}`, owner: { name: "t" }, plugins: [{ name: "p", source: { source: "git-subdir", url: `file://${join(root, "repo")}`, path: "packs/p", ref } }] }));
+  writeFileSync(join(market, ".claude-plugin", "marketplace.json"), JSON.stringify({ name: `m${label}`, owner: { name: "t" }, plugins: [{ name: "p", source: { source: "git-subdir", url: `file://${join(root, "repo")}`, path: "packs/p", ref, ...(sha === undefined ? {} : { sha }) } }] }));
   const env = claudeEnv(root, label);
   Bun.spawnSync([claude!, "plugin", "marketplace", "add", market], { cwd: root, env, stdout: "ignore", stderr: "ignore", timeout: 60_000 });
   const installed = Bun.spawnSync([claude!, "plugin", "install", `p@m${label}`], { cwd: root, env, stdout: "ignore", stderr: "ignore", timeout: 120_000 });
@@ -82,6 +83,28 @@ describe.skipIf(claude === null)("git-subdir pin forms", () => {
       expect(installedSkill(root, "tag")).toContain("hi v2");
       // A bare sha and a refs/mattstack/accepted/* ref failed to install on Claude Code 2.1.334 (the plan's Step 1,
       // ledgered); they are not asserted, since a Claude Code that learns either form changes nothing for rt.
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 300_000);
+
+  test("with both a tag and a sha, Claude Code installs the sha, so a tag moved behind rt's back cannot change what installs", () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "rt-pin-proof-")));
+    try {
+      const repo = join(root, "repo");
+      mkdirSync(join(repo, "packs", "p", ".claude-plugin"), { recursive: true });
+      mkdirSync(join(repo, "packs", "p", "skills", "hello"), { recursive: true });
+      writeFileSync(join(repo, "packs", "p", ".claude-plugin", "plugin.json"), '{"name":"p","version":"1.0.0"}\n');
+      const skill = (v: string) => writeFileSync(join(repo, "packs", "p", "skills", "hello", "SKILL.md"), `---\nname: hello\ndescription: say hi\n---\nhi ${v}\n`);
+      skill("v1");
+      sh(repo, "git", "init", "-q", "-b", "main");
+      sh(repo, "git", "add", "-A");
+      sh(repo, "git", "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-qm", "one");
+      const accepted = sh(repo, "git", "rev-parse", "HEAD");
+      skill("v2");
+      sh(repo, "git", "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-qam", "two");
+      sh(repo, "git", "tag", "mattstack/accepted/team-p", "HEAD");
+      expect(installAt(root, "mattstack/accepted/team-p", "sha", accepted)).toContain("hi v1");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

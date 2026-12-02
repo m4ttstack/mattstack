@@ -131,9 +131,10 @@ describe("signed orgs pin each team pack to its accepted commit", () => {
       await s.check();
       const r = await s.m.gm.writeGeneratedMarketplace(s.w.p, "acme");
       expect(r.skipped).toBeUndefined();
-      expect(generated(s.m, s.w.home).plugins[0].source).toMatchObject({ source: "git-subdir", path: "mattstack/teams/widgets/plugin", ref: "mattstack/accepted/team-widgets" });
+      expect(generated(s.m, s.w.home).plugins[0].source).toMatchObject({ source: "git-subdir", path: "mattstack/teams/widgets/plugin", ref: "mattstack/accepted/team-widgets", sha: s.accepted });
       expect(s.w.git_("rev-parse", "mattstack/accepted/team-widgets^{commit}").trim()).toBe(s.accepted);
-      expect(s.m.gm.packRefs(s.w.p, "acme")).toEqual({ marketplace: "mattstack/accepted/org", teams: { widgets: "mattstack/accepted/team-widgets" }, others: "mattstack/accepted/org" });
+      const orgCommit = s.w.git_("rev-parse", "mattstack/accepted/org^{commit}").trim();
+      expect(s.m.gm.packRefs(s.w.p, "acme")).toEqual({ marketplace: "mattstack/accepted/org", teams: { widgets: "mattstack/accepted/team-widgets" }, others: "mattstack/accepted/org", commits: { "mattstack/accepted/org": orgCommit, "mattstack/accepted/team-widgets": s.accepted } });
     } finally {
       s.cleanup();
     }
@@ -173,7 +174,7 @@ describe("signed orgs pin each team pack to its accepted commit", () => {
     const w = m.world.orgWorld();
     try {
       w.git("checkout", "-q", "-b", "mattstack");
-      expect(m.gm.packRefs(w.p, "acme")).toEqual({ marketplace: m.gm.generatedMarketplaceRef(w.p, w.root), teams: {}, others: m.gm.generatedMarketplaceRef(w.p, w.root) });
+      expect(m.gm.packRefs(w.p, "acme")).toEqual({ marketplace: m.gm.generatedMarketplaceRef(w.p, w.root), teams: {}, others: m.gm.generatedMarketplaceRef(w.p, w.root), commits: {} });
     } finally {
       m.world.cleanupOrgWorlds();
     }
@@ -234,7 +235,7 @@ describe("signed orgs pin each team pack to its accepted commit", () => {
 
   test("a pack folder named like an object's own property is not taken for a listed team", async () => {
     const m = await signedImports();
-    const refs = { marketplace: "mattstack/accepted/org", teams: { widgets: "mattstack/accepted/team-widgets" }, others: "mattstack/accepted/org" };
+    const refs = { marketplace: "mattstack/accepted/org", teams: { widgets: "mattstack/accepted/team-widgets" }, others: "mattstack/accepted/org", commits: {} };
     expect(m.gm.refForPath(refs)("mattstack/teams/constructor/plugin")).toBe("mattstack/accepted/org");
     expect(m.gm.refForPath(refs)("mattstack/teams/__proto__/plugin")).toBe("mattstack/accepted/org");
   });

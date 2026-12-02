@@ -36,7 +36,11 @@ export interface RenderedMarketplace {
 /** The ref each plugin installs from, by its folder in the org repo; null drops a plugin whose scope is held. */
 export type PluginRef = (path: string) => string | null;
 
-export function renderGeneratedMarketplace(orgFile: string, cloneDir: string, ref: string | PluginRef, heldWhy: (path: string) => string = () => "held: not yet trusted"): RenderedMarketplace {
+/**
+ * `shaFor` names the commit a pin tag stands for: Claude Code checks out `sha` when an entry carries both, so a tag moved
+ * by anything but rt (a fetch, a hand edit) cannot change what installs (generated-marketplace-pin.test.ts proves it).
+ */
+export function renderGeneratedMarketplace(orgFile: string, cloneDir: string, ref: string | PluginRef, heldWhy: (path: string) => string = () => "held: not yet trusted", shaFor: (ref: string) => string | undefined = () => undefined): RenderedMarketplace {
   const refFor: PluginRef = typeof ref === "string" ? () => ref : ref;
   let parsed: Record<string, unknown>;
   try {
@@ -69,7 +73,8 @@ export function renderGeneratedMarketplace(orgFile: string, cloneDir: string, re
       dropped.push(`${name}: ${heldWhy(path)}`);
       continue;
     }
-    plugins.push({ ...e, source: { source: "git-subdir", url, path, ref: pinned } });
+    const sha = shaFor(pinned);
+    plugins.push({ ...e, source: { source: "git-subdir", url, path, ref: pinned, ...(sha === undefined ? {} : { sha }) } });
   }
 
   const owner = parsed.owner && typeof parsed.owner === "object" ? parsed.owner : { name: parsed.name };
@@ -84,24 +89,31 @@ export function generatedMarketplaceRef(p: Pick<Probes, "readFile" | "home">, cl
 /**
  * Where a team pack installs from. Unsigned: the data branch for everything, as before. Signed: the org scope's pin tag
  * for the org's marketplace.json and any folder no accepted team owns, each listed team's own pin tag; null for a
- * scope this Mac holds. The tags point at each scope's accepted commit, or this Mac's unpushed one, as the resolver does.
+ * scope this Mac holds. The tags point at each scope's accepted commit, or this Mac's unpushed one, as the resolver does;
+ * `commits` maps each pin tag to that commit.
  */
-export type PackRefs = { marketplace: string | null; teams: Record<string, string | null>; others: string | null };
+export type PackRefs = { marketplace: string | null; teams: Record<string, string | null>; others: string | null; commits: Record<string, string> };
 
 export function packRefs(p: Pick<Probes, "readFile" | "home">, org: string): PackRefs {
   if (!orgIsSigned(org, p.home)) {
     const branch = generatedMarketplaceRef(p, orgDirUnder(p.home, org));
-    return { marketplace: branch, teams: {}, others: branch };
+    return { marketplace: branch, teams: {}, others: branch, commits: {} };
   }
   return signedPackRefs(p, org, signedRecord(p, org));
 }
 
 function signedPackRefs(p: Pick<Probes, "readFile" | "home">, org: string, record: TrustRecord | null): PackRefs {
-  if (record === null) return { marketplace: null, teams: {}, others: null };
-  const pin = (scope: ScopeId): string | null => (scope in record.local || scope in record.state.scopes ? acceptedPinRef(scope) : null);
+  if (record === null) return { marketplace: null, teams: {}, others: null, commits: {} };
+  const commits: Record<string, string> = {};
+  const pin = (scope: ScopeId): string | null => {
+    const commit = record.local[scope]?.commit ?? record.state.scopes[scope]?.commit;
+    if (commit === undefined) return null;
+    commits[acceptedPinRef(scope)] = commit;
+    return acceptedPinRef(scope);
+  };
   const teams: Record<string, string | null> = {};
   for (const team of listedTeams(p, org)) teams[team] = pin(`team:${team}`);
-  return { marketplace: pin("org"), teams, others: pin("org") };
+  return { marketplace: pin("org"), teams, others: pin("org"), commits };
 }
 
 function signedRecord(p: Pick<Probes, "home">, org: string): TrustRecord | null {
@@ -205,6 +217,7 @@ export async function writeGeneratedMarketplace(
       return r !== null && stuck.has(r) ? null : r;
     },
     (path) => (pinned(path) === null ? "held: not yet trusted" : "held: its pin could not be moved to the accepted commit"),
+    (r) => refs.commits[r],
   );
   if (rendered.json === null) return { path, changed: false, skipped: `the org repo's marketplace.json on ${ref} did not parse`, dropped: [] };
 
