@@ -3,7 +3,8 @@
  * no trust record (the spec's case: an IT admin who never joined) as well as from an anchored one.
  *
  * The prior owners and admins whose loss of access it checks are never read from one unauthenticated manifest: with a
- * trust record they are the roles of the org state this Mac accepted; without one they are every owner and admin any
+ * trust record they are the roles of the org state this Mac accepted (and of a newest org change it holds as signed by
+ * someone who lost access, which the recovery then chains on); without one they are every owner and admin any
  * roles block in the tip's history ever named, so a forged newer manifest can add names but never hide a real owner.
  */
 
@@ -56,6 +57,12 @@ function refuse(code: string, title: string, why?: string, next?: string): never
 
 const roleHolders = (roles: OrgRoles): string[] => [...roles.owners, ...roles.admins];
 
+/** The org link this Mac holds as signed by someone who lost access, the newest one its walk found valid; null otherwise. */
+function heldTipLink(record: TrustRecord | null): { manifestHash: string; commit: string } | null {
+  const outcome = record?.outcomes.org;
+  return outcome?.kind === "stale-signer" && outcome.link !== undefined ? outcome.link : null;
+}
+
 /** Who held a role before: the accepted roles with a record, else every owner and admin the tip's history ever named. */
 export async function priorRoleHolders(git: Git, org: string, branch: string, tip: string): Promise<string[]> {
   let record: TrustRecord | null;
@@ -71,6 +78,9 @@ export async function priorRoleHolders(git: Git, org: string, branch: string, ti
   };
   if (accepted !== undefined) {
     add(roleHolders((await orgStateAt(git, accepted.commit)).roles));
+    // A held newest change by someone who left is what a recovery chains on, and what checking Macs judge it against.
+    const held = heldTipLink(record);
+    if (held !== null) add(roleHolders((await orgStateAt(git, held.commit)).roles));
   } else {
     for (const { sha } of await revList(git, ["--full-history", tip, "--", ORG_STORE_REL])) add(roleHolders((await orgStateAt(git, sha)).roles));
   }
@@ -193,7 +203,7 @@ export async function recoverOrg(o: RecoverInput): Promise<RecoverResult> {
     record = null;
   }
   // With a record, the recovery chains on the org state this Mac accepted, so every prior role holder is known to it.
-  if (record !== null && record.state.scopes.org?.manifestHash !== manifestHash(prev)) {
+  if (record !== null && record.state.scopes.org?.manifestHash !== manifestHash(prev) && heldTipLink(record)?.manifestHash !== manifestHash(prev)) {
     refuse("recover-not-walked", "This Mac has not accepted the org's newest signed state yet", "A recovery chains on the state this Mac trusts. Pull the org, then run this again.", "rt team pull");
   }
   const prior = await priorRoleHolders(git, o.org, o.branch, tip);

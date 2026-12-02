@@ -103,6 +103,17 @@ describe("rt team recover", () => {
     expect(loadTrustRecord("acme", "main")?.state.scopes.org).toMatchObject({ seq: 3, commit: head(w) });
   });
 
+  test("a record holding the tip's org change as signed by someone who left still recovers, chained on that change", async () => {
+    const { w, deps } = await world();
+    await walkToHead(w);
+    await w.change({ scope: "org", edit: (root) => writeFileSync(join(root, "mattstack/org/notes.md"), "last words\n"), signer: "owner1" });
+    gone(w, "owner1", "dev1");
+    const held = await walkToHead(w);
+    expect(held.outcomes.org?.kind).toBe("stale-signer");
+    await teamRecover(["--owners", "itadmin", "--yes"], {}, deps);
+    expect(loadTrustRecord("acme", "main")?.state.scopes.org).toMatchObject({ seq: 3, commit: head(w) });
+  });
+
   test("uncommitted changes in the copy refuse before anything is signed", async () => {
     const { w, deps } = await world();
     gone(w, "owner1", "dev1");
