@@ -12,7 +12,7 @@
  * removed in `finally` either way.
  */
 
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { createRealAgeKeySeam, type AgeKeySeam } from "../../home/age-key.ts";
@@ -29,8 +29,31 @@ const NOT_FOUND_MARKER = "could not be found";
 
 export type SigningKeyRead = { privateKey: string; publicKey: string } | { absent: true };
 
+const DIR_PREFIX = "mattstack-signing-";
+/** Far longer than any mint or sign, so a folder this old belongs to a run that was killed before its `finally`. */
+const STALE_MS = 10 * 60_000;
+
+/** Best effort: removes the folders (and any key in them) that killed runs left behind. */
+function sweepStale(): void {
+  try {
+    const now = Date.now();
+    for (const name of readdirSync(tmpdir())) {
+      if (!name.startsWith(DIR_PREFIX)) continue;
+      const dir = join(tmpdir(), name);
+      try {
+        if (now - statSync(dir).mtimeMs > STALE_MS) rmSync(dir, { recursive: true, force: true });
+      } catch {
+        // Gone already, or not ours to read: leave it.
+      }
+    }
+  } catch {
+    // An unreadable temp folder only means nothing is swept.
+  }
+}
+
 function freshDir(): string {
-  return mkdtempSync(join(tmpdir(), "mattstack-signing-"));
+  sweepStale();
+  return mkdtempSync(join(tmpdir(), DIR_PREFIX));
 }
 
 /** The keychain holds an item rt cannot read as a signing key: only a reset replaces it. */

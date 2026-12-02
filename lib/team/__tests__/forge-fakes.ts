@@ -186,7 +186,11 @@ export function fakeGitHub(opts: FakeForgeOpts): FakeForge {
       if (!exists(user)) return fail(404, "Not Found");
       return page(keys.of(user).map((k) => ({ id: k.id, key: bareKey(k.key) })));
     }
-    if (opts.keyScopeMissing && route.startsWith("/user/ssh_signing_keys")) return fail(404, 'Not Found. This API operation needs the "admin:ssh_signing_key" scope.');
+    // gh prints the status line first and the scope hint on a line of its own.
+    if (opts.keyScopeMissing && route.startsWith("/user/ssh_signing_keys")) {
+      return { code: 1, stdout: JSON.stringify({ message: "Not Found" }), stderr: 'gh: Not Found (HTTP 404)\nThis API operation needs the "admin:ssh_signing_key" scope. To request it, run:  gh auth refresh -h github.com -s admin:ssh_signing_key\n' };
+    }
+    if (route === "user" && method === "GET") return okJson({ login: caller, id: 1 });
     if (route === "/user/ssh_signing_keys" && method === "GET") return page(keys.of(caller).map((k) => ({ id: k.id, title: k.title, key: bareKey(k.key) })));
     if (route === "/user/ssh_signing_keys" && method === "POST") {
       writes.push(`${method} ${path}`);
@@ -382,6 +386,7 @@ export function fakeGitLab(opts: FakeForgeOpts): FakeForge {
     if (method !== "GET") writes.push(`${method} ${path}`);
     if (method !== "GET" && opts.readOnly) return fail(403, "Forbidden");
 
+    if (route === "user" && method === "GET") return okJson({ id: ids.get(caller.toLowerCase()), username: caller });
     if (route === "users") {
       const wanted = new URLSearchParams(query).get("username") ?? "";
       const id = ids.get(wanted.toLowerCase());

@@ -67,25 +67,42 @@ async function readPage(p: Probes, ref: ForgeRef, query: string): Promise<{ rows
   return { rows, next: null };
 }
 
-/**
- * Walks the branch's pushes newest first, a page at a time, until `visit`
- * says stop. Each page is its own call with its own timeout, and no page
- * past the one that settles the answer is fetched.
- */
-async function scanRecord(p: Probes, ref: ForgeRef, branch: string, visit: Visit): Promise<ScanEnd> {
-  let query: string | null =
+/** A branch's push record, read a page at a time and kept, so later scans replay the pages already read before fetching more. */
+export interface PushRecord {
+  scan(visit: Visit): Promise<ScanEnd>;
+}
+
+export function createPushRecord(p: Probes, ref: ForgeRef, branch: string): PushRecord {
+  const pages: Push[][] = [];
+  let next: string | null =
     ref.provider === "github" ? `ref=${encodeURIComponent(`refs/heads/${branch}`)}&per_page=${PER_PAGE}` : `action=pushed&per_page=${PER_PAGE}&page=1`;
-  for (let page = 1; page <= MAX_PAGES && query !== null; page++) {
-    const read = await readPage(p, ref, query);
+  let fetching: Promise<"more" | "ended" | "unknown" | "unreadable"> | null = null;
+
+  async function fetchPage(): Promise<"more" | "ended" | "unknown" | "unreadable"> {
+    if (next === null || pages.length >= MAX_PAGES) return "ended";
+    const read = await readPage(p, ref, next);
     if (typeof read === "string") return read;
-    for (const row of read.rows) {
-      const push = toPush(ref, branch, row);
-      if (push && (await visit(push))) return "stopped";
-    }
-    if (ref.provider === "github") query = read.next;
-    else query = read.rows.length < PER_PAGE ? null : `action=pushed&per_page=${PER_PAGE}&page=${page + 1}`;
+    pages.push(read.rows.flatMap((row) => toPush(ref, branch, row) ?? []));
+    if (ref.provider === "github") next = read.next;
+    else next = read.rows.length < PER_PAGE ? null : `action=pushed&per_page=${PER_PAGE}&page=${pages.length + 1}`;
+    return "more";
   }
-  return "exhausted";
+
+  return {
+    async scan(visit) {
+      for (let page = 0; ; page++) {
+        if (page >= pages.length) {
+          // One fetch at a time, so concurrent scans share each page; a failed fetch is not kept.
+          fetching ??= fetchPage().finally(() => (fetching = null));
+          const got = await fetching;
+          if (got === "ended") return "exhausted";
+          if (got !== "more") return got;
+          if (page >= pages.length) return "unknown";
+        }
+        for (const push of pages[page]!) if (await visit(push)) return "stopped";
+      }
+    },
+  };
 }
 
 /**
@@ -98,10 +115,10 @@ export async function wasBranchTip(
   ref: ForgeRef,
   branch: string,
   commit: string,
-  o: { since: string; isAncestor: (a: string, b: string) => Promise<boolean> },
+  o: { since: string; isAncestor: (a: string, b: string) => Promise<boolean>; record?: PushRecord },
 ): Promise<Access> {
   let answer: Access = "unknown";
-  const end = await scanRecord(p, ref, branch, async (push) => {
+  const end = await (o.record ?? createPushRecord(p, ref, branch)).scan(async (push) => {
     if (push.tip === commit) {
       answer = "yes";
       return true;
@@ -120,9 +137,9 @@ export async function wasBranchTip(
   return end === "stopped" ? answer : "unknown";
 }
 
-export async function pusherOf(p: Probes, ref: ForgeRef, branch: string, commit: string): Promise<string | null> {
+export async function pusherOf(p: Probes, ref: ForgeRef, branch: string, commit: string, record?: PushRecord): Promise<string | null> {
   let pusher: string | null = null;
-  await scanRecord(p, ref, branch, async (push) => {
+  await (record ?? createPushRecord(p, ref, branch)).scan(async (push) => {
     if (push.tip !== commit) return false;
     pusher = push.pusher;
     return true;

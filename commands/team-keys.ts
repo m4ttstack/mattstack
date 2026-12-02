@@ -22,7 +22,8 @@ import { createRealProbes, type Probes } from "../lib/setup/probes.ts";
 import { parseOriginUrl } from "../lib/setup/team-settings.ts";
 import { forgeTokenLookupReal, tokenOrNull } from "../lib/team/forge-token.ts";
 import { roleFor } from "../lib/team/roles.ts";
-import { addOwnSigningKey, forgeRefOf, listOwnSigningKeys, listSigningKeys, normalizeKey, removeOwnSigningKey, type ForgeRef } from "../lib/team/signing/forge-keys.ts";
+import { forgeLogin } from "../lib/team/forge.ts";
+import { addOwnSigningKey, forgeRefOf, listOwnSigningKeys, listSigningKeys, normalizeKey, removeOwnSigningKey, type ForgeRef, type OwnSigningKey } from "../lib/team/signing/forge-keys.ts";
 import { createRealSigningKeySeam, ensureSigningKey, readSigningKey, replaceSigningKey, SigningKeyMintError, SigningKeyUnreadableError, type SigningKeySeam } from "../lib/team/signing/keychain-key.ts";
 import { orgStoreFile } from "../lib/team/org-store.ts";
 import { fingerprintOf } from "../lib/team/signing/sshsig.ts";
@@ -162,12 +163,54 @@ function keysPage(ref: ForgeRef): string {
   return ref.provider === "github" ? "https://github.com/settings/keys" : `https://${ref.host}/-/user_settings/ssh_keys`;
 }
 
+/** Any ssh-keygen failure outside the keychain path (fingerprinting a key) as a failure the person can read. */
+async function viaSshKeygen<T>(verb: Verb, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (err) {
+    if (err instanceof UserActionableError) throw err;
+    throw new UserActionableError("keys-keygen", "rt couldn't run ssh-keygen on this Mac", {}, { why: (err as Error).message.split("\n")[0] ?? "", next: `rt team keys ${verb}` });
+  }
+}
+
+function scopeError(ref: ForgeRef): UserActionableError {
+  if (ref.provider === "github") {
+    return new UserActionableError("keys-scope", "Your GitHub sign-in can't manage signing keys", {}, {
+      why: "This Mac's GitHub token was made without admin:ssh_signing_key. Sign in again to grant it; a gh CLI login takes gh auth refresh -h github.com -s admin:ssh_signing_key.",
+      next: "rt setup github sign-in",
+    });
+  }
+  return new UserActionableError("keys-scope", "Your GitLab token can't manage signing keys", {}, { why: "This Mac's GitLab token needs the api scope. Make a new token with api and connect it in setup.", next: "rt setup" });
+}
+
+/**
+ * Keys are added to and removed from the account the token signs in as, so
+ * that account must be the forge username this Mac recorded, or the key would
+ * land on, or `--all` would clear, someone else's account.
+ */
+async function requireOwnAccount(deps: KeysDeps, ref: ForgeRef, username: string, verb: Verb): Promise<void> {
+  const login = await forgeLogin(deps.probes, ref.provider, ref.host, ref.token);
+  if (login === null) throw unreachable(`rt team keys ${verb}`);
+  if (login.toLowerCase() !== username.toLowerCase()) {
+    throw new UserActionableError("keys-wrong-account", `This Mac's forge sign-in is ${login}, not ${username}`, {}, {
+      why: "rt adds and removes signing keys on the signed-in account, so it stopped before changing anything.",
+      next: ref.provider === "github" ? "rt setup github sign-in" : "rt setup",
+    });
+  }
+}
+
+/** Keys rt itself added: titled `mattstack `, and on GitLab added for signing only, never a key that also opens git access. */
+function rtKeys(ref: ForgeRef, own: OwnSigningKey[]): OwnSigningKey[] {
+  return own.filter((key) => key.title.startsWith(RT_TITLE) && (ref.provider === "github" || key.usage === "signing"));
+}
+
 const unreachable = (next: string) =>
   new UserActionableError("keys-forge-unreachable", "rt couldn't reach your forge account to check its signing keys", {}, { why: "The forge did not answer, or this Mac's token can't read your signing keys.", next });
 
 async function addKey(ref: ForgeRef, deps: KeysDeps, publicKey: string, whereThingsStand?: string): Promise<void> {
   const added = await addOwnSigningKey(deps.probes, ref, keyTitle(deps.hostname()), publicKey);
   if (!("refused" in added)) return;
+  if (added.scope) throw scopeError(ref);
   const why = whereThingsStand ? `${added.refused}. ${whereThingsStand}` : added.refused;
   if (added.transient) throw new UserActionableError("keys-forge-unreachable", "rt couldn't reach your forge account to add this Mac's signing key", {}, { why, next: "rt team keys register" });
   throw new UserActionableError("keys-forge-refused", "Your forge account didn't take this Mac's signing key", {}, { why, next: "rt team keys register" });
@@ -179,8 +222,17 @@ export async function registerKey(ctx: KeysContext, deps: KeysDeps): Promise<Key
   const listed = await listSigningKeys(deps.probes, ref, username);
   if (listed === "unknown") throw unreachable("rt team keys register");
   const added = !listed.includes(normalizeKey(publicKey));
-  if (added) await addKey(ref, deps, publicKey);
-  return { fingerprint: await deps.fingerprint(publicKey), registered: true, removed: [], minted, added };
+  if (added) {
+    await requireOwnAccount(deps, ref, username, "register");
+    const own = await listOwnSigningKeys(deps.probes, ref);
+    if (own === "no-scope") throw scopeError(ref);
+    if (own === "unknown") throw unreachable("rt team keys register");
+    if (own.some((key) => key.key === normalizeKey(publicKey))) {
+      throw new UserActionableError("keys-expired", "This Mac's signing key is on your forge account but no longer counts", {}, { why: "The forge keeps it, but it has expired, so it signs nothing.", next: "rt team keys reset" });
+    }
+    await addKey(ref, deps, publicKey);
+  }
+  return { fingerprint: await viaSshKeygen("register", () => deps.fingerprint(publicKey)), registered: true, removed: [], minted, added };
 }
 
 /**
@@ -192,20 +244,22 @@ export async function registerKey(ctx: KeysContext, deps: KeysDeps): Promise<Key
  * since a second reset can no longer find it.
  */
 export async function resetKeys(ctx: KeysContext, deps: KeysDeps, all: boolean): Promise<KeysResult> {
-  const { ref } = requireSigner(ctx);
+  const { username, ref } = requireSigner(ctx);
+  await requireOwnAccount(deps, ref, username, "reset");
   const own = await listOwnSigningKeys(deps.probes, ref);
+  if (own === "no-scope") throw scopeError(ref);
   if (own === "unknown") throw unreachable(all ? "rt team keys reset --all" : "rt team keys reset");
-  const { publicKey, previous } = await fromKeychain("reset", () => replaceSigningKey(deps.keychain));
-  const previousKey = previous === null ? null : normalizeKey(previous);
-  const ours = own.filter((key) => key.title.startsWith(RT_TITLE));
-  const targets = all ? ours : ours.filter((key) => key.key === previousKey);
+  const current = await currentPublicKey(deps);
+  const ours = rtKeys(ref, own);
+  const targets = all ? ours : ours.filter((key) => key.key === current);
+  const targetPrints = await viaSshKeygen("reset", () => Promise.all(targets.map((key) => deps.fingerprint(key.key))));
 
+  const { publicKey, previous } = await fromKeychain("reset", () => replaceSigningKey(deps.keychain));
   const removed: string[] = [];
   const failed: string[] = [];
-  for (const key of targets) {
-    const fingerprint = await deps.fingerprint(key.key);
-    if (await removeOwnSigningKey(deps.probes, ref, key.id)) removed.push(fingerprint);
-    else failed.push(fingerprint);
+  for (const [i, key] of targets.entries()) {
+    if (await removeOwnSigningKey(deps.probes, ref, key.id)) removed.push(targetPrints[i]!);
+    else failed.push(targetPrints[i]!);
   }
   const stand = [
     "This Mac's keychain already holds the new key",
@@ -213,9 +267,9 @@ export async function resetKeys(ctx: KeysContext, deps: KeysDeps, all: boolean):
     failed.length > 0 ? `rt couldn't remove ${failed.join(", ")}; remove it by hand at ${keysPage(ref)}` : null,
   ].filter((part): part is string => part !== null).join(", and ");
   await addKey(ref, deps, publicKey, `${stand}.`);
-  const fingerprint = await deps.fingerprint(publicKey);
+  const fingerprint = await viaSshKeygen("reset", () => deps.fingerprint(publicKey));
   if (failed.length > 0) {
-    throw new UserActionableError("keys-remove-failed", `This Mac's new signing key is on your forge account, but rt couldn't remove the old one (${failed.join(", ")})`, { newFingerprint: fingerprint, stuck: failed, keysPage: keysPage(ref) }, {
+    throw new UserActionableError("keys-remove-failed", `This Mac's new signing key (${fingerprint}) is on your forge account, but rt couldn't remove the old one (${failed.join(", ")})`, { newFingerprint: fingerprint, stuck: failed, keysPage: keysPage(ref) }, {
       why: `The forge refused the removal or did not answer. Remove it by hand at ${keysPage(ref)}; it has the same title as the new key, so match the fingerprint.`,
     });
   }
@@ -231,6 +285,17 @@ export async function resetKeys(ctx: KeysContext, deps: KeysDeps, all: boolean):
   };
 }
 
+/** This Mac's public key before a reset, or null when there is none or it cannot be read. */
+async function currentPublicKey(deps: KeysDeps): Promise<string | null> {
+  try {
+    const read = await fromKeychain("reset", () => readSigningKey(deps.keychain));
+    return "absent" in read ? null : normalizeKey(read.publicKey);
+  } catch (err) {
+    if (err instanceof UserActionableError && err.code === "keys-unreadable") return null;
+    throw err;
+  }
+}
+
 export async function keysStatus(ctx: KeysContext, deps: KeysDeps): Promise<KeysStatus> {
   const none = { removed: [] as [], role: ctx.role.kind };
   let read: Awaited<ReturnType<typeof readSigningKey>>;
@@ -241,7 +306,7 @@ export async function keysStatus(ctx: KeysContext, deps: KeysDeps): Promise<Keys
     throw err;
   }
   if ("absent" in read) return { fingerprint: null, registered: false, unreadable: false, ...none };
-  const fingerprint = await deps.fingerprint(read.publicKey);
+  const fingerprint = await viaSshKeygen("status", () => deps.fingerprint(read.publicKey));
   if (!ctx.username || !ctx.ref) return { fingerprint, registered: null, unreadable: false, ...none };
   const listed = await listSigningKeys(deps.probes, ctx.ref, ctx.username);
   return { fingerprint, registered: listed === "unknown" ? null : listed.includes(normalizeKey(read.publicKey)), unreadable: false, ...none };
@@ -291,7 +356,7 @@ export async function teamKeysRegister(args: string[], _ctx: CommandContext = {}
   if (json) out.payloadOnStdout();
   try {
     const result = await registerKey(await keysContext(deps, args, "register"), deps);
-    if (json) return deps.print(JSON.stringify(envelope({ fingerprint: result.fingerprint, registered: result.registered, removed: result.removed })));
+    if (json) return deps.print(JSON.stringify(envelope({ fingerprint: result.fingerprint, registered: result.registered, removed: result.removed, added: result.added })));
     out.print(...keysBlocks("register", result));
   } catch (err) {
     exitKeysError(err, json, deps);
@@ -303,7 +368,7 @@ export async function teamKeysReset(args: string[], _ctx: CommandContext = {}, d
   if (json) out.payloadOnStdout();
   try {
     const result = await resetKeys(await keysContext(deps, args, "reset"), deps, args.includes("--all"));
-    if (json) return deps.print(JSON.stringify(envelope({ fingerprint: result.fingerprint, registered: result.registered, removed: result.removed })));
+    if (json) return deps.print(JSON.stringify(envelope({ fingerprint: result.fingerprint, registered: result.registered, removed: result.removed, added: result.added, leftOnForge: result.leftOnForge ?? 0 })));
     out.print(...keysBlocks("reset", result));
   } catch (err) {
     exitKeysError(err, json, deps);

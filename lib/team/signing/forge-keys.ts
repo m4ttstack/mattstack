@@ -8,15 +8,28 @@
  * key no longer verifies, so it is not listed.
  */
 
-import type { Probes } from "../../setup/probes.ts";
-import { pagedList, parseJson } from "../forge-access.ts";
+import type { ExecResult, Probes } from "../../setup/probes.ts";
+import { httpStatus, pagedList, parseJson } from "../forge-access.ts";
 import { lookupGitlabUserId } from "../forge.ts";
 import { cliOf, failureKind, failureText, forgeCall, type ForgeRef } from "./forge-call.ts";
 import { bareKey } from "./sshsig.ts";
 
 export { forgeRefOf, type ForgeRef } from "./forge-call.ts";
 
-export type OwnSigningKey = { id: string; title: string; key: string };
+/** `usage`: GitLab's usage_type (absent on GitHub, whose signing keys are their own list). */
+export type OwnSigningKey = { id: string; title: string; key: string; usage?: string };
+
+/**
+ * The token cannot manage signing keys at all. GitHub answers a token
+ * without admin:ssh_signing_key with a 404 on `/user/ssh_signing_keys` (gh
+ * adds a line naming the scope); GitLab answers a token without `api` with a
+ * 403 naming insufficient_scope.
+ */
+function lacksKeyScope(ref: ForgeRef, r: Pick<ExecResult, "code" | "stdout" | "stderr">): boolean {
+  const text = `${r.stdout}\n${r.stderr}`;
+  if (ref.provider === "github") return /needs the "admin:ssh_signing_key" scope/i.test(text) || httpStatus(r) === 404;
+  return /insufficient_scope/i.test(text) || httpStatus(r) === 403;
+}
 
 /** Plan 1's `bareKey`: the `<type> <base64>` part, comment dropped. */
 export const normalizeKey: (publicKey: string) => string = bareKey;
@@ -51,27 +64,31 @@ export async function listSigningKeys(p: Probes, ref: ForgeRef, username: string
     .flatMap((row) => (typeof row.key === "string" ? [normalizeKey(row.key)] : []));
 }
 
-export async function listOwnSigningKeys(p: Probes, ref: ForgeRef): Promise<OwnSigningKey[] | "unknown"> {
+/** "no-scope": the token can never list them (see lacksKeyScope); "unknown": ask again later. */
+export async function listOwnSigningKeys(p: Probes, ref: ForgeRef): Promise<OwnSigningKey[] | "unknown" | "no-scope"> {
   const path = ref.provider === "github" ? "/user/ssh_signing_keys" : "user/keys";
   const r = await forgeCall(p, ref, { method: "GET", path, paginate: true });
-  if (r.code !== 0) return "unknown";
+  if (r.code !== 0) return failureKind(r) !== "transient" && lacksKeyScope(ref, r) ? "no-scope" : "unknown";
   const rows = pagedList(r.stdout, cliOf(ref));
   if (rows === null) return "unknown";
   return signingRows(ref, rows).flatMap((row) =>
       (typeof row.id === "number" || typeof row.id === "string") && typeof row.key === "string"
-        ? [{ id: String(row.id), title: typeof row.title === "string" ? row.title : "", key: normalizeKey(row.key) }]
+        ? [{ id: String(row.id), title: typeof row.title === "string" ? row.title : "", key: normalizeKey(row.key), ...(typeof row.usage_type === "string" ? { usage: row.usage_type } : {}) }]
         : [],
     );
 }
 
-/** `transient`: the forge did not answer (outage, timeout, expired token), so asking again may work. */
-export async function addOwnSigningKey(p: Probes, ref: ForgeRef, title: string, publicKey: string): Promise<{ id: string } | { refused: string; transient: boolean }> {
+/** `transient`: the forge did not answer (outage, timeout, expired token), so asking again may work. `scope`: the token can never add one. */
+export async function addOwnSigningKey(p: Probes, ref: ForgeRef, title: string, publicKey: string): Promise<{ id: string } | { refused: string; transient: boolean; scope?: true }> {
   const key = normalizeKey(publicKey);
   const r =
     ref.provider === "github"
       ? await forgeCall(p, ref, { method: "POST", path: "/user/ssh_signing_keys", fields: [`title=${title}`, `key=${key}`] })
       : await forgeCall(p, ref, { method: "POST", path: "user/keys", fields: [`title=${title}`, `key=${key}`, "usage_type=signing"] });
-  if (r.code !== 0) return { refused: failureText(r), transient: failureKind(r) === "transient" };
+  if (r.code !== 0) {
+    const transient = failureKind(r) === "transient";
+    return { refused: failureText(r), transient, ...(!transient && lacksKeyScope(ref, r) ? { scope: true as const } : {}) };
+  }
   const id = (parseJson(r.stdout) as { id?: unknown } | null)?.id;
   if (typeof id !== "number" && typeof id !== "string") return { refused: "the forge added the key but sent back no id", transient: false };
   return { id: String(id) };
@@ -89,5 +106,5 @@ export async function removeOwnSigningKey(p: Probes, ref: ForgeRef, id: string):
   if (r.code === 0) return true;
   if (failureKind(r) !== "missing") return false;
   const own = await listOwnSigningKeys(p, ref);
-  return own !== "unknown" && !own.some((key) => key.id === id);
+  return Array.isArray(own) && !own.some((key) => key.id === id);
 }

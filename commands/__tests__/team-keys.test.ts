@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { fakeProbes } from "../../lib/setup/__tests__/fakes.ts";
-import { fakeGitHub, type FakeForgeOpts } from "../../lib/team/__tests__/forge-fakes.ts";
+import { fakeGitHub, fakeGitLab, type FakeForgeOpts } from "../../lib/team/__tests__/forge-fakes.ts";
 import { teamLocalPath } from "../../lib/team/team-local.ts";
 import { FakeKeychain } from "../../lib/team/signing/__tests__/fake-keychain.ts";
 import { ensureSigningKey } from "../../lib/team/signing/keychain-key.ts";
@@ -30,15 +30,22 @@ const OTHER_KEY = await freshKey();
 const LAPTOP_KEY = await freshKey();
 
 type Exec = ReturnType<typeof fakeGitHub>["exec"];
+const deletes = (writes: string[]) => writes.filter((w) => w.startsWith("DELETE"));
 
-function world(me: string | null, forgeOpts: Partial<FakeForgeOpts> = {}, o: { wrap?: (exec: Exec) => Exec; noRemote?: boolean; orgs?: string[] } = {}) {
-  const forge = fakeGitHub({ users: ["owner1", "dev1", "dev2", "dev3"], caller: me ?? "owner1", members: { owner1: { level: "admin" }, dev1: { level: "write" } }, ...forgeOpts });
+function world(
+  me: string | null,
+  forgeOpts: Partial<FakeForgeOpts> = {},
+  o: { wrap?: (exec: Exec) => Exec; noRemote?: boolean; orgs?: string[]; provider?: "github" | "gitlab"; signedInAs?: string; fingerprint?: KeysDeps["fingerprint"] } = {},
+) {
+  const make = o.provider === "gitlab" ? fakeGitLab : fakeGitHub;
+  const forge = make({ users: ["owner1", "dev1", "dev2", "dev3"], caller: o.signedInAs ?? me ?? "owner1", members: { owner1: { level: "admin" }, dev1: { level: "write" } }, ...forgeOpts });
+  const remote = o.provider === "gitlab" ? "https://gitlab.com/acme/widgets.git" : "git@github.com:acme/widgets.git";
   const orgs = o.orgs ?? ["acme"];
   const files: Record<string, string> = {};
   for (const org of orgs) {
     files[`${HOME}/.mattstack/orgs/${org}/mattstack/org/settings.org.jsonc`] = JSON.stringify({ "mattstack.org": { owners: ["owner1"], admins: ["dev1"], teams: { widgets: { owners: ["dev2"] } } } });
     files[teamLocalPath(HOME, org)] = JSON.stringify(me === null ? {} : { forgeUsername: me });
-    if (!o.noRemote) files[`${HOME}/.mattstack/orgs/${org}/.git/config`] = '[remote "origin"]\n\turl = git@github.com:acme/widgets.git\n';
+    if (!o.noRemote) files[`${HOME}/.mattstack/orgs/${org}/.git/config`] = `[remote "origin"]\n\turl = ${remote}\n`;
   }
   const probes = fakeProbes({
     home: HOME,
@@ -54,7 +61,7 @@ function world(me: string | null, forgeOpts: Partial<FakeForgeOpts> = {}, o: { w
     print: (s: string) => printed.push(s),
     hostname: () => "studio.local",
     forgeToken: async () => "token",
-    fingerprint: fingerprintOf,
+    fingerprint: o.fingerprint ?? fingerprintOf,
   };
   return { forge, keychain, deps, printed };
 }
@@ -104,9 +111,14 @@ describe("rt team keys register", () => {
     await expect(registerKey(await keysContext(deps, ARGS), deps)).rejects.toMatchObject({ code: "keys-forge-unreachable" });
   });
 
-  test("a token without the signing-key scope is a refusal that names the reason", async () => {
+  test("a token without the signing-key scope says to sign in again, for register and reset", async () => {
     const { deps } = world("owner1", { keyScopeMissing: true });
-    await expect(registerKey(await keysContext(deps, ARGS), deps)).rejects.toMatchObject({ code: "keys-forge-refused" });
+    const ctx = await keysContext(deps, ARGS);
+    for (const run of [() => registerKey(ctx, deps), () => resetKeys(ctx, deps, false)]) {
+      const err = (await run().catch((e: unknown) => e)) as { code: string; why?: string; next?: string };
+      expect(err).toMatchObject({ code: "keys-scope", next: "rt setup github sign-in" });
+      expect(err.why).toContain("admin:ssh_signing_key");
+    }
   });
 });
 
@@ -159,7 +171,7 @@ describe("rt team keys reset", () => {
     const { keychain, deps } = world("owner1", { keyScopeMissing: true });
     await ensureSigningKey(keychain);
     const before = keychain.item;
-    await expect(resetKeys(await keysContext(deps, ARGS), deps, false)).rejects.toMatchObject({ code: "keys-forge-unreachable" });
+    await expect(resetKeys(await keysContext(deps, ARGS), deps, false)).rejects.toMatchObject({ code: "keys-scope" });
     expect(keychain.item).toBe(before);
   });
 });
@@ -340,5 +352,71 @@ describe("the verbs' output", () => {
     const env = JSON.parse(printed.at(-1)!);
     expect(env).toMatchObject({ registered: true, removed: [before.fingerprint] });
     expect(env.fingerprint).not.toBe(before.fingerprint);
+  });
+});
+
+describe("final review fixes", () => {
+  test("a forge sign-in that is another account writes nothing", async () => {
+    const { forge, keychain, deps } = world("owner1", { signingKeys: { dev1: [{ title: "mattstack studio", key: LAPTOP_KEY }] } }, { signedInAs: "dev1" });
+    const ctx = await keysContext(deps, ARGS);
+    await expect(registerKey(ctx, deps)).rejects.toMatchObject({ code: "keys-wrong-account" });
+    await expect(resetKeys(ctx, deps, true)).rejects.toMatchObject({ code: "keys-wrong-account" });
+    expect(forge.writes).toEqual([]);
+    expect(keychain.adds).toBe(1);
+  });
+
+  test("on GitLab, --all takes only keys rt added for signing, never an auth key titled mattstack", async () => {
+    const { forge, deps } = world("owner1", {
+      signingKeys: { owner1: [{ title: "mattstack old", key: LAPTOP_KEY, usage: "signing" }, { title: "mattstack laptop", key: OTHER_KEY, usage: "auth_and_signing" }] },
+    }, { provider: "gitlab" });
+    const result = await resetKeys(await keysContext(deps, ARGS), deps, true);
+    expect(result.removed).toEqual([await fingerprintOf(LAPTOP_KEY)]);
+    expect(forge.keys().owner1!.map((k) => k.title)).toEqual(["mattstack laptop", "mattstack studio"]);
+  });
+
+  test("register and reset work end to end on GitLab", async () => {
+    const { forge, deps } = world("owner1", {}, { provider: "gitlab" });
+    const ctx = await keysContext(deps, ARGS);
+    const reg = await registerKey(ctx, deps);
+    expect(forge.keys().owner1).toEqual([expect.objectContaining({ title: "mattstack studio", usage: "signing" })]);
+    const reset = await resetKeys(ctx, deps, false);
+    expect(reset.removed).toEqual([reg.fingerprint]);
+    expect(forge.keys().owner1).toHaveLength(1);
+  });
+
+  test("an expired GitLab key sends register to reset", async () => {
+    const holder = new FakeKeychain();
+    const { publicKey } = await ensureSigningKey(holder);
+    const { keychain, deps } = world("owner1", { signingKeys: { owner1: [{ title: "mattstack studio", key: publicKey, usage: "signing", expires: "2020-01-01T00:00:00Z" }] } }, { provider: "gitlab" });
+    keychain.item = holder.item;
+    await expect(registerKey(await keysContext(deps, ARGS), deps)).rejects.toMatchObject({ code: "keys-expired", next: "rt team keys reset" });
+  });
+
+  test("a fingerprint that fails during reset leaves the keychain as it was, with an envelope-ready failure", async () => {
+    const failing = async (key: string) => {
+      if (key.startsWith(LAPTOP_KEY.slice(0, 40))) throw new Error("ssh-keygen killed");
+      return fingerprintOf(key);
+    };
+    const { keychain, deps } = world("owner1", { signingKeys: { owner1: [{ title: "mattstack laptop", key: LAPTOP_KEY }] } }, { fingerprint: failing });
+    await ensureSigningKey(keychain);
+    const before = keychain.item;
+    await expect(resetKeys(await keysContext(deps, ARGS), deps, true)).rejects.toMatchObject({ code: "keys-keygen" });
+    expect(keychain.item).toBe(before);
+  });
+
+  test("the remove-failed message names the new key too", async () => {
+    const { deps } = world("owner1", {}, { wrap: failing(/DELETE \/user\/ssh_signing_keys/, 502, "Server Error") });
+    const ctx = await keysContext(deps, ARGS);
+    await registerKey(ctx, deps);
+    const err = (await resetKeys(ctx, deps, false).catch((e: unknown) => e)) as { message: string; extra: { newFingerprint: string } };
+    expect(err.message).toContain(err.extra.newFingerprint);
+  });
+
+  test("the --json envelopes carry added and, for reset, the rt keys left on the forge", async () => {
+    const { deps, printed } = world("owner1", { signingKeys: { owner1: [{ title: "mattstack laptop", key: LAPTOP_KEY }] } });
+    await teamKeysRegister([...ARGS, "--json"], {}, deps);
+    expect(JSON.parse(printed.at(-1)!)).toMatchObject({ added: true });
+    await teamKeysReset([...ARGS, "--json"], {}, deps);
+    expect(JSON.parse(printed.at(-1)!)).toMatchObject({ added: true, leftOnForge: 1 });
   });
 });

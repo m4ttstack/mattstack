@@ -7,7 +7,7 @@
 import type { Probes } from "../../setup/probes.ts";
 import { listSigningKeys, normalizeKey, type ForgeRef } from "./forge-keys.ts";
 import { pushAccessOf, repoAdminOf, repoLevel, type RepoLevel } from "./forge-permission.ts";
-import { wasBranchTip } from "./forge-push-record.ts";
+import { createPushRecord, wasBranchTip } from "./forge-push-record.ts";
 import { isAncestor, type Git } from "./git.ts";
 import type { Access, LiveChecks } from "./types.ts";
 
@@ -46,8 +46,13 @@ function sharingGitlabLookups(p: Probes): Probes {
 }
 
 /** `git` reads the org clone, for whether a push's tip is an ancestor of `since`. */
-export function realLiveChecks(probes: Probes, ref: ForgeRef, branch: string, git: Git): LiveChecks {
+export function realLiveChecks(probes: Probes, forgeRef: ForgeRef, branch: string, git: Git): LiveChecks {
+  // A copy, so the caller's own repo level (cached per ForgeRef) lives exactly as long as this value.
+  const ref = { ...forgeRef };
   const p = ref.provider === "gitlab" ? sharingGitlabLookups(probes) : probes;
+  const record = createPushRecord(p, ref, branch);
+  const ancestry = memo<boolean>();
+  const ancestor = (a: string, b: string) => ancestry(`${a}\0${b}`, () => isAncestor(git, a, b));
   const keys = memo<string[] | "unknown">();
   const levels = memo<RepoLevel>();
   const tips = memo<Access>();
@@ -68,7 +73,7 @@ export function realLiveChecks(probes: Probes, ref: ForgeRef, branch: string, gi
       return repoAdminOf(await levelOf(username));
     },
     wasTip(commit, since) {
-      return tips(`${commit}\0${since}`, () => wasBranchTip(p, ref, branch, commit, { since, isAncestor: (a, b) => isAncestor(git, a, b) }));
+      return tips(`${commit}\0${since}`, () => wasBranchTip(p, ref, branch, commit, { since, isAncestor: ancestor, record }));
     },
   };
 }

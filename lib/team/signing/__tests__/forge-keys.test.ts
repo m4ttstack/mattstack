@@ -47,8 +47,8 @@ for (const [name, make] of Object.entries(FORGES)) {
       if (!("id" in added)) throw new Error(added.refused);
       const own = await listOwnSigningKeys(p, ref);
       expect(own).toEqual([
-        { id: expect.any(String), title: "laptop", key: KEY_B },
-        { id: added.id, title: "mattstack mac1", key: KEY_A },
+        expect.objectContaining({ id: expect.any(String), title: "laptop", key: KEY_B }),
+        expect.objectContaining({ id: added.id, title: "mattstack mac1", key: KEY_A }),
       ]);
     });
 
@@ -89,6 +89,11 @@ for (const [name, make] of Object.entries(FORGES)) {
 }
 
 describe("GitLab key usage", () => {
+  test("own keys carry GitLab's usage_type", async () => {
+    const { p, ref } = FORGES.gitlab({ users: USERS, caller: "dev1", signingKeys: { dev1: [{ title: "a", key: KEY_A, usage: "signing" }, { title: "b", key: KEY_B }] } });
+    expect(((await listOwnSigningKeys(p, ref)) as { usage?: string }[]).map((k) => k.usage)).toEqual(["signing", "auth_and_signing"]);
+  });
+
   test("an auth-only GitLab key is not a signing key", async () => {
     const { p, ref } = FORGES.gitlab({
       users: USERS,
@@ -113,7 +118,7 @@ describe("tokens that cannot reach the signing-key list", () => {
   test("GitHub's 404 for a token without admin:ssh_signing_key is not a removal", async () => {
     const { p, ref } = FORGES.github({ users: USERS, caller: "dev1", signingKeys: { dev1: [{ title: "mattstack old", key: KEY_A }] }, keyScopeMissing: true });
     expect(await removeOwnSigningKey(p, ref, "1")).toBe(false);
-    expect(await listOwnSigningKeys(p, ref)).toBe("unknown");
+    expect(await listOwnSigningKeys(p, ref)).toBe("no-scope");
   });
 });
 

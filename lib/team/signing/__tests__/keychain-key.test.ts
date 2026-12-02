@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { existsSync } from "fs";
+import { existsSync, mkdirSync, rmSync, utimesSync } from "fs";
+import { tmpdir } from "os";
+import { join } from "path";
 import { dirname } from "path";
 import { ensureSigningKey, keychainSigner, publicKeyOf, readSigningKey, replaceSigningKey, SigningKeyMintError } from "../keychain-key.ts";
 import { verifySig } from "../sshsig.ts";
@@ -102,6 +104,25 @@ describe("the keychain signing key", () => {
     const s = await keychainSigner(seam, "dev1");
     await s.sign(bytes("x"));
     expect(existsSync(keyDirOf(seam, "-Y"))).toBe(false);
+  });
+
+  test("a sign sweeps signing folders a killed run left behind, and leaves fresh ones", async () => {
+    await ensureSigningKey(seam);
+    const s = await keychainSigner(seam, "dev1");
+    const stale = join(tmpdir(), `mattstack-signing-stale-${process.pid}`);
+    const fresh = join(tmpdir(), `mattstack-signing-fresh-${process.pid}`);
+    mkdirSync(stale, { recursive: true });
+    mkdirSync(fresh, { recursive: true });
+    const hourAgo = new Date(Date.now() - 3_600_000);
+    utimesSync(stale, hourAgo, hourAgo);
+    try {
+      await s.sign(bytes("x"));
+      expect(existsSync(stale)).toBe(false);
+      expect(existsSync(fresh)).toBe(true);
+    } finally {
+      rmSync(fresh, { recursive: true, force: true });
+      rmSync(stale, { recursive: true, force: true });
+    }
   });
 
   test("the temp key file is removed even when signing fails", async () => {

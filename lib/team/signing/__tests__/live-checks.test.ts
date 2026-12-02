@@ -16,8 +16,10 @@ function ancestors(c: string, seen = new Set<string>()): Set<string> {
   for (const parent of PARENTS[c] ?? []) if (!seen.has(parent)) (seen.add(parent), ancestors(parent, seen));
   return seen;
 }
+let gitRuns = 0;
 const git: Git = {
   async run(args) {
+    gitRuns++;
     if (args[0] !== "merge-base" || args[1] !== "--is-ancestor") throw new Error(`unexpected git ${args.join(" ")}`);
     const [a, b] = [args[2]!, args[3]!];
     return { code: a === b || ancestors(b).has(a) ? 0 : 1, stdout: "" };
@@ -145,5 +147,31 @@ describe("realLiveChecks on GitLab", () => {
     expect(await live.keyListed("dev1", KEY)).toBe("yes");
     expect(await live.repoAdmin("dev1")).toBe("yes");
     expect(forge.calls.filter((c) => c.includes("users?username=dev1"))).toHaveLength(1);
+  });
+});
+
+describe("final review fixes", () => {
+  test("forgeKeys for a forge user that does not exist is no keys, never unknown", async () => {
+    expect(await world().live.forgeKeys("ghost")).toEqual([]);
+  });
+
+  test("several wasTip calls back to one since read the push record once and ask git each pair once", async () => {
+    const { forge, live } = world();
+    gitRuns = 0;
+    await live.wasTip("m1", "c1");
+    const firstRuns = gitRuns;
+    await live.wasTip("x9", "c1");
+    await live.wasTip("c2", "c1");
+    expect(forge.calls.filter((c) => c.includes("/activity"))).toHaveLength(1);
+    expect(gitRuns).toBe(firstRuns);
+  });
+
+  test("the caller's own level is asked again by a new live-checks value on the same ref", async () => {
+    const forge = fakeGitHub({ users: ["me", "dev1"], caller: "me", members: { me: { level: "read" }, dev1: { level: "admin" } }, hidesPermissionsBelowPush: 404 });
+    const p = fakeProbes({ exec: forge.exec });
+    const ref = forgeRefOf("git@github.com:acme/widgets.git", "token")!;
+    await realLiveChecks(p, ref, "main", git).pushAccess("dev1");
+    await realLiveChecks(p, ref, "main", git).pushAccess("dev1");
+    expect(forge.calls.filter((c) => c === "GET /repos/acme/widgets")).toHaveLength(2);
   });
 });
