@@ -15,7 +15,7 @@ import {
   type CodeWarning,
 } from './runner.ts';
 import type { ServedRow } from './to-code-mr.ts';
-import type { CodeKey } from './types.ts';
+import type { CodeKey, RowCode } from './types.ts';
 
 const CTX: CodeCtx = {
   me: 'kim',
@@ -36,8 +36,18 @@ function team(ts: string): CodeRead {
   return { kind: 'ok', ts, js: compiled.js, team: 'widgets' };
 }
 
-const READY_ALWAYS = `export default function (mr: CodeMR): string | null {\n  return 'team says ' + mr.title.slice(0, 6);\n}\n`;
-const READY_THROWS = `export default function (mr: CodeMR): string | null {\n  throw new Error('no ready today');\n}\n`;
+const READY_ALWAYS = `export default function (mr: CodeMR): ReadyConfig {\n  return { ready: 'team says ' + mr.title.slice(0, 6), actions: [] };\n}\n`;
+const READY_THROWS = `export default function (mr: CodeMR): ReadyConfig {\n  throw new Error('no ready today');\n}\n`;
+/** A ready function whose body returns \`value\`, whatever its type. */
+const readyReturning = (value: string) =>
+  `export default function (mr: CodeMR): ReadyConfig {\n  return (${value}) as unknown as ReadyConfig;\n}\n`;
+/** Old settings whose ready reason is not a draft and whose plan labels
+    and posts, so a fallback's plan is visible. */
+const OLD_PLAN: LegacyRaw = {
+  ready: { signals: ['notDraft'] },
+  readyActions: [{ kind: 'label', names: ['Ready'] }, { kind: 'slack' }],
+  turn: undefined,
+};
 
 type Counting = { sandbox: () => Promise<Sandbox>; batches: unknown[][] };
 
@@ -116,6 +126,7 @@ describe('evaluate', () => {
       expect(byUrl.get(row.webUrl!)).toEqual({
         ...legacy(row),
         ready: `team says ${row.title.slice(0, 6)}`,
+        plan: [],
       });
     }
     expect(warnings).toEqual([]);
@@ -141,7 +152,7 @@ describe('evaluate', () => {
   });
 
   test('team code can read CODE_API_VERSION', async () => {
-    const ts = `export default function (): string | null {\n  return 'v' + CODE_API_VERSION;\n}\n`;
+    const ts = `export default function (): ReadyConfig {\n  return { ready: 'v' + CODE_API_VERSION, actions: [] };\n}\n`;
     const { run } = runner({ 'board.code.ready': team(ts) });
     const { byUrl } = await run.evaluate(ROWS.slice(0, 1), CTX);
     expect(byUrl.get(ROWS[0]!.webUrl!)?.ready).toBe('v1');
@@ -222,18 +233,18 @@ describe('evaluate', () => {
       `[{ kind: 'label', names: ['a,b'] }]`,
       `'clearDraft'`,
     ]) {
-      const ts = `export default function (): ReadyPlan {\n  return ${plan} as unknown as ReadyPlan;\n}\n`;
-      const { run } = runner({ 'board.code.readyActions': team(ts) });
+      const ts = readyReturning(`{ ready: 'x', actions: ${plan} }`);
+      const { run } = runner({ 'board.code.ready': team(ts) });
       const { warnings } = await run.evaluate(ROWS.slice(0, 1), CTX);
       expect(warnings).toMatchObject([
-        { key: 'board.code.readyActions', kind: 'shape' },
+        { key: 'board.code.ready', kind: 'shape' },
       ]);
     }
   });
 
   test('a team plan lands as the row plan, with fields outside the menu dropped', async () => {
-    const ts = `export default function (mr: CodeMR): ReadyPlan {\n  return [{ kind: 'label', names: ['ready'], color: 'red' } as ReadyAction, { kind: 'slack' }];\n}\n`;
-    const { run } = runner({ 'board.code.readyActions': team(ts) });
+    const ts = `export default function (mr: CodeMR): ReadyConfig {\n  return { ready: null, actions: [{ kind: 'label', names: ['ready'], color: 'red' } as ReadyAction, { kind: 'slack' }] };\n}\n`;
+    const { run } = runner({ 'board.code.ready': team(ts) });
     const { byUrl } = await run.evaluate(ROWS.slice(0, 1), CTX);
     expect(byUrl.get(ROWS[0]!.webUrl!)?.plan).toEqual([
       { kind: 'label', names: ['ready'] },
@@ -241,8 +252,143 @@ describe('evaluate', () => {
     ]);
   });
 
+  test('a ReadyConfig fills both the ready reason and the plan', async () => {
+    const ts = readyReturning(
+      `{ ready: 'ship it', actions: [{ kind: 'clearDraft' }, { kind: 'slack' }] }`
+    );
+    const { run } = runner({ 'board.code.ready': team(ts) }, {}, OLD_PLAN);
+    const { byUrl, warnings, teamKeys } = await run.evaluate(ROWS, CTX);
+    expect(warnings).toEqual([]);
+    expect([...teamKeys]).toEqual(['board.code.ready']);
+    for (const row of ROWS)
+      expect(byUrl.get(row.webUrl!)).toEqual({
+        ...legacy(row, OLD_PLAN),
+        ready: 'ship it',
+        plan: [{ kind: 'clearDraft' }, { kind: 'slack' }],
+      });
+  });
+
+  test('one unknown action kind makes the whole result the wrong shape: the old reason, no plan, a shape warning', async () => {
+    const ts = readyReturning(`{ ready: 'x', actions: [{ kind: 'nope' }] }`);
+    const { run } = runner({ 'board.code.ready': team(ts) }, {}, OLD_PLAN);
+    const { byUrl, warnings } = await run.evaluate(ROWS, CTX);
+    for (const row of ROWS)
+      expect(byUrl.get(row.webUrl!)).toEqual({
+        ...legacy(row, OLD_PLAN),
+        plan: [],
+      });
+    expect(warnings).toMatchObject([
+      { key: 'board.code.ready', kind: 'shape' },
+    ]);
+    expect(warnings[0]!.message).toContain('ReadyConfig');
+  });
+
+  test('the old string | null shape is the wrong shape, with a warning naming ReadyConfig', async () => {
+    for (const value of [`'posted'`, 'null']) {
+      const { run } = runner(
+        { 'board.code.ready': team(readyReturning(value)) },
+        {},
+        OLD_PLAN
+      );
+      const { byUrl, warnings } = await run.evaluate(ROWS, CTX);
+      for (const row of ROWS)
+        expect(byUrl.get(row.webUrl!)).toEqual({
+          ...legacy(row, OLD_PLAN),
+          plan: [],
+        });
+      expect(warnings).toMatchObject([
+        { key: 'board.code.ready', kind: 'shape' },
+      ]);
+      expect(warnings[0]!.message).toContain('which is not ReadyConfig');
+    }
+  });
+
+  test('a config missing a field, with an extra field, or not a plain object is the wrong shape', async () => {
+    for (const value of [
+      `{ ready: 'x' }`,
+      `{ actions: [] }`,
+      `{ ready: 'x', actions: [], note: 'hi' }`,
+      `[{ ready: 'x', actions: [] }]`,
+      `{ ready: 3, actions: [] }`,
+      `{ ready: 'x', actions: { kind: 'slack' } }`,
+    ]) {
+      const { run } = runner({
+        'board.code.ready': team(readyReturning(value)),
+      });
+      const { warnings } = await run.evaluate(ROWS.slice(0, 1), CTX);
+      expect({ value, warnings }).toMatchObject({
+        value,
+        warnings: [{ key: 'board.code.ready', kind: 'shape' }],
+      });
+    }
+  });
+
+  test('a blank reason with actions reads as not ready and keeps the actions', async () => {
+    const ts = readyReturning(`{ ready: '  ', actions: [{ kind: 'slack' }] }`);
+    const { run } = runner({ 'board.code.ready': team(ts) });
+    const { byUrl, warnings } = await run.evaluate(ROWS, CTX);
+    expect(warnings).toEqual([]);
+    for (const row of ROWS) {
+      expect(byUrl.get(row.webUrl!)?.ready).toBeNull();
+      expect(byUrl.get(row.webUrl!)?.plan).toEqual([{ kind: 'slack' }]);
+    }
+  });
+
+  test('a throwing ready function gives the old reason and an empty plan', async () => {
+    const { run } = runner(
+      { 'board.code.ready': team(READY_THROWS) },
+      {},
+      OLD_PLAN
+    );
+    const first = await run.evaluate(ROWS, CTX);
+    const inWindow = await run.evaluate(ROWS, CTX);
+    for (const { byUrl } of [first, inWindow])
+      for (const row of ROWS)
+        expect(byUrl.get(row.webUrl!)).toEqual({
+          ...legacy(row, OLD_PLAN),
+          plan: [],
+        });
+  });
+
+  test('a ready sandbox that did not start gives the old reason and an empty plan', async () => {
+    const { run } = runner(
+      { 'board.code.ready': team(READY_ALWAYS) },
+      { sandbox: () => Promise.reject(new Error('wasm would not start')) },
+      OLD_PLAN
+    );
+    const { byUrl } = await run.evaluate(ROWS, CTX);
+    for (const row of ROWS)
+      expect(byUrl.get(row.webUrl!)).toEqual({
+        ...legacy(row, OLD_PLAN),
+        plan: [],
+      });
+  });
+
+  test('with no running ready code (none, unsigned, held, incomplete) the old reason and the old plan apply', async () => {
+    for (const read of [
+      { kind: 'none' },
+      { kind: 'unsigned' },
+      { kind: 'held' },
+      { kind: 'incomplete', ts: READY_ALWAYS, why: 'stale' },
+    ] as CodeRead[]) {
+      const { run } = runner({ 'board.code.ready': read }, {}, OLD_PLAN);
+      const { byUrl } = await run.evaluate(ROWS, CTX);
+      for (const row of ROWS)
+        expect(byUrl.get(row.webUrl!)).toEqual(legacy(row, OLD_PLAN));
+      expect(legacy(ROWS[0]!, OLD_PLAN).plan).toHaveLength(2);
+    }
+  });
+
+  test('a failing turn key keeps the old ready plan', async () => {
+    const ts = `export default function (): AuthorReason | null {\n  throw new Error('no turn');\n}\n`;
+    const { run } = runner({ 'board.code.authorTurn': team(ts) }, {}, OLD_PLAN);
+    const { byUrl } = await run.evaluate(ROWS, CTX);
+    for (const row of ROWS)
+      expect(byUrl.get(row.webUrl!)).toEqual(legacy(row, OLD_PLAN));
+  });
+
   test('an 81-character reason is truncated to 80, not a failure', async () => {
-    const ts = `export default function (): string | null {\n  return 'x'.repeat(81);\n}\n`;
+    const ts = `export default function (): ReadyConfig {\n  return { ready: 'x'.repeat(81), actions: [] };\n}\n`;
     const { run } = runner({ 'board.code.ready': team(ts) });
     const { byUrl, warnings } = await run.evaluate(ROWS.slice(0, 1), CTX);
     expect(warnings).toEqual([]);
@@ -289,7 +435,7 @@ describe('evaluate', () => {
   });
 
   test('a row whose threads arrive later runs again', async () => {
-    const ts = `export default function (mr: CodeMR): string | null {\n  return mr.threads === undefined ? null : 'threads ' + mr.threads.awaiting;\n}\n`;
+    const ts = `export default function (mr: CodeMR): ReadyConfig {\n  return { ready: mr.threads === undefined ? null : 'threads ' + mr.threads.awaiting, actions: [] };\n}\n`;
     const { run, batches } = runner({ 'board.code.ready': team(ts) });
     const early = fixtureRow({
       threadSummary: undefined,
@@ -348,7 +494,7 @@ describe('evaluate', () => {
   });
 
   test('a .ts with a type error but a working .js runs, and warns types on the next refresh', async () => {
-    const ts = `export default function (mr: CodeMR): string | null {\n  const n: number = mr.title;\n  return 'ran';\n}\n`;
+    const ts = `export default function (mr: CodeMR): ReadyConfig {\n  const n: number = mr.title;\n  return { ready: 'ran', actions: [] };\n}\n`;
     const compiled = compileCode(ts);
     if (!compiled.ok) throw new Error('did not compile');
     const { run, scheduled } = runner({
@@ -406,7 +552,7 @@ describe('evaluate: fix round', () => {
   });
 
   test('an empty or blank ready reason reads as not ready', async () => {
-    const blank = `export default function (mr: CodeMR): string | null {\n  return mr.title.length > 3 ? '   ' : '';\n}\n`;
+    const blank = `export default function (mr: CodeMR): ReadyConfig {\n  return { ready: mr.title.length > 3 ? '   ' : '', actions: [] };\n}\n`;
     const { run } = runner({ 'board.code.ready': team(blank) });
     const { byUrl, warnings } = await run.evaluate(ROWS, CTX);
     for (const row of ROWS) expect(byUrl.get(row.webUrl!)?.ready).toBeNull();
@@ -438,7 +584,7 @@ describe('evaluate: fix round', () => {
   });
 
   test('a function that reads absent late fields without a guard throws, and stays fallen back until its .js changes (spec: a failure sticks)', async () => {
-    const unguarded = `export default function (mr: CodeMR): string | null {\n  return mr.threads!.awaiting > 0 ? 'busy' : null;\n}\n`;
+    const unguarded = `export default function (mr: CodeMR): ReadyConfig {\n  return { ready: mr.threads!.awaiting > 0 ? 'busy' : null, actions: [] };\n}\n`;
     const early = fixtureRow({
       threadSummary: undefined,
       myThreads: undefined,
@@ -459,51 +605,107 @@ describe('evaluate: fix round', () => {
 });
 
 describe('runOne', () => {
+  const asConfig = (code: RowCode) => ({
+    ready: code.ready,
+    actions: code.plan,
+  });
+
   test('a key with no team code answers the legacy value', async () => {
-    const { run } = runner({});
+    const { run } = runner({}, {}, OLD_PLAN);
     const row = ROWS[0]!;
-    expect(await run.runOne('board.code.readyActions', row, CTX)).toEqual({
+    expect(await run.runOne('board.code.ready', row, CTX)).toEqual({
       ok: true,
-      value: legacy(row).plan,
+      value: asConfig(legacy(row, OLD_PLAN)),
       source: 'legacy',
     });
   });
 
   test('team code answers its value for that row', async () => {
-    const ts = `export default function (): ReadyPlan {\n  return [{ kind: 'label', names: ['ready'] }, { kind: 'slack' }];\n}\n`;
-    const { run } = runner({ 'board.code.readyActions': team(ts) });
-    expect(await run.runOne('board.code.readyActions', ROWS[0]!, CTX)).toEqual({
+    const ts = `export default function (): ReadyConfig {\n  return { ready: 'go', actions: [{ kind: 'label', names: ['ready'] }, { kind: 'slack' }] };\n}\n`;
+    const { run } = runner({ 'board.code.ready': team(ts) });
+    expect(await run.runOne('board.code.ready', ROWS[0]!, CTX)).toEqual({
       ok: true,
-      value: [{ kind: 'label', names: ['ready'] }, { kind: 'slack' }],
+      value: {
+        ready: 'go',
+        actions: [{ kind: 'label', names: ['ready'] }, { kind: 'slack' }],
+      },
       source: 'team',
     });
   });
 
   test('a failing run answers the warning and marks the key failed for the next refresh', async () => {
-    const ts = `export default function (): ReadyPlan {\n  throw new Error('no plan');\n}\n`;
-    const { run, batches } = runner({ 'board.code.readyActions': team(ts) });
-    const answer = await run.runOne('board.code.readyActions', ROWS[0]!, CTX);
+    const { run, batches } = runner(
+      { 'board.code.ready': team(READY_THROWS) },
+      {},
+      OLD_PLAN
+    );
+    const answer = await run.runOne('board.code.ready', ROWS[0]!, CTX);
     expect(answer).toMatchObject({
       ok: false,
-      warning: { key: 'board.code.readyActions', kind: 'threw' },
+      warning: { key: 'board.code.ready', kind: 'threw' },
     });
     const { warnings } = await run.evaluate(ROWS, CTX);
     expect(warnings).toMatchObject([
-      { key: 'board.code.readyActions', kind: 'threw' },
+      { key: 'board.code.ready', kind: 'threw' },
     ]);
     expect(batches).toHaveLength(1);
-    expect(await run.runOne('board.code.readyActions', ROWS[0]!, CTX)).toEqual({
+  });
+
+  test('inside the failure window a click runs nothing and answers the failure, not the old plan', async () => {
+    const { run, batches } = runner(
+      { 'board.code.ready': team(READY_THROWS) },
+      {},
+      OLD_PLAN
+    );
+    await run.evaluate(ROWS, CTX);
+    const answer = await run.runOne('board.code.ready', ROWS[0]!, {
+      ...CTX,
+      now: '2026-11-22T12:04:00.000Z',
+    });
+    expect(answer).toMatchObject({
+      ok: false,
+      warning: { key: 'board.code.ready', kind: 'threw' },
+    });
+    if (answer.ok) throw new Error('expected a failure');
+    expect(answer.warning.message).toContain('no ready today');
+    expect(batches).toHaveLength(1);
+  });
+
+  test('a sandbox that did not start answers the failure, not the old plan', async () => {
+    const { run } = runner(
+      { 'board.code.ready': team(READY_ALWAYS) },
+      { sandbox: () => Promise.reject(new Error('wasm would not start')) },
+      OLD_PLAN
+    );
+    const answer = await run.runOne('board.code.ready', ROWS[0]!, CTX);
+    expect(answer).toMatchObject({
+      ok: false,
+      warning: { key: 'board.code.ready', kind: 'load' },
+    });
+    if (answer.ok) throw new Error('expected a failure');
+    expect(answer.warning.message).toContain('wasm would not start');
+  });
+
+  test('a held key answers the legacy value, as the menu showed', async () => {
+    const { run } = runner(
+      { 'board.code.ready': { kind: 'held' } },
+      {},
+      OLD_PLAN
+    );
+    const row = ROWS[0]!;
+    expect(await run.runOne('board.code.ready', row, CTX)).toEqual({
       ok: true,
-      value: [],
+      value: asConfig(legacy(row, OLD_PLAN)),
       source: 'legacy',
     });
   });
 
-  test('a held key answers the legacy value, as the menu showed', async () => {
-    const { run } = runner({ 'board.code.readyActions': { kind: 'held' } });
-    expect(await run.runOne('board.code.readyActions', ROWS[0]!, CTX)).toEqual({
+  test('a turn key answers its own field', async () => {
+    const { run } = runner({});
+    const row = ROWS[0]!;
+    expect(await run.runOne('board.code.authorTurn', row, CTX)).toEqual({
       ok: true,
-      value: [],
+      value: legacy(row).authorTurn,
       source: 'legacy',
     });
   });
@@ -535,9 +737,6 @@ describe('the convert warning', () => {
   test('it goes away once every key the old values change has code', async () => {
     const reads = {
       'board.code.ready': team(READY_ALWAYS),
-      'board.code.readyActions': team(
-        'export default function (): ReadyPlan {\n  return [];\n}\n'
-      ),
       'board.code.reviewerTurn': team(
         'export default function (): ReviewerReason | null {\n  return null;\n}\n'
       ),
@@ -571,7 +770,6 @@ describe('the convert warning', () => {
   test('an unsigned org gets no warning', async () => {
     const unsigned = {
       'board.code.ready': { kind: 'unsigned' },
-      'board.code.readyActions': { kind: 'unsigned' },
       'board.code.authorTurn': { kind: 'unsigned' },
       'board.code.reviewerTurn': { kind: 'unsigned' },
     } as const;
@@ -583,7 +781,6 @@ describe('the convert warning', () => {
     let reads = 0;
     const all = {
       'board.code.ready': team(READY_ALWAYS),
-      'board.code.readyActions': { kind: 'held' },
       'board.code.authorTurn': { kind: 'held' },
       'board.code.reviewerTurn': { kind: 'held' },
     } as const;
@@ -606,12 +803,10 @@ describe('the convert warning', () => {
           return key === 'board.code.authorTurn'
             ? { kind: 'none' }
             : team(
-                key === 'board.code.readyActions'
-                  ? 'export default function (): ReadyPlan {\n  return [];\n}\n'
-                  : 'export default function (): ReviewerReason | null {\n  return null;\n}\n'
+                'export default function (): ReviewerReason | null {\n  return null;\n}\n'
               );
         },
-        readTeamLegacy: () => ({ ...OLD, readyActions: undefined }),
+        readTeamLegacy: () => ({ ...OLD, turn: { reviewer: [] } }),
       }
     );
     const { byUrl, warnings } = await run.evaluate(ROWS, CTX);
@@ -632,7 +827,7 @@ describe('the convert warning', () => {
     const row = ROWS[0]!;
     expect(await run.runOne('board.code.ready', row, CTX)).toEqual({
       ok: true,
-      value: legacy(row).ready,
+      value: { ready: legacy(row).ready, actions: legacy(row).plan },
       source: 'legacy',
     });
   });
@@ -640,7 +835,6 @@ describe('the convert warning', () => {
   test('a held key is not a key without code', async () => {
     const held = {
       'board.code.ready': { kind: 'held' },
-      'board.code.readyActions': { kind: 'held' },
       'board.code.reviewerTurn': { kind: 'held' },
     } as const;
     const { run } = runner(held, { readTeamLegacy: () => OLD });
@@ -760,10 +954,9 @@ describe('a failure recorded while a run waited for the sandbox', () => {
     const pending = run.runOne('board.code.ready', row, CTX);
     await run.evaluate(ROWS, CTX);
     release();
-    expect(await pending).toEqual({
-      ok: true,
-      value: legacy(row).ready,
-      source: 'legacy',
+    expect(await pending).toMatchObject({
+      ok: false,
+      warning: { key: 'board.code.ready', kind: 'threw' },
     });
     expect(batches).toBe(1);
   });

@@ -1,6 +1,7 @@
 /// <reference path="./api.d.ts" />
 import { describe, expect, spyOn, test } from 'bun:test';
 
+import { compileCode } from '@mattstack/code-settings/check';
 import { loadSandbox } from '@mattstack/code-settings/sandbox';
 import { getDef } from '@mattstack/rt-client';
 import type { ReadyPorts } from '../ready-actions.ts';
@@ -31,7 +32,7 @@ const CTX: CodeCtx = {
 };
 
 const WARNING: CodeWarning = {
-  key: 'board.code.readyActions',
+  key: 'board.code.ready',
   kind: 'threw',
   message: 'boom',
   ownersOnly: false,
@@ -50,7 +51,11 @@ function stubRunner(over: Partial<CodeRunner> = {}): CodeRunner {
       teamKeys: new Set(),
       legacy: { ready: undefined, readyActions: undefined, turn: undefined },
     }),
-    runOne: async () => ({ ok: true, value: [], source: 'legacy' }),
+    runOne: async () => ({
+      ok: true,
+      value: { ready: null, actions: [] },
+      source: 'legacy',
+    }),
     ...over,
   };
 }
@@ -311,8 +316,12 @@ describe('readyPlanFor', () => {
     ];
     const runner = stubRunner({
       runOne: async key => {
-        expect(key).toBe('board.code.readyActions');
-        return { ok: true, value: plan, source: 'team' };
+        expect(key).toBe('board.code.ready');
+        return {
+          ok: true,
+          value: { ready: 'go', actions: plan },
+          source: 'team',
+        };
       },
     });
     const answer = await readyPlanFor(runner, async () => fixtureRow(), CTX);
@@ -378,6 +387,64 @@ describe('readyPlanFor', () => {
       ok: false,
       message: 'boom',
     });
+  });
+});
+
+describe('readyPlanFor with a failing ready function', () => {
+  const THROWS = compileCode(
+    "export default function (): ReadyConfig {\n  throw new Error('no ready today');\n}\n"
+  );
+  const OLD = {
+    ready: { signals: ['notDraft'] },
+    readyActions: [{ kind: 'label', names: ['Ready'] }, { kind: 'slack' }],
+    turn: undefined,
+  };
+
+  test('a click while the ready code fails runs nothing and says why, also inside the window', async () => {
+    if (!THROWS.ok) throw new Error('did not compile');
+    const runner = createCodeRunner({
+      readCode: key =>
+        key === 'board.code.ready'
+          ? {
+              kind: 'ok',
+              ts: 'export default function () {}',
+              js: THROWS.js,
+              team: 'widgets',
+            }
+          : { kind: 'none' },
+      readLegacy: () => OLD,
+      sandbox: loadSandbox,
+      log: () => {},
+    });
+    const calls: string[] = [];
+    const ok = async () => ({ ok: true as const });
+    const ports: ReadyPorts = {
+      clearDraft: async () => (calls.push('clearDraft'), ok()),
+      addLabels: async () => (calls.push('label'), ok()),
+      postTeam: async () => (calls.push('slack'), ok()),
+      addReviewers: async () => (calls.push('reviewers'), ok()),
+      requestTeam: async () => (calls.push('githubTeam'), ok()),
+      notifyPeers: async () => (calls.push('notifyPeers'), ok()),
+    };
+    for (const now of [
+      '2026-11-21T12:00:00.000Z',
+      '2026-11-21T12:03:00.000Z',
+    ]) {
+      const answer = await readyPlanFor(runner, async () => fixtureRow(), {
+        ...CTX,
+        now,
+      });
+      expect(answer).toMatchObject({ ok: false });
+      if (answer.ok) {
+        await runReadyActions({
+          actions: answer.plan,
+          which: 'all',
+          isDraft: false,
+          ports,
+        });
+      } else expect(answer.message).toContain('no ready today');
+    }
+    expect(calls).toEqual([]);
   });
 });
 

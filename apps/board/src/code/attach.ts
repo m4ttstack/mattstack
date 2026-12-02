@@ -198,8 +198,9 @@ export async function attachCode<T extends ServedRow>(
 export type ReadyPlanAnswer =
   { ok: true; plan: ReadyPlan } | { ok: false; message: string };
 
-/** The plan Set to ready carries out for one served row, from team code or
-    the old settings; a failed run carries out nothing. */
+/** The plan Set to ready carries out for one served row: the actions of
+    the team's ready function, or the old settings' plan; failing code
+    carries out nothing. */
 export async function readyPlanFor(
   runner: CodeRunner,
   loadRow: () => Promise<ServedRow>,
@@ -207,11 +208,7 @@ export async function readyPlanFor(
 ): Promise<ReadyPlanAnswer> {
   let answer: Awaited<ReturnType<CodeRunner['runOne']>>;
   try {
-    answer = await runner.runOne(
-      'board.code.readyActions',
-      await loadRow(),
-      ctx
-    );
+    answer = await runner.runOne('board.code.ready', await loadRow(), ctx);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     return {
@@ -220,6 +217,6 @@ export async function readyPlanFor(
     };
   }
   return answer.ok
-    ? { ok: true, plan: answer.value as ReadyPlan }
+    ? { ok: true, plan: (answer.value as ReadyConfig).actions }
     : { ok: false, message: answer.warning.message };
 }

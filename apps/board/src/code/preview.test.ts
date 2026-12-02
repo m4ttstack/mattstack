@@ -34,10 +34,14 @@ function js(ts: string): string {
 }
 
 const READY_ALWAYS = js(
-  `export default function (mr: CodeMR): string | null {\n  return 'always';\n}\n`
+  `export default function (mr: CodeMR): ReadyConfig {\n  return { ready: 'always', actions: [] };\n}\n`
 );
 const READY_THROWS = js(
-  `export default function (mr: CodeMR): string | null {\n  throw new Error('no ready today');\n}\n`
+  `export default function (mr: CodeMR): ReadyConfig {\n  throw new Error('no ready today');\n}\n`
+);
+/** The same ready reasons the rows show now, with a Slack post planned. */
+const ACTIONS_ONLY = js(
+  `export default function (mr: CodeMR): ReadyConfig {\n  return { ready: mr.slack.posted ? 'posted in Slack' : null, actions: [{ kind: 'slack' }] };\n}\n`
 );
 
 function post(body: unknown, headers: Record<string, string> = {}): Request {
@@ -79,13 +83,35 @@ describe('POST /code/preview', () => {
       ROWS.filter(r => r.code.ready !== 'always').map(r => ({
         url: r.webUrl ?? '',
         title: r.title,
-        before: r.code.ready,
-        after: 'always',
+        before: { ready: r.code.ready, actions: r.code.plan },
+        after: { ready: 'always', actions: [] },
       }))
     );
     expect(body.unchanged).toBe(ROWS.length - body.changed.length);
     for (const row of wasNull)
       expect(body.changed.map(c => c.url)).toContain(row.webUrl!);
+  });
+
+  test('an edit that changes only the actions lists every row, before and after as ready and actions', async () => {
+    const res = await codePreviewResponse(
+      post({ key: 'board.code.ready', js: ACTIONS_ONLY }),
+      deps()
+    );
+    const body = (await res.json()) as {
+      ok: true;
+      changed: { url: string; before: unknown; after: unknown }[];
+      unchanged: number;
+    };
+    expect(body.ok).toBe(true);
+    expect(body.unchanged).toBe(0);
+    expect(body.changed).toEqual(
+      ROWS.map(r => ({
+        url: r.webUrl ?? '',
+        title: r.title,
+        before: { ready: r.code.ready, actions: [] },
+        after: { ready: r.code.ready, actions: [{ kind: 'slack' }] },
+      }))
+    );
   });
 
   test('a throwing candidate answers ok: false with its warning', async () => {

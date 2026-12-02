@@ -53,7 +53,6 @@ function servedFromTree(): void {
 
 describe("the code setting type", () => {
   test("the three board keys are team-only code entries with no default", () => {
-    expect(getDef("board.code.readyActions")).toBeUndefined();
     for (const [key, returns] of [
       ["board.code.ready", "ReadyConfig"],
       ["board.code.authorTurn", "AuthorReason | null"],

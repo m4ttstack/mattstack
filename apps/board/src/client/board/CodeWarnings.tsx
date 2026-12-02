@@ -2,7 +2,6 @@ import type { CodeWarning } from '../../code/runner.ts';
 
 const LABEL: Record<string, string> = {
   'board.code.ready': 'ready',
-  'board.code.readyActions': 'ready actions',
   'board.code.authorTurn': 'waiting on author',
   'board.code.reviewerTurn': 'reviewer turn',
 };

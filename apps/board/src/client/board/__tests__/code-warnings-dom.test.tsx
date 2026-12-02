@@ -11,6 +11,8 @@ GlobalRegistrator.register({ url: 'http://localhost/' });
 const { act } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { CodeWarnings } = await import('../CodeWarnings.tsx');
+const { CODE_KEYS } = await import('../../../code/types.ts');
+type CodeKey = import('../../../code/types.ts').CodeKey;
 
 type Warning = Parameters<typeof CodeWarnings>[0]['warnings'][number];
 
@@ -70,4 +72,22 @@ test("the owners' note says the old settings can move to code, with the command"
 
 test('no warnings, no banners', () => {
   expect(show([])).toHaveLength(0);
+});
+
+test('each board code key gets its own name, and ready is one function', () => {
+  const banners = show(
+    (Object.keys(CODE_KEYS) as CodeKey[]).map(key => ({
+      key,
+      kind: 'threw' as const,
+      message: 'boom.',
+      ownersOnly: false,
+    }))
+  );
+  expect(
+    banners.map(b => b.querySelector('.tui-banner-title')!.textContent)
+  ).toEqual([
+    '⚠ ready code failed',
+    '⚠ waiting on author code failed',
+    '⚠ reviewer turn code failed',
+  ]);
 });
