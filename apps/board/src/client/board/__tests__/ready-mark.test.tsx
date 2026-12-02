@@ -59,11 +59,9 @@ test("the flag follows the row's code, not its fields", () => {
   expect(
     renderToStaticMarkup(<ReadyMark mr={{ ...posted, code: NO_CODE }} />)
   ).toBe('');
-  expect(
-    renderToStaticMarkup(
-      <ReadyMark mr={draftReady} />
-    )
-  ).toContain('ready for review: team says so');
+  expect(renderToStaticMarkup(<ReadyMark mr={draftReady} />)).toContain(
+    'ready for review: team says so'
+  );
 });
 
 test('no ready flag on a row from an older server with no code', () => {

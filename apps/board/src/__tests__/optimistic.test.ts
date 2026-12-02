@@ -143,10 +143,7 @@ test("overlayMerging: a fired merge ends the author's turn at once, as the serve
     authorTurn: 'readyToMerge' as const,
     reviewerTurn: 'assigned' as const,
   };
-  const [one] = overlayMerging(
-    [{ ...open('u1'), code }],
-    new Map([['u1', 0]])
-  );
+  const [one] = overlayMerging([{ ...open('u1'), code }], new Map([['u1', 0]]));
   expect(one!.code).toEqual({ ...code, authorTurn: null });
   // A row from an older server has no code to change.
   const [bare] = overlayMerging([open('u2')], new Map([['u2', 0]]));
