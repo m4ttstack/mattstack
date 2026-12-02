@@ -948,3 +948,32 @@ describe("talia #9656: register only clears its own account's record", () => {
   });
 });
 
+describe("talia #9660: register and a finish with deletions left", () => {
+  test("register leaves a replaced-phase record whose --all deletions are not done, and the next reset finishes them", async () => {
+    const M_KEY = (await ensureSigningKey(new FakeKeychain())).publicKey;
+    let failAdd = false;
+    let failM = false;
+    const { forge, deps } = world("owner1", { signingKeys: { owner1: [{ title: "mattstack laptop", key: LAPTOP_KEY }, { title: "mattstack mini", key: M_KEY }] } }, {
+      wrap: (exec) => (argv, opts) => {
+        const call = argv.join(" ");
+        if (failAdd && /POST \/user\/ssh_signing_keys/.test(call)) return { code: 1, stdout: '{"message":"Server Error"}', stderr: "gh: Server Error (HTTP 502)" };
+        if (failM && /DELETE \/user\/ssh_signing_keys\/2$/.test(call)) return { code: 1, stdout: '{"message":"Server Error"}', stderr: "gh: Server Error (HTTP 502)" };
+        return exec(argv, opts);
+      },
+    });
+    const ctx = await keysContext(deps, ARGS);
+    await registerKey(ctx, deps);
+    failAdd = true;
+    await expect(resetKeys(ctx, deps, false)).rejects.toMatchObject({ code: "keys-forge-unreachable" });
+    failAdd = false;
+    failM = true;
+    await expect(resetKeys(ctx, deps, true)).rejects.toMatchObject({ code: "keys-remove-failed" });
+    expect((await registerKey(ctx, deps)).added).toBe(true);
+    expect(deps.probes.exists(keysResetPendingPath(HOME))).toBe(true);
+    failM = false;
+    await resetKeys(ctx, deps, false);
+    expect(forge.keys().owner1!.map((k) => k.title)).toEqual(["mattstack studio"]);
+    expect(deps.probes.exists(keysResetPendingPath(HOME))).toBe(false);
+  });
+});
+
