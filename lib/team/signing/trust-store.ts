@@ -1,14 +1,15 @@
-import { chmodSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeSync } from "fs";
+import { chmodSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeSync } from "fs";
 import { dirname, join } from "path";
-import { trustBranchDir, trustCopyDir, trustRecordPath, trustScopeDir } from "../../../packages/rt-client/src/settings/trust-paths.ts";
+import { trustBranchDir, trustCopyDir, trustLockPath, trustRecordPath, trustScopeDir } from "../../../packages/rt-client/src/settings/trust-paths.ts";
 import { sha256Hex } from "./canonical.ts";
 import { blobs, isAncestor, lsTree, type Git } from "./git.ts";
 import { manifestHash, manifestPath, parseManifest } from "./manifest.ts";
 import type { AcceptedLink, Manifest, OrgIdentity, Outcome, ScopeId, TrustState } from "./types.ts";
 import type { Choice } from "./walk.ts";
 
-/** `tree` is granted only for the `HEAD` sha it names: a `HEAD` that moved without a check reads the copy. */
-export type ServeEntry = { mode: "tree"; head: string } | { mode: "copy"; manifestHash: string } | { mode: "held" };
+import type { ServeEntry } from "../../../packages/rt-client/src/settings/trust-serve.ts";
+
+export type { ServeEntry };
 
 export type Adoption = { scope: ScopeId; kind: "fork" | "merge" | "restore"; keep: string; at: string; by: string };
 
@@ -71,6 +72,16 @@ function writeDurably(path: string, data: string | Uint8Array, mode = 0o600): vo
   }
 }
 
+/** A rename is durable only once its folder is synced. */
+function syncDir(dir: string): void {
+  const fd = openSync(dir, "r");
+  try {
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
+
 /** A reader sees the old record or the new one, never part of either. */
 export function saveTrustRecord(record: TrustRecord): void {
   const path = trustRecordPath(record.org, record.branch);
@@ -79,6 +90,7 @@ export function saveTrustRecord(record: TrustRecord): void {
   try {
     writeDurably(tmp, `${JSON.stringify(record, null, 2)}\n`);
     renameSync(tmp, path);
+    syncDir(dirname(path));
   } catch (err) {
     rmSync(tmp, { force: true });
     throw err;
@@ -117,14 +129,31 @@ export async function writeScopeCopy(git: Git, org: string, branch: string, scop
       if (f.mode === "100755") chmodSync(out, 0o755);
     });
     renameSync(staging, dest);
+    syncDir(dirname(dest));
   } catch (err) {
     rmSync(staging, { recursive: true, force: true });
     if (!existsSync(dest)) throw err;
   }
 }
 
-/** Removes every hash folder (and leftover staging folder) the record does not name. Runs only after the record is saved. */
-function prune(record: TrustRecord): void {
+/** Copies are staged outside the record lock, so a staging folder younger than this may belong to a writer still running. */
+const STAGING_GRACE_MS = 10 * 60 * 1000;
+
+function freshStaging(path: string, name: string): boolean {
+  if (!name.includes(".tmp-")) return false;
+  try {
+    return Date.now() - statSync(path).mtimeMs < STAGING_GRACE_MS;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Removes every hash folder, and every staging folder past its grace, that neither the saved record nor the one it
+ * replaced names. Runs only after the record is saved. Keeping the replaced record's copies for one more write means
+ * a reader that resolved a path just before the switch still reads a whole folder; readers resolve on every read.
+ */
+function prune(record: TrustRecord, replaced: TrustRecord | null): void {
   const named = new Map<string, Set<string>>();
   const name = (scope: ScopeId, hash: string | undefined) => {
     if (hash === undefined) return;
@@ -132,9 +161,11 @@ function prune(record: TrustRecord): void {
     if (!named.has(dir)) named.set(dir, new Set());
     named.get(dir)!.add(hash);
   };
-  for (const [scope, l] of Object.entries(record.state.scopes) as [ScopeId, AcceptedLink][]) name(scope, l.manifestHash);
-  for (const [scope, l] of Object.entries(record.local) as [ScopeId, AcceptedLink][]) name(scope, l.manifestHash);
-  for (const [scope, s] of Object.entries(record.serve) as [ScopeId, ServeEntry][]) if (s.mode === "copy") name(scope, s.manifestHash);
+  for (const r of replaced === null ? [record] : [record, replaced]) {
+    for (const [scope, l] of Object.entries(r.state.scopes) as [ScopeId, AcceptedLink][]) name(scope, l.manifestHash);
+    for (const [scope, l] of Object.entries(r.local) as [ScopeId, AcceptedLink][]) name(scope, l.manifestHash);
+    for (const [scope, s] of Object.entries(r.serve) as [ScopeId, ServeEntry][]) if (s.mode === "copy") name(scope, s.manifestHash);
+  }
   const branchDir = trustBranchDir(record.org, record.branch);
   let scopeDirs: string[];
   try {
@@ -151,8 +182,90 @@ function prune(record: TrustRecord): void {
     } catch {
       continue;
     }
-    for (const h of hashes) if (!keep.has(h)) rmSync(join(dir, h), { recursive: true, force: true });
+    for (const h of hashes) {
+      if (keep.has(h) || freshStaging(join(dir, h), h)) continue;
+      rmSync(join(dir, h), { recursive: true, force: true });
+    }
   }
+}
+
+const LOCK_WAIT_MS = 50;
+const LOCK_TRIES = 200;
+const LOCK_OWNER = "owner";
+
+/** The walk started from a trust state another writer has since replaced; walk again from the saved record. */
+export class StaleWalkError extends Error {
+  constructor(org: string, branch: string) {
+    super(`the ${org} trust record for ${branch} changed while this walk ran; walk again from the saved record`);
+  }
+}
+
+/** Removes the lock only while `token` still owns it, so a holder whose lock was taken over never drops the new one. */
+export function releaseTrustLock(org: string, branch: string, token: string): void {
+  const lock = trustLockPath(org, branch);
+  let owner: string | null = null;
+  try {
+    owner = readFileSync(join(lock, LOCK_OWNER), "utf8");
+  } catch {
+    owner = null;
+  }
+  if (owner === token) rmSync(lock, { recursive: true, force: true });
+}
+
+/**
+ * One writer at a time per record, across processes: a mkdir lock beside the record, holding its owner's token. A lock
+ * left by a dead writer is taken over after the wait, as team-local's record lock does; a lock that still cannot be
+ * taken refuses, and `fn` never runs unlocked. Waits without blocking the event loop.
+ */
+export async function withTrustLock<T>(org: string, branch: string, fn: () => T | Promise<T>, o: { tries?: number; waitMs?: number } = {}): Promise<T> {
+  const lock = trustLockPath(org, branch);
+  const token = `${process.pid}-${Math.random().toString(36).slice(2)}`;
+  mkdirSync(dirname(lock), { recursive: true });
+  const take = (): boolean => {
+    try {
+      mkdirSync(lock);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "EEXIST") return false;
+      throw err;
+    }
+    writeDurably(join(lock, LOCK_OWNER), token);
+    return true;
+  };
+  const tries = o.tries ?? LOCK_TRIES;
+  let held = take();
+  for (let i = 0; i < tries && !held; i++) {
+    await Bun.sleep(o.waitMs ?? LOCK_WAIT_MS);
+    held = take();
+  }
+  if (!held) {
+    rmSync(lock, { recursive: true, force: true });
+    held = take();
+  }
+  if (!held) throw new Error(`could not lock the ${org} trust record for ${branch}`);
+  try {
+    return await fn();
+  } finally {
+    releaseTrustLock(org, branch, token);
+  }
+}
+
+const sameState = (a: TrustState, b: TrustState): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+/** Copies are written before the lock so a slow copy holds no one up; under it they are checked again, since another writer's prune may have removed one meanwhile. */
+async function ensureCopies(git: Git, record: TrustRecord): Promise<void> {
+  for (const links of [record.state.scopes, record.local]) {
+    for (const [scope, l] of Object.entries(links) as [ScopeId, AcceptedLink][]) await writeScopeCopy(git, record.org, record.branch, scope, l.commit, l.manifestHash);
+  }
+}
+
+/** The newer of two local links for each scope, so a link another writer recorded meanwhile is not lost. */
+function mergeLocal(a: TrustRecord["local"], b: TrustRecord["local"]): TrustRecord["local"] {
+  const out: TrustRecord["local"] = { ...a };
+  for (const [scope, l] of Object.entries(b) as [ScopeId, AcceptedLink][]) {
+    const mine = out[scope];
+    if (mine === undefined || l.seq > mine.seq) out[scope] = l;
+  }
+  return out;
 }
 
 const scopesOf = (...maps: Partial<Record<ScopeId, unknown>>[]): ScopeId[] => [...new Set(maps.flatMap((m) => Object.keys(m) as ScopeId[]))].sort();
@@ -174,24 +287,32 @@ async function remoteHas(git: Git, local: AcceptedLink, accepted: AcceptedLink |
 export async function applyWalk(o: { git: Git; record: TrustRecord; result: { outcomes: Partial<Record<ScopeId, Outcome>>; state: TrustState }; tip: string; head: string }): Promise<TrustRecord> {
   const { git, record, tip, head } = o;
   const { state, outcomes } = o.result;
-  const local: TrustRecord["local"] = {};
-  for (const [scope, l] of Object.entries(record.local) as [ScopeId, AcceptedLink][]) {
-    if (!(await remoteHas(git, l, state.scopes[scope], tip))) local[scope] = l;
-  }
-  const serve: TrustRecord["serve"] = {};
-  for (const scope of scopesOf(state.scopes, outcomes, local, record.serve)) {
-    const accepted = state.scopes[scope];
-    if (accepted !== undefined) await writeScopeCopy(git, record.org, record.branch, scope, accepted.commit, accepted.manifestHash);
-    const pending = local[scope];
-    if (outcomes[scope]?.kind === "accepted" && head === tip && pending === undefined) serve[scope] = { mode: "tree", head };
-    else if (pending !== undefined) serve[scope] = { mode: "copy", manifestHash: pending.manifestHash };
-    else if (accepted !== undefined) serve[scope] = { mode: "copy", manifestHash: accepted.manifestHash };
-    else serve[scope] = { mode: "held" };
-  }
-  const next: TrustRecord = { ...record, state, local, outcomes, serve, updatedAt: new Date().toISOString() };
-  saveTrustRecord(next);
-  prune(next);
-  return next;
+  for (const [scope, accepted] of Object.entries(state.scopes) as [ScopeId, AcceptedLink][]) await writeScopeCopy(git, record.org, record.branch, scope, accepted.commit, accepted.manifestHash);
+  return withTrustLock(record.org, record.branch, async () => {
+    // A local link another writer recorded since `record` was read is kept: it is this Mac's own signed state.
+    const onDisk = loadTrustRecord(record.org, record.branch);
+    if (onDisk !== null && !sameState(onDisk.state, record.state)) throw new StaleWalkError(record.org, record.branch);
+    const candidates = mergeLocal(record.local, onDisk?.local ?? {});
+    const local: TrustRecord["local"] = {};
+    for (const [scope, l] of Object.entries(candidates) as [ScopeId, AcceptedLink][]) {
+      if (!(await remoteHas(git, l, state.scopes[scope], tip))) local[scope] = l;
+    }
+    const serve: TrustRecord["serve"] = {};
+    const base = onDisk ?? record;
+    for (const scope of scopesOf(state.scopes, outcomes, local, base.serve)) {
+      const accepted = state.scopes[scope];
+      const pending = local[scope];
+      if (outcomes[scope]?.kind === "accepted" && head === tip && pending === undefined) serve[scope] = { mode: "tree", head };
+      else if (pending !== undefined) serve[scope] = { mode: "copy", manifestHash: pending.manifestHash };
+      else if (accepted !== undefined) serve[scope] = { mode: "copy", manifestHash: accepted.manifestHash };
+      else serve[scope] = { mode: "held" };
+    }
+    const next: TrustRecord = { ...base, state, local, outcomes, serve, updatedAt: new Date().toISOString() };
+    await ensureCopies(git, next);
+    saveTrustRecord(next);
+    prune(next, onDisk);
+    return next;
+  });
 }
 
 /** This Mac's own signed, unpushed link counts as accepted: it is copied, served from the tree at the new `HEAD`, and kept until the remote holds it. */
@@ -199,8 +320,13 @@ export async function recordLocalSign(o: { git: Git; record: TrustRecord; scope:
   const { git, record, scope, manifest, commit, head } = o;
   const link: AcceptedLink = { manifestHash: manifestHash(manifest), seq: manifest.body.seq, commit };
   await writeScopeCopy(git, record.org, record.branch, scope, commit, link.manifestHash);
-  const next: TrustRecord = { ...record, local: { ...record.local, [scope]: link }, serve: { ...record.serve, [scope]: { mode: "tree", head } }, updatedAt: new Date().toISOString() };
-  saveTrustRecord(next);
-  prune(next);
-  return next;
+  return withTrustLock(record.org, record.branch, async () => {
+    const onDisk = loadTrustRecord(record.org, record.branch);
+    const base = onDisk ?? record;
+    const next: TrustRecord = { ...base, local: { ...base.local, [scope]: link }, serve: { ...base.serve, [scope]: { mode: "tree", head } }, updatedAt: new Date().toISOString() };
+    await ensureCopies(git, next);
+    saveTrustRecord(next);
+    prune(next, onDisk);
+    return next;
+  });
 }

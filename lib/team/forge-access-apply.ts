@@ -24,7 +24,7 @@ import { teamRemote } from "./members.ts";
 import { checkedOutBranch, dataBranchOf } from "./org-branch.ts";
 import { POINTER_BRANCH } from "./org-data-branch.ts";
 import { markerState } from "./org-marker.ts";
-import { orgStoreFile } from "./org-store.ts";
+import { servedOrgStoreFile } from "./served.ts";
 import { roleFor, rolesFor } from "./roles.ts";
 import { storedForgeToken } from "./stored-forge-token.ts";
 import { editTeamLocal, readTeamLocal } from "./team-local.ts";
@@ -91,16 +91,17 @@ export function sharedBranchSentence(branch: string, firstPush = false): string 
   return `The org's data is on ${branch}, which the rest of the repo uses too, so rt leaves its rules alone. Move the org's data to its own branch first.`;
 }
 
+/** The served org state: forge access follows only a roster and settings this Mac accepted. */
 export function orgStoreKeys(p: Pick<Probes, "readFile" | "home">, slug: string): Record<string, unknown> {
-  const file = orgStoreFile(p.home, slug);
-  const raw = p.readFile(file);
-  return raw === null ? {} : parseStoreText(file, raw).global;
+  const file = servedOrgStoreFile(p.home, slug);
+  const raw = file === null ? null : p.readFile(file);
+  return raw === null || file === null ? {} : parseStoreText(file, raw).global;
 }
 
 function rosterFor(p: Pick<Probes, "readFile" | "home">, slug: string): RosterEntry[] {
-  const file = orgStoreFile(p.home, slug);
-  const raw = p.readFile(file);
-  return raw === null ? [] : rosterFrom(parseStoreText(file, raw));
+  const file = servedOrgStoreFile(p.home, slug);
+  const raw = file === null ? null : p.readFile(file);
+  return raw === null || file === null ? [] : rosterFrom(parseStoreText(file, raw));
 }
 
 type DataBranch = { kind: "none" } | { kind: "trial"; branch: string; dataBranch: string } | { kind: "own"; branch: string };

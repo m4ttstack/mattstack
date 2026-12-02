@@ -5,7 +5,7 @@ import { dirname, join } from "path";
 import { seedOrg } from "../../../test/org-fixture.ts";
 import { orgDir, orgMarkerPath } from "../paths.ts";
 import { trustCopyDir, trustRecordPath } from "../trust-paths.ts";
-import { headSha, orgIsSigned, servedPath, servedRoot } from "../trust-serve.ts";
+import { headSha, orgIsSigned, servedPath, servedRoot, servedTeamRoot } from "../trust-serve.ts";
 
 const A = "a".repeat(40);
 const B = "b".repeat(40);
@@ -148,5 +148,41 @@ describe("served roots", () => {
       bun.spawnSync = saved.spawnSync;
     }
     expect(calls).toEqual([]);
+  });
+
+  test("a team the accepted roles list but the record does not serve reads as held; an unlisted folder reads from the org scope", () => {
+    clone({ layout: 6 });
+    record({ org: { mode: "copy", manifestHash: HASH } });
+    const store = join(trustCopyDir("acme", "main", "org", HASH), "mattstack/org/settings.org.jsonc");
+    write(store, JSON.stringify({ "mattstack.org": { admins: [], teams: { widgets: { owners: [] } } } }));
+    expect(servedTeamRoot("acme", "widgets")).toBeNull();
+    expect(servedTeamRoot("acme", "loose")).toBe(trustCopyDir("acme", "main", "org", HASH));
+  });
+
+  test("a record that names another org or branch is not served", () => {
+    clone({ layout: 6 });
+    record({ org: { mode: "copy", manifestHash: HASH } });
+    const raw = JSON.parse(readFileSync(trustRecordPath("acme", "main"), "utf8"));
+    write(trustRecordPath("acme", "main"), JSON.stringify({ ...raw, branch: "other" }));
+    expect(servedRoot("acme", "org")).toBeNull();
+    write(trustRecordPath("acme", "main"), JSON.stringify({ ...raw, org: "other" }));
+    expect(servedRoot("acme", "org")).toBeNull();
+  });
+
+  test("a record written after a first read turns the org signed at once", () => {
+    clone({ layout: 5 });
+    expect(servedRoot("acme", "org")).toBe(orgDir("acme"));
+    record({ org: { mode: "held" } });
+    expect(orgIsSigned("acme")).toBe(true);
+    expect(servedRoot("acme", "org")).toBeNull();
+  });
+
+  test("a branch ref that moves only in packed-refs is seen at once", () => {
+    clone({ layout: 6, head: A, packed: true });
+    record({ org: { mode: "tree", head: A } });
+    expect(servedRoot("acme", "org")).toBe(orgDir("acme"));
+    write(join(orgDir("acme"), ".git", "packed-refs"), `# pack-refs with: peeled fully-peeled sorted\n${B} refs/heads/main\n`);
+    expect(headSha("acme")).toBe(B);
+    expect(servedRoot("acme", "org")).toBe(trustCopyDir("acme", "main", "org", HASH));
   });
 });

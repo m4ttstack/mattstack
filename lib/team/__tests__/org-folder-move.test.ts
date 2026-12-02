@@ -22,14 +22,14 @@ function probes(files: Record<string, string>, dirs: Record<string, string[]> = 
 describe("copyOrgRecords", () => {
   test("copies both records to the org's name and stamps movedFrom", () => {
     const p = probes({ [`${RT}/teams/widgets.json`]: record, [`${RT}/invites/widgets.json`]: invites });
-    expect(copyOrgRecords(p, "widgets", "acme")).toEqual({ teams: "copied", invites: "copied" });
+    expect(copyOrgRecords(p, "widgets", "acme")).toEqual({ teams: "copied", invites: "copied", trust: "none" });
     expect(readTeamLocal(p, "acme")).toMatchObject({ joinedByRt: true, forgeUsername: "dev1", movedFrom: "widgets" });
     expect(p.readFile(`${RT}/invites/acme.json`)).toBe(invites);
     expect(p.readFile(`${RT}/teams/widgets.json`)).toBe(record);
   });
   test("a record already under the org's name is left as it is", () => {
     const p = probes({ [`${RT}/teams/widgets.json`]: record, [`${RT}/teams/acme.json`]: '{"forgeUsername":"dev2"}' });
-    expect(copyOrgRecords(p, "widgets", "acme")).toEqual({ teams: "present", invites: "none" });
+    expect(copyOrgRecords(p, "widgets", "acme")).toEqual({ teams: "present", invites: "none", trust: "none" });
     expect(p.readFile(`${RT}/teams/acme.json`)).toBe('{"forgeUsername":"dev2"}');
   });
   test("the copied record lands through a temp file renamed into place", () => {
@@ -45,14 +45,151 @@ describe("copyOrgRecords", () => {
   });
   test("with no team record, the copied invites record carries movedFrom and its handles read as before", () => {
     const p = probes({ [`${RT}/invites/widgets.json`]: invites });
-    expect(copyOrgRecords(p, "widgets", "acme")).toEqual({ teams: "none", invites: "copied" });
+    expect(copyOrgRecords(p, "widgets", "acme")).toEqual({ teams: "none", invites: "copied", trust: "none" });
     expect(readInviteMovedFrom(p, "acme")).toBe("widgets");
     expect(Object.keys(readInviteRecords(p, "acme"))).toEqual(["dev2"]);
     expect(p.exists(`${RT}/teams/acme.json`)).toBe(false);
   });
   test("nothing to copy when folder and org agree or no record exists", () => {
-    expect(copyOrgRecords(probes({ [`${RT}/teams/acme.json`]: record }), "acme", "acme")).toEqual({ teams: "present", invites: "none" });
-    expect(copyOrgRecords(probes({}), "widgets", "acme")).toEqual({ teams: "none", invites: "none" });
+    expect(copyOrgRecords(probes({ [`${RT}/teams/acme.json`]: record }), "acme", "acme")).toEqual({ teams: "present", invites: "none", trust: "none" });
+    expect(copyOrgRecords(probes({}), "widgets", "acme")).toEqual({ teams: "none", invites: "none", trust: "none" });
+  });
+});
+
+const HASH = "1".repeat(64);
+const TRUST = `${RT}/trust`;
+const trustRecord = (org: string) => JSON.stringify({ v: 1, org, branch: "main", serve: { org: { mode: "copy", manifestHash: HASH } } });
+
+/** A trust folder for `org`: a record, one scope copy and the bootstrap marker, with every folder listed for the fake. */
+function trustFiles(org: string): { files: Record<string, string>; dirs: Record<string, string[]> } {
+  const base = `${TRUST}/${org}`;
+  return {
+    files: { [`${base}/main.json`]: trustRecord(org), [`${base}/main/org/${HASH}/mattstack/org/settings.org.jsonc`]: "{}", [`${base}/bootstrapped`]: "" },
+    dirs: { [`${RT}`]: ["teams", "invites", "trust"], [TRUST]: [org], [base]: ["main.json", "main", "bootstrapped"], [`${base}/main`]: ["org"], [`${base}/main/org`]: [HASH], [`${base}/main/org/${HASH}`]: ["mattstack"], [`${base}/main/org/${HASH}/mattstack`]: ["org"], [`${base}/main/org/${HASH}/mattstack/org`]: ["settings.org.jsonc"] },
+  };
+}
+
+describe("the trust folder", () => {
+  test("copies the trust folder to the org's name, with each record's org rewritten, and leaves the old one", () => {
+    const t = trustFiles("widgets");
+    const p = probes({ [`${RT}/teams/widgets.json`]: record, ...t.files }, t.dirs);
+    expect(copyOrgRecords(p, "widgets", "acme")).toEqual({ teams: "copied", invites: "none", trust: "copied" });
+    expect(JSON.parse(p.readFile(`${TRUST}/acme/main.json`)!)).toMatchObject({ org: "acme", branch: "main" });
+    expect(p.readFile(`${TRUST}/acme/main/org/${HASH}/mattstack/org/settings.org.jsonc`)).toBe("{}");
+    expect(p.exists(`${TRUST}/acme/bootstrapped`)).toBe(true);
+    expect(p.readFile(`${TRUST}/widgets/main.json`)).toBe(trustRecord("widgets"));
+  });
+
+  test("a trust folder already under the org's name is left as it is, and none to copy reads none", () => {
+    const t = trustFiles("acme");
+    expect(copyOrgRecords(probes({ ...t.files }, t.dirs), "widgets", "acme").trust).toBe("present");
+    expect(copyOrgRecords(probes({}), "widgets", "acme").trust).toBe("none");
+    expect(copyOrgRecords(probes({ ...t.files }, t.dirs), "acme", "acme").trust).toBe("present");
+  });
+
+  test("cleanup removes the old trust folder once its clone folder is gone, and keeps it while one exists", () => {
+    const moved = JSON.stringify({ joinedByRt: true, forgeUsername: "dev1", movedFrom: "widgets" });
+    const t = trustFiles("widgets");
+    const kept = probes({ [`${RT}/teams/acme.json`]: moved, ...t.files }, t.dirs);
+    expect(cleanupMovedRecords(kept, "acme", (name) => name === "widgets")).toEqual([]);
+    expect(kept.exists(`${TRUST}/widgets/main.json`)).toBe(true);
+    const gone = probes({ [`${RT}/teams/acme.json`]: moved, ...t.files }, t.dirs);
+    expect(cleanupMovedRecords(gone, "acme", () => false)).toContain(`${TRUST}/widgets`);
+    expect(gone.exists(`${TRUST}/widgets/main.json`)).toBe(false);
+  });
+
+  test("a symlink, a writer's lock and a staging folder inside the trust folder are not copied", () => {
+    const t = trustFiles("widgets");
+    t.dirs[`${TRUST}/widgets`]!.push("main.json.lock", "evil");
+    t.dirs[`${TRUST}/widgets/main.json.lock`] = [];
+    t.dirs[`${TRUST}/widgets/main/org`]!.push(`${"2".repeat(64)}.tmp-9-x`);
+    t.dirs[`${TRUST}/widgets/main/org/${"2".repeat(64)}.tmp-9-x`] = [];
+    const p = probes({ [`${RT}/teams/widgets.json`]: record, ...t.files }, t.dirs);
+    (p as unknown as { symlink(target: string, path: string): void }).symlink("/etc", `${TRUST}/widgets/evil`);
+    expect(copyOrgRecords(p, "widgets", "acme").trust).toBe("copied");
+    expect(p.exists(`${TRUST}/acme/main.json.lock`)).toBe(false);
+    expect(p.exists(`${TRUST}/acme/main/org/${"2".repeat(64)}.tmp-9-x`)).toBe(false);
+    expect(p.readDir(`${TRUST}/acme`)).not.toContain("evil");
+  });
+
+  test("a staging folder a dead move left is cleared before the copy", () => {
+    const t = trustFiles("widgets");
+    t.dirs[TRUST]!.push("acme.4242.tmp");
+    t.dirs[`${TRUST}/acme.4242.tmp`] = [];
+    const p = probes({ [`${RT}/teams/widgets.json`]: record, ...t.files }, t.dirs);
+    copyOrgRecords(p, "widgets", "acme");
+    expect(p.exists(`${TRUST}/acme.4242.tmp`)).toBe(false);
+  });
+
+  test("an old trust folder is cleaned up through the trust folder's own tie, with no team or invite record", () => {
+    const t = trustFiles("widgets");
+    const p = probes({ ...t.files }, t.dirs);
+    expect(copyOrgRecords(p, "widgets", "acme")).toEqual({ teams: "none", invites: "none", trust: "copied" });
+    expect(cleanupMovedRecords(p, "acme", () => false)).toContain(`${TRUST}/widgets`);
+    expect(p.exists(`${TRUST}/widgets/main.json`)).toBe(false);
+    expect(p.exists(`${TRUST}/acme/moved-from`)).toBe(false);
+  });
+
+  test("a stale trust folder under the new name, not tied to this move, is set aside for the moving org's", () => {
+    const t = trustFiles("widgets");
+    const stale = trustFiles("acme");
+    const p = probes({ [`${RT}/teams/widgets.json`]: record, ...t.files, ...stale.files }, { ...t.dirs, ...stale.dirs, [TRUST]: ["widgets", "acme"] });
+    expect(copyOrgRecords(p, "widgets", "acme").trust).toBe("copied");
+    expect(JSON.parse(p.readFile(`${TRUST}/acme/main.json`)!).org).toBe("acme");
+    expect(p.readFile(`${TRUST}/acme/moved-from`)).toBe("widgets");
+    expect(p.readDir(TRUST).some((n) => n.startsWith("acme.stale-"))).toBe(true);
+  });
+
+  test("the records stage waits for a trust writer's lock and copies only once it is released", async () => {
+    const t = trustFiles("widgets");
+    t.dirs[`${TRUST}/widgets`]!.push("main.json.lock");
+    t.dirs[`${TRUST}/widgets/main.json.lock`] = [];
+    const p = probes({ [`${RT}/teams/widgets.json`]: record, ...t.files }, { ...t.dirs, ...dirsFor(`${MS}/orgs`, "widgets") });
+    let released = false;
+    setTimeout(() => {
+      p.removeDir(`${TRUST}/widgets/main.json.lock`);
+      released = true;
+    }, 120);
+    const result = await runOrgMove(p, { from: `${MS}/orgs/widgets`, to: `${MS}/orgs/acme`, locate: async () => ({ ok: true, moved: true }) });
+    expect(released).toBe(true);
+    expect(result).toMatchObject({ ok: true, records: { trust: "copied" } });
+  });
+
+  test("cleanup carries a record a writer created under the old name after the copy, and drops set-aside stale folders", () => {
+    const moved = JSON.stringify({ joinedByRt: true, forgeUsername: "dev1", movedFrom: "widgets" });
+    const t = trustFiles("widgets");
+    const p = probes({ [`${RT}/teams/widgets.json`]: record, ...t.files }, { ...t.dirs, [TRUST]: ["widgets", "acme.stale-1"], [`${TRUST}/acme.stale-1`]: [] });
+    copyOrgRecords(p, "widgets", "acme");
+    p.writeFile(`${RT}/teams/acme.json`, moved);
+    p.writeFile(`${TRUST}/widgets/trial.json`, JSON.stringify({ v: 1, org: "widgets", branch: "trial" }));
+    p.calls.renames.length = 0;
+    t.dirs[`${TRUST}/widgets`]!.push("trial.json");
+    cleanupMovedRecords(p, "acme", () => false);
+    expect(JSON.parse(p.readFile(`${TRUST}/acme/trial.json`)!)).toMatchObject({ org: "acme", branch: "trial" });
+    expect(p.exists(`${TRUST}/widgets/trial.json`)).toBe(false);
+    expect(p.exists(`${TRUST}/acme.stale-1`)).toBe(false);
+  });
+
+  test("a move whose folder already has its name takes no trust lock", async () => {
+    const t = trustFiles("acme");
+    t.dirs[`${TRUST}/acme`]!.push("main.json.lock");
+    t.dirs[`${TRUST}/acme/main.json.lock`] = [];
+    const p = probes({ [`${RT}/teams/acme.json`]: record, ...t.files }, { ...t.dirs, ...dirsFor(`${MS}/orgs`, "acme") });
+    const started = Date.now();
+    const result = await runOrgMove(p, { from: `${MS}/orgs/acme`, to: `${MS}/orgs/acme`, locate: async () => ({ ok: true, moved: false }) });
+    expect(result.ok).toBe(true);
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(p.exists(`${TRUST}/acme/main.json.lock`)).toBe(true);
+  });
+
+  test("an interrupted move leaves the old trust folder intact and the new record readable", async () => {
+    const t = trustFiles("widgets");
+    const p = probes({ [`${RT}/teams/widgets.json`]: record, ...t.files }, { ...t.dirs, ...dirsFor(`${MS}/orgs`, "widgets") });
+    const locate: LocateFn = async () => ({ ok: false, error: "identity-mismatch: x" });
+    const result = await runOrgMove(p, { from: `${MS}/orgs/widgets`, to: `${MS}/orgs/acme`, locate });
+    expect(result).toMatchObject({ ok: false, stage: "index", records: { trust: "copied" } });
+    expect(p.readFile(`${TRUST}/widgets/main.json`)).toBe(trustRecord("widgets"));
+    expect(JSON.parse(p.readFile(`${TRUST}/acme/main.json`)!).org).toBe("acme");
   });
 });
 

@@ -179,6 +179,13 @@ export function fakeProbes(opts: FakeProbesOpts = {}): Probes & {
       probes.writeFile(path, (files[path] ?? "") + content);
     },
 
+    copyFile(from, to) {
+      if (!(from in files)) throw Object.assign(new Error(`ENOENT: no such file or directory, copyfile '${from}' -> '${to}'`), { code: "ENOENT" });
+      files[to] = files[from]!;
+      const parentList = dirs[dirname(to)] ?? (dirs[dirname(to)] = []);
+      if (!parentList.includes(basename(to))) parentList.push(basename(to));
+    },
+
     rename(from, to) {
       calls.renames.push([from, to]);
       if (from in dirs) {

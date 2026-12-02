@@ -5,7 +5,7 @@
  * so listing `mattstack/org` keeps `mattstack/mattstack.jsonc` too.
  */
 
-import { join } from "path";
+import { join, resolve } from "path";
 import { rosterFrom, sameUser } from "../../packages/rt-client/src/settings/active-team.ts";
 import { readSection } from "../../packages/rt-client/src/settings/migrate.ts";
 import { getDef } from "../../packages/rt-client/src/settings/registry-machinery.ts";
@@ -33,11 +33,11 @@ export function coneFor(role: OrgRole, listedOn: string[]): string[] {
 }
 
 /** The cone this Mac's role reaches, or null when the clone's own org store cannot be trusted to narrow it. */
-function roleCone(p: Pick<Probes, "readFile" | "home">, dir: string, org: string): string[] | null {
+export function roleConeOf(p: Pick<Probes, "readFile" | "home">, dir: string, org: string): string[] | null {
   const username = readTeamLocal(p, org).forgeUsername ?? null;
   if (username === null) return null;
   // The served org state, so a roster nobody signed never widens or narrows the cone; a held org keeps the full cone.
-  const file = dir === orgDirUnder(p.home, org) ? servedOrgStoreFile(p.home, org) : join(dir, ORG_STORE_REL);
+  const file = resolve(dir) === resolve(orgDirUnder(p.home, org)) ? servedOrgStoreFile(p.home, org) : join(dir, ORG_STORE_REL);
   const raw = file === null ? null : p.readFile(file);
   if (raw === null) return null;
   const store = parseStoreTextStrict(ORG_STORE_REL, raw);
@@ -86,7 +86,7 @@ export interface KeptTeam {
 }
 
 async function coneAndKept(p: Pick<Probes, "exec" | "readFile" | "home">, dir: string, org: string): Promise<{ wanted: string[]; kept: KeptTeam[] }> {
-  const wanted = roleCone(p, dir, org) ?? [...ORG_CLONE_FOLDERS];
+  const wanted = roleConeOf(p, dir, org) ?? [...ORG_CLONE_FOLDERS];
   const kept: KeptTeam[] = [];
   if (!wanted.includes("mattstack")) {
     const branch = await checkedOutBranch(p, dir);

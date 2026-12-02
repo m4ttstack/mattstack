@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
 import { trustCopyDir, trustOrgDir, trustRecordPath } from "../../../../packages/rt-client/src/settings/trust-paths.ts";
 import { cleanupOrgWorlds } from "../../__tests__/org-world.ts";
 import { manifestHash, manifestPath } from "../manifest.ts";
-import { applyWalk, loadTrustRecord, recordLocalSign, saveTrustRecord, writeScopeCopy, type TrustRecord } from "../trust-store.ts";
+import { applyWalk, loadTrustRecord, recordLocalSign, releaseTrustLock, saveTrustRecord, StaleWalkError, withTrustLock, writeScopeCopy, type TrustRecord } from "../trust-store.ts";
 import type { AcceptedLink, ScopeId, TrustState } from "../types.ts";
 import { walk } from "../walk.ts";
 import { chainWorld, setTitle, type ChainWorld } from "./chain-world.ts";
@@ -68,6 +68,7 @@ describe("trust record", () => {
     expect(existsSync(join(trustCopyDir("acme", "main", "team:widgets", next.manifestHash), manifestPath("team:widgets")))).toBe(true);
     expect(loadTrustRecord("acme", "main")).toEqual(atTip);
 
+    rmSync(trustRecordPath("acme", "main"));
     const elsewhere = await walkAndApply(w, await freshRecord(w), { tip, head: w.conversion });
     expect(elsewhere.serve["team:widgets"]).toEqual({ mode: "copy", manifestHash: next.manifestHash });
   });
@@ -142,5 +143,109 @@ describe("trust record", () => {
     }
     expect(loadTrustRecord("acme", "main")).toEqual(old);
     expect(titleIn(trustCopyDir("acme", "main", "team:widgets", oldHash))).toBe("widgets");
+    // The new copy was written before the save failed, and was not pruned.
+    expect(titleIn(trustCopyDir("acme", "main", "team:widgets", result.state.scopes["team:widgets"]!.manifestHash))).toBe("next");
+  });
+
+  test("prune leaves another writer's fresh staging folder and removes a stale one", async () => {
+    const w = await chainWorld();
+    const record = await walkAndApply(w, await freshRecord(w));
+    const scopeDir = dirname(trustCopyDir("acme", "main", "org", record.state.scopes.org!.manifestHash));
+    const fresh = join(scopeDir, `${"9".repeat(64)}.tmp-1-abc`);
+    const stale = join(scopeDir, `${"8".repeat(64)}.tmp-2-def`);
+    mkdirSync(fresh, { recursive: true });
+    mkdirSync(stale, { recursive: true });
+    const hourAgo = new Date(Date.now() - 60 * 60 * 1000);
+    utimesSync(stale, hourAgo, hourAgo);
+    await walkAndApply(w, record);
+    expect(existsSync(fresh)).toBe(true);
+    expect(existsSync(stale)).toBe(false);
+  });
+
+  test("a local link another writer recorded during a walk is kept", async () => {
+    const w = await chainWorld();
+    const remoteTip = head(w);
+    const before = await walkAndApply(w, await freshRecord(w));
+    const { commit, manifest } = await w.change({ scope: "team:widgets", edit: setTitle("mine"), signer: "dev2" });
+    await recordLocalSign({ git: w.git, record: before, scope: "team:widgets", manifest, commit, head: commit });
+    // A walk that started from the record as it was before the local sign.
+    const after = await walkAndApply(w, before, { tip: remoteTip, head: commit });
+    expect(after.local["team:widgets"]?.manifestHash).toBe(manifestHash(manifest));
+    expect(after.serve["team:widgets"]).toEqual({ mode: "copy", manifestHash: manifestHash(manifest) });
+  });
+
+  test("a copy a reader already resolved stays whole through the next walk and goes only on the one after", async () => {
+    const w = await chainWorld();
+    const first = await walkAndApply(w, await freshRecord(w));
+    const resolved = trustCopyDir("acme", "main", "team:widgets", first.state.scopes["team:widgets"]!.manifestHash);
+    const tip1 = (await w.change({ scope: "team:widgets", edit: setTitle("one"), signer: "dev2" })).commit;
+    const second = await walkAndApply(w, first, { tip: tip1, head: w.conversion });
+    expect(second.serve["team:widgets"]).toEqual({ mode: "copy", manifestHash: second.state.scopes["team:widgets"]!.manifestHash });
+    expect(titleIn(resolved)).toBe("widgets");
+    const tip2 = (await w.change({ scope: "team:widgets", edit: setTitle("two"), signer: "dev2" })).commit;
+    await walkAndApply(w, second, { tip: tip2, head: w.conversion });
+    expect(existsSync(resolved)).toBe(false);
+  });
+
+  test("a copy another writer's prune removed while this walk waited for the lock is written again before the save", async () => {
+    const w = await chainWorld();
+    const first = await walkAndApply(w, await freshRecord(w));
+    const tip = (await w.change({ scope: "team:widgets", edit: setTitle("next"), signer: "dev2" })).commit;
+    const result = await walk({ git: w.git, identity: w.identity, branch: w.branch, state: first.state, tip, live: w.live });
+    const copy = trustCopyDir("acme", "main", "team:widgets", result.state.scopes["team:widgets"]!.manifestHash);
+    const lock = `${trustRecordPath("acme", "main")}.lock`;
+    mkdirSync(lock);
+    const pending = applyWalk({ git: w.git, record: first, result, tip, head: tip });
+    for (let i = 0; i < 100 && !existsSync(copy); i++) await Bun.sleep(20);
+    rmSync(copy, { recursive: true });
+    rmSync(lock, { recursive: true });
+    const saved = await pending;
+    expect(saved.serve["team:widgets"]).toEqual({ mode: "tree", head: tip });
+    expect(titleIn(copy)).toBe("next");
+  });
+
+  test("a lock that cannot be taken over is refused and the write never runs", async () => {
+    const w = await chainWorld();
+    saveTrustRecord(await freshRecord(w));
+    mkdirSync(`${trustRecordPath("acme", "main")}.lock`);
+    chmodSync(trustOrgDir("acme"), 0o555);
+    let ran = false;
+    try {
+      await expect(withTrustLock("acme", "main", () => (ran = true), { tries: 1, waitMs: 1 })).rejects.toThrow();
+    } finally {
+      chmodSync(trustOrgDir("acme"), 0o755);
+    }
+    expect(ran).toBe(false);
+  });
+
+  test("a takeover is not undone by the old holder's release", async () => {
+    await chainWorld();
+    const lock = `${trustRecordPath("acme", "main")}.lock`;
+    mkdirSync(lock, { recursive: true });
+    writeFileSync(join(lock, "owner"), "old");
+    await withTrustLock("acme", "main", () => {
+      releaseTrustLock("acme", "main", "old");
+      expect(existsSync(lock)).toBe(true);
+    }, { tries: 1, waitMs: 1 });
+    expect(existsSync(lock)).toBe(false);
+  });
+
+  test("a walk from a state another writer already moved past is refused and the saved record is left alone", async () => {
+    const w = await chainWorld();
+    const stale = await freshRecord(w);
+    const tip = (await w.change({ scope: "team:widgets", edit: setTitle("next"), signer: "dev2" })).commit;
+    const newer = await walkAndApply(w, stale, { tip, head: tip });
+    const result = await walk({ git: w.git, identity: w.identity, branch: w.branch, state: stale.state, tip: w.conversion, live: w.live });
+    await expect(applyWalk({ git: w.git, record: stale, result, tip: w.conversion, head: tip })).rejects.toBeInstanceOf(StaleWalkError);
+    expect(loadTrustRecord("acme", "main")).toEqual(newer);
+  });
+
+  test("fields a walk does not decide come from the saved record", async () => {
+    const w = await chainWorld();
+    const record = await walkAndApply(w, await freshRecord(w));
+    const choice = { scope: "org" as const, kind: "merge" as const, keep: w.conversion };
+    saveTrustRecord({ ...record, choices: [choice] });
+    const after = await walkAndApply(w, record);
+    expect(after.choices).toEqual([choice]);
   });
 });

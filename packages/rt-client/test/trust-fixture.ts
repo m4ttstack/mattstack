@@ -21,10 +21,10 @@ export function fakeHead(org: string, sha: string, branch = "main"): void {
   write(join(git, "refs", "heads", branch), `${sha}\n`);
 }
 
-type Serve = { mode: "tree"; head: string } | { mode: "copy"; manifestHash: string } | { mode: "held" };
+import type { ServeEntry } from "../src/settings/trust-serve.ts";
 
 /** A trust record under the current HOME. `scopes` defaults to every served copy's hash as the accepted link. */
-export function writeTrustRecord(org: string, o: { serve: Partial<Record<ScopeId, Serve>>; scopes?: Record<string, { manifestHash: string; seq: number; commit: string }>; local?: Record<string, unknown>; branch?: string }): void {
+export function writeTrustRecord(org: string, o: { serve: Partial<Record<ScopeId, ServeEntry>>; scopes?: Record<string, { manifestHash: string; seq: number; commit: string }>; local?: Record<string, unknown>; branch?: string }): void {
   const branch = o.branch ?? "main";
   const scopes = o.scopes ?? Object.fromEntries(Object.entries(o.serve).flatMap(([scope, s]) => (s?.mode === "copy" ? [[scope, { manifestHash: s.manifestHash, seq: 1, commit: SHA_A }]] : [])));
   write(

@@ -13,6 +13,7 @@ import { stripJsonc } from "../jsonc.ts";
 import { activeTeamFor } from "../team/active-team.ts";
 import type { Probes } from "./probes.ts";
 import { orgDirUnder } from "../rt-paths.ts";
+import { servedOrgPath, servedTeamDir } from "../team/served.ts";
 import { TEAM_PACK_FOLDER, isUnconvertedTeamPack, remedySentence, unconvertedTeamPackError } from "../team/team-pack-path.ts";
 
 export interface ToolRequirement {
@@ -60,10 +61,10 @@ export function readPackRequirements(p: Pick<Probes, "readDir" | "readFile" | "e
   if (org === "") return [];
   const teamName = team === undefined ? activeTeamFor(p, org).team : team;
   if (teamName === null) return [];
-  const orgDir = orgDirUnder(p.home, org);
-  const teamReq = readTeamRequirements(p, orgDir, teamName);
-  const orgFile = join(orgDir, "mattstack", "org", REQUIREMENTS_FILE);
-  if (!p.exists(orgFile)) return teamReq === null ? [] : [teamReq];
+  // The served state: a required tool nobody signed is never installed or run.
+  const teamReq = readTeamRequirements(p, org, teamName);
+  const orgFile = servedOrgPath(p.home, org, `mattstack/org/${REQUIREMENTS_FILE}`);
+  if (orgFile === null || !p.exists(orgFile)) return teamReq === null ? [] : [teamReq];
   const text = p.readFile(orgFile);
   const orgReq = text === null
     ? { pack: "org", tools: [], integrations: [], error: `could not read ${orgFile}` }
@@ -71,11 +72,12 @@ export function readPackRequirements(p: Pick<Probes, "readDir" | "readFile" | "e
   return [mergeOrgRequirements(teamReq, teamName, orgReq)];
 }
 
-function readTeamRequirements(p: Pick<Probes, "readDir" | "readFile" | "exists" | "home">, orgDir: string, team: string): PackRequirements | null {
-  const teamFolder = join(orgDir, "mattstack", "teams", team);
+function readTeamRequirements(p: Pick<Probes, "readDir" | "readFile" | "exists" | "home">, org: string, team: string): PackRequirements | null {
+  const teamFolder = servedTeamDir(p.home, org, team);
+  if (teamFolder === null) return null;
   // A throw here would fail the whole plan before any row draws, so the reader reports through `error`.
   if (isUnconvertedTeamPack(p, teamFolder, team)) {
-    return { pack: team, tools: [], integrations: [], error: remedySentence(unconvertedTeamPackError(orgDir, team)) };
+    return { pack: team, tools: [], integrations: [], error: remedySentence(unconvertedTeamPackError(orgDirUnder(p.home, org), team)) };
   }
   const file = join(teamFolder, TEAM_PACK_FOLDER, REQUIREMENTS_FILE);
   if (!p.exists(file)) return null;
