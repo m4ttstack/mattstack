@@ -106,8 +106,12 @@ function gitDir(h: string, org: string): string {
 function headBranch(h: string, org: string): string | null {
   const head = readText(join(gitDir(h, org), "HEAD"))?.trim();
   const m = head === undefined ? null : /^ref: refs\/heads\/(.+)$/.exec(head);
-  if (m === null) return null;
-  return m[1]!.split("/").some((part) => part === "" || part === "." || part === "..") ? null : m[1]!;
+  return m === null ? null : plainBranch(m[1]!);
+}
+
+/** A name that can name a trust path: no empty, "." or ".." part, which git never writes and a path would climb on. */
+function plainBranch(name: string): string | null {
+  return name === "" || name.split("/").some((part) => part === "" || part === "." || part === "..") ? null : name;
 }
 
 function packedRef(h: string, org: string, ref: string): string | null {
@@ -151,7 +155,7 @@ function recordBranch(h: string, org: string): string | null {
   const branch = headBranch(h, org);
   if (branch !== null) return branch;
   const remembered = readJsonc(teamLocalPathUnder(h, org))?.dataBranch;
-  return typeof remembered === "string" && remembered !== "" ? remembered : null;
+  return typeof remembered === "string" ? plainBranch(remembered) : null;
 }
 
 const recordCache = new Map<string, { sig: string | null; value: ServedRecord | null }>();

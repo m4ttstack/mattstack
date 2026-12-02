@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from "os";
 import { dirname, join } from "path";
 import { seedOrg } from "../../../test/org-fixture.ts";
-import { orgDir, orgMarkerPath } from "../paths.ts";
+import { orgDir, orgMarkerPath, teamLocalPath } from "../paths.ts";
 import { trustCopyDir, trustRecordPath } from "../trust-paths.ts";
 import { headSha, orgIsSigned, servedPath, servedRoot, servedTeamRoot } from "../trust-serve.ts";
 
@@ -195,6 +195,17 @@ describe("served roots", () => {
     record({ org: { mode: "copy", manifestHash: HASH } });
     for (const name of ["..", "."]) {
       write(join(orgDir("acme"), ".git", "HEAD"), `ref: refs/heads/${name}\n`);
+      expect(() => servedRoot("acme", "org")).not.toThrow();
+      expect(servedRoot("acme", "org")).toBeNull();
+    }
+  });
+
+  test("a detached clone whose remembered data branch is . or .. reads as held, never throws", () => {
+    clone({ layout: 6 });
+    record({ org: { mode: "copy", manifestHash: HASH } });
+    write(join(orgDir("acme"), ".git", "HEAD"), `${A}\n`);
+    for (const dataBranch of ["..", ".", "a/../b"]) {
+      write(teamLocalPath("acme"), JSON.stringify({ dataBranch }));
       expect(() => servedRoot("acme", "org")).not.toThrow();
       expect(servedRoot("acme", "org")).toBeNull();
     }
