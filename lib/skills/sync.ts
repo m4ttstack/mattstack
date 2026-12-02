@@ -1218,11 +1218,11 @@ export async function syncPack(pack: PackInfo, engine: SyncEngine, deps: SyncDep
     const heldScopes: ScopeId[] = "heldScopes" in commit && Array.isArray(commit.heldScopes) ? commit.heldScopes : [];
     const heldNext = "Run this again once an owner's rt has put the held scope back";
     if (commit.code !== 0) return heldWhy !== null ? abandon(heldWhy, [], versionStaged, refused, heldNext) : stop(`git commit failed: ${commit.stderr.trim()}`, versionStaged);
-    // A held pack scope means the edits and the bump are not in the commit, so nothing about this pack was published.
-    if (inClone !== null && heldScopes.includes(packScopeIn(inClone, pack.dir))) return abandon(heldWhy!, [], versionStaged, refused, heldNext);
-    if (heldWhy !== null) warnings.push(heldWhy);
     const id = await madeCommit(deps, pack.dir, commit.stdout);
     made.push({ subject: syncSubject, ...id });
+    // A held pack scope means the edits and the bump are not in the commit; recorded first, so abandon undoes what did commit.
+    if (inClone !== null && heldScopes.includes(packScopeIn(inClone, pack.dir))) return abandon(heldWhy!, [], versionStaged, refused, heldNext);
+    if (heldWhy !== null) warnings.push(heldWhy);
     const what = published ? "your pack edits and the version bump" : "the version bump";
     if (id.sha === null) return abandon(`rt could not tell which commit git made for ${what}`, [], versionStaged, refused, "Look over the commit, then run this again");
     const rode = await rodeIn(id.sha, snapshot.stdout.trim(), what, versionStaged, heldScopes);

@@ -1445,7 +1445,8 @@ describe("a pack publish in a signed org clone", () => {
       forgeUsername: () => "dev1",
       orgGit: {
         pull: base.orgGit!.pull,
-        commit: async () => ({ code: 0, stdout: "[main abcdef1234] skills sync\n", stderr: "", held: "rt held the commit: the widgets team was changed outside mattstack", heldScopes }),
+        // The fake git makes the commit, so sync can find it; the door then says what it held back.
+        commit: async (clone, message) => ({ ...(await base.orgGit!.commit(clone, message)), held: "rt held the commit: the widgets team was changed outside mattstack", heldScopes }),
       },
     };
     return { pack, engine, deps, calls };
@@ -1458,6 +1459,8 @@ describe("a pack publish in a signed org clone", () => {
     expect(step.status).toBe("refused");
     expect(step.detail).toContain("rt held the commit: the widgets team was changed outside mattstack");
     expect(calls.some((c) => c.cmd === "git" && c.args[0] === "push")).toBe(false);
+    // What the held commit did make is undone with the rest of the build.
+    expect(calls.some((c) => c.cmd === "git" && c.args[0] === "update-ref" && c.args.includes("HEAD"))).toBe(true);
     expect(report.ok).toBe(false);
   });
 
