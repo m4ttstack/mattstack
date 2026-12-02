@@ -40,7 +40,7 @@ describe("rt skills sync on a signed org", () => {
     const git = realOrgCloneGit(signingAs(w, "dev2"));
     expect((await git.commit(w.root, "skills: widgets v1.0.1")).code).toBe(0);
     const made = headOf(w);
-    expect((await git.undo!(w.root, made)).code).toBe(0);
+    expect((await git.undo!(w.root, made, "test undo")).code).toBe(0);
     expect(headOf(w)).toBe(w.git_("rev-parse", `${made}~1`).trim());
     expect(loadTrustRecord("acme", w.branch)!.local).toEqual(before.local);
     const again = await git.commit(w.root, "skills: widgets v1.0.1");
