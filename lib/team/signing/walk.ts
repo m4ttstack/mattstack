@@ -312,19 +312,35 @@ class ScopeWalk {
     });
   }
 
-  /** The tip must hold the last accepted link and its files; a link first accepted in this walk also passes the tip's live check. */
-  async tipCheck(scope: ScopeId, current: Link, key: string | null, fresh: boolean, teams: string[]): Promise<Hold | null> {
+  /** The tip must hold the last accepted link and its files. */
+  async tipMatch(scope: ScopeId, current: Link, teams: string[]): Promise<Hold | null> {
     const snap = (await this.r.snapshot(this.o.tip, teams)).get(scope);
     const tipHash = await this.r.manifestHashAt(this.o.tip, scope);
     if (tipHash !== current.hash) return new Hold("tampered", tipHash === null ? "the manifest is missing at the tip" : "the manifest at the tip is not the newest valid link");
     if (snap === undefined || snap.violations.length > 0 || !sameFiles(current.manifest.body.files, snap.entries)) return new Hold("tampered", "the files at the tip do not match the manifest");
-    if (!fresh || key === null) return null;
+    return null;
+  }
+
+  /** The newest link first accepted in this walk must still be signed by someone with access, whatever sits on top of it. */
+  async signerCheck(current: Link, key: string): Promise<Hold | null> {
     const signer = current.manifest.body.signer.username;
     const listed = await this.o.live.keyListed(signer, key);
     const push = await this.o.live.pushAccess(signer);
-    if (listed === "unknown" || push === "unknown") return new Hold("unverifiable", "the tip signer's access could not be checked");
+    if (listed === "unknown" || push === "unknown") return new Hold("unverifiable", "the newest link's signer's access could not be checked");
     if (listed === "no" || push === "no") return new Hold("stale-signer", `${signer} no longer has access`);
     return null;
+  }
+
+  /** The outcome once the newest valid link is known; a failed signer check keeps the link before it. */
+  async settle(scope: ScopeId, current: Link, before: Link | null, key: string | null, teams: string[]): Promise<ScopeResult> {
+    if (key !== null) {
+      const hold = await this.signerCheck(current, key);
+      if (hold !== null) return result(heldOutcome(hold.kind, before === null ? null : asAccepted(before), hold.reason, this.o.tip), before);
+    }
+    const hold = await this.tipMatch(scope, current, teams);
+    if (hold !== null && this.line.undecided !== null) return result({ kind: "cant-bridge", at: asAccepted(current), reason: "a merge after the walk mark could not be decided" }, current);
+    if (hold !== null) return result(heldOutcome(hold.kind, asAccepted(current), hold.reason, this.o.tip), current);
+    return result({ kind: "accepted", link: asAccepted(current) }, current);
   }
 }
 
@@ -372,16 +388,7 @@ async function walkOrg(w: ScopeWalk, startHash: string | null, startLink: Accept
     current = next;
     fresh = true;
   }
-  const teams = await teamsOf(current);
-  if (w.line.undecided !== null && (await w.tipCheck("org", current, null, false, teams)) !== null) {
-    return result({ kind: "cant-bridge", at: asAccepted(current), reason: "a merge after the walk mark could not be decided" }, current);
-  }
-  const hold = await w.tipCheck("org", current, key, fresh, teams);
-  if (hold !== null) {
-    const at = hold.kind === "tampered" ? current : (beforeCurrent ?? current);
-    return result(heldOutcome(hold.kind, asAccepted(at), hold.reason, w.o.tip), at);
-  }
-  return result({ kind: "accepted", link: asAccepted(current) }, current);
+  return w.settle("org", current, beforeCurrent, fresh ? key : null, await teamsOf(current));
 }
 
 async function walkTeam(
@@ -429,15 +436,7 @@ async function walkTeam(
       ? result({ kind: "cant-bridge", at: null, reason: "the scope's first link is before the history this Mac walks" }, null)
       : result({ kind: "tampered", at: null, reason: "no valid first link" }, null);
   }
-  if (w.line.undecided !== null && (await w.tipCheck(scope, current, null, false, teamsAtTip)) !== null) {
-    return result({ kind: "cant-bridge", at: asAccepted(current), reason: "a merge after the walk mark could not be decided" }, current);
-  }
-  const hold = await w.tipCheck(scope, current, key, current !== startedAt, teamsAtTip);
-  if (hold !== null) {
-    const at = hold.kind === "tampered" || current === startedAt ? current : beforeCurrent;
-    return result(heldOutcome(hold.kind, at === null ? null : asAccepted(at), hold.reason, w.o.tip), at);
-  }
-  return result({ kind: "accepted", link: asAccepted(current) }, current);
+  return w.settle(scope, current, beforeCurrent, current !== startedAt ? key : null, teamsAtTip);
 }
 
 /** The commits only one side of `merge` holds: reachable from a parent, and not from a common ancestor of any two parents. */

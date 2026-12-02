@@ -634,4 +634,39 @@ describe("final review", () => {
       cleanupOrgWorlds();
     }
   }, 60000);
+
+  test("a stale signer's team link under a tampered tip is held at the link before it", async () => {
+    const w = await chainWorld();
+    await w.change({ scope: "team:widgets", edit: setTitle("2"), signer: "dev2" });
+    w.live.setPushAccess("dev2", "no");
+    await w.tamper(setTitle("junk"));
+    const r = await run(w);
+    expect(ks(r.outcomes["team:widgets"])).toEqual(["stale-signer", 1]);
+    expect(r.state.scopes["team:widgets"]?.seq).toBe(1);
+  });
+
+  test("a stale signer's org link under a tampered tip is held at the link before it", async () => {
+    const w = await chainWorld();
+    await w.change({ scope: "org", edit: noteEdit("by a removed admin"), signer: "dev1" });
+    w.live.setPushAccess("dev1", "no");
+    await w.tamper(noteEdit("junk"));
+    const r = await run(w);
+    expect(ks(r.outcomes.org)).toEqual(["stale-signer", 1]);
+    expect(r.state.scopes.org?.seq).toBe(1);
+  });
+
+  test("a stale signer's link under an undecided merge is held at the link before it", async () => {
+    const w = await chainWorld();
+    const s1 = (await w.change({ scope: "team:widgets", edit: setTitle("stale"), signer: "dev2" })).commit;
+    w.live.setPushAccess("dev2", "no");
+    const a = await w.tamper(setTitle("a-junk"));
+    w.git_("reset", "-q", "--hard", s1);
+    const b = await w.tamper(setTitle("b-junk"));
+    await w.mergeOnTop({ first: a, second: b, tree: treeOf(w, a) });
+    w.live.setWasTip(a, "unreadable");
+    w.live.setWasTip(b, "unreadable");
+    const r = await run(w);
+    expect(ks(r.outcomes["team:widgets"])).toEqual(["stale-signer", 1]);
+    expect(r.state.scopes["team:widgets"]?.seq).toBe(1);
+  });
 });
