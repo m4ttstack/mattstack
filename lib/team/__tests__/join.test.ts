@@ -616,8 +616,14 @@ describe("joinRedeem", () => {
           return seed;
         },
       });
-      await expect(joinRedeem(redeemProbes(), relay.client, () => NO_SECRETS, { code: CODE }, seams)).rejects.toThrow("already used");
+      const p = redeemProbes();
+      await expect(joinRedeem(p, relay.client, () => NO_SECRETS, { code: CODE }, seams)).rejects.toThrow("already used");
       expect(existsSync(trustRecordPath("acme", "main"))).toBe(false);
+      // The clone stays, but nothing records this invite as one to resume: a retry stays refused and accepts nothing.
+      expect(readIntent(p)?.join?.id).toBeUndefined();
+      await expect(joinRedeem(p, relay.client, () => NO_SECRETS, {}, seams)).rejects.toMatchObject({ code: "no-join-intent" });
+      expect(existsSync(trustRecordPath("acme", "main"))).toBe(false);
+      expect(relay.redeemCalls).toHaveLength(1);
     } finally {
       rmSync(trustOrgDir("acme"), { recursive: true, force: true });
     }

@@ -842,6 +842,17 @@ export async function joinRedeem(
   // real conflict, so only a FRESH clone treats it as one.
   if (redeemed === "already" && !alreadyCloned) {
     await rollBack();
+    // The clone stays, so clone presence can no longer tell a later retry this run lost: nothing is left that resumes
+    // this invite (an earlier, different join's intent comes back), and a retry, with the code or without, is refused.
+    let prior: { join?: { id?: unknown } } | null = null;
+    try {
+      prior = priorIntent === null ? null : (JSON.parse(priorIntent) as { join?: { id?: unknown } });
+    } catch {
+      prior = null;
+    }
+    if (priorIntent !== null && prior?.join?.id !== idHex) p.writeFile(intentPath(p.home), priorIntent, 0o600);
+    else clearIntent(p);
+    updateTeamLocal(p, pointer.team, { joinedByRt: priorJoined });
     throw inviteUnknownError("That invite was already used", `Ask ${pointer.owner} for a new one.`);
   }
 
