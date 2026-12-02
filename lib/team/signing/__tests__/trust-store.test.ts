@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
 import { trustCopyDir, trustOrgDir, trustRecordPath } from "../../../../packages/rt-client/src/settings/trust-paths.ts";
@@ -165,12 +165,17 @@ describe("trust record", () => {
     const oldHash = old.state.scopes["team:widgets"]!.manifestHash;
     const tip = (await w.change({ scope: "team:widgets", edit: setTitle("next"), signer: "dev2" })).commit;
     const result = await walk({ git: w.git, identity: w.identity, branch: w.branch, state: old.state, tip, live: w.live });
-    // The record's folder refuses new files, so the save fails after the copies are written into the existing scope folders.
-    chmodSync(trustOrgDir("acme"), 0o555);
+    // The record's own rename fails, as a full disk would: the copies are already written, and the lock was taken.
+    const fs = await import("fs");
+    const rename = fs.renameSync;
+    const spy = spyOn(fs, "renameSync").mockImplementation(((from: string, to: string) => {
+      if (String(to) === trustRecordPath("acme", "main")) throw new Error("no space left on device");
+      return rename(from, to);
+    }) as typeof fs.renameSync);
     try {
-      await expect(applyWalk({ git: w.git, record: old, result, tip, head: tip })).rejects.toThrow();
+      await expect(applyWalk({ git: w.git, record: old, result, tip, head: tip })).rejects.toThrow("no space left on device");
     } finally {
-      chmodSync(trustOrgDir("acme"), 0o755);
+      spy.mockRestore();
     }
     expect(loadTrustRecord("acme", "main")).toEqual(old);
     expect(titleIn(trustCopyDir("acme", "main", "team:widgets", oldHash))).toBe("widgets");
