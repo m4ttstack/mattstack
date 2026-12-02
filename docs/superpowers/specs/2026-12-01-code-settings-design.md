@@ -196,8 +196,12 @@ wrong shape:
 - shows a warning on the board naming the setting and the error;
 - never empties or freezes the board.
 
-A `ready` failure gives the old settings' ready reason, runs no actions,
-and tells the person who marked the MR ready.
+For `ready`, the fallback during a failure and its five-minute window is
+the old settings' ready reason with an empty plan: the row menu lists no
+ready actions, and Set to ready runs none and tells the person who marked
+the MR ready why. A team with no running code for `ready` (no file, an
+unsigned org, a held scope, an incomplete pair) is not a failure: its old
+settings' reason and plan apply, as before code settings.
 
 ### The editor
 
