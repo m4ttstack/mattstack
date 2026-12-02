@@ -973,4 +973,19 @@ describe("final review", () => {
     expect((r.outcomes["team:widgets"] as { at: AcceptedLink | null }).at).toEqual(state.scopes["team:widgets"]!);
     expect(r.state).toEqual(state);
   });
+
+  test("known limit: after a rewrite, a retired team root first seen past a visible re-add roots the new generation", async () => {
+    // Pinned so a later generation binding (a manifest field naming the re-add link) has a test to flip. It needs a rewritten
+    // history, an owner's own earlier signature and matching files; re-anchoring clears it.
+    const w = await chainWorld();
+    const removal = (await w.change({ scope: "org", edit: (root) => { rolesEdit((r) => { delete r.teams.widgets; })(root); rmSync(join(root, "mattstack/teams/widgets"), { recursive: true }); }, signer: "owner1" })).commit;
+    const afterRemoval = await run(w);
+    expect(afterRemoval.state.scopes["team:widgets"]).toBeUndefined();
+    const readd = (await w.change({ scope: "org", edit: rolesEdit((r) => { r.teams.widgets = { owners: ["dev2"] }; }), signer: "owner1" })).commit;
+    const replay = await w.tamper(() => w.git_("checkout", w.conversion, "--", "mattstack/teams/widgets"));
+    await w.rewrite([removal, readd, replay], { onto: `${w.conversion}^` });
+    const r = await run(w, { state: afterRemoval.state });
+    expect(r.state.start).not.toBe(afterRemoval.state.start);
+    expect(ks(r.outcomes["team:widgets"])).toEqual(["accepted", 1]);
+  });
 });
