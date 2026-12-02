@@ -374,8 +374,13 @@ async function walkOrg(w: ScopeWalk, startHash: string | null, startLink: Accept
     const cur = current;
     const cands = pickFirst(all.filter((l) => l.manifest.body.prev === cur.hash && l.pos > cur.pos), keep);
     let next: Link | null = null;
+    let undecidable: Hold | null = null;
     for (const cand of cands) {
       const v = await w.judgeOrg(cand, cur, all, tipHash);
+      if (v instanceof Hold && v.kind === "cant-bridge") {
+        undecidable ??= v;
+        continue;
+      }
       if (v instanceof Hold && v.kind !== "tampered") return result(heldOutcome(v.kind, asAccepted(cur), v.reason, w.o.tip), cur);
       if (!(v instanceof Hold) && v.ok) {
         next = cand;
@@ -383,6 +388,7 @@ async function walkOrg(w: ScopeWalk, startHash: string | null, startLink: Accept
         break;
       }
     }
+    if (next === null && undecidable !== null) return result(heldOutcome(undecidable.kind, asAccepted(cur), undecidable.reason, w.o.tip), cur);
     if (next === null) break;
     beforeCurrent = cur;
     current = next;
@@ -416,9 +422,14 @@ async function walkTeam(
     const cur = current;
     const cands = pickFirst(all.filter((l) => (cur === null ? l.manifest.body.seq === 1 && l.manifest.body.prev === null : l.manifest.body.prev === cur.hash && l.pos > cur.pos)), keep);
     let next: Link | null = null;
+    let undecidable: Hold | null = null;
     for (const cand of cands) {
       if (!org.accepted && cand.pos > org.lastPos) return result({ kind: "waiting", at: cur === null ? null : asAccepted(cur) }, cur, startLink);
       const v = await w.judgeTeam(cand, cur, team, org.at);
+      if (v instanceof Hold && v.kind === "cant-bridge") {
+        undecidable ??= v;
+        continue;
+      }
       if (v instanceof Hold && v.kind !== "tampered") return result(heldOutcome(v.kind, cur === null ? null : asAccepted(cur), v.reason, w.o.tip), cur, startLink);
       if (!(v instanceof Hold) && v.ok) {
         next = cand;
@@ -426,6 +437,7 @@ async function walkTeam(
         break;
       }
     }
+    if (next === null && undecidable !== null) return result(heldOutcome(undecidable.kind, cur === null ? null : asAccepted(cur), undecidable.reason, w.o.tip), cur, startLink);
     if (next === null) break;
     beforeCurrent = cur;
     current = next;

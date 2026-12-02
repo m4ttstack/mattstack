@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from "fs";
+import { chmodSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "fs";
 import { join } from "path";
 import { cleanupOrgWorlds } from "../../__tests__/org-world.ts";
 import { manifestHash, manifestPath, serializeManifest } from "../manifest.ts";
@@ -668,5 +668,30 @@ describe("final review", () => {
     const r = await run(w);
     expect(ks(r.outcomes["team:widgets"])).toEqual(["stale-signer", 1]);
     expect(r.state.scopes["team:widgets"]?.seq).toBe(1);
+  });
+
+  test("a recovery-shaped link a member's Mac cannot judge does not hold back the owner's revert", async () => {
+    const w = await chainWorld();
+    const m1 = await w.manifest("org");
+    const intruder = await w.addSigner("intruder");
+    await w.change({ scope: "org", edit: (root) => { rolesEdit((r) => { r.owners = ["intruder"]; })(root); keysEdit((k) => { k.intruder = [intruder.publicKey]; })(root); }, signer: "intruder" });
+    await w.change({ scope: "org", edit: () => w.git_("checkout", w.conversion, "--", "mattstack/org/settings.org.jsonc", "mattstack/org/keys.json"), signer: "owner1", prev: m1 });
+    w.live.setRepoAdmin("intruder", "unreadable");
+    for (const u of ["owner1", "dev1"]) w.live.setPushAccess(u, "unreadable");
+    expect(ks((await run(w)).outcomes.org)).toEqual(["accepted", 2]);
+  });
+
+  test("a forged self-service link vouched by a later link does not hold back the owner's revert", async () => {
+    const w = await chainWorld();
+    const m1 = await w.manifest("org");
+    const forged = await w.newKey("dev1");
+    await w.change({ scope: "org", edit: keysEdit((k) => { k.dev1 = [...k.dev1!, forged.publicKey]; }), signer: forged });
+    await w.change({ scope: "org", edit: noteEdit("vouch"), signer: "dev2" });
+    expect(ks((await run(w)).outcomes.org)).toEqual(["cant-bridge", 1]);
+    await w.change({ scope: "org", edit: (root) => { w.git_("checkout", w.conversion, "--", "mattstack/org/keys.json"); rmSync(join(root, "notes.txt")); }, signer: "owner1", prev: m1 });
+    expect(ks((await run(w)).outcomes.org)).toEqual(["accepted", 2]);
+    await w.change({ scope: "team:widgets", edit: setTitle("later"), signer: "dev2" });
+    const r = await run(w);
+    expect([ks(r.outcomes.org), ks(r.outcomes["team:widgets"])]).toEqual([["accepted", 2], ["accepted", 2]]);
   });
 });
