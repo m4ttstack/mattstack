@@ -1,7 +1,6 @@
-import { rolesFrom, sameUser, type OrgRoles } from "../../../packages/rt-client/src/settings/active-team.ts";
+import { sameUser } from "../../../packages/rt-client/src/settings/active-team.ts";
 import { ORG_STORE_REL } from "../../../packages/rt-client/src/settings/paths.ts";
-import { parseStoreTextStrict } from "../../../packages/rt-client/src/settings/stores.ts";
-import { classifyOrgLink, orgLinkRefusal, parseKeyDirectoryStrict, promotedOwners, signerKeyFor, teamLinkRefusal, type KeyDirectory, type LinkKind, type OrgState } from "./authority.ts";
+import { classifyOrgLink, MARKER_REL, orgLinkRefusal, orgStateFrom, promotedOwners, signerKeyFor, teamLinkRefusal, type KeyDirectory, type LinkKind, type OrgState } from "./authority.ts";
 import { blob, blobRefs, eachBlob, isAncestor, lsTree, revList, type BlobRef, type Git, type TreeEntry } from "./git.ts";
 import { acceptedHashes, lineFrom, type Line } from "./line.ts";
 import { KEYS_REL, manifestHash, manifestPath, parseManifest, signedBytes } from "./manifest.ts";
@@ -24,8 +23,6 @@ export type WalkResult = { outcomes: Partial<Record<ScopeId, Outcome>>; state: T
 
 const PINNED_REASON = "the walk held for a re-created team after a rewrite, so it kept nothing it decided";
 const UNUSED_MERGE_PICK = "A merge pick must name a parent of the first undecided merge. Pick nested merges innermost-out, through rt team adopt.";
-
-const MARKER_REL = "mattstack/mattstack.jsonc";
 
 /** A manifest at its first occurrence in counting order, identified by its hash: a re-committed link is the same link, whatever its bytes. */
 type Link = { manifest: Manifest; hash: string; commit: string; pos: number };
@@ -73,7 +70,6 @@ function entryOf(keys: KeyDirectory, user: string): string[] {
   return Object.entries(keys).filter(([u]) => sameUser(u, user)).flatMap(([, list]) => list);
 }
 
-const EMPTY_ROLES: OrgRoles = { owners: [], admins: [], teams: {} };
 
 /** Reads git objects once per walk. */
 class Reader {
@@ -105,12 +101,7 @@ class Reader {
   orgState(commit: string): Promise<OrgState> {
     if (!this.states.has(commit)) {
       this.states.set(commit, (async () => {
-        const storeText = await this.text(commit, ORG_STORE_REL);
-        const store = storeText === null ? null : parseStoreTextStrict(ORG_STORE_REL, storeText);
-        const marker = await this.text(commit, MARKER_REL);
-        const layout = marker === null ? null : parseStoreTextStrict(MARKER_REL, marker)?.global.layout;
-        const keys = parseKeyDirectoryStrict(await this.text(commit, KEYS_REL));
-        return { roles: store === null ? EMPTY_ROLES : rolesFrom(store), keys: keys ?? {}, keysMalformed: keys === null, storeText, layout: typeof layout === "number" ? layout : 0 };
+        return orgStateFrom({ store: await this.text(commit, ORG_STORE_REL), marker: await this.text(commit, MARKER_REL), keys: await this.text(commit, KEYS_REL) });
       })());
     }
     return this.states.get(commit)!;
