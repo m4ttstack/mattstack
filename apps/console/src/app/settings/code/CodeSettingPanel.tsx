@@ -37,22 +37,31 @@ const sentence = (s: string) => {
 
 const suffix = (key: string) => key.slice(key.lastIndexOf('.') + 1);
 
-const actionText = (a: unknown) =>
-  typeof a === 'object' && a !== null && 'kind' in a
-    ? String((a as { kind: unknown }).kind)
-    : JSON.stringify(a);
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** An action with its arguments, so an edit that changes only those shows. */
+function actionText(a: unknown): string {
+  if (!isRecord(a) || typeof a.kind !== 'string') return JSON.stringify(a);
+  const arg = a.names ?? a.usernames ?? a.slug;
+  if (arg === undefined) return a.kind;
+  return `${a.kind}(${Array.isArray(arg) ? arg.join(', ') : String(arg)})`;
+}
 
 /** One cell of a preview row, in the board's own words. */
 export function answerText(key: string, v: unknown): string {
   const k = suffix(key);
   if (k === 'ready') {
-    const { ready, actions } = (v ?? {}) as {
-      ready?: unknown;
-      actions?: unknown;
-    };
-    const head = typeof ready === 'string' ? `Ready: ${ready}` : 'not ready';
-    const kinds = Array.isArray(actions) ? actions.map(actionText) : [];
-    return kinds.length === 0 ? head : `${head}; then ${kinds.join(', ')}`;
+    // Anything but a ReadyConfig is shown as it came, never as "not ready".
+    if (
+      !isRecord(v) ||
+      (v.ready !== null && typeof v.ready !== 'string') ||
+      !Array.isArray(v.actions)
+    )
+      return JSON.stringify(v);
+    const head = v.ready === null ? 'not ready' : `Ready: ${v.ready}`;
+    const actions = v.actions.map(actionText);
+    return actions.length === 0 ? head : `${head}; then ${actions.join(', ')}`;
   }
   return v === null ? 'not their turn' : String(v);
 }

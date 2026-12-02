@@ -155,6 +155,39 @@ describe('CodeSettingPanel', () => {
     ).toBeVisible();
   });
 
+  it('shows an edit that changes only the actions, arguments included', async () => {
+    const a = api(
+      {},
+      {
+        preview: vi.fn<CodeSettingApi['preview']>(async () => ({
+          kind: 'changes',
+          changed: [
+            {
+              url: 'https://forge.example/acme/web/-/merge_requests/405',
+              title: 'Move the audit log to its own table',
+              before: {
+                ready: 'posted in Slack',
+                actions: [{ kind: 'label', names: ['Ready'] }],
+              },
+              after: {
+                ready: 'posted in Slack',
+                actions: [{ kind: 'label', names: ['Ready', 'Web'] }],
+              },
+            },
+          ],
+          unchanged: 3,
+        })),
+      }
+    );
+    show(a, 'preview');
+    expect(
+      await screen.findByText('Ready: posted in Slack; then label(Ready)')
+    ).toBeVisible();
+    expect(
+      screen.getByText('Ready: posted in Slack; then label(Ready, Web)')
+    ).toBeVisible();
+  });
+
   it("says when the board couldn't run the code", async () => {
     show(
       api(
@@ -241,6 +274,29 @@ describe('answerText', () => {
     expect(
       answerText('board.code.ready', { ready: 'posted', actions: [] })
     ).toBe('Ready: posted');
+  });
+
+  it("names each action's arguments, so a change to them shows", () => {
+    expect(
+      answerText('board.code.ready', {
+        ready: 'x',
+        actions: [
+          { kind: 'label', names: ['A', 'B'] },
+          { kind: 'reviewers', usernames: ['ann', 'bo'] },
+          { kind: 'githubTeam', slug: 'web' },
+          { kind: 'slack' },
+        ],
+      })
+    ).toBe(
+      'Ready: x; then label(A, B), reviewers(ann, bo), githubTeam(web), slack'
+    );
+  });
+
+  it('shows a ready answer that is not a ReadyConfig as it came', () => {
+    expect(answerText('board.code.ready', 'posted')).toBe('"posted"');
+    expect(answerText('board.code.ready', { ready: 3, actions: [] })).toBe(
+      '{"ready":3,"actions":[]}'
+    );
   });
 
   it('reads turns', () => {

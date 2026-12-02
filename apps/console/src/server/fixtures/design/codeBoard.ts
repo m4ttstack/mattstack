@@ -1,5 +1,5 @@
 import types from '../../../app/settings/code/fixture-api.d.ts.txt' with { type: 'text' };
-import { DEFAULTS, PREVIEW } from '../../../app/settings/code/fixtures';
+import { DEFAULTS, previewFor } from '../../../app/settings/code/fixtures';
 import type { CodeBoard } from '../../codeSettings';
 
 /** An invented board for the design fixture: its types, its starting code, and one preview answer. */
@@ -12,10 +12,10 @@ export const fixtureCodeBoard: CodeBoard = {
       ),
     };
   },
-  async preview() {
+  async preview(key) {
     return {
       status: 200,
-      body: { ok: true, changed: PREVIEW, unchanged: 14 },
+      body: { ok: true, changed: previewFor(key), unchanged: 14 },
     };
   },
 };

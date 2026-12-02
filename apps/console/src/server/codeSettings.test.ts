@@ -45,7 +45,7 @@ const DEFAULT_TS =
 const VALID_TS =
   "export default function (mr: CodeMR): ReadyConfig {\n  return { ready: mr.title.startsWith('WIDGET') ? 'named' : null, actions: [{ kind: 'slack' }] };\n}\n";
 const TYPE_ERROR_TS =
-  'export default function (mr: CodeMR): ReadyConfig {\n  return mr.slack.posted ? null : null;\n}\n';
+  'export default function (mr: CodeMR): ReadyConfig {\n  return mr.slack.posted;\n}\n';
 
 const PUSHED = {
   status: 200 as const,

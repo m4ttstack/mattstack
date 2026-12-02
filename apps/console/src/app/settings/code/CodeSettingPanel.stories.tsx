@@ -4,7 +4,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import type { CodeLoad, CodeSettingApi } from './codeApi';
 import { CodeSettingPanel } from './CodeSettingPanel';
 import TYPES from './fixture-api.d.ts.txt?raw';
-import { DEFAULTS, PREVIEW, type SpikeKey } from './fixtures';
+import { DEFAULTS, previewFor, type SpikeKey } from './fixtures';
 
 const SIGNATURES: Record<SpikeKey, string> = {
   ready: 'ReadyConfig',
@@ -32,9 +32,9 @@ function fakeApi(
         ...over,
       };
     },
-    async preview() {
+    async preview(key) {
       await wait(600);
-      return { kind: 'changes', changed: PREVIEW, unchanged: 14 };
+      return { kind: 'changes', changed: previewFor(key), unchanged: 14 };
     },
     async save() {
       await wait(500);

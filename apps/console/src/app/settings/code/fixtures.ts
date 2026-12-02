@@ -1,3 +1,5 @@
+import type { PreviewChange } from './codeApi';
+
 export type SpikeKey = 'ready' | 'authorTurn' | 'reviewerTurn';
 
 export const LABELS: Record<SpikeKey, string> = {
@@ -49,7 +51,7 @@ export default function (mr: CodeMR, ctx: CodeCtx): ReviewerReason | null {
 `,
 };
 
-export const PREVIEW = [
+const READY_PREVIEW = [
   {
     url: 'https://forge.example/acme/web/-/merge_requests/412',
     title: 'Add retry backoff to the sync worker',
@@ -78,3 +80,38 @@ export const PREVIEW = [
     after: { ready: 'posted in Slack', actions: [{ kind: 'notifyPeers' }] },
   },
 ];
+
+const AUTHOR_PREVIEW = [
+  {
+    url: 'https://forge.example/acme/web/-/merge_requests/412',
+    title: 'Add retry backoff to the sync worker',
+    before: 'threads',
+    after: null,
+  },
+  {
+    url: 'https://forge.example/acme/web/-/merge_requests/397',
+    title: 'Fix the flaky calendar test',
+    before: null,
+    after: 'ciFailing',
+  },
+];
+
+const REVIEWER_PREVIEW = [
+  {
+    url: 'https://forge.example/acme/web/-/merge_requests/418',
+    title: 'Split the invoice exporter into two jobs',
+    before: 'assigned',
+    after: null,
+  },
+];
+
+/** Each key's invented preview rows, in that key's answer shape. */
+export const PREVIEWS: Record<SpikeKey, PreviewChange[]> = {
+  ready: READY_PREVIEW,
+  authorTurn: AUTHOR_PREVIEW,
+  reviewerTurn: REVIEWER_PREVIEW,
+};
+
+/** The fixture rows for a full setting key such as `board.code.ready`. */
+export const previewFor = (key: string): PreviewChange[] =>
+  PREVIEWS[key.slice(key.lastIndexOf('.') + 1) as SpikeKey] ?? [];
