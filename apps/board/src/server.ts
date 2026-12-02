@@ -8,6 +8,7 @@ import {
 } from '@mattstack/app-server/event-bridge';
 import { bootId, injectHostSignal } from '@mattstack/app-server/host-signal';
 import { shellHandoff } from '@mattstack/app-server/shell-handoff';
+import { loadSandbox } from '@mattstack/code-settings/sandbox';
 import {
   GitLabProvider,
   MRDetailFetcher,
@@ -83,6 +84,7 @@ import {
   fixtureCodeRunner,
   readyPlanFor,
 } from './code/attach.ts';
+import { codePreviewResponse } from './code/preview.ts';
 import type { ServedRow } from './code/to-code-mr.ts';
 import { codeTypesResponse } from './code/types-route.ts';
 import {
@@ -2663,6 +2665,18 @@ const httpServer = Bun.serve({
         return new Response('ok');
       case '/code/types':
         return codeTypesResponse(req, isLocalRequest(req, server));
+      case '/code/preview':
+        return codePreviewResponse(req, {
+          isLocal: isLocalRequest(req, server),
+          rows: async () => {
+            const visible = config.members.filter(m => !m.hidden);
+            const snapshot = await cache.get();
+            return (await withRowState(visibleMrsFor(snapshot.mrs, visible)))
+              .mrs;
+          },
+          ctx: () => codeCtx({ me: actingSeat(), members: config.members }),
+          sandbox: loadSandbox,
+        });
       case '/api/health':
         return Response.json({
           ok: true,

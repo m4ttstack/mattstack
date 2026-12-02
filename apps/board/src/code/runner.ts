@@ -69,7 +69,8 @@ export type CodeRunner = {
 };
 
 const KEYS = Object.keys(CODE_KEYS) as CodeKey[];
-const FIELD: Record<CodeKey, keyof RowCode> = {
+/** The RowCode field each key fills. */
+export const FIELD: Record<CodeKey, keyof RowCode> = {
   'board.code.ready': 'ready',
   'board.code.readyActions': 'plan',
   'board.code.authorTurn': 'authorTurn',
@@ -84,6 +85,9 @@ const OWNERS_ONLY: ReadonlySet<CodeWarningKind> = new Set([
 ]);
 const GLOBALS = { CODE_API_VERSION };
 
+export const isCodeKey = (key: unknown): key is CodeKey =>
+  typeof key === 'string' && (KEYS as string[]).includes(key);
+
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
 const urlOf = (row: ServedRow) => row.webUrl ?? '';
 
@@ -93,7 +97,7 @@ function cap(message: string): string {
     : `${message.slice(0, MESSAGE_CAP - 3)}...`;
 }
 
-function warning(
+export function warning(
   key: string,
   kind: CodeWarningKind,
   message: string
@@ -146,6 +150,51 @@ const VALIDATE: Record<CodeKey, (value: unknown) => Valid> = {
 function describe(value: unknown): string {
   const text = JSON.stringify(value) ?? String(value);
   return text.length > 60 ? `${text.slice(0, 57)}...` : text;
+}
+
+function runWithRetry(
+  sandbox: Sandbox,
+  js: string,
+  inputs: CodeMR[],
+  ctx: CodeCtx
+): BatchResult {
+  const once = () => sandbox.runBatch(js, inputs, ctx, DEFAULT_LIMITS, GLOBALS);
+  const first = once();
+  return !first.ok && first.kind === 'timeout' ? once() : first;
+}
+
+/** Runs `js` as `key` over `mrs` with the board's limits and return checks:
+    a first timeout is retried once, and any failure is one warning. */
+export function runCandidate(
+  key: CodeKey,
+  sandbox: Sandbox,
+  js: string,
+  mrs: { url: string; mr: CodeMR }[],
+  ctx: CodeCtx
+): { ok: true; values: unknown[] } | { ok: false; warning: CodeWarning } {
+  const result = runWithRetry(
+    sandbox,
+    js,
+    mrs.map(m => m.mr),
+    ctx
+  );
+  if (!result.ok)
+    return { ok: false, warning: warning(key, result.kind, result.error) };
+  const values: unknown[] = [];
+  for (const [i, raw] of result.values.entries()) {
+    const checked = VALIDATE[key](raw);
+    if (!checked.ok)
+      return {
+        ok: false,
+        warning: warning(
+          key,
+          'shape',
+          `Returned ${describe(raw)} for ${mrs[i]!.url}, which is not ${CODE_KEYS[key].returns}`
+        ),
+      };
+    values.push(checked.value);
+  }
+  return { ok: true, values };
 }
 
 type KeyState = {
@@ -204,18 +253,6 @@ export function createCodeRunner(deps: CodeRunnerDeps): CodeRunner {
     return null;
   }
 
-  function runWithRetry(
-    sandbox: Sandbox,
-    js: string,
-    inputs: CodeMR[],
-    ctx: CodeCtx
-  ): BatchResult {
-    const once = () =>
-      sandbox.runBatch(js, inputs, ctx, DEFAULT_LIMITS, GLOBALS);
-    const first = once();
-    return !first.ok && first.kind === 'timeout' ? once() : first;
-  }
-
   /** Runs one key's code over `mrs`; a failure is the key's sticky warning. */
   function runKey(
     key: CodeKey,
@@ -225,30 +262,9 @@ export function createCodeRunner(deps: CodeRunnerDeps): CodeRunner {
     mrs: { url: string; mr: CodeMR }[],
     ctx: CodeCtx
   ): { ok: true; values: unknown[] } | { ok: false; warning: CodeWarning } {
-    const result = runWithRetry(
-      sandbox,
-      js,
-      mrs.map(m => m.mr),
-      ctx
-    );
-    if (!result.ok) {
-      state.failure = warning(key, result.kind, result.error);
-      return { ok: false, warning: state.failure };
-    }
-    const values: unknown[] = [];
-    for (const [i, raw] of result.values.entries()) {
-      const checked = VALIDATE[key](raw);
-      if (!checked.ok) {
-        state.failure = warning(
-          key,
-          'shape',
-          `Returned ${describe(raw)} for ${mrs[i]!.url}, which is not ${CODE_KEYS[key].returns}`
-        );
-        return { ok: false, warning: state.failure };
-      }
-      values.push(checked.value);
-    }
-    return { ok: true, values };
+    const ran = runCandidate(key, sandbox, js, mrs, ctx);
+    if (!ran.ok) state.failure = ran.warning;
+    return ran;
   }
 
   async function loadSandbox(): Promise<Sandbox | Error> {
