@@ -57,7 +57,6 @@ function isFiles(v: unknown): v is FileEntry[] {
   return true;
 }
 
-/** The manifest in `text`, or null on any shape error. */
 export function parseManifest(text: string): Manifest | null {
   let raw: unknown;
   try {

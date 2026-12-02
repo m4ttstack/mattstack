@@ -1,19 +1,22 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runCapture } from "../../subprocess.ts";
+import { runCapture, type RunResult } from "../../subprocess.ts";
 import { FORGE_HANDLE_RE } from "./types.ts";
 
 export const SSHSIG_NAMESPACE = "mattstack-manifest";
 
 export type Signer = { username: string; publicKey: string; fingerprint: string; sign(bytes: Uint8Array): Promise<string> };
 
+/** ssh-keygen could not run (missing, killed, timed out). A walk reads it as unverifiable, never as a bad signature, which would be tamper. */
+export class SignatureCheckUnavailable extends Error {}
+
 const PUBLIC_KEY_RE = /^[a-z][a-z0-9@.-]* [A-Za-z0-9+/]+={0,3}$/;
 
 /** runCapture's stdin is a string, so the bytes must be valid UTF-8; manifest bytes are canonical JSON, which always is. */
 function utf8(bytes: Uint8Array): string | null {
   try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
   } catch {
     return null;
   }
@@ -22,6 +25,10 @@ function utf8(bytes: Uint8Array): string | null {
 /** The `<type> <base64>` part of an OpenSSH public key line, without its comment. */
 function bareKey(line: string): string {
   return line.trim().split(/\s+/).slice(0, 2).join(" ");
+}
+
+function why(r: RunResult): string {
+  return r.timedOut === true ? "timed out" : `exit ${r.exitCode}${r.stderr.trim() !== "" ? `: ${r.stderr.trim()}` : ""}`;
 }
 
 export async function fingerprintOf(publicKey: string): Promise<string> {
@@ -42,22 +49,26 @@ export async function fileSigner(username: string, privateKeyPath: string): Prom
       const text = utf8(bytes);
       if (text === null) throw new Error("only UTF-8 bytes can be signed");
       const r = await runCapture(["ssh-keygen", "-Y", "sign", "-n", SSHSIG_NAMESPACE, "-f", privateKeyPath], { stdin: text, stderr: "pipe" });
-      if (r.exitCode !== 0 || !r.stdout.includes("BEGIN SSH SIGNATURE")) throw new Error(`ssh-keygen could not sign: ${r.stderr.trim()}`);
+      if (r.exitCode !== 0 || !r.stdout.includes("BEGIN SSH SIGNATURE")) throw new Error(`ssh-keygen could not sign (${why(r)})`);
       return r.stdout;
     },
   };
 }
 
+/** False when ssh-keygen ran and rejected the signature; throws SignatureCheckUnavailable when it could not run. */
 export async function verifySig(bytes: Uint8Array, sig: string, username: string, publicKey: string): Promise<boolean> {
   const text = utf8(bytes);
-  if (text === null || !FORGE_HANDLE_RE.test(username) || !PUBLIC_KEY_RE.test(publicKey)) return false;
+  if (/[\r\n]/.test(publicKey)) return false;
+  const key = bareKey(publicKey);
+  if (text === null || !FORGE_HANDLE_RE.test(username) || !PUBLIC_KEY_RE.test(key)) return false;
   const dir = await mkdtemp(join(tmpdir(), "rt-sshsig-"));
   try {
     const signers = join(dir, "allowed_signers");
     const sigFile = join(dir, "data.sig");
-    await writeFile(signers, `${username} ${publicKey}\n`);
+    await writeFile(signers, `${username} ${key}\n`);
     await writeFile(sigFile, sig);
     const r = await runCapture(["ssh-keygen", "-Y", "verify", "-n", SSHSIG_NAMESPACE, "-I", username, "-f", signers, "-s", sigFile], { stdin: text });
+    if (r.exitCode === -1) throw new SignatureCheckUnavailable(`ssh-keygen could not check the signature (${why(r)})`);
     return r.exitCode === 0;
   } finally {
     await rm(dir, { recursive: true, force: true });

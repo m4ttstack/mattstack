@@ -85,10 +85,25 @@ describe("manifest", () => {
       withBody({ scope: "team:" as "org" }),
       withBody({ scope: "teams" as "org" }),
       { body: m.body },
+      withBody({ prev: "A".repeat(64) }),
+      withBody({ prev: "g".repeat(64) }),
+      { ...m, body: { ...m.body, files: [{ ...m.body.files[0]!, sha256: "z".repeat(64) }] } },
+      withBody({ branch: "" }),
+      { ...m, sig: "" },
+      withBody({ org: { host: "", path: "acme/org" } }),
+      withBody({ signer: { username: "dev2", fingerprint: "" } }),
+      withFiles(["a\0b"]),
+      withBody({ scope: "team:Widgets" as "org" }),
+      withFiles(["a", "B"]),
     ])
       expect(parseManifest(JSON.stringify(bad))).toBeNull();
     expect(parseManifest("{")).toBeNull();
     expect(parseManifest("null")).toBeNull();
+  });
+
+  test("files are ordered by UTF-8 bytes, not by locale", () => {
+    expect(parseManifest(JSON.stringify(withFiles(["B", "a"])))).not.toBeNull();
+    expect(parseManifest(JSON.stringify(withFiles(["z", "\u00e9"])))).not.toBeNull();
   });
 
   test("manifestPath", () => {

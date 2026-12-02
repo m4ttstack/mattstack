@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { childEnv } from "../../../subprocess.ts";
-import { fileSigner, fingerprintOf, verifySig } from "../sshsig.ts";
+import { SignatureCheckUnavailable, fileSigner, fingerprintOf, verifySig } from "../sshsig.ts";
 import { makeKey } from "./keys.ts";
 
 let tmp: string;
@@ -55,4 +55,40 @@ test("fileSigner reads the public key and its fingerprint", async () => {
 
 test("fingerprintOf rejects a key ssh-keygen cannot read", async () => {
   await expect(fingerprintOf("ssh-ed25519 notbase64")).rejects.toThrow();
+});
+
+async function withPath<T>(path: string, fn: () => Promise<T>): Promise<T> {
+  const prior = process.env.PATH;
+  process.env.PATH = path;
+  try {
+    return await fn();
+  } finally {
+    process.env.PATH = prior;
+  }
+}
+
+test("a check that could not run is never read as a bad signature", async () => {
+  const s = await fileSigner("dev1", await makeKey(tmp, "dev1"));
+  const sig = await s.sign(bytes("hello"));
+  await expect(withPath("/nonexistent", () => verifySig(bytes("hello"), sig, "dev1", s.publicKey))).rejects.toBeInstanceOf(SignatureCheckUnavailable);
+});
+
+test("a signing failure says why, even when ssh-keygen printed nothing", async () => {
+  const s = await fileSigner("dev1", await makeKey(tmp, "dev1"));
+  await expect(withPath("/nonexistent", () => s.sign(bytes("hello")))).rejects.toThrow(/exit -1/);
+});
+
+test("a public key with a trailing comment verifies like the bare key", async () => {
+  const s = await fileSigner("dev1", await makeKey(tmp, "dev1"));
+  const sig = await s.sign(bytes("hello"));
+  expect(await verifySig(bytes("hello"), sig, "dev1", `${s.publicKey} dev1@laptop`)).toBe(true);
+  expect(await verifySig(bytes("hello"), sig, "dev1", `${s.publicKey}\r`)).toBe(false);
+});
+
+test("a leading byte-order mark is part of the signed bytes", async () => {
+  const s = await fileSigner("dev1", await makeKey(tmp, "dev1"));
+  const withBom = new Uint8Array([0xef, 0xbb, 0xbf, ...bytes("hello")]);
+  const sig = await s.sign(withBom);
+  expect(await verifySig(withBom, sig, "dev1", s.publicKey)).toBe(true);
+  expect(await verifySig(bytes("hello"), sig, "dev1", s.publicKey)).toBe(false);
 });
