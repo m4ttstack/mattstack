@@ -37,21 +37,22 @@ const sentence = (s: string) => {
 
 const suffix = (key: string) => key.slice(key.lastIndexOf('.') + 1);
 
+const actionText = (a: unknown) =>
+  typeof a === 'object' && a !== null && 'kind' in a
+    ? String((a as { kind: unknown }).kind)
+    : JSON.stringify(a);
+
 /** One cell of a preview row, in the board's own words. */
 export function answerText(key: string, v: unknown): string {
   const k = suffix(key);
-  if (k === 'ready') return v === null ? 'not ready' : `Ready: ${String(v)}`;
-  if (k === 'readyActions') {
-    if (!Array.isArray(v) || v.length === 0) return 'no actions';
-    return v
-      .map(a =>
-        typeof a === 'string'
-          ? a
-          : typeof a === 'object' && a && 'kind' in a
-            ? String((a as { kind: unknown }).kind)
-            : JSON.stringify(a)
-      )
-      .join(', ');
+  if (k === 'ready') {
+    const { ready, actions } = (v ?? {}) as {
+      ready?: unknown;
+      actions?: unknown;
+    };
+    const head = typeof ready === 'string' ? `Ready: ${ready}` : 'not ready';
+    const kinds = Array.isArray(actions) ? actions.map(actionText) : [];
+    return kinds.length === 0 ? head : `${head}; then ${kinds.join(', ')}`;
   }
   return v === null ? 'not their turn' : String(v);
 }

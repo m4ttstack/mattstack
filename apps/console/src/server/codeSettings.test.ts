@@ -36,13 +36,15 @@ const URL_BASE = 'http://localhost/api/settings/code';
 const TYPES = [
   'declare type CodeMR = { title: string; slack: { posted: boolean } };',
   'declare type CodeCtx = { me: string | null };',
+  "declare type ReadyAction = { kind: 'slack' } | { kind: 'clearDraft' };",
+  'declare type ReadyConfig = { ready: string | null; actions: ReadyAction[] };',
 ].join('\n');
 const DEFAULT_TS =
-  "export default function (mr: CodeMR, ctx: CodeCtx): string | null {\n  return mr.slack.posted ? 'posted in Slack' : null;\n}\n";
+  "export default function (mr: CodeMR, ctx: CodeCtx): ReadyConfig {\n  return { ready: mr.slack.posted ? 'posted in Slack' : null, actions: [] };\n}\n";
 const VALID_TS =
-  "export default function (mr: CodeMR): string | null {\n  return mr.title.startsWith('WIDGET') ? 'named' : null;\n}\n";
+  "export default function (mr: CodeMR): ReadyConfig {\n  return { ready: mr.title.startsWith('WIDGET') ? 'named' : null, actions: [{ kind: 'slack' }] };\n}\n";
 const TYPE_ERROR_TS =
-  'export default function (mr: CodeMR): string | null {\n  return mr.slack.posted;\n}\n';
+  'export default function (mr: CodeMR): ReadyConfig {\n  return mr.slack.posted ? null : null;\n}\n';
 
 const PUSHED = {
   status: 200 as const,
@@ -229,24 +231,23 @@ describe('GET /api/settings/code', () => {
   const list = async (a: ReturnType<typeof app>['app']) =>
     (await (await a.request(send('GET', '?team=widgets'))).json()) as List;
 
-  it('lists the four board code settings with their signatures and state', async () => {
+  it('lists the three board code settings with their signatures and state', async () => {
     world();
     const body = await list(app().app);
     expect(body.team).toBe('widgets');
     expect(body.settings.map(s => s.key)).toEqual([
       'board.code.ready',
-      'board.code.readyActions',
       'board.code.authorTurn',
       'board.code.reviewerTurn',
     ]);
     expect(body.settings[0]).toMatchObject({
-      signature: { params: ['CodeMR', 'CodeCtx'], returns: 'string | null' },
+      signature: { params: ['CodeMR', 'CodeCtx'], returns: 'ReadyConfig' },
       state: 'none',
     });
     expect(body.replaced).toEqual({});
   });
 
-  it('names the old key a saved function replaces', async () => {
+  it('names the old keys a saved ready function replaces', async () => {
     world();
     const { app: a } = app();
     const saved = await a.request(
@@ -255,7 +256,10 @@ describe('GET /api/settings/code', () => {
     expect(saved.status).toBe(200);
     const body = await list(a);
     expect(body.settings.find(s => s.key === KEY)?.state).toBe('ok');
-    expect(body.replaced).toEqual({ 'board.ready': [KEY] });
+    expect(body.replaced).toEqual({
+      'board.ready': [KEY],
+      'board.readyActions': [KEY],
+    });
   });
 
   it('refuses a team name that is not one', async () => {

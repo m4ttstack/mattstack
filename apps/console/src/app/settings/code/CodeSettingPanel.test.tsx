@@ -46,8 +46,11 @@ function api(over: Partial<CodeLoad> = {}, more: Partial<CodeSettingApi> = {}) {
         {
           url: 'https://forge.example/acme/web/-/merge_requests/412',
           title: 'Add retry backoff to the sync worker',
-          before: null,
-          after: 'Ready For Review label',
+          before: { ready: null, actions: [] },
+          after: {
+            ready: 'Ready For Review label',
+            actions: [{ kind: 'slack' }],
+          },
         },
       ],
       unchanged: 16,
@@ -63,7 +66,7 @@ function show(a: CodeSettingApi, tab?: 'code' | 'preview' | 'where') {
     <CodeSettingPanel
       settingKey="board.code.ready"
       description="Team code that decides when an open MR is ready for review."
-      signature={{ params: ['CodeMR', 'CodeCtx'], returns: 'string | null' }}
+      signature={{ params: ['CodeMR', 'CodeCtx'], returns: 'ReadyConfig' }}
       api={a}
       team="web"
       tab={tab}
@@ -147,7 +150,9 @@ describe('CodeSettingPanel', () => {
       screen.getByRole('link', { name: 'Add retry backoff to the sync worker' })
     ).toBeVisible();
     expect(screen.getByText('not ready')).toBeVisible();
-    expect(screen.getByText('Ready: Ready For Review label')).toBeVisible();
+    expect(
+      screen.getByText('Ready: Ready For Review label; then slack')
+    ).toBeVisible();
   });
 
   it("says when the board couldn't run the code", async () => {
@@ -217,19 +222,25 @@ describe('CodeSettingPanel', () => {
 });
 
 describe('answerText', () => {
-  it('reads ready answers', () => {
-    expect(answerText('board.code.ready', null)).toBe('not ready');
-    expect(answerText('board.code.ready', 'posted')).toBe('Ready: posted');
-  });
-
-  it('reads ready actions', () => {
-    expect(answerText('board.code.readyActions', [])).toBe('no actions');
+  it('reads a ready answer and its actions', () => {
+    expect(answerText('board.code.ready', { ready: null, actions: [] })).toBe(
+      'not ready'
+    );
     expect(
-      answerText('board.code.readyActions', [
-        { kind: 'label' },
-        { kind: 'slackPost' },
-      ])
-    ).toBe('label, slackPost');
+      answerText('board.code.ready', {
+        ready: 'posted',
+        actions: [{ kind: 'label' }, { kind: 'slack' }],
+      })
+    ).toBe('Ready: posted; then label, slack');
+    expect(
+      answerText('board.code.ready', {
+        ready: null,
+        actions: [{ kind: 'slack' }],
+      })
+    ).toBe('not ready; then slack');
+    expect(
+      answerText('board.code.ready', { ready: 'posted', actions: [] })
+    ).toBe('Ready: posted');
   });
 
   it('reads turns', () => {

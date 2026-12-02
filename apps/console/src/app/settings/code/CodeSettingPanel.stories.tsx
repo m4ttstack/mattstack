@@ -7,8 +7,7 @@ import TYPES from './fixture-api.d.ts.txt?raw';
 import { DEFAULTS, PREVIEW, type SpikeKey } from './fixtures';
 
 const SIGNATURES: Record<SpikeKey, string> = {
-  ready: 'string | null',
-  readyActions: 'ReadyPlan',
+  ready: 'ReadyConfig',
   authorTurn: 'AuthorReason | null',
   reviewerTurn: 'ReviewerReason | null',
 };
@@ -100,7 +99,7 @@ export const MemberReadOnly: Story = {
 };
 
 export const BuiltIn: Story = {
-  args: { ...base('readyActions'), api: fakeApi({ state: 'none' }) },
+  args: { ...base('authorTurn'), api: fakeApi({ state: 'none' }) },
 };
 
 export const LoadFailed: Story = {

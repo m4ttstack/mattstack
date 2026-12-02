@@ -1,22 +1,20 @@
-export type SpikeKey = 'ready' | 'readyActions' | 'authorTurn' | 'reviewerTurn';
+export type SpikeKey = 'ready' | 'authorTurn' | 'reviewerTurn';
 
 export const LABELS: Record<SpikeKey, string> = {
   ready: 'Ready',
-  readyActions: 'Ready actions',
   authorTurn: 'Waiting on author',
   reviewerTurn: 'Reviewer turn',
 };
 
 export const DEFAULTS: Record<SpikeKey, string> = {
   ready: `// Ready once the MR has been posted in Slack. Return a short reason to show
-// on the Ready mark, or null when the MR is not ready.
-export default function (mr: CodeMR, ctx: CodeCtx): string | null {
-  return mr.slack.posted ? 'posted in Slack' : null;
-}
-`,
-  readyActions: `// The actions "Set to ready" carries out, in order. None by default.
-export default function (mr: CodeMR, ctx: CodeCtx): ReadyPlan {
-  return [];
+// on the Ready mark, or null when the MR is not ready, and the actions
+// "Set to ready" carries out, in order. None by default.
+// Each action is one of: { kind: 'clearDraft' }, { kind: 'label', names },
+// { kind: 'slack' }, { kind: 'reviewers', usernames },
+// { kind: 'githubTeam', slug }, { kind: 'notifyPeers' }.
+export default function (mr: CodeMR, ctx: CodeCtx): ReadyConfig {
+  return { ready: mr.slack.posted ? 'posted in Slack' : null, actions: [] };
 }
 `,
   authorTurn: `// Why the author moves next, or null. The first reason that holds wins.
@@ -55,19 +53,28 @@ export const PREVIEW = [
   {
     url: 'https://forge.example/acme/web/-/merge_requests/412',
     title: 'Add retry backoff to the sync worker',
-    before: null,
-    after: 'Ready For Review label',
+    before: { ready: null, actions: [] },
+    after: {
+      ready: 'Ready For Review label',
+      actions: [{ kind: 'clearDraft' }, { kind: 'slack' }],
+    },
   },
   {
     url: 'https://forge.example/acme/web/-/merge_requests/418',
     title: 'Split the invoice exporter into two jobs',
-    before: null,
-    after: 'Ready For Review label',
+    before: { ready: null, actions: [] },
+    after: { ready: 'Ready For Review label', actions: [{ kind: 'slack' }] },
   },
   {
     url: 'https://forge.example/acme/web/-/merge_requests/397',
     title: 'Fix the flaky calendar test',
-    before: 'posted in Slack',
-    after: null,
+    before: { ready: 'posted in Slack', actions: [] },
+    after: { ready: null, actions: [] },
+  },
+  {
+    url: 'https://forge.example/acme/web/-/merge_requests/405',
+    title: 'Move the audit log to its own table',
+    before: { ready: 'posted in Slack', actions: [] },
+    after: { ready: 'posted in Slack', actions: [{ kind: 'notifyPeers' }] },
   },
 ];
