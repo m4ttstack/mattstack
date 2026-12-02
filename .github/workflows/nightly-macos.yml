@@ -2,7 +2,8 @@ name: Nightly macOS
 
 # PRs and the merge queue run the unit suite on ubuntu plus the Mac-only list,
 # so a bug only a Mac shows, in a file not on the list, lands and is caught
-# here. A schedule cannot run from a branch, so a PR touching this file runs it.
+# here, as is a deck DOM or tray break the queue's scope let through. A
+# schedule cannot run from a branch, so a PR touching this file runs it.
 on:
   schedule:
     - cron: "17 7 * * *" # 2am CDT, daily
@@ -54,12 +55,50 @@ jobs:
           scripts/ci/unit-halves.sh "$SHARD" 3 $dirs --timings=test-timings.json
           echo "shard $SHARD of 3: $(( $(date +%s) - start ))s"
 
+  # The merge queue skips these two when a batch leaves deck and the tray
+  # alone, so a wrong scope rule could land a break; this run catches it on
+  # main the next morning. Same steps as their checks.yml jobs.
+  deck-dom:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+          restore-keys: playwright-${{ runner.os }}-${{ runner.arch }}-
+      - name: Install Chromium
+        working-directory: apps/deck
+        run: bunx playwright install chromium
+      - name: deck DOM suite
+        run: bun run --cwd apps/deck test:dom
+
+  tray-compile:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: .git/tray-swiftpm
+          key: tray-swiftpm-${{ runner.os }}-${{ hashFiles('rt-tray/project.yml') }}
+          restore-keys: tray-swiftpm-${{ runner.os }}-
+      - name: Compile the tray app
+        env:
+          TRAY_PACKAGES: ${{ github.workspace }}/.git/tray-swiftpm
+        run: scripts/ci/tray-compile.sh
+
   # A scheduled run's failure only emails whoever last edited this file, and an
   # unseen red defeats the point of the run. A job GitHub cancels while it waits
   # for a runner does not trip failure(), and that run tested nothing.
   report:
-    needs: unit
-    if: always() && needs.unit.result != 'success' && github.event_name == 'schedule'
+    needs: [unit, deck-dom, tray-compile]
+    if: always() && (needs.unit.result != 'success' || needs.deck-dom.result != 'success' || needs.tray-compile.result != 'success') && github.event_name == 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -69,13 +108,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          # Kept from when this run was the unit suite alone, so reds keep landing on the open issue.
           TITLE: Nightly macOS unit suite is red
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          RESULT: ${{ needs.unit.result }}
+          RESULT: unit ${{ needs.unit.result }}, deck-dom ${{ needs.deck-dom.result }}, tray-compile ${{ needs.tray-compile.result }}
         run: |
           number=$(gh issue list --state open --limit 200 --json number,title --jq '.[] | select(.title == env.TITLE) | .number' | head -1)
           if [ -n "$number" ]; then
             gh issue comment "$number" --body "Not green again ($RESULT): $RUN"
           else
-            gh issue create --title "$TITLE" --body "The nightly macOS run of the unit suite ended $RESULT: $RUN"
+            gh issue create --title "$TITLE" --body "The nightly macOS run ended $RESULT: $RUN"
           fi
