@@ -25,6 +25,8 @@ export type CommitSignedResult = { commit: string | null; signed: ScopeId[]; hel
 export type CommitSignedInput = {
   git: Git;
   p: Probes;
+  /** The clone's top folder when the caller already knows it; otherwise git is asked. */
+  dir?: string;
   org: string;
   record: TrustRecord | null;
   signer: Signer | null;
@@ -92,7 +94,7 @@ async function plainCommit(o: CommitSignedInput, dir: string): Promise<CommitSig
  * dirty, and the rest commits without it.
  */
 export async function commitSigned(o: CommitSignedInput): Promise<CommitSignedResult> {
-  const dir = (await o.git.run(["rev-parse", "--show-toplevel"])).stdout.trim();
+  const dir = o.dir ?? (await o.git.run(["rev-parse", "--show-toplevel"])).stdout.trim();
   if (!orgIsSigned(o.org)) return plainCommit(o, dir);
   const gitDir = (await o.git.run(["rev-parse", "--absolute-git-dir"])).stdout.trim();
   const scratch = join(gitDir, `rt-sign-index-${process.pid}-${Math.random().toString(36).slice(2)}`);

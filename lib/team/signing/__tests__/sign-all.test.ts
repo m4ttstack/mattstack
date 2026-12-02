@@ -1,8 +1,8 @@
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
-import { bootstrappedPath, TRUST_LOCK_OWNER, trustLockPath, trustRecordPath } from "../../../../packages/rt-client/src/settings/trust-paths.ts";
+import { bootstrappedPath, trustRecordPath } from "../../../../packages/rt-client/src/settings/trust-paths.ts";
 import { stripJsonc } from "../../../jsonc.ts";
 import { cleanupOrgWorlds, orgWorld } from "../../__tests__/org-world.ts";
 import { anchoredState, anchorFrom } from "../anchor.ts";
@@ -12,7 +12,7 @@ import { scopesAt } from "../scopes.ts";
 import { checkShape } from "../sign-scope.ts";
 import { forgetSignedOrigin, recordSignedOrigin, signAllScopes } from "../sign-all.ts";
 import { fileSigner, verifySig, type Signer } from "../sshsig.ts";
-import { loadTrustRecord, writeFileDurably } from "../trust-store.ts";
+import { loadTrustRecord, withTrustLock, writeFileDurably } from "../trust-store.ts";
 import type { OrgIdentity } from "../types.ts";
 import { walk } from "../walk.ts";
 import { FakeLiveChecks } from "./chain-world.ts";
@@ -94,14 +94,10 @@ describe("recordSignedOrigin", () => {
     const { git, commit } = await signedWorld();
     await recordSignedOrigin({ git, org: "acme", identity, branch: "main", commit });
     rmSync(bootstrappedPath("acme"));
-    const lock = trustLockPath("acme", "main");
-    mkdirSync(lock, { recursive: true });
-    writeFileSync(join(lock, TRUST_LOCK_OWNER), `${process.pid}-held`);
-    try {
-      await expect(recordSignedOrigin({ git, org: "acme", identity, branch: "main", commit })).rejects.toThrow(/still running/);
-    } finally {
-      rmSync(lock, { recursive: true, force: true });
-    }
+    // Another writer holds the record's lock the whole time, so this save waits, then gives up.
+    await withTrustLock("acme", "main", async () => {
+      await expect(recordSignedOrigin({ git, org: "acme", identity, branch: "main", commit })).rejects.toThrow(/another writer still holds it/);
+    });
     expect(existsSync(bootstrappedPath("acme"))).toBe(true);
   });
 
