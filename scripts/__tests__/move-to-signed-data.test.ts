@@ -114,6 +114,25 @@ describe("writing", () => {
     expect(loadTrustRecord("acme", "main")?.state.start).toBe(done.commit);
   });
 
+  test("a clone that moved or changed since the review is refused before anything is asked or signed", async () => {
+    const w = world();
+    const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });
+    writeFileSync(join(w.root, "mattstack/org/notes.md"), "unreviewed\n");
+    w.git("add", "-A");
+    let asked = false;
+    await expect(writeSignedConversion({ plan, signer: dev1, confirm: async () => ((asked = true), true) })).rejects.toThrow(/changed since the review/);
+    w.git("commit", "-q", "-m", "unreviewed");
+    await expect(writeSignedConversion({ plan, signer: dev1, confirm: async () => ((asked = true), true) })).rejects.toThrow(/changed since the review/);
+    expect(asked).toBe(false);
+    expect(loadTrustRecord("acme", "main")).toBeNull();
+  });
+
+  test("the review says when the admins stand in as the org owners", async () => {
+    const w = world();
+    const text = renderPlain(conversionReviewBlocks(await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) })));
+    expect(text).toContain("the admins, while no owners are named");
+  });
+
   test("a declined confirmation writes nothing", async () => {
     const w = world();
     const before = w.git("rev-parse", "HEAD").trim();

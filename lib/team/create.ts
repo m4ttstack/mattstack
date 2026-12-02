@@ -13,7 +13,7 @@
 
 import { applyEdits, modify, parse } from "jsonc-parser";
 import { orgStoreFile } from "./org-store.ts";
-import { DATA_README, DATA_README_REL, markerState, ORG_LAYOUT, parseMarker as parseMarkerText, POINTER_REL, pointerText } from "./org-marker.ts";
+import { DATA_README, DATA_README_REL, markerState, ORG_LAYOUT, parseMarker, POINTER_REL, pointerText } from "./org-marker.ts";
 import { checkedOutBranch } from "./org-branch.ts";
 import { dataBranchRefspec, DEFAULT_DATA_BRANCH, POINTER_BRANCH } from "./org-data-branch.ts";
 import { publishTeam } from "./publish.ts";
@@ -24,7 +24,7 @@ import { TEAM_PATH_REGEX } from "../secrets/team-store.ts";
 import { forgeArgv, forgeLogin } from "./forge.ts";
 import { assertOnlyTeam } from "./one-team.ts";
 import { readTeamLocal, updateTeamLocal } from "./team-local.ts";
-import { CommitFailedError, type CommitSignedResult } from "./signing/commit-signed.ts";
+import { CommitFailedError, manifestAt, type CommitSignedResult } from "./signing/commit-signed.ts";
 import { commitInOrg, heldCommitError, type OrgSigning } from "./signing/org-writes.ts";
 import { orgIdentityOf } from "./signing/anchor.ts";
 import { forgeRefOf } from "./signing/forge-call.ts";
@@ -271,10 +271,10 @@ function writeScaffoldFiles(p: Probes, dir: string, files: Record<string, string
 async function completeScaffold(p: Probes, slug: string, team: string, name: string, remote: string, publicKey: string | undefined, signed: SignedCreate, creator: string | null): Promise<void> {
   const cwd = orgDirUnder(p.home, slug);
   const signs = signed.layout >= SIGNED_LAYOUT;
-  if (signs) orgIdentityFor(remote);
   const files = scaffoldFiles(slug, name, remote, publicKey ? [publicKey] : [], team, signs ? CONVERTIBLE_LAYOUT : signed.layout);
   writeScaffoldFiles(p, cwd, files);
   if (!signs || creator === null) {
+    if (signs) updateTeamLocal(p, slug, { signingPending: true });
     await commitFiles(p, slug, Object.keys(files), `team: scaffold ${slug}`);
     return;
   }
@@ -298,6 +298,7 @@ function orgIdentityFor(remote: string): { host: string; path: string } {
 async function signNewOrg(p: Probes, slug: string, username: string, remote: string, signing: CreateSigning): Promise<void> {
   const cwd = orgDirUnder(p.home, slug);
   const identity = orgIdentityFor(remote);
+  updateTeamLocal(p, slug, { signingPending: true });
   const signer = await signing.signer(username);
   const listed = await signing.forgeKeys(p, remote, username);
   // The new org's first state is trusted through this Mac's own record, so the creator's key goes in whether or not the forge lists it yet.
@@ -310,14 +311,16 @@ async function signNewOrg(p: Probes, slug: string, username: string, remote: str
   const head = await p.exec(["git", "rev-parse", "HEAD"], { cwd });
   if (head.code !== 0) throw gitStepError("git-commit-failed", "git rev-parse HEAD", head);
   await recordSignedOrigin({ git, org: slug, identity, branch, commit: head.stdout.trim() });
+  updateTeamLocal(p, slug, { signingPending: undefined });
 }
 
 /**
- * At a signed layout, once the creator is known: signs an org still unsigned at HEAD, or records an org signed at HEAD
- * that this Mac holds no record for (a run that stopped after the signed commit).
+ * Finishes only this Mac's own create (`signingPending`), once the creator is known: signs an org still unsigned at
+ * HEAD, or records the signed commit a stopped run made. That record is written only when HEAD is not on origin yet and
+ * its org link is signed with this Mac's key for the creator, so fetched state is never recorded unchecked.
  */
 async function finishSigning(p: Probes, slug: string, username: string, remote: string, signed: SignedCreate): Promise<void> {
-  if (signed.layout < SIGNED_LAYOUT) return;
+  if (signed.layout < SIGNED_LAYOUT || readTeamLocal(p, slug).signingPending !== true) return;
   const cwd = orgDirUnder(p.home, slug);
   const marker = await p.exec(["git", "show", `HEAD:${SCAFFOLD_MARKER}`], { cwd });
   const atHead = marker.code === 0 ? markerLayoutOf(marker.stdout) : null;
@@ -326,10 +329,19 @@ async function finishSigning(p: Probes, slug: string, username: string, remote: 
     return;
   }
   const branch = (await checkedOutBranch(p, cwd)) ?? DEFAULT_DATA_BRANCH;
-  if (loadTrustRecord(slug, branch, p.home) !== null) return;
+  if (loadTrustRecord(slug, branch, p.home) !== null) {
+    updateTeamLocal(p, slug, { signingPending: undefined });
+    return;
+  }
   const head = await p.exec(["git", "rev-parse", "HEAD"], { cwd });
   if (head.code !== 0) throw gitStepError("git-commit-failed", "git rev-parse HEAD", head);
+  const onOrigin = await p.exec(["git", "branch", "-r", "--contains", head.stdout.trim()], { cwd });
+  if (onOrigin.code !== 0 || onOrigin.stdout.trim() !== "") return;
+  const org = await manifestAt(gitAt(cwd), head.stdout.trim(), "org");
+  const mine = await signed.signing.signer(username);
+  if (org === null || !sameUser(org.body.signer.username, username) || org.body.signer.fingerprint !== mine.fingerprint) return;
   await recordSignedOrigin({ git: gitAt(cwd), org: slug, identity: orgIdentityFor(remote), branch, commit: head.stdout.trim() });
+  updateTeamLocal(p, slug, { signingPending: undefined });
 }
 
 /** `main`'s pointer carries the marker's layout, so at a signed layout it waits until the org is signed. */
@@ -338,7 +350,7 @@ function pointerReady(signed: SignedCreate, creator: string | null): boolean {
 }
 
 function markerLayoutOf(text: string): number | null {
-  const parsed = parseMarkerText(text);
+  const parsed = parseMarker(text);
   return parsed.kind === "org" ? parsed.layout : null;
 }
 
@@ -554,6 +566,8 @@ export async function createTeam(p: Probes, opts: CreateTeamOpts, ageKeySeam: Ag
   // not yet fully scaffolded/committed); every step below is a no-op when a
   // prior attempt already got that far.
   const remote = originConfigured ?? (await resolveRemote(p, slug, opts, seams));
+  // Refused before anything names the remote, so a rerun with a forge remote is not a "different repo".
+  if (signed.layout >= SIGNED_LAYOUT) orgIdentityFor(remote);
 
   p.mkdirp(dir);
 

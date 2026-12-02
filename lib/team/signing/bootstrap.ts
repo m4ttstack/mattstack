@@ -1,9 +1,10 @@
 import { existsSync, readFileSync } from "fs";
 import { isOrgAdmin, roleOf } from "../../../packages/rt-client/src/settings/org-roles.ts";
 import { bootstrappedPath, preBumpHeadPath } from "../../../packages/rt-client/src/settings/trust-paths.ts";
-import { parseStoreTextStrict } from "../../../packages/rt-client/src/settings/stores.ts";
+import { parseMarker } from "../org-marker.ts";
 import { MARKER_REL } from "./authority.ts";
-import { manifestAt, orgStateAt } from "./commit-signed.ts";
+import { manifestAt } from "./commit-signed.ts";
+import { orgStateAt } from "./org-state.ts";
 import { revList, type Git } from "./git.ts";
 import { manifestHash, manifestPath, signedBytes } from "./manifest.ts";
 import { scopesAt } from "./scopes.ts";
@@ -24,8 +25,8 @@ type Verdict = "ok" | "no" | "unknown";
 
 async function markerLayout(git: Git, commit: string): Promise<number | null> {
   const r = await git.run(["cat-file", "blob", `${commit}:${MARKER_REL}`]);
-  const layout = r.code === 0 ? parseStoreTextStrict(MARKER_REL, r.stdout)?.global.layout : undefined;
-  return typeof layout === "number" ? layout : null;
+  const marker = parseMarker(r.code === 0 ? r.stdout : null);
+  return marker.kind === "org" ? marker.layout : null;
 }
 
 async function signedMarkerInHistory(git: Git, head: string): Promise<boolean> {
@@ -85,8 +86,9 @@ async function judgeConversion(git: Git, o: { identity: OrgIdentity; branch: str
     let verified: boolean;
     try {
       verified = await verifySig(signedBytes(m.body), m.sig, signer, key);
-    } catch {
-      return "unknown";
+    } catch (err) {
+      if (err instanceof SignatureCheckUnavailable) return "unknown";
+      verified = false;
     }
     if (!verified) return "no";
     const listed = await live.keyListed(signer, key);

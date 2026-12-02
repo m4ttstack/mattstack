@@ -10,7 +10,7 @@ import { gitAt } from "../git.ts";
 import { KEYS_REL, manifestHash, signedBytes } from "../manifest.ts";
 import { scopesAt } from "../scopes.ts";
 import { checkShape } from "../sign-scope.ts";
-import { recordSignedOrigin, signAllScopes } from "../sign-all.ts";
+import { forgetSignedOrigin, recordSignedOrigin, signAllScopes } from "../sign-all.ts";
 import { fileSigner, verifySig, type Signer } from "../sshsig.ts";
 import { loadTrustRecord } from "../trust-store.ts";
 import type { OrgIdentity } from "../types.ts";
@@ -64,10 +64,24 @@ describe("signAllScopes", () => {
     w.git("rm", "-q", "--cached", "mattstack/teams/widgets/settings.team.jsonc");
     w.git("update-index", "--add", "--cacheinfo", `120000,${w.git("hash-object", "-w", "--stdin").trim()},mattstack/teams/widgets/settings.team.jsonc`);
     await expect(signAllScopes({ git: gitAt(w.root), identity, branch: "main", signer, keys: { dev1: [signer.publicKey] }, markerLayout: 6 })).rejects.toThrow(/widgets/);
+    expect(w.git("ls-files", "--", KEYS_REL).trim()).toBe("");
+    expect(w.git("diff", "--cached", "--name-only", "--", "mattstack/mattstack.jsonc").trim()).toBe("");
   });
 });
 
 describe("recordSignedOrigin", () => {
+  test("forgetSignedOrigin removes the record and marker naming a dropped commit, and nothing naming another", async () => {
+    const { git, commit } = await signedWorld();
+    await recordSignedOrigin({ git, org: "acme", identity, branch: "main", commit });
+    forgetSignedOrigin("acme", "main", "0".repeat(40));
+    expect(loadTrustRecord("acme", "main")).not.toBeNull();
+    expect(existsSync(bootstrappedPath("acme"))).toBe(true);
+    forgetSignedOrigin("acme", "main", commit);
+    expect(loadTrustRecord("acme", "main")).toBeNull();
+    expect(existsSync(bootstrappedPath("acme"))).toBe(false);
+  });
+
+
   test("the signer's record accepts every scope at the commit, serves each from the tree, and marks the Mac bootstrapped", async () => {
     const { git, manifests, commit } = await signedWorld();
     const record = await recordSignedOrigin({ git, org: "acme", identity, branch: "main", commit });

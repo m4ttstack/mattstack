@@ -145,7 +145,7 @@ export function conversionReviewBlocks(plan: ConversionPlan): Block[] {
     out.section(
       "Roles",
       changed,
-      out.kv("org owners", names(r.owners.length > 0 ? r.owners : r.admins)),
+      out.kv("org owners", r.owners.length > 0 ? names(r.owners) : `${names(r.admins)} (the admins, while no owners are named)`),
       out.kv("admins", names(r.admins)),
       ...Object.entries(r.teams).sort(([a], [b]) => a.localeCompare(b)).map(([team, t]) => out.kv(`${team} team owners`, names(t.owners))),
     ),
@@ -179,13 +179,19 @@ export async function writeSignedConversion(o: {
   if (!(plan.keys[plan.admin] ?? []).includes(bareKey(signer.publicKey))) {
     throw new SignedConversionRefusal("The forge does not list this Mac's signing key for you yet", "Every Mac in the org checks the conversion against the keys the forge lists, so register this Mac's key first.", "rt team keys register");
   }
-  if (!(await o.confirm(plan))) return { declined: true };
   const git = gitAt(plan.dir);
+  // What is signed is the index, so it must still be exactly the HEAD the review showed.
+  const head = (await read(git, ["rev-parse", "HEAD"]))?.trim();
+  const status = await read(git, ["status", "--porcelain", "--untracked-files=all"]);
+  if (head !== plan.head || status !== "") {
+    throw new SignedConversionRefusal("The clone changed since the review", "Run the script again so the review shows what will be signed.");
+  }
+  if (!(await o.confirm(plan))) return { declined: true };
   await signAllScopes({ git, identity: plan.identity, branch: plan.branch, signer, keys: plan.keys, markerLayout: SIGNED_LAYOUT });
   const commit = await git.run(["commit", "-q", "-m", `org: sign the org's data (layout ${SIGNED_LAYOUT})`]);
   if (commit.code !== 0) throw new Error(`git commit failed (exit ${commit.code})`);
-  const head = (await read(git, ["rev-parse", "HEAD"]))!.trim();
-  const record = await recordSignedOrigin({ git, org: plan.org, identity: plan.identity, branch: plan.branch, commit: head });
+  const signedAt = (await read(git, ["rev-parse", "HEAD"]))!.trim();
+  const record = await recordSignedOrigin({ git, org: plan.org, identity: plan.identity, branch: plan.branch, commit: signedAt });
   // Signed and recorded: a failed push keeps the commit, so publishing later sends this same conversion.
   let pushError: string | null = null;
   try {
@@ -193,5 +199,5 @@ export async function writeSignedConversion(o: {
   } catch (err) {
     pushError = err instanceof Error ? err.message : String(err);
   }
-  return { commit: head, record, pushError };
+  return { commit: signedAt, record, pushError };
 }

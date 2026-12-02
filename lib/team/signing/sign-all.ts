@@ -1,4 +1,5 @@
-import { bootstrappedPath } from "../../../packages/rt-client/src/settings/trust-paths.ts";
+import { readFileSync, rmSync } from "fs";
+import { bootstrappedPath, trustRecordPath } from "../../../packages/rt-client/src/settings/trust-paths.ts";
 import { stripJsonc } from "../../jsonc.ts";
 import { MARKER_REL, type KeyDirectory } from "./authority.ts";
 import type { Git } from "./git.ts";
@@ -6,7 +7,7 @@ import { KEYS_REL, manifestHash, manifestPath, parseManifest, sameFiles, seriali
 import { scopesAt } from "./scopes.ts";
 import { signScope } from "./sign-scope.ts";
 import type { Signer } from "./sshsig.ts";
-import { applyWalk, saveTrustRecord, withTrustLock, writeFileDurably, type TrustRecord } from "./trust-store.ts";
+import { applyWalk, loadTrustRecord, saveTrustRecord, withTrustLock, writeFileDurably, type TrustRecord } from "./trust-store.ts";
 import type { AcceptedLink, Manifest, OrgIdentity, Outcome, ScopeId, TrustState } from "./types.ts";
 
 async function must(git: Git, args: string[]): Promise<string> {
@@ -19,6 +20,13 @@ async function stage(git: Git, path: string, text: string): Promise<void> {
   const r = await git.bytes(["hash-object", "-w", "--stdin"], text);
   if (r.code !== 0) throw new Error(`git hash-object failed (exit ${r.code})`);
   await must(git, ["update-index", "--add", "--cacheinfo", `100644,${new TextDecoder().decode(r.stdout).trim()},${path}`]);
+}
+
+/** Puts an index entry back as `git ls-files -s` printed it, or removes it when it printed nothing. */
+async function restoreEntry(git: Git, path: string, lsFiles: string): Promise<void> {
+  const m = /^(\d+) ([0-9a-f]+) \d\t/.exec(lsFiles);
+  if (m === null) await must(git, ["update-index", "--force-remove", "--", path]);
+  else await must(git, ["update-index", "--add", "--cacheinfo", `${m[1]},${m[2]},${path}`]);
 }
 
 /** The marker with `layout` set, keeping its one-line header and every other key. */
@@ -36,11 +44,17 @@ export async function signAllScopes(o: { git: Git; identity: OrgIdentity; branch
   const { git } = o;
   const marker = await git.run(["show", `:${MARKER_REL}`]);
   if (marker.code !== 0) throw new Error(`the index holds no ${MARKER_REL} to mark as layout ${o.markerLayout}`);
+  const keysBefore = (await must(git, ["ls-files", "-s", "--", KEYS_REL])).trim();
+  const markerBefore = (await must(git, ["ls-files", "-s", "--", MARKER_REL])).trim();
   await stage(git, KEYS_REL, `${JSON.stringify(o.keys, null, 2)}\n`);
   await stage(git, MARKER_REL, markerWithLayout(marker.stdout, o.markerLayout));
   const snaps = await scopesAt(git, (await must(git, ["write-tree"])).trim());
   const broken = [...snaps].filter(([, s]) => s.violations.length > 0);
-  if (broken.length > 0) throw new Error(`rt cannot sign ${broken.map(([scope, s]) => `${scope} (${s.violations.join("; ")})`).join(", ")}`);
+  if (broken.length > 0) {
+    await restoreEntry(git, KEYS_REL, keysBefore);
+    await restoreEntry(git, MARKER_REL, markerBefore);
+    throw new Error(`rt cannot sign ${broken.map(([scope, s]) => `${scope} (${s.violations.join("; ")})`).join(", ")}`);
+  }
   const order = [...snaps.keys()].sort((a, b) => (a === "org" ? -1 : b === "org" ? 1 : a.localeCompare(b)));
   const manifests: Manifest[] = [];
   let org: Manifest | null = null;
@@ -73,11 +87,29 @@ export async function recordSignedOrigin(o: { git: Git; org: string; identity: O
     scopes[scope] = link;
     outcomes[scope] = { kind: "accepted", link };
   }
+  // Marked first: a Mac that signed an org into being never bootstraps, even if what follows stops partway.
+  writeFileDurably(bootstrappedPath(o.org), `${commit}\n`);
   const state: TrustState = { start: commit, mark: commit, foreign: [], scopes, anchored: {} };
   const seed: TrustRecord = { v: 1, org: o.org, branch: o.branch, identity: o.identity, state, local: {}, outcomes: {}, serve: {}, adopted: [], choices: [], updatedAt: new Date().toISOString() };
   await withTrustLock(o.org, o.branch, () => saveTrustRecord(seed));
   const head = (await must(git, ["rev-parse", "HEAD"])).trim();
-  const record = await applyWalk({ git, record: seed, result: { outcomes, state }, tip: commit, head });
-  writeFileDurably(bootstrappedPath(o.org), `${commit}\n`);
-  return record;
+  return applyWalk({ git, record: seed, result: { outcomes, state }, tip: commit, head });
+}
+
+/** Undoes recordSignedOrigin for a signed commit that was then dropped: its record and its bootstrap marker go, nothing else does. */
+export function forgetSignedOrigin(org: string, branch: string, commit: string): void {
+  let record: TrustRecord | null = null;
+  try {
+    record = loadTrustRecord(org, branch);
+  } catch {
+    record = null;
+  }
+  if (record !== null && record.state.start === commit) rmSync(trustRecordPath(org, branch), { force: true });
+  let marked = "";
+  try {
+    marked = readFileSync(bootstrappedPath(org), "utf8").trim();
+  } catch {
+    marked = "";
+  }
+  if (marked === commit) rmSync(bootstrappedPath(org), { force: true });
 }

@@ -8,6 +8,8 @@ import { conversionReviewBlocks, planSignedConversion, SignedConversionRefusal, 
 import { forgeRefOf } from "../lib/team/signing/forge-call.ts";
 import { listSigningKeys } from "../lib/team/signing/forge-keys.ts";
 import { createRealSigningKeySeam, keychainSigner } from "../lib/team/signing/keychain-key.ts";
+import { forgetSignedOrigin } from "../lib/team/signing/sign-all.ts";
+import type { Signer } from "../lib/team/signing/sshsig.ts";
 import { storedForgeToken } from "../lib/team/stored-forge-token.ts";
 import * as out from "../lib/ui/out.ts";
 import { usageFailure } from "../lib/ui/usage.ts";
@@ -80,14 +82,22 @@ async function main(): Promise<void> {
     return;
   }
   const { start } = await guarded(() => preflight(repo, adminName, { managedFolders: ORG_CLONE_FOLDERS, usage: USAGE }));
-  const signer = await keychainSigner(createRealSigningKeySeam(), adminName);
+  let signer: Signer;
+  try {
+    signer = await keychainSigner(createRealSigningKeySeam(), adminName);
+  } catch (err) {
+    refuse("This Mac has no signing key rt can use", errorText(err), "rt team keys register");
+  }
   let done: Awaited<ReturnType<typeof writeSignedConversion>>;
   try {
     done = await guarded(() => writeSignedConversion({ plan, signer, confirm: confirmAtTerminal }));
   } catch (err) {
-    if (repo.git("rev-parse", "HEAD").trim() !== start || repo.git("status", "--porcelain").trim() !== "") {
+    const reached = repo.git("rev-parse", "HEAD").trim();
+    if (reached !== start || repo.git("status", "--porcelain").trim() !== "") {
       try {
         repo.git("reset", "-q", "--hard", start);
+        // A record or marker written for the commit the reset drops would read the org as signed.
+        if (reached !== start) forgetSignedOrigin(plan.org, plan.branch, reached);
       } catch (resetErr) {
         throw new UserActionableError("move-rollback-failed", "The conversion stopped partway, and the clone could not be put back", {}, { log: `conversion: ${errorText(err)}\nreset: ${errorText(resetErr)}`, next: `git -C ${shellQuote(repo.path)} status` });
       }

@@ -6,7 +6,7 @@ import { join } from "path";
 import { bootstrappedPath, preBumpHeadPath, trustRecordPath } from "../../../../packages/rt-client/src/settings/trust-paths.ts";
 import { childEnv } from "../../../subprocess.ts";
 import { cleanupOrgWorlds, orgWorld } from "../../__tests__/org-world.ts";
-import { bootstrapFromConversion } from "../bootstrap.ts";
+import { BOOTSTRAP_ANCHOR, BOOTSTRAP_REANCHOR, BOOTSTRAP_UNREAD, bootstrapFromConversion } from "../bootstrap.ts";
 import { checkedPull } from "../checked-pull.ts";
 import { pullOrg } from "../org-writes.ts";
 import { gitAt } from "../git.ts";
@@ -78,14 +78,14 @@ describe("bootstrapFromConversion", () => {
     const w = world();
     const conversion = await convert(w, { signer: "dev2" });
     const r = await boot(w, conversion);
-    expect(r).toEqual({ hold: expect.stringContaining("anchor this Mac") });
+    expect(r).toEqual({ hold: BOOTSTRAP_ANCHOR });
     expect(loadTrustRecord("acme", "main")).toBeNull();
   });
 
   test("roles promoted inside the conversion commit do not count", async () => {
     const w = world();
     const conversion = await convert(w, { signer: "dev2", edit: rolesEdit((r) => { r.admins.push("dev2"); }) });
-    expect(await boot(w, conversion)).toEqual({ hold: expect.stringContaining("anchor this Mac") });
+    expect(await boot(w, conversion)).toEqual({ hold: BOOTSTRAP_ANCHOR });
     expect(existsSync(bootstrappedPath("acme"))).toBe(false);
   });
 
@@ -94,7 +94,7 @@ describe("bootstrapFromConversion", () => {
     const conversion = await convert(w);
     expect("record" in (await boot(w, conversion))).toBe(true);
     rmSync(trustRecordPath("acme", "main"));
-    expect(await boot(w, conversion)).toEqual({ hold: expect.stringContaining("re-anchor this Mac") });
+    expect(await boot(w, conversion)).toEqual({ hold: BOOTSTRAP_REANCHOR });
     expect(loadTrustRecord("acme", "main")).toBeNull();
   });
 
@@ -107,8 +107,31 @@ describe("bootstrapFromConversion", () => {
         writeFileSync(path, serializeManifest({ ...m, sig: await stranger.sign(new TextEncoder().encode("{}")) }));
       },
     });
-    expect(await boot(w, conversion)).toEqual({ hold: expect.stringContaining("anchor this Mac") });
+    expect(await boot(w, conversion)).toEqual({ hold: BOOTSTRAP_ANCHOR });
     expect(loadTrustRecord("acme", "main")).toBeNull();
+  });
+
+  test("a signer whose key the forge no longer lists, or who lost push access, holds; one whose push access this Mac cannot read passes", async () => {
+    const w = world();
+    const conversion = await convert(w);
+    w.live.setKeyListed("dev1", "no");
+    expect(await boot(w, conversion)).toEqual({ hold: BOOTSTRAP_ANCHOR });
+    w.live.setKeyListed("dev1", "yes");
+    w.live.setPushAccess("dev1", "no");
+    expect(await boot(w, conversion)).toEqual({ hold: BOOTSTRAP_ANCHOR });
+    w.live.setPushAccess("dev1", "unreadable");
+    expect("record" in (await boot(w, conversion))).toBe(true);
+  });
+
+  test("a team manifest at the conversion naming another generation holds", async () => {
+    const w = world();
+    const conversion = await convert(w, {
+      after: async (root) => {
+        const snap = (await scopesAt(gitAt(root), w.git("write-tree").trim())).get("team:widgets")!;
+        writeFileSync(join(root, manifestPath("team:widgets")), serializeManifest(await signScope({ org: identity, branch: "main", scope: "team:widgets", prev: null, entries: snap.entries, signer: signers.dev1!, generation: "f".repeat(64) })));
+      },
+    });
+    expect(await boot(w, conversion)).toEqual({ hold: BOOTSTRAP_ANCHOR });
   });
 
   test("an unverifiable forge holds without writing a record", async () => {
@@ -116,7 +139,7 @@ describe("bootstrapFromConversion", () => {
     const conversion = await convert(w);
     w.live.setForgeKeys("dev1", "unknown");
     const r = await boot(w, conversion);
-    expect(r).toEqual({ hold: expect.stringContaining("check") });
+    expect(r).toEqual({ hold: BOOTSTRAP_UNREAD });
     expect(loadTrustRecord("acme", "main")).toBeNull();
     expect(existsSync(bootstrappedPath("acme"))).toBe(false);
   });
@@ -139,14 +162,14 @@ describe("bootstrapFromConversion", () => {
     w.git("commit", "-q", "-am", "forged marker");
     writeFileDurably(preBumpHeadPath("acme"), `${w.git("rev-parse", "HEAD").trim()}\n`);
     const conversion = await convert(w);
-    expect(await boot(w, conversion)).toEqual({ hold: expect.stringContaining("re-anchor this Mac") });
+    expect(await boot(w, conversion)).toEqual({ hold: BOOTSTRAP_REANCHOR });
   });
 
   test("a Mac with no pre-bump HEAD holds", async () => {
     const w = world();
     const conversion = await convert(w);
     rmSync(preBumpHeadPath("acme"));
-    expect(await boot(w, conversion)).toEqual({ hold: expect.stringContaining("anchor this Mac") });
+    expect(await boot(w, conversion)).toEqual({ hold: BOOTSTRAP_ANCHOR });
   });
 });
 

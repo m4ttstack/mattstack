@@ -20,6 +20,7 @@ import { publishTeam } from "../publish.ts";
 import { KEYS_REL, manifestHash, manifestPath, parseManifest } from "../signing/manifest.ts";
 import { bareKey, fileSigner, type Signer } from "../signing/sshsig.ts";
 import { loadTrustRecord } from "../signing/trust-store.ts";
+import { trustRecordPath } from "../../../packages/rt-client/src/settings/trust-paths.ts";
 import { SIGNED_LAYOUT } from "../signing/types.ts";
 import { makeKey } from "../signing/__tests__/keys.ts";
 
@@ -789,11 +790,45 @@ describe("an org created at the signed layout (seam forces layout 6)", () => {
     expect(JSON.parse(show(created.dir, `HEAD:${KEYS_REL}`))).toEqual({ dev1: ["ssh-ed25519 AAAAother", bareKey(creator.publicKey)] });
   });
 
-  test("a remote with no forge identity refuses a signed create and commits nothing", async () => {
+  test("a remote with no forge identity refuses a signed create before naming the remote, so a forge remote works next", async () => {
     const origin = join(root, "origin.git");
     await expect(createTeam(probes(), { name: "Acme", remote: origin, others: false }, new FakeAgeKeySeam(), signedSeams())).rejects.toMatchObject({ code: "create-unsigned-remote" });
     const dir = join(process.env.HOME!, ".mattstack", "orgs", "acme");
     expect(Bun.spawnSync(["git", "-C", dir, "rev-parse", "--verify", "-q", "HEAD"], { env: childEnv() }).exitCode).not.toBe(0);
+    expect((await createTeam(probes(), { name: "Acme", remote: REMOTE, others: false }, new FakeAgeKeySeam(), signedSeams())).created).toBe(true);
+  });
+
+  const count = (dir: string) => Bun.spawnSync(["git", "-C", dir, "rev-list", "--count", "HEAD"], { env: childEnv(), stdout: "pipe" }).stdout.toString().trim();
+
+  test("rerunning create on an org this Mac's create did not leave pending signs nothing and records nothing", async () => {
+    const p = probes();
+    const created = await createTeam(p, { name: "Acme", remote: REMOTE, others: false }, new FakeAgeKeySeam(), seams);
+    const before = count(created.dir);
+    await createTeam(p, { name: "Acme", remote: REMOTE, others: false }, new FakeAgeKeySeam(), signedSeams());
+    expect(count(created.dir)).toBe(before);
+    expect(parseMarker(show(created.dir, "HEAD:mattstack/mattstack.jsonc"))).toMatchObject({ layout: 5 });
+    expect(loadTrustRecord("acme", "mattstack")).toBeNull();
+  });
+
+  test("a signed create that stopped before its record is recorded on the rerun", async () => {
+    const p = probes();
+    const created = await createTeam(p, { name: "Acme", remote: REMOTE, others: false }, new FakeAgeKeySeam(), signedSeams());
+    rmSync(trustRecordPath("acme", "mattstack"));
+    updateTeamLocal(p, "acme", { signingPending: true });
+    await createTeam(p, { name: "Acme", remote: REMOTE, others: false }, new FakeAgeKeySeam(), signedSeams());
+    const head = Bun.spawnSync(["git", "-C", created.dir, "rev-parse", "HEAD"], { env: childEnv(), stdout: "pipe" }).stdout.toString().trim();
+    expect(loadTrustRecord("acme", "mattstack")?.state.start).toBe(head);
+    expect(readTeamLocal(p, "acme").signingPending).toBeUndefined();
+  });
+
+  test("a signed commit already on origin is never recorded by a create rerun", async () => {
+    const p = probes();
+    const created = await createTeam(p, { name: "Acme", remote: REMOTE, others: false }, new FakeAgeKeySeam(), signedSeams());
+    await publishTeam(p, created.slug, null, { token: null, tokenRemote: created.remote });
+    rmSync(trustRecordPath("acme", "mattstack"));
+    updateTeamLocal(p, "acme", { signingPending: true });
+    await createTeam(p, { name: "Acme", remote: REMOTE, others: false }, new FakeAgeKeySeam(), signedSeams());
+    expect(loadTrustRecord("acme", "mattstack")).toBeNull();
   });
 
   test("a deferred creator's org is scaffolded unsigned at layout 5 and signed by the claim before it is published", async () => {
