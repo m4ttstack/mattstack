@@ -84,6 +84,26 @@ describe("acceptTrustOnPane", () => {
     expect(getCalls).toBeGreaterThan(1);
   });
 
+  test("the register poll spends its budget on the clock it is given, so a slow host never cuts the polls short", async () => {
+    let virtual = 0;
+    const clock = { now: () => virtual, sleep: async (ms: number) => void (virtual += ms) };
+    let getCalls = 0;
+    const herdr = (async (method: string) => {
+      if (method === "agent.get") {
+        getCalls += 1;
+        // A loaded host: each request takes longer than the whole budget in real time.
+        await Bun.sleep(120);
+        return getCalls <= 3 ? { ok: false, code: "not_found", message: "no agent" } : { ok: true, result: { agent: { agent_status: "idle" } } };
+      }
+      if (method === "agent.wait") return { ok: true, result: { agent: { agent_status: "idle" } } };
+      if (method === "pane.read") return { ok: true, result: { read: { text: CLEARED } } };
+      return { ok: false, code: "invalid_request", message: method };
+    }) as never;
+    const outcome = await acceptTrustOnPane({ herdr, sock: {}, pane: "w1:p1", log, context: {}, settleMs: 1, stepMs: 1, registerBudgetMs: 1_000, clock });
+    expect(getCalls).toBe(4);
+    expect(outcome).toBe("none");
+  });
+
   test("a pane herdr has no agent for yet is still read, and its dialog answered", async () => {
     const screens: Record<string, string> = { "w1:p1": dialog(1) };
     const herdr = (async (method: string, params: any) => {
