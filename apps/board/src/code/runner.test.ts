@@ -1,0 +1,400 @@
+import { describe, expect, test } from 'bun:test';
+
+import { compileCode } from '@mattstack/code-settings/check';
+import {
+  loadSandbox,
+  type BatchResult,
+  type Sandbox,
+} from '@mattstack/code-settings/sandbox';
+import type { CodeRead } from '@mattstack/rt-client';
+import { FIXTURE_ROSTER, FIXTURE_ROWS, fixtureRow } from './fixtures.ts';
+import { legacyRowCode, type LegacyRaw } from './legacy.ts';
+import { createCodeRunner, type CodeRunnerDeps } from './runner.ts';
+import type { ServedRow } from './to-code-mr.ts';
+import type { CodeKey } from './types.ts';
+
+const CTX: CodeCtx = {
+  me: 'kim',
+  now: '2026-11-22T12:00:00.000Z',
+  roster: FIXTURE_ROSTER,
+};
+const NOTHING: LegacyRaw = {
+  ready: undefined,
+  readyActions: undefined,
+  turn: undefined,
+};
+
+const ROWS = FIXTURE_ROWS.slice(0, 6);
+
+function team(ts: string): CodeRead {
+  const compiled = compileCode(ts);
+  if (!compiled.ok) throw new Error(JSON.stringify(compiled.diagnostics));
+  return { kind: 'ok', ts, js: compiled.js, team: 'widgets' };
+}
+
+const READY_ALWAYS = `export default function (mr: CodeMR): string | null {\n  return 'team says ' + mr.title.slice(0, 6);\n}\n`;
+const READY_THROWS = `export default function (mr: CodeMR): string | null {\n  throw new Error('no ready today');\n}\n`;
+
+type Counting = { sandbox: () => Promise<Sandbox>; batches: unknown[][] };
+
+/** The real sandbox, recording each batch's inputs; `script` replaces the
+    first answers in order. */
+function counting(script: BatchResult[] = []): Counting {
+  const batches: unknown[][] = [];
+  const queue = [...script];
+  return {
+    batches,
+    sandbox: async () => {
+      const real = await loadSandbox();
+      return {
+        runBatch: (js, inputs, ctx, limits, globals) => {
+          batches.push(inputs);
+          return (
+            queue.shift() ?? real.runBatch(js, inputs, ctx, limits, globals)
+          );
+        },
+      };
+    },
+  };
+}
+
+function runner(
+  reads: Partial<Record<CodeKey, CodeRead>>,
+  over: Partial<CodeRunnerDeps> = {},
+  raw: LegacyRaw = NOTHING
+) {
+  const sandbox = counting();
+  const scheduled: (() => void)[] = [];
+  const deps: CodeRunnerDeps = {
+    readCode: key => reads[key as CodeKey] ?? { kind: 'none' },
+    readLegacy: () => raw,
+    sandbox: sandbox.sandbox,
+    schedule: fn => void scheduled.push(fn),
+    ...over,
+  };
+  return { run: createCodeRunner(deps), batches: sandbox.batches, scheduled };
+}
+
+const legacy = (row: ServedRow, raw: LegacyRaw = NOTHING) =>
+  legacyRowCode(row, CTX, raw);
+
+describe('evaluate', () => {
+  test('a key with no team code uses the legacy value and warns nothing', async () => {
+    const { run, batches } = runner({});
+    const { byUrl, warnings } = await run.evaluate(ROWS, CTX);
+    for (const row of ROWS) expect(byUrl.get(row.webUrl!)).toEqual(legacy(row));
+    expect(warnings).toEqual([]);
+    expect(batches).toEqual([]);
+  });
+
+  test('an unsigned org uses the legacy value from the old settings and warns nothing', async () => {
+    const raw: LegacyRaw = {
+      ready: { signals: ['notDraft'] },
+      readyActions: undefined,
+      turn: undefined,
+    };
+    const { run } = runner(
+      { 'board.code.ready': { kind: 'unsigned' } },
+      {},
+      raw
+    );
+    const { byUrl, warnings } = await run.evaluate(ROWS, CTX);
+    for (const row of ROWS)
+      expect(byUrl.get(row.webUrl!)?.ready).toEqual(legacy(row, raw).ready);
+    expect(warnings).toEqual([]);
+  });
+
+  test('team code runs in the sandbox and lands per URL, the other keys stay legacy', async () => {
+    const { run, batches } = runner({ 'board.code.ready': team(READY_ALWAYS) });
+    const { byUrl, warnings } = await run.evaluate(ROWS, CTX);
+    for (const row of ROWS) {
+      expect(byUrl.get(row.webUrl!)).toEqual({
+        ...legacy(row),
+        ready: `team says ${row.title.slice(0, 6)}`,
+      });
+    }
+    expect(warnings).toEqual([]);
+    expect(batches).toHaveLength(1);
+    expect(batches[0]).toHaveLength(ROWS.length);
+  });
+
+  test('team code can read CODE_API_VERSION', async () => {
+    const ts = `export default function (): string | null {\n  return 'v' + CODE_API_VERSION;\n}\n`;
+    const { run } = runner({ 'board.code.ready': team(ts) });
+    const { byUrl } = await run.evaluate(ROWS.slice(0, 1), CTX);
+    expect(byUrl.get(ROWS[0]!.webUrl!)?.ready).toBe('v1');
+  });
+
+  test('a throw falls back for every row with one warning, and sticks until the .js changes', async () => {
+    const reads: Partial<Record<CodeKey, CodeRead>> = {
+      'board.code.ready': team(READY_THROWS),
+    };
+    const { run, batches } = runner(reads);
+    const first = await run.evaluate(ROWS, CTX);
+    for (const row of ROWS)
+      expect(first.byUrl.get(row.webUrl!)).toEqual(legacy(row));
+    expect(first.warnings).toHaveLength(1);
+    expect(first.warnings[0]).toMatchObject({
+      key: 'board.code.ready',
+      kind: 'threw',
+      ownersOnly: false,
+    });
+    expect(first.warnings[0]!.message).toContain('no ready today');
+
+    const second = await run.evaluate(ROWS, CTX);
+    expect(batches).toHaveLength(1);
+    expect(second.warnings).toEqual(first.warnings);
+
+    reads['board.code.ready'] = team(READY_ALWAYS);
+    const third = await run.evaluate(ROWS, CTX);
+    expect(batches).toHaveLength(2);
+    expect(third.warnings).toEqual([]);
+  });
+
+  test('a first timeout is retried once and the retry lands', async () => {
+    const sandbox = counting([
+      { ok: false, kind: 'timeout', error: 'Stopped after 50 ms' },
+    ]);
+    const { run } = runner(
+      { 'board.code.ready': team(READY_ALWAYS) },
+      { sandbox: sandbox.sandbox }
+    );
+    const { byUrl, warnings } = await run.evaluate(ROWS, CTX);
+    expect(sandbox.batches).toHaveLength(2);
+    expect(warnings).toEqual([]);
+    expect(byUrl.get(ROWS[0]!.webUrl!)?.ready).toStartWith('team says');
+  });
+
+  test('a second timeout falls back with a timeout warning', async () => {
+    const stop: BatchResult = {
+      ok: false,
+      kind: 'timeout',
+      error: 'Stopped after 50 ms',
+    };
+    const sandbox = counting([stop, stop]);
+    const { run } = runner(
+      { 'board.code.ready': team(READY_ALWAYS) },
+      { sandbox: sandbox.sandbox }
+    );
+    const { byUrl, warnings } = await run.evaluate(ROWS, CTX);
+    expect(sandbox.batches).toHaveLength(2);
+    expect(warnings).toMatchObject([
+      { key: 'board.code.ready', kind: 'timeout' },
+    ]);
+    expect(byUrl.get(ROWS[0]!.webUrl!)).toEqual(legacy(ROWS[0]!));
+  });
+
+  test('a wrong-shape value falls back for every row with a shape warning', async () => {
+    const ts = `export default function (): AuthorReason | null {\n  return 'sleeping' as AuthorReason;\n}\n`;
+    const { run } = runner({ 'board.code.authorTurn': team(ts) });
+    const { byUrl, warnings } = await run.evaluate(ROWS, CTX);
+    for (const row of ROWS) expect(byUrl.get(row.webUrl!)).toEqual(legacy(row));
+    expect(warnings).toMatchObject([
+      { key: 'board.code.authorTurn', kind: 'shape' },
+    ]);
+  });
+
+  test('a plan item outside the menu, or a label with a comma, is the wrong shape', async () => {
+    for (const plan of [
+      `[{ kind: 'deploy' }]`,
+      `[{ kind: 'label', names: ['a,b'] }]`,
+      `'clearDraft'`,
+    ]) {
+      const ts = `export default function (): ReadyPlan {\n  return ${plan} as unknown as ReadyPlan;\n}\n`;
+      const { run } = runner({ 'board.code.readyActions': team(ts) });
+      const { warnings } = await run.evaluate(ROWS.slice(0, 1), CTX);
+      expect(warnings).toMatchObject([
+        { key: 'board.code.readyActions', kind: 'shape' },
+      ]);
+    }
+  });
+
+  test('a team plan lands as the row plan, with fields outside the menu dropped', async () => {
+    const ts = `export default function (mr: CodeMR): ReadyPlan {\n  return [{ kind: 'label', names: ['ready'], color: 'red' } as ReadyAction, { kind: 'slack' }];\n}\n`;
+    const { run } = runner({ 'board.code.readyActions': team(ts) });
+    const { byUrl } = await run.evaluate(ROWS.slice(0, 1), CTX);
+    expect(byUrl.get(ROWS[0]!.webUrl!)?.plan).toEqual([
+      { kind: 'label', names: ['ready'] },
+      { kind: 'slack' },
+    ]);
+  });
+
+  test('an 81-character reason is truncated to 80, not a failure', async () => {
+    const ts = `export default function (): string | null {\n  return 'x'.repeat(81);\n}\n`;
+    const { run } = runner({ 'board.code.ready': team(ts) });
+    const { byUrl, warnings } = await run.evaluate(ROWS.slice(0, 1), CTX);
+    expect(warnings).toEqual([]);
+    expect(byUrl.get(ROWS[0]!.webUrl!)?.ready).toHaveLength(80);
+  });
+
+  test('an incomplete pair falls back with an incomplete warning for owners', async () => {
+    const { run, batches } = runner({
+      'board.code.ready': {
+        kind: 'incomplete',
+        ts: READY_ALWAYS,
+        why: 'stale',
+      },
+    });
+    const { byUrl, warnings } = await run.evaluate(ROWS, CTX);
+    for (const row of ROWS) expect(byUrl.get(row.webUrl!)).toEqual(legacy(row));
+    expect(warnings).toMatchObject([
+      { key: 'board.code.ready', kind: 'incomplete', ownersOnly: true },
+    ]);
+    expect(batches).toEqual([]);
+  });
+
+  test('a held scope falls back with a held warning', async () => {
+    const { run, batches } = runner({ 'board.code.ready': { kind: 'held' } });
+    const { byUrl, warnings } = await run.evaluate(ROWS, CTX);
+    for (const row of ROWS) expect(byUrl.get(row.webUrl!)).toEqual(legacy(row));
+    expect(warnings).toMatchObject([
+      { key: 'board.code.ready', kind: 'held', ownersOnly: false },
+    ]);
+    expect(batches).toEqual([]);
+  });
+
+  test('a second evaluate with one changed row runs only that row', async () => {
+    const { run, batches } = runner({ 'board.code.ready': team(READY_ALWAYS) });
+    await run.evaluate(ROWS, CTX);
+    const changed = ROWS.map((row, i) =>
+      i === 2 ? { ...row, title: 'WIDGET-0 Renamed' } : row
+    );
+    const { byUrl } = await run.evaluate(changed, CTX);
+    expect(batches).toHaveLength(2);
+    expect(batches[1]).toHaveLength(1);
+    expect(byUrl.get(ROWS[2]!.webUrl!)?.ready).toBe('team says WIDGET');
+    expect(byUrl.size).toBe(ROWS.length);
+  });
+
+  test('a row whose threads arrive later runs again', async () => {
+    const ts = `export default function (mr: CodeMR): string | null {\n  return mr.threads === undefined ? null : 'threads ' + mr.threads.awaiting;\n}\n`;
+    const { run, batches } = runner({ 'board.code.ready': team(ts) });
+    const early = fixtureRow({
+      threadSummary: undefined,
+      myThreads: undefined,
+    });
+    expect(
+      (await run.evaluate([early], CTX)).byUrl.get(early.webUrl!)?.ready
+    ).toBeNull();
+    const late = {
+      ...early,
+      threadSummary: { awaiting: 2, replied: 0, resolved: 0 },
+    };
+    expect(
+      (await run.evaluate([late], CTX)).byUrl.get(early.webUrl!)?.ready
+    ).toBe('threads 2');
+    expect(batches).toHaveLength(2);
+  });
+
+  test('a changed ctx.me runs every row again', async () => {
+    const { run, batches } = runner({ 'board.code.ready': team(READY_ALWAYS) });
+    await run.evaluate(ROWS, CTX);
+    await run.evaluate(ROWS, { ...CTX, me: 'ravi' });
+    expect(batches).toHaveLength(2);
+    expect(batches[1]).toHaveLength(ROWS.length);
+  });
+
+  test('a cached value older than five minutes runs again', async () => {
+    const { run, batches } = runner({ 'board.code.ready': team(READY_ALWAYS) });
+    await run.evaluate(ROWS, CTX);
+    await run.evaluate(ROWS, { ...CTX, now: '2026-11-22T12:04:00.000Z' });
+    expect(batches).toHaveLength(1);
+    await run.evaluate(ROWS, { ...CTX, now: '2026-11-22T12:06:00.000Z' });
+    expect(batches).toHaveLength(2);
+  });
+
+  test('a sandbox that fails to load answers legacy values and a load warning, and caches nothing', async () => {
+    let fail = true;
+    const working = counting();
+    const sandbox = () =>
+      fail
+        ? Promise.reject(new Error('wasm would not start'))
+        : working.sandbox();
+    const { run } = runner(
+      { 'board.code.ready': team(READY_ALWAYS) },
+      { sandbox }
+    );
+    const first = await run.evaluate(ROWS, CTX);
+    for (const row of ROWS)
+      expect(first.byUrl.get(row.webUrl!)).toEqual(legacy(row));
+    expect(first.warnings).toMatchObject([{ kind: 'load' }]);
+    expect(first.warnings[0]!.message).toContain('wasm would not start');
+    fail = false;
+    const second = await run.evaluate(ROWS, CTX);
+    expect(second.warnings).toEqual([]);
+    expect(second.byUrl.get(ROWS[0]!.webUrl!)?.ready).toStartWith('team says');
+  });
+
+  test('a .ts with a type error but a working .js runs, and warns types on the next refresh', async () => {
+    const ts = `export default function (mr: CodeMR): string | null {\n  const n: number = mr.title;\n  return 'ran';\n}\n`;
+    const compiled = compileCode(ts);
+    if (!compiled.ok) throw new Error('did not compile');
+    const { run, scheduled } = runner({
+      'board.code.ready': { kind: 'ok', ts, js: compiled.js, team: 'widgets' },
+    });
+    const first = await run.evaluate(ROWS.slice(0, 1), CTX);
+    expect(first.byUrl.get(ROWS[0]!.webUrl!)?.ready).toBe('ran');
+    expect(first.warnings).toEqual([]);
+    expect(scheduled).toHaveLength(1);
+    scheduled.shift()!();
+    const second = await run.evaluate(ROWS.slice(0, 1), CTX);
+    expect(second.byUrl.get(ROWS[0]!.webUrl!)?.ready).toBe('ran');
+    expect(second.warnings).toMatchObject([
+      { key: 'board.code.ready', kind: 'types', ownersOnly: true },
+    ]);
+    expect(second.warnings[0]!.message).toContain('line 2');
+    await run.evaluate(ROWS.slice(0, 1), CTX);
+    expect(scheduled).toHaveLength(0);
+  });
+});
+
+describe('runOne', () => {
+  test('a key with no team code answers the legacy value', async () => {
+    const { run } = runner({});
+    const row = ROWS[0]!;
+    expect(await run.runOne('board.code.readyActions', row, CTX)).toEqual({
+      ok: true,
+      value: legacy(row).plan,
+      source: 'legacy',
+    });
+  });
+
+  test('team code answers its value for that row', async () => {
+    const ts = `export default function (): ReadyPlan {\n  return [{ kind: 'label', names: ['ready'] }, { kind: 'slack' }];\n}\n`;
+    const { run } = runner({ 'board.code.readyActions': team(ts) });
+    expect(await run.runOne('board.code.readyActions', ROWS[0]!, CTX)).toEqual({
+      ok: true,
+      value: [{ kind: 'label', names: ['ready'] }, { kind: 'slack' }],
+      source: 'team',
+    });
+  });
+
+  test('a failing run answers the warning and marks the key failed for the next refresh', async () => {
+    const ts = `export default function (): ReadyPlan {\n  throw new Error('no plan');\n}\n`;
+    const { run, batches } = runner({ 'board.code.readyActions': team(ts) });
+    const answer = await run.runOne('board.code.readyActions', ROWS[0]!, CTX);
+    expect(answer).toMatchObject({
+      ok: false,
+      warning: { key: 'board.code.readyActions', kind: 'threw' },
+    });
+    const { warnings } = await run.evaluate(ROWS, CTX);
+    expect(warnings).toMatchObject([
+      { key: 'board.code.readyActions', kind: 'threw' },
+    ]);
+    expect(batches).toHaveLength(1);
+    expect(await run.runOne('board.code.readyActions', ROWS[0]!, CTX)).toEqual({
+      ok: true,
+      value: [],
+      source: 'legacy',
+    });
+  });
+
+  test('a held key answers the legacy value, as the menu showed', async () => {
+    const { run } = runner({ 'board.code.readyActions': { kind: 'held' } });
+    expect(await run.runOne('board.code.readyActions', ROWS[0]!, CTX)).toEqual({
+      ok: true,
+      value: [],
+      source: 'legacy',
+    });
+  });
+});

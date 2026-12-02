@@ -30,7 +30,7 @@ const nonEmptyStrings = (v: unknown): v is string[] =>
   v.length > 0 &&
   v.every(s => typeof s === 'string' && s.length > 0);
 
-function toAction(raw: unknown): ReadyAction | null {
+export function toAction(raw: unknown): ReadyAction | null {
   if (!isRecord(raw)) return null;
   switch (raw.kind) {
     case 'clearDraft':
