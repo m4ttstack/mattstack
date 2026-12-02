@@ -3516,6 +3516,39 @@ export const TREE: Record<string, CommandNode> = {
           SETUP_JSON_ARG,
         ],
       },
+      keys: {
+        description: "Manage this Mac's key for signing the org's data",
+        subcommands: {
+          register: {
+            description: "Make this Mac's signing key and add it to your forge account",
+            module: "./commands/team.ts",
+            fn: "teamKeysRegister",
+            args: [
+              { name: "Team", flag: "--team", type: "text", placeholder: "acme", hint: "Which org clone; your only one when left out" },
+              SETUP_JSON_ARG,
+            ],
+          },
+          reset: {
+            description: "Replace this Mac's signing key and take the old one off your forge account",
+            module: "./commands/team.ts",
+            fn: "teamKeysReset",
+            args: [
+              { name: "All", flag: "--all", type: "boolean", default: false, hint: "Also remove every other key rt added to your account, from any Mac" },
+              { name: "Team", flag: "--team", type: "text", placeholder: "acme", hint: "Which org clone; your only one when left out" },
+              SETUP_JSON_ARG,
+            ],
+          },
+          status: {
+            description: "See this Mac's signing key and whether your forge account has it",
+            module: "./commands/team.ts",
+            fn: "teamKeysStatus",
+            args: [
+              { name: "Team", flag: "--team", type: "text", placeholder: "acme", hint: "Which org clone; your only one when left out" },
+              SETUP_JSON_ARG,
+            ],
+          },
+        },
+      },
       members: {
         description: "Members: collect keys, change teams, remove someone",
         subcommands: {
