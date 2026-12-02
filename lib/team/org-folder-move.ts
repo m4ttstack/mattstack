@@ -7,9 +7,9 @@
  */
 
 import { basename, dirname, join } from "path";
-import { TRUST_LOCK_OWNER, trustLockPathUnder, trustOrgDirUnder, trustRecordBranch } from "../../packages/rt-client/src/settings/trust-paths.ts";
+import { trustLockPathUnder, trustOrgDirUnder, trustRecordBranch } from "../../packages/rt-client/src/settings/trust-paths.ts";
 import type { Probes } from "../setup/probes.ts";
-import { lockOwnerAlive } from "./signing/trust-store.ts";
+import { withMarkerLock, type MarkerIo } from "./signing/marker-lock.ts";
 import { clearInviteMovedFrom, inviteRecordsPath, readInviteMovedFrom } from "./invite-records.ts";
 import { readTeamLocal, teamLocalPath, withRecordLock, writeTeamLocal } from "./team-local.ts";
 
@@ -33,9 +33,11 @@ export interface OrgMoveResult {
   stage?: MoveStage;
   error?: string;
 }
-export type MoveProbes = Pick<Probes, "home" | "exists" | "readFile" | "writeFile" | "mkdirp" | "mkdirExclusive" | "removeDir" | "removeFile" | "chmod" | "rename" | "readDir" | "sleepSync" | "statPath" | "copyFile" | "readlink">;
+export type MoveProbes = Pick<Probes, "home" | "exists" | "readFile" | "writeFile" | "mkdirp" | "mkdirExclusive" | "removeDir" | "removeFile" | "chmod" | "rename" | "readDir" | "sleepSync" | "statPath" | "copyFile" | "readlink" | "listDir">;
 
 const RECORD_MODE = 0o600;
+/** Trust folders are this user's alone, as the trust store makes them. */
+const TRUST_DIR_MODE = 0o700;
 
 function copyFile(p: MoveProbes, from: string, to: string, transform: (raw: string) => string = (raw) => raw): RecordPiece {
   if (p.exists(to)) return "present";
@@ -235,46 +237,36 @@ const LOCK_TRIES = 200;
 
 export type LockWait = { tries: number; waitMs: number };
 
-/**
- * Holds every record lock in `trust/<folder>/` while the records stage copies it, so a trust writer never lands
- * between the copy of its folder and the copy of its record. The trust store's protocol, through probes: the holder's
- * token in `owner`, a takeover after the wait only from a writer no longer running, a refusal otherwise, and a release
- * only while it still owns the lock.
- */
-async function withTrustLocks<T>(p: MoveProbes, folder: string, fn: () => T, wait: LockWait = { tries: LOCK_TRIES, waitMs: LOCK_WAIT_MS }): Promise<T> {
-  const dir = trustOrgDirUnder(p.home, folder);
-  const branches = p.readDir(dir).map(trustRecordBranch).filter((b): b is string => b !== null);
-  const token = `${process.pid}-${Math.random().toString(36).slice(2)}`;
-  const take = (lock: string): boolean => {
-    if (!p.mkdirExclusive(lock)) return false;
-    p.writeFile(join(lock, TRUST_LOCK_OWNER), token);
-    return true;
+/** The move's files for the trust store's record lock, through probes; trust folders stay private. */
+function moveIo(p: MoveProbes): MarkerIo {
+  return {
+    readDir: (path) => p.listDir(path),
+    exists: (path) => p.exists(path),
+    readFile: (path) => p.readFile(path),
+    writeFile: (path, data) => p.writeFile(path, data, RECORD_MODE),
+    mkdirp: (path) => p.mkdirp(path, TRUST_DIR_MODE),
+    rename: (from, to) => p.rename(from, to),
+    removeFile: (path) => p.removeFile(path),
   };
-  const held: string[] = [];
-  try {
-    for (const branch of branches) {
-      const lock = trustLockPathUnder(p.home, folder, branch);
-      let got = take(lock);
-      for (let i = 0; i < wait.tries && !got; i++) {
-        await Bun.sleep(wait.waitMs);
-        got = take(lock);
-      }
-      if (!got) {
-        // Taken over only from a named writer that is no longer running. Probes cannot tell a missing owner file from
-        // one it cannot read, nor a lock's age, so a lock with no readable owner is left to the trust store's reclaim.
-        const owner = p.readFile(join(lock, TRUST_LOCK_OWNER));
-        if (owner === null) throw new Error(`could not lock the ${folder} trust record for ${branch}: its owner cannot be read`);
-        if (lockOwnerAlive(owner)) throw new Error(`could not lock the ${folder} trust record for ${branch}: its writer (${owner}) is still running`);
-        p.removeDir(lock);
-        got = take(lock);
-      }
-      if (!got) throw new Error(`could not lock the ${folder} trust record for ${branch}`);
-      held.push(lock);
-    }
-    return fn();
-  } finally {
-    for (const lock of held) if (p.readFile(join(lock, TRUST_LOCK_OWNER)) === token) p.removeDir(lock);
-  }
+}
+
+/**
+ * Holds every record lock in `trust/<folder>/` while `fn` runs, so a trust writer never lands between the copy of its
+ * folder and the copy of its record: the trust store's own record lock (`withMarkerLock`), one record at a time.
+ */
+async function withTrustLocks<T>(p: MoveProbes, folder: string, fn: () => T | Promise<T>, wait: LockWait = { tries: LOCK_TRIES, waitMs: LOCK_WAIT_MS }): Promise<T> {
+  const dir = trustOrgDirUnder(p.home, folder);
+  const branches = p.exists(dir) ? p.listDir(dir).map(trustRecordBranch).filter((b): b is string => b !== null) : [];
+  const hold = async (i: number): Promise<T> => {
+    if (i === branches.length) return fn();
+    const branch = branches[i]!;
+    return withMarkerLock(moveIo(p), trustLockPathUnder(p.home, folder, branch), () => hold(i + 1), {
+      tries: wait.tries,
+      waitMs: wait.waitMs,
+      busy: () => new Error(`could not lock the ${folder} trust record for ${branch}: another writer still holds it`),
+    });
+  };
+  return hold(0);
 }
 
 export async function runOrgMove(p: MoveProbes, req: { from: string; to: string; locate: LocateFn; lockWait?: LockWait }): Promise<OrgMoveResult> {

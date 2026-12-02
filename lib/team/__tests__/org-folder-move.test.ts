@@ -145,12 +145,11 @@ describe("the trust folder", () => {
 
   test("the records stage waits for a trust writer's lock and copies only once it is released", async () => {
     const t = trustFiles("widgets");
-    t.dirs[`${TRUST}/widgets`]!.push("main.json.lock");
-    t.dirs[`${TRUST}/widgets/main.json.lock`] = [];
-    const p = probes({ [`${RT}/teams/widgets.json`]: record, ...t.files }, { ...t.dirs, ...dirsFor(`${MS}/orgs`, "widgets") });
+    const marker = `${TRUST}/widgets/main.json.lock/writer`;
+    const p = probes({ [`${RT}/teams/widgets.json`]: record, ...t.files, [marker]: `${Date.now()} ${process.pid}-writer` }, { ...t.dirs, ...dirsFor(`${MS}/orgs`, "widgets"), [`${TRUST}/widgets/main.json.lock`]: ["writer"] });
     let released = false;
     setTimeout(() => {
-      p.removeDir(`${TRUST}/widgets/main.json.lock`);
+      p.removeFile(marker);
       released = true;
     }, 120);
     const result = await runOrgMove(p, { from: `${MS}/orgs/widgets`, to: `${MS}/orgs/acme`, locate: async () => ({ ok: true, moved: true }) });
@@ -264,30 +263,35 @@ describe("the trust folder", () => {
     }
   });
 
-  test("the move never takes over a trust lock whose owner is still running", async () => {
+  test("the move never takes over a trust lock a live writer holds", async () => {
     const t = trustFiles("widgets");
-    const owner = `${TRUST}/widgets/main.json.lock/owner`;
-    const live = probes({ [`${RT}/teams/widgets.json`]: record, ...t.files, [owner]: `${process.pid}-live` }, { ...t.dirs, ...dirsFor(`${MS}/orgs`, "widgets"), [`${TRUST}/widgets/main.json.lock`]: ["owner"] });
+    const marker = `${TRUST}/widgets/main.json.lock/writer`;
+    const live = probes({ [`${RT}/teams/widgets.json`]: record, ...t.files, [marker]: `${Date.now()} ${process.pid}-writer` }, { ...t.dirs, ...dirsFor(`${MS}/orgs`, "widgets"), [`${TRUST}/widgets/main.json.lock`]: ["writer"] });
     const result = await runOrgMove(live, { from: `${MS}/orgs/widgets`, to: `${MS}/orgs/acme`, locate: async () => ({ ok: true, moved: true }), lockWait: { tries: 1, waitMs: 1 } });
     expect(result).toMatchObject({ ok: false, stage: "records" });
-    expect(live.readFile(owner)).toBe(`${process.pid}-live`);
+    expect(live.readFile(marker)).toContain(`${process.pid}-writer`);
   });
 
-  test("the move never takes over a trust lock whose owner it cannot read", async () => {
+  test("the move never takes over a trust lock whose marker it cannot read", async () => {
     const t = trustFiles("widgets");
     const lock = `${TRUST}/widgets/main.json.lock`;
-    const noOwner = probes({ [`${RT}/teams/widgets.json`]: record, ...t.files }, { ...t.dirs, ...dirsFor(`${MS}/orgs`, "widgets"), [lock]: [] });
-    const result = await runOrgMove(noOwner, { from: `${MS}/orgs/widgets`, to: `${MS}/orgs/acme`, locate: async () => ({ ok: true, moved: true }), lockWait: { tries: 1, waitMs: 1 } });
+    const unreadable = probes({ [`${RT}/teams/widgets.json`]: record, ...t.files }, { ...t.dirs, ...dirsFor(`${MS}/orgs`, "widgets"), [lock]: ["odd"], [`${lock}/odd`]: [] });
+    const result = await runOrgMove(unreadable, { from: `${MS}/orgs/widgets`, to: `${MS}/orgs/acme`, locate: async () => ({ ok: true, moved: true }), lockWait: { tries: 1, waitMs: 1 } });
     expect(result).toMatchObject({ ok: false, stage: "records" });
-    expect(noOwner.exists(lock)).toBe(true);
+    expect(unreadable.exists(`${lock}/odd`)).toBe(true);
   });
 
-  test("the move's trust lock carries its owner token, and a lock it cannot take stops the records stage", async () => {
+  test("the move announces itself with a whole marker, and a lock folder it cannot list stops the records stage", async () => {
     const t = trustFiles("widgets");
     const ok = probes({ [`${RT}/teams/widgets.json`]: record, ...t.files }, { ...t.dirs, ...dirsFor(`${MS}/orgs`, "widgets") });
     await runOrgMove(ok, { from: `${MS}/orgs/widgets`, to: `${MS}/orgs/acme`, locate: async () => ({ ok: true, moved: true }) });
-    expect(Object.keys(ok.calls.writes)).toContain(`${TRUST}/widgets/main.json.lock/owner`);
-    const stuck = probes({ [`${RT}/teams/widgets.json`]: record, ...t.files, [`${TRUST}/widgets/main.json.lock`]: "" }, { ...t.dirs, ...dirsFor(`${MS}/orgs`, "widgets") });
+    expect(ok.calls.renames.some(([from, to]) => from.startsWith(`${TRUST}/widgets/main.json.lock/.tmp-`) && to.startsWith(`${TRUST}/widgets/main.json.lock/${process.pid}-`))).toBe(true);
+    const stuck = probes({ [`${RT}/teams/widgets.json`]: record, ...t.files }, { ...t.dirs, ...dirsFor(`${MS}/orgs`, "widgets") });
+    const list = stuck.listDir.bind(stuck);
+    stuck.listDir = (path: string) => {
+      if (path === `${TRUST}/widgets/main.json.lock`) throw new Error("EIO: cannot list");
+      return list(path);
+    };
     const result = await runOrgMove(stuck, { from: `${MS}/orgs/widgets`, to: `${MS}/orgs/acme`, locate: async () => ({ ok: true, moved: true }), lockWait: { tries: 1, waitMs: 1 } });
     expect(result).toMatchObject({ ok: false, stage: "records" });
     expect(stuck.exists(`${TRUST}/acme/main.json`)).toBe(false);

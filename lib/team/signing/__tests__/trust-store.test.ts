@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
 import { trustCopyDir, trustOrgDir, trustRecordPath } from "../../../../packages/rt-client/src/settings/trust-paths.ts";
 import { cleanupOrgWorlds } from "../../__tests__/org-world.ts";
 import { manifestHash, manifestPath } from "../manifest.ts";
-import { applyWalk, loadTrustRecord, recordLocalSign, releaseTrustLock, saveTrustRecord, StaleWalkError, withTrustLock, writeScopeCopy, type TrustRecord } from "../trust-store.ts";
+import { applyWalk, loadTrustRecord, recordLocalSign, saveTrustRecord, StaleWalkError, withTrustLock, writeScopeCopy, type TrustRecord } from "../trust-store.ts";
 import type { AcceptedLink, ScopeId, TrustState } from "../types.ts";
 import { walk } from "../walk.ts";
 import { chainWorld, setTitle, type ChainWorld } from "./chain-world.ts";
@@ -276,89 +276,72 @@ describe("trust record", () => {
     const tip = (await w.change({ scope: "team:widgets", edit: setTitle("next"), signer: "dev2" })).commit;
     const result = await walk({ git: w.git, identity: w.identity, branch: w.branch, state: first.state, tip, live: w.live });
     const copy = trustCopyDir("acme", "main", "team:widgets", result.state.scopes["team:widgets"]!.manifestHash);
-    const lock = `${trustRecordPath("acme", "main")}.lock`;
-    mkdirSync(lock);
+    const marker = join(`${trustRecordPath("acme", "main")}.lock`, "holder");
+    mkdirSync(dirname(marker), { recursive: true });
+    writeFileSync(marker, `${Date.now()} ${process.pid}-holder`);
     const pending = applyWalk({ git: w.git, record: first, result, tip, head: tip });
     for (let i = 0; i < 100 && !existsSync(copy); i++) await Bun.sleep(20);
     rmSync(copy, { recursive: true });
-    rmSync(lock, { recursive: true });
+    rmSync(marker);
     const saved = await pending;
     expect(saved.serve["team:widgets"]).toEqual({ mode: "tree", head: tip });
     expect(titleIn(copy)).toBe("next");
   });
 
-  test("a lock that cannot be taken over is refused and the write never runs", async () => {
-    const w = await chainWorld();
-    saveTrustRecord(await freshRecord(w));
-    mkdirSync(`${trustRecordPath("acme", "main")}.lock`);
-    chmodSync(trustOrgDir("acme"), 0o555);
+  const LOCK = () => `${trustRecordPath("acme", "main")}.lock`;
+  const plantMarker = (name: string, text: string) => {
+    mkdirSync(LOCK(), { recursive: true });
+    writeFileSync(join(LOCK(), name), text);
+  };
+
+  test("a live writer's marker makes another writer wait, then refuse; its write never runs and the marker stays", async () => {
+    await chainWorld();
+    plantMarker("live", `${Date.now()} ${process.pid}-live`);
     let ran = false;
-    try {
-      await expect(withTrustLock("acme", "main", () => (ran = true), { tries: 1, waitMs: 1 })).rejects.toThrow();
-    } finally {
-      chmodSync(trustOrgDir("acme"), 0o755);
-    }
+    await expect(withTrustLock("acme", "main", () => (ran = true), { tries: 2, waitMs: 1 })).rejects.toThrow("another writer still holds it");
     expect(ran).toBe(false);
+    expect(readdirSync(LOCK())).toEqual(["live"]);
   });
 
-  test("a lock whose owner is still running is never taken over, however long the wait", async () => {
+  test("a marker whose writer has exited is cleared, and the write runs and leaves no marker of its own", async () => {
     await chainWorld();
-    const lock = `${trustRecordPath("acme", "main")}.lock`;
-    mkdirSync(lock, { recursive: true });
-    writeFileSync(join(lock, "owner"), `${process.pid}-live`);
+    plantMarker("gone", `${Date.now()} 2147483646-gone`);
     let ran = false;
-    await expect(withTrustLock("acme", "main", () => (ran = true), { tries: 1, waitMs: 1 })).rejects.toThrow("still running");
-    expect(ran).toBe(false);
-    expect(readFileSync(join(lock, "owner"), "utf8")).toBe(`${process.pid}-live`);
-  });
-
-  test("a lock whose owner cannot be read is never taken over", async () => {
-    await chainWorld();
-    const lock = `${trustRecordPath("acme", "main")}.lock`;
-    mkdirSync(join(lock, "owner"), { recursive: true });
-    let ran = false;
-    await expect(withTrustLock("acme", "main", () => (ran = true), { tries: 1, waitMs: 1 })).rejects.toThrow("cannot be read");
-    expect(ran).toBe(false);
-    expect(existsSync(join(lock, "owner"))).toBe(true);
-  });
-
-  test("a fresh lock with no owner yet (a writer between making it and naming itself) is not taken over; an old one is", async () => {
-    await chainWorld();
-    const lock = `${trustRecordPath("acme", "main")}.lock`;
-    mkdirSync(lock, { recursive: true });
-    let ran = false;
-    await expect(withTrustLock("acme", "main", () => (ran = true), { tries: 1, waitMs: 1 })).rejects.toThrow();
-    expect(ran).toBe(false);
-    expect(existsSync(lock)).toBe(true);
-    const old = new Date(Date.now() - 60_000);
-    utimesSync(lock, old, old);
-    await withTrustLock("acme", "main", () => (ran = true), { tries: 1, waitMs: 1 });
+    await withTrustLock("acme", "main", () => (ran = true), { tries: 2, waitMs: 1 });
     expect(ran).toBe(true);
+    expect(readdirSync(LOCK())).toEqual([]);
   });
 
-  test("while another live process is reclaiming the lock, no second reclaim runs", async () => {
+  test("a marker that is there but cannot be read counts as a live writer", async () => {
     await chainWorld();
-    const lock = `${trustRecordPath("acme", "main")}.lock`;
-    mkdirSync(lock, { recursive: true });
-    writeFileSync(join(lock, "owner"), "old");
-    mkdirSync(`${lock}.reap`);
-    writeFileSync(join(`${lock}.reap`, "owner"), `${process.pid}-reaper`);
+    mkdirSync(join(LOCK(), "unreadable"), { recursive: true });
     let ran = false;
-    await expect(withTrustLock("acme", "main", () => (ran = true), { tries: 1, waitMs: 1 })).rejects.toThrow();
+    await expect(withTrustLock("acme", "main", () => (ran = true), { tries: 2, waitMs: 1 })).rejects.toThrow();
     expect(ran).toBe(false);
-    expect(readFileSync(join(lock, "owner"), "utf8")).toBe("old");
   });
 
-  test("a takeover is not undone by the old holder's release", async () => {
+  test("a lock folder that cannot be listed refuses rather than reading as free", async () => {
     await chainWorld();
-    const lock = `${trustRecordPath("acme", "main")}.lock`;
-    mkdirSync(lock, { recursive: true });
-    writeFileSync(join(lock, "owner"), "old");
-    await withTrustLock("acme", "main", () => {
-      releaseTrustLock("acme", "main", "old");
-      expect(existsSync(lock)).toBe(true);
-    }, { tries: 1, waitMs: 1 });
-    expect(existsSync(lock)).toBe(false);
+    mkdirSync(dirname(LOCK()), { recursive: true });
+    writeFileSync(LOCK(), "not a folder");
+    let ran = false;
+    await expect(withTrustLock("acme", "main", () => (ran = true), { tries: 2, waitMs: 1 })).rejects.toThrow();
+    expect(ran).toBe(false);
+  });
+
+  test("writers racing for one record never run together", async () => {
+    await chainWorld();
+    let inside = 0;
+    let most = 0;
+    const work = () =>
+      withTrustLock("acme", "main", async () => {
+        inside++;
+        most = Math.max(most, inside);
+        await Bun.sleep(5);
+        inside--;
+      }, { tries: 400, waitMs: 2 });
+    await Promise.all(Array.from({ length: 6 }, work));
+    expect(most).toBe(1);
   });
 
   test("a walk from a state another writer already moved past is refused and the saved record is left alone", async () => {

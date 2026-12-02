@@ -1,11 +1,12 @@
 import { chmodSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeSync } from "fs";
 import { warn } from "../../ui/warn.ts";
 import { dirname, join } from "path";
-import { TRUST_LOCK_OWNER, trustBranchDir, trustCopyDir, trustLockPath, trustRecordPath, trustRecordPathUnder, trustScopeDir } from "../../../packages/rt-client/src/settings/trust-paths.ts";
+import { trustBranchDir, trustCopyDir, trustLockPath, trustRecordPath, trustRecordPathUnder, trustScopeDir } from "../../../packages/rt-client/src/settings/trust-paths.ts";
 import { sha256Hex } from "./canonical.ts";
 import { blobs, isAncestor, lsTree, type Git } from "./git.ts";
 import { manifestHash, manifestPath, parseManifest } from "./manifest.ts";
 import { scopeDirName, type AcceptedLink, type Manifest, type OrgIdentity, type Outcome, type ScopeId, type TrustState } from "./types.ts";
+import { withMarkerLock, type MarkerIo } from "./marker-lock.ts";
 import type { Choice } from "./walk.ts";
 
 import { pinRecordBranchOf, type ServeEntry } from "../../../packages/rt-client/src/settings/trust-serve.ts";
@@ -255,143 +256,35 @@ export class StaleWalkError extends Error {
   }
 }
 
-/** Removes the lock only while `token` still owns it, so a holder whose lock was taken over never drops the new one. */
-export function releaseTrustLock(org: string, branch: string, token: string): void {
-  const lock = trustLockPath(org, branch);
-  if (readOwner(lock) === token) rmSync(lock, { recursive: true, force: true });
-}
-
-/**
- * Whether the writer named by a lock's owner token (`<pid>-<random>`) is still running. A token rt never writes, or no
- * token (a writer that died between making the lock and naming itself), counts as gone.
- */
-export function lockOwnerAlive(owner: string | null): boolean {
-  const pid = owner === null ? NaN : Number(/^(\d+)-/.exec(owner)?.[1]);
-  if (!Number.isSafeInteger(pid) || pid <= 0) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (err) {
-    return (err as NodeJS.ErrnoException).code === "EPERM";
-  }
-}
-
-function readOwner(lock: string): string | null {
-  const read = ownerOf(lock);
-  return read.kind === "token" ? read.token : null;
-}
-
-type OwnerRead = { kind: "token"; token: string } | { kind: "absent" } | { kind: "unreadable" };
-
-/** Only a missing file is an absent owner; any other failed read (permissions, I/O) proves nothing. */
-function ownerOf(lock: string): OwnerRead {
-  try {
-    return { kind: "token", token: readFileSync(join(lock, TRUST_LOCK_OWNER), "utf8") };
-  } catch (err) {
-    return (err as NodeJS.ErrnoException).code === "ENOENT" ? { kind: "absent" } : { kind: "unreadable" };
-  }
-}
-
-const sameOwner = (a: OwnerRead, b: OwnerRead): boolean => a.kind === b.kind && (a.kind !== "token" || a.token === (b as { token: string }).token);
-
-/** A lock with no owner file may belong to a writer between making it and naming itself; past this age it was abandoned. */
-const ABANDONED_MS = LOCK_WAIT_MS * LOCK_TRIES;
-
-/** Makes `dir` holding `token`; false when it already exists. */
-function takeDir(dir: string, token: string): boolean {
-  try {
-    mkdirSync(dir);
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "EEXIST") return false;
-    throw err;
-  }
-  writeDurably(join(dir, TRUST_LOCK_OWNER), token);
-  return true;
-}
-
-/**
- * Why the lock at `lock` may not be reclaimed, or null when its owner is gone: a token naming a dead process, or no
- * owner file on a lock older than ABANDONED_MS.
- */
-function reclaimRefusal(lock: string, owner: OwnerRead): string | null {
-  if (owner.kind === "unreadable") return "its owner cannot be read";
-  if (owner.kind === "token") return lockOwnerAlive(owner.token) ? `its writer (${owner.token}) is still running` : null;
-  try {
-    return Date.now() - statSync(lock).mtimeMs > ABANDONED_MS ? null : "its writer is still starting";
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Reclaims a lock whose owner is gone, one reclaimer at a time: the reclaimer holds `<lock>.reap`, reads the owner
- * again under it, renames the lock aside and checks the owner it moved is the one it judged, putting it back
- * otherwise. A reap lock left by a dead reclaimer is cleared for the next try. Returns whether `lock` is now this
- * caller's; a refusal throws.
- */
-function reclaim(lock: string, token: string, what: string): boolean {
-  const reap = `${lock}.reap`;
-  if (!takeDir(reap, token)) {
-    const reaper = ownerOf(reap);
-    if (reaper.kind === "token" && !lockOwnerAlive(reaper.token)) {
-      try {
-        renameSync(reap, `${reap}.stale-${token}`);
-        rmSync(`${reap}.stale-${token}`, { recursive: true, force: true });
-      } catch {
-        /* another reclaimer cleared it first */
-      }
-    }
-    throw new Error(`could not lock ${what}: another process is reclaiming its lock`);
-  }
-  try {
-    const owner = ownerOf(lock);
-    if (owner.kind === "absent" && !existsSync(lock)) return takeDir(lock, token);
-    const refusal = reclaimRefusal(lock, owner);
-    if (refusal !== null) throw new Error(`could not lock ${what}: ${refusal}`);
-    const aside = `${lock}.stale-${token}`;
+/** The trust store's own files, for the record lock; a listing that fails throws rather than reading as empty. */
+const trustIo: MarkerIo = {
+  readDir: (path) => readdirSync(path),
+  exists: (path) => existsSync(path),
+  readFile: (path) => {
     try {
-      renameSync(lock, aside);
+      return readFileSync(path, "utf8");
     } catch {
-      return takeDir(lock, token);
+      return null;
     }
-    if (!sameOwner(ownerOf(aside), owner)) {
-      try {
-        renameSync(aside, lock);
-      } catch {
-        /* a lock took its place meanwhile; the one set aside stays for a person to see */
-      }
-      throw new Error(`could not lock ${what}: its owner changed while rt reclaimed it`);
-    }
-    rmSync(aside, { recursive: true, force: true });
-    return takeDir(lock, token);
-  } finally {
-    if (readOwner(reap) === token) rmSync(reap, { recursive: true, force: true });
-  }
-}
+  },
+  writeFile: (path, data) => writeDurably(path, data),
+  mkdirp: (path) => mkdirSync(path, { recursive: true, mode: 0o700 }),
+  rename: (from, to) => renameSync(from, to),
+  removeFile: (path) => rmSync(path, { force: true }),
+};
 
 /**
- * One writer at a time per record, across processes: a mkdir lock beside the record, holding its owner's token. After
- * the wait a lock is reclaimed only from an owner that is gone, one reclaimer at a time (`reclaim`); a live, unreadable
- * or still-starting owner refuses, and `fn` never runs unlocked. Waits without blocking the event loop.
+ * One writer at a time per record, across processes, the org move included: announce-then-check markers in the folder
+ * beside the record (`withMarkerLock`). A writer waits behind a live one and refuses after the wait; `fn` never runs unlocked.
  */
 export async function withTrustLock<T>(org: string, branch: string, fn: () => T | Promise<T>, o: { tries?: number; waitMs?: number } = {}): Promise<T> {
-  const lock = trustLockPath(org, branch);
-  const token = `${process.pid}-${Math.random().toString(36).slice(2)}`;
-  mkdirSync(dirname(lock), { recursive: true, mode: 0o700 });
-  const tries = o.tries ?? LOCK_TRIES;
-  let held = takeDir(lock, token);
-  for (let i = 0; i < tries && !held; i++) {
-    await Bun.sleep(o.waitMs ?? LOCK_WAIT_MS);
-    held = takeDir(lock, token);
-  }
-  const what = `the ${org} trust record for ${branch}`;
-  if (!held) held = reclaim(lock, token, what);
-  if (!held) throw new Error(`could not lock ${what}`);
-  try {
-    return await fn();
-  } finally {
-    releaseTrustLock(org, branch, token);
-  }
+  const queue = trustLockPath(org, branch);
+  mkdirSync(dirname(queue), { recursive: true, mode: 0o700 });
+  return withMarkerLock(trustIo, queue, fn, {
+    tries: o.tries ?? LOCK_TRIES,
+    waitMs: o.waitMs ?? LOCK_WAIT_MS,
+    busy: () => new Error(`could not lock the ${org} trust record for ${branch}: another writer still holds it`),
+  });
 }
 
 const sameState = (a: TrustState, b: TrustState): boolean => JSON.stringify(a) === JSON.stringify(b);
