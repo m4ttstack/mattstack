@@ -40,6 +40,15 @@ export type CommitSignedInput = {
    */
   amend?: boolean;
   onto?: string;
+  /**
+   * Builds the commit's content from HEAD in the scratch index instead of taking the real index. The work tree follows
+   * only for paths nobody has edited, so an uncommitted edit stays an uncommitted edit on top.
+   */
+  stage?: (ix: GitRunner, head: string) => Promise<void>;
+  /** The link to chain on for a scope, in place of this Mac's latest one; it skips the "base not accepted" hold. For a revert or an owner's review only. */
+  baseOverride?: Partial<Record<ScopeId, AcceptedLink>>;
+  /** Scopes to sign even when their files did not change (an owner re-signing a stale signer's change). */
+  force?: ScopeId[];
 };
 
 const NOTHING_TO_COMMIT = /nothing (added )?to commit|no changes added to commit/;
@@ -113,8 +122,9 @@ async function signedCommit(o: CommitSignedInput, dir: string, gitDir: string, s
   const ix = gitRunner(o.p, dir, scratch);
   const head = (await mustRun(real, ["rev-parse", "--verify", "HEAD"])).trim();
   const ref = o.amend ? (await mustRun(real, ["rev-parse", "--verify", `${o.onto ?? `${head}^`}^{commit}`])).trim() : head;
-  if (o.amend) {
+  if (o.amend || o.stage !== undefined) {
     await mustRun(ix, ["read-tree", head]);
+    if (o.stage !== undefined) await o.stage(ix, head);
   } else if (o.paths !== undefined) {
     await mustRun(ix, ["read-tree", head]);
     await mustRun(ix, ["add", "-A", "--", ...o.paths]);
@@ -136,6 +146,10 @@ async function signedCommit(o: CommitSignedInput, dir: string, gitDir: string, s
   }
   const commit = (await mustRun(real, ["commit-tree", tree, "-p", ref, "-m", o.message])).trim();
   await mustRun(real, ["update-ref", "-m", `commit (rt signed): ${o.message.split("\n")[0]}`, "HEAD", commit, head]);
+  if (o.stage !== undefined) {
+    await followClean(real, dir, head, commit);
+    return { commit, signed: plan.sign, held, record: await recordAll(o, plan.sign, commit) };
+  }
   for (const [path, text] of plan.staged) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     writeFileSync(join(dir, path), text);
@@ -143,13 +157,33 @@ async function signedCommit(o: CommitSignedInput, dir: string, gitDir: string, s
   const committed = o.amend ? [...plan.staged.keys()] : zList(await mustRun(real, ["diff", "--name-only", "-z", "--no-renames", head, commit]));
   const resetPaths = [...new Set([...committed, ...heldPaths])];
   if (resetPaths.length > 0) await mustRun(real, ["reset", "-q", "--", ...resetPaths]);
+  return { commit, signed: plan.sign, held, record: await recordAll(o, plan.sign, commit) };
+}
+
+async function recordAll(o: CommitSignedInput, scopes: ScopeId[], commit: string): Promise<TrustRecord> {
   let record = o.record!;
-  for (const scope of plan.sign) {
+  for (const scope of scopes) {
     const m = await manifestAt(o.git, commit, scope);
     if (m === null) throw new Error(`the ${scope} manifest rt just signed is not readable at ${commit}`);
     record = await recordLocalSign({ git: o.git, record, scope, manifest: m, commit, head: commit });
   }
-  return { commit, signed: plan.sign, held, record };
+  return record;
+}
+
+/** Moves each path the commit changed to its new content where the work tree still matched the old HEAD; an edited or untracked path is left as it is. */
+async function followClean(real: GitRunner, dir: string, before: string, after: string): Promise<void> {
+  for (const path of zList(await mustRun(real, ["diff", "--name-only", "-z", "--no-renames", before, after]))) {
+    const tracked = (await real(["cat-file", "-e", `${before}:${path}`])).code === 0;
+    const untouched = tracked ? (await real(["diff", "--quiet", before, "--", path])).code === 0 : !existsSync(join(dir, path));
+    if (!untouched) {
+      await mustRun(real, ["reset", "-q", "--", path]);
+    } else if ((await real(["cat-file", "-e", `${after}:${path}`])).code === 0) {
+      await mustRun(real, ["checkout", "-q", after, "--", path]);
+    } else {
+      await mustRun(real, ["rm", "-q", "--cached", "--ignore-unmatch", "--", path]);
+      rmSync(join(dir, path), { force: true });
+    }
+  }
 }
 
 /** The staged paths, against `ref`, that fall in any of `scopes` under either side's teams. */
@@ -173,7 +207,7 @@ function holdsRole(user: string, state: OrgState): boolean {
 }
 
 function baseLink(o: CommitSignedInput, scope: ScopeId): AcceptedLink | null {
-  return o.record?.local[scope] ?? o.record?.state.scopes[scope] ?? null;
+  return o.baseOverride?.[scope] ?? o.record?.local[scope] ?? o.record?.state.scopes[scope] ?? null;
 }
 
 /**
@@ -193,7 +227,8 @@ async function planSigning(c: Ctx): Promise<Plan> {
     const bases = new Set<ScopeId>();
     for (const scope of snaps.keys()) {
       const before = c.refSnaps.get(scope);
-      if (held.has(scope) || (before !== undefined && sameFiles(before.entries, snaps.get(scope)!.entries))) continue;
+      const forced = c.o.force?.includes(scope) ?? false;
+      if (held.has(scope) || (!forced && before !== undefined && sameFiles(before.entries, snaps.get(scope)!.entries))) continue;
       const why = await baseHold(c, scope);
       if (why !== null) holds.set(scope, why);
       else bases.add(scope);
@@ -300,6 +335,11 @@ async function baseHold(c: Ctx, scope: ScopeId): Promise<string | null> {
   if (o.record === null) return "This Mac is not anchored to the org yet, so it cannot sign changes. An org admin can re-anchor it.";
   const base = baseLink(o, scope);
   const outcome = o.record.outcomes[scope];
+  const override = o.baseOverride?.[scope];
+  if (override !== undefined) {
+    const prev = await manifestAt(o.git, override.commit, scope);
+    return prev !== null && manifestHash(prev) === override.manifestHash ? null : `The link to put ${scopeName(scope)} back on is not readable, so rt will not sign it.`;
+  }
   if (base === null) {
     // A team that the org state at `ref` does not list yet starts its chain in this commit.
     const listed = scope !== "org" && Object.hasOwn((await orgStateAt(o.git, c.ref)).roles.teams, scope.slice("team:".length));
