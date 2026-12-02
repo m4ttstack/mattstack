@@ -93,6 +93,17 @@ describe("trust record", () => {
     expect(after.serve.org).toEqual({ mode: "tree", head: head(w) });
   });
 
+  test("a team the walk no longer names (deleted from the org) drops out of serve instead of staying held", async () => {
+    const w = await chainWorld();
+    const state = await initialState(w);
+    delete state.scopes["team:widgets"];
+    const record = await freshRecord(w, { state });
+    record.serve = { org: { mode: "tree", head: head(w) }, "team:widgets": { mode: "held" } };
+    saveTrustRecord(record);
+    const after = await applyWalk({ git: w.git, record, result: { outcomes: { org: { kind: "accepted", link: state.scopes.org! } }, state }, tip: head(w), head: head(w) });
+    expect(Object.keys(after.serve)).toEqual(["org"]);
+  });
+
   test("a local sign is served from the tree at the new HEAD and kept until the remote has it", async () => {
     const w = await chainWorld();
     const remoteTip = head(w);

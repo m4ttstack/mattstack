@@ -348,7 +348,8 @@ export async function applyWalk(o: { git: Git; record: TrustRecord; result: { ou
     }
     const serve: TrustRecord["serve"] = {};
     const base = onDisk ?? record;
-    for (const scope of scopesOf(state.scopes, outcomes, local, base.serve)) {
+    // A scope the walk gives no outcome and no link is one the org no longer has (a deleted team); it is not held.
+    for (const scope of scopesOf(state.scopes, outcomes, local)) {
       const accepted = state.scopes[scope];
       const pending = local[scope];
       if (outcomes[scope]?.kind === "accepted" && head === tip && pending === undefined) serve[scope] = { mode: "tree", head };
