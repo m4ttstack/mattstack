@@ -17,7 +17,7 @@ import { generatedMarketplaceDir, orgDirUnder } from "../rt-paths.ts";
 import { warn } from "../ui/warn.ts";
 import { knownDataBranch } from "../team/org-branch.ts";
 import { rolesFrom } from "../../packages/rt-client/src/settings/active-team.ts";
-import { orgIsSigned, trustRecordBranchOf } from "../../packages/rt-client/src/settings/trust-serve.ts";
+import { orgIsSigned, pinRecordBranchOf } from "../../packages/rt-client/src/settings/trust-serve.ts";
 import type { ScopeId } from "../../packages/rt-client/src/settings/signed-org.ts";
 import { parseStoreText } from "../settings/stores.ts";
 import { servedOrgStoreFile } from "../team/served.ts";
@@ -117,7 +117,7 @@ function signedPackRefs(p: Pick<Probes, "readFile" | "home">, org: string, recor
 }
 
 function signedRecord(p: Pick<Probes, "home">, org: string): TrustRecord | null {
-  const branch = trustRecordBranchOf(org, p.home);
+  const branch = pinRecordBranchOf(org, p.home);
   try {
     return branch === null ? null : loadTrustRecord(org, branch, p.home);
   } catch {
@@ -193,7 +193,7 @@ export async function writeGeneratedMarketplace(
   if (orgIsSigned(org, p.home)) {
     // One read of the record, under its lock: the refs and the tags they name come from the same state, and no walk
     // re-points the tags between. The tags are rt's own and re-pointed first, so a tag a fetch brought in never installs.
-    const branch = trustRecordBranchOf(org, p.home);
+    const branch = pinRecordBranchOf(org, p.home);
     const read = async (): Promise<{ refs: PackRefs; stuck: Set<string> }> => {
       const record = signedRecord(p, org);
       const failed = record === null ? [] : await syncPinTags(gitAt(cloneDir), record);

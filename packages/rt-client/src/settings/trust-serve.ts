@@ -158,6 +158,21 @@ function recordBranch(h: string, org: string): string | null {
   return typeof remembered === "string" ? plainBranch(remembered) : null;
 }
 
+/**
+ * The branch whose record a team pack's pin follows: the data branch (the one this Mac remembers, else the marker's,
+ * never this Mac's trial), so a clone on a trial branch keeps its packs at the data branch's accepted state, as an
+ * unsigned org's packs stay at the data branch. HEAD's branch only when neither names one.
+ */
+export function pinRecordBranchOf(org: string, homeDir: string = ambientHome()): string | null {
+  const local = readJsonc(teamLocalPathUnder(homeDir, org));
+  if (typeof local?.dataBranch === "string" && local.dataBranch !== "") return plainBranch(local.dataBranch);
+  for (const rel of [POINTER_REL, MARKER_REL]) {
+    const named = readJsonc(join(orgDirUnder(homeDir, org), rel))?.dataBranch;
+    if (typeof named === "string" && named !== "" && named !== local?.trialBranch) return plainBranch(named);
+  }
+  return headBranch(homeDir, org);
+}
+
 const recordCache = new Map<string, { sig: string | null; value: ServedRecord | null }>();
 
 /** Null when absent or unreadable: a reader never throws, and a broken record serves nothing rather than the clone. */

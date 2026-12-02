@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { join } from "path";
+import { dirname, join } from "path";
 import { pathToFileURL } from "url";
 import { generatedMarketplaceDir, orgDirUnder } from "../../rt-paths.ts";
 import { renderGeneratedMarketplace, writeGeneratedMarketplace } from "../generated-marketplace.ts";
@@ -153,6 +153,29 @@ describe("signed orgs pin each team pack to its accepted commit", () => {
       const served = await s.m.cache.readServedPacks(s.w.p, "acme");
       expect(served.error).toBeNull();
       expect(served.packs.map((pk: { name: string }) => pk.name)).toEqual(["widgets"]);
+    } finally {
+      s.cleanup();
+    }
+  });
+
+  test("a clone on a trial branch keeps its packs at the data branch's accepted commits", async () => {
+    const s = await signedWorld();
+    try {
+      const record = await s.check();
+      const paths = await import("../../../packages/rt-client/src/settings/paths.ts");
+      s.m.fs.mkdirSync(dirname(paths.teamLocalPathUnder(s.w.home, "acme")), { recursive: true });
+      s.m.fs.writeFileSync(paths.teamLocalPathUnder(s.w.home, "acme"), JSON.stringify({ dataBranch: "main" }));
+      s.w.git_("checkout", "-q", "-b", "trial");
+      const old = await s.w.manifest("team:widgets", s.w.conversion);
+      const trialLink = { manifestHash: s.m.manifest.manifestHash(old), seq: old.body.seq, commit: s.w.conversion };
+      const trial = { ...record, branch: "trial", state: { ...record.state, scopes: { ...record.state.scopes, "team:widgets": trialLink } } };
+      s.m.store.saveTrustRecord(trial);
+      const { commit, manifest } = await s.w.change({ scope: "team:widgets", edit: s.pack("trial"), signer: "dev2" });
+      await s.m.store.recordLocalSign({ git: s.w.git, record: trial, scope: "team:widgets", manifest, commit, head: commit });
+      expect(s.w.git_("rev-parse", "mattstack/accepted/team-widgets^{commit}").trim()).toBe(s.accepted);
+      await s.m.gm.writeGeneratedMarketplace(s.w.p, "acme");
+      expect(generated(s.m, s.w.home).plugins[0].source.sha).toBe(s.accepted);
+      expect(s.w.git_("rev-parse", "mattstack/accepted/team-widgets^{commit}").trim()).toBe(s.accepted);
     } finally {
       s.cleanup();
     }

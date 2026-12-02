@@ -8,7 +8,7 @@ import { manifestHash, manifestPath, parseManifest } from "./manifest.ts";
 import { scopeDirName, type AcceptedLink, type Manifest, type OrgIdentity, type Outcome, type ScopeId, type TrustState } from "./types.ts";
 import type { Choice } from "./walk.ts";
 
-import type { ServeEntry } from "../../../packages/rt-client/src/settings/trust-serve.ts";
+import { pinRecordBranchOf, type ServeEntry } from "../../../packages/rt-client/src/settings/trust-serve.ts";
 
 export type { ServeEntry };
 
@@ -321,7 +321,9 @@ async function setAside(git: Git, record: TrustRecord, ref: string, harm: string
   return true;
 }
 
+/** The pins follow the data branch's record alone; a trial branch's record never moves them. */
 async function repointPins(git: Git, record: TrustRecord): Promise<void> {
+  if (record.branch !== pinRecordBranchOf(record.org)) return;
   const failed = await syncPinTags(git, record);
   if (failed.length > 0) warn("trust-store", `git could not point ${failed.join(", ")} at the accepted commits; the next write tries again`, { context: { org: record.org, branch: record.branch } });
 }
