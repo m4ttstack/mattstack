@@ -25,8 +25,9 @@ import { editTeamLocal, readTeamLocal } from "./team-local.ts";
 import { orgIsSigned } from "../../packages/rt-client/src/settings/trust-serve.ts";
 import { sameUser } from "../../packages/rt-client/src/settings/active-team.ts";
 import { commitSigned } from "./signing/commit-signed.ts";
-import { gitAt, type Git } from "./signing/git.ts";
-import { manifestPath, parseManifest } from "./signing/manifest.ts";
+import { blob, gitAt, type Git } from "./signing/git.ts";
+import { scopesAt } from "./signing/scopes.ts";
+import { manifestHash, manifestPath, parseManifest, sameFiles } from "./signing/manifest.ts";
 import { orgStateAt } from "./signing/org-state.ts";
 import { realOrgSigning, type OrgSigning } from "./signing/org-writes.ts";
 import { dropSignedState, recordSignedOrigin } from "./signing/sign-all.ts";
@@ -74,13 +75,17 @@ async function validName(p: Probes, dir: string, name: string): Promise<boolean>
   return (await p.exec(["git", "check-ref-format", "--branch", name], { cwd: dir, env: ENV })).code === 0;
 }
 
-/** Makes `name` on origin from the data branch's published tip, never from local commits that are not published. */
-async function createOnRemote(p: Probes, dir: string, name: string, dataBranch: string, token: string | null, remote: string): Promise<void> {
-  const tracking = `refs/remotes/origin/${dataBranch}`;
-  const fetch = gitWithRtCredential(["fetch", "-q", "origin", `+refs/heads/${dataBranch}:${tracking}`], Boolean(token), ENV, { remote });
+async function fetchTip(p: Probes, dir: string, branch: string, token: string | null, remote: string, failure: string): Promise<string> {
+  const tracking = `refs/remotes/origin/${branch}`;
+  const fetch = gitWithRtCredential(["fetch", "-q", "origin", `+refs/heads/${branch}:${tracking}`], Boolean(token), ENV, { remote });
   const fetched = await p.exec(fetch.argv, { cwd: dir, env: fetch.env });
-  if (fetched.code !== 0) throw new UserActionableError("trial-branch-failed", `rt could not read the ${dataBranch} branch to start ${name} from it`, {}, { log: withoutUrls(`${fetched.stdout}\n${fetched.stderr}`.trim()) });
-  const push = gitWithRtCredential(["push", "-q", "origin", `${tracking}:refs/heads/${name}`], Boolean(token), ENV, { remote });
+  if (fetched.code !== 0) throw new UserActionableError("trial-branch-failed", failure, {}, { log: withoutUrls(`${fetched.stdout}\n${fetched.stderr}`.trim()) });
+  return (await p.exec(["git", "rev-parse", "--verify", `${tracking}^{commit}`], { cwd: dir, env: ENV })).stdout.trim();
+}
+
+/** Makes `name` on origin at `start`, a commit of the data branch's published history, never from local commits that are not published. */
+async function createOnRemote(p: Probes, dir: string, name: string, start: string, token: string | null, remote: string): Promise<void> {
+  const push = gitWithRtCredential(["push", "-q", "origin", `${start}:refs/heads/${name}`], Boolean(token), ENV, { remote });
   const pushed = await p.exec(push.argv, { cwd: dir, env: push.env });
   if (pushed.code !== 0) throw new UserActionableError("trial-branch-failed", `rt could not publish the ${name} branch`, {}, { why: "Check that you can push to the org repo.", log: withoutUrls(`${pushed.stdout}\n${pushed.stderr}`.trim()) });
 }
@@ -126,6 +131,27 @@ async function trialSigning(p: Probes, slug: string, git: Git, dataBranch: strin
   return { dataRecord, signer };
 }
 
+/**
+ * Why `at` is not exactly what this Mac accepted on the data branch, or null when it is: every scope there is accepted,
+ * its manifest is the accepted link's, and its files are the ones that manifest lists. A trial signs only that, so an
+ * edit nobody signed never becomes the admin's signed change.
+ */
+async function unacceptedAt(git: Git, dataRecord: TrustRecord, at: string): Promise<{ why: string; next: string } | null> {
+  const behind = { why: "The data branch on the org repo is not what this Mac accepted.", next: "rt team pull" };
+  const snaps = await scopesAt(git, at);
+  const scopes = new Set<ScopeId>([...snaps.keys(), ...(Object.keys(dataRecord.state.scopes) as ScopeId[])]);
+  for (const scope of scopes) {
+    const outcome = dataRecord.outcomes[scope];
+    if (outcome !== undefined && outcome.kind !== "accepted") return { why: `The ${scope} scope is held on this Mac (${outcome.kind}).`, next: "rt team status" };
+    const link = dataRecord.state.scopes[scope];
+    const snap = snaps.get(scope);
+    if (link === undefined || snap === undefined || snap.manifestOid === null || snap.violations.length > 0) return behind;
+    const m = parseManifest(new TextDecoder().decode(await blob(git, snap.manifestOid)));
+    if (m === null || manifestHash(m) !== link.manifestHash || !sameFiles(m.body.files, snap.entries)) return behind;
+  }
+  return null;
+}
+
 /** True while the trial's org manifest at `at` still names another branch: the trial was made but never signed for its own name. */
 async function unsignedForOwnName(git: Git, name: string, at: string): Promise<boolean> {
   const shown = await git.run(["show", `${at}:${manifestPath("org")}`]);
@@ -156,6 +182,8 @@ type TrialSign = { p: Probes; slug: string; dir: string; name: string; git: Git;
 
 async function signAndPublish(o: TrialSign): Promise<void> {
   const { p, slug, dir, name, git, before, seed, dataRecord, signer, signing, token, remote } = o;
+  const unaccepted = await unacceptedAt(git, dataRecord, before);
+  if (unaccepted !== null) throw new UserActionableError("trial-branch-unsigned", `rt switched to ${name} but did not sign it for its own name`, {}, unaccepted);
   const live = await signing.live(p, slug, name, git, dir);
   const scopes = Object.keys(dataRecord.state.scopes) as ScopeId[];
   const made = await commitSigned({ git, p, dir, org: slug, record: seed, signer, identity: dataRecord.identity, branch: name, message: `org: sign the ${name} trial for its own name`, baseOverride: dataRecord.state.scopes, force: scopes, ...(live === null ? {} : { live }) });
@@ -216,12 +244,17 @@ export async function useBranch(p: Probes, slug: string, name: string, opts: Tri
   } else {
     await assertHoldsOrgData(p, dir, name, token, remote);
   }
+  const start = created && published !== null ? await fetchTip(p, dir, published, token, remote, `rt could not read the ${published} branch to start ${name} from it`) : null;
   // A trial of a signed org is signed for its own name: a new one, or one made earlier that a hold or a failed push left
   // unsigned. What signing needs is checked before anything changes, here or on origin.
   const signing = opts.signing ?? realOrgSigning();
   const signs = signedOrg && published !== null && (created || (await unsignedForOwnName(gitAt(dir), name, `refs/remotes/origin/${name}`)));
   const ready = signs && published !== null ? await trialSigning(p, slug, gitAt(dir), published, signing) : null;
-  if (created && published !== null) await createOnRemote(p, dir, name, published, token, remote);
+  if (ready !== null) {
+    const unaccepted = await unacceptedAt(gitAt(dir), ready.dataRecord, start ?? `refs/remotes/origin/${name}`);
+    if (unaccepted !== null) throw new UserActionableError("trial-branch-unsigned", `rt did not sign ${name}: it would sign changes this Mac never accepted`, {}, unaccepted);
+  }
+  if (start !== null) await createOnRemote(p, dir, name, start, token, remote);
 
   const moved = await moveCloneToDataBranch(p, dir, name, token, remote, move);
   if (moved.kind === "held") throw heldError(moved, name, slug);

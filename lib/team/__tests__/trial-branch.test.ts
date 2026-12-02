@@ -438,6 +438,41 @@ describe("useBranch on a signed org", () => {
     }
   }, 120_000);
 
+  test("an unsigned change pushed to the data branch is never signed into a new trial: refused before anything is made on origin", async () => {
+    const { w, opts, signedAt, keyDir } = await signedDataBranch();
+    try {
+      writeFileSync(join(w.root, "mattstack/teams/widgets/settings.team.jsonc"), '{"board.title":"FORGED"}');
+      w.git("commit", "-aq", "-m", "an edit nobody signed");
+      w.git("push", "-q", "origin", "mattstack");
+      w.git("reset", "-q", "--hard", signedAt);
+      await refusedBeforeOrigin(w, opts, "rt team pull");
+      expect(loadTrustRecord("acme", "trial-1")).toBeNull();
+    } finally {
+      rmSync(keyDir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  test("a trial made earlier whose files differ from what this Mac accepted is never signed for its own name", async () => {
+    const { w, opts, signedAt, keyDir } = await signedDataBranch();
+    try {
+      w.git("checkout", "-q", "-b", "side");
+      writeFileSync(join(w.root, "mattstack/teams/widgets/settings.team.jsonc"), '{"board.title":"FORGED"}');
+      w.git("commit", "-aq", "-m", "an edit nobody signed");
+      w.git("push", "-q", "origin", "side:refs/heads/trial-1");
+      const pushed = w.atOrigin("rev-parse", "refs/heads/trial-1").trim();
+      w.git("checkout", "-q", "mattstack");
+      w.git("branch", "-q", "-D", "side");
+      const err = await useBranch(w.p, "acme", "trial-1", opts).catch((e: unknown) => e);
+      expect((err as UserActionableError).code).toBe("trial-branch-unsigned");
+      expect(w.atOrigin("rev-parse", "refs/heads/trial-1").trim()).toBe(pushed);
+      expect(w.git("symbolic-ref", "--short", "HEAD").trim()).toBe("mattstack");
+      expect(w.git("rev-parse", "HEAD").trim()).toBe(signedAt);
+      expect(loadTrustRecord("acme", "trial-1")).toBeNull();
+    } finally {
+      rmSync(keyDir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
   test("a trial leaves the org's bootstrap marker as it was", async () => {
     const { w, opts, keyDir } = await signedDataBranch();
     try {
