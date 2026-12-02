@@ -20,9 +20,10 @@ import { forgeRefOf } from "./forge-call.ts";
 import { gitAt, type Git } from "./git.ts";
 import { createRealSigningKeySeam, keychainSigner, readSigningKey } from "./keychain-key.ts";
 import { realLiveChecks } from "./live-checks.ts";
+import { scopeOfManifestPath } from "./manifest.ts";
 import type { RebaseStep } from "./resign-rebase.ts";
 import type { Signer } from "./sshsig.ts";
-import { loadTrustRecord, type TrustRecord } from "./trust-store.ts";
+import { forgetUndoneSign, loadTrustRecord, type TrustRecord } from "./trust-store.ts";
 import type { LiveChecks, OrgIdentity, Outcome, ScopeId } from "./types.ts";
 
 /** This Mac's signer and forge checks for an org; tests pass their own. */
@@ -112,6 +113,29 @@ export async function commitInOrg(
 }
 
 /** Moves the org clone through `checkedPull`; `fetch` brings origin's tip to `tipRef` (the remote-tracking branch by default). */
+/**
+ * A verb's commit that must land whole: when the signing step held any scope, a commit it made for the rest is taken
+ * back (its changes stay staged) and the hold is thrown, so a verb that fails leaves no partial commit behind.
+ */
+export async function commitInOrgWhole(p: Probes, org: string, o: Parameters<typeof commitInOrg>[2]): Promise<CommitSignedResult> {
+  const made = await commitInOrg(p, org, o);
+  if (made.held.length === 0) return made;
+  if (made.commit !== null) {
+    const c = await orgContext(p, org, o);
+    const head = (await c.git.run(["rev-parse", "--verify", "HEAD"])).stdout.trim();
+    const manifests = (await c.git.run(["diff", "--name-only", "--no-renames", `${made.commit}~1`, made.commit])).stdout.split("\n").filter((f) => scopeOfManifestPath(f) !== null);
+    if (head === made.commit && (await p.exec(["git", "reset", "-q", "--soft", `${made.commit}~1`], { cwd: c.dir })).code === 0) {
+      // The manifests the commit signed go with it; the next commit signs its own.
+      if (manifests.length > 0) {
+        await p.exec(["git", "reset", "-q", "--", ...manifests], { cwd: c.dir });
+        await p.exec(["git", "checkout", "-q", "HEAD", "--", ...manifests], { cwd: c.dir });
+      }
+      await forgetUndoneSign({ git: c.git, org, branch: c.branch, undone: made.commit });
+    }
+  }
+  throw heldCommitError(made.held);
+}
+
 export async function pullOrg(p: Probes, org: string, o: { fetch: () => Promise<void>; tipRef?: string; rebase?: RebaseStep; dir?: string; signing?: OrgSigning; autostash?: boolean; unsignedRebase?: RebaseStep }): Promise<CheckedPull> {
   const c = await orgContext(p, org, o);
   const live = c.signed ? await (o.signing ?? realOrgSigning()).live(p, org, c.branch, c.git, c.dir) : null;

@@ -145,16 +145,17 @@ export async function checkedPull(o: CheckedPullInput): Promise<CheckedPull> {
   return mergesDecided.length > 0 ? { ...integrated, mergesDecided } : integrated;
 }
 
-/** Whether a commit ahead of the tip changed a scope without this Mac's own link for it (a rebase finished by hand). */
+/** Whether a commit ahead of the tip changed a scope without a link this Mac signed or accepted for it (a rebase finished by hand). */
 export async function unsignedAhead(git: Git, record: TrustRecord, tip: string, head: string): Promise<boolean> {
   const atTip = await scopesAt(git, tip);
   const atHead = await scopesAt(git, head);
   for (const [scope, snap] of atHead) {
     const before = atTip.get(scope);
     if (before !== undefined && sameFiles(before.entries, snap.entries) && before.manifestOid === snap.manifestOid) continue;
-    const link = record.local[scope];
     const m = await manifestAt(git, head, scope);
-    if (link === undefined || m === null || manifestHash(m) !== link.manifestHash || !sameFiles(m.body.files, snap.entries)) return true;
+    const hash = m === null ? null : manifestHash(m);
+    const known = hash !== null && (record.local[scope]?.manifestHash === hash || record.state.scopes[scope]?.manifestHash === hash);
+    if (!known || !sameFiles(m!.body.files, snap.entries)) return true;
   }
   return false;
 }

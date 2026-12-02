@@ -75,6 +75,20 @@ describe("org writes route through the choke points", () => {
     await expect(commitFiles(w.p, "acme", [TEAM_STORE], "skills: new pack", { signing: signingAs(w) })).rejects.toThrow("rt held the commit: the widgets team was changed outside mattstack");
   });
 
+  test("commitFiles that would commit one scope and hold another commits nothing, so its failure leaves no partial commit", async () => {
+    const w = await chainWorld();
+    await w.tamper(setTitle("forged"));
+    await walkToHead(w);
+    const before = headOf(w);
+    const local = loadTrustRecord("acme", w.branch)!.local;
+    setTitle("mine")(w.root);
+    orgSetting("mine too")(w.root);
+    await expect(commitFiles(w.p, "acme", [TEAM_STORE, ORG_STORE], "skills: new pack", { signing: signingAs(w) })).rejects.toThrow("rt held the commit: the widgets team was changed outside mattstack");
+    expect(headOf(w)).toBe(before);
+    expect(loadTrustRecord("acme", w.branch)!.local).toEqual(local);
+    expect(w.git_("diff", "HEAD", "--name-only").trim().split("\n").sort()).toEqual([ORG_STORE, TEAM_STORE].sort());
+  });
+
   test("rt team pull moves onto a tampered tip and names the scope it holds", async () => {
     const w = await chainWorld();
     await walkToHead(w);

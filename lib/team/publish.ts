@@ -19,7 +19,7 @@ import type { ExecResult, Probes } from "../setup/probes.ts";
 import { hostFromRemote, parseOriginUrl, stripUserinfo } from "../setup/team-settings.ts";
 import { withoutUrls } from "./redact.ts";
 import { CommitFailedError, type CommitSignedResult } from "./signing/commit-signed.ts";
-import { commitInOrg, heldCommitError } from "./signing/org-writes.ts";
+import { commitInOrgWhole } from "./signing/org-writes.ts";
 import { REPO_HIDDEN_PATTERN } from "./repo-access.ts";
 import { assertMayWrite, roleFor, rolesFor } from "./roles.ts";
 import { isOrgAdmin, mayWritePath, orgOwnersAsk, ownedRoots, roleOf, writeRefusalFor } from "../../packages/rt-client/src/settings/org-roles.ts";
@@ -86,12 +86,11 @@ async function commitDataReadme(p: Probes, slug: string, dir: string, branch: st
   if (add.code !== 0) throw failed(add);
   let made: CommitSignedResult;
   try {
-    made = await commitInOrg(p, slug, { message: "team: say what the data branch is", paths: [DATA_README_REL], dir });
+    made = await commitInOrgWhole(p, slug, { message: "team: say what the data branch is", paths: [DATA_README_REL], dir });
   } catch (err) {
     if (err instanceof CommitFailedError) throw failed(err.result);
     throw err;
   }
-  if (made.held.length > 0) throw heldCommitError(made.held);
 }
 
 async function currentOrigin(p: Probes, dir: string): Promise<string | null> {

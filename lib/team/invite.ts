@@ -38,7 +38,7 @@ import { knownDataBranch, orgBranch, shellQuote } from "./org-branch.ts";
 import { readMainPointer } from "./main-pointer.ts";
 import { inviteAnchor, type Anchor } from "./signing/anchor.ts";
 import { CommitFailedError, type CommitSignedResult } from "./signing/commit-signed.ts";
-import { commitInOrg, heldCommitError, heldSentence, pullOrg, type OrgSigning } from "./signing/org-writes.ts";
+import { commitInOrgWhole, heldSentence, pullOrg, type OrgSigning } from "./signing/org-writes.ts";
 import { plainRebase } from "./signing/resign-rebase.ts";
 import { pickAdminToken, realReadAdminSecret, type ReadAdminSecret } from "./board-peers.ts";
 import { switchboardUrl } from "../../packages/rt-client/src/switchboard.ts";
@@ -267,12 +267,11 @@ export function realMintInviteSeams(signing?: OrgSigning): MintInviteSeams {
       if (add.code !== 0) throw new UserActionableError("git-add-failed", "rt could not stage the roster change", {}, { log: add.stderr });
       let made: CommitSignedResult;
       try {
-        made = await commitInOrg(p, slug, { message: `team: invite ${handle}`, paths: [file], dir, ...(signing === undefined ? {} : { signing }) });
+        made = await commitInOrgWhole(p, slug, { message: `team: invite ${handle}`, paths: [file], dir, ...(signing === undefined ? {} : { signing }) });
       } catch (err) {
         if (err instanceof CommitFailedError) throw new UserActionableError("git-commit-failed", "rt could not commit the roster change", {}, { log: err.result.stderr });
         throw err;
       }
-      if (made.held.length > 0) throw heldCommitError(made.held);
       await publishTeam(p, slug, null, { token, tokenRemote: remote });
     },
 
