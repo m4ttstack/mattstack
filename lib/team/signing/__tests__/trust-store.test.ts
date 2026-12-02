@@ -332,10 +332,15 @@ describe("trust record", () => {
     expect(readdirSync(LOCK())).toEqual([]);
   });
 
-  test("a marker older than ten minutes is cleared even when its pid now names a live process", async () => {
+  test("a live writer keeps its marker however long it holds it; a marker whose pid now runs a later process is cleared", async () => {
     await chainWorld();
-    plantMarker("old", `${Date.now() - 11 * 60_000} ${process.pid}-old`);
+    const started = Math.round(performance.timeOrigin);
+    plantMarker("asleep", `${Date.now() - 60 * 60_000} ${process.pid}-asleep ${started}`);
     let ran = false;
+    await expect(withTrustLock("acme", "main", () => (ran = true), { tries: 2, waitMs: 1 })).rejects.toThrow("another writer still holds it");
+    expect(ran).toBe(false);
+    rmSync(join(LOCK(), "asleep"));
+    plantMarker("reused", `${Date.now()} ${process.pid}-reused ${started - 60 * 60_000}`);
     await withTrustLock("acme", "main", () => (ran = true), { tries: 2, waitMs: 1 });
     expect(ran).toBe(true);
   });
