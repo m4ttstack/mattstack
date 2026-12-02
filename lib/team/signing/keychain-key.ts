@@ -43,6 +43,14 @@ export class SigningKeyUnreadableError extends Error {
   }
 }
 
+/** ssh-keygen could not make a new key: the cause is the tool, not the keychain. */
+export class SigningKeyMintError extends Error {
+  constructor(stderr: string) {
+    super(`ssh-keygen could not make a signing key\n${stderr}`);
+    this.name = "SigningKeyMintError";
+  }
+}
+
 /** Length-prefixed fields read from `buf`, every length checked against what is left. */
 function fieldReader(buf: Buffer, start: number) {
   let at = start;
@@ -101,7 +109,7 @@ async function mint(seam: SigningKeySeam): Promise<string> {
   try {
     const path = join(dir, "key");
     const r = await seam.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "mattstack", "-f", path]);
-    if (r.code !== 0) throw new Error(`ssh-keygen could not make a signing key\n${r.stderr}`);
+    if (r.code !== 0) throw new SigningKeyMintError(r.stderr);
     return readFileSync(path, "utf8");
   } finally {
     rmSync(dir, { recursive: true, force: true });

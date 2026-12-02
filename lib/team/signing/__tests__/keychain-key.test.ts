@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { existsSync } from "fs";
 import { dirname } from "path";
-import { ensureSigningKey, keychainSigner, publicKeyOf, readSigningKey, replaceSigningKey } from "../keychain-key.ts";
+import { ensureSigningKey, keychainSigner, publicKeyOf, readSigningKey, replaceSigningKey, SigningKeyMintError } from "../keychain-key.ts";
 import { verifySig } from "../plan1-interim.ts";
 import { FakeKeychain } from "./fake-keychain.ts";
 
@@ -30,6 +30,13 @@ describe("the keychain signing key", () => {
     await ensureSigningKey(seam);
     expect(existsSync(keyDirOf(seam, "-t"))).toBe(false);
     expect(seam.item).not.toContain("\n");
+  });
+
+  test("a failed mint is a SigningKeyMintError and stores nothing", async () => {
+    const run = seam.run.bind(seam);
+    seam.run = async (cmd, opts) => (cmd[0] === "ssh-keygen" && cmd.includes("-t") ? { code: 1, stdout: "", stderr: "broken" } : run(cmd, opts));
+    await expect(ensureSigningKey(seam)).rejects.toBeInstanceOf(SigningKeyMintError);
+    expect(seam.adds).toBe(0);
   });
 
   test("an unreachable keychain throws and never mints", async () => {

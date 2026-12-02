@@ -23,7 +23,7 @@ import { parseOriginUrl } from "../lib/setup/team-settings.ts";
 import { forgeTokenLookupReal, tokenOrNull } from "../lib/team/forge-token.ts";
 import { roleFor } from "../lib/team/roles.ts";
 import { addOwnSigningKey, forgeRefOf, listOwnSigningKeys, listSigningKeys, normalizeKey, removeOwnSigningKey, type ForgeRef } from "../lib/team/signing/forge-keys.ts";
-import { createRealSigningKeySeam, ensureSigningKey, readSigningKey, replaceSigningKey, SigningKeyUnreadableError, type SigningKeySeam } from "../lib/team/signing/keychain-key.ts";
+import { createRealSigningKeySeam, ensureSigningKey, readSigningKey, replaceSigningKey, SigningKeyMintError, SigningKeyUnreadableError, type SigningKeySeam } from "../lib/team/signing/keychain-key.ts";
 import { orgStoreFile } from "../lib/team/org-store.ts";
 import { fingerprintOf } from "../lib/team/signing/plan1-interim.ts";
 import { readTeamLocal } from "../lib/team/team-local.ts";
@@ -147,7 +147,7 @@ async function fromKeychain<T>(verb: Verb, run: () => Promise<T>): Promise<T> {
       throw new UserActionableError("keys-unreadable", "This Mac's signing key in the keychain can't be read", {}, { why: err.message, next: "rt team keys reset" });
     }
     const first = (err as Error).message.split("\n")[0] ?? "";
-    if (first.startsWith("ssh-keygen")) {
+    if (err instanceof SigningKeyMintError) {
       throw new UserActionableError("keys-keygen", "rt couldn't make a signing key on this Mac", {}, { why: first, next: `rt team keys ${verb}` });
     }
     throw new UserActionableError("keys-keychain", "rt couldn't use the keychain for this Mac's signing key", {}, {
