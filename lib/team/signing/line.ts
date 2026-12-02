@@ -92,6 +92,9 @@ async function freshFrom(git: Git, mark: string, tip: string, wasTip: LineChecks
       keep = on.filter((_, i) => answers[i] === "yes");
       notList = [...keep, mark, ...bases.all];
       // A side whose newest commit was never the tip can still hold commits that were: those, and what they reach, count.
+      // Two sides that each held the tip (a yes parent, or a yes commit under a no parent) are a fork: the merge holds.
+      let tipSides = keep.length;
+      const ruled = new Set<string>();
       for (const p of on.filter((_, i) => answers[i] === "no")) {
         const side = await shas(git, ["--topo-order", p, "--not", ...notList]);
         const counted = new Set<string>();
@@ -101,8 +104,11 @@ async function freshFrom(git: Git, mark: string, tip: string, wasTip: LineChecks
           if (a === "unknown" || a === "unreadable") return cutAt(git, path, mark, tip, split, foreign, mergesDecided, row.sha);
           if (a === "yes") for (const x of [c, ...(await shas(git, [c, "--not", ...notList]))]) counted.add(x);
         }
-        for (const c of side) if (!counted.has(c)) foreign.add(c);
+        if (counted.size > 0) tipSides++;
+        for (const c of side) if (!counted.has(c)) ruled.add(c);
       }
+      if (tipSides >= 2) return cutAt(git, path, mark, tip, split, foreign, mergesDecided, row.sha);
+      for (const c of ruled) foreign.add(c);
     }
     mergesDecided.push(row.sha);
     if (foreignParents.length === 0) continue;

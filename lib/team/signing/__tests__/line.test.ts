@@ -252,6 +252,24 @@ describe("normal case", () => {
     expect(asked).toContain(a1);
   });
 
+  test("two sides that each held the tip hold the merge, whether the tip is a parent or under one", async () => {
+    const w = await chainWorld();
+    const a1 = await sideChange(w, w.conversion, "real");
+    const a2 = await w.tamper(noteEdit("a2"));
+    const y1 = await sideChange(w, w.conversion, "force-pushed");
+    const y2 = await w.tamper(noteEdit("y2"));
+    const asParent = await w.mergeOnTop({ first: a2, second: y1, tree: treeOf(w, a2) });
+    const answers: Record<string, Access> = { [a1]: "yes", [a2]: "no", [y1]: "yes", [y2]: "no" };
+    const checks = { acceptedAt: async () => true, wasTip: async (c: string) => answers[c] ?? "unknown" };
+    const l1 = line(await lineFrom(w.git, stateAt(w.conversion), asParent, checks));
+    expect(l1.undecided).toEqual({ merge: asParent, split: w.conversion });
+    expect(l1.fresh).toEqual([]);
+    const underParent = await w.mergeOnTop({ first: a2, second: y2, tree: treeOf(w, a2) });
+    const l2 = line(await lineFrom(w.git, stateAt(w.conversion), underParent, checks));
+    expect(l2.undecided).toEqual({ merge: underParent, split: w.conversion });
+    expect(l2.fresh).toEqual([]);
+  });
+
   test("a side commit whose push record cannot be read holds the merge", async () => {
     const w = await chainWorld();
     const a1 = await sideChange(w, w.conversion, "a1");
