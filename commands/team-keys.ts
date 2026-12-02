@@ -227,6 +227,20 @@ async function requireOwnAccount(deps: KeysDeps, ref: ForgeRef, username: string
   }
 }
 
+function processAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+/** Holds the public key a reset is taking off the forge until the keychain holds the new one. */
+export function keysResetPendingPath(home: string): string {
+  return join(home, ".mattstack", "rt", "keys-reset-pending");
+}
+
 export function keysLockPath(home: string): string {
   return join(home, ".mattstack", "rt", "keys.lock");
 }
@@ -245,15 +259,37 @@ async function withKeysLock<T>(deps: KeysDeps, verb: Verb, run: () => Promise<T>
   const stamp = join(lock, "at");
   p.mkdirp(dirname(lock));
   let held = false;
-  const owner = `${Date.now()} ${process.pid}-${Math.random().toString(36).slice(2)}`;
+  const ownerId = `${process.pid}-${Math.random().toString(36).slice(2)}`;
+  const owner = `${Date.now()} ${ownerId}`;
   const readStamp = () => p.readFile(stamp);
   const stampedAt = (text: string | null) => {
     const at = Number((text ?? "").split(" ")[0]);
     return Number.isFinite(at) && at > 0 ? at : null;
   };
-  /** Takes the lock over only if it still holds what was judged stale, so two runs reclaiming at once do not delete each other's fresh lock. */
+  /**
+   * Takes over a lock judged stale (`seen` is its stamp then). A lock whose
+   * owner is still running is never taken. The rename is atomic, so only one
+   * reclaimer moves a given lock; the moved stamp is checked before deleting,
+   * and a replacement lock caught by the rename is put back.
+   */
   const reclaim = (seen: string | null) => {
-    if (readStamp() === seen) p.removeDir(lock);
+    const pid = /^\d+ (\d+)-/.exec(seen ?? "")?.[1];
+    if (pid !== undefined && processAlive(Number(pid))) return;
+    const grave = `${lock}.stale-${ownerId}`;
+    try {
+      p.rename(lock, grave);
+    } catch {
+      return;
+    }
+    if (p.readFile(join(grave, "at")) === seen) {
+      p.removeDir(grave);
+      return;
+    }
+    try {
+      p.rename(grave, lock);
+    } catch {
+      p.removeDir(grave);
+    }
   };
   for (let i = 0; i < LOCK_TRIES && !held; i++) {
     held = p.mkdirExclusive(lock);
@@ -308,6 +344,15 @@ export async function registerKey(ctx: KeysContext, deps: KeysDeps): Promise<Key
 
 async function registerLocked(deps: KeysDeps, username: string, ref: ForgeRef): Promise<KeysResult> {
   const { publicKey, minted } = await fromKeychain("register", () => ensureSigningKey(deps.keychain));
+  const pendingPath = keysResetPendingPath(deps.probes.home);
+  const pending = deps.probes.readFile(pendingPath)?.trim();
+  if (pending && pending === normalizeKey(publicKey)) {
+    throw new UserActionableError("keys-reset-unfinished", "A reset of this Mac's signing key stopped partway, so rt won't add the old key back", {}, {
+      why: "The old key already came off your forge account, but the keychain still holds it.",
+      next: "rt team keys reset",
+    });
+  }
+  if (pending) deps.probes.removeFile(pendingPath);
   const listed = await listSigningKeys(deps.probes, ref, username);
   if (listed === "unknown") throw unreachable("rt team keys register");
   const added = !listed.includes(normalizeKey(publicKey));
@@ -347,6 +392,9 @@ async function resetLocked(deps: KeysDeps, username: string, ref: ForgeRef, all:
   const targetPrints = await viaSshKeygen("reset", () => Promise.all(targets.map((key) => deps.fingerprint(key.key))));
 
   // Old keys come off the account before the keychain changes: a stop here leaves this Mac's key as it was, so the same reset can run again.
+  // The pending record keeps register from putting the old key back if this run stops before the keychain changes.
+  const pendingPath = keysResetPendingPath(deps.probes.home);
+  if (current !== null) deps.probes.writeFile(pendingPath, current);
   const removed: string[] = [];
   const failed: string[] = [];
   for (const [i, key] of targets.entries()) {
@@ -362,6 +410,7 @@ async function resetLocked(deps: KeysDeps, username: string, ref: ForgeRef, all:
   }
 
   const { publicKey, previous } = await fromKeychain("reset", () => replaceSigningKey(deps.keychain));
+  deps.probes.removeFile(pendingPath);
   const stand = ["This Mac's keychain already holds the new key", removed.length > 0 ? `the old key is off your forge account (${removed.join(", ")})` : null]
     .filter((part): part is string => part !== null)
     .join(", and ");

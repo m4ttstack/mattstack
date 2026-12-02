@@ -427,7 +427,8 @@ describe("merges and rewrites", () => {
     const r = await run(w, { state });
     expect(ks(r.outcomes.org)).toEqual(["accepted", 3]);
     expect(ks(r.outcomes["team:gadgets"])).toEqual(["cant-bridge", null]);
-    expect(r.state.start).toBe(head(w));
+    // gadgets is listed at the relocated start with no link here, so the walk returns the trust state unchanged (see "after a rewrite").
+    expect(r.state).toEqual(state);
   });
 
   test("a rewrite that drops an accepted manifest is rewound", async () => {
@@ -888,8 +889,31 @@ describe("final review", () => {
     expect(ks((await run(w, { state: first.state })).outcomes["team:widgets"])[0]).not.toBe("accepted");
     await w.rewrite([readd, replay], { onto: `${w.conversion}^` });
     const r = await run(w, { state: first.state });
-    expect(r.state.start).not.toBe(first.state.start);
     expect(ks(r.outcomes["team:widgets"])).toEqual(["cant-bridge", null]);
     expect(r.state.scopes["team:widgets"]).toBeUndefined();
+    // The walk returns the trust state unchanged, so a retry from it relocates against the same hashes and holds again.
+    expect(r.state).toEqual(first.state);
+    const retry = await run(w, { state: r.state });
+    expect(ks(retry.outcomes["team:widgets"])).toEqual(["cant-bridge", null]);
+    expect(retry.state.scopes["team:widgets"]).toBeUndefined();
+  });
+
+  test("a pick for an outer merge while an inner merge is undecided is returned unused and changes nothing", async () => {
+    const w = await chainWorld();
+    const p1 = (await w.change({ scope: "team:widgets", edit: setTitle("p1"), signer: "dev2" })).commit;
+    w.git_("reset", "-q", "--hard", w.conversion);
+    const q1 = await w.tamper(noteEdit("q1"));
+    await w.mergeOnTop({ first: p1, second: q1, tree: treeOf(w, p1) });
+    const outerP = (await w.change({ scope: "team:widgets", edit: setTitle("p2"), signer: "dev2" })).commit;
+    w.git_("reset", "-q", "--hard", w.conversion);
+    const outerQ = await w.tamper(noteEdit("q"));
+    const outer = await w.mergeOnTop({ first: outerP, second: outerQ, tree: treeOf(w, outerQ) });
+    for (const c of [p1, q1, outerP, outerQ]) w.live.setWasTip(c, "unreadable");
+    const without = await run(w);
+    const choice: Choice = { scope: "team:widgets", kind: "merge", keep: outerQ };
+    const r = await run(w, { choices: [choice] });
+    expect(r.unusedChoices).toEqual([{ choice, reason: expect.stringContaining("innermost") }]);
+    expect(r.state).toEqual(without.state);
+    expect(r.mergesDecided).not.toContain(outer);
   });
 });

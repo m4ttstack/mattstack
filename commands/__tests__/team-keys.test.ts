@@ -504,3 +504,54 @@ describe("usher round 3: lock ownership", () => {
     expect(fs.readFile(`${lock}/at`)).toContain("someone-else");
   });
 });
+
+describe("usher round 4", () => {
+  test("a reclaim that finds a replacement lock in place puts it back and leaves it", async () => {
+    const { keychain, deps } = world("owner1");
+    await ensureSigningKey(keychain);
+    const lock = keysLockPath(HOME);
+    const p = deps.probes;
+    expect(p.mkdirExclusive(lock)).toBe(true);
+    p.writeFile(`${lock}/at`, `${Date.now() - 3_600_000} 999999-old`);
+    let swapped = false;
+    const rename = p.rename.bind(p);
+    const probes = {
+      ...p,
+      rename: (from: string, to: string) => {
+        if (from === lock && !swapped) {
+          swapped = true;
+          p.writeFile(`${lock}/at`, `${Date.now()} ${process.pid}-replacement`);
+        }
+        rename(from, to);
+      },
+    };
+    const item = keychain.item;
+    await expect(resetKeys(await keysContext(deps, ARGS), { ...deps, probes, lockWaitMs: 1 }, false)).rejects.toMatchObject({ code: "keys-busy" });
+    expect(p.readFile(`${lock}/at`)).toContain("replacement");
+    expect(keychain.item).toBe(item);
+  });
+
+  test("an old lock whose owner is still running is never taken over", async () => {
+    const { deps } = world("owner1");
+    const lock = keysLockPath(HOME);
+    expect(deps.probes.mkdirExclusive(lock)).toBe(true);
+    deps.probes.writeFile(`${lock}/at`, `${Date.now() - 3_600_000} ${process.pid}-alive`);
+    await expect(resetKeys(await keysContext(deps, ARGS), { ...deps, lockWaitMs: 1 }, false)).rejects.toMatchObject({ code: "keys-busy" });
+    expect(deps.probes.exists(lock)).toBe(true);
+  });
+
+  test("a reset stopped after the old key came off the forge keeps register from putting it back", async () => {
+    const { forge, keychain, deps } = world("owner1");
+    const ctx = await keysContext(deps, ARGS);
+    await registerKey(ctx, deps);
+    keychain.failAdds();
+    await expect(resetKeys(ctx, deps, false)).rejects.toMatchObject({ code: "keys-keychain" });
+    expect(forge.keys().owner1 ?? []).toHaveLength(0);
+    await expect(registerKey(ctx, deps)).rejects.toMatchObject({ code: "keys-reset-unfinished", next: "rt team keys reset" });
+    expect(forge.keys().owner1 ?? []).toHaveLength(0);
+    keychain.failAdds(false);
+    const done = await resetKeys(ctx, deps, false);
+    expect(done.registered).toBe(true);
+    expect((await registerKey(ctx, deps)).added).toBe(false);
+  });
+});

@@ -12,13 +12,17 @@ import type { Access, AcceptedLink, FileEntry, LiveChecks, Manifest, OrgIdentity
 
 /**
  * An org owner's pick through `rt team adopt`: the commit whose side wins a fork or an undecided merge. For a merge, `keep` must
- * be the merge's parent on the chosen side; a pick naming any other commit decides nothing.
+ * be the parent on the chosen side of the first undecided merge; any other pick decides nothing and comes back in
+ * `WalkResult.unusedChoices`. Nested merges are picked innermost-out.
  * A merge pick ignores `scope`: a merge is a fact about the history, so it resolves the line for every scope.
  */
 export type Choice = { scope: ScopeId; kind: "fork" | "merge"; keep: string };
 
 export type WalkInput = { git: Git; identity: OrgIdentity; branch: string; state: TrustState; tip: string; live: LiveChecks; choices?: Choice[] };
-export type WalkResult = { outcomes: Partial<Record<ScopeId, Outcome>>; state: TrustState; mergesDecided: string[] };
+/** `unusedChoices`: merge picks that named no parent of an undecided merge this walk reached, with why; they changed nothing. */
+export type WalkResult = { outcomes: Partial<Record<ScopeId, Outcome>>; state: TrustState; mergesDecided: string[]; unusedChoices: { choice: Choice; reason: string }[] };
+
+const UNUSED_MERGE_PICK = "A merge pick must name a parent of the first undecided merge. Pick nested merges innermost-out, through rt team adopt.";
 
 const MARKER_REL = "mattstack/mattstack.jsonc";
 
@@ -418,7 +422,7 @@ async function walkTeam(
   team: string,
   startLink: AcceptedLink | null,
   startHash: string | null,
-  org: { accepted: boolean; lastPos: number; at: (pos: number) => Promise<OrgState | null | Hold>; addedAt: (team: string) => Promise<number>; listedAtStart: (team: string) => Promise<boolean> },
+  org: { accepted: boolean; lastPos: number; at: (pos: number) => Promise<OrgState | null | Hold>; addedAt: (team: string) => Promise<number> },
   relocated: boolean,
   keep: Set<string>,
   teamsAtTip: string[],
@@ -443,11 +447,6 @@ async function walkTeam(
   const base = current;
   // A hold never writes the retired generation's link back.
   const fallback = retired ? null : startLink;
-  // After a relocation, a team the starting org state already lists but this Mac holds no link for may be a re-created team
-  // whose re-add is before the new start: its first link is out of reach, and an old generation's could be replayed.
-  if (base === null && relocated && addedAt === -1 && (await org.listedAtStart(team))) {
-    return result({ kind: "cant-bridge", at: null, reason: "the scope's first link is before the history this Mac walks" }, null);
-  }
   const path: Accepted[] = [];
   for (;;) {
     const cur = current;
@@ -510,20 +509,24 @@ export async function walk(o: WalkInput): Promise<WalkResult> {
   if (line.kind === "rewound") {
     const outcomes: Partial<Record<ScopeId, Outcome>> = {};
     for (const scope of accepted.keys()) outcomes[scope] = { kind: "rewound" };
-    return { outcomes, state: o.state, mergesDecided: [] };
+    return { outcomes, state: o.state, mergesDecided: [], unusedChoices: (o.choices ?? []).filter((c) => c.kind === "merge").map((choice) => ({ choice, reason: UNUSED_MERGE_PICK })) };
   }
   const mergeKeeps = (o.choices ?? []).filter((c) => c.kind === "merge").map((c) => c.keep);
   // An owner's merge pick is a fact about the history, so it resolves the line for every scope, but only for the sides of
   // the merge it picks within, and there only past the kept commit's own history.
   const picks: { sides: Set<string>; keeps: string[] }[] = [];
   const decidedBy = new Set<string>();
+  const used = new Set<string>();
   while (line.kind === "line" && line.undecided !== null && !decidedBy.has(line.undecided.merge)) {
     const merge = line.undecided.merge;
     decidedBy.add(merge);
     // A pick names its merge's parent, so a pick for an inner merge on one side never votes in this one.
+    // A pick applies only to the undecided merge whose parent it names. Nested merges are decided innermost-out: plan 5's
+    // `rt team adopt` submits the inner merge's pick first, and a pick for an outer merge waits, unused, until it is reached.
     const { parents, sides } = await mergeSides(o.git, merge);
     const keeps = mergeKeeps.filter((k) => parents.includes(k));
     if (keeps.length === 0) break;
+    for (const k of keeps) used.add(k);
     picks.push({ sides, keeps });
     // The newest pick answers first: an outer merge's pick rules its whole losing side foreign, inner picks included. Inside
     // the kept commit's own history it defers to older picks, then to the push record.
@@ -546,9 +549,14 @@ export async function walk(o: WalkInput): Promise<WalkResult> {
   const counted = new Set([...line.walked, ...line.fresh]);
   const outcomes: Partial<Record<ScopeId, Outcome>> = {};
   const scopes: TrustState["scopes"] = {};
+  let pinned = false;
+  const unusedChoices = (o.choices ?? []).filter((c) => c.kind === "merge" && !used.has(c.keep)).map((choice) => ({ choice, reason: UNUSED_MERGE_PICK }));
   const settled = (anchored: TrustState["anchored"]): WalkResult => ({
     outcomes,
-    state: { start: line.start, mark: line.nextMark, foreign: [...new Set([...(relocated ? [] : o.state.foreign.filter((c) => !counted.has(c))), ...line.foreign])], scopes, anchored },
+    unusedChoices,
+    state: pinned
+      ? o.state
+      : { start: line.start, mark: line.nextMark, foreign: [...new Set([...(relocated ? [] : o.state.foreign.filter((c) => !counted.has(c))), ...line.foreign])], scopes, anchored },
     mergesDecided: line.mergesDecided,
   });
   const w = new ScopeWalk(r, o, line);
@@ -588,11 +596,19 @@ export async function walk(o: WalkInput): Promise<WalkResult> {
     }
     return pos;
   };
-  const listedAtStart = async (team: string) => Object.hasOwn((await r.orgState(chain[0]!.commit)).roles.teams, team);
-  const orgInfo = { accepted: orgResult.outcome.kind === "accepted", lastPos: orgResult.accepted.pos, at: orgAt, addedAt, listedAtStart };
+  const orgInfo = { accepted: orgResult.outcome.kind === "accepted", lastPos: orgResult.accepted.pos, at: orgAt, addedAt };
 
   for (const team of teamsAccepted) {
     const scope: ScopeId = `team:${team}`;
+    // After a relocation, a team the starting org state already lists but this Mac holds no link for may be a re-created
+    // team whose re-add is before the new start, so an old generation's first link could be replayed as its root. It holds,
+    // and the walk returns the trust state unchanged, so every retry relocates against the same hashes and holds again until
+    // the team is re-anchored.
+    if (relocated && !accepted.has(scope) && (await addedAt(team)) === -1 && Object.hasOwn((await r.orgState(chain[0]!.commit)).roles.teams, team)) {
+      outcomes[scope] = { kind: "cant-bridge", at: null, reason: "the scope's first link is before the history this Mac walks" };
+      pinned = true;
+      continue;
+    }
     const res = await walkTeam(w, team, o.state.scopes[scope] ?? null, accepted.get(scope) ?? null, orgInfo, relocated, forkKeeps(o.choices, scope), teamsAccepted);
     outcomes[scope] = res.outcome;
     if (res.kept !== null) scopes[scope] = res.kept;

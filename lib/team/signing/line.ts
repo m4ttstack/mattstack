@@ -91,34 +91,33 @@ async function freshFrom(git: Git, mark: string, tip: string, wasTip: LineChecks
       }
       const keep = on.filter((_, i) => answers[i] === "yes");
       notList = [...keep, mark, ...bases.all];
-      // A side whose newest commit was never the tip can still hold commits that were: those, and what they reach, count.
-      // Two sides that each held the tip (a yes parent, or a yes commit under a no parent) are a fork: the merge holds.
-      // A tip commit two sides share (both descend from it) is one piece of evidence, so it counts toward one side only.
-      let tipSides = keep.length;
-      const ruled = new Set<string>();
-      const evidence = new Set<string>();
-      for (const p of on.filter((_, i) => answers[i] === "no")) {
-        const side = await shas(git, ["--topo-order", p, "--not", ...notList]);
-        const counted = new Set<string>();
-        let own = false;
-        for (const c of side) {
+      // A side whose newest commit was never the tip can still hold commits that were. Tip evidence is every commit the push record says held the tip, a yes parent included. A commit under a newer tip is
+      // that tip's history and is not asked. The history is a fork, and the merge holds, when two pieces of evidence are not
+      // ordered against each other; otherwise the newest tip's history counts and the rest of each side is foreign. This
+      // reads the same for any parent order.
+      const noParents = on.filter((_, i) => answers[i] === "no");
+      const sides = new Map<string, string[]>();
+      for (const p of noParents) sides.set(p, await shas(git, ["--topo-order", p, "--not", ...notList]));
+      const evidence = [...keep];
+      const counted = new Set<string>();
+      for (const p of noParents) {
+        for (const c of sides.get(p)!) {
           if (counted.has(c) || foreign.has(c)) continue;
-          if (evidence.has(c)) {
-            counted.add(c);
-            continue;
-          }
           const a = c === p ? "no" : await wasTip(c, split);
           if (a === "unknown" || a === "unreadable") return cutAt(git, path, mark, tip, split, foreign, mergesDecided, row.sha);
-          if (a === "yes") {
-            own = true;
-            for (const x of [c, ...(await shas(git, [c, "--not", ...notList]))]) counted.add(x);
-          }
+          if (a !== "yes") continue;
+          evidence.push(c);
+          for (const x of [c, ...(await shas(git, [c, "--not", ...notList]))]) counted.add(x);
         }
-        if (own) tipSides++;
-        for (const c of counted) evidence.add(c);
-        for (const c of side) if (!counted.has(c)) ruled.add(c);
       }
-      if (tipSides >= 2) return cutAt(git, path, mark, tip, split, foreign, mergesDecided, row.sha);
+      for (let i = 0; i < evidence.length; i++) {
+        for (let j = i + 1; j < evidence.length; j++) {
+          const [x, y] = [evidence[i]!, evidence[j]!];
+          if (!(await isAncestor(git, x, y)) && !(await isAncestor(git, y, x))) return cutAt(git, path, mark, tip, split, foreign, mergesDecided, row.sha);
+        }
+      }
+      const ruled = new Set<string>();
+      for (const side of sides.values()) for (const c of side) if (!counted.has(c)) ruled.add(c);
       for (const c of ruled) foreign.add(c);
     }
     mergesDecided.push(row.sha);

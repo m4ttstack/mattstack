@@ -17,6 +17,13 @@ export class FakeKeychain implements SigningKeySeam {
     this.findFailure = { code, stderr };
   }
 
+  private addFailure = false;
+
+  /** Every store fails, as a locked or full keychain would. */
+  failAdds(on = true): void {
+    this.addFailure = on;
+  }
+
   /** Another process stores an item between this one's read and its write. */
   itemAppearsBeforeAdd(): void {
     this.appearsOnAdd = true;
@@ -36,6 +43,7 @@ export class FakeKeychain implements SigningKeySeam {
         return this.item === null ? { code: 44, stdout: "", stderr: NOT_FOUND } : { code: 0, stdout: `${this.item}\n`, stderr: "" };
       }
       if (cmd[1] === "add-generic-password") {
+        if (this.addFailure) return { code: 25, stdout: "", stderr: "security: write failed" };
         if (this.appearsOnAdd && this.item === null) this.item = "c29tZW9uZSBlbHNl";
         if (this.item !== null && !cmd.includes("-U")) return { code: 45, stdout: "", stderr: "security: The specified item already exists in the keychain." };
         this.adds++;
