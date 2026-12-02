@@ -1,0 +1,141 @@
+/**
+ * This Mac's signing key: one SSH ed25519 key, the private half kept only in
+ * the keychain (service `mattstack-signing-key`, account `mattstack`).
+ *
+ * The keychain value is the private key file base64-encoded on one line:
+ * `security find-generic-password -w` prints a value holding newlines as
+ * hex. The public key is read out of the private key itself (an unencrypted
+ * openssh-key-v1 file carries it in the clear), never stored apart from it.
+ *
+ * The private key touches disk only inside a fresh 0700 `mkdtemp` folder:
+ * for the length of one `ssh-keygen` mint and one `ssh-keygen -Y sign`,
+ * removed in `finally` either way.
+ */
+
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
+import { tmpdir } from "os";
+import { join } from "path";
+import { createRealAgeKeySeam, type AgeKeySeam } from "../../home/age-key.ts";
+import { fingerprintOf, SIG_NAMESPACE, type Signer } from "./plan1-interim.ts";
+
+export type SigningKeySeam = AgeKeySeam;
+
+export const createRealSigningKeySeam: () => SigningKeySeam = createRealAgeKeySeam;
+
+const ACCOUNT = "mattstack";
+const SERVICE = "mattstack-signing-key";
+const ITEM_NOT_FOUND = 44;
+const NOT_FOUND_MARKER = "could not be found";
+
+export type SigningKeyRead = { privateKey: string; publicKey: string } | { absent: true };
+
+function freshDir(): string {
+  return mkdtempSync(join(tmpdir(), "mattstack-signing-"));
+}
+
+/** The `<type> <base64>` public key inside an unencrypted openssh-key-v1 private key. */
+export function publicKeyOf(privateKey: string): string {
+  const body = privateKey
+    .replace(/-----BEGIN OPENSSH PRIVATE KEY-----/, "")
+    .replace(/-----END OPENSSH PRIVATE KEY-----/, "")
+    .replace(/\s+/g, "");
+  const buf = Buffer.from(body, "base64");
+  const magic = "openssh-key-v1\0";
+  if (buf.subarray(0, magic.length).toString("latin1") !== magic) throw new Error("the keychain's signing key is not an OpenSSH private key");
+  let at = magic.length;
+  const field = (): Buffer => {
+    if (at + 4 > buf.length) throw new Error("the keychain's signing key is truncated");
+    const len = buf.readUInt32BE(at);
+    const value = buf.subarray(at + 4, at + 4 + len);
+    if (value.length !== len) throw new Error("the keychain's signing key is truncated");
+    at += 4 + len;
+    return value;
+  };
+  const cipher = field().toString("latin1");
+  field(); // kdf name
+  field(); // kdf options
+  if (cipher !== "none") throw new Error("the keychain's signing key is encrypted, and rt only reads an unencrypted key");
+  if (at + 4 > buf.length || buf.readUInt32BE(at) !== 1) throw new Error("the keychain's signing key must hold exactly one key");
+  at += 4;
+  const blob = field();
+  const type = blob.subarray(4, 4 + blob.readUInt32BE(0)).toString("latin1");
+  if (type !== "ssh-ed25519") throw new Error(`the keychain's signing key is ${type}, not ssh-ed25519`);
+  return `${type} ${blob.toString("base64")}`;
+}
+
+export async function readSigningKey(seam: SigningKeySeam): Promise<SigningKeyRead> {
+  const r = await seam.run(["security", "find-generic-password", "-a", ACCOUNT, "-s", SERVICE, "-w"], { sensitive: true });
+  if (r.code === 0) {
+    const stored = r.stdout.trim();
+    if (stored === "") throw new Error("security find-generic-password exited 0 but printed no signing key");
+    const privateKey = Buffer.from(stored, "base64").toString("utf8");
+    return { privateKey, publicKey: publicKeyOf(privateKey) };
+  }
+  if (r.code === ITEM_NOT_FOUND && r.stderr.toLowerCase().includes(NOT_FOUND_MARKER)) return { absent: true };
+  throw new Error(`security find-generic-password: keychain unreachable (exit ${r.code}), so rt will not mint a signing key over one that may exist\n${r.stderr}`);
+}
+
+async function mint(seam: SigningKeySeam): Promise<string> {
+  const dir = freshDir();
+  try {
+    const path = join(dir, "key");
+    const r = await seam.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "mattstack", "-f", path]);
+    if (r.code !== 0) throw new Error(`ssh-keygen could not make a signing key\n${r.stderr}`);
+    return readFileSync(path, "utf8");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+async function store(seam: SigningKeySeam, privateKey: string, update: boolean): Promise<void> {
+  const argv = ["security", "add-generic-password", "-a", ACCOUNT, "-s", SERVICE];
+  if (update) argv.push("-U");
+  argv.push("-w", Buffer.from(privateKey, "utf8").toString("base64"));
+  const r = await seam.run(argv, { sensitive: true });
+  if (r.code !== 0) throw new Error(`security add-generic-password could not store the signing key in the keychain\n${r.stderr}`);
+}
+
+/**
+ * Mints only on a provable absent. The first store carries no `-U`, so an
+ * item that appeared meanwhile makes the write fail instead of being replaced.
+ */
+export async function ensureSigningKey(seam: SigningKeySeam): Promise<{ publicKey: string; minted: boolean }> {
+  const existing = await readSigningKey(seam);
+  if (!("absent" in existing)) return { publicKey: existing.publicKey, minted: false };
+  const privateKey = await mint(seam);
+  await store(seam, privateKey, false);
+  return { publicKey: publicKeyOf(privateKey), minted: true };
+}
+
+export async function replaceSigningKey(seam: SigningKeySeam): Promise<{ publicKey: string; previous: string | null }> {
+  const existing = await readSigningKey(seam);
+  const previous = "absent" in existing ? null : existing.publicKey;
+  const privateKey = await mint(seam);
+  await store(seam, privateKey, previous !== null);
+  return { publicKey: publicKeyOf(privateKey), previous };
+}
+
+export async function keychainSigner(seam: SigningKeySeam, username: string): Promise<Signer> {
+  const existing = await readSigningKey(seam);
+  if ("absent" in existing) throw new Error("this Mac has no signing key yet: run rt team keys register");
+  const { privateKey, publicKey } = existing;
+  return {
+    username,
+    publicKey,
+    fingerprint: await fingerprintOf(publicKey),
+    async sign(bytes: Uint8Array): Promise<string> {
+      const dir = freshDir();
+      try {
+        const keyPath = join(dir, "key");
+        const dataPath = join(dir, "data");
+        writeFileSync(keyPath, privateKey, { mode: 0o600 });
+        writeFileSync(dataPath, bytes);
+        const r = await seam.run(["ssh-keygen", "-Y", "sign", "-n", SIG_NAMESPACE, "-f", keyPath, dataPath], { sensitive: true });
+        if (r.code !== 0) throw new Error(`ssh-keygen -Y sign failed (exit ${r.code})\n${r.stderr}`);
+        return readFileSync(`${dataPath}.sig`, "utf8");
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  };
+}
