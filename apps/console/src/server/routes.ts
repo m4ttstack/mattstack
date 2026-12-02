@@ -9,6 +9,7 @@ import { agentModels } from './agent-models';
 import { codeSettingsRoutes } from './codeSettings';
 import { mountEffectiveInputs } from './effectiveInputs';
 import { enrichRoutes } from './enrich';
+import { fixtureCodeBoard } from './fixtures/design/codeBoard';
 import { fixtureMode, fixtureRt } from './fixtures/design/fixtureRt';
 import { runsFixture } from './fixtures/design/runsFixture';
 import { syncFixture, syncScenario } from './fixtures/design/syncFixture';
@@ -74,7 +75,14 @@ export const routes = new Hono()
       pushOrg,
     })
   )
-  .route('/', codeSettingsRoutes({ pushOrg, readOnly: !!scenario }))
+  .route(
+    '/',
+    codeSettingsRoutes({
+      pushOrg,
+      readOnly: !!scenario,
+      ...(scenario ? { board: fixtureCodeBoard } : {}),
+    })
+  )
   .route('/', settings)
   .route('/', agentModels)
   .route(

@@ -25,6 +25,13 @@ import { CodeEditor, type EditorHandle, type Problem } from './CodeEditor';
 
 export type CodeTab = 'code' | 'preview' | 'where';
 
+/** Server reasons come from several writers, some lowercase or unpunctuated. */
+const sentence = (s: string) => {
+  const t = s.trim();
+  const up = t.charAt(0).toUpperCase() + t.slice(1);
+  return /[.!?]$/.test(up) ? up : `${up}.`;
+};
+
 const suffix = (key: string) => key.slice(key.lastIndexOf('.') + 1);
 
 /** One cell of a preview row, in the board's own words. */
@@ -372,8 +379,8 @@ export function CodeSettingPanel({
       {!loaded.canEdit && loaded.readOnlyReason && (
         <Alert color="gray" variant="light" py={8}>
           <Text size="sm">
-            {loaded.readOnlyReason} You can still preview what an edit would
-            change.
+            {sentence(loaded.readOnlyReason)} You can still preview what an edit
+            would change.
           </Text>
         </Alert>
       )}
