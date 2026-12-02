@@ -128,19 +128,20 @@ describe("checkedPull", () => {
     expect(headOf(w)).toBe(here);
   });
 
-  test("the first layout-6 tip records preBumpHead before integrating", async () => {
+  test("the first layout-6 tip records preBumpHead, then bootstraps from the conversion and integrates", async () => {
     const w = await chainWorld();
     w.git_("push", "-q", "origin", "main");
     const before = w.git_("rev-parse", `${w.conversion}^`).trim();
     w.git_("reset", "-q", "--hard", before);
     const r = await pull(w);
-    expect(r.outcome).toBe("held");
+    expect(r.outcome).toBe("fast-forwarded");
+    expect(r.record?.state.start).toBe(w.conversion);
     expect(readFileSync(preBumpHeadPath("acme"), "utf8").trim()).toBe(before);
-    expect(headOf(w)).toBe(before);
+    expect(headOf(w)).toBe(w.conversion);
     expect(readFileSync(markerScanPath("acme"), "utf8")).toContain(w.conversion);
   });
 
-  test("conversion C, then a pusher's D (marker back to 5, self as admin), then E (a forged conversion): a Mac at C's parent reads the org as signed, keeps its own HEAD as preBumpHead and integrates nothing", async () => {
+  test("conversion C, then a pusher's D (marker back to 5, self as admin), then E (a forged conversion): a Mac at C's parent reads the org as signed, keeps its own HEAD as preBumpHead and bootstraps from C, never from E", async () => {
     const w = await chainWorld();
     const before = w.git_("rev-parse", `${w.conversion}^`).trim();
     await w.tamper((root) => {
@@ -153,9 +154,10 @@ describe("checkedPull", () => {
     w.git_("push", "-q", "origin", "main");
     w.git_("reset", "-q", "--hard", before);
     const r = await pull(w);
-    expect(r.outcome).toBe("held");
     expect(readFileSync(preBumpHeadPath("acme"), "utf8").trim()).toBe(before);
-    expect(headOf(w)).toBe(before);
+    expect(r.record?.state.start).toBe(w.conversion);
+    expect(r.record?.outcomes.org?.kind).toBe("tampered");
+    expect(r.record?.state.scopes.org?.commit).toBe(w.conversion);
   });
 
   test("a Mac whose older rt fast-forwarded through D holds and asks for a re-anchor", async () => {

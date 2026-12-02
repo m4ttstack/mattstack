@@ -68,9 +68,9 @@ describe("checkOrg", () => {
     expect(r.record.serve["team:widgets"]).toEqual({ mode: "copy", manifestHash: before.manifestHash });
   });
 
-  test("a Mac with no record is not anchored and nothing is written", async () => {
+  test("a Mac with no record and no pre-bump HEAD cannot bootstrap, so it is not anchored and nothing is written", async () => {
     const w = await chainWorld();
-    expect(await check(w)).toEqual({ notAnchored: true });
+    expect(await check(w)).toEqual({ notAnchored: true, why: expect.stringContaining("anchor this Mac") });
     expect(existsSync(trustOrgDir("acme"))).toBe(false);
   });
 

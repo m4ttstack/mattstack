@@ -1,22 +1,29 @@
 import { UserActionableError } from "../../errors.ts";
+import { bootstrapFromConversion } from "./bootstrap.ts";
 import type { Git } from "./git.ts";
 import { applyWalk, loadTrustRecord, StaleWalkError, type TrustRecord } from "./trust-store.ts";
 import type { LiveChecks, OrgIdentity } from "./types.ts";
 import { walk } from "./walk.ts";
 
-export type CheckOrgResult = { record: TrustRecord; mergesDecided: string[] } | { notAnchored: true };
+/** `why`: the bootstrap's reason for holding, when a Mac with no record tried it. */
+export type CheckOrgResult = { record: TrustRecord; mergesDecided: string[] } | { notAnchored: true; why?: string };
 
 /** Another writer saving between the walk and its save is rare; past this many retries the race is reported. */
 const STALE_RETRIES = 3;
 
 /**
- * Walks the org from this Mac's trust record to `tip` and applies the result. A Mac with no record is not anchored
- * and nothing is written. `head` is the clone's HEAD, which decides whether an accepted scope serves from the tree.
+ * Walks the org from this Mac's trust record to `tip` and applies the result. A Mac with no record first tries the
+ * one-time bootstrap from the org's conversion; when that holds, the Mac is not anchored and nothing else is written.
+ * `head` is the clone's HEAD, which decides whether an accepted scope serves from the tree.
  */
 export async function checkOrg(o: { org: string; branch: string; identity: OrgIdentity; git: Git; tip: string; head: string; live: LiveChecks }): Promise<CheckOrgResult> {
   for (let attempt = 0; ; attempt++) {
-    const record = loadTrustRecord(o.org, o.branch);
-    if (record === null) return { notAnchored: true };
+    let record = loadTrustRecord(o.org, o.branch);
+    if (record === null) {
+      const boot = await bootstrapFromConversion({ git: o.git, org: o.org, branch: o.branch, identity: o.identity, tip: o.tip, live: o.live });
+      if ("hold" in boot) return { notAnchored: true, why: boot.hold };
+      record = boot.record;
+    }
     if (record.identity.host !== o.identity.host || record.identity.path !== o.identity.path) {
       throw new UserActionableError("trust-record-identity", "This Mac's trust record is for a different org repo", {}, {
         why: `It names ${record.identity.host}/${record.identity.path}; the org's repo is ${o.identity.host}/${o.identity.path}. An org admin can re-anchor this Mac.`,

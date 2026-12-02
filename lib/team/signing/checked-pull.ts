@@ -118,15 +118,11 @@ export async function checkedPull(o: CheckedPullInput): Promise<CheckedPull> {
   let record: TrustRecord;
   let mergesDecided: string[] = [];
   try {
-    const existing = loadTrustRecord(o.org, o.branch);
-    if (existing === null) {
-      // A bootstrap judges the conversion by the HEAD this Mac held before it ever saw a signed tip, so only the first is kept.
-      if (!existsSync(preBumpHeadPath(o.org))) writeFileDurably(preBumpHeadPath(o.org), `${head}\n`);
-      return { outcome: "held", why: REANCHOR, scopesHeld: [] };
-    }
+    // A bootstrap judges the conversion by the HEAD this Mac held before it ever saw a signed tip, so only the first is kept.
+    if (loadTrustRecord(o.org, o.branch) === null && !existsSync(preBumpHeadPath(o.org))) writeFileDurably(preBumpHeadPath(o.org), `${head}\n`);
     if (o.live === null) return { outcome: "held", why: "rt could not check the org's changes: it cannot reach the forge from this Mac.", scopesHeld: [] };
     const checked = await checkOrg({ org: o.org, branch: o.branch, identity: o.identity, git, tip, head, live: o.live });
-    if ("notAnchored" in checked) return { outcome: "held", why: REANCHOR, scopesHeld: [] };
+    if ("notAnchored" in checked) return { outcome: "held", why: checked.why ?? REANCHOR, scopesHeld: [] };
     record = checked.record;
     mergesDecided = checked.mergesDecided;
   } catch (err) {
