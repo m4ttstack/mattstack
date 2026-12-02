@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { tmpdir } from "os";
 import { dirname, join } from "path";
 import { seedOrg } from "../../../test/org-fixture.ts";
-import { fakeHead, HASH_1, SHA_A, writeTrustCopy, writeTrustRecord } from "../../../test/trust-fixture.ts";
+import { fakeHead, HASH_1, SHA_A, SHA_B, writeTrustCopy, writeTrustRecord } from "../../../test/trust-fixture.ts";
 import { codeFileRel, codeWriteRefusal, readCode, removeCode, writeCode } from "../code.ts";
 import { orgDir, teamLocalPath } from "../paths.ts";
 import { getDef } from "../registry-machinery.ts";
@@ -96,6 +96,26 @@ describe("readCode", () => {
     cloneFile(codeFileRel("widgets", KEY, "js"), jsFor("// tampered\n"));
     writeTrustCopy("acme", "team:widgets", HASH_1, { [codeFileRel("widgets", KEY, "ts")]: TS, [codeFileRel("widgets", KEY, "js")]: jsFor(TS) });
     writeTrustRecord("acme", { serve: { org: { mode: "tree", head: SHA_A }, "team:widgets": { mode: "copy", manifestHash: HASH_1 } } });
+    expect(readCode(KEY)).toEqual({ kind: "ok", ts: TS, js: jsFor(TS), team: "widgets" });
+  });
+
+  test("a team the served roles list with no serve entry reads held", () => {
+    world(6);
+    cloneFile(codeFileRel("widgets", KEY, "ts"), TS);
+    cloneFile(codeFileRel("widgets", KEY, "js"), jsFor(TS));
+    writeTrustRecord("acme", { serve: { org: { mode: "tree", head: SHA_A } } });
+    expect(readCode(KEY)).toEqual({ kind: "held" });
+  });
+
+  test("a tree entry whose head moved reads the accepted copy, not the working tree", () => {
+    world(6);
+    cloneFile(codeFileRel("widgets", KEY, "ts"), "// moved on\n");
+    cloneFile(codeFileRel("widgets", KEY, "js"), jsFor("// moved on\n"));
+    writeTrustCopy("acme", "team:widgets", HASH_1, { [codeFileRel("widgets", KEY, "ts")]: TS, [codeFileRel("widgets", KEY, "js")]: jsFor(TS) });
+    writeTrustRecord("acme", {
+      serve: { org: { mode: "tree", head: SHA_A }, "team:widgets": { mode: "tree", head: SHA_B } },
+      scopes: { org: { manifestHash: HASH_1, seq: 1, commit: SHA_A }, "team:widgets": { manifestHash: HASH_1, seq: 1, commit: SHA_A } },
+    });
     expect(readCode(KEY)).toEqual({ kind: "ok", ts: TS, js: jsFor(TS), team: "widgets" });
   });
 
