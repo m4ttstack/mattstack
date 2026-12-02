@@ -44,6 +44,11 @@ function cloneFile(rel: string, text: string): void {
   writeFileSync(path, text);
 }
 
+/** A file in the team's accepted copy, the folder a tree-served team's code is read from. */
+function copyFile(rel: string, text: string): void {
+  writeTrustCopy("acme", "team:widgets", HASH_1, { [rel]: text });
+}
+
 function servedFromTree(): void {
   writeTrustRecord("acme", {
     serve: { org: { mode: "tree", head: SHA_A }, "team:widgets": { mode: "tree", head: SHA_A } },
@@ -119,47 +124,67 @@ describe("readCode", () => {
     expect(readCode(KEY)).toEqual({ kind: "ok", ts: TS, js: jsFor(TS), team: "widgets" });
   });
 
+  test("a tree-served team reads its accepted copy, never an unpublished edit in the working tree at the same HEAD", () => {
+    world(6);
+    servedFromTree();
+    copyFile(codeFileRel("widgets", KEY, "ts"), TS);
+    copyFile(codeFileRel("widgets", KEY, "js"), jsFor(TS));
+    const edit = "export default function (mr: CodeMR): string | null {\n  return 'unpublished';\n}\n";
+    cloneFile(codeFileRel("widgets", KEY, "ts"), edit);
+    cloneFile(codeFileRel("widgets", KEY, "js"), jsFor(edit));
+    expect(readCode(KEY)).toEqual({ kind: "ok", ts: TS, js: jsFor(TS), team: "widgets" });
+  });
+
+  test("a tree-served team whose accepted copy is missing reads held, not the working tree", () => {
+    world(6);
+    servedFromTree();
+    cloneFile(codeFileRel("widgets", KEY, "ts"), TS);
+    cloneFile(codeFileRel("widgets", KEY, "js"), jsFor(TS));
+    expect(readCode(KEY)).toEqual({ kind: "held" });
+  });
+
   test("no files read none", () => {
     world(6);
     servedFromTree();
+    copyFile("mattstack/teams/widgets/settings.team.jsonc", "{}\n");
     expect(readCode(KEY)).toEqual({ kind: "none" });
   });
 
   test("a missing .js reads incomplete/no-js with the .ts", () => {
     world(6);
     servedFromTree();
-    cloneFile(codeFileRel("widgets", KEY, "ts"), TS);
+    copyFile(codeFileRel("widgets", KEY, "ts"), TS);
     expect(readCode(KEY)).toEqual({ kind: "incomplete", ts: TS, why: "no-js" });
   });
 
   test("a .js with no .ts reads incomplete/no-ts", () => {
     world(6);
     servedFromTree();
-    cloneFile(codeFileRel("widgets", KEY, "js"), jsFor(TS));
+    copyFile(codeFileRel("widgets", KEY, "js"), jsFor(TS));
     expect(readCode(KEY)).toEqual({ kind: "incomplete", ts: null, why: "no-ts" });
   });
 
   test("a .js whose header hash differs from the .ts reads incomplete/stale", () => {
     world(6);
     servedFromTree();
-    cloneFile(codeFileRel("widgets", KEY, "ts"), TS);
-    cloneFile(codeFileRel("widgets", KEY, "js"), jsFor("export default function () { return 'old'; }\n"));
+    copyFile(codeFileRel("widgets", KEY, "ts"), TS);
+    copyFile(codeFileRel("widgets", KEY, "js"), jsFor("export default function () { return 'old'; }\n"));
     expect(readCode(KEY)).toEqual({ kind: "incomplete", ts: TS, why: "stale" });
   });
 
   test("a .js with no header reads incomplete/stale", () => {
     world(6);
     servedFromTree();
-    cloneFile(codeFileRel("widgets", KEY, "ts"), TS);
-    cloneFile(codeFileRel("widgets", KEY, "js"), "exports.default = function () { return null; };\n");
+    copyFile(codeFileRel("widgets", KEY, "ts"), TS);
+    copyFile(codeFileRel("widgets", KEY, "js"), "exports.default = function () { return null; };\n");
     expect(readCode(KEY)).toEqual({ kind: "incomplete", ts: TS, why: "stale" });
   });
 
   test("both files with a matching header read ok, for the active team or a named one", () => {
     world(6);
     servedFromTree();
-    cloneFile(codeFileRel("widgets", KEY, "ts"), TS);
-    cloneFile(codeFileRel("widgets", KEY, "js"), jsFor(TS));
+    copyFile(codeFileRel("widgets", KEY, "ts"), TS);
+    copyFile(codeFileRel("widgets", KEY, "js"), jsFor(TS));
     expect(readCode(KEY)).toEqual({ kind: "ok", ts: TS, js: jsFor(TS), team: "widgets" });
     expect(readCode(KEY, { team: "widgets" })).toEqual({ kind: "ok", ts: TS, js: jsFor(TS), team: "widgets" });
   });
@@ -354,8 +379,8 @@ describe("writing an old board key the team's code replaces", () => {
   function signedWithCode(key: string): void {
     world(6);
     servedFromTree();
-    cloneFile(codeFileRel("widgets", key, "ts"), TS);
-    cloneFile(codeFileRel("widgets", key, "js"), jsFor(TS));
+    copyFile(codeFileRel("widgets", key, "ts"), TS);
+    copyFile(codeFileRel("widgets", key, "js"), jsFor(TS));
     forgetStoreReads();
   }
 

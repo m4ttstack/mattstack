@@ -11,7 +11,7 @@ import { orgDir, teamFolderRel } from "./paths.ts";
 import { getDef } from "./registry-machinery.ts";
 import { explainSetting } from "./resolve.ts";
 import { currentOrg, TEAM_NAME_RE } from "./stores.ts";
-import { orgIsSigned, servedTeamRoot } from "./trust-serve.ts";
+import { orgIsSigned, signedTeamRoot } from "./trust-serve.ts";
 import { assertSharedWriteAllowed, refuseUnlessOwned, SettingsOwnershipRefusal, SharedStoreWriteRefused } from "./write.ts";
 
 export type CodeRead =
@@ -66,8 +66,9 @@ export function readCode(key: string, opts: { team?: string } = {}): CodeRead {
   const team = opts.team ?? active?.team ?? null;
   if (team === null) return { kind: "none" };
   if (!orgIsSigned(org)) return { kind: "unsigned" };
-  const root = servedTeamRoot(org, team);
-  if (root === null) return { kind: "held" };
+  // The signed copy, never the clone: a save not yet pushed must not run, even at the granted HEAD.
+  const root = signedTeamRoot(org, team);
+  if (root === null || !existsSync(root)) return { kind: "held" };
   const ts = readOrNull(join(root, codeFileRel(team, key, "ts")));
   const js = readOrNull(join(root, codeFileRel(team, key, "js")));
   if (ts === null && js === null) return { kind: "none" };
