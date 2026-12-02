@@ -104,14 +104,19 @@ export function readTrustRecordText(org: string, branch: string): string | null 
   }
 }
 
-/** Whether a record file is there, readable or not. */
-export function trustRecordPresent(org: string, branch: string): boolean {
-  return existsSync(trustRecordPath(org, branch));
-}
-
-/** Removes a record and its branch's copies, under the record lock. */
-export async function forgetTrustRecord(org: string, branch: string): Promise<void> {
+/**
+ * Removes a record and its branch's copies, under the record lock, and only while the saved record is still `made`
+ * (same updatedAt and identity): a record another writer has since saved over it stays.
+ */
+export async function forgetTrustRecord(org: string, branch: string, made: TrustRecord): Promise<void> {
   await withTrustLock(org, branch, () => {
+    let onDisk: TrustRecord | null;
+    try {
+      onDisk = loadTrustRecord(org, branch);
+    } catch {
+      return;
+    }
+    if (onDisk === null || onDisk.updatedAt !== made.updatedAt || onDisk.identity.host !== made.identity.host || onDisk.identity.path !== made.identity.path) return;
     rmSync(trustRecordPath(org, branch), { force: true });
     rmSync(trustBranchDir(org, branch), { recursive: true, force: true });
   });

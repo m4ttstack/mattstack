@@ -48,7 +48,7 @@ import { decodeCode, open, sealReply } from "./invite-crypto.ts";
 import { AUTH_FAILURE_PATTERN } from "./publish.ts";
 import { scrub, withoutUrls } from "./redact.ts";
 import { acceptAnchor, orgIdentityOf, type Anchor } from "./signing/anchor.ts";
-import { forgetTrustRecord, loadTrustRecord, trustRecordPresent } from "./signing/trust-store.ts";
+import { forgetTrustRecord, loadTrustRecord, type TrustRecord } from "./signing/trust-store.ts";
 import { forgeRefOf } from "./signing/forge-call.ts";
 import { gitAt, type Git } from "./signing/git.ts";
 import type { OrgIdentity } from "./signing/types.ts";
@@ -329,8 +329,8 @@ export interface JoinRedeemSeams {
   writeUserSetting: (key: string, value: unknown) => void;
   /** `message` is the log text; `shown` is what a person reads, and a warning without it shows its message. */
   warn: (message: string, shown?: ShownWarning) => void;
-  /** Starts trusting a signed org from the invite's anchor, in the fresh clone at `dir`; `acceptJoinAnchor` when left out. */
-  acceptAnchor?: (p: Probes, anchor: Anchor, pointer: InvitePointer, dir: string, token: string | null) => Promise<void>;
+  /** Starts trusting a signed org from the invite's anchor, in the fresh clone at `dir`; `acceptJoinAnchor` when left out. Resolves to the record it created, or null when it kept one this Mac already held. */
+  acceptAnchor?: (p: Probes, anchor: Anchor, pointer: InvitePointer, dir: string, token: string | null) => Promise<TrustRecord | null | void>;
 }
 
 /**
@@ -338,16 +338,16 @@ export interface JoinRedeemSeams {
  * repo keeps it: join asks nobody, and replacing what a Mac trusts needs `rt team anchor accept`'s question. A record
  * for another repo under the org's name, or one that cannot be read, refuses the join rather than being kept.
  */
-export async function acceptJoinAnchor(p: Probes, anchor: Anchor, pointer: InvitePointer, dir: string, token: string | null, git: Git = gitAt(dir)): Promise<void> {
+export async function acceptJoinAnchor(p: Probes, anchor: Anchor, pointer: InvitePointer, dir: string, token: string | null, git: Git = gitAt(dir)): Promise<TrustRecord | null> {
   const ref = forgeRefOf(pointer.remote, token);
   const known = orgIdentityOf(pointer.remote);
   if (ref === null || known === null) throw new Error(`rt cannot check signatures for ${withoutUrls(pointer.remote)}`);
-  if (keptRecordFits(pointer.team, anchor.branch, known)) return;
+  if (keptRecordFits(pointer.team, anchor.branch, known)) return null;
   try {
-    await acceptAnchor({ org: pointer.team, anchor, git, live: realLiveChecks(p, ref, anchor.branch, git), knownIdentity: known, discardRecord: false });
+    return await acceptAnchor({ org: pointer.team, anchor, git, live: realLiveChecks(p, ref, anchor.branch, git), knownIdentity: known, discardRecord: false });
   } catch (err) {
     // Another accept saved a record while this one checked: it is kept only when it names the same repo.
-    if (err instanceof UserActionableError && err.code === "anchor-record-exists" && keptRecordFits(pointer.team, anchor.branch, known)) return;
+    if (err instanceof UserActionableError && err.code === "anchor-record-exists" && keptRecordFits(pointer.team, anchor.branch, known)) return null;
     throw err;
   }
 }
@@ -749,11 +749,15 @@ export async function joinRedeem(
 
   // Before the redeem, so an anchor this Mac refuses leaves the invite unused, and before the settings are read: a
   // signed org's settings are read only from what this Mac accepted.
-  // A record this join makes goes again if a check below refuses the join, so a refused invite never changes trust.
-  const madeRecord = pointer.anchor !== undefined && !trustRecordPresent(pointer.team, pointer.anchor.branch);
+  // A record this join created goes again if the join is refused before it ends, so a refused invite never changes
+  // trust; a record it only kept stays.
+  let created: TrustRecord | null = null;
+  const rollBack = async (): Promise<void> => {
+    if (created !== null) await forgetTrustRecord(pointer.team, created.branch, created);
+  };
   if (pointer.anchor !== undefined) {
     try {
-      await (seams.acceptAnchor ?? acceptJoinAnchor)(p, pointer.anchor, pointer, dir, token);
+      created = (await (seams.acceptAnchor ?? acceptJoinAnchor)(p, pointer.anchor, pointer, dir, token)) ?? null;
     } catch (err) {
       throw new UserActionableError("invite-anchor-refused", "rt could not start trusting the org's signed data from this invite. The invite has not been used yet.", {}, {
         why: `${(err instanceof Error ? err.message : String(err)).replace(/\.$/, "")}. Ask ${pointer.owner} for a fresh invite.`,
@@ -774,7 +778,7 @@ export async function joinRedeem(
   try {
     handle = await joinIdentity();
   } catch (err) {
-    if (madeRecord) await forgetTrustRecord(pointer.team, pointer.anchor!.branch);
+    await rollBack();
     throw err;
   }
 
@@ -837,6 +841,7 @@ export async function joinRedeem(
   // a prior attempt — "already" here is the crash-recovery signal, not a
   // real conflict, so only a FRESH clone treats it as one.
   if (redeemed === "already" && !alreadyCloned) {
+    await rollBack();
     throw inviteUnknownError("That invite was already used", `Ask ${pointer.owner} for a new one.`);
   }
 
