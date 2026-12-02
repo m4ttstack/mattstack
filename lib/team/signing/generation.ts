@@ -1,5 +1,5 @@
 import type { OrgState } from "./authority.ts";
-import { orgStateAt } from "./commit-signed.ts";
+import { orgStateAt } from "./org-state.ts";
 import { blobRefs, eachBlob, revList, type Git } from "./git.ts";
 import { manifestHash, manifestPath, parseManifest, sameFiles } from "./manifest.ts";
 import { MAX_FILE_BYTES, scopesAt } from "./scopes.ts";
