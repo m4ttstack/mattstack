@@ -41,6 +41,21 @@ export function trustRecordPathUnder(homeDir: string, org: string, branch: strin
   return join(trustOrgDirUnder(homeDir, org), `${branchSegment(branch)}.json`);
 }
 
+/** The mkdir lock every writer of one record takes, the org move included. */
+export function trustLockPathUnder(homeDir: string, org: string, branch: string): string {
+  return `${trustRecordPathUnder(homeDir, org, branch)}.lock`;
+}
+
+/** The record a trust folder's file name holds, or null for any other entry (a lock, a scope folder, a marker file). */
+export function trustRecordBranch(fileName: string): string | null {
+  if (!fileName.endsWith(".json")) return null;
+  try {
+    return decodeURIComponent(fileName.slice(0, -".json".length));
+  } catch {
+    return null;
+  }
+}
+
 /** Holds one folder per scope, each holding one folder per copied manifest hash. */
 export function trustBranchDir(org: string, branch: string): string {
   return join(trustOrgDir(org), branchSegment(branch));

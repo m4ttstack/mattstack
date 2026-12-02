@@ -7,7 +7,7 @@ import { inviteRecordsPath } from "../invite-records.ts";
 import { renameOrg, type ConvergeOutcome, type RenameSeams } from "../rename.ts";
 import { teamLocalPath } from "../team-local.ts";
 import { cleanupOrgWorlds, orgWorld } from "./org-world.ts";
-import { HASH_1, writeTrustCopy, writeTrustRecord } from "../../../packages/rt-client/test/trust-fixture.ts";
+import { HASH_1, HASH_2, writeTrustCopy, writeTrustRecord } from "../../../packages/rt-client/test/trust-fixture.ts";
 import { trustCopyDir, trustOrgDir, trustRecordPath } from "../../../packages/rt-client/src/settings/trust-paths.ts";
 import { orgDir } from "../../../packages/rt-client/src/settings/paths.ts";
 import { servedRoot } from "../../../packages/rt-client/src/settings/trust-serve.ts";
@@ -248,7 +248,11 @@ describe("a rename carries the trust folder", () => {
     const w = orgWorld();
     const head = w.git("rev-parse", "HEAD").trim();
     writeTrustCopy("acme", "org", HASH_1, { "mattstack/org/settings.org.jsonc": readFileSync(join(w.root, "mattstack/org/settings.org.jsonc"), "utf8") });
-    writeTrustRecord("acme", { serve: { org: { mode: "copy", manifestHash: HASH_1 }, "team:widgets": { mode: "tree", head } } });
+    writeTrustCopy("acme", "team:widgets", HASH_2, { "mattstack/teams/widgets/settings.team.jsonc": "{}" });
+    writeTrustRecord("acme", {
+      serve: { org: { mode: "copy", manifestHash: HASH_1 }, "team:widgets": { mode: "tree", head } },
+      scopes: { org: { manifestHash: HASH_1, seq: 1, commit: head }, "team:widgets": { manifestHash: HASH_2, seq: 1, commit: head } },
+    });
     return { w, head };
   }
 
@@ -263,8 +267,8 @@ describe("a rename carries the trust folder", () => {
     await renameOrg(w.p, "acme", "gadgets", { forgeToken: async () => null, converge });
     expect(loadTrustRecord("gadgets", "main")).toMatchObject({ org: "gadgets", branch: "main" });
     expect(servedRoot("gadgets", "org")).toBe(trustCopyDir("gadgets", "main", "org", HASH_1));
-    // The rename commit moved HEAD past the sha widgets was granted for, and this record holds no accepted copy of it.
-    expect(servedRoot("gadgets", "team:widgets")).toBeNull();
+    // The rename commit moved HEAD past the sha widgets was granted for, so widgets reads its accepted copy under the new name.
+    expect(servedRoot("gadgets", "team:widgets")).toBe(trustCopyDir("gadgets", "main", "team:widgets", HASH_2));
     expect(existsSync(trustRecordPath("acme", "main"))).toBe(false);
   }, 15_000);
 

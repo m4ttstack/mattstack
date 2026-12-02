@@ -1,6 +1,9 @@
 import { chmodSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeSync } from "fs";
 import { dirname, join } from "path";
-import { trustBranchDir, trustCopyDir, trustRecordPath, trustScopeDir } from "../../../packages/rt-client/src/settings/trust-paths.ts";
+import { trustBranchDir, trustCopyDir, trustLockPathUnder, trustRecordPath, trustScopeDir } from "../../../packages/rt-client/src/settings/trust-paths.ts";
+import { homedir } from "os";
+
+const homedirNow = (): string => process.env.HOME ?? homedir();
 import { sha256Hex } from "./canonical.ts";
 import { blobs, isAncestor, lsTree, type Git } from "./git.ts";
 import { manifestHash, manifestPath, parseManifest } from "./manifest.ts";
@@ -197,7 +200,7 @@ const LOCK_TRIES = 200;
  * taken over after the wait, as team-local's record lock does. Waits without blocking the event loop.
  */
 async function withTrustLock<T>(org: string, branch: string, fn: () => T | Promise<T>): Promise<T> {
-  const lock = `${trustRecordPath(org, branch)}.lock`;
+  const lock = trustLockPathUnder(homedirNow(), org, branch);
   mkdirSync(dirname(lock), { recursive: true });
   const take = (): boolean => {
     try {
