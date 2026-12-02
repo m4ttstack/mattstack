@@ -361,14 +361,15 @@ const DEFAULT_EXPORT = /^export default function /m;
 
 /** A generated module as the sandbox runs it, with the header that ties it
     to its source. The generators write only one default function, so Bun's
-    own transpiler strips the types; rt needs no TypeScript to convert. */
+    own transpiler strips the types; rt needs no TypeScript to convert. The
+    transpiler drops comments and prints the export first, so its first
+    match is the export even when a string in the body reads like one. */
 export function compileGenerated(ts: string): string {
   const esm = new Bun.Transpiler({ loader: 'ts' }).transformSync(ts);
-  const parts = esm.split(DEFAULT_EXPORT);
-  if (parts.length !== 2)
+  if (!DEFAULT_EXPORT.test(esm))
     throw new Error(
       'A generated module has exactly one export default function.'
     );
   const hash = createHash('sha256').update(ts).digest('hex');
-  return `// source-sha256: ${hash}\n"use strict";\n${parts[0]}exports.default = function ${parts[1]}`;
+  return `// source-sha256: ${hash}\n"use strict";\n${esm.replace(DEFAULT_EXPORT, 'exports.default = function ')}`;
 }

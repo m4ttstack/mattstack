@@ -31,7 +31,8 @@ type Outcome =
   | { key: string; from: string; outcome: "skipped"; state: CodeRead["kind"] }
   | { key: string; from: string; outcome: "default" };
 
-const PUSH_TIMEOUT_MS = 180_000;
+/** Past `rt team push`'s own 180 s daemon wait, so its answer comes first. */
+const PUSH_TIMEOUT_MS = 200_000;
 const UNSIGNED = "Team code needs signed org data, and this org is not signed yet";
 
 /** What `rt team push --json` answered: its envelope, or its error with the words and code it chose. */
@@ -50,12 +51,26 @@ export function pushResultFrom(exitCode: number | null, stdout: string): PushRes
   return { pushed: false, code: "team-push-failed", error: "rt team push did not answer" };
 }
 
-/** Runs `rt team push`, so every push guard and its copy apply here unchanged. */
-async function rtTeamPush(org: string): Promise<PushResult> {
-  const child = Bun.spawn([...rtSelfArgv(), "team", "push", "--team", org, "--json"], { env: childEnv(), stdout: "pipe", stderr: "ignore" });
-  const stdout = await new Response(child.stdout).text();
-  return pushResultFrom(await child.exited, stdout);
+/** Runs a push command and reads its answer; one that runs past `timeoutMs` is stopped. */
+export async function runPush(argv: string[], timeoutMs: number): Promise<PushResult> {
+  const child = Bun.spawn(argv, { env: childEnv(), stdout: "pipe", stderr: "ignore" });
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    child.kill();
+  }, timeoutMs);
+  try {
+    const stdout = await new Response(child.stdout).text();
+    const code = await child.exited;
+    if (timedOut) return { pushed: false, code: "team-push-timeout", error: "rt team push did not finish in time" };
+    return pushResultFrom(code, stdout);
+  } finally {
+    clearTimeout(timer);
+  }
 }
+
+/** Runs `rt team push`, so every push guard and its copy apply here unchanged. */
+const rtTeamPush = (org: string): Promise<PushResult> => runPush([...rtSelfArgv(), "team", "push", "--team", org, "--json"], PUSH_TIMEOUT_MS);
 
 /** The flag's value; null when the flag is given with none. */
 function flagValue(args: string[], flag: string): string | undefined | null {

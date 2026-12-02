@@ -179,6 +179,21 @@ describe('compileGenerated', () => {
     }
   });
 
+  test('a label name that reads like an export line stays a label', () => {
+    const name = 'x\nexport default function y';
+    const ts = generateReady({ signals: ['label'] }, [
+      { kind: 'label', names: [name] },
+    ])!;
+    const js = compileGenerated(ts);
+    expect(js.match(/exports\.default = function/g)).toHaveLength(1);
+    const run = new Function('exports', js);
+    const exports: { default?: (mr: unknown, ctx: unknown) => unknown } = {};
+    run(exports);
+    expect(exports.default!({ labels: [name.toUpperCase()] }, {})).toBe(
+      `${name.toUpperCase()} label`
+    );
+  });
+
   test('refuses source that is not one export default function', () => {
     expect(() => compileGenerated('const x = 1;\n')).toThrow();
   });

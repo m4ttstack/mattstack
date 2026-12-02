@@ -8,7 +8,7 @@ import { createHash } from "crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
-import { pushResultFrom, settingsCodeConvert, type ConvertDeps, type PushResult } from "../settings-code.ts";
+import { pushResultFrom, runPush, settingsCodeConvert, type ConvertDeps, type PushResult } from "../settings-code.ts";
 import { setSettingsNoticeSink } from "../../lib/settings/write.ts";
 import { closeStateDb } from "../../lib/state/index.ts";
 import * as out from "../../lib/ui/out.ts";
@@ -252,4 +252,18 @@ describe("what the command adds to the rt binary", () => {
     expect(text).not.toContain("transpileModule");
     expect(text).not.toContain("LIB_FILES");
   }, 60_000);
+});
+
+describe("runPush", () => {
+  test("a push that runs past its time is stopped and reads as not pushed", async () => {
+    const started = Date.now();
+    const result = await runPush([process.execPath, "-e", "await Bun.sleep(10000)"], 200);
+    expect(result).toEqual({ pushed: false, code: "team-push-timeout", error: "rt team push did not finish in time" });
+    expect(Date.now() - started).toBeLessThan(5000);
+  });
+
+  test("a child that answers is parsed", async () => {
+    const line = JSON.stringify({ contract: 1, at: "x", pushed: true, committed: false });
+    expect(await runPush([process.execPath, "-e", `console.log(${JSON.stringify(line)})`], 10_000)).toEqual({ pushed: true, committed: false });
+  });
 });
