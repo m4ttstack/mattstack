@@ -61,6 +61,14 @@ describe("owner notices", () => {
     expect(at("t3", 3 * HOUR)).toEqual([]);
   });
 
+  test("a standing tamper is one event even when unrelated pushes move the tip", () => {
+    const limiter = memoryLimiter();
+    const record = { outcomes: { "team:widgets": { kind: "tampered", at: { commit: "a1", seq: 1, manifestHash: "h" }, reason: "r" } }, state: { mark: "m1" } } as unknown as TrustRecord;
+    const held: CheckedPull = { outcome: "fast-forwarded", record, scopesHeld: [{ scope: "team:widgets", kind: "tampered" }] };
+    expect(ownerNotices({ org: "acme", tip: "t1", pull: held, username: "dev2", roles, pusher: sam, limiter, now: 0 })).toHaveLength(1);
+    expect(ownerNotices({ org: "acme", tip: "t2", pull: held, username: "dev2", roles, pusher: sam, limiter, now: 2 * HOUR })).toEqual([]);
+  });
+
   test("a dry run reads the limiter without marking it", () => {
     const limiter = memoryLimiter();
     const held = pull([{ scope: "team:widgets", kind: "tampered" }]);

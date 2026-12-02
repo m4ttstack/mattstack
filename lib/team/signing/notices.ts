@@ -76,6 +76,15 @@ const HOUR_MS = 60 * 60 * 1000;
 
 const HELD_KINDS: Partial<Record<string, NoticeKind>> = { tampered: "tampered", "stale-signer": "stale-signer", rewound: "rewound" };
 
+/** What a hold is about, so a hold still standing is the same event whatever else moves the tip: a stale signer's link, a tamper's last valid link, a rewind's mark. */
+function eventOf(o: { pull: CheckedPull; tip: string }, scope: ScopeId): string {
+  const outcome = o.pull.record?.outcomes?.[scope];
+  if (outcome?.kind === "stale-signer" && outcome.link !== undefined) return outcome.link.commit;
+  if (outcome?.kind === "tampered" && outcome.at !== null) return outcome.at.commit;
+  if (outcome?.kind === "rewound") return o.pull.record?.state?.mark ?? o.tip;
+  return o.tip;
+}
+
 /**
  * The notices one checked pull owes this Mac's user. Each event is told once: a hold still standing at the next pull is
  * not told again, and a new event for the same scope and kind waits out the hour since the last. `reverted`,
@@ -101,11 +110,9 @@ export function ownerNotices(o: {
   for (const held of o.pull.scopesHeld) {
     const kind = held.kind === "tampered" && o.reverted?.includes(held.scope) ? "reverted" : HELD_KINDS[held.kind];
     if (kind === undefined || (kind === "rewound" && o.restored)) continue;
-    const outcome = o.pull.record?.outcomes?.[held.scope];
-    const what = outcome?.kind === "stale-signer" && outcome.link !== undefined ? outcome.link.commit : o.tip;
-    due.push([kind, held.scope, what]);
+    due.push([kind, held.scope, eventOf(o, held.scope)]);
   }
-  for (const scope of o.restoreStopped ?? []) due.push(["restore-stopped", scope, o.tip]);
+  for (const scope of o.restoreStopped ?? []) due.push(["restore-stopped", scope, o.pull.record?.state?.mark ?? o.tip]);
   if ((o.pull.mergesDecided ?? []).length > 0) due.push(["merge-pushed", "org", o.pull.mergesDecided!.join(",")]);
   const out: (Notice & { scope: ScopeId })[] = [];
   for (const [kind, scope, what] of due) {

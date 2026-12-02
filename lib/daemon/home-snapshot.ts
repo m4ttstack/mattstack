@@ -1639,8 +1639,6 @@ export function startSnapshot(spec: SnapshotSpec, rawDeps: SnapshotDeps): Snapsh
   async function doRun(reason: SnapshotReason): Promise<SnapshotResult> {
     lastRunAt = deps.now();
     heldBack = [];
-    // Collected afresh each round from every signed commit it makes; a round with nothing to sign leaves nothing waiting.
-    commitHeld = [];
 
     const settings = safeReadSettings();
     if (settings.enabled === false) {
@@ -1719,6 +1717,8 @@ export function startSnapshot(spec: SnapshotSpec, rawDeps: SnapshotDeps): Snapsh
     const current = await authorization();
     reportUnowned(rawEntries, current.scope);
     if (current.pullOnly) return { committed: false, sha: null, paths: [], reason, skipped: "pull-only" };
+    // Collected afresh from every signed commit of a round that got this far; one with nothing to sign leaves nothing waiting.
+    commitHeld = [];
     const dirtyPaths = [...new Set(rawEntries.flatMap((entry) => (entry.origPath ? [entry.path, entry.origPath] : [entry.path])))];
     const holds = (path: string) => current.held?.(path, dirtyPaths) ?? false;
     heldBack = dirtyPaths.filter(holds).sort();

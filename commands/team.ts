@@ -1471,7 +1471,6 @@ async function readTeamSyncFields(deps: TeamDeps, slug: string): Promise<TeamSyn
   }
 }
 
-/** The sync half of `rt team status --json` alone: local git and the daemon, with no roster, relay, switchboard or keychain read, so Console can refresh it on every event. */
 /** Like the sync fields, the signing state never fails the status: an unreadable one is left out, not reported as unsigned. */
 async function readSigning(deps: TeamDeps, slug: string, dir: string, inputs: TeamSyncFields["signingInputs"]): Promise<SigningStatus | null | undefined> {
   try {
@@ -1482,6 +1481,7 @@ async function readSigning(deps: TeamDeps, slug: string, dir: string, inputs: Te
   }
 }
 
+/** The sync half of `rt team status --json` alone: local git and the daemon, with no roster, relay, switchboard or keychain read, so Console can refresh it on every event. */
 async function teamSyncStatus(deps: TeamDeps, slug: string, dir: string) {
   const read = deps.statusRead ?? defaultStatusRead();
   const branch = await checkedOutBranch(deps.probes, dir);
