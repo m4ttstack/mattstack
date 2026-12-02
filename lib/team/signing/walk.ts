@@ -429,14 +429,19 @@ async function walkTeam(
   // A team removed and added again starts a new chain at the org link that added it back; links before it are the old team's.
   const addedAt = await org.addedAt(team);
   let current: Link | null = null;
+  let retired = false;
   if (startHash !== null) {
     current = byHash.get(startHash) ?? null;
     if (current === null) return result({ kind: "cant-bridge", at: startLink, reason: "the accepted link is not in the history this Mac walks" }, null, startLink);
-    if (current.pos < addedAt) current = null;
-    else if (!(await w.r.filesMatch(current.commit, scope, current.manifest))) {
+    if (current.pos < addedAt) {
+      current = null;
+      retired = true;
+    } else if (!(await w.r.filesMatch(current.commit, scope, current.manifest))) {
       return result({ kind: "cant-bridge", at: startLink, reason: "the team's files where the accepted link first appears do not match it" }, null, startLink);
     }
   }
+  // A hold never writes the retired generation's link back.
+  const fallback = retired ? null : startLink;
   const base = current;
   const path: Accepted[] = [];
   for (;;) {
@@ -445,20 +450,20 @@ async function walkTeam(
     let next: Link | null = null;
     let undecidable: Hold | null = null;
     for (const cand of cands) {
-      if (!org.accepted && cand.pos > org.lastPos) return w.held(new Hold("waiting", "the org scope is not accepted this far"), base, path, startLink);
+      if (!org.accepted && cand.pos > org.lastPos) return w.held(new Hold("waiting", "the org scope is not accepted this far"), base, path, fallback);
       const v = await w.judgeTeam(cand, cur, team, org.at);
       if (v instanceof Hold && v.kind === "cant-bridge") {
         undecidable ??= v;
         continue;
       }
-      if (v instanceof Hold && v.kind !== "tampered") return w.held(v, base, path, startLink);
+      if (v instanceof Hold && v.kind !== "tampered") return w.held(v, base, path, fallback);
       if (!(v instanceof Hold) && v.ok) {
         next = cand;
         path.push({ link: cand, key: v.key });
         break;
       }
     }
-    if (next === null && undecidable !== null) return w.held(undecidable, base, path, startLink);
+    if (next === null && undecidable !== null) return w.held(undecidable, base, path, fallback);
     if (next === null) break;
     current = next;
   }

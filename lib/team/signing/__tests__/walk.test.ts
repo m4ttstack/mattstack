@@ -844,4 +844,19 @@ describe("final review", () => {
     expect(ks(r.outcomes["team:widgets"])).toEqual(["accepted", 1]);
     expect(r.state.foreign).toContain(outerP);
   });
+
+  test("a re-created team that holds keeps nothing from its retired generation", async () => {
+    const w = await chainWorld();
+    await w.change({ scope: "team:widgets", edit: setTitle("old 2"), signer: "dev2" });
+    const before = await run(w);
+    expect(ks(before.outcomes["team:widgets"])).toEqual(["accepted", 2]);
+    await w.change({ scope: "org", edit: (root) => { rolesEdit((r) => { delete r.teams.widgets; })(root); rmSync(join(root, "mattstack/teams/widgets"), { recursive: true }); }, signer: "owner1" });
+    await w.change({ scope: "org", edit: rolesEdit((r) => { r.teams.widgets = { owners: ["dev2"] }; }), signer: "owner1" });
+    await w.change({ scope: "team:widgets", edit: setTitle("new 1"), signer: "dev2", prev: null });
+    await w.tamper(noteEdit("junk"));
+    const r = await run(w, { state: before.state });
+    expect(ks(r.outcomes.org)).toEqual(["tampered", 3]);
+    expect(ks(r.outcomes["team:widgets"])).toEqual(["waiting", null]);
+    expect(r.state.scopes["team:widgets"]).toBeUndefined();
+  });
 });
