@@ -332,6 +332,44 @@ describe("trust record", () => {
     expect(readdirSync(LOCK())).toEqual([]);
   });
 
+  test("a marker older than ten minutes is cleared even when its pid now names a live process", async () => {
+    await chainWorld();
+    plantMarker("old", `${Date.now() - 11 * 60_000} ${process.pid}-old`);
+    let ran = false;
+    await withTrustLock("acme", "main", () => (ran = true), { tries: 2, waitMs: 1 });
+    expect(ran).toBe(true);
+  });
+
+  test("a withdrawn announce never publishes its marker at the same path again", async () => {
+    await chainWorld();
+    const { withMarkerLock } = await import("../marker-lock.ts");
+    const fs = await import("fs");
+    const dir = LOCK();
+    const announced: string[] = [];
+    let planted = false;
+    const io = {
+      readDir: (path: string) => fs.readdirSync(path),
+      exists: (path: string) => fs.existsSync(path),
+      readFile: (path: string) => (fs.existsSync(path) ? fs.readFileSync(path, "utf8") : null),
+      writeFile: (path: string, data: string) => fs.writeFileSync(path, data),
+      mkdirp: (path: string) => fs.mkdirSync(path, { recursive: true }),
+      rename: (from: string, to: string) => {
+        fs.renameSync(from, to);
+        announced.push(to);
+        // Another writer announces right after this one: this one withdraws and must come back under a new name.
+        if (!planted) {
+          planted = true;
+          fs.writeFileSync(join(dir, "other"), `${Date.now()} ${process.pid}-other`);
+          setTimeout(() => fs.rmSync(join(dir, "other"), { force: true }), 5);
+        }
+      },
+      removeFile: (path: string) => fs.rmSync(path, { force: true }),
+    };
+    await withMarkerLock(io, dir, () => undefined, { tries: 50, waitMs: 4, busy: () => new Error("busy") });
+    expect(announced.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(announced).size).toBe(announced.length);
+  });
+
   test("a marker that is there but cannot be read counts as a live writer", async () => {
     await chainWorld();
     mkdirSync(join(LOCK(), "unreadable"), { recursive: true });
