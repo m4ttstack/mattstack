@@ -35,3 +35,17 @@ export type LiveChecks = {
   /** Whether the forge's push record shows `commit` was ever the branch tip, read back as far as the push whose tip is `since` or an ancestor of it. */
   wasTip(commit: string, since: string): Promise<Access>;
 };
+
+export type AcceptedLink = { manifestHash: string; seq: number; commit: string };
+
+/**
+ * `start` is the mark's first value (the anchored, conversion or creating commit); it moves only on a relocation,
+ * where it becomes the new mark. `foreign` lists commits on walked merges' foreign sides.
+ */
+export type TrustState = {
+  start: string;
+  mark: string;
+  foreign: string[];
+  scopes: Partial<Record<ScopeId, AcceptedLink>>;
+  anchored: Partial<Record<ScopeId, { manifestHash: string; seq: number }>>;
+};
