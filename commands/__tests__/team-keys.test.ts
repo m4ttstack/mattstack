@@ -753,3 +753,32 @@ describe("talia #9622: a reset stopped after the new key, and what a reset revok
   });
 });
 
+describe("talia #9629: the resume path", () => {
+  test("finishing a stopped reset with --all also takes off the other rt keys", async () => {
+    let failAdd = false;
+    const { forge, deps } = world("owner1", { signingKeys: { owner1: [{ title: "mattstack laptop", key: LAPTOP_KEY }] } }, {
+      wrap: (exec) => (argv, opts) => (failAdd && /POST \/user\/ssh_signing_keys/.test(argv.join(" ")) ? { code: 1, stdout: '{"message":"Server Error"}', stderr: "gh: Server Error (HTTP 502)" } : exec(argv, opts)),
+    });
+    const ctx = await keysContext(deps, ARGS);
+    await registerKey(ctx, deps);
+    failAdd = true;
+    await expect(resetKeys(ctx, deps, false)).rejects.toMatchObject({ code: "keys-forge-unreachable" });
+    failAdd = false;
+    const done = await resetKeys(ctx, deps, true);
+    expect(done.removed).toContain(await fingerprintOf(LAPTOP_KEY));
+    expect(forge.keys().owner1!.map((k) => k.title)).toEqual(["mattstack studio"]);
+  });
+
+  test("a key revoked before the keychain failed still counts as revoked when the retry finishes", async () => {
+    const { keychain, deps } = world("owner1");
+    const ctx = await keysContext(deps, ARGS);
+    const first = await registerKey(ctx, deps);
+    keychain.failAdds();
+    await expect(resetKeys(ctx, deps, false)).rejects.toMatchObject({ code: "keys-keychain" });
+    keychain.failAdds(false);
+    const done = await resetKeys(ctx, deps, false);
+    expect(done.revoked).toBe(true);
+    expect(done.removed).toEqual([first.fingerprint]);
+  });
+});
+
