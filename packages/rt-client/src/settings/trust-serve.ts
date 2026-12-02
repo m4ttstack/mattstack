@@ -12,8 +12,9 @@ import { SIGNED_LAYOUT, type ScopeId } from "./signed-org.ts";
 import { trustCopyDirUnder, trustOrgDirUnder, trustRecordPathUnder } from "./trust-paths.ts";
 
 type Link = { manifestHash: string };
-type Serve = { mode: "tree"; head: string } | { mode: "copy"; manifestHash: string } | { mode: "held" };
-type ServedRecord = { serve: Partial<Record<ScopeId, Serve>>; local: Partial<Record<ScopeId, Link>>; scopes: Partial<Record<ScopeId, Link>> };
+/** How a trust record serves one scope; `tree` is granted only for the `HEAD` sha it names. lib/team/signing writes it. */
+export type ServeEntry = { mode: "tree"; head: string } | { mode: "copy"; manifestHash: string } | { mode: "held" };
+type ServedRecord = { serve: Partial<Record<ScopeId, ServeEntry>>; local: Partial<Record<ScopeId, Link>>; scopes: Partial<Record<ScopeId, Link>> };
 
 const POINTER_REL = ".mattstack.jsonc";
 const MARKER_REL = "mattstack/mattstack.jsonc";

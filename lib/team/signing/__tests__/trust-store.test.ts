@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, utimesSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
 import { trustCopyDir, trustOrgDir, trustRecordPath } from "../../../../packages/rt-client/src/settings/trust-paths.ts";
 import { cleanupOrgWorlds } from "../../__tests__/org-world.ts";
@@ -142,5 +142,34 @@ describe("trust record", () => {
     }
     expect(loadTrustRecord("acme", "main")).toEqual(old);
     expect(titleIn(trustCopyDir("acme", "main", "team:widgets", oldHash))).toBe("widgets");
+    // The new copy was written before the save failed, and was not pruned.
+    expect(titleIn(trustCopyDir("acme", "main", "team:widgets", result.state.scopes["team:widgets"]!.manifestHash))).toBe("next");
+  });
+
+  test("prune leaves another writer's fresh staging folder and removes a stale one", async () => {
+    const w = await chainWorld();
+    const record = await walkAndApply(w, await freshRecord(w));
+    const scopeDir = dirname(trustCopyDir("acme", "main", "org", record.state.scopes.org!.manifestHash));
+    const fresh = join(scopeDir, `${"9".repeat(64)}.tmp-1-abc`);
+    const stale = join(scopeDir, `${"8".repeat(64)}.tmp-2-def`);
+    mkdirSync(fresh, { recursive: true });
+    mkdirSync(stale, { recursive: true });
+    const hourAgo = new Date(Date.now() - 60 * 60 * 1000);
+    utimesSync(stale, hourAgo, hourAgo);
+    await walkAndApply(w, record);
+    expect(existsSync(fresh)).toBe(true);
+    expect(existsSync(stale)).toBe(false);
+  });
+
+  test("a local link another writer recorded during a walk is kept", async () => {
+    const w = await chainWorld();
+    const remoteTip = head(w);
+    const before = await walkAndApply(w, await freshRecord(w));
+    const { commit, manifest } = await w.change({ scope: "team:widgets", edit: setTitle("mine"), signer: "dev2" });
+    await recordLocalSign({ git: w.git, record: before, scope: "team:widgets", manifest, commit, head: commit });
+    // A walk that started from the record as it was before the local sign.
+    const after = await walkAndApply(w, before, { tip: remoteTip, head: commit });
+    expect(after.local["team:widgets"]?.manifestHash).toBe(manifestHash(manifest));
+    expect(after.serve["team:widgets"]).toEqual({ mode: "copy", manifestHash: manifestHash(manifest) });
   });
 });
