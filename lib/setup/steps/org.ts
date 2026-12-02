@@ -98,7 +98,7 @@ export async function recordForgeIdentity(
   login: typeof forgeLogin = identitySeams.login,
   /** `createLayout`: a test's unsigned org; the claim signs at ORG_LAYOUT otherwise, through `ageKeySeam`'s keychain. */
   opts: { claim?: boolean; createLayout?: number; ageKeySeam?: AgeKeySeam } = {},
-): Promise<{ username: string | null; outcome: "already" | "recorded" | "unknown"; admin?: { claimed: boolean; published: boolean; detail?: string } }> {
+): Promise<{ username: string | null; outcome: "already" | "recorded" | "unknown"; admin?: { claimed: boolean; published: boolean; detail?: string; keyUnregistered?: string } }> {
   const stored = readTeamLocal(p, slug).forgeUsername;
   const username = stored ?? (forge ? await login(p, forge.provider, forge.host, token) : (p.env.USER ?? null));
   if (!username) return { username: null, outcome: "unknown" };
@@ -122,6 +122,9 @@ async function teamIdentityRun(ctx: ApplyContext): Promise<StepOutcome> {
   if (result.username) ctx.reloadTeam?.();
   if (result.admin?.detail) ctx.log("team.identity", result.admin.detail);
   if (result.admin?.claimed) {
+    if (result.admin.published && result.admin.keyUnregistered !== undefined) {
+      return { state: "partial", detail: `You are ${result.username} and this org's admin now, but your signing key is not on your forge account yet: ${result.admin.keyUnregistered}`, remedy: "Run rt team keys register" };
+    }
     if (result.admin.published) return { state: "done", detail: `You are ${result.username}, and this org's admin now` };
     const pending = readTeamLocal(ctx.p, slug).creatorPending !== undefined;
     return {

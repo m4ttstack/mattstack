@@ -766,7 +766,12 @@ describe("an org created at the signed layout (seam forces layout 6)", () => {
     p.exec = async (argv, opts) => (argv[0] === "xcode-select" ? { code: 0, stdout: "/fake-clt", stderr: "" } : realExec(argv, opts));
     return p;
   }
-  const signedSeams = (listed: string[] | "unknown" = []) => ({ ...seams, layout: SIGNED_LAYOUT, signing: { signer: async (u: string) => ({ ...creator, username: u }), ownKey: async () => creator.publicKey, forgeKeys: async () => listed } });
+  const registered: { username: string; publicKey: string }[] = [];
+  const signedSeams = (listed: string[] | "unknown" = [], register: () => Promise<"added" | { refused: string }> = async () => "added") => ({
+    ...seams,
+    layout: SIGNED_LAYOUT,
+    signing: { signer: async (u: string) => ({ ...creator, username: u }), ownKey: async () => creator.publicKey, forgeKeys: async () => listed, registerKey: async (_p: Probes, _remote: string, username: string, publicKey: string) => { registered.push({ username, publicKey }); return register(); } },
+  });
   const show = (dir: string, rev: string) => Bun.spawnSync(["git", "-C", dir, "show", rev], { env: childEnv(), stdout: "pipe" }).stdout.toString();
 
   test("rt team create at layout 6 signs and records the creator's org (seam forces layout 6)", async () => {
@@ -804,6 +809,25 @@ describe("an org created at the signed layout (seam forces layout 6)", () => {
   test("the creator's forge-listed keys join the key directory beside this Mac's key", async () => {
     const created = await createTeam(probes(), { name: "Acme", remote: REMOTE, others: false }, new FakeAgeKeySeam(), signedSeams(["ssh-ed25519 AAAAother laptop"]));
     expect(JSON.parse(show(created.dir, `HEAD:${KEYS_REL}`))).toEqual({ dev1: ["ssh-ed25519 AAAAother", bareKey(creator.publicKey)] });
+  });
+
+  test("create adds this Mac's signing key to the creator's forge account when the forge does not list it yet", async () => {
+    registered.length = 0;
+    const created = await createTeam(probes(), { name: "Acme", remote: REMOTE, others: false }, new FakeAgeKeySeam(), signedSeams());
+    expect(registered).toEqual([{ username: "dev1", publicKey: creator.publicKey }]);
+    expect(created.keyUnregistered).toBeUndefined();
+  });
+
+  test("a key the forge already lists is not added again", async () => {
+    registered.length = 0;
+    await createTeam(probes(), { name: "Acme", remote: REMOTE, others: false }, new FakeAgeKeySeam(), signedSeams([bareKey(creator.publicKey)]));
+    expect(registered).toEqual([]);
+  });
+
+  test("a forge that will not take the key leaves the org signed and says why, so rt team keys register is next", async () => {
+    const created = await createTeam(probes(), { name: "Acme", remote: REMOTE, others: false }, new FakeAgeKeySeam(), signedSeams([], async () => ({ refused: "this Mac's forge token can't add signing keys" })));
+    expect(created.keyUnregistered).toBe("this Mac's forge token can't add signing keys");
+    expect(loadTrustRecord("acme", "mattstack")).not.toBeNull();
   });
 
   test("a remote with no forge identity refuses a signed create before naming the remote, so a forge remote works next", async () => {
@@ -866,7 +890,7 @@ describe("an org created at the signed layout (seam forces layout 6)", () => {
     expect(loadTrustRecord("acme", "mattstack")).toBeNull();
     expect(Bun.spawnSync(["git", "-C", created.dir, "rev-parse", "--verify", "-q", "refs/heads/main"], { env: childEnv() }).exitCode).not.toBe(0);
     updateTeamLocal(p, "acme", { forgeUsername: "dev1" });
-    expect(await claimPendingAdmin(p, "acme", "dev1", null, signedSeams())).toEqual({ claimed: true, published: true });
+    expect(await claimPendingAdmin(p, "acme", "dev1", null, signedSeams([], async () => ({ refused: "no token" })))).toEqual({ claimed: true, published: true, keyUnregistered: "no token" });
     expect(parseMarker(show(created.dir, "HEAD:mattstack/mattstack.jsonc"))).toMatchObject({ layout: SIGNED_LAYOUT });
     const head = Bun.spawnSync(["git", "-C", created.dir, "rev-parse", "HEAD"], { env: childEnv(), stdout: "pipe" }).stdout.toString().trim();
     expect(loadTrustRecord("acme", "mattstack")?.state.start).toBe(head);

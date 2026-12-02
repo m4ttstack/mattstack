@@ -454,12 +454,21 @@ export async function teamCreate(args: string[], _ctx: CommandContext = {}, deps
         ? out.line("done", `Created the ${result.slug} org`, result.remote)
         : out.line("skipped", `The ${result.slug} org is already set up`, result.remote),
       ...(result.rolesDeferred ? [out.callout("next", "Connect your forge account in Setup so rt can make you this org's admin")] : []),
+      ...(result.keyUnregistered === undefined ? [] : keyNotOnForgeBlocks(result.keyUnregistered)),
       ...(peered === "needs-org-token" ? NEEDS_ORG_TOKEN_BLOCKS() : peered ? peerBlocks(peered) : []),
     );
   } catch (err) {
     if (err instanceof UserActionableError) exitTeamError(err, json, deps);
     throw err;
   }
+}
+
+/** Every Mac checks the org's signatures against the keys the forge lists, the creator's own Macs included. */
+export function keyNotOnForgeBlocks(why: string): Block[] {
+  return [
+    out.callout("why", `Your signing key is not on your forge account yet: ${why}. Until it is, your own Macs hold the changes it signs.`),
+    out.callout("next", ["Add it with ", out.cmd("rt team keys register")]),
+  ];
 }
 
 function peerSeamsFor(deps: TeamDeps): PeerSeams {
