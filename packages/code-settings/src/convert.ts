@@ -367,9 +367,7 @@ const DEFAULT_EXPORT = /^export default function /m;
 export function compileGenerated(ts: string): string {
   const esm = new Bun.Transpiler({ loader: 'ts' }).transformSync(ts);
   if (!DEFAULT_EXPORT.test(esm))
-    throw new Error(
-      'A generated module has exactly one export default function.'
-    );
+    throw new Error('A generated module has no export default function.');
   const hash = createHash('sha256').update(ts).digest('hex');
   return `// source-sha256: ${hash}\n"use strict";\n${esm.replace(DEFAULT_EXPORT, 'exports.default = function ')}`;
 }

@@ -195,6 +195,8 @@ describe('compileGenerated', () => {
   });
 
   test('refuses source that is not one export default function', () => {
-    expect(() => compileGenerated('const x = 1;\n')).toThrow();
+    expect(() => compileGenerated('const x = 1;\n')).toThrow(
+      'A generated module has no export default function.'
+    );
   });
 });
