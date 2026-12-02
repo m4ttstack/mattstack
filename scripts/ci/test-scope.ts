@@ -668,25 +668,27 @@ function testFiles(dir: string): string[] {
   return out;
 }
 
-export const CHANGED_ARGS = ["diff", "--no-renames", "--name-only", "HEAD^1", "HEAD"];
-
-function changedFiles(args: string[] = CHANGED_ARGS): string[] {
-  const diff = spawnSync("git", args, { cwd: ROOT, encoding: "utf8" });
-  if (diff.status !== 0) throw new Error(`git diff failed: ${diff.stderr}`);
-  return diff.stdout.split("\n").filter(Boolean);
+// -z keeps a path git would otherwise quote (a space, a non-ASCII byte) as
+// written, so the prefix rules above still match it.
+export function diffArgs(base: string, head: string): string[] {
+  return ["diff", "--no-renames", "--name-only", "-z", base, head];
 }
 
-// A merge group's diff against the main tip it was built on is every PR in
-// the batch, however many commits deep.
-function queueChangedFiles(base: string): string[] {
-  return changedFiles(["diff", "--no-renames", "--name-only", base, "HEAD"]);
+export const CHANGED_ARGS = diffArgs("HEAD^1", "HEAD");
+
+export function changedFiles(args: string[] = CHANGED_ARGS, cwd: string = ROOT): string[] {
+  const diff = spawnSync("git", args, { cwd, encoding: "utf8" });
+  if (diff.status !== 0) throw new Error(`git diff failed: ${diff.stderr}`);
+  return diff.stdout.split("\0").filter(Boolean);
 }
 
 if (import.meta.main) {
   const event = process.env.EVENT_NAME ?? process.env.GITHUB_EVENT_NAME ?? "push";
   const pr = event === "pull_request";
   const queueBase = event === "merge_group" ? process.env.MERGE_BASE_SHA || undefined : undefined;
-  const changed = pr ? changedFiles() : queueBase ? queueChangedFiles(queueBase) : [];
+  // A merge group's diff against the main tip it was built on is every PR in
+  // the batch, however many commits deep.
+  const changed = pr ? changedFiles() : queueBase ? changedFiles(diffArgs(queueBase, "HEAD")) : [];
   if (queueBase) console.log(`queue diff: ${changed.length} file(s) against ${queueBase}`);
   const scope = pr
     ? collectSources()

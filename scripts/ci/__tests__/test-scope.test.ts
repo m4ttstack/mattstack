@@ -6,8 +6,10 @@ import {
   alwaysRun,
   alwaysRunPaths,
   CHANGED_ARGS,
+  changedFiles,
   collectSources,
   decide,
+  diffArgs,
   e2eReach,
   existingPluginDirs,
   isModTree,
@@ -309,6 +311,26 @@ describe("CHANGED_ARGS", () => {
   test("the diff lists both paths of a rename", () => {
     expect(CHANGED_ARGS).toContain("--no-renames");
   });
+
+  test("a path git would quote comes back as written, so the prefix rules still match it", () => {
+    const repo = mkdtempSync(join(tmpdir(), "test-scope-quoted-"));
+    try {
+      const git = (...args: string[]) => Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { cwd: repo });
+      git("init", "-q");
+      writeFileSync(join(repo, "a.txt"), "a");
+      git("add", "-A");
+      git("commit", "-qm", "one");
+      mkdirSync(join(repo, "apps", "deck"), { recursive: true });
+      writeFileSync(join(repo, "apps", "deck", "caf\u00e9 menu.ts"), "x");
+      git("add", "-A");
+      git("commit", "-qm", "two");
+      const changed = changedFiles(diffArgs("HEAD^1", "HEAD"), repo);
+      expect(changed).toEqual(["apps/deck/caf\u00e9 menu.ts"]);
+      expect(jobsFor("merge_group", changed).deck).toBe(true);
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("collectSources", () => {
@@ -561,7 +583,9 @@ describe("workflow wiring", () => {
   test("checks.yml's scope step fetches the merge group's base and hands it to the script", () => {
     const step = jobs("checks.yml").scope!.steps!.find((s) => s.run?.includes("scripts/ci/test-scope.ts")) as Step & { env?: Record<string, string> };
     expect(step.env?.MERGE_BASE_SHA).toBe("${{ github.event.merge_group.base_sha }}");
-    expect(step.run!.indexOf('git fetch --no-tags --depth=1 origin "$MERGE_BASE_SHA"')).toBeLessThan(step.run!.indexOf("scripts/ci/test-scope.ts"));
+    const fetch = step.run!.indexOf('git fetch --no-tags --depth=1 origin "$MERGE_BASE_SHA"');
+    expect(fetch).toBeGreaterThanOrEqual(0);
+    expect(fetch).toBeLessThan(step.run!.indexOf("scripts/ci/test-scope.ts"));
   });
 
   test.each(["checks.yml", "e2e.yml"])("every scope output %s reads is one the script writes", (file) => {
