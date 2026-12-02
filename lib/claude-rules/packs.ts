@@ -4,7 +4,9 @@ import { generatedMarketplaceRef } from "../setup/generated-marketplace.ts";
 import { PACK_EXEC_TIMEOUT_MS } from "../setup/pack-cache.ts";
 import type { Probes } from "../setup/probes.ts";
 import { discoverOrgs } from "../setup/team-settings.ts";
+import { orgIsSigned } from "../../packages/rt-client/src/settings/trust-serve.ts";
 import { activeTeamFor } from "../team/active-team.ts";
+import { servedOrgPath, servedTeamRootUnder } from "../team/served.ts";
 import { packEntryName } from "./paths.ts";
 
 export interface PackRulesSource {
@@ -13,6 +15,8 @@ export interface PackRulesSource {
   ref: string;
   /** The pack's rules folder inside the org repo, e.g. `mattstack/teams/widgets/plugin/rules`. */
   repoPath: string;
+  /** Signed orgs only: the served folder the rules are read from, with no git; null when the scope is held. */
+  servedDir?: string | null;
 }
 
 /** Folder names come from a repo other people write; only a plain name may reach a path. */
@@ -39,6 +43,10 @@ export async function memberPackSources(p: Probes): Promise<PackRulesSource[]> {
   for (const org of discoverOrgs(p)) {
     const cloneDir = orgDirUnder(p.home, org);
     const ref = generatedMarketplaceRef(p, cloneDir);
+    if (orgIsSigned(org, p.home)) {
+      sources.push(...signedPackSources(p, org, cloneDir, ref));
+      continue;
+    }
     const atRef = await treeEntries(p, cloneDir, ref, "mattstack/org/packs");
     const names = atRef === null ? p.readDir(join(cloneDir, "mattstack", "org", "packs")) : atRef.filter((e) => e.type === "tree").map((e) => basename(e.path));
     const bases = names.filter((name) => PLAIN_NAME.test(name)).sort();
@@ -51,8 +59,41 @@ export async function memberPackSources(p: Probes): Promise<PackRulesSource[]> {
   return sources;
 }
 
+/** A signed org's packs are read from the served state on disk: base packs from the org scope, the active team's from its own. */
+function signedPackSources(p: Probes, org: string, cloneDir: string, ref: string): PackRulesSource[] {
+  const sources: PackRulesSource[] = [];
+  const packsDir = servedOrgPath(p.home, org, "mattstack/org/packs");
+  const bases = (packsDir === null ? [] : p.readDir(packsDir)).filter((name) => PLAIN_NAME.test(name) && p.readlink(join(packsDir!, name)) === null).sort();
+  for (const base of bases) {
+    const repoPath = `mattstack/org/packs/${base}/rules`;
+    sources.push({ entry: packEntryName(org, base), cloneDir, ref, repoPath, servedDir: join(packsDir!, base, "rules") });
+  }
+  const team = activeTeamFor(p, org).team;
+  if (team === null) return sources;
+  const entry = bases.includes(team) ? `${packEntryName(org, team)}-team` : packEntryName(org, team);
+  const repoPath = `mattstack/teams/${team}/plugin/rules`;
+  const root = servedTeamRootUnder(p.home, org, team);
+  sources.push({ entry, cloneDir, ref, repoPath, servedDir: root === null ? null : join(root, repoPath) });
+  return sources;
+}
+
+/** Regular `.md` files directly in the folder; a symlink is never a rule. A file listed but unreadable throws, as a git read that fails does, so reconcile keeps the installed entry rather than a partial one. */
+function readServedRules(p: Probes, dir: string | null): Map<string, string> | null {
+  if (dir === null || p.readlink(dir) !== null) return null;
+  const files = new Map<string, string>();
+  for (const name of p.readDir(dir).sort()) {
+    const path = join(dir, name);
+    if (!RULE_FILE.test(name) || p.readlink(path) !== null || p.statPath(path)?.isDirectory) continue;
+    const body = p.readFile(path);
+    if (body === null) throw new Error(`cannot read the served rule ${path}`);
+    files.set(name, body);
+  }
+  return files.size === 0 ? null : files;
+}
+
 /** Null when the ref publishes no rules for the pack; throws when git could not read the ref. */
 export async function readPackRules(p: Probes, src: PackRulesSource): Promise<Map<string, string> | null> {
+  if (src.servedDir !== undefined) return readServedRules(p, src.servedDir);
   // A path the ref lacks lists nothing and exits 0, so a nonzero exit is always a fault, never "no rules".
   const entries = await treeEntries(p, src.cloneDir, src.ref, src.repoPath);
   if (entries === null) throw new Error(`git ls-tree ${src.ref} ${src.repoPath} failed`);

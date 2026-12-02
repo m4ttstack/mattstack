@@ -1,4 +1,4 @@
-import { manifestHash, pathOrder, serializeManifest, signedBytes } from "./manifest.ts";
+import { manifestHash, pathOrder, sameFiles, serializeManifest, signedBytes } from "./manifest.ts";
 import { MAX_FILE_BYTES, type ScopeSnapshot } from "./scopes.ts";
 import type { Signer } from "./sshsig.ts";
 import type { FileEntry, Manifest, ManifestBody, OrgIdentity, ScopeId } from "./types.ts";
@@ -31,10 +31,6 @@ export async function signScope(o: SignInput): Promise<Manifest> {
   const bytes = Buffer.byteLength(serializeManifest(m), "utf8");
   if (bytes > MAX_FILE_BYTES) throw tooLarge(bytes);
   return m;
-}
-
-function sameFiles(a: FileEntry[], b: FileEntry[]): boolean {
-  return a.length === b.length && a.every((f, i) => f.path === b[i]!.path && f.mode === b[i]!.mode && f.sha256 === b[i]!.sha256);
 }
 
 export function checkShape(o: { manifest: Manifest; snapshot: ScopeSnapshot; org: OrgIdentity; branch: string; scope: ScopeId; previous: Manifest | null }): ShapeFailure | null {

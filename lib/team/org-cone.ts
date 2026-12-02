@@ -5,7 +5,7 @@
  * so listing `mattstack/org` keeps `mattstack/mattstack.jsonc` too.
  */
 
-import { join } from "path";
+import { join, resolve } from "path";
 import { rosterFrom, sameUser } from "../../packages/rt-client/src/settings/active-team.ts";
 import { readSection } from "../../packages/rt-client/src/settings/migrate.ts";
 import { getDef } from "../../packages/rt-client/src/settings/registry-machinery.ts";
@@ -13,10 +13,12 @@ import { isOrgAdmin, roleOf, type OrgRole } from "../../packages/rt-client/src/s
 import { TEAM_NAME_RE, parseStoreTextStrict } from "../../packages/rt-client/src/settings/stores.ts";
 import { ORG_STORE_REL } from "../../packages/rt-client/src/settings/paths.ts";
 import type { Probes } from "../setup/probes.ts";
+import { orgDirUnder } from "../rt-paths.ts";
 import { checkedOutBranch } from "./org-branch.ts";
 import { ORG_CLONE_FOLDERS } from "./org-clone.ts";
 import { isUnclaimed, orgRolesOf } from "./org-store-scope.ts";
 import { withoutUrls } from "./redact.ts";
+import { servedOrgStoreFile } from "./served.ts";
 import { readTeamLocal } from "./team-local.ts";
 
 const ENV = { GIT_TERMINAL_PROMPT: "0", LC_ALL: "C" };
@@ -31,10 +33,12 @@ export function coneFor(role: OrgRole, listedOn: string[]): string[] {
 }
 
 /** The cone this Mac's role reaches, or null when the clone's own org store cannot be trusted to narrow it. */
-function roleCone(p: Pick<Probes, "readFile" | "home">, dir: string, org: string): string[] | null {
+export function roleConeOf(p: Pick<Probes, "readFile" | "home">, dir: string, org: string): string[] | null {
   const username = readTeamLocal(p, org).forgeUsername ?? null;
   if (username === null) return null;
-  const raw = p.readFile(join(dir, ORG_STORE_REL));
+  // The served org state, so a roster nobody signed never widens or narrows the cone; a held org keeps the full cone.
+  const file = resolve(dir) === resolve(orgDirUnder(p.home, org)) ? servedOrgStoreFile(p.home, org) : join(dir, ORG_STORE_REL);
+  const raw = file === null ? null : p.readFile(file);
   if (raw === null) return null;
   const store = parseStoreTextStrict(ORG_STORE_REL, raw);
   const roles = store === null ? null : orgRolesOf(store);
@@ -82,7 +86,7 @@ export interface KeptTeam {
 }
 
 async function coneAndKept(p: Pick<Probes, "exec" | "readFile" | "home">, dir: string, org: string): Promise<{ wanted: string[]; kept: KeptTeam[] }> {
-  const wanted = roleCone(p, dir, org) ?? [...ORG_CLONE_FOLDERS];
+  const wanted = roleConeOf(p, dir, org) ?? [...ORG_CLONE_FOLDERS];
   const kept: KeptTeam[] = [];
   if (!wanted.includes("mattstack")) {
     const branch = await checkedOutBranch(p, dir);

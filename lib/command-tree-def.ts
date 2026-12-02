@@ -3516,6 +3516,74 @@ export const TREE: Record<string, CommandNode> = {
           SETUP_JSON_ARG,
         ],
       },
+      anchor: {
+        description: "Give a Mac the org's starting trust, or take one",
+        subcommands: {
+          issue: {
+            description: "Make a one-time code that lets someone's Mac trust the org's data as yours does",
+            module: "./commands/team.ts",
+            fn: "teamAnchorIssue",
+            omitBehavior: { exempt: "the person a code is for cannot be listed" },
+            args: [
+              { name: "Username", type: "text", placeholder: "dev3", hint: "The forge username of the person whose Mac it anchors" },
+              { name: "Team", flag: "--team", type: "text", placeholder: "acme", hint: "Which org clone; your only one when left out" },
+              SETUP_JSON_ARG,
+            ],
+          },
+          accept: {
+            description: "Paste an anchor code so this Mac trusts the org's data from it",
+            module: "./commands/team.ts",
+            fn: "teamAnchorAccept",
+            args: [{ name: "Team", flag: "--team", type: "text", placeholder: "acme", hint: "Which org clone; your only one when left out" }],
+          },
+        },
+      },
+      review: {
+        description: "Keep or put back a change signed by someone who lost access",
+        module: "./commands/team.ts",
+        fn: "teamReview",
+        omitBehavior: "picker",
+        args: [
+          { name: "Scope", type: "text", placeholder: "widgets", hint: "org, or the team whose change is held" },
+          { name: "Keep", flag: "--keep", type: "boolean", default: false, hint: "Re-sign the change as you" },
+          { name: "Put back", flag: "--put-back", type: "boolean", default: false, hint: "Revert to the last change rt accepted" },
+          { name: "Team", flag: "--team", type: "text", placeholder: "acme", hint: "Which org clone; your only one when left out" },
+          SETUP_JSON_ARG,
+        ],
+      },
+      keys: {
+        description: "Manage this Mac's key for signing the org's data",
+        subcommands: {
+          register: {
+            description: "Make this Mac's signing key and add it to your forge account",
+            module: "./commands/team.ts",
+            fn: "teamKeysRegister",
+            args: [
+              { name: "Team", flag: "--team", type: "text", placeholder: "acme", hint: "Which org clone; your only one when left out" },
+              SETUP_JSON_ARG,
+            ],
+          },
+          reset: {
+            description: "Replace this Mac's signing key and take the old one off your forge account",
+            module: "./commands/team.ts",
+            fn: "teamKeysReset",
+            args: [
+              { name: "All", flag: "--all", type: "boolean", default: false, hint: "Also remove every other key rt added to your account, from any Mac" },
+              { name: "Team", flag: "--team", type: "text", placeholder: "acme", hint: "Which org clone; your only one when left out" },
+              SETUP_JSON_ARG,
+            ],
+          },
+          status: {
+            description: "See this Mac's signing key and whether your forge account has it",
+            module: "./commands/team.ts",
+            fn: "teamKeysStatus",
+            args: [
+              { name: "Team", flag: "--team", type: "text", placeholder: "acme", hint: "Which org clone; your only one when left out" },
+              SETUP_JSON_ARG,
+            ],
+          },
+        },
+      },
       members: {
         description: "Members: collect keys, change teams, remove someone",
         subcommands: {

@@ -7,7 +7,7 @@
 import type { Commands } from "../../../packages/rt-client/src/commands.ts";
 import { parseStoreText } from "../../settings/stores.ts";
 import { canonicalHandle } from "../../team/board-peers.ts";
-import { orgStoreFile } from "../../team/org-store.ts";
+import { servedOrgStoreFile } from "../../team/served.ts";
 import { readTeamLocal } from "../../team/team-local.ts";
 import { row, type Action, type Row } from "../contract.ts";
 import type { Probes } from "../probes.ts";
@@ -28,10 +28,10 @@ const BASE = {
 const OPEN_SETTINGS: Action = { type: "open-settings", label: "Open Settings", target: "app-team" };
 
 function isHost(p: Probes, org: string): boolean {
-  const file = orgStoreFile(p.home, org);
-  const raw = p.readFile(file);
+  const file = servedOrgStoreFile(p.home, org);
+  const raw = file === null ? null : p.readFile(file);
   const me = readTeamLocal(p, org).forgeUsername;
-  if (raw === null || !me) return false;
+  if (raw === null || file === null || !me) return false;
   try {
     const host = parseStoreText(file, raw).global["support.host"];
     return typeof host === "string" && canonicalHandle(host) === canonicalHandle(me);

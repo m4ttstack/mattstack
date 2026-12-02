@@ -1,4 +1,6 @@
 import { dirname, join, relative } from "path";
+import { orgIsSigned } from "../../packages/rt-client/src/settings/trust-serve.ts";
+import { servedOrgRoot, servedTeamDir, servedTeamNames } from "../team/served.ts";
 import { shellQuote } from "../nav-fs.ts";
 import { applyEdits, modify } from "jsonc-parser";
 import { logFailureDetail, UserActionableError } from "../errors.ts";
@@ -177,7 +179,11 @@ export function zoneTeamConfigReads(fs: InitFs, zoneDir: string): boolean {
  * projects in board.projects as that team resolves it (the team's own list,
  * else the org's), on board.gitlabHost, else the forge host.
  */
-export function readZonesFrom(fs: InitFs, teams: string): ZoneInfo[] {
+/**
+ * `served` is for readers (materialize): in a signed org under that home the org's and each team's files are read
+ * from where they are served, and a held team has no zone. Writers leave it out and read the clone.
+ */
+export function readZonesFrom(fs: InitFs, teams: string, served?: { home: string }): ZoneInfo[] {
   const zones: ZoneInfo[] = [];
   const names = [...fs.readDir(teams)].sort().filter(isOrgSlug);
   const picked = pickOrgClone(
@@ -191,14 +197,17 @@ export function readZonesFrom(fs: InitFs, teams: string): ZoneInfo[] {
   if (!picked) return zones;
   if (!pickedCloneReady(picked)) throw orgLayoutWaitingError({ kind: "waiting", slug: picked.slug, dir: join(teams, picked.slug), layout: picked.layout });
   const org = picked.slug;
-  const orgDir = join(teams, org);
+  const signed = served !== undefined && orgIsSigned(org, served.home);
+  const orgDir = signed ? servedOrgRoot(served.home, org) : join(teams, org);
+  if (orgDir === null) return zones;
   const orgSettings = storeGlobal(fs, join(orgDir, "mattstack", "org", "settings.org.jsonc"));
   const market = readJsonc(fs, join(orgDir, ".claude-plugin", "marketplace.json"));
   const marketplace = typeof market?.name === "string" ? market.name : null;
-  const teamsRoot = join(orgDir, "mattstack", "teams");
-  for (const team of [...fs.readDir(teamsRoot)].sort()) {
+  const teamsRoot = join(teams, org, "mattstack", "teams");
+  for (const team of signed ? servedTeamNames(served.home, org, fs.readDir(teamsRoot)) : [...fs.readDir(teamsRoot)].sort()) {
     if (!TEAM_NAME_RE.test(team)) continue;
-    const dir = join(teamsRoot, team);
+    const dir = signed ? servedTeamDir(served.home, org, team) : join(teamsRoot, team);
+    if (dir === null) continue;
     const teamSettings = storeGlobal(fs, join(dir, "settings.team.jsonc"));
     if (teamSettings === null) continue;
     const projects = [stored("board.projects", teamSettings), stored("board.projects", orgSettings)].find(isStringList) ?? [];
@@ -207,7 +216,7 @@ export function readZonesFrom(fs: InitFs, teams: string): ZoneInfo[] {
       hostOnly(stored("board.gitlabHost", orgSettings)) ??
       hostOnly(forgeHost(teamSettings)) ??
       hostOnly(forgeHost(orgSettings));
-    if (isUnconvertedTeamPack(fs, dir, team)) throw unconvertedTeamPackError(orgDir, team);
+    if (isUnconvertedTeamPack(fs, dir, team)) throw unconvertedTeamPackError(join(teams, org), team);
     const packDir = zonePackDir({ dir });
     zones.push({ slug: `${org}/${team}`, org, team, orgDir, dir, host, projects, marketplace, hasPack: isPackDir(fs, packDir) && !isBasePack(fs, packDir), packCompiled: packIsCompiled(fs, packDir) });
   }
@@ -382,7 +391,7 @@ export type InitDeps = {
   /** `paths` are relative to the org clone. */
   sharePack(zone: ZoneInfo, paths: string[]): Promise<PackShare>;
   /** Rewrites this Mac's git-subdir copy of the org marketplace from the committed data branch; `skipped` when it could not. */
-  writeMarketplace(zone: ZoneInfo): Promise<{ path: string; skipped?: string }>;
+  writeMarketplace(zone: ZoneInfo): Promise<{ path: string; skipped?: string; held?: true }>;
   /** Remembers a share for `rt team publish` to finish if init stops before its own share. */
   rememberShare(zone: ZoneInfo, paths: string[]): void;
   /** The engine version this rt runs; null when it cannot tell. */
@@ -750,6 +759,7 @@ export async function initPack(opts: { repoDir: string; repoFlag?: string | null
 
   const generated = await attempt("install-failed", () => deps.writeMarketplace(zone));
   if ("outcome" in generated) return generated.outcome;
+  if (generated.value.held) return failed("install-failed", "The org's team packs are held until this Mac trusts the org's data");
   if (generated.value.skipped) {
     return failed("install-failed", `rt could not write this Mac's copy of the team marketplace: ${generated.value.skipped}`);
   }

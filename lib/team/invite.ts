@@ -35,6 +35,10 @@ import { readInviteRecords, upsertInviteRecord } from "./invite-records.ts";
 import type { RelayClient } from "./relay-client.ts";
 import { knownDataBranch, orgBranch, shellQuote } from "./org-branch.ts";
 import { readMainPointer } from "./main-pointer.ts";
+import { inviteAnchor, type Anchor } from "./signing/anchor.ts";
+import { CommitFailedError, type CommitSignedResult } from "./signing/commit-signed.ts";
+import { commitInOrg, heldCommitError, heldSentence, pullOrg, type OrgSigning } from "./signing/org-writes.ts";
+import { plainRebase } from "./signing/resign-rebase.ts";
 import { pickAdminToken, realReadAdminSecret, type ReadAdminSecret } from "./board-peers.ts";
 import { switchboardUrl } from "../../packages/rt-client/src/switchboard.ts";
 import { warn as warnLine, type ShownWarning } from "../ui/warn.ts";
@@ -140,6 +144,8 @@ export interface MintInviteSeams {
   readAdminSecret: ReadAdminSecret;
   /** `message` is the log text; `shown` is what a person reads, and a warning without it shows its message. */
   warn: (message: string, shown?: ShownWarning) => void;
+  /** What a signed org's invite carries for the joiner to start trusting; `inviteAnchor` when left out. */
+  anchor?: (p: Probes, slug: string) => Anchor | null;
 }
 
 /** A team's own values only, so a team with no title of its own is named by its slug. */
@@ -178,22 +184,9 @@ async function refuseIfBusy(p: Probes, dir: string): Promise<void> {
   });
 }
 
-/** `rebase --abort` reapplies the pull's autostash, and parks it in the stash list when it no longer applies cleanly, so uncommitted edits survive either way. */
-async function abortRebase(p: Probes, dir: string, slug: string, branch: string, pullOutput: string): Promise<never> {
-  const abort = await p.exec(["git", "rebase", "--abort"], { cwd: dir });
-  const log = `${pullOutput}\n${withoutUrls(`${abort.stdout}\n${abort.stderr}`.trim())}`.trim();
-  if (abort.code !== 0) {
-    throw new UserActionableError("org-mid-rebase", "rt could not put your copy of the org back after a failed pull, so it made no invite", {}, {
-      why: "Your copy of the org is part way through a git rebase. Undo it, then invite again.",
-      next: `git -C ${shellQuote(dir)} rebase --abort`,
-      log,
-    });
-  }
-  const stashed = /safe in the stash/i.test(`${abort.stdout}\n${abort.stderr}`);
-  throw new UserActionableError("org-changed-concurrently", "Someone else changed the org at the same time, so rt made no invite", {}, {
-    why: stashed
-      ? `rt put your copy of the org back as it was and kept your unsaved edits there in git's stash. ${SETTLE_THE_CLASH}`
-      : `rt put your copy of the org back as it was. ${SETTLE_THE_CLASH}`,
+function changedConcurrently(dir: string, slug: string, branch: string, log: string): UserActionableError {
+  return new UserActionableError("org-changed-concurrently", "Someone else changed the org at the same time, so rt made no invite", {}, {
+    why: `rt put your copy of the org back as it was. ${SETTLE_THE_CLASH}`,
     ...settleTheClash(dir, slug, branch),
     log,
   });
@@ -213,7 +206,7 @@ function settleTheClash(dir: string, slug: string, branch: string): { next: stri
   return { next: `git -C ${shellQuote(dir)} pull --rebase --autostash origin ${shellQuote(branch)}`, thenRun: `rt team publish --team ${slug}` };
 }
 
-export function realMintInviteSeams(): MintInviteSeams {
+export function realMintInviteSeams(signing?: OrgSigning): MintInviteSeams {
   return {
     read: defaultRead(),
     pullOrg: async (p, slug, remote, token) => {
@@ -231,22 +224,49 @@ export function realMintInviteSeams(): MintInviteSeams {
       }
       const known = await p.exec(["git", "rev-parse", "--verify", "-q", `refs/remotes/origin/${wanted}`], { cwd: dir });
       if (known.code !== 0) return { dataBranch };
-      const pull = gitWithRtCredential(["pull", "--rebase", "--autostash", "origin", wanted], Boolean(token), { GIT_TERMINAL_PROMPT: "0" }, { remote });
-      const res = await p.exec(pull.argv, { cwd: dir, env: pull.env });
-      if (res.code === 0) return { dataBranch };
-      const output = withoutUrls(`${res.stdout}\n${res.stderr}`.trim());
-      if (!(await rebaseStopped(p, dir))) throw new Error(output || `git pull exited ${res.code}`);
-      return abortRebase(p, dir, slug, wanted, output);
+      const fetch = gitWithRtCredential(["fetch", "-q", "origin", wanted], Boolean(token), { GIT_TERMINAL_PROMPT: "0" }, { remote });
+      const pulled = await pullOrg(p, slug, {
+        dir,
+        ...(signing === undefined ? {} : { signing }),
+        rebase: plainRebase(p, dir, { autostash: true }),
+        fetch: async () => {
+          const res = await p.exec(fetch.argv, { cwd: dir, env: fetch.env });
+          if (res.code !== 0) throw new Error(withoutUrls(`${res.stdout}\n${res.stderr}`.trim()) || `git fetch exited ${res.code}`);
+        },
+      });
+      if (pulled.outcome === "conflict") {
+        if (await rebaseStopped(p, dir)) {
+          throw new UserActionableError("org-mid-rebase", "rt could not put your copy of the org back after a failed pull, so it made no invite", {}, {
+            why: "Your copy of the org is part way through a git rebase. Undo it, then invite again.",
+            next: `git -C ${shellQuote(dir)} rebase --abort`,
+            log: withoutUrls(pulled.why ?? ""),
+          });
+        }
+        throw changedConcurrently(dir, slug, wanted, withoutUrls(pulled.why ?? ""));
+      }
+      if (pulled.outcome === "held") throw new UserActionableError("org-pull-held", `${heldSentence("pull", pulled.why ?? "rt could not check the org's changes")}, so rt made no invite`);
+      if (pulled.outcome === "refused") {
+        throw new UserActionableError("org-pull-refused", "rt could not bring your copy of the org up to date, so it made no invite", {}, {
+          why: `Git would not move it (${withoutUrls((pulled.why ?? "").split("\n")[0] ?? "").replace(/\.$/, "") || "no reason given"}). Changes in your copy that are not committed can stop it: commit them or set them aside, then invite again.`,
+          next: `git -C ${shellQuote(dir)} status`,
+          log: withoutUrls(pulled.why ?? ""),
+        });
+      }
+      return { dataBranch };
     },
     publishRoster: async (p, slug, handle, remote, token) => {
       const dir = orgDirUnder(p.home, slug);
       const file = relative(dir, orgStoreFile(p.home, slug));
       const add = await p.exec(["git", "add", "--", file], { cwd: dir });
       if (add.code !== 0) throw new UserActionableError("git-add-failed", "rt could not stage the roster change", {}, { log: add.stderr });
-      const commit = await p.exec(["git", "commit", "-m", `team: invite ${handle}`, "--", file], { cwd: dir });
-      if (commit.code !== 0 && !/nothing to commit|no changes added/i.test(`${commit.stdout}\n${commit.stderr}`)) {
-        throw new UserActionableError("git-commit-failed", "rt could not commit the roster change", {}, { log: commit.stderr });
+      let made: CommitSignedResult;
+      try {
+        made = await commitInOrg(p, slug, { message: `team: invite ${handle}`, paths: [file], dir, ...(signing === undefined ? {} : { signing }) });
+      } catch (err) {
+        if (err instanceof CommitFailedError) throw new UserActionableError("git-commit-failed", "rt could not commit the roster change", {}, { log: err.result.stderr });
+        throw err;
       }
+      if (made.held.length > 0) throw heldCommitError(made.held);
       await publishTeam(p, slug, null, { token, tokenRemote: remote });
     },
 
@@ -381,6 +401,9 @@ export async function mintInvite(p: Probes, relay: RelayClient, opts: MintInvite
       next: "rt team status",
     });
   }
+  // Read after the pull and before the roster entry lands, so a Mac that cannot vouch for a signed org makes no entry.
+  const anchor = (seams.anchor ?? inviteAnchor)(p, opts.slug);
+  if (anchor !== null) pointer.anchor = anchor;
   addToRoster(seams, opts.slug, opts.handle, teams);
   try {
     await seams.publishRoster(p, opts.slug, opts.handle, remote, token);

@@ -47,6 +47,12 @@ import { validBranch } from "./org-marker.ts";
 import { decodeCode, open, sealReply } from "./invite-crypto.ts";
 import { AUTH_FAILURE_PATTERN } from "./publish.ts";
 import { scrub, withoutUrls } from "./redact.ts";
+import { acceptAnchor, orgIdentityOf, type Anchor } from "./signing/anchor.ts";
+import { loadTrustRecord } from "./signing/trust-store.ts";
+import { forgeRefOf } from "./signing/forge-call.ts";
+import { gitAt } from "./signing/git.ts";
+import { realLiveChecks } from "./signing/live-checks.ts";
+import { pullOrg } from "./signing/org-writes.ts";
 import { assertNotRealStoreInTest } from "../../packages/rt-client/src/test-isolation.ts";
 import type { RelayClient } from "./relay-client.ts";
 import { warn as warnLine, type ShownWarning } from "../ui/warn.ts";
@@ -323,6 +329,36 @@ export interface JoinRedeemSeams {
   writeUserSetting: (key: string, value: unknown) => void;
   /** `message` is the log text; `shown` is what a person reads, and a warning without it shows its message. */
   warn: (message: string, shown?: ShownWarning) => void;
+  /** Starts trusting a signed org from the invite's anchor, in the fresh clone at `dir`; `acceptJoinAnchor` when left out. */
+  acceptAnchor?: (p: Probes, anchor: Anchor, pointer: InvitePointer, dir: string, token: string | null) => Promise<void>;
+}
+
+/**
+ * Accepts the invite's anchor for the org the invite's remote names. A Mac that already trusts a state of the same org
+ * repo keeps it: join asks nobody, and replacing what a Mac trusts needs `rt team anchor accept`'s question. A record
+ * for another repo under the org's name, or one that cannot be read, refuses the join rather than being kept.
+ */
+export async function acceptJoinAnchor(p: Probes, anchor: Anchor, pointer: InvitePointer, dir: string, token: string | null): Promise<void> {
+  const ref = forgeRefOf(pointer.remote, token);
+  const known = orgIdentityOf(pointer.remote);
+  if (ref === null || known === null) throw new Error(`rt cannot check signatures for ${withoutUrls(pointer.remote)}`);
+  let kept: ReturnType<typeof loadTrustRecord>;
+  try {
+    kept = loadTrustRecord(pointer.team, anchor.branch);
+  } catch {
+    throw new Error(`this Mac's trust record for ${pointer.team} cannot be read; an org admin can re-anchor this Mac with rt team anchor accept`);
+  }
+  if (kept !== null) {
+    if (kept.identity.host === known.host && kept.identity.path === known.path) return;
+    throw new Error(`this Mac already trusts ${kept.identity.host}/${kept.identity.path} under the name ${pointer.team}, not ${known.host}/${known.path}`);
+  }
+  const git = gitAt(dir);
+  try {
+    await acceptAnchor({ org: pointer.team, anchor, git, live: realLiveChecks(p, ref, anchor.branch, git), knownIdentity: known, discardRecord: false });
+  } catch (err) {
+    if (err instanceof UserActionableError && err.code === "anchor-record-exists") return;
+    throw err;
+  }
 }
 
 /** Degrades to `undefined` on a resolver-layer throw rather than taking the redeem down with it — mirrors invite.ts's own default reader. */
@@ -653,7 +689,7 @@ export async function joinRedeem(
       updateTeamLocal(p, pointer.team, { joinedByRt: priorJoined });
       return gitAccessResult(pointer, lastGit ?? { code: 1, stdout: "", stderr: err.log ?? "" });
     }
-    const git = gitWithRtCredential(["clone", "--sparse", ...(branch ? ["--single-branch", "--branch", branch] : []), pointer.remote, dir], Boolean(token), GIT_ENV, { remote: pointer.remote });
+    const git = gitWithRtCredential(["clone", "--sparse", "--no-tags", ...(branch ? ["--single-branch", "--branch", branch] : []), pointer.remote, dir], Boolean(token), GIT_ENV, { remote: pointer.remote });
     const clone = await p.exec(git.argv, { env: git.env });
     if (clone.code !== 0) {
       updateTeamLocal(p, pointer.team, { joinedByRt: priorJoined });
@@ -692,9 +728,26 @@ export async function joinRedeem(
 
   const unchecked = alreadyCloned ? await followDataBranch(p, dir, token) : null;
 
+  await rememberDataBranch(p, dir, clonedBranch ?? undefined);
+
+  // Before the redeem, so an anchor this Mac refuses leaves the invite unused, and before the settings are read: a
+  // signed org's settings are read only from what this Mac accepted.
+  if (pointer.anchor !== undefined) {
+    try {
+      await (seams.acceptAnchor ?? acceptJoinAnchor)(p, pointer.anchor, pointer, dir, token);
+    } catch (err) {
+      throw new UserActionableError("invite-anchor-refused", "rt could not start trusting the org's signed data from this invite. The invite has not been used yet.", {}, {
+        why: `${(err instanceof Error ? err.message : String(err)).replace(/\.$/, "")}. Ask ${pointer.owner} for a fresh invite.`,
+        log: `the team is cloned at ${dir}`,
+      });
+    }
+  }
+
+  // After the anchor: on a signed org the roster pull is a checked pull, which needs the record the anchor makes.
   if (!rosterLists(p, pointer.team, pointer.username)) {
-    const pull = gitWithRtCredential(["pull", "--ff-only"], Boolean(token), GIT_ENV, { remote: pointer.remote });
-    await p.exec(pull.argv, { cwd: dir, env: pull.env });
+    const fetch = gitWithRtCredential(["fetch", "-q", "origin"], Boolean(token), GIT_ENV, { remote: pointer.remote });
+    // Unchecked failures stay quiet here: the roster check below says what is missing.
+    await pullOrg(p, pointer.team, { dir, fetch: async () => void (await p.exec(fetch.argv, { cwd: dir, env: fetch.env })) }).catch(() => undefined);
     if (!rosterLists(p, pointer.team, pointer.username)) {
       if (unchecked !== null) {
         throw new UserActionableError("org-copy-unchecked", "rt could not reach the org repo to check where its settings live now", {}, {
@@ -705,7 +758,6 @@ export async function joinRedeem(
       throw new UserActionableError("roster-not-ready", "Your admin's roster change has not reached the org repo yet; try again in a minute", {}, { log: `the org roster does not list ${pointer.username}` });
     }
   }
-  await rememberDataBranch(p, dir, clonedBranch ?? undefined);
 
   // Identity resolution runs BEFORE relay.redeem, deliberately: this is the
   // one precondition that can only be checked once the team is cloned

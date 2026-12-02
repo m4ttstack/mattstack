@@ -318,6 +318,7 @@ export const NOTIFICATION_EVENTS = [
   "worktree_triage",
   "setup_update",
   "usage_limit",
+  "org_tampered", "org_stale_signer", "org_rewound", "org_restore_stopped", "org_reverted", "org_merge_pushed",
 ] as const;
 
 /** board's slack-emoji.ts DEFAULT_SLACK_EMOJI; board asserts parity. */
