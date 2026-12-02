@@ -11,14 +11,6 @@
   border-color: var(--mantine-primary-color-filled);
 }
 
-/* The gutter's edge, as the kit's CodeMirror draws it, 10px short of the
-   margin's end so the code does not sit on the line. */
-.frame :global(.monaco-editor .margin) {
-  box-shadow:
-    inset -10px 0 0 var(--mantine-color-body),
-    inset -11px 0 0 var(--mantine-color-default-border);
-}
-
 .status {
   border-top: 1px solid var(--mantine-color-default-border);
   padding: 6px 12px 7px;

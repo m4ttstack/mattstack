@@ -1,8 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
-import { useLightDark } from '@mattstack/app-kit/hooks';
+import { useEffect, useRef } from 'react';
+import {
+  Monaco,
+  type MonacoApi,
+  type MonacoEditor,
+} from '@mattstack/app-kit/lazy';
 
 import type { Signature } from './codeApi';
-import { modelsFor, monaco, MONO_FONT, setTypes, themeFor } from './monaco';
+import {
+  codePath,
+  configureTypeScript,
+  setTypes,
+  signatureModel,
+} from './monaco';
 
 export type Problem = {
   line: number;
@@ -16,11 +25,10 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export type EditorHandle = { jump: (p: Problem) => void };
 
+type Model = NonNullable<ReturnType<MonacoEditor['getModel']>>;
+
 /** Where the default export starts, which the signature problem points at. */
-function exportLine(model: monaco.editor.ITextModel): {
-  line: number;
-  column: number;
-} | null {
+function exportLine(model: Model): { line: number; column: number } | null {
   const found = model.findMatches(
     '^\\s*export\\s+default\\b',
     false,
@@ -30,11 +38,109 @@ function exportLine(model: monaco.editor.ITextModel): {
     false
   )[0];
   return found
-    ? {
-        line: found.range.startLineNumber,
-        column: found.range.startColumn,
-      }
+    ? { line: found.range.startLineNumber, column: found.range.startColumn }
     : null;
+}
+
+/** The problems the server's check would report, read from Monaco's markers
+    plus the hidden signature model's, with squiggles for the latter. */
+function watchProblems(
+  api: MonacoApi,
+  model: Model,
+  checkUri: ReturnType<MonacoApi['Uri']['parse']>,
+  signature: Signature,
+  onProblems: (problems: Problem[]) => void
+) {
+  let lastSig = '';
+  const read = () => {
+    const own = api.editor
+      .getModelMarkers({ resource: model.uri })
+      .filter(
+        m => m.owner !== 'signature' && m.severity >= api.MarkerSeverity.Warning
+      )
+      .map(m => ({
+        line: m.startLineNumber,
+        column: m.startColumn,
+        message: m.message,
+        error: m.severity === api.MarkerSeverity.Error,
+      }));
+    const at = exportLine(model);
+    const sig = api.editor
+      .getModelMarkers({ resource: checkUri })
+      .filter(m => m.severity === api.MarkerSeverity.Error)
+      .flatMap((m): Problem[] => {
+        // TypeScript's chain ends with the line that names the bad value.
+        const last = m.message.split('\n').at(-1)?.trim() ?? '';
+        const message = `Must return ${signature.returns}. ${last}`;
+        const literal = /^Type '"([^"]*)"'/.exec(last)?.[1];
+        const spots = literal
+          ? model
+              .findMatches(
+                `(['"\`])${escapeRe(literal)}\\1`,
+                false,
+                true,
+                true,
+                null,
+                false
+              )
+              .filter(f => !at || f.range.startLineNumber >= at.line)
+          : [];
+        return spots.length
+          ? spots.map(f => ({
+              line: f.range.startLineNumber,
+              column: f.range.startColumn,
+              endColumn: f.range.endColumn,
+              message,
+              error: true,
+            }))
+          : [
+              {
+                line: at?.line ?? 1,
+                column: at?.column ?? 1,
+                message,
+                error: true,
+              },
+            ];
+      });
+    const missing: Problem[] = at
+      ? []
+      : [
+          {
+            line: 1,
+            column: 1,
+            message: 'Team code needs an export default function.',
+            error: true,
+          },
+        ];
+    // Set only on a change: setting markers fires the listener that calls this.
+    const sigKey = JSON.stringify([...missing, ...sig]);
+    if (sigKey !== lastSig) {
+      lastSig = sigKey;
+      api.editor.setModelMarkers(
+        model,
+        'signature',
+        [...missing, ...sig].map(p => ({
+          severity: api.MarkerSeverity.Error,
+          message: p.message,
+          startLineNumber: p.line,
+          startColumn: p.column,
+          endLineNumber: p.line,
+          endColumn: p.endColumn ?? model.getLineMaxColumn(p.line),
+        }))
+      );
+    }
+    onProblems(
+      [...own, ...missing, ...sig].sort(
+        (a, b) => a.line - b.line || a.column - b.column
+      )
+    );
+  };
+  const sub = api.editor.onDidChangeMarkers(uris => {
+    const watched = [checkUri.toString(), model.uri.toString()];
+    if (uris.some(u => watched.includes(u.toString()))) read();
+  });
+  read();
+  return () => sub.dispose();
 }
 
 export function CodeEditor({
@@ -46,8 +152,6 @@ export function CodeEditor({
   readOnly,
   onProblems,
   handle,
-  minHeight = 200,
-  maxHeight = 560,
 }: {
   settingKey: string;
   signature: Signature;
@@ -57,195 +161,47 @@ export function CodeEditor({
   readOnly: boolean;
   onProblems: (problems: Problem[]) => void;
   handle?: React.RefObject<EditorHandle | null>;
-  minHeight?: number;
-  maxHeight?: number;
 }) {
-  const [height, setHeight] = useState(minHeight);
-  const host = useRef<HTMLDivElement>(null);
-  const editor = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
-  const dark = useLightDark()(false, true);
-  const latest = useRef({ onChange, onProblems });
-  latest.current = { onChange, onProblems };
+  const api = useRef<MonacoApi | null>(null);
+  const latest = useRef(onProblems);
+  latest.current = onProblems;
 
   useEffect(() => {
-    if (!host.current) return;
-    setTypes(types);
-    const { model, checkUri } = modelsFor(settingKey, signature, value);
-    if (model.getValue() !== value) model.setValue(value);
-    const e = monaco.editor.create(host.current, {
-      model,
-      theme: themeFor(dark),
-      readOnly,
-      domReadOnly: readOnly,
-      automaticLayout: true,
-      minimap: { enabled: false },
-      fontFamily: MONO_FONT,
-      fontSize: 13,
-      lineHeight: 20,
-      lineNumbersMinChars: 4,
-      lineDecorationsWidth: 20,
-      glyphMargin: false,
-      folding: false,
-      overviewRulerBorder: false,
-      hideCursorInOverviewRuler: true,
-      scrollbar: {
-        useShadows: false,
-        verticalScrollbarSize: 10,
-        horizontalScrollbarSize: 10,
-        alwaysConsumeMouseWheel: false,
-      },
-      scrollBeyondLastLine: false,
-      fixedOverflowWidgets: true,
-      tabSize: 2,
-      renderLineHighlight: readOnly ? 'none' : 'line',
-      overviewRulerLanes: 0,
-      padding: { top: 10, bottom: 10 },
-    });
-    editor.current = e;
-    const fit = () =>
-      setHeight(Math.min(maxHeight, Math.max(minHeight, e.getContentHeight())));
-    fit();
-
-    let lastSig = '';
-    const read = () => {
-      const own = monaco.editor
-        .getModelMarkers({ resource: model.uri })
-        .filter(
-          m =>
-            m.owner !== 'signature' &&
-            m.severity >= monaco.MarkerSeverity.Warning
-        )
-        .map(m => ({
-          line: m.startLineNumber,
-          column: m.startColumn,
-          message: m.message,
-          error: m.severity === monaco.MarkerSeverity.Error,
-        }));
-      const at = exportLine(model);
-      const sig = monaco.editor
-        .getModelMarkers({ resource: checkUri })
-        .filter(m => m.severity === monaco.MarkerSeverity.Error)
-        .flatMap(m => {
-          // TypeScript's chain ends with the line that names the bad value.
-          const last = m.message.split('\n').at(-1)?.trim() ?? '';
-          const message = `Must return ${signature.returns}. ${last}`;
-          const literal = /^Type '"([^"]*)"'/.exec(last)?.[1];
-          const spots = literal
-            ? model
-                .findMatches(
-                  `(['"\`])${escapeRe(literal)}\\1`,
-                  false,
-                  true,
-                  true,
-                  null,
-                  false
-                )
-                .filter(f => !at || f.range.startLineNumber >= at.line)
-            : [];
-          return spots.length
-            ? spots.map(f => ({
-                line: f.range.startLineNumber,
-                column: f.range.startColumn,
-                endColumn: f.range.endColumn,
-                message,
-                error: true,
-              }))
-            : [
-                {
-                  line: at?.line ?? 1,
-                  column: at?.column ?? 1,
-                  message,
-                  error: true,
-                },
-              ];
-        });
-      const missing = at
-        ? []
-        : [
-            {
-              line: 1,
-              column: 1,
-              message: 'Team code needs an export default function.',
-              error: true,
-            },
-          ];
-      // Squiggles for problems the visible model's own check cannot see. Set
-      // only on a change: setting markers fires the listener that calls this.
-      const sigKey = JSON.stringify([...missing, ...sig]);
-      if (sigKey !== lastSig) {
-        lastSig = sigKey;
-        monaco.editor.setModelMarkers(
-          model,
-          'signature',
-          [...missing, ...sig].map((p: Problem) => ({
-            severity: monaco.MarkerSeverity.Error,
-            message: p.message,
-            startLineNumber: p.line,
-            startColumn: p.column,
-            endLineNumber: p.line,
-            endColumn: p.endColumn ?? model.getLineMaxColumn(p.line),
-          }))
-        );
-      }
-      latest.current.onProblems(
-        [...own, ...missing, ...sig].sort(
-          (a, b) => a.line - b.line || a.column - b.column
-        )
-      );
-    };
-    const subs = [
-      monaco.editor.onDidChangeMarkers(uris => {
-        if (
-          uris.some(
-            u =>
-              u.toString() === checkUri.toString() ||
-              u.toString() === model.uri.toString()
-          )
-        )
-          read();
-      }),
-      model.onDidChangeContent(() => latest.current.onChange(model.getValue())),
-      e.onDidContentSizeChange(fit),
-    ];
-    read();
-    if (handle)
-      handle.current = {
-        jump: p => {
-          e.setPosition({ lineNumber: p.line, column: p.column });
-          e.revealLineInCenter(p.line);
-          e.focus();
-        },
-      };
-    return () => {
-      subs.forEach(s => s.dispose());
-      e.dispose();
-      if (handle) handle.current = null;
-    };
-    // The editor is built once per key; value, theme and readOnly follow below.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settingKey]);
-
-  useEffect(() => {
-    monaco.editor.setTheme(themeFor(dark));
-  }, [dark]);
-
-  useEffect(() => {
-    // Monaco measures glyphs once; JetBrains Mono may land after that.
-    void document.fonts?.ready.then(() => monaco.editor.remeasureFonts());
-  }, []);
-
-  useEffect(() => {
-    editor.current?.updateOptions({ readOnly, domReadOnly: readOnly });
-  }, [readOnly]);
-
-  useEffect(() => {
-    const model = editor.current?.getModel();
-    if (model && model.getValue() !== value) model.setValue(value);
-  }, [value]);
-
-  useEffect(() => {
-    setTypes(types);
+    if (api.current) setTypes(api.current, types);
   }, [types]);
 
-  return <div ref={host} style={{ height }} />;
+  return (
+    <Monaco
+      path={codePath(settingKey)}
+      language="typescript"
+      value={value}
+      onChange={onChange}
+      readOnly={readOnly}
+      beforeMount={m => {
+        api.current = m;
+        configureTypeScript(m);
+        setTypes(m, types);
+      }}
+      onMount={(e, m) => {
+        const model = e.getModel();
+        if (!model) return;
+        const checkUri = signatureModel(m, settingKey, signature);
+        const stop = watchProblems(m, model, checkUri, signature, p =>
+          latest.current(p)
+        );
+        if (handle)
+          handle.current = {
+            jump: p => {
+              e.setPosition({ lineNumber: p.line, column: p.column });
+              e.revealLineInCenter(p.line);
+              e.focus();
+            },
+          };
+        return () => {
+          stop();
+          if (handle) handle.current = null;
+        };
+      }}
+    />
+  );
 }
