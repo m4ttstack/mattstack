@@ -10,6 +10,10 @@ export type ScopeSnapshot = { entries: FileEntry[]; manifestOid: string | null; 
 
 const REGULAR = new Set(["100644", "100755"]);
 
+/** Every blob of a commit is read in one batch with a timeout, so a tree past these limits is refused unread. */
+export const MAX_FILE_BYTES = 4 * 1024 * 1024;
+export const MAX_TREE_BYTES = 32 * 1024 * 1024;
+
 /** Empty when the org store is absent or unparseable; a git failure throws, so it is never read as "no teams". */
 async function teamsIn(git: Git, tree: TreeEntry[]): Promise<string[]> {
   const entry = tree.find((e) => e.path === ORG_STORE_REL && e.type === "blob");
@@ -33,12 +37,21 @@ export async function scopesAt(git: Git, commit: string, teams?: string[]): Prom
   teams ??= await teamsIn(git, tree);
   const scopes = new Map<ScopeId, ScopeSnapshot>([["org", { entries: [], manifestOid: null, violations: [] }]]);
   for (const team of teams) scopes.set(`team:${team}`, { entries: [], manifestOid: null, violations: [] });
+  const total = tree.reduce((n, e) => n + (e.size ?? 0), 0);
+  if (total > MAX_TREE_BYTES) {
+    for (const snap of scopes.values()) snap.violations.push(`the tree holds ${total} bytes, more than a signed org may hold`);
+    return scopes;
+  }
   const wanted: { scope: ScopeId; path: string; mode: FileEntry["mode"]; oid: string }[] = [];
   for (const e of tree) {
     const scope = scopeOf(e.path, teams);
     const snap = scopes.get(scope)!;
-    if (e.type !== "blob" || !REGULAR.has(e.mode)) {
+    if (!e.utf8) {
+      snap.violations.push(`${e.path}: the path is not valid UTF-8`);
+    } else if (e.type !== "blob" || !REGULAR.has(e.mode)) {
       snap.violations.push(`${e.path}: not a regular file (mode ${e.mode})`);
+    } else if ((e.size ?? 0) > MAX_FILE_BYTES) {
+      snap.violations.push(`${e.path}: ${e.size} bytes, more than a signed file may hold`);
     } else if (e.path === manifestPath(scope)) {
       snap.manifestOid = e.oid;
     } else {

@@ -5,7 +5,8 @@ import { cleanupOrgWorlds, orgWorld } from "../../__tests__/org-world.ts";
 import { sha256Hex } from "../canonical.ts";
 import { ancestryPath, blob, blobs, gitAt, isAncestor, lsTree, mergeBase, revList, type Git } from "../git.ts";
 import { pathOrder } from "../manifest.ts";
-import { scopeOf, scopesAt, teamsAt } from "../scopes.ts";
+import { MAX_FILE_BYTES, MAX_TREE_BYTES, scopeOf, scopesAt, teamsAt } from "../scopes.ts";
+import { childEnv } from "../../../subprocess.ts";
 
 afterEach(() => cleanupOrgWorlds());
 
@@ -66,6 +67,19 @@ describe("git reads", () => {
     await expect(blobs(fake(`${oid} blob \n\n`), [oid])).rejects.toThrow();
     await expect(blobs(fake(`${oid} blob 0x3\nabc\n`), [oid])).rejects.toThrow();
     expect(await blobs(fake(`${oid} blob 3\nabc\n`), [oid])).toEqual([new TextEncoder().encode("abc")]);
+  });
+
+  test("reads ignore replace refs", async () => {
+    const w = orgWorld();
+    const git = gitAt(w.root);
+    put(w.root, "notes.txt", "real");
+    commitAll(w);
+    const real = w.git("rev-parse", "HEAD:notes.txt").trim();
+    put(w.root, "other.txt", "swapped");
+    commitAll(w);
+    const other = w.git("rev-parse", "HEAD:other.txt").trim();
+    w.git("replace", real, other);
+    expect(new TextDecoder().decode(await blob(git, real))).toBe("real");
   });
 
   test("an unknown commit throws rather than answering", async () => {
@@ -173,6 +187,48 @@ describe("scopes", () => {
     w.git("commit", "-q", "-m", "sub");
     const s = (await scopesAt(gitAt(w.root), "HEAD")).get("org")!;
     expect(s.violations.some((v) => v.includes("mattstack/org/sub"))).toBe(true);
+  });
+
+  test("a file larger than a scope may hold is a violation and is not listed", async () => {
+    const w = orgWorld();
+    put(w.root, "mattstack/teams/widgets/big.bin", "x".repeat(MAX_FILE_BYTES + 1));
+    commitAll(w);
+    const s = (await scopesAt(gitAt(w.root), "HEAD")).get("team:widgets")!;
+    expect(s.violations.some((v) => v.includes("mattstack/teams/widgets/big.bin"))).toBe(true);
+    expect(s.entries.map((e) => e.path)).not.toContain("mattstack/teams/widgets/big.bin");
+  });
+
+  test("a tree whose files together pass the size limit is a violation in every scope", async () => {
+    const w = orgWorld();
+    const each = MAX_FILE_BYTES - 1;
+    for (let i = 0; i * each <= MAX_TREE_BYTES; i++) put(w.root, `mattstack/org/part${i}.bin`, String(i).repeat(each).slice(0, each));
+    commitAll(w);
+    const s = await scopesAt(gitAt(w.root), "HEAD");
+    for (const snap of s.values()) {
+      expect(snap.violations.length).toBeGreaterThan(0);
+      expect(snap.entries).toEqual([]);
+    }
+  });
+
+  test("two paths that are not valid UTF-8 are violations, never read as one name", async () => {
+    const w = orgWorld();
+    const oid = w.git("rev-parse", "HEAD:mattstack/org/settings.org.jsonc").trim();
+    const base = w.git("ls-tree", "-z", "HEAD:mattstack/org").split("\0").filter((l) => l !== "");
+    const listing = Buffer.concat([
+      ...base.map((l) => Buffer.from(`${l}\n`)),
+      Buffer.from(`100644 blob ${oid}\t`), Buffer.from([0xff]), Buffer.from("\n"),
+      Buffer.from(`100644 blob ${oid}\t`), Buffer.from([0xfe]), Buffer.from("\n"),
+    ]);
+    const mk = Bun.spawnSync(["git", "-C", w.root, "mktree"], { stdin: listing, env: childEnv() });
+    const orgTree = new TextDecoder().decode(mk.stdout).trim();
+    const top = w.git("ls-tree", "HEAD:mattstack").split("\n").filter((l) => l !== "").map((l) => (l.endsWith("\torg") ? `040000 tree ${orgTree}\torg` : l));
+    const mk2 = Bun.spawnSync(["git", "-C", w.root, "mktree"], { stdin: Buffer.from(`${top.join("\n")}\n`), env: childEnv() });
+    const mattstackTree = new TextDecoder().decode(mk2.stdout).trim();
+    const root = w.git("ls-tree", "HEAD").split("\n").filter((l) => l !== "").map((l) => (l.endsWith("\tmattstack") ? `040000 tree ${mattstackTree}\tmattstack` : l));
+    const mk3 = Bun.spawnSync(["git", "-C", w.root, "mktree"], { stdin: Buffer.from(`${root.join("\n")}\n`), env: childEnv() });
+    const commit = w.git("commit-tree", new TextDecoder().decode(mk3.stdout).trim(), "-p", "HEAD", "-m", "bad names").trim();
+    const s = (await scopesAt(gitAt(w.root), commit)).get("org")!;
+    expect(s.violations.filter((v) => v.includes("not valid UTF-8")).length).toBe(2);
   });
 
   test("the scope's manifest.json is reported, not listed", async () => {

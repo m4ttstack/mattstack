@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from "fs";
 import { join } from "path";
 import { cleanupOrgWorlds } from "../../__tests__/org-world.ts";
 import { manifestHash, manifestPath, serializeManifest } from "../manifest.ts";
-import { scopesAt } from "../scopes.ts";
+import { MAX_FILE_BYTES, scopesAt } from "../scopes.ts";
 import { signScope } from "../sign-scope.ts";
 import type { Signer } from "../sshsig.ts";
 import type { AcceptedLink, Outcome, ScopeId, TrustState } from "../types.ts";
@@ -608,4 +608,30 @@ describe("review round 2", () => {
     expect(r.outcomes.org).toMatchObject({ kind: "cant-bridge", at: null });
     expect(r.state.scopes.org).toBeUndefined();
   });
+});
+
+describe("final review", () => {
+  const deep = `{"a": ${"[".repeat(200000)}${"]".repeat(200000)}}`;
+
+  test("a keyless junk link beside hostile store, marker or oversized bytes is tampered, and the owner's revert is accepted", async () => {
+    const hostile: Record<string, (root: string) => void> = {
+      store: (root) => writeFileSync(join(root, "mattstack/org/settings.org.jsonc"), deep),
+      marker: (root) => writeFileSync(join(root, "mattstack/mattstack.jsonc"), deep),
+      keys: (root) => writeFileSync(join(root, "mattstack/org/keys.json"), "[".repeat(200000)),
+      oversized: (root) => writeFileSync(join(root, "mattstack/org/settings.org.jsonc"), " ".repeat(MAX_FILE_BYTES + 1)),
+    };
+    for (const [name, edit] of Object.entries(hostile)) {
+      const w = await chainWorld();
+      const m1 = await w.manifest("org");
+      const junk = { body: { ...m1.body, seq: 2, prev: manifestHash(m1), signer: { username: "nobody", fingerprint: "SHA256:x" } }, sig: "x" };
+      await w.tamper((root) => {
+        edit(root);
+        writeFileSync(join(root, manifestPath("org")), serializeManifest(junk));
+      });
+      expect([name, ks((await run(w)).outcomes.org)]).toEqual([name, ["tampered", 1]]);
+      await w.change({ scope: "org", edit: (root) => w.git_("checkout", w.conversion, "--", "mattstack"), signer: "owner1", prev: m1 });
+      expect([name, ks((await run(w)).outcomes.org)]).toEqual([name, ["accepted", 2]]);
+      cleanupOrgWorlds();
+    }
+  }, 60000);
 });

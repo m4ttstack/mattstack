@@ -7,14 +7,15 @@ export type Git = {
 };
 
 export type CommitRow = { sha: string; parents: string[] };
-export type TreeEntry = { mode: string; type: string; oid: string; path: string };
+/** `size` is null for an entry that is not a blob; `utf8` is false for a path whose bytes are not valid UTF-8 (`path` is then lossy). */
+export type TreeEntry = { mode: string; type: string; oid: string; size: number | null; path: string; utf8: boolean };
 
 const TIMEOUT_MS = 5_000;
 /** A cat-file batch reads every blob of a scope in one process, so it gets longer than a single command. */
 const BATCH_TIMEOUT_MS = 30_000;
 
 export function gitAt(repoDir: string): Git {
-  const prefix = ["git", "-C", repoDir, "-c", "core.hooksPath=/dev/null"] as const;
+  const prefix = ["git", "--no-replace-objects", "-C", repoDir, "-c", "core.hooksPath=/dev/null"] as const;
   return {
     async run(args) {
       const r = await runCapture([...prefix, ...args], { timeoutMs: TIMEOUT_MS, env: childEnv() });
@@ -46,12 +47,31 @@ async function must(git: Git, args: string[]): Promise<string> {
 }
 
 export async function lsTree(git: Git, commit: string): Promise<TreeEntry[]> {
-  const out = await must(git, ["ls-tree", "-r", "-z", "--full-tree", commit]);
-  return out.split("\0").filter((rec) => rec !== "").map((rec) => {
-    const tab = rec.indexOf("\t");
-    const [mode, type, oid] = rec.slice(0, tab).split(" ") as [string, string, string];
-    return { mode, type, oid, path: rec.slice(tab + 1) };
-  });
+  const r = await git.bytes(["ls-tree", "-r", "-l", "-z", "--full-tree", commit]);
+  if (r.code !== 0) throw new Error(`git ls-tree failed (exit ${r.code})`);
+  const strict = new TextDecoder("utf-8", { fatal: true });
+  const lossy = new TextDecoder();
+  const out: TreeEntry[] = [];
+  let at = 0;
+  while (at < r.stdout.length) {
+    let end = r.stdout.indexOf(0, at);
+    if (end < 0) end = r.stdout.length;
+    const rec = r.stdout.subarray(at, end);
+    at = end + 1;
+    const tab = rec.indexOf(9);
+    if (tab < 0) throw new Error("git ls-tree returned a malformed record");
+    const [mode, type, oid, size] = lossy.decode(rec.subarray(0, tab)).split(/ +/) as [string, string, string, string];
+    let path: string;
+    let utf8 = true;
+    try {
+      path = strict.decode(rec.subarray(tab + 1));
+    } catch {
+      path = lossy.decode(rec.subarray(tab + 1));
+      utf8 = false;
+    }
+    out.push({ mode, type, oid, size: /^[0-9]+$/.test(size) ? Number(size) : null, path, utf8 });
+  }
+  return out;
 }
 
 /** Every requested blob's bytes, in request order, from one `cat-file --batch` process. */

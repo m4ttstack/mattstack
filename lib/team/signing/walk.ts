@@ -5,7 +5,7 @@ import { classifyOrgLink, orgLinkRefusal, parseKeyDirectory, promotedOwners, sig
 import { blob, blobs, isAncestor, lsTree, revList, type Git, type TreeEntry } from "./git.ts";
 import { acceptedHashes, lineFrom, type Line } from "./line.ts";
 import { KEYS_REL, manifestHash, manifestPath, parseManifest, signedBytes } from "./manifest.ts";
-import { scopesAt, type ScopeSnapshot } from "./scopes.ts";
+import { MAX_FILE_BYTES, scopesAt, type ScopeSnapshot } from "./scopes.ts";
 import { checkShape } from "./sign-scope.ts";
 import { fingerprintOf, SignatureCheckUnavailable, verifySig } from "./sshsig.ts";
 import type { Access, AcceptedLink, FileEntry, LiveChecks, Manifest, OrgIdentity, Outcome, ScopeId, Tri, TrustState } from "./types.ts";
@@ -86,7 +86,7 @@ class Reader {
 
   async text(commit: string, path: string): Promise<string | null> {
     const e = (await this.tree(commit)).find((x) => x.path === path && x.type === "blob");
-    return e === undefined ? null : new TextDecoder().decode(await blob(this.git, e.oid));
+    return e === undefined || (e.size ?? 0) > MAX_FILE_BYTES ? null : new TextDecoder().decode(await blob(this.git, e.oid));
   }
 
   snapshot(commit: string, teams?: string[]): Promise<Map<ScopeId, ScopeSnapshot>> {
@@ -159,7 +159,7 @@ class Reader {
     const firsts: { oid: string; commit: string }[] = [];
     const seen = new Set<string>();
     lines.forEach((l, i) => {
-      if (!/^[0-9a-f]{40,64} blob \d+$/.test(l)) return;
+      if (!/^[0-9a-f]{40,64} blob \d+$/.test(l) || Number(l.split(" ")[2]) > MAX_FILE_BYTES) return;
       const oid = l.split(" ")[0]!;
       if (!seen.has(oid)) {
         seen.add(oid);

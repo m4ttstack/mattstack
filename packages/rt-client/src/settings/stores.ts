@@ -109,12 +109,22 @@ export function forgetStoreReads(file?: string): void {
   storeCache.delete(resolve(file));
 }
 
+/** jsonc-parser recurses per nesting level, so text nested past the stack limit throws; that reads as a parse error. */
+function parseJsonc(raw: string, errors: ParseError[]): unknown {
+  try {
+    return parse(raw, errors, { allowTrailingComma: true });
+  } catch {
+    errors.push({ error: 1 /* InvalidSymbol */, offset: 0, length: 0 });
+    return undefined;
+  }
+}
+
 /** `readStore`'s parse step, for a caller that already holds the file's text. Never throws. */
 export function parseStoreText(file: string, raw: string): StoreFile {
   if (raw.trim() === "") return EMPTY_STORE(file, true);
 
   const errors: ParseError[] = [];
-  const root = parse(raw, errors, { allowTrailingComma: true });
+  const root = parseJsonc(raw, errors);
 
   if (errors.length > 0 || root === undefined || typeof root !== "object" || Array.isArray(root)) {
     console.warn(`rt: malformed settings store ${file}, ignoring (treating as empty)`);
@@ -137,7 +147,7 @@ export function parseStoreText(file: string, raw: string): StoreFile {
 export function parseStoreTextStrict(file: string, raw: string): StoreFile | null {
   if (raw.trim() === "") return EMPTY_STORE(file, true);
   const errors: ParseError[] = [];
-  const root = parse(raw, errors, { allowTrailingComma: true });
+  const root = parseJsonc(raw, errors);
   if (errors.length > 0 || root === null || typeof root !== "object" || Array.isArray(root)) return null;
   const { repos, ...global } = root as Record<string, unknown>;
   if (repos !== undefined && (repos === null || typeof repos !== "object" || Array.isArray(repos))) return null;

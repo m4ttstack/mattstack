@@ -1,5 +1,6 @@
 import { ancestryPath, blobs, isAncestor, revList, type Git } from "./git.ts";
 import { manifestHash, manifestPath, parseManifest } from "./manifest.ts";
+import { MAX_FILE_BYTES } from "./scopes.ts";
 import type { Access, ScopeId, TrustState } from "./types.ts";
 
 export type { AcceptedLink, TrustState } from "./types.ts";
@@ -144,7 +145,7 @@ async function blobIds(git: Git, specs: string[]): Promise<(string | null)[]> {
   if (r.code !== 0) throw new Error(`git cat-file --batch-check failed (exit ${r.code})`);
   const lines = new TextDecoder().decode(r.stdout).split("\n").filter((l) => l !== "");
   if (lines.length !== specs.length) throw new Error("git cat-file --batch-check returned a short answer");
-  return lines.map((l) => (/^[0-9a-f]{40,64} blob \d+$/.test(l) ? l.split(" ")[0]! : null));
+  return lines.map((l) => (/^[0-9a-f]{40,64} blob \d+$/.test(l) && Number(l.split(" ")[2]) <= MAX_FILE_BYTES ? l.split(" ")[0]! : null));
 }
 
 /** Accepted scopes whose manifest is in no commit's tree; every accepted scope when each survives somewhere but no commit holds them all. */

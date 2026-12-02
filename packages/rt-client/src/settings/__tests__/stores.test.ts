@@ -208,6 +208,17 @@ describe("settings/stores", () => {
       }
     });
 
+    test("a store nested deeper than the parser can recurse reads as malformed, never throws", () => {
+      const warnSpy = spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        const deep = `{"a": ${"[".repeat(200000)}${"]".repeat(200000)}}`;
+        expect(parseStoreTextStrict("/x/s.jsonc", deep)).toBeNull();
+        expect(parseStoreText("/x/s.jsonc", deep).global).toEqual({});
+      } finally {
+        warnSpy.mockRestore();
+      }
+    });
+
     test("no orgs dir at all lists no orgs, and does not throw", () => {
       expect(listOrgs()).toEqual([]);
       expect(currentOrg()).toBeNull();
