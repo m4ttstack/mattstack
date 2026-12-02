@@ -31,6 +31,16 @@ import { createRealSigningKeySeam, ensureSigningKey, readSigningKey, replaceSign
 import { orgStoreFile } from "../lib/team/org-store.ts";
 import { fingerprintOf } from "../lib/team/signing/sshsig.ts";
 import { readTeamLocal } from "../lib/team/team-local.ts";
+import { checkedOutBranch } from "../lib/team/org-branch.ts";
+import { parseKeyDirectory } from "../lib/team/signing/authority.ts";
+import { gitAt } from "../lib/team/signing/git.ts";
+import { resignScopesSignedBy, selfServiceKeyLink } from "../lib/team/signing/key-links.ts";
+import { keychainSigner } from "../lib/team/signing/keychain-key.ts";
+import { KEYS_REL } from "../lib/team/signing/manifest.ts";
+import { bareKey } from "../lib/team/signing/sshsig.ts";
+import { loadTrustRecord } from "../lib/team/signing/trust-store.ts";
+import { sameUser } from "../packages/rt-client/src/settings/active-team.ts";
+import { orgIsSigned } from "../packages/rt-client/src/settings/trust-serve.ts";
 import type { Block } from "../lib/ui/protocol.ts";
 import * as out from "../lib/ui/out.ts";
 import { usageFailure } from "../lib/ui/usage.ts";
@@ -46,6 +56,47 @@ export interface KeysDeps {
   fingerprint: (publicKey: string) => Promise<string>;
   /** How long to wait between tries for another run's lock. */
   lockWaitMs?: number;
+  /**
+   * Signs this Mac's key change into a signed org: a self-service link, and after a reset a re-sign of what the old key
+   * last signed. Returns the commit, or null when the org is not signed or the entry already reads that way.
+   */
+  keyLink?: (o: KeyLinkInput) => Promise<string | null>;
+}
+
+export type KeyLinkInput = { slug: string; username: string; publicKey: string; dropKeys: string[]; oldFingerprint: string | null };
+
+async function realKeyLink(deps: KeysDeps, o: KeyLinkInput): Promise<string | null> {
+  const p = deps.probes;
+  if (!orgIsSigned(o.slug, p.home)) return null;
+  const dir = orgDirUnder(p.home, o.slug);
+  const git = gitAt(dir);
+  const branch = await checkedOutBranch(p, dir);
+  const record = branch === null ? null : loadTrustRecord(o.slug, branch, p.home);
+  if (record === null) throw new Error("this Mac is not anchored to the org's signed data on the branch it has checked out");
+  const shown = await git.run(["cat-file", "blob", `HEAD:${KEYS_REL}`]);
+  const entry = Object.entries(parseKeyDirectory(shown.code === 0 ? shown.stdout : null)).find(([u]) => sameUser(u, o.username))?.[1] ?? [];
+  const drop = new Set(o.dropKeys.map(bareKey));
+  const listed = entry.some((k) => bareKey(k) === bareKey(o.publicKey));
+  const signer = await keychainSigner(deps.keychain, o.username);
+  let commit: string | null = null;
+  if (!listed || entry.some((k) => drop.has(bareKey(k)))) commit = await selfServiceKeyLink({ git, p, org: o.slug, record, signer, username: o.username, publicKey: o.publicKey, dropKeys: o.dropKeys });
+  if (o.oldFingerprint !== null) {
+    const after = loadTrustRecord(o.slug, branch!, p.home) ?? record;
+    if ((await resignScopesSignedBy({ git, p, org: o.slug, record: after, signer, fingerprint: o.oldFingerprint })).length > 0) commit = (await git.run(["rev-parse", "HEAD"])).stdout.trim();
+  }
+  return commit;
+}
+
+/** The key is on the forge either way; a link that fails says so and names the verb that signs it again. */
+async function linkKey(deps: KeysDeps, verb: "register" | "reset", o: KeyLinkInput): Promise<string | null> {
+  try {
+    return await (deps.keyLink ?? ((i) => realKeyLink(deps, i)))(o);
+  } catch (err) {
+    throw new UserActionableError("keys-link-failed", "This Mac's key is on your forge account, but rt could not sign it into the org's key directory", {}, {
+      why: `${(err instanceof Error ? err.message : String(err)).replace(/\.$/, "")}.`,
+      next: verb === "register" ? "rt team keys register" : "rt team keys reset",
+    });
+  }
 }
 
 /**
@@ -93,6 +144,8 @@ export interface KeysResult {
   added: boolean;
   /** Reset only: keys titled `mattstack ` still on the account besides the new one. */
   leftOnForge?: number;
+  /** The commit that signed this Mac's key into a signed org's key directory. */
+  linked?: string;
   previousFound?: boolean;
 }
 
@@ -349,10 +402,10 @@ async function addKey(ref: ForgeRef, deps: KeysDeps, publicKey: string, whereThi
 
 export async function registerKey(ctx: KeysContext, deps: KeysDeps): Promise<KeysResult> {
   const { username, ref } = requireSigner(ctx);
-  return withKeysLock(deps, "register", () => registerLocked(deps, username, ref));
+  return withKeysLock(deps, "register", () => registerLocked(deps, username, ref, ctx.slug));
 }
 
-async function registerLocked(deps: KeysDeps, username: string, ref: ForgeRef): Promise<KeysResult> {
+async function registerLocked(deps: KeysDeps, username: string, ref: ForgeRef, slug: string): Promise<KeysResult> {
   const { publicKey, minted } = await fromKeychain("register", () => ensureSigningKey(deps.keychain));
   const pendingPath = keysResetPendingPath(deps.probes.home);
   const pending = readPending(deps.probes)?.publicKey;
@@ -376,7 +429,9 @@ async function registerLocked(deps: KeysDeps, username: string, ref: ForgeRef): 
     }
     await addKey(ref, deps, publicKey);
   }
-  return { fingerprint: await viaSshKeygen("register", () => deps.fingerprint(publicKey)), registered: true, removed: [], minted, added };
+  const fingerprint = await viaSshKeygen("register", () => deps.fingerprint(publicKey));
+  const linked = await linkKey(deps, "register", { slug, username, publicKey, dropKeys: [], oldFingerprint: null });
+  return { fingerprint, registered: true, removed: [], minted, added, ...(linked === null ? {} : { linked }) };
 }
 
 /**
@@ -436,7 +491,11 @@ async function resetLocked(deps: KeysDeps, username: string, ref: ForgeRef, all:
     .join(", and ");
   await addKey(ref, deps, publicKey, `${stand}.`);
   const fingerprint = await viaSshKeygen("reset", () => deps.fingerprint(publicKey));
+  const oldFingerprint = current === null ? null : await viaSshKeygen("reset", () => deps.fingerprint(current));
+  const dropKeys = [...new Set([...(current === null ? [] : [current]), ...targets.map((key) => key.key)].map(normalizeKey))];
+  const linked = await linkKey(deps, "reset", { slug, username, publicKey, dropKeys, oldFingerprint });
   return {
+    ...(linked === null ? {} : { linked }),
     fingerprint,
     registered: true,
     removed,
@@ -482,6 +541,10 @@ export function keysBlocks(verb: "register" | "reset", result: KeysResult, org =
     out.line("done", verb === "register" ? "This Mac's signing key is on your forge account" : "This Mac has a new signing key on your forge account", result.added ? "added just now" : "already there"),
     out.kv("fingerprint", result.fingerprint),
   ];
+  if (result.linked !== undefined) {
+    blocks.push(out.line("done", "Signed this Mac's key into the org's key directory", result.linked.slice(0, 12)));
+    blocks.push(out.callout("next", ["It reaches the org with your next push: ", out.cmd(`rt team push${org}`)]));
+  }
   if (verb === "reset") {
     blocks.push(out.kv("removed", result.removed.length === 0 ? "nothing" : result.removed.join(", ")));
     if (!result.previousFound && (result.leftOnForge ?? 0) > 0) {

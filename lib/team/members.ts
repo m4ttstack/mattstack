@@ -48,6 +48,11 @@ import { rotateSupportKey } from "../support/org-key.ts";
 import * as out from "../ui/out.ts";
 import { assertTeamFolders } from "./team-names.ts";
 import { assertCurrentOrg, readTeamLocal } from "./team-local.ts";
+import { applyEdits, modify, parse as parseJsonc } from "jsonc-parser";
+import { orgStoreFile } from "./org-store.ts";
+import { orgIsSigned } from "../../packages/rt-client/src/settings/trust-serve.ts";
+import type { CommitSignedResult } from "./signing/commit-signed.ts";
+import { commitInOrg, heldSentence, type OrgSigning } from "./signing/org-writes.ts";
 import { openReply } from "./invite-crypto.ts";
 import { readInviteRecords, removeInviteRecord } from "./invite-records.ts";
 import type { RelayClient } from "./relay-client.ts";
@@ -179,7 +184,36 @@ function recordOwnKey(p: Probes, seams: MembersSeams, slug: string, agePublicKey
   recordRosterKey(seams, slug, me, agePublicKey);
 }
 
+/** Roles with `handle` taken off every list: org owners, admins and each team's owners. */
+function rolesWithout(raw: unknown, handle: string): unknown {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return raw;
+  const strip = (list: unknown) => (Array.isArray(list) ? list.filter((u) => !(typeof u === "string" && canonicalHandle(u) === canonicalHandle(handle))) : list);
+  const roles = raw as { owners?: unknown; admins?: unknown; teams?: unknown };
+  const teams =
+    roles.teams !== null && typeof roles.teams === "object" && !Array.isArray(roles.teams)
+      ? Object.fromEntries(Object.entries(roles.teams as Record<string, unknown>).map(([team, t]) => [team, t !== null && typeof t === "object" && !Array.isArray(t) ? { ...t, owners: strip((t as { owners?: unknown }).owners) } : t]))
+      : roles.teams;
+  return { ...roles, ...(roles.owners === undefined ? {} : { owners: strip(roles.owners) }), ...(roles.admins === undefined ? {} : { admins: strip(roles.admins) }), ...(teams === undefined ? {} : { teams }) };
+}
+
+/**
+ * On a signed org, takes `handle` off every role and commits the org store through `commitSigned`, which in the same
+ * commit deletes their key directory entry and re-signs every scope they last signed. Null on an unsigned org, whose
+ * daemon commits the roster change as before.
+ */
+export async function removeSignerInSignedOrg(p: Probes, slug: string, handle: string, o: { signing?: OrgSigning } = {}): Promise<CommitSignedResult | null> {
+  if (!orgIsSigned(slug, p.home)) return null;
+  const file = orgStoreFile(p.home, slug);
+  const text = p.readFile(file) ?? "{}";
+  const roles = (parseJsonc(text) as Record<string, unknown> | undefined)?.["mattstack.org"];
+  const stripped = rolesWithout(roles, handle);
+  if (JSON.stringify(stripped) !== JSON.stringify(roles)) p.writeFile(file, applyEdits(text, modify(text, ["mattstack.org"], stripped, { formattingOptions: { insertSpaces: true, tabSize: 2 } })));
+  return commitInOrg(p, slug, { message: `team: remove ${handle}`, paths: [ORG_STORE_REL], ...(o.signing === undefined ? {} : { signing: o.signing }) });
+}
+
 export interface MembersSeams {
+  /** This Mac's signer and forge checks for a signed org; the keychain's by default. */
+  signing?: OrgSigning;
   /** The org store's own top-level keys, unmerged with the active team's, as in invite.ts: a roster read-modify-write targets the org layer. */
   readTeamStore: (slug: string) => Record<string, unknown>;
   writeSetting: typeof setSetting;
@@ -524,6 +558,8 @@ export async function membersRemove(
   const removal = withoutMember(roster, handle);
   const rosterRemoved = removal.removed !== null;
   if (rosterRemoved) seams.writeSetting("mattstack.roster", removal.roster, "org");
+  const signed = await removeSignerInSignedOrg(p, slug, handle, seams.signing === undefined ? {} : { signing: seams.signing });
+  const signingSteps = signed !== null && signed.held.length > 0 ? [`${heldSentence("commit", signed.held[0]!.why)}. Run rt team members remove ${handle} again once that is sorted.`] : [];
 
   let reencrypted: string[] = [];
   for (const key of keysToRemove) {
@@ -549,7 +585,7 @@ export async function membersRemove(
   return {
     forgeAccess: revoke.access,
     boardPeering,
-    manualSteps: [...revoke.manualSteps, ...boardSteps, ...supportSteps, ...adminSteps],
+    manualSteps: [...revoke.manualSteps, ...boardSteps, ...signingSteps, ...supportSteps, ...adminSteps],
     reencrypted,
     rosterRemoved,
     residueNote: RESIDUE_NOTE,

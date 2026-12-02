@@ -72,7 +72,7 @@ const ALLOWED: Record<string, { kind: string; lines: number }> = {
   "lib/team/org-store.ts": { kind: "definition", lines: 2 },
   "lib/team/team-pack-path.ts": { kind: "definition", lines: 2 },
   "lib/team/served.ts": { kind: "served", lines: 2 },
-  "lib/team/members.ts": { kind: "writer", lines: 6 },
+  "lib/team/members.ts": { kind: "writer", lines: 9 },
   "lib/team/roles.ts": { kind: "writer", lines: 2 },
   "lib/team/create.ts": { kind: "writer", lines: 8 },
   "lib/team/add.ts": { kind: "writer", lines: 1 },

@@ -176,6 +176,42 @@ describe("rt team keys reset", () => {
   });
 });
 
+describe("a signed org", () => {
+  type Linked = Parameters<NonNullable<KeysDeps["keyLink"]>>[0];
+
+  test("register ends with a self-service link that adds this Mac's key", async () => {
+    const { deps } = world("dev1");
+    const calls: Linked[] = [];
+    deps.keyLink = async (o) => (calls.push(o), "1234567890abcdef");
+    const result = await registerKey(await keysContext(deps, ARGS), deps);
+    expect(result.linked).toBe("1234567890abcdef");
+    expect(calls).toEqual([{ slug: "acme", username: "dev1", publicKey: expect.stringMatching(/^ssh-ed25519 /), dropKeys: [], oldFingerprint: null }]);
+    expect(renderPlain(keysBlocks("register", result))).toContain("Signed this Mac's key into the org's key directory");
+  });
+
+  test("reset links the new key, drops the old one, and names the old key's fingerprint for the re-sign", async () => {
+    const { keychain, deps } = world("dev1");
+    const ctx = await keysContext(deps, ARGS);
+    const before = await registerKey(ctx, deps);
+    const { publicKey: old } = await ensureSigningKey(keychain);
+    const calls: Linked[] = [];
+    deps.keyLink = async (o) => (calls.push(o), "fedcba0987654321");
+    const result = await resetKeys(ctx, deps, false);
+    expect(result.linked).toBe("fedcba0987654321");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ slug: "acme", username: "dev1", dropKeys: [old], oldFingerprint: before.fingerprint });
+    expect(calls[0]!.publicKey).not.toBe(old);
+  });
+
+  test("an unsigned org gets no link and no line about one", async () => {
+    const { deps } = world("dev1");
+    deps.keyLink = async () => null;
+    const result = await registerKey(await keysContext(deps, ARGS), deps);
+    expect(result.linked).toBeUndefined();
+    expect(renderPlain(keysBlocks("register", result))).not.toContain("key directory");
+  });
+});
+
 describe("rt team keys status", () => {
   test("status --json reports the fingerprint and registration", async () => {
     const { deps, printed } = world("owner1");
