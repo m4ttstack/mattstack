@@ -6,8 +6,7 @@
  */
 
 import type { Probes } from "../../setup/probes.ts";
-import { FORGE_API_TIMEOUT_MS, pagedList } from "../forge-access.ts";
-import { forgeArgv, forgeAuthEnv } from "../forge.ts";
+import { pagedList } from "../forge-access.ts";
 import { failureKind, forgeCall, repoPath, type ForgeRef } from "./forge-call.ts";
 import type { Access } from "./plan1-interim.ts";
 
@@ -20,7 +19,7 @@ function str(v: unknown): string | null {
 }
 
 const PER_PAGE = 100;
-/** 5,000 pushes. A record longer than that before the answer reads unknown. */
+/** 5,000 entries: on GitLab every branch's pushes count, since its events cannot be asked for one branch. A longer record before the answer reads unknown. */
 const MAX_PAGES = 50;
 
 type Visit = (push: Push) => Promise<boolean>;
@@ -42,9 +41,7 @@ function toPush(ref: ForgeRef, branch: string, row: Record<string, unknown>): Pu
 /** One page: its rows and, on GitHub, the query of the next page (from the Link header). */
 async function readPage(p: Probes, ref: ForgeRef, query: string): Promise<{ rows: Record<string, unknown>[]; next: string | null } | "unknown" | "unreadable"> {
   if (ref.provider === "github") {
-    const argv = [...forgeArgv(p, "gh"), "api", "-i", "-X", "GET", `${repoPath(ref)}/activity?${query}`];
-    const env = forgeAuthEnv(ref.provider, ref.host, ref.token);
-    const r = await p.exec(argv, { ...(env ? { env } : {}), timeoutMs: FORGE_API_TIMEOUT_MS });
+    const r = await forgeCall(p, ref, { method: "GET", path: `${repoPath(ref)}/activity?${query}`, include: true });
     if (r.code !== 0) return failureKind(r) === "transient" ? "unknown" : "unreadable";
     const split = /\r?\n\r?\n/.exec(r.stdout);
     if (!split) return "unknown";

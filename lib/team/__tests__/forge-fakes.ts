@@ -209,6 +209,7 @@ export function fakeGitHub(opts: FakeForgeOpts): FakeForge {
         .reverse();
       if (paginate) return page(newestFirst);
       // Cursor paging as GitHub does it: `after` names where the next page starts, and the Link header carries it.
+      // gh ends the status line with a bare LF and each header with CRLF.
       const params = new URLSearchParams(query);
       const perPage = Number(params.get("per_page") ?? 30);
       const from = Number(params.get("after") ?? 0);
@@ -217,7 +218,7 @@ export function fakeGitHub(opts: FakeForgeOpts): FakeForge {
       if (!argv.includes("-i")) return okJson(items);
       const next = from + perPage < newestFirst.length ? new URLSearchParams({ ref, per_page: String(perPage), after: String(from + perPage) }) : null;
       const link = next ? `Link: <https://api.github.com/repositories/1/activity?${next.toString()}>; rel="next"\r\n` : "";
-      return { code: 0, stdout: `HTTP/2.0 200 OK\r\nContent-Type: application/json\r\n${link}\r\n${body}`, stderr: "" };
+      return { code: 0, stdout: `HTTP/2.0 200 OK\nContent-Type: application/json\r\n${link}\r\n${body}`, stderr: "" };
     }
 
     if (method !== "GET") writes.push(`${method} ${path}`);
