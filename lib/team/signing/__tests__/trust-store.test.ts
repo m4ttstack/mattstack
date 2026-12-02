@@ -471,9 +471,12 @@ describe("trust record", () => {
     const record = await walkAndApply(w, await freshRecord(w));
     const tip = (await w.change({ scope: "team:widgets", edit: setTitle("next"), signer: "dev2" })).commit;
     const result = await walk({ git: w.git, identity: w.identity, branch: w.branch, state: record.state, tip, live: w.live });
+    // As forgetTrustRecord does: the record and its branch's copies both go.
     rmSync(trustRecordPath("acme", "main"));
+    rmSync(join(trustOrgDir("acme"), "copies", "main"), { recursive: true });
     await expect(applyWalk({ git: w.git, record, result, tip, head: tip })).rejects.toBeInstanceOf(StaleWalkError);
     expect(loadTrustRecord("acme", "main")).toBeNull();
+    expect(existsSync(join(trustOrgDir("acme"), "copies", "main"))).toBe(false);
   });
 
   test("fields a walk does not decide come from the saved record", async () => {

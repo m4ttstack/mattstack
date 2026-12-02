@@ -417,7 +417,12 @@ export async function applyWalk(o: { git: Git; record: TrustRecord; result: { ou
     const onDisk = loadTrustRecord(record.org, record.branch);
     // A record removed since the walk began (forgotten, or replaced by a re-anchor's rollback) is stale too; only a
     // caller publishing a first record says so with `first`.
-    if (onDisk === null ? !o.first : !sameState(onDisk.state, record.state)) throw new StaleWalkError(record.org, record.branch);
+    if (onDisk === null && !o.first) {
+      // The copies written before the lock name no record now; they go with it, as forgetTrustRecord's do.
+      rmSync(trustBranchDir(record.org, record.branch), { recursive: true, force: true });
+      throw new StaleWalkError(record.org, record.branch);
+    }
+    if (onDisk !== null && !sameState(onDisk.state, record.state)) throw new StaleWalkError(record.org, record.branch);
     const candidates = mergeLocal(record.local, onDisk?.local ?? {});
     const local: TrustRecord["local"] = {};
     for (const [scope, l] of Object.entries(candidates) as [ScopeId, AcceptedLink][]) {
@@ -450,8 +455,11 @@ export async function recordLocalSign(o: { git: Git; record: TrustRecord; scope:
   await writeScopeCopy(git, record.org, record.branch, scope, commit, link.manifestHash);
   return withTrustLock(record.org, record.branch, async () => {
     const onDisk = loadTrustRecord(record.org, record.branch);
-    // A local sign adds to the saved record; one removed meanwhile is not brought back.
-    if (onDisk === null) throw new StaleWalkError(record.org, record.branch);
+    // A local sign adds to the saved record; one removed meanwhile is not brought back, nor the copy written for it.
+    if (onDisk === null) {
+      rmSync(trustBranchDir(record.org, record.branch), { recursive: true, force: true });
+      throw new StaleWalkError(record.org, record.branch);
+    }
     const base = onDisk;
     const next: TrustRecord = { ...base, local: { ...base.local, [scope]: link }, serve: { ...base.serve, [scope]: { mode: "tree", head } }, updatedAt: new Date().toISOString() };
     await ensureCopies(git, next);
