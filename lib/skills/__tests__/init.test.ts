@@ -7,7 +7,7 @@ import { readTeamLocal } from "../../team/team-local.ts";
 import { generatedMarketplaceDir } from "../../rt-paths.ts";
 import { writeGeneratedMarketplace } from "../../setup/generated-marketplace.ts";
 import { teamPublish } from "../../../commands/team.ts";
-import { chooseZone, packIsCompiled, parseRemote, readZones, readZonesFrom, type InitFs, type ZoneInfo, addMarketplacePlugin, zoneTeamConfigReads, packDescription, PIPELINE_STAGES, renderPackFiles, initPack, POLICY_REFUSALS, readOrgSlugs, type InitDeps, type RunResult } from "../init.ts";
+import { chooseZone, packIsCompiled, parseRemote, readZones, readZonesFrom, type InitFs, type ZoneInfo, addMarketplacePlugin, zoneTeamConfigReads, packDescription, PIPELINE_STAGES, renderPackFiles, initPack, NEEDS_YOU_REFUSALS, POLICY_REFUSALS, readOrgSlugs, type InitDeps, type RunResult } from "../init.ts";
 import { UserActionableError } from "../../errors.ts";
 import { refusalCopy } from "../../engine-floor.ts";
 import { stripJsonc } from "../sources.ts";
@@ -1362,6 +1362,19 @@ describe("initPack", () => {
     };
     expect(await initPack({ repoDir: REPO, zone: null, team: null }, deps)).toMatchObject({ code: "write-failed" });
     expect(calls.remembered).toEqual([]);
+  });
+
+  test("on a signed org, init writes the pack and stops before binding, saying the change must be accepted first", async () => {
+    const { deps, calls } = world({ orgSigned: () => true });
+    const out = await initPack({ repoDir: REPO, zone: null, team: null, extendsBase: null }, deps);
+    expect(out).toMatchObject({ ok: false, refused: true, code: "awaits-acceptance", next: "rt team publish --team acme" });
+    // Once this Mac accepts the change, every step the early stop skipped, in order.
+    const then = (out as { then?: string[] }).then ?? [];
+    expect(then.slice(0, 4)).toEqual([`rt skills materialize --dir ${REPO}`, `rt skills compile --pack-dir ${ACME_PACK}`, `rt skills check --pack-dir ${ACME_PACK}`, "rt setup update --force"]);
+    expect(then[4]).toStartWith("claude plugin install");
+    expect(NEEDS_YOU_REFUSALS.has("awaits-acceptance")).toBe(true);
+    expect((out as { wrote?: string[] }).wrote?.length).toBeGreaterThan(0);
+    expect(calls.materialized).toEqual([]);
   });
 
   test("materialize that leaves no manifest is materialize-failed", async () => {

@@ -101,6 +101,26 @@ describe("checkTree", () => {
     expect(fresh.store.size).toBe(0);
   });
 
+  test("a red full run drops the cached scoped green, so a later push runs again", async () => {
+    const h = harness();
+    await checkTree("/tree", { post: false }, h.deps);
+    h.deps.exec = async (argv) => {
+      h.commands.push(argv.join(" "));
+      return { stdout: '{"mode":"full","selected":95,"passed":94,"failed":1,"failures":["lib/a.test.ts"]}\n', stderr: "", exitCode: 1 };
+    };
+    expect((await checkTree("/tree", { post: false, full: true }, h.deps)).result).toMatchObject({ verdict: "red" });
+    const after = await checkTree("/tree", { post: false }, h.deps);
+    expect(after.result).toMatchObject({ verdict: "red", fromCache: false });
+    expect(h.commands).toHaveLength(3);
+  });
+
+  test("a green full run leaves the cached scoped green alone", async () => {
+    const h = harness();
+    await checkTree("/tree", { post: false }, h.deps);
+    await checkTree("/tree", { post: false, full: true }, h.deps);
+    expect((await checkTree("/tree", { post: false }, h.deps)).result).toMatchObject({ fromCache: true });
+  });
+
   test("a red result is never cached", async () => {
     const h = harness({ run: { exitCode: 1, stdout: '{"mode":"changed","selected":95,"passed":93,"failed":2,"failures":["a.test.ts"]}\n' } });
     const first = await checkTree("/tree", { post: false }, h.deps);

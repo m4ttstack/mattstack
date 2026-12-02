@@ -35,6 +35,7 @@ import { readInviteRecords, upsertInviteRecord } from "./invite-records.ts";
 import type { RelayClient } from "./relay-client.ts";
 import { knownDataBranch, orgBranch, shellQuote } from "./org-branch.ts";
 import { readMainPointer } from "./main-pointer.ts";
+import { inviteAnchor, type Anchor } from "./signing/anchor.ts";
 import { pickAdminToken, realReadAdminSecret, type ReadAdminSecret } from "./board-peers.ts";
 import { switchboardUrl } from "../../packages/rt-client/src/switchboard.ts";
 import { warn as warnLine, type ShownWarning } from "../ui/warn.ts";
@@ -140,6 +141,8 @@ export interface MintInviteSeams {
   readAdminSecret: ReadAdminSecret;
   /** `message` is the log text; `shown` is what a person reads, and a warning without it shows its message. */
   warn: (message: string, shown?: ShownWarning) => void;
+  /** What a signed org's invite carries for the joiner to start trusting; `inviteAnchor` when left out. */
+  anchor?: (p: Probes, slug: string) => Anchor | null;
 }
 
 /** A team's own values only, so a team with no title of its own is named by its slug. */
@@ -381,6 +384,9 @@ export async function mintInvite(p: Probes, relay: RelayClient, opts: MintInvite
       next: "rt team status",
     });
   }
+  // Read after the pull and before the roster entry lands, so a Mac that cannot vouch for a signed org makes no entry.
+  const anchor = (seams.anchor ?? inviteAnchor)(p, opts.slug);
+  if (anchor !== null) pointer.anchor = anchor;
   addToRoster(seams, opts.slug, opts.handle, teams);
   try {
     await seams.publishRoster(p, opts.slug, opts.handle, remote, token);

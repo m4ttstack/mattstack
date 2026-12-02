@@ -15,7 +15,9 @@ import { intentPath, readIntent, type InvitePointer, type SetupIntent } from "..
 import type { Probes } from "../../setup/probes.ts";
 import type { SettingsReader } from "../../setup/team-settings.ts";
 import { decodeCode, encodeCode, openReply, seal } from "../invite-crypto.ts";
-import { JoinKeyExchangeError, JoinPeeringStoreError, joinDryRun, joinRedeem, realJoinRedeemSeams, type JoinRedeemSeams } from "../join.ts";
+import { acceptJoinAnchor, JoinKeyExchangeError, JoinPeeringStoreError, joinDryRun, joinRedeem, realJoinRedeemSeams, type JoinRedeemSeams } from "../join.ts";
+import { saveTrustRecord } from "../signing/trust-store.ts";
+import { trustOrgDir, trustRecordPath } from "../../../packages/rt-client/src/settings/trust-paths.ts";
 import type { RelayClient } from "../relay-client.ts";
 import type { ShownWarning } from "../../ui/warn.ts";
 import type { SecretsSeams } from "../../secrets/store.ts";
@@ -531,6 +533,157 @@ describe("joinRedeem", () => {
     return fakeProbes({ home: HOME, now: NOW, ...overrides, exec, files: { [ORG_STORE]: rosterWith("dev2"), ...(overrides?.files ?? {}) } });
   }
 
+  const ANCHOR = { v: 1 as const, identity: { host: "github.com", path: "acme/team" }, branch: "main", mark: "a".repeat(40), scopes: { org: { manifestHash: "1".repeat(64), seq: 1 } } };
+
+  test("an invite carrying an anchor has it accepted in the fresh clone before the redeem", async () => {
+    const p = redeemProbes();
+    const relay = fakeRelay({ fetch: relayServing({ ...POINTER, anchor: ANCHOR }) });
+    const accepted: { anchor: unknown; dir: string }[] = [];
+    const { seams } = baseJoinRedeemSeams({
+      acceptAnchor: async (_p, anchor, _pointer, dir) => {
+        accepted.push({ anchor, dir });
+        relay.callOrder.push("anchor");
+      },
+    });
+    await joinRedeem(p, relay.client, () => NO_SECRETS, { code: CODE }, seams);
+    expect(accepted).toEqual([{ anchor: ANCHOR, dir: TEAM_DIR }]);
+    expect(relay.callOrder).toEqual(["fetch", "anchor", "redeem", "reply"]);
+  });
+
+  test("an anchor this Mac refuses leaves the invite unused", async () => {
+    const p = redeemProbes();
+    const relay = fakeRelay({ fetch: relayServing({ ...POINTER, anchor: ANCHOR }) });
+    const { seams } = baseJoinRedeemSeams({
+      acceptAnchor: async () => {
+        throw new Error("the anchor names a commit this copy does not have");
+      },
+    });
+    await expect(joinRedeem(p, relay.client, () => NO_SECRETS, { code: CODE }, seams)).rejects.toMatchObject({ code: "invite-anchor-refused" });
+    expect(relay.redeemCalls).toEqual([]);
+  });
+
+  test("the anchor is accepted before the org's settings are read, so a signed org's served settings exist to read", async () => {
+    const p = redeemProbes();
+    const relay = fakeRelay({ fetch: relayServing({ ...POINTER, anchor: ANCHOR }) });
+    const order: string[] = [];
+    const reader = fakeRead();
+    const { seams } = baseJoinRedeemSeams({
+      acceptAnchor: async () => {
+        order.push("anchor");
+      },
+      read: (<T>(key: string): T | undefined => {
+        order.push(key);
+        return reader<T>(key);
+      }) as SettingsReader,
+    });
+    await joinRedeem(p, relay.client, () => NO_SECRETS, { code: CODE }, seams);
+    expect(order.indexOf("anchor")).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf("anchor")).toBeLessThan(order.indexOf("mattstack.integrations"));
+  });
+
+  test("a join refused after the anchor (the invite is for someone else) removes only a trust record it made", async () => {
+    const seed = { v: 1 as const, org: "acme", branch: "main", identity: { host: "github.com", path: "acme/team" }, state: { start: "a".repeat(40), mark: "a".repeat(40), foreign: [], scopes: {}, anchored: {} }, local: {}, outcomes: {}, serve: {}, adopted: [], choices: [], updatedAt: new Date(0).toISOString() };
+    // made: this join created the record; had: one was there before; raced: another accept saved one this join kept.
+    try {
+      for (const kind of ["made", "had", "raced"] as const) {
+        rmSync(trustOrgDir("acme"), { recursive: true, force: true });
+        if (kind === "had") saveTrustRecord({ ...seed, updatedAt: "had" });
+        const relay = fakeRelay({ fetch: relayServing({ ...POINTER, anchor: ANCHOR }) });
+        const { seams } = baseJoinRedeemSeams({
+          acceptAnchor: async () => {
+            if (kind === "had") return null;
+            saveTrustRecord(seed);
+            return kind === "made" ? seed : null;
+          },
+          forgeLogin: (async () => "mallory") as JoinRedeemSeams["forgeLogin"],
+        });
+        await expect(joinRedeem(redeemProbes(), relay.client, () => NO_SECRETS, { code: CODE }, seams)).rejects.toMatchObject({ code: "invite-login-mismatch" });
+        expect([kind, existsSync(trustRecordPath("acme", "main"))]).toEqual([kind, kind !== "made"]);
+      }
+    } finally {
+      rmSync(trustOrgDir("acme"), { recursive: true, force: true });
+    }
+  });
+
+  test("a join that loses the redeem race leaves alone an intent another run wrote meanwhile", async () => {
+    const p = redeemProbes();
+    const other = JSON.stringify({ v: 1, at: "later", mode: "join", join: { id: "other-run", keyB64: "k", pointer: POINTER } });
+    const relay = fakeRelay({
+      redeem: async () => {
+        p.writeFile(intentPath(p.home), other, 0o600);
+        return "already" as const;
+      },
+    });
+    const { seams } = baseJoinRedeemSeams();
+    await expect(joinRedeem(p, relay.client, () => NO_SECRETS, { code: CODE }, seams)).rejects.toThrow("already used");
+    expect(p.readFile(intentPath(p.home))).toBe(other);
+  });
+
+  test("a fresh join that loses the redeem race removes the trust record it made", async () => {
+    const seed = { v: 1 as const, org: "acme", branch: "main", identity: { host: "github.com", path: "acme/team" }, state: { start: "a".repeat(40), mark: "a".repeat(40), foreign: [], scopes: {}, anchored: {} }, local: {}, outcomes: {}, serve: {}, adopted: [], choices: [], updatedAt: new Date(0).toISOString() };
+    try {
+      rmSync(trustOrgDir("acme"), { recursive: true, force: true });
+      const relay = fakeRelay({ fetch: relayServing({ ...POINTER, anchor: ANCHOR }), redeem: async () => "already" as const });
+      const { seams } = baseJoinRedeemSeams({
+        acceptAnchor: async () => {
+          saveTrustRecord(seed);
+          return seed;
+        },
+      });
+      const p = redeemProbes();
+      await expect(joinRedeem(p, relay.client, () => NO_SECRETS, { code: CODE }, seams)).rejects.toThrow("already used");
+      expect(existsSync(trustRecordPath("acme", "main"))).toBe(false);
+      // The clone stays, but nothing records this invite as one to resume: a retry stays refused and accepts nothing.
+      expect(readIntent(p)?.join?.id).toBeUndefined();
+      await expect(joinRedeem(p, relay.client, () => NO_SECRETS, {}, seams)).rejects.toMatchObject({ code: "no-join-intent" });
+      expect(existsSync(trustRecordPath("acme", "main"))).toBe(false);
+      expect(relay.redeemCalls).toHaveLength(1);
+    } finally {
+      rmSync(trustOrgDir("acme"), { recursive: true, force: true });
+    }
+  });
+
+  describe("a Mac that already trusts a state of the org", () => {
+    const existing = (identity: { host: string; path: string }) => ({ v: 1 as const, org: "acme", branch: "main", identity, state: { start: "a".repeat(40), mark: "a".repeat(40), foreign: [], scopes: {}, anchored: {} }, local: {}, outcomes: {}, serve: {}, adopted: [], choices: [], updatedAt: new Date(0).toISOString() });
+    const remote = "https://github.com/acme/team.git";
+
+    test("keeps a record for the same org repo", async () => {
+      try {
+        saveTrustRecord(existing({ host: "github.com", path: "acme/team" }));
+        await acceptJoinAnchor(redeemProbes(), ANCHOR, { ...POINTER, remote }, TEAM_DIR, null);
+      } finally {
+        rmSync(trustOrgDir("acme"), { recursive: true, force: true });
+      }
+    });
+
+    test("refuses when the record it keeps is for another org repo of the same name", async () => {
+      try {
+        saveTrustRecord(existing({ host: "github.com", path: "other/repo" }));
+        await expect(acceptJoinAnchor(redeemProbes(), ANCHOR, { ...POINTER, remote }, TEAM_DIR, null)).rejects.toThrow("other/repo");
+      } finally {
+        rmSync(trustOrgDir("acme"), { recursive: true, force: true });
+      }
+    });
+
+    test("refuses when its record cannot be read", async () => {
+      try {
+        mkdirSync(trustOrgDir("acme"), { recursive: true });
+        writeFileSync(trustRecordPath("acme", "main"), "{ not json");
+        await expect(acceptJoinAnchor(redeemProbes(), ANCHOR, { ...POINTER, remote }, TEAM_DIR, null)).rejects.toThrow("cannot be read");
+      } finally {
+        rmSync(trustOrgDir("acme"), { recursive: true, force: true });
+      }
+    });
+  });
+
+  test("an invite with no anchor accepts none", async () => {
+    const p = redeemProbes();
+    let called = false;
+    const { seams } = baseJoinRedeemSeams({ acceptAnchor: async () => { called = true; } });
+    await joinRedeem(p, fakeRelay().client, () => NO_SECRETS, { code: CODE }, seams);
+    expect(called).toBe(false);
+  });
+
   test("clones, redeems after the clone, and posts a reply blob the inviter can open", async () => {
     const p = redeemProbes();
     const relay = fakeRelay();
@@ -539,7 +692,7 @@ describe("joinRedeem", () => {
     const result = await joinRedeem(p, relay.client, () => NO_SECRETS, { code: CODE }, seams);
 
     expect(result.access).toBe("ok");
-    expect(p.calls.exec).toContainEqual(["git", "clone", "--sparse", REMOTE, TEAM_DIR]);
+    expect(p.calls.exec).toContainEqual(["git", "clone", "--sparse", "--no-tags", REMOTE, TEAM_DIR]);
     expect(relay.callOrder).toEqual(["fetch", "redeem", "reply"]);
     expect(relay.redeemCalls).toEqual([ID_HEX]);
 
@@ -592,7 +745,7 @@ describe("joinRedeem", () => {
       const result = await joinRedeem(p, relay.client, () => NO_SECRETS, { code: CODE }, baseJoinRedeemSeams().seams);
 
       expect(result.access).toBe("ok");
-      expect(clonesOf(calls)).toEqual([["git", "clone", "--sparse", "--single-branch", "--branch", "mattstack", REMOTE, TEAM_DIR]]);
+      expect(clonesOf(calls)).toEqual([["git", "clone", "--sparse", "--no-tags", "--single-branch", "--branch", "mattstack", REMOTE, TEAM_DIR]]);
       expect(calls.some((argv) => argv.includes("show"))).toBe(false);
     });
 
@@ -603,7 +756,7 @@ describe("joinRedeem", () => {
       const result = await joinRedeem(p, fakeRelay().client, () => NO_SECRETS, { code: CODE }, baseJoinRedeemSeams().seams);
 
       expect(result.access).toBe("ok");
-      expect(clonesOf(calls)).toEqual([["git", "clone", "--sparse", "--single-branch", "--branch", "mattstack", REMOTE, TEAM_DIR]]);
+      expect(clonesOf(calls)).toEqual([["git", "clone", "--sparse", "--no-tags", "--single-branch", "--branch", "mattstack", REMOTE, TEAM_DIR]]);
     });
 
     test("an invite without dataBranch against a layout 3 org clones the default branch as before", async () => {
@@ -613,7 +766,7 @@ describe("joinRedeem", () => {
       const result = await joinRedeem(p, fakeRelay().client, () => NO_SECRETS, { code: CODE }, baseJoinRedeemSeams().seams);
 
       expect(result.access).toBe("ok");
-      expect(clonesOf(calls)).toEqual([["git", "clone", "--sparse", REMOTE, TEAM_DIR]]);
+      expect(clonesOf(calls)).toEqual([["git", "clone", "--sparse", "--no-tags", REMOTE, TEAM_DIR]]);
       expect(calls).toContainEqual(["git", "sparse-checkout", "set", "--cone", ...ORG_CLONE_FOLDERS]);
     });
 
@@ -639,7 +792,7 @@ describe("joinRedeem", () => {
         const result = await joinRedeem(p, fakeRelay().client, () => NO_SECRETS, { code: CODE }, baseJoinRedeemSeams().seams);
 
         expect(result.access).toBe("ok");
-        expect(clonesOf(calls)).toEqual([["git", "clone", "--sparse", "--single-branch", "--branch", "mattstack", REMOTE, TEAM_DIR]]);
+        expect(clonesOf(calls)).toEqual([["git", "clone", "--sparse", "--no-tags", "--single-branch", "--branch", "mattstack", REMOTE, TEAM_DIR]]);
       });
     }
 
@@ -650,7 +803,7 @@ describe("joinRedeem", () => {
       const result = await joinRedeem(p, fakeRelay().client, () => NO_SECRETS, { code: CODE }, baseJoinRedeemSeams().seams);
 
       expect(result.access).toBe("ok");
-      expect(clonesOf(calls)).toEqual([["git", "clone", "--sparse", "--single-branch", "--branch", "mattstack", REMOTE, TEAM_DIR]]);
+      expect(clonesOf(calls)).toEqual([["git", "clone", "--sparse", "--no-tags", "--single-branch", "--branch", "mattstack", REMOTE, TEAM_DIR]]);
     });
 
     test("with no pointer and no mattstack branch, join asks for a new invite and leaves the invite unused", async () => {
@@ -1753,7 +1906,7 @@ describe("joinRedeem", () => {
       const result = await joinRedeem(p, relay.client, () => NO_SECRETS, { code: CODE }, seams);
 
       expect(result.access).toBe("unreachable");
-      expect(p.calls.exec).toContainEqual(["git", "clone", "--sparse", REMOTE, TEAM_DIR]);
+      expect(p.calls.exec).toContainEqual(["git", "clone", "--sparse", "--no-tags", REMOTE, TEAM_DIR]);
       expect(result.message).not.toMatch(/invite.*(dead|unknown|expired)/i);
     });
 
@@ -1848,7 +2001,7 @@ describe("joinRedeem", () => {
     expect(message).toContain("Join again to finish; you do not need a new code.");
     expect((caught as JoinKeyExchangeError).detail).toBeDefined();
     // The clone and the redeem really did happen — this is a reportable half-state, not a rollback.
-    expect(p.calls.exec).toContainEqual(["git", "clone", "--sparse", REMOTE, TEAM_DIR]);
+    expect(p.calls.exec).toContainEqual(["git", "clone", "--sparse", "--no-tags", REMOTE, TEAM_DIR]);
     expect(relay.redeemCalls).toEqual([ID_HEX]);
   });
 
@@ -1873,7 +2026,7 @@ describe("joinRedeem", () => {
     expect((caught as UserActionableError).next).toBe("gh auth login");
     // The team WAS cloned (identity resolution needs the just-cloned settings), but
     // relay.redeem must never have run — the invite is still valid for a retry.
-    expect(p.calls.exec).toContainEqual(["git", "clone", "--sparse", REMOTE, TEAM_DIR]);
+    expect(p.calls.exec).toContainEqual(["git", "clone", "--sparse", "--no-tags", REMOTE, TEAM_DIR]);
     expect(relay.redeemCalls).toHaveLength(0);
     expect(relay.replyCalls).toHaveLength(0);
   });
