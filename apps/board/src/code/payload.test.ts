@@ -263,7 +263,7 @@ describe('attachCode when the runner itself fails', () => {
     kind: 'threw',
     message: 'The board could not run its code checks: host side broke',
     ownersOnly: false,
-  };
+  } as const;
 
   test("every row gets the old settings' results and one warning says why", async () => {
     const error = spyOn(console, 'error').mockImplementation(() => {});
