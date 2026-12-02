@@ -1,4 +1,5 @@
 import { activeTeam, decideActiveTeam, readOrgRoster, type RosterEntry } from "../packages/rt-client/src/settings/active-team.ts";
+import { servedTeamDir, servedTeamNames } from "../lib/team/served.ts";
 import { useTeam, type UseTeamSeams } from "../lib/team/use.ts";
 import type { SecretsSeams } from "../lib/secrets/store.ts";
 import type { SecretPresence } from "../lib/setup/validators/accounts.ts";
@@ -24,6 +25,7 @@ import { isOrgAdmin, roleOf } from "../packages/rt-client/src/settings/org-roles
  *   rt team members sync [--team <slug>] [--json]
  *   rt team members remove <handle> [--key <age1...>] [--team <slug>] [--json]
  *   rt team keys register|reset [--all]|status [--team <slug>] [--json] (commands/team-keys.ts)
+ *   rt team anchor issue <username> [--team <slug>] [--json] | accept [--team <slug>] (commands/team-anchor.ts)
  *   rt team status [--team <slug>] [--json]
  *   rt team peer [--team <slug>] [--rotate] [--json]
  *   rt team support on [--host <username>]|off|status [--team <slug>] [--json]
@@ -95,6 +97,7 @@ import { clampPullIntervalSec } from "../lib/daemon/snapshot-interval.ts";
 import type { PullHold } from "../lib/team/org-layout.ts";
 
 export { teamKeysRegister, teamKeysReset, teamKeysStatus } from "./team-keys.ts";
+export { teamAnchorAccept, teamAnchorIssue } from "./team-anchor.ts";
 
 export interface TeamDeps {
   useTeamSeams?: UseTeamSeams;
@@ -341,7 +344,8 @@ async function rewriteGeneratedMarketplace(p: Probes, org: string, title: string
   let reason: string;
   try {
     const written = await writeGeneratedMarketplace(p, org);
-    if (!written.skipped) return;
+    // A held org scope is the org.trust row's to report; rewriting cannot clear it.
+    if (!written.skipped || written.held) return;
     reason = written.skipped;
   } catch (err) {
     reason = err instanceof Error ? err.message : String(err);
@@ -1494,9 +1498,11 @@ export async function teamStatus(args: string[], _ctx: CommandContext = {}, deps
     const active = activeTeamFor(deps.probes, slug);
     const roles = rolesFor(deps.probes, slug);
     const role = roleFor(deps.probes, slug).kind;
-    const teamsDir = join(dir, "mattstack", "teams");
-    const orgTeams = deps.probes.readDir(teamsDir)
-      .filter((team) => TEAM_NAME_RE.test(team) && deps.probes.exists(join(teamsDir, team, "settings.team.jsonc")))
+    const orgTeams = servedTeamNames(deps.probes.home, slug, deps.probes.readDir(join(dir, "mattstack", "teams")))
+      .filter((team) => {
+        const served = TEAM_NAME_RE.test(team) ? servedTeamDir(deps.probes.home, slug, team) : null;
+        return served !== null && deps.probes.exists(join(served, "settings.team.jsonc"));
+      })
       .sort();
     const rosterValue = read<unknown>("mattstack.roster");
     const everyone = Array.isArray(rosterValue) ? rosterValue : [];
@@ -1607,7 +1613,11 @@ export async function realUseTeamSeams(deps: TeamDeps): Promise<UseTeamSeams> {
         username: before.username,
         roster: getSetting<RosterEntry[]>("mattstack.roster").value ?? [],
         setting: getSetting<string>("mattstack.activeTeam").value,
-        teamFolders: () => deps.probes.readDir(join(orgDirUnder(deps.probes.home, before.org!), "mattstack", "teams")),
+        teamFolders: () =>
+          servedTeamNames(deps.probes.home, before.org!, deps.probes.readDir(join(orgDirUnder(deps.probes.home, before.org!), "mattstack", "teams"))).filter((team) => {
+            const served = TEAM_NAME_RE.test(team) ? servedTeamDir(deps.probes.home, before.org!, team) : null;
+            return served !== null && deps.probes.exists(served);
+          }),
       });
       return { ...before, ...decision };
     },

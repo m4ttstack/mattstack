@@ -5,7 +5,7 @@
  * the real machine.
  */
 
-import { accessSync, appendFileSync, chmodSync, constants, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "fs";
+import { accessSync, appendFileSync, chmodSync, constants, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "fs";
 import { CrossOriginRedirectError, fetchSameOrigin } from "@mattstack/glance";
 import { homedir } from "os";
 import { join } from "path";
@@ -51,12 +51,16 @@ export interface Probes {
    */
   readPrefix(path: string): string | null;
   readDir(path: string): string[];
+  /** readDir that throws when the folder is missing or cannot be listed, for a caller that must never take a failed listing for an empty folder. */
+  listDir(path: string): string[];
   readlink(path: string): string | null;
   writeFile(path: string, content: string, mode?: number): void;
   /** Adds `content` to the end of `path`, creating the file when it is missing. */
   appendFile(path: string, content: string): void;
   /** Atomic replace. The only safe way to rewrite a live config file: a partial writeFile over it leaves the user with a truncated one. */
   rename(from: string, to: string): void;
+  /** Copies a file byte for byte, so a file that is not text survives where readFile and writeFile would decode it. */
+  copyFile(from: string, to: string): void;
   /** Best-effort, like removeFile: a missing path is not an error. `writeFile`'s mode only takes effect on a freshly-created inode, so a secrets-bearing file that already exists looser needs an explicit chmod to tighten. */
   chmod(path: string, mode: number): void;
   removeFile(path: string): void;
@@ -324,6 +328,10 @@ export function createRealProbes(): Probes {
       }
     },
 
+    listDir(path) {
+      return readdirSync(path);
+    },
+
     readlink(path) {
       try {
         return readlinkSync(path);
@@ -342,6 +350,10 @@ export function createRealProbes(): Probes {
 
     rename(from, to) {
       renameSync(from, to);
+    },
+
+    copyFile(from, to) {
+      copyFileSync(from, to);
     },
 
     chmod(path, mode) {

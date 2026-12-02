@@ -189,7 +189,7 @@ async function moveViaDaemon(p: Probes, clone: Clone): Promise<DaemonMove> {
 async function inPlacePieces(p: Probes, clone: Clone, folders: Set<string>): Promise<{ indexError: string } | { removed: string[] }> {
   const located = await locate(clone.target);
   if (!located.ok && classifyLocate(located.error) === "failed") return { indexError: located.error };
-  return { removed: cleanupMovedRecords(p, clone.org, (name) => folders.has(name)) };
+  return { removed: await cleanupMovedRecords(p, clone.org, (name) => folders.has(name)) };
 }
 
 function moveFailure(p: Probes, clone: Clone, result: OrgMoveResult): string {

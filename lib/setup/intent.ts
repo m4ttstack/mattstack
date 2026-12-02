@@ -7,6 +7,7 @@
 import { dirname, join } from "path";
 import type { OrgRef } from "./contract.ts";
 import type { Probes } from "./probes.ts";
+import type { Anchor } from "../team/signing/anchor.ts";
 
 export const INVITE_POINTER_VERSION = 2;
 
@@ -29,6 +30,8 @@ export interface InvitePointer {
   switchboard?: { url?: string; token: string };
   /** The branch holding the org's data, read from main's pointer at invite time; absent for an org whose data lives on main. */
   dataBranch?: string;
+  /** A signed org's starting trust, from the inviting Mac's record; absent for an org that is not signed. */
+  anchor?: Anchor;
 }
 
 export interface SetupIntent {

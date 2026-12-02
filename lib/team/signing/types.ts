@@ -39,8 +39,9 @@ export type LiveChecks = {
 export type AcceptedLink = { manifestHash: string; seq: number; commit: string };
 
 /**
- * `start` is the mark's first value (the anchored, conversion or creating commit); it moves only on a relocation,
- * where it becomes the new mark. `foreign` lists commits on walked merges' foreign sides.
+ * `start` is where the walked history begins: the conversion or creating commit, or for an anchored Mac the anchor's
+ * mark, moved back to where a held scope's anchored manifest first appears; it moves only on a relocation, where it
+ * becomes the new mark. `foreign` lists commits on walked merges' foreign sides.
  */
 export type TrustState = {
   start: string;
