@@ -329,7 +329,8 @@ seq 12 cannot sign seq 13.
 
 **First acceptance of a team scope** with no accepted state (a person newly
 added to a team, a team the anchor did not cover) walks that team's chain
-from its `seq` 1 link forward. The org states those links are judged by are
+from its `seq` 1 link forward; that link must name the team's generation
+(see Manifests). The org states those links are judged by are
 fixed by hash: each is in the `prev` chain of an org manifest this Mac
 accepted, so a history rewritten before the join cannot slip a forged early
 chain under a genuine anchor. A replayed older team state at the tip breaks

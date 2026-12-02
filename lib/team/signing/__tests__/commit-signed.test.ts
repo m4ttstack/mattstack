@@ -274,6 +274,16 @@ describe("commitSigned", () => {
     expect(fresh.outcomes["team:gadgets"]?.kind).toBe("accepted");
   });
 
+  test("a team the org already lists, with no link on this Mac, is held, never signed as a first link without its org link", async () => {
+    const w = await chainWorld();
+    await w.change({ scope: "org", edit: rolesEdit((roles) => { roles.teams.gadgets = { owners: ["dev2"] }; }), signer: "owner1" });
+    const record = await walkToHead(w);
+    stage(w, setTitle("gadgets", "gadgets"));
+    const r = await commit(w, record, "dev2");
+    expect(r.commit).toBeNull();
+    expect(r.held).toEqual([{ scope: "team:gadgets", why: expect.stringContaining("no accepted state") }]);
+  });
+
   test("a team change with no accepted org state to judge it by is held", async () => {
     const w = await chainWorld();
     const record = await walkToHead(w);

@@ -149,9 +149,14 @@ export async function chainWorld() {
     const tree = git_("write-tree").trim();
     const snaps = await scopesAt(git, tree);
     const out: Manifest[] = [];
-    for (const l of links) {
+    const firstLinkGeneration = async (l: { scope: ScopeId; generation?: string }): Promise<string | undefined> => {
+      if (l.generation !== undefined) return l.generation;
       const sameCommitOrg = out.find((m) => m.body.scope === "org");
-      const generation = l.scope === "org" || l.prev !== null ? undefined : (l.generation ?? (sameCommitOrg !== undefined ? manifestHash(sameCommitOrg) : ((await teamGeneration(git, head(), l.scope.slice("team:".length))) ?? undefined)));
+      if (sameCommitOrg !== undefined) return manifestHash(sameCommitOrg);
+      return (await teamGeneration(git, head(), l.scope.slice("team:".length))) ?? undefined;
+    };
+    for (const l of links) {
+      const generation = l.scope === "org" || l.prev !== null ? undefined : await firstLinkGeneration(l);
       const m = await signScope({ org: identity, branch, scope: l.scope, prev: l.prev, entries: snaps.get(l.scope)?.entries ?? [], signer: l.signer, generation });
       writeFileSync(join(base.root, manifestPath(l.scope)), serializeManifest(m));
       out.push(m);
