@@ -84,6 +84,8 @@ export async function resignScopesSignedBy(o: LinkInput & { fingerprint: string 
     force: scopes,
     ...(o.live === undefined ? {} : { live: o.live }),
   });
-  if (r.commit === null && r.held.length > 0) throw heldError(r.held[0]!.why);
+  // A scope left unsigned would read as a stale signer elsewhere, so any hold among them is said, even when others signed.
+  const held = r.held.find((h) => scopes.includes(h.scope));
+  if (held !== undefined) throw heldError(held.why);
   return r.signed.filter((s) => scopes.includes(s));
 }

@@ -5,7 +5,7 @@ import { checkedPull, type CheckedPull, type CheckedPullInput } from "./checked-
 import { commitSigned, manifestAt, orgStateAt, scopeName } from "./commit-signed.ts";
 import { mustRun, type GitRunner } from "./git-run.ts";
 import { lsTree, type Git } from "./git.ts";
-import { manifestHash, manifestPath, parseManifest } from "./manifest.ts";
+import { manifestPath, parseManifest } from "./manifest.ts";
 import { scopeOf } from "./scopes.ts";
 import type { Signer } from "./sshsig.ts";
 import { loadTrustRecord, saveTrustRecord, withTrustLock, type TrustRecord } from "./trust-store.ts";
@@ -45,26 +45,41 @@ export async function revertScope(o: RevertInput): Promise<{ commit: string } | 
   const at: AcceptedLink | null = "at" in outcome ? outcome.at : null;
   if (at === null) return { skipped: `${scopeName(o.scope)} has no valid link to put back` };
   if (!(await holdsScopeRole(o.git, o.record, o.scope, o.signer.username))) return { skipped: `${o.signer.username} holds no role for ${scopeName(o.scope)}` };
-  const valid = parseManifest((await o.git.run(["cat-file", "blob", `${at.commit}:${manifestPath(o.scope)}`])).stdout);
-  if (valid === null) return { skipped: `the valid link of ${scopeName(o.scope)} is not readable` };
-  // A stale signer's link is well formed, so the put-back follows it (a sibling would read as a fork); a tamper has no link to follow.
-  let base: AcceptedLink = at;
-  if (outcome.kind === "stale-signer") {
-    const held = await manifestAt(o.git, outcome.tip, o.scope);
-    if (held === null) return { skipped: `the held change to ${scopeName(o.scope)} is not readable` };
-    base = { manifestHash: manifestHash(held), seq: held.body.seq, commit: outcome.tip };
-  }
+  if (outcome.kind !== "stale-signer") return signScopeAs(o, { base: at, content: at, message: `revert changes to ${scopeName(o.scope)} made outside mattstack` });
+  // A stale signer's link is well formed, so the put-back follows that link (a sibling of it would read as a fork), whatever was stacked on it.
+  if (outcome.link === undefined) return { skipped: `rt needs a fresh check of ${scopeName(o.scope)} first: run rt team pull` };
+  const signer = (await manifestAt(o.git, outcome.link.commit, o.scope))?.body.signer.username ?? "someone";
+  return signScopeAs(o, { base: outcome.link, content: at, message: `put back the change to ${scopeName(o.scope)} signed by ${signer}` });
+}
+
+/** An owner's keep of a stale signer's change: the held link's own files, signed by the owner as its next link. */
+export async function keepScope(o: Omit<RevertInput, "allow">): Promise<{ commit: string } | { skipped: string }> {
+  const outcome = o.record.outcomes[o.scope];
+  if (outcome?.kind !== "stale-signer") return { skipped: `${scopeName(o.scope)} has no change waiting for a review` };
+  if (outcome.link === undefined) return { skipped: `rt needs a fresh check of ${scopeName(o.scope)} first: run rt team pull` };
+  if (!(await holdsScopeRole(o.git, o.record, o.scope, o.signer.username))) return { skipped: `${o.signer.username} holds no role for ${scopeName(o.scope)}` };
+  const signer = (await manifestAt(o.git, outcome.link.commit, o.scope))?.body.signer.username ?? "someone";
+  return signScopeAs(o, { base: outcome.link, content: outcome.link, message: `keep the change to ${scopeName(o.scope)} signed by ${signer}` });
+}
+
+/**
+ * Commits the scope's files as `content` lists them, on top of the tip, signed as `base`'s next link. History is never
+ * reset, and nothing else stacked on the tip in this scope survives.
+ */
+async function signScopeAs(o: Omit<RevertInput, "allow">, s: { base: AcceptedLink; content: AcceptedLink; message: string }): Promise<{ commit: string } | { skipped: string }> {
+  const listed = parseManifest((await o.git.run(["cat-file", "blob", `${s.content.commit}:${manifestPath(o.scope)}`])).stdout);
+  if (listed === null) return { skipped: `the link to put ${scopeName(o.scope)} back to is not readable` };
   // Split as the walk splits the link being restored: an org link by its own roles block, a team by any list naming it.
-  const teams = o.scope === "org" ? Object.keys((await orgStateAt(o.git, at.commit)).roles.teams) : [o.scope.slice("team:".length)];
-  const atTree = new Map((await lsTree(o.git, at.commit)).map((e) => [e.path, e]));
+  const teams = o.scope === "org" ? Object.keys((await orgStateAt(o.git, s.content.commit)).roles.teams) : [o.scope.slice("team:".length)];
+  const contentTree = new Map((await lsTree(o.git, s.content.commit)).map((e) => [e.path, e]));
   const stage = async (ix: GitRunner, head: string): Promise<void> => {
-    const keep = new Set(valid.body.files.map((f) => f.path));
+    const keep = new Set(listed.body.files.map((f) => f.path));
     for (const e of await lsTree(o.git, head)) {
       if (e.path !== manifestPath(o.scope) && scopeOf(e.path, teams) === o.scope && !keep.has(e.path)) await mustRun(ix, ["update-index", "--force-remove", "--", e.path]);
     }
-    for (const f of valid.body.files) {
-      const e = atTree.get(f.path);
-      if (e === undefined) throw new Error(`${f.path} is missing at ${at.commit}`);
+    for (const f of listed.body.files) {
+      const e = contentTree.get(f.path);
+      if (e === undefined) throw new Error(`${f.path} is missing at ${s.content.commit}`);
       await mustRun(ix, ["update-index", "--add", "--cacheinfo", `${f.mode},${e.oid},${f.path}`]);
     }
   };
@@ -76,12 +91,12 @@ export async function revertScope(o: RevertInput): Promise<{ commit: string } | 
     signer: o.signer,
     identity: o.identity,
     branch: o.branch,
-    message: `revert changes to ${scopeName(o.scope)} made outside mattstack`,
+    message: s.message,
     stage,
-    baseOverride: { [o.scope]: base },
+    baseOverride: { [o.scope]: s.base },
     force: [o.scope],
   });
-  if (r.commit === null) return { skipped: (r.held.find((h) => h.scope === o.scope) ?? r.held[0])?.why ?? `nothing in ${scopeName(o.scope)} differs from its valid link` };
+  if (r.commit === null) return { skipped: (r.held.find((h) => h.scope === o.scope) ?? r.held[0])?.why ?? `nothing in ${scopeName(o.scope)} differs from the link it goes back to` };
   return { commit: r.commit };
 }
 

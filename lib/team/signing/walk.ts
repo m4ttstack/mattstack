@@ -40,14 +40,14 @@ function asAccepted(l: Link): AcceptedLink {
   return { manifestHash: l.hash, seq: l.manifest.body.seq, commit: l.commit };
 }
 
-function heldOutcome(kind: Held, at: AcceptedLink | null, reason: string, tip: string): Outcome {
+function heldOutcome(kind: Held, at: AcceptedLink | null, reason: string, tip: string, link: Link | null = null): Outcome {
   switch (kind) {
     case "unverifiable":
       return { kind, at };
     case "waiting":
       return { kind, at };
     case "stale-signer":
-      return { kind, at, tip };
+      return { kind, at, tip, ...(link === null ? {} : { link: asAccepted(link) }) };
     case "tampered":
       return { kind, at, reason };
     case "cant-bridge":
@@ -331,13 +331,13 @@ class ScopeWalk {
   async held(v: Hold, base: Link | null, path: Accepted[], fallback: AcceptedLink | null = null): Promise<ScopeResult> {
     const { kept, hold } = await this.keepable(base, path);
     const h = hold ?? v;
-    return result(heldOutcome(h.kind, kept === null ? null : asAccepted(kept), h.reason, this.o.tip), kept, fallback);
+    return result(heldOutcome(h.kind, kept === null ? null : asAccepted(kept), h.reason, this.o.tip, path.at(-1)?.link ?? null), kept, fallback);
   }
 
   /** The outcome once the newest valid link is known. */
   async settle(scope: ScopeId, base: Link | null, path: Accepted[], teams: string[]): Promise<ScopeResult> {
     const { kept, hold } = await this.keepable(base, path);
-    if (hold !== null) return result(heldOutcome(hold.kind, kept === null ? null : asAccepted(kept), hold.reason, this.o.tip), kept);
+    if (hold !== null) return result(heldOutcome(hold.kind, kept === null ? null : asAccepted(kept), hold.reason, this.o.tip, path.at(-1)?.link ?? null), kept);
     const current = path.at(-1)?.link ?? base!;
     const tip = await this.tipMatch(scope, current, teams);
     if (tip !== null && this.line.undecided !== null) return result({ kind: "cant-bridge", at: asAccepted(current), reason: "a merge after the walk mark could not be decided" }, current);

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, setDefaultTimeout, spyOn, test } from "bun:test";
-import { readFileSync } from "fs";
+import { readFileSync, writeFileSync } from "fs";
 import { join } from "path";
 import { cleanupOrgWorlds } from "../../lib/team/__tests__/org-world.ts";
 import { chainWorld, setTitle, type ChainWorld } from "../../lib/team/signing/__tests__/chain-world.ts";
@@ -98,6 +98,27 @@ describe("rt team review", () => {
     expect(headOf(w)).toBe(before);
   });
 
+  test("a member cannot read the held change either, so the console never offers them the buttons", async () => {
+    const { deps, printed } = await staleWorld("dev3");
+    expect(await runExit(() => teamReview(["widgets", "--json", "--team", "acme"], {}, deps))).toBe(2);
+    expect(JSON.parse(printed[0]!)).toMatchObject({ error: { code: "review-not-allowed" } });
+  });
+
+  test("RT_BATCH never asks, even at a terminal", async () => {
+    const { deps } = await staleWorld();
+    const prior = process.env.RT_BATCH;
+    process.env.RT_BATCH = "1";
+    const io = captureOut();
+    try {
+      expect(await runExit(() => teamReview(["widgets", "--team", "acme"], {}, { ...deps, isTTY: () => true }))).toBe(2);
+      expect(io.stderr()).toContain("--put-back");
+    } finally {
+      io.restore();
+      if (prior === undefined) delete process.env.RT_BATCH;
+      else process.env.RT_BATCH = prior;
+    }
+  });
+
   test("with neither flag and no terminal it refuses and names the two flags", async () => {
     const { w, deps } = await staleWorld();
     const before = headOf(w);
@@ -142,5 +163,44 @@ describe("rt team review", () => {
     });
     expect(headOf(w)).toBe(before);
     expect(loadTrustRecord("acme", w.branch)!.outcomes["team:widgets"]?.kind).toBe("stale-signer");
+  });
+
+  test("keep signs the held link's own files, never an unsigned edit someone stacked on top of it", async () => {
+    const { w, stale, deps, printed } = await staleWorld();
+    await w.tamper(setTitle("unsigned edit"));
+    await walkToHead(w);
+    expect(loadTrustRecord("acme", w.branch)!.outcomes["team:widgets"]?.kind).toBe("stale-signer");
+    await teamReview(["widgets", "--json", "--team", "acme"], {}, deps);
+    expect(JSON.parse(printed[0]!).files).toEqual([{ path: TEAM_STORE, change: "changed" }]);
+    await teamReview(["widgets", "--keep", "--team", "acme"], {}, deps);
+    expect(title(w)).toBe("by a leaver");
+    const m = await w.manifest("team:widgets");
+    expect(m.body.prev).toBe(manifestHash(stale.manifest));
+    expect(m.body.files).toEqual(stale.manifest.body.files);
+    expect((await outcomesElsewhere(w))["team:widgets"]?.kind).toBe("accepted");
+  });
+
+  test("a forged link on top of the held one is never shown as its signer, and a put-back still lands everywhere", async () => {
+    const { w, valid, deps, printed } = await staleWorld();
+    const forger = await w.newKey("dev1");
+    await w.change({ scope: "team:widgets", edit: setTitle("forged"), signer: forger });
+    await walkToHead(w);
+    await teamReview(["widgets", "--json", "--team", "acme"], {}, deps);
+    const held = JSON.parse(printed[0]!);
+    expect(held.signer).toBe("dev2");
+    await teamReview(["widgets", "--put-back", "--team", "acme"], {}, deps);
+    expect(title(w)).toBe("widgets");
+    expect((await w.manifest("team:widgets")).body.files).toEqual(valid.body.files);
+    expect((await outcomesElsewhere(w))["team:widgets"]?.kind).toBe("accepted");
+  });
+
+  test("signedAt dates the held link's commit, not a later commit on top", async () => {
+    const { w, stale, deps, printed } = await staleWorld();
+    const linkDate = w.git_("log", "-1", "--format=%cI", stale.commit).trim();
+    await new Promise((r) => setTimeout(r, 1100));
+    await w.change({ scope: "org", edit: (root) => writeFileSync(join(root, "mattstack/org/notes.md"), "later\n"), signer: "dev1" });
+    await walkToHead(w);
+    await teamReview(["widgets", "--json", "--team", "acme"], {}, deps);
+    expect(JSON.parse(printed[0]!).signedAt).toBe(linkDate);
   });
 });

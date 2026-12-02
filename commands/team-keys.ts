@@ -87,16 +87,37 @@ async function realKeyLink(deps: KeysDeps, o: KeyLinkInput): Promise<string | nu
   return commit;
 }
 
-/** The key is on the forge either way; a link that fails says so and names the verb that signs it again. */
-async function linkKey(deps: KeysDeps, verb: "register" | "reset", o: KeyLinkInput): Promise<string | null> {
+export function keysLinkPendingPath(home: string, slug: string): string {
+  return join(home, ".mattstack", "rt", `keys-link-pending-${slug}.json`);
+}
+
+type LinkPending = { dropKeys: string[]; oldFingerprint: string | null };
+
+function readLinkPending(p: Probes, slug: string): LinkPending | null {
+  const parsed = parseJson(p.readFile(keysLinkPendingPath(p.home, slug)) ?? "") as Partial<LinkPending> | null;
+  if (parsed === null || !Array.isArray(parsed.dropKeys)) return null;
+  return { dropKeys: parsed.dropKeys.filter((k): k is string => typeof k === "string"), oldFingerprint: typeof parsed.oldFingerprint === "string" ? parsed.oldFingerprint : null };
+}
+
+/**
+ * The key is on the forge either way. What a reset still owes the org's key directory (the old keys to drop, the old
+ * key's fingerprint to re-sign from) is kept until a link lands, so the next register finishes it.
+ */
+async function linkKey(deps: KeysDeps, o: KeyLinkInput): Promise<string | null> {
+  const owed = readLinkPending(deps.probes, o.slug);
+  const input = owed === null ? o : { ...o, dropKeys: [...new Set([...owed.dropKeys, ...o.dropKeys])], oldFingerprint: owed.oldFingerprint ?? o.oldFingerprint };
+  if (input.dropKeys.length > 0 || input.oldFingerprint !== null) deps.probes.writeFile(keysLinkPendingPath(deps.probes.home, o.slug), JSON.stringify({ dropKeys: input.dropKeys, oldFingerprint: input.oldFingerprint }));
+  let linked: string | null;
   try {
-    return await (deps.keyLink ?? ((i) => realKeyLink(deps, i)))(o);
+    linked = await (deps.keyLink ?? ((i) => realKeyLink(deps, i)))(input);
   } catch (err) {
     throw new UserActionableError("keys-link-failed", "This Mac's key is on your forge account, but rt could not sign it into the org's key directory", {}, {
-      why: `${(err instanceof Error ? err.message : String(err)).replace(/\.$/, "")}.`,
-      next: verb === "register" ? "rt team keys register" : "rt team keys reset",
+      why: `${(err instanceof Error ? err.message : String(err)).replace(/\.$/, "")}. rt kept what is left to do, and finishes it the next time this runs.`,
+      next: "rt team keys register",
     });
   }
+  deps.probes.removeFile(keysLinkPendingPath(deps.probes.home, o.slug));
+  return linked;
 }
 
 /**
@@ -430,7 +451,7 @@ async function registerLocked(deps: KeysDeps, username: string, ref: ForgeRef, s
     await addKey(ref, deps, publicKey);
   }
   const fingerprint = await viaSshKeygen("register", () => deps.fingerprint(publicKey));
-  const linked = await linkKey(deps, "register", { slug, username, publicKey, dropKeys: [], oldFingerprint: null });
+  const linked = await linkKey(deps, { slug, username, publicKey, dropKeys: [], oldFingerprint: null });
   return { fingerprint, registered: true, removed: [], minted, added, ...(linked === null ? {} : { linked }) };
 }
 
@@ -470,6 +491,11 @@ async function resetLocked(deps: KeysDeps, username: string, ref: ForgeRef, all:
   // The pending record keeps register from putting the old key back if this run stops before the keychain changes.
   const pendingPath = keysResetPendingPath(deps.probes.home);
   if (current !== null) deps.probes.writeFile(pendingPath, JSON.stringify({ publicKey: current, account, slug }));
+  // What the org's key directory will owe once these keys leave the forge, kept before they do, so a stop anywhere after is finished by the next run.
+  const oldFingerprint = current === null ? null : await viaSshKeygen("reset", () => deps.fingerprint(current));
+  const dropKeys = [...new Set([...(current === null ? [] : [current]), ...targets.map((key) => key.key)].map(normalizeKey))];
+  const owed = readLinkPending(deps.probes, slug);
+  deps.probes.writeFile(keysLinkPendingPath(deps.probes.home, slug), JSON.stringify({ dropKeys: [...new Set([...(owed?.dropKeys ?? []), ...dropKeys])], oldFingerprint: owed?.oldFingerprint ?? oldFingerprint }));
   const removed: string[] = [];
   const failed: string[] = [];
   for (const [i, key] of targets.entries()) {
@@ -491,9 +517,7 @@ async function resetLocked(deps: KeysDeps, username: string, ref: ForgeRef, all:
     .join(", and ");
   await addKey(ref, deps, publicKey, `${stand}.`);
   const fingerprint = await viaSshKeygen("reset", () => deps.fingerprint(publicKey));
-  const oldFingerprint = current === null ? null : await viaSshKeygen("reset", () => deps.fingerprint(current));
-  const dropKeys = [...new Set([...(current === null ? [] : [current]), ...targets.map((key) => key.key)].map(normalizeKey))];
-  const linked = await linkKey(deps, "reset", { slug, username, publicKey, dropKeys, oldFingerprint });
+  const linked = await linkKey(deps, { slug, username, publicKey, dropKeys, oldFingerprint });
   return {
     ...(linked === null ? {} : { linked }),
     fingerprint,
@@ -542,7 +566,7 @@ export function keysBlocks(verb: "register" | "reset", result: KeysResult, org =
     out.kv("fingerprint", result.fingerprint),
   ];
   if (result.linked !== undefined) {
-    blocks.push(out.line("done", "Signed this Mac's key into the org's key directory", result.linked.slice(0, 12)));
+    blocks.push(out.line("done", "Signed this Mac's key change into the org's data", result.linked.slice(0, 12)));
     blocks.push(out.callout("next", ["It reaches the org with your next push: ", out.cmd(`rt team push${org}`)]));
   }
   if (verb === "reset") {

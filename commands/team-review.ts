@@ -11,10 +11,10 @@ import { exitUserError, UserActionableError } from "../lib/errors.ts";
 import { envelope } from "../lib/setup/contract.ts";
 import { createRealProbes, type Probes } from "../lib/setup/probes.ts";
 import { discoverOrgs } from "../lib/setup/team-settings.ts";
-import { commitSigned, manifestAt, scopeName } from "../lib/team/signing/commit-signed.ts";
+import { manifestAt, scopeName } from "../lib/team/signing/commit-signed.ts";
 import { manifestHash } from "../lib/team/signing/manifest.ts";
 import { orgContext, realOrgSigning, type OrgContext, type OrgSigning } from "../lib/team/signing/org-writes.ts";
-import { holdsScopeRole, revertScope } from "../lib/team/signing/revert.ts";
+import { holdsScopeRole, keepScope, revertScope } from "../lib/team/signing/revert.ts";
 import type { ScopeId } from "../lib/team/signing/types.ts";
 import { readTeamLocal } from "../lib/team/team-local.ts";
 import * as out from "../lib/ui/out.ts";
@@ -101,15 +101,17 @@ async function pickHeldScope(deps: ReviewDeps, slug: string, json: boolean): Pro
   return picked;
 }
 
-type Held = { c: OrgContext; scope: ScopeId; change: HeldChange; staleLink: { manifestHash: string; seq: number; commit: string } };
+type Held = { c: OrgContext; scope: ScopeId; change: HeldChange };
 
 async function heldChange(deps: ReviewDeps, slug: string, scope: ScopeId): Promise<Held> {
   const c = await orgContext(deps.probes, slug, { signing: deps.signing ?? realOrgSigning() });
   if (!c.signed || c.record === null) throw new UserActionableError("review-not-signed", `The ${slug} org's data is not signed on this Mac, so there is nothing to review`);
   const outcome = c.record.outcomes[scope];
   if (outcome?.kind !== "stale-signer") throw new UserActionableError("review-nothing-held", `Nothing in ${scopeName(scope)} waits for a review`);
-  const stale = await manifestAt(c.git, outcome.tip, scope);
-  if (stale === null) throw new UserActionableError("review-unreadable", `rt cannot read the held change to ${scopeName(scope)}`);
+  if (outcome.link === undefined) throw new UserActionableError("review-needs-a-check", `rt needs a fresh check of ${scopeName(scope)} first`, {}, { next: `rt team pull --team ${slug}` });
+  // The held link itself, never whatever sits at the tip on top of it.
+  const stale = await manifestAt(c.git, outcome.link.commit, scope);
+  if (stale === null || manifestHash(stale) !== outcome.link.manifestHash) throw new UserActionableError("review-unreadable", `rt cannot read the held change to ${scopeName(scope)}`);
   const before = outcome.at === null ? null : await manifestAt(c.git, outcome.at.commit, scope);
   const was = new Map((before?.body.files ?? []).map((f) => [f.path, f]));
   const now = new Map(stale.body.files.map((f) => [f.path, f]));
@@ -121,11 +123,10 @@ async function heldChange(deps: ReviewDeps, slug: string, scope: ScopeId): Promi
   }
   for (const path of was.keys()) if (!now.has(path)) files.push({ path, change: "removed" });
   files.sort((a, b) => a.path.localeCompare(b.path));
-  const signedAt = (await c.git.run(["log", "-1", "--format=%cI", outcome.tip])).stdout.trim();
+  const signedAt = (await c.git.run(["log", "-1", "--format=%cI", outcome.link.commit])).stdout.trim();
   return {
     c,
     scope,
-    staleLink: { manifestHash: manifestHash(stale), seq: stale.body.seq, commit: outcome.tip },
     change: { scope, signer: stale.body.signer.username, signedAt, files, lastAccepted: outcome.at === null ? null : { seq: outcome.at.seq, commit: outcome.at.commit } },
   };
 }
@@ -138,30 +139,21 @@ async function mayReview(deps: ReviewDeps, slug: string, h: Held): Promise<strin
   return username;
 }
 
-/** Keep: a link with the tip's files signed by the reviewer, chained on the held link. */
-async function keep(deps: ReviewDeps, slug: string, h: Held): Promise<string> {
+async function reviewer(deps: ReviewDeps, slug: string) {
   const signer = await (deps.signing ?? realOrgSigning()).signer(deps.probes, slug);
-  const r = await commitSigned({
-    git: h.c.git,
-    p: deps.probes,
-    org: slug,
-    record: h.c.record,
-    signer,
-    identity: h.c.identity,
-    branch: h.c.branch,
-    message: `keep the change to ${scopeName(h.scope)} signed by ${h.change.signer}`,
-    stage: async () => {},
-    baseOverride: { [h.scope]: h.staleLink },
-    force: [h.scope],
-  });
-  if (r.commit === null) throw new UserActionableError("review-held", `rt held the review: ${(r.held[0]?.why ?? "nothing could be signed").replace(/\.$/, "")}`);
+  if (signer === null) throw new UserActionableError("review-held", "rt held the review: this Mac has no signing key", {}, { next: "rt team keys register" });
+  return signer;
+}
+
+/** Keep: the held link's own files, signed by the reviewer as its next link. */
+async function keep(deps: ReviewDeps, slug: string, h: Held): Promise<string> {
+  const r = await keepScope({ git: h.c.git, p: deps.probes, org: slug, record: h.c.record!, scope: h.scope, signer: await reviewer(deps, slug), identity: h.c.identity, branch: h.c.branch });
+  if ("skipped" in r) throw new UserActionableError("review-held", `rt held the review: ${r.skipped.replace(/\.$/, "")}`);
   return r.commit;
 }
 
 async function putBack(deps: ReviewDeps, slug: string, h: Held): Promise<string> {
-  const signer = await (deps.signing ?? realOrgSigning()).signer(deps.probes, slug);
-  if (signer === null) throw new UserActionableError("review-held", "rt held the review: this Mac has no signing key", {}, { next: "rt team keys register" });
-  const r = await revertScope({ git: h.c.git, p: deps.probes, org: slug, record: h.c.record!, scope: h.scope, signer, identity: h.c.identity, branch: h.c.branch, allow: ["stale-signer"] });
+  const r = await revertScope({ git: h.c.git, p: deps.probes, org: slug, record: h.c.record!, scope: h.scope, signer: await reviewer(deps, slug), identity: h.c.identity, branch: h.c.branch, allow: ["stale-signer"] });
   if ("skipped" in r) throw new UserActionableError("review-held", `rt held the review: ${r.skipped.replace(/\.$/, "")}`);
   return r.commit;
 }
@@ -197,11 +189,12 @@ export async function teamReview(args: string[], _ctx: CommandContext = {}, deps
     const slug = pickOrg(deps.probes, args);
     const scope = parseScope(args) ?? (await pickHeldScope(deps, slug, json));
     const held = await heldChange(deps, slug, scope);
-    if (json && !keepIt && !putItBack) return deps.print(JSON.stringify(envelope(held.change)));
+    // Before the --json view too: the console offers its buttons only to someone who can press them.
     await mayReview(deps, slug, held);
+    if (json && !keepIt && !putItBack) return deps.print(JSON.stringify(envelope(held.change)));
     let decision: "keep" | "put-back" | null = keepIt ? "keep" : putItBack ? "put-back" : null;
     if (decision === null) {
-      if (!deps.isTTY()) {
+      if (!deps.isTTY() || process.env.RT_BATCH) {
         throw new UserActionableError("review-needs-a-choice", `Say what to do with the held change to ${scopeName(scope)}`, {}, {
           why: "With no terminal to ask at, pass --keep to re-sign it as you, or --put-back to revert it.",
           next: `rt team review ${scope === "org" ? "org" : scope.slice("team:".length)} --put-back --team ${slug}`,

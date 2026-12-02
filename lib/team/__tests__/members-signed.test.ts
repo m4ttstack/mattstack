@@ -29,6 +29,17 @@ describe("removing a person from a signed org", () => {
     expect(outcomes["team:widgets"]?.kind).toBe("accepted");
   });
 
+  test("an admin removing an org owner is refused before anything is written", async () => {
+    const w = await chainWorld();
+    await walkToHead(w);
+    const store = w.git_("show", "HEAD:mattstack/org/settings.org.jsonc");
+    const before = headOf(w);
+    await expect(removeSignerInSignedOrg(w.p, "acme", "owner1", { signing: { signer: async () => w.signers.dev1!, live: async () => w.live } })).rejects.toMatchObject({ code: "members-remove-owner" });
+    expect(headOf(w)).toBe(before);
+    expect(w.git_("status", "--porcelain")).toBe("");
+    expect(w.git_("show", "HEAD:mattstack/org/settings.org.jsonc")).toBe(store);
+  });
+
   test("an unsigned org is left to the daemon's commit, as before", async () => {
     const { orgWorld } = await import("./org-world.ts");
     const w = orgWorld();

@@ -42,7 +42,7 @@ import { canonicalHandle, realReadAdminSecret, realReadLocalSecret, revokeBoard,
 import { storedForgeToken } from "./stored-forge-token.ts";
 import { scrub } from "./redact.ts";
 import { assertMayWrite, roleFor, rolesFor } from "./roles.ts";
-import { orgOwnersAsk, writeRefusalFor } from "../../packages/rt-client/src/settings/org-roles.ts";
+import { orgOwnersAsk, roleOf, writeRefusalFor } from "../../packages/rt-client/src/settings/org-roles.ts";
 import { followRosterChange } from "./admin-secrets.ts";
 import { rotateSupportKey } from "../support/org-key.ts";
 import * as out from "../ui/out.ts";
@@ -196,6 +196,17 @@ function rolesWithout(raw: unknown, handle: string): unknown {
   return { ...roles, ...(roles.owners === undefined ? {} : { owners: strip(roles.owners) }), ...(roles.admins === undefined ? {} : { admins: strip(roles.admins) }), ...(teams === undefined ? {} : { teams }) };
 }
 
+/** On a signed org a removal takes the person off every role, and only an org owner may change the owners. */
+export function signedRemovalRefusal(p: Probes, slug: string, handle: string): UserActionableError | null {
+  if (!orgIsSigned(slug, p.home)) return null;
+  const roles = rolesFor(p, slug);
+  if (roleOf(handle, roles).kind !== "org-owner" || roleFor(p, slug).kind === "org-owner") return null;
+  const owners = (roles.owners.length > 0 ? roles.owners : roles.admins).filter((u) => canonicalHandle(u) !== canonicalHandle(handle));
+  return new UserActionableError("members-remove-owner", `Only an org owner can remove ${handle}, who is an org owner`, {}, {
+    why: owners.length > 0 ? `Removing them takes them off every role, which only an org owner may do. Ask ${owners.join(" or ")}.` : "Removing them takes them off every role, which only an org owner may do.",
+  });
+}
+
 /**
  * On a signed org, takes `handle` off every role and commits the org store through `commitSigned`, which in the same
  * commit deletes their key directory entry and re-signs every scope they last signed. Null on an unsigned org, whose
@@ -203,6 +214,8 @@ function rolesWithout(raw: unknown, handle: string): unknown {
  */
 export async function removeSignerInSignedOrg(p: Probes, slug: string, handle: string, o: { signing?: OrgSigning } = {}): Promise<CommitSignedResult | null> {
   if (!orgIsSigned(slug, p.home)) return null;
+  const refused = signedRemovalRefusal(p, slug, handle);
+  if (refused !== null) throw refused;
   const file = orgStoreFile(p.home, slug);
   const text = p.readFile(file) ?? "{}";
   const roles = (parseJsonc(text) as Record<string, unknown> | undefined)?.["mattstack.org"];
@@ -494,6 +507,8 @@ export async function membersRemove(
   seams: MembersSeams = realMembersSeams(),
 ): Promise<MembersRemoveResult> {
   assertMayWrite(p, slug, ".sops.yaml");
+  const ownerRefusal = signedRemovalRefusal(p, slug, handle);
+  if (ownerRefusal !== null) throw ownerRefusal;
 
   if (agePublicKey !== undefined && !isValidAgePublicKey(agePublicKey)) {
     throw new UserActionableError("invalid-age-key", "That is not a valid age key", {}, {

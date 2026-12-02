@@ -186,7 +186,7 @@ describe("a signed org", () => {
     const result = await registerKey(await keysContext(deps, ARGS), deps);
     expect(result.linked).toBe("1234567890abcdef");
     expect(calls).toEqual([{ slug: "acme", username: "dev1", publicKey: expect.stringMatching(/^ssh-ed25519 /), dropKeys: [], oldFingerprint: null }]);
-    expect(renderPlain(keysBlocks("register", result))).toContain("Signed this Mac's key into the org's key directory");
+    expect(renderPlain(keysBlocks("register", result))).toContain("Signed this Mac's key change into the org's data");
   });
 
   test("reset links the new key, drops the old one, and names the old key's fingerprint for the re-sign", async () => {
@@ -201,6 +201,25 @@ describe("a signed org", () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]).toMatchObject({ slug: "acme", username: "dev1", dropKeys: [old], oldFingerprint: before.fingerprint });
     expect(calls[0]!.publicKey).not.toBe(old);
+  });
+
+  test("a reset whose link fails is finished by the next register: the old key is dropped and what it signed re-signed", async () => {
+    const { keychain, deps } = world("dev1");
+    const ctx = await keysContext(deps, ARGS);
+    const before = await registerKey(ctx, deps);
+    const { publicKey: old } = await ensureSigningKey(keychain);
+    deps.keyLink = async () => {
+      throw new Error("the forge did not answer");
+    };
+    await expect(resetKeys(ctx, deps, false)).rejects.toMatchObject({ code: "keys-link-failed", next: "rt team keys register" });
+    const calls: Linked[] = [];
+    deps.keyLink = async (o) => (calls.push(o), "0123456789abcdef");
+    const result = await registerKey(ctx, deps);
+    expect(result.linked).toBe("0123456789abcdef");
+    expect(calls).toEqual([expect.objectContaining({ dropKeys: [old], oldFingerprint: before.fingerprint })]);
+    calls.length = 0;
+    await registerKey(ctx, deps);
+    expect(calls).toEqual([expect.objectContaining({ dropKeys: [], oldFingerprint: null })]);
   });
 
   test("an unsigned org gets no link and no line about one", async () => {

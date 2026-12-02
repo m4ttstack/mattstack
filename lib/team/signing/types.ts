@@ -55,7 +55,8 @@ export type TrustState = {
 export type Outcome =
   | { kind: "accepted"; link: AcceptedLink }
   | { kind: "unverifiable"; at: AcceptedLink | null }
-  | { kind: "stale-signer"; at: AcceptedLink | null; tip: string }
+  /** `link`: the held link itself, the newest one whose signer lost access; absent from a record written before it existed. */
+  | { kind: "stale-signer"; at: AcceptedLink | null; tip: string; link?: AcceptedLink }
   | { kind: "tampered"; at: AcceptedLink | null; reason: string }
   | { kind: "rewound" }
   | { kind: "cant-bridge"; at: AcceptedLink | null; reason: string }
