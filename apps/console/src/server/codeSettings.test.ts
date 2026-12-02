@@ -267,6 +267,11 @@ describe('GET /api/settings/code', () => {
       send('PUT', `/${KEY}`, { ts: VALID_TS, team: 'widgets' })
     );
     expect(saved.status).toBe(200);
+    // Code runs only once signed: stand in for the push and acceptance.
+    signedCopy({
+      [codeRel('ts')]: readFileSync(codePath('ts'), 'utf8'),
+      [codeRel('js')]: readFileSync(codePath('js'), 'utf8'),
+    });
     const body = await list(a);
     expect(body.settings.find(s => s.key === KEY)?.state).toBe('ok');
     expect(body.replaced).toEqual({ 'board.ready': [KEY] });
