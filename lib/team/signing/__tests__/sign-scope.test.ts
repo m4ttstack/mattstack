@@ -37,6 +37,11 @@ describe("signScope", () => {
     expect(await verifySig(signedBytes(m.body), m.sig, "dev2", signer.publicKey)).toBe(true);
   });
 
+  test("a manifest larger than a signed file may be is refused before signing", async () => {
+    const many: FileEntry[] = Array.from({ length: 30_000 }, (_, i) => ({ path: `mattstack/teams/widgets/${String(i).padStart(6, "0")}-${"p".repeat(80)}.md`, mode: "100644", sha256: "3".repeat(64) }));
+    await expect(signScope({ ...base(), entries: many, prev: null })).rejects.toThrow(/too large/);
+  });
+
   test("the next link chains by seq and prev hash", async () => {
     const m1 = await signScope({ ...base(), prev: null });
     const m2 = await signScope({ ...base(), prev: m1 });

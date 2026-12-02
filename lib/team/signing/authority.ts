@@ -10,25 +10,31 @@ import { FORGE_HANDLE_RE } from "./types.ts";
 export type KeyDirectory = Record<string, string[]>;
 
 /** `layout` is the marker's layout at that commit. */
-export type OrgState = { roles: OrgRoles; keys: KeyDirectory; storeText: string | null; layout: number };
+/** `keysMalformed`: keys.json is present but not a map of usernames to key lists, so `keys` reads empty and the link is refused. */
+export type OrgState = { roles: OrgRoles; keys: KeyDirectory; storeText: string | null; layout: number; keysMalformed?: boolean };
 
 export type LinkKind = "normal" | "self-service" | "recovery";
 
-export function parseKeyDirectory(text: string | null): KeyDirectory {
+/** Null for a keys.json that is present but malformed; an absent one is an empty directory. */
+export function parseKeyDirectoryStrict(text: string | null): KeyDirectory | null {
   if (text === null) return {};
   let raw: unknown;
   try {
     raw = JSON.parse(text);
   } catch {
-    return {};
+    return null;
   }
-  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return {};
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
   const out: KeyDirectory = {};
   for (const [user, keys] of Object.entries(raw)) {
-    if (!FORGE_HANDLE_RE.test(user) || !Array.isArray(keys) || !keys.every((k) => typeof k === "string")) return {};
+    if (!FORGE_HANDLE_RE.test(user) || !Array.isArray(keys) || !keys.every((k) => typeof k === "string")) return null;
     out[user] = keys;
   }
   return out;
+}
+
+export function parseKeyDirectory(text: string | null): KeyDirectory {
+  return parseKeyDirectoryStrict(text) ?? {};
 }
 
 function bare(key: string): string {
@@ -71,7 +77,10 @@ export function classifyOrgLink(o: { prior: OrgState; next: OrgState; signer: st
     isDeepStrictEqual(o.prior.roles, o.next.roles) &&
     o.prior.storeText === o.next.storeText &&
     o.prior.layout === o.next.layout;
-  return onlyOwnEntry ? "self-service" : "normal";
+  if (onlyOwnEntry) return "self-service";
+  // Any other org link from a signer who is not an org admin or owner (a team owner) can only be a recovery: a repo admin
+  // may recover whatever role they hold, under the same live checks.
+  return isOrgAdmin(roleOf(o.signer, o.prior.roles)) ? "normal" : "recovery";
 }
 
 export function keyChangeRefusal(o: { prior: OrgState; next: OrgState; signer: string }): string | null {
@@ -90,6 +99,7 @@ export function orgLinkRefusal(o: { prior: OrgState; next: OrgState; signer: str
   const after = parseStoreTextStrict(ORG_STORE_REL, o.next.storeText ?? "");
   if (after === null) return "The org's settings store does not parse.";
   if (hasMalformedOrgBlock(after)) return "The org's admins and owners must each be a list of usernames, and its teams a group of named teams.";
+  if (o.next.keysMalformed) return "The org's signing keys file must map each username to a list of keys.";
   if (o.kind === "recovery" && effectiveOwners(o.next.roles).length === 0) return "A recovery link must name at least one org owner.";
   if (o.kind !== "normal") return null;
   const role = roleOf(o.signer, o.prior.roles);
