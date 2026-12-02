@@ -1,5 +1,4 @@
 import type { CodeWarning } from '../../code/runner.ts';
-import { Sep } from './Sep.tsx';
 
 const LABEL: Record<string, string> = {
   'board.code.ready': 'ready',
@@ -16,9 +15,12 @@ export function CodeWarnings({ warnings }: { warnings: CodeWarning[] }) {
       {warnings.map(w =>
         w.kind === 'convert' ? (
           <div key={`${w.key}:convert`} className="tui-banner" role="status">
-            this team's ready and turn settings can move to team code
-            <Sep />
-            run <code>rt settings code convert</code>
+            <p className="tui-banner-title">
+              ready and turn settings can move to code
+            </p>
+            <p className="tui-banner-detail">
+              run <code>rt settings code convert</code>
+            </p>
           </div>
         ) : (
           <div
@@ -26,12 +28,13 @@ export function CodeWarnings({ warnings }: { warnings: CodeWarning[] }) {
             className="tui-banner"
             data-intent="bad"
             role="alert"
-            title={w.message}
           >
-            ⚠ team code for {LABEL[w.key] ?? w.key} isn't running, so the board
-            uses the built-in rule
-            <Sep />
-            {w.message}
+            <p className="tui-banner-title">
+              ⚠ {LABEL[w.key] ?? w.key} code failed
+            </p>
+            <p className="tui-banner-detail">
+              {w.message} Using the built-in rule for now.
+            </p>
           </div>
         )
       )}
