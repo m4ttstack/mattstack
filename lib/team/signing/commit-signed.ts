@@ -31,6 +31,8 @@ export type CommitSignedInput = {
   paths?: string[];
   /** The forge's key list for a promotion's re-check; defaults to the forge's public listing. */
   live?: Pick<LiveChecks, "forgeKeys">;
+  /** Replace HEAD with a signed copy of it: sign what HEAD changed against its parent. A held scope's content leaves the commit and stays staged. */
+  amend?: boolean;
 };
 
 /** A git step failed; `result` is the step's own output, so a caller can report it as it did before signing existed. */
@@ -134,7 +136,11 @@ async function signedCommit(o: CommitSignedInput, dir: string, gitDir: string, s
   const real = runner(o.p, dir);
   const ix = runner(o.p, dir, scratch);
   const head = (await must(real, "rev-parse", ["rev-parse", "--verify", "HEAD"])).trim();
-  if (o.paths !== undefined) {
+  // An amend signs what HEAD changed against its parent; the real index (other staged work) plays no part.
+  const ref = o.amend ? (await must(real, "rev-parse", ["rev-parse", "--verify", `${head}^`])).trim() : head;
+  if (o.amend) {
+    await must(ix, "read-tree", ["read-tree", head]);
+  } else if (o.paths !== undefined) {
     await must(ix, "read-tree", ["read-tree", head]);
     await must(ix, "add", ["add", "-A", "--", ...o.paths]);
   } else if (existsSync(join(gitDir, "index"))) {
@@ -142,23 +148,26 @@ async function signedCommit(o: CommitSignedInput, dir: string, gitDir: string, s
   } else {
     await must(ix, "read-tree", ["read-tree", head]);
   }
-  const plan = await planSigning(o, ix, head);
+  const plan = await planSigning(o, ix, ref);
   // Held paths are unstaged from the real index too, but only within `paths` when given, so other staged work stays staged.
-  const heldPaths = plan.held.size === 0 ? [] : await pathsOfScopes(o.git, real, head, [...plan.held.keys()], o.paths);
+  // After an amend the real index still holds the old HEAD's content for them, which now reads as staged.
+  const heldPaths = plan.held.size === 0 || o.amend ? [] : await pathsOfScopes(o.git, real, head, [...plan.held.keys()], o.paths);
   const held = [...plan.held].map(([scope, why]) => ({ scope, why }));
   const tree = (await must(ix, "write-tree", ["write-tree"])).trim();
-  const headTree = (await must(real, "rev-parse", ["rev-parse", `${head}^{tree}`])).trim();
-  if (plan.sign.length === 0 || tree === headTree) {
+  const refTree = (await must(real, "rev-parse", ["rev-parse", `${ref}^{tree}`])).trim();
+  if (plan.sign.length === 0 || tree === refTree) {
     if (heldPaths.length > 0) await real(["reset", "-q", "--", ...heldPaths]);
+    // Nothing of an amended commit could be signed: it leaves history, and its content stays staged.
+    if (o.amend) await must(real, "update-ref", ["update-ref", "-m", "rt signing: held the commit's content", "HEAD", ref, head]);
     return { commit: null, signed: [], held, record: o.record };
   }
-  const commit = (await must(real, "commit-tree", ["commit-tree", tree, "-p", head, "-m", o.message])).trim();
+  const commit = (await must(real, "commit-tree", ["commit-tree", tree, "-p", ref, "-m", o.message])).trim();
   await must(real, "update-ref", ["update-ref", "-m", `commit (rt signed): ${o.message.split("\n")[0]}`, "HEAD", commit, head]);
   for (const [path, text] of plan.staged) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     writeFileSync(join(dir, path), text);
   }
-  const committed = zList(await must(real, "diff", ["diff", "--name-only", "-z", "--no-renames", head, commit]));
+  const committed = o.amend ? [...plan.staged.keys()] : zList(await must(real, "diff", ["diff", "--name-only", "-z", "--no-renames", head, commit]));
   const resetPaths = [...new Set([...committed, ...heldPaths])];
   if (resetPaths.length > 0) await must(real, "reset", ["reset", "-q", "--", ...resetPaths]);
   let record = o.record!;
