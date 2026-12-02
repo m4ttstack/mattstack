@@ -140,6 +140,11 @@ function readHeadSha(homeDir: string, org: string): string | null {
   return packedRef(homeDir, org, m[1]!);
 }
 
+/** The branch whose trust record serves this org's clone: HEAD's branch, or for a detached clone the data branch this Mac remembers. */
+export function trustRecordBranchOf(org: string, homeDir: string = ambientHome()): string | null {
+  return recordBranch(homeDir, org);
+}
+
 /** A detached clone reads the record of the data branch this Mac remembers for the org. */
 function recordBranch(h: string, org: string): string | null {
   const branch = headBranch(h, org);

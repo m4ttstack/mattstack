@@ -531,6 +531,43 @@ describe("joinRedeem", () => {
     return fakeProbes({ home: HOME, now: NOW, ...overrides, exec, files: { [ORG_STORE]: rosterWith("dev2"), ...(overrides?.files ?? {}) } });
   }
 
+  const ANCHOR = { v: 1 as const, identity: { host: "github.com", path: "acme/team" }, branch: "main", mark: "a".repeat(40), scopes: { org: { manifestHash: "1".repeat(64), seq: 1 } } };
+
+  test("an invite carrying an anchor has it accepted in the fresh clone before the redeem", async () => {
+    const p = redeemProbes();
+    const relay = fakeRelay({ fetch: relayServing({ ...POINTER, anchor: ANCHOR }) });
+    const accepted: { anchor: unknown; dir: string }[] = [];
+    const { seams } = baseJoinRedeemSeams({
+      acceptAnchor: async (_p, anchor, _pointer, dir) => {
+        accepted.push({ anchor, dir });
+        relay.callOrder.push("anchor");
+      },
+    });
+    await joinRedeem(p, relay.client, () => NO_SECRETS, { code: CODE }, seams);
+    expect(accepted).toEqual([{ anchor: ANCHOR, dir: TEAM_DIR }]);
+    expect(relay.callOrder).toEqual(["fetch", "anchor", "redeem", "reply"]);
+  });
+
+  test("an anchor this Mac refuses leaves the invite unused", async () => {
+    const p = redeemProbes();
+    const relay = fakeRelay({ fetch: relayServing({ ...POINTER, anchor: ANCHOR }) });
+    const { seams } = baseJoinRedeemSeams({
+      acceptAnchor: async () => {
+        throw new Error("the anchor names a commit this copy does not have");
+      },
+    });
+    await expect(joinRedeem(p, relay.client, () => NO_SECRETS, { code: CODE }, seams)).rejects.toMatchObject({ code: "invite-anchor-refused" });
+    expect(relay.redeemCalls).toEqual([]);
+  });
+
+  test("an invite with no anchor accepts none", async () => {
+    const p = redeemProbes();
+    let called = false;
+    const { seams } = baseJoinRedeemSeams({ acceptAnchor: async () => { called = true; } });
+    await joinRedeem(p, fakeRelay().client, () => NO_SECRETS, { code: CODE }, seams);
+    expect(called).toBe(false);
+  });
+
   test("clones, redeems after the clone, and posts a reply blob the inviter can open", async () => {
     const p = redeemProbes();
     const relay = fakeRelay();

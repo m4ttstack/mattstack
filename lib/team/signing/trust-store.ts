@@ -1,6 +1,6 @@
 import { chmodSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeSync } from "fs";
 import { dirname, join } from "path";
-import { trustBranchDir, trustCopyDir, trustLockPath, trustRecordPath, trustScopeDir } from "../../../packages/rt-client/src/settings/trust-paths.ts";
+import { TRUST_LOCK_OWNER, trustBranchDir, trustCopyDir, trustLockPath, trustRecordPath, trustRecordPathUnder, trustScopeDir } from "../../../packages/rt-client/src/settings/trust-paths.ts";
 import { sha256Hex } from "./canonical.ts";
 import { blobs, isAncestor, lsTree, type Git } from "./git.ts";
 import { manifestHash, manifestPath, parseManifest } from "./manifest.ts";
@@ -38,8 +38,8 @@ function malformed(path: string, why: string): Error {
 }
 
 /** Null only when no record exists; a record that is there but unreadable throws, so it never reads as "not anchored". */
-export function loadTrustRecord(org: string, branch: string): TrustRecord | null {
-  const path = trustRecordPath(org, branch);
+export function loadTrustRecord(org: string, branch: string, home?: string): TrustRecord | null {
+  const path = home === undefined ? trustRecordPath(org, branch) : trustRecordPathUnder(home, org, branch);
   let text: string;
   try {
     text = readFileSync(path, "utf8");
@@ -191,7 +191,6 @@ function prune(record: TrustRecord, replaced: TrustRecord | null): void {
 
 const LOCK_WAIT_MS = 50;
 const LOCK_TRIES = 200;
-const LOCK_OWNER = "owner";
 
 /** The walk started from a trust state another writer has since replaced; walk again from the saved record. */
 export class StaleWalkError extends Error {
@@ -205,7 +204,7 @@ export function releaseTrustLock(org: string, branch: string, token: string): vo
   const lock = trustLockPath(org, branch);
   let owner: string | null = null;
   try {
-    owner = readFileSync(join(lock, LOCK_OWNER), "utf8");
+    owner = readFileSync(join(lock, TRUST_LOCK_OWNER), "utf8");
   } catch {
     owner = null;
   }
@@ -228,7 +227,7 @@ export async function withTrustLock<T>(org: string, branch: string, fn: () => T 
       if ((err as NodeJS.ErrnoException).code === "EEXIST") return false;
       throw err;
     }
-    writeDurably(join(lock, LOCK_OWNER), token);
+    writeDurably(join(lock, TRUST_LOCK_OWNER), token);
     return true;
   };
   const tries = o.tries ?? LOCK_TRIES;

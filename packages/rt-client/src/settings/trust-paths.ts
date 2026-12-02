@@ -41,6 +41,9 @@ export function trustRecordPathUnder(homeDir: string, org: string, branch: strin
   return join(trustOrgDirUnder(homeDir, org), `${branchSegment(branch)}.json`);
 }
 
+/** The file inside a record lock that names its holder, so only the holder releases it. */
+export const TRUST_LOCK_OWNER = "owner";
+
 /** The mkdir lock every writer of one record takes, the org move included. */
 export function trustLockPath(org: string, branch: string): string {
   return trustLockPathUnder(home(), org, branch);
