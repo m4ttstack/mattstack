@@ -668,3 +668,44 @@ describe("usher round 8: the pending record", () => {
   });
 });
 
+describe("CodeRabbit on 8e84b43: lock markers", () => {
+  test("a marker older than ten minutes is cleared even when its pid answers", async () => {
+    const { deps } = world("owner1");
+    deps.probes.mkdirp(keysLockPath(HOME));
+    const old = `${keysLockPath(HOME)}/reused`;
+    deps.probes.writeFile(old, `${Date.now() - 3_600_000} ${process.pid}-reused`);
+    expect((await resetKeys(await keysContext(deps, ARGS), { ...deps, lockWaitMs: 1 }, false)).registered).toBe(true);
+    expect(deps.probes.exists(old)).toBe(false);
+  });
+
+  test("each announce uses a fresh marker name, so a withdrawn marker's path is never published again", async () => {
+    const { deps } = world("owner1");
+    const rename = deps.probes.rename.bind(deps.probes);
+    let rivals = 0;
+    const published: string[] = [];
+    const probes = Object.assign(Object.create(deps.probes), {
+      rename: (from: string, to: string) => {
+        rename(from, to);
+        if (from.includes("/.tmp-")) {
+          published.push(to);
+          // A rival announces twice, then goes away.
+          if (rivals < 2) {
+            rivals++;
+            deps.probes.writeFile(`${keysLockPath(HOME)}/rival`, `${Date.now()} ${process.pid}-rival`);
+          } else deps.probes.removeFile(`${keysLockPath(HOME)}/rival`);
+        }
+      },
+      readDir: (path: string) => deps.probes.readDir(path),
+    });
+    // The rival leaves between this run's tries: drop it whenever this run withdraws.
+    const removeFile = deps.probes.removeFile.bind(deps.probes);
+    probes.removeFile = (path: string) => {
+      removeFile(path);
+      if (!path.endsWith("/rival")) removeFile(`${keysLockPath(HOME)}/rival`);
+    };
+    expect((await registerKey(await keysContext(deps, ARGS), { ...deps, probes, lockWaitMs: 1 })).registered).toBe(true);
+    expect(published.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(published).size).toBe(published.length);
+  });
+});
+
