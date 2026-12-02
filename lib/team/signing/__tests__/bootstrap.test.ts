@@ -48,11 +48,11 @@ function world(): World {
 }
 
 /** The admin's conversion: `edit` runs before signing; `after` may rewrite staged manifests. Returns the commit. */
-async function convert(w: World, o: { signer?: string; edit?: (root: string) => void; after?: (root: string) => Promise<void> } = {}): Promise<string> {
+async function convert(w: World, o: { signer?: string; as?: Signer; edit?: (root: string) => void; after?: (root: string) => Promise<void> } = {}): Promise<string> {
   o.edit?.(w.root);
   w.git("add", "-A");
   const git = gitAt(w.root);
-  await signAllScopes({ git, identity, branch: "main", signer: signers[o.signer ?? "dev1"]!, keys: { dev1: [signers.dev1!.publicKey], dev2: [signers.dev2!.publicKey] }, markerLayout: 6 });
+  await signAllScopes({ git, identity, branch: "main", signer: o.as ?? signers[o.signer ?? "dev1"]!, keys: { dev1: [signers.dev1!.publicKey], dev2: [signers.dev2!.publicKey] }, markerLayout: 6 });
   if (o.after !== undefined) {
     await o.after(w.root);
     w.git("add", "-A");
@@ -161,6 +161,38 @@ describe("bootstrapFromConversion", () => {
     writeFileSync(join(w.root, MARKER), `${JSON.stringify({ ...marker, layout: 6 }, null, 2)}\n`);
     w.git("commit", "-q", "-am", "forged marker");
     writeFileDurably(preBumpHeadPath("acme"), `${w.git("rev-parse", "HEAD").trim()}\n`);
+    const conversion = await convert(w);
+    expect(await boot(w, conversion)).toEqual({ hold: BOOTSTRAP_REANCHOR });
+  });
+
+  test("a conversion by an admin this Mac knew that fails its check holds, even when a later re-sign would pass", async () => {
+    const w = world();
+    await convert(w, { as: stranger });
+    const resigned = await convert(w, { edit: (root) => writeFileSync(join(root, "mattstack/org/notes.md"), "again\n") });
+    expect(await boot(w, resigned)).toEqual({ hold: BOOTSTRAP_ANCHOR });
+    expect(loadTrustRecord("acme", "main")).toBeNull();
+  });
+
+  test("a Mac whose pre-bump HEAD is a commit it never pushed still bootstraps from the conversion", async () => {
+    const w = world();
+    const base = w.preBump;
+    writeFileSync(join(w.root, "mattstack/org/local.md"), "not pushed\n");
+    w.git("add", "-A");
+    w.git("commit", "-q", "-m", "local only");
+    writeFileDurably(preBumpHeadPath("acme"), `${w.git("rev-parse", "HEAD").trim()}\n`);
+    w.git("reset", "-q", "--hard", base);
+    const conversion = await convert(w);
+    const r = await boot(w, conversion);
+    if (!("record" in r)) throw new Error(r.hold);
+    expect(r.record.state.start).toBe(conversion);
+  });
+
+  test("a layout-6 marker naming no role in the pre-bump HEAD's history holds, as the pull reads it signed", async () => {
+    const w = world();
+    writeFileSync(join(w.root, MARKER), `${JSON.stringify({ layout: 6 }, null, 2)}\n`);
+    w.git("commit", "-q", "-am", "forged marker");
+    writeFileDurably(preBumpHeadPath("acme"), `${w.git("rev-parse", "HEAD").trim()}\n`);
+    w.git("reset", "-q", "--hard", w.preBump);
     const conversion = await convert(w);
     expect(await boot(w, conversion)).toEqual({ hold: BOOTSTRAP_REANCHOR });
   });

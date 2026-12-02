@@ -1,9 +1,8 @@
 import { existsSync, readFileSync } from "fs";
 import { orgIsSigned } from "../../../packages/rt-client/src/settings/trust-serve.ts";
 import { markerScanPath, preBumpHeadPath } from "../../../packages/rt-client/src/settings/trust-paths.ts";
-import { parseStoreTextStrict } from "../../../packages/rt-client/src/settings/stores.ts";
 import type { Probes } from "../../setup/probes.ts";
-import { MARKER_REL } from "./authority.ts";
+import { MARKER_REL, markerLayoutOf } from "./authority.ts";
 import { checkOrg } from "./check-org.ts";
 import { manifestAt, type HeldScope } from "./commit-signed.ts";
 import { gitAt, isAncestor, type Git } from "./git.ts";
@@ -82,8 +81,8 @@ export async function signedFromHistory(org: string, git: Git, head: string, tip
   let signed = false;
   for (const c of r.stdout.split("\n").filter((l) => l !== "")) {
     const text = await git.run(["cat-file", "blob", `${c}:${MARKER_REL}`]);
-    const layout = text.code === 0 ? parseStoreTextStrict(MARKER_REL, text.stdout)?.global.layout : undefined;
-    if (typeof layout === "number" && layout >= SIGNED_LAYOUT) {
+    const layout = text.code === 0 ? markerLayoutOf(text.stdout) : null;
+    if (layout !== null && layout >= SIGNED_LAYOUT) {
       signed = true;
       break;
     }

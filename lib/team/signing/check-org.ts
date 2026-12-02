@@ -20,7 +20,14 @@ export async function checkOrg(o: { org: string; branch: string; identity: OrgId
   for (let attempt = 0; ; attempt++) {
     let record = loadTrustRecord(o.org, o.branch);
     if (record === null) {
-      const boot = await bootstrapFromConversion({ git: o.git, org: o.org, branch: o.branch, identity: o.identity, tip: o.tip, live: o.live });
+      let boot: Awaited<ReturnType<typeof bootstrapFromConversion>>;
+      try {
+        boot = await bootstrapFromConversion({ git: o.git, org: o.org, branch: o.branch, identity: o.identity, tip: o.tip, live: o.live });
+      } catch (err) {
+        // Another writer saved a record while the bootstrap applied its walk: walk again from what it saved.
+        if (!(err instanceof StaleWalkError) || attempt + 1 >= STALE_RETRIES) throw err;
+        continue;
+      }
       if ("hold" in boot) return { notAnchored: true, why: boot.hold };
       record = boot.record;
     }
