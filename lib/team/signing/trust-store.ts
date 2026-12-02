@@ -286,25 +286,30 @@ export async function syncPinTags(git: Git, record: TrustRecord): Promise<string
   for (const scope of scopesOf(record.state.scopes, record.local, record.serve)) {
     const commit = record.local[scope]?.commit ?? record.state.scopes[scope]?.commit;
     const ref = `refs/tags/${acceptedPinRef(scope)}`;
-    await setAsideShadowingBranch(git, record, acceptedPinRef(scope));
+    // A branch left in place would install in place of the tag, so its pack counts as stuck.
+    if (!(await setAsideShadowingBranch(git, record, acceptedPinRef(scope)))) {
+      failed.push(ref);
+      continue;
+    }
     const r = commit === undefined ? await git.run(["update-ref", "-d", ref]) : await git.run(["update-ref", ref, commit]);
     if (r.code !== 0 && commit !== undefined) failed.push(ref);
   }
   return failed;
 }
 
-/** A branch named like a pin is moved under refs/mattstack/shadowed/, so the commits it reached stay reachable, and said so. */
-async function setAsideShadowingBranch(git: Git, record: TrustRecord, pin: string): Promise<void> {
+/** A branch named like a pin is moved under refs/mattstack/shadowed/, so the commits it reached stay reachable, and said so. False when one is still there. */
+async function setAsideShadowingBranch(git: Git, record: TrustRecord, pin: string): Promise<boolean> {
   const branch = `refs/heads/${pin}`;
   const at = await git.run(["rev-parse", "--verify", "--quiet", branch]);
-  if (at.code !== 0) return;
+  if (at.code !== 0) return true;
   const aside = `refs/mattstack/shadowed/${pin.split("/").pop()}-${Date.now()}`;
   if ((await git.run(["update-ref", aside, at.stdout.trim()])).code !== 0) {
     warn("trust-store", `a branch named ${pin} would shadow the accepted pin, and rt could not set it aside, so it left it`, { context: { org: record.org } });
-    return;
+    return false;
   }
   await git.run(["update-ref", "-d", branch]);
   warn("trust-store", `moved the branch ${pin} to ${aside}: Claude Code would install it in place of the accepted pin`, { context: { org: record.org } });
+  return true;
 }
 
 async function repointPins(git: Git, record: TrustRecord): Promise<void> {

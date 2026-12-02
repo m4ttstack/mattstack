@@ -286,7 +286,7 @@ describe("signed orgs pin each team pack to its accepted commit", () => {
       };
       const record = await s.check();
       s.w.git_("branch", "-f", "mattstack/accepted/team-widgets", s.w.conversion);
-      await s.m.store.syncPinTags(failing, record);
+      expect(await s.m.store.syncPinTags(failing, record)).toEqual(["refs/tags/mattstack/accepted/team-widgets"]);
       expect(s.w.git_("rev-parse", "refs/heads/mattstack/accepted/team-widgets").trim()).toBe(s.w.conversion);
     } finally {
       s.cleanup();
