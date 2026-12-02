@@ -14,6 +14,7 @@ import { Icons } from '@mattstack/app-kit/icons';
 import rowClasses from '../SettingRow.module.css';
 import { useSettingsTeam, useSettingsViewTeam } from '../useConsoleSettings';
 import { liveCodeApi, type Signature } from './codeApi';
+import classes from './CodeSettingRows.module.css';
 
 /** Monaco and its TypeScript worker load only once a code setting opens. */
 const CodeSettingPanel = lazy(() =>
@@ -50,7 +51,11 @@ function Row({
   const api = useMemo(() => liveCodeApi(team), [team]);
   const dot = row.key.lastIndexOf('.');
   return (
-    <Box data-key={row.key} className={rowClasses.item} mod={{ open }}>
+    <Box
+      data-key={row.key}
+      className={`${rowClasses.item} ${classes.flat}`}
+      mod={{ open }}
+    >
       <Group
         gap={24}
         wrap="nowrap"
