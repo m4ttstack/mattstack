@@ -438,7 +438,8 @@ async function registerLocked(deps: KeysDeps, username: string, ref: ForgeRef): 
     await addKey(ref, deps, publicKey);
   }
   // A reset that stopped before the forge took its new key is finished now that it has.
-  if (recordIsMine && record.phase === "replaced" && record.newKey === normalizeKey(publicKey)) deps.probes.removeFile(pendingPath);
+  // A record still listing deletions is left for reset to finish them.
+  if (recordIsMine && record.phase === "replaced" && record.newKey === normalizeKey(publicKey) && record.targets.length === 0) deps.probes.removeFile(pendingPath);
   return { fingerprint: await viaSshKeygen("register", () => deps.fingerprint(publicKey)), registered: true, removed: [], minted, added };
 }
 
