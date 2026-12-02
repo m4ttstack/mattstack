@@ -189,6 +189,7 @@ describe("signed orgs pin each team pack to its accepted commit", () => {
       const r = await s.m.gm.writeGeneratedMarketplace(s.w.p, "acme");
       expect(generated(s.m, s.w.home)).toMatchObject({ name: "acme", plugins: [] });
       expect(r.changed).toBe(true);
+      expect(r.held).toBe(true);
     } finally {
       s.cleanup();
     }
@@ -213,6 +214,8 @@ describe("signed orgs pin each team pack to its accepted commit", () => {
       await s.check();
       expect(s.w.git_("branch", "--list", "mattstack/accepted/*").trim()).toBe("");
       expect(s.w.git_("rev-parse", "mattstack/accepted/team-widgets^{commit}").trim()).toBe(s.accepted);
+      // Set aside, not deleted: the commits it reached stay reachable.
+      expect(s.w.git_("for-each-ref", "--format=%(objectname)", "refs/mattstack/shadowed/").trim()).toBe(s.w.conversion);
     } finally {
       s.cleanup();
     }
@@ -234,5 +237,20 @@ describe("signed orgs pin each team pack to its accepted commit", () => {
     const refs = { marketplace: "mattstack/accepted/org", teams: { widgets: "mattstack/accepted/team-widgets" }, others: "mattstack/accepted/org" };
     expect(m.gm.refForPath(refs)("mattstack/teams/constructor/plugin")).toBe("mattstack/accepted/org");
     expect(m.gm.refForPath(refs)("mattstack/teams/__proto__/plugin")).toBe("mattstack/accepted/org");
+  });
+
+  test("a pack whose pin tag git cannot move is not served at a stale tag", async () => {
+    const s = await signedWorld();
+    try {
+      await s.check();
+      const tags = join(s.w.root, ".git", "refs", "tags", "mattstack", "accepted");
+      s.m.fs.mkdirSync(tags, { recursive: true });
+      s.m.fs.writeFileSync(join(tags, "team-widgets.lock"), "");
+      const r = await s.m.gm.writeGeneratedMarketplace(s.w.p, "acme");
+      expect(generated(s.m, s.w.home).plugins).toEqual([]);
+      expect(r.dropped).toEqual(["widgets: held: its pin could not be moved to the accepted commit"]);
+    } finally {
+      s.cleanup();
+    }
   });
 });

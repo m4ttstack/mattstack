@@ -115,6 +115,7 @@ export const teamPacksFromGitMigration: MigrationDef = {
 
     for (const slug of slugs) {
       const generated = await writeGeneratedMarketplace(ctx.p, slug);
+      if (generated.held) continue;
       if (generated.skipped !== undefined) {
         // An org with no marketplace at all has no packs to move; one that declares a marketplace has packs left on their copies.
         if (marketplaceName(ctx.p, orgDirUnder(ctx.p.home, slug)) !== null) failures.push(`rt could not write this Mac's copy of the ${slug} marketplace (${generated.skipped})`);

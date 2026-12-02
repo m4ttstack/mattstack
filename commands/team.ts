@@ -344,7 +344,8 @@ async function rewriteGeneratedMarketplace(p: Probes, org: string, title: string
   let reason: string;
   try {
     const written = await writeGeneratedMarketplace(p, org);
-    if (!written.skipped) return;
+    // A held org scope is the org.trust row's to report; rewriting cannot clear it.
+    if (!written.skipped || written.held) return;
     reason = written.skipped;
   } catch (err) {
     reason = err instanceof Error ? err.message : String(err);

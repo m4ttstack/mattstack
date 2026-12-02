@@ -391,7 +391,7 @@ export type InitDeps = {
   /** `paths` are relative to the org clone. */
   sharePack(zone: ZoneInfo, paths: string[]): Promise<PackShare>;
   /** Rewrites this Mac's git-subdir copy of the org marketplace from the committed data branch; `skipped` when it could not. */
-  writeMarketplace(zone: ZoneInfo): Promise<{ path: string; skipped?: string }>;
+  writeMarketplace(zone: ZoneInfo): Promise<{ path: string; skipped?: string; held?: true }>;
   /** Remembers a share for `rt team publish` to finish if init stops before its own share. */
   rememberShare(zone: ZoneInfo, paths: string[]): void;
   /** The engine version this rt runs; null when it cannot tell. */
@@ -759,6 +759,7 @@ export async function initPack(opts: { repoDir: string; repoFlag?: string | null
 
   const generated = await attempt("install-failed", () => deps.writeMarketplace(zone));
   if ("outcome" in generated) return generated.outcome;
+  if (generated.value.held) return failed("install-failed", "The org's team packs are held until this Mac trusts the org's data");
   if (generated.value.skipped) {
     return failed("install-failed", `rt could not write this Mac's copy of the team marketplace: ${generated.value.skipped}`);
   }

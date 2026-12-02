@@ -21,7 +21,7 @@ import type { ScopeId } from "../../packages/rt-client/src/settings/signed-org.t
 import { parseStoreText } from "../settings/stores.ts";
 import { servedOrgStoreFile } from "../team/served.ts";
 import { gitAt } from "../team/signing/git.ts";
-import { acceptedPinRef, loadTrustRecord, syncPinTags, type TrustRecord } from "../team/signing/trust-store.ts";
+import { acceptedPinRef, loadTrustRecord, syncPinTags, withTrustLock, type TrustRecord } from "../team/signing/trust-store.ts";
 import { PACK_EXEC_TIMEOUT_MS } from "./plugin-calls.ts";
 import type { Probes } from "./probes.ts";
 
@@ -35,7 +35,7 @@ export interface RenderedMarketplace {
 /** The ref each plugin installs from, by its folder in the org repo; null drops a plugin whose scope is held. */
 export type PluginRef = (path: string) => string | null;
 
-export function renderGeneratedMarketplace(orgFile: string, cloneDir: string, ref: string | PluginRef): RenderedMarketplace {
+export function renderGeneratedMarketplace(orgFile: string, cloneDir: string, ref: string | PluginRef, heldWhy: (path: string) => string = () => "held: not yet trusted"): RenderedMarketplace {
   const refFor: PluginRef = typeof ref === "string" ? () => ref : ref;
   let parsed: Record<string, unknown>;
   try {
@@ -65,7 +65,7 @@ export function renderGeneratedMarketplace(orgFile: string, cloneDir: string, re
     }
     const pinned = refFor(path);
     if (pinned === null) {
-      dropped.push(`${name}: held: not yet trusted`);
+      dropped.push(`${name}: ${heldWhy(path)}`);
       continue;
     }
     plugins.push({ ...e, source: { source: "git-subdir", url, path, ref: pinned } });
@@ -135,28 +135,30 @@ function clearServedPacks(p: Pick<Probes, "readFile" | "writeFile" | "rename" | 
   const file = join(path, ".claude-plugin", "marketplace.json");
   const held = "this Mac holds the org's own settings, so it serves no team packs yet";
   const raw = p.readFile(file);
-  if (raw === null) return { path, changed: false, skipped: held, dropped: [] };
+  if (raw === null) return { path, changed: false, skipped: held, held: true, dropped: [] };
   let existing: Record<string, unknown>;
   try {
     existing = JSON.parse(raw) as Record<string, unknown>;
   } catch {
     existing = {};
   }
-  if (typeof existing.name !== "string" || existing.name === "") return { path, changed: false, skipped: held, dropped: [] };
+  if (typeof existing.name !== "string" || existing.name === "") return { path, changed: false, skipped: held, held: true, dropped: [] };
   const json = `${JSON.stringify({ ...existing, plugins: [] }, null, 2)}\n`;
-  if (raw === json) return { path, changed: false, skipped: held, dropped: [] };
+  if (raw === json) return { path, changed: false, skipped: held, held: true, dropped: [] };
   const tmp = `${file}.tmp-${process.pid}`;
   p.writeFile(tmp, json);
   p.rename(tmp, file);
-  return { path, changed: true, skipped: held, dropped: [] };
+  return { path, changed: true, skipped: held, held: true, dropped: [] };
 }
 
 export interface GeneratedMarketplaceResult {
   /** The generated folder, the one `claude plugin marketplace add` takes. */
   path: string;
   changed: boolean;
-  /** Set when nothing was written: the clone has no such ref or file, or the file did not parse. */
+  /** Set when no packs were served: the clone has no such ref or file, the file did not parse, or (with `held`) the org scope is held. */
   skipped?: string;
+  /** The org scope is held on a signed org: any earlier copy was emptied of plugins (`changed` says whether it was rewritten). */
+  held?: true;
   /** The org file is absent at the ref: an org that serves no packs, not a fault. */
   missing?: true;
   dropped: string[];
@@ -168,21 +170,39 @@ export async function writeGeneratedMarketplace(
 ): Promise<GeneratedMarketplaceResult> {
   const path = generatedMarketplaceDir(p.home, org);
   const cloneDir = orgDirUnder(p.home, org);
-  const signed = orgIsSigned(org, p.home);
-  // One read of the record: the refs and the tags they name come from the same state.
-  const record = signed ? signedRecord(p, org) : null;
-  const refs = signed ? signedPackRefs(p, org, record) : packRefs(p, org);
-  // The tags are rt's own; re-pointed from the record first, so a tag a fetch brought in is never what installs.
-  if (record !== null) await syncPinTags(gitAt(cloneDir), record);
+  let refs: PackRefs;
+  let stuck = new Set<string>();
+  if (orgIsSigned(org, p.home)) {
+    // One read of the record, under its lock: the refs and the tags they name come from the same state, and no walk
+    // re-points the tags between. The tags are rt's own and re-pointed first, so a tag a fetch brought in never installs.
+    const branch = trustRecordBranchOf(org, p.home);
+    const read = async (): Promise<{ refs: PackRefs; stuck: Set<string> }> => {
+      const record = signedRecord(p, org);
+      const failed = record === null ? [] : await syncPinTags(gitAt(cloneDir), record);
+      return { refs: signedPackRefs(p, org, record), stuck: new Set(failed.map((ref) => ref.slice("refs/tags/".length))) };
+    };
+    ({ refs, stuck } = branch === null ? { refs: signedPackRefs(p, org, null), stuck } : await withTrustLock(org, branch, read));
+  } else {
+    refs = packRefs(p, org);
+  }
   const ref = refs.marketplace;
-  if (ref === null) return clearServedPacks(p, path);
+  if (ref === null || stuck.has(ref)) return clearServedPacks(p, path);
   const shown = await p.exec(["git", "-C", cloneDir, "show", `${ref}:.claude-plugin/marketplace.json`], { env: { LC_ALL: "C" }, timeoutMs: PACK_EXEC_TIMEOUT_MS });
   if (shown.code !== 0) {
     const missing = /does not exist in|exists on disk, but not in|invalid object name/.test(shown.stderr);
     return { path, changed: false, skipped: `the org repo has no .claude-plugin/marketplace.json on ${ref}`, dropped: [], ...(missing ? { missing: true } : {}) };
   }
 
-  const rendered = renderGeneratedMarketplace(shown.stdout, cloneDir, refForPath(refs));
+  const pinned = refForPath(refs);
+  const rendered = renderGeneratedMarketplace(
+    shown.stdout,
+    cloneDir,
+    (path) => {
+      const r = pinned(path);
+      return r !== null && stuck.has(r) ? null : r;
+    },
+    (path) => (pinned(path) === null ? "held: not yet trusted" : "held: its pin could not be moved to the accepted commit"),
+  );
   if (rendered.json === null) return { path, changed: false, skipped: `the org repo's marketplace.json on ${ref} did not parse`, dropped: [] };
 
   const file = join(path, ".claude-plugin", "marketplace.json");

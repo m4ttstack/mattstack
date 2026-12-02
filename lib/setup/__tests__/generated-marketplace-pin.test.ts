@@ -68,11 +68,9 @@ describe.skipIf(claude === null)("git-subdir pin forms", () => {
       sh(repo, "git", "init", "-q", "-b", "main");
       sh(repo, "git", "add", "-A");
       sh(repo, "git", "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-qm", "one");
-      const first = sh(repo, "git", "rev-parse", "HEAD");
       skill("v2");
       sh(repo, "git", "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-qam", "two");
-      sh(repo, "git", "tag", "mattstack/accepted/team-p", first);
-      sh(repo, "git", "update-ref", "refs/mattstack/accepted/team-p", first);
+      sh(repo, "git", "tag", "mattstack/accepted/team-p", "HEAD~1");
       expect(installAt(root, "mattstack/accepted/team-p", "tag")).toContain("hi v1");
       // Moving the tag to a newer accepted commit with a new version lands through Claude Code's own update.
       writeFileSync(join(repo, "packs", "p", ".claude-plugin", "plugin.json"), '{"name":"p","version":"1.0.1"}\n');
@@ -84,7 +82,6 @@ describe.skipIf(claude === null)("git-subdir pin forms", () => {
       expect(installedSkill(root, "tag")).toContain("hi v2");
       // A bare sha and a refs/mattstack/accepted/* ref failed to install on Claude Code 2.1.334 (the plan's Step 1,
       // ledgered); they are not asserted, since a Claude Code that learns either form changes nothing for rt.
-      void first;
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
