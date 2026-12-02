@@ -56,6 +56,8 @@ import { usageFailure } from "../lib/ui/usage.ts";
 import { warn } from "../lib/ui/warn.ts";
 import { UserActionableError, exitUserError, logFailureDetail } from "../lib/errors.ts";
 import { scopeHeldSentence } from "../lib/team/signing/org-writes.ts";
+import { scopeName } from "../lib/team/signing/commit-signed.ts";
+import { signingStatus, type Clears, type HeldReason, type SigningStatus } from "../lib/team/signing/status.ts";
 import type { Outcome as SigningOutcome, ScopeId } from "../lib/team/signing/types.ts";
 import { createRealProbes, readStdinJson, type Probes } from "../lib/setup/probes.ts";
 import { discoverOrgs, readTeamSnapshot, stripUserinfo, type SettingsReader } from "../lib/setup/team-settings.ts";
@@ -1430,11 +1432,14 @@ interface TeamSyncFields {
   lastPullError: string | null;
   layoutHold: boolean;
   unownedDirty: string[];
+  /** The daemon's signing round, read into `signing` rather than spread into the envelope. */
+  signingInputs: { pushWaitsOn: ScopeId[]; restoreStopped: ScopeId[] };
 }
 
 const NO_SYNC: TeamSyncFields = {
   lastPull: null, lastPushAt: null, lastPullSkipped: null, conflicted: null, pullOnly: false, reachable: false, heldBack: [],
   pending: null, lastPushError: null, lastCommitError: null, lastPullError: null, layoutHold: false, unownedDirty: [],
+  signingInputs: { pushWaitsOn: [], restoreStopped: [] },
 };
 
 /** `deps.daemon?.("team:snapshot-status", {})` round trip, reduced to the five fields `teamStatus` shows for `slug`. Any failure (daemon down, malformed response, slug absent from the list) collapses to `NO_SYNC` rather than throwing; sync state is a nicety on top of the local status, never a reason to fail the whole command. */
@@ -1459,6 +1464,7 @@ async function readTeamSyncFields(deps: TeamDeps, slug: string): Promise<TeamSyn
       lastPullError: entry.lastPullError ?? null,
       layoutHold: entry.layoutHold != null,
       unownedDirty: entry.unownedDirty ?? [],
+      signingInputs: { pushWaitsOn: entry.pushWaitsOn ?? [], restoreStopped: entry.restoreStopped ?? [] },
     };
   } catch {
     return NO_SYNC;
@@ -1472,10 +1478,45 @@ async function teamSyncStatus(deps: TeamDeps, slug: string, dir: string) {
   const homeBranch = approvedBranches(deps.probes, slug, dir)[0] ?? "main";
   const trialBranch = readTeamLocal(deps.probes, slug).trialBranch;
   const trial = branch !== null && branch === trialBranch && branch !== homeBranch;
-  const { reachable: _reachable, ...sync } = await readTeamSyncFields(deps, slug);
+  const { reachable: _reachable, signingInputs, ...sync } = await readTeamSyncFields(deps, slug);
   const pullIntervalSec = clampPullIntervalSec(Number(read<{ pullIntervalSec?: unknown }>("rt.teamSnapshot")?.pullIntervalSec));
-  return { slug, branch, trial, ...sync, pullIntervalSec };
+  return { slug, branch, trial, ...sync, pullIntervalSec, signing: await signingStatus(deps.probes, slug, dir, signingInputs) };
 }
+
+const CLEARS_LINE: Record<Clears, (scope: ScopeId, slug: string) => Block[]> = {
+  review: (scope, slug) => [out.callout("next", ["Keep it or put it back: ", out.cmd(`rt team review ${scope === "org" ? "org" : scope.slice("team:".length)} --team ${slug}`)])],
+  anchor: (_scope, slug) => [out.callout("next", ["Ask an org admin for an anchor code, then run ", out.cmd(`rt team anchor accept --team ${slug}`)])],
+  adopt: () => [out.callout("note", "An org owner decides which change stays.")],
+  recover: () => [out.callout("note", "An org admin can recover it.")],
+  wait: () => [],
+  none: () => [],
+};
+
+const REASON_WORDS: Record<HeldReason, string> = {
+  tampered: "was changed outside mattstack; an owner's rt puts it back",
+  "stale-signer": "has a change signed by someone who no longer has access",
+  rewound: "waits for an owner's rt to restore the org's rewritten history",
+  "restore-stopped": "stopped restoring: a different change already follows in the history",
+  waiting: "waits for a change rt has not seen yet",
+  "cant-bridge": "has a change rt cannot connect to the last copy it checked",
+  unverifiable: "has a change rt could not check yet",
+};
+
+/** One line per held scope, with what clears it; an unanchored Mac gets one line for all of them. */
+export function signingBlocks(signing: SigningStatus, slug: string): Block[] {
+  if (!signing.anchored) {
+    return [out.line("needs-you", "This Mac does not trust the org's signed data yet, so it keeps every shared scope as it was"), ...CLEARS_LINE.anchor("org", slug)];
+  }
+  const blocks: Block[] = [];
+  for (const h of signing.held) {
+    blocks.push(out.line(h.clears === "none" || h.clears === "wait" ? "pending" : "needs-you", `${capitalized(scopeName(h.scope))} ${REASON_WORDS[h.reason]}`, h.by === null ? undefined : h.by.verified ? h.by.name : `${h.by.name} (unverified)`));
+    blocks.push(...CLEARS_LINE[h.clears](h.scope, slug));
+  }
+  if (signing.pushWaitsOn.length > 0) blocks.push(out.line("pending", "Some of your changes wait to be signed", signing.pushWaitsOn.map(scopeName).join(", ")));
+  return blocks;
+}
+
+const capitalized = (s: string) => `${s[0]!.toUpperCase()}${s.slice(1)}`;
 
 export async function teamStatus(args: string[], _ctx: CommandContext = {}, deps: TeamDeps = realTeamDeps()): Promise<void> {
   const json = args.includes("--json");
@@ -1531,7 +1572,8 @@ export async function teamStatus(args: string[], _ctx: CommandContext = {}, deps
 
     const remote = snapshot.remote !== null ? stripUserinfo(snapshot.remote) : null;
 
-    const { reachable, ...sync } = await readTeamSyncFields(deps, slug);
+    const { reachable, signingInputs, ...sync } = await readTeamSyncFields(deps, slug);
+    const signing = await signingStatus(deps.probes, slug, dir, signingInputs);
     const heldBack = sync.heldBack;
     const pullIntervalSec = clampPullIntervalSec(Number(read<{ pullIntervalSec?: unknown }>("rt.teamSnapshot")?.pullIntervalSec));
 
@@ -1562,7 +1604,7 @@ export async function teamStatus(args: string[], _ctx: CommandContext = {}, deps
     const { invites, relayFailed } = inviteResult;
     const replied = invites.filter((invite) => invite.state === "replied").map((invite) => invite.handle);
 
-    const result = { slug, name, remote, branch, dataBranch: homeBranch, trial, lastPush, members: membersWithPeering, invites, role, activeTeam: active.team, teams: active.listedOn, orgTeams, ...sync, pullIntervalSec, relayFailed, adminSecrets };
+    const result = { slug, name, remote, branch, dataBranch: homeBranch, trial, lastPush, members: membersWithPeering, invites, role, activeTeam: active.team, teams: active.listedOn, orgTeams, ...sync, pullIntervalSec, relayFailed, adminSecrets, signing };
     if (json) {
       deps.print(JSON.stringify(envelope(result)));
       return;
@@ -1595,6 +1637,7 @@ export async function teamStatus(args: string[], _ctx: CommandContext = {}, deps
         out.kv("sync", syncState, syncNotes.length > 0 ? syncNotes.join("; ") : undefined),
         ...(sync.conflicted !== null ? [out.line("needs-you", "The team has changes that clash with yours", sync.conflicted.detail)] : []),
       ),
+      ...(signing === null ? [] : signingBlocks(signing, slug)),
       ...(heldBack.length > 0
         ? [
           out.line("pending", "A new pack is not shared with your org yet", "its marketplace entry stays on this Mac until then"),

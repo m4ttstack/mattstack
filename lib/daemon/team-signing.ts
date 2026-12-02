@@ -145,7 +145,7 @@ export function teamSpecSigning(slug: string, repoDir: string, probes: Probes, s
         }
       }
       await sendNotices(pull, branch, signer.username, reverted, restoreStopped);
-      return { committed, notes };
+      return { committed, notes, restoreStopped };
     },
   };
 }

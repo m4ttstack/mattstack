@@ -121,7 +121,7 @@ export interface SpecSigning {
   /** Integrates the already fetched `refs/remotes/origin/<branch>`. */
   pull(branch: string): Promise<CheckedPull>;
   /** After a checked pull: reverts tampered scopes and restores rewound ones where this Mac holds the role. `pushCommit` pushes a commit that is not HEAD. */
-  settle(pull: CheckedPull, branch: string, pushCommit: (sha: string) => Promise<boolean>): Promise<{ committed: boolean; notes: string[] }>;
+  settle(pull: CheckedPull, branch: string, pushCommit: (sha: string) => Promise<boolean>): Promise<{ committed: boolean; notes: string[]; restoreStopped?: ScopeId[] }>;
 }
 
 export interface SnapshotStatus {
@@ -161,6 +161,10 @@ export interface SnapshotStatus {
   pending?: PendingEntry[];
   /** Set (and cleared) each time status() re-reads the owners file — surfaces a fail-closed readOwners throw without hiding it behind a stale cache. */
   ownersError: string | null;
+  /** A signed org's scopes whose saved changes wait because the signing step held them. Absent for an unsigned org and from a daemon that predates it. */
+  pushWaitsOn?: ScopeId[];
+  /** A signed org's scopes whose restore stopped at the last pull. Absent from a daemon that predates it. */
+  restoreStopped?: ScopeId[];
 }
 
 export interface PushNowResult {
@@ -686,6 +690,10 @@ export function startSnapshot(spec: SnapshotSpec, rawDeps: SnapshotDeps): Snapsh
   let layoutHold: PullHold | null = null;
   let loggedHold: string | null = null;
   let loggedSettleNotes = "";
+  /** The scopes the last signed commit held, and those the last pull's re-sign held. */
+  let commitHeld: ScopeId[] = [];
+  let resignHeld: ScopeId[] = [];
+  let restoreStopped: ScopeId[] = [];
   let loggedGateError: string | null = null;
   let conflicted: { at: number; detail: string } | null = null;
   /** Caches the offer decision per pull interval, not the secret: `rt git credential` reads the token afresh on each authed call. */
@@ -1279,6 +1287,7 @@ export function startSnapshot(spec: SnapshotSpec, rawDeps: SnapshotDeps): Snapsh
     if (!spec.signing || !(await spec.signing.active())) return null;
     try {
       const made = await spec.signing.commit(message, pathspec);
+      commitHeld = made.held.map((h) => h.scope);
       if (made.held.length > 0) deps.log.warn({ id: spec.id, held: made.held }, `${label}: ${heldSentence("commit", made.held[0]!.why)}`);
       if (made.commit !== null) return { exitCode: 0, stderr: "" };
       return { exitCode: 1, stderr: made.held.length > 0 ? made.held.map((h) => heldSentence("commit", h.why)).join("\n") : "nothing to commit" };
@@ -1292,6 +1301,7 @@ export function startSnapshot(spec: SnapshotSpec, rawDeps: SnapshotDeps): Snapsh
     const signing = spec.signing!;
     const pulled = await signing.pull(branch);
     const held = pulled.scopesHeld.length > 0 ? { scopesHeld: pulled.scopesHeld } : {};
+    if (pulled.outcome !== "held") resignHeld = (pulled.resignHeld ?? []).map((h) => h.scope);
     let result: PullResult;
     if (pulled.outcome === "held") {
       result = { outcome: "skipped", detail: heldSentence("pull", pulled.why ?? "rt could not check the org's changes"), signingHeld: true, ...held };
@@ -1313,6 +1323,7 @@ export function startSnapshot(spec: SnapshotSpec, rawDeps: SnapshotDeps): Snapsh
         // A restore pushes a commit that is not HEAD, so it checks this Mac may push at all: readAuthorization reads pull-only off an approved branch or without a role.
         const pushCommit = async (sha: string) => !(await authorization()).pullOnly && (await remoteGit(["push", "-q", "origin", `${sha}:refs/heads/${branch}`], PUSH_TIMEOUT_MS)).exitCode === 0;
         const settled = await signing.settle(pulled, branch, pushCommit);
+        restoreStopped = settled.restoreStopped ?? [];
         const notes = settled.notes.join("\n");
         if (notes !== "" && notes !== loggedSettleNotes) for (const note of settled.notes) deps.log.info({ id: spec.id }, `${label}: ${note}`);
         loggedSettleNotes = notes;
@@ -2142,6 +2153,7 @@ export function startSnapshot(spec: SnapshotSpec, rawDeps: SnapshotDeps): Snapsh
       firstSeenDirty: { ...firstSeenDirty },
       ...(pending !== undefined ? { pending: [...pending] } : {}),
       ownersError,
+      ...(spec.signing ? { pushWaitsOn: [...new Set([...commitHeld, ...resignHeld])].sort(), restoreStopped } : {}),
     };
   }
 

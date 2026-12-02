@@ -129,7 +129,12 @@ async function signedCommit(o: CommitSignedInput, dir: string, gitDir: string, s
     if (o.stage !== undefined) await o.stage(ix, head);
   } else if (o.paths !== undefined) {
     await mustRun(ix, ["read-tree", head]);
-    await mustRun(ix, ["add", "-A", "--", ...o.paths]);
+    // git add -A skips an untracked file named beside an exclude (git 2.54), so excludes are applied after, as resets.
+    const excludes = o.paths.filter((p) => p.startsWith(":(exclude)") || p.startsWith(":!") || p.startsWith(":^"));
+    const named = o.paths.filter((p) => !excludes.includes(p));
+    if (named.length > 0) await mustRun(ix, ["add", "-A", "--", ...named]);
+    const excluded = excludes.map((p) => p.replace(/^:(\(exclude\)|!|\^)/, ""));
+    if (excluded.length > 0) await mustRun(ix, ["reset", "-q", head, "--", ...excluded]);
   } else if (existsSync(join(gitDir, "index"))) {
     copyFileSync(join(gitDir, "index"), scratch);
   } else {

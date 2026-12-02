@@ -243,6 +243,18 @@ describe("commitSigned", () => {
     expect(status(w)).toBe(`M  ${ORG_STORE}`);
   });
 
+  test("a new file named literally beside an exclude pathspec is still committed, and the excluded path stays out", async () => {
+    const w = await chainWorld();
+    const record = await walkToHead(w);
+    writeFileSync(join(w.root, "mattstack/teams/widgets/notes.md"), "new\n");
+    w.git_("add", "--", ORG_STORE);
+    orgSetting("rt.example", 4)(w.root);
+    const paths = [":(literal)mattstack/teams/widgets/notes.md", ":(exclude)mattstack/org/"];
+    const r = await commitSigned({ git: w.git, p: w.p, org: "acme", record, signer: w.signers.dev1!, identity: w.identity, branch: w.branch, message: "paths", paths, live: w.live });
+    expect(r.signed).toEqual(["team:widgets"]);
+    expect(w.git_("show", "--name-only", "--format=", "HEAD").trim().split("\n").sort()).toEqual([manifestPath("team:widgets"), "mattstack/teams/widgets/notes.md"]);
+  });
+
   test("a team the same commit adds starts its chain at seq 1", async () => {
     const w = await chainWorld();
     const record = await walkToHead(w);

@@ -191,4 +191,20 @@ describe("the daemon on a signed org", () => {
     await signing.settle({ outcome: "fast-forwarded", record, scopesHeld: [{ scope: "team:widgets", kind: "tampered" }] }, w.branch, async () => true);
     expect(sent).toEqual([]);
   });
+
+  test("an auto-commit the signing step held shows in status as waiting to push", async () => {
+    const w = await chainWorld();
+    await w.tamper(setTitle("forged"));
+    await walkToHead(w);
+    w.git_("push", "-q", "origin", "main");
+    writeFileSync(join(w.root, "mattstack/teams/widgets/notes.md"), "mine\n");
+    const { handle, close } = engine(w, (spec) => ({ ...spec, signing: { ...spec.signing!, settle: async () => ({ committed: false, notes: [] }) } }));
+    try {
+      await handle.ready;
+      await handle.runNow("manual");
+      expect(handle.status().pushWaitsOn).toEqual(["team:widgets"]);
+    } finally {
+      close();
+    }
+  });
 });
