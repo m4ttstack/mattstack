@@ -63,13 +63,24 @@ function stampMovedFrom(folder: string): (raw: string) => string {
   };
 }
 
-/** rt writes only regular files and folders here; a link, a writer's lock or a staging folder is never carried. */
-function copyTree(p: MoveProbes, from: string, to: string): void {
+/**
+ * Whether an entry at `rel` (its parts below the trust folder) is a writer's own: a record lock, a record's temp file
+ * or a lock set aside beside the records, or a staging folder beside a scope's hash folders. A copy's own files sit
+ * deeper and are carried whatever their names, since a scope may hold a `release.lock`.
+ */
+function writerArtifact(rel: string[]): boolean {
+  const name = rel[rel.length - 1]!;
+  if (rel.length === 1) return name.endsWith(".lock") || name.includes(".tmp-") || name.includes(".lock.stale-");
+  return rel.length === 4 && rel[0] === "copies" && name.includes(".tmp-");
+}
+
+/** rt writes only regular files and folders here; a link or a writer's artifact is never carried. */
+function copyTree(p: MoveProbes, from: string, to: string, rel: string[] = []): void {
   p.mkdirp(to);
   for (const name of p.readDir(from)) {
     const src = join(from, name);
-    if (p.readlink(src) !== null || name.endsWith(".lock") || name.includes(".tmp-")) continue;
-    if (p.statPath(src)?.isDirectory) copyTree(p, src, join(to, name));
+    if (p.readlink(src) !== null || writerArtifact([...rel, name])) continue;
+    if (p.statPath(src)?.isDirectory) copyTree(p, src, join(to, name), [...rel, name]);
     else p.copyFile(src, join(to, name));
   }
 }
@@ -128,19 +139,36 @@ export function copyOrgRecords(p: MoveProbes, folder: string, org: string): Reco
   });
 }
 
-/** A record a writer created under the old name after the records stage copied the folder: carried before the old folder goes, with its scope copies. */
+function updatedAtOf(raw: string | null): string {
+  try {
+    const at = (JSON.parse(raw ?? "") as { updatedAt?: unknown }).updatedAt;
+    return typeof at === "string" ? at : "";
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Records a writer under the old name created or changed after the records stage copied the folder: carried before the
+ * old folder goes, with their branch's scope copies (hash folders never change, so carrying one again is harmless). A
+ * record the new name already holds is replaced only by a newer one, so a write under the new name is never undone.
+ */
 function carryLateTrustRecords(p: MoveProbes, old: string, org: string): void {
   const from = trustOrgDirUnder(p.home, old);
   const to = trustOrgDirUnder(p.home, org);
-  const late = p.readDir(from).filter((name) => trustRecordBranch(name) !== null && !p.exists(join(to, name)));
-  if (late.length > 0) p.mkdirp(to);
-  for (const name of late) {
-    const branchDir = name.slice(0, -".json".length);
-    if (p.exists(join(from, branchDir)) && !p.exists(join(to, branchDir))) copyTree(p, join(from, branchDir), join(to, branchDir));
+  for (const name of p.readDir(from)) {
+    const branch = trustRecordBranch(name);
+    if (branch === null) continue;
     const raw = p.readFile(join(from, name));
     if (raw === null) continue;
+    const renamed = renameTrustRecord(raw, old, org);
+    const there = p.readFile(join(to, name));
+    if (there !== null && (there === renamed || updatedAtOf(raw) <= updatedAtOf(there))) continue;
+    p.mkdirp(to);
+    const copies = join("copies", name.slice(0, -".json".length));
+    if (p.exists(join(from, copies))) copyTree(p, join(from, copies), join(to, copies), copies.split("/"));
     const temp = join(to, `${name}.${process.pid}.tmp`);
-    p.writeFile(temp, renameTrustRecord(raw, old, org), RECORD_MODE);
+    p.writeFile(temp, renamed, RECORD_MODE);
     p.rename(temp, join(to, name));
   }
 }

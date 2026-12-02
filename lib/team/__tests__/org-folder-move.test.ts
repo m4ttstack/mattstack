@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
@@ -67,8 +67,8 @@ const trustRecord = (org: string) => JSON.stringify({ v: 1, org, branch: "main",
 function trustFiles(org: string): { files: Record<string, string>; dirs: Record<string, string[]> } {
   const base = `${TRUST}/${org}`;
   return {
-    files: { [`${base}/main.json`]: trustRecord(org), [`${base}/main/org/${HASH}/mattstack/org/settings.org.jsonc`]: "{}", [`${base}/bootstrapped`]: "" },
-    dirs: { [`${RT}`]: ["teams", "invites", "trust"], [TRUST]: [org], [base]: ["main.json", "main", "bootstrapped"], [`${base}/main`]: ["org"], [`${base}/main/org`]: [HASH], [`${base}/main/org/${HASH}`]: ["mattstack"], [`${base}/main/org/${HASH}/mattstack`]: ["org"], [`${base}/main/org/${HASH}/mattstack/org`]: ["settings.org.jsonc"] },
+    files: { [`${base}/main.json`]: trustRecord(org), [`${base}/copies/main/org/${HASH}/mattstack/org/settings.org.jsonc`]: "{}", [`${base}/bootstrapped`]: "" },
+    dirs: { [`${RT}`]: ["teams", "invites", "trust"], [TRUST]: [org], [base]: ["main.json", "copies", "bootstrapped"], [`${base}/copies`]: ["main"], [`${base}/copies/main`]: ["org"], [`${base}/copies/main/org`]: [HASH], [`${base}/copies/main/org/${HASH}`]: ["mattstack"], [`${base}/copies/main/org/${HASH}/mattstack`]: ["org"], [`${base}/copies/main/org/${HASH}/mattstack/org`]: ["settings.org.jsonc"] },
   };
 }
 
@@ -78,7 +78,7 @@ describe("the trust folder", () => {
     const p = probes({ [`${RT}/teams/widgets.json`]: record, ...t.files }, t.dirs);
     expect(copyOrgRecords(p, "widgets", "acme")).toEqual({ teams: "copied", invites: "none", trust: "copied" });
     expect(JSON.parse(p.readFile(`${TRUST}/acme/main.json`)!)).toMatchObject({ org: "acme", branch: "main" });
-    expect(p.readFile(`${TRUST}/acme/main/org/${HASH}/mattstack/org/settings.org.jsonc`)).toBe("{}");
+    expect(p.readFile(`${TRUST}/acme/copies/main/org/${HASH}/mattstack/org/settings.org.jsonc`)).toBe("{}");
     expect(p.exists(`${TRUST}/acme/bootstrapped`)).toBe(true);
     expect(p.readFile(`${TRUST}/widgets/main.json`)).toBe(trustRecord("widgets"));
   });
@@ -105,13 +105,13 @@ describe("the trust folder", () => {
     const t = trustFiles("widgets");
     t.dirs[`${TRUST}/widgets`]!.push("main.json.lock", "evil");
     t.dirs[`${TRUST}/widgets/main.json.lock`] = [];
-    t.dirs[`${TRUST}/widgets/main/org`]!.push(`${"2".repeat(64)}.tmp-9-x`);
-    t.dirs[`${TRUST}/widgets/main/org/${"2".repeat(64)}.tmp-9-x`] = [];
+    t.dirs[`${TRUST}/widgets/copies/main/org`]!.push(`${"2".repeat(64)}.tmp-9-x`);
+    t.dirs[`${TRUST}/widgets/copies/main/org/${"2".repeat(64)}.tmp-9-x`] = [];
     const p = probes({ [`${RT}/teams/widgets.json`]: record, ...t.files }, t.dirs);
     (p as unknown as { symlink(target: string, path: string): void }).symlink("/etc", `${TRUST}/widgets/evil`);
     expect(copyOrgRecords(p, "widgets", "acme").trust).toBe("copied");
     expect(p.exists(`${TRUST}/acme/main.json.lock`)).toBe(false);
-    expect(p.exists(`${TRUST}/acme/main/org/${"2".repeat(64)}.tmp-9-x`)).toBe(false);
+    expect(p.exists(`${TRUST}/acme/copies/main/org/${"2".repeat(64)}.tmp-9-x`)).toBe(false);
     expect(p.readDir(`${TRUST}/acme`)).not.toContain("evil");
   });
 
@@ -171,6 +171,64 @@ describe("the trust folder", () => {
     expect(JSON.parse(p.readFile(`${TRUST}/acme/trial.json`)!)).toMatchObject({ org: "acme", branch: "trial" });
     expect(p.exists(`${TRUST}/widgets/trial.json`)).toBe(false);
     expect(p.exists(`${TRUST}/acme.stale-1`)).toBe(false);
+  });
+
+  describe("on a real folder", () => {
+    let home: string;
+    let rt: string;
+    const rec = (org: string, updatedAt: string, title: string) => JSON.stringify({ v: 1, org, branch: "main", title, updatedAt });
+    const read = (org: string) => JSON.parse(readFileSync(join(rt, "trust", org, "main.json"), "utf8"));
+    beforeEach(() => {
+      home = realpathSync(mkdtempSync(join(tmpdir(), "rt-trust-move-")));
+      rt = join(home, ".mattstack", "rt");
+      mkdirSync(join(rt, "teams"), { recursive: true });
+      writeFileSync(join(rt, "teams", "widgets.json"), record);
+      mkdirSync(join(rt, "trust", "widgets"), { recursive: true });
+      writeFileSync(join(rt, "trust", "widgets", "main.json"), rec("widgets", "2026-01-01T00:00:00.000Z", "copied"));
+    });
+    afterEach(() => rmSync(home, { recursive: true, force: true }));
+
+    test("cleanup carries a record a writer under the old name changed after the copy, when it is the newer one", () => {
+      const p = realFsProbes(home);
+      copyOrgRecords(p, "widgets", "acme");
+      writeFileSync(join(rt, "trust", "widgets", "main.json"), rec("widgets", "2026-01-02T00:00:00.000Z", "late"));
+      cleanupMovedRecords(p, "acme", () => false);
+      expect(read("acme")).toMatchObject({ org: "acme", title: "late" });
+    });
+
+    test("cleanup keeps the new name's record when it is the newer one", () => {
+      const p = realFsProbes(home);
+      copyOrgRecords(p, "widgets", "acme");
+      writeFileSync(join(rt, "trust", "acme", "main.json"), rec("acme", "2026-01-03T00:00:00.000Z", "renamed"));
+      writeFileSync(join(rt, "trust", "widgets", "main.json"), rec("widgets", "2026-01-02T00:00:00.000Z", "late"));
+      cleanupMovedRecords(p, "acme", () => false);
+      expect(read("acme")).toMatchObject({ org: "acme", title: "renamed" });
+    });
+
+    test("a late record's copies are carried from the copies folder", () => {
+      const p = realFsProbes(home);
+      copyOrgRecords(p, "widgets", "acme");
+      const copy = join(rt, "trust", "widgets", "copies", "trial", "org", HASH, "mattstack", "org");
+      mkdirSync(copy, { recursive: true });
+      writeFileSync(join(copy, "settings.org.jsonc"), "{}");
+      writeFileSync(join(rt, "trust", "widgets", "trial.json"), JSON.stringify({ v: 1, org: "widgets", branch: "trial" }));
+      cleanupMovedRecords(p, "acme", () => false);
+      expect(existsSync(join(rt, "trust", "acme", "copies", "trial", "org", HASH, "mattstack", "org", "settings.org.jsonc"))).toBe(true);
+    });
+
+    test("a pack file named like a lock or a staging file inside a copy is carried as accepted", () => {
+      const p = realFsProbes(home);
+      const files = join(rt, "trust", "widgets", "copies", "main", "team-widgets", HASH, "mattstack", "teams", "widgets", "plugin", "scripts");
+      mkdirSync(files, { recursive: true });
+      writeFileSync(join(files, "release.lock"), "x");
+      writeFileSync(join(files, "notes.tmp-1"), "y");
+      mkdirSync(join(rt, "trust", "widgets", "main.json.lock"));
+      copyOrgRecords(p, "widgets", "acme");
+      const moved = join(rt, "trust", "acme", "copies", "main", "team-widgets", HASH, "mattstack", "teams", "widgets", "plugin", "scripts");
+      expect(existsSync(join(moved, "release.lock"))).toBe(true);
+      expect(existsSync(join(moved, "notes.tmp-1"))).toBe(true);
+      expect(existsSync(join(rt, "trust", "acme", "main.json.lock"))).toBe(false);
+    });
   });
 
   test("a late record is carried even when the new name has no trust folder yet", () => {
