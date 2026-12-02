@@ -276,6 +276,26 @@ describe("the trust folder", () => {
       expect(existsSync(widgets)).toBe(false);
     });
 
+    test("a branch that appears under the old name while the second carry runs keeps the old folder for the next cleanup", async () => {
+      const base = realFsProbes(home);
+      const widgets = join(rt, "trust", "widgets");
+      let reads = 0;
+      const p = {
+        ...base,
+        readFile: (path: string) => {
+          const text = base.readFile(path);
+          if (path === join(widgets, "main.json") && ++reads === 2) writeFileSync(join(widgets, "preview.json"), JSON.stringify({ v: 1, org: "widgets", branch: "preview", title: "during the carry", updatedAt: "2026-01-07T00:00:00.000Z" }));
+          return text;
+        },
+      };
+      copyOrgRecords(base, "widgets", "acme");
+      writeFileSync(join(widgets, "main.json"), rec("widgets", "2026-01-02T00:00:00.000Z", "late"));
+      await cleanupMovedRecords(p, "acme", () => false);
+      expect(existsSync(join(widgets, "preview.json"))).toBe(true);
+      await cleanupMovedRecords(base, "acme", () => false);
+      expect(JSON.parse(readFileSync(join(rt, "trust", "acme", "preview.json"), "utf8"))).toMatchObject({ org: "acme", title: "during the carry" });
+    });
+
     test("cleanup keeps the new name's record when it is the newer one", async () => {
       const p = realFsProbes(home);
       copyOrgRecords(p, "widgets", "acme");

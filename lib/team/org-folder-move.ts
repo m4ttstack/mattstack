@@ -279,7 +279,11 @@ export async function cleanupMovedRecords(p: MoveProbes, org: string, folderExis
       return removed;
     }
     const removedOld = await withTrustLocksFor(p, old, branches, async () => {
-      // A branch that appeared after the locks were chosen has a writer this cleanup holds no lock against: left for the next one.
+      // Carried again under the old name's locks: a writer that saved there after the first carry is not lost with the folder.
+      if (!(await carryLateTrustRecords(p, old, org, wait))) return false;
+      durable(p, trustOrgDirUnder(p.home, org));
+      // Right before the delete: a branch that appeared after the locks were chosen, even during the carry, has a writer
+      // this cleanup holds no lock against, so the folder is left for the next cleanup.
       let now: string[];
       try {
         now = trustBranchesIn(p, oldTrust);
@@ -287,9 +291,6 @@ export async function cleanupMovedRecords(p: MoveProbes, org: string, folderExis
         return false;
       }
       if (now.some((b) => !branches.includes(b))) return false;
-      // Carried again under the old name's locks: a writer that saved there after the first carry is not lost with the folder.
-      if (!(await carryLateTrustRecords(p, old, org, wait))) return false;
-      durable(p, trustOrgDirUnder(p.home, org));
       p.removeDir(oldTrust);
       // removeDir swallows a failure; only a folder that is really gone lets the records and ties go.
       return !p.exists(oldTrust);
