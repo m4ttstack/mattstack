@@ -33,7 +33,7 @@ export function coneFor(role: OrgRole, listedOn: string[]): string[] {
 }
 
 /** The cone this Mac's role reaches, or null when the clone's own org store cannot be trusted to narrow it. */
-function roleCone(p: Pick<Probes, "readFile" | "home">, dir: string, org: string): string[] | null {
+export function roleConeOf(p: Pick<Probes, "readFile" | "home">, dir: string, org: string): string[] | null {
   const username = readTeamLocal(p, org).forgeUsername ?? null;
   if (username === null) return null;
   // The served org state, so a roster nobody signed never widens or narrows the cone; a held org keeps the full cone.
@@ -86,7 +86,7 @@ export interface KeptTeam {
 }
 
 async function coneAndKept(p: Pick<Probes, "exec" | "readFile" | "home">, dir: string, org: string): Promise<{ wanted: string[]; kept: KeptTeam[] }> {
-  const wanted = roleCone(p, dir, org) ?? [...ORG_CLONE_FOLDERS];
+  const wanted = roleConeOf(p, dir, org) ?? [...ORG_CLONE_FOLDERS];
   const kept: KeptTeam[] = [];
   if (!wanted.includes("mattstack")) {
     const branch = await checkedOutBranch(p, dir);

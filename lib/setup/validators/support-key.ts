@@ -10,7 +10,7 @@ import { isOrgAdmin } from "../../../packages/rt-client/src/settings/org-roles.t
 import { orgDirUnder } from "../../rt-paths.ts";
 import { parseStoreText } from "../../settings/stores.ts";
 import { canonicalHandle } from "../../team/board-peers.ts";
-import { orgStoreFile } from "../../team/org-store.ts";
+import { servedOrgStoreFile } from "../../team/served.ts";
 import { roleFor } from "../../team/roles.ts";
 import { row, type Action, type Row } from "../contract.ts";
 import type { Probes } from "../probes.ts";
@@ -41,9 +41,9 @@ export function supportKeyRow(p: Probes, org: string): Row | null {
   let store: Record<string, unknown>;
   try {
     if (!isOrgAdmin(roleFor(p, org))) return null;
-    const file = orgStoreFile(p.home, org);
-    const raw = p.readFile(file);
-    if (raw === null) return null;
+    const file = servedOrgStoreFile(p.home, org);
+    const raw = file === null ? null : p.readFile(file);
+    if (raw === null || file === null) return null;
     store = parseStoreText(file, raw).global;
   } catch {
     return null;

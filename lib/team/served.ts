@@ -1,5 +1,5 @@
 import { ORG_STORE_REL, teamFolderRel } from "../../packages/rt-client/src/settings/paths.ts";
-import { servedPath, servedTeamPath, servedTeamRoot } from "../../packages/rt-client/src/settings/trust-serve.ts";
+import { servedPath, servedRoot, servedTeamPath, servedTeamRoot } from "../../packages/rt-client/src/settings/trust-serve.ts";
 
 /**
  * Where a Probes-seamed reader reads the org's shared data under `home`: the clone in an unsigned org, the accepted
@@ -7,6 +7,10 @@ import { servedPath, servedTeamPath, servedTeamRoot } from "../../packages/rt-cl
  */
 export function servedOrgStoreFile(home: string, org: string): string | null {
   return servedPath(org, "org", ORG_STORE_REL, home);
+}
+
+export function servedOrgRoot(home: string, org: string): string | null {
+  return servedRoot(org, "org", home);
 }
 
 export function servedOrgPath(home: string, org: string, rel: string): string | null {

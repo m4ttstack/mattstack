@@ -18,7 +18,7 @@ import { ADMIN_PATH_REGEX, parseSopsRules } from "../../secrets/team-store.ts";
 import { parseStoreText } from "../../settings/stores.ts";
 import { adminKeysIn } from "../../team/admin-secrets.ts";
 import { boardEnvValue } from "../../team/board-token.ts";
-import { orgStoreFile } from "../../team/org-store.ts";
+import { servedOrgStoreFile } from "../../team/served.ts";
 import { roleFor } from "../../team/roles.ts";
 import { orgDirUnder } from "../../rt-paths.ts";
 import { row, type Action, type Row } from "../contract.ts";
@@ -70,9 +70,9 @@ function sameKeys(a: string[], b: string[]): boolean {
 
 export async function adminSecretsRow(p: Probes, org: string, secrets: SecretPresence): Promise<Row | null> {
   if (!isOrgAdmin(roleFor(p, org))) return null;
-  const file = orgStoreFile(p.home, org);
-  const raw = p.readFile(file);
-  const want = adminKeysIn(raw === null ? {} : parseStoreText(file, raw).global).keys;
+  const file = servedOrgStoreFile(p.home, org);
+  const raw = file === null ? null : p.readFile(file);
+  const want = adminKeysIn(raw === null || file === null ? {} : parseStoreText(file, raw).global).keys;
   const verdict = await lockVerdict(p, org, secrets, want);
   if (verdict?.status !== "needs-you") return verdict;
   const key = await secrets.ownAgeKey?.().catch(() => null);
