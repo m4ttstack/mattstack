@@ -5,7 +5,9 @@ import { orgDirUnder } from "../rt-paths.ts";
 import { validateSlug } from "../secrets/store.ts";
 import type { Probes } from "../setup/probes.ts";
 import { commitFiles } from "./create.ts";
+import { gitAt } from "./signing/git.ts";
 import type { OrgSigning } from "./signing/org-writes.ts";
+import { forgetUndoneSign } from "./signing/trust-store.ts";
 import { inviteRecordsPath } from "./invite-records.ts";
 import { trustOrgDirUnder } from "../../packages/rt-client/src/settings/trust-paths.ts";
 import { teamRemote } from "./members.ts";
@@ -128,11 +130,15 @@ async function prepare(p: Probes, from: string, to: string, seams: RenameSeams):
 }
 
 /** Resets only when HEAD is still the rename commit on top of `before`; otherwise points at a revert, which never drops a commit made meanwhile. */
-async function undoRenameCommit(p: Probes, dir: string, before: string, renameSha: string, cause: unknown): Promise<void> {
+async function undoRenameCommit(p: Probes, at: { dir: string; org: string; branch: string }, before: string, renameSha: string, cause: unknown): Promise<void> {
+  const { dir } = at;
   const head = await p.exec(["git", "rev-parse", "--verify", "-q", "HEAD"], { cwd: dir });
   const parent = await p.exec(["git", "rev-parse", "--verify", "-q", "HEAD~1"], { cwd: dir });
   const safe = head.code === 0 && head.stdout.trim() === renameSha && parent.code === 0 && parent.stdout.trim() === before;
-  if (safe && (await p.exec(["git", "reset", "-q", "--keep", before], { cwd: dir })).code === 0) return;
+  if (safe && (await p.exec(["git", "reset", "-q", "--keep", before], { cwd: dir })).code === 0) {
+    await forgetUndoneSign({ git: gitAt(dir), org: at.org, branch: at.branch, undone: renameSha });
+    return;
+  }
   throw new UserActionableError("rename-undo-failed", "rt could not undo the rename after the push failed", {}, {
     why: "Your copy of the org has a rename commit the org repo does not have.",
     next: safe ? `git -C ${shellQuote(dir)} reset --keep ${before}` : `git -C ${shellQuote(dir)} revert --no-edit ${renameSha}`,
@@ -179,7 +185,7 @@ export async function renameOrg(p: Probes, from: string, to: string, seams: Rena
   try {
     await publishTeam(p, from, null, { token: prepared.token, tokenRemote: prepared.remote });
   } catch (err) {
-    await undoRenameCommit(p, dir, before, renameSha, err);
+    await undoRenameCommit(p, { dir, org: from, branch: prepared.branch }, before, renameSha, err);
     if (err instanceof UserActionableError && err.code === "org-moved") throw behindError(from, to, err.log ?? err.message);
     if (err instanceof UserActionableError && err.code === "push-failed") throw pushRefusedError(err.log ?? err.message);
     throw err;

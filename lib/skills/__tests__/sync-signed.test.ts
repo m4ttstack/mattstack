@@ -5,6 +5,7 @@ import { cleanupOrgWorlds, orgWorld } from "../../team/__tests__/org-world.ts";
 import { chainWorld, setTitle, type ChainWorld } from "../../team/signing/__tests__/chain-world.ts";
 import { conversionState, headOf, walkToHead } from "../../team/signing/__tests__/records.ts";
 import type { OrgSigning } from "../../team/signing/org-writes.ts";
+import { loadTrustRecord } from "../../team/signing/trust-store.ts";
 import { walk } from "../../team/signing/walk.ts";
 import { realOrgCloneGit } from "../sync.ts";
 
@@ -27,6 +28,24 @@ describe("rt skills sync on a signed org", () => {
     expect((await w.manifest("team:widgets")).body.signer.username).toBe("dev2");
     const walked = await walk({ git: w.git, identity: w.identity, branch: w.branch, state: await conversionState(w), tip: headOf(w), live: w.live });
     expect(walked.outcomes["team:widgets"]?.kind).toBe("accepted");
+  });
+
+  test("undoing the pack publish commit takes its local link back too, so the next publish is not held", async () => {
+    const w = await chainWorld();
+    await walkToHead(w);
+    const before = loadTrustRecord("acme", w.branch)!;
+    mkdirSync(join(w.root, "mattstack/teams/widgets/plugin/.claude-plugin"), { recursive: true });
+    writeFileSync(join(w.root, PLUGIN), `${JSON.stringify({ name: "widgets", version: "1.0.1" })}\n`);
+    w.git_("add", "--", PLUGIN);
+    const git = realOrgCloneGit(signingAs(w, "dev2"));
+    expect((await git.commit(w.root, "skills: widgets v1.0.1")).code).toBe(0);
+    const made = headOf(w);
+    expect((await git.undo!(w.root, made)).code).toBe(0);
+    expect(headOf(w)).toBe(w.git_("rev-parse", `${made}~1`).trim());
+    expect(loadTrustRecord("acme", w.branch)!.local).toEqual(before.local);
+    const again = await git.commit(w.root, "skills: widgets v1.0.1");
+    expect(again.code).toBe(0);
+    expect(again.held).toBeUndefined();
   });
 
   test("a pack publish into a scope changed outside mattstack is held, in rt's words", async () => {

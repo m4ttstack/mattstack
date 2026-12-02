@@ -15,6 +15,7 @@ import { loadTrustRecord } from "../signing/trust-store.ts";
 import { runOrgMove } from "../org-folder-move.ts";
 import { chainWorld } from "../signing/__tests__/chain-world.ts";
 import { walkToHead } from "../signing/__tests__/records.ts";
+import { commitInOrg } from "../signing/org-writes.ts";
 
 afterEach(cleanupOrgWorlds);
 
@@ -279,6 +280,24 @@ describe("a rename carries the trust folder", () => {
     }
     expect(existsSync(trustRecordPath("acme", "main"))).toBe(false);
   }, 60_000);
+
+  test("a signed rename the origin refuses is undone with its local link, so the next org write is not held", async () => {
+    const w = await chainWorld();
+    await walkToHead(w);
+    w.git_("push", "-q", "origin", "main");
+    updateTeamLocal(w.p, "acme", { forgeUsername: "owner1" });
+    const before = loadTrustRecord("acme", "main")!;
+    writeFileSync(join(w.remote, "hooks", "pre-receive"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    const signing = { signer: async () => w.signers.owner1!, live: async () => w.live };
+    await expect(renameOrg(w.p, "acme", "gadgets", { forgeToken: async () => null, converge: async () => ({ state: "done", detail: "" }), signing })).rejects.toMatchObject({ code: "rename-push-refused" });
+    const after = loadTrustRecord("acme", "main")!;
+    expect(after.local).toEqual(before.local);
+    expect(after.serve.org).toEqual(before.serve.org);
+    writeFileSync(join(w.root, "mattstack/org/notes.md"), "next\n");
+    w.git_("add", "-A");
+    const next = await commitInOrg(w.p, "acme", { message: "next", signing });
+    expect(next.held).toEqual([]);
+  }, 90_000);
 
   test("a second Mac whose folder converges through the same move still serves every scope", async () => {
     const { w } = signedWorld();
