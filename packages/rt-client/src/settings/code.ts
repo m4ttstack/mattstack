@@ -2,8 +2,8 @@
 // folder. Readers take the pair only from the served org state, so code
 // nobody signed never runs; writers write the clone and leave the push to
 // the caller.
-import { createHash } from "crypto";
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "fs";
+import { createHash, randomBytes } from "crypto";
+import { mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
 import { assertNotRealStoreInTest } from "../test-isolation.ts";
 import { activeTeam } from "./active-team.ts";
@@ -12,8 +12,6 @@ import { getDef } from "./registry-machinery.ts";
 import { currentOrg, TEAM_NAME_RE } from "./stores.ts";
 import { orgIsSigned, servedTeamRoot } from "./trust-serve.ts";
 import { assertSharedWriteAllowed, refuseUnlessOwned } from "./write.ts";
-
-export type { CodeMeta } from "./registry-machinery.ts";
 
 export type CodeRead =
   | { kind: "ok"; ts: string; js: string; team: string }
@@ -56,12 +54,15 @@ function headerHash(js: string): string | null {
   return /^[0-9a-f]{64}$/.test(hash) ? hash : null;
 }
 
+const pairMatches = (ts: string, js: string) => headerHash(js) === createHash("sha256").update(ts).digest("hex");
+
 export function readCode(key: string, opts: { team?: string } = {}): CodeRead {
   assertCodeKey(key);
   if (opts.team !== undefined) assertTeam(opts.team);
-  const org = currentOrg();
+  const active = opts.team === undefined ? activeTeam() : null;
+  const org = active ? active.org : currentOrg();
   if (org === null) return { kind: "none" };
-  const team = opts.team ?? activeTeam().team;
+  const team = opts.team ?? active?.team ?? null;
   if (team === null) return { kind: "none" };
   if (!orgIsSigned(org)) return { kind: "unsigned" };
   const root = servedTeamRoot(org, team);
@@ -71,7 +72,7 @@ export function readCode(key: string, opts: { team?: string } = {}): CodeRead {
   if (ts === null && js === null) return { kind: "none" };
   if (js === null) return { kind: "incomplete", ts, why: "no-js" };
   if (ts === null) return { kind: "incomplete", ts: null, why: "no-ts" };
-  if (headerHash(js) !== createHash("sha256").update(ts).digest("hex")) return { kind: "incomplete", ts, why: "stale" };
+  if (!pairMatches(ts, js)) return { kind: "incomplete", ts, why: "stale" };
   return { kind: "ok", ts, js, team };
 }
 
@@ -91,18 +92,33 @@ function writablePair(key: string, team: string): { ts: string; js: string } {
   return { ts, js };
 }
 
-function writeAtomic(path: string, text: string): void {
-  mkdirSync(dirname(path), { recursive: true });
-  const temp = `${path}.${process.pid}.tmp`;
-  writeFileSync(temp, text);
-  renameSync(temp, path);
+/** Both temp files land before either is renamed, so a failed write leaves no stray file and at most a pair readers see as stale. */
+function writePair(paths: { ts: string; js: string }, ts: string, js: string): void {
+  mkdirSync(dirname(paths.ts), { recursive: true });
+  const suffix = `${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
+  const temps = { ts: `${paths.ts}.${suffix}`, js: `${paths.js}.${suffix}` };
+  try {
+    writeFileSync(temps.ts, ts);
+    writeFileSync(temps.js, js);
+    renameSync(temps.js, paths.js);
+    renameSync(temps.ts, paths.ts);
+  } catch (err) {
+    for (const temp of [temps.ts, temps.js]) {
+      try {
+        unlinkSync(temp);
+      } catch {
+        // never written, or already renamed
+      }
+    }
+    throw err;
+  }
 }
 
 /** Writes the source and its compiled file together; the caller pushes. */
 export function writeCode(key: string, team: string, ts: string, js: string): void {
   const paths = writablePair(key, team);
-  writeAtomic(paths.ts, ts);
-  writeAtomic(paths.js, js);
+  if (!pairMatches(ts, js)) throw new Error(`rt: the compiled ${key} does not match its source, so it was not saved`);
+  writePair(paths, ts, js);
 }
 
 export function removeCode(key: string, team: string): void {

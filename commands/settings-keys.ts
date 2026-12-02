@@ -263,7 +263,7 @@ function codeStateLine(read: CodeRead): string {
     case "unsigned":
       return "this org is not signed, so team code does not run";
     case "held":
-      return "held: signed org data has not accepted this team's latest change";
+      return "held: signed org data has not accepted this team's latest change, so the board's built-in function runs";
     case "incomplete":
       return read.why === "no-js"
         ? "incomplete: the compiled file is missing, so the board falls back"
@@ -288,6 +288,22 @@ function printCodeSetting(key: string, json: boolean): void {
   }
   out.print(out.kv(key, undefined, codeStateLine(read)));
   if (source !== null) out.payload(source);
+}
+
+/** A code key has no layers to walk: explain says where its code stands and that get prints the source. */
+function explainCodeSetting(key: string, json: boolean): void {
+  let read: CodeRead;
+  try {
+    read = readCode(key);
+  } catch (err) {
+    failWithError(err);
+  }
+  if (json) {
+    out.json({ ok: true, key, state: read.kind, team: read.kind === "ok" ? read.team : null, rows: [], currentStore: null });
+    return;
+  }
+  out.print(out.kv(key, undefined, codeStateLine(read)));
+  out.note(out.callout("next", out.cmd(`rt settings get ${key}`)));
 }
 
 // ─── set / unset ────────────────────────────────────────────────────────────
@@ -533,6 +549,7 @@ export async function settingsExplain(args: string[]): Promise<void> {
 
   const def = getDef(key);
   if (!def) fail({ title: `No setting is called ${key}`, next: out.cmd("rt settings list") });
+  if (def.type === "code") return explainCodeSetting(key, json);
 
   let rows: ExplainRow[];
   try {

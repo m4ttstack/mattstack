@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createHash } from "crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { dirname, join } from "path";
 import { seedOrg } from "../../../test/org-fixture.ts";
@@ -9,7 +9,7 @@ import { codeFileRel, readCode, removeCode, writeCode } from "../code.ts";
 import { orgDir, teamLocalPath } from "../paths.ts";
 import { getDef } from "../registry-machinery.ts";
 import { forgetStoreReads } from "../stores.ts";
-import { setSetting, unsetSetting } from "../write.ts";
+import { refuseSharedWrites, setSetting, unsetSetting } from "../write.ts";
 
 const KEY = "board.code.ready";
 const ROLES = { owners: ["boss"], admins: [], teams: { widgets: { owners: ["dev2"] } } };
@@ -183,6 +183,67 @@ describe("writeCode and removeCode", () => {
     removeCode(KEY, "widgets");
     expect(existsSync(join(orgDir("acme"), codeFileRel("widgets", KEY, "ts")))).toBe(false);
     expect(existsSync(join(orgDir("acme"), codeFileRel("widgets", KEY, "js")))).toBe(false);
+  });
+
+  test("writeCode refuses a compiled file whose header does not hash the source, and writes nothing", () => {
+    world(6);
+    servedFromTree();
+    expect(() => writeCode(KEY, "widgets", TS, jsFor("// other\n"))).toThrow(/does not match/);
+    expect(existsSync(join(orgDir("acme"), codeFileRel("widgets", KEY, "ts")))).toBe(false);
+    expect(existsSync(join(orgDir("acme"), codeFileRel("widgets", KEY, "js")))).toBe(false);
+  });
+
+  test("a failed write leaves no temp file and no half pair", () => {
+    world(6);
+    servedFromTree();
+    const js = join(orgDir("acme"), codeFileRel("widgets", KEY, "js"));
+    mkdirSync(js, { recursive: true });
+    expect(() => writeCode(KEY, "widgets", TS, jsFor(TS))).toThrow();
+    const folder = dirname(js);
+    expect(readdirSync(folder).filter((name) => name.endsWith(".tmp"))).toEqual([]);
+    expect(existsSync(join(orgDir("acme"), codeFileRel("widgets", KEY, "ts")))).toBe(false);
+  });
+
+  test("another team's owner is refused, naming this team's owners", () => {
+    seedOrg({
+      org: "acme",
+      layout: 6,
+      username: "dev3",
+      roles: { owners: ["boss"], admins: [], teams: { widgets: { owners: ["dev2"] }, gadgets: { owners: ["dev3"] } } },
+      roster: [{ username: "dev3", teams: ["gadgets"] }, { username: "dev2", teams: ["widgets"] }],
+      teams: { widgets: {}, gadgets: {} },
+    });
+    fakeHead("acme", SHA_A);
+    servedFromTree();
+    expect(() => writeCode(KEY, "widgets", TS, jsFor(TS))).toThrow(/dev2/);
+  });
+
+  test("an org admin may write any team's code", () => {
+    seedOrg({
+      org: "acme",
+      layout: 6,
+      username: "adm",
+      roles: { owners: ["boss"], admins: ["adm"], teams: { widgets: { owners: ["dev2"] } } },
+      roster: [{ username: "adm", teams: [] }, { username: "dev2", teams: ["widgets"] }],
+      teams: { widgets: {} },
+    });
+    fakeHead("acme", SHA_A);
+    servedFromTree();
+    writeCode(KEY, "widgets", TS, jsFor(TS));
+    expect(readFileSync(join(orgDir("acme"), codeFileRel("widgets", KEY, "ts")), "utf8")).toBe(TS);
+  });
+
+  test("while shared writes are refused, writeCode and removeCode throw that sentence", () => {
+    world(6);
+    servedFromTree();
+    const was = refuseSharedWrites("shared writes are paused for this test");
+    try {
+      expect(() => writeCode(KEY, "widgets", TS, jsFor(TS))).toThrow("shared writes are paused for this test");
+      expect(() => removeCode(KEY, "widgets")).toThrow("shared writes are paused for this test");
+    } finally {
+      refuseSharedWrites(was);
+    }
+    expect(existsSync(join(orgDir("acme"), codeFileRel("widgets", KEY, "ts")))).toBe(false);
   });
 
   test("a member cannot remove team code", () => {
