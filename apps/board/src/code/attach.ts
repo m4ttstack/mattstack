@@ -8,7 +8,12 @@ import {
   teamBoardSettings,
   type CodeRead,
 } from '@mattstack/rt-client';
-import { readyCanMatch, resolveReadyConfig, type LegacyRaw } from './legacy.ts';
+import {
+  legacyRowCode,
+  readyCanMatch,
+  resolveReadyConfig,
+  type LegacyRaw,
+} from './legacy.ts';
 import {
   createCodeRunner,
   type CodeRunner,
@@ -132,7 +137,7 @@ export async function attachCode<T extends ServedRow>(
   runner: CodeRunner,
   rows: T[],
   ctx: CodeCtx,
-  opts: { slackEnabled?: boolean } = {}
+  opts: { slackEnabled?: boolean; readLegacy?: () => LegacyRaw } = {}
 ): Promise<{
   mrs: (T & { code: RowCode })[];
   codeWarnings: CodeWarning[];
@@ -145,18 +150,33 @@ export async function attachCode<T extends ServedRow>(
     // A host-side failure must not take the snapshot down with it.
     const message = err instanceof Error ? err.message : String(err);
     console.error('board: code evaluate failed', err);
-    return {
-      mrs: rows.map(row => ({ ...row, code: NO_CODE })),
-      codeWarnings: [
-        {
-          key: 'board.code',
-          kind: 'threw',
-          message: `The board could not run its code checks: ${message}`,
-          ownersOnly: false,
-        },
-      ],
-      readyCanMatch: false,
-    };
+    const codeWarnings: CodeWarning[] = [
+      {
+        key: 'board.code',
+        kind: 'threw',
+        message: `The board could not run its code checks: ${message}`,
+        ownersOnly: false,
+      },
+    ];
+    // The old settings' results still stand; only when those cannot be read
+    // either does a row show nothing.
+    try {
+      const raw = (opts.readLegacy ?? (() => readLegacySettings()))();
+      return {
+        mrs: rows.map(row => ({ ...row, code: legacyRowCode(row, ctx, raw) })),
+        codeWarnings,
+        readyCanMatch: readyCanMatch(
+          resolveReadyConfig(raw.ready, raw.readyActions),
+          !!opts.slackEnabled
+        ),
+      };
+    } catch {
+      return {
+        mrs: rows.map(row => ({ ...row, code: NO_CODE })),
+        codeWarnings,
+        readyCanMatch: false,
+      };
+    }
   }
   const { byUrl, warnings, teamKeys, legacy } = evaluation;
   return {
@@ -181,12 +201,16 @@ export type ReadyPlanAnswer =
     the old settings; a failed run carries out nothing. */
 export async function readyPlanFor(
   runner: CodeRunner,
-  row: ServedRow,
+  loadRow: () => Promise<ServedRow>,
   ctx: CodeCtx
 ): Promise<ReadyPlanAnswer> {
   let answer: Awaited<ReturnType<CodeRunner['runOne']>>;
   try {
-    answer = await runner.runOne('board.code.readyActions', row, ctx);
+    answer = await runner.runOne(
+      'board.code.readyActions',
+      await loadRow(),
+      ctx
+    );
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     return {

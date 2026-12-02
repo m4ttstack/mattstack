@@ -4428,10 +4428,9 @@ const httpServer = Bun.serve({
         try {
           // The plan comes from the served row, Slack and all, as the
           // snapshot's code saw it.
-          const served = (await joinRowState([mr])).mrs[0]!;
           const answer = await readyPlanFor(
             codeRunner,
-            served,
+            async () => (await joinRowState([mr])).mrs[0]!,
             codeCtx({ me: actingSeat(), members: config.members })
           );
           if (!answer.ok) return new Response(answer.message, { status: 409 });

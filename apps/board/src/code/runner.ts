@@ -53,6 +53,8 @@ export type CodeRunnerDeps = {
   sandbox: () => Promise<Sandbox>;
   /** Runs a saved file's type re-check off the request path. */
   schedule?: (fn: () => void) => void;
+  /** Where a key's first fallback is logged; console.warn by default. */
+  log?: (line: string) => void;
 };
 
 export type RunOneAnswer =
@@ -183,12 +185,22 @@ export function runCandidate(
   mrs: { url: string; mr: CodeMR }[],
   ctx: CodeCtx
 ): { ok: true; values: unknown[] } | { ok: false; warning: CodeWarning } {
-  const result = runWithRetry(
-    sandbox,
-    js,
-    mrs.map(m => m.mr),
-    ctx
-  );
+  let result: BatchResult;
+  try {
+    result = runWithRetry(
+      sandbox,
+      js,
+      mrs.map(m => m.mr),
+      ctx
+    );
+  } catch (err) {
+    // A host-side throw (the runtime would not start) is this key's failure.
+    const message = err instanceof Error ? err.message : String(err);
+    return {
+      ok: false,
+      warning: warning(key, 'threw', `The code sandbox failed: ${message}`),
+    };
+  }
   if (!result.ok)
     return { ok: false, warning: warning(key, result.kind, result.error) };
   const values: unknown[] = [];
@@ -223,6 +235,7 @@ export function createCodeRunner(deps: CodeRunnerDeps): CodeRunner {
       setTimeout(fn, 0).unref?.();
     });
   const keys = new Map<CodeKey, KeyState>();
+  const log = deps.log ?? ((line: string) => console.warn(line));
 
   function readCodeOf(key: CodeKey): CodeRead | null {
     try {
@@ -282,7 +295,13 @@ export function createCodeRunner(deps: CodeRunnerDeps): CodeRunner {
     ctx: CodeCtx
   ): { ok: true; values: unknown[] } | { ok: false; warning: CodeWarning } {
     const ran = runCandidate(key, sandbox, js, mrs, ctx);
-    if (!ran.ok) state.failure = ran.warning;
+    if (!ran.ok) {
+      // Once per .js: the failure sticks, so later runs never reach here.
+      state.failure = ran.warning;
+      log(
+        `board: ${key} falls back to the old settings: ${ran.warning.message}`
+      );
+    }
     return ran;
   }
 

@@ -470,13 +470,13 @@ describe('refusal order and edges', () => {
     );
   });
 
-  it('DELETE with nothing to remove pushes nothing', async () => {
+  it('DELETE with nothing to remove still pushes, so a retry after a failed push lands the removal', async () => {
     world();
     const { app: a, pushOrg } = app();
     const res = await a.request(send('DELETE', `/${KEY}?team=widgets`));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ saved: false, push: null });
-    expect(pushOrg).not.toHaveBeenCalled();
+    expect(await res.json()).toEqual({ saved: false, push: PUSHED.body });
+    expect(pushOrg).toHaveBeenCalledWith('acme');
   });
 });
 

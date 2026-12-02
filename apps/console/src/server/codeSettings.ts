@@ -342,8 +342,9 @@ export function codeSettingsRoutes({
         if (status === null) throw err;
         return c.json({ error: (err as Error).message }, status);
       }
-      if (!removed) return c.json({ saved: false, push: null }, 200);
+      // Pushed either way: a DELETE retried after a failed push finds the
+      // files gone, and its push is what carries the removal.
       const push = await pushOrg(org);
-      return c.json({ saved: true, push: push.body }, 200);
+      return c.json({ saved: removed, push: push.body }, 200);
     });
 }

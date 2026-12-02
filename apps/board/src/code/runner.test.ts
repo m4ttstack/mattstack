@@ -74,6 +74,7 @@ function runner(
     readLegacy: () => raw,
     sandbox: sandbox.sandbox,
     schedule: fn => void scheduled.push(fn),
+    log: () => {},
     ...over,
   };
   return { run: createCodeRunner(deps), batches: sandbox.batches, scheduled };
@@ -644,5 +645,56 @@ describe('the convert warning', () => {
     } as const;
     const { run } = runner(held, { readTeamLegacy: () => OLD });
     expect(converts((await run.evaluate(ROWS, CTX)).warnings)).toEqual([]);
+  });
+});
+
+describe('a sandbox that throws on the host side', () => {
+  test("is that key's failure: it falls back with a threw warning and the other keys still run", async () => {
+    const real = await loadSandbox();
+    const { run } = runner(
+      {
+        'board.code.ready': team(READY_ALWAYS),
+        'board.code.authorTurn': team(
+          "export default function (): AuthorReason | null {\n  return 'threads';\n}\n"
+        ),
+      },
+      {
+        sandbox: async () => ({
+          runBatch: (js, inputs, ctx, limits, globals) => {
+            if (js.includes('team says')) throw new Error('newRuntime failed');
+            return real.runBatch(js, inputs, ctx, limits, globals);
+          },
+        }),
+      }
+    );
+    const { byUrl, warnings } = await run.evaluate(ROWS, CTX);
+    for (const row of ROWS) {
+      const code = byUrl.get(row.webUrl ?? '')!;
+      expect(code.ready).toEqual(legacy(row).ready);
+      expect(code.authorTurn).toBe('threads');
+    }
+    expect(warnings).toEqual([
+      expect.objectContaining({
+        key: 'board.code.ready',
+        kind: 'threw',
+        message: expect.stringContaining('newRuntime failed'),
+      }),
+    ]);
+  });
+});
+
+describe('a fallback leaves a trace', () => {
+  test('the first failure of a .js logs one line naming the key; later runs log nothing more', async () => {
+    const lines: string[] = [];
+    const { run } = runner(
+      { 'board.code.ready': team(READY_THROWS) },
+      { log: line => void lines.push(line) }
+    );
+    await run.evaluate(ROWS, CTX);
+    await run.evaluate(ROWS, CTX);
+    expect(lines.filter(l => l.includes('board.code.ready'))).toHaveLength(1);
+    expect(lines.find(l => l.includes('board.code.ready'))).toContain(
+      'no ready today'
+    );
   });
 });

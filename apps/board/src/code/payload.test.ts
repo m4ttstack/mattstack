@@ -15,6 +15,7 @@ import {
   resetLegacyWarnings,
 } from './attach.ts';
 import { fixtureRow } from './fixtures.ts';
+import { legacyRowCode } from './legacy.ts';
 import type { CodeRunner, CodeWarning } from './runner.ts';
 import { codeOf, NO_CODE, type RowCode } from './types.ts';
 
@@ -247,24 +248,51 @@ describe('the old settings the built-in path reads', () => {
 });
 
 describe('attachCode when the runner itself fails', () => {
-  test('every row reads as NO_CODE, one warning says why, and nothing can be ready', async () => {
+  const NOTHING = {
+    ready: undefined,
+    readyActions: undefined,
+    turn: undefined,
+  };
+  const throwing = stubRunner({
+    evaluate: async () => {
+      throw new Error('host side broke');
+    },
+  });
+  const WARNED = {
+    key: 'board.code',
+    kind: 'threw',
+    message: 'The board could not run its code checks: host side broke',
+    ownersOnly: false,
+  };
+
+  test("every row gets the old settings' results and one warning says why", async () => {
     const error = spyOn(console, 'error').mockImplementation(() => {});
-    const runner = stubRunner({
-      evaluate: async () => {
-        throw new Error('host side broke');
+    const rows = [
+      { ...fixtureRow(), slack: { posted: true } } as never,
+      fixtureRow(),
+    ];
+    const r = await attachCode(throwing, rows, CTX, {
+      slackEnabled: true,
+      readLegacy: () => NOTHING,
+    });
+    expect(r.mrs.map(m => m.code)).toEqual(
+      rows.map(row => legacyRowCode(row, CTX, NOTHING))
+    );
+    expect(r.codeWarnings).toEqual([WARNED]);
+    expect(r.readyCanMatch).toBe(true);
+    error.mockRestore();
+  });
+
+  test('when the old settings cannot be read either, rows read as NO_CODE and nothing can be ready', async () => {
+    const error = spyOn(console, 'error').mockImplementation(() => {});
+    const r = await attachCode(throwing, [fixtureRow()], CTX, {
+      slackEnabled: true,
+      readLegacy: () => {
+        throw new Error('store unreadable');
       },
     });
-    const rows = [fixtureRow(), fixtureRow()];
-    const r = await attachCode(runner, rows, CTX, { slackEnabled: true });
-    expect(r.mrs.map(m => m.code)).toEqual([NO_CODE, NO_CODE]);
-    expect(r.codeWarnings).toEqual([
-      {
-        key: 'board.code',
-        kind: 'threw',
-        message: 'The board could not run its code checks: host side broke',
-        ownersOnly: false,
-      },
-    ]);
+    expect(r.mrs.map(m => m.code)).toEqual([NO_CODE]);
+    expect(r.codeWarnings).toEqual([WARNED]);
     expect(r.readyCanMatch).toBe(false);
     error.mockRestore();
   });
@@ -282,7 +310,7 @@ describe('readyPlanFor', () => {
         return { ok: true, value: plan, source: 'team' };
       },
     });
-    const answer = await readyPlanFor(runner, fixtureRow(), CTX);
+    const answer = await readyPlanFor(runner, async () => fixtureRow(), CTX);
     expect(answer).toEqual({ ok: true, plan });
     const calls: string[] = [];
     const ok = async () => ({ ok: true as const });
@@ -310,9 +338,30 @@ describe('readyPlanFor', () => {
         throw new Error('row would not map');
       },
     });
-    expect(await readyPlanFor(runner, fixtureRow(), CTX)).toEqual({
+    expect(await readyPlanFor(runner, async () => fixtureRow(), CTX)).toEqual({
       ok: false,
       message: 'The board could not work out the ready plan: row would not map',
+    });
+  });
+
+  test('a row that fails to load answers the same message, never a 500', async () => {
+    const runner = stubRunner({
+      runOne: async () => {
+        throw new Error('never reached');
+      },
+    });
+    expect(
+      await readyPlanFor(
+        runner,
+        async () => {
+          throw new Error('state db is locked');
+        },
+        CTX
+      )
+    ).toEqual({
+      ok: false,
+      message:
+        'The board could not work out the ready plan: state db is locked',
     });
   });
 
@@ -320,7 +369,7 @@ describe('readyPlanFor', () => {
     const runner = stubRunner({
       runOne: async () => ({ ok: false, warning: WARNING }),
     });
-    expect(await readyPlanFor(runner, fixtureRow(), CTX)).toEqual({
+    expect(await readyPlanFor(runner, async () => fixtureRow(), CTX)).toEqual({
       ok: false,
       message: 'boom',
     });
