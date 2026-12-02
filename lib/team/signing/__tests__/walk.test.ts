@@ -611,6 +611,8 @@ describe("review round 2", () => {
 });
 
 describe("final review", () => {
+  // A test that runs several walks over real git and ssh-keygen takes about 5 s on a loaded Mac, past bun's 5 s default.
+  const MULTI_WALK_MS = 30_000;
   const deep = `{"a": ${"[".repeat(200000)}${"]".repeat(200000)}}`;
 
   test("a keyless junk link beside hostile store, marker or oversized bytes is tampered, and the owner's revert is accepted", async () => {
@@ -633,7 +635,7 @@ describe("final review", () => {
       expect([name, ks((await run(w)).outcomes.org)]).toEqual([name, ["accepted", 2]]);
       cleanupOrgWorlds();
     }
-  }, 60000);
+  }, MULTI_WALK_MS * 2);
 
   test("a stale signer's team link under a tampered tip is held at the link before it", async () => {
     const w = await chainWorld();
@@ -693,7 +695,7 @@ describe("final review", () => {
     await w.change({ scope: "team:widgets", edit: setTitle("later"), signer: "dev2" });
     const r = await run(w);
     expect([ks(r.outcomes.org), ks(r.outcomes["team:widgets"])]).toEqual([["accepted", 2], ["accepted", 2]]);
-  });
+  }, MULTI_WALK_MS);
 
   test("a team removed and created again is walked from its new first link", async () => {
     const w = await chainWorld();
@@ -706,7 +708,7 @@ describe("final review", () => {
     expect(mid.state.scopes["team:gadgets"]).toBeUndefined();
     await w.changeMany({ edit: (root) => { rolesEdit((r) => { r.teams.gadgets = { owners: ["dev1"] }; })(root); setTitle("brand new", "gadgets")(root); }, links: [{ scope: "org", signer: "owner1" }, { scope: "team:gadgets", signer: "dev1", prev: null }] });
     for (const state of [await initial(w), mid.state, before.state]) expect(ks((await run(w, { state })).outcomes["team:gadgets"])).toEqual(["accepted", 1]);
-  });
+  }, MULTI_WALK_MS);
 
   test("an anchored entry for a team the accepted org state removed is dropped, so a later rewrite still relocates", async () => {
     const w = await chainWorld();
@@ -717,7 +719,7 @@ describe("final review", () => {
     expect(Object.keys(s1.state.anchored)).toEqual(["org"]);
     await w.rewrite([w.conversion, c2]);
     expect(ks((await run(w, { state: s1.state })).outcomes.org)).toEqual(["accepted", 2]);
-  });
+  }, MULTI_WALK_MS);
 
   test("a team's starting link whose files were edited where it first appears is never used", async () => {
     const w = await chainWorld();
