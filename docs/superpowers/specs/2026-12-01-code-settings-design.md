@@ -201,7 +201,8 @@ the old settings' ready reason with an empty plan: the row menu lists no
 ready actions, and Set to ready runs none and tells the person who marked
 the MR ready why. A team with no running code for `ready` (no file, an
 unsigned org, a held scope, an incomplete pair) is not a failure: its old
-settings' reason and plan apply, as before code settings.
+settings' reason and plan apply, as before code settings. A sandbox that
+did not start counts as a failure.
 
 ### The editor
 
