@@ -56,8 +56,8 @@ digraph herd_job {
     git_push_result [label="git_push result?" shape=diamond];
     herd_ask_push_refused [label="herd_ask {questions, context}: the push was refused" shape=plaintext];
     forge_host [label="Forge?" shape=diamond];
-    mr_create [label="mr_create {repoName, sourceBranch, targetBranch: <parent with an open PR, else default branch>, title, description}" shape=plaintext];
-    mr_create_github [label="mr_create {repoName, sourceBranch, targetBranch: <parent with an open PR, else default branch>, title, description, draft: false}" shape=plaintext];
+    mr_create [label="mr_create {repoName, sourceBranch, targetBranch: <parent branch, else default branch>, title, description}" shape=plaintext];
+    mr_create_github [label="mr_create {repoName, sourceBranch, targetBranch: <parent branch, else default branch>, title, description, draft: false}" shape=plaintext];
     gate_opened [label="Gate opened?" shape=diamond];
     stop_wait_for_herd_answer [label="STOP: wait; the answer comes only through herd_answer" shape=octagon style=filled fillcolor=red fontcolor=white];
     end_turn_wait [label="End the turn until the gate answer arrives" shape=box];
@@ -228,18 +228,14 @@ and reports go through the herd tools, never into the repo. Tooling that
 manages its own workspace inside the repo writes where that tooling
 specifies; the write fence lists those paths.
 
-When Repo conventions names a parent branch, this branch starts from it.
-Before task A0, run `git fetch origin <parent>` in Bash and merge
-`origin/<parent>`. When origin has no such branch, merge the local
-`<parent>` instead (worktrees share branches), and ask through `herd_ask`
-before opening any PR.
+When Repo conventions names a parent branch, this branch starts from it:
+before task A0, run `git fetch origin <parent>` in Bash and merge
+`origin/<parent>`. When origin has no such branch, ask through `herd_ask`.
 
-Before the push that opens the PR, call `mr_for_branch {branches:
-[<parent>]}`. An open PR on the parent makes the parent your
-`targetBranch`, not the default branch. No open PR means the parent
-merged: fetch and merge `origin/<default branch>`, then target the default
-branch. A PR on the parent moves to the default branch once the parent
-merges and the PR is retargeted.
+`mr_create` targets exactly the branch the brief names: the parent branch
+when Repo conventions names one, else the default branch. Never infer or
+switch the target yourself; the shepherd retargets the PR after the parent
+merges.
 
 A `git_push` `refusal: "check-red"` or `"check-error"` is the repo's own
 pre-push check failing. Put `check.result.summary.failures`, or
