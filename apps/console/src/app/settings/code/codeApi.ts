@@ -4,7 +4,7 @@ export type Signature = { params: string[]; returns: string };
 
 /** GET /api/settings/code/:key */
 export type CodeLoad = {
-  state: 'ok' | 'missing' | 'incomplete' | 'held' | 'unsigned' | string;
+  state: 'ok' | 'none' | 'incomplete' | 'held' | 'unsigned';
   ts: string;
   defaultTs: string;
   types: string;

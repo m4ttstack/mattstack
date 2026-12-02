@@ -323,7 +323,7 @@ export function CodeSettingPanel({
           () => {
             notifications.success('Team code removed and pushed.');
             refreshCodeList();
-            setLoaded({ ...loaded, ts: loaded.defaultTs, state: 'missing' });
+            setLoaded({ ...loaded, ts: loaded.defaultTs, state: 'none' });
             setDraft(loaded.defaultTs);
           },
           (err: Error) =>

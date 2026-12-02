@@ -100,7 +100,7 @@ export const MemberReadOnly: Story = {
 };
 
 export const BuiltIn: Story = {
-  args: { ...base('readyActions'), api: fakeApi({ state: 'missing' }) },
+  args: { ...base('readyActions'), api: fakeApi({ state: 'none' }) },
 };
 
 export const LoadFailed: Story = {

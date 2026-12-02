@@ -220,6 +220,61 @@ describe('GET /api/settings/code/:key', () => {
   });
 });
 
+describe('GET /api/settings/code', () => {
+  type List = {
+    team: string | null;
+    settings: { key: string; signature: unknown; state: string | null }[];
+    replaced: Record<string, string[]>;
+  };
+  const list = async (a: ReturnType<typeof app>['app']) =>
+    (await (await a.request(send('GET', '?team=widgets'))).json()) as List;
+
+  it('lists the four board code settings with their signatures and state', async () => {
+    world();
+    const body = await list(app().app);
+    expect(body.team).toBe('widgets');
+    expect(body.settings.map(s => s.key)).toEqual([
+      'board.code.ready',
+      'board.code.readyActions',
+      'board.code.authorTurn',
+      'board.code.reviewerTurn',
+    ]);
+    expect(body.settings[0]).toMatchObject({
+      signature: { params: ['CodeMR', 'CodeCtx'], returns: 'string | null' },
+      state: 'none',
+    });
+    expect(body.replaced).toEqual({});
+  });
+
+  it('names the old key a saved function replaces', async () => {
+    world();
+    const { app: a } = app();
+    const saved = await a.request(
+      send('PUT', `/${KEY}`, { ts: VALID_TS, team: 'widgets' })
+    );
+    expect(saved.status).toBe(200);
+    const body = await list(a);
+    expect(body.settings.find(s => s.key === KEY)?.state).toBe('ok');
+    expect(body.replaced).toEqual({ 'board.ready': [KEY] });
+  });
+
+  it('refuses a team name that is not one', async () => {
+    world();
+    const res = await app().app.request(send('GET', '?team=../org'));
+    expect(res.status).toBe(400);
+  });
+
+  it('refuses a request that is not local', async () => {
+    world();
+    const res = await app().app.request(
+      new Request(`${URL_BASE}?team=widgets`, {
+        headers: { host: 'board.example.test' },
+      })
+    );
+    expect(res.status).toBe(403);
+  });
+});
+
 describe('POST /api/settings/code/:key/check', () => {
   it('answers the type errors', async () => {
     world();
