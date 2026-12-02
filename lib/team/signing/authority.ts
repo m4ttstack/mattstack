@@ -85,11 +85,12 @@ export function keyChangeRefusal(o: { prior: OrgState; next: OrgState; signer: s
   return null;
 }
 
-/** A store that does not parse, or a malformed roles block, is refused for every kind of link; only a normal link's other rules depend on the signer's role. */
+/** A store that does not parse, or a malformed roles block, is refused for every kind of link, and a recovery must leave an org owner; only a normal link's other rules depend on the signer's role. */
 export function orgLinkRefusal(o: { prior: OrgState; next: OrgState; signer: string; kind: LinkKind }): string | null {
   const after = parseStoreTextStrict(ORG_STORE_REL, o.next.storeText ?? "");
   if (after === null) return "The org's settings store does not parse.";
   if (hasMalformedOrgBlock(after)) return "The org's admins and owners must each be a list of usernames, and its teams a group of named teams.";
+  if (o.kind === "recovery" && effectiveOwners(o.next.roles).length === 0) return "A recovery link must name at least one org owner.";
   if (o.kind !== "normal") return null;
   const role = roleOf(o.signer, o.prior.roles);
   if (!isOrgAdmin(role)) return `${o.signer} is not an org admin or owner, so they cannot sign a change to the org's shared files.`;

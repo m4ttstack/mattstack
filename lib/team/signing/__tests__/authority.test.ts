@@ -34,6 +34,10 @@ describe("org links", () => {
     expect(orgLinkRefusal({ prior: org, next: malformed, signer: "dev9", kind: "recovery" })).not.toBeNull();
     expect(orgLinkRefusal({ prior: org, next: { ...org, storeText: "{ nope" }, signer: "dev2", kind: "self-service" })).not.toBeNull();
   });
+  test("a recovery link must name at least one org owner", () => {
+    expect(orgLinkRefusal({ prior: org, next: withRoles({ owners: [], admins: [] }), signer: "dev9", kind: "recovery" })).toMatch(/owner/);
+    expect(orgLinkRefusal({ prior: org, next: withRoles({ owners: ["dev9"] }), signer: "dev9", kind: "recovery" })).toBeNull();
+  });
   test("an absent prior org store reads as empty", () => {
     expect(orgLinkRefusal({ prior: { ...org, storeText: null }, next: org, signer: "owner1", kind: "normal" })).toBeNull();
   });
