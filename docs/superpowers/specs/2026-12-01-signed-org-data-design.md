@@ -604,6 +604,13 @@ scopes as they change them.
   same side; this needs a role holder acting in bad faith and a stale Mac.
 - A Mac that is not anchored runs without shared scopes until an admin
   anchors it.
+- A team's first link is signed for the scope name, not for one creation of
+  the team. After a history rewrite that drops the retired generation's
+  commits, a retired root first seen past a visible re-add can root the
+  re-created team, if its files, signer, key and live checks still match. It
+  needs a rewritten history and an owner's own earlier signature;
+  re-anchoring clears it. Binding roots to a generation is an open format
+  decision.
 
 ## Decisions made with Matt
 
