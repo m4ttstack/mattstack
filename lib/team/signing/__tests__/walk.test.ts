@@ -905,6 +905,17 @@ describe("final review", () => {
     expect(retry.state.scopes["team:widgets"]).toBeUndefined();
   });
 
+  test("a walk names the merge it could not decide, with its parents, and names none once it is decided", async () => {
+    const w = await chainWorld();
+    const p1 = (await w.change({ scope: "team:widgets", edit: setTitle("p1"), signer: "dev2" })).commit;
+    w.git_("reset", "-q", "--hard", w.conversion);
+    const q1 = await w.tamper(noteEdit("q1"));
+    const merge = await w.mergeOnTop({ first: p1, second: q1, tree: treeOf(w, p1) });
+    for (const c of [p1, q1]) w.live.setWasTip(c, "unreadable");
+    expect((await run(w)).undecidedMerge).toEqual({ merge, parents: [p1, q1] });
+    expect((await run(w, { choices: [{ scope: "team:widgets", kind: "merge", keep: p1 }] })).undecidedMerge).toBeNull();
+  });
+
   test("a pick for an outer merge while an inner merge is undecided is returned unused and changes nothing", async () => {
     const w = await chainWorld();
     const p1 = (await w.change({ scope: "team:widgets", edit: setTitle("p1"), signer: "dev2" })).commit;

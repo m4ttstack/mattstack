@@ -1,0 +1,158 @@
+import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { writeFileSync } from "fs";
+import { join } from "path";
+import { cleanupOrgWorlds } from "../../lib/team/__tests__/org-world.ts";
+import { chainWorld, keysEdit, rolesEdit, setTitle, type ChainWorld } from "../../lib/team/signing/__tests__/chain-world.ts";
+import { walkToHead } from "../../lib/team/signing/__tests__/records.ts";
+import { loadTrustRecord, saveTrustRecord } from "../../lib/team/signing/trust-store.ts";
+import { captureOut } from "../../lib/ui/__tests__/capture-out.ts";
+import { updateTeamLocal } from "../../lib/team/team-local.ts";
+import { teamAdopt, type AdoptDeps } from "../team-adopt.ts";
+
+setDefaultTimeout(180_000);
+afterEach(() => cleanupOrgWorlds());
+
+const noteEdit = (text: string) => (root: string) => writeFileSync(join(root, "notes.txt"), text);
+const treeOf = (w: ChainWorld, c: string) => w.git_("rev-parse", `${c}^{tree}`).trim();
+const publish = (w: ChainWorld) => w.git_("push", "-q", "-f", "origin", "HEAD:main");
+
+function deps(w: ChainWorld, o: { picks?: string[]; confirm?: boolean; tty?: boolean } = {}): AdoptDeps & { asked: string[] } {
+  const picks = [...(o.picks ?? [])];
+  const asked: string[] = [];
+  return {
+    asked,
+    probes: w.p,
+    isTTY: () => o.tty ?? true,
+    pick: async (question) => (asked.push(question), picks.shift() ?? null),
+    confirm: async (message) => (asked.push(message), o.confirm ?? true),
+    identity: () => w.identity,
+    live: async () => w.live,
+    now: () => new Date(0),
+  };
+}
+
+/** A widgets change p1 merged with a side q1 whose push record this Mac cannot read, so the walk holds at the merge. */
+async function undecidedMerge(w: ChainWorld, signer = "dev2") {
+  const p1 = (await w.change({ scope: "team:widgets", edit: setTitle("p1"), signer })).commit;
+  w.git_("reset", "-q", "--hard", w.conversion);
+  const q1 = await w.tamper(noteEdit("q1"));
+  await w.mergeOnTop({ first: p1, second: q1, tree: treeOf(w, p1) });
+  for (const c of [p1, q1]) w.live.setWasTip(c, "unreadable");
+  publish(w);
+  await walkToHead(w);
+  return { p1, q1 };
+}
+
+async function owner(w: ChainWorld, username = "owner1") {
+  updateTeamLocal(w.p, "acme", { forgeUsername: username });
+}
+
+describe("rt team adopt", () => {
+  test("adopt picks a side of an undecided merge, and the scope is accepted", async () => {
+    const w = await chainWorld();
+    await owner(w);
+    const { p1 } = await undecidedMerge(w);
+    expect(loadTrustRecord("acme", "main")?.outcomes["team:widgets"]?.kind).toBe("cant-bridge");
+    await teamAdopt(["widgets"], {}, deps(w, { picks: [p1] }));
+    const record = loadTrustRecord("acme", "main")!;
+    expect(record.outcomes["team:widgets"]).toMatchObject({ kind: "accepted", link: { seq: 2 } });
+    expect(record.choices).toEqual([{ scope: "team:widgets", kind: "merge", keep: p1 }]);
+    expect(record.adopted).toEqual([{ scope: "team:widgets", kind: "merge", keep: p1, at: new Date(0).toISOString(), by: "owner1" }]);
+  });
+
+  test("a side that is not valid from what this Mac accepted is refused, and the record stays as it was", async () => {
+    const w = await chainWorld();
+    await owner(w);
+    const { p1 } = await undecidedMerge(w, "dev3");
+    const before = loadTrustRecord("acme", "main");
+    await expect(teamAdopt(["widgets"], {}, deps(w, { picks: [p1] }))).rejects.toMatchObject({ code: "adopt-refused", message: expect.stringContaining("not valid from what this Mac already accepted") });
+    expect(loadTrustRecord("acme", "main")).toEqual(before);
+  });
+
+  test("adopt after a stopped restore accepts the history's chain", async () => {
+    const w = await chainWorld();
+    await owner(w);
+    await w.change({ scope: "team:widgets", edit: setTitle("mine"), signer: "dev2" });
+    publish(w);
+    await walkToHead(w);
+    w.git_("reset", "-q", "--hard", w.conversion);
+    const theirs = (await w.change({ scope: "team:widgets", edit: setTitle("theirs"), signer: "dev2" })).commit;
+    publish(w);
+    await walkToHead(w);
+    expect(loadTrustRecord("acme", "main")?.outcomes["team:widgets"]?.kind).toBe("rewound");
+    const d = deps(w);
+    await teamAdopt(["widgets"], {}, d);
+    expect(loadTrustRecord("acme", "main")?.outcomes["team:widgets"]).toMatchObject({ kind: "accepted", link: { seq: 2, commit: theirs } });
+    expect(d.asked.at(-1)).toContain("Accept the chain in the history");
+  });
+
+  test("a chain that no longer names the caller as an org owner is refused with the way out", async () => {
+    const w = await chainWorld();
+    await owner(w);
+    const owner2 = await w.addSigner("owner2");
+    await w.change({ scope: "org", edit: (root) => writeFileSync(join(root, "mattstack/org/notes.md"), "mine"), signer: "owner1" });
+    publish(w);
+    await walkToHead(w);
+    w.git_("reset", "-q", "--hard", w.conversion);
+    await w.change({ scope: "org", edit: (root) => { rolesEdit((r) => { r.owners = ["owner1", "owner2"]; })(root); keysEdit((k) => { k.owner2 = [owner2.publicKey]; })(root); }, signer: "owner1" });
+    await w.change({ scope: "org", edit: rolesEdit((r) => { r.owners = ["owner2"]; }), signer: "owner2" });
+    publish(w);
+    await walkToHead(w);
+    const before = loadTrustRecord("acme", "main");
+    expect(before?.outcomes.org?.kind).toBe("rewound");
+    await expect(teamAdopt(["org"], {}, deps(w))).rejects.toMatchObject({ code: "adopt-refused", message: expect.stringContaining("no longer names owner1"), next: "rt team recover --owners <username>" });
+    expect(loadTrustRecord("acme", "main")).toEqual(before);
+  });
+
+  test("nested merges are picked innermost first, one merge at a time, and a pick that decided nothing is shown with its reason", async () => {
+    const w = await chainWorld();
+    await owner(w);
+    const p1 = (await w.change({ scope: "team:widgets", edit: setTitle("p1"), signer: "dev2" })).commit;
+    w.git_("reset", "-q", "--hard", w.conversion);
+    const q1 = await w.tamper(noteEdit("q1"));
+    await w.mergeOnTop({ first: p1, second: q1, tree: treeOf(w, p1) });
+    const outerP = (await w.change({ scope: "team:widgets", edit: setTitle("p2"), signer: "dev2" })).commit;
+    w.git_("reset", "-q", "--hard", w.conversion);
+    const outerQ = await w.tamper(noteEdit("q"));
+    await w.mergeOnTop({ first: outerP, second: outerQ, tree: treeOf(w, outerP) });
+    for (const c of [p1, q1, outerP, outerQ]) w.live.setWasTip(c, "unreadable");
+    publish(w);
+    const seeded = await walkToHead(w);
+    // A pick left over from earlier that names no parent of any merge here.
+    saveTrustRecord({ ...seeded, choices: [{ scope: "team:widgets", kind: "merge", keep: w.conversion }] });
+    const d = deps(w, { picks: [p1, outerP] });
+    const cap = captureOut();
+    try {
+      await teamAdopt(["widgets"], {}, d);
+    } finally {
+      cap.restore();
+    }
+    const record = loadTrustRecord("acme", "main")!;
+    expect(record.choices.slice(1)).toEqual([{ scope: "team:widgets", kind: "merge", keep: p1 }, { scope: "team:widgets", kind: "merge", keep: outerP }]);
+    expect(record.outcomes["team:widgets"]).toMatchObject({ kind: "accepted", link: { seq: 3 } });
+    expect(d.asked.filter((q) => q.startsWith("Which side")).length).toBe(2);
+    expect(cap.stdout()).toContain("Picks that decided nothing");
+    expect(cap.stdout()).toContain("innermost");
+  });
+
+  test("someone who is not an org owner is refused", async () => {
+    const w = await chainWorld();
+    await owner(w, "dev1");
+    await walkToHead(w);
+    await expect(teamAdopt(["widgets"], {}, deps(w))).rejects.toMatchObject({ code: "adopt-not-owner" });
+  });
+
+  test("with no terminal it refuses before reading anything", async () => {
+    const w = await chainWorld();
+    await expect(teamAdopt(["widgets"], {}, deps(w, { tty: false }))).rejects.toMatchObject({ code: "adopt-needs-terminal" });
+  });
+
+  test("declining the confirmation changes nothing", async () => {
+    const w = await chainWorld();
+    await owner(w);
+    const { p1 } = await undecidedMerge(w);
+    const before = loadTrustRecord("acme", "main");
+    await teamAdopt(["widgets"], {}, deps(w, { picks: [p1], confirm: false }));
+    expect(loadTrustRecord("acme", "main")).toEqual(before);
+  });
+});

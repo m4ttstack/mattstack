@@ -3,10 +3,10 @@ import { bootstrapFromConversion } from "./bootstrap.ts";
 import type { Git } from "./git.ts";
 import { applyWalk, loadTrustRecord, StaleWalkError, type TrustRecord } from "./trust-store.ts";
 import type { LiveChecks, OrgIdentity } from "./types.ts";
-import { walk } from "./walk.ts";
+import { walk, type WalkResult } from "./walk.ts";
 
 /** `why`: the bootstrap's reason for holding, when a Mac with no record tried it. */
-export type CheckOrgResult = { record: TrustRecord; mergesDecided: string[] } | { notAnchored: true; why?: string };
+export type CheckOrgResult = { record: TrustRecord; mergesDecided: string[]; unusedChoices: WalkResult["unusedChoices"]; undecidedMerge: WalkResult["undecidedMerge"] } | { notAnchored: true; why?: string };
 
 /** Another writer saving between the walk and its save is rare; past this many retries the race is reported. */
 const STALE_RETRIES = 3;
@@ -32,7 +32,7 @@ export async function checkOrg(o: { org: string; branch: string; identity: OrgId
     }
     const result = await walk({ git: o.git, identity: o.identity, branch: o.branch, state: record.state, tip: o.tip, live: o.live, choices: record.choices });
     try {
-      return { record: await applyWalk({ git: o.git, record, result, tip: o.tip, head: o.head }), mergesDecided: result.mergesDecided };
+      return { record: await applyWalk({ git: o.git, record, result, tip: o.tip, head: o.head }), mergesDecided: result.mergesDecided, unusedChoices: result.unusedChoices, undecidedMerge: result.undecidedMerge };
     } catch (err) {
       if (!(err instanceof StaleWalkError) || attempt + 1 >= STALE_RETRIES) throw err;
     }

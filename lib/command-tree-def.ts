@@ -3551,6 +3551,16 @@ export const TREE: Record<string, CommandNode> = {
           SETUP_JSON_ARG,
         ],
       },
+      adopt: {
+        description: "Pick which side this Mac trusts when the org's history split or a restore stopped",
+        module: "./commands/team.ts",
+        fn: "teamAdopt",
+        omitBehavior: "picker",
+        args: [
+          { name: "Scope", type: "text", placeholder: "widgets", hint: "org, or the team that is held" },
+          { name: "Team", flag: "--team", type: "text", placeholder: "acme", hint: "Which org clone; your only one when left out" },
+        ],
+      },
       recover: {
         description: "Take over an org whose owners and admins are all gone, as a repo admin on the forge",
         module: "./commands/team.ts",
