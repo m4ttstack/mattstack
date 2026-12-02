@@ -268,7 +268,7 @@ describe('GET /api/settings/code', () => {
       send('PUT', `/${KEY}`, { ts: VALID_TS, team: 'widgets' })
     );
     expect(saved.status).toBe(200);
-    // Code runs only from the signed copy: the save, as pushed and accepted.
+    // Code runs only once signed: stand in for the push and acceptance.
     signedCopy({
       [codeRel('ts')]: readFileSync(codePath('ts'), 'utf8'),
       [codeRel('js')]: readFileSync(codePath('js'), 'utf8'),
