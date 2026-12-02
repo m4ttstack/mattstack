@@ -15,7 +15,9 @@ import { intentPath, readIntent, type InvitePointer, type SetupIntent } from "..
 import type { Probes } from "../../setup/probes.ts";
 import type { SettingsReader } from "../../setup/team-settings.ts";
 import { decodeCode, encodeCode, openReply, seal } from "../invite-crypto.ts";
-import { JoinKeyExchangeError, JoinPeeringStoreError, joinDryRun, joinRedeem, realJoinRedeemSeams, type JoinRedeemSeams } from "../join.ts";
+import { acceptJoinAnchor, JoinKeyExchangeError, JoinPeeringStoreError, joinDryRun, joinRedeem, realJoinRedeemSeams, type JoinRedeemSeams } from "../join.ts";
+import { saveTrustRecord } from "../signing/trust-store.ts";
+import { trustOrgDir, trustRecordPath } from "../../../packages/rt-client/src/settings/trust-paths.ts";
 import type { RelayClient } from "../relay-client.ts";
 import type { ShownWarning } from "../../ui/warn.ts";
 import type { SecretsSeams } from "../../secrets/store.ts";
@@ -558,6 +560,58 @@ describe("joinRedeem", () => {
     });
     await expect(joinRedeem(p, relay.client, () => NO_SECRETS, { code: CODE }, seams)).rejects.toMatchObject({ code: "invite-anchor-refused" });
     expect(relay.redeemCalls).toEqual([]);
+  });
+
+  test("the anchor is accepted before the org's settings are read, so a signed org's served settings exist to read", async () => {
+    const p = redeemProbes();
+    const relay = fakeRelay({ fetch: relayServing({ ...POINTER, anchor: ANCHOR }) });
+    const order: string[] = [];
+    const reader = fakeRead();
+    const { seams } = baseJoinRedeemSeams({
+      acceptAnchor: async () => {
+        order.push("anchor");
+      },
+      read: (<T>(key: string): T | undefined => {
+        order.push(key);
+        return reader<T>(key);
+      }) as SettingsReader,
+    });
+    await joinRedeem(p, relay.client, () => NO_SECRETS, { code: CODE }, seams);
+    expect(order.indexOf("anchor")).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf("anchor")).toBeLessThan(order.indexOf("mattstack.integrations"));
+  });
+
+  describe("a Mac that already trusts a state of the org", () => {
+    const existing = (identity: { host: string; path: string }) => ({ v: 1 as const, org: "acme", branch: "main", identity, state: { start: "a".repeat(40), mark: "a".repeat(40), foreign: [], scopes: {}, anchored: {} }, local: {}, outcomes: {}, serve: {}, adopted: [], choices: [], updatedAt: new Date(0).toISOString() });
+    const remote = "https://github.com/acme/team.git";
+
+    test("keeps a record for the same org repo", async () => {
+      try {
+        saveTrustRecord(existing({ host: "github.com", path: "acme/team" }));
+        await acceptJoinAnchor(redeemProbes(), ANCHOR, { ...POINTER, remote }, TEAM_DIR, null);
+      } finally {
+        rmSync(trustOrgDir("acme"), { recursive: true, force: true });
+      }
+    });
+
+    test("refuses when the record it keeps is for another org repo of the same name", async () => {
+      try {
+        saveTrustRecord(existing({ host: "github.com", path: "other/repo" }));
+        await expect(acceptJoinAnchor(redeemProbes(), ANCHOR, { ...POINTER, remote }, TEAM_DIR, null)).rejects.toThrow("other/repo");
+      } finally {
+        rmSync(trustOrgDir("acme"), { recursive: true, force: true });
+      }
+    });
+
+    test("refuses when its record cannot be read", async () => {
+      try {
+        mkdirSync(trustOrgDir("acme"), { recursive: true });
+        writeFileSync(trustRecordPath("acme", "main"), "{ not json");
+        await expect(acceptJoinAnchor(redeemProbes(), ANCHOR, { ...POINTER, remote }, TEAM_DIR, null)).rejects.toThrow("cannot be read");
+      } finally {
+        rmSync(trustOrgDir("acme"), { recursive: true, force: true });
+      }
+    });
   });
 
   test("an invite with no anchor accepts none", async () => {

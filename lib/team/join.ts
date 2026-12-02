@@ -48,6 +48,7 @@ import { decodeCode, open, sealReply } from "./invite-crypto.ts";
 import { AUTH_FAILURE_PATTERN } from "./publish.ts";
 import { scrub, withoutUrls } from "./redact.ts";
 import { acceptAnchor, orgIdentityOf, type Anchor } from "./signing/anchor.ts";
+import { loadTrustRecord } from "./signing/trust-store.ts";
 import { forgeRefOf } from "./signing/forge-call.ts";
 import { gitAt } from "./signing/git.ts";
 import { realLiveChecks } from "./signing/live-checks.ts";
@@ -332,13 +333,24 @@ export interface JoinRedeemSeams {
 }
 
 /**
- * Accepts the invite's anchor for the org the invite's remote names. A Mac that already trusts a state of the org keeps
- * it: join asks nobody, and replacing what a Mac trusts needs `rt team anchor accept`'s question.
+ * Accepts the invite's anchor for the org the invite's remote names. A Mac that already trusts a state of the same org
+ * repo keeps it: join asks nobody, and replacing what a Mac trusts needs `rt team anchor accept`'s question. A record
+ * for another repo under the org's name, or one that cannot be read, refuses the join rather than being kept.
  */
 export async function acceptJoinAnchor(p: Probes, anchor: Anchor, pointer: InvitePointer, dir: string, token: string | null): Promise<void> {
   const ref = forgeRefOf(pointer.remote, token);
   const known = orgIdentityOf(pointer.remote);
   if (ref === null || known === null) throw new Error(`rt cannot check signatures for ${withoutUrls(pointer.remote)}`);
+  let kept: ReturnType<typeof loadTrustRecord>;
+  try {
+    kept = loadTrustRecord(pointer.team, anchor.branch);
+  } catch {
+    throw new Error(`this Mac's trust record for ${pointer.team} cannot be read; an org admin can re-anchor this Mac with rt team anchor accept`);
+  }
+  if (kept !== null) {
+    if (kept.identity.host === known.host && kept.identity.path === known.path) return;
+    throw new Error(`this Mac already trusts ${kept.identity.host}/${kept.identity.path} under the name ${pointer.team}, not ${known.host}/${known.path}`);
+  }
   const git = gitAt(dir);
   try {
     await acceptAnchor({ org: pointer.team, anchor, git, live: realLiveChecks(p, ref, anchor.branch, git), knownIdentity: known, discardRecord: false });
@@ -730,6 +742,19 @@ export async function joinRedeem(
   }
   await rememberDataBranch(p, dir, clonedBranch ?? undefined);
 
+  // Before the redeem, so an anchor this Mac refuses leaves the invite unused, and before the settings are read: a
+  // signed org's settings are read only from what this Mac accepted.
+  if (pointer.anchor !== undefined) {
+    try {
+      await (seams.acceptAnchor ?? acceptJoinAnchor)(p, pointer.anchor, pointer, dir, token);
+    } catch (err) {
+      throw new UserActionableError("invite-anchor-refused", "rt could not start trusting the org's signed data from this invite. The invite has not been used yet.", {}, {
+        why: `${(err instanceof Error ? err.message : String(err)).replace(/\.$/, "")}. Ask ${pointer.owner} for a fresh invite.`,
+        log: `the team is cloned at ${dir}`,
+      });
+    }
+  }
+
   // Identity resolution runs BEFORE relay.redeem, deliberately: this is the
   // one precondition that can only be checked once the team is cloned
   // (it reads the just-cloned settings file), so it has to happen here rather
@@ -774,18 +799,6 @@ export async function joinRedeem(
     throw new UserActionableError("invite-login-mismatch", `This invite is for ${pointer.username}; you're signed in as ${handle}.`, {}, {
       why: `Ask for an invite for ${handle}, or connect ${pointer.username}'s token.`,
     });
-  }
-
-  // Before the redeem, so an anchor this Mac refuses leaves the invite unused.
-  if (pointer.anchor !== undefined) {
-    try {
-      await (seams.acceptAnchor ?? acceptJoinAnchor)(p, pointer.anchor, pointer, dir, token);
-    } catch (err) {
-      throw new UserActionableError("invite-anchor-refused", "rt could not start trusting the org's signed data from this invite. The invite has not been used yet.", {}, {
-        why: `${(err instanceof Error ? err.message : String(err)).replace(/\.$/, "")}. Ask ${pointer.owner} for a fresh invite.`,
-        log: `the team is cloned at ${dir}`,
-      });
-    }
   }
 
   let redeemed: "redeemed" | "already";
