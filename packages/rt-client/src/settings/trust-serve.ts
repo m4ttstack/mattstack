@@ -4,17 +4,23 @@
  */
 
 import { readdirSync, readFileSync, statSync } from "fs";
+import { homedir } from "os";
 import { parse } from "jsonc-parser";
 import { join } from "path";
-import { orgDir, orgMarkerPath, teamLocalPath } from "./paths.ts";
+import { orgDirUnder, teamLocalPathUnder } from "./paths.ts";
 import { SIGNED_LAYOUT, type ScopeId } from "./signed-org.ts";
-import { trustCopyDir, trustOrgDir, trustRecordPath } from "./trust-paths.ts";
+import { trustCopyDirUnder, trustOrgDirUnder, trustRecordPathUnder } from "./trust-paths.ts";
 
 type Link = { manifestHash: string };
 type Serve = { mode: "tree"; head: string } | { mode: "copy"; manifestHash: string } | { mode: "held" };
 type ServedRecord = { serve: Partial<Record<ScopeId, Serve>>; local: Partial<Record<ScopeId, Link>>; scopes: Partial<Record<ScopeId, Link>> };
 
 const POINTER_REL = ".mattstack.jsonc";
+const MARKER_REL = "mattstack/mattstack.jsonc";
+
+function ambientHome(): string {
+  return process.env.HOME ?? homedir();
+}
 const SHA_RE = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 
 /** ino, size and nanosecond times, as readStore keys its cache; null when the file is absent or unreadable. */
@@ -60,8 +66,8 @@ function readJsonc(path: string): Record<string, unknown> | null {
 const markerCache = new Map<string, { sig: string | null; value: number }>();
 
 /** The highest layout either marker file names, so a pointer and a folder marker that disagree err toward signed. */
-function markerLayout(org: string): number {
-  const files = [join(orgDir(org), POINTER_REL), orgMarkerPath(org)];
+function markerLayout(h: string, org: string): number {
+  const files = [join(orgDirUnder(h, org), POINTER_REL), join(orgDirUnder(h, org), MARKER_REL)];
   return cachedRead(markerCache, files, () => {
     let best = 0;
     for (const f of files) {
@@ -72,32 +78,32 @@ function markerLayout(org: string): number {
   });
 }
 
-function hasAnyRecord(org: string): boolean {
+function hasAnyRecord(h: string, org: string): boolean {
   try {
-    return readdirSync(trustOrgDir(org), { withFileTypes: true }).some((e) => e.isFile() && e.name.endsWith(".json"));
+    return readdirSync(trustOrgDirUnder(h, org), { withFileTypes: true }).some((e) => e.isFile() && e.name.endsWith(".json"));
   } catch {
     return false;
   }
 }
 
 /** Sticky per Mac: once any trust record exists for the org, a marker set back below SIGNED_LAYOUT never turns signing off. */
-export function orgIsSigned(org: string): boolean {
-  return hasAnyRecord(org) || markerLayout(org) >= SIGNED_LAYOUT;
+export function orgIsSigned(org: string, homeDir: string = ambientHome()): boolean {
+  return hasAnyRecord(homeDir, org) || markerLayout(homeDir, org) >= SIGNED_LAYOUT;
 }
 
-function gitDir(org: string): string {
-  return join(orgDir(org), ".git");
+function gitDir(h: string, org: string): string {
+  return join(orgDirUnder(h, org), ".git");
 }
 
 /** The branch HEAD names, or null when HEAD is detached or unreadable. */
-function headBranch(org: string): string | null {
-  const head = readText(join(gitDir(org), "HEAD"))?.trim();
+function headBranch(h: string, org: string): string | null {
+  const head = readText(join(gitDir(h, org), "HEAD"))?.trim();
   const m = head === undefined ? null : /^ref: refs\/heads\/(.+)$/.exec(head);
   return m === null ? null : m[1]!;
 }
 
-function packedRef(org: string, ref: string): string | null {
-  const text = readText(join(gitDir(org), "packed-refs"));
+function packedRef(h: string, org: string, ref: string): string | null {
+  const text = readText(join(gitDir(h, org), "packed-refs"));
   if (text === null) return null;
   for (const line of text.split("\n")) {
     const [sha, name] = line.trim().split(" ");
@@ -107,30 +113,30 @@ function packedRef(org: string, ref: string): string | null {
 }
 
 /** HEAD's commit, from `.git/HEAD`, then the loose ref, then `packed-refs`. */
-export function headSha(org: string): string | null {
-  const head = readText(join(gitDir(org), "HEAD"))?.trim();
+export function headSha(org: string, homeDir: string = ambientHome()): string | null {
+  const head = readText(join(gitDir(homeDir, org), "HEAD"))?.trim();
   if (head === undefined) return null;
   if (SHA_RE.test(head)) return head;
   const m = /^ref: (refs\/.+)$/.exec(head);
   if (m === null) return null;
-  const loose = readText(join(gitDir(org), m[1]!))?.trim();
+  const loose = readText(join(gitDir(homeDir, org), m[1]!))?.trim();
   if (loose !== undefined && SHA_RE.test(loose)) return loose;
-  return packedRef(org, m[1]!);
+  return packedRef(homeDir, org, m[1]!);
 }
 
 /** A detached clone reads the record of the data branch this Mac remembers for the org. */
-function recordBranch(org: string): string | null {
-  const branch = headBranch(org);
+function recordBranch(h: string, org: string): string | null {
+  const branch = headBranch(h, org);
   if (branch !== null) return branch;
-  const remembered = readJsonc(teamLocalPath(org))?.dataBranch;
+  const remembered = readJsonc(teamLocalPathUnder(h, org))?.dataBranch;
   return typeof remembered === "string" && remembered !== "" ? remembered : null;
 }
 
 const recordCache = new Map<string, { sig: string | null; value: ServedRecord | null }>();
 
 /** Null when absent or unreadable: a reader never throws, and a broken record serves nothing rather than the clone. */
-function readServedRecord(org: string, branch: string): ServedRecord | null {
-  const path = trustRecordPath(org, branch);
+function readServedRecord(h: string, org: string, branch: string): ServedRecord | null {
+  const path = trustRecordPathUnder(h, org, branch);
   return cachedRead(recordCache, [path], () => {
     const raw = readJsonc(path);
     const state = raw?.state as Record<string, unknown> | undefined;
@@ -139,36 +145,57 @@ function readServedRecord(org: string, branch: string): ServedRecord | null {
   });
 }
 
-function copyOrNull(org: string, branch: string, scope: ScopeId, hash: string | undefined): string | null {
+function copyOrNull(h: string, org: string, branch: string, scope: ScopeId, hash: string | undefined): string | null {
   if (hash === undefined) return null;
   try {
-    return trustCopyDir(org, branch, scope, hash);
+    return trustCopyDirUnder(h, org, branch, scope, hash);
   } catch {
     return null;
   }
+}
+
+type Served = { root: string | null; record: ServedRecord | null };
+
+function served(h: string, org: string, scope: ScopeId): Served {
+  if (!orgIsSigned(org, h)) return { root: orgDirUnder(h, org), record: null };
+  const branch = recordBranch(h, org);
+  if (branch === null) return { root: null, record: null };
+  const record = readServedRecord(h, org, branch);
+  const entry = record?.serve[scope];
+  if (record === null || entry === undefined) return { root: null, record };
+  if (entry.mode === "tree") {
+    if (entry.head === headSha(org, h)) return { root: orgDirUnder(h, org), record };
+    return { root: copyOrNull(h, org, branch, scope, record.local[scope]?.manifestHash ?? record.scopes[scope]?.manifestHash), record };
+  }
+  if (entry.mode === "copy") return { root: copyOrNull(h, org, branch, scope, entry.manifestHash), record };
+  return { root: null, record };
 }
 
 /**
  * Unsigned: the clone. Signed: the clone only while HEAD is the sha `tree` was granted for, else the copy of the
  * pending local or accepted link; `held`, a missing or unreadable record, or no branch to read one for: null.
  */
-export function servedRoot(org: string, scope: ScopeId): string | null {
-  if (!orgIsSigned(org)) return orgDir(org);
-  const branch = recordBranch(org);
-  if (branch === null) return null;
-  const record = readServedRecord(org, branch);
-  const entry = record?.serve[scope];
-  if (record === null || entry === undefined) return null;
-  if (entry.mode === "tree") {
-    if (entry.head === headSha(org)) return orgDir(org);
-    return copyOrNull(org, branch, scope, record.local[scope]?.manifestHash ?? record.scopes[scope]?.manifestHash);
-  }
-  if (entry.mode === "copy") return copyOrNull(org, branch, scope, entry.manifestHash);
-  return null;
+export function servedRoot(org: string, scope: ScopeId, homeDir: string = ambientHome()): string | null {
+  return served(homeDir, org, scope).root;
 }
 
 /** `rel` is the path as git names it in the clone; null means the scope reads as empty. */
-export function servedPath(org: string, scope: ScopeId, rel: string): string | null {
-  const root = servedRoot(org, scope);
+export function servedPath(org: string, scope: ScopeId, rel: string, homeDir: string = ambientHome()): string | null {
+  const root = servedRoot(org, scope, homeDir);
+  return root === null ? null : join(root, rel);
+}
+
+/**
+ * The root a team folder is read from. A team the accepted org roles list is its own scope, which the record serves
+ * by name; a folder no accepted roles list belongs to the org scope.
+ */
+export function servedTeamRoot(org: string, team: string, homeDir: string = ambientHome()): string | null {
+  const own = served(homeDir, org, `team:${team}`);
+  if (own.record === null || own.record.serve[`team:${team}`] !== undefined) return own.root;
+  return servedRoot(org, "org", homeDir);
+}
+
+export function servedTeamPath(org: string, team: string, rel: string, homeDir: string = ambientHome()): string | null {
+  const root = servedTeamRoot(org, team, homeDir);
   return root === null ? null : join(root, rel);
 }

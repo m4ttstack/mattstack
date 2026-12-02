@@ -20,7 +20,12 @@ export function trustRootDir(): string {
 
 /** ~/.mattstack/rt/trust/<org>: moved with the org on a rename. */
 export function trustOrgDir(org: string): string {
-  return join(trustRootDir(), org);
+  return trustOrgDirUnder(home(), org);
+}
+
+/** The `Under` forms take the home a caller carries (setup probes), so they never read the ambient HOME. */
+export function trustOrgDirUnder(homeDir: string, org: string): string {
+  return join(homeDir, ".mattstack", "rt", "trust", org);
 }
 
 /** The branch is URI-encoded so `a/org` never nests inside the folder of a branch named `a`. */
@@ -29,7 +34,11 @@ function branchSegment(branch: string): string {
 }
 
 export function trustRecordPath(org: string, branch: string): string {
-  return join(trustOrgDir(org), `${branchSegment(branch)}.json`);
+  return trustRecordPathUnder(home(), org, branch);
+}
+
+export function trustRecordPathUnder(homeDir: string, org: string, branch: string): string {
+  return join(trustOrgDirUnder(homeDir, org), `${branchSegment(branch)}.json`);
 }
 
 /** Holds one folder per scope, each holding one folder per copied manifest hash. */
@@ -43,8 +52,12 @@ export function trustScopeDir(org: string, branch: string, scope: ScopeId): stri
 
 /** A scope's files as accepted, at the same relative paths as in the clone. Throws on anything but a sha256 hex, so a hash can never name another folder. */
 export function trustCopyDir(org: string, branch: string, scope: ScopeId, manifestHash: string): string {
+  return trustCopyDirUnder(home(), org, branch, scope, manifestHash);
+}
+
+export function trustCopyDirUnder(homeDir: string, org: string, branch: string, scope: ScopeId, manifestHash: string): string {
   if (!MANIFEST_HASH_RE.test(manifestHash)) throw new Error(`not a manifest hash: ${JSON.stringify(manifestHash)}`);
-  return join(trustScopeDir(org, branch, scope), manifestHash);
+  return join(trustOrgDirUnder(homeDir, org), branchSegment(branch), scopeDirName(scope), manifestHash);
 }
 
 /** These outlive a lost record, so they sit beside the records rather than in one. */
