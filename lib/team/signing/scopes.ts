@@ -31,8 +31,11 @@ export function scopeOf(path: string, teams: string[]): ScopeId {
   return team !== undefined && teams.includes(team) ? `team:${team}` : "org";
 }
 
-/** `teams` overrides the commit's own roles block: a walk partitions by the teams of the org state it accepted. */
-export async function scopesAt(git: Git, commit: string, teams?: string[]): Promise<Map<ScopeId, ScopeSnapshot>> {
+/**
+ * `teams` overrides the commit's own roles block: a walk partitions by the teams of the org state it accepted.
+ * `hashes` caches each blob's sha256 by its id across calls, so a blob is read once however many snapshots hold it.
+ */
+export async function scopesAt(git: Git, commit: string, teams?: string[], hashes: Map<string, string> = new Map()): Promise<Map<ScopeId, ScopeSnapshot>> {
   const tree = await lsTree(git, commit);
   teams ??= await teamsIn(git, tree);
   const scopes = new Map<ScopeId, ScopeSnapshot>([["org", { entries: [], manifestOid: null, violations: [] }]]);
@@ -58,8 +61,9 @@ export async function scopesAt(git: Git, commit: string, teams?: string[]): Prom
       wanted.push({ scope, path: e.path, mode: e.mode as FileEntry["mode"], oid: e.oid });
     }
   }
-  const contents = await blobs(git, wanted.map((w) => w.oid));
-  wanted.forEach((w, i) => scopes.get(w.scope)!.entries.push({ path: w.path, mode: w.mode, sha256: sha256Hex(contents[i]!) }));
+  const unread = [...new Set(wanted.map((w) => w.oid).filter((oid) => !hashes.has(oid)))];
+  (await blobs(git, unread)).forEach((bytes, i) => hashes.set(unread[i]!, sha256Hex(bytes)));
+  for (const w of wanted) scopes.get(w.scope)!.entries.push({ path: w.path, mode: w.mode, sha256: hashes.get(w.oid)! });
   for (const snap of scopes.values()) snap.entries.sort((a, b) => pathOrder(a.path, b.path));
   return scopes;
 }

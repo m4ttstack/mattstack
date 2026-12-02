@@ -13,6 +13,7 @@ import type { Access, AcceptedLink, FileEntry, LiveChecks, Manifest, OrgIdentity
 /**
  * An org owner's pick through `rt team adopt`: the commit whose side wins a fork or an undecided merge. For a merge, `keep` is
  * the merge's parent on the chosen side: a commit deeper in that side also settles any later merge between it and the parent.
+ * A merge pick ignores `scope`: a merge is a fact about the history, so it resolves the line for every scope.
  */
 export type Choice = { scope: ScopeId; kind: "fork" | "merge"; keep: string };
 
@@ -73,6 +74,7 @@ const EMPTY_ROLES: OrgRoles = { owners: [], admins: [], teams: {} };
 class Reader {
   private trees = new Map<string, Promise<TreeEntry[]>>();
   private snaps = new Map<string, Promise<Map<ScopeId, ScopeSnapshot>>>();
+  private hashes = new Map<string, string>();
   private states = new Map<string, Promise<OrgState>>();
   private prints = new Map<string, Promise<string | null>>();
   private linkLists = new Map<string, Promise<Link[]>>();
@@ -91,7 +93,7 @@ class Reader {
 
   snapshot(commit: string, teams?: string[]): Promise<Map<ScopeId, ScopeSnapshot>> {
     const k = `${commit} ${teams?.join(",") ?? "*"}`;
-    if (!this.snaps.has(k)) this.snaps.set(k, scopesAt(this.git, commit, teams));
+    if (!this.snaps.has(k)) this.snaps.set(k, scopesAt(this.git, commit, teams, this.hashes));
     return this.snaps.get(k)!;
   }
 
