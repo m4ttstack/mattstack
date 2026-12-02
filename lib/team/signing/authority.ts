@@ -57,16 +57,19 @@ function holdsRole(user: string, roles: OrgRoles): boolean {
   return kind !== "member" && kind !== "unknown";
 }
 
-export function classifyOrgLink(o: { prior: OrgState; next: OrgState; signer: string; signerKey: string; changedPaths: string[] }): LinkKind {
+/**
+ * Self-service: a role holder changing only their own key entry, whichever key signed it (a new Mac's key, or a listed key
+ * removing a lost Mac's). signerKeyFor then decides whether the directory or the forge vouches for the signing key.
+ */
+export function classifyOrgLink(o: { prior: OrgState; next: OrgState; signer: string; changedPaths: string[] }): LinkKind {
   if (!holdsRole(o.signer, o.prior.roles)) return "recovery";
-  const listed = entries(o.prior.keys).get(o.signer.toLowerCase()) ?? new Set<string>();
   const onlyOwnEntry =
     o.changedPaths.every((p) => p === KEYS_REL) &&
     changedUsers(o.prior.keys, o.next.keys).every((u) => sameUser(u, o.signer)) &&
     isDeepStrictEqual(o.prior.roles, o.next.roles) &&
     o.prior.storeText === o.next.storeText &&
     o.prior.layout === o.next.layout;
-  return !listed.has(bare(o.signerKey)) && onlyOwnEntry ? "self-service" : "normal";
+  return onlyOwnEntry && changedUsers(o.prior.keys, o.next.keys).length > 0 ? "self-service" : "normal";
 }
 
 export function keyChangeRefusal(o: { prior: OrgState; next: OrgState; signer: string }): string | null {
@@ -107,6 +110,8 @@ export function teamLinkRefusal(o: { org: OrgState; team: string; signer: string
   return `${o.signer} does not own the ${o.team} team and is not an org admin or owner.`;
 }
 
-export function signerKeyFor(o: { kind: LinkKind; keys: KeyDirectory; signer: string; fingerprint: string }): "directory" | "forge" {
-  return o.kind === "normal" ? "directory" : "forge";
+/** `directoryFingerprints`: the fingerprints of the signer's keys in the prior accepted directory. */
+export function signerKeyFor(o: { kind: LinkKind; directoryFingerprints: string[]; fingerprint: string }): "directory" | "forge" {
+  if (o.kind === "normal") return "directory";
+  return o.kind === "self-service" && o.directoryFingerprints.includes(o.fingerprint) ? "directory" : "forge";
 }

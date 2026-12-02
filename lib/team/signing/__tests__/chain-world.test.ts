@@ -103,6 +103,7 @@ test("the fake live checks answer yes by default and take per-user answers", asy
   expect(await w.live.pushAccess("dev1")).toBe("yes");
   w.live.setKeyListed("dev1", "no");
   w.live.setKeyListed("dev2", "unknown", w.signers.dev2.publicKey);
+  w.live.setKeyListed("dev2", "yes", "ssh-ed25519 OTHER");
   w.live.setForgeKeys("dev1", "unknown");
   w.live.setPushAccess("dev1", "unreadable");
   w.live.setRepoAdmin("dev3", "no");
@@ -113,13 +114,53 @@ test("the fake live checks answer yes by default and take per-user answers", asy
   expect(await w.live.forgeKeys("dev1")).toBe("unknown");
   expect(await w.live.pushAccess("dev1")).toBe("unreadable");
   expect(await w.live.repoAdmin("dev3")).toBe("no");
-  expect(await w.live.wasTip(w.conversion, w.conversion)).toBe("no");
-  expect(w.live.calls).toContain(`wasTip ${w.conversion}`);
+  expect(await w.live.wasTip(w.conversion, "since-sha")).toBe("no");
+  expect(w.live.calls).toContain(`wasTip ${w.conversion} since-sha`);
 });
 
-test("addSigner makes a key for a new person", async () => {
+test("addSigner makes a key for a new person and refuses an existing name", async () => {
   const w = await chainWorld();
   const carol = await w.addSigner("carol");
   expect(w.signers.carol).toBe(carol);
   expect(await w.live.forgeKeys("carol")).toEqual([carol.publicKey]);
+  await expect(w.addSigner("dev1")).rejects.toThrow();
+});
+
+test("newKey makes another key under an existing name without replacing its signer", async () => {
+  const w = await chainWorld();
+  const original = w.signers.dev2;
+  const second = await w.newKey("dev2", { onForge: true });
+  const forged = await w.newKey("dev2");
+  expect(second.username).toBe("dev2");
+  expect(second.publicKey).not.toBe(original.publicKey);
+  expect(w.signers.dev2).toBe(original);
+  expect(await w.live.forgeKeys("dev2")).toEqual([original.publicKey, second.publicKey]);
+  expect(await w.live.keyListed("dev2", second.publicKey)).toBe("yes");
+  expect(await w.live.keyListed("dev2", forged.publicKey)).toBe("no");
+});
+
+test("keyListed follows the forge's key list unless set", async () => {
+  const w = await chainWorld();
+  expect(await w.live.keyListed("dev1", w.signers.dev2.publicKey)).toBe("no");
+  w.live.setForgeKeys("dev1", "unknown");
+  expect(await w.live.keyListed("dev1", w.signers.dev1.publicKey)).toBe("unknown");
+  w.live.setKeyListed("dev1", "yes", w.signers.dev2.publicKey);
+  expect(await w.live.keyListed("dev1", w.signers.dev2.publicKey)).toBe("yes");
+});
+
+test("rewrite can replay trees onto an existing base", async () => {
+  const w = await chainWorld();
+  const c1 = (await w.change({ scope: "team:widgets", edit: setTitle("1"), signer: "dev2" })).commit;
+  const c2 = (await w.change({ scope: "team:widgets", edit: setTitle("2"), signer: "dev2" })).commit;
+  const [re2] = await w.rewrite([c2], { onto: w.conversion });
+  expect(w.git_("rev-parse", `${re2}^`).trim()).toBe(w.conversion);
+  expect((await revList(w.git, ["HEAD"])).map((r) => r.sha)).not.toContain(c1);
+});
+
+test("changeMany signs several scopes in one commit", async () => {
+  const w = await chainWorld();
+  const { commit, manifests } = await w.changeMany({ edit: (root) => { setTitle("both")(root); writeFileSync(join(root, "notes.txt"), "org"); }, links: [{ scope: "org", signer: "dev1" }, { scope: "team:widgets", signer: "dev2" }] });
+  expect(manifests.map((m) => [m.body.scope, m.body.seq, m.body.signer.username])).toEqual([["org", 2, "dev1"], ["team:widgets", 2, "dev2"]]);
+  expect(await w.manifest("org", commit)).toEqual(manifests[0]!);
+  expect(await w.manifest("team:widgets", commit)).toEqual(manifests[1]!);
 });
