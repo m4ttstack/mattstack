@@ -427,8 +427,8 @@ describe("merges and rewrites", () => {
     const r = await run(w, { state });
     expect(ks(r.outcomes.org)).toEqual(["accepted", 3]);
     expect(ks(r.outcomes["team:gadgets"])).toEqual(["cant-bridge", null]);
-    // gadgets is listed at the relocated start with no link here, so the walk keeps its old start and mark (see "after a rewrite").
-    expect([r.state.start, r.state.mark]).toEqual([state.start, state.mark]);
+    // gadgets is listed at the relocated start with no link here, so the walk returns the trust state unchanged (see "after a rewrite").
+    expect(r.state).toEqual(state);
   });
 
   test("a rewrite that drops an accepted manifest is rewound", async () => {
@@ -891,8 +891,8 @@ describe("final review", () => {
     const r = await run(w, { state: first.state });
     expect(ks(r.outcomes["team:widgets"])).toEqual(["cant-bridge", null]);
     expect(r.state.scopes["team:widgets"]).toBeUndefined();
-    // The walk keeps its old start and mark, so a retry from the returned state relocates and holds again.
-    expect([r.state.start, r.state.mark]).toEqual([first.state.start, first.state.mark]);
+    // The walk returns the trust state unchanged, so a retry from it relocates against the same hashes and holds again.
+    expect(r.state).toEqual(first.state);
     const retry = await run(w, { state: r.state });
     expect(ks(retry.outcomes["team:widgets"])).toEqual(["cant-bridge", null]);
     expect(retry.state.scopes["team:widgets"]).toBeUndefined();
@@ -913,5 +913,26 @@ describe("final review", () => {
     expect(ks(r.outcomes["team:widgets"])).toEqual(["accepted", 1]);
     expect(r.mergesDecided).toContain(outer);
     for (const c of [outerP, p1, q1]) expect(r.state.foreign).toContain(c);
+  });
+
+  test("every enclosing pick applies, so a farther pick decides an inner merge that a nearer pick keeps", async () => {
+    const w = await chainWorld();
+    const p1 = (await w.change({ scope: "team:widgets", edit: setTitle("p1"), signer: "dev2" })).commit;
+    w.git_("reset", "-q", "--hard", w.conversion);
+    const q1 = await w.tamper(noteEdit("q1"));
+    await w.mergeOnTop({ first: p1, second: q1, tree: treeOf(w, p1) });
+    const midP = (await w.change({ scope: "team:widgets", edit: setTitle("p2"), signer: "dev2" })).commit;
+    w.git_("reset", "-q", "--hard", w.conversion);
+    const midQ = await w.tamper(noteEdit("mid q"));
+    await w.mergeOnTop({ first: midP, second: midQ, tree: treeOf(w, midP) });
+    const outerP = (await w.change({ scope: "team:widgets", edit: setTitle("p3"), signer: "dev2" })).commit;
+    w.git_("reset", "-q", "--hard", w.conversion);
+    const outerQ = await w.tamper(noteEdit("outer q"));
+    const outer = await w.mergeOnTop({ first: outerP, second: outerQ, tree: treeOf(w, outerQ) });
+    for (const c of [p1, q1, midP, midQ, outerP, outerQ]) w.live.setWasTip(c, "unreadable");
+    const r = await run(w, { choices: [{ scope: "team:widgets", kind: "merge", keep: midP }, { scope: "team:widgets", kind: "merge", keep: outerQ }] });
+    expect(ks(r.outcomes["team:widgets"])).toEqual(["accepted", 1]);
+    expect(r.mergesDecided).toContain(outer);
+    for (const c of [outerP, midP, p1, q1]) expect(r.state.foreign).toContain(c);
   });
 });

@@ -516,23 +516,24 @@ export async function walk(o: WalkInput): Promise<WalkResult> {
     const merge = line.undecided.merge;
     decidedBy.add(merge);
     // A pick names its merge's parent, so a pick for an inner merge on one side never votes in this one.
-    let { parents, sides } = await mergeSides(o.git, merge);
-    let keeps = mergeKeeps.filter((k) => parents.includes(k));
-    if (keeps.length === 0) {
-      // With no pick of its own, an enclosing merge's pick may decide it: one that holds this merge on a side rules it first.
+    const own = await mergeSides(o.git, merge);
+    const found: { sides: Set<string>; keeps: string[] }[] = [];
+    const ownKeeps = mergeKeeps.filter((k) => own.parents.includes(k));
+    if (ownKeeps.length > 0) found.push({ sides: own.sides, keeps: ownKeeps });
+    else {
+      // With no pick of its own, every enclosing merge's pick that holds this merge on a side applies, nearest first, so the
+      // farthest (newest pushed) answers first and its losing side stays foreign whatever a nearer pick keeps.
       for (const row of await revList(o.git, ["--merges", "--topo-order", "--reverse", "--ancestry-path", `${merge}..${o.tip}`])) {
         if (decidedBy.has(row.sha)) continue;
         const outer = await mergeSides(o.git, row.sha);
         const outerKeeps = mergeKeeps.filter((k) => outer.parents.includes(k));
         if (outerKeeps.length === 0 || !outer.sides.has(merge)) continue;
         decidedBy.add(row.sha);
-        ({ parents, sides } = outer);
-        keeps = outerKeeps;
-        break;
+        found.push({ sides: outer.sides, keeps: outerKeeps });
       }
     }
-    if (keeps.length === 0) break;
-    picks.push({ sides, keeps });
+    if (found.length === 0) break;
+    picks.push(...found);
     // The newest pick answers first: an outer merge's pick rules its whole losing side foreign, inner picks included. Inside
     // the kept commit's own history it defers to older picks, then to the push record.
     const wasTip = async (c: string, since: string): Promise<Access> => {
@@ -558,7 +559,7 @@ export async function walk(o: WalkInput): Promise<WalkResult> {
   const settled = (anchored: TrustState["anchored"]): WalkResult => ({
     outcomes,
     state: pinned
-      ? { start: o.state.start, mark: o.state.mark, foreign: o.state.foreign, scopes, anchored }
+      ? o.state
       : { start: line.start, mark: line.nextMark, foreign: [...new Set([...(relocated ? [] : o.state.foreign.filter((c) => !counted.has(c))), ...line.foreign])], scopes, anchored },
     mergesDecided: line.mergesDecided,
   });
@@ -605,7 +606,8 @@ export async function walk(o: WalkInput): Promise<WalkResult> {
     const scope: ScopeId = `team:${team}`;
     // After a relocation, a team the starting org state already lists but this Mac holds no link for may be a re-created
     // team whose re-add is before the new start, so an old generation's first link could be replayed as its root. It holds,
-    // and the walk keeps its old start and mark, so every retry relocates and holds again until the team is re-anchored.
+    // and the walk returns the trust state unchanged, so every retry relocates against the same hashes and holds again until
+    // the team is re-anchored.
     if (relocated && !accepted.has(scope) && (await addedAt(team)) === -1 && Object.hasOwn((await r.orgState(chain[0]!.commit)).roles.teams, team)) {
       outcomes[scope] = { kind: "cant-bridge", at: null, reason: "the scope's first link is before the history this Mac walks" };
       pinned = true;
