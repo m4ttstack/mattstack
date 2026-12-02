@@ -1,0 +1,146 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "fs";
+import { dirname, join } from "path";
+import { trustCopyDir, trustOrgDir, trustRecordPath } from "../../../../packages/rt-client/src/settings/trust-paths.ts";
+import { cleanupOrgWorlds } from "../../__tests__/org-world.ts";
+import { manifestHash, manifestPath } from "../manifest.ts";
+import { applyWalk, loadTrustRecord, recordLocalSign, saveTrustRecord, writeScopeCopy, type TrustRecord } from "../trust-store.ts";
+import type { AcceptedLink, ScopeId, TrustState } from "../types.ts";
+import { walk } from "../walk.ts";
+import { chainWorld, setTitle, type ChainWorld } from "./chain-world.ts";
+
+afterEach(() => cleanupOrgWorlds());
+
+const head = (w: ChainWorld) => w.git_("rev-parse", "HEAD").trim();
+const TEAM_STORE = "mattstack/teams/widgets/settings.team.jsonc";
+
+async function link(w: ChainWorld, scope: ScopeId, commit: string): Promise<AcceptedLink> {
+  const m = await w.manifest(scope, commit);
+  return { manifestHash: manifestHash(m), seq: m.body.seq, commit };
+}
+
+async function initialState(w: ChainWorld): Promise<TrustState> {
+  return { start: w.conversion, mark: w.conversion, foreign: [], scopes: { org: await link(w, "org", w.conversion), "team:widgets": await link(w, "team:widgets", w.conversion) }, anchored: {} };
+}
+
+async function freshRecord(w: ChainWorld, o: { branch?: string; state?: TrustState } = {}): Promise<TrustRecord> {
+  return { v: 1, org: "acme", branch: o.branch ?? w.branch, identity: w.identity, state: o.state ?? (await initialState(w)), local: {}, outcomes: {}, serve: {}, adopted: [], choices: [], updatedAt: new Date(0).toISOString() };
+}
+
+async function walkAndApply(w: ChainWorld, record: TrustRecord, o: { tip?: string; head?: string } = {}): Promise<TrustRecord> {
+  const tip = o.tip ?? head(w);
+  const result = await walk({ git: w.git, identity: w.identity, branch: record.branch, state: record.state, tip, live: w.live, choices: record.choices });
+  return applyWalk({ git: w.git, record, result, tip, head: o.head ?? tip });
+}
+
+const titleIn = (dir: string) => JSON.parse(readFileSync(join(dir, TEAM_STORE), "utf8"))["board.title"];
+
+describe("trust record", () => {
+  test("save then load round-trips", async () => {
+    const w = await chainWorld();
+    const record = await freshRecord(w);
+    record.serve = { org: { mode: "tree", head: w.conversion }, "team:widgets": { mode: "held" } };
+    saveTrustRecord(record);
+    expect(loadTrustRecord("acme", "main")).toEqual(record);
+    expect(loadTrustRecord("acme", "other")).toBeNull();
+  });
+
+  test("an unparseable record throws rather than reading as absent", async () => {
+    await chainWorld();
+    mkdirSync(dirname(trustRecordPath("acme", "main")), { recursive: true });
+    writeFileSync(trustRecordPath("acme", "main"), "{ not json");
+    expect(() => loadTrustRecord("acme", "main")).toThrow();
+    writeFileSync(trustRecordPath("acme", "main"), JSON.stringify({ v: 2 }));
+    expect(() => loadTrustRecord("acme", "main")).toThrow();
+  });
+
+  test("applyWalk writes a copy for a newly accepted scope and grants tree for that HEAD only", async () => {
+    const w = await chainWorld();
+    const record = await freshRecord(w);
+    const tip = (await w.change({ scope: "team:widgets", edit: setTitle("next"), signer: "dev2" })).commit;
+    const next = await link(w, "team:widgets", tip);
+
+    const atTip = await walkAndApply(w, record, { tip, head: tip });
+    expect(atTip.state.scopes["team:widgets"]).toEqual(next);
+    expect(atTip.serve["team:widgets"]).toEqual({ mode: "tree", head: tip });
+    expect(atTip.serve.org).toEqual({ mode: "tree", head: tip });
+    expect(titleIn(trustCopyDir("acme", "main", "team:widgets", next.manifestHash))).toBe("next");
+    expect(existsSync(join(trustCopyDir("acme", "main", "team:widgets", next.manifestHash), manifestPath("team:widgets")))).toBe(true);
+    expect(loadTrustRecord("acme", "main")).toEqual(atTip);
+
+    const elsewhere = await walkAndApply(w, await freshRecord(w), { tip, head: w.conversion });
+    expect(elsewhere.serve["team:widgets"]).toEqual({ mode: "copy", manifestHash: next.manifestHash });
+  });
+
+  test("a tampered tip serves the copy of the last accepted link", async () => {
+    const w = await chainWorld();
+    const before = await link(w, "team:widgets", w.conversion);
+    const tip = await w.tamper(setTitle("forged"));
+    const after = await walkAndApply(w, await freshRecord(w), { tip, head: tip });
+    expect(after.outcomes["team:widgets"]?.kind).toBe("tampered");
+    expect(after.serve["team:widgets"]).toEqual({ mode: "copy", manifestHash: before.manifestHash });
+    expect(titleIn(trustCopyDir("acme", "main", "team:widgets", before.manifestHash))).toBe("widgets");
+  });
+
+  test("a scope never accepted is held", async () => {
+    const w = await chainWorld();
+    const state = await initialState(w);
+    delete state.scopes["team:widgets"];
+    const record = await freshRecord(w, { state });
+    const after = await applyWalk({ git: w.git, record, result: { outcomes: { org: { kind: "accepted", link: state.scopes.org! }, "team:widgets": { kind: "waiting", at: null } }, state }, tip: head(w), head: head(w) });
+    expect(after.serve["team:widgets"]).toEqual({ mode: "held" });
+    expect(after.serve.org).toEqual({ mode: "tree", head: head(w) });
+  });
+
+  test("a local sign is served from the tree at the new HEAD and kept until the remote has it", async () => {
+    const w = await chainWorld();
+    const remoteTip = head(w);
+    let record = await walkAndApply(w, await freshRecord(w));
+    const { commit, manifest } = await w.change({ scope: "team:widgets", edit: setTitle("mine"), signer: "dev2" });
+    record = await recordLocalSign({ git: w.git, record, scope: "team:widgets", manifest, commit, head: commit });
+    const mine = { manifestHash: manifestHash(manifest), seq: manifest.body.seq, commit };
+    expect(record.local["team:widgets"]).toEqual(mine);
+    expect(record.serve["team:widgets"]).toEqual({ mode: "tree", head: commit });
+    expect(titleIn(trustCopyDir("acme", "main", "team:widgets", mine.manifestHash))).toBe("mine");
+    expect(loadTrustRecord("acme", "main")).toEqual(record);
+
+    record = await walkAndApply(w, record, { tip: remoteTip, head: commit });
+    expect(record.local["team:widgets"]).toEqual(mine);
+    expect(record.serve["team:widgets"]).toEqual({ mode: "copy", manifestHash: mine.manifestHash });
+
+    record = await walkAndApply(w, record, { tip: commit, head: commit });
+    expect(record.local["team:widgets"]).toBeUndefined();
+    expect(record.state.scopes["team:widgets"]).toEqual(mine);
+    expect(record.serve["team:widgets"]).toEqual({ mode: "tree", head: commit });
+  });
+
+  test("branch names with a slash get their own folder", async () => {
+    const w = await chainWorld();
+    expect(trustRecordPath("acme", "a/org")).toBe(join(trustOrgDir("acme"), "a%2Forg.json"));
+    const hash = (await link(w, "org", w.conversion)).manifestHash;
+    expect(dirname(dirname(dirname(trustCopyDir("acme", "a/org", "org", hash))))).toBe(trustOrgDir("acme"));
+    saveTrustRecord(await freshRecord(w, { branch: "a" }));
+    saveTrustRecord(await freshRecord(w, { branch: "a/org" }));
+    await writeScopeCopy(w.git, "acme", "a/org", "org", w.conversion, hash);
+    expect(loadTrustRecord("acme", "a")?.branch).toBe("a");
+    expect(loadTrustRecord("acme", "a/org")?.branch).toBe("a/org");
+    expect(readdirSync(trustOrgDir("acme")).sort()).toEqual(["a%2Forg", "a%2Forg.json", "a.json"]);
+  });
+
+  test("a crash after copies but before the record keeps the old record and old copies in force", async () => {
+    const w = await chainWorld();
+    const old = await walkAndApply(w, await freshRecord(w));
+    const oldHash = old.state.scopes["team:widgets"]!.manifestHash;
+    const tip = (await w.change({ scope: "team:widgets", edit: setTitle("next"), signer: "dev2" })).commit;
+    const result = await walk({ git: w.git, identity: w.identity, branch: w.branch, state: old.state, tip, live: w.live });
+    // The record's folder refuses new files, so the save fails after the copies are written into the existing scope folders.
+    chmodSync(trustOrgDir("acme"), 0o555);
+    try {
+      await expect(applyWalk({ git: w.git, record: old, result, tip, head: tip })).rejects.toThrow();
+    } finally {
+      chmodSync(trustOrgDir("acme"), 0o755);
+    }
+    expect(loadTrustRecord("acme", "main")).toEqual(old);
+    expect(titleIn(trustCopyDir("acme", "main", "team:widgets", oldHash))).toBe("widgets");
+  });
+});

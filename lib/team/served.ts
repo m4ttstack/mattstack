@@ -1,0 +1,23 @@
+import { ORG_STORE_REL, teamFolderRel } from "../../packages/rt-client/src/settings/paths.ts";
+import { servedPath, servedTeamPath, servedTeamRoot } from "../../packages/rt-client/src/settings/trust-serve.ts";
+
+/**
+ * Where a Probes-seamed reader reads the org's shared data under `home`: the clone in an unsigned org, the accepted
+ * state in a signed one. Null means the scope is held and reads as empty. Writers keep naming the clone.
+ */
+export function servedOrgStoreFile(home: string, org: string): string | null {
+  return servedPath(org, "org", ORG_STORE_REL, home);
+}
+
+export function servedOrgPath(home: string, org: string, rel: string): string | null {
+  return servedPath(org, "org", rel, home);
+}
+
+export function servedTeamDir(home: string, org: string, team: string): string | null {
+  return servedTeamPath(org, team, teamFolderRel(team), home);
+}
+
+/** The root a team folder's repo-relative paths join onto. */
+export function servedTeamRootUnder(home: string, org: string, team: string): string | null {
+  return servedTeamRoot(org, team, home);
+}

@@ -13,10 +13,12 @@ import { isOrgAdmin, roleOf, type OrgRole } from "../../packages/rt-client/src/s
 import { TEAM_NAME_RE, parseStoreTextStrict } from "../../packages/rt-client/src/settings/stores.ts";
 import { ORG_STORE_REL } from "../../packages/rt-client/src/settings/paths.ts";
 import type { Probes } from "../setup/probes.ts";
+import { orgDirUnder } from "../rt-paths.ts";
 import { checkedOutBranch } from "./org-branch.ts";
 import { ORG_CLONE_FOLDERS } from "./org-clone.ts";
 import { isUnclaimed, orgRolesOf } from "./org-store-scope.ts";
 import { withoutUrls } from "./redact.ts";
+import { servedOrgStoreFile } from "./served.ts";
 import { readTeamLocal } from "./team-local.ts";
 
 const ENV = { GIT_TERMINAL_PROMPT: "0", LC_ALL: "C" };
@@ -34,7 +36,9 @@ export function coneFor(role: OrgRole, listedOn: string[]): string[] {
 function roleCone(p: Pick<Probes, "readFile" | "home">, dir: string, org: string): string[] | null {
   const username = readTeamLocal(p, org).forgeUsername ?? null;
   if (username === null) return null;
-  const raw = p.readFile(join(dir, ORG_STORE_REL));
+  // The served org state, so a roster nobody signed never widens or narrows the cone; a held org keeps the full cone.
+  const file = dir === orgDirUnder(p.home, org) ? servedOrgStoreFile(p.home, org) : join(dir, ORG_STORE_REL);
+  const raw = file === null ? null : p.readFile(file);
   if (raw === null) return null;
   const store = parseStoreTextStrict(ORG_STORE_REL, raw);
   const roles = store === null ? null : orgRolesOf(store);
