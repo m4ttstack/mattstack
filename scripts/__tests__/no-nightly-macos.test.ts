@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
-import { ROOT } from "../test-scope.ts";
+import { ROOT } from "../ci/test-scope.ts";
 
 type Step = { name?: string; run?: string; env?: Record<string, string> };
 type Job = {
