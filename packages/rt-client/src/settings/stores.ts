@@ -19,7 +19,8 @@
 import { existsSync, readdirSync, readFileSync, statSync, type Dirent } from "fs";
 import { parse, type ParseError } from "jsonc-parser";
 import { join, resolve } from "path";
-import { orgSettingsPath, orgsDir, teamFoldersDir, teamSettingsPath } from "./paths.ts";
+import { ORG_STORE_REL, orgSettingsPath, orgsDir, teamFolderRel, teamFoldersDir, teamSettingsPath, teamSettingsRel } from "./paths.ts";
+import { servedPath, servedTeamPath, servedTeamRoot, teamFolderCandidates } from "./trust-serve.ts";
 
 export interface StoreFile {
   /** Top-level keys other than "repos" — the global scope for this store. */
@@ -225,6 +226,32 @@ export function listTeamFolders(org: string): string[] {
   } catch {
     return [];
   }
+}
+
+/**
+ * The team folders a reader sees: in a signed org only those whose scope is served, read from where it is served.
+ * Writers list the clone's folders with listTeamFolders.
+ */
+export function listServedTeamFolders(org: string): string[] {
+  return teamFolderCandidates(org, listTeamFolders(org)).filter((team) => {
+    if (!TEAM_NAME_RE.test(team)) return false;
+    const root = servedTeamRoot(org, team);
+    return root !== null && existsSync(join(root, teamFolderRel(team)));
+  });
+}
+
+/** A store read from where its scope is served; a held scope reads as an empty store named by the clone path. */
+function readServedStore(path: string | null, clonePath: string): StoreFile {
+  return path === null ? EMPTY_STORE(clonePath, false) : readStore(path);
+}
+
+/** The org store as readers see it: the accepted state in a signed org, the clone's file otherwise. */
+export function readServedOrgStore(org: string): StoreFile {
+  return readServedStore(servedPath(org, "org", ORG_STORE_REL), orgSettingsPath(org));
+}
+
+export function readServedTeamStore(org: string, team: string): StoreFile {
+  return readServedStore(servedTeamPath(org, team, teamSettingsRel(team)), teamSettingsPath(org, team));
 }
 
 /** The org store and every team folder's store that exists, for the one org on this Mac. */

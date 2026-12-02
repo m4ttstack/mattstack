@@ -48,6 +48,14 @@ describe("init outcome", () => {
     published: { pushed: true as const, remote: "https://gitlab.example.com/acme/org.git" },
   } satisfies InitOutcome;
 
+  test("awaits-acceptance prints the publish step, then every step after acceptance in order, and its files as written", () => {
+    const text = renderPlain(initRefusalBlocks({ ok: false, refused: true, code: "awaits-acceptance", detail: "The acme pack is written, but acme's data is signed", next: "rt team publish --team acme", then: ["rt skills materialize --dir /work/api", "rt setup update --force"], wrote: ["mattstack/teams/acme/plugin"] }));
+    expect(text).toContain("next: rt team publish --team acme");
+    expect(text).toContain("note: After that, run rt skills materialize --dir /work/api, then rt setup update --force");
+    expect(text).not.toContain("fill these in");
+    expect(initJsonError({ ok: false, refused: true, code: "awaits-acceptance", detail: "d", next: "n", then: ["a", "b"] }).extra).toMatchObject({ then: ["a", "b"] });
+  });
+
   test("success names the pack, where things are, and what to try next", () => {
     const text = renderPlain(initOutcomeBlocks(okOutcome));
     expect(text.split("\n")[0]).toBe(`[ok] Created the ${okOutcome.pack.name} pack  ${okOutcome.pack.dir}`);

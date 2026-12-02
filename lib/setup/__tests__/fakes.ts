@@ -152,6 +152,11 @@ export function fakeProbes(opts: FakeProbesOpts = {}): Probes & {
       return [...(dirs[path] ?? [])];
     },
 
+    listDir(path) {
+      if (unreadable.has(path) || !(path in dirs)) throw Object.assign(new Error(`ENOENT: cannot list ${path}`), { code: "ENOENT" });
+      return [...dirs[path]!];
+    },
+
     readlink(path) {
       return links[path] ?? null;
     },
@@ -177,6 +182,13 @@ export function fakeProbes(opts: FakeProbesOpts = {}): Probes & {
 
     appendFile(path, content) {
       probes.writeFile(path, (files[path] ?? "") + content);
+    },
+
+    copyFile(from, to) {
+      if (!(from in files)) throw Object.assign(new Error(`ENOENT: no such file or directory, copyfile '${from}' -> '${to}'`), { code: "ENOENT" });
+      files[to] = files[from]!;
+      const parentList = dirs[dirname(to)] ?? (dirs[dirname(to)] = []);
+      if (!parentList.includes(basename(to))) parentList.push(basename(to));
     },
 
     rename(from, to) {

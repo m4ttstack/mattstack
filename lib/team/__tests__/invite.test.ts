@@ -323,6 +323,29 @@ describe("mintInvite", () => {
     expect(warnings.some((w) => w.includes("could not revoke the previous"))).toBe(true);
   });
 
+  test("a signed org's invite carries the inviting Mac's anchor", async () => {
+    const anchor = { v: 1 as const, identity: { host: "github.com", path: "acme/team" }, branch: "main", mark: "a".repeat(40), scopes: { org: { manifestHash: "1".repeat(64), seq: 1 } } };
+    const p = probesWithRemote(REMOTE);
+    const { seams } = baseSeams({ anchor: () => anchor });
+    const relay = fakeRelayClient();
+    const result = await mintInvite(p, relay.client, { slug: SLUG, handle: "zaphod", teams: ["widgets"], now: NOW }, seams);
+    const { idHex, key } = decodeCode(result.code);
+    expect((await open(relay.createCalls[0]!.ciphertext, key, idHex)).anchor).toEqual(anchor);
+  });
+
+  test("a Mac that cannot vouch for a signed org makes no roster entry and no invite", async () => {
+    const p = probesWithRemote(REMOTE);
+    const { seams, writeCalls } = baseSeams({
+      anchor: () => {
+        throw new UserActionableError("invite-not-anchored", "This Mac does not trust the org's signed data yet, so its invite could not vouch for it");
+      },
+    });
+    const relay = fakeRelayClient();
+    await expect(mintInvite(p, relay.client, { slug: SLUG, handle: "zaphod", teams: ["widgets"], now: NOW }, seams)).rejects.toMatchObject({ code: "invite-not-anchored" });
+    expect(writeCalls).toEqual([]);
+    expect(relay.createCalls).toEqual([]);
+  });
+
   test("the returned code decodes back to the relay-assigned id and opens the sealed pointer", async () => {
     const p = probesWithRemote(REMOTE);
     const { seams } = baseSeams();
