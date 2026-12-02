@@ -1,7 +1,7 @@
 /** DOM-level test for the team code banners: a real happy-dom document. */
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
-import { afterEach, expect, test } from 'bun:test';
+import { afterAll, afterEach, expect, test } from 'bun:test';
 
 GlobalRegistrator.register({ url: 'http://localhost/' });
 (
@@ -20,6 +20,11 @@ afterEach(() => {
   act(() => root?.unmount());
   root = null;
   document.body.innerHTML = '';
+});
+
+// The board suite runs every file in one process: the next DOM file registers again.
+afterAll(async () => {
+  await GlobalRegistrator.unregister();
 });
 
 function show(warnings: Warning[]) {

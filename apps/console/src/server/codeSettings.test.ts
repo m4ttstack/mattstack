@@ -178,6 +178,7 @@ describe('GET /api/settings/code/:key', () => {
       readOnlyReason: null,
       diagnostics: [],
       unpublished: null,
+      file: `mattstack/teams/widgets/code/${KEY}.ts`,
     });
   });
 

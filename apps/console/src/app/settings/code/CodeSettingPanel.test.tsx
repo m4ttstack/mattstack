@@ -36,6 +36,7 @@ function api(over: Partial<CodeLoad> = {}, more: Partial<CodeSettingApi> = {}) {
     canEdit: true,
     readOnlyReason: null,
     diagnostics: [],
+    file: 'mattstack/teams/web/code/board.code.ready.ts',
     ...over,
   };
   return {
@@ -197,6 +198,7 @@ describe('CodeSettingPanel', () => {
             canEdit: true,
             readOnlyReason: null,
             diagnostics: [],
+            file: 'mattstack/teams/web/code/board.code.ready.ts',
           }),
       }
     );
@@ -211,7 +213,7 @@ describe('CodeSettingPanel', () => {
   it("Where it's set names the team's file", async () => {
     show(api(), 'where');
     expect(
-      await screen.findByText('mattstack/teams/web/code/ready.ts')
+      await screen.findByText('mattstack/teams/web/code/board.code.ready.ts')
     ).toBeVisible();
   });
 });
