@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "fs";
+import { chmodSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "fs";
 import { join } from "path";
 import { cleanupOrgWorlds } from "../../__tests__/org-world.ts";
 import { manifestHash, manifestPath, serializeManifest } from "../manifest.ts";
@@ -762,5 +762,16 @@ describe("final review", () => {
     expect(r.state.scopes["team:widgets"]?.commit).toBe(merge);
     expect(r.state.foreign).toContain(b);
     expect(r.mergesDecided).toContain(merge);
+  });
+
+  test("an admin's link that plants a versioned roles block naming new owners is never accepted", async () => {
+    const w = await chainWorld();
+    await w.change({ scope: "org", edit: (root) => {
+      const p = join(root, "mattstack/org/settings.org.jsonc");
+      const store = JSON.parse(readFileSync(p, "utf8")) as Record<string, unknown>;
+      store["mattstack.org@2"] = { owners: ["dev1"], admins: [], teams: {} };
+      writeFileSync(p, JSON.stringify(store, null, 2));
+    }, signer: "dev1" });
+    expect(ks((await run(w)).outcomes.org)).toEqual(["tampered", 1]);
   });
 });
