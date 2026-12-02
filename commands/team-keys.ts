@@ -14,6 +14,11 @@
  * Known limit: a reset stopped in the instant between writing the new key to
  * the keychain and recording it makes the next reset rotate once more, which
  * leaves the account correct but uses a fresh key.
+ *
+ * Known limit: `reset --all` takes rt's keys off the forge account, but the
+ * other Macs still hold their private keys, and one that can still sign in to
+ * the forge can register its key again. Cutting off a lost Mac also takes
+ * signing out of its forge session.
  */
 
 import { hostname as osHostname } from "os";
@@ -518,7 +523,8 @@ async function registerLocked(deps: KeysDeps, username: string, ref: ForgeRef, s
     await addKey(ref, deps, publicKey);
   }
   // A reset that stopped before the forge took its new key is finished now that it has.
-  if (recordIsMine && record.phase === "replaced" && record.newKey === normalizeKey(publicKey)) deps.probes.removeFile(pendingPath);
+  // A record still listing deletions is left for reset to finish them.
+  if (recordIsMine && record.phase === "replaced" && record.newKey === normalizeKey(publicKey) && record.targets.length === 0) deps.probes.removeFile(pendingPath);
   const fingerprint = await viaSshKeygen("register", () => deps.fingerprint(publicKey));
   const linked = await linkKey(deps, { slug, username, publicKey, dropKeys: [], oldFingerprints: [] });
   return { fingerprint, registered: true, removed: [], minted, added, ...(linked === null ? {} : { linked }) };

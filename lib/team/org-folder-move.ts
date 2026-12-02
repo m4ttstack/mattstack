@@ -6,6 +6,7 @@
  * reader keyed on the old folder with its record.
  */
 
+import { closeSync, existsSync, fsyncSync, lstatSync, openSync, readdirSync } from "fs";
 import { basename, dirname, join } from "path";
 import { trustLockPathUnder, trustOrgDirUnder, trustRecordBranch } from "../../packages/rt-client/src/settings/trust-paths.ts";
 import type { Probes } from "../setup/probes.ts";
@@ -33,7 +34,60 @@ export interface OrgMoveResult {
   stage?: MoveStage;
   error?: string;
 }
-export type MoveProbes = Pick<Probes, "home" | "exists" | "readFile" | "writeFile" | "mkdirp" | "mkdirExclusive" | "removeDir" | "removeFile" | "chmod" | "rename" | "readDir" | "sleepSync" | "statPath" | "copyFile" | "readlink" | "listDir">;
+export type MoveProbes = Pick<Probes, "home" | "exists" | "readFile" | "writeFile" | "mkdirp" | "mkdirExclusive" | "removeDir" | "removeFile" | "chmod" | "rename" | "readDir" | "sleepSync" | "statPath" | "copyFile" | "readlink" | "listDir"> & {
+  /** Syncs every file and folder under `path` and its parent, or with `entryOnly` the parent alone; the disk's own fsync when left out. */
+  durable?: (path: string, o?: { entryOnly?: boolean }) => void;
+};
+
+const gone = (err: unknown) => (err as { code?: string }).code === "ENOENT";
+
+/** An entry that went away meanwhile (a writer's marker or temp file) has nothing left to sync. */
+function fsyncPath(path: string): void {
+  let fd: number;
+  try {
+    fd = openSync(path, "r");
+  } catch (err) {
+    if (gone(err)) return;
+    throw err;
+  }
+  try {
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** Regular files and folders only; a path the disk does not have (a fake home in tests) has nothing to sync. */
+function syncTreeOnDisk(path: string, o: { entryOnly?: boolean } = {}): void {
+  if (!existsSync(path)) return;
+  const walk = (at: string): void => {
+    let kind;
+    try {
+      kind = lstatSync(at);
+    } catch (err) {
+      if (gone(err)) return;
+      throw err;
+    }
+    if (kind.isDirectory()) {
+      let names: string[] = [];
+      try {
+        names = readdirSync(at);
+      } catch (err) {
+        if (!gone(err)) throw err;
+      }
+      for (const name of names) walk(join(at, name));
+    } else if (!kind.isFile()) return;
+    fsyncPath(at);
+  };
+  if (!o.entryOnly) walk(path);
+  fsyncPath(dirname(path));
+}
+
+/** A copy is durable before it is published, and the new copy before the old one goes, so a crash never leaves neither. */
+function durable(p: MoveProbes, path: string, o: { entryOnly?: boolean } = {}): void {
+  if (p.durable) p.durable(path, o);
+  else syncTreeOnDisk(path, o);
+}
 
 const RECORD_MODE = 0o600;
 /** Trust folders are this user's alone, as the trust store makes them. */
@@ -47,7 +101,9 @@ function copyFile(p: MoveProbes, from: string, to: string, transform: (raw: stri
   const temp = `${to}.${process.pid}.tmp`;
   p.writeFile(temp, transform(raw), RECORD_MODE);
   p.chmod(temp, RECORD_MODE);
+  durable(p, temp);
   p.rename(temp, to);
+  durable(p, to);
   return "copied";
 }
 
@@ -125,7 +181,9 @@ function copyTrustFolder(p: MoveProbes, folder: string, org: string): RecordPiec
     const raw = p.readFile(join(staging, name));
     if (raw !== null) p.writeFile(join(staging, name), renameTrustRecord(raw, folder, org), RECORD_MODE);
   }
+  durable(p, staging);
   p.rename(staging, to);
+  durable(p, to, { entryOnly: true });
   return "copied";
 }
 
@@ -195,6 +253,13 @@ async function carryLateTrustRecords(p: MoveProbes, old: string, org: string, wa
   return true;
 }
 
+/** Every branch a trust folder holds a record or a record lock for. */
+function trustBranchesIn(p: MoveProbes, folder: string): string[] {
+  const names = p.listDir(folder);
+  const branches = names.map((n) => trustRecordBranch(n.endsWith(".json.lock") ? n.slice(0, -".lock".length) : n)).filter((b): b is string => b !== null);
+  return [...new Set(branches)];
+}
+
 /** Removes the records a copied `<org>.json` says it came from, once no folder of that name is left, and clears the tie. A record with no `movedFrom` is never touched. */
 export async function cleanupMovedRecords(p: MoveProbes, org: string, folderExists: (name: string) => boolean, wait: LockWait = { tries: LOCK_TRIES, waitMs: LOCK_WAIT_MS }): Promise<string[]> {
   const teamsTie = readTeamLocal(p, org).movedFrom;
@@ -209,18 +274,31 @@ export async function cleanupMovedRecords(p: MoveProbes, org: string, folderExis
     // Under every old-name record lock: a writer still on the old name holds its marker inside this folder.
     let branches: string[];
     try {
-      branches = p.listDir(oldTrust).map(trustRecordBranch).filter((b): b is string => b !== null);
+      branches = trustBranchesIn(p, oldTrust);
     } catch {
       return removed;
     }
-    const gone = await withTrustLocksFor(p, old, branches, () => {
+    const removedOld = await withTrustLocksFor(p, old, branches, async () => {
+      // A branch that appeared after the locks were chosen has a writer this cleanup holds no lock against: left for the next one.
+      let now: string[];
+      try {
+        now = trustBranchesIn(p, oldTrust);
+      } catch {
+        return false;
+      }
+      if (now.some((b) => !branches.includes(b))) return false;
+      // Carried again under the old name's locks: a writer that saved there after the first carry is not lost with the folder.
+      if (!(await carryLateTrustRecords(p, old, org, wait))) return false;
+      durable(p, trustOrgDirUnder(p.home, org));
       p.removeDir(oldTrust);
       // removeDir swallows a failure; only a folder that is really gone lets the records and ties go.
       return !p.exists(oldTrust);
     }, wait).catch(() => false);
-    if (!gone) return removed;
+    if (!removedOld) return removed;
     removed.push(oldTrust);
   }
+  // The new name's records are durable before the old ones they were copied from go.
+  for (const path of [teamLocalPath(p.home, org), inviteRecordsPath(p.home, org)]) if (p.exists(path)) durable(p, path);
   for (const path of [teamLocalPath(p.home, old), inviteRecordsPath(p.home, old)]) {
     if (!p.exists(path)) continue;
     p.removeFile(path);

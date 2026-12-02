@@ -100,6 +100,23 @@ describe("org writes route through the choke points", () => {
     expect(r.held).toEqual([expect.stringContaining("rt held the widgets team: it was changed outside mattstack")]);
   });
 
+  test("rt team pull on a signed clone already at origin's tip still names the scope it holds", async () => {
+    const w = await chainWorld();
+    await w.tamper(setTitle("forged"));
+    w.git_("push", "-q", "origin", "main");
+    await walkToHead(w);
+    const r = await pull(w);
+    expect(r.outcome).toBe("up-to-date");
+    expect(r.held).toEqual([expect.stringContaining("rt held the widgets team: it was changed outside mattstack")]);
+  });
+
+  test("rt team pull on a Mac that is not anchored, already at origin's tip, holds rather than reading up to date", async () => {
+    const w = await chainWorld();
+    w.git_("push", "-q", "origin", "main");
+    const r = await pull(w);
+    expect(r).toMatchObject({ outcome: "held", detail: expect.stringContaining("rt held the pull: this Mac is not anchored") });
+  });
+
   test("rt team pull on a Mac that is not anchored holds the pull and moves nothing", async () => {
     const w = await chainWorld();
     w.git_("push", "-q", "origin", "main");
