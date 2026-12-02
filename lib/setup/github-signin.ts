@@ -75,7 +75,12 @@ export function signInRole(p: Pick<Probes, "readFile" | "readDir" | "exists" | "
   const modeFor = (org: string) => (intentTeam === null || intentTeam === org ? intentMode : null);
   // An org the intent names that is not on this Mac yet (a create under way) counts by the intent alone.
   const pending = intentTeam !== null && !orgs.includes(intentTeam) ? [forgeRole({ intentMode, role: null, hasTeam: false })] : [];
-  const roles = [...pending, ...orgs.map((org) => forgeRole({ intentMode: modeFor(org), role: roleFor(p, org).kind, hasTeam: true }))];
+  // A role this Mac already holds wins over a pending join of the same org: a join never takes owner scopes away.
+  const roles = [...pending, ...orgs.map((org) => {
+    const role = roleFor(p, org).kind;
+    const held = forgeRole({ intentMode: null, role, hasTeam: true });
+    return held === "owner" ? held : forgeRole({ intentMode: modeFor(org), role, hasTeam: true });
+  })];
   return roles.includes("owner") ? "owner" : "member";
 }
 

@@ -179,6 +179,15 @@ describe("lib readers of shared data", () => {
     expect(signInRole(p)).toBe("owner");
   });
 
+  test("a pending join for an org this Mac already administers keeps its owner sign-in scopes", () => {
+    servedCopies();
+    writeTrustCopy("acme", "org", HASH_1, { [ORG_STORE_REL]: { "mattstack.org": { ...COPY_ROLES, admins: ["dev3"] } } });
+    const pointer = { team: "acme", remote: "https://github.com/acme/org.git" };
+    mkdirSync(dirname(intentPath(home)), { recursive: true });
+    writeFileSync(intentPath(home), JSON.stringify({ v: 1, at: "x", mode: "join", team: { slug: "acme", name: "Acme", remote: pointer.remote, others: false }, join: { id: "i", keyB64: "k", pointer } }));
+    expect(signInRole(p)).toBe("owner");
+  });
+
   test("a pending create of a new org asks for owner scopes even where this Mac is only a member elsewhere", () => {
     servedCopies();
     writeFileSync(join(home, ".mattstack", "rt", "teams", "acme.json"), JSON.stringify({ forgeUsername: "dev9", joinedByRt: true }));
