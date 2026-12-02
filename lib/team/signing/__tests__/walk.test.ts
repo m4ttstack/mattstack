@@ -554,3 +554,36 @@ describe("review round 1", () => {
   });
 });
 
+
+describe("review round 2", () => {
+  test("an owner's merge pick decides only the undecided merge; an earlier merge keeps the push record's answer", async () => {
+    const w = await chainWorld();
+    await w.change({ scope: "team:widgets", edit: setTitle("a1"), signer: "dev2" });
+    const a1b = (await w.change({ scope: "team:widgets", edit: setTitle("a1b"), signer: "dev2" })).commit;
+    w.git_("reset", "-q", "--hard", w.conversion);
+    const b0 = await w.tamper(noteEdit("b0"));
+    const m0 = await w.mergeOnTop({ first: a1b, second: b0, tree: treeOf(w, a1b) });
+    w.live.setWasTip(b0, "no");
+    const a2 = (await w.change({ scope: "team:widgets", edit: setTitle("a2"), signer: "dev2" })).commit;
+    w.git_("reset", "-q", "--hard", m0);
+    const b = await w.tamper(noteEdit("b"));
+    await w.mergeOnTop({ first: a2, second: b, tree: treeOf(w, a2) });
+    w.live.setWasTip(a2, "unreadable");
+    w.live.setWasTip(b, "unreadable");
+    expect(ks((await run(w)).outcomes["team:widgets"])).toEqual(["cant-bridge", 3]);
+    const chosen = await run(w, { choices: [{ scope: "team:widgets", kind: "merge", keep: a2 }] });
+    expect(ks(chosen.outcomes["team:widgets"])).toEqual(["accepted", 4]);
+    expect(chosen.state.foreign).toContain(b);
+    expect(chosen.state.foreign).toContain(b0);
+    expect(chosen.state.foreign).not.toContain(a1b);
+  });
+
+  test("an anchor-only org that holds keeps nothing in the trust state's scopes", async () => {
+    const w = await chainWorld();
+    await w.change({ scope: "team:widgets", edit: setTitle("1"), signer: "dev2" });
+    const state: TrustState = { start: w.conversion, mark: w.conversion, foreign: [], scopes: { "team:widgets": await link(w, "team:widgets", w.conversion) }, anchored: { org: { manifestHash: "f".repeat(64), seq: 1 } } };
+    const r = await run(w, { state });
+    expect(r.outcomes.org).toMatchObject({ kind: "cant-bridge", at: null });
+    expect(r.state.scopes.org).toBeUndefined();
+  });
+});

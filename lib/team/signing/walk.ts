@@ -19,7 +19,7 @@ export type WalkResult = { outcomes: Partial<Record<ScopeId, Outcome>>; state: T
 const MARKER_REL = "mattstack/mattstack.jsonc";
 
 /** A manifest at its first occurrence in counting order, identified by its hash: a re-committed link is the same link, whatever its bytes. */
-type Link = { oid: string; manifest: Manifest; hash: string; commit: string; pos: number };
+type Link = { manifest: Manifest; hash: string; commit: string; pos: number };
 
 type Held = Exclude<Outcome, { kind: "accepted" } | { kind: "rewound" }>["kind"];
 
@@ -144,7 +144,9 @@ class Reader {
   private async readLinks(scope: ScopeId, order: string[], tip: string): Promise<Link[]> {
     const path = manifestPath(scope);
     const counted = new Set(order);
-    const asked = new Set([order[0], ...(await revList(this.git, ["--full-history", tip, "--", path])).map((r) => r.sha), ...(await revList(this.git, ["--merges", tip])).map((r) => r.sha)]);
+    // Every counted commit descends from order[0], so both lists stop there.
+    const bound = `^${order[0]}`;
+    const asked = new Set([order[0], ...(await revList(this.git, ["--full-history", tip, bound, "--", path])).map((r) => r.sha), ...(await revList(this.git, ["--merges", tip, bound])).map((r) => r.sha)]);
     const commits = order.filter((c) => asked.has(c) && counted.has(c));
     if (commits.length === 0) return [];
     const r = await this.git.bytes(["cat-file", "--batch-check"], `${commits.map((c) => `${c}:${path}`).join("\n")}\n`);
@@ -171,7 +173,7 @@ class Reader {
       const hash = manifestHash(manifest);
       if (hashes.has(hash)) return;
       hashes.add(hash);
-      out.push({ oid: f.oid, manifest, hash, commit: f.commit, pos: pos.get(f.commit)! });
+      out.push({ manifest, hash, commit: f.commit, pos: pos.get(f.commit)! });
     });
     return out;
   }
@@ -335,12 +337,12 @@ function result(outcome: Outcome, accepted: Link | null, fallback: AcceptedLink 
   return { outcome, accepted, kept: accepted === null ? fallback : asAccepted(accepted) };
 }
 
-async function walkOrg(w: ScopeWalk, startLink: AcceptedLink | null, keep: Set<string>): Promise<ScopeResult> {
+async function walkOrg(w: ScopeWalk, startHash: string | null, startLink: AcceptedLink | null, keep: Set<string>): Promise<ScopeResult> {
   const teamsOf = async (l: Link) => Object.keys((await w.r.orgState(l.commit)).roles.teams).sort();
   const all = await w.r.links("org", w.order, w.o.tip);
   const byHash = new Map(all.map((l) => [l.hash, l]));
-  if (startLink === null) return result({ kind: "cant-bridge", at: null, reason: "this Mac has no accepted org state to start from" }, null);
-  let current = byHash.get(startLink.manifestHash);
+  if (startHash === null) return result({ kind: "cant-bridge", at: null, reason: "this Mac has no accepted org state to start from" }, null);
+  let current = byHash.get(startHash);
   if (current === undefined) return result({ kind: "cant-bridge", at: startLink, reason: "the accepted org link is not in the history this Mac walks" }, null, startLink);
   if (!(await w.r.filesMatch(current.commit, "org", current.manifest))) {
     return result({ kind: "cant-bridge", at: startLink, reason: "the org files where the accepted link first appears do not match it" }, null, startLink);
@@ -435,6 +437,20 @@ async function walkTeam(
   return result({ kind: "accepted", link: asAccepted(current) }, current);
 }
 
+/** The commits only one side of `merge` holds: reachable from a parent, and not from a common ancestor of any two parents. */
+async function mergeSides(git: Git, merge: string): Promise<Set<string>> {
+  const parents = (await revList(git, ["-n1", merge]))[0]!.parents;
+  const bases: string[] = [];
+  for (let i = 0; i < parents.length; i++) {
+    for (let j = i + 1; j < parents.length; j++) {
+      const r = await git.run(["merge-base", "--all", parents[i]!, parents[j]!]);
+      if (r.code !== 0 && r.code !== 1) throw new Error(`git merge-base failed (exit ${r.code})`);
+      bases.push(...r.stdout.split("\n").filter((l) => l !== ""));
+    }
+  }
+  return new Set((await revList(git, [...parents, ...(bases.length > 0 ? ["--not", ...bases] : [])])).map((r) => r.sha));
+}
+
 function forkKeeps(choices: Choice[] | undefined, scope: ScopeId): Set<string> {
   return new Set((choices ?? []).filter((c) => c.scope === scope && c.kind === "fork").map((c) => c.keep));
 }
@@ -457,21 +473,35 @@ export async function walk(o: WalkInput): Promise<WalkResult> {
     return { outcomes, state: o.state, mergesDecided: [] };
   }
   const mergeKeeps = (o.choices ?? []).filter((c) => c.kind === "merge").map((c) => c.keep);
-  if (line.undecided !== null && mergeKeeps.length > 0) {
-    // An owner's merge pick is a fact about the history, so it resolves the line for every scope.
-    const picked = async (c: string): Promise<Access> => {
-      for (const k of mergeKeeps) if (c === k || (await isAncestor(o.git, k, c))) return "yes";
-      return "no";
+  // An owner's merge pick is a fact about the history, so it resolves the line for every scope, but only for the sides of
+  // the merge it picks within: every other commit keeps the push record's answer.
+  const picks: { sides: Set<string>; keeps: string[] }[] = [];
+  const decidedBy = new Set<string>();
+  while (line.kind === "line" && line.undecided !== null && !decidedBy.has(line.undecided.merge)) {
+    const merge = line.undecided.merge;
+    decidedBy.add(merge);
+    const sides = await mergeSides(o.git, merge);
+    const keeps = mergeKeeps.filter((k) => sides.has(k));
+    if (keeps.length === 0) break;
+    picks.push({ sides, keeps });
+    const wasTip = async (c: string, since: string): Promise<Access> => {
+      for (const p of picks) {
+        if (!p.sides.has(c)) continue;
+        for (const k of p.keeps) if (c === k || (await isAncestor(o.git, k, c))) return "yes";
+        return "no";
+      }
+      return o.live.wasTip(c, since);
     };
-    const alt = await lineFrom(o.git, o.state, o.tip, { acceptedAt, wasTip: picked });
-    if (alt.kind === "line") line = alt;
+    const alt = await lineFrom(o.git, o.state, o.tip, { acceptedAt, wasTip });
+    if (alt.kind !== "line") break;
+    line = alt;
   }
   const relocated = line.start !== o.state.start;
   const outcomes: Partial<Record<ScopeId, Outcome>> = {};
   const scopes: TrustState["scopes"] = {};
   const w = new ScopeWalk(r, o, line);
 
-  const orgResult = await walkOrg(w, o.state.scopes.org ?? (accepted.has("org") ? { manifestHash: accepted.get("org")!, seq: o.state.anchored.org!.seq, commit: o.state.start } : null), forkKeeps(o.choices, "org"));
+  const orgResult = await walkOrg(w, accepted.get("org") ?? null, o.state.scopes.org ?? null, forkKeeps(o.choices, "org"));
   outcomes.org = orgResult.outcome;
   if (orgResult.kept !== null) scopes.org = orgResult.kept;
 
