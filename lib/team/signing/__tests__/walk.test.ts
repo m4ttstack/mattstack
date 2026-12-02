@@ -859,4 +859,37 @@ describe("final review", () => {
     expect(ks(r.outcomes["team:widgets"])).toEqual(["waiting", null]);
     expect(r.state.scopes["team:widgets"]).toBeUndefined();
   });
+
+  test("a merge pick rules the losing parents' shared history foreign too", async () => {
+    const w = await chainWorld();
+    const x = await w.tamper(noteEdit("x"));
+    const a = await w.tamper(noteEdit("a"));
+    w.git_("reset", "-q", "--hard", x);
+    const b = await w.tamper(noteEdit("b"));
+    w.git_("reset", "-q", "--hard", w.conversion);
+    const c = (await w.change({ scope: "team:widgets", edit: setTitle("c"), signer: "dev2" })).commit;
+    const merge = w.git_("commit-tree", treeOf(w, c), "-p", a, "-p", b, "-p", c, "-m", "octopus").trim();
+    w.git_("reset", "-q", "--hard", merge);
+    w.live.setWasTip(x, "yes");
+    for (const q of [a, b, c]) w.live.setWasTip(q, "unreadable");
+    const r = await run(w, { choices: [{ scope: "team:widgets", kind: "merge", keep: c }] });
+    expect(ks(r.outcomes["team:widgets"])).toEqual(["accepted", 2]);
+    expect(r.mergesDecided).toContain(merge);
+    for (const q of [x, a, b]) expect(r.state.foreign).toContain(q);
+  });
+
+  test("after a rewrite, a re-created team never takes its retired generation's first link as its root", async () => {
+    const w = await chainWorld();
+    await w.change({ scope: "org", edit: (root) => { rolesEdit((r) => { delete r.teams.widgets; })(root); rmSync(join(root, "mattstack/teams/widgets"), { recursive: true }); }, signer: "owner1" });
+    const readd = (await w.change({ scope: "org", edit: rolesEdit((r) => { r.teams.widgets = { owners: ["dev2"] }; }), signer: "owner1" })).commit;
+    const first = await run(w);
+    expect(first.state.scopes["team:widgets"]).toBeUndefined();
+    const replay = await w.tamper(() => w.git_("checkout", w.conversion, "--", "mattstack/teams/widgets"));
+    expect(ks((await run(w, { state: first.state })).outcomes["team:widgets"])[0]).not.toBe("accepted");
+    await w.rewrite([readd, replay], { onto: `${w.conversion}^` });
+    const r = await run(w, { state: first.state });
+    expect(r.state.start).not.toBe(first.state.start);
+    expect(ks(r.outcomes["team:widgets"])).toEqual(["cant-bridge", null]);
+    expect(r.state.scopes["team:widgets"]).toBeUndefined();
+  });
 });

@@ -418,7 +418,7 @@ async function walkTeam(
   team: string,
   startLink: AcceptedLink | null,
   startHash: string | null,
-  org: { accepted: boolean; lastPos: number; at: (pos: number) => Promise<OrgState | null | Hold>; addedAt: (team: string) => Promise<number> },
+  org: { accepted: boolean; lastPos: number; at: (pos: number) => Promise<OrgState | null | Hold>; addedAt: (team: string) => Promise<number>; listedAtStart: (team: string) => Promise<boolean> },
   relocated: boolean,
   keep: Set<string>,
   teamsAtTip: string[],
@@ -440,9 +440,14 @@ async function walkTeam(
       return result({ kind: "cant-bridge", at: startLink, reason: "the team's files where the accepted link first appears do not match it" }, null, startLink);
     }
   }
+  const base = current;
   // A hold never writes the retired generation's link back.
   const fallback = retired ? null : startLink;
-  const base = current;
+  // After a relocation, a team the starting org state already lists but this Mac holds no link for may be a re-created team
+  // whose re-add is before the new start: its first link is out of reach, and an old generation's could be replayed.
+  if (base === null && relocated && addedAt === -1 && (await org.listedAtStart(team))) {
+    return result({ kind: "cant-bridge", at: null, reason: "the scope's first link is before the history this Mac walks" }, null);
+  }
   const path: Accepted[] = [];
   for (;;) {
     const cur = current;
@@ -476,18 +481,14 @@ async function walkTeam(
   return w.settle(scope, base, path, teamsAtTip);
 }
 
-/** `merge`'s parents, and the commits only one side of it holds: reachable from a parent, and not from a common ancestor of any two parents. */
+/** `merge`'s parents, and the commits only its sides hold: reachable from a parent, not from a commit common to every parent. */
 async function mergeSides(git: Git, merge: string): Promise<{ parents: string[]; sides: Set<string> }> {
   const parents = (await revList(git, ["-n1", merge]))[0]!.parents;
-  const bases: string[] = [];
-  for (let i = 0; i < parents.length; i++) {
-    for (let j = i + 1; j < parents.length; j++) {
-      const r = await git.run(["merge-base", "--all", parents[i]!, parents[j]!]);
-      if (r.code !== 0 && r.code !== 1) throw new Error(`git merge-base failed (exit ${r.code})`);
-      bases.push(...r.stdout.split("\n").filter((l) => l !== ""));
-    }
-  }
-  return { parents, sides: new Set((await revList(git, [...parents, ...(bases.length > 0 ? ["--not", ...bases] : [])])).map((r) => r.sha)) };
+  // History two losing parents share (but the kept one does not) is still a side, so only bases of every parent bound it.
+  const r = await git.run(["merge-base", "--octopus", "--all", ...parents]);
+  if (r.code !== 0 && r.code !== 1) throw new Error(`git merge-base --octopus failed (exit ${r.code})`);
+  const bases = r.stdout.split("\n").filter((l) => l !== "");
+  return { parents, sides: new Set((await revList(git, [...parents, ...(bases.length > 0 ? ["--not", ...bases] : [])])).map((x) => x.sha)) };
 }
 
 function forkKeeps(choices: Choice[] | undefined, scope: ScopeId): Set<string> {
@@ -587,7 +588,8 @@ export async function walk(o: WalkInput): Promise<WalkResult> {
     }
     return pos;
   };
-  const orgInfo = { accepted: orgResult.outcome.kind === "accepted", lastPos: orgResult.accepted.pos, at: orgAt, addedAt };
+  const listedAtStart = async (team: string) => Object.hasOwn((await r.orgState(chain[0]!.commit)).roles.teams, team);
+  const orgInfo = { accepted: orgResult.outcome.kind === "accepted", lastPos: orgResult.accepted.pos, at: orgAt, addedAt, listedAtStart };
 
   for (const team of teamsAccepted) {
     const scope: ScopeId = `team:${team}`;
