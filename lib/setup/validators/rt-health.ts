@@ -7,6 +7,7 @@
  * implementation.
  */
 
+import { orgTrustRow } from "./org-trust.ts";
 import { basename, join } from "path";
 import { RT_BUNDLE_PATH } from "../../bundle-layout.ts";
 import type { DaemonResponse } from "../../daemon-client.ts";
@@ -1076,6 +1077,7 @@ export async function rtHealthRows(
   const orgSparse = await orgSparseRow(p);
   const orgBranch = await orgBranchRow(p);
   const orgDataBranch = opts.ci ? null : await orgDataBranchRow(p);
+  const orgTrust = orgTrustRow(p);
   const orgMain = opts.ci ? null : await orgMainRow(p);
   const unpublishedPacks = await orgUnpublishedPacksRow(p, readStatus);
 
@@ -1100,5 +1102,6 @@ export async function rtHealthRows(
     ...(orgDataBranch ? [orgDataBranch] : []),
     ...(orgMain ? [orgMain] : []),
     ...(unpublishedPacks ? [unpublishedPacks] : []),
+    ...(orgTrust ? [orgTrust] : []),
   ];
 }
