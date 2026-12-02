@@ -89,6 +89,16 @@ describe("pullOrgClone", () => {
     expect(w.git("status", "--porcelain")).toBe("");
   });
 
+  test("no daemon, an unsigned clone with its own commits that origin moved past is refused and left alone, as before", async () => {
+    const { w } = behindOrigin();
+    w.git("commit", "-q", "--allow-empty", "-m", "mine");
+    const mine = w.git("rev-parse", "HEAD").trim();
+    w.p.daemon = async () => null;
+    const pull = await pullOrgClone(w.p, SLUG, noToken);
+    expect(pull.outcome).toBe("failed");
+    expect(w.git("rev-parse", "HEAD").trim()).toBe(mine);
+  });
+
   test("no daemon, equal heads: up to date, nothing merged", async () => {
     const p = probes(git((argv) => (argv.includes("rev-parse") ? ok("aaaa\naaaa\n") : null)));
     expect((await pullOrgClone(p, SLUG, noToken)).outcome).toBe("up-to-date");

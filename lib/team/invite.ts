@@ -234,6 +234,7 @@ export function realMintInviteSeams(signing?: OrgSigning): MintInviteSeams {
         dir,
         ...(signing === undefined ? {} : { signing }),
         rebase: plainRebase(p, dir, { autostash: true }),
+        autostash: true,
         fetch: async () => {
           const res = await p.exec(fetch.argv, { cwd: dir, env: fetch.env });
           if (res.code !== 0) throw new Error(withoutUrls(`${res.stdout}\n${res.stderr}`.trim()) || `git fetch exited ${res.code}`);

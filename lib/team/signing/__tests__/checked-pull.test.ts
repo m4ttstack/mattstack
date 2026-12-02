@@ -244,6 +244,25 @@ describe("checkedPull", () => {
     expect(await signedFromHistory("acme", gitAt(world.root), base, tip)).toBe(true);
   });
 
+  test("autostash carries an edit not yet committed across a fast-forward that touches the same file", async () => {
+    const world = orgWorld();
+    const notes = join(world.root, "mattstack/org/notes.md");
+    writeFileSync(notes, "a\nb\nc\nd\ne\n");
+    world.git("add", "-A");
+    world.git("commit", "-qm", "notes");
+    world.git("push", "-q", "origin", "main");
+    writeFileSync(notes, "A\nb\nc\nd\ne\n");
+    world.git("commit", "-qam", "theirs");
+    world.git("push", "-q", "origin", "main");
+    const tip = world.git("rev-parse", "HEAD").trim();
+    world.git("reset", "-q", "--hard", "HEAD^");
+    writeFileSync(notes, "a\nb\nc\nd\nE\n");
+    const r = await checkedPull({ p: world.p, org: "acme", dir: world.root, branch: "main", identity: { host: "github.com", path: "acme/org" }, live: null, signer: null, autostash: true, fetch: async () => void world.git("fetch", "-q", "origin") });
+    expect(r.outcome).toBe("fast-forwarded");
+    expect(world.git("rev-parse", "HEAD").trim()).toBe(tip);
+    expect(readFileSync(notes, "utf8")).toBe("A\nb\nc\nd\nE\n");
+  });
+
   test("an unsigned org with local commits already upstream rebases as before, never resets", async () => {
     const world = orgWorld();
     const here = world.git("rev-parse", "HEAD").trim();

@@ -96,7 +96,14 @@ async function pullDirect(p: Probes, slug: string, seams: PullSeams): Promise<Or
   if (status.code !== 0) return { outcome: "failed", detail: firstLine(status.stderr, `git status exited ${status.code}`) };
   if (status.stdout.trim() !== "") return { outcome: "skipped", detail: `Your copy of ${slug} has unsaved changes, so it was not moved` };
 
-  const pulled = await pullOrg(p, slug, { dir, tipRef: heads.code === 0 && tip ? tip : "FETCH_HEAD", fetch: async () => {}, ...(seams.signing === undefined ? {} : { signing: seams.signing }) });
+  const pulled = await pullOrg(p, slug, {
+    dir,
+    tipRef: heads.code === 0 && tip ? tip : "FETCH_HEAD",
+    fetch: async () => {},
+    // An unsigned clone fast-forwards only, as before: one with commits of its own that origin moved past is left to the person.
+    unsignedRebase: async () => ({ ok: false, outcome: "refused", detail: `your copy of ${slug} has commits origin does not, and origin moved past them, so it is not possible to fast-forward` }),
+    ...(seams.signing === undefined ? {} : { signing: seams.signing }),
+  });
   if (pulled.outcome === "held") return withHeld({ outcome: "held", detail: heldSentence("pull", pulled.why ?? `rt could not check ${slug}'s changes`) }, pulled.scopesHeld);
   if (pulled.outcome === "refused" || pulled.outcome === "conflict") return { outcome: "failed", detail: firstLine(pulled.why ?? "", `${slug} was not pulled`) };
   if (pulled.outcome === "up-to-date") return withHeld({ outcome: "up-to-date", detail: `${slug} is already up to date` }, pulled.scopesHeld);

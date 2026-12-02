@@ -112,7 +112,7 @@ export async function commitInOrg(
 }
 
 /** Moves the org clone through `checkedPull`; `fetch` brings origin's tip to `tipRef` (the remote-tracking branch by default). */
-export async function pullOrg(p: Probes, org: string, o: { fetch: () => Promise<void>; tipRef?: string; rebase?: RebaseStep; dir?: string; signing?: OrgSigning }): Promise<CheckedPull> {
+export async function pullOrg(p: Probes, org: string, o: { fetch: () => Promise<void>; tipRef?: string; rebase?: RebaseStep; dir?: string; signing?: OrgSigning; autostash?: boolean; unsignedRebase?: RebaseStep }): Promise<CheckedPull> {
   const c = await orgContext(p, org, o);
   const live = c.signed ? await (o.signing ?? realOrgSigning()).live(p, org, c.branch, c.git, c.dir) : null;
   return checkedPull({
@@ -125,7 +125,8 @@ export async function pullOrg(p: Probes, org: string, o: { fetch: () => Promise<
     signer: c.signer,
     fetch: o.fetch,
     ...(o.tipRef === undefined ? {} : { tipRef: o.tipRef }),
-    ...(o.rebase === undefined ? {} : { rebase: o.rebase }),
+    ...(c.signed ? (o.rebase === undefined ? {} : { rebase: o.rebase }) : (o.unsignedRebase ?? o.rebase) === undefined ? {} : { rebase: (o.unsignedRebase ?? o.rebase)! }),
+    ...(o.autostash ? { autostash: true } : {}),
   });
 }
 
