@@ -151,8 +151,15 @@ export async function teamAdopt(args: string[], _ctx: CommandContext = {}, deps:
   let restored = false;
   // Merge picks made in this run and not saved yet: an inner one waits until the merges out of it are decided too.
   let pending: Choice[] = [];
-  const stopWith = (title: string) => {
+  // Every way out of the run shows the picks this Mac holds that decide nothing, with why.
+  const showUnused = async () => {
+    const now = readableTrustRecord(slug, branch, p.home);
+    const unused = now === null ? [] : await unusedChoicesNow(c, now);
+    if (unused.length > 0) out.print(out.section("Picks that decided nothing", undefined, ...unused.map((u) => out.kv(u.choice.keep.slice(0, 12), u.reason))));
+  };
+  const stopWith = async (title: string) => {
     out.note(out.line("refused", pending.length > 0 ? `${title}; the picks so far wait on the merge that is still open, so they were not kept` : title));
+    await showUnused();
   };
   for (;;) {
     const current = readableTrustRecord(slug, branch, p.home);
@@ -161,8 +168,7 @@ export async function teamAdopt(args: string[], _ctx: CommandContext = {}, deps:
     if (stuck.kind === "none") {
       if (!adoptedAny) {
         out.print(out.line("done", `Nothing is stuck for ${scopeWords(scope)}`, "There is no stopped restore, undecided merge or fork to pick"));
-        const unused = await unusedChoicesNow(c, current);
-        if (unused.length > 0) out.print(out.section("Picks that decided nothing", undefined, ...unused.map((u) => out.kv(u.choice.keep.slice(0, 12), u.reason))));
+        await showUnused();
       }
       break;
     }
@@ -173,17 +179,23 @@ export async function teamAdopt(args: string[], _ctx: CommandContext = {}, deps:
     } else {
       const picked = await deps.pick("Which side should this Mac trust?", stuck.sides.map((s) => ({ value: s.keep, label: s.title })));
       if (picked === null) {
-        stopWith("Nothing changed: no side was picked");
+        await stopWith("Nothing changed: no side was picked");
         return;
       }
       keep = picked;
     }
     const question = stuck.kind === "restore" ? `Accept the chain in the history for ${scopeWords(scope)}, and drop what this Mac held past it?` : `Trust the side you picked for ${scopeWords(scope)}?`;
     if (!(await deps.confirm(question))) {
-      stopWith("Nothing changed: this Mac keeps what it trusts now");
+      await stopWith("Nothing changed: this Mac keeps what it trusts now");
       return;
     }
-    const result = await adoptPick(c, { scope, stuck, keep, by, now: deps.now(), pending });
+    let result: Awaited<ReturnType<typeof adoptPick>>;
+    try {
+      result = await adoptPick(c, { scope, stuck, keep, by, now: deps.now(), pending });
+    } catch (err) {
+      await showUnused();
+      throw err;
+    }
     if (!result.saved) {
       pending = result.pending;
       out.print(out.line("pending", "That decides the merge inside; another merge out of it is still open"));

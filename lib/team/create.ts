@@ -314,7 +314,7 @@ async function signNewOrg(p: Probes, slug: string, username: string, remote: str
   await signAllScopes({ git, identity, branch, signer, keys, markerLayout: SIGNED_LAYOUT });
   let commit: string;
   try {
-    commit = await commitSignedState(git, `team: sign the ${slug} org's data`);
+    commit = await commitSignedState(git, cwd, `team: sign the ${slug} org's data`);
   } catch (err) {
     throw gitStepError("git-commit-failed", "git commit", { code: 1, stdout: "", stderr: err instanceof Error ? err.message : String(err) });
   }

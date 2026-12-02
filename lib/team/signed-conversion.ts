@@ -188,7 +188,7 @@ export async function writeSignedConversion(o: {
   }
   if (!(await o.confirm(plan))) return { declined: true };
   await signAllScopes({ git, identity: plan.identity, branch: plan.branch, signer, keys: plan.keys, markerLayout: SIGNED_LAYOUT });
-  const signedAt = await commitSignedState(git, `org: sign the org's data (layout ${SIGNED_LAYOUT})`);
+  const signedAt = await commitSignedState(git, plan.dir, `org: sign the org's data (layout ${SIGNED_LAYOUT})`);
   const record = await recordSignedOrigin({ git, org: plan.org, identity: plan.identity, branch: plan.branch, commit: signedAt });
   // Signed and recorded: a failed push keeps the commit, so publishing later sends this same conversion.
   let pushError: string | null = null;

@@ -4,7 +4,7 @@ import { join } from "path";
 import { cleanupOrgWorlds } from "../../lib/team/__tests__/org-world.ts";
 import { chainWorld, keysEdit, rolesEdit, type ChainWorld } from "../../lib/team/signing/__tests__/chain-world.ts";
 import { conversionState, walkToHead } from "../../lib/team/signing/__tests__/records.ts";
-import { loadTrustRecord } from "../../lib/team/signing/trust-store.ts";
+import { loadTrustRecord, saveTrustRecord } from "../../lib/team/signing/trust-store.ts";
 import type { TrustState } from "../../lib/team/signing/types.ts";
 import { walk } from "../../lib/team/signing/walk.ts";
 import { updateTeamLocal } from "../../lib/team/team-local.ts";
@@ -134,6 +134,21 @@ describe("rt team recover", () => {
     expect(head(w)).toBe(before);
     expect(w.git_("status", "--porcelain").trim()).toBe("");
     expect(loadTrustRecord("acme", "main")).toBeNull();
+  });
+
+  test("a save another writer makes while the recovery is pushed is walked again, and the recovery is still recorded", async () => {
+    const { w, deps } = await world();
+    await walkToHead(w);
+    gone(w, "owner1", "dev1");
+    const push = async (dir: string, branch: string) => {
+      w.git_("push", "-q", "origin", `HEAD:refs/heads/${branch}`);
+      void dir;
+      // The daemon saves the record meanwhile.
+      const now = loadTrustRecord("acme", "main")!;
+      saveTrustRecord({ ...now, state: { ...now.state, foreign: [...now.state.foreign, "f".repeat(40)] } });
+    };
+    await teamRecover(["--owners", "itadmin"], {}, { ...deps, push });
+    expect(loadTrustRecord("acme", "main")?.state.scopes.org).toMatchObject({ seq: 2, commit: head(w) });
   });
 
   test("with no new owners named it says how to name them", async () => {

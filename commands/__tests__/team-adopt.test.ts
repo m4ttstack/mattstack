@@ -195,6 +195,21 @@ describe("rt team adopt", () => {
     expect(cap.stdout()).toContain("Picks that decided nothing");
   });
 
+  test("declining still shows the picks that decide nothing", async () => {
+    const w = await chainWorld();
+    await owner(w);
+    const { p1 } = await undecidedMerge(w);
+    const seeded = loadTrustRecord("acme", "main")!;
+    saveTrustRecord({ ...seeded, choices: [{ scope: "team:widgets", kind: "merge", keep: w.conversion }] });
+    const cap = captureOut();
+    try {
+      await teamAdopt(["widgets"], {}, deps(w, { picks: [p1], confirm: false }));
+    } finally {
+      cap.restore();
+    }
+    expect(cap.stdout()).toContain("Picks that decided nothing");
+  });
+
   test("someone who is not an org owner is refused", async () => {
     const w = await chainWorld();
     await owner(w, "dev1");

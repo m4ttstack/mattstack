@@ -21,7 +21,7 @@ import { scopesAt } from "./signing/scopes.ts";
 import { signScope } from "./signing/sign-scope.ts";
 import { commitSignedState, dropSignedState, recordSignedOrigin } from "./signing/sign-all.ts";
 import { bareKey, fingerprintOf, verifySig, type Signer } from "./signing/sshsig.ts";
-import { applyWalk, loadTrustRecord, type TrustRecord } from "./signing/trust-store.ts";
+import { applyWalk, loadTrustRecord, StaleWalkError, type TrustRecord } from "./signing/trust-store.ts";
 import { walk, type WalkResult } from "./signing/walk.ts";
 import type { LiveChecks, OrgIdentity } from "./signing/types.ts";
 
@@ -148,7 +148,7 @@ export async function recoverOrg(o: RecoverInput): Promise<RecoverResult> {
   const link = await signScope({ org: o.identity, branch: o.branch, scope: "org", prev, entries: snap.entries, signer: o.signer });
   writeFileSync(join(o.dir, manifestPath("org")), serializeManifest(link));
   await must(git, ["add", "--", manifestPath("org")]);
-  const commit = await commitSignedState(git, `org: recover the org for ${o.owners.join(", ")}`);
+  const commit = await commitSignedState(git, o.dir, `org: recover the org for ${o.owners.join(", ")}`);
   // Judged before anything leaves this Mac: with a record, by this Mac's own walk from what it accepted.
   let walked: WalkResult | null = null;
   if (record !== null) {
@@ -165,6 +165,31 @@ export async function recoverOrg(o: RecoverInput): Promise<RecoverResult> {
     await dropSignedState(git, tip);
     throw new UserActionableError("recover-push-failed", "rt could not push the recovery, so it took it back and nothing changed", {}, { log: err instanceof Error ? err.message : String(err) });
   }
-  const saved = record !== null && walked !== null ? await applyWalk({ git, record, result: walked, tip: commit, head: commit }) : await recordSignedOrigin({ git, org: o.org, identity: o.identity, branch: o.branch, commit });
+  let saved: TrustRecord;
+  try {
+    saved = record !== null && walked !== null ? await recordWalked(o, record, walked, commit) : await recordSignedOrigin({ git, org: o.org, identity: o.identity, branch: o.branch, commit });
+  } catch (err) {
+    throw new UserActionableError("recover-not-recorded", "rt published the recovery but could not record it on this Mac", {}, {
+      why: "Other Macs check it as usual. This Mac catches up on its next pull.",
+      next: "rt team pull",
+      log: err instanceof Error ? err.message : String(err),
+    });
+  }
   return { commit, record: saved, priorRoleHolders: prior, teams };
+}
+
+/** Applies the walk that accepted the recovery; a save another writer made meanwhile is walked again from what it saved. */
+async function recordWalked(o: RecoverInput, record: TrustRecord, walked: WalkResult, commit: string): Promise<TrustRecord> {
+  let base = record;
+  let result = walked;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await applyWalk({ git: o.git, record: base, result, tip: commit, head: commit });
+    } catch (err) {
+      const now = attempt < 2 && err instanceof StaleWalkError ? loadTrustRecord(o.org, o.branch) : null;
+      if (now === null) throw err;
+      base = now;
+      result = await walk({ git: o.git, identity: o.identity, branch: o.branch, state: now.state, tip: commit, live: o.live, choices: now.choices });
+    }
+  }
 }

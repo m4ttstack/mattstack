@@ -1,4 +1,5 @@
 import { readFileSync, rmSync } from "fs";
+import { childEnv, runCapture } from "../../subprocess.ts";
 import { bootstrappedPath, trustRecordPath } from "../../../packages/rt-client/src/settings/trust-paths.ts";
 import { stripJsonc } from "../../jsonc.ts";
 import { MARKER_REL, type KeyDirectory } from "./authority.ts";
@@ -80,9 +81,9 @@ export async function signAllScopes(o: { git: Git; identity: OrgIdentity; branch
  * Commits what the index holds as one signed state of the org and returns the commit: the one place an org is signed
  * into being (create, the conversion, a recovery), since commitSigned needs a record those steps have not written yet.
  */
-export async function commitSignedState(git: Git, message: string): Promise<string> {
-  const r = await git.run(["commit", "-q", "-m", message]);
-  if (r.code !== 0) throw new Error(`git commit failed (exit ${r.code})`);
+export async function commitSignedState(git: Git, dir: string, message: string): Promise<string> {
+  const r = await runCapture(["git", "-C", dir, "-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", message], { env: childEnv(), stderr: "pipe" });
+  if (r.exitCode !== 0) throw new Error(`git commit failed (exit ${r.exitCode}): ${(r.stderr || r.stdout).trim()}`);
   return (await must(git, ["rev-parse", "HEAD"])).trim();
 }
 
