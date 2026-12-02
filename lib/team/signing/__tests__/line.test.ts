@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { writeFileSync } from "fs";
 import { join } from "path";
 import { cleanupOrgWorlds } from "../../__tests__/org-world.ts";
@@ -9,6 +9,9 @@ import type { Access, AcceptedLink, ScopeId, TrustState } from "../types.ts";
 import { chainWorld, setTitle, type ChainWorld } from "./chain-world.ts";
 
 afterEach(() => cleanupOrgWorlds());
+
+// Every test here runs walks over real git and ssh-keygen; a loaded Mac or CI runner takes them past bun's 5 s default.
+setDefaultTimeout(30_000);
 
 function stateAt(start: string, mark = start, foreign: string[] = [], scopes: TrustState["scopes"] = {}): TrustState {
   return { start, mark, foreign, scopes, anchored: {} };

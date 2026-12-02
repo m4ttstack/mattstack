@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { chmodSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "fs";
 import { join } from "path";
 import { cleanupOrgWorlds } from "../../__tests__/org-world.ts";
@@ -11,6 +11,9 @@ import { walk, type Choice } from "../walk.ts";
 import { chainWorld, keysEdit, rolesEdit, setTitle, type ChainWorld } from "./chain-world.ts";
 
 afterEach(() => cleanupOrgWorlds());
+
+// Every test here runs walks over real git and ssh-keygen; a loaded Mac or CI runner takes them past bun's 5 s default.
+setDefaultTimeout(30_000);
 
 const noteEdit = (text: string) => (root: string) => writeFileSync(join(root, "notes.txt"), text);
 const head = (w: ChainWorld) => w.git_("rev-parse", "HEAD").trim();
@@ -612,8 +615,6 @@ describe("review round 2", () => {
 });
 
 describe("final review", () => {
-  // A test that runs several walks over real git and ssh-keygen takes about 5 s on a loaded Mac, past bun's 5 s default.
-  const MULTI_WALK_MS = 30_000;
   const deep = `{"a": ${"[".repeat(200000)}${"]".repeat(200000)}}`;
 
   test("a keyless junk link beside hostile store, marker or oversized bytes is tampered, and the owner's revert is accepted", async () => {
@@ -637,7 +638,7 @@ describe("final review", () => {
       expect([name, ks((await run(w)).outcomes.org)]).toEqual([name, ["accepted", 2]]);
       cleanupOrgWorlds();
     }
-  }, MULTI_WALK_MS * 2);
+  }, 60_000);
 
   test("a stale signer's team link under a tampered tip is held at the link before it", async () => {
     const w = await chainWorld();
@@ -697,7 +698,7 @@ describe("final review", () => {
     await w.change({ scope: "team:widgets", edit: setTitle("later"), signer: "dev2" });
     const r = await run(w);
     expect([ks(r.outcomes.org), ks(r.outcomes["team:widgets"])]).toEqual([["accepted", 2], ["accepted", 2]]);
-  }, MULTI_WALK_MS);
+  });
 
   test("a team removed and created again is walked from its new first link", async () => {
     const w = await chainWorld();
@@ -710,7 +711,7 @@ describe("final review", () => {
     expect(mid.state.scopes["team:gadgets"]).toBeUndefined();
     await w.changeMany({ edit: (root) => { rolesEdit((r) => { r.teams.gadgets = { owners: ["dev1"] }; })(root); setTitle("brand new", "gadgets")(root); }, links: [{ scope: "org", signer: "owner1" }, { scope: "team:gadgets", signer: "dev1", prev: null }] });
     for (const state of [await initial(w), mid.state, before.state]) expect(ks((await run(w, { state })).outcomes["team:gadgets"])).toEqual(["accepted", 1]);
-  }, MULTI_WALK_MS);
+  });
 
   test("an anchored entry for a team the accepted org state removed is dropped, so a later rewrite still relocates", async () => {
     const w = await chainWorld();
@@ -721,7 +722,7 @@ describe("final review", () => {
     expect(Object.keys(s1.state.anchored)).toEqual(["org"]);
     await w.rewrite([w.conversion, c2]);
     expect(ks((await run(w, { state: s1.state })).outcomes.org)).toEqual(["accepted", 2]);
-  }, MULTI_WALK_MS);
+  });
 
   test("a team's starting link whose files were edited where it first appears is never used", async () => {
     const w = await chainWorld();
@@ -812,7 +813,7 @@ describe("final review", () => {
     const r = await run(w, { state: st });
     expect(ks(r.outcomes.org)).toEqual(["accepted", 3]);
     expect(r.state.anchored["team:widgets"]).toBeUndefined();
-  }, MULTI_WALK_MS);
+  });
 
   test("a commit once foreign that a rewritten line now counts leaves the foreign list", async () => {
     const w = await chainWorld();
@@ -826,5 +827,21 @@ describe("final review", () => {
     expect(r.state.start).toBe(w.conversion);
     expect(ks(r.outcomes["team:widgets"])).toEqual(["accepted", 2]);
     expect(r.state.foreign).not.toContain(b);
+  });
+
+  test("an inner merge's pick never votes in an outer merge, so the outer pick still decides it", async () => {
+    const w = await chainWorld();
+    const p1 = (await w.change({ scope: "team:widgets", edit: setTitle("p1"), signer: "dev2" })).commit;
+    w.git_("reset", "-q", "--hard", w.conversion);
+    const q1 = await w.tamper(noteEdit("q1"));
+    await w.mergeOnTop({ first: p1, second: q1, tree: treeOf(w, p1) });
+    const outerP = (await w.change({ scope: "team:widgets", edit: setTitle("p2"), signer: "dev2" })).commit;
+    w.git_("reset", "-q", "--hard", w.conversion);
+    const outerQ = await w.tamper(noteEdit("q"));
+    await w.mergeOnTop({ first: outerP, second: outerQ, tree: treeOf(w, outerQ) });
+    for (const c of [p1, q1, outerP, outerQ]) w.live.setWasTip(c, "unreadable");
+    const r = await run(w, { choices: [{ scope: "team:widgets", kind: "merge", keep: p1 }, { scope: "team:widgets", kind: "merge", keep: outerQ }] });
+    expect(ks(r.outcomes["team:widgets"])).toEqual(["accepted", 1]);
+    expect(r.state.foreign).toContain(outerP);
   });
 });
