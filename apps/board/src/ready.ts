@@ -4,7 +4,7 @@ export {
   readyCanMatch,
   readyRule,
   readySignal,
-  resolveReadyConfig,
+  resolveReadyRules,
 } from './code/legacy.ts';
 
 export const READY_SIGNALS = [
@@ -36,7 +36,7 @@ export const READY_ACTION_KINDS: readonly ReadyActionKind[] = [
   'notifyPeers',
 ];
 
-export interface ReadyConfig {
+export interface ReadyRules {
   /** The rule's signals, in rule order, once each. */
   signals: ReadySignal[];
   /** Absent from an older server's payload: read it through `readyRule`. */
@@ -46,7 +46,7 @@ export interface ReadyConfig {
   actions: ReadyAction[];
 }
 
-export const DEFAULT_READY: ReadyConfig = {
+export const DEFAULT_READY: ReadyRules = {
   signals: ['slackPost'],
   rule: { or: ['slackPost'] },
   labels: [],

@@ -1,6 +1,6 @@
 /// <reference path="./api.d.ts" />
 
-/** The four functions' results, attached to each served row. */
+/** The three functions' results, attached to each served row. */
 export type RowCode = {
   ready: string | null;
   plan: ReadyPlan;
@@ -10,14 +10,12 @@ export type RowCode = {
 
 export type CodeKey =
   | 'board.code.ready'
-  | 'board.code.readyActions'
   | 'board.code.authorTurn'
   | 'board.code.reviewerTurn';
 
 /** Each key's default file under defaults/ and its declared return type. */
 export const CODE_KEYS: Record<CodeKey, { file: string; returns: string }> = {
-  'board.code.ready': { file: 'ready', returns: 'string | null' },
-  'board.code.readyActions': { file: 'readyActions', returns: 'ReadyPlan' },
+  'board.code.ready': { file: 'ready', returns: 'ReadyConfig' },
   'board.code.authorTurn': {
     file: 'authorTurn',
     returns: 'AuthorReason | null',

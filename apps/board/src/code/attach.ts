@@ -11,7 +11,7 @@ import {
 import {
   legacyRowCode,
   readyCanMatch,
-  resolveReadyConfig,
+  resolveReadyRules,
   type LegacyRaw,
 } from './legacy.ts';
 import {
@@ -167,7 +167,7 @@ export async function attachCode<T extends ServedRow>(
         mrs: rows.map(row => ({ ...row, code: legacyRowCode(row, ctx, raw) })),
         codeWarnings,
         readyCanMatch: readyCanMatch(
-          resolveReadyConfig(raw.ready, raw.readyActions),
+          resolveReadyRules(raw.ready, raw.readyActions),
           !!opts.slackEnabled
         ),
       };
@@ -189,7 +189,7 @@ export async function attachCode<T extends ServedRow>(
     readyCanMatch:
       teamKeys.has('board.code.ready') ||
       readyCanMatch(
-        resolveReadyConfig(legacy.ready, legacy.readyActions),
+        resolveReadyRules(legacy.ready, legacy.readyActions),
         !!opts.slackEnabled
       ),
   };

@@ -329,7 +329,7 @@ describe("settings/registry", () => {
       expect(def?.merge).toBe("replace");
     });
 
-    test("has exactly the 24 migrated:true keys and the 123 suite keys", () => {
+    test("has exactly the 24 migrated:true keys and the 122 suite keys", () => {
       const migratedFalseKeys: string[] = [];
       const migratedTrueKeys = [
         "rt.roles", "rt.intercepts", "rt.ignoredMrs", "rt.worktrees", "rt.worktreeReadyApproval", "rt.repoIdentityOverrides", "rt.repoRoots",
@@ -383,7 +383,6 @@ describe("settings/registry", () => {
         "board.ready",
         "board.readyActions",
         "board.code.ready",
-        "board.code.readyActions",
         "board.code.authorTurn",
         "board.code.reviewerTurn",
         "boxscore.projects",
@@ -463,7 +462,7 @@ describe("settings/registry", () => {
         "rt.work.gateModeShadow",
         "superpowers.execution",
       ];
-      expect(suiteKeys).toHaveLength(123);
+      expect(suiteKeys).toHaveLength(122);
 
       expect(allDefs().map((d) => d.key).sort()).toEqual(
         [...migratedFalseKeys, ...migratedTrueKeys, ...suiteKeys].sort(),
