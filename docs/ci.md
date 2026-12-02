@@ -237,14 +237,20 @@ run takes 11 to 15 minutes, past the 600s default. The script takes
 diff would run, and runs the same unit selection the shards use:
 `bun test <dirs> --changed=<base>` split across half the cores (at most six
 processes) with `test-timings.json`, then the tests CI reads by path in their
-own call. A diff the scope script would skip runs nothing, and a diff it would
-make full runs the whole suite. The `no-*` guards are left to the `guards` job
-unless the run is full, which `RT_CHECK_FULL=1` forces. A full run builds
+own call. A diff the scope script would skip runs nothing. A diff it would
+make full does not run the whole suite here, where it takes about three times
+as long as CI's shards and CI runs it on the PR and in the queue anyway: it
+runs the test files the rest of the diff reaches by name (`--changed` would
+read the files left to CI from git too), and the summary's `leftToCi` names
+each file that alone sends CI to the full suite (20 at most).
+`RT_CHECK_FULL=1` runs the whole suite here, `no-*` guards included; otherwise
+the guards are left to the `guards` job. A full run builds
 `packages/rt-client` first, as CI's postinstall does, since the suite checks
 that `dist/` is fresh; a scoped run does not. This runs on your Mac, so it
 takes every selected test, the Mac-only list included. The exit code is the
 verdict, and the last stdout line is a JSON summary (`mode`, `selected`,
-`passed`, `failed`, `durationMs`, `failures`), printed on red too, where
+`passed`, `failed`, `durationMs`, `failures`, and `leftToCi` when there is
+one), printed on red too, where
 `failedTests` adds the failing tests' names, 20 at most. `selected` counts the
 tests that ran, and a run that ran none reports `skip`. A failure
 before any test runs (a bad ref, a syntax error in the scope script) prints
@@ -253,7 +259,8 @@ runs unit tests only: no typecheck, e2e or path-gated job.
 
 A run posts the `rt/local-check` commit status for its verdict: green as
 success, red as failure, and an error (a timeout, a command that could not
-run) as error. Nothing is posted for a dirty tree, a HEAD that moved during the
+run) as error. A green that left the full suite to CI says so in the status
+text. Nothing is posted for a dirty tree, a HEAD that moved during the
 run, a commit not yet on the remote, `--no-status`, a host other than github.com, a `--base`
 ref that is not a commit, or a HEAD rt cannot read. That status is the pusher's attestation that this sha ran its scoped tests on
 their machine, and anyone who can push can post it. The merge queue's full, hosted run is

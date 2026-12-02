@@ -46,7 +46,7 @@ Ran 2 tests across 2 files. [5.00ms]
 describe("planLocalCheck", () => {
   test("a docs-only diff plans skip and nothing runs", () => {
     const plan = planLocalCheck(BASE, HEAD, false, scope, ["docs/architecture.md"]);
-    expect(plan).toEqual({ mode: "skip", buildClient: false, dirs: [], changedArg: null, extra: [], processes: 0 });
+    expect(plan).toEqual({ mode: "skip", buildClient: false, dirs: [], changedArg: null, extra: [], processes: 0, leftToCi: [] });
   });
 
   test("a typescript diff plans --changed=<base> plus the read-by-path extras", () => {
@@ -60,7 +60,7 @@ describe("planLocalCheck", () => {
 
   test("a typescript change no test reaches, with no extras, plans skip", () => {
     const plan = planLocalCheck(BASE, HEAD, false, scope, ["lib/orphan.ts"]);
-    expect(plan).toEqual({ mode: "skip", buildClient: false, dirs: [], changedArg: null, extra: [], processes: 0 });
+    expect(plan).toEqual({ mode: "skip", buildClient: false, dirs: [], changedArg: null, extra: [], processes: 0, leftToCi: [] });
   });
 
   test("a change reached only by path plans the extras with one process", () => {
@@ -79,15 +79,38 @@ describe("planLocalCheck", () => {
     expect(plan.processes).toBe(processCount(availableParallelism()));
   });
 
-  test("a full-mode decision (the shard workflow) plans full", () => {
-    const plan = planLocalCheck(BASE, HEAD, false, scope, [".github/workflows/checks.yml"]);
-    expect(plan.mode).toBe("full");
-    expect(plan.changedArg).toBeNull();
+  describe("a diff CI would run in full", () => {
+    test("leaves the full suite to CI and names the tests the rest of the diff reaches, with no --changed", () => {
+      const plan = planLocalCheck(BASE, HEAD, false, scope, ["bun.lock", "lib/cart.ts", "rt-tray/build.sh"]);
+      expect(plan.mode).toBe("changed");
+      expect(plan.changedArg).toBeNull();
+      expect(plan.dirs).toEqual(["./lib/__tests__/cart.test.ts", "./lib/__tests__/dev-mode.test.ts"]);
+      expect(plan.extra).toEqual([]);
+      expect(plan.processes).toBe(Math.min(2, processCount(availableParallelism())));
+      expect(plan.buildClient).toBe(false);
+      expect(plan.leftToCi).toEqual(["bun.lock"]);
+    });
+
+    test("names every file that alone would send CI to the full suite", () => {
+      const plan = planLocalCheck(BASE, HEAD, false, scope, [".github/workflows/checks.yml", "bun.lock", "docs/a.md"]);
+      expect(plan.leftToCi).toEqual([".github/workflows/checks.yml", "bun.lock"]);
+    });
+
+    test("plans skip when nothing else in the diff reaches a test", () => {
+      const plan = planLocalCheck(BASE, HEAD, false, scope, [".github/workflows/checks.yml"]);
+      expect(plan.mode).toBe("skip");
+      expect(plan.leftToCi).toEqual([".github/workflows/checks.yml"]);
+    });
   });
 
-  test("only a full run builds rt-client first", () => {
+  test("a scoped plan leaves nothing to CI", () => {
+    expect(planLocalCheck(BASE, HEAD, false, scope, ["lib/cart.ts"]).leftToCi).toEqual([]);
+    expect(planLocalCheck(BASE, HEAD, true, scope, ["bun.lock"]).leftToCi).toEqual([]);
+  });
+
+  test("only RT_CHECK_FULL builds rt-client first", () => {
     expect(planLocalCheck(BASE, HEAD, true, scope, ["docs/architecture.md"]).buildClient).toBe(true);
-    expect(planLocalCheck(BASE, HEAD, false, scope, [".github/workflows/checks.yml"]).buildClient).toBe(true);
+    expect(planLocalCheck(BASE, HEAD, false, scope, [".github/workflows/checks.yml"]).buildClient).toBe(false);
     expect(planLocalCheck(BASE, HEAD, false, scope, ["lib/cart.ts"]).buildClient).toBe(false);
     expect(planLocalCheck(BASE, HEAD, false, scope, ["docs/architecture.md"]).buildClient).toBe(false);
   });
@@ -226,6 +249,16 @@ describe("summarise", () => {
     expect(s.failedTests).toEqual(["cart totals > rounds up"]);
   });
 
+  test("names the files it left to CI's full run, and only when there are some", () => {
+    expect(summarise("changed", [judgeRun(0, greenShard)], 10, ["bun.lock"]).leftToCi).toEqual(["bun.lock"]);
+    expect(summarise("changed", [judgeRun(0, greenShard)], 10, [])).not.toHaveProperty("leftToCi");
+  });
+
+  test("the files left to CI are capped so the summary line stays small", () => {
+    const many = Array.from({ length: 30 }, (_, i) => `fixtures/f${i}.json`);
+    expect(summarise("changed", [judgeRun(0, greenShard)], 10, many).leftToCi).toHaveLength(20);
+  });
+
   test("a run with failures but no test names carries no failedTests", () => {
     expect(summarise("changed", [judgeRun(137, "bun test v1.4.3\n")], 10)).not.toHaveProperty("failedTests");
   });
@@ -273,7 +306,7 @@ describe("stopGroups", () => {
 
 describe("runPlan", () => {
   const green = { red: false, passed: 1, failed: 0, failures: [], failedTests: [] };
-  const plan = (over: Partial<Plan> = {}): Plan => ({ mode: "full", buildClient: true, dirs: ["lib/"], changedArg: null, extra: [], processes: 2, ...over });
+  const plan = (over: Partial<Plan> = {}): Plan => ({ mode: "full", buildClient: true, dirs: ["lib/"], changedArg: null, extra: [], processes: 2, leftToCi: [], ...over });
 
   test("the build finishes before any test process starts", async () => {
     const order: string[] = [];
