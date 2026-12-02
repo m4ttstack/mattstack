@@ -8,7 +8,7 @@ import { fingerprintOf } from "../../lib/team/signing/sshsig.ts";
 import * as out from "../../lib/ui/out.ts";
 import { renderPlain } from "../../lib/ui/out-plain.ts";
 import { captureOut } from "../../lib/ui/__tests__/capture-out.ts";
-import { gatedToken, keysContext, keysBlocks, keysLockPath, registerKey, resetKeys, keysStatus, teamKeysRegister, teamKeysReset, teamKeysStatus, type KeysDeps } from "../team-keys.ts";
+import { gatedToken, keysContext, keysBlocks, keysLockPath, keysResetPendingPath, registerKey, resetKeys, keysStatus, teamKeysRegister, teamKeysReset, teamKeysStatus, type KeysDeps } from "../team-keys.ts";
 
 async function runExit(fn: () => Promise<void>): Promise<number | undefined> {
   const exit = spyOn(process, "exit").mockImplementation(() => {
@@ -555,3 +555,20 @@ describe("usher round 4", () => {
     expect((await registerKey(ctx, deps)).added).toBe(false);
   });
 });
+
+describe("usher round 5", () => {
+  test("a reset stopped on one account blocks a reset on another account until the first is finished", async () => {
+    const { keychain, deps } = world("owner1", {}, { orgs: ["acme", "beta"] });
+    const acme = await keysContext(deps, ["--team", "acme"]);
+    await registerKey(acme, deps);
+    keychain.failAdds();
+    await expect(resetKeys(acme, deps, false)).rejects.toMatchObject({ code: "keys-keychain" });
+    keychain.failAdds(false);
+    // The same Mac key, reached through another org whose forge account is a different one.
+    const beta = { ...acme, slug: "beta", username: "owner1-other", ref: { ...acme.ref!, owner: "beta-org" } };
+    await expect(resetKeys(beta, deps, false)).rejects.toMatchObject({ code: "keys-reset-unfinished", next: "rt team keys reset --team acme" });
+    expect(JSON.parse(deps.probes.readFile(keysResetPendingPath(HOME))!)).toMatchObject({ account: "github.com/owner1", slug: "acme" });
+    expect((await resetKeys(acme, deps, false)).registered).toBe(true);
+  });
+});
+

@@ -120,3 +120,16 @@ for (const [name, make] of Object.entries(FORGES)) {
     });
   });
 }
+
+describe("#1308 review: who pushed", () => {
+  test("pusherOf reads pusher.login when the activity entry carries it, and falls back to actor.login", async () => {
+    const entries = [
+      { id: 2, before: "c1", after: "c2", ref: "refs/heads/main", activity_type: "push", pusher: { login: "dev2" } },
+      { id: 1, before: "0".repeat(40), after: "c1", ref: "refs/heads/main", activity_type: "push", actor: { login: "dev1" } },
+    ];
+    const p = fakeProbes({ exec: (argv) => (argv.join(" ").includes("/activity") ? { code: 0, stdout: `HTTP/2.0 200 OK\n\r\n${JSON.stringify(entries)}`, stderr: "" } : { code: 1, stdout: "", stderr: "unexpected" }) });
+    const ref = forgeRefOf("git@github.com:acme/widgets.git", "t")!;
+    expect(await pusherOf(p, ref, "main", "c2")).toBe("dev2");
+    expect(await pusherOf(p, ref, "main", "c1")).toBe("dev1");
+  });
+});
