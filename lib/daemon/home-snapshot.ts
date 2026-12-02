@@ -1310,7 +1310,7 @@ export function startSnapshot(spec: SnapshotSpec, rawDeps: SnapshotDeps): Snapsh
     }
     if (pulled.record !== undefined) {
       try {
-        // A restore pushes a commit that is not HEAD, so it checks this Mac may push at all (approved branch, a role).
+        // A restore pushes a commit that is not HEAD, so it checks this Mac may push at all: readAuthorization reads pull-only off an approved branch or without a role.
         const pushCommit = async (sha: string) => !(await authorization()).pullOnly && (await remoteGit(["push", "-q", "origin", `${sha}:refs/heads/${branch}`], PUSH_TIMEOUT_MS)).exitCode === 0;
         const settled = await signing.settle(pulled, branch, pushCommit);
         const notes = settled.notes.join("\n");

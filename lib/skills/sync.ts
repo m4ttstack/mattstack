@@ -220,6 +220,13 @@ export type OrgCloneGit = {
   commit(clone: string, message: string): Promise<GitOut & { held?: string; heldScopes?: ScopeId[] }>;
 };
 
+/** The signing scope a pack folder inside an org clone belongs to. */
+function packScopeIn(clone: string, packDir: string): ScopeId {
+  const rel = relative(clone, realRoot(packDir) ?? packDir).split(sep).join("/");
+  const team = /^mattstack\/teams\/([^/]+)/.exec(rel)?.[1];
+  return team === undefined ? "org" : `team:${team}`;
+}
+
 /** The org a clone belongs to, by its marker; its folder name only when the marker names none. */
 function orgOfClone(clone: string): string {
   const marker = parseMarker(readFileOrNull(join(clone, ORG_MARKER_REL)));
@@ -1208,8 +1215,11 @@ export async function syncPack(pack: PackInfo, engine: SyncEngine, deps: SyncDep
     const inClone = orgCloneTop(pack.dir);
     const commit = inClone !== null ? await (deps.orgGit ?? realOrgCloneGit()).commit(inClone, syncSubject) : await deps.run("git", ["commit", "-m", syncSubject], { cwd: pack.dir });
     const heldWhy = "held" in commit && typeof commit.held === "string" ? commit.held : null;
-    if (commit.code !== 0) return stop(heldWhy ?? `git commit failed: ${commit.stderr.trim()}`, versionStaged);
     const heldScopes: ScopeId[] = "heldScopes" in commit && Array.isArray(commit.heldScopes) ? commit.heldScopes : [];
+    const heldNext = "Run this again once an owner's rt has put the held scope back";
+    if (commit.code !== 0) return heldWhy !== null ? abandon(heldWhy, [], versionStaged, refused, heldNext) : stop(`git commit failed: ${commit.stderr.trim()}`, versionStaged);
+    // A held pack scope means the edits and the bump are not in the commit, so nothing about this pack was published.
+    if (inClone !== null && heldScopes.includes(packScopeIn(inClone, pack.dir))) return abandon(heldWhy!, [], versionStaged, refused, heldNext);
     if (heldWhy !== null) warnings.push(heldWhy);
     const id = await madeCommit(deps, pack.dir, commit.stdout);
     made.push({ subject: syncSubject, ...id });

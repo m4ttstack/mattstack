@@ -1,3 +1,4 @@
+import type { ScopeId } from "../../team/signing/types.ts";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
@@ -1419,6 +1420,52 @@ describe("an org clone's pack installs from the data branch", () => {
     const report = await syncPack(pack, engine, depsOn(clone, pack, engine, calls, "mattstack"));
 
     expect(report.steps[0]!.status).toBe("ran");
+  });
+});
+
+describe("a pack publish in a signed org clone", () => {
+  const origHome = process.env.HOME;
+  beforeEach(() => {
+    process.env.HOME = tmp("rt-sync-home-");
+  });
+  afterEach(() => {
+    rmSync(process.env.HOME!, { recursive: true, force: true });
+    process.env.HOME = origHome;
+  });
+
+  function heldCommit(heldScopes: ScopeId[]) {
+    const { clone, pack } = orgClonePack();
+    writeFileSync(join(clone, "mattstack", "mattstack.jsonc"), `{ "role": "org", "org": "acme", "layout": 5 }\n`);
+    const engine = fixturePack("beacon", "local", "2.0.0");
+    const calls: Call[] = [];
+    const base = makeDeps(pack, engine, { calls, installed: { [pluginId(pack)]: "1.0.0", [pluginId(engine)]: "2.0.0" }, drift: [true, false], originMarker: { [clone]: null } });
+    const deps: SyncDeps = {
+      ...base,
+      orgsRoot: dirname(clone),
+      forgeUsername: () => "dev1",
+      orgGit: {
+        pull: base.orgGit!.pull,
+        commit: async () => ({ code: 0, stdout: "[main abcdef1234] skills sync\n", stderr: "", held: "rt held the commit: the widgets team was changed outside mattstack", heldScopes }),
+      },
+    };
+    return { pack, engine, deps, calls };
+  }
+
+  test("a commit that held the pack's own team stops the publish in rt's words and pushes nothing", async () => {
+    const { pack, engine, deps, calls } = heldCommit(["team:widgets"]);
+    const report = await syncPack(pack, engine, deps);
+    const step = report.steps.find((s) => s.name === "commit-push")!;
+    expect(step.status).toBe("refused");
+    expect(step.detail).toContain("rt held the commit: the widgets team was changed outside mattstack");
+    expect(calls.some((c) => c.cmd === "git" && c.args[0] === "push")).toBe(false);
+    expect(report.ok).toBe(false);
+  });
+
+  test("a commit that held only another scope publishes, with the hold as a warning", async () => {
+    const { pack, engine, deps } = heldCommit(["org"]);
+    const report = await syncPack(pack, engine, deps);
+    expect(report.steps.find((s) => s.name === "commit-push")!.detail).not.toContain("rt held the commit");
+    expect(report.warnings).toContain("rt held the commit: the widgets team was changed outside mattstack");
   });
 });
 
