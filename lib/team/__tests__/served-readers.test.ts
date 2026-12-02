@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
-import { join } from "path";
+import { dirname, join } from "path";
 import { seedOrg } from "../../../packages/rt-client/test/org-fixture.ts";
 import { fakeHead, HASH_1, HASH_2, SHA_A, writeTrustCopy, writeTrustRecord } from "../../../packages/rt-client/test/trust-fixture.ts";
 import { ORG_STORE_REL } from "../../../packages/rt-client/src/settings/paths.ts";
@@ -12,6 +12,7 @@ import { createRealProbes, type Probes } from "../../setup/probes.ts";
 import { activeTeamFor } from "../active-team.ts";
 import { acceptedTeamCopyRootUnder, orgsWithSharedData } from "../served.ts";
 import { signInRole } from "../../setup/github-signin.ts";
+import { intentPath } from "../../setup/intent.ts";
 import { roleConeOf } from "../org-cone.ts";
 import { rolesFor } from "../roles.ts";
 import { orgStoreKeys } from "../forge-access-apply.ts";
@@ -165,6 +166,25 @@ describe("lib readers of shared data", () => {
     writeTrustCopy("acme", "org", HASH_1, { [ORG_STORE_REL]: { "mattstack.org": { ...COPY_ROLES, admins: ["dev3"] } } });
     rmSync(join(home, ".mattstack", "orgs", "acme", ORG_STORE_REL));
     expect(orgsWithSharedData(p)).toEqual(["acme"]);
+    expect(signInRole(p)).toBe("owner");
+  });
+
+  test("a pending join for another org leaves the owner sign-in scopes of an org this Mac administers", () => {
+    servedCopies();
+    writeTrustCopy("acme", "org", HASH_1, { [ORG_STORE_REL]: { "mattstack.org": { ...COPY_ROLES, admins: ["dev3"] } } });
+    expect(signInRole(p)).toBe("owner");
+    const pointer = { team: "other", remote: "https://github.com/other/org.git" };
+    mkdirSync(dirname(intentPath(home)), { recursive: true });
+    writeFileSync(intentPath(home), JSON.stringify({ v: 1, at: "x", mode: "join", team: { slug: "other", name: "Other", remote: pointer.remote, others: false }, join: { id: "i", keyB64: "k", pointer } }));
+    expect(signInRole(p)).toBe("owner");
+  });
+
+  test("a pending create of a new org asks for owner scopes even where this Mac is only a member elsewhere", () => {
+    servedCopies();
+    writeFileSync(join(home, ".mattstack", "rt", "teams", "acme.json"), JSON.stringify({ forgeUsername: "dev9", joinedByRt: true }));
+    expect(signInRole(p)).toBe("member");
+    mkdirSync(dirname(intentPath(home)), { recursive: true });
+    writeFileSync(intentPath(home), JSON.stringify({ v: 1, at: "x", mode: "create", team: { slug: "fresh", name: "Fresh", remote: "https://github.com/me/fresh.git", others: false } }));
     expect(signInRole(p)).toBe("owner");
   });
 

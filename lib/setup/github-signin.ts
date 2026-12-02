@@ -67,9 +67,16 @@ function githubAnswered(cause: string | undefined, status: number): string {
  */
 export function signInRole(p: Pick<Probes, "readFile" | "readDir" | "exists" | "home">): ForgeRole {
   const orgs = orgsWithSharedData(p);
-  const intentMode = readIntent(p)?.mode ?? null;
+  const intent = readIntent(p);
+  const intentMode = intent?.mode ?? null;
   if (orgs.length === 0) return forgeRole({ intentMode, role: null, hasTeam: false });
-  return orgs.some((org) => forgeRole({ intentMode, role: roleFor(p, org).kind, hasTeam: true }) === "owner") ? "owner" : "member";
+  // A pending create or join speaks only for the org it names, so an org this Mac already administers keeps its owner scopes.
+  const intentTeam = intent?.team?.slug ?? intent?.join?.pointer.team ?? null;
+  const modeFor = (org: string) => (intentTeam === null || intentTeam === org ? intentMode : null);
+  // An org the intent names that is not on this Mac yet (a create under way) counts by the intent alone.
+  const pending = intentTeam !== null && !orgs.includes(intentTeam) ? [forgeRole({ intentMode, role: null, hasTeam: false })] : [];
+  const roles = [...pending, ...orgs.map((org) => forgeRole({ intentMode: modeFor(org), role: roleFor(p, org).kind, hasTeam: true }))];
+  return roles.includes("owner") ? "owner" : "member";
 }
 
 export async function requestDeviceCode(p: Pick<Probes, "fetch" | "now" | "readFile" | "readDir" | "exists" | "home">, clientId: string = GITHUB_OAUTH_CLIENT_ID): Promise<DeviceCode> {
