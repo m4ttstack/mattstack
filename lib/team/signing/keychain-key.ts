@@ -16,7 +16,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { createRealAgeKeySeam, type AgeKeySeam } from "../../home/age-key.ts";
-import { fingerprintOf, SIG_NAMESPACE, type Signer } from "./plan1-interim.ts";
+import { fingerprintOf, type Signer } from "./plan1-interim.ts";
 
 export type SigningKeySeam = AgeKeySeam;
 
@@ -26,11 +26,41 @@ const ACCOUNT = "mattstack";
 const SERVICE = "mattstack-signing-key";
 const ITEM_NOT_FOUND = 44;
 const NOT_FOUND_MARKER = "could not be found";
+/** Plan 1's SSHSIG namespace for manifests (`ssh-keygen -Y ... -n`). */
+const SIG_NAMESPACE = "mattstack-manifest";
 
 export type SigningKeyRead = { privateKey: string; publicKey: string } | { absent: true };
 
 function freshDir(): string {
   return mkdtempSync(join(tmpdir(), "mattstack-signing-"));
+}
+
+/** The keychain holds an item rt cannot read as a signing key: only a reset replaces it. */
+export class SigningKeyUnreadableError extends Error {
+  constructor(why: string) {
+    super(`the keychain's signing key ${why}`);
+    this.name = "SigningKeyUnreadableError";
+  }
+}
+
+/** Length-prefixed fields read from `buf`, every length checked against what is left. */
+function fieldReader(buf: Buffer, start: number) {
+  let at = start;
+  return {
+    u32(): number {
+      if (at + 4 > buf.length) throw new SigningKeyUnreadableError("is truncated");
+      const n = buf.readUInt32BE(at);
+      at += 4;
+      return n;
+    },
+    field(): Buffer {
+      const len = this.u32();
+      if (at + len > buf.length) throw new SigningKeyUnreadableError("is truncated");
+      const value = buf.subarray(at, at + len);
+      at += len;
+      return value;
+    },
+  };
 }
 
 /** The `<type> <base64>` public key inside an unencrypted openssh-key-v1 private key. */
@@ -41,25 +71,16 @@ export function publicKeyOf(privateKey: string): string {
     .replace(/\s+/g, "");
   const buf = Buffer.from(body, "base64");
   const magic = "openssh-key-v1\0";
-  if (buf.subarray(0, magic.length).toString("latin1") !== magic) throw new Error("the keychain's signing key is not an OpenSSH private key");
-  let at = magic.length;
-  const field = (): Buffer => {
-    if (at + 4 > buf.length) throw new Error("the keychain's signing key is truncated");
-    const len = buf.readUInt32BE(at);
-    const value = buf.subarray(at + 4, at + 4 + len);
-    if (value.length !== len) throw new Error("the keychain's signing key is truncated");
-    at += 4 + len;
-    return value;
-  };
-  const cipher = field().toString("latin1");
-  field(); // kdf name
-  field(); // kdf options
-  if (cipher !== "none") throw new Error("the keychain's signing key is encrypted, and rt only reads an unencrypted key");
-  if (at + 4 > buf.length || buf.readUInt32BE(at) !== 1) throw new Error("the keychain's signing key must hold exactly one key");
-  at += 4;
-  const blob = field();
-  const type = blob.subarray(4, 4 + blob.readUInt32BE(0)).toString("latin1");
-  if (type !== "ssh-ed25519") throw new Error(`the keychain's signing key is ${type}, not ssh-ed25519`);
+  if (buf.subarray(0, magic.length).toString("latin1") !== magic) throw new SigningKeyUnreadableError("is not an OpenSSH private key");
+  const key = fieldReader(buf, magic.length);
+  const cipher = key.field().toString("latin1");
+  key.field(); // kdf name
+  key.field(); // kdf options
+  if (cipher !== "none") throw new SigningKeyUnreadableError("is encrypted, and rt only reads an unencrypted key");
+  if (key.u32() !== 1) throw new SigningKeyUnreadableError("must hold exactly one key");
+  const blob = key.field();
+  const type = fieldReader(blob, 0).field().toString("latin1");
+  if (type !== "ssh-ed25519") throw new SigningKeyUnreadableError(`is ${type}, not ssh-ed25519`);
   return `${type} ${blob.toString("base64")}`;
 }
 
@@ -67,7 +88,7 @@ export async function readSigningKey(seam: SigningKeySeam): Promise<SigningKeyRe
   const r = await seam.run(["security", "find-generic-password", "-a", ACCOUNT, "-s", SERVICE, "-w"], { sensitive: true });
   if (r.code === 0) {
     const stored = r.stdout.trim();
-    if (stored === "") throw new Error("security find-generic-password exited 0 but printed no signing key");
+    if (stored === "") throw new SigningKeyUnreadableError("is empty");
     const privateKey = Buffer.from(stored, "base64").toString("utf8");
     return { privateKey, publicKey: publicKeyOf(privateKey) };
   }
@@ -107,11 +128,22 @@ export async function ensureSigningKey(seam: SigningKeySeam): Promise<{ publicKe
   return { publicKey: publicKeyOf(privateKey), minted: true };
 }
 
+/** Overwrites an item rt cannot read (reported as no previous key); an unreachable keychain still throws. */
 export async function replaceSigningKey(seam: SigningKeySeam): Promise<{ publicKey: string; previous: string | null }> {
-  const existing = await readSigningKey(seam);
-  const previous = "absent" in existing ? null : existing.publicKey;
+  let previous: string | null = null;
+  let itemExists = false;
+  try {
+    const existing = await readSigningKey(seam);
+    if (!("absent" in existing)) {
+      previous = existing.publicKey;
+      itemExists = true;
+    }
+  } catch (err) {
+    if (!(err instanceof SigningKeyUnreadableError)) throw err;
+    itemExists = true;
+  }
   const privateKey = await mint(seam);
-  await store(seam, privateKey, previous !== null);
+  await store(seam, privateKey, itemExists);
   return { publicKey: publicKeyOf(privateKey), previous };
 }
 

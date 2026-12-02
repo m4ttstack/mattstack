@@ -1,54 +1,9 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { existsSync } from "fs";
 import { dirname } from "path";
-import { childEnv } from "../../../subprocess.ts";
-import type { AgeExecResult } from "../../../home/age-key.ts";
-import { ensureSigningKey, keychainSigner, readSigningKey, replaceSigningKey, type SigningKeySeam } from "../keychain-key.ts";
+import { ensureSigningKey, keychainSigner, publicKeyOf, readSigningKey, replaceSigningKey } from "../keychain-key.ts";
 import { verifySig } from "../plan1-interim.ts";
-
-const NOT_FOUND = "security: SecKeychainSearchCopyNext: The specified item could not be found in the keychain.";
-
-/** Fakes `security` with one in-memory item; every other command runs for real. */
-export class FakeKeychain implements SigningKeySeam {
-  item: string | null = null;
-  adds = 0;
-  argv: string[][] = [];
-  private findFailure: number | null = null;
-  private signFailure = false;
-
-  failFind(code: number): void {
-    this.findFailure = code;
-  }
-
-  failSign(): void {
-    this.signFailure = true;
-  }
-
-  async run(cmd: string[], opts?: { input?: string }): Promise<AgeExecResult> {
-    this.argv.push(cmd);
-    if (cmd[0] === "security") {
-      const service = cmd[cmd.indexOf("-s") + 1];
-      if (service !== "mattstack-signing-key" || cmd[cmd.indexOf("-a") + 1] !== "mattstack") throw new Error(`wrong keychain item: ${cmd.join(" ")}`);
-      if (cmd[1] === "find-generic-password") {
-        if (this.findFailure !== null) return { code: this.findFailure, stdout: "", stderr: "security: keychain locked" };
-        return this.item === null ? { code: 44, stdout: "", stderr: NOT_FOUND } : { code: 0, stdout: `${this.item}\n`, stderr: "" };
-      }
-      if (cmd[1] === "add-generic-password") {
-        if (this.item !== null && !cmd.includes("-U")) return { code: 45, stdout: "", stderr: "security: The specified item already exists in the keychain." };
-        this.adds++;
-        this.item = cmd[cmd.indexOf("-w") + 1]!;
-        return { code: 0, stdout: "", stderr: "" };
-      }
-      throw new Error(`unexpected security call ${cmd.join(" ")}`);
-    }
-    if (this.signFailure && cmd[0] === "ssh-keygen" && cmd[1] === "-Y") return { code: 1, stdout: "", stderr: "ssh-keygen: sign failed" };
-    const proc = Bun.spawn(cmd, { env: childEnv(), stdin: "pipe", stdout: "pipe", stderr: "pipe" });
-    if (opts?.input !== undefined) proc.stdin.write(opts.input);
-    proc.stdin.end();
-    const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
-    return { code, stdout, stderr };
-  }
-}
+import { FakeKeychain } from "./fake-keychain.ts";
 
 const bytes = (s: string) => new TextEncoder().encode(s);
 const keyDirOf = (seam: FakeKeychain, sub: string) => {
@@ -125,6 +80,13 @@ describe("the keychain signing key", () => {
     expect(await verifySig(bytes('{"seq":2}'), await s.sign(b), "dev1", s.publicKey)).toBe(false);
   });
 
+  test("bytes that are not UTF-8 sign and verify exactly", async () => {
+    await ensureSigningKey(seam);
+    const s = await keychainSigner(seam, "dev1");
+    const raw = new Uint8Array([0xff, 0xfe, 0x00, 0x80]);
+    expect(await verifySig(raw, await s.sign(raw), "dev1", s.publicKey)).toBe(true);
+  });
+
   test("keychainSigner on a Mac with no key names the register command", async () => {
     await expect(keychainSigner(seam, "dev1")).rejects.toThrow(/rt team keys register/);
   });
@@ -142,5 +104,54 @@ describe("the keychain signing key", () => {
     seam.failSign();
     await expect(s.sign(bytes("x"))).rejects.toThrow(/ssh-keygen -Y sign/);
     expect(existsSync(keyDirOf(seam, "-Y"))).toBe(false);
+  });
+
+  test("exit 44 without the not-found words is unreachable, not absent", async () => {
+    seam.failFind(44, "security: something else went wrong");
+    await expect(ensureSigningKey(seam)).rejects.toThrow(/keychain unreachable/);
+    expect(seam.adds).toBe(0);
+  });
+
+  test("a garbage item throws on read and is never minted over by ensure", async () => {
+    seam.item = Buffer.from("not a key").toString("base64");
+    await expect(ensureSigningKey(seam)).rejects.toThrow(/signing key/);
+    expect(seam.adds).toBe(0);
+  });
+
+  test("replace overwrites an item rt cannot read, with no previous key", async () => {
+    seam.item = Buffer.from("not a key").toString("base64");
+    const replaced = await replaceSigningKey(seam);
+    expect(replaced.previous).toBeNull();
+    expect((await ensureSigningKey(seam)).publicKey).toBe(replaced.publicKey);
+  });
+
+  test("an item that appears between the read and the write fails the mint instead of being replaced", async () => {
+    seam.itemAppearsBeforeAdd();
+    await expect(ensureSigningKey(seam)).rejects.toThrow(/could not store/);
+    expect(seam.item).toBe("c29tZW9uZSBlbHNl");
+  });
+});
+
+describe("publicKeyOf", () => {
+  const u32 = (n: number) => {
+    const b = Buffer.alloc(4);
+    b.writeUInt32BE(n);
+    return b;
+  };
+  const str = (b: Buffer) => Buffer.concat([u32(b.length), b]);
+  const pem = (body: Buffer) => `-----BEGIN OPENSSH PRIVATE KEY-----\n${body.toString("base64")}\n-----END OPENSSH PRIVATE KEY-----\n`;
+  const head = Buffer.concat([Buffer.from("openssh-key-v1\0", "latin1"), str(Buffer.from("none")), str(Buffer.from("none")), str(Buffer.alloc(0)), u32(1)]);
+
+  test("a public blob too short to hold its type is truncated", () => {
+    expect(() => publicKeyOf(pem(Buffer.concat([head, str(Buffer.from([0, 0]))])))).toThrow(/truncated/);
+  });
+
+  test("a type length past the blob's end is truncated", () => {
+    expect(() => publicKeyOf(pem(Buffer.concat([head, str(Buffer.concat([u32(99), Buffer.from("ssh-ed25519")]))])))).toThrow(/truncated/);
+  });
+
+  test("an encrypted key is refused", () => {
+    const encrypted = Buffer.concat([Buffer.from("openssh-key-v1\0", "latin1"), str(Buffer.from("aes256-ctr")), str(Buffer.from("bcrypt")), str(Buffer.alloc(0)), u32(1)]);
+    expect(() => publicKeyOf(pem(encrypted))).toThrow(/encrypted/);
   });
 });

@@ -15,12 +15,8 @@ export type Access = Tri | "unreadable";
 
 export type Signer = { username: string; publicKey: string; fingerprint: string; sign(bytes: Uint8Array): Promise<string> };
 
-export const SIG_NAMESPACE = "mattstack-manifest";
-
-async function run(argv: string[], input?: string): Promise<{ code: number; stdout: string }> {
-  const proc = Bun.spawn(argv, { env: childEnv(), stdin: "pipe", stdout: "pipe", stderr: "pipe" });
-  if (input !== undefined) proc.stdin.write(input);
-  proc.stdin.end();
+async function run(argv: string[], input: string | Uint8Array): Promise<{ code: number; stdout: string }> {
+  const proc = Bun.spawn(argv, { env: childEnv(), stdin: new Blob([input]), stdout: "pipe", stderr: "pipe" });
   const [stdout, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
   return { code, stdout };
 }
@@ -37,7 +33,7 @@ export async function verifySig(bytes: Uint8Array, sig: string, username: string
   try {
     writeFileSync(join(dir, "allowed"), `${username} ${publicKey.trim()}\n`);
     writeFileSync(join(dir, "sig"), sig);
-    const r = await run(["ssh-keygen", "-Y", "verify", "-n", SIG_NAMESPACE, "-I", username, "-f", join(dir, "allowed"), "-s", join(dir, "sig")], new TextDecoder().decode(bytes));
+    const r = await run(["ssh-keygen", "-Y", "verify", "-n", "mattstack-manifest", "-I", username, "-f", join(dir, "allowed"), "-s", join(dir, "sig")], bytes);
     return r.code === 0;
   } finally {
     rmSync(dir, { recursive: true, force: true });
