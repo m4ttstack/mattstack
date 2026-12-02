@@ -205,10 +205,10 @@ describe("revertScope", () => {
     expect(w.git_("status", "--porcelain").trim()).toBe(`?? ${notes}`);
   });
 
-  test("an owner's put-back of a stale signer's change reverts it when the review allows it", async () => {
+  test("an owner's put-back of a stale signer's change follows that change with the last accepted files, and other Macs accept it", async () => {
     const w = await chainWorld();
     const valid = await w.manifest("team:widgets");
-    await w.change({ scope: "team:widgets", edit: setTitle("by a leaver"), signer: "dev2" });
+    const stale = await w.change({ scope: "team:widgets", edit: setTitle("by a leaver"), signer: "dev2" });
     w.live.setKeyListed("dev2", "no");
     const record = await walkToHead(w);
     expect(record.outcomes["team:widgets"]?.kind).toBe("stale-signer");
@@ -217,8 +217,11 @@ describe("revertScope", () => {
     expect("commit" in r).toBe(true);
     expect(title(w)).toBe("widgets");
     const m = await w.manifest("team:widgets");
-    expect(m.body.prev).toBe(manifestHash(valid));
-    expect(m.body.seq).toBe(valid.body.seq + 1);
+    // Chained on the held link, not beside it: a sibling of it would read as a fork.
+    expect(m.body.prev).toBe(manifestHash(stale.manifest));
+    expect(m.body.seq).toBe(stale.manifest.body.seq + 1);
+    expect(m.body.files).toEqual(valid.body.files);
+    expect((await acceptedOnSecondMac(w, "team:widgets"))?.kind).toBe("accepted");
   });
 
   test("an owner's staged-only version of a reverted path stays staged", async () => {

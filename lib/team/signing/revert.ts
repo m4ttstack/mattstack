@@ -2,10 +2,10 @@ import { isOrgAdmin, roleOf } from "../../../packages/rt-client/src/settings/org
 import type { Probes } from "../../setup/probes.ts";
 import { teamLinkRefusal } from "./authority.ts";
 import { checkedPull, type CheckedPull, type CheckedPullInput } from "./checked-pull.ts";
-import { commitSigned, orgStateAt, scopeName } from "./commit-signed.ts";
+import { commitSigned, manifestAt, orgStateAt, scopeName } from "./commit-signed.ts";
 import { mustRun, type GitRunner } from "./git-run.ts";
 import { lsTree, type Git } from "./git.ts";
-import { manifestPath, parseManifest } from "./manifest.ts";
+import { manifestHash, manifestPath, parseManifest } from "./manifest.ts";
 import { scopeOf } from "./scopes.ts";
 import type { Signer } from "./sshsig.ts";
 import { loadTrustRecord, saveTrustRecord, withTrustLock, type TrustRecord } from "./trust-store.ts";
@@ -47,6 +47,13 @@ export async function revertScope(o: RevertInput): Promise<{ commit: string } | 
   if (!(await holdsScopeRole(o.git, o.record, o.scope, o.signer.username))) return { skipped: `${o.signer.username} holds no role for ${scopeName(o.scope)}` };
   const valid = parseManifest((await o.git.run(["cat-file", "blob", `${at.commit}:${manifestPath(o.scope)}`])).stdout);
   if (valid === null) return { skipped: `the valid link of ${scopeName(o.scope)} is not readable` };
+  // A stale signer's link is well formed, so the put-back follows it (a sibling would read as a fork); a tamper has no link to follow.
+  let base: AcceptedLink = at;
+  if (outcome.kind === "stale-signer") {
+    const held = await manifestAt(o.git, outcome.tip, o.scope);
+    if (held === null) return { skipped: `the held change to ${scopeName(o.scope)} is not readable` };
+    base = { manifestHash: manifestHash(held), seq: held.body.seq, commit: outcome.tip };
+  }
   // Split as the walk splits the link being restored: an org link by its own roles block, a team by any list naming it.
   const teams = o.scope === "org" ? Object.keys((await orgStateAt(o.git, at.commit)).roles.teams) : [o.scope.slice("team:".length)];
   const atTree = new Map((await lsTree(o.git, at.commit)).map((e) => [e.path, e]));
@@ -71,7 +78,7 @@ export async function revertScope(o: RevertInput): Promise<{ commit: string } | 
     branch: o.branch,
     message: `revert changes to ${scopeName(o.scope)} made outside mattstack`,
     stage,
-    baseOverride: { [o.scope]: at },
+    baseOverride: { [o.scope]: base },
     force: [o.scope],
   });
   if (r.commit === null) return { skipped: (r.held.find((h) => h.scope === o.scope) ?? r.held[0])?.why ?? `nothing in ${scopeName(o.scope)} differs from its valid link` };
