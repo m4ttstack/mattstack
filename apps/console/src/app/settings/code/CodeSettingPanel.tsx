@@ -342,7 +342,6 @@ export function CodeSettingPanel({
       },
     });
 
-  const keyFile = `${settingKey.slice(settingKey.lastIndexOf('.') + 1)}.ts`;
   const toolbar =
     tab === 'code' && loaded.canEdit ? (
       <Button
@@ -461,7 +460,7 @@ export function CodeSettingPanel({
           </Text>
           {hasTeamCode && team && (
             <Text fz={12} c={muted} ff="monospace">
-              {`mattstack/teams/${team}/code/${keyFile}`}
+              {loaded.file}
             </Text>
           )}
           {loaded.state === 'incomplete' && (

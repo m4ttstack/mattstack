@@ -10,6 +10,8 @@ export type CodeLoad = {
   types: string;
   canEdit: boolean;
   readOnlyReason: string | null;
+  /** The team's source file, relative to the org clone. */
+  file: string;
   diagnostics: Diagnostic[];
 };
 

@@ -29,6 +29,7 @@ function fakeApi(
         canEdit: true,
         readOnlyReason: null,
         diagnostics: [],
+        file: `teams/web/code/${key}.ts`,
         ...over,
       };
     },

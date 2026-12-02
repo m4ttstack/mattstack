@@ -14,6 +14,7 @@ import {
 import {
   activeTeam,
   allDefs,
+  codeFileRel,
   codeReplacing,
   codeWriteRefusal,
   currentOrg,
@@ -302,6 +303,7 @@ export function codeSettingsRoutes({
           readOnlyReason,
           diagnostics: diagnose(ts, served.types, meta).diagnostics,
           unpublished,
+          file: codeFileRel(team, key, 'ts'),
         },
         200
       );
