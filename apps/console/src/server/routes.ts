@@ -6,6 +6,7 @@ import {
 import { Hono } from 'hono';
 
 import { agentModels } from './agent-models';
+import { codeSettingsRoutes } from './codeSettings';
 import { mountEffectiveInputs } from './effectiveInputs';
 import { enrichRoutes } from './enrich';
 import { fixtureMode, fixtureRt } from './fixtures/design/fixtureRt';
@@ -16,7 +17,7 @@ import { gatesRoutes } from './gates';
 import { panesRoutes } from './panes';
 import { runsRoutes } from './runs';
 import { settings } from './settings';
-import { syncRoutes } from './settingsSync';
+import { createOrgPusher, syncRoutes } from './settingsSync';
 import { mountSkills } from './skills';
 import { teamRoutes } from './team';
 import { usageRoutes } from './usage';
@@ -28,6 +29,8 @@ export const EMBED_FRAME_ANCESTORS =
 const scenario = fixtureMode(process.env);
 const fixture = scenario ? fixtureRt(scenario) : null;
 const runsData = scenario ? runsFixture(scenario) : null;
+// Settings saves and code saves share one push round per org.
+const pushOrg = createOrgPusher();
 
 /**
  * Routes are CHAINED and handlers INLINE, both load-bearing for Hono's RPC
@@ -68,8 +71,10 @@ export const routes = new Hono()
             process.env.CONSOLE_FIXTURE_SYNC_TEAM
           )
         : null,
+      pushOrg,
     })
   )
+  .route('/', codeSettingsRoutes({ pushOrg, readOnly: !!scenario }))
   .route('/', settings)
   .route('/', agentModels)
   .route(

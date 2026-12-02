@@ -11,6 +11,14 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test';
 
+/** The served row's code: ready, so the default Show picks keep it on the board. */
+const READY_CODE = {
+  ready: 'posted in Slack',
+  plan: [],
+  authorTurn: null,
+  reviewerTurn: null,
+};
+
 GlobalRegistrator.register({ url: 'http://localhost/' });
 
 class FakeEventSource {
@@ -84,6 +92,7 @@ let Board: typeof import('../Board.tsx').Board;
 
 const INTERRUPTED_MR = {
   iid: 1,
+  code: READY_CODE,
   title: 'first mr title',
   webUrl: 'https://gitlab.example.com/g/p/-/merge_requests/1',
   author: { username: 'matt', name: 'Matthew Goodwin' },

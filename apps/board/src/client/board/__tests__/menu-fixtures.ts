@@ -32,7 +32,6 @@ export function mrx(
 
 export interface MenuEnv {
   self: string | null;
-  ready?: ActionEnv['ready'];
   seatUnverified?: boolean;
   local?: boolean;
   slackEnabled?: boolean;
@@ -144,6 +143,5 @@ export function actionEnvOf(env: MenuEnv, mr: BoardMR): ActionEnv {
     teams: env.teams,
     ownTeam: env.ownTeam,
     allMrs: env.allMrs ?? [mr],
-    ...(env.ready ? { ready: env.ready } : {}),
   };
 }

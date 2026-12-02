@@ -3,15 +3,11 @@
     one-row and bulk menus can never disagree about what an MR can take.
     DOM-free, so both menus and their tests share it. */
 import { mergeBlockedReason } from '@mattstack/glance';
+import { codeOf } from '../../code/types.ts';
 import type { BoardMR } from '../../data.ts';
 import type { MrAction } from '../../mr-action.ts';
 import { forgeWord, mrNoun, mrRef, onGitHub } from '../../mr-ref.ts';
-import {
-  DEFAULT_READY,
-  readySignal,
-  type ReadyActionKind,
-  type ReadyConfig,
-} from '../../ready.ts';
+import type { ReadyAction, ReadyActionKind } from '../../ready.ts';
 import { hasStackDescendants, isOwnMr, stackParents } from '../../view.ts';
 import type { BoardMRWithReview, OrgTeam } from '../types.ts';
 import { askPickerModel, type AskPickerModel } from './ask-picker.ts';
@@ -59,10 +55,10 @@ const READY_ACTION_GLYPH: Record<ReadyActionKind, ActionGlyph> = {
 };
 
 /** The Ready actions flyout: clear draft while it is a draft, then each of
-    the team's actions once, in the team's order. */
+    the row's plan actions once, in the plan's order. */
 export function readyActionOptions(
   mr: { isDraft: boolean; slackChannel?: string | null },
-  ready: ReadyConfig
+  plan: readonly ReadyAction[]
 ): Array<{ value: string; label: string; hint?: string; glyph: ActionGlyph }> {
   const seen = new Set<ReadyActionKind>();
   const out: Array<{
@@ -79,23 +75,21 @@ export function readyActionOptions(
       glyph: READY_ACTION_GLYPH.clearDraft,
     });
   }
-  for (const a of ready.actions) {
+  for (const a of plan) {
     if (a.kind === 'clearDraft' && !mr.isDraft) continue;
     if (seen.has(a.kind)) continue;
     seen.add(a.kind);
     const hint =
       a.kind === 'label'
-        ? ready.actions
-            .flatMap(x => (x.kind === 'label' ? x.names : []))
-            .join(', ')
+        ? plan.flatMap(x => (x.kind === 'label' ? x.names : [])).join(', ')
         : a.kind === 'slack' && mr.slackChannel
           ? `#${mr.slackChannel}`
           : a.kind === 'reviewers'
-            ? ready.actions
+            ? plan
                 .flatMap(x => (x.kind === 'reviewers' ? x.usernames : []))
                 .join(', ')
             : a.kind === 'githubTeam'
-              ? ready.actions
+              ? plan
                   .flatMap(x => (x.kind === 'githubTeam' ? [x.slug] : []))
                   .join(', ')
               : undefined;
@@ -296,8 +290,6 @@ export interface ActionEnv {
   allMrs: BoardMR[];
   /** The open row's flock menu once loaded; absent while it loads. */
   flock?: FlockMenuData;
-  /** The team's ready signals and actions; absent means the default. */
-  ready?: ReadyConfig;
 }
 
 export interface RunOpts {
@@ -806,12 +798,11 @@ export function rowActions(
           )
     );
     // An MR of yours that is not ready yet leads with Set to ready: a draft,
-    // or one with ready actions to run and no ready signal showing.
-    const ready = env.ready ?? DEFAULT_READY;
+    // or one whose plan has actions to run and whose ready check is not met.
+    const code = codeOf(mrx);
     if (
       mrx.isDraft ||
-      (ready.actions.some(a => a.kind !== 'clearDraft') &&
-        readySignal(mrx, ready) === null)
+      (code.plan.some(a => a.kind !== 'clearDraft') && code.ready === null)
     )
       top.push(
         item(
@@ -823,7 +814,7 @@ export function rowActions(
           { bulk: 'set to ready', tone: 'accent', bulkSection: 'gitlab' }
         )
       );
-    const readyOptions = readyActionOptions(mrx, ready);
+    const readyOptions = readyActionOptions(mrx, code.plan);
     if (readyOptions.length > 0)
       readyActions.push(
         item(

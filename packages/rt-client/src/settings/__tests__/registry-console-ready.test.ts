@@ -120,9 +120,12 @@ const ADD_A_KEY = "See the rt:settings skill's contract (item 2) and docs/settin
 describe("every setting is console-ready", () => {
   const defs = allDefs();
   test("every key has a zod schema", () => {
-    const missing = defs.filter((d) => !d.schema).map((d) => d.key);
+    const missing = defs.filter((d) => d.type !== "code" && !d.schema).map((d) => d.key);
     expect({ newWithoutSchema: missing.filter((k) => !NO_SCHEMA_YET.includes(k)), note: ADD_A_KEY }).toEqual({ newWithoutSchema: [], note: ADD_A_KEY });
     expect(NO_SCHEMA_YET.filter((k) => !missing.includes(k))).toEqual([]);
+  });
+  test("a code key carries no schema: its value is a file pair, not a stored value", () => {
+    expect(defs.filter((d) => d.type === "code" && d.schema).map((d) => d.key)).toEqual([]);
   });
   test("every object property carries a title or description", () => {
     const gaps = new Map(defs.filter((d) => d.schema).map((d) => [d.key, unannotated(d.schema as Schema, d.key, [])] as const));

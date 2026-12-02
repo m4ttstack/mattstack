@@ -144,6 +144,15 @@ describe("settingsHandler routing", () => {
     expect(byKey["rt.legacyThing"]!.writable).toBe(false); // unmigrated
   });
 
+  test("code keys stay out of defs and explain until the code editor ships", async () => {
+    const code = { key: "board.code.ready", type: "code", scopes: ["team"], merge: "replace", description: "Team code" };
+    const rt = { ...RT, allDefs: () => [...Object.values(DEFS), code], getDef: (key: string) => (key === code.key ? code : DEFS[key]) };
+    const defs = (await (await handle(get("/api/settings/defs"), { rt: rt as never }))!.json()) as { defs: Array<{ key: string }> };
+    expect(defs.defs.map((d) => d.key)).not.toContain("board.code.ready");
+    const explain = await handle(get("/api/settings/explain/board.code.ready"), { rt: rt as never });
+    expect(explain!.status).toBe(404);
+  });
+
   test("defs?prefix= filters to one app's namespace", async () => {
     const res = await handle(get("/api/settings/defs?prefix=board."));
     const body = (await res!.json()) as { defs: Array<{ key: string }> };

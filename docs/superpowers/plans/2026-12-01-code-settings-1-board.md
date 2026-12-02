@@ -26,7 +26,7 @@
 
 ## Review Focus
 
-1. A team's `.ts` is present but its `.js` is missing, stale (its source hash differs) or not valid JavaScript. Expect: that key falls back and the board warns `incomplete`; the other three keep running team code.
+1. A team's `.ts` is present but its `.js` is missing or stale (its source hash differs). Expect: that key falls back and the board warns `incomplete`. A `.js` with a matching header that is not valid JavaScript falls back with a `load` warning. The other three keys keep running team code.
 2. A scope that signed data holds (tampered, stale signer, no anchor). Expect: `readCode` answers `held`, that key falls back, and code from the working tree never runs.
 3. A row whose late fields are absent (threads not fetched yet). Expect: `CodeMR` types them optional; a function that reads them without a guard throws and the fallback catches it; when the fields arrive the row re-runs, because the cache keys on content.
 4. The board is not running when the console asks for types or a preview. Expect: a clear `board-offline` answer; nothing is written.
@@ -40,6 +40,8 @@
 |---|---|
 | `packages/code-settings/src/sandbox.ts` | QuickJS runtime: load once, run a compiled function over a batch, limits |
 | `packages/code-settings/src/check.ts` | `compileCode` and `checkCode` with the TypeScript compiler API |
+| `packages/code-settings/scripts/gen-texts.ts` | Writes `libs.generated.ts` and the board's `api-text.generated.ts` and `defaults-text.generated.ts` |
+| `packages/code-settings/src/convert.ts` | Generate team code from old setting values (no board imports) |
 | `packages/rt-client/src/settings/code.ts` | `readCode`, `writeCode`, `removeCode`, path helpers |
 | `packages/rt-client/src/settings/registry-defs.ts`, `registry-machinery.ts`, `write.ts` | `type: "code"`, the four entries, set and unset refusals |
 | `apps/board/src/code/api.d.ts` | Global types for team code (`CodeMR` v1, `CodeCtx`, returns) |
@@ -47,7 +49,7 @@
 | `apps/board/src/code/defaults/*.ts` | The four default functions |
 | `apps/board/src/code/legacy.ts` | Today's computation from the old keys, used until a team converts |
 | `apps/board/src/code/runner.ts` | Load, run, cache, fall back, warn, re-check |
-| `apps/board/src/code/convert.ts` | Generate team code from old setting values |
+| `apps/board/src/code/api-text.generated.ts`, `defaults-text.generated.ts`, `version.ts` | `api.d.ts` and the default sources as strings; the runtime `CODE_API_VERSION` |
 | `apps/board/src/server.ts`, `apps/board/src/client/**` | Payload and consumers |
 | `apps/console/src/server/codeSettings.ts` | Console code endpoints |
 | `commands/settings-code.ts` | `rt settings code convert` |
@@ -57,8 +59,8 @@
 ### Task 1: The sandbox
 
 **Files:**
-- Create: `packages/code-settings/package.json` (private, `exports` `./sandbox` and `./check`, dependencies through the catalog), `packages/code-settings/tsconfig.json`, `packages/code-settings/src/sandbox.ts`
-- Modify: root `package.json` (catalog `quickjs-emscripten: 0.31.0` and `@jitl/quickjs-singlefile-mjs-release-sync: 0.31.0`; add `packages/code-settings` to the `test` script's directory list), `scripts/ci/test-scope.ts` if it needs the new directory, `bun.lock`
+- Create: `packages/code-settings/package.json` (private; `exports` `./sandbox`, `./check` and `./convert`, each with `bun` -> `src/*.ts` and `import` -> `dist/*.js` as rt-client does; a `build` script; dependencies through the catalog), `packages/code-settings/tsconfig.json`, `packages/code-settings/src/sandbox.ts`
+- Modify: root `package.json` (catalog `quickjs-emscripten: 0.31.0` and `@jitl/quickjs-singlefile-mjs-release-sync: 0.31.0`; add `packages/code-settings` to the `test` script's directory list, its build to `postinstall` beside rt-client's, and a `gen:code-texts` script running `packages/code-settings/scripts/gen-texts.ts`), `turbo.json` (the package's `build` under `^build`), `scripts/ci/test-scope.ts` (a change under `packages/code-settings` runs rt's unit shards and the board and console suites), `bun.lock`
 - Test: `packages/code-settings/src/sandbox.test.ts`
 
 **Interfaces:**
@@ -91,18 +93,20 @@ test("a long error message is capped at 300 characters", ...);
 ### Task 2: Compile and check
 
 **Files:**
-- Create: `packages/code-settings/src/check.ts`, `packages/code-settings/src/libs.ts` (TypeScript's `lib.es5.d.ts` through `lib.es2020.d.ts` text, imported `with { type: "text" }` from `typescript/lib/` so bundles carry them)
-- Test: `packages/code-settings/src/check.test.ts`
+- Create: `packages/code-settings/src/check.ts`, `packages/code-settings/scripts/gen-texts.ts`, `packages/code-settings/src/libs.generated.ts` (committed output)
+- Test: `packages/code-settings/src/check.test.ts`, `packages/code-settings/src/gen-texts.test.ts`
+
+Text imports of `.d.ts` files work only under Bun's runtime (tsc refuses them and Node yields an object), so lib and type texts reach code as generated string modules. `gen-texts.ts` starts from `lib.es2020.d.ts` in the installed `typescript/lib/`, follows every `/// <reference lib="...">` recursively (about 40 files, the decorator libs included), and writes `libs.generated.ts` exporting `LIB_FILES: Record<string, string>` (file name to text). It also writes the board's `apps/board/src/code/api-text.generated.ts` from `api.d.ts` and `apps/board/src/code/defaults-text.generated.ts` (exporting `DEFAULT_SOURCES: Record<key, string>`) from the four default files, once Task 4 has made them. `bun run gen:code-texts` runs it. `libs.generated.ts` follows the installed `typescript`, so a TypeScript bump fails the freshness test until the generator runs again; the test's failure message says to run `bun run gen:code-texts`.
 
 **Interfaces:**
 - Produces:
   - `type Diagnostic = { line: number; column: number; message: string }`.
   - `compileCode(source: string): { ok: true; js: string } | { ok: false; diagnostics: Diagnostic[] }`. `ts.transpileModule` with `module: CommonJS`, `target: ES2020`; refuses any `import` or `export` other than one `export default`; prefixes the output with `// source-sha256: <hex of source>`.
-  - `checkCode(source: string, types: string, signature: { params: string[]; returns: string }): Diagnostic[]`. An in-memory program with `noLib: true`, the lib texts from `libs.ts`, `types` as a global declaration file, and `strict: true`; adds a check that the default export is assignable to `(…params) => returns`. Empty means it passes. TypeScript is imported lazily on first call.
+  - `checkCode(source: string, types: string, signature: { params: string[]; returns: string }): Diagnostic[]`. An in-memory program with `noLib: true`, every entry of `LIB_FILES` as a root file, `types` as a global declaration file, and `strict: true`; adds a check that the default export is assignable to `(…params) => returns`. Empty means it passes. TypeScript is imported lazily on first call.
   - `sourceHashOf(js: string): string | null` (reads the header line).
 
-- [ ] **Step 1: Write the failing tests**: a valid function compiles and its output runs in Task 1's sandbox; `import fs from "node:fs"` is refused; `import type { X } from "./a"` is refused; a named `export const` is refused; the output's header hash matches the source; a default export returning `number` where `string | null` is declared yields a diagnostic with a line; a type error inside the body yields a diagnostic; no default export yields a diagnostic; `Array.prototype.includes` and optional chaining type-check (the libs load).
-- [ ] **Step 2: Run** `bun test packages/code-settings/src/check.test.ts`. Expected: FAIL.
+- [ ] **Step 1: Write the failing tests**: a valid function compiles and its output runs in Task 1's sandbox; `import fs from "node:fs"` is refused; `import type { X } from "./a"` is refused; a named `export const` is refused; the output's header hash matches the source; a default export returning `number` where `string | null` is declared yields a diagnostic with a line; a type error inside the body yields a diagnostic; no default export yields a diagnostic; `Array.prototype.includes` and optional chaining type-check (the libs load). `gen-texts.test.ts`: running the generator into a temp folder produces exactly the committed `libs.generated.ts` (freshness), and its file list includes `lib.es5.d.ts` and the decorator libs.
+- [ ] **Step 2: Run** `bun test packages/code-settings/src/check.test.ts packages/code-settings/src/gen-texts.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** again. Expected: PASS.
 - [ ] **Step 5: Commit** `"code-settings: compile and type-check team code"`
@@ -113,7 +117,7 @@ test("a long error message is capped at 300 characters", ...);
 
 **Files:**
 - Create: `packages/rt-client/src/settings/code.ts`
-- Modify: `registry-machinery.ts` (`SettingDef.type` gains `"code"`, plus `code?: CodeMeta`), `registry-defs.ts` (the four entries), `write.ts` (`setSetting` and `unsetSetting` refuse a code key; `checkType` gains a `code` case), the schema lock tooling (code keys carry no JSON schema; the lock check skips them), `packages/settings-kit/src/server.ts` (its list and explain leave code keys out until the editor ships), `packages/rt-client/src/index.ts`, `commands/settings*.ts` (`rt settings get` prints a code key's state and source), plan 3's `no-unserved-org-reads` writer allowlist (add `code.ts`'s writers)
+- Modify: `registry-machinery.ts` (`SettingDef.type` gains `"code"`, plus `code?: CodeMeta`), `registry-defs.ts` (the four entries), `write.ts` (`setSetting` and `unsetSetting` refuse a code key), `registry-machinery.ts`'s `checkType` (a `code` case), the schema lock tooling (code keys carry no JSON schema; the lock check skips them), `packages/settings-kit/src/server.ts` (its list and explain leave code keys out until the editor ships), `packages/rt-client/src/index.ts`, `commands/settings*.ts` (`rt settings get` prints a code key's state and source), plan 3's `no-unserved-org-reads` writer allowlist (add `code.ts`'s writers)
 - Test: `packages/rt-client/src/settings/__tests__/code.test.ts`
 
 **Interfaces:**
@@ -137,26 +141,27 @@ test("a long error message is capped at 300 characters", ...);
 ### Task 4: The board's code API, defaults and legacy path
 
 **Files:**
-- Create: `apps/board/src/code/api.d.ts`, `apps/board/src/code/to-code-mr.ts`, `apps/board/src/code/defaults/{ready,readyActions,authorTurn,reviewerTurn}.ts`, `apps/board/src/code/legacy.ts`, `apps/board/src/code/fixtures.ts` (invented rows)
+- Create: `apps/board/src/code/api.d.ts`, `apps/board/src/code/api-text.generated.ts` and `apps/board/src/code/defaults-text.generated.ts` (from Task 2's generator), `apps/board/src/code/version.ts` (`export const CODE_API_VERSION = 1`), `apps/board/src/code/types.ts` (`RowCode`), `apps/board/src/code/to-code-mr.ts`, `apps/board/src/code/defaults/{ready,readyActions,authorTurn,reviewerTurn}.ts`, `apps/board/src/code/legacy.ts`, `apps/board/src/code/fixtures.ts` (invented rows)
 - Modify: `apps/board/src/server.ts` (`GET /code/types`, local requests only)
 - Test: `apps/board/src/code/api.test.ts`, `apps/board/src/code/defaults.test.ts`
 
 **Interfaces:**
 - Produces:
-  - `api.d.ts`, global declarations with no `import` or `export`, whose text is the editor's types file: `CODE_API_VERSION: 1`; `CodeMR` (url, title, author, isDraft, merging, labels, targetBranch, sourceBranch, updatedAt, slack `{ posted: boolean }`, reviewers `{ username, state }[]`, approved, blockers `{ any, conflicts, needsRebase, pipelineFailing }`, threads `{ awaiting, replied, resolved }` optional, myThreads optional, pipeline status); `CodeCtx { me: string | null; now: string; roster: string[] }`; `AuthorReason`, `ReviewerReason`; `ReadyAction` (today's six kinds) and `ReadyPlan = ReadyAction[]`.
+  - `api.d.ts`, global declarations with no `import` or `export`, whose text (through `api-text.generated.ts`, exporting `API_TEXT`) is the editor's types file: `declare const CODE_API_VERSION: 1`; `CodeMR` (url, title, author, isDraft, merging, labels, targetBranch, sourceBranch, updatedAt, slack `{ posted: boolean }`, reviewers `{ username, state }[]`, approved, blockers `{ any, conflicts, needsRebase, pipelineFailing }`, threads `{ awaiting, replied, resolved }` optional, myThreads optional, pipeline status); `CodeCtx { me: string | null; now: string; roster: string[] }`; `AuthorReason`, `ReviewerReason`; `ReadyAction` (today's six kinds) and `ReadyPlan = ReadyAction[]`.
   - `type ServedRow` is the row `withRowState` returns (the board's client row type, Slack included). `toCodeMR(row: ServedRow): CodeMR`; `merging` is `!!row.mergeButton?.loading`; late fields stay `undefined` until fetched.
-  - Each default is `export default function (mr: CodeMR, ctx: CodeCtx)` plus its source text (imported `with { type: "text" }`), the editor's starting code. The default `ready` returns today's tooltip text (`readyMatches(...).join(', ')` under `DEFAULT_READY`) or null, capped at 80 characters.
-  - `legacy.ts`: today's `resolveReadyConfig`, `readyRule`, `readySignal`, `readyMatches`, `resolveTurnConfig`, `authorTurn`, `reviewerTurn` moved here, plus `legacyRowCode(row, ctx, raw: { ready; readyActions; turn }): RowCode` producing the same `RowCode` shape Task 5 defines. `ready.ts` and `turn.ts` keep only what `runReadyActions` and the client still import.
-  - `GET /code/types` → `{ version: 1, types: <api.d.ts text>, defaults: Record<key, string> }`.
+  - Each default is `export default function (mr: CodeMR, ctx: CodeCtx)`. Its source text, the editor's starting code, reaches the server only through `defaults-text.generated.ts` (Task 2's generator); never import a source file `with { type: "text" }`, because a bundle that also imports it as code returns the function instead of the text. The default `ready` returns today's tooltip text (`readyMatches(...).join(', ')` under `DEFAULT_READY`) or null, capped at 80 characters.
+  - `types.ts`: `type RowCode = { ready: string | null; plan: ReadyPlan; authorTurn: AuthorReason | null; reviewerTurn: ReviewerReason | null }` (Task 5 consumes it).
+  - `legacy.ts`: today's `resolveReadyConfig`, `readyRule`, `readySignal`, `readyMatches`, `resolveTurnConfig`, `authorTurn`, `reviewerTurn` moved here, plus `legacyRowCode(row, ctx, raw: { ready; readyActions; turn }): RowCode`. Until Task 6 moves the client over, `ready.ts` and `turn.ts` re-export the moved names, so nothing else changes in this task.
+  - `GET /code/types` → `{ version: CODE_API_VERSION, types: API_TEXT, defaults: DEFAULT_SOURCES }`.
 
 - [ ] **Step 1: Write the failing tests**
-  - `api.d.ts` has no `import` or `export`.
+  - `api.d.ts` has no `import` or `export`; `api-text.generated.ts` and `defaults-text.generated.ts` equal the current source texts (freshness); every `DEFAULT_SOURCES` value is a non-empty string; `version.ts`'s value equals the `CODE_API_VERSION` declared in `api.d.ts`.
   - Every default type-checks against `api.d.ts` with Task 2's `checkCode` (the CI guard the spec asks for: a change that breaks `toCodeMR` or a default fails here).
-  - Over `fixtures.ts` (invented rows: a merging row, rows with no threads, changes requested, each reviewer state, drafts, Slack posted and not, approved with and without blockers) plus the board's existing fixture rows: each default equals `legacyRowCode` with nothing set, row for row, with `ctx.me` set and null.
+  - Over `fixtures.ts` (invented rows: a merging row, rows with no threads, changes requested, each reviewer state, drafts, Slack posted and not, approved with and without blockers, a row matching several long label names) plus the board's existing fixture rows: each default equals `legacyRowCode` with nothing set, row for row, with `ctx.me` set and null.
   - `GET /code/types` answers the types text and the four default sources, and refuses a non-local request.
 - [ ] **Step 2: Run** `bun run board:test -- src/code`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** again plus `bun run board:test -- src/ready src/turn`. Expected: PASS.
+- [ ] **Step 4: Run** again plus `bun run board:test -- src/__tests__/ready.test.ts src/__tests__/turn.test.ts`. Expected: PASS.
 - [ ] **Step 5: Commit** `"board: code API types, CodeMR mapping, defaults and legacy path"`
 
 ---
@@ -168,22 +173,21 @@ test("a long error message is capped at 300 characters", ...);
 - Test: `apps/board/src/code/runner.test.ts`
 
 **Interfaces:**
-- Consumes: `loadSandbox`, `runBatch` (Task 1); `checkCode` (Task 2); `readCode`, `CodeMeta` (Task 3); `toCodeMR`, defaults, `legacyRowCode`, `api.d.ts` text (Task 4).
+- Consumes: `loadSandbox`, `runBatch` (Task 1); `checkCode` (Task 2); `readCode`, `CodeMeta` (Task 3); `toCodeMR`, defaults, `legacyRowCode`, `RowCode`, `API_TEXT` (Task 4).
 - Produces:
-  - `type RowCode = { ready: string | null; plan: ReadyPlan; authorTurn: AuthorReason | null; reviewerTurn: ReviewerReason | null }`.
-  - `type CodeWarning = { key: string; message: string; kind: "threw" | "timeout" | "memory" | "load" | "shape" | "types" | "incomplete" | "held" }` (`message` capped at 300 characters).
+  - `type CodeWarning = { key: string; message: string; kind: "threw" | "timeout" | "memory" | "load" | "shape" | "types" | "incomplete" | "held" | "convert"; ownersOnly: boolean }` (`message` capped at 300 characters; `ownersOnly` is true for `convert`, `types` and `incomplete`, which only an owner can act on).
   - `createCodeRunner(deps: { readCode: typeof readCode; readLegacy(): { ready; readyActions; turn }; sandbox: () => Promise<Sandbox> }): CodeRunner`.
   - `CodeRunner.evaluate(rows: ServedRow[], ctx: CodeCtx): Promise<{ byUrl: Map<string, RowCode>; warnings: CodeWarning[] }>`. Per key, by `readCode`:
-    - `ok`: run the batch in the sandbox; validate each value (reason strings from the fixed lists; `ready` a string of at most 80 characters or null; plan items from the six kinds, `label` names free of commas as `toAction` does today).
+    - `ok`: run the batch in the sandbox; validate each value (reason strings from the fixed lists; `ready` a string or null, truncated to 80 characters by the validator rather than failing; plan items from the six kinds, `label` names free of commas as `toAction` does today).
     - `none` or `unsigned`: the legacy value for that key, no warning.
     - `incomplete` or `held`: the legacy value, plus a warning of that kind.
     - A failed batch: a `timeout` is retried once; any failure then uses the legacy value for every row and one warning, and the failure sticks until that key's `.js` changes.
     - A sandbox load that rejects: legacy values and one `load` warning, nothing cached, retried on the next refresh.
-  - `CodeRunner.runOne(key: string, row: ServedRow, ctx: CodeCtx): Promise<{ ok: true; value: unknown } | { ok: false; warning: CodeWarning }>` for click time; no legacy substitution (the caller decides).
+  - `CodeRunner.runOne(key: string, row: ServedRow, ctx: CodeCtx): Promise<{ ok: true; value: unknown; source: "team" | "legacy" } | { ok: false; warning: CodeWarning }>` for click time. It follows `evaluate`'s rules for which source runs (`none`, `unsigned`, `incomplete`, `held` and a sticky failure all give the legacy value, so the click matches what the menu showed); `ok: false` only when team code runs now and fails; that failure also marks the key failed (sticky, as in `evaluate`) for the next refresh.
   - Cache: per key, by the `.js` hash; per row, by a hash of the serialized `CodeMR` plus `ctx.me` and the roster. `ctx.now` is the time of the evaluation that produced a cached value; entries older than 5 minutes re-run, so a function that reads `now` is at most 5 minutes stale.
   - Type re-check: when a key's `.ts` hash changes (including at start), `checkCode` runs off the request path (after the response, on a timer); a failure adds a `types` warning on later refreshes and does not stop the function.
 
-- [ ] **Step 1: Write the failing tests**: a `none` key uses the legacy value with no warning; team code runs and lands per URL; a throw falls back for every row with one `threw` warning, and the next `evaluate` does not run the sandbox again for that key (sticky) until the `.js` changes (Review Focus 5); a first timeout retries and succeeds; a wrong-shape value falls back with `shape`; an 81-character reason is `shape`; `incomplete` falls back with an `incomplete` warning (Review Focus 1); `held` falls back with a `held` warning (Review Focus 2); a second `evaluate` with one changed row runs one row; a row whose `threads` arrive later runs again (Review Focus 3); a changed `ctx.me` runs every row; a rejected sandbox load answers legacy values and a `load` warning and caches nothing; a `.ts` with a type error but a working `.js` runs and warns `types` on the next refresh.
+- [ ] **Step 1: Write the failing tests**: a `none` key uses the legacy value with no warning; team code runs and lands per URL; a throw falls back for every row with one `threw` warning, and the next `evaluate` does not run the sandbox again for that key (sticky) until the `.js` changes (Review Focus 5); a first timeout retries and succeeds; a wrong-shape value falls back with `shape`; an 81-character reason is truncated to 80, not a failure; `incomplete` falls back with an `incomplete` warning (Review Focus 1); `held` falls back with a `held` warning (Review Focus 2); a second `evaluate` with one changed row runs one row; a row whose `threads` arrive later runs again (Review Focus 3); a changed `ctx.me` runs every row; a rejected sandbox load answers legacy values and a `load` warning and caches nothing; a `.ts` with a type error but a working `.js` runs and warns `types` on the next refresh.
 - [ ] **Step 2: Run** `bun run board:test -- src/code/runner.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** again. Expected: PASS.
@@ -204,7 +208,8 @@ test("a long error message is capped at 300 characters", ...);
   - Each served row gains `code: RowCode`; the snapshot payload gains `codeWarnings: CodeWarning[]` and drops `turn` and `ready`. A row from an older server with no `code` reads as `NO_CODE` (`{ ready: null, plan: [], authorTurn: null, reviewerTurn: null }`), following the existing "older server" pattern.
   - The client reads `mr.code` wherever it called `readySignal`, `authorTurn`, `reviewerTurn` or read `ready.actions` / `ready.signals`. `Board.tsx`'s Slack re-check gate (`signals.includes('slackPost')`) becomes "Slack is on". The row's Ready actions menu lists the row's plan; "Set to ready" leads when the plan has an action other than `clearDraft` and `code.ready` is null. The Ready and Not posted Show items are always offered; `ShowChips`' `readyTip` reads "Rows your team's ready check marks ready".
   - `ctx` is `{ me: <the verified seat's username from boardSeat, else null>, now: <ISO>, roster: config.members usernames }`.
-  - `/ready`: re-runs `readyActions` for that served row with `runOne` when the team has code; on `ok: false` it runs nothing, answers 409 with the warning's message, and the client shows it. With no team code it uses the legacy plan as today. `which` still picks one kind.
+  - `/ready`: re-runs `readyActions` for that served row with `runOne` and carries out the plan it returns (team or legacy); on `ok: false` it runs nothing, answers 409 with the warning's message, and the client shows it. `which` still picks one kind.
+  - The "Waiting on author" Show tip (`showTip`) loses its `turn` input; its copy reads "Rows where your team's turn check says the author moves next".
 
 - [ ] **Step 1: Write the failing tests**: `/data.json` and `/member` rows both carry `code`; fixture mode rows carry `code`; a row without `code` reads as `NO_CODE`; the turn summary, Needs me and `filterByShow` read `mr.code` (rows whose `code` disagrees with the old computation: the new values win); the menu lists a team plan of `[label, slack]` as two items; `/ready` with a team plan runs that plan; `/ready` when `runOne` fails runs nothing and answers 409; both Show items are offered with Slack off.
 - [ ] **Step 2: Run** `bun run board:test`. Expected: FAIL on the new and updated tests only.
@@ -259,19 +264,19 @@ test("a long error message is capped at 300 characters", ...);
 ### Task 9: Moving teams over
 
 **Files:**
-- Create: `apps/board/src/code/convert.ts`, `commands/settings-code.ts`
-- Modify: the command tree registration (beside `rt settings`), the board runner (a `convert` warning kind)
-- Test: `apps/board/src/code/convert.test.ts`, `commands/__tests__/settings-code.test.ts`
+- Create: `packages/code-settings/src/convert.ts` (no imports from any app), `commands/settings-code.ts`
+- Modify: the command tree registration (beside `rt settings`), the board runner (the `convert` warning)
+- Test: `packages/code-settings/src/convert.test.ts` (output shape), `apps/board/src/code/convert-equality.test.ts` (behaviour against `legacy.ts`), `commands/__tests__/settings-code.test.ts`
 
 **Interfaces:**
-- Consumes: `legacy.ts` (Task 4), `compileCode`, `writeCode`, `readCode`.
+- Consumes: `compileCode`, `writeCode`, `readCode`; the board's `legacy.ts` only in the equality test. The generators re-read the old value shapes themselves (the same subset `resolveReadyConfig` and `resolveTurnConfig` accept), and the board's equality test is what proves they agree.
 - Produces:
   - `generateReady(raw: unknown, actions: unknown): string | null`, `generateReadyActions(actions: unknown): string | null`, `generateAuthorTurn(raw: unknown): string | null`, `generateReviewerTurn(raw: unknown): string | null`. TypeScript source that behaves exactly as the old value did, or `null` when the value equals the default (no file is written).
-  - `rt settings code convert [--team <slug>] [--json]` (an owner of the team, an admin or an org owner): refuses on an unsigned org; reads the team's three old values from the team store; writes the generated code with `writeCode`; removes the three keys from the team store; runs `rt team push`. Prints what it wrote. Personal values are left alone (nobody has one; the later release that retires the keys drops them).
-  - On a signed org where a team still has any of the three old keys and no code for it, the runner adds one `convert` warning per team ("This team's ready and turn settings can move to code: rt settings code convert").
+  - `rt settings code convert [--team <slug>] [--json]` (an owner of the team, an admin or an org owner): refuses on an unsigned org; reads the team's three old values from the team store; for each key that already has team code (`readCode` answers anything but `none`), skips it and says so, never overwriting signed code; writes the generated code for the rest with `writeCode`; leaves the three keys in the team store, so older apps and the legacy fallback keep reading them; runs `rt team push`. Prints what it wrote, and one line saying teammates on an app older than this release see the default behaviour until they update. Personal values are left alone (nobody has one; the later release that retires the keys drops them).
+  - On a signed org where a team still has any of the three old keys and no code for it, the runner adds one `convert` warning per team, `ownersOnly: true` ("This team's ready and turn settings can move to code: rt settings code convert").
 
-- [ ] **Step 1: Write the failing tests**: for each invented team value (the default, a label-only rule, `{ and: ["notDraft", { or: ["label", "slackPost"] }] }`, a turn config with only `threads` and `ciFailing`, an empty reviewer list), the generated code compiled and run in the sandbox over `fixtures.ts` matches `legacyRowCode` row for row; a default value writes no file; the command refuses a member; the command refuses on an unsigned org; it removes the three team keys and leaves other team keys alone; the `convert` warning appears on a signed org with old keys and goes away after converting.
-- [ ] **Step 2: Run** `bun run board:test -- src/code/convert.test.ts` and `bun test commands/__tests__/settings-code.test.ts`. Expected: FAIL.
+- [ ] **Step 1: Write the failing tests**: for each invented team value (the default, a label-only rule, `{ and: ["notDraft", { or: ["label", "slackPost"] }] }`, a turn config with only `threads` and `ciFailing`, an empty reviewer list), the generated code compiled and run in the sandbox over `fixtures.ts` matches `legacyRowCode` row for row; a default value writes no file; the command refuses a member; the command refuses on an unsigned org; a key that already has team code is skipped and reported, and its files are unchanged; it leaves the three team keys and every other team key unchanged; the `convert` warning appears on a signed org with old keys and goes away after converting.
+- [ ] **Step 2: Run** `bun test packages/code-settings/src/convert.test.ts commands/__tests__/settings-code.test.ts` and `bun run board:test -- src/code/convert-equality.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** again plus `bun test packages/rt-client/src/settings`. Expected: PASS.
 - [ ] **Step 5: Commit** `"settings: convert board ready and turn settings to team code"`
@@ -281,10 +286,11 @@ test("a long error message is capped at 300 characters", ...);
 ### Task 10: Built bundles and docs
 
 **Files:**
-- Modify: `.claude/rules/settings.md` (code settings: where the files live, served reads only, the sandbox, the four keys, the later retirement of the old keys), `skills/rt-settings/SKILL.md` (adding a code setting: `type: "code"`, `CodeMeta`, a global types file, defaults, a host runner), `apps/board/AGENTS.md` (the code runner and the `CodeMR` stability rule: grow `CodeMR` or bump `CODE_API_VERSION`, never reshape it in place)
-- Test: `apps/board/src/code/bundle.test.ts`, `apps/console/src/server/codeBundle.test.ts`
+- Modify: `.claude/rules/settings.md` (code settings: where the files live, served reads only, the sandbox, the four keys, the later retirement of the old keys), `skills/rt-settings/SKILL.md` (adding a code setting: `type: "code"`, `CodeMeta`, a global types file, defaults served as generated text, a host runner; after a TypeScript bump run `bun run gen:code-texts`), `apps/board/AGENTS.md` (the code runner and the `CodeMR` stability rule: grow `CodeMR` or bump `CODE_API_VERSION`, never reshape it in place)
+- Create: `packages/code-settings/scripts/bundle-probe.ts` (imports `@mattstack/code-settings/sandbox` and `/check`, compiles and runs a function, checks its source, prints `ok`), `apps/board/scripts/code-bundle-probe.ts` (imports the board's `DEFAULT_SOURCES` and one default as code, prints `ok` when every source is a non-empty string)
+- Test: `packages/code-settings/src/bundle.test.ts` (the package probe), `apps/board/src/code/bundle.test.ts` (the board probe, in the board suite so a board-only PR runs it)
 
-- [ ] **Step 1: Write the bundle proofs**: build the board (`bun run board:build`) and the console (`bun run console:build`) into a temp folder and, from the built output, run the sandbox on a compiled default and `checkCode` on a default's source. Both pass with no `typescript/lib` or `.wasm` file present beside the bundle.
-- [ ] **Step 2: Run** them. Expected: PASS. If one fails, fix the packaging (the single-file variant, the lib text imports) before going on.
+- [ ] **Step 1: Write the bundle proof**: `bun build --target bun --outdir <temp> scripts/bundle-probe.ts` (the flags the board's and console's `build:bundle` scripts use), copy nothing else, run `bun <temp>/bundle-probe.js` from the temp folder (spawned with `childEnv()` from `lib/subprocess.ts`) so no `node_modules` resolves, and expect `ok`. Then the same once with `bun build --compile`, running the binary. Do the same for `apps/board/scripts/code-bundle-probe.ts`. Both pass with no `typescript/lib` or `.wasm` file present.
+- [ ] **Step 2: Run** `bun test packages/code-settings/src/bundle.test.ts` and `bun run board:test -- src/code/bundle.test.ts`. Expected: PASS. If it fails, fix the packaging (the single-file variant, the generated lib texts) before going on.
 - [ ] **Step 3: Write** the three doc sections and run `bun run skills:check:board` and the doc checks in `bun run check` for the touched files. Expected: PASS.
 - [ ] **Step 4: Commit** `"code-settings: bundle proofs and docs"`

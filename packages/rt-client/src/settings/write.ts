@@ -93,6 +93,7 @@ import { isDeepStrictEqual } from "util";
 import { assertNotRealStoreInTest } from "../test-isolation.ts";
 import { baselinesOf, baselinesToRecord, currentStoreName, MIGRATED_PROP, olderStoreNames, readSection } from "./migrate.ts";
 import { activeTeam, readOrgRoles } from "./active-team.ts";
+import { codeReplacing } from "./code.ts";
 import { machineSettingsPath, orgDir, orgSettingsPath, orgsDir, teamSettingsPath, userSettingsPath } from "./paths.ts";
 import { getDef, isMigrated, isRetiredKey, type SettingDef, type SettingScope } from "./registry-machinery.ts";
 import { orgOwnersAsk, roleOf, writeRefusalFor, type OrgRole } from "./org-roles.ts";
@@ -133,7 +134,7 @@ export function refuseSharedWrites(sentence: string | null): string | null {
   return was;
 }
 
-function assertSharedWriteAllowed(scope: SettingScope): void {
+export function assertSharedWriteAllowed(scope: SettingScope): void {
   if (sharedWriteRefusal !== null && (scope === "org" || scope === "team")) throw new SharedStoreWriteRefused(sharedWriteRefusal);
 }
 
@@ -160,6 +161,8 @@ export function setSetting(key: string, value: unknown, scope: SettingScope, opt
   if (!def) {
     refuse(`unknown setting "${key}" — not in the settings registry (see \`rt settings list\`)`);
   }
+
+  if (def.type === "code") refuse(codeKeyMessage(key));
 
   if (!isMigrated(def)) {
     refuse(migratedFalseMessage(key, def));
@@ -215,6 +218,13 @@ export function setSetting(key: string, value: unknown, scope: SettingScope, opt
     const entries = value.filter((e): e is string => typeof e === "string");
     for (const entry of home ? broadUploadRoots(entries, home) : [])
       notify({ text: `${entry} is a very broad folder: mr_upload and evidence_attach may send any image or video under it off this Mac. Name a narrower folder.` });
+  }
+
+  if (scope === "team" || scope === "user") {
+    const team = scope === "team" ? (opts.team ?? activeTeam().team) : activeTeam().team;
+    const replacing = codeReplacing(key, team);
+    if (replacing.length > 0)
+      notify({ text: `The ${team} team's code for ${replacing.join(" and ")} replaces ${key}, so this value changes nothing on the board. Change the team code instead.` });
   }
 
   shareTip("saved", key, scope, storePath);
@@ -381,6 +391,8 @@ export function unsetSetting(key: string, scope: SettingScope, opts: SetSettingO
     refuse(`unknown setting "${key}" — not in the settings registry (see \`rt settings list\`)`);
   }
 
+  if (def.type === "code") refuse(codeKeyMessage(key));
+
   if (!isMigrated(def)) {
     refuse(migratedFalseMessage(key, def));
   }
@@ -423,6 +435,10 @@ function removeKeyFromScope(key: string, scope: SettingScope, opts: SetSettingOp
   return removed;
 }
 
+function codeKeyMessage(key: string): string {
+  return `"${key}" is team code, not a stored value: edit it on the console's settings page`;
+}
+
 function migratedFalseMessage(key: string, def: SettingDef): string {
   const legacyPart = def.legacyFile ? ` — it is still read from ${def.legacyFile}` : "";
   return `"${key}" is not writable through the settings resolver yet${legacyPart}`;
@@ -446,7 +462,7 @@ export class SettingsOwnershipRefusal extends Error {
   }
 }
 
-function refuseUnlessOwned(org: string, storePath: string): void {
+export function refuseUnlessOwned(org: string, storePath: string): void {
   const { role, refusal } = ownershipRefusal(org, storePath);
   if (refusal) throw new SettingsOwnershipRefusal(role, refusal);
 }

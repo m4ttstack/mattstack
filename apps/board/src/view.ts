@@ -1,19 +1,13 @@
 import { getReviewDisplayState } from '@mattstack/glance';
 import type { ReviewStatus } from './client/types.ts';
+import { codeOf, type RowCode } from './code/types.ts';
 import type { TabConfig } from './config.ts';
 import type { BoardMR, BoardSyncError } from './data.ts';
 import { hasChangesRequested } from './data.ts';
 import { mrNoun, type ForgeKind } from './mr-ref.ts';
 import { canonicalUsername } from './peer/envelope.ts';
-import {
-  DEFAULT_READY,
-  readyCanMatch,
-  readySignal,
-  type ReadyConfig,
-} from './ready.ts';
 import { reviewHeldStanding } from './review-held.ts';
 import { projectKeyOf } from './triage/stack.ts';
-import { authorTurn, type TurnConfig } from './turn.ts';
 
 export type GroupKey = 'age' | 'author' | 'status' | 'review' | 'needs';
 /** Sort splits each group into labelled sub-groups by a second grouping;
@@ -471,24 +465,23 @@ export function filterByMember<M extends BoardMR>(
   return member === 'all' ? mrs : mrs.filter(m => m.author.username === member);
 }
 
-/** `slack` rides on the client row type, not BoardMR. */
-type ShowRow = BoardMR & { slack?: { posted?: boolean } | null };
+/** `code` rides on the client row type, not BoardMR. */
+type ShowRow = BoardMR & { code?: RowCode };
 
-/** The seat's own MRs are never waiting on the author: the author is you. */
+/** Ready and Waiting on author read the row's code. The seat's own MRs are
+    never waiting on the author: the author is you. */
 export function matchesShowItem(
   mr: ShowRow,
   item: ShowItem,
-  cfg: TurnConfig,
-  seat: string | null = null,
-  ready: ReadyConfig = DEFAULT_READY
+  seat: string | null = null
 ): boolean {
   switch (item) {
     case 'ready':
-      return readySignal(mr, ready) !== null;
+      return codeOf(mr).ready !== null;
     case 'notPosted':
-      return readySignal(mr, ready) === null;
+      return codeOf(mr).ready === null;
     case 'authorTurn':
-      return !isOwnMr(mr, seat) && authorTurn(mr, cfg) !== null;
+      return !isOwnMr(mr, seat) && codeOf(mr).authorTurn !== null;
     case 'myDrafts':
       return !!mr.isDraft;
     case 'mine':
@@ -505,9 +498,7 @@ export function filterByShow<T extends ShowRow>(
   mrs: T[],
   off: readonly ShowItem[],
   offered: readonly ShowItem[],
-  cfg: TurnConfig,
-  seat: string | null = null,
-  ready: ReadyConfig = DEFAULT_READY
+  seat: string | null = null
 ): { rows: T[]; counts: Record<ShowItem, number> } {
   const counts: Record<ShowItem, number> = {
     ready: 0,
@@ -519,9 +510,7 @@ export function filterByShow<T extends ShowRow>(
   const active = off.filter(i => offered.includes(i));
   if (!offered.includes('myDrafts')) active.push('myDrafts');
   const rows = mrs.filter(mr => {
-    const matched = SHOW_ITEMS.filter(i =>
-      matchesShowItem(mr, i, cfg, seat, ready)
-    );
+    const matched = SHOW_ITEMS.filter(i => matchesShowItem(mr, i, seat));
     const hiding = matched.filter(i => active.includes(i));
     // An item's count is what it shows, or would show once switched on: a
     // row another off item still hides is not one of them.
@@ -532,24 +521,20 @@ export function filterByShow<T extends ShowRow>(
   return { rows, counts };
 }
 
-/** The items the toolbar renders. My drafts shows only on your own roster
-    entry, My MRs only on All (to hide your own rows from the team view),
-    Needs me is already turn-based, and none of your own MRs waits on its
-    author. */
+/** The items the toolbar renders. Ready and Not ready show only when the
+    server says something can be ready: otherwise Not ready would hide every
+    row. My drafts shows only on your own roster entry, My MRs only on All
+    (to hide your own rows from the team view), Needs me is already
+    turn-based, and none of your own MRs waits on its author. */
 export function offeredShowItems(o: {
-  slackEnabled: boolean;
   seatTab: boolean;
   seat: string | null;
   member: string;
-  /** Ready is offered without Slack when another signal can make a row ready. */
-  ready?: ReadyConfig;
+  readyCanMatch: boolean;
 }): ShowItem[] {
   const own = isOwnMr({ author: { username: o.member } }, o.seat);
-  // With nothing able to match, every row is not ready and Not ready would
-  // hide them all.
-  const readyOffered = readyCanMatch(o.ready ?? DEFAULT_READY, o.slackEnabled);
   return [
-    ...(readyOffered ? (['ready', 'notPosted'] as const) : []),
+    ...(o.readyCanMatch ? (['ready', 'notPosted'] as const) : []),
     ...(o.seatTab || own ? [] : (['authorTurn'] as const)),
     ...(own ? (['myDrafts'] as const) : []),
     ...(o.member === 'all' && o.seat !== null && !o.seatTab
@@ -563,11 +548,9 @@ export function visibleByAuthor<T extends ShowRow>(
   mrs: T[],
   off: readonly ShowItem[],
   offered: readonly ShowItem[],
-  cfg: TurnConfig,
-  seat: string | null,
-  ready: ReadyConfig = DEFAULT_READY
+  seat: string | null
 ): { byAuthor: Map<string, number>; total: number } {
-  const { rows } = filterByShow(mrs, off, offered, cfg, seat, ready);
+  const { rows } = filterByShow(mrs, off, offered, seat);
   const byAuthor = new Map<string, number>();
   for (const mr of rows)
     byAuthor.set(

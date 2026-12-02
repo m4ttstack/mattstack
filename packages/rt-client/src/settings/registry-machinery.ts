@@ -36,9 +36,20 @@ export interface MigrationStep {
   up: (value: unknown) => unknown;
 }
 
+/** A code setting's function: where it runs and its signature, named by the host's global types. */
+export type CodeMeta = {
+  host: "board" | "shim" | "vscode";
+  params: string[];
+  returns: string;
+  timeoutMs?: number;
+  memoryBytes?: number;
+};
+
 export interface SettingDef {
   key: string;
-  type: "string" | "number" | "boolean" | "object" | "array";
+  /** "code": the value is a .ts and .js file pair in the scope's code folder, never a store entry. */
+  type: "string" | "number" | "boolean" | "object" | "array" | "code";
+  code?: CodeMeta;
   scopes: SettingScope[];
   default?: unknown;
   /** What a reader gets with nothing set, for a key with no `default`. */
@@ -168,6 +179,8 @@ function checkType(type: SettingDef["type"], value: unknown): { ok: true } | { o
       return value !== null && typeof value === "object" && !Array.isArray(value)
         ? { ok: true }
         : { ok: false, reason: `expected object, got ${typeOf(value)}` };
+    case "code":
+      return { ok: false, reason: "a code setting lives in the team's code folder, not in a settings file" };
   }
 }
 

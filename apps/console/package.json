@@ -31,6 +31,7 @@
     "@mantine/spotlight": "catalog:",
     "@mattstack/app-kit": "workspace:*",
     "@mattstack/app-server": "workspace:*",
+    "@mattstack/code-settings": "workspace:*",
     "@mattstack/gate-kit": "workspace:*",
     "@mattstack/glance": "workspace:*",
     "@mattstack/mantine-tokyo": "workspace:*",

@@ -436,6 +436,11 @@ function otherTeamRemote(): Response {
   return json({ error: "another team's settings are local-only" }, 403);
 }
 
+/** Code settings are edited by the console's code editor, which reads them through its own routes. */
+function isCodeDef(def: { type: string }): boolean {
+  return def.type === "code";
+}
+
 function explainOpts(view: View, repo: string | undefined) {
   return view.other ? { repoIdentity: repo ?? null, team: view.team } : { repoIdentity: repo ?? null };
 }
@@ -509,7 +514,7 @@ export async function settingsHandler(
     if (view.other && !(opts.allowWrite ?? defaultAllowWrite)(req)) return otherTeamRemote();
     const mode = opts.allowComposite ?? false;
     const defs = rt.allDefs()
-      .filter((d) => d.key.startsWith(prefix))
+      .filter((d) => d.key.startsWith(prefix) && !isCodeDef(d))
       .map((d) => {
         const rows = withoutPersonal(rt.explainSetting(d.key, explainOpts(view, repo)), view.other);
         const effective = effectiveFromRows(d, rows);
@@ -551,7 +556,7 @@ export async function settingsHandler(
   if (path.startsWith(`${base}/explain/`) && req.method === "GET") {
     const key = decodeURIComponent(path.slice(`${base}/explain/`.length));
     const def = rt.getDef(key);
-    if (!def) return json({ error: `unknown setting "${key}"` }, 404);
+    if (!def || isCodeDef(def)) return json({ error: `unknown setting "${key}"` }, 404);
     const repo = normalizeRepo(url.searchParams.get("repo"));
     const view = resolveView(rt, url.searchParams.get("team") ?? undefined);
     if (view instanceof Response) return view;

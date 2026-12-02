@@ -9,6 +9,14 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test';
 
+/** The served row's code: ready, so the default Show picks keep it on the board. */
+const READY_CODE = {
+  ready: 'posted in Slack',
+  plan: [],
+  authorTurn: null,
+  reviewerTurn: null,
+};
+
 GlobalRegistrator.register({ url: 'http://localhost/' });
 
 // happy-dom has no EventSource; the board's SSE-push hook only needs one
@@ -54,6 +62,7 @@ const BOARD_DATA = {
   mrs: [
     {
       iid: 1,
+      code: READY_CODE,
       title: 'first mr title',
       webUrl: 'https://gitlab.example.com/g/p/-/merge_requests/1',
       author: { username: 'matt', name: 'Matthew Goodwin' },
@@ -91,6 +100,7 @@ const BOARD_DATA = {
     },
     {
       iid: 2,
+      code: READY_CODE,
       title: 'second mr title',
       webUrl: 'https://gitlab.example.com/g/p/-/merge_requests/2',
       author: { username: 'matt', name: 'Matthew Goodwin' },

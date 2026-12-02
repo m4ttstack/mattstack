@@ -296,7 +296,9 @@ export { readSection, currentStoreName, olderStoreNames, storeNameStatus, worstL
 export type { SectionRead, OlderNameRead, OlderLabel, StoreNameStatus } from "./settings/migrate.ts";
 
 export { getDef, allDefs, validateValue, isMigrated } from "./settings/registry-machinery.ts";
-export type { SettingDef, SettingScope, MigrationStep } from "./settings/registry-machinery.ts";
+export type { SettingDef, SettingScope, MigrationStep, CodeMeta } from "./settings/registry-machinery.ts";
+export { codeFileRel, codeInClone, codeWriteRefusal, readCode, removeCode, teamBoardSettings, unpublishedCode, writeCode, type CodeOrgOpts } from "./settings/code.ts";
+export type { CodeRead, CodeWriteRefusal } from "./settings/code.ts";
 export { checkSchema, validateJson, layerJsonSchema, formatIssuePath, firstIssueText, hasSchema } from "./settings/schema.ts";
 export type { SchemaIssue, JsonSchema } from "./settings/schema.ts";
 export { checkStores } from "./settings/check.ts";
