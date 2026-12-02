@@ -28,6 +28,8 @@ export interface FakeKey {
 export interface FakePush {
   tip: string;
   pusher: string;
+  /** When the forge says the push happened. */
+  at?: string;
 }
 
 export interface FakeForgeOpts {
@@ -197,7 +199,7 @@ export function fakeGitHub(opts: FakeForgeOpts): FakeForge {
       const record = opts.pushes?.[branch] ?? [];
       return page(
         record
-          .map((push, i) => ({ id: i + 1, before: i === 0 ? "0".repeat(40) : record[i - 1]!.tip, after: push.tip, ref: `refs/heads/${branch}`, activity_type: "push", actor: { login: push.pusher } }))
+          .map((push, i) => ({ id: i + 1, before: i === 0 ? "0".repeat(40) : record[i - 1]!.tip, after: push.tip, ref: `refs/heads/${branch}`, activity_type: "push", actor: { login: push.pusher }, timestamp: push.at ?? "2026-12-01T00:00:00Z" }))
           .reverse(),
       );
     }
@@ -344,7 +346,7 @@ export function fakeGitLab(opts: FakeForgeOpts): FakeForge {
         entries
           .map((e, i) => ({ order: i, e }))
           .reverse()
-          .map(({ e }) => ({ action_name: "pushed to", author_username: e.push.pusher, author: { username: e.push.pusher }, push_data: { commit_from: e.from, commit_to: e.push.tip, ref: e.branch, ref_type: "branch", action: "pushed" } })),
+          .map(({ e }) => ({ action_name: "pushed to", created_at: e.push.at ?? "2026-12-01T00:00:00Z", author_username: e.push.pusher, author: { username: e.push.pusher }, push_data: { commit_from: e.from, commit_to: e.push.tip, ref: e.branch, ref_type: "branch", action: "pushed" } })),
       );
     }
     const memberAll = /^projects\/acme%2Fwidgets\/members\/all\/(\d+)$/.exec(route);
