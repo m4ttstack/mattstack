@@ -104,6 +104,8 @@ export function ownerNotices(o: {
   restoreStopped?: ScopeId[];
   restored?: boolean;
   signers?: Partial<Record<ScopeId, Pusher>>;
+  /** Who pushed a tampered scope's newest change; a scope listed with null names no one. */
+  changers?: Partial<Record<ScopeId, Pusher | null>>;
   dryRun?: boolean;
 }): (Notice & { scope: ScopeId })[] {
   const due: [NoticeKind, ScopeId, string][] = [];
@@ -117,7 +119,8 @@ export function ownerNotices(o: {
   const out: (Notice & { scope: ScopeId })[] = [];
   for (const [kind, scope, what] of due) {
     if (!isNoticeRecipient(o.roles, scope, o.username)) continue;
-    const pusher = kind === "stale-signer" ? (o.signers?.[scope] ?? o.pusher) : o.pusher;
+    const pusher =
+      kind === "stale-signer" ? (o.signers?.[scope] ?? o.pusher) : (kind === "tampered" || kind === "reverted") && o.changers !== undefined && scope in o.changers ? (o.changers[scope] ?? null) : o.pusher;
     const notice = noticeFor(kind, scope, pusher, o.org);
     if (notice === null) continue;
     // A put-back and the hold it ended are one event to the owner, so they share a slot.

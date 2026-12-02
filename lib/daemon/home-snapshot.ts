@@ -680,6 +680,8 @@ export function startSnapshot(spec: SnapshotSpec, rawDeps: SnapshotDeps): Snapsh
   let pendingConverge: MovedOutcome | null = null;
   /** Set when a pull clears a conflict: a reset to origin moves the clone outside any pull, so that pull reads up-to-date and would skip the converge. */
   let convergeOwed = false;
+  /** What the last signed pull left each scope serving; a change with HEAD standing still still owes the pull hooks. */
+  let lastServe: string | null = null;
 
   let lastPullAt = 0;
   let lastPullError: string | null = null;
@@ -706,6 +708,7 @@ export function startSnapshot(spec: SnapshotSpec, rawDeps: SnapshotDeps): Snapsh
   let lastRunAt = 0;
   let lastCommit: { sha: string; message: string; at: number } | null = null;
   let lastCommitError: string | null = null;
+  let loggedCommitHold: string | null = null;
   let lastLoggedCommitError: string | null = null;
   let lastLoggedAddError: string | null = null;
   let lastLoggedPushError: string | null = null;
@@ -1188,7 +1191,9 @@ export function startSnapshot(spec: SnapshotSpec, rawDeps: SnapshotDeps): Snapsh
     }
     // A saved conflict whose commits add nothing still passes the layout gate
     // below before the reset, so it never lands on a layout this rt cannot read.
-    if (conflicted && !(await nothingAhead(branch, ahead))) return { outcome: "skipped", detail: conflicted.detail };
+    // A signed clone a person rebased by hand (origin's tip under HEAD) goes on to the checked pull, which re-signs it.
+    const signedRound = spec.signing !== undefined && (await spec.signing.active());
+    if (conflicted && !(signedRound && behind === 0) && !(await nothingAhead(branch, ahead))) return { outcome: "skipped", detail: conflicted.detail };
     // Asked even with nothing to pull: a clone already sitting on main's pointer (a hand pull, an older rt) is moved only from here.
     if (spec.pull?.gate) {
       let verdict: GateVerdict | null = null;
@@ -1224,7 +1229,6 @@ export function startSnapshot(spec: SnapshotSpec, rawDeps: SnapshotDeps): Snapsh
       loggedHold = null;
       if (!threw) loggedGateError = null;
     }
-    const signedRound = spec.signing !== undefined && (await spec.signing.active());
     if (conflicted) {
       // A signed clone moves only through the checked pull, which drops commits a rewrite already carried upstream.
       if (signedRound) {
@@ -1285,14 +1289,17 @@ export function startSnapshot(spec: SnapshotSpec, rawDeps: SnapshotDeps): Snapsh
   }
 
   /** The engine's own `git commit` for an unsigned org returns null here; a signed org commits through `commitSigned`. */
-  async function signedCommit(message: string, pathspec: string[]): Promise<{ exitCode: number; stderr: string } | null> {
+  async function signedCommit(message: string, pathspec: string[]): Promise<{ exitCode: number; stderr: string; held?: true } | null> {
     if (!spec.signing || !(await spec.signing.active())) return null;
     try {
       const made = await spec.signing.commit(message, pathspec);
       commitHeld = [...new Set([...commitHeld, ...made.held.map((h) => h.scope)])];
-      if (made.held.length > 0) deps.log.warn({ id: spec.id, held: made.held }, `${label}: ${heldSentence("commit", made.held[0]!.why)}`);
+      // A hold is policy, not a failure: said once while it stands, and status shows it as waiting.
+      const said = made.held.map((h) => heldSentence("commit", h.why)).join("\n");
+      if (made.held.length > 0 && said !== loggedCommitHold) deps.log.warn({ id: spec.id, held: made.held }, `${label}: ${heldSentence("commit", made.held[0]!.why)}`);
+      loggedCommitHold = made.held.length > 0 ? said : null;
       if (made.commit !== null) return { exitCode: 0, stderr: "" };
-      return { exitCode: 1, stderr: made.held.length > 0 ? made.held.map((h) => heldSentence("commit", h.why)).join("\n") : "nothing to commit" };
+      return made.held.length > 0 ? { exitCode: 1, stderr: said, held: true } : { exitCode: 1, stderr: "nothing to commit" };
     } catch (err) {
       return { exitCode: 1, stderr: redactCredentials(err instanceof Error ? err.message : String(err)) };
     }
@@ -1321,6 +1328,10 @@ export function startSnapshot(spec: SnapshotSpec, rawDeps: SnapshotDeps): Snapsh
       if (pulled.outcome !== "up-to-date") deps.log.info({ id: spec.id, held: pulled.scopesHeld }, `${label}: ${pulled.outcome}`);
     }
     if (pulled.record !== undefined) {
+      // Where each scope serves from, not which HEAD a tree entry names: a commit of this Mac's own moves that alone.
+      const serve = JSON.stringify(Object.entries(pulled.record.serve).map(([scope, e]) => [scope, e === undefined ? "none" : e.mode === "copy" ? e.manifestHash : e.mode]).sort(([a], [b]) => a!.localeCompare(b!)));
+      if (lastServe !== null && serve !== lastServe) convergeOwed = true;
+      lastServe = serve;
       try {
         // A restore pushes a commit that is not HEAD, so it checks this Mac may push at all: readAuthorization reads pull-only off an approved branch or without a role.
         const pushCommit = async (sha: string) => !(await authorization()).pullOnly && (await remoteGit(["push", "-q", "origin", `${sha}:refs/heads/${branch}`], PUSH_TIMEOUT_MS)).exitCode === 0;
@@ -1856,6 +1867,8 @@ export function startSnapshot(spec: SnapshotSpec, rawDeps: SnapshotDeps): Snapsh
         lastLoggedCommitError = null;
         deps.log.info({ sha, paths: plan.autoPaths.length, reason }, `${label}: committed`);
         deps.broadcast(`${spec.eventPrefix}:snapshot`, { sha, paths: plan.autoPaths, reason });
+      } else if ("held" in commitResult && commitResult.held) {
+        lastCommitError = null;
       } else {
         lastCommitError = commitResult.stderr;
         if (commitResult.stderr !== lastLoggedCommitError) {
@@ -1901,6 +1914,8 @@ export function startSnapshot(spec: SnapshotSpec, rawDeps: SnapshotDeps): Snapsh
           lastLoggedCommitError = null;
           deps.log.info({ sha, paths: commitPaths.length, reason }, `${label}: committed`);
           deps.broadcast(`${spec.eventPrefix}:snapshot`, { sha, paths: commitPaths, reason });
+        } else if ("held" in commitResult && commitResult.held) {
+          lastCommitError = null;
         } else {
           lastCommitError = commitResult.stderr;
           if (commitResult.stderr !== lastLoggedCommitError) {

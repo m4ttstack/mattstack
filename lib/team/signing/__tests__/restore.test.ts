@@ -5,7 +5,7 @@ import { cleanupOrgWorlds } from "../../__tests__/org-world.ts";
 import { checkedPull } from "../checked-pull.ts";
 import { commitSigned } from "../commit-signed.ts";
 import { manifestHash } from "../manifest.ts";
-import { restoreRewound } from "../restore.ts";
+import { manifestsIn, restoreRewound } from "../restore.ts";
 import { loadTrustRecord, type TrustRecord } from "../trust-store.ts";
 import type { ScopeId } from "../types.ts";
 import { walk } from "../walk.ts";
@@ -49,6 +49,21 @@ async function walkedFromConversion(w: ChainWorld, tip: string) {
 function pushResult(w: ChainWorld, result: string): void {
   w.git_("push", "-q", "origin", `${result}:refs/heads/main`);
 }
+
+test("every manifest in a tip's history is found, one a merge hid from the path's history too", async () => {
+  const w = await chainWorld();
+  const base = headOf(w);
+  w.git_("checkout", "-q", "-b", "side");
+  const l1 = await w.change({ scope: "team:widgets", edit: setTitle("l1"), signer: "dev2" });
+  w.git_("checkout", "-q", base, "--", "mattstack/teams/widgets");
+  w.git_("commit", "-qm", "side: widgets as it was");
+  w.git_("checkout", "-q", "main");
+  writeFileSync(join(w.root, "mattstack/org/notes.md"), "main\n");
+  w.git_("add", "-A");
+  w.git_("commit", "-qm", "main: unrelated");
+  w.git_("merge", "-q", "--no-edit", "side");
+  expect((await manifestsIn(w.git, headOf(w), "team:widgets")).map((s) => s.commit)).toContain(l1.commit);
+});
 
 describe("restoreRewound", () => {
   test("a force-push that drops accepted links is restored link for link with original signatures", async () => {
@@ -158,6 +173,25 @@ describe("restoreRewound", () => {
     const r = await restore(w, record, w.git_("rev-parse", TIP).trim());
     expect(r).toEqual({ stopped: { scope: "team:widgets" as ScopeId, reason: expect.stringContaining("already follows") } });
     expect(headOf(w)).toBe(l2.commit);
+  });
+
+  test("a restore that stopped is not rebuilt while the mark and the tip stand still", async () => {
+    const { w, record } = await rewound();
+    const here = headOf(w);
+    w.git_("reset", "-q", "--hard", w.conversion);
+    await w.change({ scope: "team:widgets", edit: setTitle("someone else"), signer: "dev2" });
+    w.git_("push", "-q", "-f", "origin", "main");
+    w.git_("reset", "-q", "--hard", here);
+    w.git_("fetch", "-q", "origin");
+    const tip = w.git_("rev-parse", TIP).trim();
+    let calls = 0;
+    const counted = { run: (args: string[]) => (calls++, w.git.run(args)), bytes: (args: string[], stdin?: string) => (calls++, w.git.bytes(args, stdin)) };
+    const first = await restoreRewound({ git: counted, p: w.p, record, tip, username: "dev1" });
+    const firstCalls = calls;
+    calls = 0;
+    const second = await restoreRewound({ git: counted, p: w.p, record, tip, username: "dev1" });
+    expect(second).toEqual(first);
+    expect(calls).toBeLessThan(firstCalls / 2);
   });
 
   test("restore never runs on a member's Mac", async () => {

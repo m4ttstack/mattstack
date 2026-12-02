@@ -51,6 +51,8 @@ export interface Probes {
    */
   readPrefix(path: string): string | null;
   readDir(path: string): string[];
+  /** readDir that throws when the folder is missing or cannot be listed, for a caller that must never take a failed listing for an empty folder. */
+  listDir(path: string): string[];
   readlink(path: string): string | null;
   writeFile(path: string, content: string, mode?: number): void;
   /** Adds `content` to the end of `path`, creating the file when it is missing. */
@@ -324,6 +326,10 @@ export function createRealProbes(): Probes {
       } catch {
         return []; // missing or unreadable — matches the fake, and every other read on this seam
       }
+    },
+
+    listDir(path) {
+      return readdirSync(path);
     },
 
     readlink(path) {

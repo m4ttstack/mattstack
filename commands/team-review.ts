@@ -94,7 +94,7 @@ function parseScope(args: string[]): ScopeId | null {
 async function pickHeldScope(deps: ReviewDeps, slug: string, json: boolean): Promise<ScopeId> {
   if (!deps.isTTY() || json || process.env.RT_BATCH) throw NO_SCOPE();
   const c = await orgContext(deps.probes, slug, { signing: deps.signing ?? realOrgSigning() });
-  const held = (Object.entries(c.record?.outcomes ?? {}) as [ScopeId, { kind: string }][]).filter(([, o]) => o.kind === "stale-signer").map(([s]) => s);
+  const held = (Object.entries(c.record?.outcomes ?? {}) as [ScopeId, { kind: string }][]).filter(([s, o]) => o.kind === "stale-signer" && c.record?.local[s] === undefined).map(([s]) => s);
   if (held.length === 0) throw new UserActionableError("review-nothing-held", `Nothing in the ${slug} org waits for a review`);
   const picked = await (deps.pickScope ?? realReviewDeps().pickScope!)(held);
   if (picked === null) throw NO_SCOPE();
@@ -108,6 +108,7 @@ async function heldChange(deps: ReviewDeps, slug: string, scope: ScopeId): Promi
   if (!c.signed || c.record === null) throw new UserActionableError("review-not-signed", `The ${slug} org's data is not signed on this Mac, so there is nothing to review`);
   const outcome = c.record.outcomes[scope];
   if (outcome?.kind !== "stale-signer") throw new UserActionableError("review-nothing-held", `Nothing in ${scopeName(scope)} waits for a review`);
+  if (c.record.local[scope] !== undefined) throw new UserActionableError("review-decided", `You already decided on the change to ${scopeName(scope)}`, {}, { why: "rt publishes that decision with the next push, and a second one would split the org's history." });
   if (outcome.link === undefined) throw new UserActionableError("review-needs-a-check", `rt needs a fresh check of ${scopeName(scope)} first`, {}, { next: `rt team pull --team ${slug}` });
   // The held link itself, never whatever sits at the tip on top of it.
   const stale = await manifestAt(c.git, outcome.link.commit, scope);

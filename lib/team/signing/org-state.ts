@@ -1,17 +1,26 @@
 import { ORG_STORE_REL } from "../../../packages/rt-client/src/settings/paths.ts";
 import { MARKER_REL, orgStateFrom, type OrgState } from "./authority.ts";
-import { blob, lsTree, type Git } from "./git.ts";
+import { blobs, type Git } from "./git.ts";
 import { KEYS_REL } from "./manifest.ts";
 import { MAX_FILE_BYTES } from "./scopes.ts";
 
-/** Each path's text at `treeish`; null where it is absent, not a blob, or larger than a signed file may be. */
+/**
+ * Each path's text at `treeish`, listing only those paths and reading their blobs in one batch; null where a path is
+ * absent, not a blob, or larger than a signed file may be.
+ */
 export async function readTexts(git: Git, treeish: string, paths: string[]): Promise<Map<string, string | null>> {
-  const tree = new Map((await lsTree(git, treeish)).map((e) => [e.path, e]));
-  const out = new Map<string, string | null>();
-  for (const p of paths) {
-    const e = tree.get(p);
-    out.set(p, e === undefined || e.type !== "blob" || (e.size ?? 0) > MAX_FILE_BYTES ? null : new TextDecoder().decode(await blob(git, e.oid)));
+  const out = new Map<string, string | null>(paths.map((p) => [p, null]));
+  if (paths.length === 0) return out;
+  const listed = await git.run(["ls-tree", "-z", "-l", "--full-tree", treeish, "--", ...paths]);
+  if (listed.code !== 0) throw new Error(`git ls-tree failed (exit ${listed.code})`);
+  const found = new Map<string, string>();
+  for (const row of listed.stdout.split("\0")) {
+    const m = /^\d+ blob ([0-9a-f]{40,64}) +(\d+)\t(.+)$/.exec(row);
+    if (m !== null && Number(m[2]) <= MAX_FILE_BYTES) found.set(m[3]!, m[1]!);
   }
+  const wanted = paths.filter((p) => found.has(p));
+  const bodies = await blobs(git, wanted.map((p) => found.get(p)!));
+  wanted.forEach((p, i) => out.set(p, new TextDecoder().decode(bodies[i]!)));
   return out;
 }
 

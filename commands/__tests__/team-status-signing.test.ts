@@ -4,7 +4,7 @@ import { join } from "path";
 import { cleanupOrgWorlds, orgWorld } from "../../lib/team/__tests__/org-world.ts";
 import { chainWorld, setTitle, type ChainWorld } from "../../lib/team/signing/__tests__/chain-world.ts";
 import { walkToHead } from "../../lib/team/signing/__tests__/records.ts";
-import { revertScope } from "../../lib/team/signing/revert.ts";
+import { keepScope, revertScope } from "../../lib/team/signing/revert.ts";
 import { renderPlain } from "../../lib/ui/out-plain.ts";
 import * as out from "../../lib/ui/out.ts";
 import { signingBlocks, teamStatus, type TeamDeps } from "../team.ts";
@@ -58,6 +58,16 @@ describe("rt team status --json signing", () => {
     const s = await signing(w);
     expect(s.anchored).toBe(true);
     expect(s.held).toEqual([{ scope: "team:widgets", reason: "stale-signer", since: expect.any(String), by: { name: "dev2", verified: true }, files: [TEAM_STORE], clears: "review" }]);
+  });
+
+  test("a reviewed stale signer's scope waits for the push and no longer asks for a review", async () => {
+    const w = await chainWorld();
+    await w.change({ scope: "team:widgets", edit: setTitle("by a leaver"), signer: "dev2" });
+    w.live.setKeyListed("dev2", "no");
+    const record = await walkToHead(w);
+    await keepScope({ git: w.git, p: w.p, org: "acme", record, scope: "team:widgets", signer: w.signers.dev1!, identity: w.identity, branch: w.branch });
+    const s = await signing(w);
+    expect(s.held).toEqual([expect.objectContaining({ scope: "team:widgets", reason: "waiting", clears: "wait" })]);
   });
 
   test("a save the signing step held waits for its push, and status names the scope", async () => {

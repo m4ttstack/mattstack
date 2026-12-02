@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, setDefaultTimeout, spyOn, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
 import { trustCopyDir, trustOrgDir, trustRecordPath } from "../../../../packages/rt-client/src/settings/trust-paths.ts";
 import { cleanupOrgWorlds } from "../../__tests__/org-world.ts";
 import { manifestHash, manifestPath } from "../manifest.ts";
-import { applyWalk, loadTrustRecord, recordLocalSign, releaseTrustLock, saveTrustRecord, StaleWalkError, withTrustLock, writeScopeCopy, type TrustRecord } from "../trust-store.ts";
+import { applyWalk, loadTrustRecord, recordLocalSign, saveTrustRecord, StaleWalkError, withTrustLock, writeScopeCopy, type TrustRecord } from "../trust-store.ts";
 import type { AcceptedLink, ScopeId, TrustState } from "../types.ts";
 import { walk } from "../walk.ts";
 import { chainWorld, setTitle, type ChainWorld } from "./chain-world.ts";
@@ -31,7 +31,7 @@ async function freshRecord(w: ChainWorld, o: { branch?: string; state?: TrustSta
 async function walkAndApply(w: ChainWorld, record: TrustRecord, o: { tip?: string; head?: string } = {}): Promise<TrustRecord> {
   const tip = o.tip ?? head(w);
   const result = await walk({ git: w.git, identity: w.identity, branch: record.branch, state: record.state, tip, live: w.live, choices: record.choices });
-  return applyWalk({ git: w.git, record, result, tip, head: o.head ?? tip });
+  return applyWalk({ git: w.git, record, result, tip, head: o.head ?? tip, first: loadTrustRecord(record.org, record.branch) === null });
 }
 
 const titleIn = (dir: string) => JSON.parse(readFileSync(join(dir, TEAM_STORE), "utf8"))["board.title"];
@@ -44,6 +44,25 @@ describe("trust record", () => {
     saveTrustRecord(record);
     expect(loadTrustRecord("acme", "main")).toEqual(record);
     expect(loadTrustRecord("acme", "other")).toBeNull();
+  });
+
+  test("a write the filesystem accepts only part of is finished before the record is published", async () => {
+    const w = await chainWorld();
+    const record = await freshRecord(w);
+    const fs = await import("fs");
+    const write = fs.writeSync;
+    const spy = spyOn(fs, "writeSync").mockImplementation(((fd: number, data: string | Uint8Array, offset?: number, length?: number) => {
+      const bytes = typeof data === "string" ? Buffer.from(data) : Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+      const from = typeof offset === "number" ? offset : 0;
+      const len = typeof length === "number" ? length : bytes.length - from;
+      return write(fd, bytes.subarray(from, from + Math.max(1, Math.floor(len / 2))));
+    }) as typeof fs.writeSync);
+    try {
+      saveTrustRecord(record);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(loadTrustRecord("acme", "main")).toEqual(record);
   });
 
   test("an unparseable record throws rather than reading as absent", async () => {
@@ -87,6 +106,103 @@ describe("trust record", () => {
     expect(statSync(join(dir, TEAM_STORE)).mode & 0o777).toBe(0o600);
   });
 
+  /** Records each folder fsync (by the path its descriptor was opened on) and each rename, in order; `failSync` fails one folder's first sync. */
+  async function watchSyncs(failSync?: string) {
+    const fs = await import("fs");
+    const [open, fsync, rename] = [fs.openSync, fs.fsyncSync, fs.renameSync];
+    const pathOf = new Map<number, string>();
+    const events: string[] = [];
+    let failed = false;
+    const spies = [
+      spyOn(fs, "openSync").mockImplementation(((path: string, flags: string, mode?: number) => {
+        const fd = open(path, flags, mode);
+        if (flags === "r") pathOf.set(fd, String(path));
+        return fd;
+      }) as typeof fs.openSync),
+      spyOn(fs, "fsyncSync").mockImplementation(((fd: number) => {
+        const path = pathOf.get(fd);
+        if (path !== undefined && path === failSync && !failed) {
+          failed = true;
+          throw new Error("EIO: the folder could not be synced");
+        }
+        fsync(fd);
+        if (path !== undefined) events.push(`sync ${path}`);
+      }) as typeof fs.fsyncSync),
+      spyOn(fs, "renameSync").mockImplementation(((from: string, to: string) => {
+        rename(from, to);
+        events.push(`rename ${to}`);
+      }) as typeof fs.renameSync),
+    ];
+    return { events, restore: () => spies.forEach((spy) => spy.mockRestore()) };
+  }
+
+  test("a branch's first copy syncs every folder it creates into its parent before the copy is renamed into place", async () => {
+    const w = await chainWorld();
+    saveTrustRecord(await freshRecord(w));
+    const hash = (await link(w, "team:widgets", w.conversion)).manifestHash;
+    const watch = await watchSyncs();
+    try {
+      await writeScopeCopy(w.git, "acme", "main", "team:widgets", w.conversion, hash);
+    } finally {
+      watch.restore();
+    }
+    const org = trustOrgDir("acme");
+    const published = watch.events.indexOf(`rename ${trustCopyDir("acme", "main", "team:widgets", hash)}`);
+    expect(published).toBeGreaterThan(0);
+    for (const parent of [org, join(org, "copies"), join(org, "copies", "main")]) {
+      const synced = watch.events.indexOf(`sync ${parent}`);
+      expect([parent, synced >= 0 && synced < published]).toEqual([parent, true]);
+    }
+  });
+
+  test("a parent whose sync failed is synced again on the retry, though its folder now exists", async () => {
+    const w = await chainWorld();
+    saveTrustRecord(await freshRecord(w));
+    const hash = (await link(w, "team:widgets", w.conversion)).manifestHash;
+    const copies = join(trustOrgDir("acme"), "copies");
+    let watch = await watchSyncs(copies);
+    try {
+      await expect(writeScopeCopy(w.git, "acme", "main", "team:widgets", w.conversion, hash)).rejects.toThrow("EIO");
+    } finally {
+      watch.restore();
+    }
+    watch = await watchSyncs();
+    try {
+      await writeScopeCopy(w.git, "acme", "main", "team:widgets", w.conversion, hash);
+    } finally {
+      watch.restore();
+    }
+    expect(watch.events).toContain(`sync ${copies}`);
+  });
+
+  test("a copy whose folder sync failed after the rename is synced on the next write before any record names it", async () => {
+    const w = await chainWorld();
+    const hash = (await link(w, "team:widgets", w.conversion)).manifestHash;
+    const parent = dirname(trustCopyDir("acme", "main", "team:widgets", hash));
+    const fs = await import("fs");
+    const open = fs.openSync;
+    let failNext = true;
+    const synced: string[] = [];
+    const spy = spyOn(fs, "openSync").mockImplementation(((path: string, flags: string, mode?: number) => {
+      if (String(path) === parent && flags === "r") {
+        if (failNext) {
+          failNext = false;
+          throw new Error("EIO: the folder could not be synced");
+        }
+        synced.push(String(path));
+      }
+      return open(path, flags, mode);
+    }) as typeof fs.openSync);
+    try {
+      await expect(writeScopeCopy(w.git, "acme", "main", "team:widgets", w.conversion, hash)).rejects.toThrow("EIO");
+      expect(existsSync(trustCopyDir("acme", "main", "team:widgets", hash))).toBe(true);
+      await writeScopeCopy(w.git, "acme", "main", "team:widgets", w.conversion, hash);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(synced).toEqual([parent]);
+  });
+
   test("a tampered tip serves the copy of the last accepted link", async () => {
     const w = await chainWorld();
     const before = await link(w, "team:widgets", w.conversion);
@@ -102,7 +218,7 @@ describe("trust record", () => {
     const state = await initialState(w);
     delete state.scopes["team:widgets"];
     const record = await freshRecord(w, { state });
-    const after = await applyWalk({ git: w.git, record, result: { outcomes: { org: { kind: "accepted", link: state.scopes.org! }, "team:widgets": { kind: "waiting", at: null } }, state }, tip: head(w), head: head(w) });
+    const after = await applyWalk({ git: w.git, record, result: { outcomes: { org: { kind: "accepted", link: state.scopes.org! }, "team:widgets": { kind: "waiting", at: null } }, state }, tip: head(w), head: head(w), first: true });
     expect(after.serve["team:widgets"]).toEqual({ mode: "held" });
     expect(after.serve.org).toEqual({ mode: "tree", head: head(w) });
   });
@@ -230,52 +346,115 @@ describe("trust record", () => {
     const tip = (await w.change({ scope: "team:widgets", edit: setTitle("next"), signer: "dev2" })).commit;
     const result = await walk({ git: w.git, identity: w.identity, branch: w.branch, state: first.state, tip, live: w.live });
     const copy = trustCopyDir("acme", "main", "team:widgets", result.state.scopes["team:widgets"]!.manifestHash);
-    const lock = `${trustRecordPath("acme", "main")}.lock`;
-    mkdirSync(lock);
+    const marker = join(`${trustRecordPath("acme", "main")}.lock`, "holder");
+    mkdirSync(dirname(marker), { recursive: true });
+    writeFileSync(marker, `${Date.now()} ${process.pid}-holder`);
     const pending = applyWalk({ git: w.git, record: first, result, tip, head: tip });
     for (let i = 0; i < 100 && !existsSync(copy); i++) await Bun.sleep(20);
     rmSync(copy, { recursive: true });
-    rmSync(lock, { recursive: true });
+    rmSync(marker);
     const saved = await pending;
     expect(saved.serve["team:widgets"]).toEqual({ mode: "tree", head: tip });
     expect(titleIn(copy)).toBe("next");
   });
 
-  test("a lock that cannot be taken over is refused and the write never runs", async () => {
-    const w = await chainWorld();
-    saveTrustRecord(await freshRecord(w));
-    mkdirSync(`${trustRecordPath("acme", "main")}.lock`);
-    chmodSync(trustOrgDir("acme"), 0o555);
+  const LOCK = () => `${trustRecordPath("acme", "main")}.lock`;
+  const plantMarker = (name: string, text: string) => {
+    mkdirSync(LOCK(), { recursive: true });
+    writeFileSync(join(LOCK(), name), text);
+  };
+
+  test("a live writer's marker makes another writer wait, then refuse; its write never runs and the marker stays", async () => {
+    await chainWorld();
+    plantMarker("live", `${Date.now()} ${process.pid}-live`);
     let ran = false;
-    try {
-      await expect(withTrustLock("acme", "main", () => (ran = true), { tries: 1, waitMs: 1 })).rejects.toThrow();
-    } finally {
-      chmodSync(trustOrgDir("acme"), 0o755);
-    }
+    await expect(withTrustLock("acme", "main", () => (ran = true), { tries: 2, waitMs: 1 })).rejects.toThrow("another writer still holds it");
+    expect(ran).toBe(false);
+    expect(readdirSync(LOCK())).toEqual(["live"]);
+  });
+
+  test("a marker whose writer has exited is cleared, and the write runs and leaves no marker of its own", async () => {
+    await chainWorld();
+    plantMarker("gone", `${Date.now()} 2147483646-gone`);
+    let ran = false;
+    await withTrustLock("acme", "main", () => (ran = true), { tries: 2, waitMs: 1 });
+    expect(ran).toBe(true);
+    expect(readdirSync(LOCK())).toEqual([]);
+  });
+
+  test("a live writer keeps its marker however long it holds it; a marker whose pid now runs a later process is cleared", async () => {
+    await chainWorld();
+    const started = Math.round(performance.timeOrigin);
+    plantMarker("asleep", `${Date.now() - 60 * 60_000} ${process.pid}-asleep ${started}`);
+    let ran = false;
+    await expect(withTrustLock("acme", "main", () => (ran = true), { tries: 2, waitMs: 1 })).rejects.toThrow("another writer still holds it");
+    expect(ran).toBe(false);
+    rmSync(join(LOCK(), "asleep"));
+    plantMarker("reused", `${Date.now()} ${process.pid}-reused ${started - 60 * 60_000}`);
+    await withTrustLock("acme", "main", () => (ran = true), { tries: 2, waitMs: 1 });
+    expect(ran).toBe(true);
+  });
+
+  test("a withdrawn announce never publishes its marker at the same path again", async () => {
+    await chainWorld();
+    const { withMarkerLock } = await import("../marker-lock.ts");
+    const fs = await import("fs");
+    const dir = LOCK();
+    const announced: string[] = [];
+    let planted = false;
+    const io = {
+      readDir: (path: string) => fs.readdirSync(path),
+      exists: (path: string) => fs.existsSync(path),
+      readFile: (path: string) => (fs.existsSync(path) ? fs.readFileSync(path, "utf8") : null),
+      writeFile: (path: string, data: string) => fs.writeFileSync(path, data),
+      mkdirp: (path: string) => fs.mkdirSync(path, { recursive: true }),
+      rename: (from: string, to: string) => {
+        fs.renameSync(from, to);
+        announced.push(to);
+        // Another writer announces right after this one: this one withdraws and must come back under a new name.
+        if (!planted) {
+          planted = true;
+          fs.writeFileSync(join(dir, "other"), `${Date.now()} ${process.pid}-other`);
+          setTimeout(() => fs.rmSync(join(dir, "other"), { force: true }), 5);
+        }
+      },
+      removeFile: (path: string) => fs.rmSync(path, { force: true }),
+    };
+    await withMarkerLock(io, dir, () => undefined, { tries: 50, waitMs: 4, busy: () => new Error("busy") });
+    expect(announced.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(announced).size).toBe(announced.length);
+  });
+
+  test("a marker that is there but cannot be read counts as a live writer", async () => {
+    await chainWorld();
+    mkdirSync(join(LOCK(), "unreadable"), { recursive: true });
+    let ran = false;
+    await expect(withTrustLock("acme", "main", () => (ran = true), { tries: 2, waitMs: 1 })).rejects.toThrow();
     expect(ran).toBe(false);
   });
 
-  test("a lock whose owner is still running is never taken over, however long the wait", async () => {
+  test("a lock folder that cannot be listed refuses rather than reading as free", async () => {
     await chainWorld();
-    const lock = `${trustRecordPath("acme", "main")}.lock`;
-    mkdirSync(lock, { recursive: true });
-    writeFileSync(join(lock, "owner"), `${process.pid}-live`);
+    mkdirSync(dirname(LOCK()), { recursive: true });
+    writeFileSync(LOCK(), "not a folder");
     let ran = false;
-    await expect(withTrustLock("acme", "main", () => (ran = true), { tries: 1, waitMs: 1 })).rejects.toThrow("still running");
+    await expect(withTrustLock("acme", "main", () => (ran = true), { tries: 2, waitMs: 1 })).rejects.toThrow();
     expect(ran).toBe(false);
-    expect(readFileSync(join(lock, "owner"), "utf8")).toBe(`${process.pid}-live`);
   });
 
-  test("a takeover is not undone by the old holder's release", async () => {
+  test("writers racing for one record never run together", async () => {
     await chainWorld();
-    const lock = `${trustRecordPath("acme", "main")}.lock`;
-    mkdirSync(lock, { recursive: true });
-    writeFileSync(join(lock, "owner"), "old");
-    await withTrustLock("acme", "main", () => {
-      releaseTrustLock("acme", "main", "old");
-      expect(existsSync(lock)).toBe(true);
-    }, { tries: 1, waitMs: 1 });
-    expect(existsSync(lock)).toBe(false);
+    let inside = 0;
+    let most = 0;
+    const work = () =>
+      withTrustLock("acme", "main", async () => {
+        inside++;
+        most = Math.max(most, inside);
+        await Bun.sleep(5);
+        inside--;
+      }, { tries: 400, waitMs: 2 });
+    await Promise.all(Array.from({ length: 6 }, work));
+    expect(most).toBe(1);
   });
 
   test("a walk from a state another writer already moved past is refused and the saved record is left alone", async () => {
@@ -286,6 +465,19 @@ describe("trust record", () => {
     const result = await walk({ git: w.git, identity: w.identity, branch: w.branch, state: stale.state, tip: w.conversion, live: w.live });
     await expect(applyWalk({ git: w.git, record: stale, result, tip: w.conversion, head: tip })).rejects.toBeInstanceOf(StaleWalkError);
     expect(loadTrustRecord("acme", "main")).toEqual(newer);
+  });
+
+  test("a walk whose saved record was removed meanwhile is stale, and does not bring the record back", async () => {
+    const w = await chainWorld();
+    const record = await walkAndApply(w, await freshRecord(w));
+    const tip = (await w.change({ scope: "team:widgets", edit: setTitle("next"), signer: "dev2" })).commit;
+    const result = await walk({ git: w.git, identity: w.identity, branch: w.branch, state: record.state, tip, live: w.live });
+    // As forgetTrustRecord does: the record and its branch's copies both go.
+    rmSync(trustRecordPath("acme", "main"));
+    rmSync(join(trustOrgDir("acme"), "copies", "main"), { recursive: true });
+    await expect(applyWalk({ git: w.git, record, result, tip, head: tip })).rejects.toBeInstanceOf(StaleWalkError);
+    expect(loadTrustRecord("acme", "main")).toBeNull();
+    expect(existsSync(join(trustOrgDir("acme"), "copies", "main"))).toBe(false);
   });
 
   test("fields a walk does not decide come from the saved record", async () => {

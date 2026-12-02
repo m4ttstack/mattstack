@@ -14,6 +14,7 @@ import { mattstackFloor } from "../setup/mattstack-floor.ts";
 import { createRealProbes } from "../setup/probes.ts";
 import { scopeOfManifestPath } from "../team/signing/manifest.ts";
 import { gitAt, isAncestor } from "../team/signing/git.ts";
+import { forgetUndoneSign } from "../team/signing/trust-store.ts";
 import { scopeOf } from "../team/signing/scopes.ts";
 import type { ScopeId } from "../team/signing/types.ts";
 import { commitInOrg, heldSentence, pullOrg, scopeHeldSentence, type OrgSigning } from "../team/signing/org-writes.ts";
@@ -218,6 +219,8 @@ export type OrgCloneGit = {
   pull(clone: string, tip: string): Promise<GitOut & { held?: string[] }>;
   /** Commits the clone's whole index, as `git commit` does; stdout carries git's `[branch sha] subject` line. */
   commit(clone: string, message: string): Promise<GitOut & { held?: string; heldScopes?: ScopeId[] }>;
+  /** Moves HEAD back off `sha` while HEAD is still exactly it, and takes back any local link that commit recorded. */
+  undo?(clone: string, sha: string, reflog: string): Promise<GitOut>;
 };
 
 /** The signing scope a pack folder inside an org clone belongs to. */
@@ -249,6 +252,11 @@ export function realOrgCloneGit(signing?: OrgSigning): OrgCloneGit {
       if (r.outcome === "held") return { code: 1, stdout: "", stderr: heldSentence("pull", r.why ?? "rt could not check the org's changes") };
       if (r.outcome === "refused" || r.outcome === "conflict") return { code: 1, stdout: "", stderr: r.why ?? `the pull ${r.outcome === "conflict" ? "clashed with your changes" : "was refused"}` };
       return { code: 0, stdout: r.outcome === "up-to-date" ? "" : r.outcome, stderr: "", ...(held.length > 0 ? { held } : {}) };
+    },
+    async undo(clone, sha, reflog) {
+      const move = await probes.exec(["git", "update-ref", "-m", reflog, "HEAD", `${sha}~1`, sha], { cwd: clone });
+      if (move.code === 0) await forgetUndoneSign({ git: gitAt(clone), org: orgOfClone(clone), branch: (await probes.exec(["git", "symbolic-ref", "-q", "--short", "HEAD"], { cwd: clone })).stdout.trim(), undone: sha });
+      return { code: move.code, stdout: move.stdout, stderr: move.stderr };
     },
     async commit(clone, message) {
       try {
@@ -1062,7 +1070,10 @@ export async function syncPack(pack: PackInfo, engine: SyncEngine, deps: SyncDep
     if (made.length === 0) return null;
     const sha = made[0]!.sha;
     if (sha === null) return "rt left it in place";
-    const move = await deps.run("git", ["update-ref", "-m", `rt skills sync: undo ${pack.name} v${bumpAfter}`, "HEAD", `${sha}~1`, sha], { cwd: pack.dir });
+    const reflog = `rt skills sync: undo ${pack.name} v${bumpAfter}`;
+    const clone = orgCloneTop(pack.dir);
+    const orgGit = clone === null ? undefined : (deps.orgGit ?? realOrgCloneGit());
+    const move = clone !== null && orgGit?.undo !== undefined ? await orgGit.undo(clone, sha, reflog) : await deps.run("git", ["update-ref", "-m", reflog, "HEAD", `${sha}~1`, sha], { cwd: pack.dir });
     if (move.code === 0) {
       made.length = 0;
       return null;

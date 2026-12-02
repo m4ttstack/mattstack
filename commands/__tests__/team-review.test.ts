@@ -194,6 +194,23 @@ describe("rt team review", () => {
     expect((await outcomesElsewhere(w))["team:widgets"]?.kind).toBe("accepted");
   });
 
+  for (const [first, second] of [["--keep", "--put-back"], ["--keep", "--keep"], ["--put-back", "--keep"]] as const) {
+    test(`a second decision (${first} then ${second}) before the push is refused, so the chain never forks`, async () => {
+      const { w, deps } = await staleWorld();
+      await teamReview(["widgets", first, "--team", "acme"], {}, deps);
+      const decided = headOf(w);
+      const io = captureOut();
+      try {
+        expect(await runExit(() => teamReview(["widgets", second, "--team", "acme"], {}, deps))).toBe(2);
+        expect(io.stderr()).toContain("You already decided on the change to the widgets team");
+      } finally {
+        io.restore();
+      }
+      expect(headOf(w)).toBe(decided);
+      expect((await outcomesElsewhere(w))["team:widgets"]?.kind).toBe("accepted");
+    });
+  }
+
   test("signedAt dates the held link's commit, not a later commit on top", async () => {
     const { w, stale, deps, printed } = await staleWorld();
     const linkDate = w.git_("log", "-1", "--format=%cI", stale.commit).trim();

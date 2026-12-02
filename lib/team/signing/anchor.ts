@@ -1,14 +1,12 @@
-import { rmSync } from "fs";
 import { UserActionableError } from "../../errors.ts";
-import { trustRecordPath } from "../../../packages/rt-client/src/settings/trust-paths.ts";
 import { parseForgeRemote } from "../forge.ts";
-import { checkOrg } from "./check-org.ts";
 import { blobs, isAncestor, mergeBase, type Git } from "./git.ts";
 import { validBranch } from "../org-marker.ts";
 import { manifestHash, manifestPath, parseManifest } from "./manifest.ts";
 import { orgIsSigned, trustRecordBranchOf } from "../../../packages/rt-client/src/settings/trust-serve.ts";
 import type { Probes } from "../../setup/probes.ts";
-import { loadTrustRecord, saveTrustRecord, withTrustLock, type TrustRecord } from "./trust-store.ts";
+import { applyWalk, loadTrustRecord, readTrustRecordText, UNREADABLE, type TrustRecord } from "./trust-store.ts";
+import { walk } from "./walk.ts";
 import { FORGE_HANDLE_RE, type FileEntry, type LiveChecks, type Manifest, type OrgIdentity, type ScopeId, type TrustState } from "./types.ts";
 import { scopesAt } from "./scopes.ts";
 
@@ -102,7 +100,8 @@ export function inviteAnchor(p: Pick<Probes, "home">, slug: string): Anchor | nu
  */
 async function manifestOnLine(git: Git, mark: string, scope: ScopeId, want: { manifestHash: string; seq: number }): Promise<{ atMark: boolean; first: string; manifest: Manifest } | null> {
   const path = manifestPath(scope);
-  const listed = await git.run(["rev-list", "--topo-order", mark, "--", path]);
+  // --full-history: a held link can sit on a merge parent whose manifest the merge did not keep.
+  const listed = await git.run(["rev-list", "--topo-order", "--full-history", mark, "--", path]);
   if (listed.code !== 0) return null;
   const commits = [...new Set([mark, ...listed.stdout.split("\n").filter(Boolean)])];
   const names = await git.bytes(["cat-file", "--batch-check=%(objectname) %(objecttype)"], `${commits.map((c) => `${c}:${path}`).join("\n")}\n`);
@@ -133,6 +132,9 @@ function servableAt(snap: { entries: FileEntry[]; violations: string[] } | undef
 function refused(code: string, message: string, why: string): UserActionableError {
   return new UserActionableError(code, message, {}, { why });
 }
+
+const recordExists = (): UserActionableError =>
+  refused("anchor-record-exists", "This Mac already trusts a state of the org", "Accepting the anchor replaces what this Mac trusts now, so it has to be confirmed.");
 
 /**
  * The trust state an anchor starts from. The walked history runs from start to the mark; a held scope's anchored link
@@ -167,15 +169,9 @@ export async function acceptAnchor(o: { org: string; anchor: Anchor; git: Git; l
   if (o.knownIdentity !== null && !sameIdentity(o.knownIdentity, anchor.identity)) {
     throw refused("anchor-identity-mismatch", "This anchor is for a different org repo", `It names ${anchor.identity.host}/${anchor.identity.path}; this Mac's org is ${o.knownIdentity.host}/${o.knownIdentity.path}.`);
   }
-  let exists: boolean;
-  try {
-    exists = loadTrustRecord(o.org, anchor.branch) !== null;
-  } catch {
-    exists = true;
-  }
-  if (exists && !o.discardRecord) {
-    throw refused("anchor-record-exists", "This Mac already trusts a state of the org", "Accepting the anchor replaces what this Mac trusts now, so it has to be confirmed.");
-  }
+  // What this Mac trusts now, read once: the accept publishes only while the record is still exactly this.
+  const previous = recordText(o.org, anchor.branch);
+  if (previous !== null && !o.discardRecord) throw recordExists();
   const onBranch = (await git.run(["symbolic-ref", "--quiet", "--short", "HEAD"])).stdout.trim();
   if (onBranch !== anchor.branch) {
     throw refused("anchor-branch-mismatch", "This anchor is for a different branch of the org repo", `It is for ${anchor.branch}; this Mac's copy is on ${onBranch || "no branch"}.`);
@@ -196,24 +192,17 @@ export async function acceptAnchor(o: { org: string; anchor: Anchor; git: Git; l
   }
   const state = await anchoredState(git, anchor);
   const fresh: TrustRecord = { v: 1, org: o.org, branch: anchor.branch, identity: anchor.identity, state, local: {}, outcomes: {}, serve: {}, adopted: [], choices: [], updatedAt: new Date().toISOString() };
-  // Saved before the walk, under the record lock: the anchor is the starting point, and checkOrg walks only from a record.
-  await withTrustLock(o.org, anchor.branch, () => saveTrustRecord(fresh));
-  let checked: Awaited<ReturnType<typeof checkOrg>>;
+  // Walked in memory and published once, under the record lock, only while the record is still the one read above: a
+  // failure before that changes nothing, and no unwalked record is ever on disk to take back.
+  const result = await walk({ git, identity: anchor.identity, branch: anchor.branch, state, tip, live: o.live, choices: [] });
+  return applyWalk({ git, record: fresh, result, tip, head, replacing: { text: previous, changed: recordExists } });
+}
+
+/** A record's text, `UNREADABLE` for one that is there but cannot be read, or null for none. */
+function recordText(org: string, branch: string): string | null {
   try {
-    checked = await checkOrg({ org: o.org, branch: anchor.branch, identity: anchor.identity, git, tip, head, live: o.live });
-  } catch (err) {
-    // An unwalked seed serves nothing and would read as a kept record to a retry, so it goes unless a walk replaced it.
-    await withTrustLock(o.org, anchor.branch, () => {
-      let onDisk: TrustRecord | null = null;
-      try {
-        onDisk = loadTrustRecord(o.org, anchor.branch);
-      } catch {
-        onDisk = null;
-      }
-      if (onDisk !== null && onDisk.updatedAt === fresh.updatedAt && JSON.stringify(onDisk.state) === JSON.stringify(fresh.state)) rmSync(trustRecordPath(o.org, anchor.branch), { force: true });
-    });
-    throw err;
+    return readTrustRecordText(org, branch);
+  } catch {
+    return UNREADABLE;
   }
-  if ("notAnchored" in checked) throw new Error("the anchored record was not found after it was saved");
-  return checked.record;
 }

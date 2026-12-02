@@ -6,7 +6,7 @@ import type { Probes } from "../setup/probes.ts";
 import { discoverOrgs } from "../setup/team-settings.ts";
 import { orgIsSigned } from "../../packages/rt-client/src/settings/trust-serve.ts";
 import { activeTeamFor } from "../team/active-team.ts";
-import { servedOrgPath, servedTeamRootUnder } from "../team/served.ts";
+import { acceptedOrgCopyRoot, acceptedTeamCopyRootUnder } from "../team/served.ts";
 import { packEntryName } from "./paths.ts";
 
 export interface PackRulesSource {
@@ -59,10 +59,15 @@ export async function memberPackSources(p: Probes): Promise<PackRulesSource[]> {
   return sources;
 }
 
-/** A signed org's packs are read from the served state on disk: base packs from the org scope, the active team's from its own. */
+/**
+ * A signed org's packs are read from the accepted copies on disk, never the clone even at the granted HEAD: the rules
+ * are installed for every session, and a clone that moved between finding them and reading them would install files
+ * nobody accepted. Base packs from the org scope, the active team's from its own.
+ */
 function signedPackSources(p: Probes, org: string, cloneDir: string, ref: string): PackRulesSource[] {
   const sources: PackRulesSource[] = [];
-  const packsDir = servedOrgPath(p.home, org, "mattstack/org/packs");
+  const orgCopy = acceptedOrgCopyRoot(p.home, org);
+  const packsDir = orgCopy === null ? null : join(orgCopy, "mattstack/org/packs");
   const bases = (packsDir === null ? [] : p.readDir(packsDir)).filter((name) => PLAIN_NAME.test(name) && p.readlink(join(packsDir!, name)) === null).sort();
   for (const base of bases) {
     const repoPath = `mattstack/org/packs/${base}/rules`;
@@ -72,7 +77,7 @@ function signedPackSources(p: Probes, org: string, cloneDir: string, ref: string
   if (team === null) return sources;
   const entry = bases.includes(team) ? `${packEntryName(org, team)}-team` : packEntryName(org, team);
   const repoPath = `mattstack/teams/${team}/plugin/rules`;
-  const root = servedTeamRootUnder(p.home, org, team);
+  const root = acceptedTeamCopyRootUnder(p.home, org, team);
   sources.push({ entry, cloneDir, ref, repoPath, servedDir: root === null ? null : join(root, repoPath) });
   return sources;
 }

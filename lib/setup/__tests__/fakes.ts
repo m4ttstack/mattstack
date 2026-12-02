@@ -152,6 +152,11 @@ export function fakeProbes(opts: FakeProbesOpts = {}): Probes & {
       return [...(dirs[path] ?? [])];
     },
 
+    listDir(path) {
+      if (unreadable.has(path) || !(path in dirs)) throw Object.assign(new Error(`ENOENT: cannot list ${path}`), { code: "ENOENT" });
+      return [...dirs[path]!];
+    },
+
     readlink(path) {
       return links[path] ?? null;
     },

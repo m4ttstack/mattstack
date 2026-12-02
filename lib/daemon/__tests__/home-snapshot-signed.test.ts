@@ -13,6 +13,7 @@ import { fakeProbes } from "../../setup/__tests__/fakes.ts";
 import { teamSpecSigning } from "../team-signing.ts";
 import { memoryLimiter } from "../../team/signing/notices.ts";
 import { loadTrustRecord } from "../../team/signing/trust-store.ts";
+import { keepScope } from "../../team/signing/revert.ts";
 import { updateTeamLocal } from "../../team/team-local.ts";
 import { startSnapshot, teamSnapshotSpec, type HomeSnapshotSettings, type SnapshotSpec } from "../home-snapshot.ts";
 
@@ -27,7 +28,7 @@ const signingAs = (w: ChainWorld, who = "dev1"): OrgSigning => ({ signer: async 
 /** Tests never reach the real notifier, which falls back to a desktop notification on this Mac. */
 const quietNotices = () => ({ notify: () => true, limiter: memoryLimiter(), pusher: async () => null, now: () => 0 });
 
-function engine(w: ChainWorld, wrap: (spec: SnapshotSpec) => SnapshotSpec = (s) => s) {
+function engine(w: ChainWorld, wrap: (spec: SnapshotSpec) => SnapshotSpec = (s) => s, log: Logger = quietLog()) {
   const db = openStateDb(join(w.home, "state.db"), "cli");
   const spec = wrap(teamSnapshotSpec("acme", w.root, {
     ownedRoots: ["mattstack", ".claude-plugin"],
@@ -39,7 +40,7 @@ function engine(w: ChainWorld, wrap: (spec: SnapshotSpec) => SnapshotSpec = (s) 
     gate: async () => null,
     notices: quietNotices(),
   }));
-  const handle = startSnapshot(spec, { log: quietLog(), broadcast: () => {}, db, readSettings: () => SETTINGS, readOwners: () => NO_OWNERS });
+  const handle = startSnapshot(spec, { log, broadcast: () => {}, db, readSettings: () => SETTINGS, readOwners: () => NO_OWNERS });
   return { handle, close: () => { handle.stop(); db.close(); } };
 }
 
@@ -118,6 +119,63 @@ describe("the daemon on a signed org", () => {
     }
   });
 
+  test("a conflicted signed clone a person rebased by hand goes through the checked pull, which re-signs the hand commit", async () => {
+    const w = await chainWorld();
+    await walkToHead(w);
+    w.git_("push", "-q", "origin", "main");
+    await w.change({ scope: "team:widgets", edit: setTitle("theirs"), signer: "dev2" });
+    w.git_("push", "-q", "origin", "main");
+    let pulls = 0;
+    const { handle, close } = engine(w, (spec) => ({
+      ...spec,
+      signing: { ...spec.signing!, pull: async (branch) => (++pulls === 1 ? { outcome: "conflict", why: "CONFLICT (content)", scopesHeld: [] } : spec.signing!.pull(branch)) },
+    }));
+    try {
+      await handle.ready;
+      expect((await handle.pullNow()).outcome).toBe("conflict");
+      // The person settles it by hand: their edit, committed with plain git on top of origin's tip.
+      writeFileSync(join(w.root, "mattstack/org/notes.md"), "settled by hand\n");
+      w.git_("add", "-A");
+      w.git_("commit", "-qm", "settled by hand");
+      const second = await handle.pullNow();
+      expect(pulls).toBe(2);
+      expect(second.outcome).toBe("rebased");
+      expect(handle.status().conflicted).toBeNull();
+      const walked = await walk({ git: w.git, identity: w.identity, branch: w.branch, state: await conversionState(w), tip: headOf(w), live: w.live });
+      expect(walked.outcomes.org?.kind).toBe("accepted");
+    } finally {
+      close();
+    }
+  });
+
+  test("a scope whose served copy changes without the pull moving HEAD (a review kept on this Mac) still runs the pull hooks", async () => {
+    const w = await chainWorld();
+    await walkToHead(w);
+    w.git_("push", "-q", "origin", "main");
+    const here = headOf(w);
+    await w.change({ scope: "team:widgets", edit: setTitle("by a leaver"), signer: "dev2" });
+    w.live.setKeyListed("dev2", "no");
+    w.git_("push", "-q", "origin", "main");
+    w.git_("reset", "-q", "--hard", here);
+    const hooks: string[] = [];
+    const { handle, close } = engine(w, (spec) => ({ ...spec, pull: { ...spec.pull!, onPulled: async (o) => void hooks.push(o) } }));
+    try {
+      await handle.ready;
+      expect((await handle.pullNow()).outcome).toBe("fast-forwarded");
+      expect(hooks).toHaveLength(1);
+      const record = loadTrustRecord("acme", w.branch)!;
+      expect(record.outcomes["team:widgets"]?.kind).toBe("stale-signer");
+      const kept = await keepScope({ git: w.git, p: w.p, org: "acme", record, scope: "team:widgets", signer: w.signers.dev1!, identity: w.identity, branch: w.branch });
+      expect("commit" in kept).toBe(true);
+      expect((await handle.pullNow()).outcome).toBe("up-to-date");
+      expect(hooks).toHaveLength(2);
+      expect((await handle.pullNow()).outcome).toBe("up-to-date");
+      expect(hooks).toHaveLength(2);
+    } finally {
+      close();
+    }
+  });
+
   test("an owner's daemon restores history a force-push dropped, pushes it, and the next pull lands on it", async () => {
     const w = await chainWorld();
     await w.change({ scope: "team:widgets", edit: setTitle("l1"), signer: "dev2" });
@@ -173,6 +231,8 @@ describe("the daemon on a signed org", () => {
   test("after a check, the owner's daemon tells them what it put back, naming who pushed it, once an hour", async () => {
     const w = await chainWorld();
     await w.tamper(setTitle("forged"));
+    w.git_("push", "-q", "origin", "main");
+    w.git_("fetch", "-q", "origin");
     const record = await walkToHead(w);
     const sent: { category?: string; message: string; team?: string }[] = [];
     const notices = { notify: (e: { category?: string; message: string; team?: string }) => (sent.push(e), true), limiter: memoryLimiter(), pusher: async () => ({ name: "sam", verified: false }), now: () => 0 };
@@ -182,6 +242,37 @@ describe("the daemon on a signed org", () => {
     expect(sent).toEqual([expect.objectContaining({ category: "org_reverted", team: "acme", message: "widgets was changed outside mattstack by sam (unverified). rt put it back." })]);
     await signing.settle({ ...pulled, record: loadTrustRecord("acme", w.branch)! }, w.branch, async () => true);
     expect(sent).toHaveLength(1);
+  });
+
+  test("a tamper notice names whoever pushed the tampering commit, not whoever pushed the tip after it", async () => {
+    const w = await chainWorld();
+    const tampered = await w.tamper(setTitle("forged"));
+    const later = await w.change({ scope: "org", edit: (root) => writeFileSync(join(root, "mattstack/org/notes.md"), "later\n"), signer: "dev1" });
+    w.git_("push", "-q", "origin", "main");
+    w.git_("fetch", "-q", "origin");
+    const record = await walkToHead(w);
+    const sent: { message: string }[] = [];
+    const names: Record<string, string> = { [tampered]: "mallory", [later.commit]: "dev1" };
+    const notices = { notify: (e: { message: string }) => (sent.push(e), true), limiter: memoryLimiter(), pusher: async (c: string) => ({ name: names[c] ?? "unknown", verified: true }), now: () => 0 };
+    const signing = teamSpecSigning("acme", w.root, w.p, signingAs(w), notices);
+    await signing.settle({ outcome: "fast-forwarded", record, scopesHeld: [{ scope: "team:widgets", kind: "tampered" }] }, w.branch, async () => true);
+    expect(sent.map((n) => n.message)).toEqual(["widgets was changed outside mattstack by mallory. rt put it back."]);
+  });
+
+  test("after a refused pull that left the clone off origin's tip, settle reverts nothing", async () => {
+    const w = await chainWorld();
+    await walkToHead(w);
+    w.git_("push", "-q", "origin", "main");
+    const here = headOf(w);
+    await w.tamper(setTitle("forged"));
+    w.git_("push", "-q", "origin", "main");
+    w.git_("fetch", "-q", "origin");
+    const record = await walkToHead(w);
+    w.git_("reset", "-q", "--hard", here);
+    const signing = teamSpecSigning("acme", w.root, w.p, signingAs(w), quietNotices());
+    const settled = await signing.settle({ outcome: "refused", why: "git could not fast-forward the copy", record, scopesHeld: [{ scope: "team:widgets", kind: "tampered" }] }, w.branch, async () => true);
+    expect(settled.committed).toBe(false);
+    expect(headOf(w)).toBe(here);
   });
 
   test("a member's daemon sends no notice", async () => {
@@ -210,6 +301,27 @@ describe("the daemon on a signed org", () => {
       rmSync(join(w.root, "mattstack/teams/widgets/notes.md"));
       await handle.runNow("manual");
       expect(handle.status().pushWaitsOn).toEqual([]);
+    } finally {
+      close();
+    }
+  });
+
+  test("an auto-commit the signing step held is a hold, not a failed commit, and is logged once while it stands", async () => {
+    const w = await chainWorld();
+    await w.tamper(setTitle("forged"));
+    await walkToHead(w);
+    w.git_("push", "-q", "origin", "main");
+    writeFileSync(join(w.root, "mattstack/teams/widgets/notes.md"), "mine\n");
+    const warned: string[] = [];
+    const log = { ...quietLog(), warn: (...a: unknown[]) => void warned.push(String(a.at(-1))) } as unknown as Logger;
+    const { handle, close } = engine(w, (spec) => ({ ...spec, signing: { ...spec.signing!, settle: async () => ({ committed: false, notes: [] }) } }), log);
+    try {
+      await handle.ready;
+      await handle.runNow("manual");
+      await handle.runNow("manual");
+      expect(handle.status().lastCommitError).toBeNull();
+      expect(warned.filter((m) => m.includes("rt held the commit"))).toHaveLength(1);
+      expect(warned.filter((m) => m.includes("commit failed"))).toEqual([]);
     } finally {
       close();
     }

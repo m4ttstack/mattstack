@@ -13,6 +13,7 @@ import { gitAt, type Git } from "../team/signing/git.ts";
 import { commitInOrg, pullOrg, realOrgSigning, type OrgSigning } from "../team/signing/org-writes.ts";
 import { restoreRewound } from "../team/signing/restore.ts";
 import { revertScope } from "../team/signing/revert.ts";
+import { newestChangeSince } from "../team/signing/status.ts";
 import { loadTrustRecord } from "../team/signing/trust-store.ts";
 import type { SpecSigning } from "./home-snapshot.ts";
 import { join } from "path";
@@ -96,8 +97,17 @@ export function teamSpecSigning(slug: string, repoDir: string, probes: Probes, s
     const due = { pull, username, roles, org: slug, tip, limiter: d.limiter, now: d.now(), signers, ...done };
     // The forge is asked who pushed only when a notice is actually owed.
     if (ownerNotices({ ...due, pusher: null, dryRun: true }).length === 0) return;
+    // A tamper names whoever pushed the scope's own newest change, never whoever pushed the tip on top of it.
+    const teams = Object.keys(roles.teams);
+    const changers: Partial<Record<ScopeId, Pusher | null>> = {};
+    for (const held of pull.scopesHeld) {
+      const outcome = pull.record.outcomes[held.scope];
+      if (held.kind !== "tampered" || outcome?.kind !== "tampered" || outcome.at === null || tip === "") continue;
+      const change = await newestChangeSince(git, held.scope, outcome.at, teams, tip);
+      changers[held.scope] = change === null || change.commit === "" ? null : await d.pusher(change.commit);
+    }
     const pusher = tip === "" ? null : await d.pusher(tip);
-    for (const n of ownerNotices({ ...due, pusher })) d.notify({ id: `${n.key}:${slug}:${n.scope}:${due.now}`, title: n.title, message: n.body, category: n.key, team: slug });
+    for (const n of ownerNotices({ ...due, pusher, changers })) d.notify({ id: `${n.key}:${slug}:${n.scope}:${due.now}`, title: n.title, message: n.body, category: n.key, team: slug });
   };
   /** A notice that fails is logged, never allowed to undo the reverts and restore it reports on. */
   const tryNotices = async (notes: string[], ...args: Parameters<typeof sendNotices>): Promise<void> => {
@@ -139,8 +149,11 @@ export function teamSpecSigning(slug: string, repoDir: string, probes: Probes, s
       const reverted: ScopeId[] = [];
       const restoreStopped: ScopeId[] = [];
       let restored = false;
-      // A whole held pull leaves the clone on history a restore may replace, so nothing is reverted onto it.
-      for (const held of pull.outcome === "held" ? [] : pull.scopesHeld) {
+      // A whole held pull leaves the clone on history a restore may replace, and a refused one leaves it off origin's
+      // tip, so nothing is reverted onto either: a revert goes only on a HEAD that holds the tip.
+      const tipR = await git.run(["rev-parse", "--verify", `refs/remotes/origin/${branch}`]);
+      const onTip = pull.outcome !== "held" && pull.outcome !== "refused" && pull.outcome !== "conflict" && tipR.code === 0 && (await git.run(["merge-base", "--is-ancestor", tipR.stdout.trim(), "HEAD"])).code === 0;
+      for (const held of onTip ? pull.scopesHeld : []) {
         if (held.kind !== "tampered") continue;
         const record = loadTrustRecord(slug, branch, probes.home) ?? pull.record;
         const r = await revertScope({ git, p: probes, org: slug, record, scope: held.scope, signer, identity: record.identity, branch });

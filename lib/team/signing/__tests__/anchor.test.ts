@@ -1,7 +1,7 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "fs";
 import { dirname } from "path";
-import { trustRecordPath } from "../../../../packages/rt-client/src/settings/trust-paths.ts";
+import { trustOrgDir, trustRecordPath } from "../../../../packages/rt-client/src/settings/trust-paths.ts";
 import { cleanupOrgWorlds } from "../../__tests__/org-world.ts";
 import { acceptAnchor, anchoredState, anchorFrom, inviteAnchor, isAnchor, type Anchor } from "../anchor.ts";
 import { acceptJoinAnchor } from "../../join.ts";
@@ -112,6 +112,75 @@ describe("anchors", () => {
     expect(loadTrustRecord("acme", "main")).toBeNull();
   });
 
+  test("an anchored manifest that sits only on a merge's other parent is still found", async () => {
+    const w = await chainWorld();
+    w.git_("checkout", "-q", "-b", "side");
+    const side = (await w.change({ scope: "team:widgets", edit: setTitle("side"), signer: "dev2" })).commit;
+    w.git_("checkout", "-q", "main");
+    await w.change({ scope: "team:widgets", edit: setTitle("main"), signer: "dev2" });
+    w.git_("-c", "user.name=t", "-c", "user.email=t@e", "merge", "-q", "-s", "ours", "--no-edit", "side");
+    const mark = head(w);
+    const held = await link(w, "team:widgets", side);
+    const anchor: Anchor = { v: 1, identity: w.identity, branch: "main", mark, scopes: { org: { manifestHash: (await link(w, "org", mark)).manifestHash, seq: (await link(w, "org", mark)).seq }, "team:widgets": { manifestHash: held.manifestHash, seq: held.seq } } };
+    const state = await anchoredState(w.git, anchor);
+    expect(state.anchored["team:widgets"]).toEqual({ manifestHash: held.manifestHash, seq: held.seq });
+  });
+
+  test("a record another accept saved after the first check is not overwritten without discardRecord", async () => {
+    const w = await chainWorld();
+    const record = await adminRecord(w);
+    const anchor = anchorFrom(record);
+    forget();
+    const racing = { ...w.git, run: async (args: string[]) => {
+      if (args[0] === "symbolic-ref" && loadTrustRecord("acme", "main") === null) saveTrustRecord(record);
+      return w.git.run(args);
+    } };
+    await expect(acceptAnchor({ org: "acme", anchor, git: racing as typeof w.git, live: w.live, knownIdentity: null, discardRecord: false })).rejects.toMatchObject({ code: "anchor-record-exists" });
+    expect(loadTrustRecord("acme", "main")).toEqual(record);
+  });
+
+  test("a re-anchor whose walk fails keeps the record this Mac had", async () => {
+    const w = await chainWorld();
+    const record = await adminRecord(w);
+    const anchor = anchorFrom(record);
+    await w.change({ scope: "team:widgets", edit: setTitle("later"), signer: "dev2" });
+    const broken = { ...w.live, keyListed: async () => { throw new Error("the forge did not answer"); }, forgeKeys: async () => { throw new Error("the forge did not answer"); } };
+    await expect(acceptAnchor({ org: "acme", anchor, git: w.git, live: broken as unknown as typeof w.live, knownIdentity: null, discardRecord: true })).rejects.toThrow("the forge did not answer");
+    expect(loadTrustRecord("acme", "main")).toEqual(record);
+  });
+
+
+
+  test("an accept publishes one complete walked record: a failure after its rename leaves that record, never an unwalked one", async () => {
+    const w = await chainWorld();
+    const record = await adminRecord(w);
+    const anchor = anchorFrom(record);
+    const tip = (await w.change({ scope: "team:widgets", edit: setTitle("later"), signer: "dev2" })).commit;
+    const fs = await import("fs");
+    const open = fs.openSync;
+    for (const discardRecord of [true, false]) {
+      if (!discardRecord) forget();
+      let failed = false;
+      const spy = spyOn(fs, "openSync").mockImplementation(((path: string, flags: string, mode?: number) => {
+        // Every save on disk before the publish is the admin's own record; fail the publish's folder sync once.
+        if (!failed && flags === "r" && String(path) === trustOrgDir("acme") && loadTrustRecord("acme", "main")?.state.mark === tip) {
+          failed = true;
+          throw new Error("EIO: the folder could not be synced");
+        }
+        return open(path, flags, mode);
+      }) as typeof fs.openSync);
+      try {
+        await expect(acceptAnchor({ org: "acme", anchor, git: w.git, live: w.live, knownIdentity: null, discardRecord })).rejects.toThrow("EIO");
+      } finally {
+        spy.mockRestore();
+      }
+      const onDisk = loadTrustRecord("acme", "main")!;
+      expect(onDisk.state.mark).toBe(tip);
+      expect(onDisk.outcomes.org?.kind).toBe("accepted");
+      expect(Object.keys(onDisk.serve).length).toBeGreaterThan(0);
+    }
+  });
+
   test("a Mac holding a record refuses an anchor without discardRecord", async () => {
     const w = await chainWorld();
     const record = await adminRecord(w);
@@ -174,6 +243,18 @@ describe("anchors", () => {
     const pointer = { v: 2 as const, team: "acme", name: "acme", remote: "https://github.com/acme/org.git", owner: "dev1", forge: "github.com", createdAt: "x", username: "dev3", teams: ["widgets"] };
     await acceptJoinAnchor(w.p, anchorFrom(record), pointer, w.root, null);
     expect(loadTrustRecord("acme", "main")).toEqual(record);
+  });
+
+  test("join refuses a record for another repo that another accept saved while it checked", async () => {
+    const w = await chainWorld();
+    const record = await adminRecord(w);
+    forget();
+    const pointer = { v: 2 as const, team: "acme", name: "acme", remote: "https://github.com/acme/org.git", owner: "dev1", forge: "github.com", createdAt: "x", username: "dev3", teams: ["widgets"] };
+    const racing = { ...w.git, run: async (args: string[]) => {
+      if (args[0] === "symbolic-ref" && loadTrustRecord("acme", "main") === null) saveTrustRecord({ ...record, identity: { host: "github.com", path: "other/repo" } });
+      return w.git.run(args);
+    } };
+    await expect(acceptJoinAnchor(w.p, anchorFrom(record), pointer, w.root, null, racing as typeof w.git)).rejects.toThrow("other/repo");
   });
 
   test("an anchor whose branch would leave the trust folder is not an anchor", async () => {

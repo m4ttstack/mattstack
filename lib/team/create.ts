@@ -25,7 +25,7 @@ import { forgeArgv, forgeLogin } from "./forge.ts";
 import { assertOnlyTeam } from "./one-team.ts";
 import { readTeamLocal, updateTeamLocal } from "./team-local.ts";
 import { CommitFailedError, manifestAt, type CommitSignedResult } from "./signing/commit-signed.ts";
-import { commitInOrg, heldCommitError, type OrgSigning } from "./signing/org-writes.ts";
+import { commitInOrgWhole, type OrgSigning } from "./signing/org-writes.ts";
 import { orgIdentityOf } from "./signing/anchor.ts";
 import { forgeRefOf } from "./signing/forge-call.ts";
 import { listSigningKeys } from "./signing/forge-keys.ts";
@@ -163,13 +163,12 @@ export async function commitFiles(p: Probes, slug: string, paths: string[], mess
   }
   let made: CommitSignedResult;
   try {
-    made = await commitInOrg(p, slug, { message, paths, ...(o.signing === undefined ? {} : { signing: o.signing }) });
+    made = await commitInOrgWhole(p, slug, { message, paths, ...(o.signing === undefined ? {} : { signing: o.signing }) });
   } catch (err) {
     await unstage(p, cwd, paths);
     if (err instanceof CommitFailedError) throw gitStepError("git-commit-failed", "git commit", err.result);
     throw err;
   }
-  if (made.held.length > 0) throw heldCommitError(made.held);
   // The staged diff above was not empty, so a commit that made nothing failed, whatever git printed.
   if (made.commit === null) {
     await unstage(p, cwd, paths);

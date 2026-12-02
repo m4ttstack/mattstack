@@ -36,12 +36,19 @@ async function commitDate(git: Git, commit: string): Promise<string> {
   return (await git.run(["log", "-1", "--format=%cI", commit])).stdout.trim();
 }
 
+/** The scope's files that differ between its last accepted link and `to`, and the newest commit that changed them. */
+export async function newestChangeSince(git: Git, scope: ScopeId, at: AcceptedLink, teams: string[], to = "HEAD"): Promise<{ files: string[]; commit: string; author: string; date: string } | null> {
+  const names = (await git.run(["diff", "--name-only", "--no-renames", at.commit, to])).stdout.split("\n").filter((f) => f !== "" && f !== manifestPath(scope) && scopeOf(f, teams) === scope);
+  if (names.length === 0) return null;
+  const last = (await git.run(["log", "-1", "--format=%H%x00%an%x00%cI", `${at.commit}..${to}`, "--", ...names])).stdout.trim().split("\0");
+  return { files: names.sort(), commit: last[0] ?? "", author: last[1] ?? "", date: last[2] ?? "" };
+}
+
 /** The files a held scope's newest change touched since its last accepted link, with that change's author and date. */
 async function changedSince(git: Git, scope: ScopeId, at: AcceptedLink, teams: string[]): Promise<Pick<SigningHeldScope, "since" | "by" | "files">> {
-  const names = (await git.run(["diff", "--name-only", "--no-renames", at.commit, "HEAD"])).stdout.split("\n").filter((f) => f !== "" && f !== manifestPath(scope) && scopeOf(f, teams) === scope);
-  if (names.length === 0) return { since: await commitDate(git, at.commit), by: null, files: [] };
-  const last = (await git.run(["log", "-1", "--format=%H%x00%an%x00%cI", `${at.commit}..HEAD`, "--", ...names])).stdout.trim().split("\0");
-  return { since: last[2] ?? "", by: last[1] ? { name: last[1], verified: false } : null, files: names.sort() };
+  const c = await newestChangeSince(git, scope, at, teams);
+  if (c === null) return { since: await commitDate(git, at.commit), by: null, files: [] };
+  return { since: c.date, by: c.author ? { name: c.author, verified: false } : null, files: c.files };
 }
 
 /** Files a stale signer's link changed against the last accepted one, by the manifests' own lists. */
@@ -72,7 +79,9 @@ export async function signingStatus(p: Probes, slug: string, dir: string, o: { p
   const held: SigningHeldScope[] = [];
   for (const [scope, outcome] of (Object.entries(record.outcomes) as [ScopeId, Outcome][]).sort(([a], [b]) => orgFirst(a, b))) {
     if (outcome.kind === "accepted") continue;
-    const reason: HeldReason = outcome.kind === "rewound" && o.restoreStopped?.includes(scope) ? "restore-stopped" : outcome.kind;
+    // A review this Mac already signed waits only for its push.
+    const reason: HeldReason =
+      outcome.kind === "rewound" && o.restoreStopped?.includes(scope) ? "restore-stopped" : outcome.kind === "stale-signer" && record.local[scope] !== undefined ? "waiting" : outcome.kind;
     const detail =
       outcome.kind === "stale-signer"
         ? await staleChange(git, scope, outcome)
