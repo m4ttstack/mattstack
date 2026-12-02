@@ -718,4 +718,15 @@ describe("final review", () => {
     await w.rewrite([w.conversion, c2]);
     expect(ks((await run(w, { state: s1.state })).outcomes.org)).toEqual(["accepted", 2]);
   });
+
+  test("a team's starting link whose files were edited where it first appears is never used", async () => {
+    const w = await chainWorld();
+    const t = await w.tamper((root) => writeFileSync(join(root, "mattstack/teams/widgets/evil.md"), "evil pack text"));
+    const widgets = await link(w, "team:widgets", w.conversion);
+    const state: TrustState = { start: t, mark: t, foreign: [], scopes: { org: await link(w, "org", w.conversion) }, anchored: { "team:widgets": { manifestHash: widgets.manifestHash, seq: 1 } } };
+    await w.tamper((root) => rmSync(join(root, "mattstack/teams/widgets/evil.md")));
+    const r = await run(w, { state });
+    expect(ks(r.outcomes["team:widgets"])).toEqual(["cant-bridge", null]);
+    expect(r.state.scopes["team:widgets"]).toBeUndefined();
+  });
 });

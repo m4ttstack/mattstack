@@ -417,6 +417,9 @@ async function walkTeam(
     current = byHash.get(startHash) ?? null;
     if (current === null) return result({ kind: "cant-bridge", at: startLink, reason: "the accepted link is not in the history this Mac walks" }, null, startLink);
     if (current.pos < addedAt) current = null;
+    else if (!(await w.r.filesMatch(current.commit, scope, current.manifest))) {
+      return result({ kind: "cant-bridge", at: startLink, reason: "the team's files where the accepted link first appears do not match it" }, null, startLink);
+    }
   }
   const startedAt = current;
   let beforeCurrent: Link | null = null;
