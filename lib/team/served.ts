@@ -2,7 +2,7 @@ import { join } from "path";
 import { ORG_STORE_REL, teamFolderRel } from "../../packages/rt-client/src/settings/paths.ts";
 import { orgDirUnder, orgsDirUnder } from "../rt-paths.ts";
 import type { Probes } from "../setup/probes.ts";
-import { servedPath, servedRoot, servedTeamPath, servedTeamRoot, teamFolderCandidates } from "../../packages/rt-client/src/settings/trust-serve.ts";
+import { acceptedCopyRoot, acceptedTeamCopyRoot, servedPath, servedRoot, servedTeamPath, servedTeamRoot, teamFolderCandidates } from "../../packages/rt-client/src/settings/trust-serve.ts";
 
 /**
  * Where a Probes-seamed reader reads the org's shared data under `home`: the clone in an unsigned org, the accepted
@@ -22,6 +22,16 @@ export function servedOrgPath(home: string, org: string, rel: string): string | 
 
 export function servedTeamDir(home: string, org: string, team: string): string | null {
   return servedTeamPath(org, team, teamFolderRel(team), home);
+}
+
+/** The accepted copy of the org scope (never the clone), for a reader that installs what it reads; null when held. */
+export function acceptedOrgCopyRoot(home: string, org: string): string | null {
+  return acceptedCopyRoot(org, "org", home);
+}
+
+/** The accepted copy a team folder's repo-relative paths join onto (never the clone); null when held. */
+export function acceptedTeamCopyRootUnder(home: string, org: string, team: string): string | null {
+  return acceptedTeamCopyRoot(org, team, home);
 }
 
 /** The team names a reader looks at: the clone's folders, plus in a signed org each team the served roles list. */

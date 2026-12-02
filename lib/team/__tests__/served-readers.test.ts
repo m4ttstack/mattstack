@@ -10,7 +10,7 @@ import { readTeamSecret } from "../../secrets/team-store.ts";
 import type { SecretsSeams } from "../../secrets/store.ts";
 import { createRealProbes, type Probes } from "../../setup/probes.ts";
 import { activeTeamFor } from "../active-team.ts";
-import { orgsWithSharedData } from "../served.ts";
+import { acceptedTeamCopyRootUnder, orgsWithSharedData } from "../served.ts";
 import { signInRole } from "../../setup/github-signin.ts";
 import { roleConeOf } from "../org-cone.ts";
 import { rolesFor } from "../roles.ts";
@@ -98,6 +98,22 @@ describe("lib readers of shared data", () => {
     expect(await readPackRules(p, sources[0]!)).toEqual(new Map([["b.md", "# Base copy\n"]]));
     expect(await readPackRules(p, sources[1]!)).toEqual(new Map([["w.md", "# Widgets copy\n"]]));
     expect(ran).toEqual([]);
+  });
+
+  test("pack rules come from the immutable accepted copy even while the clone is served at the granted HEAD", async () => {
+    servedCopies();
+    writeTrustRecord("acme", {
+      serve: { org: { mode: "tree", head: SHA_A }, "team:widgets": { mode: "tree", head: SHA_A }, "team:gadgets": { mode: "held" } },
+      scopes: { org: { manifestHash: HASH_1, seq: 1, commit: SHA_A }, "team:widgets": { manifestHash: HASH_2, seq: 1, commit: SHA_A } },
+    });
+    const clone = join(home, ".mattstack", "orgs", "acme");
+    mkdirSync(join(clone, "mattstack/org/packs/base/rules"), { recursive: true });
+    writeFileSync(join(clone, "mattstack/org/packs/base/rules/b.md"), "# Moved under rt\n");
+    mkdirSync(join(clone, "mattstack/teams/widgets/plugin/rules"), { recursive: true });
+    writeFileSync(join(clone, "mattstack/teams/widgets/plugin/rules/w.md"), "# Moved under rt\n");
+    const sources = await memberPackSources(p);
+    expect(await readPackRules(p, sources[0]!)).toEqual(new Map([["b.md", "# Base copy\n"]]));
+    expect(acceptedTeamCopyRootUnder(home, "acme", "widgets")).toBe(trustCopyDir("acme", "main", "team:widgets", HASH_2));
   });
 
   test("a served rule file that cannot be read fails the whole pack, so reconcile keeps the installed entry", async () => {
