@@ -7,7 +7,8 @@ import { join } from "path";
 import { UserActionableError } from "../errors.ts";
 import { forgeTokenLookupReal, tokenLookupRemoteForHost, tokenOrNull } from "../team/forge-token.ts";
 import type { Probes } from "./probes.ts";
-import { orgsWithSharedData } from "../team/served.ts";
+import { orgsWithSharedData, servedOrgStoreFile } from "../team/served.ts";
+import { orgIsSigned } from "../../packages/rt-client/src/settings/trust-serve.ts";
 import { roleFor } from "../team/roles.ts";
 import { readIntent } from "./intent.ts";
 import { forgeRole, linkScopes, type ForgeRole } from "./token-create.ts";
@@ -77,6 +78,10 @@ export function signInRole(p: Pick<Probes, "readFile" | "readDir" | "exists" | "
   const pending = intentTeam !== null && !orgs.includes(intentTeam) ? [forgeRole({ intentMode, role: null, hasTeam: false })] : [];
   // A role this Mac already holds wins over a pending join of the same org: a join never takes owner scopes away.
   const roles = [...pending, ...orgs.map((org) => {
+    // Roles held back (a signed org whose scope this Mac has not accepted) cannot say who administers it. The scope a
+    // sign-in asks for is on the member's own token and opens none of the org's data, so it asks for owner scopes
+    // rather than leave a held admin no way to the signing-key scope.
+    if (orgIsSigned(org, p.home) && servedOrgStoreFile(p.home, org) === null) return "owner";
     const role = roleFor(p, org).kind;
     const held = forgeRole({ intentMode: null, role, hasTeam: true });
     return held === "owner" ? held : forgeRole({ intentMode: modeFor(org), role, hasTeam: true });
