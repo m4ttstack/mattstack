@@ -68,11 +68,24 @@ export function anchorFrom(record: TrustRecord): Anchor {
   return { v: 1, identity: record.identity, branch: record.branch, mark: record.state.mark, scopes, start: record.state.start, ...(record.state.foreign.length > 0 ? { foreign: [...record.state.foreign] } : {}) };
 }
 
+/** This Mac's record for the org's branch; a record that is there but cannot be read refuses with the re-anchor remedy. */
+export function readableTrustRecord(slug: string, branch: string, home?: string): TrustRecord | null {
+  try {
+    return loadTrustRecord(slug, branch, home);
+  } catch (err) {
+    throw new UserActionableError("trust-record-unreadable", "This Mac's trust record for the org cannot be read", {}, {
+      why: "An org admin can re-anchor this Mac.",
+      next: "rt team anchor accept",
+      log: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
 /** The anchor an invite from this Mac carries: null for an org that is not signed; a refusal when this Mac trusts nothing to hand over. */
 export function inviteAnchor(p: Pick<Probes, "home">, slug: string): Anchor | null {
   if (!orgIsSigned(slug, p.home)) return null;
   const branch = trustRecordBranchOf(slug, p.home);
-  const record = branch === null ? null : loadTrustRecord(slug, branch, p.home);
+  const record = branch === null ? null : readableTrustRecord(slug, branch, p.home);
   if (record === null) {
     throw new UserActionableError("invite-not-anchored", "This Mac does not trust the org's signed data yet, so its invite could not vouch for it", {}, {
       why: "An invite from a signed org carries what the inviting Mac trusts. Ask an org admin to anchor this Mac first.",

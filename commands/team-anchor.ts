@@ -23,7 +23,7 @@ import { forgeTokenLookupReal } from "../lib/team/forge-token.ts";
 import { decodeCode, encodeCode, extractInviteCode, generateId, generateKey, openAnchor, sealAnchor } from "../lib/team/invite-crypto.ts";
 import { createRelayClient, type RelayClient } from "../lib/team/relay-client.ts";
 import { rolesFor, roleFor } from "../lib/team/roles.ts";
-import { acceptAnchor, anchorFrom, orgIdentityOf } from "../lib/team/signing/anchor.ts";
+import { acceptAnchor, anchorFrom, orgIdentityOf, readableTrustRecord } from "../lib/team/signing/anchor.ts";
 import { forgeRefOf } from "../lib/team/signing/forge-call.ts";
 import { gitAt, type Git } from "../lib/team/signing/git.ts";
 import { realLiveChecks } from "../lib/team/signing/live-checks.ts";
@@ -140,7 +140,7 @@ export async function teamAnchorIssue(args: string[], _ctx: CommandContext = {},
     });
   }
   const branch = trustRecordBranchOf(slug, p.home);
-  const record = branch === null ? null : loadTrustRecord(slug, branch, p.home);
+  const record = branch === null ? null : readableTrustRecord(slug, branch, p.home);
   if (record === null) {
     throw new UserActionableError("anchor-not-anchored", "This Mac does not trust the org's signed data yet, so it has nothing to hand over", {}, {
       why: "Another org admin can anchor this Mac first.",

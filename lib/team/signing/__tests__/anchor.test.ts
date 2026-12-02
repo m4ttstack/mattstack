@@ -161,6 +161,13 @@ describe("anchors", () => {
     expect(inviteAnchor({ home: w.home }, "acme")).toEqual(anchorFrom(record));
   });
 
+  test("an invite from a Mac whose trust record cannot be read refuses with the re-anchor remedy", async () => {
+    const w = await chainWorld();
+    mkdirSync(dirname(trustRecordPath("acme", "main")), { recursive: true });
+    writeFileSync(trustRecordPath("acme", "main"), "{ not json");
+    expect(() => inviteAnchor({ home: w.home }, "acme")).toThrow(expect.objectContaining({ code: "trust-record-unreadable", next: "rt team anchor accept" }));
+  });
+
   test("join keeps a record this Mac already holds rather than replacing it", async () => {
     const w = await chainWorld();
     const record = await adminRecord(w);
