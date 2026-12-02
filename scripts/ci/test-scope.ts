@@ -676,10 +676,25 @@ export function diffArgs(base: string, head: string): string[] {
 
 export const CHANGED_ARGS = diffArgs("HEAD^1", "HEAD");
 
+// A PR names its own paths, and every output below is one GITHUB_OUTPUT
+// record a line, so a path with a line break could forge another record.
 export function changedFiles(args: string[] = CHANGED_ARGS, cwd: string = ROOT): string[] {
   const diff = spawnSync("git", args, { cwd, encoding: "utf8" });
   if (diff.status !== 0) throw new Error(`git diff failed: ${diff.stderr}`);
-  return diff.stdout.split("\0").filter(Boolean);
+  const files = diff.stdout.split("\0").filter(Boolean);
+  const broken = files.find((f) => /[\r\n]/.test(f));
+  if (broken) throw new Error(`a changed path holds a line break, which the scope outputs cannot carry: ${JSON.stringify(broken)}`);
+  return files;
+}
+
+// The last scheduled nightly-macos run on main, as gh reports its conclusion.
+// Only a run that passed or never tested anything keeps the queue's scope:
+// after a red one, the queue runs deck and the tray in full until a night is
+// green again, since main may hold a break the scope let through.
+const NIGHTLY_KEEPS_SCOPE = new Set(["success", "cancelled", "skipped", ""]);
+
+export function queueDiff(diff: string[], nightly: string): string[] {
+  return NIGHTLY_KEEPS_SCOPE.has(nightly) ? diff : [];
 }
 
 if (import.meta.main) {
@@ -688,8 +703,9 @@ if (import.meta.main) {
   const queueBase = event === "merge_group" ? process.env.MERGE_BASE_SHA || undefined : undefined;
   // A merge group's diff against the main tip it was built on is every PR in
   // the batch, however many commits deep.
-  const changed = pr ? changedFiles() : queueBase ? changedFiles(diffArgs(queueBase, "HEAD")) : [];
-  if (queueBase) console.log(`queue diff: ${changed.length} file(s) against ${queueBase}`);
+  const nightly = process.env.NIGHTLY_MACOS ?? "unknown";
+  const changed = pr ? changedFiles() : queueBase ? queueDiff(changedFiles(diffArgs(queueBase, "HEAD")), nightly) : [];
+  if (queueBase) console.log(`queue diff: ${changed.length} file(s) against ${queueBase}, last nightly ${nightly || "none"}`);
   const scope = pr
     ? collectSources()
     : { sources: new Map<string, string>(), preloadImports: new Set<string>(), tests: [], graph: new Map<string, string[]>() };

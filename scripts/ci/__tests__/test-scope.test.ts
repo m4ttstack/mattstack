@@ -11,6 +11,7 @@ import {
   decide,
   diffArgs,
   e2eReach,
+  queueDiff,
   existingPluginDirs,
   isModTree,
   isPluginTree,
@@ -331,6 +332,34 @@ describe("CHANGED_ARGS", () => {
       rmSync(repo, { recursive: true, force: true });
     }
   });
+
+  test("a path with a line break is refused, since GITHUB_OUTPUT is one record a line", () => {
+    const repo = mkdtempSync(join(tmpdir(), "test-scope-newline-"));
+    try {
+      const git = (...args: string[]) => Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { cwd: repo });
+      git("init", "-q");
+      writeFileSync(join(repo, "a.txt"), "a");
+      git("add", "-A");
+      git("commit", "-qm", "one");
+      mkdirSync(join(repo, "plugins", "x\nshards=[9]"), { recursive: true });
+      writeFileSync(join(repo, "plugins", "x\nshards=[9]", "a.ts"), "x");
+      git("add", "-A");
+      git("commit", "-qm", "two");
+      expect(() => changedFiles(diffArgs("HEAD^1", "HEAD"), repo)).toThrow("line break");
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("queueDiff", () => {
+  test.each(["success", "cancelled", "skipped", ""])("a last nightly that reads %p keeps the batch's diff", (nightly) => {
+    expect(queueDiff(["lib/a.ts"], nightly)).toEqual(["lib/a.ts"]);
+  });
+  test.each(["failure", "timed_out", "startup_failure", "unknown"])("a last nightly that reads %p drops it, so the queue runs deck and the tray in full", (nightly) => {
+    expect(queueDiff(["lib/a.ts"], nightly)).toEqual([]);
+    expect(jobsFor("merge_group", queueDiff(["lib/a.ts"], nightly))).toMatchObject({ deck: true, tray: true });
+  });
 });
 
 describe("collectSources", () => {
@@ -586,6 +615,10 @@ describe("workflow wiring", () => {
     const fetch = step.run!.indexOf('git fetch --no-tags --depth=1 origin "$MERGE_BASE_SHA"');
     expect(fetch).toBeGreaterThanOrEqual(0);
     expect(fetch).toBeLessThan(step.run!.indexOf("scripts/ci/test-scope.ts"));
+    const nightly = step.run!.indexOf("NIGHTLY_MACOS=");
+    expect(nightly).toBeGreaterThanOrEqual(0);
+    expect(nightly).toBeLessThan(step.run!.indexOf("scripts/ci/test-scope.ts"));
+    expect(step.run!).toContain("--workflow nightly-macos.yml --event schedule --branch main");
   });
 
   test.each(["checks.yml", "e2e.yml"])("every scope output %s reads is one the script writes", (file) => {

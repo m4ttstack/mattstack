@@ -45,13 +45,19 @@ jobs:
           bun-version: 1.4.4
       # A merge group is one or more commits past main; deck and the tray
       # follow its diff against the base it was built on, so that base is
-      # fetched first.
+      # fetched first. After a red nightly they run in full instead, and a
+      # lookup that fails counts as red.
       - id: scope
         env:
           EVENT_NAME: ${{ github.event_name }}
           MERGE_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [ -n "$MERGE_BASE_SHA" ]; then git fetch --no-tags --depth=1 origin "$MERGE_BASE_SHA"; fi
+          if [ -n "$MERGE_BASE_SHA" ]; then
+            git fetch --no-tags --depth=1 origin "$MERGE_BASE_SHA"
+            NIGHTLY_MACOS=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow nightly-macos.yml --event schedule --branch main --status completed --limit 1 --json conclusion --jq '.[0].conclusion // ""') || NIGHTLY_MACOS=unknown
+            export NIGHTLY_MACOS
+          fi
           bun scripts/ci/test-scope.ts
       - id: runner
         env:
