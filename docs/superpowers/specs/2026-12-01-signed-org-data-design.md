@@ -427,7 +427,10 @@ the verbs agents may run.
 
 **Stale signer** has its own owner step: `rt team review <scope>` shows the
 held change, then re-signs it as a new link signed by the owner, or reverts
-it. Writes to a scope held as stale signer wait until then.
+it. `--keep` and `--put-back` decide without asking, so the console can run
+it like any other command; unlike anchor accept and adopt, it needs no
+terminal, and an agent with an owner's role may run it. Writes to a scope
+held as stale signer wait until then.
 
 **After a restore** a link's commit sha changes. A Mac moves its trust
 record's commit, and the pack marketplace pin that uses it, to the
@@ -506,12 +509,9 @@ console change. What it needs is a way to show the new states:
   files, and which step clears it. A save into a held scope waits, and the
   pill says which scope it waits on and why.
 - **Held change card.** For a stale-signer hold, the page shows the change
-  (`rt team review <scope> --json`, read-only) and a **Review** button. The
-  button opens a terminal window running `rt team review <scope>`; the
-  person answers keep or put back there. The console never passes the
-  answer, so the decision is exactly as safe as the terminal-only rule: a
-  process that can call the console's local API still cannot type into
-  that window.
+  (`rt team review <scope> --json`) with **Keep** and **Put back**
+  buttons, which run `rt team review <scope> --keep` or `--put-back` the
+  way the console runs every other command.
 - **Keys.** Buttons for register, reset and status call
   `rt team keys ... --json` directly. They change only this Mac's own key,
   which gives an agent on the Mac nothing it lacks: the daemon already
@@ -618,9 +618,9 @@ scopes as they change them.
 - Coverage is all team and org data, team packs included.
 - Approach C, one signed manifest per scope.
 - Team owners no longer change team membership; admins and org owners do.
-- The console shows the signing states. Keys get console buttons. Review gets
-  a console button that opens a terminal running `rt team review`, where the
-  person answers.
+- The console shows the signing states. Keys and review get console
+  buttons that run the rt commands like every other console button, so
+  review needs no terminal and agents may run it.
 
 ## My calls (the builder may revisit)
 
