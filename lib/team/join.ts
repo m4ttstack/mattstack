@@ -796,7 +796,7 @@ export async function joinRedeem(
     // The snapshot was just cloned from the inviter's repo, so its declared
     // forge host is as untrusted as the pointer: it gets a token only if the
     // gate would offer one in its own right, and then the FORGE host's own
-    // token — the clone credential belongs to pointer.remote's host and is
+    // token: the clone credential belongs to pointer.remote's host and is
     // never forwarded across hosts, even between two trusted ones.
     const loginToken = forge && mayOfferTokenToHost(forge.host, confirmedHost)
       ? await seams.forgeToken(p, tokenLookupRemoteForHost(forge.host))
