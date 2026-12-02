@@ -1,15 +1,18 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "fs";
-import { dirname } from "path";
+import { existsSync, readFileSync } from "fs";
 import { orgIsSigned } from "../../../packages/rt-client/src/settings/trust-serve.ts";
 import { markerScanPath, preBumpHeadPath } from "../../../packages/rt-client/src/settings/trust-paths.ts";
 import { parseStoreTextStrict } from "../../../packages/rt-client/src/settings/stores.ts";
-import type { ExecResult, Probes } from "../../setup/probes.ts";
+import type { Probes } from "../../setup/probes.ts";
 import { MARKER_REL } from "./authority.ts";
 import { checkOrg } from "./check-org.ts";
+import { manifestAt, type HeldScope } from "./commit-signed.ts";
 import { gitAt, isAncestor, type Git } from "./git.ts";
+import { gitRunner, type GitRunner } from "./git-run.ts";
+import { manifestHash, sameFiles } from "./manifest.ts";
 import { plainRebase, stripRebaseResign, type RebaseStep } from "./resign-rebase.ts";
+import { scopesAt } from "./scopes.ts";
 import type { Signer } from "./sshsig.ts";
-import { applyWalk, loadTrustRecord, type TrustRecord } from "./trust-store.ts";
+import { applyWalk, loadTrustRecord, writeFileDurably, type TrustRecord } from "./trust-store.ts";
 import { SIGNED_LAYOUT, type LiveChecks, type OrgIdentity, type Outcome, type ScopeId } from "./types.ts";
 
 /**
@@ -24,6 +27,8 @@ export type CheckedPull = {
   scopesHeld: { scope: ScopeId; kind: Outcome["kind"] }[];
   /** A re-sign held a scope's content back, so the push waits for a revert or review. */
   pushWaits?: boolean;
+  /** Why the re-sign held each scope it held. */
+  resignHeld?: HeldScope[];
   keptWorkAt?: string;
 };
 
@@ -44,10 +49,6 @@ export type CheckedPullInput = {
   rebase?: RebaseStep;
 };
 
-function gitIn(p: Probes, dir: string) {
-  return (args: string[]): Promise<ExecResult> => p.exec(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", ...args], { cwd: dir });
-}
-
 type Scan = { signed: boolean; scanned: string[] };
 
 function readScan(org: string): Scan {
@@ -57,13 +58,6 @@ function readScan(org: string): Scan {
   } catch {
     return { signed: false, scanned: [] };
   }
-}
-
-function writeDurable(path: string, text: string): void {
-  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  const tmp = `${path}.tmp-${process.pid}`;
-  writeFileSync(tmp, text, { mode: 0o600 });
-  renameSync(tmp, path);
 }
 
 /**
@@ -88,7 +82,7 @@ async function signedFromHistory(org: string, git: Git, head: string, tip: strin
       break;
     }
   }
-  writeDurable(markerScanPath(org), `${JSON.stringify({ signed, scanned: [...new Set([head, tip])] })}\n`);
+  writeFileDurably(markerScanPath(org), `${JSON.stringify({ signed, scanned: [...new Set([head, tip])] })}\n`);
   return signed;
 }
 
@@ -105,7 +99,7 @@ const REANCHOR = "This Mac is not anchored to the org, so rt will not move its c
 export async function checkedPull(o: CheckedPullInput): Promise<CheckedPull> {
   await o.fetch();
   const git = gitAt(o.dir);
-  const run = gitIn(o.p, o.dir);
+  const run = gitRunner(o.p, o.dir);
   const tipRef = o.tipRef ?? `refs/remotes/origin/${o.branch}`;
   const tipR = await git.run(["rev-parse", "--verify", `${tipRef}^{commit}`]);
   if (tipR.code !== 0) return { outcome: "refused", why: "There is no fetched copy of the org's branch yet.", scopesHeld: [] };
@@ -123,8 +117,8 @@ export async function checkedPull(o: CheckedPullInput): Promise<CheckedPull> {
   try {
     const existing = loadTrustRecord(o.org, o.branch);
     if (existing === null) {
-      // Plan 5's bootstrap judges the conversion by the HEAD this Mac held before it ever saw a signed tip.
-      if (!existsSync(preBumpHeadPath(o.org))) writeDurable(preBumpHeadPath(o.org), `${head}\n`);
+      // A bootstrap judges the conversion by the HEAD this Mac held before it ever saw a signed tip, so only the first is kept.
+      if (!existsSync(preBumpHeadPath(o.org))) writeFileDurably(preBumpHeadPath(o.org), `${head}\n`);
       return { outcome: "held", why: REANCHOR, scopesHeld: [] };
     }
     if (o.live === null) return { outcome: "held", why: "rt could not check the org's changes: it cannot reach the forge from this Mac.", scopesHeld: [] };
@@ -139,7 +133,21 @@ export async function checkedPull(o: CheckedPullInput): Promise<CheckedPull> {
   return integrate(o, git, run, head, tip, record);
 }
 
-async function integrate(o: CheckedPullInput, git: Git, run: ReturnType<typeof gitIn>, head: string, tip: string, record: TrustRecord | null): Promise<CheckedPull> {
+/** Whether a commit ahead of the tip changed a scope without this Mac's own link for it (a rebase finished by hand). */
+async function unsignedAhead(git: Git, record: TrustRecord, tip: string, head: string): Promise<boolean> {
+  const atTip = await scopesAt(git, tip);
+  const atHead = await scopesAt(git, head);
+  for (const [scope, snap] of atHead) {
+    const before = atTip.get(scope);
+    if (before !== undefined && sameFiles(before.entries, snap.entries) && before.manifestOid === snap.manifestOid) continue;
+    const link = record.local[scope];
+    const m = await manifestAt(git, head, scope);
+    if (link === undefined || m === null || manifestHash(m) !== link.manifestHash || !sameFiles(m.body.files, snap.entries)) return true;
+  }
+  return false;
+}
+
+async function integrate(o: CheckedPullInput, git: Git, run: GitRunner, head: string, tip: string, record: TrustRecord | null): Promise<CheckedPull> {
   const scopesHeld = record === null ? [] : heldScopes(record);
   const done = async (r: Omit<CheckedPull, "scopesHeld" | "record">): Promise<CheckedPull> => {
     if (record === null) return { ...r, scopesHeld };
@@ -149,23 +157,38 @@ async function integrate(o: CheckedPullInput, git: Git, run: ReturnType<typeof g
     const applied = await applyWalk({ git, record: now, result: { outcomes: now.outcomes, state: now.state }, tip, head: newHead });
     return { ...r, record: applied, scopesHeld: heldScopes(applied) };
   };
-  if (head === tip || (await isAncestor(git, tip, head))) return done({ outcome: "up-to-date" });
-  if (await isAncestor(git, head, tip)) {
-    const ff = await run(["merge", "-q", "--ff-only", tip]);
-    if (ff.code !== 0) return done({ outcome: "refused", why: (ff.stderr || ff.stdout).trim() || "git could not fast-forward the copy" });
-    return done({ outcome: "fast-forwarded" });
+  const resign = async (): Promise<CheckedPull> => {
+    const r = await stripRebaseResign({ git, p: o.p, org: o.org, branch: o.branch, identity: o.identity, signer: o.signer, live: o.live ?? undefined, tip, rebase: o.rebase });
+    return done({
+      outcome: r.outcome,
+      ...(r.detail === undefined ? {} : { why: r.detail }),
+      ...(r.pushWaits ? { pushWaits: true } : {}),
+      ...(r.held.length > 0 ? { resignHeld: r.held } : {}),
+      ...(r.keptWorkAt === undefined ? {} : { keptWorkAt: r.keptWorkAt }),
+    });
+  };
+  try {
+    if (head === tip) return done({ outcome: "up-to-date" });
+    if (await isAncestor(git, tip, head)) return record !== null && (await unsignedAhead(git, record, tip, head)) ? resign() : done({ outcome: "up-to-date" });
+    if (await isAncestor(git, head, tip)) {
+      const ff = await run(["merge", "-q", "--ff-only", tip]);
+      if (ff.code !== 0) return done({ outcome: "refused", why: (ff.stderr || ff.stdout).trim() || "git could not fast-forward the copy" });
+      return done({ outcome: "fast-forwarded" });
+    }
+    if (record === null) {
+      const r = await (o.rebase ?? plainRebase(o.p, o.dir))(tip);
+      return done(r.ok ? { outcome: "rebased" } : { outcome: r.outcome, why: r.detail });
+    }
+    // Local commits a rewrite already carried upstream are left behind rather than replayed and re-signed.
+    const cherry = await run(["cherry", tip, head]);
+    const marks = cherry.stdout.split("\n").filter((l) => l.trim() !== "");
+    if (cherry.code === 0 && marks.length > 0 && marks.every((l) => l.startsWith("-"))) {
+      const reset = await run(["reset", "-q", "--keep", tip]);
+      if (reset.code !== 0) return done({ outcome: "refused", why: (reset.stderr || reset.stdout).trim() || "git could not move the copy" });
+      return done({ outcome: "reset" });
+    }
+    return resign();
+  } catch (err) {
+    return { outcome: "refused", why: err instanceof Error ? err.message : String(err), scopesHeld };
   }
-  const cherry = await run(["cherry", tip, head]);
-  const marks = cherry.stdout.split("\n").filter((l) => l.trim() !== "");
-  if (cherry.code === 0 && marks.length > 0 && marks.every((l) => l.startsWith("-"))) {
-    const reset = await run(["reset", "-q", "--keep", tip]);
-    if (reset.code !== 0) return done({ outcome: "refused", why: (reset.stderr || reset.stdout).trim() || "git could not move the copy" });
-    return done({ outcome: "reset" });
-  }
-  if (record === null) {
-    const r = await (o.rebase ?? plainRebase(o.p, o.dir))(tip);
-    return done(r.ok ? { outcome: "rebased" } : { outcome: r.outcome, why: r.detail });
-  }
-  const r = await stripRebaseResign({ git, p: o.p, org: o.org, branch: o.branch, identity: o.identity, signer: o.signer, live: o.live ?? undefined, tip, rebase: o.rebase });
-  return done({ outcome: r.outcome, ...(r.detail === undefined ? {} : { why: r.detail }), ...(r.pushWaits ? { pushWaits: true } : {}), ...(r.keptWorkAt === undefined ? {} : { keptWorkAt: r.keptWorkAt }) });
 }

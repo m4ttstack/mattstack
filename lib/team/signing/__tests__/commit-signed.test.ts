@@ -260,4 +260,15 @@ describe("commitSigned", () => {
     const fresh = await walk({ git: w.git, identity: w.identity, branch: w.branch, state: await conversionState(w), tip: headOf(w), live: w.live });
     expect(fresh.outcomes["team:gadgets"]?.kind).toBe("accepted");
   });
+
+  test("a team change with no accepted org state to judge it by is held", async () => {
+    const w = await chainWorld();
+    const record = await walkToHead(w);
+    const { org: _org, ...teams } = record.state.scopes;
+    stage(w, setTitle("no org state"));
+    const r = await commit(w, { ...record, state: { ...record.state, scopes: teams } }, "dev2");
+    expect(r.commit).toBeNull();
+    expect(r.held).toEqual([{ scope: "team:widgets", why: expect.stringContaining("no accepted org state") }]);
+  });
 });
+

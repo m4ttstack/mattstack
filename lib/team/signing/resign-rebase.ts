@@ -1,17 +1,17 @@
 import { existsSync, rmSync } from "fs";
 import { join } from "path";
-import type { ExecResult, Probes } from "../../setup/probes.ts";
+import type { Probes } from "../../setup/probes.ts";
 import { warn } from "../../ui/warn.ts";
 import { commitSigned, type HeldScope } from "./commit-signed.ts";
 import type { Git } from "./git.ts";
+import { gitRunner, mustRun, type GitRunner } from "./git-run.ts";
+import { scopeOfManifestPath } from "./manifest.ts";
 import type { Signer } from "./sshsig.ts";
-import { loadTrustRecord, saveTrustRecord, withTrustLock } from "./trust-store.ts";
-import type { LiveChecks, OrgIdentity, ScopeId } from "./types.ts";
+import { loadTrustRecord, saveTrustRecord, withTrustLock, type TrustRecord } from "./trust-store.ts";
+import type { AcceptedLink, LiveChecks, OrgIdentity, ScopeId } from "./types.ts";
 
-const MANIFEST_RE = /^mattstack\/(?:teams\/([^/]+)\/)?manifest\.json$/;
-
-/** The ref that keeps uncommitted work reachable while a strip, rebase and re-sign run on a clean tree. */
-export const KEPT_WORK_REF = "refs/mattstack/kept-work";
+/** Each kept-work commit gets its own ref under this prefix, so a second failed put-back never drops the first. */
+export const KEPT_WORK_PREFIX = "refs/mattstack/kept-work/";
 
 export type RebaseStep = (tip: string) => Promise<{ ok: true } | { ok: false; outcome: "conflict" | "refused"; detail: string }>;
 
@@ -19,6 +19,7 @@ export type ResignResult = {
   outcome: "rebased" | "conflict" | "refused";
   detail?: string;
   commit: string | null;
+  signed?: ScopeId[];
   held: HeldScope[];
   /** A held scope's content waits staged, so pushing would publish less than this Mac committed; the push waits for a revert or review. */
   pushWaits: boolean;
@@ -26,24 +27,16 @@ export type ResignResult = {
   keptWorkAt?: string;
 };
 
-function scopeOfManifest(path: string): ScopeId | null {
-  const m = MANIFEST_RE.exec(path);
-  return m === null ? null : m[1] === undefined ? "org" : `team:${m[1]}`;
-}
-
-function gitIn(p: Probes, dir: string, index?: string) {
-  return (args: string[], input?: string): Promise<ExecResult> =>
-    p.exec(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", ...args], { cwd: dir, ...(index === undefined ? {} : { env: { GIT_INDEX_FILE: index } }), ...(input === undefined ? {} : { input }) });
-}
-
-async function must(run: ReturnType<typeof gitIn>, args: string[]): Promise<string> {
-  const r = await run(args);
-  if (r.code !== 0) throw new Error(`git ${args[0]} failed (exit ${r.code}): ${r.stderr.trim()}`);
-  return r.stdout;
-}
-
 async function dirOf(git: Git): Promise<{ dir: string; gitDir: string }> {
   return { dir: (await git.run(["rev-parse", "--show-toplevel"])).stdout.trim(), gitDir: (await git.run(["rev-parse", "--absolute-git-dir"])).stdout.trim() };
+}
+
+async function editLocal(org: string, branch: string, edit: (local: TrustRecord["local"]) => TrustRecord["local"]): Promise<void> {
+  await withTrustLock(org, branch, () => {
+    const record = loadTrustRecord(org, branch);
+    if (record === null) return;
+    saveTrustRecord({ ...record, local: edit({ ...record.local }), updatedAt: new Date().toISOString() });
+  });
 }
 
 /**
@@ -54,54 +47,52 @@ async function dirOf(git: Git): Promise<{ dir: string; gitDir: string }> {
  */
 export async function stripLocalManifests(o: { git: Git; p: Probes; org: string; branch: string; base: string }): Promise<{ stripped: ScopeId[] }> {
   const { dir, gitDir } = await dirOf(o.git);
-  const real = gitIn(o.p, dir);
-  const touched = (await must(real, ["log", "--format=", "--name-only", "--no-renames", `${o.base}..HEAD`])).split("\n").filter((p) => MANIFEST_RE.test(p));
+  const real = gitRunner(o.p, dir);
+  const touched = (await mustRun(real, ["log", "--format=", "--name-only", "--no-renames", `${o.base}..HEAD`])).split("\n").filter((p) => scopeOfManifestPath(p) !== null);
   const paths = [...new Set(touched)].sort();
   if (paths.length === 0) return { stripped: [] };
-  const head = (await must(real, ["rev-parse", "--verify", "HEAD"])).trim();
-  const first = (await must(real, ["rev-list", "--reverse", `${o.base}..HEAD`])).split("\n")[0]!.trim();
-  const message = await must(real, ["log", "-1", "--format=%B", first]);
+  const head = (await mustRun(real, ["rev-parse", "--verify", "HEAD"])).trim();
+  const first = (await mustRun(real, ["rev-list", "--reverse", `${o.base}..HEAD`])).split("\n")[0]!.trim();
+  const message = await mustRun(real, ["log", "-1", "--format=%B", first]);
   const scratch = join(gitDir, `rt-strip-index-${process.pid}-${Math.random().toString(36).slice(2)}`);
-  const ix = gitIn(o.p, dir, scratch);
+  const ix = gitRunner(o.p, dir, scratch);
   try {
-    await must(ix, ["read-tree", head]);
+    await mustRun(ix, ["read-tree", head]);
     for (const path of paths) {
       const at = await real(["rev-parse", "--verify", "--quiet", `${o.base}:${path}`]);
-      if (at.code === 0) await must(ix, ["update-index", "--add", "--cacheinfo", `100644,${at.stdout.trim()},${path}`]);
-      else await must(ix, ["update-index", "--force-remove", "--", path]);
+      if (at.code === 0) await mustRun(ix, ["update-index", "--add", "--cacheinfo", `100644,${at.stdout.trim()},${path}`]);
+      else await mustRun(ix, ["update-index", "--force-remove", "--", path]);
     }
-    const tree = (await must(ix, ["write-tree"])).trim();
-    const commit = (await must(real, ["commit-tree", tree, "-p", o.base, "-m", message.replace(/\n+$/, "")])).trim();
-    await must(real, ["update-ref", "-m", "rt signing: set local manifests aside before a rebase", "HEAD", commit, head]);
+    const tree = (await mustRun(ix, ["write-tree"])).trim();
+    const commit = (await mustRun(real, ["commit-tree", tree, "-p", o.base, "-m", message.replace(/\n+$/, "")])).trim();
+    await mustRun(real, ["update-ref", "-m", "rt signing: set local manifests aside before a rebase", "HEAD", commit, head]);
   } finally {
     rmSync(scratch, { force: true });
   }
-  await must(real, ["reset", "-q", "--", ...paths]);
+  await mustRun(real, ["reset", "-q", "--", ...paths]);
   for (const path of paths) {
     const there = await real(["cat-file", "-e", `HEAD:${path}`]);
-    if (there.code === 0) await must(real, ["checkout", "-q", "HEAD", "--", path]);
+    if (there.code === 0) await mustRun(real, ["checkout", "-q", "HEAD", "--", path]);
     else rmSync(join(dir, path), { force: true });
   }
-  const stripped = [...new Set(paths.map(scopeOfManifest).filter((s): s is ScopeId => s !== null))];
-  await withTrustLock(o.org, o.branch, () => {
-    const record = loadTrustRecord(o.org, o.branch);
-    if (record === null) return;
-    const local = { ...record.local };
+  const stripped = [...new Set(paths.map(scopeOfManifestPath).filter((s): s is ScopeId => s !== null))];
+  await editLocal(o.org, o.branch, (local) => {
     for (const scope of stripped) delete local[scope];
-    saveTrustRecord({ ...record, local, updatedAt: new Date().toISOString() });
+    return local;
   });
   return { stripped };
 }
 
-/** Re-signs the rebased commit against the remote tip's accepted links, which the check just saved. */
-export async function resignAfterRebase(o: { git: Git; p: Probes; org: string; branch: string; identity: OrgIdentity; signer: Signer | null; live?: Pick<LiveChecks, "forgeKeys"> }) {
-  const message = (await o.git.run(["log", "-1", "--format=%B", "HEAD"])).stdout.replace(/\n+$/, "");
-  return commitSigned({ git: o.git, p: o.p, org: o.org, record: loadTrustRecord(o.org, o.branch), signer: o.signer, identity: o.identity, branch: o.branch, message, live: o.live, amend: true });
+/** Re-signs everything since `tip` as one commit on it, against the remote tip's accepted links, which the check just saved. */
+export async function resignAfterRebase(o: { git: Git; p: Probes; org: string; branch: string; identity: OrgIdentity; signer: Signer | null; live?: Pick<LiveChecks, "forgeKeys">; tip: string }) {
+  const first = (await o.git.run(["rev-list", "--reverse", `${o.tip}..HEAD`])).stdout.split("\n")[0]!.trim();
+  const message = (await o.git.run(["log", "-1", "--format=%B", first === "" ? "HEAD" : first])).stdout.replace(/\n+$/, "");
+  return commitSigned({ git: o.git, p: o.p, org: o.org, record: loadTrustRecord(o.org, o.branch), signer: o.signer, identity: o.identity, branch: o.branch, message, live: o.live, amend: true, onto: o.tip });
 }
 
 /** `git rebase` onto the tip; a rebase that stopped is aborted, so the clone is left where it was. */
 export function plainRebase(p: Probes, dir: string): RebaseStep {
-  const run = gitIn(p, dir);
+  const run = gitRunner(p, dir);
   return async (tip) => {
     const r = await run(["rebase", "-q", tip]);
     if (r.code === 0) return { ok: true };
@@ -112,10 +103,33 @@ export function plainRebase(p: Probes, dir: string): RebaseStep {
   };
 }
 
+/** Uncommitted work, staged and not, kept in a commit under its own ref while the tree is cleaned. Null when the tree is clean. */
+async function keepWork(real: GitRunner): Promise<string | null> {
+  const kept = (await mustRun(real, ["stash", "create", "rt: work kept while signing a rebase"])).trim();
+  if (kept === "") return null;
+  await mustRun(real, ["update-ref", "-m", "rt signing: keep uncommitted work", `${KEPT_WORK_PREFIX}${kept}`, kept]);
+  await mustRun(real, ["reset", "-q", "--hard", "HEAD"]);
+  return kept;
+}
+
+/** Puts kept work back with its staged part staged; on failure the ref stays and the person is told. */
+async function putBack(real: GitRunner, kept: string): Promise<boolean> {
+  const back = await real(["stash", "apply", "-q", "--index", kept]);
+  if (back.code === 0) {
+    await real(["update-ref", "-d", `${KEPT_WORK_PREFIX}${kept}`]);
+    return true;
+  }
+  warn("signing", `rt could not put back uncommitted work after a rebase; it is kept at ${KEPT_WORK_PREFIX}${kept}`, {
+    show: { title: "Your uncommitted changes in the org copy could not be put back after a pull", hint: "They are saved. Put them back by hand in the org folder.", next: `git stash apply --index ${kept}` },
+  });
+  return false;
+}
+
 /**
- * The one way a signed clone with local commits takes in the remote: uncommitted work is kept in a commit under
- * KEPT_WORK_REF and the tree cleaned, local manifests are stripped, the rebase runs, the rebased commit is re-signed, and
- * the kept work goes back with its staged part staged. A scope the re-sign holds leaves the commit and waits staged.
+ * The one way a signed clone with local commits takes in the remote: uncommitted work is kept under its own ref and the
+ * tree cleaned, local manifests are stripped, the rebase runs, the kept work goes back, and everything since the tip is
+ * re-signed as one commit. A scope the re-sign holds leaves the commit and waits staged. A rebase that fails, or any
+ * step that throws, puts back the commit and local links this Mac had before.
  */
 export async function stripRebaseResign(o: {
   git: Git;
@@ -129,37 +143,46 @@ export async function stripRebaseResign(o: {
   rebase?: RebaseStep;
 }): Promise<ResignResult> {
   const { dir } = await dirOf(o.git);
-  const real = gitIn(o.p, dir);
-  const kept = (await must(real, ["stash", "create", "rt: work kept while signing a rebase"])).trim();
-  if (kept !== "") {
-    await must(real, ["update-ref", "-m", "rt signing: keep uncommitted work", KEPT_WORK_REF, kept]);
-    await must(real, ["reset", "-q", "--hard", "HEAD"]);
-  }
-  let result: ResignResult;
+  const real = gitRunner(o.p, dir);
+  const before = (await mustRun(real, ["rev-parse", "--verify", "HEAD"])).trim();
+  const localBefore: Partial<Record<ScopeId, AcceptedLink>> = { ...(loadTrustRecord(o.org, o.branch)?.local ?? {}) };
+  const kept = await keepWork(real);
+  let pending = kept;
+  const settleKept = async (): Promise<string | undefined> => {
+    if (pending === null) return undefined;
+    const k = pending;
+    pending = null;
+    return (await putBack(real, k)) ? undefined : k;
+  };
+  const rollBack = async (): Promise<void> => {
+    await real(["reset", "-q", "--hard", before]);
+    await editLocal(o.org, o.branch, (local) => ({ ...localBefore, ...Object.fromEntries(Object.entries(local).filter(([s]) => localBefore[s as ScopeId] === undefined)) }));
+  };
   try {
-    const base = (await must(real, ["merge-base", "HEAD", o.tip])).trim();
+    const base = (await mustRun(real, ["merge-base", "HEAD", o.tip])).trim();
     await stripLocalManifests({ git: o.git, p: o.p, org: o.org, branch: o.branch, base });
     const rebased = await (o.rebase ?? plainRebase(o.p, dir))(o.tip);
     if (!rebased.ok) {
-      result = { outcome: rebased.outcome, detail: rebased.detail, commit: null, held: [], pushWaits: false };
-    } else {
-      const head = (await must(real, ["rev-parse", "HEAD"])).trim();
-      const r = head === o.tip ? null : await resignAfterRebase(o);
-      const held = r?.held ?? [];
-      result = { outcome: "rebased", commit: r?.commit ?? null, held, pushWaits: held.length > 0 };
+      await rollBack();
+      const keptWorkAt = await settleKept();
+      return { outcome: rebased.outcome, detail: rebased.detail, commit: null, held: [], pushWaits: false, ...(keptWorkAt === undefined ? {} : { keptWorkAt }) };
     }
-  } finally {
-    if (kept !== "") {
-      const back = await real(["stash", "apply", "-q", "--index", kept]);
-      if (back.code === 0) {
-        await real(["update-ref", "-d", KEPT_WORK_REF]);
-      } else {
-        warn("signing", `rt could not put back uncommitted work after a rebase; it is kept at ${KEPT_WORK_REF}`, {
-          show: { title: "Your uncommitted changes in the org copy could not be put back after a pull", hint: "They are saved. Put them back by hand in the org folder.", next: `git stash apply --index ${kept}` },
-        });
-      }
+    // Back before the re-sign: an amend reads HEAD into its own index, and a held scope's content then reads as staged on top.
+    const keptWorkAt = await settleKept();
+    const head = (await mustRun(real, ["rev-parse", "HEAD"])).trim();
+    const r = head === o.tip ? null : await resignAfterRebase({ ...o, tip: o.tip });
+    const held = r?.held ?? [];
+    return { outcome: "rebased", commit: r?.commit ?? null, signed: r?.signed ?? [], held, pushWaits: held.length > 0, ...(keptWorkAt === undefined ? {} : { keptWorkAt }) };
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    // Work already put back is kept again first, so the roll back never discards it; if it cannot be kept, nothing is rolled back.
+    try {
+      if (pending === null) pending = await keepWork(real);
+    } catch {
+      return { outcome: "refused", detail, commit: null, held: [], pushWaits: false };
     }
+    await rollBack();
+    const keptWorkAt = await settleKept();
+    return { outcome: "refused", detail, commit: null, held: [], pushWaits: false, ...(keptWorkAt === undefined ? {} : { keptWorkAt }) };
   }
-  if (kept !== "" && (await real(["rev-parse", "--verify", "--quiet", KEPT_WORK_REF])).code === 0) result!.keptWorkAt = kept;
-  return result!;
 }

@@ -4,16 +4,19 @@ import { sameUser } from "../../../packages/rt-client/src/settings/active-team.t
 import { roleOf } from "../../../packages/rt-client/src/settings/org-roles.ts";
 import { ORG_STORE_REL } from "../../../packages/rt-client/src/settings/paths.ts";
 import { orgIsSigned } from "../../../packages/rt-client/src/settings/trust-serve.ts";
-import type { ExecResult, Probes } from "../../setup/probes.ts";
+import type { Probes } from "../../setup/probes.ts";
 import { classifyOrgLink, MARKER_REL, orgLinkRefusal, orgStateFrom, parseKeyDirectoryStrict, promotedOwners, teamLinkRefusal, type KeyDirectory, type OrgState } from "./authority.ts";
 import { forgeRefOf, listSigningKeys } from "./forge-keys.ts";
 import { blob, lsTree, type Git } from "./git.ts";
-import { KEYS_REL, manifestHash, manifestPath, parseManifest, serializeManifest } from "./manifest.ts";
+import { gitRunner, GitStepError, mustRun, zList, type GitRunner } from "./git-run.ts";
+import { changedPaths, KEYS_REL, manifestHash, manifestPath, parseManifest, sameFiles, serializeManifest } from "./manifest.ts";
 import { scopeOf, scopesAt, type ScopeSnapshot } from "./scopes.ts";
 import { signScope } from "./sign-scope.ts";
 import { bareKey, type Signer } from "./sshsig.ts";
 import { recordLocalSign, type TrustRecord } from "./trust-store.ts";
-import type { AcceptedLink, FileEntry, LiveChecks, Manifest, OrgIdentity, ScopeId } from "./types.ts";
+import type { AcceptedLink, LiveChecks, Manifest, OrgIdentity, ScopeId } from "./types.ts";
+
+export { GitStepError as CommitFailedError };
 
 export type HeldScope = { scope: ScopeId; why: string };
 export type CommitSignedResult = { commit: string | null; signed: ScopeId[]; held: HeldScope[]; record: TrustRecord | null };
@@ -31,31 +34,18 @@ export type CommitSignedInput = {
   paths?: string[];
   /** The forge's key list for a promotion's re-check; defaults to the forge's public listing. */
   live?: Pick<LiveChecks, "forgeKeys">;
-  /** Replace HEAD with a signed copy of it: sign what HEAD changed against its parent. A held scope's content leaves the commit and stays staged. */
+  /**
+   * Replace the commits after `onto` (default HEAD's parent) with one signed commit of HEAD's tree. A held scope's
+   * content leaves the commit and, since the real index still holds it, reads as staged.
+   */
   amend?: boolean;
+  onto?: string;
 };
-
-/** A git step failed; `result` is the step's own output, so a caller can report it as it did before signing existed. */
-export class CommitFailedError extends Error {
-  constructor(readonly step: string, readonly result: ExecResult) {
-    super(`git ${step} failed (exit ${result.code})`);
-  }
-}
 
 const NOTHING_TO_COMMIT = /nothing (added )?to commit|no changes added to commit/;
 
-function scopeName(scope: ScopeId): string {
+export function scopeName(scope: ScopeId): string {
   return scope === "org" ? "the org's shared files" : `the ${scope.slice("team:".length)} team`;
-}
-
-function sameFiles(a: FileEntry[], b: FileEntry[]): boolean {
-  return a.length === b.length && a.every((f, i) => f.path === b[i]!.path && f.mode === b[i]!.mode && f.sha256 === b[i]!.sha256);
-}
-
-function changedPaths(a: FileEntry[], b: FileEntry[]): string[] {
-  const before = new Map(a.map((f) => [f.path, `${f.mode} ${f.sha256}`]));
-  const after = new Map(b.map((f) => [f.path, `${f.mode} ${f.sha256}`]));
-  return [...new Set([...before.keys(), ...after.keys()])].filter((p) => before.get(p) !== after.get(p));
 }
 
 function outcomeHold(scope: ScopeId, kind: string): string {
@@ -76,37 +66,21 @@ async function readTexts(git: Git, treeish: string, paths: string[]): Promise<Ma
   return out;
 }
 
-async function orgStateAt(git: Git, treeish: string): Promise<OrgState> {
+export async function orgStateAt(git: Git, treeish: string): Promise<OrgState> {
   const t = await readTexts(git, treeish, [ORG_STORE_REL, MARKER_REL, KEYS_REL]);
   return orgStateFrom({ store: t.get(ORG_STORE_REL)!, marker: t.get(MARKER_REL)!, keys: t.get(KEYS_REL)! });
 }
 
-async function manifestAt(git: Git, commit: string, scope: ScopeId): Promise<Manifest | null> {
+export async function manifestAt(git: Git, commit: string, scope: ScopeId): Promise<Manifest | null> {
   const text = (await readTexts(git, commit, [manifestPath(scope)])).get(manifestPath(scope));
   return text === null || text === undefined ? null : parseManifest(text);
-}
-
-/** Runs git in the clone; `index` points it at a scratch index so the real one is touched only once the commit exists. */
-function runner(p: Probes, dir: string, index?: string) {
-  return async (args: string[], input?: string): Promise<ExecResult> =>
-    p.exec(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", ...args], { cwd: dir, ...(index === undefined ? {} : { env: { GIT_INDEX_FILE: index } }), ...(input === undefined ? {} : { input }) });
-}
-
-async function must(run: ReturnType<typeof runner>, step: string, args: string[], input?: string): Promise<string> {
-  const r = await run(args, input);
-  if (r.code !== 0) throw new CommitFailedError(step, r);
-  return r.stdout;
-}
-
-function zList(out: string): string[] {
-  return out.split("\0").filter((p) => p !== "");
 }
 
 async function plainCommit(o: CommitSignedInput, dir: string): Promise<CommitSignedResult> {
   const r = await o.p.exec(["git", "commit", "-q", "-m", o.message, ...(o.paths === undefined ? [] : ["--", ...o.paths])], { cwd: dir });
   if (r.code !== 0) {
     if (NOTHING_TO_COMMIT.test(`${r.stdout}\n${r.stderr}`)) return { commit: null, signed: [], held: [], record: o.record };
-    throw new CommitFailedError("commit", r);
+    throw new GitStepError("commit", r);
   }
   const head = await o.p.exec(["git", "rev-parse", "HEAD"], { cwd: dir });
   return { commit: head.stdout.trim(), signed: [], held: [], record: o.record };
@@ -130,46 +104,45 @@ export async function commitSigned(o: CommitSignedInput): Promise<CommitSignedRe
   }
 }
 
-type Plan = { held: Map<ScopeId, string>; sign: ScopeId[]; staged: Map<string, string>; snaps: Map<ScopeId, ScopeSnapshot> };
+/** `ref` is the commit the new one goes on and what changes are measured against: HEAD, or `onto` for an amend. */
+type Ctx = { o: CommitSignedInput; ix: GitRunner; ref: string; refSnaps: Map<ScopeId, ScopeSnapshot>; forgeKeys: (user: string) => Promise<string[] | "unknown"> };
+type Plan = { held: Map<ScopeId, string>; sign: ScopeId[]; staged: Map<string, string> };
 
 async function signedCommit(o: CommitSignedInput, dir: string, gitDir: string, scratch: string): Promise<CommitSignedResult> {
-  const real = runner(o.p, dir);
-  const ix = runner(o.p, dir, scratch);
-  const head = (await must(real, "rev-parse", ["rev-parse", "--verify", "HEAD"])).trim();
-  // An amend signs what HEAD changed against its parent; the real index (other staged work) plays no part.
-  const ref = o.amend ? (await must(real, "rev-parse", ["rev-parse", "--verify", `${head}^`])).trim() : head;
+  const real = gitRunner(o.p, dir);
+  const ix = gitRunner(o.p, dir, scratch);
+  const head = (await mustRun(real, ["rev-parse", "--verify", "HEAD"])).trim();
+  const ref = o.amend ? (await mustRun(real, ["rev-parse", "--verify", `${o.onto ?? `${head}^`}^{commit}`])).trim() : head;
   if (o.amend) {
-    await must(ix, "read-tree", ["read-tree", head]);
+    await mustRun(ix, ["read-tree", head]);
   } else if (o.paths !== undefined) {
-    await must(ix, "read-tree", ["read-tree", head]);
-    await must(ix, "add", ["add", "-A", "--", ...o.paths]);
+    await mustRun(ix, ["read-tree", head]);
+    await mustRun(ix, ["add", "-A", "--", ...o.paths]);
   } else if (existsSync(join(gitDir, "index"))) {
     copyFileSync(join(gitDir, "index"), scratch);
   } else {
-    await must(ix, "read-tree", ["read-tree", head]);
+    await mustRun(ix, ["read-tree", head]);
   }
-  const plan = await planSigning(o, ix, ref);
+  const plan = await planSigning({ o, ix, ref, refSnaps: await scopesAt(o.git, ref), forgeKeys: cachedForgeKeys(o) });
   // Held paths are unstaged from the real index too, but only within `paths` when given, so other staged work stays staged.
-  // After an amend the real index still holds the old HEAD's content for them, which now reads as staged.
   const heldPaths = plan.held.size === 0 || o.amend ? [] : await pathsOfScopes(o.git, real, head, [...plan.held.keys()], o.paths);
   const held = [...plan.held].map(([scope, why]) => ({ scope, why }));
-  const tree = (await must(ix, "write-tree", ["write-tree"])).trim();
-  const refTree = (await must(real, "rev-parse", ["rev-parse", `${ref}^{tree}`])).trim();
+  const tree = (await mustRun(ix, ["write-tree"])).trim();
+  const refTree = (await mustRun(real, ["rev-parse", `${ref}^{tree}`])).trim();
   if (plan.sign.length === 0 || tree === refTree) {
     if (heldPaths.length > 0) await real(["reset", "-q", "--", ...heldPaths]);
-    // Nothing of an amended commit could be signed: it leaves history, and its content stays staged.
-    if (o.amend) await must(real, "update-ref", ["update-ref", "-m", "rt signing: held the commit's content", "HEAD", ref, head]);
+    if (o.amend && head !== ref) await mustRun(real, ["update-ref", "-m", "rt signing: held the commit's content", "HEAD", ref, head]);
     return { commit: null, signed: [], held, record: o.record };
   }
-  const commit = (await must(real, "commit-tree", ["commit-tree", tree, "-p", ref, "-m", o.message])).trim();
-  await must(real, "update-ref", ["update-ref", "-m", `commit (rt signed): ${o.message.split("\n")[0]}`, "HEAD", commit, head]);
+  const commit = (await mustRun(real, ["commit-tree", tree, "-p", ref, "-m", o.message])).trim();
+  await mustRun(real, ["update-ref", "-m", `commit (rt signed): ${o.message.split("\n")[0]}`, "HEAD", commit, head]);
   for (const [path, text] of plan.staged) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     writeFileSync(join(dir, path), text);
   }
-  const committed = o.amend ? [...plan.staged.keys()] : zList(await must(real, "diff", ["diff", "--name-only", "-z", "--no-renames", head, commit]));
+  const committed = o.amend ? [...plan.staged.keys()] : zList(await mustRun(real, ["diff", "--name-only", "-z", "--no-renames", head, commit]));
   const resetPaths = [...new Set([...committed, ...heldPaths])];
-  if (resetPaths.length > 0) await must(real, "reset", ["reset", "-q", "--", ...resetPaths]);
+  if (resetPaths.length > 0) await mustRun(real, ["reset", "-q", "--", ...resetPaths]);
   let record = o.record!;
   for (const scope of plan.sign) {
     const m = await manifestAt(o.git, commit, scope);
@@ -179,26 +152,19 @@ async function signedCommit(o: CommitSignedInput, dir: string, gitDir: string, s
   return { commit, signed: plan.sign, held, record };
 }
 
-/** The staged paths, against HEAD, that fall in any of `scopes` under either side's teams. */
-async function pathsOfScopes(git: Git, ix: ReturnType<typeof runner>, head: string, scopes: ScopeId[], pathspec?: string[]): Promise<string[]> {
-  const diff = zList(await must(ix, "diff", ["diff", "--cached", "--name-only", "-z", "--no-renames", head, ...(pathspec === undefined ? [] : ["--", ...pathspec])]));
-  const tree = (await must(ix, "write-tree", ["write-tree"])).trim();
-  const teamsNow = await teamsOf(git, tree);
-  const teamsHead = await teamsOf(git, head);
-  return diff.filter((p) => scopes.includes(scopeOf(p, teamsNow)) || scopes.includes(scopeOf(p, teamsHead)));
+/** The staged paths, against `ref`, that fall in any of `scopes` under either side's teams. */
+async function pathsOfScopes(git: Git, run: GitRunner, ref: string, scopes: ScopeId[], pathspec?: string[]): Promise<string[]> {
+  const diff = zList(await mustRun(run, ["diff", "--cached", "--name-only", "-z", "--no-renames", ref, ...(pathspec === undefined ? [] : ["--", ...pathspec])]));
+  if (diff.length === 0) return [];
+  const tree = (await mustRun(run, ["write-tree"])).trim();
+  const teamsNow = Object.keys((await orgStateAt(git, tree)).roles.teams);
+  const teamsRef = Object.keys((await orgStateAt(git, ref)).roles.teams);
+  return diff.filter((p) => scopes.includes(scopeOf(p, teamsNow)) || scopes.includes(scopeOf(p, teamsRef)));
 }
 
-async function teamsOf(git: Git, treeish: string): Promise<string[]> {
-  return Object.keys((await orgStateAt(git, treeish)).roles.teams);
-}
-
-async function stageText(ix: ReturnType<typeof runner>, path: string, text: string): Promise<void> {
-  const oid = (await must(ix, "hash-object", ["hash-object", "-w", "--stdin"], text)).trim();
-  await must(ix, "update-index", ["update-index", "--add", "--cacheinfo", `100644,${oid},${path}`]);
-}
-
-function serializeKeys(keys: KeyDirectory): string {
-  return `${JSON.stringify(keys, null, 2)}\n`;
+async function stageText(ix: GitRunner, path: string, text: string): Promise<void> {
+  const oid = (await mustRun(ix, ["hash-object", "-w", "--stdin"], text)).trim();
+  await mustRun(ix, ["update-index", "--add", "--cacheinfo", `100644,${oid},${path}`]);
 }
 
 function holdsRole(user: string, state: OrgState): boolean {
@@ -206,134 +172,145 @@ function holdsRole(user: string, state: OrgState): boolean {
   return kind !== "member" && kind !== "unknown";
 }
 
+function baseLink(o: CommitSignedInput, scope: ScopeId): AcceptedLink | null {
+  return o.record?.local[scope] ?? o.record?.state.scopes[scope] ?? null;
+}
+
 /**
- * Decides, on the scratch index, which scopes sign and which hold, applying a role edit's key changes as it goes. Each
- * hold unstages that scope, which can change how the rest partitions, so it repeats until nothing more changes.
+ * Decides, on the scratch index, which scopes sign and which hold. A role edit's key changes are staged first; each hold
+ * unstages its scope, which can change how the rest partitions, so it repeats until nothing more changes.
  */
-async function planSigning(o: CommitSignedInput, ix: ReturnType<typeof runner>, head: string): Promise<Plan> {
+async function planSigning(c: Ctx): Promise<Plan> {
   const held = new Map<ScopeId, string>();
   const staged = new Map<string, string>();
-  const headSnaps = await scopesAt(o.git, head);
-  const forgeKeys = o.live?.forgeKeys.bind(o.live) ?? defaultForgeKeys(o);
+  const baseOrg = baseLink(c.o, "org");
+  const prior = baseOrg === null ? null : await orgStateAt(c.o.git, baseOrg.commit);
   for (let round = 0; ; round++) {
     if (round > 8) throw new Error("rt could not settle which scopes this commit signs");
-    const tree = (await must(ix, "write-tree", ["write-tree"])).trim();
-    const snaps = await scopesAt(o.git, tree);
-    const changed = [...snaps.keys()].filter((s) => {
-      const before = headSnaps.get(s);
-      return before === undefined || !sameFiles(before.entries, snaps.get(s)!.entries);
-    });
-    const newHolds = new Map<ScopeId, string>();
+    const tree = (await mustRun(c.ix, ["write-tree"])).trim();
+    const snaps = await scopesAt(c.o.git, tree);
+    const holds = new Map<ScopeId, string>();
+    const bases = new Set<ScopeId>();
+    for (const scope of snaps.keys()) {
+      const before = c.refSnaps.get(scope);
+      if (held.has(scope) || (before !== undefined && sameFiles(before.entries, snaps.get(scope)!.entries))) continue;
+      const why = await baseHold(c, scope);
+      if (why !== null) holds.set(scope, why);
+      else bases.add(scope);
+    }
+    let judge = prior;
     const resign = new Set<ScopeId>();
-    let edited = false;
-    const bases = new Map<ScopeId, AcceptedLink | null>();
-    for (const scope of changed) {
-      if (held.has(scope)) continue;
-      const why = await baseHold(o, scope, headSnaps.get(scope) ?? null, head);
-      if (why !== null) newHolds.set(scope, why);
-      else bases.set(scope, o.record?.local[scope] ?? o.record?.state.scopes[scope] ?? null);
-    }
-    let judgeOrg: OrgState | null = null;
-    const baseOrgLink = o.record?.local.org ?? o.record?.state.scopes.org ?? null;
-    const prior = baseOrgLink === null ? null : await orgStateAt(o.git, baseOrgLink.commit);
-    if (bases.has("org") && prior !== null && o.signer !== null) {
-      let next = await orgStateAt(o.git, tree);
-      const keysIn = parseKeyDirectoryStrict((await readTexts(o.git, tree, [KEYS_REL])).get(KEYS_REL) ?? null);
-      let keys: KeyDirectory | null = keysIn === null ? null : { ...keysIn };
-      let orgWhy: string | null = null;
-      if (keys !== null) {
-        for (const user of Object.keys(keys)) {
-          if (holdsRole(user, prior) && !holdsRole(user, next)) delete keys[user];
+    if (bases.has("org")) {
+      const edit = await roleKeyEdits(c, prior!, tree);
+      if (edit.why !== null) {
+        holds.set("org", edit.why);
+      } else if (edit.keysText !== null) {
+        await stageText(c.ix, KEYS_REL, edit.keysText);
+        staged.set(KEYS_REL, edit.keysText);
+        continue;
+      } else {
+        const org = await judgeOrgChange(c, prior!, tree, snaps.get("org")!);
+        if (org.why !== null) holds.set("org", org.why);
+        else {
+          judge = org.next;
+          for (const scope of await scopesSignedByDemoted(c, prior!, org.next)) if (snaps.has(scope) && scope !== "org") resign.add(scope);
         }
-        for (const promoted of promotedOwners(prior.roles, next.roles)) {
-          const listed = await forgeKeys(promoted);
-          if (listed === "unknown") {
-            orgWhy = `rt could not read ${promoted}'s signing keys from the forge, so it will not sign their promotion yet.`;
-            break;
-          }
-          const onForge = new Set(listed.map(bareKey));
-          for (const user of Object.keys(keys)) if (sameUser(user, promoted)) keys[user] = keys[user]!.filter((k) => onForge.has(bareKey(k)));
-        }
-        const text = serializeKeys(keys);
-        if (orgWhy === null && JSON.stringify(keys) !== JSON.stringify(keysIn)) {
-          await stageText(ix, KEYS_REL, text);
-          staged.set(KEYS_REL, text);
-          edited = true;
-        }
-      }
-      if (orgWhy === null && !edited) {
-        next = await orgStateAt(o.git, tree);
-        const baseManifest = await manifestAt(o.git, baseOrgLink!.commit, "org");
-        const kind = classifyOrgLink({ prior, next, signer: o.signer.username, changedPaths: changedPaths(baseManifest?.body.files ?? [], snaps.get("org")!.entries) });
-        if (kind === "recovery") orgWhy = `${o.signer.username} is not an org admin or owner, so their rt cannot sign a change to the org's shared files.`;
-        else orgWhy = orgLinkRefusal({ prior, next, signer: o.signer.username, kind }) ?? keyHold(o.signer, kind === "self-service" ? [prior, next] : [prior]);
-        if (orgWhy === null) {
-          judgeOrg = next;
-          for (const user of Object.keys(prior.keys)) {
-            if (!holdsRole(user, prior) || holdsRole(user, next)) continue;
-            for (const [scope, link] of Object.entries({ ...o.record!.state.scopes, ...o.record!.local }) as [ScopeId, AcceptedLink][]) {
-              const m = await manifestAt(o.git, link.commit, scope);
-              if (m !== null && sameUser(m.body.signer.username, user) && snaps.has(scope)) resign.add(scope);
-            }
-          }
-        }
-      }
-      if (orgWhy !== null) newHolds.set("org", orgWhy);
-    }
-    if (edited) continue;
-    const teamJudge = judgeOrg ?? prior;
-    const teamScopes = [...new Set([...bases.keys(), ...resign])].filter((s) => s !== "org" && !newHolds.has(s));
-    for (const scope of teamScopes) {
-      if (!bases.has(scope)) {
-        const why = await baseHold(o, scope, headSnaps.get(scope) ?? null, head);
-        if (why !== null) {
-          resign.delete(scope);
-          continue;
-        }
-      }
-      const team = scope.slice("team:".length);
-      const why = o.signer === null || teamJudge === null ? null : teamLinkRefusal({ org: teamJudge, team, signer: o.signer.username }) ?? keyHold(o.signer, [teamJudge]);
-      if (why !== null) {
-        if (bases.has(scope)) newHolds.set(scope, why);
-        else resign.delete(scope);
       }
     }
-    if (newHolds.size > 0) {
-      for (const [s, w] of newHolds) held.set(s, w);
-      const paths = await pathsOfScopes(o.git, ix, head, [...newHolds.keys()]);
-      if (paths.length > 0) await must(ix, "reset", ["reset", "-q", head, "--", ...paths]);
-      for (const path of [...staged.keys()]) if (newHolds.has(scopeOf(path, Object.keys((judgeOrg ?? prior)?.roles.teams ?? {})))) staged.delete(path);
+    for (const scope of resign) if (bases.has(scope) || held.has(scope) || holds.has(scope) || (await baseHold(c, scope)) !== null) resign.delete(scope);
+    for (const scope of [...bases, ...resign]) {
+      if (scope === "org" || holds.has(scope)) continue;
+      const why = teamHold(c, judge, scope);
+      if (why === null) continue;
+      if (bases.has(scope)) holds.set(scope, why);
+      else resign.delete(scope);
+    }
+    if (holds.size > 0) {
+      for (const [s, w] of holds) held.set(s, w);
+      const paths = await pathsOfScopes(c.o.git, c.ix, c.ref, [...holds.keys()]);
+      if (paths.length > 0) await mustRun(c.ix, ["reset", "-q", c.ref, "--", ...paths]);
+      if (holds.has("org")) staged.delete(KEYS_REL);
       continue;
     }
-    const sign = [...new Set([...bases.keys(), ...resign])].filter((s) => !held.has(s)).sort((a, b) => (a === "org" ? -1 : b === "org" ? 1 : a.localeCompare(b)));
+    const sign = [...new Set([...bases, ...resign])].sort((a, b) => (a === "org" ? -1 : b === "org" ? 1 : a.localeCompare(b)));
     for (const scope of sign) {
-      const base = o.record!.local[scope] ?? o.record!.state.scopes[scope] ?? null;
-      const prev = base === null ? null : await manifestAt(o.git, base.commit, scope);
-      const m = await signScope({ org: o.identity, branch: o.branch, scope, prev, entries: snaps.get(scope)!.entries, signer: o.signer! });
+      const base = baseLink(c.o, scope);
+      const prev = base === null ? null : await manifestAt(c.o.git, base.commit, scope);
+      const m = await signScope({ org: c.o.identity, branch: c.o.branch, scope, prev, entries: snaps.get(scope)!.entries, signer: c.o.signer! });
       const text = serializeManifest(m);
-      await stageText(ix, manifestPath(scope), text);
+      await stageText(c.ix, manifestPath(scope), text);
       staged.set(manifestPath(scope), text);
     }
-    return { held, sign, staged, snaps };
+    return { held, sign, staged };
   }
 }
 
-/** Null when this Mac may sign `scope` on top of its latest link and HEAD holds exactly that link. */
-async function baseHold(o: CommitSignedInput, scope: ScopeId, atHead: ScopeSnapshot | null, head: string): Promise<string | null> {
+/**
+ * The keys.json a role edit implies: a demoted or removed person's entry goes, and a newly promoted org owner keeps only
+ * the keys the forge lists. Null text when nothing changes; a reason when the forge's list cannot be read.
+ */
+async function roleKeyEdits(c: Ctx, prior: OrgState, tree: string): Promise<{ keysText: string | null; why: string | null }> {
+  const next = await orgStateAt(c.o.git, tree);
+  const keysIn = parseKeyDirectoryStrict((await readTexts(c.o.git, tree, [KEYS_REL])).get(KEYS_REL) ?? null);
+  if (keysIn === null) return { keysText: null, why: null };
+  const keys: KeyDirectory = { ...keysIn };
+  for (const user of Object.keys(keys)) if (holdsRole(user, prior) && !holdsRole(user, next)) delete keys[user];
+  for (const promoted of promotedOwners(prior.roles, next.roles)) {
+    const listed = await c.forgeKeys(promoted);
+    if (listed === "unknown") return { keysText: null, why: `rt could not read ${promoted}'s signing keys from the forge, so it will not sign their promotion yet.` };
+    const onForge = new Set(listed.map(bareKey));
+    for (const user of Object.keys(keys)) if (sameUser(user, promoted)) keys[user] = keys[user]!.filter((k) => onForge.has(bareKey(k)));
+  }
+  return { keysText: JSON.stringify(keys) === JSON.stringify(keysIn) ? null : `${JSON.stringify(keys, null, 2)}\n`, why: null };
+}
+
+/** The walk's own rules for an org link, judged from this Mac's base org state. */
+async function judgeOrgChange(c: Ctx, prior: OrgState, tree: string, snap: ScopeSnapshot): Promise<{ why: string; next?: undefined } | { why: null; next: OrgState }> {
+  const signer = c.o.signer!;
+  const next = await orgStateAt(c.o.git, tree);
+  const baseManifest = await manifestAt(c.o.git, baseLink(c.o, "org")!.commit, "org");
+  const kind = classifyOrgLink({ prior, next, signer: signer.username, changedPaths: changedPaths(baseManifest?.body.files ?? [], snap.entries) });
+  if (kind === "recovery") return { why: `${signer.username} is not an org admin or owner, so their rt cannot sign a change to the org's shared files.` };
+  const why = orgLinkRefusal({ prior, next, signer: signer.username, kind }) ?? keyHold(signer, kind === "self-service" ? [prior, next] : [prior]);
+  return why === null ? { why: null, next } : { why };
+}
+
+/** Scopes whose latest link this Mac knows was signed by someone the edit takes every role from. */
+async function scopesSignedByDemoted(c: Ctx, prior: OrgState, next: OrgState): Promise<ScopeId[]> {
+  const demoted = Object.keys(prior.keys).filter((u) => holdsRole(u, prior) && !holdsRole(u, next));
+  if (demoted.length === 0 || c.o.record === null) return [];
+  const out: ScopeId[] = [];
+  for (const [scope, link] of Object.entries({ ...c.o.record.state.scopes, ...c.o.record.local }) as [ScopeId, AcceptedLink][]) {
+    const m = await manifestAt(c.o.git, link.commit, scope);
+    if (m !== null && demoted.some((u) => sameUser(m.body.signer.username, u))) out.push(scope);
+  }
+  return out;
+}
+
+function teamHold(c: Ctx, judge: OrgState | null, scope: ScopeId): string | null {
+  const signer = c.o.signer!;
+  if (judge === null) return `This Mac holds no accepted org state to judge ${scopeName(scope)} by, so it will not sign it.`;
+  return teamLinkRefusal({ org: judge, team: scope.slice("team:".length), signer: signer.username }) ?? keyHold(signer, [judge]);
+}
+
+/** Null when this Mac may sign `scope` on top of its latest link and `ref` holds exactly that link. */
+async function baseHold(c: Ctx, scope: ScopeId): Promise<string | null> {
+  const { o } = c;
   if (o.signer === null) return "Only an owner's or admin's rt signs changes to shared files, so this change stays uncommitted.";
   if (o.record === null) return "This Mac is not anchored to the org yet, so it cannot sign changes. An org admin can re-anchor it.";
-  const base = o.record.local[scope] ?? o.record.state.scopes[scope];
+  const base = baseLink(o, scope);
   const outcome = o.record.outcomes[scope];
-  if (base === undefined) {
-    // A team that the org state at HEAD does not list yet starts its chain in this commit.
-    const listed = scope !== "org" && Object.hasOwn((await orgStateAt(o.git, head)).roles.teams, scope.slice("team:".length));
+  if (base === null) {
+    // A team that the org state at `ref` does not list yet starts its chain in this commit.
+    const listed = scope !== "org" && Object.hasOwn((await orgStateAt(o.git, c.ref)).roles.teams, scope.slice("team:".length));
     if (scope === "org" || listed || outcome !== undefined || o.record.state.anchored[scope] !== undefined) return `This Mac has no accepted state for ${scopeName(scope)} to sign on top of.`;
     return null;
   }
   if (outcome === undefined || outcome.kind !== "accepted") return outcomeHold(scope, outcome?.kind ?? "unverifiable");
   const prev = await manifestAt(o.git, base.commit, scope);
-  const atHeadHash = await manifestAt(o.git, head, scope);
-  if (prev === null || manifestHash(prev) !== base.manifestHash || atHeadHash === null || manifestHash(atHeadHash) !== base.manifestHash || atHead === null || !sameFiles(prev.body.files, atHead.entries)) {
+  const atRef = await manifestAt(o.git, c.ref, scope);
+  const refSnap = c.refSnaps.get(scope);
+  if (prev === null || manifestHash(prev) !== base.manifestHash || atRef === null || manifestHash(atRef) !== base.manifestHash || refSnap === undefined || !sameFiles(prev.body.files, refSnap.entries)) {
     return `This copy is not at the accepted state of ${scopeName(scope)}, so rt will not sign on top of it.`;
   }
   return null;
@@ -346,9 +323,17 @@ function keyHold(signer: Signer, states: OrgState[]): string | null {
   return `This Mac's signing key is not in the org's key directory for ${signer.username}, so it cannot sign.`;
 }
 
-function defaultForgeKeys(o: CommitSignedInput): (username: string) => Promise<string[] | "unknown"> {
-  return async (username) => {
-    const ref = forgeRefOf(`https://${o.identity.host}/${o.identity.path}`, null);
-    return ref === null ? "unknown" : listSigningKeys(o.p, ref, username);
+function cachedForgeKeys(o: CommitSignedInput): (username: string) => Promise<string[] | "unknown"> {
+  const ask =
+    o.live?.forgeKeys.bind(o.live) ??
+    (async (username: string) => {
+      const ref = forgeRefOf(`https://${o.identity.host}/${o.identity.path}`, null);
+      return ref === null ? ("unknown" as const) : listSigningKeys(o.p, ref, username);
+    });
+  const seen = new Map<string, Promise<string[] | "unknown">>();
+  return (username) => {
+    const key = username.toLowerCase();
+    if (!seen.has(key)) seen.set(key, ask(username));
+    return seen.get(key)!;
   };
 }

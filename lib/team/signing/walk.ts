@@ -3,7 +3,7 @@ import { ORG_STORE_REL } from "../../../packages/rt-client/src/settings/paths.ts
 import { classifyOrgLink, MARKER_REL, orgLinkRefusal, orgStateFrom, promotedOwners, signerKeyFor, teamLinkRefusal, type KeyDirectory, type LinkKind, type OrgState } from "./authority.ts";
 import { blob, blobRefs, eachBlob, isAncestor, lsTree, revList, type BlobRef, type Git, type TreeEntry } from "./git.ts";
 import { acceptedHashes, lineFrom, type Line } from "./line.ts";
-import { KEYS_REL, manifestHash, manifestPath, parseManifest, signedBytes } from "./manifest.ts";
+import { changedPaths, KEYS_REL, manifestHash, manifestPath, parseManifest, sameFiles, signedBytes } from "./manifest.ts";
 import { MAX_FILE_BYTES, scopesAt, type ScopeSnapshot } from "./scopes.ts";
 import { checkShape } from "./sign-scope.ts";
 import { bareKey, fingerprintOf, SignatureCheckUnavailable, verifySig } from "./sshsig.ts";
@@ -53,17 +53,6 @@ function heldOutcome(kind: Held, at: AcceptedLink | null, reason: string, tip: s
     case "cant-bridge":
       return { kind, at, reason };
   }
-}
-
-function changedPaths(a: FileEntry[], b: FileEntry[]): string[] {
-  const key = (f: FileEntry) => `${f.mode} ${f.sha256}`;
-  const before = new Map(a.map((f) => [f.path, key(f)]));
-  const after = new Map(b.map((f) => [f.path, key(f)]));
-  return [...new Set([...before.keys(), ...after.keys()])].filter((p) => before.get(p) !== after.get(p)).sort();
-}
-
-function sameFiles(a: FileEntry[], b: FileEntry[]): boolean {
-  return changedPaths(a, b).length === 0;
 }
 
 function entryOf(keys: KeyDirectory, user: string): string[] {

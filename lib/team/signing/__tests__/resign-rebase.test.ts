@@ -99,6 +99,20 @@ describe("strip, rebase, re-sign", () => {
     expect(existsSync(join(gitDir, "rebase-merge")) || existsSync(join(gitDir, "rebase-apply"))).toBe(false);
   });
 
+  test("a conflict puts the signed local commit and its local link back", async () => {
+    const w = await chainWorld();
+    await withColleague(w, () => w.change({ scope: "team:widgets", edit: setTitle("theirs"), signer: "dev2" }));
+    const local = await localChange(w, setTitle("mine"));
+    const { tip } = await fetchAndCheck(w);
+    const linkBefore = loadTrustRecord("acme", w.branch)!.local["team:widgets"];
+    expect(linkBefore?.commit).toBe(local.commit!);
+    const r = await run(w, tip);
+    expect(r.outcome).toBe("conflict");
+    expect(headOf(w)).toBe(local.commit!);
+    expect(loadTrustRecord("acme", w.branch)!.local["team:widgets"]).toEqual(linkBefore);
+    expect(w.git_("status", "--porcelain")).toBe("");
+  });
+
   test("a re-sign held by a tampered remote base leaves the change staged, out of every commit, and the push waiting", async () => {
     const w = await chainWorld();
     await withColleague(w, () => w.tamper(setTitle("forged")));
@@ -115,6 +129,41 @@ describe("strip, rebase, re-sign", () => {
     expect(loadTrustRecord("acme", w.branch)!.local["team:widgets"]).toBeUndefined();
   });
 
+  test("a held re-sign with other uncommitted work puts that work back and keeps the held content staged", async () => {
+    const w = await chainWorld();
+    await withColleague(w, () => w.tamper(setTitle("forged")));
+    await localChange(w, writeNotes("mine\n"));
+    const store = JSON.parse(readFileSync(join(w.root, ORG_STORE), "utf8")) as Record<string, unknown>;
+    writeFileSync(join(w.root, ORG_STORE), `${JSON.stringify({ ...store, "rt.example": "staged" }, null, 2)}\n`);
+    w.git_("add", ORG_STORE);
+    writeFileSync(join(w.root, ".claude-plugin", "marketplace.json"), "{}\n");
+    const { tip } = await fetchAndCheck(w);
+    const r = await run(w, tip);
+    expect(r.held.map((h) => h.scope)).toEqual(["team:widgets"]);
+    expect(r.keptWorkAt).toBeUndefined();
+    expect(headOf(w)).toBe(tip);
+    expect(w.git_("diff", "--cached", "--name-only").trim().split("\n").sort()).toEqual([ORG_STORE, NOTES].sort());
+    expect(w.git_("diff", "--name-only").trim()).toBe(".claude-plugin/marketplace.json");
+  });
+
+  test("several local commits with no manifest change are all re-signed against the tip", async () => {
+    const w = await chainWorld();
+    await withColleague(w, () => w.change({ scope: "team:widgets", edit: setTitle("theirs"), signer: "dev2" }));
+    writeNotes("one\n")(w.root);
+    w.git_("add", "-A");
+    w.git_("commit", "-qm", "unsigned one");
+    writeFileSync(join(w.root, "mattstack/org/notes.md"), "two\n");
+    w.git_("add", "-A");
+    w.git_("commit", "-qm", "unsigned two");
+    const { tip } = await fetchAndCheck(w);
+    const r = await run(w, tip);
+    expect(r.outcome).toBe("rebased");
+    expect([...(r.signed ?? [])].sort()).toEqual(["org", "team:widgets"]);
+    const second = await walk({ git: w.git, identity: w.identity, branch: w.branch, state: await conversionState(w), tip: headOf(w), live: w.live });
+    expect(second.outcomes.org?.kind).toBe("accepted");
+    expect(second.outcomes["team:widgets"]?.kind).toBe("accepted");
+  });
+
   test("staged and unstaged work outside the local commits survives the strip, rebase and re-sign", async () => {
     const w = await chainWorld();
     await withColleague(w, () => w.change({ scope: "team:widgets", edit: setTitle("theirs"), signer: "dev2" }));
@@ -129,7 +178,7 @@ describe("strip, rebase, re-sign", () => {
     expect(w.git_("show", "--name-only", "--format=", "HEAD").trim().split("\n").sort()).toEqual([manifestPath("team:widgets"), NOTES]);
     expect(w.git_("diff", "--cached", "--name-only").trim()).toBe(ORG_STORE);
     expect(w.git_("diff", "--name-only").trim()).toBe(".claude-plugin/marketplace.json");
-    expect(w.git_("for-each-ref", "refs/mattstack/kept-work").trim()).toBe("");
+    expect(w.git_("for-each-ref", "refs/mattstack/kept-work/").trim()).toBe("");
   });
 
   test("uncommitted work that clashes with the pulled change is kept under a ref and reported", async () => {
@@ -141,8 +190,48 @@ describe("strip, rebase, re-sign", () => {
     const r = await run(w, tip);
     expect(r.outcome).toBe("rebased");
     expect(r.keptWorkAt).toMatch(/^[0-9a-f]{40}$/);
-    expect(w.git_("rev-parse", "refs/mattstack/kept-work").trim()).toBe(r.keptWorkAt!);
+    expect(w.git_("rev-parse", `refs/mattstack/kept-work/${r.keptWorkAt}`).trim()).toBe(r.keptWorkAt!);
     expect(w.git_("show", `${r.keptWorkAt}:${TEAM_STORE}`)).toContain("dirty");
+  });
+
+  test("a second failed put-back keeps the first kept work too", async () => {
+    const w = await chainWorld();
+    await withColleague(w, async () => {
+      await w.change({ scope: "team:widgets", edit: setTitle("theirs"), signer: "dev2" });
+    });
+    await localChange(w, writeNotes("mine\n"));
+    setTitle("dirty")(w.root);
+    const { tip } = await fetchAndCheck(w);
+    const first = await run(w, tip);
+    expect(first.keptWorkAt).toBeDefined();
+    w.git_("reset", "-q", "--hard", "HEAD");
+    await w.change({ scope: "team:widgets", edit: setTitle("theirs again"), signer: "dev2" });
+    w.git_("push", "-q", "origin", "main");
+    w.git_("reset", "-q", "--hard", "HEAD~1");
+    await localChange(w, writeNotes("mine again\n"));
+    setTitle("dirty again")(w.root);
+    const again = await fetchAndCheck(w);
+    const second = await run(w, again.tip);
+    expect(second.keptWorkAt).toBeDefined();
+    expect(second.keptWorkAt).not.toBe(first.keptWorkAt);
+    const refs = w.git_("for-each-ref", "--format=%(objectname)", "refs/mattstack/kept-work/").trim().split("\n").sort();
+    expect(refs).toEqual([first.keptWorkAt!, second.keptWorkAt!].sort());
+  });
+
+  test("a re-sign that holds one scope still signs the others in the rebased commit", async () => {
+    const w = await chainWorld();
+    await withColleague(w, () => w.tamper(setTitle("forged")));
+    await localChange(w, (root) => {
+      writeNotes("mine\n")(root);
+      writeFileSync(join(root, "mattstack/org/notes.md"), "org\n");
+    });
+    const { tip } = await fetchAndCheck(w);
+    const r = await run(w, tip);
+    expect(r.signed).toEqual(["org"]);
+    expect(r.held.map((h) => h.scope)).toEqual(["team:widgets"]);
+    expect(w.git_("rev-parse", "HEAD^").trim()).toBe(tip);
+    expect(w.git_("show", "--name-only", "--format=", "HEAD").trim().split("\n").sort()).toEqual(["mattstack/manifest.json", "mattstack/org/notes.md"]);
+    expect(w.git_("diff", "--cached", "--name-only").trim()).toBe(NOTES);
   });
 });
 

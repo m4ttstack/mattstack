@@ -73,6 +73,19 @@ function writeDurably(path: string, data: string | Uint8Array, mode = 0o600): vo
   }
 }
 
+/** Replaces `path` whole through a rename, so a reader never sees part of it. */
+export function writeFileDurably(path: string, text: string): void {
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  const tmp = `${path}.tmp-${process.pid}-${Math.random().toString(36).slice(2)}`;
+  try {
+    writeDurably(tmp, text);
+    renameSync(tmp, path);
+  } catch (err) {
+    rmSync(tmp, { force: true });
+    throw err;
+  }
+}
+
 /** A rename is durable only once its folder is synced. */
 function syncDir(dir: string): void {
   const fd = openSync(dir, "r");
