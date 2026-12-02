@@ -261,13 +261,18 @@ describe('GET /api/settings/code', () => {
     expect(body.replaced).toEqual({});
   });
 
-  it('names the old keys a saved ready function replaces', async () => {
+  it('names the old keys a saved ready function replaces, once signed', async () => {
     world();
     const { app: a } = app();
     const saved = await a.request(
       send('PUT', `/${KEY}`, { ts: VALID_TS, team: 'widgets' })
     );
     expect(saved.status).toBe(200);
+    // Code runs only from the signed copy: the save, as pushed and accepted.
+    signedCopy({
+      [codeRel('ts')]: readFileSync(codePath('ts'), 'utf8'),
+      [codeRel('js')]: readFileSync(codePath('js'), 'utf8'),
+    });
     const body = await list(a);
     expect(body.settings.find(s => s.key === KEY)?.state).toBe('ok');
     expect(body.replaced).toEqual({
