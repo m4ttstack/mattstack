@@ -57,6 +57,14 @@ function isFiles(v: unknown): v is FileEntry[] {
   return true;
 }
 
+/** ssh-keygen's armor: base64 in lines of 70, one trailing newline. Any other wrapping of the same signature would hash as another link. */
+function canonicalArmor(sig: string): boolean {
+  const m = /^-----BEGIN SSH SIGNATURE-----\n([A-Za-z0-9+/=\n]+)\n-----END SSH SIGNATURE-----\n$/.exec(sig);
+  if (m === null) return false;
+  const flat = m[1]!.replaceAll("\n", "");
+  return flat !== "" && m[1] === (flat.match(/.{1,70}/g) ?? []).join("\n");
+}
+
 export function parseManifest(text: string): Manifest | null {
   let raw: unknown;
   try {
@@ -64,7 +72,7 @@ export function parseManifest(text: string): Manifest | null {
   } catch {
     return null;
   }
-  if (!exactKeys(raw, ["body", "sig"]) || !nonEmpty(raw.sig)) return null;
+  if (!exactKeys(raw, ["body", "sig"]) || typeof raw.sig !== "string" || !canonicalArmor(raw.sig)) return null;
   const b = raw.body;
   if (!exactKeys(b, ["v", "org", "branch", "scope", "seq", "prev", "files", "signer"])) return null;
   if (b.v !== 1 || !nonEmpty(b.branch) || !isScope(b.scope)) return null;

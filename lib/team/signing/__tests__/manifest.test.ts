@@ -101,6 +101,16 @@ describe("manifest", () => {
     expect(parseManifest("null")).toBeNull();
   });
 
+  test("accepts only the armor ssh-keygen writes, so one signature cannot hash as two links", () => {
+    const body = "A".repeat(150);
+    const armor = (lines: string[], tail = "\n") => `-----BEGIN SSH SIGNATURE-----\n${lines.join("\n")}\n-----END SSH SIGNATURE-----${tail}`;
+    const canonical = armor([body.slice(0, 70), body.slice(70, 140), body.slice(140)]);
+    expect(parseManifest(JSON.stringify({ ...sampleManifest(), sig: canonical }))).not.toBeNull();
+    for (const sig of [`${canonical}\n`, armor([body.slice(0, 75), body.slice(75)]), armor([body]), armor([body.slice(0, 70), body.slice(70, 140), body.slice(140)], ""), ` ${canonical}`, armor(["A!"])]) {
+      expect(parseManifest(JSON.stringify({ ...sampleManifest(), sig }))).toBeNull();
+    }
+  });
+
   test("files are ordered by UTF-8 bytes, not by locale", () => {
     expect(parseManifest(JSON.stringify(withFiles(["B", "a"])))).not.toBeNull();
     expect(parseManifest(JSON.stringify(withFiles(["z", "\u00e9"])))).not.toBeNull();
