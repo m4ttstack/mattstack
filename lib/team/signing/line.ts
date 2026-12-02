@@ -16,69 +16,78 @@ export type LineChecks = {
 
 type Fresh = Omit<Extract<Line, { kind: "line" }>, "kind" | "walked" | "start">;
 
+/** Exit 1 is a missing object; any other failure throws, so a transient error never relocates the mark. */
 async function commitExists(git: Git, sha: string): Promise<boolean> {
-  return (await git.run(["cat-file", "-e", `${sha}^{commit}`])).code === 0;
+  const r = await git.run(["rev-parse", "--verify", "--quiet", `${sha}^{commit}`]);
+  if (r.code === 0) return true;
+  if (r.code === 1) return false;
+  throw new Error(`git rev-parse failed (exit ${r.code})`);
 }
 
-async function octopusBase(git: Git, commits: string[]): Promise<string> {
-  const r = await git.run(["merge-base", "--octopus", ...commits]);
-  if (r.code !== 0) throw new Error(`git merge-base --octopus failed (exit ${r.code})`);
-  return r.stdout.trim();
+async function shas(git: Git, args: string[]): Promise<string[]> {
+  return (await revList(git, args)).map((r) => r.sha);
 }
 
-/** Commits reachable from `from` but from none of `not`. */
-async function sideCommits(git: Git, from: string[], not: string[]): Promise<string[]> {
-  return (await revList(git, [...from, "--not", ...not])).map((r) => r.sha);
+/** Parents that are ancestors of another listed parent add no side of their own. */
+async function tips(git: Git, parents: string[]): Promise<string[]> {
+  const out: string[] = [];
+  for (const p of parents) {
+    let covered = false;
+    for (const q of parents) if (q !== p && (await isAncestor(git, p, q))) covered = true;
+    if (!covered) out.push(p);
+  }
+  return out;
 }
 
 /**
- * Which commits after `mark` count. A merge parent that does not descend from the mark is foreign. A merge with two or more
- * parents descending from the mark asks the push record; a parent equal to the mark was a tip by definition.
+ * The split of an undecided merge must be a commit that counts: with several best common ancestors (a criss-cross that can
+ * run through a back-dated commit), or one that is foreign, it falls back to the mark, which accepts nothing new.
  */
+async function splitOf(git: Git, parents: string[], mark: string, onPath: Set<string>, foreign: Set<string>): Promise<string> {
+  const r = await git.run(["merge-base", "--octopus", "--all", ...parents]);
+  if (r.code !== 0) throw new Error(`git merge-base --octopus failed (exit ${r.code})`);
+  const bases = r.stdout.split("\n").filter((l) => l !== "");
+  return bases.length === 1 && (bases[0] === mark || (onPath.has(bases[0]!) && !foreign.has(bases[0]!))) ? bases[0]! : mark;
+}
+
 async function freshFrom(git: Git, mark: string, tip: string, wasTip: LineChecks["wasTip"]): Promise<Fresh> {
   const path = await ancestryPath(git, mark, tip);
   const onPath = new Set([mark, ...path.map((r) => r.sha)]);
-  const decided: { merge: string; foreign: string[] }[] = [];
-  let undecided: { merge: string; split: string } | null = null;
+  const foreign = new Set<string>();
+  const mergesDecided: string[] = [];
   for (const row of path) {
     if (row.parents.length < 2) continue;
-    const on = row.parents.filter((p) => onPath.has(p));
+    const on = await tips(git, row.parents.filter((p) => onPath.has(p)));
     const foreignParents = row.parents.filter((p) => !onPath.has(p));
     let keep = on;
     let split: string | null = null;
     if (on.length >= 2) {
-      split = await octopusBase(git, on);
+      split = await splitOf(git, on, mark, onPath, foreign);
       const answers: Access[] = [];
-      for (const p of on) answers.push(p === mark ? "yes" : await wasTip(p, split));
+      for (const p of on) answers.push(await wasTip(p, split));
       if (answers.some((a) => a === "unknown" || a === "unreadable") || answers.filter((a) => a === "yes").length >= 2) {
-        undecided = { merge: row.sha, split };
-        break;
+        const before = new Set([split, ...(split === mark ? [] : await shas(git, [split, "--not", mark]))]);
+        return {
+          fresh: path.map((r) => r.sha).filter((c) => before.has(c) && !foreign.has(c)),
+          foreign: [...foreign].filter((c) => before.has(c)),
+          mergesDecided: mergesDecided.filter((m) => before.has(m)),
+          undecided: { merge: row.sha, split },
+          nextMark: split,
+        };
       }
       keep = on.filter((_, i) => answers[i] === "yes");
       foreignParents.push(...on.filter((_, i) => answers[i] === "no"));
     }
+    mergesDecided.push(row.sha);
     if (foreignParents.length === 0) continue;
-    decided.push({ merge: row.sha, foreign: await sideCommits(git, foreignParents, [...keep, mark, ...(split !== null ? [split] : [])]) });
+    for (const c of await shas(git, [...foreignParents, "--not", ...keep, mark, ...(split !== null ? [split] : [])])) foreign.add(c);
   }
-  let fresh = path.map((r) => r.sha);
-  let kept = decided;
-  if (undecided !== null) {
-    const split = undecided.split;
-    const before = async (c: string) => c === split || (await isAncestor(git, c, split));
-    const cutFresh: string[] = [];
-    for (const c of fresh) if (await before(c)) cutFresh.push(c);
-    fresh = cutFresh;
-    kept = [];
-    for (const d of decided) if (await before(d.merge)) kept.push(d);
-  }
-  const foreign = [...new Set(kept.flatMap((d) => d.foreign))];
-  const foreignSet = new Set(foreign);
   return {
-    fresh: fresh.filter((c) => !foreignSet.has(c)),
-    foreign,
-    mergesDecided: kept.map((d) => d.merge),
-    undecided,
-    nextMark: undecided?.split ?? tip,
+    fresh: path.map((r) => r.sha).filter((c) => !foreign.has(c)),
+    foreign: [...foreign],
+    mergesDecided,
+    undecided: null,
+    nextMark: tip,
   };
 }
 
@@ -88,19 +97,31 @@ async function walkedFrom(git: Git, start: string, mark: string, foreign: string
   return [start, ...rows.map((r) => r.sha)].filter((c) => !skip.has(c));
 }
 
-/** Accepted scopes whose manifest is in no commit's tree; every accepted scope when each survives somewhere but no commit holds them all. */
-async function rewoundScopes(git: Git, state: TrustState, tip: string): Promise<ScopeId[]> {
+function acceptedHashes(state: TrustState): Map<ScopeId, string> {
   const accepted = new Map<ScopeId, string>();
   for (const [scope, a] of Object.entries(state.anchored) as [ScopeId, { manifestHash: string }][]) accepted.set(scope, a.manifestHash);
   for (const [scope, a] of Object.entries(state.scopes) as [ScopeId, { manifestHash: string }][]) accepted.set(scope, a.manifestHash);
+  return accepted;
+}
+
+/** `<commit>:<path>` blob ids in one cat-file process; null where the path is absent. */
+async function blobIds(git: Git, specs: string[]): Promise<(string | null)[]> {
+  if (specs.length === 0) return [];
+  const r = await git.bytes(["cat-file", "--batch-check"], `${specs.join("\n")}\n`);
+  if (r.code !== 0) throw new Error(`git cat-file --batch-check failed (exit ${r.code})`);
+  const lines = new TextDecoder().decode(r.stdout).split("\n").filter((l) => l !== "");
+  if (lines.length !== specs.length) throw new Error("git cat-file --batch-check returned a short answer");
+  return lines.map((l) => (/^[0-9a-f]{40,64} blob \d+$/.test(l) ? l.split(" ")[0]! : null));
+}
+
+/** Accepted scopes whose manifest is in no commit's tree; every accepted scope when each survives somewhere but no commit holds them all. */
+async function rewoundScopes(git: Git, state: TrustState, tip: string): Promise<ScopeId[]> {
+  const accepted = acceptedHashes(state);
   const missing: ScopeId[] = [];
   for (const [scope, hash] of accepted) {
     const path = manifestPath(scope);
-    const oids = new Set<string>();
-    for (const row of await revList(git, [tip, "--", path])) {
-      const r = await git.run(["rev-parse", "--verify", "--quiet", `${row.sha}:${path}`]);
-      if (r.code === 0) oids.add(r.stdout.trim());
-    }
+    const touching = await shas(git, ["--full-history", tip, "--", path]);
+    const oids = new Set((await blobIds(git, touching.map((c) => `${c}:${path}`))).filter((o): o is string => o !== null));
     const found = (await blobs(git, [...oids])).some((b) => {
       const m = parseManifest(new TextDecoder().decode(b));
       return m !== null && manifestHash(m) === hash;
@@ -110,13 +131,20 @@ async function rewoundScopes(git: Git, state: TrustState, tip: string): Promise<
   return (missing.length > 0 ? missing : [...accepted.keys()]).sort();
 }
 
+/** A commit whose manifests equal its only parent's cannot be the first to hold them all, so only manifest changes and merges are asked. */
+async function relocationCandidates(git: Git, state: TrustState, tip: string): Promise<string[]> {
+  const paths = [...acceptedHashes(state).keys()].map(manifestPath);
+  const asked = new Set([...(await shas(git, ["--full-history", tip, "--", ...paths])), ...(await shas(git, ["--merges", tip]))]);
+  return (await shas(git, ["--topo-order", "--reverse", tip])).filter((c) => asked.has(c));
+}
+
 export async function lineFrom(git: Git, state: TrustState, tip: string, o: LineChecks): Promise<Line> {
   if ((await commitExists(git, state.mark)) && (await isAncestor(git, state.mark, tip))) {
     const walked = await walkedFrom(git, state.start, state.mark, state.foreign);
     return { kind: "line", walked, ...(await freshFrom(git, state.mark, tip, o.wasTip)), start: state.start };
   }
-  for (const row of await revList(git, ["--topo-order", "--reverse", tip])) {
-    if (await o.acceptedAt(row.sha)) return { kind: "line", walked: [row.sha], ...(await freshFrom(git, row.sha, tip, o.wasTip)), start: row.sha };
+  for (const c of await relocationCandidates(git, state, tip)) {
+    if (await o.acceptedAt(c)) return { kind: "line", walked: [c], ...(await freshFrom(git, c, tip, o.wasTip)), start: c };
   }
   return { kind: "rewound", missing: await rewoundScopes(git, state, tip) };
 }
