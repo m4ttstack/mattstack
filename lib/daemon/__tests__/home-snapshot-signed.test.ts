@@ -13,6 +13,7 @@ import { fakeProbes } from "../../setup/__tests__/fakes.ts";
 import { teamSpecSigning } from "../team-signing.ts";
 import { memoryLimiter } from "../../team/signing/notices.ts";
 import { loadTrustRecord } from "../../team/signing/trust-store.ts";
+import { keepScope } from "../../team/signing/revert.ts";
 import { updateTeamLocal } from "../../team/team-local.ts";
 import { startSnapshot, teamSnapshotSpec, type HomeSnapshotSettings, type SnapshotSpec } from "../home-snapshot.ts";
 
@@ -142,6 +143,34 @@ describe("the daemon on a signed org", () => {
       expect(handle.status().conflicted).toBeNull();
       const walked = await walk({ git: w.git, identity: w.identity, branch: w.branch, state: await conversionState(w), tip: headOf(w), live: w.live });
       expect(walked.outcomes.org?.kind).toBe("accepted");
+    } finally {
+      close();
+    }
+  });
+
+  test("a scope whose served copy changes without the pull moving HEAD (a review kept on this Mac) still runs the pull hooks", async () => {
+    const w = await chainWorld();
+    await walkToHead(w);
+    w.git_("push", "-q", "origin", "main");
+    const here = headOf(w);
+    await w.change({ scope: "team:widgets", edit: setTitle("by a leaver"), signer: "dev2" });
+    w.live.setKeyListed("dev2", "no");
+    w.git_("push", "-q", "origin", "main");
+    w.git_("reset", "-q", "--hard", here);
+    const hooks: string[] = [];
+    const { handle, close } = engine(w, (spec) => ({ ...spec, pull: { ...spec.pull!, onPulled: async (o) => void hooks.push(o) } }));
+    try {
+      await handle.ready;
+      expect((await handle.pullNow()).outcome).toBe("fast-forwarded");
+      expect(hooks).toHaveLength(1);
+      const record = loadTrustRecord("acme", w.branch)!;
+      expect(record.outcomes["team:widgets"]?.kind).toBe("stale-signer");
+      const kept = await keepScope({ git: w.git, p: w.p, org: "acme", record, scope: "team:widgets", signer: w.signers.dev1!, identity: w.identity, branch: w.branch });
+      expect("commit" in kept).toBe(true);
+      expect((await handle.pullNow()).outcome).toBe("up-to-date");
+      expect(hooks).toHaveLength(2);
+      expect((await handle.pullNow()).outcome).toBe("up-to-date");
+      expect(hooks).toHaveLength(2);
     } finally {
       close();
     }

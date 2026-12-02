@@ -680,6 +680,8 @@ export function startSnapshot(spec: SnapshotSpec, rawDeps: SnapshotDeps): Snapsh
   let pendingConverge: MovedOutcome | null = null;
   /** Set when a pull clears a conflict: a reset to origin moves the clone outside any pull, so that pull reads up-to-date and would skip the converge. */
   let convergeOwed = false;
+  /** What the last signed pull left each scope serving; a change with HEAD standing still still owes the pull hooks. */
+  let lastServe: string | null = null;
 
   let lastPullAt = 0;
   let lastPullError: string | null = null;
@@ -1322,6 +1324,10 @@ export function startSnapshot(spec: SnapshotSpec, rawDeps: SnapshotDeps): Snapsh
       if (pulled.outcome !== "up-to-date") deps.log.info({ id: spec.id, held: pulled.scopesHeld }, `${label}: ${pulled.outcome}`);
     }
     if (pulled.record !== undefined) {
+      // Where each scope serves from, not which HEAD a tree entry names: a commit of this Mac's own moves that alone.
+      const serve = JSON.stringify(Object.entries(pulled.record.serve).map(([scope, e]) => [scope, e === undefined ? "none" : e.mode === "copy" ? e.manifestHash : e.mode]).sort(([a], [b]) => a!.localeCompare(b!)));
+      if (lastServe !== null && serve !== lastServe) convergeOwed = true;
+      lastServe = serve;
       try {
         // A restore pushes a commit that is not HEAD, so it checks this Mac may push at all: readAuthorization reads pull-only off an approved branch or without a role.
         const pushCommit = async (sha: string) => !(await authorization()).pullOnly && (await remoteGit(["push", "-q", "origin", `${sha}:refs/heads/${branch}`], PUSH_TIMEOUT_MS)).exitCode === 0;
