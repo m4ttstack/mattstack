@@ -26,6 +26,7 @@ import {
 import { Icons } from '@mattstack/app-kit/icons';
 import type { SettingDefWire } from '@mattstack/settings-kit/react';
 
+import { ReplacedNote } from './code/ReplacedNote';
 import { IssueLines } from './IssueLines';
 import type { WireIssue } from './issues';
 import {
@@ -318,6 +319,9 @@ function RowBody({
               c={text.muted}
               lineClamp={open ? undefined : 1}
             />
+          )}
+          {def.key.startsWith('board.') && (
+            <ReplacedNote settingKey={def.key} />
           )}
         </Stack>
         <Group w={260} gap={8} wrap="nowrap" className={classes.control}>

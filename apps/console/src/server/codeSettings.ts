@@ -14,6 +14,7 @@ import {
 import {
   activeTeam,
   allDefs,
+  codeReplacing,
   codeWriteRefusal,
   currentOrg,
   getDef,
@@ -253,7 +254,17 @@ export function codeSettingsRoutes({
           signature: { params: d.code!.params, returns: d.code!.returns },
           state: team === null ? null : readCode(d.key, { team }).kind,
         }));
-      return c.json({ team, settings }, 200);
+      // Old keys whose value no longer reaches the board: each names the
+      // code keys that replace it, as a write of it warns.
+      const replaced =
+        team === null
+          ? {}
+          : Object.fromEntries(
+              allDefs()
+                .map(d => [d.key, codeReplacing(d.key, team)] as const)
+                .filter(([, by]) => by.length > 0)
+            );
+      return c.json({ team, settings, replaced }, 200);
     })
     .get('/api/settings/code/:key', async c => {
       const key = c.req.param('key');

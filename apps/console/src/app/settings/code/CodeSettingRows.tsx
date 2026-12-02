@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import {
   ActionIcon,
   Box,
@@ -13,20 +13,14 @@ import { Icons } from '@mattstack/app-kit/icons';
 
 import rowClasses from '../SettingRow.module.css';
 import { useSettingsTeam, useSettingsViewTeam } from '../useConsoleSettings';
-import { liveCodeApi, type Signature } from './codeApi';
+import { liveCodeApi } from './codeApi';
+import { useCodeList, type CodeRow } from './codeList';
 import classes from './CodeSettingRows.module.css';
 
 /** Monaco and its TypeScript worker load only once a code setting opens. */
 const CodeSettingPanel = lazy(() =>
   import('./CodeSettingPanel').then(m => ({ default: m.CodeSettingPanel }))
 );
-
-type CodeRow = {
-  key: string;
-  description: string;
-  signature: Signature;
-  state: string | null;
-};
 
 function stateText(state: string | null): string {
   if (state === 'ok') return 'team code';
@@ -131,18 +125,9 @@ export function CodeSettingRows({ query }: { query: string }) {
   const viewTeam = useSettingsViewTeam();
   const ownTeam = useSettingsTeam();
   const team = viewTeam ?? ownTeam;
-  const [rows, setRows] = useState<CodeRow[] | null>(null);
+  const list = useCodeList(team);
+  const rows = list?.settings;
   const [openKey, setOpenKey] = useState<string | null>(null);
-
-  useEffect(() => {
-    const q = team ? `?team=${encodeURIComponent(team)}` : '';
-    fetch(`/api/settings/code${q}`)
-      .then(r => (r.ok ? r.json() : null))
-      .then((body: { settings: CodeRow[] } | null) =>
-        setRows(body?.settings ?? [])
-      )
-      .catch(() => setRows([]));
-  }, [team]);
 
   const needle = query.trim().toLowerCase();
   const shown = (rows ?? []).filter(

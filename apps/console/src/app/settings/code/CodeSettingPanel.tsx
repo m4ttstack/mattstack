@@ -23,6 +23,7 @@ import type {
   Signature,
 } from './codeApi';
 import { CodeEditor, type EditorHandle, type Problem } from './CodeEditor';
+import { refreshCodeList } from './codeList';
 import classes from './CodeSettingPanel.module.css';
 
 export type CodeTab = 'code' | 'preview' | 'where';
@@ -295,6 +296,7 @@ export function CodeSettingPanel({
           return;
         }
         notifications.success('Saved, signed and pushed to your team.');
+        refreshCodeList();
         setLoaded({ ...loaded, ts: draft, state: 'ok' });
       },
       (err: Error) => {
@@ -320,6 +322,7 @@ export function CodeSettingPanel({
         api.reset(settingKey).then(
           () => {
             notifications.success('Team code removed and pushed.');
+            refreshCodeList();
             setLoaded({ ...loaded, ts: loaded.defaultTs, state: 'missing' });
             setDraft(loaded.defaultTs);
           },
