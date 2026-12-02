@@ -327,6 +327,20 @@ describe("normal case", () => {
     expect(l.mergesDecided).toEqual([merge]);
   });
 
+  test("one historical tip that two sides of a three-parent merge share counts once", async () => {
+    const w = await chainWorld();
+    const x = await sideChange(w, w.conversion, "x");
+    const a = await sideChange(w, x, "a");
+    const b = await sideChange(w, x, "b");
+    const c = await sideChange(w, w.conversion, "c");
+    const merge = w.git_("commit-tree", treeOf(w, a), "-p", a, "-p", b, "-p", c, "-m", "octopus").trim();
+    const answers: Record<string, Access> = { [x]: "yes", [a]: "no", [b]: "no", [c]: "no" };
+    const l = line(await lineFrom(w.git, stateAt(w.conversion), merge, { acceptedAt: async () => true, wasTip: async (q) => answers[q] ?? "unknown" }));
+    expect(l.undecided).toBeNull();
+    expect(l.fresh).toEqual([x, merge]);
+    expect([...l.foreign].sort()).toEqual([a, b, c].sort());
+  });
+
   test("a foreign parent already brought in by an earlier merge adds nothing new, but its merge is still listed", async () => {
     const w = await chainWorld();
     const seed = w.git_("rev-parse", `${w.conversion}^`).trim();

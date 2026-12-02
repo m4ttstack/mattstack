@@ -93,18 +93,29 @@ async function freshFrom(git: Git, mark: string, tip: string, wasTip: LineChecks
       notList = [...keep, mark, ...bases.all];
       // A side whose newest commit was never the tip can still hold commits that were: those, and what they reach, count.
       // Two sides that each held the tip (a yes parent, or a yes commit under a no parent) are a fork: the merge holds.
+      // A tip commit two sides share (both descend from it) is one piece of evidence, so it counts toward one side only.
       let tipSides = keep.length;
       const ruled = new Set<string>();
+      const evidence = new Set<string>();
       for (const p of on.filter((_, i) => answers[i] === "no")) {
         const side = await shas(git, ["--topo-order", p, "--not", ...notList]);
         const counted = new Set<string>();
+        let own = false;
         for (const c of side) {
           if (counted.has(c) || foreign.has(c)) continue;
+          if (evidence.has(c)) {
+            counted.add(c);
+            continue;
+          }
           const a = c === p ? "no" : await wasTip(c, split);
           if (a === "unknown" || a === "unreadable") return cutAt(git, path, mark, tip, split, foreign, mergesDecided, row.sha);
-          if (a === "yes") for (const x of [c, ...(await shas(git, [c, "--not", ...notList]))]) counted.add(x);
+          if (a === "yes") {
+            own = true;
+            for (const x of [c, ...(await shas(git, [c, "--not", ...notList]))]) counted.add(x);
+          }
         }
-        if (counted.size > 0) tipSides++;
+        if (own) tipSides++;
+        for (const c of counted) evidence.add(c);
         for (const c of side) if (!counted.has(c)) ruled.add(c);
       }
       if (tipSides >= 2) return cutAt(git, path, mark, tip, split, foreign, mergesDecided, row.sha);
