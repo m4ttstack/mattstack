@@ -5,7 +5,7 @@ import { cleanupOrgWorlds, orgWorld } from "../../__tests__/org-world.ts";
 import { sha256Hex } from "../canonical.ts";
 import { ancestryPath, blob, blobs, eachBlob, gitAt, isAncestor, lsTree, mergeBase, revList, type Git } from "../git.ts";
 import { pathOrder } from "../manifest.ts";
-import { MAX_FILE_BYTES, MAX_TREE_BYTES, scopeOf, scopesAt, teamsAt } from "../scopes.ts";
+import { MAX_FILE_BYTES, MAX_SCOPE_BYTES, scopeOf, scopesAt, teamsAt } from "../scopes.ts";
 import { childEnv } from "../../../subprocess.ts";
 
 afterEach(() => cleanupOrgWorlds());
@@ -216,16 +216,16 @@ describe("scopes", () => {
     expect(s.entries.map((e) => e.path)).not.toContain("mattstack/teams/widgets/big.bin");
   });
 
-  test("a tree whose files together pass the size limit is a violation in every scope", async () => {
+  test("a scope whose files together pass the size limit is a violation in that scope only", async () => {
     const w = orgWorld();
     const each = MAX_FILE_BYTES - 1;
-    for (let i = 0; i * each <= MAX_TREE_BYTES; i++) put(w.root, `mattstack/org/part${i}.bin`, String(i).repeat(each).slice(0, each));
+    for (let i = 0; i * each <= MAX_SCOPE_BYTES; i++) put(w.root, `mattstack/teams/widgets/part${i}.bin`, String(i).repeat(each).slice(0, each));
     commitAll(w);
     const s = await scopesAt(gitAt(w.root), "HEAD");
-    for (const snap of s.values()) {
-      expect(snap.violations.length).toBeGreaterThan(0);
-      expect(snap.entries).toEqual([]);
-    }
+    expect(s.get("team:widgets")!.violations.length).toBeGreaterThan(0);
+    expect(s.get("team:widgets")!.entries).toEqual([]);
+    expect(s.get("org")!.violations).toEqual([]);
+    expect(s.get("org")!.entries.map((e) => e.path)).toContain("mattstack/org/settings.org.jsonc");
   });
 
   test("two paths that are not valid UTF-8 are violations, never read as one name", async () => {
