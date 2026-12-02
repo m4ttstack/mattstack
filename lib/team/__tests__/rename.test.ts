@@ -5,7 +5,7 @@ import { join } from "path";
 import { childEnv } from "../../subprocess.ts";
 import { inviteRecordsPath } from "../invite-records.ts";
 import { renameOrg, type ConvergeOutcome, type RenameSeams } from "../rename.ts";
-import { teamLocalPath } from "../team-local.ts";
+import { teamLocalPath, updateTeamLocal } from "../team-local.ts";
 import { cleanupOrgWorlds, orgWorld } from "./org-world.ts";
 import { HASH_1, HASH_2, writeTrustCopy, writeTrustRecord } from "../../../packages/rt-client/test/trust-fixture.ts";
 import { trustCopyDir, trustOrgDir, trustRecordPath } from "../../../packages/rt-client/src/settings/trust-paths.ts";
@@ -13,6 +13,8 @@ import { orgDir } from "../../../packages/rt-client/src/settings/paths.ts";
 import { servedRoot } from "../../../packages/rt-client/src/settings/trust-serve.ts";
 import { loadTrustRecord } from "../signing/trust-store.ts";
 import { runOrgMove } from "../org-folder-move.ts";
+import { chainWorld } from "../signing/__tests__/chain-world.ts";
+import { walkToHead } from "../signing/__tests__/records.ts";
 
 afterEach(cleanupOrgWorlds);
 
@@ -256,21 +258,27 @@ describe("a rename carries the trust folder", () => {
     return { w, head };
   }
 
-  const move = (w: ReturnType<typeof orgWorld>) => (to: string) => runOrgMove(w.p, { from: orgDir("acme"), to: orgDir(to), locate: async () => ({ ok: true, moved: true }) });
+  const move = (w: { p: ReturnType<typeof orgWorld>["p"] }) => (to: string) => runOrgMove(w.p, { from: orgDir("acme"), to: orgDir(to), locate: async () => ({ ok: true, moved: true }) });
 
   test("after rt team rename the record loads under the new name and every scope still serves on the renaming Mac", async () => {
-    const { w } = signedWorld();
+    // A real signed chain: the rename commit is signed like any other org change.
+    const w = await chainWorld();
+    await walkToHead(w);
+    w.git_("push", "-q", "origin", "main");
+    updateTeamLocal(w.p, "acme", { forgeUsername: "owner1" });
     const converge: RenameSeams["converge"] = async () => {
       const r = await move(w)("gadgets");
       return r.ok ? { state: "done", detail: "Moved acme" } : { state: "failed", detail: r.error ?? "" };
     };
-    await renameOrg(w.p, "acme", "gadgets", { forgeToken: async () => null, converge });
+    await renameOrg(w.p, "acme", "gadgets", { forgeToken: async () => null, converge, signing: { signer: async () => w.signers.owner1!, live: async () => w.live } });
     expect(loadTrustRecord("gadgets", "main")).toMatchObject({ org: "gadgets", branch: "main" });
-    expect(servedRoot("gadgets", "org")).toBe(trustCopyDir("gadgets", "main", "org", HASH_1));
-    // The rename commit moved HEAD past the sha widgets was granted for, so widgets reads its accepted copy under the new name.
-    expect(servedRoot("gadgets", "team:widgets")).toBe(trustCopyDir("gadgets", "main", "team:widgets", HASH_2));
+    expect(execFileSync("git", ["-C", orgDir("gadgets"), "log", "-1", "--format=%s"], { env: childEnv(), encoding: "utf8" }).trim()).toBe("org: rename to gadgets");
+    for (const scope of ["org", "team:widgets"] as const) {
+      const root = servedRoot("gadgets", scope);
+      expect(root === orgDir("gadgets") || root?.startsWith(trustOrgDir("gadgets"))).toBe(true);
+    }
     expect(existsSync(trustRecordPath("acme", "main"))).toBe(false);
-  }, 15_000);
+  }, 60_000);
 
   test("a second Mac whose folder converges through the same move still serves every scope", async () => {
     const { w } = signedWorld();

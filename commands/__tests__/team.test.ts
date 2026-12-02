@@ -815,7 +815,9 @@ describe("teamInvite", () => {
       writeTeamLocal(probes, "acme", { createdByRt: false, joinedByRt: false, rtMayManageMembership: false, forgeUsername: "dev1", ...overrides.record });
     }
     const deps = baseDeps({ probes });
-    return overrides.adminToken === undefined ? deps : { ...deps, mintInviteSeams: { readLocalSecret: async () => overrides.adminToken! } };
+    // The org clone here is a fake folder, so the checked pull, which reads real git, is stubbed.
+    const pullOrg = async () => ({ dataBranch: null });
+    return { ...deps, mintInviteSeams: { pullOrg, ...(overrides.adminToken === undefined ? {} : { readLocalSecret: async () => overrides.adminToken! }) } };
   }
 
   test("--json prints the exact contract envelope shape", async () => {
@@ -1191,6 +1193,34 @@ describe("teamPull", () => {
     await teamPull(["--team", "acme", "--json"], {}, deps);
     const { at, ...body } = JSON.parse(deps.lines[0]!);
     expect(body).toEqual({ contract: 1, slug: "acme", outcome: "skipped", detail, hold });
+  });
+
+  test("a signed org's held scopes print in rt's words under the pull, and --json lists them", async () => {
+    const data = { outcome: "fast-forwarded", detail: null, scopesHeld: [{ scope: "team:widgets", kind: "tampered" }] };
+    const io = captureOut();
+    ui.__test__.setHuman(() => false);
+    try {
+      await teamPull(["--team", "acme"], {}, depsWithZone({ daemon: async () => ({ ok: true, data }) }));
+      expect(io.stdout()).toBe("[ok] Pulled the acme team\n[not yet] rt held the widgets team: it was changed outside mattstack, so rt keeps the last copy it checked until an owner's rt puts it back\n");
+    } finally {
+      io.restore();
+    }
+    const deps = depsWithZone({ daemon: async () => ({ ok: true, data }) });
+    await teamPull(["--team", "acme", "--json"], {}, deps);
+    const { at, ...body } = JSON.parse(deps.lines[0]!);
+    expect(body).toEqual({ contract: 1, slug: "acme", outcome: "fast-forwarded", detail: null, scopesHeld: [{ scope: "team:widgets", kind: "tampered" }] });
+  });
+
+  test("a signed org's check holding the whole pull reads needs you with rt's reason", async () => {
+    const detail = "rt held the pull: this Mac is not anchored to the org, so rt will not move its copy. Ask an org admin to re-anchor this Mac";
+    const io = captureOut();
+    ui.__test__.setHuman(() => false);
+    try {
+      await teamPull(["--team", "acme"], {}, depsWithZone({ daemon: async () => ({ ok: true, data: { outcome: "skipped", detail, signingHeld: true } }) }));
+      expect(io.stdout()).toBe(`[needs you] rt held the acme team pull  ${detail}\n`);
+    } finally {
+      io.restore();
+    }
   });
 
   test("the pull carries a timeout that fits a real fetch and rebase, not the status default", async () => {

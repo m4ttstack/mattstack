@@ -16,6 +16,7 @@ describe("who can ask", () => {
     const root = join(import.meta.dir, "..", "..", "..", "..");
     const files = [...sources(join(root, "commands")), ...sources(join(root, "lib", "mcp")), join(root, "lib", "command-tree-def.ts"), join(root, "lib", "module-registry.ts")];
     expect(files.filter((f) => /text:(seal|open)\b|text(Seal|Open)\b/.test(readFileSync(f, "utf8")))).toEqual([]);
-    expect(JSON.stringify(DAEMON_ROUTES)).not.toMatch(/text:(seal|open)/);
+    // Each route's own strings: the API docs tests attach schema objects that make the full routes cyclic.
+    expect(JSON.stringify(DAEMON_ROUTES.map((r) => Object.values(r).filter((v) => typeof v === "string")))).not.toMatch(/text:(seal|open)/);
   });
 });

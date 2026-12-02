@@ -16,7 +16,7 @@
  * | served | lib/team/served.ts, rt-client trust-serve.ts and stores.ts's served readers, requirements.ts, the admin-secrets, support-key and team-slack-secret readers, approval.ts, lib/team/active-team.ts, skills materialize.ts and render-paths.ts, claude-rules packs.ts, commands/team.ts's status and team use | name a repo-relative path and pass it to a served helper; claude-rules' unsigned path reads the data ref exactly as before |
  * | writer | rt-client write.ts, org-roles.ts, validate-write.ts, migrate-stores.ts; sdm-resources-key migration; lib/team publish, create, invite, members, trial-branch, org-store-scope, join, roles (storedOrgValue), add, admin-secrets, team-names, org-data-branch; lib/support/enable.ts; secrets team-store (writes; reads decrypt the served copy); the daemon's home-snapshot, team-pending, team-snapshots; skills init.ts; commands/team.ts's members pickers | change, publish, classify or validate the clone itself; join checks the clone it just made, before any record exists (anchors arrive in Task 5) |
  * | detection | rt-client stores.ts listOrgs, org-layout.ts, team-settings.ts discoverOrgs, github-signin.ts signInRole, commands/team-keys.ts pickOrg, org-cone.ts | find or classify a clone by its files; org-cone reads the served store for the org's own clone and the raw one only for a clone outside the org's home path |
- * | signing | lib/team/signing authority, scopes, walk | the walk reads git objects at each commit |
+ * | signing | lib/team/signing authority, scopes, walk, commit-signed | the walk and the signing step read git objects at each commit |
  * | author tool | skills packs.ts, sources.ts, render-cache.ts, base-attachments.ts, commands/skills.ts | compile and render the pack an author is editing in the working tree |
  * | path only | lib/runs/installed-provenance.ts | computes a pack's repo-relative path; reads nothing |
  * | reader, fenced | packages/settings-kit/src/server.ts | lists team folder names for the settings viewer; outside plan 3's write fence; its roles and roster come from rt-client's served readers |
@@ -58,8 +58,9 @@ const ALLOWED: Record<string, { kind: string; lines: number }> = {
   "lib/team/publish.ts": { kind: "writer", lines: 14 },
   "lib/team/org-data-branch.ts": { kind: "writer", lines: 1 },
   "lib/team/org-store-scope.ts": { kind: "writer", lines: 7 },
-  "lib/team/signing/authority.ts": { kind: "signing", lines: 3 },
-  "lib/team/signing/walk.ts": { kind: "signing", lines: 3 },
+  "lib/team/signing/authority.ts": { kind: "signing", lines: 4 },
+  "lib/team/signing/walk.ts": { kind: "signing", lines: 2 },
+  "lib/team/signing/commit-signed.ts": { kind: "signing", lines: 3 },
   "lib/team/signing/manifest.ts": { kind: "definition", lines: 2 },
   "lib/team/signing/scopes.ts": { kind: "signing", lines: 3 },
   "lib/team/approval.ts": { kind: "served", lines: 3 },

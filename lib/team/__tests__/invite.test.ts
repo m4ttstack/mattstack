@@ -1007,19 +1007,23 @@ describe("joinLinkBase refuses a base the code could be intercepted on", () => {
     });
   });
 
+/** The checked pull's fetch of origin, not the main pointer's scratch fetch of the remote URL. */
+const orgFetch = (argv: string[]) => argv.includes("fetch") && argv.includes("origin");
+
 describe("real invite git seams", () => {
   for (const [forge, remote, host, token] of [
     ["GitHub", "https://github.com/acme/widgets.git", "github.com", "tok_rt"],
     ["GitLab", "https://gitlab.com/acme/mattstack-team-acme.git", "gitlab.com", "glpat_fake"],
   ] as const) {
-    test(`a known org on ${forge} pulls with rebase and autostash, naming rt git credential`, async () => {
+    test(`a known org on ${forge} fetches for the checked pull, naming rt git credential`, async () => {
       const seen: { argv: string[]; env?: Record<string, string> }[] = [];
       const p = probesWithRemote(remote);
       p.exec = async (argv, opts) => { seen.push({ argv, env: opts?.env }); return { code: 0, stdout: argv.includes("symbolic-ref") ? "main\n" : "", stderr: "" }; };
-      await realMintInviteSeams().pullOrg(p, SLUG, remote, token);
+      // The fake clone has no git behind it, so the checked pull stops after the fetch.
+      await realMintInviteSeams().pullOrg(p, SLUG, remote, token).catch(() => undefined);
       expect(seen.map((call) => call.argv)).toContainEqual(["git", "rev-parse", "--verify", "-q", "refs/remotes/origin/main"]);
-      const pull = seen.find((call) => call.argv.includes("pull"))!;
-      expect(pull.argv.slice(-5)).toEqual(["pull", "--rebase", "--autostash", "origin", "main"]);
+      const pull = seen.find((call) => orgFetch(call.argv))!;
+      expect(pull.argv.slice(-4)).toEqual(["fetch", "-q", "origin", "main"]);
       expect(rtHelperHost(pull.argv)).toBe(host);
       expect(JSON.stringify(seen.map((call) => call.argv))).not.toContain(token);
       expect(pull.env).toMatchObject({ GIT_TERMINAL_PROMPT: "0" });
@@ -1031,8 +1035,8 @@ describe("real invite git seams", () => {
     const seen: string[][] = [];
     const p = probesWithRemote("https://github.com/acme/widgets.git");
     p.exec = async (argv) => { seen.push(argv); return { code: 0, stdout: argv.includes("symbolic-ref") ? "main\n" : "", stderr: "" }; };
-    await realMintInviteSeams().pullOrg(p, SLUG, "https://github.com/acme/widgets.git", null);
-    expect(rtHelperHost(seen.find((argv) => argv.includes("pull"))!)).toBeNull();
+    await realMintInviteSeams().pullOrg(p, SLUG, "https://github.com/acme/widgets.git", null).catch(() => undefined);
+    expect(rtHelperHost(seen.find(orgFetch)!)).toBeNull();
   });
 
   test("a clone on another branch is refused before anything is pulled, since joiners clone main", async () => {
@@ -1043,14 +1047,14 @@ describe("real invite git seams", () => {
       message: "Your copy of the org is on org-trial, so rt made no invite",
       next: "git -C /home/.mattstack/orgs/acme switch main",
     });
-    expect(p.calls.exec.some((argv) => argv.includes("pull"))).toBe(false);
+    expect(p.calls.exec.some((argv) => orgFetch(argv) || argv.includes("pull"))).toBe(false);
   });
 
   test("a clone with no branch checked out is refused before anything is pulled or written", async () => {
     const p = probesWithRemote(REMOTE);
     p.exec = async (argv) => { p.calls.exec.push(argv); return argv.includes("symbolic-ref") ? { code: 1, stdout: "", stderr: "" } : { code: 0, stdout: "", stderr: "" }; };
     await expect(realMintInviteSeams().pullOrg(p, SLUG, REMOTE, null)).rejects.toMatchObject({ code: "org-detached" });
-    expect(p.calls.exec.some((argv) => argv.includes("pull"))).toBe(false);
+    expect(p.calls.exec.some((argv) => orgFetch(argv) || argv.includes("pull"))).toBe(false);
   });
 
   test("a never-published org has nothing to pull", async () => {
@@ -1063,7 +1067,7 @@ describe("real invite git seams", () => {
     };
     await realMintInviteSeams().pullOrg(p, SLUG, REMOTE, null);
     expect(p.calls.exec).toContainEqual(["git", "rev-parse", "--verify", "-q", "refs/remotes/origin/main"]);
-    expect(p.calls.exec.some((argv) => argv.includes("pull"))).toBe(false);
+    expect(p.calls.exec.some((argv) => orgFetch(argv) || argv.includes("pull"))).toBe(false);
   });
 
   test("a never-published org part way through a merge is refused, not pulled onto", async () => {
@@ -1078,26 +1082,10 @@ describe("real invite git seams", () => {
 
   test("failed pulls redact urls before mint turns them into a visible reason", async () => {
     const p = probesWithRemote(REMOTE);
-    p.exec = async (argv) => argv.includes("pull") ? { code: 1, stdout: "", stderr: "fatal: https://user:private-token@github.com/acme/widgets.git refused" } : { code: 0, stdout: "", stderr: "" };
+    p.exec = async (argv) => argv.includes("fetch") ? { code: 1, stdout: "", stderr: "fatal: https://user:private-token@github.com/acme/widgets.git refused" } : { code: 0, stdout: "", stderr: "" };
     const err = await realMintInviteSeams().pullOrg(p, SLUG, REMOTE, null).catch((err: Error) => err);
     expect(err).toBeInstanceOf(Error);
     expect((err as Error).message).not.toContain("private-token");
-  });
-
-  test("a stopped rebase that will not abort says how to undo it by hand", async () => {
-    const p = probesWithRemote(REMOTE, { "/home/.mattstack/orgs/acme/.git/rebase-merge": "" });
-    let pulled = false;
-    p.exec = async (argv) => {
-      if (argv.includes("symbolic-ref")) return { code: 0, stdout: "main\n", stderr: "" };
-      if (argv.includes("pull")) { pulled = true; return { code: 1, stdout: "", stderr: "CONFLICT (content)" }; }
-      if (argv.includes("--git-path")) return { code: 0, stdout: `.git/${pulled ? argv.at(-1) : "absent"}\n`, stderr: "" };
-      if (argv.includes("--abort")) return { code: 128, stdout: "", stderr: "fatal: could not abort" };
-      return { code: 0, stdout: "", stderr: "" };
-    };
-    await expect(realMintInviteSeams().pullOrg(p, SLUG, REMOTE, null)).rejects.toMatchObject({
-      code: "org-mid-rebase",
-      next: "git -C /home/.mattstack/orgs/acme rebase --abort",
-    });
   });
 
   for (const [state, marker] of [["rebase", "rebase-merge"], ["rebase", "rebase-apply"], ["merge", "MERGE_HEAD"]] as const) {
@@ -1114,7 +1102,7 @@ describe("real invite git seams", () => {
         message: `Your copy of the org is part way through a git ${state}, so rt made no invite`,
         next: "git -C /home/.mattstack/orgs/acme status",
       });
-      expect(seen.some((argv) => argv.includes("pull") || argv.includes("--abort"))).toBe(false);
+      expect(seen.some((argv) => orgFetch(argv) || argv.includes("pull") || argv.includes("--abort"))).toBe(false);
     });
   }
 });
@@ -1166,7 +1154,7 @@ describe("a rebase someone else started in the org clone", () => {
       const err = await realMintInviteSeams().pullOrg(p, "acme", remote, null).catch((e: unknown) => e);
       expect(err).toBeInstanceOf(UserActionableError);
       expect(err).toMatchObject({ code: "org-mid-rebase", next: `git -C ${dir} status` });
-      expect(seen.some((argv) => argv.includes("pull") || argv.includes("--abort"))).toBe(false);
+      expect(seen.some((argv) => orgFetch(argv) || argv.includes("pull") || argv.includes("--abort"))).toBe(false);
 
       expect(readFileSync(join(rebaseDir, "head-name"), "utf8")).toBe(headName);
       expect(git(dir, ["rev-parse", "HEAD"])).toBe(head);

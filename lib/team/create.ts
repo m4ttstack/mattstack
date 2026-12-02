@@ -24,6 +24,8 @@ import { TEAM_PATH_REGEX } from "../secrets/team-store.ts";
 import { forgeArgv, forgeLogin } from "./forge.ts";
 import { assertOnlyTeam } from "./one-team.ts";
 import { readTeamLocal, updateTeamLocal } from "./team-local.ts";
+import { CommitFailedError, type CommitSignedResult } from "./signing/commit-signed.ts";
+import { commitInOrg, heldCommitError, type OrgSigning } from "./signing/org-writes.ts";
 import { UserActionableError } from "../errors.ts";
 import { readIntent, writeIntent } from "../setup/intent.ts";
 import { gitUsable } from "../setup/home-git.ts";
@@ -104,8 +106,8 @@ async function creatorUsername(p: Probes, slug: string, remote: string, seams: C
   return seams.forgeLogin(p, forge.provider, forge.host, withheld ? null : await seams.forgeToken(p, remote));
 }
 
-/** False when the paths held nothing new to commit. */
-export async function commitFiles(p: Probes, slug: string, paths: string[], message: string): Promise<boolean> {
+/** False when the paths held nothing new to commit. A scope the commit cannot sign throws `org-commit-held` with its files left uncommitted. */
+export async function commitFiles(p: Probes, slug: string, paths: string[], message: string, o: { signing?: OrgSigning } = {}): Promise<boolean> {
   const cwd = orgDirUnder(p.home, slug);
   const add = await p.exec(["git", "add", "--", ...paths], { cwd });
   if (add.code !== 0) {
@@ -118,10 +120,19 @@ export async function commitFiles(p: Probes, slug: string, paths: string[], mess
     await unstage(p, cwd, paths);
     throw gitStepError("git-commit-failed", "git diff", diff);
   }
-  const commit = await p.exec(["git", "commit", "-m", message, "--", ...paths], { cwd });
-  if (commit.code !== 0) {
+  let made: CommitSignedResult;
+  try {
+    made = await commitInOrg(p, slug, { message, paths, ...(o.signing === undefined ? {} : { signing: o.signing }) });
+  } catch (err) {
     await unstage(p, cwd, paths);
-    throw gitStepError("git-commit-failed", "git commit", commit);
+    if (err instanceof CommitFailedError) throw gitStepError("git-commit-failed", "git commit", err.result);
+    throw err;
+  }
+  if (made.held.length > 0) throw heldCommitError(made.held);
+  // The staged diff above was not empty, so a commit that made nothing failed, whatever git printed.
+  if (made.commit === null) {
+    await unstage(p, cwd, paths);
+    throw gitStepError("git-commit-failed", "git commit", { code: 1, stdout: "", stderr: "git commit made no commit" });
   }
   return true;
 }

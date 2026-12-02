@@ -12,6 +12,8 @@ import { FLOOR_REL, heldCopy, readFloor, refusalCopy, runnableEngine, type Floor
 import { admit, updateArgs } from "../setup/plugin-calls.ts";
 import { mattstackFloor } from "../setup/mattstack-floor.ts";
 import { createRealProbes } from "../setup/probes.ts";
+import { scopeOfManifestPath } from "../team/signing/manifest.ts";
+import { commitInOrg, heldSentence, pullOrg, scopeHeldSentence, type OrgSigning } from "../team/signing/org-writes.ts";
 import { generatedMarketplaceRef } from "../setup/generated-marketplace.ts";
 import { disableModelInvocationConfigDirs, disableModelInvocationHome, readDisableModelInvocationChoices, reconcileDisableModelInvocation } from "./disable-model-invocation.ts";
 import type { PackInfo } from "./packs.ts";
@@ -59,6 +61,8 @@ export type SyncDeps = {
   engineFloor?: () => Promise<Floor>;
   /** This Mac's forge username in an org, which the org's roster lists it by. */
   forgeUsername?: (org: string) => string | null;
+  /** An org clone's pull and commit, through the signing choke points; real by default. */
+  orgGit?: OrgCloneGit;
   /** Where the member's disabled-model-invocation choices and the config folders they apply to come from. */
   disableModelInvocation?: { configDirs: () => string[]; choices: () => Record<string, string[]> };
 };
@@ -200,6 +204,43 @@ function realRoot(root: string | null): string | null {
  * The top of the git checkout holding dir, when that checkout carries an org
  * marker: its pull must pass the same layout gate the daemon's team pull does.
  */
+type GitOut = { code: number; stdout: string; stderr: string };
+
+/** `held` is rt's sentence for each scope a pull moved past, or for a commit it held (nothing committed then). */
+export type OrgCloneGit = {
+  /** Integrates the fetched `tip` into the clone. */
+  pull(clone: string, tip: string): Promise<GitOut & { held?: string[] }>;
+  /** Commits the clone's whole index, as `git commit` does; stdout carries git's `[branch sha] subject` line. */
+  commit(clone: string, message: string): Promise<GitOut & { held?: string }>;
+};
+
+export function realOrgCloneGit(signing?: OrgSigning): OrgCloneGit {
+  const probes = createRealProbes();
+  const via = signing === undefined ? {} : { signing };
+  return {
+    async pull(clone, tip) {
+      const r = await pullOrg(probes, basename(clone), { dir: clone, tipRef: tip, fetch: async () => {}, ...via });
+      const held = r.scopesHeld.map((s) => scopeHeldSentence(s.scope, s.kind));
+      if (r.outcome === "held") return { code: 1, stdout: "", stderr: heldSentence("pull", r.why ?? "rt could not check the org's changes") };
+      if (r.outcome === "refused" || r.outcome === "conflict") return { code: 1, stdout: "", stderr: r.why ?? `the pull ${r.outcome === "conflict" ? "clashed with your changes" : "was refused"}` };
+      return { code: 0, stdout: r.outcome === "up-to-date" ? "" : r.outcome, stderr: "", ...(held.length > 0 ? { held } : {}) };
+    },
+    async commit(clone, message) {
+      try {
+        const r = await commitInOrg(probes, basename(clone), { message, dir: clone, ...via });
+        if (r.held.length > 0 || r.commit === null) {
+          const why = r.held.length > 0 ? heldSentence("commit", r.held[0]!.why) : "nothing to commit";
+          return { code: 1, stdout: "", stderr: why, ...(r.held.length > 0 ? { held: why } : {}) };
+        }
+        const branch = (await probes.exec(["git", "symbolic-ref", "-q", "--short", "HEAD"], { cwd: clone })).stdout.trim();
+        return { code: 0, stdout: `[${branch} ${r.commit.slice(0, 12)}] ${message}\n`, stderr: "" };
+      } catch (err) {
+        return { code: 1, stdout: "", stderr: err instanceof Error ? err.message : String(err) };
+      }
+    },
+  };
+}
+
 function orgCloneTop(dir: string): string | null {
   let at = realRoot(dir) ?? dir;
   for (;;) {
@@ -764,8 +805,10 @@ export async function syncPack(pack: PackInfo, engine: SyncEngine, deps: SyncDep
         return pullFailed(e instanceof Error ? e.message : String(e));
       }
       if (verdict) return { ...refused(verdict.kind === "above" ? updateSentence(verdict.layout) : MOVED_SENTENCE(verdict.dataBranch)), [LAYOUT_HOLD]: true };
-      // A merge of the gated ref, not a pull: a pull fetches again and could land a newer tip the gate never read.
-      res = await deps.run("git", ["merge", "--ff-only", tip], { cwd: clone });
+      // The gated ref, not a pull: a pull fetches again and could land a newer tip the gate never read.
+      const pulled = await (deps.orgGit ?? realOrgCloneGit()).pull(clone, tip);
+      if (pulled.held !== undefined) warnings.push(...pulled.held);
+      res = pulled;
     } else {
       res = await originGit(deps, ["pull", "--ff-only"], { cwd: pack.dir });
     }
@@ -1102,7 +1145,9 @@ export async function syncPack(pack: PackInfo, engine: SyncEngine, deps: SyncDep
       const tree = await deps.run("git", ["rev-parse", `${sha}^{tree}`], { cwd: pack.dir });
       if (tree.code === 0 && tree.stdout.trim() === snapshot) return null;
       const diff = await deps.run("git", ["diff", "--name-only", "-z", "--no-renames", "--no-relative", snapshot, `${sha}^{tree}`], { cwd: pack.dir });
-      const paths = diff.stdout.split("\0").filter(Boolean);
+      // A signed org's commit adds the manifests it signed; only anything else rode in.
+      const paths = diff.stdout.split("\0").filter(Boolean).filter((p) => scopeOfManifestPath(p) === null);
+      if (diff.code === 0 && paths.length === 0) return null;
       const prefix = await prefixOfPack();
       const where = prefix === "" ? pack.dir : await repoRootOf();
       const fromPack = paths.map((p) => (prefix === "" ? p : posix.relative(prefix, p)));
@@ -1141,8 +1186,10 @@ export async function syncPack(pack: PackInfo, engine: SyncEngine, deps: SyncDep
     const unseen = await readOrStop(versionStaged, async () => unseenStaged(deps, pack.dir, await prefixOfPack(), expected));
     if (!Array.isArray(unseen)) return unseen;
     if (unseen.length > 0) return abandon(unseenLead(unseen), unseen, versionStaged, refused, unstage);
-    const commit = await deps.run("git", ["commit", "-m", syncSubject], { cwd: pack.dir });
-    if (commit.code !== 0) return stop(`git commit failed: ${commit.stderr.trim()}`, versionStaged);
+    const inClone = orgCloneTop(pack.dir);
+    const commit = inClone !== null ? await (deps.orgGit ?? realOrgCloneGit()).commit(inClone, syncSubject) : await deps.run("git", ["commit", "-m", syncSubject], { cwd: pack.dir });
+    const heldWhy = "held" in commit && typeof commit.held === "string" ? commit.held : null;
+    if (commit.code !== 0) return stop(heldWhy ?? `git commit failed: ${commit.stderr.trim()}`, versionStaged);
     const id = await madeCommit(deps, pack.dir, commit.stdout);
     made.push({ subject: syncSubject, ...id });
     const what = published ? "your pack edits and the version bump" : "the version bump";

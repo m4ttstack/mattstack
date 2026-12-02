@@ -822,7 +822,7 @@ describe("joinRedeem", () => {
           seen.push({ argv, env: opts?.env });
           if (argv.includes("show")) return { code: 128, stdout: "", stderr: "fatal: path does not exist in 'FETCH_HEAD'" };
           if (argv.includes("ls-remote")) return { code: 0, stdout: `${"a".repeat(40)}\trefs/heads/mattstack\n`, stderr: "" };
-          if (argv.includes("pull")) p.writeFile(ORG_STORE, rosterWith("dev2"));
+          if (argv.includes("fetch")) p.writeFile(ORG_STORE, rosterWith("dev2"));
           return ok();
         },
       });
@@ -832,7 +832,7 @@ describe("joinRedeem", () => {
       for (const c of seen) expect(c.argv.join(" ")).not.toContain(token);
       for (const c of seen) expectNoToken(c.env, token);
       const call = (sub: string) => seen.find((c) => c.argv.includes(sub))!;
-      return { ls: call("ls-remote"), clone: call("clone"), sparse: call("sparse-checkout"), pull: call("pull") };
+      return { ls: call("ls-remote"), clone: call("clone"), sparse: call("sparse-checkout"), pull: call("fetch") };
     }
 
     test.each(POINTERS)("a token from the seam reaches ls-remote, the clone, the cone and the pull on %s", async (host, remote) => {
@@ -2296,11 +2296,14 @@ describe("join identity and teams", () => {
     expect(calls.userSettingWrites).toEqual([]);
   });
 
+  /** The roster pull's fetch, not the main pointer's scratch fetch. */
+  const rosterFetch = (argv: string[]) => argv.slice(-3).join(" ") === "fetch -q origin";
+
   test("a missing roster entry pulls once and accepts the newly arrived entry", async () => {
     const p = probes({ [ORG_STORE]: rosterWith() });
-    p.exec = async (argv) => { p.calls.exec.push(argv); if (argv.includes("pull")) p.writeFile(ORG_STORE, rosterWith("dev2")); return layout3MainExec(argv); };
+    p.exec = async (argv) => { p.calls.exec.push(argv); if (rosterFetch(argv)) p.writeFile(ORG_STORE, rosterWith("dev2")); return layout3MainExec(argv); };
     expect((await joinRedeem(p, fakeRelay().client, () => NO_SECRETS, { code: CODE }, baseJoinRedeemSeams().seams)).access).toBe("ok");
-    expect(p.calls.exec.filter((argv) => argv.includes("pull"))).toEqual([["git", "pull", "--ff-only"]]);
+    expect(p.calls.exec.filter(rosterFetch)).toEqual([["git", "fetch", "-q", "origin"]]);
   });
 
   test("a roster still missing after one pull keeps the invite and resume intent", async () => {
@@ -2308,7 +2311,7 @@ describe("join identity and teams", () => {
     const relay = fakeRelay();
     const { seams, calls } = baseJoinRedeemSeams();
     await expect(joinRedeem(p, relay.client, () => NO_SECRETS, { code: CODE }, seams)).rejects.toMatchObject({ code: "roster-not-ready", message: "Your admin's roster change has not reached the org repo yet; try again in a minute" });
-    expect(p.calls.exec.filter((argv) => argv.includes("pull"))).toHaveLength(1);
+    expect(p.calls.exec.filter(rosterFetch)).toHaveLength(1);
     expect(relay.redeemCalls).toEqual([]);
     expect(readIntent(p)?.mode).toBe("join");
     expect(readTeamLocal(p, "acme").forgeUsername).toBeUndefined();

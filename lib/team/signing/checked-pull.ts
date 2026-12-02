@@ -65,7 +65,7 @@ function readScan(org: string): Scan {
  * that carries a layout-6 marker makes the org signed, so a later commit setting the marker back changes nothing.
  * Commits already scanned are remembered, so each pull reads only new ones.
  */
-async function signedFromHistory(org: string, git: Git, head: string, tip: string): Promise<boolean> {
+export async function signedFromHistory(org: string, git: Git, head: string, tip: string): Promise<boolean> {
   if (orgIsSigned(org)) return true;
   const memo = readScan(org);
   if (memo.signed) return true;

@@ -97,6 +97,18 @@ type World = {
  * installed copy, the same effect the real CLI has on disk.
  */
 function makeDeps(pack: PackInfo, engine: PackInfo, world: World): SyncDeps {
+  const deps = makeFakeDeps(pack, engine, world);
+  // The org clone's door to the choke points runs the same fake git, as the plain merge and commit did.
+  return {
+    ...deps,
+    orgGit: {
+      pull: (clone, tip) => deps.run("git", ["merge", "--ff-only", tip], { cwd: clone }),
+      commit: (_clone, message) => deps.run("git", ["commit", "-m", message], { cwd: pack.dir }),
+    },
+  };
+}
+
+function makeFakeDeps(pack: PackInfo, engine: PackInfo, world: World): SyncDeps {
   const claudeBin = world.claudeBinOverride === undefined ? "/usr/local/bin/claude" : world.claudeBinOverride;
   const installedVersions = new Map<string, string>(Object.entries(world.installed ?? {}));
   const installDirs = new Map<string, string>();
@@ -2077,13 +2089,18 @@ function realPackRepo(packRel: "" | "packs"): { root: string; remote: string; pa
 /** Real git for every call inside the pack's repo; the engine, the claude CLI and the compile seams stay fake. */
 function realGitDeps(root: string, pack: PackInfo, engine: PackInfo, world: World): SyncDeps {
   const base = makeDeps(pack, engine, world);
+  const run: SyncDeps["run"] = async (cmd, args, opts) => {
+    const cwd = opts?.cwd ?? "";
+    if (cmd !== "git" || !(cwd === root || cwd.startsWith(`${root}/`))) return base.run(cmd, args, opts);
+    world.calls.push({ cmd, args, cwd });
+    return realGit(cwd, args);
+  };
   return {
     ...base,
-    run: async (cmd, args, opts) => {
-      const cwd = opts?.cwd ?? "";
-      if (cmd !== "git" || !(cwd === root || cwd.startsWith(`${root}/`))) return base.run(cmd, args, opts);
-      world.calls.push({ cmd, args, cwd });
-      return realGit(cwd, args);
+    run,
+    orgGit: {
+      pull: (clone, tip) => run("git", ["merge", "--ff-only", tip], { cwd: clone }),
+      commit: (_clone, message) => run("git", ["commit", "-m", message], { cwd: pack.dir }),
     },
   };
 }

@@ -52,6 +52,7 @@ import { loadTrustRecord } from "./signing/trust-store.ts";
 import { forgeRefOf } from "./signing/forge-call.ts";
 import { gitAt } from "./signing/git.ts";
 import { realLiveChecks } from "./signing/live-checks.ts";
+import { pullOrg } from "./signing/org-writes.ts";
 import { assertNotRealStoreInTest } from "../../packages/rt-client/src/test-isolation.ts";
 import type { RelayClient } from "./relay-client.ts";
 import { warn as warnLine, type ShownWarning } from "../ui/warn.ts";
@@ -728,8 +729,9 @@ export async function joinRedeem(
   const unchecked = alreadyCloned ? await followDataBranch(p, dir, token) : null;
 
   if (!rosterLists(p, pointer.team, pointer.username)) {
-    const pull = gitWithRtCredential(["pull", "--ff-only"], Boolean(token), GIT_ENV, { remote: pointer.remote });
-    await p.exec(pull.argv, { cwd: dir, env: pull.env });
+    const fetch = gitWithRtCredential(["fetch", "-q", "origin"], Boolean(token), GIT_ENV, { remote: pointer.remote });
+    // Unchecked failures stay quiet here: the roster check below says what is missing.
+    await pullOrg(p, pointer.team, { dir, fetch: async () => void (await p.exec(fetch.argv, { cwd: dir, env: fetch.env })) }).catch(() => undefined);
     if (!rosterLists(p, pointer.team, pointer.username)) {
       if (unchecked !== null) {
         throw new UserActionableError("org-copy-unchecked", "rt could not reach the org repo to check where its settings live now", {}, {

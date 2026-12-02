@@ -49,6 +49,8 @@ export type CommitSignedInput = {
   baseOverride?: Partial<Record<ScopeId, AcceptedLink>>;
   /** Scopes to sign even when their files did not change (an owner re-signing a stale signer's change). */
   force?: ScopeId[];
+  /** An unsigned org's plain commit skips a gpg signature too (the daemon's unattended commits). */
+  noGpgSign?: boolean;
 };
 
 const NOTHING_TO_COMMIT = /nothing (added )?to commit|no changes added to commit/;
@@ -86,7 +88,7 @@ export async function manifestAt(git: Git, commit: string, scope: ScopeId): Prom
 }
 
 async function plainCommit(o: CommitSignedInput, dir: string): Promise<CommitSignedResult> {
-  const r = await o.p.exec(["git", "commit", "-q", "-m", o.message, ...(o.paths === undefined ? [] : ["--", ...o.paths])], { cwd: dir });
+  const r = await o.p.exec(["git", ...(o.noGpgSign ? ["-c", "commit.gpgsign=false"] : []), "commit", "-m", o.message, ...(o.paths === undefined ? [] : ["--", ...o.paths])], { cwd: dir });
   if (r.code !== 0) {
     if (NOTHING_TO_COMMIT.test(`${r.stdout}\n${r.stderr}`)) return { commit: null, signed: [], held: [], record: o.record };
     throw new GitStepError("commit", r);

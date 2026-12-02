@@ -91,10 +91,11 @@ export async function resignAfterRebase(o: { git: Git; p: Probes; org: string; b
 }
 
 /** `git rebase` onto the tip; a rebase that stopped is aborted, so the clone is left where it was. */
-export function plainRebase(p: Probes, dir: string): RebaseStep {
+/** `autostash` carries uncommitted edits across, as a verb's own `git pull --rebase --autostash` did. */
+export function plainRebase(p: Probes, dir: string, o: { autostash?: boolean } = {}): RebaseStep {
   const run = gitRunner(p, dir);
   return async (tip) => {
-    const r = await run(["rebase", "-q", tip]);
+    const r = await run(["rebase", "-q", ...(o.autostash ? ["--autostash"] : []), tip]);
     if (r.code === 0) return { ok: true };
     const gitDir = (await run(["rev-parse", "--absolute-git-dir"])).stdout.trim();
     const stopped = existsSync(join(gitDir, "rebase-merge")) || existsSync(join(gitDir, "rebase-apply"));

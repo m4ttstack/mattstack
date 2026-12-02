@@ -61,6 +61,11 @@ import { readPending, type PendingEntry, type PendingExec } from "./team-pending
 import { isUnderZone, parsePorcelainZ, planSnapshot, scopeEntries, type JanitorZone, type StatusEntry } from "./home-snapshot-plan.ts";
 import { JANITOR_REF_PREFIX, janitorRefFor, packsInZone, pullBlockedSentence, uniquePacks, zoneOfJanitorRef } from "../team/unpublished-packs.ts";
 import { teamPackRel } from "../team/team-pack-path.ts";
+import type { CheckedPull } from "../team/signing/checked-pull.ts";
+import type { CommitSignedResult } from "../team/signing/commit-signed.ts";
+import { heldSentence, type OrgSigning } from "../team/signing/org-writes.ts";
+import type { Outcome, ScopeId } from "../team/signing/types.ts";
+import { teamSpecSigning } from "./team-signing.ts";
 
 export type SnapshotReason = "manual" | "watch" | "janitor";
 
@@ -100,6 +105,23 @@ export interface PullResult {
   needsYou?: true;
   /** Set when git did not say whether a remote is set: a push behind this pull waits for the next cycle instead of running. */
   gitUnanswered?: true;
+  /** A signed org's check held the whole pull (it threw, this Mac is not anchored, or the history was rewound); `detail` says why. */
+  signingHeld?: true;
+  /** Scopes of a signed org the pull moved past without taking their change; each serves its last accepted copy. */
+  scopesHeld?: { scope: ScopeId; kind: Outcome["kind"] }[];
+  /** A re-sign after the rebase held a scope's content back, so the push waits for a revert or review. */
+  pushWaits?: true;
+}
+
+/** A signed org's way through the choke points; the engine keeps its own git for an unsigned one. */
+export interface SpecSigning {
+  /** Whether this round goes through `commitSigned` and `checkedPull`. */
+  active(): Promise<boolean>;
+  commit(message: string, pathspec: string[]): Promise<CommitSignedResult>;
+  /** Integrates the already fetched `refs/remotes/origin/<branch>`. */
+  pull(branch: string): Promise<CheckedPull>;
+  /** After a checked pull: reverts tampered scopes and restores rewound ones where this Mac holds the role. `pushCommit` pushes a commit that is not HEAD. */
+  settle(pull: CheckedPull, branch: string, pushCommit: (sha: string) => Promise<boolean>): Promise<{ committed: boolean; notes: string[] }>;
 }
 
 export interface SnapshotStatus {
@@ -245,6 +267,8 @@ export interface SnapshotSpec {
   pendingOf?: (exec: PendingExec, opts: { unowned: string[]; heldBack: string[]; packZones: string[] }) => Promise<PendingEntry[]>;
   /** The retired pre-kv state file to import once; home only. */
   legacyStatePath?: string;
+  /** An org clone's choke points; absent for the home repo. */
+  signing?: SpecSigning;
 }
 
 /** The spec carries repoDir, so an instance's deps never do. */
@@ -540,6 +564,9 @@ export function teamSnapshotSpec(
     onPulled?: (outcome: MovedOutcome) => Promise<void>;
     onUpToDate?: () => Promise<void>;
     onMoved?: (dataBranch: string) => Promise<void>;
+    signing?: OrgSigning;
+    /** The layout gate; tests of a signed org skip it while ORG_LAYOUT is below the signed layout. */
+    gate?: (ref: string, branch: string) => Promise<GateVerdict | null>;
   },
 ): SnapshotSpec {
   const readToken = opts.readToken ?? storedForgeToken;
@@ -583,7 +610,8 @@ export function teamSnapshotSpec(
     },
     watch: teamScope,
     pendingOf: (exec, pendingOpts) => readPending(repoDir, exec, pendingOpts),
-    pull: { intervalSec: opts.pullIntervalSec, onPulled: opts.onPulled, onUpToDate: opts.onUpToDate, onMoved: opts.onMoved, gate: (ref, branch) => layoutGate(opts.probes.exec, repoDir, ref, branch) },
+    pull: { intervalSec: opts.pullIntervalSec, onPulled: opts.onPulled, onUpToDate: opts.onUpToDate, onMoved: opts.onMoved, gate: opts.gate ?? ((ref, branch) => layoutGate(opts.probes.exec, repoDir, ref, branch)) },
+    signing: teamSpecSigning(slug, repoDir, opts.probes, opts.signing),
     pullOnly: opts.ownedRoots.length === 0,
     tokenFor: () => readToken(opts.probes, opts.originUrl),
     originUrl: opts.originUrl,
@@ -1190,6 +1218,7 @@ export function startSnapshot(spec: SnapshotSpec, rawDeps: SnapshotDeps): Snapsh
       clearConflict();
       return { outcome: "reset", detail: null };
     }
+    if (spec.signing && (await spec.signing.active())) return signedPull(branch);
     if (behind === 0) return { outcome: "up-to-date", detail: null };
     if (ahead === 0) {
       const ff = await deps.exec(["git", "merge", "-q", "--ff-only", `refs/remotes/origin/${branch}`], { cwd: deps.repoDir, timeoutMs: GIT_TIMEOUT_MS, stderr: "pipe" });
@@ -1217,7 +1246,11 @@ export function startSnapshot(spec: SnapshotSpec, rawDeps: SnapshotDeps): Snapsh
     const abort = await deps.exec(["git", "rebase", "--abort"], { cwd: deps.repoDir, timeoutMs: GIT_TIMEOUT_MS, stderr: "pipe" });
     // A failed abort leaves HEAD detached mid-rebase, where a reset would move the wrong ref.
     if (abort.exitCode === 0 && (await nothingAhead(branch, ahead)) && (await resetToOrigin(branch, ahead))) return { outcome: "reset", detail: null };
-    const detail = redactCredentials(rebase.stderr.trim() || "rebase stopped");
+    return enterConflict(redactCredentials(rebase.stderr.trim() || "rebase stopped"));
+  }
+
+  /** A rebase stopped and was aborted: pushes and applying pulls wait until the clone is no longer ahead of origin. */
+  function enterConflict(detail: string): PullResult {
     conflicted = { at: deps.now(), detail };
     try {
       setKvValue(spec.kvNamespace, CONFLICT_KEY, conflicted, resolveDb());
@@ -1232,6 +1265,56 @@ export function startSnapshot(spec: SnapshotSpec, rawDeps: SnapshotDeps): Snapsh
     deps.log.warn({ id: spec.id, detail }, `${label}: rebase conflict; still fetching, but not applying pulls or pushing until you ${remedy}`);
     deps.broadcast(`${spec.eventPrefix}:conflict`, { id: spec.id, detail });
     return { outcome: "conflict", detail };
+  }
+
+  /** The engine's own `git commit` for an unsigned org returns null here; a signed org commits through `commitSigned`. */
+  async function signedCommit(message: string, pathspec: string[]): Promise<{ exitCode: number; stderr: string } | null> {
+    if (!spec.signing || !(await spec.signing.active())) return null;
+    try {
+      const made = await spec.signing.commit(message, pathspec);
+      if (made.held.length > 0) deps.log.warn({ id: spec.id, held: made.held }, `${label}: ${heldSentence("commit", made.held[0]!.why)}`);
+      if (made.commit !== null) return { exitCode: 0, stderr: "" };
+      return { exitCode: 1, stderr: made.held.length > 0 ? made.held.map((h) => heldSentence("commit", h.why)).join("\n") : "nothing to commit" };
+    } catch (err) {
+      return { exitCode: 1, stderr: redactCredentials(err instanceof Error ? err.message : String(err)) };
+    }
+  }
+
+  /** A signed org's pull: `checkedPull`, then an owner's revert or restore of what the check held. */
+  async function signedPull(branch: string): Promise<PullResult> {
+    const signing = spec.signing!;
+    const pulled = await signing.pull(branch);
+    const held = pulled.scopesHeld.length > 0 ? { scopesHeld: pulled.scopesHeld } : {};
+    let result: PullResult;
+    if (pulled.outcome === "held") {
+      result = { outcome: "skipped", detail: heldSentence("pull", pulled.why ?? "rt could not check the org's changes"), signingHeld: true, ...held };
+      if (loggedHold !== result.detail) {
+        deps.log.info({ id: spec.id }, `${label}: ${result.detail}`);
+        loggedHold = result.detail;
+      }
+    } else if (pulled.outcome === "conflict") {
+      return enterConflict(redactCredentials(pulled.why ?? "rebase stopped"));
+    } else if (pulled.outcome === "refused") {
+      const why = pulled.why ?? "the pull was refused";
+      result = { outcome: "skipped", detail: (await packsBlockingPull(why)) ?? redactCredentials(why) };
+    } else {
+      result = { outcome: pulled.outcome, detail: null, ...held, ...(pulled.pushWaits ? { pushWaits: true as const } : {}) };
+      if (pulled.outcome !== "up-to-date") deps.log.info({ id: spec.id, held: pulled.scopesHeld }, `${label}: ${pulled.outcome}`);
+    }
+    if (pulled.record !== undefined) {
+      try {
+        const pushCommit = async (sha: string) => (await remoteGit(["push", "-q", "origin", `${sha}:refs/heads/${branch}`], PUSH_TIMEOUT_MS)).exitCode === 0;
+        const settled = await signing.settle(pulled, branch, pushCommit);
+        for (const note of settled.notes) deps.log.info({ id: spec.id }, `${label}: ${note}`);
+        if (settled.committed) {
+          pushPending = true;
+          schedulePush();
+        }
+      } catch (err) {
+        deps.log.warn({ err, id: spec.id }, `${label}: putting back a held scope failed; it is tried again at the next pull`);
+      }
+    }
+    return result;
   }
 
   function gitHere(args: string[]): Promise<RunResult> {
@@ -1462,7 +1545,7 @@ export function startSnapshot(spec: SnapshotSpec, rawDeps: SnapshotDeps): Snapsh
       // to react to content, and it runs inside pushInFlight.
       const pulled = await pullNow({ converge: false });
       if (pulled.outcome === "conflict" || conflicted) return;
-      if (pulled.hold) return holdPush();
+      if (pulled.hold || pulled.signingHeld || pulled.pushWaits) return holdPush();
       if (pulled.gitUnanswered) return deferPush();
     }
     if (!(await mayPush())) return;
@@ -1471,7 +1554,7 @@ export function startSnapshot(spec: SnapshotSpec, rawDeps: SnapshotDeps): Snapsh
       // The remote moved between the pull above and this push; one inline
       // replay beats waiting out a whole retry-backoff window.
       const repulled = await pullNow({ converge: false });
-      if (repulled.hold) return holdPush();
+      if (repulled.hold || repulled.signingHeld || repulled.pushWaits) return holdPush();
       if (repulled.gitUnanswered) return deferPush();
       if (conflicted || !(await mayPush())) return;
       result = await remoteGit(["push", "-q", "origin", "HEAD"], PUSH_TIMEOUT_MS);
@@ -1734,7 +1817,8 @@ export function startSnapshot(spec: SnapshotSpec, rawDeps: SnapshotDeps): Snapsh
       // is confirmed once, above, before either commit site runs.)
       const message = reason === "manual" ? plan.message!.replace(/^snapshot:/, "snapshot (manual):") : plan.message!;
       if (!(await mayWrite(autoArgs, rawEntries))) return { committed: false, sha: null, paths: [], reason, skipped: "pull-only" };
-      const commitResult = await deps.exec(["git", "-c", "commit.gpgsign=false", "commit", "-q", "-m", message, "--", ...(stageScope ? literal(autoArgs) : autoArgs), ...excludeArgs], {
+      const autoPathspec = [...(stageScope ? literal(autoArgs) : autoArgs), ...excludeArgs];
+      const commitResult = (await signedCommit(message, autoPathspec)) ?? await deps.exec(["git", "-c", "commit.gpgsign=false", "commit", "-q", "-m", message, "--", ...autoPathspec], {
         cwd: deps.repoDir,
         timeoutMs: GIT_TIMEOUT_MS,
         stderr: "pipe",
@@ -1778,7 +1862,8 @@ export function startSnapshot(spec: SnapshotSpec, rawDeps: SnapshotDeps): Snapsh
         }
         // Same self-contained-commit and unsigned-commit reasoning as the auto commit above.
         if (!(await mayWrite(commitPaths, rawEntries))) continue;
-        const commitResult = await deps.exec(["git", "-c", "commit.gpgsign=false", "commit", "-q", "-m", message, "--", ...(stageScope ? literal(commitPaths) : commitPaths)], {
+        const janitorPathspec = stageScope ? literal(commitPaths) : commitPaths;
+        const commitResult = (await signedCommit(message, janitorPathspec)) ?? await deps.exec(["git", "-c", "commit.gpgsign=false", "commit", "-q", "-m", message, "--", ...janitorPathspec], {
           cwd: deps.repoDir,
           timeoutMs: GIT_TIMEOUT_MS,
           stderr: "pipe",

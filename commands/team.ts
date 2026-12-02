@@ -54,6 +54,8 @@ import type { Block, RenderStatus } from "../lib/ui/protocol.ts";
 import { usageFailure } from "../lib/ui/usage.ts";
 import { warn } from "../lib/ui/warn.ts";
 import { UserActionableError, exitUserError, logFailureDetail } from "../lib/errors.ts";
+import { scopeHeldSentence } from "../lib/team/signing/org-writes.ts";
+import type { Outcome as SigningOutcome, ScopeId } from "../lib/team/signing/types.ts";
 import { createRealProbes, readStdinJson, type Probes } from "../lib/setup/probes.ts";
 import { discoverOrgs, readTeamSnapshot, stripUserinfo, type SettingsReader } from "../lib/setup/team-settings.ts";
 import { forgeLogin } from "../lib/team/forge.ts";
@@ -672,6 +674,7 @@ const PULL_COPY: Record<string, { status: RenderStatus; title: (slug: string) =>
 };
 
 const HELD_COPY = { status: "needs-you" as RenderStatus, title: (slug: string) => `The ${slug} team pull is waiting on you` };
+const SIGNING_HELD_COPY = { status: "needs-you" as RenderStatus, title: (slug: string) => `rt held the ${slug} team pull` };
 
 export async function teamPull(args: string[], _ctx: CommandContext = {}, deps: TeamDeps = realTeamDeps()): Promise<void> {
   const json = args.includes("--json");
@@ -682,7 +685,7 @@ export async function teamPull(args: string[], _ctx: CommandContext = {}, deps: 
     // for status reads) aborts mid-pull and reports an unreachable daemon for
     // a pull that then succeeds.
     const res = (await call("team:pull", { slug }, PULL_TIMEOUT_MS)) as
-      | { ok: boolean; data?: { outcome: string; detail: string | null; hold?: PullHold; needsYou?: true }; error?: string; failure?: { code: string; message: string } }
+      | { ok: boolean; data?: { outcome: string; detail: string | null; hold?: PullHold; needsYou?: true; signingHeld?: true; scopesHeld?: { scope: ScopeId; kind: SigningOutcome["kind"] }[] }; error?: string; failure?: { code: string; message: string } }
       | null;
     if (!res) {
       throw new UserActionableError("daemon-unreachable", "The rt daemon is not running", {}, {
@@ -694,15 +697,16 @@ export async function teamPull(args: string[], _ctx: CommandContext = {}, deps: 
       throw new UserActionableError(res.failure?.code ?? "team-pull-failed", res.failure?.message ?? res.error ?? "team pull failed");
     }
     if (json) {
-      const { outcome, detail, hold } = res.data;
-      deps.print(JSON.stringify(envelope({ slug, outcome, detail, ...(hold ? { hold } : {}) })));
+      const { outcome, detail, hold, scopesHeld } = res.data;
+      deps.print(JSON.stringify(envelope({ slug, outcome, detail, ...(hold ? { hold } : {}), ...(scopesHeld && scopesHeld.length > 0 ? { scopesHeld } : {}) })));
       return;
     }
     const { outcome, hold } = res.data;
     // A newer layout waits on an app update, a held move on the person's own changes; a move rt makes itself stays a skip.
-    const copy = res.data.needsYou === true || (hold !== undefined && "layout" in hold) ? HELD_COPY : PULL_COPY[outcome];
+    const copy = res.data.signingHeld === true ? SIGNING_HELD_COPY : res.data.needsYou === true || (hold !== undefined && "layout" in hold) ? HELD_COPY : PULL_COPY[outcome];
+    const heldLines = (res.data.scopesHeld ?? []).map((s) => out.line("pending", scopeHeldSentence(s.scope, s.kind)));
     if (copy) {
-      out.print(out.line(copy.status, copy.title(slug), res.data.detail ?? undefined));
+      out.print(out.line(copy.status, copy.title(slug), res.data.detail ?? undefined), ...heldLines);
     } else {
       const hint = res.data.detail ? `outcome: ${outcome}, ${res.data.detail}` : `outcome: ${outcome}`;
       out.print(out.line("warn", `The ${slug} team pull ended in a way rt does not recognize`, hint));

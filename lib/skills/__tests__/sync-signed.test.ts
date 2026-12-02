@@ -1,0 +1,44 @@
+import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { mkdirSync, writeFileSync } from "fs";
+import { join } from "path";
+import { cleanupOrgWorlds } from "../../team/__tests__/org-world.ts";
+import { chainWorld, setTitle, type ChainWorld } from "../../team/signing/__tests__/chain-world.ts";
+import { conversionState, headOf, walkToHead } from "../../team/signing/__tests__/records.ts";
+import type { OrgSigning } from "../../team/signing/org-writes.ts";
+import { walk } from "../../team/signing/walk.ts";
+import { realOrgCloneGit } from "../sync.ts";
+
+setDefaultTimeout(90_000);
+afterEach(() => cleanupOrgWorlds());
+
+const signingAs = (w: ChainWorld, who: string): OrgSigning => ({ signer: async () => w.signers[who]!, live: async () => w.live });
+const PLUGIN = "mattstack/teams/widgets/plugin/.claude-plugin/plugin.json";
+
+describe("rt skills sync on a signed org", () => {
+  test("the pack publish signs its commit, and another Mac accepts it", async () => {
+    const w = await chainWorld();
+    await walkToHead(w);
+    mkdirSync(join(w.root, "mattstack/teams/widgets/plugin/.claude-plugin"), { recursive: true });
+    writeFileSync(join(w.root, PLUGIN), `${JSON.stringify({ name: "widgets", version: "1.0.1" })}\n`);
+    w.git_("add", "--", PLUGIN);
+    const r = await realOrgCloneGit(signingAs(w, "dev2")).commit(w.root, "skills: widgets v1.0.1");
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain(headOf(w).slice(0, 12));
+    expect((await w.manifest("team:widgets")).body.signer.username).toBe("dev2");
+    const walked = await walk({ git: w.git, identity: w.identity, branch: w.branch, state: await conversionState(w), tip: headOf(w), live: w.live });
+    expect(walked.outcomes["team:widgets"]?.kind).toBe("accepted");
+  });
+
+  test("a pack publish into a scope changed outside mattstack is held, in rt's words", async () => {
+    const w = await chainWorld();
+    await w.tamper(setTitle("forged"));
+    await walkToHead(w);
+    mkdirSync(join(w.root, "mattstack/teams/widgets/plugin/.claude-plugin"), { recursive: true });
+    writeFileSync(join(w.root, PLUGIN), `${JSON.stringify({ name: "widgets", version: "1.0.1" })}\n`);
+    w.git_("add", "--", PLUGIN);
+    const before = headOf(w);
+    const r = await realOrgCloneGit(signingAs(w, "dev2")).commit(w.root, "skills: widgets v1.0.1");
+    expect(r.held).toContain("rt held the commit: the widgets team was changed outside mattstack");
+    expect(headOf(w)).toBe(before);
+  });
+});

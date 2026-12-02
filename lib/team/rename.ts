@@ -5,6 +5,7 @@ import { orgDirUnder } from "../rt-paths.ts";
 import { validateSlug } from "../secrets/store.ts";
 import type { Probes } from "../setup/probes.ts";
 import { commitFiles } from "./create.ts";
+import type { OrgSigning } from "./signing/org-writes.ts";
 import { inviteRecordsPath } from "./invite-records.ts";
 import { trustOrgDirUnder } from "../../packages/rt-client/src/settings/trust-paths.ts";
 import { teamRemote } from "./members.ts";
@@ -21,6 +22,8 @@ export type ConvergeOutcome = { state: "done" | "partial" | "needs-you" | "faile
 export interface RenameSeams {
   forgeToken: (p: Probes, remote: string) => Promise<string | null>;
   converge: (p: Probes) => Promise<ConvergeOutcome>;
+  /** This Mac's signer and forge checks for a signed org; the keychain's by default. */
+  signing?: OrgSigning;
 }
 
 export interface RenameResult {
@@ -159,7 +162,7 @@ export async function renameOrg(p: Probes, from: string, to: string, seams: Rena
   p.writeFile(markerPath, applyEdits(markerText, modify(markerText, ["org"], to, { formattingOptions: { insertSpaces: true, tabSize: 2 } })));
   let committed: boolean;
   try {
-    committed = await commitFiles(p, from, [MARKER_RELATIVE], `org: rename to ${to}`);
+    committed = await commitFiles(p, from, [MARKER_RELATIVE], `org: rename to ${to}`, seams.signing === undefined ? {} : { signing: seams.signing });
   } catch (err) {
     p.writeFile(markerPath, markerText);
     throw err;
