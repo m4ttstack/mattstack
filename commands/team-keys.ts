@@ -16,13 +16,16 @@ import { hostname as osHostname } from "os";
 import { join } from "path";
 import type { CommandContext } from "../lib/command-tree.ts";
 import { exitUserError, UserActionableError } from "../lib/errors.ts";
+import { dirname } from "path";
 import { orgDirUnder, orgsDirUnder } from "../lib/rt-paths.ts";
 import { envelope } from "../lib/setup/contract.ts";
 import { createRealProbes, type Probes } from "../lib/setup/probes.ts";
 import { parseOriginUrl } from "../lib/setup/team-settings.ts";
-import { forgeTokenLookupReal, tokenOrNull } from "../lib/team/forge-token.ts";
+import { forgeTokenLookupReal, storedTokenRefusal, tokenOrNull, withholdFromUntrustedHost, type ForgeTokenLookup } from "../lib/team/forge-token.ts";
+import { readUserIntegrationOverrides } from "../lib/setup/team-settings.ts";
 import { roleFor } from "../lib/team/roles.ts";
-import { forgeLogin } from "../lib/team/forge.ts";
+import { forgeCall } from "../lib/team/signing/forge-call.ts";
+import { parseJson } from "../lib/team/forge-access.ts";
 import { addOwnSigningKey, forgeRefOf, listOwnSigningKeys, listSigningKeys, normalizeKey, removeOwnSigningKey, type ForgeRef, type OwnSigningKey } from "../lib/team/signing/forge-keys.ts";
 import { createRealSigningKeySeam, ensureSigningKey, readSigningKey, replaceSigningKey, SigningKeyMintError, SigningKeyUnreadableError, type SigningKeySeam } from "../lib/team/signing/keychain-key.ts";
 import { orgStoreFile } from "../lib/team/org-store.ts";
@@ -41,6 +44,19 @@ export interface KeysDeps {
   hostname: () => string;
   forgeToken: (p: Probes, remote: string) => Promise<string | null>;
   fingerprint: (publicKey: string) => Promise<string>;
+  /** How long to wait between tries for another run's lock. */
+  lockWaitMs?: number;
+}
+
+/**
+ * The token for the org remote, gated like every other forge call rt makes:
+ * withheld from a host this Mac has not confirmed, and a GitLab token never
+ * offered to a host that is not a configured GitLab. Withheld means null, so
+ * the forge CLI's own sign-in for that host is used instead.
+ */
+export function gatedToken(lookup: ForgeTokenLookup, remote: string, confirmedHost: string | null | undefined): string | null {
+  if (storedTokenRefusal(remote, confirmedHost) !== null) return null;
+  return tokenOrNull(withholdFromUntrustedHost(lookup, remote, confirmedHost));
 }
 
 export function realKeysDeps(): KeysDeps {
@@ -49,7 +65,7 @@ export function realKeysDeps(): KeysDeps {
     keychain: createRealSigningKeySeam(),
     print: (s) => out.payload(`${s}\n`),
     hostname: osHostname,
-    forgeToken: async (p, remote) => tokenOrNull(await forgeTokenLookupReal(p, remote)),
+    forgeToken: async (p, remote) => gatedToken(await forgeTokenLookupReal(p, remote), remote, readUserIntegrationOverrides().forgeHost),
     fingerprint: fingerprintOf,
   };
 }
@@ -61,6 +77,8 @@ export interface KeysContext {
   /** null when this Mac cannot tell the org's forge; `forgeProblem` says why. */
   ref: ForgeRef | null;
   forgeProblem?: UserActionableError;
+  /** This Mac holds more than one org, so a printed command names this one. */
+  multiOrg?: boolean;
 }
 
 type Verb = "register" | "reset" | "status";
@@ -100,17 +118,25 @@ const USAGE: Record<Verb, string> = {
 };
 
 /** The org named by `--team`, else this Mac's only org (from the probes' home). */
-function pickOrg(p: Probes, args: string[], verb: Verb): string {
+function pickOrg(p: Probes, args: string[], verb: Verb): { slug: string; multiOrg: boolean } {
+  const orgs = p.readDir(orgsDirUnder(p.home)).filter((name) => p.exists(orgStoreFile(p.home, name)));
   const i = args.indexOf("--team");
   if (i >= 0) {
     const named = args[i + 1];
     if (!named || named.startsWith("--")) throw new UserActionableError("usage", "Name the org after --team", {}, { next: USAGE[verb] });
-    return named;
+    return { slug: named, multiOrg: orgs.length > 1 };
   }
-  const orgs = p.readDir(orgsDirUnder(p.home)).filter((name) => p.exists(orgStoreFile(p.home, name)));
   if (orgs.length === 0) throw new UserActionableError("no-team", "This Mac has no team yet", {}, { next: "rt team create" });
   if (orgs.length > 1) throw new UserActionableError("ambiguous-team", `This Mac has more than one team: ${orgs.join(", ")}`, {}, { next: `rt team keys ${verb} --team <slug>` });
-  return orgs[0]!;
+  return { slug: orgs[0]!, multiOrg: false };
+}
+
+const orgFlag = (ctx: KeysContext | null) => (ctx?.multiOrg ? ` --team ${ctx.slug}` : "");
+
+/** A `rt team keys` command printed on a Mac with more than one org names the org, so pasting it acts on the same one. */
+function withOrg(err: unknown, ctx: KeysContext | null): unknown {
+  if (!(err instanceof UserActionableError) || !ctx?.multiOrg || !err.next?.startsWith("rt team keys ") || err.next.includes("--team")) return err;
+  return new UserActionableError(err.code, err.message, err.extra, { why: err.why, next: `${err.next} --team ${ctx.slug}`, thenRun: err.thenRun, log: err.log });
 }
 
 /** The forge key title: `mattstack <this Mac's name>`, `.local` dropped. */
@@ -120,8 +146,8 @@ export function keyTitle(hostname: string): string {
 
 export async function keysContext(deps: KeysDeps, args: string[], verb: Verb = "status"): Promise<KeysContext> {
   const p = deps.probes;
-  const slug = pickOrg(p, args, verb);
-  const base = { slug, username: readTeamLocal(p, slug).forgeUsername ?? null, role: roleFor(p, slug) };
+  const { slug, multiOrg } = pickOrg(p, args, verb);
+  const base = { slug, multiOrg, username: readTeamLocal(p, slug).forgeUsername ?? null, role: roleFor(p, slug) };
   const config = p.readFile(join(orgDirUnder(p.home, slug), ".git", "config"));
   const remote = config === null ? null : parseOriginUrl(config);
   if (!remote) return { ...base, ref: null, forgeProblem: new UserActionableError("keys-no-remote", "This Mac's copy of the org has no forge to put a key on", {}, { next: "rt team status" }) };
@@ -189,13 +215,54 @@ function scopeError(ref: ForgeRef): UserActionableError {
  * land on, or `--all` would clear, someone else's account.
  */
 async function requireOwnAccount(deps: KeysDeps, ref: ForgeRef, username: string, verb: Verb): Promise<void> {
-  const login = await forgeLogin(deps.probes, ref.provider, ref.host, ref.token);
-  if (login === null) throw unreachable(`rt team keys ${verb}`);
+  const r = await forgeCall(deps.probes, ref, { method: "GET", path: "user" });
+  const body = r.code === 0 ? (parseJson(r.stdout) as { login?: unknown; username?: unknown } | null) : null;
+  const login = ref.provider === "github" ? body?.login : body?.username;
+  if (typeof login !== "string" || login === "") throw unreachable(`rt team keys ${verb}`);
   if (login.toLowerCase() !== username.toLowerCase()) {
     throw new UserActionableError("keys-wrong-account", `This Mac's forge sign-in is ${login}, not ${username}`, {}, {
       why: "rt adds and removes signing keys on the signed-in account, so it stopped before changing anything.",
       next: ref.provider === "github" ? "rt setup github sign-in" : "rt setup",
     });
+  }
+}
+
+export function keysLockPath(home: string): string {
+  return join(home, ".mattstack", "rt", "keys.lock");
+}
+
+const LOCK_TRIES = 50;
+/** Far longer than any register or reset, so a lock this old belongs to a run that was killed. */
+const LOCK_STALE_MS = 10 * 60_000;
+
+/**
+ * One register or reset at a time on this Mac: the key is per Mac, and two
+ * resets crossing would each remove the key the other just added.
+ */
+async function withKeysLock<T>(deps: KeysDeps, verb: Verb, run: () => Promise<T>): Promise<T> {
+  const p = deps.probes;
+  const lock = keysLockPath(p.home);
+  const stamp = join(lock, "at");
+  p.mkdirp(dirname(lock));
+  let held = false;
+  for (let i = 0; i < LOCK_TRIES && !held; i++) {
+    held = p.mkdirExclusive(lock);
+    if (held) break;
+    const at = Number(p.readFile(stamp) ?? "");
+    if (Number.isFinite(at) && at > 0 && Date.now() - at > LOCK_STALE_MS) {
+      p.removeDir(lock);
+      continue;
+    }
+    await Bun.sleep(deps.lockWaitMs ?? 200);
+  }
+  if (!held) {
+    throw new UserActionableError("keys-busy", "Another rt team keys run is changing this Mac's signing key", {}, { why: "rt waited for it to finish, and it is still going.", next: `rt team keys ${verb}` });
+  }
+  p.writeFile(stamp, String(Date.now()));
+  try {
+    return await run();
+  } finally {
+    p.removeDir(lock);
   }
 }
 
@@ -218,6 +285,10 @@ async function addKey(ref: ForgeRef, deps: KeysDeps, publicKey: string, whereThi
 
 export async function registerKey(ctx: KeysContext, deps: KeysDeps): Promise<KeysResult> {
   const { username, ref } = requireSigner(ctx);
+  return withKeysLock(deps, "register", () => registerLocked(deps, username, ref));
+}
+
+async function registerLocked(deps: KeysDeps, username: string, ref: ForgeRef): Promise<KeysResult> {
   const { publicKey, minted } = await fromKeychain("register", () => ensureSigningKey(deps.keychain));
   const listed = await listSigningKeys(deps.probes, ref, username);
   if (listed === "unknown") throw unreachable("rt team keys register");
@@ -236,51 +307,55 @@ export async function registerKey(ctx: KeysContext, deps: KeysDeps): Promise<Key
 }
 
 /**
- * Reads the forge's key list before the keychain changes, so a forge that
- * cannot be reached leaves this Mac's key as it was. Then: new key in the
- * keychain, old keys off the account, new key on it. A step that fails after
- * the keychain changed says where things stand; a key the forge would not
- * remove is named by fingerprint with the forge's page to remove it by hand,
- * since a second reset can no longer find it.
+ * Reads the forge's key list, takes the old keys off the account, and only
+ * then replaces the keychain's key and adds the new one. A stop before the
+ * keychain changes leaves this Mac's key as it was, so the same reset runs
+ * again; a stop after it says where things stand.
  */
 export async function resetKeys(ctx: KeysContext, deps: KeysDeps, all: boolean): Promise<KeysResult> {
   const { username, ref } = requireSigner(ctx);
+  return withKeysLock(deps, "reset", () => resetLocked(deps, username, ref, all));
+}
+
+async function resetLocked(deps: KeysDeps, username: string, ref: ForgeRef, all: boolean): Promise<KeysResult> {
+  const again = all ? "rt team keys reset --all" : "rt team keys reset";
   await requireOwnAccount(deps, ref, username, "reset");
   const own = await listOwnSigningKeys(deps.probes, ref);
   if (own === "no-scope") throw scopeError(ref);
-  if (own === "unknown") throw unreachable(all ? "rt team keys reset --all" : "rt team keys reset");
+  if (own === "unknown") throw unreachable(again);
   const current = await currentPublicKey(deps);
   const ours = rtKeys(ref, own);
   const targets = all ? ours : ours.filter((key) => key.key === current);
   const targetPrints = await viaSshKeygen("reset", () => Promise.all(targets.map((key) => deps.fingerprint(key.key))));
 
-  const { publicKey, previous } = await fromKeychain("reset", () => replaceSigningKey(deps.keychain));
+  // Old keys come off the account before the keychain changes: a stop here leaves this Mac's key as it was, so the same reset can run again.
   const removed: string[] = [];
   const failed: string[] = [];
   for (const [i, key] of targets.entries()) {
     if (await removeOwnSigningKey(deps.probes, ref, key.id)) removed.push(targetPrints[i]!);
     else failed.push(targetPrints[i]!);
   }
-  const stand = [
-    "This Mac's keychain already holds the new key",
-    removed.length > 0 ? `the old key is off your forge account (${removed.join(", ")})` : null,
-    failed.length > 0 ? `rt couldn't remove ${failed.join(", ")}; remove it by hand at ${keysPage(ref)}` : null,
-  ].filter((part): part is string => part !== null).join(", and ");
-  await addKey(ref, deps, publicKey, `${stand}.`);
-  const fingerprint = await viaSshKeygen("reset", () => deps.fingerprint(publicKey));
   if (failed.length > 0) {
-    throw new UserActionableError("keys-remove-failed", `This Mac's new signing key (${fingerprint}) is on your forge account, but rt couldn't remove the old one (${failed.join(", ")})`, { newFingerprint: fingerprint, stuck: failed, keysPage: keysPage(ref) }, {
-      why: `The forge refused the removal or did not answer. Remove it by hand at ${keysPage(ref)}; it has the same title as the new key, so match the fingerprint.`,
+    const gone = removed.length > 0 ? ` It did remove ${removed.join(", ")}.` : "";
+    throw new UserActionableError("keys-remove-failed", `rt couldn't remove ${failed.join(", ")} from your forge account, so this Mac keeps its key for now`, { stuck: failed, removed, keysPage: keysPage(ref) }, {
+      why: `The forge refused the removal or did not answer.${gone} Run the reset again, or remove it by hand at ${keysPage(ref)}.`,
+      next: again,
     });
   }
-  const removedIds = new Set(targets.map((key) => key.id));
+
+  const { publicKey, previous } = await fromKeychain("reset", () => replaceSigningKey(deps.keychain));
+  const stand = ["This Mac's keychain already holds the new key", removed.length > 0 ? `the old key is off your forge account (${removed.join(", ")})` : null]
+    .filter((part): part is string => part !== null)
+    .join(", and ");
+  await addKey(ref, deps, publicKey, `${stand}.`);
+  const fingerprint = await viaSshKeygen("reset", () => deps.fingerprint(publicKey));
   return {
     fingerprint,
     registered: true,
     removed,
     minted: true,
     added: true,
-    leftOnForge: ours.filter((key) => !removedIds.has(key.id)).length,
+    leftOnForge: ours.length - targets.length,
     previousFound: previous !== null,
   };
 }
@@ -314,7 +389,8 @@ export async function keysStatus(ctx: KeysContext, deps: KeysDeps): Promise<Keys
 
 const ROLE_WORDS: Record<OrgRole["kind"], string> = { "org-owner": "org owner", admin: "admin", owner: "team owner", member: "member", unknown: "not known yet" };
 
-export function keysBlocks(verb: "register" | "reset", result: KeysResult): Block[] {
+/** `org` is " --team <slug>" on a Mac with more than one org, so the commands shown act on the same one. */
+export function keysBlocks(verb: "register" | "reset", result: KeysResult, org = ""): Block[] {
   const blocks: Block[] = [
     out.line("done", verb === "register" ? "This Mac's signing key is on your forge account" : "This Mac has a new signing key on your forge account", result.added ? "added just now" : "already there"),
     out.kv("fingerprint", result.fingerprint),
@@ -323,18 +399,18 @@ export function keysBlocks(verb: "register" | "reset", result: KeysResult): Bloc
     blocks.push(out.kv("removed", result.removed.length === 0 ? "nothing" : result.removed.join(", ")));
     if (!result.previousFound && (result.leftOnForge ?? 0) > 0) {
       blocks.push(out.callout("note", "rt found no earlier key on this Mac, so it removed nothing. Keys rt added before are still on your forge account."));
-      blocks.push(out.callout("next", ["To remove every key rt added, run ", out.cmd("rt team keys reset --all")]));
+      blocks.push(out.callout("next", ["To remove every key rt added, run ", out.cmd(`rt team keys reset --all${org}`)]));
     }
   }
   return blocks;
 }
 
-export function keysStatusBlocks(status: KeysStatus): Block[] {
+export function keysStatusBlocks(status: KeysStatus, org = ""): Block[] {
   const registered = status.registered === null ? "couldn't check" : status.registered ? "yes" : "no";
   const fingerprint = status.unreadable ? "can't be read" : (status.fingerprint ?? "none yet");
   const blocks: Block[] = [out.kv("fingerprint", fingerprint), out.kv("on your forge account", registered), out.kv("your role", ROLE_WORDS[status.role])];
-  if (status.unreadable) blocks.push(out.callout("next", out.cmd("rt team keys reset")));
-  else if (status.fingerprint === null && signsAs(status.role)) blocks.push(out.callout("next", out.cmd("rt team keys register")));
+  if (status.unreadable) blocks.push(out.callout("next", out.cmd(`rt team keys reset${org}`)));
+  else if (status.fingerprint === null && signsAs(status.role)) blocks.push(out.callout("next", out.cmd(`rt team keys register${org}`)));
   return blocks;
 }
 
@@ -354,35 +430,41 @@ function exitKeysError(err: unknown, json: boolean, deps: KeysDeps): never {
 export async function teamKeysRegister(args: string[], _ctx: CommandContext = {}, deps: KeysDeps = realKeysDeps()): Promise<void> {
   const json = args.includes("--json");
   if (json) out.payloadOnStdout();
+  let ctx: KeysContext | null = null;
   try {
-    const result = await registerKey(await keysContext(deps, args, "register"), deps);
+    ctx = await keysContext(deps, args, "register");
+    const result = await registerKey(ctx, deps);
     if (json) return deps.print(JSON.stringify(envelope({ fingerprint: result.fingerprint, registered: result.registered, removed: result.removed, added: result.added })));
-    out.print(...keysBlocks("register", result));
+    out.print(...keysBlocks("register", result, orgFlag(ctx)));
   } catch (err) {
-    exitKeysError(err, json, deps);
+    exitKeysError(withOrg(err, ctx), json, deps);
   }
 }
 
 export async function teamKeysReset(args: string[], _ctx: CommandContext = {}, deps: KeysDeps = realKeysDeps()): Promise<void> {
   const json = args.includes("--json");
   if (json) out.payloadOnStdout();
+  let ctx: KeysContext | null = null;
   try {
-    const result = await resetKeys(await keysContext(deps, args, "reset"), deps, args.includes("--all"));
+    ctx = await keysContext(deps, args, "reset");
+    const result = await resetKeys(ctx, deps, args.includes("--all"));
     if (json) return deps.print(JSON.stringify(envelope({ fingerprint: result.fingerprint, registered: result.registered, removed: result.removed, added: result.added, leftOnForge: result.leftOnForge ?? 0 })));
-    out.print(...keysBlocks("reset", result));
+    out.print(...keysBlocks("reset", result, orgFlag(ctx)));
   } catch (err) {
-    exitKeysError(err, json, deps);
+    exitKeysError(withOrg(err, ctx), json, deps);
   }
 }
 
 export async function teamKeysStatus(args: string[], _ctx: CommandContext = {}, deps: KeysDeps = realKeysDeps()): Promise<void> {
   const json = args.includes("--json");
   if (json) out.payloadOnStdout();
+  let ctx: KeysContext | null = null;
   try {
-    const status = await keysStatus(await keysContext(deps, args, "status"), deps);
+    ctx = await keysContext(deps, args, "status");
+    const status = await keysStatus(ctx, deps);
     if (json) return deps.print(JSON.stringify(envelope({ ...status })));
-    out.print(...keysStatusBlocks(status));
+    out.print(...keysStatusBlocks(status, orgFlag(ctx)));
   } catch (err) {
-    exitKeysError(err, json, deps);
+    exitKeysError(withOrg(err, ctx), json, deps);
   }
 }

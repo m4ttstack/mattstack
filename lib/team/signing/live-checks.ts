@@ -52,7 +52,16 @@ export function realLiveChecks(probes: Probes, forgeRef: ForgeRef, branch: strin
   const p = ref.provider === "gitlab" ? sharingGitlabLookups(probes) : probes;
   const record = createPushRecord(p, ref, branch);
   const ancestry = memo<boolean>();
-  const ancestor = (a: string, b: string) => ancestry(`${a}\0${b}`, () => isAncestor(git, a, b));
+  // A tip this clone does not hold (pushed, then force-pushed away) is no ancestor of `since`, whose history it holds; any other failure throws.
+  const ancestor = (a: string, b: string) =>
+    ancestry(`${a}\0${b}`, async () => {
+      try {
+        return await isAncestor(git, a, b);
+      } catch (err) {
+        if ((await git.run(["cat-file", "-e", `${a}^{commit}`])).code !== 0) return false;
+        throw err;
+      }
+    });
   const keys = memo<string[] | "unknown">();
   const levels = memo<RepoLevel>();
   const tips = memo<Access>();

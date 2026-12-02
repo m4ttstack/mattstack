@@ -8,7 +8,7 @@ import { fingerprintOf } from "../../lib/team/signing/sshsig.ts";
 import * as out from "../../lib/ui/out.ts";
 import { renderPlain } from "../../lib/ui/out-plain.ts";
 import { captureOut } from "../../lib/ui/__tests__/capture-out.ts";
-import { keysContext, keysBlocks, registerKey, resetKeys, keysStatus, teamKeysRegister, teamKeysReset, teamKeysStatus, type KeysDeps } from "../team-keys.ts";
+import { gatedToken, keysContext, keysBlocks, keysLockPath, registerKey, resetKeys, keysStatus, teamKeysRegister, teamKeysReset, teamKeysStatus, type KeysDeps } from "../team-keys.ts";
 
 async function runExit(fn: () => Promise<void>): Promise<number | undefined> {
   const exit = spyOn(process, "exit").mockImplementation(() => {
@@ -253,17 +253,24 @@ describe("key-making trouble", () => {
 });
 
 describe("reset partial failures", () => {
-  test("a key the forge will not remove is named by fingerprint, with the forge page, never --all", async () => {
-    const { keychain, deps } = world("owner1", {}, { wrap: failing(/DELETE \/user\/ssh_signing_keys/, 502, "Server Error") });
+  test("a key the forge will not remove stops the reset before the keychain changes, and a plain retry finishes it", async () => {
+    let failDelete = true;
+    const { forge, keychain, deps } = world("owner1", {}, {
+      wrap: (exec) => (argv, opts) => (failDelete ? failing(/DELETE \/user\/ssh_signing_keys/, 502, "Server Error")(exec)(argv, opts) : exec(argv, opts)),
+    });
     const ctx = await keysContext(deps, ARGS);
     const before = await registerKey(ctx, deps);
-    const err = await resetKeys(ctx, deps, false).catch((e: unknown) => e);
-    expect(err).toMatchObject({ code: "keys-remove-failed" });
-    const e = err as { message: string; why?: string; next?: string; extra: Record<string, unknown> };
-    expect(e.message).toContain(before.fingerprint);
-    expect(e.why).toContain("https://github.com/settings/keys");
-    expect(e.next ?? "").not.toContain("--all");
-    expect(e.extra).toEqual({ newFingerprint: await fingerprintOf((await ensureSigningKey(keychain)).publicKey), stuck: [before.fingerprint], keysPage: "https://github.com/settings/keys" });
+    const item = keychain.item;
+    const err = (await resetKeys(ctx, deps, false).catch((e: unknown) => e)) as { code: string; message: string; why?: string; next?: string; extra: Record<string, unknown> };
+    expect(err).toMatchObject({ code: "keys-remove-failed", next: "rt team keys reset" });
+    expect(err.message).toContain(before.fingerprint);
+    expect(err.why).toContain("https://github.com/settings/keys");
+    expect(err.extra).toEqual({ stuck: [before.fingerprint], removed: [], keysPage: "https://github.com/settings/keys" });
+    expect(keychain.item).toBe(item);
+    expect(forge.keys().owner1).toHaveLength(1);
+    failDelete = false;
+    expect((await resetKeys(ctx, deps, false)).removed).toEqual([before.fingerprint]);
+    expect(keychain.item).not.toBe(item);
   });
 
   test("an add that fails after the old key came off says where things stand", async () => {
@@ -404,19 +411,52 @@ describe("final review fixes", () => {
     expect(keychain.item).toBe(before);
   });
 
-  test("the remove-failed message names the new key too", async () => {
-    const { deps } = world("owner1", {}, { wrap: failing(/DELETE \/user\/ssh_signing_keys/, 502, "Server Error") });
-    const ctx = await keysContext(deps, ARGS);
-    await registerKey(ctx, deps);
-    const err = (await resetKeys(ctx, deps, false).catch((e: unknown) => e)) as { message: string; extra: { newFingerprint: string } };
-    expect(err.message).toContain(err.extra.newFingerprint);
-  });
-
   test("the --json envelopes carry added and, for reset, the rt keys left on the forge", async () => {
     const { deps, printed } = world("owner1", { signingKeys: { owner1: [{ title: "mattstack laptop", key: LAPTOP_KEY }] } });
     await teamKeysRegister([...ARGS, "--json"], {}, deps);
     expect(JSON.parse(printed.at(-1)!)).toMatchObject({ added: true });
     await teamKeysReset([...ARGS, "--json"], {}, deps);
     expect(JSON.parse(printed.at(-1)!)).toMatchObject({ added: true, leftOnForge: 1 });
+  });
+});
+
+describe("usher round 1", () => {
+  test("on a Mac with more than one org, a printed next command names the org", async () => {
+    const { keychain, deps } = world("owner1", {}, { orgs: ["acme", "beta"] });
+    keychain.item = Buffer.from("not a key").toString("base64");
+    const cap = captureOut();
+    let code: number | undefined;
+    try {
+      code = await runExit(() => teamKeysRegister(ARGS, {}, deps));
+    } finally {
+      cap.restore();
+    }
+    expect(code).toBe(2);
+    expect(cap.stderr()).toContain("rt team keys reset --team acme");
+  });
+
+  test("a reset waits on another run's lock and refuses when it stays held", async () => {
+    const { keychain, deps } = world("owner1");
+    await ensureSigningKey(keychain);
+    const item = keychain.item;
+    expect(deps.probes.mkdirExclusive(keysLockPath(HOME))).toBe(true);
+    deps.probes.writeFile(`${keysLockPath(HOME)}/at`, String(Date.now()));
+    await expect(resetKeys(await keysContext(deps, ARGS), { ...deps, lockWaitMs: 1 }, false)).rejects.toMatchObject({ code: "keys-busy" });
+    expect(keychain.item).toBe(item);
+  });
+
+  test("a lock a killed run left behind is taken over", async () => {
+    const { deps } = world("owner1");
+    expect(deps.probes.mkdirExclusive(keysLockPath(HOME))).toBe(true);
+    deps.probes.writeFile(`${keysLockPath(HOME)}/at`, String(Date.now() - 3_600_000));
+    expect((await resetKeys(await keysContext(deps, ARGS), { ...deps, lockWaitMs: 1 }, false)).registered).toBe(true);
+    expect(deps.probes.exists(keysLockPath(HOME))).toBe(false);
+  });
+
+  test("a GitLab token is withheld from a host this Mac has not confirmed", () => {
+    const token = { kind: "token", token: "glpat-x" } as const;
+    expect(gatedToken(token, "https://gitlab.evil.example/acme/widgets.git", null)).toBeNull();
+    expect(gatedToken(token, "https://gitlab.acme.dev/acme/widgets.git", "gitlab.acme.dev")).toBe("glpat-x");
+    expect(gatedToken(token, "https://gitlab.com/acme/widgets.git", null)).toBe("glpat-x");
   });
 });

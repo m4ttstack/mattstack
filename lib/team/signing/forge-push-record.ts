@@ -108,7 +108,8 @@ export function createPushRecord(p: Probes, ref: ForgeRef, branch: string): Push
 /**
  * Whether `commit` was ever the branch's tip, reading back to the first push
  * whose tip is `since` or an ancestor of it. Reaching that push without
- * seeing `commit` is no; running out of record first is unknown.
+ * seeing `commit` is no; running out of record first is unknown, and so is
+ * an `isAncestor` that throws.
  */
 export async function wasBranchTip(
   p: Probes,
@@ -127,8 +128,9 @@ export async function wasBranchTip(
     try {
       atSince = push.tip === o.since || (await o.isAncestor(push.tip, o.since));
     } catch {
-      // A tip this clone cannot read (pushed, then force-pushed away) is no ancestor of `since`, whose history it holds.
-      atSince = false;
+      // Passing this push could reach an older one and answer yes from outside the window.
+      answer = "unknown";
+      return true;
     }
     if (atSince) answer = "no";
     return atSince;

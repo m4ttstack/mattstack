@@ -85,17 +85,13 @@ for (const [name, make] of Object.entries(FORGES)) {
       expect(await pusherOf(p, ref, "main", "p5")).toBe("dev1");
     });
 
-    test("a tip this clone cannot read is passed over, never thrown", async () => {
-      const { p, ref } = make({ pushes: { main: [push("c1"), push("gone"), push("c4")] } });
-      const strict = async (a: string, b: string) => {
-        if (a === "gone") throw new Error("fatal: bad object gone");
+    test("an ancestry check that fails stops the scan as unknown, so an older push cannot answer yes", async () => {
+      const { p, ref } = make({ pushes: { main: [push("c2"), push("c1"), push("c4")] } });
+      const broken = async (a: string, b: string) => {
+        if (a === "c1") throw new Error("git merge-base failed");
         return isAncestor(a, b);
       };
-      expect(await wasBranchTip(p, ref, "main", "m1", { since: "c1", isAncestor: strict })).toBe("no");
-      const throws = async () => {
-        throw new Error("fatal: bad object");
-      };
-      expect(await wasBranchTip(p, ref, "main", "m1", { since: "c1", isAncestor: throws })).toBe("no");
+      expect(await wasBranchTip(p, ref, "main", "c2", { since: "c3", isAncestor: broken })).toBe("unknown");
     });
 
     test("a refusal is unreadable", async () => {

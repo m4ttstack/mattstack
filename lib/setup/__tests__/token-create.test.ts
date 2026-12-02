@@ -10,15 +10,16 @@ describe("forgeScopes", () => {
     expect(forgeScopes("gitlab", "owner")).toEqual(["api"]);
   });
 
-  test("github: the classic scopes, and owners also manage their signing keys", () => {
+  test("github: the classic scopes are what both roles require", () => {
     expect(forgeScopes("github", "member")).toEqual(["repo", "read:org"]);
-    expect(forgeScopes("github", "owner")).toEqual(["repo", "read:org", "admin:ssh_signing_key"]);
+    expect(forgeScopes("github", "owner")).toEqual(["repo", "read:org"]);
   });
 
-  test("an owner's github token without admin:ssh_signing_key is short exactly that, and says why", () => {
-    expect(missingScopes("github", "owner", ["repo", "read:org"])).toEqual(["admin:ssh_signing_key"]);
-    expect(missingScopes("github", "member", ["repo", "read:org"])).toEqual([]);
-    expect(scopeShortfallDetail("github", "owner", ["admin:ssh_signing_key"])).toBe("This token is missing admin:ssh_signing_key (needs admin:ssh_signing_key to add this Mac's signing key to your account)");
+  test("an owner's token from before signing keys still connects; the signing-key scope is only recommended, and only to owners", () => {
+    expect(missingScopes("github", "owner", ["repo", "read:org"])).toEqual([]);
+    expect(missingRecommended("github", ["repo", "read:org", "workflow"], "owner")).toEqual(["admin:ssh_signing_key"]);
+    expect(missingRecommended("github", ["repo", "read:org", "workflow"], "member")).toEqual([]);
+    expect(missingRecommended("github", ["repo", "read:org", "workflow"])).toEqual([]);
   });
 });
 
@@ -101,7 +102,7 @@ describe("linkScopes", () => {
   });
 
   test("github link scopes add workflow on top of the required scopes", () => {
-    expect(linkScopes("github", "owner")).toEqual(["repo", "read:org", "admin:ssh_signing_key", "workflow"]);
+    expect(linkScopes("github", "owner")).toEqual(["repo", "read:org", "workflow", "admin:ssh_signing_key"]);
     expect(linkScopes("github", "member")).toEqual(["repo", "read:org", "workflow"]);
   });
 

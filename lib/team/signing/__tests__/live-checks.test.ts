@@ -20,8 +20,10 @@ let gitRuns = 0;
 const git: Git = {
   async run(args) {
     gitRuns++;
+    if (args[0] === "cat-file" && args[1] === "-e") return { code: args[2]!.startsWith("gone") ? 1 : 0, stdout: "" };
     if (args[0] !== "merge-base" || args[1] !== "--is-ancestor") throw new Error(`unexpected git ${args.join(" ")}`);
     const [a, b] = [args[2]!, args[3]!];
+    if (a.startsWith("gone") || a === "broken") return { code: 128, stdout: "" };
     return { code: a === b || ancestors(b).has(a) ? 0 : 1, stdout: "" };
   },
   async bytes() {
@@ -173,5 +175,14 @@ describe("final review fixes", () => {
     await realLiveChecks(p, ref, "main", git).pushAccess("dev1");
     await realLiveChecks(p, ref, "main", git).pushAccess("dev1");
     expect(forge.calls.filter((c) => c === "GET /repos/acme/widgets")).toHaveLength(2);
+  });
+});
+
+describe("usher round 1", () => {
+  test("a tip this clone does not hold is passed over; a failed check on a tip it holds is unknown", async () => {
+    const gone = world({ pushes: { main: [{ tip: "c1", pusher: "dev1" }, { tip: "gone1", pusher: "dev1" }, { tip: "c3", pusher: "dev1" }] } });
+    expect(await gone.live.wasTip("m1", "c1")).toBe("no");
+    const broken = world({ pushes: { main: [{ tip: "c1", pusher: "dev1" }, { tip: "broken", pusher: "dev1" }, { tip: "c3", pusher: "dev1" }] } });
+    expect(await broken.live.wasTip("m1", "c1")).toBe("unknown");
   });
 });

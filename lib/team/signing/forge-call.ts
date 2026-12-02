@@ -13,7 +13,8 @@ export type ForgeRef = { provider: "github" | "gitlab"; host: string; owner: str
 
 export function forgeRefOf(remote: string, token: string | null): ForgeRef | null {
   const parsed = parseForgeRemote(remote);
-  if (!parsed) return null;
+  // rt holds a github.com token only, so it never goes to another GitHub host.
+  if (!parsed || (parsed.provider === "github" && parsed.host !== "github.com")) return null;
   const { owner, repo } = splitOwnerRepo(parsed.path);
   if (!owner || !repo) return null;
   return { provider: parsed.provider, host: parsed.host, owner, repo, token };
@@ -22,7 +23,9 @@ export function forgeRefOf(remote: string, token: string | null): ForgeRef | nul
 export const cliOf = (ref: ForgeRef): "gh" | "glab" => (ref.provider === "github" ? "gh" : "glab");
 
 export function forgeCall(p: Probes, ref: ForgeRef, call: ApiCall): Promise<ExecResult> {
-  return forgeApi(p, cliOf(ref), forgeAuthEnv(ref.provider, ref.host, ref.token), call);
+  const env = forgeAuthEnv(ref.provider, ref.host, ref.token);
+  // gh honours an ambient GH_HOST, which would send the token to another host.
+  return forgeApi(p, cliOf(ref), ref.provider === "github" ? { ...env, GH_HOST: "github.com" } : env, call);
 }
 
 /** GitHub's `/repos/<owner>/<repo>`, GitLab's `projects/<url-encoded path>`. */

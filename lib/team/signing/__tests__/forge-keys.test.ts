@@ -24,6 +24,18 @@ describe("forgeRefOf", () => {
     expect(forgeRefOf("https://gitlab.com/acme/sub/widgets.git", null)).toEqual<ForgeRef>({ provider: "gitlab", host: "gitlab.com", owner: "acme", repo: "sub/widgets", token: null });
   });
 
+  test("a GitHub host other than github.com is not a forge rt sends its token to", () => {
+    expect(forgeRefOf("git@ghe.acme.example:acme/widgets.git", "t")).toBeNull();
+  });
+
+  test("a GitHub call names github.com, so an ambient GH_HOST cannot redirect the token", async () => {
+    const envs: (Record<string, string> | undefined)[] = [];
+    const forge = fakeGitHub({ users: USERS });
+    const p = fakeProbes({ exec: (argv, o) => (envs.push(o?.env as Record<string, string> | undefined), forge.exec(argv, o)) });
+    await listSigningKeys(p, forgeRefOf("git@github.com:acme/widgets.git", "t")!, "dev1");
+    expect(envs[0]).toMatchObject({ GH_HOST: "github.com", GH_TOKEN: "t" });
+  });
+
   test("a remote that names no forge is null", () => {
     expect(forgeRefOf("/tmp/some/repo", null)).toBeNull();
   });
