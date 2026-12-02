@@ -959,7 +959,7 @@ describe("final review", () => {
     expect(ks(r.outcomes["team:gadgets"])).toEqual(["cant-bridge", null]);
   });
 
-  test("a pinned walk resets every held outcome to the link it came in with", async () => {
+  test("a pinned walk holds every scope at the link it came in with and keeps no choice", async () => {
     const w = await chainWorld();
     const c2 = (await w.changeMany({ edit: (root) => { rolesEdit((r) => { r.teams.gadgets = { owners: ["dev2"] }; })(root); setTitle("g1", "gadgets")(root); }, links: [{ scope: "org", signer: "owner1" }, { scope: "team:gadgets", signer: "dev2" }] })).commit;
     const c3 = (await w.changeMany({ edit: (root) => { noteEdit("3")(root); setTitle("g2", "gadgets")(root); }, links: [{ scope: "org", signer: "owner1" }, { scope: "team:gadgets", signer: "dev2" }] })).commit;
@@ -967,10 +967,13 @@ describe("final review", () => {
     await w.rewrite([w.conversion, c2, c3]);
     await w.change({ scope: "team:widgets", edit: setTitle("2"), signer: "dev2" });
     await w.tamper(setTitle("junk"));
-    const r = await run(w, { state });
+    const choice: Choice = { scope: "team:widgets", kind: "merge", keep: w.conversion };
+    const r = await run(w, { state, choices: [choice] });
     expect(ks(r.outcomes["team:gadgets"])).toEqual(["cant-bridge", null]);
-    expect(r.outcomes["team:widgets"]!.kind).toBe("tampered");
+    // A tampered read on the discarded walk is never a revert instruction: it holds at the stored link.
+    expect(r.outcomes["team:widgets"]!.kind).toBe("cant-bridge");
     expect((r.outcomes["team:widgets"] as { at: AcceptedLink | null }).at).toEqual(state.scopes["team:widgets"]!);
+    expect(r.unusedChoices.map((u) => u.choice)).toEqual([choice]);
     expect(r.state).toEqual(state);
   });
 

@@ -567,13 +567,14 @@ export async function walk(o: WalkInput): Promise<WalkResult> {
         mergesDecided: line.mergesDecided,
       };
     }
-    // A pinned walk keeps none of its decisions, so no scope reports a link past the state it returns, held ones included.
+    // A pinned walk keeps none of its decisions: every scope holds at the link it came in with (a tampered read on the
+    // discarded walk is never a revert instruction), and every merge pick is reported unused.
     const kept: Partial<Record<ScopeId, Outcome>> = {};
     for (const [scope, outcome] of Object.entries(outcomes) as [ScopeId, Outcome][]) {
-      const at = o.state.scopes[scope] ?? null;
-      kept[scope] = outcome.kind === "accepted" ? { kind: "cant-bridge", at, reason: PINNED_REASON } : outcome.kind === "rewound" ? outcome : { ...outcome, at };
+      kept[scope] = { kind: "cant-bridge", at: o.state.scopes[scope] ?? null, reason: outcome.kind === "cant-bridge" ? outcome.reason : PINNED_REASON };
     }
-    return { outcomes: kept, unusedChoices, state: o.state, mergesDecided: [] };
+    const allUnused = (o.choices ?? []).filter((c) => c.kind === "merge").map((choice) => ({ choice, reason: PINNED_REASON }));
+    return { outcomes: kept, unusedChoices: allUnused, state: o.state, mergesDecided: [] };
   };
   const w = new ScopeWalk(r, o, line);
 
