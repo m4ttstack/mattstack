@@ -116,6 +116,17 @@ describe("lib readers of shared data", () => {
     expect(acceptedTeamCopyRootUnder(home, "acme", "widgets")).toBe(trustCopyDir("acme", "main", "team:widgets", HASH_2));
   });
 
+  test("on a trial branch, pack rules still come from the data branch's accepted copy", async () => {
+    servedCopies();
+    writeFileSync(join(home, ".mattstack", "rt", "teams", "acme.json"), JSON.stringify({ forgeUsername: "dev3", dataBranch: "main" }));
+    writeFileSync(join(home, ".mattstack", "orgs", "acme", ".git", "HEAD"), "ref: refs/heads/trial\n");
+    const trialHash = "3".repeat(64);
+    writeTrustCopy("acme", "org", trialHash, { [ORG_STORE_REL]: { "mattstack.org": COPY_ROLES }, "mattstack/org/packs/base/rules/b.md": "# Trial copy\n" }, "trial");
+    writeTrustRecord("acme", { branch: "trial", serve: { org: { mode: "copy", manifestHash: trialHash } } });
+    const sources = await memberPackSources(p);
+    expect(await readPackRules(p, sources[0]!)).toEqual(new Map([["b.md", "# Base copy\n"]]));
+  });
+
   test("a served rule file that cannot be read fails the whole pack, so reconcile keeps the installed entry", async () => {
     servedCopies();
     writeTrustCopy("acme", "org", HASH_1, { "mattstack/org/packs/base/rules/c.md": "# Second\n" });

@@ -219,7 +219,8 @@ type Served = { root: string | null; record: ServedRecord | null };
 /** `copyOnly`: never the clone, even at the granted HEAD; a reader that keeps what it reads past the read wants a folder nothing moves. */
 function served(h: string, org: string, scope: ScopeId, copyOnly = false): Served {
   if (!orgIsSigned(org, h)) return { root: orgDirUnder(h, org), record: null };
-  const branch = recordBranch(h, org);
+  // A copy-only reader installs what it reads, as packs install, so it follows the data branch's record, not a trial's.
+  const branch = copyOnly ? pinRecordBranchOf(org, h) : recordBranch(h, org);
   if (branch === null) return { root: null, record: null };
   const record = readServedRecord(h, org, branch);
   const entry = record?.serve[scope];
@@ -255,9 +256,10 @@ export function servedTeamRoot(org: string, team: string, homeDir: string = ambi
 }
 
 /**
- * The accepted copy a scope's files are read from, never the clone: what servedRoot gives in copy mode, and in tree
- * mode the copy of the same accepted link. For a reader that installs what it reads elsewhere (Claude rules), so a
- * clone that moves between finding the files and reading them cannot change what is installed. Unsigned: the clone.
+ * The accepted copy a scope's files are read from, never the clone, from the data branch's record (pinRecordBranchOf):
+ * a copy, or in tree mode the copy of the same accepted link. For a reader that installs what it reads elsewhere
+ * (Claude rules, from the data branch as packs are), so neither a trial branch nor a clone that moves between finding
+ * the files and reading them changes what is installed. Unsigned: the clone.
  */
 export function acceptedCopyRoot(org: string, scope: ScopeId, homeDir: string = ambientHome()): string | null {
   return served(homeDir, org, scope, true).root;
