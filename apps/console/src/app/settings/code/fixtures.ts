@@ -51,10 +51,8 @@ export default function (mr: CodeMR, ctx: CodeCtx): ReviewerReason | null {
 `,
 };
 
-export type PreviewRow = { title: string; author: string; before: string; after: string };
-
-export const PREVIEW: PreviewRow[] = [
-  { title: 'Add retry backoff to the sync worker', author: 'rosa', before: 'not ready', after: 'Ready: Ready For Review label' },
-  { title: 'Split the invoice exporter into two jobs', author: 'tomas', before: 'not ready', after: 'Ready: Ready For Review label' },
-  { title: 'Fix the flaky calendar test', author: 'ines', before: 'Ready: posted in Slack', after: 'not ready' },
+export const PREVIEW = [
+  { url: 'https://forge.example/acme/web/-/merge_requests/412', title: 'Add retry backoff to the sync worker', before: null, after: 'Ready For Review label' },
+  { url: 'https://forge.example/acme/web/-/merge_requests/418', title: 'Split the invoice exporter into two jobs', before: null, after: 'Ready For Review label' },
+  { url: 'https://forge.example/acme/web/-/merge_requests/397', title: 'Fix the flaky calendar test', before: 'posted in Slack', after: null },
 ];
