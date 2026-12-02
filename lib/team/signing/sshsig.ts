@@ -58,7 +58,9 @@ export async function fileSigner(username: string, privateKeyPath: string): Prom
   };
 }
 
-/** True on exit 0, false on 255 (ssh-keygen's only rejection); any other result throws SignatureCheckUnavailable. */
+const INPUT_READ_FAILURE = /couldn'?t (read|open|load)|unable to (open|read|load)|no such file|permission denied/i;
+
+/** True on exit 0, false on a 255 that rejects the signature; anything else, a 255 for unreadable inputs included, throws SignatureCheckUnavailable. */
 export async function verifySig(bytes: Uint8Array, sig: string, username: string, publicKey: string): Promise<boolean> {
   const text = utf8(bytes);
   if (/[\r\n]/.test(publicKey)) return false;
@@ -79,9 +81,10 @@ export async function verifySig(bytes: Uint8Array, sig: string, username: string
     } catch (err) {
       throw new SignatureCheckUnavailable(`could not write the signature check's files (${(err as Error).message})`);
     }
-    const r = await runCapture(["ssh-keygen", "-Y", "verify", "-n", SSHSIG_NAMESPACE, "-I", username, "-f", signers, "-s", sigFile], { stdin: text });
+    const r = await runCapture(["ssh-keygen", "-Y", "verify", "-n", SSHSIG_NAMESPACE, "-I", username, "-f", signers, "-s", sigFile], { stdin: text, stderr: "pipe" });
     if (r.exitCode === 0) return true;
-    if (r.exitCode === 255) return false;
+    // ssh-keygen also exits 255 when it cannot read its own inputs; only a rejection of the signature is a bad signature.
+    if (r.exitCode === 255 && !INPUT_READ_FAILURE.test(r.stderr)) return false;
     throw new SignatureCheckUnavailable(`ssh-keygen could not check the signature (${why(r)})`);
   } finally {
     await rm(dir, { recursive: true, force: true });
