@@ -256,35 +256,51 @@ export function keysLockPath(home: string): string {
 }
 
 const LOCK_TRIES = 50;
-/** Far longer than any register or reset, so a lock this old belongs to a run that was killed. */
-const LOCK_STALE_MS = 10 * 60_000;
 
 /**
  * One register or reset at a time on this Mac: the key is per Mac, and two
  * resets crossing would each remove the key the other just added.
+ *
+ * The lock is a folder holding a stamp (`<ms> <pid>-<random>`), built under a
+ * temporary name and renamed into place, so it never exists without its
+ * owner: the rename fails while another run's stamped lock is there. A lock
+ * is taken over only when the process its stamp names has exited, never on
+ * age alone.
  */
 async function withKeysLock<T>(deps: KeysDeps, verb: Verb, run: () => Promise<T>): Promise<T> {
   const p = deps.probes;
   const lock = keysLockPath(p.home);
   const stamp = join(lock, "at");
   p.mkdirp(dirname(lock));
-  let held = false;
   const ownerId = `${process.pid}-${Math.random().toString(36).slice(2)}`;
   const owner = `${Date.now()} ${ownerId}`;
   const readStamp = () => p.readFile(stamp);
-  const stampedAt = (text: string | null) => {
-    const at = Number((text ?? "").split(" ")[0]);
-    return Number.isFinite(at) && at > 0 ? at : null;
+  const ownerAlive = (text: string | null) => {
+    const pid = /^\d+ (\d+)-/.exec(text ?? "")?.[1];
+    return pid !== undefined && processAlive(Number(pid));
   };
+
+  const acquire = (): boolean => {
+    const fresh = `${lock}.new-${ownerId}`;
+    p.mkdirp(fresh);
+    try {
+      p.writeFile(join(fresh, "at"), owner);
+      p.rename(fresh, lock);
+      return true;
+    } catch (err) {
+      p.removeDir(fresh);
+      if (p.exists(lock)) return false;
+      throw err;
+    }
+  };
+
   /**
-   * Takes over a lock judged stale (`seen` is its stamp then). A lock whose
-   * owner is still running is never taken. The rename is atomic, so only one
-   * reclaimer moves a given lock; the moved stamp is checked before deleting,
-   * and a replacement lock caught by the rename is put back.
+   * Takes over a lock whose owner has exited (`seen` is its stamp then). The
+   * rename is atomic, so only one reclaimer moves a given lock; the moved
+   * stamp is checked before deleting, and a replacement lock the rename
+   * caught is put back.
    */
   const reclaim = (seen: string | null) => {
-    const pid = /^\d+ (\d+)-/.exec(seen ?? "")?.[1];
-    if (pid !== undefined && processAlive(Number(pid))) return;
     const grave = `${lock}.stale-${ownerId}`;
     try {
       p.rename(lock, grave);
@@ -301,30 +317,25 @@ async function withKeysLock<T>(deps: KeysDeps, verb: Verb, run: () => Promise<T>
       p.removeDir(grave);
     }
   };
+
+  let held = false;
   for (let i = 0; i < LOCK_TRIES && !held; i++) {
-    held = p.mkdirExclusive(lock);
+    held = acquire();
     if (held) break;
     const seen = readStamp();
-    const at = stampedAt(seen);
-    if (at !== null && Date.now() - at > LOCK_STALE_MS) {
+    if (!ownerAlive(seen)) {
       reclaim(seen);
       continue;
     }
     await Bun.sleep(deps.lockWaitMs ?? 200);
   }
-  // A live run stamps right after taking the lock, so one still unstamped after every try died between the two.
-  if (!held && stampedAt(readStamp()) === null) {
-    reclaim(readStamp());
-    held = p.mkdirExclusive(lock);
-  }
   if (!held) {
     throw new UserActionableError("keys-busy", "Another rt team keys run is changing this Mac's signing key", {}, { why: "rt waited for it to finish, and it is still going.", next: `rt team keys ${verb}` });
   }
   try {
-    p.writeFile(stamp, owner);
     return await run();
   } finally {
-    // A run that outlived the stale limit may have lost the lock to another; only the owner removes it.
+    // A lock this run no longer owns belongs to whoever holds it now.
     const now = readStamp();
     if (now === owner || now === null) p.removeDir(lock);
   }
@@ -414,7 +425,8 @@ async function resetLocked(deps: KeysDeps, username: string, ref: ForgeRef, all:
   // Old keys come off the account before the keychain changes: a stop here leaves this Mac's key as it was, so the same reset can run again.
   // The pending record keeps register from putting the old key back if this run stops before the keychain changes.
   const pendingPath = keysResetPendingPath(deps.probes.home);
-  if (current !== null) deps.probes.writeFile(pendingPath, JSON.stringify({ publicKey: current, account, slug }));
+  // Only when this Mac's own key is about to come off the forge: with nothing of it removed, register has nothing to refuse.
+  if (current !== null && targets.some((key) => key.key === current)) deps.probes.writeFile(pendingPath, JSON.stringify({ publicKey: current, account, slug }));
   const removed: string[] = [];
   const failed: string[] = [];
   for (const [i, key] of targets.entries()) {

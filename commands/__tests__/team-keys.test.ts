@@ -47,11 +47,19 @@ function world(
     files[teamLocalPath(HOME, org)] = JSON.stringify(me === null ? {} : { forgeUsername: me });
     if (!o.noRemote) files[`${HOME}/.mattstack/orgs/${org}/.git/config`] = `[remote "origin"]\n\turl = ${remote}\n`;
   }
-  const probes = fakeProbes({
+  const raw = fakeProbes({
     home: HOME,
     exec: o.wrap ? o.wrap(forge.exec) : forge.exec,
     files,
     dirs: { [`${HOME}/.mattstack/orgs`]: orgs },
+  });
+  // The real renameSync refuses a directory onto one that has entries; the fake would merge them.
+  const rawRename = raw.rename.bind(raw);
+  const probes = Object.assign(raw, {
+    rename: (from: string, to: string) => {
+      if (raw.readDir(to).length > 0) throw Object.assign(new Error(`ENOTEMPTY: rename '${from}' -> '${to}'`), { code: "ENOTEMPTY" });
+      rawRename(from, to);
+    },
   });
   const keychain = new FakeKeychain();
   const printed: string[] = [];
@@ -440,7 +448,7 @@ describe("usher round 1", () => {
     await ensureSigningKey(keychain);
     const item = keychain.item;
     expect(deps.probes.mkdirExclusive(keysLockPath(HOME))).toBe(true);
-    deps.probes.writeFile(`${keysLockPath(HOME)}/at`, String(Date.now()));
+    deps.probes.writeFile(`${keysLockPath(HOME)}/at`, `${Date.now()} ${process.pid}-running`);
     await expect(resetKeys(await keysContext(deps, ARGS), { ...deps, lockWaitMs: 1 }, false)).rejects.toMatchObject({ code: "keys-busy" });
     expect(keychain.item).toBe(item);
   });
@@ -472,9 +480,11 @@ describe("usher round 2", () => {
   test("a timestamp write that throws still releases the lock", async () => {
     const { deps } = world("owner1");
     const writeFile = deps.probes.writeFile.bind(deps.probes);
-    const probes = { ...deps.probes, writeFile: (path: string, text: string, mode?: number) => (path.endsWith("keys.lock/at") ? (() => { throw new Error("disk full"); })() : writeFile(path, text, mode)) };
+    const probes = { ...deps.probes, writeFile: (path: string, text: string, mode?: number) => (/keys\.lock\.new-[^/]+\/at$/.test(path) ? (() => { throw new Error("disk full"); })() : writeFile(path, text, mode)) };
     await expect(resetKeys(await keysContext(deps, ARGS), { ...deps, probes, lockWaitMs: 1 }, false)).rejects.toThrow("disk full");
     expect(deps.probes.exists(keysLockPath(HOME))).toBe(false);
+    // The fake's removeDir leaves the parent's listing alone, so each listed name is checked for existence.
+    expect(deps.probes.readDir(`${HOME}/.mattstack/rt`).filter((name) => name.startsWith("keys.lock") && deps.probes.exists(`${HOME}/.mattstack/rt/${name}`))).toEqual([]);
   });
 });
 
@@ -569,6 +579,35 @@ describe("usher round 5", () => {
     await expect(resetKeys(beta, deps, false)).rejects.toMatchObject({ code: "keys-reset-unfinished", next: "rt team keys reset --team acme" });
     expect(JSON.parse(deps.probes.readFile(keysResetPendingPath(HOME))!)).toMatchObject({ account: "github.com/owner1", slug: "acme" });
     expect((await resetKeys(acme, deps, false)).registered).toBe(true);
+  });
+});
+
+describe("usher round 6", () => {
+  test("the lock appears already stamped: a stamped folder is renamed into place, never made empty first", async () => {
+    const { deps } = world("owner1");
+    await resetKeys(await keysContext(deps, ARGS), deps, false);
+    const lock = keysLockPath(HOME);
+    const calls = (deps.probes as unknown as { calls: { renames: [string, string][] } }).calls;
+    expect(calls.renames.some(([from, to]) => to === lock && from.startsWith(`${lock}.new-`))).toBe(true);
+  });
+
+  test("a lock whose owner has exited is taken over at once, however recent its stamp", async () => {
+    const { deps } = world("owner1");
+    const lock = keysLockPath(HOME);
+    expect(deps.probes.mkdirExclusive(lock)).toBe(true);
+    deps.probes.writeFile(`${lock}/at`, `${Date.now()} 999999-gone`);
+    expect((await resetKeys(await keysContext(deps, ARGS), { ...deps, lockWaitMs: 1 }, false)).registered).toBe(true);
+  });
+
+  test("a reset that had no old key to remove leaves register free, even when storing the new key fails", async () => {
+    const { forge, keychain, deps } = world("owner1");
+    await ensureSigningKey(keychain);
+    keychain.failAdds();
+    const ctx = await keysContext(deps, ARGS);
+    await expect(resetKeys(ctx, deps, false)).rejects.toMatchObject({ code: "keys-keychain" });
+    keychain.failAdds(false);
+    expect((await registerKey(ctx, deps)).added).toBe(true);
+    expect(forge.keys().owner1).toHaveLength(1);
   });
 });
 
