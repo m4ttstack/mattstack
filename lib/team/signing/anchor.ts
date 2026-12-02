@@ -1,14 +1,12 @@
-import { rmSync } from "fs";
 import { UserActionableError } from "../../errors.ts";
-import { trustRecordPath } from "../../../packages/rt-client/src/settings/trust-paths.ts";
 import { parseForgeRemote } from "../forge.ts";
-import { checkOrg } from "./check-org.ts";
 import { blobs, isAncestor, mergeBase, type Git } from "./git.ts";
 import { validBranch } from "../org-marker.ts";
 import { manifestHash, manifestPath, parseManifest } from "./manifest.ts";
 import { orgIsSigned, trustRecordBranchOf } from "../../../packages/rt-client/src/settings/trust-serve.ts";
 import type { Probes } from "../../setup/probes.ts";
-import { loadTrustRecord, readTrustRecordText, saveTrustRecord, withTrustLock, writeTrustRecordText, type TrustRecord } from "./trust-store.ts";
+import { applyWalk, loadTrustRecord, readTrustRecordText, UNREADABLE, type TrustRecord } from "./trust-store.ts";
+import { walk } from "./walk.ts";
 import { FORGE_HANDLE_RE, type FileEntry, type LiveChecks, type Manifest, type OrgIdentity, type ScopeId, type TrustState } from "./types.ts";
 import { scopesAt } from "./scopes.ts";
 
@@ -135,22 +133,6 @@ function refused(code: string, message: string, why: string): UserActionableErro
   return new UserActionableError(code, message, {}, { why });
 }
 
-/**
- * Puts back the record `seed` replaced (or removes a first record), only while what is on disk is still this accept's:
- * the seed, or a walk from it (a walk keeps the seed's token). The caller holds the lock.
- */
-function takeBackSeed(org: string, branch: string, seed: TrustRecord, previous: string | null): void {
-  let onDisk: TrustRecord | null = null;
-  try {
-    onDisk = loadTrustRecord(org, branch);
-  } catch {
-    onDisk = null;
-  }
-  if (onDisk === null || seed.seed === undefined || onDisk.seed !== seed.seed) return;
-  if (previous !== null) writeTrustRecordText(org, branch, previous);
-  else rmSync(trustRecordPath(org, branch), { force: true });
-}
-
 const recordExists = (): UserActionableError =>
   refused("anchor-record-exists", "This Mac already trusts a state of the org", "Accepting the anchor replaces what this Mac trusts now, so it has to be confirmed.");
 
@@ -187,13 +169,9 @@ export async function acceptAnchor(o: { org: string; anchor: Anchor; git: Git; l
   if (o.knownIdentity !== null && !sameIdentity(o.knownIdentity, anchor.identity)) {
     throw refused("anchor-identity-mismatch", "This anchor is for a different org repo", `It names ${anchor.identity.host}/${anchor.identity.path}; this Mac's org is ${o.knownIdentity.host}/${o.knownIdentity.path}.`);
   }
-  let exists: boolean;
-  try {
-    exists = loadTrustRecord(o.org, anchor.branch) !== null;
-  } catch {
-    exists = true;
-  }
-  if (exists && !o.discardRecord) throw recordExists();
+  // What this Mac trusts now, read once: the accept publishes only while the record is still exactly this.
+  const previous = recordText(o.org, anchor.branch);
+  if (previous !== null && !o.discardRecord) throw recordExists();
   const onBranch = (await git.run(["symbolic-ref", "--quiet", "--short", "HEAD"])).stdout.trim();
   if (onBranch !== anchor.branch) {
     throw refused("anchor-branch-mismatch", "This anchor is for a different branch of the org repo", `It is for ${anchor.branch}; this Mac's copy is on ${onBranch || "no branch"}.`);
@@ -213,37 +191,18 @@ export async function acceptAnchor(o: { org: string; anchor: Anchor; git: Git; l
     });
   }
   const state = await anchoredState(git, anchor);
-  const fresh: TrustRecord = { v: 1, org: o.org, branch: anchor.branch, identity: anchor.identity, state, local: {}, outcomes: {}, serve: {}, adopted: [], choices: [], updatedAt: new Date().toISOString(), seed: crypto.randomUUID() };
-  // Saved before the walk, under the record lock: the anchor is the starting point, and checkOrg walks only from a record.
-  // The replace check runs again under the lock, since another accept may have saved one since the check above; the
-  // record it replaces is kept as text, to put back if the first walk fails.
-  const previous = await withTrustLock(o.org, anchor.branch, () => {
-    let text: string | null;
-    try {
-      text = readTrustRecordText(o.org, anchor.branch);
-    } catch {
-      text = null;
-      if (!o.discardRecord) throw recordExists();
-    }
-    if (text !== null && !o.discardRecord) throw recordExists();
-    try {
-      saveTrustRecord(fresh);
-    } catch (err) {
-      // The rename may have landed before the save failed: the seed is taken back here, under the same lock.
-      takeBackSeed(o.org, anchor.branch, fresh, text);
-      throw err;
-    }
-    return text;
-  });
-  let checked: Awaited<ReturnType<typeof checkOrg>>;
+  const fresh: TrustRecord = { v: 1, org: o.org, branch: anchor.branch, identity: anchor.identity, state, local: {}, outcomes: {}, serve: {}, adopted: [], choices: [], updatedAt: new Date().toISOString() };
+  // Walked in memory and published once, under the record lock, only while the record is still the one read above: a
+  // failure before that changes nothing, and no unwalked record is ever on disk to take back.
+  const result = await walk({ git, identity: anchor.identity, branch: anchor.branch, state, tip, live: o.live, choices: [] });
+  return applyWalk({ git, record: fresh, result, tip, head, replacing: { text: previous, changed: recordExists } });
+}
+
+/** A record's text, `UNREADABLE` for one that is there but cannot be read, or null for none. */
+function recordText(org: string, branch: string): string | null {
   try {
-    checked = await checkOrg({ org: o.org, branch: anchor.branch, identity: anchor.identity, git, tip, head, live: o.live });
-  } catch (err) {
-    // An unwalked seed serves nothing and would read as a kept record to a retry: it goes, or the record it replaced
-    // comes back, unless a walk replaced it meanwhile.
-    await withTrustLock(o.org, anchor.branch, () => takeBackSeed(o.org, anchor.branch, fresh, previous));
-    throw err;
+    return readTrustRecordText(org, branch);
+  } catch {
+    return UNREADABLE;
   }
-  if ("notAnchored" in checked) throw new Error("the anchored record was not found after it was saved");
-  return checked.record;
 }

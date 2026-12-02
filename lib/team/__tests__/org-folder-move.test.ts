@@ -284,6 +284,19 @@ describe("the trust folder", () => {
       expect(existsSync(join(rt, "trust", "widgets", "main.json"))).toBe(true);
     });
 
+    test("an old trust folder the removal leaves behind keeps the records and the tie for a retry", async () => {
+      const p = realFsProbes(home);
+      copyOrgRecords(p, "widgets", "acme");
+      const oldTrust = join(rt, "trust", "widgets");
+      const remove = p.removeDir.bind(p);
+      p.removeDir = (path: string) => {
+        if (path !== oldTrust) remove(path);
+      };
+      expect(await cleanupMovedRecords(p, "acme", () => false, { tries: 1, waitMs: 1 })).toEqual([]);
+      expect(existsSync(join(rt, "teams", "widgets.json"))).toBe(true);
+      expect(readTeamLocal(p, "acme").movedFrom).toBe("widgets");
+    });
+
     test("cleanup never removes the old folder while an old-name writer holds a record's lock", async () => {
       const p = realFsProbes(home);
       copyOrgRecords(p, "widgets", "acme");

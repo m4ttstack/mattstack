@@ -31,8 +31,6 @@ export type TrustRecord = {
   adopted: Adoption[];
   choices: Choice[];
   updatedAt: string;
-  /** The anchor accept that saved this record's seed; walks keep it, so a failed accept can tell its own record from another writer's. */
-  seed?: string;
 };
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -423,15 +421,19 @@ async function remoteHas(git: Git, local: AcceptedLink, accepted: AcceptedLink |
  * and serves each scope from the tree (accepted, `HEAD` is the tip, nothing local pending), a copy of its newest
  * local or accepted link, or nothing. The record is saved before old copies are pruned.
  */
-export async function applyWalk(o: { git: Git; record: TrustRecord; result: { outcomes: Partial<Record<ScopeId, Outcome>>; state: TrustState }; tip: string; head: string; first?: boolean }): Promise<TrustRecord> {
+/** What a replacing publish (an anchor accept) expects to find: the record's text when it began, `UNREADABLE`, or null for none. */
+export const UNREADABLE = "\0unreadable";
+
+export async function applyWalk(o: { git: Git; record: TrustRecord; result: { outcomes: Partial<Record<ScopeId, Outcome>>; state: TrustState }; tip: string; head: string; first?: boolean; replacing?: { text: string | null; changed: () => Error } }): Promise<TrustRecord> {
   const { git, record, tip, head } = o;
   const { state, outcomes } = o.result;
   for (const [scope, accepted] of Object.entries(state.scopes) as [ScopeId, AcceptedLink][]) await writeScopeCopy(git, record.org, record.branch, scope, accepted.commit, accepted.manifestHash);
   return withTrustLock(record.org, record.branch, async () => {
+    if (o.replacing !== undefined) return publishReplacing(o, o.replacing);
     // A local link another writer recorded since `record` was read is kept: it is this Mac's own signed state.
     const onDisk = loadTrustRecord(record.org, record.branch);
-    // A record removed since the walk began (forgotten, or replaced by a re-anchor's rollback) is stale too; only a
-    // caller publishing a first record says so with `first`.
+    // A record removed since the walk began (forgotten, or replaced) is stale too; only a caller publishing a first
+    // record says so with `first`.
     if (onDisk === null && !o.first) {
       // The copies written before the lock name no record now; they go with it, as forgetTrustRecord's do.
       rmSync(trustBranchDir(record.org, record.branch), { recursive: true, force: true });
@@ -443,24 +445,57 @@ export async function applyWalk(o: { git: Git; record: TrustRecord; result: { ou
     for (const [scope, l] of Object.entries(candidates) as [ScopeId, AcceptedLink][]) {
       if (!(await remoteHas(git, l, state.scopes[scope], tip))) local[scope] = l;
     }
-    const serve: TrustRecord["serve"] = {};
     const base = onDisk ?? record;
-    // A scope the walk gives no outcome and no link is one the org no longer has (a deleted team); it is not held.
-    for (const scope of scopesOf(state.scopes, outcomes, local)) {
-      const accepted = state.scopes[scope];
-      const pending = local[scope];
-      if (outcomes[scope]?.kind === "accepted" && head === tip && pending === undefined) serve[scope] = { mode: "tree", head };
-      else if (pending !== undefined) serve[scope] = { mode: "copy", manifestHash: pending.manifestHash };
-      else if (accepted !== undefined) serve[scope] = { mode: "copy", manifestHash: accepted.manifestHash };
-      else serve[scope] = { mode: "held" };
-    }
-    const next: TrustRecord = { ...base, state, local, outcomes, serve, updatedAt: new Date().toISOString() };
+    const next: TrustRecord = { ...base, state, local, outcomes, serve: serveFor(state, outcomes, local, tip, head), updatedAt: new Date().toISOString() };
     await ensureCopies(git, next);
     saveTrustRecord(next);
     prune(next, onDisk);
     await repointPins(git, next);
     return next;
   });
+}
+
+/** Each scope served from the tree (accepted, `HEAD` is the tip, nothing local pending), a copy of its newest local or accepted link, or held. */
+function serveFor(state: TrustState, outcomes: Partial<Record<ScopeId, Outcome>>, local: TrustRecord["local"], tip: string, head: string): TrustRecord["serve"] {
+  const serve: TrustRecord["serve"] = {};
+  // A scope the walk gives no outcome and no link is one the org no longer has (a deleted team); it is not held.
+  for (const scope of scopesOf(state.scopes, outcomes, local)) {
+    const accepted = state.scopes[scope];
+    const pending = local[scope];
+    if (outcomes[scope]?.kind === "accepted" && head === tip && pending === undefined) serve[scope] = { mode: "tree", head };
+    else if (pending !== undefined) serve[scope] = { mode: "copy", manifestHash: pending.manifestHash };
+    else if (accepted !== undefined) serve[scope] = { mode: "copy", manifestHash: accepted.manifestHash };
+    else serve[scope] = { mode: "held" };
+  }
+  return serve;
+}
+
+/**
+ * Publishes `o.record` walked as a whole new record (an anchor accept), only while the record on disk is still exactly
+ * the one the caller read when it began; the caller holds the lock. Nothing of the replaced record carries over.
+ */
+async function publishReplacing(o: { git: Git; record: TrustRecord; result: { outcomes: Partial<Record<ScopeId, Outcome>>; state: TrustState }; tip: string; head: string }, replacing: { text: string | null; changed: () => Error }): Promise<TrustRecord> {
+  const { git, record, tip, head } = o;
+  const { state, outcomes } = o.result;
+  let now: string | null;
+  try {
+    now = readTrustRecordText(record.org, record.branch);
+  } catch {
+    now = UNREADABLE;
+  }
+  if (now !== replacing.text) throw replacing.changed();
+  let replaced: TrustRecord | null;
+  try {
+    replaced = loadTrustRecord(record.org, record.branch);
+  } catch {
+    replaced = null;
+  }
+  const next: TrustRecord = { ...record, state, local: {}, outcomes, serve: serveFor(state, outcomes, {}, tip, head), updatedAt: new Date().toISOString() };
+  await ensureCopies(git, next);
+  saveTrustRecord(next);
+  prune(next, replaced);
+  await repointPins(git, next);
+  return next;
 }
 
 /** This Mac's own signed, unpushed link counts as accepted: it is copied, served from the tree at the new `HEAD`, and kept until the remote holds it. */

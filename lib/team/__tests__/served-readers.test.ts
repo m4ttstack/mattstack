@@ -188,6 +188,12 @@ describe("lib readers of shared data", () => {
     expect(signInRole(p)).toBe("owner");
   });
 
+  test("an org whose roles this Mac holds back still asks for owner scopes, so a held admin can sign in for the signing key", () => {
+    writeTrustRecord("acme", { serve: { org: { mode: "held" } } });
+    writeFileSync(join(home, ".mattstack", "rt", "teams", "acme.json"), JSON.stringify({ forgeUsername: "dev9", joinedByRt: true }));
+    expect(signInRole(p)).toBe("owner");
+  });
+
   test("a pending create of a new org asks for owner scopes even where this Mac is only a member elsewhere", () => {
     servedCopies();
     writeFileSync(join(home, ".mattstack", "rt", "teams", "acme.json"), JSON.stringify({ forgeUsername: "dev9", joinedByRt: true }));
