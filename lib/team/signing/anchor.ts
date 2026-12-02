@@ -135,6 +135,19 @@ function refused(code: string, message: string, why: string): UserActionableErro
   return new UserActionableError(code, message, {}, { why });
 }
 
+/** Puts back the record `seed` replaced (or removes a first seed), only while the seed is still what is on disk; the caller holds the lock. */
+function takeBackSeed(org: string, branch: string, seed: TrustRecord, previous: string | null): void {
+  let onDisk: TrustRecord | null = null;
+  try {
+    onDisk = loadTrustRecord(org, branch);
+  } catch {
+    onDisk = null;
+  }
+  if (onDisk === null || onDisk.updatedAt !== seed.updatedAt || JSON.stringify(onDisk.state) !== JSON.stringify(seed.state)) return;
+  if (previous !== null) writeTrustRecordText(org, branch, previous);
+  else rmSync(trustRecordPath(org, branch), { force: true });
+}
+
 const recordExists = (): UserActionableError =>
   refused("anchor-record-exists", "This Mac already trusts a state of the org", "Accepting the anchor replaces what this Mac trusts now, so it has to be confirmed.");
 
@@ -210,7 +223,13 @@ export async function acceptAnchor(o: { org: string; anchor: Anchor; git: Git; l
       if (!o.discardRecord) throw recordExists();
     }
     if (text !== null && !o.discardRecord) throw recordExists();
-    saveTrustRecord(fresh);
+    try {
+      saveTrustRecord(fresh);
+    } catch (err) {
+      // The rename may have landed before the save failed: the seed is taken back here, under the same lock.
+      takeBackSeed(o.org, anchor.branch, fresh, text);
+      throw err;
+    }
     return text;
   });
   let checked: Awaited<ReturnType<typeof checkOrg>>;
@@ -219,17 +238,7 @@ export async function acceptAnchor(o: { org: string; anchor: Anchor; git: Git; l
   } catch (err) {
     // An unwalked seed serves nothing and would read as a kept record to a retry: it goes, or the record it replaced
     // comes back, unless a walk replaced it meanwhile.
-    await withTrustLock(o.org, anchor.branch, () => {
-      let onDisk: TrustRecord | null = null;
-      try {
-        onDisk = loadTrustRecord(o.org, anchor.branch);
-      } catch {
-        onDisk = null;
-      }
-      if (onDisk === null || onDisk.updatedAt !== fresh.updatedAt || JSON.stringify(onDisk.state) !== JSON.stringify(fresh.state)) return;
-      if (previous !== null) writeTrustRecordText(o.org, anchor.branch, previous);
-      else rmSync(trustRecordPath(o.org, anchor.branch), { force: true });
-    });
+    await withTrustLock(o.org, anchor.branch, () => takeBackSeed(o.org, anchor.branch, fresh, previous));
     throw err;
   }
   if ("notAnchored" in checked) throw new Error("the anchored record was not found after it was saved");

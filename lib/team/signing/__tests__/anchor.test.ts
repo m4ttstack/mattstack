@@ -1,7 +1,7 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "fs";
 import { dirname } from "path";
-import { trustRecordPath } from "../../../../packages/rt-client/src/settings/trust-paths.ts";
+import { trustOrgDir, trustRecordPath } from "../../../../packages/rt-client/src/settings/trust-paths.ts";
 import { cleanupOrgWorlds } from "../../__tests__/org-world.ts";
 import { acceptAnchor, anchoredState, anchorFrom, inviteAnchor, isAnchor, type Anchor } from "../anchor.ts";
 import { acceptJoinAnchor } from "../../join.ts";
@@ -147,6 +147,39 @@ describe("anchors", () => {
     const broken = { ...w.live, keyListed: async () => { throw new Error("the forge did not answer"); }, forgeKeys: async () => { throw new Error("the forge did not answer"); } };
     await expect(acceptAnchor({ org: "acme", anchor, git: w.git, live: broken as unknown as typeof w.live, knownIdentity: null, discardRecord: true })).rejects.toThrow("the forge did not answer");
     expect(loadTrustRecord("acme", "main")).toEqual(record);
+  });
+
+  test("a seed whose save fails after its rename is taken back: the old record returns, or a first seed goes", async () => {
+    const w = await chainWorld();
+    const record = await adminRecord(w);
+    const anchor = anchorFrom(record);
+    const fs = await import("fs");
+    const open = fs.openSync;
+    const failingOnce = () => {
+      let failed = false;
+      return spyOn(fs, "openSync").mockImplementation(((path: string, flags: string, mode?: number) => {
+        if (!failed && flags === "r" && String(path) === trustOrgDir("acme") && loadTrustRecord("acme", "main")?.serve && Object.keys(loadTrustRecord("acme", "main")!.serve).length === 0) {
+          failed = true;
+          throw new Error("EIO: the folder could not be synced");
+        }
+        return open(path, flags, mode);
+      }) as typeof fs.openSync);
+    };
+    let spy = failingOnce();
+    try {
+      await expect(acceptAnchor({ org: "acme", anchor, git: w.git, live: w.live, knownIdentity: null, discardRecord: true })).rejects.toThrow("EIO");
+    } finally {
+      spy.mockRestore();
+    }
+    expect(loadTrustRecord("acme", "main")).toEqual(record);
+    forget();
+    spy = failingOnce();
+    try {
+      await expect(acceptAnchor({ org: "acme", anchor, git: w.git, live: w.live, knownIdentity: null, discardRecord: false })).rejects.toThrow("EIO");
+    } finally {
+      spy.mockRestore();
+    }
+    expect(loadTrustRecord("acme", "main")).toBeNull();
   });
 
   test("a Mac holding a record refuses an anchor without discardRecord", async () => {
