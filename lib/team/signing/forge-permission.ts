@@ -13,8 +13,7 @@
 
 import type { Probes } from "../../setup/probes.ts";
 import { parseJson } from "../forge-access.ts";
-import { lookupGitlabUserId } from "../forge.ts";
-import { failureKind, forgeCall, repoPath, type ForgeRef } from "./forge-call.ts";
+import { failureKind, forgeCall, gitlabUserId, repoPath, type ForgeRef } from "./forge-call.ts";
 import type { Access } from "./types.ts";
 
 export type RepoLevel = "admin" | "push" | "read" | "none" | "unknown" | "unreadable";
@@ -103,8 +102,9 @@ export async function repoLevel(p: Probes, ref: ForgeRef, username: string): Pro
     return githubPermission(parseJson(r.stdout)) ?? "unknown";
   }
 
-  const lookup = await lookupGitlabUserId(p, ref.host, username, ref.token);
-  if (lookup.id === null) return lookup.reason === "unknown-handle" ? "none" : "unknown";
+  const lookup = await gitlabUserId(p, ref, username);
+  if (lookup === "absent") return "none";
+  if (lookup === "unknown") return "unknown";
   const r = await forgeCall(p, ref, { method: "GET", path: `${repoPath(ref)}/members/all/${lookup.id}` });
   if (r.code !== 0) {
     const kind = failureKind(r);

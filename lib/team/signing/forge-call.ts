@@ -6,8 +6,8 @@
  */
 
 import type { ExecResult, Probes } from "../../setup/probes.ts";
-import { forgeApi, httpStatus, type ApiCall } from "../forge-access.ts";
-import { forgeAuthEnv, parseForgeRemote, splitOwnerRepo } from "../forge.ts";
+import { forgeApi, httpStatus, parseJson, type ApiCall } from "../forge-access.ts";
+import { parseForgeRemote, splitOwnerRepo } from "../forge.ts";
 
 export type ForgeRef = { provider: "github" | "gitlab"; host: string; owner: string; repo: string; token: string | null };
 
@@ -22,10 +22,36 @@ export function forgeRefOf(remote: string, token: string | null): ForgeRef | nul
 
 export const cliOf = (ref: ForgeRef): "gh" | "glab" => (ref.provider === "github" ? "gh" : "glab");
 
+/** Every credential the CLI would read from the environment; blanked unless rt passes its own. */
+const AMBIENT_TOKENS: Record<ForgeRef["provider"], readonly string[]> = {
+  github: ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"],
+  gitlab: ["GITLAB_TOKEN", "GITLAB_ACCESS_TOKEN", "OAUTH_TOKEN"],
+};
+
+/**
+ * The CLI's env pinned to this ref: its host named outright (an ambient
+ * GH_HOST or GITLAB_HOST would send the call elsewhere) and, with no token of
+ * rt's, ambient env tokens blanked, so only the CLI's own login for that host
+ * can answer.
+ */
+export function forgeEnv(ref: ForgeRef): Record<string, string> {
+  const blank = Object.fromEntries(AMBIENT_TOKENS[ref.provider].map((name) => [name, ""]));
+  if (ref.provider === "github") return { ...blank, GH_HOST: "github.com", ...(ref.token ? { GH_TOKEN: ref.token } : {}) };
+  return { ...blank, GITLAB_HOST: ref.host, ...(ref.token ? { GITLAB_TOKEN: ref.token } : {}) };
+}
+
 export function forgeCall(p: Probes, ref: ForgeRef, call: ApiCall): Promise<ExecResult> {
-  const env = forgeAuthEnv(ref.provider, ref.host, ref.token);
-  // gh honours an ambient GH_HOST, which would send the token to another host.
-  return forgeApi(p, cliOf(ref), ref.provider === "github" ? { ...env, GH_HOST: "github.com" } : env, call);
+  return forgeApi(p, cliOf(ref), forgeEnv(ref), call);
+}
+
+/** A GitLab user's id by name, through the pinned call: absent when GitLab knows no such user. */
+export async function gitlabUserId(p: Probes, ref: ForgeRef, username: string): Promise<{ id: number } | "absent" | "unknown"> {
+  const r = await forgeCall(p, ref, { method: "GET", path: `users?username=${encodeURIComponent(username)}` });
+  if (r.code !== 0) return "unknown";
+  const rows = parseJson(r.stdout);
+  if (!Array.isArray(rows)) return "unknown";
+  const id = (rows[0] as { id?: unknown } | undefined)?.id;
+  return typeof id === "number" ? { id } : "absent";
 }
 
 /** GitHub's `/repos/<owner>/<repo>`, GitLab's `projects/<url-encoded path>`. */

@@ -245,33 +245,42 @@ async function withKeysLock<T>(deps: KeysDeps, verb: Verb, run: () => Promise<T>
   const stamp = join(lock, "at");
   p.mkdirp(dirname(lock));
   let held = false;
-  const stampedAt = () => {
-    const at = Number(p.readFile(stamp) ?? "");
+  const owner = `${Date.now()} ${process.pid}-${Math.random().toString(36).slice(2)}`;
+  const readStamp = () => p.readFile(stamp);
+  const stampedAt = (text: string | null) => {
+    const at = Number((text ?? "").split(" ")[0]);
     return Number.isFinite(at) && at > 0 ? at : null;
+  };
+  /** Takes the lock over only if it still holds what was judged stale, so two runs reclaiming at once do not delete each other's fresh lock. */
+  const reclaim = (seen: string | null) => {
+    if (readStamp() === seen) p.removeDir(lock);
   };
   for (let i = 0; i < LOCK_TRIES && !held; i++) {
     held = p.mkdirExclusive(lock);
     if (held) break;
-    const at = stampedAt();
+    const seen = readStamp();
+    const at = stampedAt(seen);
     if (at !== null && Date.now() - at > LOCK_STALE_MS) {
-      p.removeDir(lock);
+      reclaim(seen);
       continue;
     }
     await Bun.sleep(deps.lockWaitMs ?? 200);
   }
   // A live run stamps right after taking the lock, so one still unstamped after every try died between the two.
-  if (!held && stampedAt() === null) {
-    p.removeDir(lock);
+  if (!held && stampedAt(readStamp()) === null) {
+    reclaim(readStamp());
     held = p.mkdirExclusive(lock);
   }
   if (!held) {
     throw new UserActionableError("keys-busy", "Another rt team keys run is changing this Mac's signing key", {}, { why: "rt waited for it to finish, and it is still going.", next: `rt team keys ${verb}` });
   }
   try {
-    p.writeFile(stamp, String(Date.now()));
+    p.writeFile(stamp, owner);
     return await run();
   } finally {
-    p.removeDir(lock);
+    // A run that outlived the stale limit may have lost the lock to another; only the owner removes it.
+    const now = readStamp();
+    if (now === owner || now === null) p.removeDir(lock);
   }
 }
 

@@ -477,3 +477,30 @@ describe("usher round 2", () => {
     expect(deps.probes.exists(keysLockPath(HOME))).toBe(false);
   });
 });
+
+describe("usher round 3: lock ownership", () => {
+  test("a run whose lock was taken over leaves the new owner's lock in place", async () => {
+    const { deps } = world("owner1");
+    const lock = keysLockPath(HOME);
+    const fs = deps.probes;
+    // Another run takes the lock over while this one's register is in flight.
+    const listSigning = deps.forgeToken;
+    let stolen = false;
+    const thief: KeysDeps = {
+      ...deps,
+      forgeToken: listSigning,
+      fingerprint: async (key) => {
+        if (!stolen) {
+          stolen = true;
+          fs.removeDir(lock);
+          fs.mkdirExclusive(lock);
+          fs.writeFile(`${lock}/at`, `${Date.now()} someone-else`);
+        }
+        return fingerprintOf(key);
+      },
+    };
+    await registerKey(await keysContext(thief, ARGS), thief);
+    expect(fs.exists(lock)).toBe(true);
+    expect(fs.readFile(`${lock}/at`)).toContain("someone-else");
+  });
+});

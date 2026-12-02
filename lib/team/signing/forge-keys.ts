@@ -10,8 +10,7 @@
 
 import type { ExecResult, Probes } from "../../setup/probes.ts";
 import { httpStatus, pagedList, parseJson } from "../forge-access.ts";
-import { lookupGitlabUserId } from "../forge.ts";
-import { cliOf, failureKind, failureText, forgeCall, type ForgeRef } from "./forge-call.ts";
+import { cliOf, failureKind, failureText, forgeCall, gitlabUserId, type ForgeRef } from "./forge-call.ts";
 import { bareKey } from "./sshsig.ts";
 
 export { forgeRefOf, type ForgeRef } from "./forge-call.ts";
@@ -51,8 +50,9 @@ export async function listSigningKeys(p: Probes, ref: ForgeRef, username: string
   if (ref.provider === "github") {
     path = `/users/${encodeURIComponent(username)}/ssh_signing_keys`;
   } else {
-    const lookup = await lookupGitlabUserId(p, ref.host, username, ref.token);
-    if (lookup.id === null) return lookup.reason === "unknown-handle" ? [] : "unknown";
+    const lookup = await gitlabUserId(p, ref, username);
+    if (lookup === "absent") return [];
+    if (lookup === "unknown") return "unknown";
     path = `users/${lookup.id}/keys`;
   }
   const r = await forgeCall(p, ref, { method: "GET", path, paginate: true });

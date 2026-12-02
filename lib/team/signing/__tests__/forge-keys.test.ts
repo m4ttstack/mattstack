@@ -143,3 +143,28 @@ describe("GitLab key expiry", () => {
     expect(await listSigningKeys(p, ref, "dev1")).toEqual([KEY_B]);
   });
 });
+
+describe("usher round 3: pinned host and credentials", () => {
+  const envsOf = (make: typeof fakeGitHub, remote: string, token: string | null) => {
+    const envs: Record<string, string>[] = [];
+    const forge = make({ users: USERS });
+    const p = fakeProbes({ exec: (argv, o) => (envs.push((o?.env ?? {}) as Record<string, string>), forge.exec(argv, o)) });
+    return { envs, run: () => listSigningKeys(p, forgeRefOf(remote, token)!, "dev1") };
+  };
+
+  test("every glab call names the remote's host, gitlab.com included, and the user lookup goes through it too", async () => {
+    const { envs, run } = envsOf(fakeGitLab, "https://gitlab.com/acme/widgets.git", "glpat");
+    await run();
+    expect(envs.length).toBe(2);
+    for (const env of envs) expect(env).toMatchObject({ GITLAB_HOST: "gitlab.com", GITLAB_TOKEN: "glpat" });
+  });
+
+  test("with no token, the CLI's ambient env credentials are blanked so only its own login for the host is used", async () => {
+    const gh = envsOf(fakeGitHub, "git@github.com:acme/widgets.git", null);
+    await gh.run();
+    expect(gh.envs[0]).toMatchObject({ GH_HOST: "github.com", GH_TOKEN: "", GITHUB_TOKEN: "" });
+    const gl = envsOf(fakeGitLab, "https://gitlab.com/acme/widgets.git", null);
+    await gl.run();
+    for (const env of gl.envs) expect(env).toMatchObject({ GITLAB_HOST: "gitlab.com", GITLAB_TOKEN: "", GITLAB_ACCESS_TOKEN: "", OAUTH_TOKEN: "" });
+  });
+});
