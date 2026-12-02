@@ -3530,6 +3530,28 @@ export const TREE: Record<string, CommandNode> = {
           SETUP_JSON_ARG,
         ],
       },
+      anchor: {
+        description: "Give a Mac the org's starting trust, or take one",
+        subcommands: {
+          issue: {
+            description: "Make a one-time code that lets someone's Mac trust the org's data as yours does",
+            module: "./commands/team.ts",
+            fn: "teamAnchorIssue",
+            omitBehavior: { exempt: "the person a code is for cannot be listed" },
+            args: [
+              { name: "Username", type: "text", placeholder: "dev3", hint: "The forge username of the person whose Mac it anchors" },
+              { name: "Team", flag: "--team", type: "text", placeholder: "acme", hint: "Which org clone; your only one when left out" },
+              SETUP_JSON_ARG,
+            ],
+          },
+          accept: {
+            description: "Paste an anchor code so this Mac trusts the org's data from it",
+            module: "./commands/team.ts",
+            fn: "teamAnchorAccept",
+            args: [{ name: "Team", flag: "--team", type: "text", placeholder: "acme", hint: "Which org clone; your only one when left out" }],
+          },
+        },
+      },
       keys: {
         description: "Manage this Mac's key for signing the org's data",
         subcommands: {

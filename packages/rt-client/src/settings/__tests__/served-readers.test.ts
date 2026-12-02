@@ -71,6 +71,15 @@ describe("readers of shared data", () => {
     expect(listServedTeamFolders("acme")).toEqual(["widgets"]);
   });
 
+  test("a team whose folder the clone lost is still listed from its accepted copy", () => {
+    world(6);
+    copies();
+    writeTrustRecord("acme", { serve: { org: { mode: "copy", manifestHash: HASH_1 }, "team:widgets": { mode: "copy", manifestHash: HASH_2 }, "team:gadgets": { mode: "held" } } });
+    rmSync(join(home, ".mattstack", "orgs", "acme", "mattstack", "teams", "widgets"), { recursive: true, force: true });
+    expect(listServedTeamFolders("acme")).toEqual(["widgets"]);
+    expect(activeTeam()).toMatchObject({ org: "acme", team: "widgets" });
+  });
+
   test("a roster hand-edit at the tip does not change the active team", () => {
     world(6);
     copies();

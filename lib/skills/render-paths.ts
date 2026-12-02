@@ -6,7 +6,7 @@
 import { basename, dirname, join, normalize } from "node:path";
 import { stripJsonc } from "../jsonc.ts";
 import { teamPackRel } from "../../packages/rt-client/src/settings/paths.ts";
-import { servedTeamRootUnder } from "../team/served.ts";
+import { servedTeamNames, servedTeamRootUnder } from "../team/served.ts";
 import { compareVersions, ENGINE_PACK_REF, findInstalledPluginDir, findPluginVersionDirs } from "./installed-plugins.ts";
 
 export type RenderStamp = { rtBuild: string; mattstack: string; inputHash: string };
@@ -100,7 +100,7 @@ export function anyHuskPack(fs: RegistryFs, home: string): boolean {
   const orgs = join(home, ".mattstack", "orgs");
   return fs.readDir(orgs).some((org) => {
     // A team's served folder: a husk opt-in nobody signed does not make the daemon load the compile.
-    return fs.readDir(join(orgs, org, "mattstack", "teams")).some((team) => {
+    return servedTeamNames(home, org, fs.readDir(join(orgs, org, "mattstack", "teams"))).some((team) => {
       const root = servedTeamRootUnder(home, org, team);
       return root !== null && isHuskPack(fs.readFile, join(root, teamPackRel(team)));
     });

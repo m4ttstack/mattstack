@@ -3,9 +3,9 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from "os";
 import { dirname, join } from "path";
 import { seedOrg } from "../../../test/org-fixture.ts";
-import { orgDir, orgMarkerPath } from "../paths.ts";
+import { orgDir, orgMarkerPath, teamLocalPath } from "../paths.ts";
 import { trustCopyDir, trustRecordPath } from "../trust-paths.ts";
-import { headSha, orgIsSigned, servedPath, servedRoot, servedTeamRoot } from "../trust-serve.ts";
+import { headSha, orgIsSigned, pinRecordBranchOf, servedPath, servedRoot, servedTeamRoot } from "../trust-serve.ts";
 
 const A = "a".repeat(40);
 const B = "b".repeat(40);
@@ -120,6 +120,34 @@ describe("served roots", () => {
     expect(servedRoot("acme", "org")).toBeNull();
   });
 
+  test("a record with a malformed serve entry or link serves nothing and never throws", () => {
+    clone({ layout: 6 });
+    const cases: [Record<string, unknown>, { local?: Record<string, unknown>; scopes?: Record<string, unknown> }][] = [
+      [{ org: null }, {}],
+      [{ org: "tree" }, {}],
+      [{ org: { mode: "tree" } }, {}],
+      [{ org: { mode: "copy" } }, {}],
+      [{ org: { mode: "copy", manifestHash: 7 } }, {}],
+      [{ org: { mode: "shrug" } }, {}],
+      [{ org: { mode: "tree", head: "f".repeat(40) } }, { local: { org: null } }],
+      [{ org: { mode: "tree", head: "f".repeat(40) } }, { scopes: { org: 3 } }],
+    ];
+    for (const [serve, o] of cases) {
+      record(serve, o);
+      expect(() => servedRoot("acme", "org")).not.toThrow();
+      expect(servedRoot("acme", "org")).toBeNull();
+    }
+  });
+
+  test("the pin record branch is never this Mac's trial branch, even when nothing names the data branch", () => {
+    clone({ layout: 6 });
+    write(join(orgDir("acme"), ".git", "HEAD"), "ref: refs/heads/trial\n");
+    write(teamLocalPath("acme"), JSON.stringify({ trialBranch: "trial" }));
+    expect(pinRecordBranchOf("acme")).toBeNull();
+    write(teamLocalPath("acme"), JSON.stringify({}));
+    expect(pinRecordBranchOf("acme")).toBe("trial");
+  });
+
   test("copy mode serves the copy folder at the same relative paths", () => {
     clone({ layout: 6 });
     record({ "team:widgets": { mode: "copy", manifestHash: HASH } });
@@ -184,5 +212,30 @@ describe("served roots", () => {
     write(join(orgDir("acme"), ".git", "packed-refs"), `# pack-refs with: peeled fully-peeled sorted\n${B} refs/heads/main\n`);
     expect(headSha("acme")).toBe(B);
     expect(servedRoot("acme", "org")).toBe(trustCopyDir("acme", "main", "org", HASH));
+  });
+
+  test("a branch named . or .. never names a trust path", () => {
+    for (const branch of [".", "..", ""]) expect(() => trustRecordPath("acme", branch)).toThrow();
+  });
+
+  test("a hand-corrupted HEAD naming . or .. reads as held, never throws", () => {
+    clone({ layout: 6 });
+    record({ org: { mode: "copy", manifestHash: HASH } });
+    for (const name of ["..", "."]) {
+      write(join(orgDir("acme"), ".git", "HEAD"), `ref: refs/heads/${name}\n`);
+      expect(() => servedRoot("acme", "org")).not.toThrow();
+      expect(servedRoot("acme", "org")).toBeNull();
+    }
+  });
+
+  test("a detached clone whose remembered data branch is . or .. reads as held, never throws", () => {
+    clone({ layout: 6 });
+    record({ org: { mode: "copy", manifestHash: HASH } });
+    write(join(orgDir("acme"), ".git", "HEAD"), `${A}\n`);
+    for (const dataBranch of ["..", ".", "a/../b"]) {
+      write(teamLocalPath("acme"), JSON.stringify({ dataBranch }));
+      expect(() => servedRoot("acme", "org")).not.toThrow();
+      expect(servedRoot("acme", "org")).toBeNull();
+    }
   });
 });

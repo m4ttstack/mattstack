@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
-import { join } from "path";
+import { dirname, join } from "path";
 import { seedOrg } from "../../../packages/rt-client/test/org-fixture.ts";
 import { fakeHead, HASH_1, HASH_2, SHA_A, writeTrustCopy, writeTrustRecord } from "../../../packages/rt-client/test/trust-fixture.ts";
 import { ORG_STORE_REL } from "../../../packages/rt-client/src/settings/paths.ts";
@@ -10,6 +10,9 @@ import { readTeamSecret } from "../../secrets/team-store.ts";
 import type { SecretsSeams } from "../../secrets/store.ts";
 import { createRealProbes, type Probes } from "../../setup/probes.ts";
 import { activeTeamFor } from "../active-team.ts";
+import { acceptedTeamCopyRootUnder, orgsWithSharedData } from "../served.ts";
+import { signInRole } from "../../setup/github-signin.ts";
+import { intentPath } from "../../setup/intent.ts";
 import { roleConeOf } from "../org-cone.ts";
 import { rolesFor } from "../roles.ts";
 import { orgStoreKeys } from "../forge-access-apply.ts";
@@ -80,7 +83,7 @@ describe("lib readers of shared data", () => {
     expect(asked).toEqual([]);
     servedCopies();
     await readTeamSecret("acme", "rt", "token", noSecretSeams(asked));
-    expect(asked).toEqual([join(home, ".mattstack", "rt", "trust", "acme", "main", "org", HASH_1, "mattstack/org/secrets/rt.json")]);
+    expect(asked).toEqual([join(trustCopyDir("acme", "main", "org", HASH_1), "mattstack/org/secrets/rt.json")]);
   });
 
   test("pack rules of a signed org come from the served folders, with no git", async () => {
@@ -98,6 +101,42 @@ describe("lib readers of shared data", () => {
     expect(ran).toEqual([]);
   });
 
+  test("pack rules come from the immutable accepted copy even while the clone is served at the granted HEAD", async () => {
+    servedCopies();
+    writeTrustRecord("acme", {
+      serve: { org: { mode: "tree", head: SHA_A }, "team:widgets": { mode: "tree", head: SHA_A }, "team:gadgets": { mode: "held" } },
+      scopes: { org: { manifestHash: HASH_1, seq: 1, commit: SHA_A }, "team:widgets": { manifestHash: HASH_2, seq: 1, commit: SHA_A } },
+    });
+    const clone = join(home, ".mattstack", "orgs", "acme");
+    mkdirSync(join(clone, "mattstack/org/packs/base/rules"), { recursive: true });
+    writeFileSync(join(clone, "mattstack/org/packs/base/rules/b.md"), "# Moved under rt\n");
+    mkdirSync(join(clone, "mattstack/teams/widgets/plugin/rules"), { recursive: true });
+    writeFileSync(join(clone, "mattstack/teams/widgets/plugin/rules/w.md"), "# Moved under rt\n");
+    const sources = await memberPackSources(p);
+    expect(await readPackRules(p, sources[0]!)).toEqual(new Map([["b.md", "# Base copy\n"]]));
+    expect(acceptedTeamCopyRootUnder(home, "acme", "widgets")).toBe(trustCopyDir("acme", "main", "team:widgets", HASH_2));
+  });
+
+  test("on a trial branch, pack rules still come from the data branch's accepted copy", async () => {
+    servedCopies();
+    writeFileSync(join(home, ".mattstack", "rt", "teams", "acme.json"), JSON.stringify({ forgeUsername: "dev3", dataBranch: "main" }));
+    writeFileSync(join(home, ".mattstack", "orgs", "acme", ".git", "HEAD"), "ref: refs/heads/trial\n");
+    const trialHash = "3".repeat(64);
+    writeTrustCopy("acme", "org", trialHash, { [ORG_STORE_REL]: { "mattstack.org": COPY_ROLES }, "mattstack/org/packs/base/rules/b.md": "# Trial copy\n" }, "trial");
+    writeTrustRecord("acme", { branch: "trial", serve: { org: { mode: "copy", manifestHash: trialHash } } });
+    const sources = await memberPackSources(p);
+    expect(await readPackRules(p, sources[0]!)).toEqual(new Map([["b.md", "# Base copy\n"]]));
+  });
+
+  test("a served rule file that cannot be read fails the whole pack, so reconcile keeps the installed entry", async () => {
+    servedCopies();
+    writeTrustCopy("acme", "org", HASH_1, { "mattstack/org/packs/base/rules/c.md": "# Second\n" });
+    const sources = await memberPackSources(p);
+    const real = p.readFile.bind(p);
+    p.readFile = (path: string) => (path.endsWith("/rules/c.md") ? null : real(path));
+    await expect(readPackRules(p, sources[0]!)).rejects.toThrow("c.md");
+  });
+
   test("materialize's zones read a signed org's served team folders and skip a held one", () => {
     servedCopies();
     const orgs = join(home, ".mattstack", "orgs");
@@ -107,6 +146,61 @@ describe("lib readers of shared data", () => {
     const zones = readZonesFrom(p, orgs, { home });
     expect(zones.map((z) => [z.team, z.dir, z.orgDir])).toEqual([["widgets", join(trustCopyDir("acme", "main", "team:widgets", HASH_2), "mattstack/teams/widgets"), trustCopyDir("acme", "main", "org", HASH_1)]]);
     expect(readZonesFrom(p, orgs).map((z) => z.team)).toEqual(["gadgets", "widgets"]);
+  });
+
+  test("a team whose folder the clone lost is still read from its accepted copy", () => {
+    servedCopies();
+    const orgs = join(home, ".mattstack", "orgs");
+    rmSync(join(orgs, "acme", "mattstack", "teams", "widgets"), { recursive: true, force: true });
+    writeFileSync(join(orgs, "acme", ".git", "config"), "");
+    writeFileSync(join(orgs, "acme", "mattstack", "mattstack.jsonc"), JSON.stringify({ role: "org", org: "acme", layout: 5 }));
+    writeTrustCopy("acme", "team:widgets", HASH_2, { "mattstack/teams/widgets/plugin/pack/skills.jsonc": { husks: true } });
+    expect(activeTeamFor(p, "acme")).toMatchObject({ team: "widgets" });
+    expect(readZonesFrom(p, orgs, { home }).map((z) => z.team)).toEqual(["widgets"]);
+    const fs = { readDir: (d: string) => p.readDir(d), readFile: (f: string) => p.readFile(f) } as Parameters<typeof anyHuskPack>[0];
+    expect(anyHuskPack(fs, home)).toBe(true);
+  });
+
+  test("an org whose clone lost its org store is still found from its accepted copy, with the copy's roles", () => {
+    servedCopies();
+    writeTrustCopy("acme", "org", HASH_1, { [ORG_STORE_REL]: { "mattstack.org": { ...COPY_ROLES, admins: ["dev3"] } } });
+    rmSync(join(home, ".mattstack", "orgs", "acme", ORG_STORE_REL));
+    expect(orgsWithSharedData(p)).toEqual(["acme"]);
+    expect(signInRole(p)).toBe("owner");
+  });
+
+  test("a pending join for another org leaves the owner sign-in scopes of an org this Mac administers", () => {
+    servedCopies();
+    writeTrustCopy("acme", "org", HASH_1, { [ORG_STORE_REL]: { "mattstack.org": { ...COPY_ROLES, admins: ["dev3"] } } });
+    expect(signInRole(p)).toBe("owner");
+    const pointer = { team: "other", remote: "https://github.com/other/org.git" };
+    mkdirSync(dirname(intentPath(home)), { recursive: true });
+    writeFileSync(intentPath(home), JSON.stringify({ v: 1, at: "x", mode: "join", team: { slug: "other", name: "Other", remote: pointer.remote, others: false }, join: { id: "i", keyB64: "k", pointer } }));
+    expect(signInRole(p)).toBe("owner");
+  });
+
+  test("a pending join for an org this Mac already administers keeps its owner sign-in scopes", () => {
+    servedCopies();
+    writeTrustCopy("acme", "org", HASH_1, { [ORG_STORE_REL]: { "mattstack.org": { ...COPY_ROLES, admins: ["dev3"] } } });
+    const pointer = { team: "acme", remote: "https://github.com/acme/org.git" };
+    mkdirSync(dirname(intentPath(home)), { recursive: true });
+    writeFileSync(intentPath(home), JSON.stringify({ v: 1, at: "x", mode: "join", team: { slug: "acme", name: "Acme", remote: pointer.remote, others: false }, join: { id: "i", keyB64: "k", pointer } }));
+    expect(signInRole(p)).toBe("owner");
+  });
+
+  test("an org whose roles this Mac holds back still asks for owner scopes, so a held admin can sign in for the signing key", () => {
+    writeTrustRecord("acme", { serve: { org: { mode: "held" } } });
+    writeFileSync(join(home, ".mattstack", "rt", "teams", "acme.json"), JSON.stringify({ forgeUsername: "dev9", joinedByRt: true }));
+    expect(signInRole(p)).toBe("owner");
+  });
+
+  test("a pending create of a new org asks for owner scopes even where this Mac is only a member elsewhere", () => {
+    servedCopies();
+    writeFileSync(join(home, ".mattstack", "rt", "teams", "acme.json"), JSON.stringify({ forgeUsername: "dev9", joinedByRt: true }));
+    expect(signInRole(p)).toBe("member");
+    mkdirSync(dirname(intentPath(home)), { recursive: true });
+    writeFileSync(intentPath(home), JSON.stringify({ v: 1, at: "x", mode: "create", team: { slug: "fresh", name: "Fresh", remote: "https://github.com/me/fresh.git", others: false } }));
+    expect(signInRole(p)).toBe("owner");
   });
 
   test("required tools come from the served org and team files, and a held team requires nothing", () => {
