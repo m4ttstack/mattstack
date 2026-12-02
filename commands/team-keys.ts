@@ -275,7 +275,8 @@ export function keysLockPath(home: string): string {
   return join(home, ".mattstack", "rt", "keys.lock");
 }
 
-const LOCK_TRIES = 50;
+/** With the default 200 ms pause, about 30 s: a reset makes several forge calls, so the wait outlasts one. */
+const LOCK_TRIES = 150;
 
 /**
  * One register or reset at a time on this Mac: the key is per Mac, and two

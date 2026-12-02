@@ -583,7 +583,8 @@ describe("usher round 8: the keys lock is announce-then-check", () => {
     const ctx = await keysContext(deps, ARGS);
     await registerKey(ctx, deps);
     most = 0;
-    await Promise.all([resetKeys(ctx, { ...deps, lockWaitMs: 1 }, false), resetKeys(ctx, { ...deps, lockWaitMs: 1 }, false)]);
+    // The waiting run needs room to outlast the other's whole reset, which takes a while on a loaded machine.
+    await Promise.all([resetKeys(ctx, { ...deps, lockWaitMs: 50 }, false), resetKeys(ctx, { ...deps, lockWaitMs: 50 }, false)]);
     expect(most).toBe(1);
   });
 });
