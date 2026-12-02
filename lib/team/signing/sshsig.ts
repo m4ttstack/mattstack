@@ -31,9 +31,12 @@ function why(r: RunResult): string {
   return r.timedOut === true ? "timed out" : `exit ${r.exitCode}${r.stderr.trim() !== "" ? `: ${r.stderr.trim()}` : ""}`;
 }
 
+/** Throws SignatureCheckUnavailable when ssh-keygen could not run, and a plain Error for a key it rejects (exit 255). */
 export async function fingerprintOf(publicKey: string): Promise<string> {
   const r = await runCapture(["ssh-keygen", "-lf", "-"], { stdin: `${bareKey(publicKey)}\n` });
-  const fp = r.exitCode === 0 ? r.stdout.split(/\s+/).find((f) => f.startsWith("SHA256:")) : undefined;
+  if (r.exitCode === 255) throw new Error("ssh-keygen could not read that public key");
+  if (r.exitCode !== 0) throw new SignatureCheckUnavailable(`ssh-keygen could not fingerprint the key (${why(r)})`);
+  const fp = r.stdout.split(/\s+/).find((f) => f.startsWith("SHA256:"));
   if (fp === undefined) throw new Error("ssh-keygen could not read that public key");
   return fp;
 }

@@ -27,9 +27,10 @@ export function scopeOf(path: string, teams: string[]): ScopeId {
   return team !== undefined && teams.includes(team) ? `team:${team}` : "org";
 }
 
-export async function scopesAt(git: Git, commit: string): Promise<Map<ScopeId, ScopeSnapshot>> {
+/** `teams` overrides the commit's own roles block: a walk partitions by the teams of the org state it accepted. */
+export async function scopesAt(git: Git, commit: string, teams?: string[]): Promise<Map<ScopeId, ScopeSnapshot>> {
   const tree = await lsTree(git, commit);
-  const teams = await teamsIn(git, tree);
+  teams ??= await teamsIn(git, tree);
   const scopes = new Map<ScopeId, ScopeSnapshot>([["org", { entries: [], manifestOid: null, violations: [] }]]);
   for (const team of teams) scopes.set(`team:${team}`, { entries: [], manifestOid: null, violations: [] });
   const wanted: { scope: ScopeId; path: string; mode: FileEntry["mode"]; oid: string }[] = [];

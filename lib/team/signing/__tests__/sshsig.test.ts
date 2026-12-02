@@ -114,3 +114,16 @@ test("a temp folder that cannot be made is a check that could not run", async ()
     process.env.TMPDIR = prior;
   }
 });
+
+test("fingerprintOf: a key ssh-keygen rejects is an error, an ssh-keygen that cannot run is unavailable", async () => {
+  const s = await fileSigner("dev1", await makeKey(tmp, "dev1"));
+  const rejected = await fingerprintOf("ssh-ed25519 notbase64").catch((e: unknown) => e);
+  expect(rejected).toBeInstanceOf(Error);
+  expect(rejected).not.toBeInstanceOf(SignatureCheckUnavailable);
+  const stub = join(tmp, "stub");
+  mkdirSync(stub);
+  writeFileSync(join(stub, "ssh-keygen"), "#!/bin/sh\nexit 143\n");
+  chmodSync(join(stub, "ssh-keygen"), 0o755);
+  await expect(withPath(stub, () => fingerprintOf(s.publicKey))).rejects.toBeInstanceOf(SignatureCheckUnavailable);
+  await expect(withPath("/nonexistent", () => fingerprintOf(s.publicKey))).rejects.toBeInstanceOf(SignatureCheckUnavailable);
+});

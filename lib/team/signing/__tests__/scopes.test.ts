@@ -198,6 +198,20 @@ describe("scopes", () => {
   });
 });
 
+describe("scopesAt with a given team list", () => {
+  test("partitions by the given teams, not the commit's own roles block", async () => {
+    const w = orgWorld();
+    put(w.root, "mattstack/teams/gadgets/x", "x");
+    commitAll(w);
+    const own = await scopesAt(gitAt(w.root), "HEAD");
+    expect([...own.keys()].sort()).toEqual(["org", "team:widgets"]);
+    const given = await scopesAt(gitAt(w.root), "HEAD", ["gadgets"]);
+    expect([...given.keys()].sort()).toEqual(["org", "team:gadgets"]);
+    expect(given.get("team:gadgets")!.entries.map((e) => e.path)).toEqual(["mattstack/teams/gadgets/x"]);
+    expect(given.get("org")!.entries.map((e) => e.path)).toContain("mattstack/teams/widgets/settings.team.jsonc");
+  });
+});
+
 describe("teamsAt and scopeOf", () => {
   test("teamsAt reads the roles block at the commit", async () => {
     const w = orgWorld();
