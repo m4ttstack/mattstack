@@ -76,6 +76,7 @@ import {
   type TabIdClearer,
   type TabIdResolver,
 } from './close-on-done.ts';
+import { codeTypesResponse } from './code/types-route.ts';
 import {
   NO_REVIEW_CHANNEL,
   ownerRulesFromApprovalState,
@@ -2959,6 +2960,8 @@ const httpServer = Bun.serve({
           { headers: { 'content-type': 'application/json' } }
         );
       }
+      case '/code/types':
+        return codeTypesResponse(req, isLocalRequest(req, server));
       case '/settings': {
         if (req.method !== 'POST')
           return new Response('method not allowed', { status: 405 });

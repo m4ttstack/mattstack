@@ -22,6 +22,7 @@
   "dependencies": {
     "@mattstack/app-icons": "workspace:*",
     "@mattstack/app-server": "workspace:*",
+    "@mattstack/code-settings": "workspace:*",
     "@mattstack/gate-kit": "workspace:*",
     "@mattstack/glance": "workspace:*",
     "@mattstack/rt-client": "workspace:*",
