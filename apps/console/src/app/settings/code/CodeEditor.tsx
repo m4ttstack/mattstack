@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLightDark } from '@mattstack/app-kit/hooks';
 
 import type { Signature } from './codeApi';
-import { modelsFor, monaco, setTypes } from './monaco';
+import { modelsFor, monaco, MONO_FONT, setTypes, themeFor } from './monaco';
 
 export type Problem = {
   line: number;
@@ -63,7 +63,7 @@ export function CodeEditor({
   const [height, setHeight] = useState(minHeight);
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
-  const theme = useLightDark()('vs', 'vs-dark');
+  const dark = useLightDark()(false, true);
   const latest = useRef({ onChange, onProblems });
   latest.current = { onChange, onProblems };
 
@@ -74,19 +74,32 @@ export function CodeEditor({
     if (model.getValue() !== value) model.setValue(value);
     const e = monaco.editor.create(host.current, {
       model,
-      theme,
+      theme: themeFor(dark),
       readOnly,
       domReadOnly: readOnly,
       automaticLayout: true,
       minimap: { enabled: false },
+      fontFamily: MONO_FONT,
       fontSize: 13,
       lineHeight: 20,
+      lineNumbersMinChars: 4,
+      lineDecorationsWidth: 20,
+      glyphMargin: false,
+      folding: false,
+      overviewRulerBorder: false,
+      hideCursorInOverviewRuler: true,
+      scrollbar: {
+        useShadows: false,
+        verticalScrollbarSize: 10,
+        horizontalScrollbarSize: 10,
+        alwaysConsumeMouseWheel: false,
+      },
       scrollBeyondLastLine: false,
       fixedOverflowWidgets: true,
       tabSize: 2,
       renderLineHighlight: readOnly ? 'none' : 'line',
       overviewRulerLanes: 0,
-      padding: { top: 8, bottom: 8 },
+      padding: { top: 10, bottom: 10 },
     });
     editor.current = e;
     const fit = () =>
@@ -213,8 +226,13 @@ export function CodeEditor({
   }, [settingKey]);
 
   useEffect(() => {
-    monaco.editor.setTheme(theme);
-  }, [theme]);
+    monaco.editor.setTheme(themeFor(dark));
+  }, [dark]);
+
+  useEffect(() => {
+    // Monaco measures glyphs once; JetBrains Mono may land after that.
+    void document.fonts?.ready.then(() => monaco.editor.remeasureFonts());
+  }, []);
 
   useEffect(() => {
     editor.current?.updateOptions({ readOnly, domReadOnly: readOnly });

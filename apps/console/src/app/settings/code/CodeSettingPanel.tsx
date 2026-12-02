@@ -2,16 +2,17 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Anchor,
-  Badge,
+  Box,
   Button,
   Group,
   Loader,
-  Paper,
   SegmentedControl,
   Stack,
   Text,
   UnstyledButton,
 } from '@mattstack/app-kit/core';
+import { useSchemeColors } from '@mattstack/app-kit/hooks';
+import { Icons } from '@mattstack/app-kit/icons';
 import { modals } from '@mattstack/app-kit/modals';
 import { notifications } from '@mattstack/app-kit/notifications';
 
@@ -22,6 +23,7 @@ import type {
   Signature,
 } from './codeApi';
 import { CodeEditor, type EditorHandle, type Problem } from './CodeEditor';
+import classes from './CodeSettingPanel.module.css';
 
 export type CodeTab = 'code' | 'preview' | 'where';
 
@@ -53,64 +55,58 @@ export function answerText(key: string, v: unknown): string {
   return v === null ? 'not their turn' : String(v);
 }
 
-function Problems({
+/** The strip under the code, inside the editor's frame. */
+function ProblemStrip({
   problems,
   onJump,
 }: {
   problems: Problem[];
   onJump: (p: Problem) => void;
 }) {
-  const errors = problems.filter(p => p.error).length;
-  const warnings = problems.length - errors;
-  return (
-    <Paper withBorder radius="sm" px="sm" py={8}>
-      <Group justify="space-between" mb={problems.length ? 6 : 0}>
-        <Text size="sm" fw={600}>
-          Problems
+  const { text } = useSchemeColors();
+  if (problems.length === 0)
+    return (
+      <Group gap={6} className={classes.status}>
+        <Icons.checkCircle size={14} color="var(--tk-text-ok-small)" />
+        <Text fz={12} c={text.muted}>
+          No problems
         </Text>
-        {problems.length === 0 ? (
-          <Badge color="green" variant="light">
-            No problems
-          </Badge>
-        ) : (
-          <Group gap={6}>
-            {errors > 0 && (
-              <Badge color="red" variant="light">
-                {errors} {errors === 1 ? 'error' : 'errors'}
-              </Badge>
-            )}
-            {warnings > 0 && (
-              <Badge color="yellow" variant="light">
-                {warnings} {warnings === 1 ? 'warning' : 'warnings'}
-              </Badge>
-            )}
-          </Group>
-        )}
       </Group>
-      <Stack gap={2}>
-        {problems.map(p => (
+    );
+  return (
+    <Stack gap={0} className={classes.status}>
+      {problems.map(p => {
+        const Mark = p.error ? Icons.error : Icons.warning;
+        return (
           <UnstyledButton
             key={`${p.line}:${p.column}:${p.message}`}
+            className={classes.problem}
             onClick={() => onJump(p)}
           >
-            <Text
-              size="sm"
-              c={
+            <Mark
+              size={14}
+              style={{ flex: 'none', alignSelf: 'center' }}
+              color={
                 p.error
                   ? 'var(--tk-text-bad-small)'
                   : 'var(--tk-text-warn-small)'
               }
+            />
+            <Text
+              fz={12}
+              ff="monospace"
+              c={text.muted}
+              style={{ flex: 'none' }}
             >
-              <Text span inherit ff="monospace">
-                Line {p.line}
-              </Text>
-              {'  '}
+              Ln {p.line}
+            </Text>
+            <Text fz={12} className={classes.message}>
               {p.message}
             </Text>
           </UnstyledButton>
-        ))}
-      </Stack>
-    </Paper>
+        );
+      })}
+    </Stack>
   );
 }
 
@@ -119,77 +115,73 @@ function PreviewView({
   answer,
   running,
   error,
-  onRun,
 }: {
   settingKey: string;
   answer: PreviewAnswer | null;
   running: boolean;
   error: string | null;
-  onRun: () => void;
 }) {
+  const { text } = useSchemeColors();
   if (running && !answer)
     return (
-      <Group gap={8} py="md">
-        <Loader size="xs" />
-        <Text size="sm" c="dimmed">
+      <Group gap={8} px={8} py={6}>
+        <Loader size={14} />
+        <Text fz={13} c={text.muted}>
           Running your code on the board's open MRs...
         </Text>
       </Group>
     );
   if (error)
     return (
-      <Alert color="red" variant="light" title="Preview failed">
-        {error}
+      <Alert variant="tint" color="bad" py={6} px={10}>
+        <Text fz={13}>Preview failed: {error}</Text>
       </Alert>
     );
   if (!answer) return null;
   if (answer.kind === 'diagnostics')
     return (
-      <Text size="sm" c="var(--tk-text-bad-small)">
+      <Text fz={13} px={8} c="var(--tk-text-bad-small)">
         Fix the problems on the Code tab to preview.
       </Text>
     );
   if (answer.kind === 'failed')
     return (
-      <Alert color="red" variant="light" title="Your code did not run">
-        {answer.message}
+      <Alert variant="tint" color="bad" py={6} px={10}>
+        <Text fz={13}>Your code did not run: {answer.message}</Text>
       </Alert>
     );
   const { changed, unchanged } = answer;
   return (
     <Stack gap={8}>
-      <Group justify="space-between">
-        <Text size="sm">
-          {changed.length === 0
-            ? `No rows change. ${unchanged} ${unchanged === 1 ? 'row stays' : 'rows stay'} the same.`
-            : `${changed.length} ${changed.length === 1 ? 'row changes' : 'rows change'}, ${unchanged} ${unchanged === 1 ? 'stays' : 'stay'} the same.`}
-        </Text>
-        <Button size="xs" variant="default" onClick={onRun} loading={running}>
-          Run again
-        </Button>
-      </Group>
-      {changed.map(r => (
-        <Paper key={r.url || r.title} withBorder radius="sm" px="sm" py={8}>
-          {r.url ? (
-            <Anchor href={r.url} target="_blank" size="sm" fw={500}>
-              {r.title}
-            </Anchor>
-          ) : (
-            <Text size="sm" fw={500}>
-              {r.title}
-            </Text>
-          )}
-          <Group gap={6} mt={2}>
-            <Text size="xs" c="dimmed" td="line-through">
-              {answerText(settingKey, r.before)}
-            </Text>
-            <Text size="xs" c="dimmed">
-              →
-            </Text>
-            <Text size="xs">{answerText(settingKey, r.after)}</Text>
-          </Group>
-        </Paper>
-      ))}
+      <Text fz={12} c={text.muted} px={8}>
+        {changed.length === 0
+          ? `Nothing changes on the board's ${unchanged} open ${unchanged === 1 ? 'MR' : 'MRs'}.`
+          : `${changed.length} of ${changed.length + unchanged} open MRs change.`}
+      </Text>
+      {changed.length > 0 && (
+        <Box className={classes.list}>
+          {changed.map(r => (
+            <Stack key={r.url || r.title} gap={2} className={classes.change}>
+              {r.url ? (
+                <Anchor href={r.url} target="_blank" fz={13} fw={500}>
+                  {r.title}
+                </Anchor>
+              ) : (
+                <Text fz={13} fw={500}>
+                  {r.title}
+                </Text>
+              )}
+              <Group gap={6} wrap="nowrap">
+                <Text fz={12} c={text.muted}>
+                  {answerText(settingKey, r.before)}
+                </Text>
+                <Icons.arrowRight size={12} color={text.muted} />
+                <Text fz={12}>{answerText(settingKey, r.after)}</Text>
+              </Group>
+            </Stack>
+          ))}
+        </Box>
+      )}
     </Stack>
   );
 }
@@ -201,7 +193,9 @@ export function CodeSettingPanel({
   team,
   tab: tabProp,
   onTab,
+  description,
 }: {
+  description?: string;
   settingKey: string;
   signature: Signature;
   api: CodeSettingApi;
@@ -222,6 +216,7 @@ export function CodeSettingPanel({
   const [previewing, setPreviewing] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const editor = useRef<EditorHandle | null>(null);
+  const colors = useSchemeColors();
 
   const load = useCallback(() => {
     setLoadError(null);
@@ -257,26 +252,27 @@ export function CodeSettingPanel({
 
   if (loadError)
     return (
-      <Alert color="red" variant="light" title="Could not load this setting">
-        <Stack gap={8} align="flex-start">
-          <Text size="sm">{loadError}</Text>
-          <Button size="xs" variant="default" onClick={load}>
+      <Alert variant="tint" color="bad" py={6} px={10}>
+        <Group justify="space-between" wrap="nowrap">
+          <Text fz={13}>Could not load this setting: {loadError}</Text>
+          <Button size="compact-sm" variant="default" onClick={load}>
             Try again
           </Button>
-        </Stack>
+        </Group>
       </Alert>
     );
   if (!loaded)
     return (
-      <Group gap={8} py="md">
-        <Loader size="xs" />
-        <Text size="sm" c="dimmed">
+      <Group gap={8} px={8} py={6}>
+        <Loader size={14} />
+        <Text fz={13} c="dimmed">
           Loading the board's types...
         </Text>
       </Group>
     );
 
   const errors = problems.filter(p => p.error).length;
+  const muted = colors.text.muted;
   const dirty = draft !== loaded.ts;
   const hasTeamCode = loaded.state === 'ok' || loaded.state === 'incomplete';
   const isDefault = draft === loaded.defaultTs;
@@ -333,6 +329,30 @@ export function CodeSettingPanel({
       },
     });
 
+  const keyFile = `${settingKey.slice(settingKey.lastIndexOf('.') + 1)}.ts`;
+  const toolbar =
+    tab === 'code' && loaded.canEdit ? (
+      <Button
+        size="compact-sm"
+        variant="subtle"
+        leftSection={<Icons.rotateCcw size={14} />}
+        onClick={reset}
+        disabled={!hasTeamCode && isDefault}
+      >
+        Reset to default
+      </Button>
+    ) : tab === 'preview' && preview ? (
+      <Button
+        size="compact-sm"
+        variant="subtle"
+        leftSection={<Icons.refresh size={14} />}
+        onClick={runPreview}
+        loading={previewing}
+      >
+        Run again
+      </Button>
+    ) : null;
+
   return (
     <Stack gap={10}>
       <Group justify="space-between" wrap="nowrap" gap={12}>
@@ -347,46 +367,17 @@ export function CodeSettingPanel({
             { value: 'where', label: "Where it's set" },
           ]}
         />
-        <Group gap={8} wrap="nowrap">
-          {dirty && (
-            <Badge color="yellow" variant="light">
-              Unsaved
-            </Badge>
-          )}
-          {loaded.canEdit && (
-            <>
-              <Button
-                size="xs"
-                variant="default"
-                onClick={reset}
-                disabled={!hasTeamCode && isDefault}
-              >
-                Reset to default
-              </Button>
-              <Button
-                size="xs"
-                onClick={save}
-                loading={saving}
-                disabled={!dirty || errors > 0}
-              >
-                Save
-              </Button>
-            </>
-          )}
-        </Group>
+        {toolbar}
       </Group>
 
-      {!loaded.canEdit && loaded.readOnlyReason && (
-        <Alert color="gray" variant="light" py={8}>
-          <Text size="sm">
-            {sentence(loaded.readOnlyReason)} You can still preview what an edit
-            would change.
-          </Text>
-        </Alert>
+      {description && tab !== 'where' && (
+        <Text fz={12} c={muted} px={8}>
+          {description}
+        </Text>
       )}
 
-      <Stack gap={8} display={tab === 'code' ? undefined : 'none'}>
-        <Paper withBorder radius="sm" style={{ overflow: 'hidden' }}>
+      <Stack gap={10} display={tab === 'code' ? undefined : 'none'}>
+        <Box className={classes.frame}>
           <CodeEditor
             settingKey={settingKey}
             signature={signature}
@@ -397,8 +388,46 @@ export function CodeSettingPanel({
             onProblems={setProblems}
             handle={editor}
           />
-        </Paper>
-        <Problems problems={problems} onJump={p => editor.current?.jump(p)} />
+          <ProblemStrip
+            problems={problems}
+            onJump={p => editor.current?.jump(p)}
+          />
+        </Box>
+        <Group justify="flex-end" gap={8} wrap="nowrap">
+          {loaded.canEdit ? (
+            <>
+              <Text fz={12} c={muted}>
+                {`Saves to team${team ? ` (${team})` : ''}, signed by you`}
+              </Text>
+              <Button
+                size="compact-sm"
+                variant="default"
+                disabled={!dirty || saving}
+                onClick={() => setDraft(loaded.ts)}
+              >
+                Cancel
+              </Button>
+              <Button
+                size="compact-sm"
+                onClick={save}
+                loading={saving}
+                disabled={!dirty || errors > 0}
+              >
+                Save
+              </Button>
+            </>
+          ) : (
+            loaded.readOnlyReason && (
+              <Group gap={6} wrap="nowrap">
+                <Icons.lock size={13} color={muted} />
+                <Text fz={12} c={muted}>
+                  {sentence(loaded.readOnlyReason)} You can still preview an
+                  edit.
+                </Text>
+              </Group>
+            )
+          )}
+        </Group>
       </Stack>
 
       {tab === 'preview' && (
@@ -407,24 +436,28 @@ export function CodeSettingPanel({
           answer={preview}
           running={previewing}
           error={previewError}
-          onRun={runPreview}
         />
       )}
 
       {tab === 'where' && (
-        <Paper withBorder radius="sm" px="sm" py={10}>
-          <Text size="sm">
+        <Stack gap={6} px={8}>
+          <Text fz={13}>
             {hasTeamCode
-              ? `Set by ${team ? `the ${team} team's` : "your team's"} code, signed by an owner. Every teammate's board runs it.`
+              ? `Set by ${team ? `the ${team} team's` : "your team's"} code. Every teammate's board runs it.`
               : "Not set. Every teammate's board runs the built-in function."}
           </Text>
+          {hasTeamCode && team && (
+            <Text fz={12} c={muted} ff="monospace">
+              {`mattstack/teams/${team}/code/${keyFile}`}
+            </Text>
+          )}
           {loaded.state === 'incomplete' && (
-            <Text size="sm" mt={6} c="var(--tk-text-warn-small)">
+            <Text fz={12} c="var(--tk-text-warn-small)">
               The team's compiled copy is missing or stale, so boards run the
               built-in function until an owner saves again.
             </Text>
           )}
-        </Paper>
+        </Stack>
       )}
     </Stack>
   );

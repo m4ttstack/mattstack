@@ -90,14 +90,12 @@ function Row({
               {stateText(row.state)}
             </Text>
           </Group>
-          <Text
-            fz={12}
-            lh="15px"
-            c={text.muted}
-            lineClamp={open ? undefined : 1}
-          >
-            {row.description}
-          </Text>
+          {/* The open panel carries the description under its tabs. */}
+          {!open && (
+            <Text fz={12} lh="15px" c={text.muted} lineClamp={1}>
+              {row.description}
+            </Text>
+          )}
         </Stack>
       </Group>
       <Collapse expanded={open} keepMounted={false}>
@@ -105,9 +103,9 @@ function Row({
           <Box className={rowClasses.panel}>
             <Suspense
               fallback={
-                <Group gap={8} py="md">
-                  <Loader size="xs" />
-                  <Text size="sm" c="dimmed">
+                <Group gap={8} px={8} py={6}>
+                  <Loader size={14} />
+                  <Text fz={13} c="dimmed">
                     Loading the editor...
                   </Text>
                 </Group>
@@ -115,6 +113,7 @@ function Row({
             >
               <CodeSettingPanel
                 settingKey={row.key}
+                description={row.description}
                 signature={row.signature}
                 api={api}
                 team={team}
