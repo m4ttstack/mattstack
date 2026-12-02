@@ -581,6 +581,27 @@ describe("joinRedeem", () => {
     expect(order.indexOf("anchor")).toBeLessThan(order.indexOf("mattstack.integrations"));
   });
 
+  test("a join refused after the anchor (the invite is for someone else) leaves no trust record it made; one this Mac had stays", async () => {
+    const seed = { v: 1 as const, org: "acme", branch: "main", identity: { host: "github.com", path: "acme/team" }, state: { start: "a".repeat(40), mark: "a".repeat(40), foreign: [], scopes: {}, anchored: {} }, local: {}, outcomes: {}, serve: {}, adopted: [], choices: [], updatedAt: new Date(0).toISOString() };
+    try {
+      for (const had of [false, true]) {
+        rmSync(trustOrgDir("acme"), { recursive: true, force: true });
+        if (had) saveTrustRecord({ ...seed, updatedAt: "had" });
+        const relay = fakeRelay({ fetch: relayServing({ ...POINTER, anchor: ANCHOR }) });
+        const { seams } = baseJoinRedeemSeams({
+          acceptAnchor: async () => {
+            if (!had) saveTrustRecord(seed);
+          },
+          forgeLogin: (async () => "mallory") as JoinRedeemSeams["forgeLogin"],
+        });
+        await expect(joinRedeem(redeemProbes(), relay.client, () => NO_SECRETS, { code: CODE }, seams)).rejects.toMatchObject({ code: "invite-login-mismatch" });
+        expect(existsSync(trustRecordPath("acme", "main"))).toBe(had);
+      }
+    } finally {
+      rmSync(trustOrgDir("acme"), { recursive: true, force: true });
+    }
+  });
+
   describe("a Mac that already trusts a state of the org", () => {
     const existing = (identity: { host: string; path: string }) => ({ v: 1 as const, org: "acme", branch: "main", identity, state: { start: "a".repeat(40), mark: "a".repeat(40), foreign: [], scopes: {}, anchored: {} }, local: {}, outcomes: {}, serve: {}, adopted: [], choices: [], updatedAt: new Date(0).toISOString() });
     const remote = "https://github.com/acme/team.git";

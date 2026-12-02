@@ -103,6 +103,19 @@ export function readTrustRecordText(org: string, branch: string): string | null 
   }
 }
 
+/** Whether a record file is there, readable or not. */
+export function trustRecordPresent(org: string, branch: string): boolean {
+  return existsSync(trustRecordPath(org, branch));
+}
+
+/** Removes a record and its branch's copies, under the record lock. */
+export async function forgetTrustRecord(org: string, branch: string): Promise<void> {
+  await withTrustLock(org, branch, () => {
+    rmSync(trustRecordPath(org, branch), { force: true });
+    rmSync(trustBranchDir(org, branch), { recursive: true, force: true });
+  });
+}
+
 /** Puts a record's exact text back, as atomically as a save; the caller holds the record lock. */
 export function writeTrustRecordText(org: string, branch: string, text: string): void {
   const path = trustRecordPath(org, branch);

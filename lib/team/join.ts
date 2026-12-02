@@ -48,7 +48,7 @@ import { decodeCode, open, sealReply } from "./invite-crypto.ts";
 import { AUTH_FAILURE_PATTERN } from "./publish.ts";
 import { scrub, withoutUrls } from "./redact.ts";
 import { acceptAnchor, orgIdentityOf, type Anchor } from "./signing/anchor.ts";
-import { loadTrustRecord } from "./signing/trust-store.ts";
+import { forgetTrustRecord, loadTrustRecord, trustRecordPresent } from "./signing/trust-store.ts";
 import { forgeRefOf } from "./signing/forge-call.ts";
 import { gitAt, type Git } from "./signing/git.ts";
 import type { OrgIdentity } from "./signing/types.ts";
@@ -749,6 +749,8 @@ export async function joinRedeem(
 
   // Before the redeem, so an anchor this Mac refuses leaves the invite unused, and before the settings are read: a
   // signed org's settings are read only from what this Mac accepted.
+  // A record this join makes goes again if a check below refuses the join, so a refused invite never changes trust.
+  const madeRecord = pointer.anchor !== undefined && !trustRecordPresent(pointer.team, pointer.anchor.branch);
   if (pointer.anchor !== undefined) {
     try {
       await (seams.acceptAnchor ?? acceptJoinAnchor)(p, pointer.anchor, pointer, dir, token);
@@ -767,43 +769,54 @@ export async function joinRedeem(
   // An unresolvable forge login is refused while the code is still redeemable
   // (a genuine pre-flight failure, exit 2 per R-T18-d), never after — that
   // would be the exact half-state R-T18-b exists to prevent.
-  const snapshot = readTeamSnapshot(p, pointer.team, { read: seams.read, warn: seams.warn });
   const switchboard = switchboardUrl(p.env);
-  // A sealed board token is stored only in the personal secrets store, and
-  // once the redeem runs this code can never be fetched again: refuse while
-  // the store cannot take it.
-  const sealedToken = !!pointer.switchboard?.token && !namesOtherSwitchboard(pointer, switchboard);
-  if (sealedToken && !(await seams.localStoreReady())) {
-    throw new UserActionableError(
-      "secrets-store-not-ready",
-      "The team is on this Mac, but this Mac's secrets are not set up yet. Set them up, then join again; you do not need a new code.",
-      {},
-      { why: "Your board's switchboard token needs somewhere to go.", next: "rt home init" },
-    );
-  }
-  const forge = snapshot.integrations.forge ?? forgeFromRemote(pointer.remote) ?? undefined;
-  // The snapshot was just cloned from the inviter's repo, so its declared
-  // forge host is as untrusted as the pointer: it gets a token only if the
-  // gate would offer one in its own right, and then the FORGE host's own
-  // token — the clone credential belongs to pointer.remote's host and is
-  // never forwarded across hosts, even between two trusted ones.
-  const loginToken = forge && mayOfferTokenToHost(forge.host, confirmedHost)
-    ? await seams.forgeToken(p, tokenLookupRemoteForHost(forge.host))
-    : null;
-  const handle = forge ? await seams.forgeLogin(p, forge.provider, forge.host, loginToken) : null;
-  if (!handle) {
-    const cli = forge?.provider === "gitlab" ? "glab" : "gh";
-    throw new UserActionableError("forge-login-unknown", `rt could not tell who you are on ${cli === "glab" ? "GitLab" : "GitHub"}. The invite has not been used yet.`, {}, {
-      why: `rt reads your username from the ${cli} command line tool, which is not signed in. The invite still works once you are.`,
-      next: `${cli} auth login`,
-      log: `the team is cloned at ${dir}`,
-    });
+  let handle: string;
+  try {
+    handle = await joinIdentity();
+  } catch (err) {
+    if (madeRecord) await forgetTrustRecord(pointer.team, pointer.anchor!.branch);
+    throw err;
   }
 
-  if (!sameUser(handle, pointer.username)) {
-    throw new UserActionableError("invite-login-mismatch", `This invite is for ${pointer.username}; you're signed in as ${handle}.`, {}, {
-      why: `Ask for an invite for ${handle}, or connect ${pointer.username}'s token.`,
-    });
+  async function joinIdentity(): Promise<string> {
+    const snapshot = readTeamSnapshot(p, pointer.team, { read: seams.read, warn: seams.warn });
+    // A sealed board token is stored only in the personal secrets store, and
+    // once the redeem runs this code can never be fetched again: refuse while
+    // the store cannot take it.
+    const sealedToken = !!pointer.switchboard?.token && !namesOtherSwitchboard(pointer, switchboard);
+    if (sealedToken && !(await seams.localStoreReady())) {
+      throw new UserActionableError(
+        "secrets-store-not-ready",
+        "The team is on this Mac, but this Mac's secrets are not set up yet. Set them up, then join again; you do not need a new code.",
+        {},
+        { why: "Your board's switchboard token needs somewhere to go.", next: "rt home init" },
+      );
+    }
+    const forge = snapshot.integrations.forge ?? forgeFromRemote(pointer.remote) ?? undefined;
+    // The snapshot was just cloned from the inviter's repo, so its declared
+    // forge host is as untrusted as the pointer: it gets a token only if the
+    // gate would offer one in its own right, and then the FORGE host's own
+    // token — the clone credential belongs to pointer.remote's host and is
+    // never forwarded across hosts, even between two trusted ones.
+    const loginToken = forge && mayOfferTokenToHost(forge.host, confirmedHost)
+      ? await seams.forgeToken(p, tokenLookupRemoteForHost(forge.host))
+      : null;
+    const handle = forge ? await seams.forgeLogin(p, forge.provider, forge.host, loginToken) : null;
+    if (!handle) {
+      const cli = forge?.provider === "gitlab" ? "glab" : "gh";
+      throw new UserActionableError("forge-login-unknown", `rt could not tell who you are on ${cli === "glab" ? "GitLab" : "GitHub"}. The invite has not been used yet.`, {}, {
+        why: `rt reads your username from the ${cli} command line tool, which is not signed in. The invite still works once you are.`,
+        next: `${cli} auth login`,
+        log: `the team is cloned at ${dir}`,
+      });
+    }
+
+    if (!sameUser(handle, pointer.username)) {
+      throw new UserActionableError("invite-login-mismatch", `This invite is for ${pointer.username}; you're signed in as ${handle}.`, {}, {
+        why: `Ask for an invite for ${handle}, or connect ${pointer.username}'s token.`,
+      });
+    }
+    return handle;
   }
 
   let redeemed: "redeemed" | "already";
