@@ -70,7 +70,8 @@ export async function signAllScopes(o: { git: Git; identity: OrgIdentity; branch
     await must(git, ["checkout-index", "-f", "--", KEYS_REL, MARKER_REL, ...order.map(manifestPath)]);
     return { manifests };
   } catch (err) {
-    for (const [path, entry] of before) await restoreEntry(git, path, entry);
+    // The failure that stopped signing is the one reported; a restore that also fails leaves that entry staged.
+    for (const [path, entry] of before) await restoreEntry(git, path, entry).catch(() => undefined);
     throw err;
   }
 }
@@ -108,8 +109,18 @@ export async function recordSignedOrigin(o: { git: Git; org: string; identity: O
   try {
     await withTrustLock(o.org, o.branch, () => saveTrustRecord(seed));
   } catch (err) {
-    if (marked === null) rmSync(bootstrappedPath(o.org), { force: true });
-    else writeFileDurably(bootstrappedPath(o.org), marked);
+    // Another writer may have saved a record meanwhile (the daemon and a pull bootstrapping at once); the Mac is then
+    // anchored, and its marker stays.
+    let recorded = false;
+    try {
+      recorded = loadTrustRecord(o.org, o.branch) !== null;
+    } catch {
+      recorded = false;
+    }
+    if (!recorded) {
+      if (marked === null) rmSync(bootstrappedPath(o.org), { force: true });
+      else writeFileDurably(bootstrappedPath(o.org), marked);
+    }
     throw err;
   }
   const head = (await must(git, ["rev-parse", "HEAD"])).trim();

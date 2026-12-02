@@ -1,8 +1,8 @@
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
-import { bootstrappedPath, trustRecordPath } from "../../../../packages/rt-client/src/settings/trust-paths.ts";
+import { bootstrappedPath, TRUST_LOCK_OWNER, trustLockPath, trustRecordPath } from "../../../../packages/rt-client/src/settings/trust-paths.ts";
 import { stripJsonc } from "../../../jsonc.ts";
 import { cleanupOrgWorlds, orgWorld } from "../../__tests__/org-world.ts";
 import { anchoredState, anchorFrom } from "../anchor.ts";
@@ -90,6 +90,20 @@ describe("recordSignedOrigin", () => {
     expect(readFileSync(bootstrappedPath("acme"), "utf8")).toBe("earlier\n");
   });
 
+  test("a save that fails while another writer holds a record keeps the marker", async () => {
+    const { git, commit } = await signedWorld();
+    await recordSignedOrigin({ git, org: "acme", identity, branch: "main", commit });
+    rmSync(bootstrappedPath("acme"));
+    const lock = trustLockPath("acme", "main");
+    mkdirSync(lock, { recursive: true });
+    writeFileSync(join(lock, TRUST_LOCK_OWNER), `${process.pid}-held`);
+    try {
+      await expect(recordSignedOrigin({ git, org: "acme", identity, branch: "main", commit })).rejects.toThrow(/still running/);
+    } finally {
+      rmSync(lock, { recursive: true, force: true });
+    }
+    expect(existsSync(bootstrappedPath("acme"))).toBe(true);
+  });
 
   test("forgetSignedOrigin removes the record and marker naming a dropped commit, and nothing naming another", async () => {
     const { git, commit } = await signedWorld();
