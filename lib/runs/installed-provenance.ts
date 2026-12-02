@@ -9,7 +9,7 @@ import { existsSync, readdirSync, readFileSync } from "fs";
 import { basename, dirname, join, relative } from "path";
 import { readLock } from "../skills/compiled-lock.ts";
 import { activeMattstack, isHuskPack, orgOfInstalledCopy, parseStamp, pickRenderTree, renderRoot, renderTreeOfDir, STAMP_FILE, type RenderStamp } from "../skills/render-paths.ts";
-import { generatedMarketplaceRef } from "../setup/generated-marketplace.ts";
+import { packRefs, refForPath } from "../setup/generated-marketplace.ts";
 import { generatedMarketplaceDir, orgDir, orgDirUnder, orgsDirUnder, teamPackDir } from "../rt-paths.ts";
 import { childEnv } from "../subprocess.ts";
 
@@ -165,7 +165,10 @@ export function realOrgCloneFor(home: string): (marketplace: string, plugin: str
       const generated = readJson(realReadFile, join(generatedMarketplaceDir(home, org), ".claude-plugin", "marketplace.json"));
       if (generated?.name !== marketplace) continue;
       const dir = orgDirUnder(home, org);
-      return { dir, ref: generatedMarketplaceRef({ readFile: realReadFile, home }, dir), packRel: relative(orgDir(org), teamPackDir(org, plugin)) };
+      const packRel = relative(orgDir(org), teamPackDir(org, plugin));
+      // A signed org's pack installs from its scope's pin; a held one installs from nowhere.
+      const ref = refForPath(packRefs({ readFile: realReadFile, home }, org))(packRel);
+      return ref === null ? null : { dir, ref, packRel };
     }
     return null;
   };

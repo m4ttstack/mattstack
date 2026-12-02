@@ -4,7 +4,7 @@ import { TRUST_LOCK_OWNER, trustBranchDir, trustCopyDir, trustLockPath, trustRec
 import { sha256Hex } from "./canonical.ts";
 import { blobs, isAncestor, lsTree, type Git } from "./git.ts";
 import { manifestHash, manifestPath, parseManifest } from "./manifest.ts";
-import type { AcceptedLink, Manifest, OrgIdentity, Outcome, ScopeId, TrustState } from "./types.ts";
+import { scopeDirName, type AcceptedLink, type Manifest, type OrgIdentity, type Outcome, type ScopeId, type TrustState } from "./types.ts";
 import type { Choice } from "./walk.ts";
 
 import type { ServeEntry } from "../../../packages/rt-client/src/settings/trust-serve.ts";
@@ -267,6 +267,24 @@ function mergeLocal(a: TrustRecord["local"], b: TrustRecord["local"]): TrustReco
   return out;
 }
 
+/**
+ * The tag a signed org's pack installs from: Claude Code clones a git-subdir source with --branch, which takes a branch
+ * or tag name and never a bare commit (generated-marketplace-pin.test.ts proves it), so each scope's pin is a tag.
+ */
+export function acceptedPinRef(scope: ScopeId): string {
+  return `mattstack/accepted/${scopeDirName(scope)}`;
+}
+
+/** Points each scope's pin tag at its newest local or accepted link's commit, and removes the tag of a scope with neither. */
+export async function syncPinTags(git: Git, record: TrustRecord): Promise<void> {
+  for (const scope of scopesOf(record.state.scopes, record.local, record.serve)) {
+    const commit = record.local[scope]?.commit ?? record.state.scopes[scope]?.commit;
+    const ref = `refs/tags/${acceptedPinRef(scope)}`;
+    const r = commit === undefined ? await git.run(["update-ref", "-d", ref]) : await git.run(["update-ref", ref, commit]);
+    if (r.code !== 0 && commit !== undefined) throw new Error(`git could not point ${ref} at ${commit} (exit ${r.code})`);
+  }
+}
+
 const scopesOf = (...maps: Partial<Record<ScopeId, unknown>>[]): ScopeId[] => [...new Set(maps.flatMap((m) => Object.keys(m) as ScopeId[]))].sort();
 
 async function remoteHas(git: Git, local: AcceptedLink, accepted: AcceptedLink | undefined, tip: string): Promise<boolean> {
@@ -310,6 +328,7 @@ export async function applyWalk(o: { git: Git; record: TrustRecord; result: { ou
     await ensureCopies(git, next);
     saveTrustRecord(next);
     prune(next, onDisk);
+    await syncPinTags(git, next);
     return next;
   });
 }
@@ -326,6 +345,7 @@ export async function recordLocalSign(o: { git: Git; record: TrustRecord; scope:
     await ensureCopies(git, next);
     saveTrustRecord(next);
     prune(next, onDisk);
+    await syncPinTags(git, next);
     return next;
   });
 }

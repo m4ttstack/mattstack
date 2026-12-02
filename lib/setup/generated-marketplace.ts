@@ -15,6 +15,13 @@ import { pathToFileURL } from "url";
 import { stripJsonc } from "../jsonc.ts";
 import { generatedMarketplaceDir, orgDirUnder } from "../rt-paths.ts";
 import { knownDataBranch } from "../team/org-branch.ts";
+import { rolesFrom } from "../../packages/rt-client/src/settings/active-team.ts";
+import { orgIsSigned, trustRecordBranchOf } from "../../packages/rt-client/src/settings/trust-serve.ts";
+import type { ScopeId } from "../../packages/rt-client/src/settings/signed-org.ts";
+import { parseStoreText } from "../settings/stores.ts";
+import { servedOrgStoreFile } from "../team/served.ts";
+import { gitAt } from "../team/signing/git.ts";
+import { acceptedPinRef, loadTrustRecord, syncPinTags, type TrustRecord } from "../team/signing/trust-store.ts";
 import { PACK_EXEC_TIMEOUT_MS } from "./plugin-calls.ts";
 import type { Probes } from "./probes.ts";
 
@@ -25,7 +32,11 @@ export interface RenderedMarketplace {
   dropped: string[];
 }
 
-export function renderGeneratedMarketplace(orgFile: string, cloneDir: string, ref: string): RenderedMarketplace {
+/** The ref each plugin installs from, by its folder in the org repo; null drops a plugin whose scope is held. */
+export type PluginRef = (path: string) => string | null;
+
+export function renderGeneratedMarketplace(orgFile: string, cloneDir: string, ref: string | PluginRef): RenderedMarketplace {
+  const refFor: PluginRef = typeof ref === "string" ? () => ref : ref;
   let parsed: Record<string, unknown>;
   try {
     const value = JSON.parse(stripJsonc(orgFile)) as unknown;
@@ -52,7 +63,12 @@ export function renderGeneratedMarketplace(orgFile: string, cloneDir: string, re
       dropped.push(`${name}: its source climbs out of the org repo`);
       continue;
     }
-    plugins.push({ ...e, source: { source: "git-subdir", url, path, ref } });
+    const pinned = refFor(path);
+    if (pinned === null) {
+      dropped.push(`${name}: held: not yet trusted`);
+      continue;
+    }
+    plugins.push({ ...e, source: { source: "git-subdir", url, path, ref: pinned } });
   }
 
   const owner = parsed.owner && typeof parsed.owner === "object" ? parsed.owner : { name: parsed.name };
@@ -62,6 +78,51 @@ export function renderGeneratedMarketplace(orgFile: string, cloneDir: string, re
 /** The org's data branch; `main` for a layout 3 org, which has none. */
 export function generatedMarketplaceRef(p: Pick<Probes, "readFile" | "home">, cloneDir: string): string {
   return knownDataBranch(p, cloneDir) ?? "main";
+}
+
+/**
+ * Where a team pack installs from. Unsigned: the data branch for everything, as before. Signed: the org scope's pin tag
+ * for the org's marketplace.json and any folder no accepted team owns, each listed team's own pin tag; null for a
+ * scope this Mac holds. The tags point at each scope's accepted commit, or this Mac's unpushed one, as the resolver does.
+ */
+export type PackRefs = { marketplace: string | null; teams: Record<string, string | null>; others: string | null };
+
+export function packRefs(p: Pick<Probes, "readFile" | "home">, org: string): PackRefs {
+  const cloneDir = orgDirUnder(p.home, org);
+  if (!orgIsSigned(org, p.home)) {
+    const branch = generatedMarketplaceRef(p, cloneDir);
+    return { marketplace: branch, teams: {}, others: branch };
+  }
+  const record = signedRecord(p, org);
+  if (record === null) return { marketplace: null, teams: {}, others: null };
+  const pin = (scope: ScopeId): string | null => (record.local[scope] ?? record.state.scopes[scope] ? acceptedPinRef(scope) : null);
+  const teams: Record<string, string | null> = {};
+  for (const team of listedTeams(p, org)) teams[team] = pin(`team:${team}`);
+  return { marketplace: pin("org"), teams, others: pin("org") };
+}
+
+function signedRecord(p: Pick<Probes, "home">, org: string): TrustRecord | null {
+  const branch = trustRecordBranchOf(org, p.home);
+  try {
+    return branch === null ? null : loadTrustRecord(org, branch, p.home);
+  } catch {
+    return null;
+  }
+}
+
+/** The teams the served org roles list; a pack folder of any other team belongs to the org scope. */
+function listedTeams(p: Pick<Probes, "readFile" | "home">, org: string): string[] {
+  const file = servedOrgStoreFile(p.home, org);
+  const raw = file === null ? null : p.readFile(file);
+  return raw === null || file === null ? [] : Object.keys(rolesFrom(parseStoreText(file, raw)).teams).sort();
+}
+
+/** `mattstack/teams/<team>/...` names its team; any other folder is the org scope's. */
+export function refForPath(refs: PackRefs): PluginRef {
+  return (path) => {
+    const team = /^mattstack\/teams\/([^/]+)\//.exec(`${path}/`)?.[1];
+    return team !== undefined && team in refs.teams ? refs.teams[team]! : refs.others;
+  };
 }
 
 export interface GeneratedMarketplaceResult {
@@ -81,14 +142,19 @@ export async function writeGeneratedMarketplace(
 ): Promise<GeneratedMarketplaceResult> {
   const path = generatedMarketplaceDir(p.home, org);
   const cloneDir = orgDirUnder(p.home, org);
-  const ref = generatedMarketplaceRef(p, cloneDir);
+  const refs = packRefs(p, org);
+  const record = orgIsSigned(org, p.home) ? signedRecord(p, org) : null;
+  // The tags are rt's own; re-pointed from the record first, so a tag a fetch brought in is never what installs.
+  if (record !== null) await syncPinTags(gitAt(cloneDir), record);
+  const ref = refs.marketplace;
+  if (ref === null) return { path, changed: false, skipped: "this Mac holds the org's own settings, so it serves no team packs yet", dropped: [] };
   const shown = await p.exec(["git", "-C", cloneDir, "show", `${ref}:.claude-plugin/marketplace.json`], { env: { LC_ALL: "C" }, timeoutMs: PACK_EXEC_TIMEOUT_MS });
   if (shown.code !== 0) {
     const missing = /does not exist in|exists on disk, but not in|invalid object name/.test(shown.stderr);
     return { path, changed: false, skipped: `the org repo has no .claude-plugin/marketplace.json on ${ref}`, dropped: [], ...(missing ? { missing: true } : {}) };
   }
 
-  const rendered = renderGeneratedMarketplace(shown.stdout, cloneDir, ref);
+  const rendered = renderGeneratedMarketplace(shown.stdout, cloneDir, refForPath(refs));
   if (rendered.json === null) return { path, changed: false, skipped: `the org repo's marketplace.json on ${ref} did not parse`, dropped: [] };
 
   const file = join(path, ".claude-plugin", "marketplace.json");

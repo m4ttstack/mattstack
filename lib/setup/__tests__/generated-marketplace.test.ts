@@ -86,3 +86,96 @@ describe("writeGeneratedMarketplace", () => {
     expect(p.calls.renames).toHaveLength(0);
   });
 });
+
+describe("signed orgs pin each team pack to its accepted commit", () => {
+  const signedImports = async () => ({
+    chain: await import("../../team/signing/__tests__/chain-world.ts"),
+    world: await import("../../team/__tests__/org-world.ts"),
+    check: await import("../../team/signing/check-org.ts"),
+    store: await import("../../team/signing/trust-store.ts"),
+    manifest: await import("../../team/signing/manifest.ts"),
+    fs: await import("fs"),
+    gm: await import("../generated-marketplace.ts"),
+  });
+
+  /** A signed acme whose org marketplace lists the widgets pack, with a pack file at plugin/skill.md; this Mac checked to the tip. */
+  async function signedWorld() {
+    const m = await signedImports();
+    const w = await m.chain.chainWorld();
+    const market = (root: string) => m.fs.writeFileSync(join(root, ".claude-plugin", "marketplace.json"), JSON.stringify({ name: "acme", owner: { name: "acme" }, plugins: [{ name: "widgets", source: "./mattstack/teams/widgets/plugin" }] }));
+    await w.change({ scope: "org", edit: market, signer: "owner1" });
+    const pack = (text: string) => (root: string) => {
+      m.fs.mkdirSync(join(root, "mattstack/teams/widgets/plugin"), { recursive: true });
+      m.fs.writeFileSync(join(root, "mattstack/teams/widgets/plugin/skill.md"), text);
+    };
+    const accepted = (await w.change({ scope: "team:widgets", edit: pack("accepted"), signer: "dev2" })).commit;
+    const at = async (scope: "org" | "team:widgets", commit: string) => {
+      const man = await w.manifest(scope, commit);
+      return { manifestHash: m.manifest.manifestHash(man), seq: man.body.seq, commit };
+    };
+    m.store.saveTrustRecord({ v: 1, org: "acme", branch: "main", identity: w.identity, state: { start: w.conversion, mark: w.conversion, foreign: [], scopes: { org: await at("org", w.conversion), "team:widgets": await at("team:widgets", w.conversion) }, anchored: {} }, local: {}, outcomes: {}, serve: {}, adopted: [], choices: [], updatedAt: new Date(0).toISOString() });
+    const check = async () => {
+      const head = w.git_("rev-parse", "HEAD").trim();
+      const r = await m.check.checkOrg({ org: "acme", branch: "main", identity: w.identity, git: w.git, tip: head, head, live: w.live });
+      if ("notAnchored" in r) throw new Error("expected a record");
+      return r.record;
+    };
+    return { m, w, accepted, pack, check, cleanup: m.world.cleanupOrgWorlds };
+  }
+
+  const generated = (m: Awaited<ReturnType<typeof signedImports>>, home: string) => JSON.parse(m.fs.readFileSync(join(generatedMarketplaceDir(home, "acme"), ".claude-plugin", "marketplace.json"), "utf8"));
+
+  test("signed pins each plugin to its team's accepted commit", async () => {
+    const s = await signedWorld();
+    try {
+      await s.check();
+      const r = await s.m.gm.writeGeneratedMarketplace(s.w.p, "acme");
+      expect(r.skipped).toBeUndefined();
+      expect(generated(s.m, s.w.home).plugins[0].source).toMatchObject({ source: "git-subdir", path: "mattstack/teams/widgets/plugin", ref: "mattstack/accepted/team-widgets" });
+      expect(s.w.git_("rev-parse", "mattstack/accepted/team-widgets^{commit}").trim()).toBe(s.accepted);
+      expect(s.m.gm.packRefs(s.w.p, "acme")).toEqual({ marketplace: "mattstack/accepted/org", teams: { widgets: "mattstack/accepted/team-widgets" }, others: "mattstack/accepted/org" });
+    } finally {
+      s.cleanup();
+    }
+  });
+
+  test("a tampered team pack at the tip is served from the older accepted commit", async () => {
+    const s = await signedWorld();
+    try {
+      await s.check();
+      await s.w.tamper(s.pack("forged"));
+      const record = await s.check();
+      expect(record.outcomes["team:widgets"]?.kind).toBe("tampered");
+      await s.m.gm.writeGeneratedMarketplace(s.w.p, "acme");
+      const ref = generated(s.m, s.w.home).plugins[0].source.ref;
+      expect(s.w.git_("show", `${ref}:mattstack/teams/widgets/plugin/skill.md`)).toBe("accepted");
+    } finally {
+      s.cleanup();
+    }
+  });
+
+  test("a held team is dropped with its reason", async () => {
+    const s = await signedWorld();
+    try {
+      const record = await s.check();
+      const { "team:widgets": _w, ...scopes } = record.state.scopes;
+      s.m.store.saveTrustRecord({ ...record, state: { ...record.state, scopes }, serve: { ...record.serve, "team:widgets": { mode: "held" } } });
+      const r = await s.m.gm.writeGeneratedMarketplace(s.w.p, "acme");
+      expect(generated(s.m, s.w.home).plugins).toEqual([]);
+      expect(r.dropped).toEqual(["widgets: held: not yet trusted"]);
+    } finally {
+      s.cleanup();
+    }
+  });
+
+  test("an unsigned org renders at the data branch exactly as before", async () => {
+    const m = await signedImports();
+    const w = m.world.orgWorld();
+    try {
+      w.git("checkout", "-q", "-b", "mattstack");
+      expect(m.gm.packRefs(w.p, "acme")).toEqual({ marketplace: m.gm.generatedMarketplaceRef(w.p, w.root), teams: {}, others: m.gm.generatedMarketplaceRef(w.p, w.root) });
+    } finally {
+      m.world.cleanupOrgWorlds();
+    }
+  });
+});
