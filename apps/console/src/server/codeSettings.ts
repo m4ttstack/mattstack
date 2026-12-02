@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import {
+  hasLocalOrigin,
   isLocalRequest,
   type LocalServer,
 } from '@mattstack/app-server/local-request';
@@ -226,6 +227,10 @@ export function codeSettingsRoutes({
   return new Hono()
     .use('/api/settings/code/*', async (c, next) => {
       if (!isLocalRequest(c.req.raw, c.env as LocalServer | undefined))
+        return c.json({ error: 'forbidden' }, 403);
+      // routes.ts guards every API write the same way; these routes repeat
+      // it so they stay safe mounted on their own.
+      if (c.req.method !== 'GET' && !hasLocalOrigin(c.req.raw))
         return c.json({ error: 'forbidden' }, 403);
       if (readOnly && c.req.method !== 'GET')
         return c.json({ error: FIXTURE_READ_ONLY }, 403);

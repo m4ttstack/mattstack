@@ -658,3 +658,23 @@ describe('a save or delete that waits on the push', () => {
     expect(timeout).toHaveBeenCalledWith(expect.any(Request), 0);
   });
 });
+
+describe('a write from another site', () => {
+  it('is refused before anything is written, even with these routes alone', async () => {
+    world();
+    const { app: a, pushOrg } = app();
+    const crossSite = (method: string, path: string, body?: unknown) =>
+      new Request(`${URL_BASE}${path}`, {
+        method,
+        headers: { ...local, origin: 'https://evil.example' },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+    const put = await a.request(
+      crossSite('PUT', `/${KEY}`, { ts: VALID_TS, team: 'widgets' })
+    );
+    const del = await a.request(crossSite('DELETE', `/${KEY}?team=widgets`));
+    expect([put.status, del.status]).toEqual([403, 403]);
+    expect(existsSync(codePath('ts'))).toBe(false);
+    expect(pushOrg).not.toHaveBeenCalled();
+  });
+});
