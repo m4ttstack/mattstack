@@ -10,7 +10,10 @@ import { checkShape } from "./sign-scope.ts";
 import { fingerprintOf, SignatureCheckUnavailable, verifySig } from "./sshsig.ts";
 import type { Access, AcceptedLink, FileEntry, LiveChecks, Manifest, OrgIdentity, Outcome, ScopeId, Tri, TrustState } from "./types.ts";
 
-/** An org owner's pick through `rt team adopt`: the commit whose side wins a fork or an undecided merge. */
+/**
+ * An org owner's pick through `rt team adopt`: the commit whose side wins a fork or an undecided merge. For a merge, `keep` is
+ * the merge's parent on the chosen side: a commit deeper in that side also settles any later merge between it and the parent.
+ */
 export type Choice = { scope: ScopeId; kind: "fork" | "merge"; keep: string };
 
 export type WalkInput = { git: Git; identity: OrgIdentity; branch: string; state: TrustState; tip: string; live: LiveChecks; choices?: Choice[] };
