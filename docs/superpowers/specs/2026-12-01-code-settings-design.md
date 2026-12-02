@@ -180,8 +180,9 @@ behaviour on top of those results.
 A function that throws, passes its time or memory limit, or returns the
 wrong shape:
 
-- falls back to the default function for that setting, for every row, until
-  the code changes;
+- falls back for that setting, for every row, until the code changes: to
+  the default function, or, before the team has converted, to the value
+  computed from the old setting;
 - shows a warning on the board naming the setting and the error;
 - never empties or freezes the board.
 
