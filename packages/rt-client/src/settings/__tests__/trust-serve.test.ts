@@ -176,4 +176,13 @@ describe("served roots", () => {
     expect(orgIsSigned("acme")).toBe(true);
     expect(servedRoot("acme", "org")).toBeNull();
   });
+
+  test("a branch ref that moves only in packed-refs is seen at once", () => {
+    clone({ layout: 6, head: A, packed: true });
+    record({ org: { mode: "tree", head: A } });
+    expect(servedRoot("acme", "org")).toBe(orgDir("acme"));
+    write(join(orgDir("acme"), ".git", "packed-refs"), `# pack-refs with: peeled fully-peeled sorted\n${B} refs/heads/main\n`);
+    expect(headSha("acme")).toBe(B);
+    expect(servedRoot("acme", "org")).toBe(trustCopyDir("acme", "main", "org", HASH));
+  });
 });

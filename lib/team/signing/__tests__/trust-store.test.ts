@@ -172,4 +172,17 @@ describe("trust record", () => {
     expect(after.local["team:widgets"]?.manifestHash).toBe(manifestHash(manifest));
     expect(after.serve["team:widgets"]).toEqual({ mode: "copy", manifestHash: manifestHash(manifest) });
   });
+
+  test("a copy a reader already resolved stays whole through the next walk and goes only on the one after", async () => {
+    const w = await chainWorld();
+    const first = await walkAndApply(w, await freshRecord(w));
+    const resolved = trustCopyDir("acme", "main", "team:widgets", first.state.scopes["team:widgets"]!.manifestHash);
+    const tip1 = (await w.change({ scope: "team:widgets", edit: setTitle("one"), signer: "dev2" })).commit;
+    const second = await walkAndApply(w, first, { tip: tip1, head: w.conversion });
+    expect(second.serve["team:widgets"]).toEqual({ mode: "copy", manifestHash: second.state.scopes["team:widgets"]!.manifestHash });
+    expect(titleIn(resolved)).toBe("widgets");
+    const tip2 = (await w.change({ scope: "team:widgets", edit: setTitle("two"), signer: "dev2" })).commit;
+    await walkAndApply(w, second, { tip: tip2, head: w.conversion });
+    expect(existsSync(resolved)).toBe(false);
+  });
 });

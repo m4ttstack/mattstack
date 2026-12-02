@@ -148,8 +148,12 @@ function freshStaging(path: string, name: string): boolean {
   }
 }
 
-/** Removes every hash folder, and every staging folder past its grace, that the record does not name. Runs only after the record is saved. */
-function prune(record: TrustRecord): void {
+/**
+ * Removes every hash folder, and every staging folder past its grace, that neither the saved record nor the one it
+ * replaced names. Runs only after the record is saved. Keeping the replaced record's copies for one more write means
+ * a reader that resolved a path just before the switch still reads a whole folder; readers resolve on every read.
+ */
+function prune(record: TrustRecord, replaced: TrustRecord | null): void {
   const named = new Map<string, Set<string>>();
   const name = (scope: ScopeId, hash: string | undefined) => {
     if (hash === undefined) return;
@@ -157,9 +161,11 @@ function prune(record: TrustRecord): void {
     if (!named.has(dir)) named.set(dir, new Set());
     named.get(dir)!.add(hash);
   };
-  for (const [scope, l] of Object.entries(record.state.scopes) as [ScopeId, AcceptedLink][]) name(scope, l.manifestHash);
-  for (const [scope, l] of Object.entries(record.local) as [ScopeId, AcceptedLink][]) name(scope, l.manifestHash);
-  for (const [scope, s] of Object.entries(record.serve) as [ScopeId, ServeEntry][]) if (s.mode === "copy") name(scope, s.manifestHash);
+  for (const r of replaced === null ? [record] : [record, replaced]) {
+    for (const [scope, l] of Object.entries(r.state.scopes) as [ScopeId, AcceptedLink][]) name(scope, l.manifestHash);
+    for (const [scope, l] of Object.entries(r.local) as [ScopeId, AcceptedLink][]) name(scope, l.manifestHash);
+    for (const [scope, s] of Object.entries(r.serve) as [ScopeId, ServeEntry][]) if (s.mode === "copy") name(scope, s.manifestHash);
+  }
   const branchDir = trustBranchDir(record.org, record.branch);
   let scopeDirs: string[];
   try {
@@ -250,7 +256,8 @@ export async function applyWalk(o: { git: Git; record: TrustRecord; result: { ou
   for (const [scope, accepted] of Object.entries(state.scopes) as [ScopeId, AcceptedLink][]) await writeScopeCopy(git, record.org, record.branch, scope, accepted.commit, accepted.manifestHash);
   return withTrustLock(record.org, record.branch, async () => {
     // A local link another writer recorded since `record` was read is kept: it is this Mac's own signed state.
-    const candidates = mergeLocal(record.local, loadTrustRecord(record.org, record.branch)?.local ?? {});
+    const onDisk = loadTrustRecord(record.org, record.branch);
+    const candidates = mergeLocal(record.local, onDisk?.local ?? {});
     const local: TrustRecord["local"] = {};
     for (const [scope, l] of Object.entries(candidates) as [ScopeId, AcceptedLink][]) {
       if (!(await remoteHas(git, l, state.scopes[scope], tip))) local[scope] = l;
@@ -266,7 +273,7 @@ export async function applyWalk(o: { git: Git; record: TrustRecord; result: { ou
     }
     const next: TrustRecord = { ...record, state, local, outcomes, serve, updatedAt: new Date().toISOString() };
     saveTrustRecord(next);
-    prune(next);
+    prune(next, onDisk);
     return next;
   });
 }
@@ -277,10 +284,11 @@ export async function recordLocalSign(o: { git: Git; record: TrustRecord; scope:
   const link: AcceptedLink = { manifestHash: manifestHash(manifest), seq: manifest.body.seq, commit };
   await writeScopeCopy(git, record.org, record.branch, scope, commit, link.manifestHash);
   return withTrustLock(record.org, record.branch, () => {
-    const base = loadTrustRecord(record.org, record.branch) ?? record;
+    const onDisk = loadTrustRecord(record.org, record.branch);
+    const base = onDisk ?? record;
     const next: TrustRecord = { ...base, local: { ...base.local, [scope]: link }, serve: { ...base.serve, [scope]: { mode: "tree", head } }, updatedAt: new Date().toISOString() };
     saveTrustRecord(next);
-    prune(next);
+    prune(next, onDisk);
     return next;
   });
 }
