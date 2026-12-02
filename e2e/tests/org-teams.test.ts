@@ -162,7 +162,7 @@ describe("a signed org (layout 6)", () => {
     await signOrg();
     expect(await get("board.title")).toBe("Widgets");
     expect(await json(["team", "status"])).toHaveProperty("signing");
-    // A hand edit pushed to the origin, then pulled into this clone, signed by nobody.
+    // An unsigned commit in the clone, standing in for a hand edit a pull brought from the origin; the pull itself is not exercised here.
     write("mattstack/teams/widgets/settings.team.jsonc", { "board.title": "Hijacked" });
     execFileSync("git", ["-C", org(), "commit", "-q", "-am", "hand edit"], { env: { ...process.env, HOME: home, GIT_CONFIG_GLOBAL: join(home, ".gitconfig") } });
     expect(await get("board.title")).toBe("Widgets");

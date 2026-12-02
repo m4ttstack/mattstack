@@ -198,7 +198,7 @@ never merged into `main`, nor `main` into it. `rt team invite` reads
 the invite carries `dataBranch`, and a join clones that branch alone. An
 admin tries a change on a trial branch with `rt team branch use
 <name>` (org admins and owners): it switches the clone in place and
-records the trial so the daemon auto-commits there. On a layout 4 or 5 clone it
+records the trial so the daemon auto-commits there. On a layout 4, 5 or 6 clone it
 makes the branch from the data branch's published tip when origin has
 none. On a layout 3 clone it switches only to an existing branch, such as
 one the conversion script made, because there is no data branch yet to
@@ -207,7 +207,9 @@ holds while the clone has unsaved changes or unpublished commits. Whether
 a target is a trial is decided by origin `main`'s pointer: the data branch
 is the `dataBranch` it names, or `main` itself when it names none.
 `rt team branch use main` (layout 3) or `rt team branch use <data
-branch>` (layout 4 or 5) switches back and clears the trial.
+branch>` (layout 4, 5 or 6) switches back and clears the trial. On a signed
+org (layout 6) a new trial re-signs every scope for its own name, so it needs
+this Mac's trust record and signing key (else `trial-branch-unsigned`).
 
 From layout 6 every scope is signed, so every later conversion script
 (`scripts/move-*.ts`) signs as its last step through `commitSigned`, with
@@ -236,7 +238,7 @@ In this order:
    marker with no field reads 2, a fixed default
    (`ORG_LAYOUT_ABSENT_DEFAULT`) that never follows the bump, so an
    unconverted clone never reads as ready.
-2. **Test it on the dev app** (not for layout 4 or 5: see their paragraphs
+2. **Test it on the dev app** (not for layout 4, 5 or 6: see their paragraphs
    below the steps). The dev app runs rt from the shared checkout (the one
    `rt dev setup` recorded, else
    `~/Documents/GitHub/mattstack`), which sits on main, so once the change
@@ -256,7 +258,7 @@ In this order:
    main. Use it until you are happy; to try again, reset the branch and
    rerun the script.
 3. **Merge the converted branch into the org repo's main** (not for layout
-   4 or 5: their data lives on the data branch; see below), before or after
+   4, 5 or 6: their data lives on the data branch; see below), before or after
    the release. Merge first: every member's daemon holds at the last
    old-layout commit and their row names the app update, so nothing on
    their Macs changes until they update. Release first: a member on the new
@@ -277,7 +279,7 @@ In this order:
    update the pack plugin and rewrite the bindings; a launch's `rt setup
    update` (`org.folder`, `org.pull`, migrations, then the update-safe
    steps) sees a ready org. Nobody but the admin runs the conversion.
-6. **Delete the branch** (not for layout 4 or 5; see below) once main holds
+6. **Delete the branch** (not for layout 4, 5 or 6; see below) once main holds
    the conversion and every member is on the layout release, and switch
    your clone back: `git switch main`.
 
@@ -331,6 +333,23 @@ includes 4, a member on the new app reads either layout and never sees a
 waiting row; a member on an app that reads only up to 4 holds its org pull
 until it updates, so a merge before the release would hold every member's
 pull.
+
+Layout 6's conversion signs the org's data, so steps 2, 3 and 6 above do
+not apply, and it never runs on a trial: every manifest names the branch it
+was signed for, and one signed on a trial reads as tampered on the data
+branch, so from layout 6 on a trial is never merged on the forge; what a
+trial proves comes back as fresh signed changes on the data branch. Convert
+after the release, since an app that reads only up to 5 holds its pull on a
+layout 6 tip. On the data branch itself: register your signing key
+(`rt team keys register`; the conversion refuses until the forge lists it);
+turn team sync off; run `bun scripts/move-to-signed-data.ts <clone-dir>
+--admin <username>` and read the review (the roles block first, then every
+file and who last changed it; owners and admins with no key yet are
+listed); run it again with `--write`, which asks before it signs every scope
+in one commit, writes your own trust record and pushes; turn sync back on.
+Each member's Mac accepts the conversion once, judged by its own roles from
+before the conversion; a Mac that cannot asks for an anchor, which an admin
+issues with `rt team anchor issue <username>`.
 
 The gate itself reached the old line as v2.21.1, a patch release tagged from
 `release/v2.21.x`, a branch cut from the v2.21.0 tag because main already

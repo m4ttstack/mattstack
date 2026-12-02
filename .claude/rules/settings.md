@@ -100,13 +100,13 @@ forge access, and refuses a copy behind `dataBranchTip`. The `org.main` row
 CI or other tooling on the host repo.
 `rt team branch use <name>` (`lib/team/trial-branch.ts`; org admins and
 owners) switches the clone in place to a trial branch and records it in
-the team-local record. On a layout 4 or 5 clone a missing branch is made from
+the team-local record. On a layout 4, 5 or 6 clone a missing branch is made from
 the data branch's published tip; on a layout 3 clone only an existing
 branch holding the org store is accepted (a script `--no-pointer` trial),
-since there is no data branch to start from. A target is a trial unless it
+since there is no data branch to start from; a new trial of a signed org re-signs every scope for its own name, so it needs this Mac's trust record and key (`trial-branch-unsigned`). A target is a trial unless it
 is the data branch origin `main`'s pointer names, or `main` itself when it
 names none, so `rt team branch use main` (layout 3) or `rt team branch use
-<dataBranch>` (layout 4 or 5) returns and clears the trial, leaving unpushed
+<dataBranch>` (layout 4, 5 or 6) returns and clears the trial, leaving unpushed
 trial commits on the local trial branch (`leave`), never carried; going back
 resumes them (`keepLocal`). `rt team status --json` carries `trial`. The trial flow is
 the script with `--data-branch <trial> --no-pointer --write`, then `rt team
