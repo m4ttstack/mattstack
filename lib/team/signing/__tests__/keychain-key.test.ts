@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { existsSync } from "fs";
 import { dirname } from "path";
 import { ensureSigningKey, keychainSigner, publicKeyOf, readSigningKey, replaceSigningKey, SigningKeyMintError } from "../keychain-key.ts";
-import { verifySig } from "../plan1-interim.ts";
+import { verifySig } from "../sshsig.ts";
 import { FakeKeychain } from "./fake-keychain.ts";
 
 const bytes = (s: string) => new TextEncoder().encode(s);
@@ -87,11 +87,10 @@ describe("the keychain signing key", () => {
     expect(await verifySig(bytes('{"seq":2}'), await s.sign(b), "dev1", s.publicKey)).toBe(false);
   });
 
-  test("bytes that are not UTF-8 sign and verify exactly", async () => {
+  test("bytes that are not UTF-8 are refused, as plan 1's signer refuses them", async () => {
     await ensureSigningKey(seam);
     const s = await keychainSigner(seam, "dev1");
-    const raw = new Uint8Array([0xff, 0xfe, 0x00, 0x80]);
-    expect(await verifySig(raw, await s.sign(raw), "dev1", s.publicKey)).toBe(true);
+    await expect(s.sign(new Uint8Array([0xff, 0xfe, 0x00, 0x80]))).rejects.toThrow(/only UTF-8/);
   });
 
   test("keychainSigner on a Mac with no key names the register command", async () => {

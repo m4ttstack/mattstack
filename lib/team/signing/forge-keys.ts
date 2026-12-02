@@ -12,14 +12,14 @@ import type { Probes } from "../../setup/probes.ts";
 import { pagedList, parseJson } from "../forge-access.ts";
 import { lookupGitlabUserId } from "../forge.ts";
 import { cliOf, failureKind, failureText, forgeCall, type ForgeRef } from "./forge-call.ts";
+import { bareKey } from "./sshsig.ts";
 
 export { forgeRefOf, type ForgeRef } from "./forge-call.ts";
 
 export type OwnSigningKey = { id: string; title: string; key: string };
 
-export function normalizeKey(publicKey: string): string {
-  return publicKey.trim().split(/\s+/).slice(0, 2).join(" ");
-}
+/** Plan 1's `bareKey`: the `<type> <base64>` part, comment dropped. */
+export const normalizeKey: (publicKey: string) => string = bareKey;
 
 const isSigning = (row: Record<string, unknown>) => row.usage_type === undefined || row.usage_type === "signing" || row.usage_type === "auth_and_signing";
 

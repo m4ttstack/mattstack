@@ -25,7 +25,7 @@ import { roleFor } from "../lib/team/roles.ts";
 import { addOwnSigningKey, forgeRefOf, listOwnSigningKeys, listSigningKeys, normalizeKey, removeOwnSigningKey, type ForgeRef } from "../lib/team/signing/forge-keys.ts";
 import { createRealSigningKeySeam, ensureSigningKey, readSigningKey, replaceSigningKey, SigningKeyMintError, SigningKeyUnreadableError, type SigningKeySeam } from "../lib/team/signing/keychain-key.ts";
 import { orgStoreFile } from "../lib/team/org-store.ts";
-import { fingerprintOf } from "../lib/team/signing/plan1-interim.ts";
+import { fingerprintOf } from "../lib/team/signing/sshsig.ts";
 import { readTeamLocal } from "../lib/team/team-local.ts";
 import type { Block } from "../lib/ui/protocol.ts";
 import * as out from "../lib/ui/out.ts";

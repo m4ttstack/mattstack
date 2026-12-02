@@ -15,7 +15,7 @@ import type { Probes } from "../../setup/probes.ts";
 import { parseJson } from "../forge-access.ts";
 import { lookupGitlabUserId } from "../forge.ts";
 import { failureKind, forgeCall, repoPath, type ForgeRef } from "./forge-call.ts";
-import type { Access } from "./plan1-interim.ts";
+import type { Access } from "./types.ts";
 
 export type RepoLevel = "admin" | "push" | "read" | "none" | "unknown" | "unreadable";
 

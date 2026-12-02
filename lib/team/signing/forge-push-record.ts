@@ -8,7 +8,7 @@
 import type { Probes } from "../../setup/probes.ts";
 import { pagedList } from "../forge-access.ts";
 import { failureKind, forgeCall, repoPath, type ForgeRef } from "./forge-call.ts";
-import type { Access } from "./plan1-interim.ts";
+import type { Access } from "./types.ts";
 
 type Push = { tip: string; pusher: string | null };
 

@@ -16,7 +16,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { createRealAgeKeySeam, type AgeKeySeam } from "../../home/age-key.ts";
-import { fingerprintOf, type Signer } from "./plan1-interim.ts";
+import { fingerprintOf, SSHSIG_NAMESPACE, type Signer } from "./sshsig.ts";
 
 export type SigningKeySeam = AgeKeySeam;
 
@@ -26,8 +26,6 @@ const ACCOUNT = "mattstack";
 const SERVICE = "mattstack-signing-key";
 const ITEM_NOT_FOUND = 44;
 const NOT_FOUND_MARKER = "could not be found";
-/** Plan 1's SSHSIG namespace for manifests (`ssh-keygen -Y ... -n`). */
-const SIG_NAMESPACE = "mattstack-manifest";
 
 export type SigningKeyRead = { privateKey: string; publicKey: string } | { absent: true };
 
@@ -164,13 +162,19 @@ export async function keychainSigner(seam: SigningKeySeam, username: string): Pr
     publicKey,
     fingerprint: await fingerprintOf(publicKey),
     async sign(bytes: Uint8Array): Promise<string> {
+      // Plan 1's verifySig reads only UTF-8 (manifests are canonical JSON), so other bytes could never verify.
+      try {
+        new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+      } catch {
+        throw new Error("only UTF-8 bytes can be signed");
+      }
       const dir = freshDir();
       try {
         const keyPath = join(dir, "key");
         const dataPath = join(dir, "data");
         writeFileSync(keyPath, privateKey, { mode: 0o600 });
         writeFileSync(dataPath, bytes);
-        const r = await seam.run(["ssh-keygen", "-Y", "sign", "-n", SIG_NAMESPACE, "-f", keyPath, dataPath], { sensitive: true });
+        const r = await seam.run(["ssh-keygen", "-Y", "sign", "-n", SSHSIG_NAMESPACE, "-f", keyPath, dataPath], { sensitive: true });
         if (r.code !== 0) throw new Error(`ssh-keygen -Y sign failed (exit ${r.code})\n${r.stderr}`);
         return readFileSync(`${dataPath}.sig`, "utf8");
       } finally {

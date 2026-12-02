@@ -4,7 +4,7 @@ import { fakeGitHub, type FakeForgeOpts } from "../../lib/team/__tests__/forge-f
 import { teamLocalPath } from "../../lib/team/team-local.ts";
 import { FakeKeychain } from "../../lib/team/signing/__tests__/fake-keychain.ts";
 import { ensureSigningKey } from "../../lib/team/signing/keychain-key.ts";
-import { fingerprintOf } from "../../lib/team/signing/plan1-interim.ts";
+import { fingerprintOf } from "../../lib/team/signing/sshsig.ts";
 import * as out from "../../lib/ui/out.ts";
 import { renderPlain } from "../../lib/ui/out-plain.ts";
 import { captureOut } from "../../lib/ui/__tests__/capture-out.ts";
