@@ -269,6 +269,7 @@ describe("commitSigned", () => {
     const gadgets = await w.manifest("team:gadgets");
     expect(gadgets.body.seq).toBe(1);
     expect(gadgets.body.prev).toBeNull();
+    expect(gadgets.body.generation).toBe(manifestHash(await w.manifest("org")));
     const fresh = await walk({ git: w.git, identity: w.identity, branch: w.branch, state: await conversionState(w), tip: headOf(w), live: w.live });
     expect(fresh.outcomes["team:gadgets"]?.kind).toBe("accepted");
   });

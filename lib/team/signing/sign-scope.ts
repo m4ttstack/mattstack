@@ -3,12 +3,15 @@ import { MAX_FILE_BYTES, type ScopeSnapshot } from "./scopes.ts";
 import type { Signer } from "./sshsig.ts";
 import type { FileEntry, Manifest, ManifestBody, OrgIdentity, ScopeId } from "./types.ts";
 
-export type SignInput = { org: OrgIdentity; branch: string; scope: ScopeId; prev: Manifest | null; entries: FileEntry[]; signer: Signer };
+/** `generation`: for a team's first link, the hash of the org link that added the team; later links keep their prev's. */
+export type SignInput = { org: OrgIdentity; branch: string; scope: ScopeId; prev: Manifest | null; entries: FileEntry[]; signer: Signer; generation?: string };
 
 /** `parse` is for a caller whose manifest blob did not parse; checkShape itself never returns it. */
-export type ShapeFailure = "files" | "identity" | "seq" | "prev" | "violation" | "parse";
+export type ShapeFailure = "files" | "identity" | "seq" | "prev" | "generation" | "violation" | "parse";
 
 export function buildBody(o: SignInput): ManifestBody {
+  const generation = o.scope === "org" ? undefined : (o.prev?.body.generation ?? o.generation);
+  if (o.scope !== "org" && generation === undefined) throw new Error(`a first link for ${o.scope} needs the generation: the org link that added the team`);
   return {
     v: 1,
     org: { host: o.org.host, path: o.org.path },
@@ -18,6 +21,7 @@ export function buildBody(o: SignInput): ManifestBody {
     prev: o.prev === null ? null : manifestHash(o.prev),
     files: [...o.entries].sort((a, b) => pathOrder(a.path, b.path)),
     signer: { username: o.signer.username, fingerprint: o.signer.fingerprint },
+    ...(generation === undefined ? {} : { generation }),
   };
 }
 
@@ -39,6 +43,7 @@ export function checkShape(o: { manifest: Manifest; snapshot: ScopeSnapshot; org
   if (b.v !== 1 || b.org.host !== o.org.host || b.org.path !== o.org.path || b.branch !== o.branch || b.scope !== o.scope) return "identity";
   if (b.seq !== (o.previous === null ? 1 : o.previous.body.seq + 1)) return "seq";
   if (b.prev !== (o.previous === null ? null : manifestHash(o.previous))) return "prev";
+  if (o.previous !== null && b.generation !== o.previous.body.generation) return "generation";
   if (!sameFiles(b.files, o.snapshot.entries)) return "files";
   return null;
 }

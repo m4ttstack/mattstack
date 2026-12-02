@@ -121,7 +121,16 @@ canonical encoding of:
 - the sorted list of `{path, mode, sha256}` for every file in the scope (the
   manifest excluded). Only regular files are allowed: a symlink or a
   submodule entry in a scope is tamper;
-- the signer's forge username and key fingerprint.
+- the signer's forge username and key fingerprint;
+- `generation`, in a team's manifest only: the hash of the org link that
+  added (or re-added) the team. Every link of one generation of a team names
+  the same org link, and a team's first link counts only when it names the
+  org link that added the team in the history being walked: the newest
+  walked org link that added it back, or else the one found by following the
+  org chain's `prev` hashes back from the first walked org link. A retired
+  generation's root names the org link that added the old team, so it can
+  never root the re-created one, even after a rewrite. When that org link
+  cannot be traced, the team holds as can't bridge.
 
 Secrets files are hashed as stored (ciphertext). Hashes are taken from git
 objects at the commit being checked, never from the working tree, so a
@@ -604,13 +613,6 @@ scopes as they change them.
   same side; this needs a role holder acting in bad faith and a stale Mac.
 - A Mac that is not anchored runs without shared scopes until an admin
   anchors it.
-- A team's first link is signed for the scope name, not for one creation of
-  the team. After a history rewrite that drops the retired generation's
-  commits, a retired root first seen past a visible re-add can root the
-  re-created team, if its files, signer, key and live checks still match. It
-  needs a rewritten history and an owner's own earlier signature;
-  re-anchoring clears it. Binding roots to a generation is an open format
-  decision.
 
 ## Decisions made with Matt
 
@@ -628,6 +630,8 @@ scopes as they change them.
 - The console shows the signing states. Keys and review get console
   buttons that run the rt commands like every other console button, so
   review needs no terminal and agents may run it.
+- A team's manifests carry their generation, the org link that added the
+  team, so a retired generation's root can never root a re-created team.
 
 ## My calls (the builder may revisit)
 

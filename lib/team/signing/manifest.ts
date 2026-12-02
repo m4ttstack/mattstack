@@ -6,6 +6,7 @@ export const KEYS_REL = "mattstack/org/keys.json";
 
 const HEX64 = /^[0-9a-f]{64}$/;
 const MODES: readonly string[] = ["100644", "100755"];
+const BODY_KEYS = ["v", "org", "branch", "scope", "seq", "prev", "files", "signer"] as const;
 
 export function manifestPath(scope: ScopeId): string {
   return scope === "org" ? "mattstack/manifest.json" : `mattstack/teams/${scope.slice("team:".length)}/manifest.json`;
@@ -93,8 +94,10 @@ export function parseManifest(text: string): Manifest | null {
   }
   if (!exactKeys(raw, ["body", "sig"]) || typeof raw.sig !== "string" || !canonicalArmor(raw.sig)) return null;
   const b = raw.body;
-  if (!exactKeys(b, ["v", "org", "branch", "scope", "seq", "prev", "files", "signer"])) return null;
-  if (b.v !== 1 || !nonEmpty(b.branch) || !isScope(b.scope)) return null;
+  if (!isRecord(b) || !isScope(b.scope)) return null;
+  if (!exactKeys(b, b.scope === "org" ? BODY_KEYS : [...BODY_KEYS, "generation"])) return null;
+  if (b.scope !== "org" && (typeof b.generation !== "string" || !HEX64.test(b.generation))) return null;
+  if (b.v !== 1 || !nonEmpty(b.branch)) return null;
   if (!exactKeys(b.org, ["host", "path"]) || !nonEmpty(b.org.host) || !nonEmpty(b.org.path)) return null;
   if (typeof b.seq !== "number" || !Number.isSafeInteger(b.seq) || b.seq < 1) return null;
   if (b.seq === 1 ? b.prev !== null : typeof b.prev !== "string" || !HEX64.test(b.prev)) return null;

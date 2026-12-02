@@ -2,6 +2,7 @@ import { sameUser } from "../../../packages/rt-client/src/settings/active-team.t
 import { ORG_STORE_REL } from "../../../packages/rt-client/src/settings/paths.ts";
 import { classifyOrgLink, MARKER_REL, orgLinkRefusal, orgStateFrom, promotedOwners, signerKeyFor, teamLinkRefusal, type KeyDirectory, type LinkKind, type OrgState } from "./authority.ts";
 import { blob, blobRefs, eachBlob, isAncestor, lsTree, revList, type BlobRef, type Git, type TreeEntry } from "./git.ts";
+import { teamGeneration } from "./generation.ts";
 import { acceptedHashes, lineFrom, type Line } from "./line.ts";
 import { changedPaths, KEYS_REL, manifestHash, manifestPath, parseManifest, sameFiles, signedBytes } from "./manifest.ts";
 import { MAX_FILE_BYTES, scopesAt, type ScopeSnapshot } from "./scopes.ts";
@@ -404,7 +405,7 @@ async function walkTeam(
   team: string,
   startLink: AcceptedLink | null,
   startHash: string | null,
-  org: { accepted: boolean; lastPos: number; at: (pos: number) => Promise<OrgState | null | Hold>; addedAt: (team: string) => Promise<number> },
+  org: { accepted: boolean; lastPos: number; at: (pos: number) => Promise<OrgState | null | Hold>; addedAt: (team: string) => Promise<number>; generation: (team: string) => Promise<string | null> },
   relocated: boolean,
   keep: Set<string>,
   teamsAtTip: string[],
@@ -430,9 +431,15 @@ async function walkTeam(
   // A hold never writes the retired generation's link back.
   const fallback = retired ? null : startLink;
   const path: Accepted[] = [];
+  // A root names the org link that added this generation of the team, so a retired generation's root never roots it.
+  const generation = current === null ? await org.generation(team) : null;
+  if (current === null && generation === null) {
+    return result({ kind: "cant-bridge", at: null, reason: "rt can't trace the org link that added this team in the history this Mac walks" }, null);
+  }
   for (;;) {
     const cur = current;
-    const cands = pickFirst(all.filter((l) => (cur === null ? l.manifest.body.seq === 1 && l.manifest.body.prev === null && l.pos >= addedAt : l.manifest.body.prev === cur.hash && l.pos > cur.pos)), keep);
+    const isRoot = (l: Link) => l.manifest.body.seq === 1 && l.manifest.body.prev === null && l.pos >= addedAt && l.manifest.body.generation === generation;
+    const cands = pickFirst(all.filter((l) => (cur === null ? isRoot(l) : l.manifest.body.prev === cur.hash && l.pos > cur.pos)), keep);
     let next: Link | null = null;
     let undecidable: Hold | null = null;
     for (const cand of cands) {
@@ -593,7 +600,13 @@ export async function walk(o: WalkInput): Promise<WalkResult> {
     }
     return pos;
   };
-  const orgInfo = { accepted: orgResult.outcome.kind === "accepted", lastPos: orgResult.accepted.pos, at: orgAt, addedAt };
+  /** The hash of the org link that added `team`: the newest walked re-add, else traced back from the first walked org link. */
+  const generation = async (team: string): Promise<string | null> => {
+    const at = await addedAt(team);
+    if (at !== -1) return chain.find((c) => c.pos === at)!.hash;
+    return teamGeneration(o.git, chain[0]!.commit, team);
+  };
+  const orgInfo = { accepted: orgResult.outcome.kind === "accepted", lastPos: orgResult.accepted.pos, at: orgAt, addedAt, generation };
 
   for (const team of teamsAccepted) {
     const scope: ScopeId = `team:${team}`;

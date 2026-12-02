@@ -278,10 +278,14 @@ async function planSigning(c: Ctx): Promise<Plan> {
       continue;
     }
     const sign = [...new Set([...bases, ...resign])].sort((a, b) => (a === "org" ? -1 : b === "org" ? 1 : a.localeCompare(b)));
+    // A team's first link is signed only in the commit whose org link adds the team (baseHold), and org signs first.
+    let orgLink: Manifest | null = null;
     for (const scope of sign) {
       const base = baseLink(c.o, scope);
       const prev = base === null ? null : await manifestAt(c.o.git, base.commit, scope);
-      const m = await signScope({ org: c.o.identity, branch: c.o.branch, scope, prev, entries: snaps.get(scope)!.entries, signer: c.o.signer! });
+      const generation = scope !== "org" && prev === null && orgLink !== null ? manifestHash(orgLink) : undefined;
+      const m = await signScope({ org: c.o.identity, branch: c.o.branch, scope, prev, entries: snaps.get(scope)!.entries, signer: c.o.signer!, generation });
+      if (scope === "org") orgLink = m;
       const text = serializeManifest(m);
       await stageText(c.ix, manifestPath(scope), text);
       staged.set(manifestPath(scope), text);
