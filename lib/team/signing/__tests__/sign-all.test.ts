@@ -1,0 +1,101 @@
+import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { existsSync, mkdtempSync, realpathSync, rmSync } from "fs";
+import { tmpdir } from "os";
+import { join } from "path";
+import { bootstrappedPath } from "../../../../packages/rt-client/src/settings/trust-paths.ts";
+import { stripJsonc } from "../../../jsonc.ts";
+import { cleanupOrgWorlds, orgWorld } from "../../__tests__/org-world.ts";
+import { anchoredState, anchorFrom } from "../anchor.ts";
+import { gitAt } from "../git.ts";
+import { KEYS_REL, manifestHash, signedBytes } from "../manifest.ts";
+import { scopesAt } from "../scopes.ts";
+import { checkShape } from "../sign-scope.ts";
+import { recordSignedOrigin, signAllScopes } from "../sign-all.ts";
+import { fileSigner, verifySig, type Signer } from "../sshsig.ts";
+import { loadTrustRecord } from "../trust-store.ts";
+import type { OrgIdentity } from "../types.ts";
+import { walk } from "../walk.ts";
+import { FakeLiveChecks } from "./chain-world.ts";
+import { makeKey } from "./keys.ts";
+
+setDefaultTimeout(60_000);
+
+let keyDir: string;
+let signer: Signer;
+beforeAll(async () => {
+  keyDir = realpathSync(mkdtempSync(join(tmpdir(), "rt-sign-all-")));
+  signer = await fileSigner("dev1", await makeKey(keyDir, "dev1"));
+});
+afterAll(() => rmSync(keyDir, { recursive: true, force: true }));
+afterEach(() => cleanupOrgWorlds());
+
+const identity: OrgIdentity = { host: "github.com", path: "acme/org" };
+
+async function signedWorld() {
+  const w = orgWorld();
+  const git = gitAt(w.root);
+  const { manifests } = await signAllScopes({ git, identity, branch: "main", signer, keys: { dev1: [signer.publicKey] }, markerLayout: 6 });
+  w.git("commit", "-q", "-m", "sign");
+  const commit = w.git("rev-parse", "HEAD").trim();
+  return { w, git, manifests, commit };
+}
+
+const show = (w: ReturnType<typeof orgWorld>, path: string) => w.git("show", `HEAD:${path}`);
+
+describe("signAllScopes", () => {
+  test("every scope is signed at seq 1 and verifies, with the key directory and layout 6 in the same commit", async () => {
+    const { w, git, manifests } = await signedWorld();
+    expect(manifests.map((m) => m.body.scope).sort()).toEqual(["org", "team:widgets"]);
+    const snaps = await scopesAt(git, "HEAD");
+    const org = manifests.find((m) => m.body.scope === "org")!;
+    for (const m of manifests) {
+      expect([m.body.seq, m.body.prev]).toEqual([1, null]);
+      expect(await verifySig(signedBytes(m.body), m.sig, "dev1", signer.publicKey)).toBe(true);
+      expect(checkShape({ manifest: m, snapshot: snaps.get(m.body.scope)!, org: identity, branch: "main", scope: m.body.scope, previous: null })).toBeNull();
+    }
+    expect(manifests.find((m) => m.body.scope === "team:widgets")!.body.generation).toBe(manifestHash(org));
+    expect(JSON.parse(show(w, KEYS_REL))).toEqual({ dev1: [signer.publicKey] });
+    expect((JSON.parse(stripJsonc(show(w, "mattstack/mattstack.jsonc"))) as { layout: number }).layout).toBe(6);
+    expect(w.git("status", "--porcelain").trim()).toBe("");
+  });
+
+  test("a scope holding a file signing cannot cover is refused before anything is signed", async () => {
+    const w = orgWorld();
+    w.git("rm", "-q", "--cached", "mattstack/teams/widgets/settings.team.jsonc");
+    w.git("update-index", "--add", "--cacheinfo", `120000,${w.git("hash-object", "-w", "--stdin").trim()},mattstack/teams/widgets/settings.team.jsonc`);
+    await expect(signAllScopes({ git: gitAt(w.root), identity, branch: "main", signer, keys: { dev1: [signer.publicKey] }, markerLayout: 6 })).rejects.toThrow(/widgets/);
+  });
+});
+
+describe("recordSignedOrigin", () => {
+  test("the signer's record accepts every scope at the commit, serves each from the tree, and marks the Mac bootstrapped", async () => {
+    const { git, manifests, commit } = await signedWorld();
+    const record = await recordSignedOrigin({ git, org: "acme", identity, branch: "main", commit });
+    expect([record.state.start, record.state.mark]).toEqual([commit, commit]);
+    for (const m of manifests) {
+      expect(record.state.scopes[m.body.scope]).toEqual({ manifestHash: manifestHash(m), seq: 1, commit });
+      expect(record.serve[m.body.scope]).toEqual({ mode: "tree", head: commit });
+      expect(record.outcomes[m.body.scope]?.kind).toBe("accepted");
+    }
+    expect(loadTrustRecord("acme", "main")).toEqual(record);
+    expect(existsSync(bootstrappedPath("acme"))).toBe(true);
+  });
+
+  test("a second Mac anchored at that commit walks it as accepted", async () => {
+    const { git, commit } = await signedWorld();
+    const record = await recordSignedOrigin({ git, org: "acme", identity, branch: "main", commit });
+    const live = new FakeLiveChecks();
+    live.addForgeKey("dev1", signer.publicKey);
+    const state = await anchoredState(git, anchorFrom(record));
+    const r = await walk({ git, identity, branch: "main", state, tip: commit, live });
+    expect(Object.fromEntries(Object.entries(r.outcomes).map(([s, o]) => [s, o!.kind]))).toEqual({ org: "accepted", "team:widgets": "accepted" });
+  });
+
+  test("a commit missing a scope's manifest is refused and writes no record", async () => {
+    const w = orgWorld();
+    const commit = w.git("rev-parse", "HEAD").trim();
+    await expect(recordSignedOrigin({ git: gitAt(w.root), org: "acme", identity, branch: "main", commit })).rejects.toThrow(/manifest/);
+    expect(loadTrustRecord("acme", "main")).toBeNull();
+    expect(existsSync(bootstrappedPath("acme"))).toBe(false);
+  });
+});

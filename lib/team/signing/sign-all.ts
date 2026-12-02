@@ -1,0 +1,83 @@
+import { bootstrappedPath } from "../../../packages/rt-client/src/settings/trust-paths.ts";
+import { stripJsonc } from "../../jsonc.ts";
+import { MARKER_REL, type KeyDirectory } from "./authority.ts";
+import type { Git } from "./git.ts";
+import { KEYS_REL, manifestHash, manifestPath, parseManifest, sameFiles, serializeManifest } from "./manifest.ts";
+import { scopesAt } from "./scopes.ts";
+import { signScope } from "./sign-scope.ts";
+import type { Signer } from "./sshsig.ts";
+import { applyWalk, saveTrustRecord, withTrustLock, writeFileDurably, type TrustRecord } from "./trust-store.ts";
+import type { AcceptedLink, Manifest, OrgIdentity, Outcome, ScopeId, TrustState } from "./types.ts";
+
+async function must(git: Git, args: string[]): Promise<string> {
+  const r = await git.run(args);
+  if (r.code !== 0) throw new Error(`git ${args[0]} failed (exit ${r.code})`);
+  return r.stdout;
+}
+
+async function stage(git: Git, path: string, text: string): Promise<void> {
+  const r = await git.bytes(["hash-object", "-w", "--stdin"], text);
+  if (r.code !== 0) throw new Error(`git hash-object failed (exit ${r.code})`);
+  await must(git, ["update-index", "--add", "--cacheinfo", `100644,${new TextDecoder().decode(r.stdout).trim()},${path}`]);
+}
+
+/** The marker with `layout` set, keeping its one-line header and every other key. */
+function markerWithLayout(text: string, layout: number): string {
+  const header = text.startsWith("//") ? `${text.split("\n")[0]}\n` : "";
+  return `${header}${JSON.stringify({ ...(JSON.parse(stripJsonc(text)) as Record<string, unknown>), layout }, null, 2)}\n`;
+}
+
+/**
+ * Stages the key directory, the marker at `markerLayout` and every scope's manifest at seq 1, signed by `signer`, and
+ * checks the staged files out, so the next commit signs the org into being. A team's first link names the org link
+ * signed here, the one that adds it. Refuses, before signing anything, a scope holding a file signing cannot cover.
+ */
+export async function signAllScopes(o: { git: Git; identity: OrgIdentity; branch: string; signer: Signer; keys: KeyDirectory; markerLayout: 6 }): Promise<{ manifests: Manifest[] }> {
+  const { git } = o;
+  const marker = await git.run(["show", `:${MARKER_REL}`]);
+  if (marker.code !== 0) throw new Error(`the index holds no ${MARKER_REL} to mark as layout ${o.markerLayout}`);
+  await stage(git, KEYS_REL, `${JSON.stringify(o.keys, null, 2)}\n`);
+  await stage(git, MARKER_REL, markerWithLayout(marker.stdout, o.markerLayout));
+  const snaps = await scopesAt(git, (await must(git, ["write-tree"])).trim());
+  const broken = [...snaps].filter(([, s]) => s.violations.length > 0);
+  if (broken.length > 0) throw new Error(`rt cannot sign ${broken.map(([scope, s]) => `${scope} (${s.violations.join("; ")})`).join(", ")}`);
+  const order = [...snaps.keys()].sort((a, b) => (a === "org" ? -1 : b === "org" ? 1 : a.localeCompare(b)));
+  const manifests: Manifest[] = [];
+  let org: Manifest | null = null;
+  for (const scope of order) {
+    const m = await signScope({ org: o.identity, branch: o.branch, scope, prev: null, entries: snaps.get(scope)!.entries, signer: o.signer, generation: org === null ? undefined : manifestHash(org) });
+    if (scope === "org") org = m;
+    await stage(git, manifestPath(scope), serializeManifest(m));
+    manifests.push(m);
+  }
+  await must(git, ["checkout-index", "-f", "--", KEYS_REL, MARKER_REL, ...order.map(manifestPath)]);
+  return { manifests };
+}
+
+/**
+ * This Mac's own trust record for an org it signed into being at `commit` (create, convert, recover): every scope
+ * accepted at the manifest there, whatever its seq, served from the tree when HEAD is `commit`. It replaces any record
+ * this Mac held, and marks the Mac bootstrapped, so it never bootstraps from a conversion. Refuses, writing nothing, a
+ * commit where a scope has no manifest or its files do not match it.
+ */
+export async function recordSignedOrigin(o: { git: Git; org: string; identity: OrgIdentity; branch: string; commit: string }): Promise<TrustRecord> {
+  const { git, commit } = o;
+  const scopes: TrustState["scopes"] = {};
+  const outcomes: Partial<Record<ScopeId, Outcome>> = {};
+  for (const [scope, snap] of await scopesAt(git, commit)) {
+    const text = await git.run(["show", `${commit}:${manifestPath(scope)}`]);
+    const m = text.code === 0 ? parseManifest(text.stdout) : null;
+    if (m === null) throw new Error(`${commit} holds no readable ${scope} manifest, so rt will not record it as signed`);
+    if (snap.violations.length > 0 || !sameFiles(m.body.files, snap.entries)) throw new Error(`the ${scope} files at ${commit} do not match its manifest`);
+    const link: AcceptedLink = { manifestHash: manifestHash(m), seq: m.body.seq, commit };
+    scopes[scope] = link;
+    outcomes[scope] = { kind: "accepted", link };
+  }
+  const state: TrustState = { start: commit, mark: commit, foreign: [], scopes, anchored: {} };
+  const seed: TrustRecord = { v: 1, org: o.org, branch: o.branch, identity: o.identity, state, local: {}, outcomes: {}, serve: {}, adopted: [], choices: [], updatedAt: new Date().toISOString() };
+  await withTrustLock(o.org, o.branch, () => saveTrustRecord(seed));
+  const head = (await must(git, ["rev-parse", "HEAD"])).trim();
+  const record = await applyWalk({ git, record: seed, result: { outcomes, state }, tip: commit, head });
+  writeFileDurably(bootstrappedPath(o.org), `${commit}\n`);
+  return record;
+}
