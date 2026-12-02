@@ -63,7 +63,8 @@ export interface KeysDeps {
   keyLink?: (o: KeyLinkInput) => Promise<string | null>;
 }
 
-export type KeyLinkInput = { slug: string; username: string; publicKey: string; dropKeys: string[]; oldFingerprint: string | null };
+/** `oldFingerprints`: every earlier key of this person whose links still need re-signing. */
+export type KeyLinkInput = { slug: string; username: string; publicKey: string; dropKeys: string[]; oldFingerprints: string[] };
 
 async function realKeyLink(deps: KeysDeps, o: KeyLinkInput): Promise<string | null> {
   const p = deps.probes;
@@ -80,9 +81,9 @@ async function realKeyLink(deps: KeysDeps, o: KeyLinkInput): Promise<string | nu
   const signer = await keychainSigner(deps.keychain, o.username);
   let commit: string | null = null;
   if (!listed || entry.some((k) => drop.has(bareKey(k)))) commit = await selfServiceKeyLink({ git, p, org: o.slug, record, signer, username: o.username, publicKey: o.publicKey, dropKeys: o.dropKeys });
-  if (o.oldFingerprint !== null) {
+  for (const fingerprint of o.oldFingerprints) {
     const after = loadTrustRecord(o.slug, branch!, p.home) ?? record;
-    if ((await resignScopesSignedBy({ git, p, org: o.slug, record: after, signer, fingerprint: o.oldFingerprint })).length > 0) commit = (await git.run(["rev-parse", "HEAD"])).stdout.trim();
+    if ((await resignScopesSignedBy({ git, p, org: o.slug, record: after, signer, fingerprint })).length > 0) commit = (await git.run(["rev-parse", "HEAD"])).stdout.trim();
   }
   return commit;
 }
@@ -91,12 +92,17 @@ export function keysLinkPendingPath(home: string, slug: string): string {
   return join(home, ".mattstack", "rt", `keys-link-pending-${slug}.json`);
 }
 
-type LinkPending = { dropKeys: string[]; oldFingerprint: string | null };
+type LinkPending = { dropKeys: string[]; oldFingerprints: string[] };
 
 function readLinkPending(p: Probes, slug: string): LinkPending | null {
   const parsed = parseJson(p.readFile(keysLinkPendingPath(p.home, slug)) ?? "") as Partial<LinkPending> | null;
   if (parsed === null || !Array.isArray(parsed.dropKeys)) return null;
-  return { dropKeys: parsed.dropKeys.filter((k): k is string => typeof k === "string"), oldFingerprint: typeof parsed.oldFingerprint === "string" ? parsed.oldFingerprint : null };
+  const strings = (v: unknown) => (Array.isArray(v) ? v.filter((k): k is string => typeof k === "string") : []);
+  return { dropKeys: strings(parsed.dropKeys), oldFingerprints: strings(parsed.oldFingerprints) };
+}
+
+function writeLinkPending(p: Probes, slug: string, owed: LinkPending): void {
+  p.writeFile(keysLinkPendingPath(p.home, slug), JSON.stringify({ dropKeys: owed.dropKeys, oldFingerprints: owed.oldFingerprints }));
 }
 
 /**
@@ -105,8 +111,8 @@ function readLinkPending(p: Probes, slug: string): LinkPending | null {
  */
 async function linkKey(deps: KeysDeps, o: KeyLinkInput): Promise<string | null> {
   const owed = readLinkPending(deps.probes, o.slug);
-  const input = owed === null ? o : { ...o, dropKeys: [...new Set([...owed.dropKeys, ...o.dropKeys])], oldFingerprint: owed.oldFingerprint ?? o.oldFingerprint };
-  if (input.dropKeys.length > 0 || input.oldFingerprint !== null) deps.probes.writeFile(keysLinkPendingPath(deps.probes.home, o.slug), JSON.stringify({ dropKeys: input.dropKeys, oldFingerprint: input.oldFingerprint }));
+  const input = owed === null ? o : { ...o, dropKeys: [...new Set([...owed.dropKeys, ...o.dropKeys])], oldFingerprints: [...new Set([...owed.oldFingerprints, ...o.oldFingerprints])] };
+  if (input.dropKeys.length > 0 || input.oldFingerprints.length > 0) writeLinkPending(deps.probes, o.slug, input);
   let linked: string | null;
   try {
     linked = await (deps.keyLink ?? ((i) => realKeyLink(deps, i)))(input);
@@ -451,7 +457,7 @@ async function registerLocked(deps: KeysDeps, username: string, ref: ForgeRef, s
     await addKey(ref, deps, publicKey);
   }
   const fingerprint = await viaSshKeygen("register", () => deps.fingerprint(publicKey));
-  const linked = await linkKey(deps, { slug, username, publicKey, dropKeys: [], oldFingerprint: null });
+  const linked = await linkKey(deps, { slug, username, publicKey, dropKeys: [], oldFingerprints: [] });
   return { fingerprint, registered: true, removed: [], minted, added, ...(linked === null ? {} : { linked }) };
 }
 
@@ -495,7 +501,8 @@ async function resetLocked(deps: KeysDeps, username: string, ref: ForgeRef, all:
   const oldFingerprint = current === null ? null : await viaSshKeygen("reset", () => deps.fingerprint(current));
   const dropKeys = [...new Set([...(current === null ? [] : [current]), ...targets.map((key) => key.key)].map(normalizeKey))];
   const owed = readLinkPending(deps.probes, slug);
-  deps.probes.writeFile(keysLinkPendingPath(deps.probes.home, slug), JSON.stringify({ dropKeys: [...new Set([...(owed?.dropKeys ?? []), ...dropKeys])], oldFingerprint: owed?.oldFingerprint ?? oldFingerprint }));
+  const oldFingerprints = oldFingerprint === null ? [] : [oldFingerprint];
+  writeLinkPending(deps.probes, slug, { dropKeys: [...new Set([...(owed?.dropKeys ?? []), ...dropKeys])], oldFingerprints: [...new Set([...(owed?.oldFingerprints ?? []), ...oldFingerprints])] });
   const removed: string[] = [];
   const failed: string[] = [];
   for (const [i, key] of targets.entries()) {
@@ -517,7 +524,7 @@ async function resetLocked(deps: KeysDeps, username: string, ref: ForgeRef, all:
     .join(", and ");
   await addKey(ref, deps, publicKey, `${stand}.`);
   const fingerprint = await viaSshKeygen("reset", () => deps.fingerprint(publicKey));
-  const linked = await linkKey(deps, { slug, username, publicKey, dropKeys, oldFingerprint });
+  const linked = await linkKey(deps, { slug, username, publicKey, dropKeys, oldFingerprints });
   return {
     ...(linked === null ? {} : { linked }),
     fingerprint,

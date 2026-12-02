@@ -282,6 +282,7 @@ function usageError(deps: TeamDeps, json: boolean, title: string, usage: string)
 
 /** rt declining by policy rather than failing: a person reads a refused line, never a failure block. */
 const REFUSAL_CODES = new Set([
+  "members-remove-owner",
   "team-push-skipped",
   "not-on-team",
   "team-pull-only",
