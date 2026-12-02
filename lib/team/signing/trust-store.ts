@@ -159,6 +159,7 @@ export async function writeScopeCopy(git: Git, org: string, branch: string, scop
     files.push({ path: f.path, mode: f.mode, oid: e.oid, sha256: f.sha256 });
   }
   const contents = await blobs(git, files.map((f) => f.oid));
+  mkdirDurable(dirname(dest));
   const staging = `${dest}.tmp-${process.pid}-${Math.random().toString(36).slice(2)}`;
   try {
     files.forEach((f, i) => {
@@ -183,6 +184,23 @@ export async function writeScopeCopy(git: Git, org: string, branch: string, scop
   }
   // Not swallowed: a record must never be saved naming a copy whose folder entry may not survive a crash.
   syncDir(dirname(dest));
+}
+
+/**
+ * Makes `dir` and any missing folder above it, syncing each new folder's parent once it exists, so a record saved
+ * later never names a copy whose path a crash could lose.
+ */
+function mkdirDurable(dir: string): void {
+  const missing: string[] = [];
+  for (let at = dir; !existsSync(at); at = dirname(at)) missing.unshift(at);
+  for (const folder of missing) {
+    try {
+      mkdirSync(folder, { mode: 0o700 });
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+    }
+    syncDir(dirname(folder));
+  }
 }
 
 /** `dir` and every folder under it, deepest first. */

@@ -105,6 +105,26 @@ describe("trust record", () => {
     expect(statSync(join(dir, TEAM_STORE)).mode & 0o777).toBe(0o600);
   });
 
+  test("a branch's first copy syncs every folder it creates into its parent before it is published", async () => {
+    const w = await chainWorld();
+    saveTrustRecord(await freshRecord(w));
+    const hash = (await link(w, "team:widgets", w.conversion)).manifestHash;
+    const fs = await import("fs");
+    const open = fs.openSync;
+    const synced: string[] = [];
+    const spy = spyOn(fs, "openSync").mockImplementation(((path: string, flags: string, mode?: number) => {
+      if (flags === "r") synced.push(String(path));
+      return open(path, flags, mode);
+    }) as typeof fs.openSync);
+    try {
+      await writeScopeCopy(w.git, "acme", "main", "team:widgets", w.conversion, hash);
+    } finally {
+      spy.mockRestore();
+    }
+    const org = trustOrgDir("acme");
+    for (const parent of [org, join(org, "copies"), join(org, "copies", "main")]) expect(synced).toContain(parent);
+  });
+
   test("a copy whose folder sync failed after the rename is synced on the next write before any record names it", async () => {
     const w = await chainWorld();
     const hash = (await link(w, "team:widgets", w.conversion)).manifestHash;
