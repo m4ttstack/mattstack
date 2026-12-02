@@ -669,13 +669,23 @@ describe("usher round 8: the pending record", () => {
 });
 
 describe("CodeRabbit on 8e84b43: lock markers", () => {
-  test("a marker older than ten minutes is cleared even when its pid answers", async () => {
+  test("a marker whose pid now belongs to a process started at another time is cleared", async () => {
     const { deps } = world("owner1");
     deps.probes.mkdirp(keysLockPath(HOME));
-    const old = `${keysLockPath(HOME)}/reused`;
-    deps.probes.writeFile(old, `${Date.now() - 3_600_000} ${process.pid}-reused`);
+    const reused = `${keysLockPath(HOME)}/reused`;
+    deps.probes.writeFile(reused, `${Date.now()} ${process.pid}-reused ${Math.round(performance.timeOrigin) - 3_600_000}`);
     expect((await resetKeys(await keysContext(deps, ARGS), { ...deps, lockWaitMs: 1 }, false)).registered).toBe(true);
-    expect(deps.probes.exists(old)).toBe(false);
+    expect(deps.probes.exists(reused)).toBe(false);
+  });
+
+  test("a live holder's marker is never cleared for its age", async () => {
+    const { keychain, deps } = world("owner1");
+    await ensureSigningKey(keychain);
+    deps.probes.mkdirp(keysLockPath(HOME));
+    const holder = `${keysLockPath(HOME)}/holder`;
+    deps.probes.writeFile(holder, `${Date.now() - 3_600_000} ${process.pid}-holder ${Math.round(performance.timeOrigin)}`);
+    await expect(resetKeys(await keysContext(deps, ARGS), { ...deps, lockWaitMs: 1 }, false)).rejects.toMatchObject({ code: "keys-busy" });
+    expect(deps.probes.exists(holder)).toBe(true);
   });
 
   test("each announce uses a fresh marker name, so a withdrawn marker's path is never published again", async () => {
@@ -706,6 +716,40 @@ describe("CodeRabbit on 8e84b43: lock markers", () => {
     expect((await registerKey(await keysContext(deps, ARGS), { ...deps, probes, lockWaitMs: 1 })).registered).toBe(true);
     expect(published.length).toBeGreaterThanOrEqual(2);
     expect(new Set(published).size).toBe(published.length);
+  });
+});
+
+describe("talia #9622: a reset stopped after the new key, and what a reset revoked", () => {
+  test("a reset stopped after the keychain changed but before the forge took the new key is finished, not started again", async () => {
+    let failAdd = false;
+    const { forge, keychain, deps } = world("owner1", {}, {
+      wrap: (exec) => (argv, opts) => (failAdd && /POST \/user\/ssh_signing_keys/.test(argv.join(" ")) ? { code: 1, stdout: '{"message":"Server Error"}', stderr: "gh: Server Error (HTTP 502)" } : exec(argv, opts)),
+    });
+    const ctx = await keysContext(deps, ARGS);
+    await registerKey(ctx, deps);
+    failAdd = true;
+    await expect(resetKeys(ctx, deps, false)).rejects.toMatchObject({ code: "keys-forge-unreachable" });
+    const newItem = keychain.item;
+    expect(forge.keys().owner1 ?? []).toHaveLength(0);
+    failAdd = false;
+    const done = await resetKeys(ctx, deps, false);
+    expect(keychain.item).toBe(newItem);
+    expect(done).toMatchObject({ minted: false, added: true, revoked: true });
+    expect(forge.keys().owner1).toHaveLength(1);
+    expect(deps.probes.exists(keysResetPendingPath(HOME))).toBe(false);
+  });
+
+  test("the reset output says whether the old key was revoked", async () => {
+    const { deps, printed } = world("owner1");
+    const ctx = await keysContext(deps, ARGS);
+    const fresh = await resetKeys(ctx, deps, false);
+    expect(fresh.revoked).toBe(false);
+    expect(renderPlain(keysBlocks("reset", fresh))).toContain("no old key was revoked");
+    const again = await resetKeys(ctx, deps, false);
+    expect(again.revoked).toBe(true);
+    expect(renderPlain(keysBlocks("reset", again))).toContain("revoked the old one");
+    await teamKeysReset([...ARGS, "--json"], {}, deps);
+    expect(JSON.parse(printed.at(-1)!)).toMatchObject({ revoked: true });
   });
 });
 

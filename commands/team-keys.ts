@@ -16,6 +16,7 @@ import { hostname as osHostname } from "os";
 import { join } from "path";
 import type { CommandContext } from "../lib/command-tree.ts";
 import { exitUserError, UserActionableError } from "../lib/errors.ts";
+import { childEnv } from "../lib/subprocess.ts";
 import { dirname } from "path";
 import { orgDirUnder, orgsDirUnder } from "../lib/rt-paths.ts";
 import { envelope } from "../lib/setup/contract.ts";
@@ -93,6 +94,8 @@ export interface KeysResult {
   added: boolean;
   /** Reset only: keys titled `mattstack ` still on the account besides the new one. */
   leftOnForge?: number;
+  /** Reset only: an old key of this Mac's came off the forge, as against only a new key going on. */
+  revoked?: boolean;
   previousFound?: boolean;
 }
 
@@ -242,7 +245,8 @@ export function keysResetPendingPath(home: string): string {
 }
 
 /** `publicKey`: this Mac's own key when the reset was taking it off the forge (else null); `targets`: every key that reset set out to remove. */
-type ResetPending = { publicKey: string | null; account: string | null; slug: string | null; targets: OwnSigningKey[] };
+/** `phase: "replaced"`: the keychain already holds `newKey` and the forge may not have it yet; `revoked`: whether that run took any old key off. */
+type ResetPending = { publicKey: string | null; account: string | null; slug: string | null; targets: OwnSigningKey[]; phase?: "replaced"; newKey?: string; revoked?: boolean };
 
 /** Written aside and renamed into place, so a reader never sees it empty or half written. */
 function writeAtomically(p: Probes, path: string, text: string): void {
@@ -266,6 +270,7 @@ function readPending(p: Probes): ResetPending | null {
       account: typeof parsed.account === "string" ? parsed.account : null,
       slug: typeof parsed.slug === "string" ? parsed.slug : null,
       targets: Array.isArray(parsed.targets) ? parsed.targets.filter((t): t is OwnSigningKey => typeof t?.id === "string" && typeof t?.key === "string") : [],
+      ...(parsed.phase === "replaced" && typeof parsed.newKey === "string" ? { phase: "replaced" as const, newKey: parsed.newKey, revoked: parsed.revoked === true } : {}),
     };
   }
   return { publicKey: raw, account: null, slug: null, targets: [] };
@@ -277,8 +282,34 @@ export function keysLockPath(home: string): string {
 
 /** With the default 200 ms pause, about 30 s: a reset makes several forge calls, so the wait outlasts one. */
 const LOCK_TRIES = 150;
-/** Far longer than any run, so a marker this old was left by a run killed before cleanup, even if its pid now belongs to another process. */
-const MARKER_STALE_MS = 10 * 60_000;
+/** ps prints a start time to the second, so a matching holder is within this of its recorded start. */
+const START_SLACK_MS = 3_000;
+
+/**
+ * When a running process started, from ps's elapsed time (`[[dd-]hh:]mm:ss`),
+ * which needs no time zone; null when ps cannot say.
+ */
+function processStartedAt(pid: number): number | null {
+  const r = Bun.spawnSync(["ps", "-o", "etime=", "-p", String(pid)], { env: childEnv(), stdout: "pipe", stderr: "pipe" });
+  if (r.exitCode !== 0) return null;
+  const m = /^(?:(?:(\d+)-)?(\d+):)?(\d+):(\d+)$/.exec(new TextDecoder().decode(r.stdout).trim());
+  if (!m) return null;
+  const [days, hours, minutes, seconds] = [m[1], m[2], m[3], m[4]].map((part) => Number(part ?? 0)) as [number, number, number, number];
+  return Date.now() - (((days * 24 + hours) * 60 + minutes) * 60 + seconds) * 1000;
+}
+
+/**
+ * A marker's holder is alive when its pid runs and, if the marker recorded
+ * when that process started, the process now on that pid started then too: a
+ * reused pid is a different process. Age never decides it, so a holder
+ * suspended for any length of time keeps its lock.
+ */
+function holderAlive(pid: number, startedAt: number | null): boolean {
+  if (!processAlive(pid)) return false;
+  if (startedAt === null) return true;
+  const actual = processStartedAt(pid);
+  return actual === null || Math.abs(actual - startedAt) < START_SLACK_MS;
+}
 
 /**
  * One register or reset at a time on this Mac: the key is per Mac, and two
@@ -304,9 +335,8 @@ async function withKeysLock<T>(deps: KeysDeps, verb: Verb, run: () => Promise<T>
     for (const name of p.readDir(dir)) {
       const path = join(dir, name);
       if (name.startsWith(".") || path === mine || !p.exists(path)) continue;
-      const stamp = /^(\d+) (\d+)-/.exec(p.readFile(path) ?? "");
-      const fresh = stamp !== null && Date.now() - Number(stamp[1]) < MARKER_STALE_MS;
-      if (fresh && processAlive(Number(stamp![2]))) live.push(name);
+      const stamp = /^\d+ (\d+)-\S*(?: (\d+))?/.exec(p.readFile(path) ?? "");
+      if (stamp !== null && holderAlive(Number(stamp[1]), stamp[2] === undefined ? null : Number(stamp[2]))) live.push(name);
       else p.removeFile(path);
     }
     return live;
@@ -315,7 +345,7 @@ async function withKeysLock<T>(deps: KeysDeps, verb: Verb, run: () => Promise<T>
     mine = join(dir, `${me}-${++attempt}`);
     const aside = join(dir, `.tmp-${me}-${attempt}`);
     try {
-      p.writeFile(aside, `${Date.now()} ${me}`);
+      p.writeFile(aside, `${Date.now()} ${me} ${Math.round(performance.timeOrigin)}`);
       p.rename(aside, mine);
     } catch (err) {
       p.removeFile(aside);
@@ -425,6 +455,14 @@ async function resetLocked(deps: KeysDeps, username: string, ref: ForgeRef, all:
   if (own === "unknown") throw unreachable(again);
   const current = await currentPublicKey(deps);
   const ours = rtKeys(ref, own);
+  const pendingPath = keysResetPendingPath(deps.probes.home);
+  // An earlier reset on this account already put a new key in the keychain: finish it by adding that key, never start another rotation.
+  if (pending && pending.account?.toLowerCase() === account && pending.phase === "replaced" && pending.newKey === current && current !== null) {
+    const onForge = own.some((key) => key.key === current);
+    if (!onForge) await addKey(ref, deps, current, "This Mac's keychain already holds the new key from the reset that stopped.");
+    deps.probes.removeFile(pendingPath);
+    return { fingerprint: await viaSshKeygen("reset", () => deps.fingerprint(current)), registered: true, removed: [], minted: false, added: !onForge, leftOnForge: ours.filter((key) => key.key !== current).length, previousFound: true, revoked: pending.revoked === true };
+  }
   // An earlier reset on this account that stopped partway is finished first: its keys still on the account are removed too.
   const leftover = pending && pending.account?.toLowerCase() === account ? pending.targets.filter((t) => ours.some((key) => key.id === t.id)) : [];
   const chosen = all ? ours : ours.filter((key) => key.key === current);
@@ -433,7 +471,6 @@ async function resetLocked(deps: KeysDeps, username: string, ref: ForgeRef, all:
 
   // Old keys come off the account before the keychain changes: a stop here leaves this Mac's key as it was, so the same reset can run again.
   // The pending record keeps register from putting the old key back if this run stops before the keychain changes.
-  const pendingPath = keysResetPendingPath(deps.probes.home);
   // Only when this Mac's own key is about to come off the forge: with nothing of it removed, register has nothing to refuse.
   if (targets.length > 0) {
     // A retry keeps the key an earlier run already took off the forge, so register still refuses it.
@@ -456,11 +493,13 @@ async function resetLocked(deps: KeysDeps, username: string, ref: ForgeRef, all:
   }
 
   const { publicKey, previous } = await fromKeychain("reset", () => replaceSigningKey(deps.keychain));
-  deps.probes.removeFile(pendingPath);
+  // Kept until the forge has the new key, so a retry finishes this rotation rather than starting another.
+  writeAtomically(deps.probes, pendingPath, JSON.stringify({ publicKey: null, account, slug, targets: [], phase: "replaced", newKey: normalizeKey(publicKey), revoked: removed.length > 0 }));
   const stand = ["This Mac's keychain already holds the new key", removed.length > 0 ? `the old key is off your forge account (${removed.join(", ")})` : null]
     .filter((part): part is string => part !== null)
     .join(", and ");
   await addKey(ref, deps, publicKey, `${stand}.`);
+  deps.probes.removeFile(pendingPath);
   const fingerprint = await viaSshKeygen("reset", () => deps.fingerprint(publicKey));
   return {
     fingerprint,
@@ -470,6 +509,7 @@ async function resetLocked(deps: KeysDeps, username: string, ref: ForgeRef, all:
     added: true,
     leftOnForge: ours.length - targets.length,
     previousFound: previous !== null,
+    revoked: removed.length > 0,
   };
 }
 
@@ -505,7 +545,15 @@ const ROLE_WORDS: Record<OrgRole["kind"], string> = { "org-owner": "org owner", 
 /** `org` is " --team <slug>" on a Mac with more than one org, so the commands shown act on the same one. */
 export function keysBlocks(verb: "register" | "reset", result: KeysResult, org = ""): Block[] {
   const blocks: Block[] = [
-    out.line("done", verb === "register" ? "This Mac's signing key is on your forge account" : "This Mac has a new signing key on your forge account", result.added ? "added just now" : "already there"),
+    out.line(
+      "done",
+      verb === "register"
+        ? "This Mac's signing key is on your forge account"
+        : result.revoked
+          ? "Replaced this Mac's signing key and revoked the old one"
+          : "Replaced this Mac's signing key; no old key was revoked",
+      result.added ? "added just now" : "already there",
+    ),
     out.kv("fingerprint", result.fingerprint),
   ];
   if (verb === "reset") {
@@ -561,7 +609,7 @@ export async function teamKeysReset(args: string[], _ctx: CommandContext = {}, d
   try {
     ctx = await keysContext(deps, args, "reset");
     const result = await resetKeys(ctx, deps, args.includes("--all"));
-    if (json) return deps.print(JSON.stringify(envelope({ fingerprint: result.fingerprint, registered: result.registered, removed: result.removed, added: result.added, leftOnForge: result.leftOnForge ?? 0 })));
+    if (json) return deps.print(JSON.stringify(envelope({ fingerprint: result.fingerprint, registered: result.registered, removed: result.removed, added: result.added, leftOnForge: result.leftOnForge ?? 0, revoked: result.revoked === true })));
     out.print(...keysBlocks("reset", result, orgFlag(ctx)));
   } catch (err) {
     exitKeysError(withOrg(err, ctx), json, deps);
