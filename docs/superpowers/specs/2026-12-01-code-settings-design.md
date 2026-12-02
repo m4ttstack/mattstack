@@ -17,7 +17,9 @@ reads the setting runs it in the same sandbox.
 This builds on signed org data
 (`docs/superpowers/specs/2026-12-01-signed-org-data-design.md`): team code
 is a file in the team's signed scope, so only an owner's signed change can
-alter what runs on a teammate's Mac.
+alter what runs on a teammate's Mac. Code settings are built after signed
+org data has shipped (layout 6). On an org that is not signed, team code
+does not run: every function runs its default.
 
 ## Goals
 
@@ -113,10 +115,23 @@ default.
 
 ### The board four
 
-The board's MR (`BoardMR`, the forge-neutral row the board already
-fetches, Slack post included) is the input. `ctx` carries what the row
-does not: `me` (this board's user), `now` (an ISO time), and the team's
-roster usernames.
+The input is the board's MR, through a stable type made for team code:
+`CodeMR` (version 1), a forge-neutral view the board maps from its own
+`BoardMR` (Slack post, labels, draft, reviewers and their states, threads,
+blockers, CI, approvals). The board keeps changing `BoardMR` freely;
+`CodeMR` only grows, or gets a new version, on purpose, and the mapping
+keeps saved code working. A field that is fetched late (by the discussions
+fetch) is typed as optional, so code has to handle its absence.
+
+Saved team code is re-type-checked against the current `CodeMR` when the
+board starts and when the console loads the setting. A failure warns the
+team's owners before it bites; at run time the function still falls back
+to the default (below). A test in the board suite type-checks every
+default function against `CodeMR`, so a board change that breaks the
+mapping fails CI.
+
+`ctx` carries what the row does not: `me` (this board's user), `now` (an
+ISO time), and the team's roster usernames.
 
 | Function | Returns | Replaces |
 |---|---|---|
@@ -138,10 +153,19 @@ The defaults reproduce today's default behaviour exactly.
 The board server runs the functions, not the browser:
 
 - Once per data refresh, one sandbox call per function over every row
-  (the spike's batched path), and attaches the results to each row in the
-  payload.
+  (the spike's batched path), all four functions, and attaches the results
+  to each row in the payload: its ready reason, its ready plan, its author
+  turn and its reviewer turn.
 - On later refreshes, only rows whose MR changed since the last run.
-- `readyActions` runs when someone marks an MR ready, for that MR.
+- Marking an MR ready carries out that row's plan, re-run for that MR at
+  click time so it is current.
+
+Because each row carries its plan, the row's Ready actions menu still
+lists each planned action and can run one alone (`runReadyActions`'s
+`which` path), and "Set to ready" still leads the menu when the plan has
+actions besides clearing draft and no ready reason shows. `readyCanMatch`
+goes away: a function cannot be inspected for whether it can ever match,
+so the Ready and Not posted Show items are always offered.
 
 The client stops computing ready and turns itself (`turn.ts`, `ready.ts`'s
 `readySignal`, `needs-me.ts`, `view.ts`, `row-actions.ts`) and reads the
@@ -186,7 +210,8 @@ Code replaces the switches; there is one way to configure each setting.
 A conversion writes each team's current `board.ready`, `board.readyActions`
 and `board.turn` values as generated functions in the team's `code/`
 folder, signed by the owner who runs it, and removes the old keys. A team
-that set nothing gets no file and runs the default.
+that set nothing gets no file and runs the default. Personal (user-scope)
+values of the three keys are dropped; nobody has one today.
 
 ### Later hosts
 
@@ -212,6 +237,9 @@ Each gets its own spec section and plan when it comes up.
 - The editor lives on the console settings page.
 - QuickJS everywhere, after the spike.
 - `rt.roles` stays data; tabs come later.
+- Personal values of the old keys are dropped.
+- Team code reads a stable, versioned `CodeMR`, and saved code is
+  re-type-checked when the board starts and in the console.
 
 ## My calls (the builder may revisit)
 
@@ -226,6 +254,9 @@ Each gets its own spec section and plan when it comes up.
   for changed rows after that.
 - A failing function falls back to the default and warns.
 - Limits: 50 ms per call and 16 MB per sandbox.
+- Code settings wait for signed org data; unsigned orgs run the defaults.
+- `readyActions` runs on every refresh too, so the row menu keeps working;
+  the Ready and Not posted Show items are always offered.
 
 ## Left to the builder
 
