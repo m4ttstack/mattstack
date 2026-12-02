@@ -80,14 +80,17 @@ async function signScopeAs(o: Omit<RevertInput, "allow">, s: { base: AcceptedLin
   const contentTree = new Map((await lsTree(o.git, s.content.commit)).map((e) => [e.path, e]));
   const stage = async (ix: GitRunner, head: string): Promise<void> => {
     const keep = new Set(listed.body.files.map((f) => f.path));
+    const lines: string[] = [];
     for (const e of await lsTree(o.git, head)) {
-      if (e.path !== manifestPath(o.scope) && scopeOf(e.path, teams) === o.scope && !keep.has(e.path)) await mustRun(ix, ["update-index", "--force-remove", "--", e.path]);
+      if (e.path !== manifestPath(o.scope) && scopeOf(e.path, teams) === o.scope && !keep.has(e.path)) lines.push(`0 ${"0".repeat(e.oid.length)}\t${e.path}`);
     }
     for (const f of listed.body.files) {
       const e = contentTree.get(f.path);
       if (e === undefined) throw new Error(`${f.path} is missing at ${s.content.commit}`);
-      await mustRun(ix, ["update-index", "--add", "--cacheinfo", `${f.mode},${e.oid},${f.path}`]);
+      lines.push(`${f.mode} ${e.oid}\t${f.path}`);
     }
+    // One process for every path: a removal is mode 0 in the same list.
+    if (lines.length > 0) await mustRun(ix, ["update-index", "-z", "--index-info"], lines.map((l) => `${l}\0`).join(""));
   };
   const r = await commitSigned({
     git: o.git,

@@ -130,8 +130,8 @@ async function restoreOnce(o: { git: Git; p: Probes; record: TrustRecord; tip: s
         const key = (es: typeof mine) => es.map((e) => `${e.path} ${e.mode} ${e.oid}`).sort().join("\n");
         if (key(mine) === key(theirs)) continue;
         fixes.push(scope);
-        for (const e of theirs) await mustRun(wt, ["rm", "-q", "--cached", "--", e.path]);
-        for (const e of mine) await mustRun(wt, ["update-index", "--add", "--cacheinfo", `${e.mode},${e.oid},${e.path}`]);
+        const lines = [...theirs.map((e) => `0 ${"0".repeat(e.oid.length)}\t${e.path}`), ...mine.map((e) => `${e.mode} ${e.oid}\t${e.path}`)];
+        if (lines.length > 0) await mustRun(wt, ["update-index", "-z", "--index-info"], lines.map((l) => `${l}\0`).join(""));
       }
       if (fixes.length > 0) {
         await mustRun(wt, ["checkout-index", "-a", "-f"]);

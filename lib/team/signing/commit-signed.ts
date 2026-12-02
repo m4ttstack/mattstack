@@ -7,7 +7,7 @@ import { orgIsSigned } from "../../../packages/rt-client/src/settings/trust-serv
 import type { Probes } from "../../setup/probes.ts";
 import { classifyOrgLink, MARKER_REL, orgLinkRefusal, orgStateFrom, parseKeyDirectoryStrict, promotedOwners, teamLinkRefusal, type KeyDirectory, type OrgState } from "./authority.ts";
 import { forgeRefOf, listSigningKeys } from "./forge-keys.ts";
-import { blob, lsTree, type Git } from "./git.ts";
+import { blob, blobs, lsTree, type Git } from "./git.ts";
 import { gitRunner, GitStepError, mustRun, zList, type GitRunner } from "./git-run.ts";
 import { changedPaths, KEYS_REL, manifestHash, manifestPath, parseManifest, sameFiles, serializeManifest } from "./manifest.ts";
 import { scopeOf, scopesAt, type ScopeSnapshot } from "./scopes.ts";
@@ -67,13 +67,19 @@ function outcomeHold(scope: ScopeId, kind: string): string {
   return `rt can't check ${name} right now, so it will not sign on top of it.`;
 }
 
+/** Lists only `paths`, never the whole tree, then reads their blobs in one batch. */
 async function readTexts(git: Git, treeish: string, paths: string[]): Promise<Map<string, string | null>> {
-  const tree = new Map((await lsTree(git, treeish)).map((e) => [e.path, e]));
-  const out = new Map<string, string | null>();
-  for (const p of paths) {
-    const e = tree.get(p);
-    out.set(p, e === undefined || e.type !== "blob" ? null : new TextDecoder().decode(await blob(git, e.oid)));
+  const listed = await git.run(["ls-tree", "-z", "--full-tree", treeish, "--", ...paths]);
+  if (listed.code !== 0) throw new Error(`git ls-tree failed (exit ${listed.code})`);
+  const found = new Map<string, string>();
+  for (const row of listed.stdout.split("\0")) {
+    const m = /^\d+ blob ([0-9a-f]{40,64})\t(.+)$/.exec(row);
+    if (m !== null) found.set(m[2]!, m[1]!);
   }
+  const wanted = paths.filter((p) => found.has(p));
+  const bodies = await blobs(git, wanted.map((p) => found.get(p)!));
+  const out = new Map<string, string | null>(paths.map((p) => [p, null]));
+  wanted.forEach((p, i) => out.set(p, new TextDecoder().decode(bodies[i]!)));
   return out;
 }
 
