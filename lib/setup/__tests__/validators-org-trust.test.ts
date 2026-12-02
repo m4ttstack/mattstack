@@ -127,4 +127,21 @@ describe("org.trust", () => {
     process.env.HOME = "/nonexistent-home";
     expect(orgTrustRow(p)).toMatchObject({ status: "ready" });
   });
+
+  test("a team whose name begins a phrase does not stop that phrase being capitalised", () => {
+    seedOrg({ org: "acme", layout: 6, username: "dev3", roles: { admins: ["dev1"], teams: { can: { owners: ["dev2"] } } }, teams: { can: {} } });
+    fakeHead("acme", SHA_A);
+    writeFileSync(join(home, ".mattstack", "orgs", "acme", ".git", "config"), "");
+    writeTrustRecord("acme", { serve: { org: { mode: "copy", manifestHash: HASH_1 }, "team:can": { mode: "copy", manifestHash: HASH_2 } }, scopes: { org: link(HASH_1), "team:can": link(HASH_2) } });
+    const path = trustRecordPath("acme", "main");
+    writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, "utf8")), outcomes: { org: { kind: "unverifiable", at: link(HASH_1) }, "team:can": accepted(HASH_2) } }));
+    expect(orgTrustRow(p)).toMatchObject({ detail: "Can't check the org right now" });
+  });
+
+  test("an unreadable record's steps are the two re-anchor steps", () => {
+    clone(6);
+    mkdirSync(dirname(trustRecordPath("acme", "main")), { recursive: true });
+    writeFileSync(trustRecordPath("acme", "main"), "{ broken");
+    expect(orgTrustRow(p)?.action).toMatchObject({ type: "steps", steps: ["Ask an org admin to re-anchor this Mac: rt team anchor issue dev3", "Then run: rt team anchor accept"] });
+  });
 });

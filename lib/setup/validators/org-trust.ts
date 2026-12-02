@@ -52,7 +52,7 @@ function heldLines(record: TrustRecord): string[] {
 
 /** Capitalised for a person, unless the line opens with a team's name, which is a slug and keeps its spelling. */
 function sentence(text: string, teams: string[]): string {
-  return teams.some((team) => text.startsWith(team)) ? text : text.charAt(0).toUpperCase() + text.slice(1);
+  return teams.some((team) => text.startsWith(`${team} `) || text.startsWith(`${team}'`)) ? text : text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 function steps(lines: string[]): Action {
@@ -79,12 +79,12 @@ export function orgTrustRow(p: Probes): Row | null {
   }
   const you = readTeamLocal(p, org).forgeUsername ?? "<your username>";
   const accept = "Then run: rt team anchor accept";
-  const reAnchor = [RE_ANCHOR, `Ask an org admin to re-anchor this Mac: rt team anchor issue ${you}`, accept];
+  const reAnchor = [`Ask an org admin to re-anchor this Mac: rt team anchor issue ${you}`, accept];
   let record: TrustRecord | null;
   try {
     record = loadTrustRecord(org, branch, p.home);
   } catch {
-    return row({ ...base, status: "needs-you", detail: sentence(RE_ANCHOR, []), action: steps(reAnchor.slice(1)) });
+    return row({ ...base, status: "needs-you", detail: sentence(RE_ANCHOR, []), action: steps(reAnchor) });
   }
   if (record === null) {
     const ask = `Ask an org admin to anchor this Mac: rt team anchor issue ${you}`;
@@ -94,6 +94,6 @@ export function orgTrustRow(p: Probes): Row | null {
   if (lines.length === 0) return row({ ...base, status: "ready", detail: "Every part of the org this Mac reads is checked and accepted" });
   const teams = Object.keys({ ...record.serve, ...record.outcomes }).filter((s) => s !== "org").map((s) => s.slice("team:".length));
   const shown = lines.filter((line) => line !== RE_ANCHOR).map((line) => sentence(line, teams));
-  const remedy = lines.includes(RE_ANCHOR) ? reAnchor.slice(1) : [];
+  const remedy = lines.includes(RE_ANCHOR) ? reAnchor : [];
   return row({ ...base, status: "needs-you", detail: sentence(lines.join("; "), teams), action: steps([...shown, ...remedy]) });
 }
