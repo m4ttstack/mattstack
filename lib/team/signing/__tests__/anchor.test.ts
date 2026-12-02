@@ -139,7 +139,7 @@ describe("anchors", () => {
     expect(loadTrustRecord("acme", "main")).toEqual(record);
   });
 
-  test("a re-anchor whose first walk fails puts back the record this Mac had", async () => {
+  test("a re-anchor whose walk fails keeps the record this Mac had", async () => {
     const w = await chainWorld();
     const record = await adminRecord(w);
     const anchor = anchorFrom(record);
@@ -149,72 +149,36 @@ describe("anchors", () => {
     expect(loadTrustRecord("acme", "main")).toEqual(record);
   });
 
-  test("a seed whose save fails after its rename is taken back: the old record returns, or a first seed goes", async () => {
-    const w = await chainWorld();
-    const record = await adminRecord(w);
-    const anchor = anchorFrom(record);
-    const fs = await import("fs");
-    const open = fs.openSync;
-    const failingOnce = () => {
-      let failed = false;
-      return spyOn(fs, "openSync").mockImplementation(((path: string, flags: string, mode?: number) => {
-        if (!failed && flags === "r" && String(path) === trustOrgDir("acme") && loadTrustRecord("acme", "main")?.serve && Object.keys(loadTrustRecord("acme", "main")!.serve).length === 0) {
-          failed = true;
-          throw new Error("EIO: the folder could not be synced");
-        }
-        return open(path, flags, mode);
-      }) as typeof fs.openSync);
-    };
-    let spy = failingOnce();
-    try {
-      await expect(acceptAnchor({ org: "acme", anchor, git: w.git, live: w.live, knownIdentity: null, discardRecord: true })).rejects.toThrow("EIO");
-    } finally {
-      spy.mockRestore();
-    }
-    expect(loadTrustRecord("acme", "main")).toEqual(record);
-    forget();
-    spy = failingOnce();
-    try {
-      await expect(acceptAnchor({ org: "acme", anchor, git: w.git, live: w.live, knownIdentity: null, discardRecord: false })).rejects.toThrow("EIO");
-    } finally {
-      spy.mockRestore();
-    }
-    expect(loadTrustRecord("acme", "main")).toBeNull();
-  });
 
-  test("a first walk whose record fails after it is published is taken back too: the old record returns, or a first record goes", async () => {
+
+  test("an accept publishes one complete walked record: a failure after its rename leaves that record, never an unwalked one", async () => {
     const w = await chainWorld();
     const record = await adminRecord(w);
     const anchor = anchorFrom(record);
-    await w.change({ scope: "team:widgets", edit: setTitle("later"), signer: "dev2" });
+    const tip = (await w.change({ scope: "team:widgets", edit: setTitle("later"), signer: "dev2" })).commit;
     const fs = await import("fs");
     const open = fs.openSync;
-    const failingOnce = () => {
+    for (const discardRecord of [true, false]) {
+      if (!discardRecord) forget();
       let failed = false;
-      return spyOn(fs, "openSync").mockImplementation(((path: string, flags: string, mode?: number) => {
-        const walked = () => Object.keys(loadTrustRecord("acme", "main")?.serve ?? {}).length > 0 && loadTrustRecord("acme", "main")?.state.mark !== record.state.mark;
-        if (!failed && flags === "r" && String(path) === trustOrgDir("acme") && walked()) {
+      const spy = spyOn(fs, "openSync").mockImplementation(((path: string, flags: string, mode?: number) => {
+        // Every save on disk before the publish is the admin's own record; fail the publish's folder sync once.
+        if (!failed && flags === "r" && String(path) === trustOrgDir("acme") && loadTrustRecord("acme", "main")?.state.mark === tip) {
           failed = true;
           throw new Error("EIO: the folder could not be synced");
         }
         return open(path, flags, mode);
       }) as typeof fs.openSync);
-    };
-    let spy = failingOnce();
-    try {
-      await expect(acceptAnchor({ org: "acme", anchor, git: w.git, live: w.live, knownIdentity: null, discardRecord: true })).rejects.toThrow("EIO");
-    } finally {
-      spy.mockRestore();
+      try {
+        await expect(acceptAnchor({ org: "acme", anchor, git: w.git, live: w.live, knownIdentity: null, discardRecord })).rejects.toThrow("EIO");
+      } finally {
+        spy.mockRestore();
+      }
+      const onDisk = loadTrustRecord("acme", "main")!;
+      expect(onDisk.state.mark).toBe(tip);
+      expect(onDisk.outcomes.org?.kind).toBe("accepted");
+      expect(Object.keys(onDisk.serve).length).toBeGreaterThan(0);
     }
-    expect(loadTrustRecord("acme", "main")).toEqual(record);
-    forget();
-    spy = failingOnce();
-    try {
-      await expect(acceptAnchor({ org: "acme", anchor, git: w.git, live: w.live, knownIdentity: null, discardRecord: false })).rejects.toThrow("EIO");
-    } finally {
-      spy.mockRestore();
-    }
-    expect(loadTrustRecord("acme", "main")).toBeNull();
   });
 
   test("a Mac holding a record refuses an anchor without discardRecord", async () => {
