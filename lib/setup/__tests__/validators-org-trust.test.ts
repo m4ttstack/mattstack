@@ -62,9 +62,9 @@ describe("org.trust", () => {
     clone(6);
     const cases: [Record<string, unknown>, string][] = [
       [{ kind: "unverifiable", at: link(HASH_2) }, "Can't check widgets right now"],
-      [{ kind: "tampered", at: link(HASH_2), reason: "x" }, "Widgets was changed outside mattstack"],
+      [{ kind: "tampered", at: link(HASH_2), reason: "x" }, "widgets was changed outside mattstack"],
       [{ kind: "rewound" }, "Waiting for an owner to restore widgets"],
-      [{ kind: "stale-signer", at: link(HASH_2), tip: SHA_A }, "Widgets' latest change was signed by someone who no longer has access"],
+      [{ kind: "stale-signer", at: link(HASH_2), tip: SHA_A }, "widgets' latest change was signed by someone who no longer has access"],
       [{ kind: "cant-bridge", at: link(HASH_2), reason: "x" }, "Ask an org admin to re-anchor this Mac"],
     ];
     for (const [outcome, line] of cases) {
@@ -78,7 +78,7 @@ describe("org.trust", () => {
     recordWith({ org: { kind: "unverifiable", at: link(HASH_1) }, "team:widgets": { kind: "tampered", at: link(HASH_2), reason: "x" } });
     const row = orgTrustRow(p)!;
     expect(row.detail).toBe("Can't check the org right now; widgets was changed outside mattstack");
-    expect(row.action).toMatchObject({ type: "steps", steps: ["can't check the org right now", "widgets was changed outside mattstack"] });
+    expect(row.action).toMatchObject({ type: "steps", steps: ["Can't check the org right now", "widgets was changed outside mattstack"] });
   });
 
   test("a record rt cannot read asks for a re-anchor", () => {
@@ -112,7 +112,7 @@ describe("org.trust", () => {
     clone(6);
     expect(orgTrustRow(p)?.action).toMatchObject({ type: "steps", steps: ["Ask an org admin to anchor this Mac: rt team anchor issue dev3", "Then run: rt team anchor accept"] });
     recordWith({ org: accepted(HASH_1), "team:widgets": { kind: "cant-bridge", at: link(HASH_2), reason: "x" } });
-    expect(orgTrustRow(p)?.action).toMatchObject({ type: "steps", steps: ["ask an org admin to re-anchor this Mac", "Ask an org admin to run: rt team anchor issue dev3", "Then run: rt team anchor accept"] });
+    expect(orgTrustRow(p)?.action).toMatchObject({ type: "steps", steps: ["Ask an org admin to re-anchor this Mac: rt team anchor issue dev3", "Then run: rt team anchor accept"] });
   });
 
   test("a detached org copy with no remembered data branch says so", () => {
