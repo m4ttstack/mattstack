@@ -569,6 +569,14 @@ describe("joinRedeem", () => {
     expect(order).toEqual(["anchor", "roster fetch"]);
   });
 
+  test("a roster pull the check held says why, and leaves the invite unused", async () => {
+    const p = redeemProbes({ files: { [ORG_STORE]: rosterWith("dev1") }, exec: (argv) => (argv.includes("ls-remote") ? { code: 0, stdout: `${"a".repeat(40)}\trefs/heads/main\n`, stderr: "" } : { code: 0, stdout: "", stderr: "" }) });
+    const relay = fakeRelay({ fetch: relayServing({ ...POINTER, anchor: ANCHOR }) });
+    const { seams } = baseJoinRedeemSeams({ acceptAnchor: async () => undefined, rosterPull: async () => ({ outcome: "held", why: "rt could not check the org's changes: it cannot reach the forge from this Mac.", scopesHeld: [] }) });
+    await expect(joinRedeem(p, relay.client, () => NO_SECRETS, { code: CODE }, seams)).rejects.toMatchObject({ code: "roster-pull-held", message: "rt held the pull: rt could not check the org's changes: it cannot reach the forge from this Mac" });
+    expect(relay.redeemCalls).toEqual([]);
+  });
+
   test("an anchor this Mac refuses leaves the invite unused", async () => {
     const p = redeemProbes();
     const relay = fakeRelay({ fetch: relayServing({ ...POINTER, anchor: ANCHOR }) });
