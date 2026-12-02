@@ -27,9 +27,9 @@ export interface ConvertDeps {
 }
 
 type Outcome =
-  | { key: string; from: string; outcome: "written" }
-  | { key: string; from: string; outcome: "skipped"; state: CodeRead["kind"] | "unpushed" }
-  | { key: string; from: string; outcome: "default" };
+  | { key: string; from: string[]; outcome: "written" }
+  | { key: string; from: string[]; outcome: "skipped"; state: CodeRead["kind"] | "unpushed" }
+  | { key: string; from: string[]; outcome: "default" };
 
 /** Past `rt team push`'s own 180 s daemon wait, so its answer comes first. */
 const PUSH_TIMEOUT_MS = 200_000;
@@ -86,8 +86,9 @@ function flagValue(args: string[], flag: string): string | undefined | null {
 }
 
 function outcomeBlock(o: Outcome): Block {
-  if (o.outcome === "written") return out.line("done", `Wrote ${o.key}`, `from ${o.from}`);
-  if (o.outcome === "default") return out.line("skipped", `${o.key} needs no code`, `${o.from} works as the built-in function`);
+  const from = o.from.join(" and ");
+  if (o.outcome === "written") return out.line("done", `Wrote ${o.key}`, `from ${from}`);
+  if (o.outcome === "default") return out.line("skipped", `${o.key} needs no code`, `${from} works as the built-in function`);
   if (o.state === "held") return out.line("skipped", `${o.key} is held by signed org data, so rt left it alone`);
   if (o.state === "unpushed") return out.line("skipped", `${o.key} has code on this Mac that is not pushed yet, so rt left it alone`);
   return out.line("skipped", `${o.key} already has team code, so rt left it alone`);

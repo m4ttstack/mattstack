@@ -172,7 +172,7 @@ export function teamBoardSettings(opts: { team?: string } = {}): TeamBoardSettin
 /** The board code keys that replace each old board key once a team has code for them. */
 const REPLACED_BY: Record<string, string[]> = {
   "board.ready": ["board.code.ready"],
-  "board.readyActions": ["board.code.readyActions"],
+  "board.readyActions": ["board.code.ready"],
   "board.turn": ["board.code.authorTurn", "board.code.reviewerTurn"],
 };
 
