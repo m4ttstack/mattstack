@@ -2,7 +2,7 @@ import types from '../../../app/settings/code/fixture-api.d.ts.txt' with { type:
 import { DEFAULTS, previewFor } from '../../../app/settings/code/fixtures';
 import type { CodeBoard } from '../../codeSettings';
 
-/** An invented board for the design fixture: its types, its starting code, and one preview answer. */
+/** An invented board for the design fixture: its types, its starting code, and each key's invented preview rows. */
 export const fixtureCodeBoard: CodeBoard = {
   async types() {
     return {

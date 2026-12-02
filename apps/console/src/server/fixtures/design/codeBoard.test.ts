@@ -10,7 +10,9 @@ const answers = async (key: string) =>
 
 describe('the design fixture board previews each key in its own shape', () => {
   it('ready answers are ReadyConfigs', async () => {
-    for (const v of await answers('board.code.ready'))
+    const values = await answers('board.code.ready');
+    expect(values.length).toBeGreaterThan(0);
+    for (const v of values)
       expect(v).toMatchObject({ actions: expect.any(Array) });
   });
 
