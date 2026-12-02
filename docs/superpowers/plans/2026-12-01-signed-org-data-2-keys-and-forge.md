@@ -224,6 +224,7 @@ test("pushAccessOf and repoAdminOf map the levels", () => { expect(pushAccessOf(
   - `rt team keys reset [--all] [--json]`: `replaceSigningKey`; removes this Mac's old key from the forge (by matching the previous public key), or with `--all` every key whose title starts `mattstack `; registers the new one. Plan 4 adds the self-service link.
   - `rt team keys status [--json]`: this Mac's fingerprint, whether the forge lists it, and the role rt sees.
   - `--json` envelopes: `{ fingerprint, registered: boolean, removed: string[] }`.
+  - None of the three needs a TTY: the console's keys buttons call them with `--json`.
   - Descriptions per `.claude/rules/command-tree.md`, for example "Make this Mac's signing key and add it to your forge account".
 
 - [ ] **Step 1: Write the failing tests** with fake keychain and fake forge seams:

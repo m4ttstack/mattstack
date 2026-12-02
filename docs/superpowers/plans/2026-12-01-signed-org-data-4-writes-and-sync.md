@@ -15,7 +15,7 @@
 ## Global Constraints
 
 - Read `.claude/rules/daemon.md`, `.claude/rules/settings.md`, `.claude/rules/team-switchboard.md` and `.claude/rules/mcp-and-gates.md` before starting.
-- Run tests from the repo root: `bun test lib/team lib/daemon/__tests__/home-snapshot*.test.ts lib/skills lib/__tests__/no-unsigned-org-commits.test.ts commands/__tests__/team-keys.test.ts commands/__tests__/team-review.test.ts`.
+- Run tests from the repo root: `bun test lib/team lib/daemon/__tests__/home-snapshot*.test.ts lib/skills lib/__tests__/no-unsigned-org-commits.test.ts commands/__tests__/team-keys.test.ts commands/__tests__/team-review.test.ts commands/__tests__/team-status-signing.test.ts`.
 - Daemon tests never start a real daemon; they drive `startSnapshot` with fake deps as the existing snapshot tests do.
 - `manifest.json` is never text-merged by git. No rebase runs while a local commit changes a manifest.
 - A failed or throwing check holds the pull (fails closed); it never lets an unchecked tip in.
@@ -295,10 +295,10 @@ test("a self-service link that also edits roles is refused", ...);
 
 **Interfaces:**
 - Consumes: `loadTrustRecord`, `commitSigned`, `revertScope`.
-- Produces: `rt team review <scope> [--json]` (an owner of the scope, an admin or an org owner): shows the held stale-signer change (who signed it, what files changed against the last accepted link), then asks "keep it (re-sign as you) or put it back?". Keep → a link with the tip's files signed by the caller, `prev` = the stale link, built with the same one-commit bypass of the "base not accepted" hold that `revertScope` uses, with the stale link as its base. Put back → `revertScope`. Asks at a terminal; not on the agent verb roster (added to the MCP roster guard test beside anchor and adopt).
+- Produces: `rt team review <scope> [--json]` (an owner of the scope, an admin or an org owner): shows the held stale-signer change (who signed it, what files changed against the last accepted link), then asks "keep it (re-sign as you) or put it back?". Keep → a link with the tip's files signed by the caller, `prev` = the stale link, built with the same one-commit bypass of the "base not accepted" hold that `revertScope` uses, with the stale link as its base. Put back → `revertScope`. Asks at a terminal; not on the agent verb roster (added to the MCP roster guard test beside anchor and adopt). With `--json` it prints the held change (`{ scope, signer, signedAt, files: { path, change }[], lastAccepted }`) and decides nothing, so it runs without a TTY; the console's held change card reads it.
 
-- [ ] **Step 1: Write the failing tests**: keep makes the scope accepted on another Mac; put back reverts; a member is refused; no TTY refuses.
-- [ ] **Step 2: Run** `bun test commands/__tests__/team-review.test.ts`. Expected: FAIL.
+- [ ] **Step 1: Write the failing tests**: keep makes the scope accepted on another Mac; put back reverts; a member is refused; no TTY refuses; `--json` with no TTY prints the held change and leaves the scope held.
+- [ ] **Step 2: Run** `bun test commands/__tests__/team-review.test.ts commands/__tests__/team-status-signing.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** again. Expected: PASS.
 - [ ] **Step 5: Commit** `"team: rt team review for stale-signer changes"`
@@ -325,3 +325,26 @@ test("a self-service link that also edits roles is refused", ...);
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** again plus `bun test packages/rt-client/src/settings`. Expected: PASS.
 - [ ] **Step 5: Commit** `"signing: owner notices for tamper, rewind, stale signers and merges"`
+
+---
+
+### Task 10: Signing state in `rt team status --json`
+
+**Files:**
+- Modify: `commands/team.ts` (the sync half of `rt team status --json`), `lib/daemon/home-snapshot.ts` (the snapshot status it reports), `apps/console/src/shared/settings-sync.ts` (`TeamStatusJson` gains the field, typed only; no UI)
+- Test: `commands/__tests__/team-status-signing.test.ts`
+
+**Interfaces:**
+- Consumes: `loadTrustRecord`, `orgIsSigned` (plan 3); the hold reason `commitSigned` returns (Task 1); `restoreRewound`'s stop (Task 5).
+- Produces: a `signing` field on `rt team status --json`:
+  - `null` when the org is not signed on this Mac.
+  - Else `{ anchored: boolean; held: HeldScope[]; pushWaitsOn: ScopeId[] }`, where `HeldScope = { scope: ScopeId; reason: "tampered" | "stale-signer" | "rewound" | "restore-stopped" | "waiting" | "cant-bridge" | "unverifiable"; since: string; by: { name: string; verified: boolean } | null; files: string[]; clears: "review" | "anchor" | "adopt" | "recover" | "wait" | "none" }`.
+  - `anchored: false` means every shared scope is held until an anchor is accepted (`clears: "anchor"` on each).
+  - `pushWaitsOn` lists the scopes whose staged content is waiting because `commitSigned` held them.
+  - The human `rt team status` prints one line per held scope with the command that clears it.
+
+- [ ] **Step 1: Write the failing tests**: an unsigned org prints `signing: null`; an unanchored Mac lists every scope with `clears: "anchor"`; a stale-signer scope lists the signer, its files and `clears: "review"`; a save into a held scope appears in `pushWaitsOn`; a tampered scope that was put back reads `reason: "tampered"`, `clears: "none"`.
+- [ ] **Step 2: Run** `bun test commands/__tests__/team-status-signing.test.ts`. Expected: FAIL.
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Run** again plus `bun test lib/daemon/__tests__/home-snapshot*.test.ts`. Expected: PASS.
+- [ ] **Step 5: Commit** `"team: signing state in rt team status --json"`

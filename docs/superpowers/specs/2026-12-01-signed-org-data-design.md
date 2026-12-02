@@ -493,6 +493,38 @@ noise, never a stall: readers keep using the accepted state throughout.
 - **Signed removal and demotion** also delete the person's key directory
   entry in the same link.
 
+### Console
+
+The console settings page saves through `setSetting` and `rt team push`, and
+reads through the resolver, so the writes and readers above cover it with no
+console change. What it needs is a way to show the new states:
+
+- **Sync pill.** `rt team status --json` gains a `signing` field (plan 4):
+  whether this Mac is anchored, and each held scope with its reason
+  (tampered and put back, signed by someone who lost access, rewound,
+  restore stopped, waiting, can't bridge), who signed or pushed it, the
+  files, and which step clears it. A save into a held scope waits, and the
+  pill says which scope it waits on and why.
+- **Held change card.** For a stale-signer hold, the page shows the change
+  (`rt team review <scope> --json`, read-only) and a **Review** button. The
+  button opens a terminal window running `rt team review <scope>`; the
+  person answers keep or put back there. The console never passes the
+  answer, so the decision is exactly as safe as the terminal-only rule: a
+  process that can call the console's local API still cannot type into
+  that window.
+- **Keys.** Buttons for register, reset and status call
+  `rt team keys ... --json` directly. They change only this Mac's own key,
+  which gives an agent on the Mac nothing it lacks: the daemon already
+  signs that Mac's commits.
+- **Team page.** At layout 6, team owners see no roster edits; only admins
+  and org owners do.
+- Anchor accept and adopt stay terminal-only, with no console button. The
+  console names the command to run.
+
+The console work is built last, with Matt: mocked in pen.dev, then built
+live. It is not a task in the five plans; plan 4 supplies the status field
+and the read-only review output it needs.
+
 ### Rollout
 
 - Signing ships behind an `ORG_LAYOUT` bump and follows the layout-bump
@@ -586,6 +618,9 @@ scopes as they change them.
 - Coverage is all team and org data, team packs included.
 - Approach C, one signed manifest per scope.
 - Team owners no longer change team membership; admins and org owners do.
+- The console shows the signing states. Keys get console buttons. Review gets
+  a console button that opens a terminal running `rt team review`, where the
+  person answers.
 
 ## My calls (the builder may revisit)
 
