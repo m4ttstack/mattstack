@@ -125,6 +125,19 @@ describe("the keychain signing key", () => {
     expect((await ensureSigningKey(seam)).publicKey).toBe(replaced.publicKey);
   });
 
+  test("an unreadable item's error names the reset command", async () => {
+    seam.item = Buffer.from("not a key").toString("base64");
+    await expect(ensureSigningKey(seam)).rejects.toThrow(/rt team keys reset/);
+  });
+
+  test("an empty value read with exit 0 counts as an item rt cannot read, which replace overwrites", async () => {
+    seam.item = "";
+    await expect(readSigningKey(seam)).rejects.toThrow(/rt team keys reset/);
+    const replaced = await replaceSigningKey(seam);
+    expect(replaced.previous).toBeNull();
+    expect((await ensureSigningKey(seam)).publicKey).toBe(replaced.publicKey);
+  });
+
   test("an item that appears between the read and the write fails the mint instead of being replaced", async () => {
     seam.itemAppearsBeforeAdd();
     await expect(ensureSigningKey(seam)).rejects.toThrow(/could not store/);

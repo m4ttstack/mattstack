@@ -38,7 +38,7 @@ function freshDir(): string {
 /** The keychain holds an item rt cannot read as a signing key: only a reset replaces it. */
 export class SigningKeyUnreadableError extends Error {
   constructor(why: string) {
-    super(`the keychain's signing key ${why}`);
+    super(`the keychain's signing key ${why}: run rt team keys reset to make a new one`);
     this.name = "SigningKeyUnreadableError";
   }
 }
