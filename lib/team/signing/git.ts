@@ -28,6 +28,7 @@ export function gitAt(repoDir: string): Git {
           stdout: "pipe",
           stderr: "ignore",
           timeout: BATCH_TIMEOUT_MS,
+          killSignal: "SIGKILL",
         });
         const [buf, code] = await Promise.all([new Response(proc.stdout).arrayBuffer(), proc.exited]);
         return { code: proc.signalCode !== null ? -1 : code, stdout: new Uint8Array(buf) };
@@ -66,8 +67,10 @@ export async function blobs(git: Git, oids: string[]): Promise<Uint8Array[]> {
     const header = new TextDecoder().decode(r.stdout.subarray(at, nl)).split(" ");
     if (header[0] !== oid || header[1] !== "blob" || header.length !== 3) throw new Error(`git cat-file could not read blob ${oid}`);
     const size = Number(header[2]);
-    out.push(r.stdout.slice(nl + 1, nl + 1 + size));
-    at = nl + 1 + size + 1;
+    const end = nl + 1 + size;
+    if (!Number.isSafeInteger(size) || size < 0 || end >= r.stdout.length || r.stdout[end] !== 10) throw new Error(`git cat-file returned a short or malformed record for ${oid}`);
+    out.push(r.stdout.slice(nl + 1, end));
+    at = end + 1;
   }
   return out;
 }

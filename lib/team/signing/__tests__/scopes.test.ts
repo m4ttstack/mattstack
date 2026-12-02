@@ -3,7 +3,8 @@ import { chmodSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "
 import { join } from "path";
 import { cleanupOrgWorlds, orgWorld } from "../../__tests__/org-world.ts";
 import { sha256Hex } from "../canonical.ts";
-import { ancestryPath, blob, gitAt, isAncestor, lsTree, mergeBase, revList } from "../git.ts";
+import { ancestryPath, blob, blobs, gitAt, isAncestor, lsTree, mergeBase, revList, type Git } from "../git.ts";
+import { pathOrder } from "../manifest.ts";
 import { scopeOf, scopesAt, teamsAt } from "../scopes.ts";
 
 afterEach(() => cleanupOrgWorlds());
@@ -56,6 +57,15 @@ describe("git reads", () => {
     expect((await revList(git, ["--topo-order", "--reverse", c])).map((x) => x.sha)).toEqual([a, b, c]);
   });
 
+  test("a short or malformed cat-file batch throws rather than hashing garbage", async () => {
+    const oid = "a".repeat(40);
+    const fake = (out: string): Git => ({ run: async () => ({ code: 0, stdout: "" }), bytes: async () => ({ code: 0, stdout: new TextEncoder().encode(out) }) });
+    await expect(blobs(fake(`${oid} blob 10\nabc`), [oid])).rejects.toThrow();
+    await expect(blobs(fake(`${oid} blob x\nabc\n`), [oid])).rejects.toThrow();
+    await expect(blobs(fake(`${oid} blob 3\nabcX`), [oid])).rejects.toThrow();
+    expect(await blobs(fake(`${oid} blob 3\nabc\n`), [oid])).toEqual([new TextEncoder().encode("abc")]);
+  });
+
   test("an unknown commit throws rather than answering", async () => {
     const w = orgWorld();
     const git = gitAt(w.root);
@@ -75,13 +85,26 @@ describe("scopes", () => {
   });
 
   test("an unlisted folder under teams/, or one with an invalid team name, belongs to the org scope", async () => {
-    const w = orgWorld();
+    const w = orgWorld("dev1", { roles: { admins: ["dev1"], teams: { widgets: { owners: ["dev2"] }, Bad: { owners: ["dev2"] } } } });
     put(w.root, "mattstack/teams/rogue/x", "x");
     put(w.root, "mattstack/teams/Bad/y", "y");
     commitAll(w);
     const paths = (await scopesAt(gitAt(w.root), "HEAD")).get("org")!.entries.map((e) => e.path);
     expect(paths).toContain("mattstack/teams/rogue/x");
     expect(paths).toContain("mattstack/teams/Bad/y");
+    expect([...(await scopesAt(gitAt(w.root), "HEAD")).keys()]).not.toContain("team:Bad");
+  });
+
+  test("odd paths round-trip exactly and sort by UTF-8 bytes", async () => {
+    const w = orgWorld();
+    const odd = ["mattstack/org/a b", "mattstack/org/tab\there", "mattstack/org/new\nline", "mattstack/org/\u00e9", "mattstack/org/z"];
+    for (const p of odd) put(w.root, p, p);
+    commitAll(w);
+    const entries = (await scopesAt(gitAt(w.root), "HEAD")).get("org")!.entries;
+    for (const p of odd) expect(entries.find((e) => e.path === p)?.sha256).toBe(sha256Hex(p));
+    const paths = entries.map((e) => e.path);
+    expect(paths).toEqual([...paths].sort(pathOrder));
+    expect(paths.indexOf("mattstack/org/z")).toBeLessThan(paths.indexOf("mattstack/org/\u00e9"));
   });
 
   test("a stray root file belongs to the org scope", async () => {
@@ -187,6 +210,14 @@ describe("teamsAt and scopeOf", () => {
     const gone = commitAll(w);
     expect(await teamsAt(gitAt(w.root), broken)).toEqual([]);
     expect(await teamsAt(gitAt(w.root), gone)).toEqual([]);
+  });
+
+  test("a git failure reading the org store throws instead of reading as no teams", async () => {
+    const w = orgWorld();
+    const real = gitAt(w.root);
+    const flaky: Git = { run: async (args) => (args[0] === "cat-file" ? { code: -1, stdout: "" } : real.run(args)), bytes: async (args, stdin) => (args[0] === "cat-file" ? { code: -1, stdout: new Uint8Array() } : real.bytes(args, stdin)) };
+    await expect(teamsAt(flaky, "HEAD")).rejects.toThrow();
+    await expect(scopesAt(flaky, "HEAD")).rejects.toThrow();
   });
 
   test("scopeOf", () => {

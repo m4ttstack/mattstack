@@ -1,9 +1,11 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, realpathSync, rmSync } from "fs";
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
+import { cleanupOrgWorlds, orgWorld } from "../../__tests__/org-world.ts";
+import { gitAt } from "../git.ts";
 import { manifestHash, signedBytes } from "../manifest.ts";
-import type { ScopeSnapshot } from "../scopes.ts";
+import { scopesAt, type ScopeSnapshot } from "../scopes.ts";
 import { buildBody, checkShape, signScope } from "../sign-scope.ts";
 import { fileSigner, verifySig, type Signer } from "../sshsig.ts";
 import type { FileEntry, Manifest, OrgIdentity } from "../types.ts";
@@ -16,6 +18,7 @@ beforeAll(async () => {
   signer = await fileSigner("dev2", await makeKey(tmp, "dev2"));
 });
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
+afterEach(() => cleanupOrgWorlds());
 
 const org: OrgIdentity = { host: "github.com", path: "acme/org" };
 const entries: FileEntry[] = [
@@ -78,5 +81,24 @@ describe("checkShape", () => {
     expect(checkShape({ ...ok(), previous: otherM1 })).toBe("prev");
     expect(checkShape({ ...ok(), manifest: m1, previous: null })).toBeNull();
     expect(checkShape({ ...ok(), manifest: m2, previous: null })).toBe("seq");
+    expect(checkShape({ ...ok(), manifest: { ...m2, body: { ...m2.body, v: 2 as 1 } } })).toBe("identity");
+  });
+
+  test("a file swapped for a symlink with the same blob fails a manifest signed over the file", async () => {
+    const w = orgWorld();
+    const git = gitAt(w.root);
+    mkdirSync(join(w.root, "mattstack/teams/widgets"), { recursive: true });
+    writeFileSync(join(w.root, "mattstack/teams/widgets/doc"), "target");
+    w.git("add", "-A");
+    w.git("commit", "-q", "-m", "doc");
+    const before = (await scopesAt(git, "HEAD")).get("team:widgets")!;
+    const signed = await signScope({ ...base(), entries: before.entries, prev: null });
+    expect(checkShape({ manifest: signed, snapshot: before, org, branch: "main", scope: "team:widgets", previous: null })).toBeNull();
+    w.git("rm", "-q", "mattstack/teams/widgets/doc");
+    symlinkSync("target", join(w.root, "mattstack/teams/widgets/doc"));
+    w.git("add", "-A");
+    w.git("commit", "-q", "-m", "swap");
+    const after = (await scopesAt(git, "HEAD")).get("team:widgets")!;
+    expect(checkShape({ manifest: signed, snapshot: after, org, branch: "main", scope: "team:widgets", previous: null })).toBe("violation");
   });
 });
