@@ -105,6 +105,7 @@ import {
 import { AskConfirmDialog } from './AskConfirmDialog.tsx';
 import { noteNotSent, verbLane } from './asks/ask-copy.ts';
 import { AsksButton } from './asks/AsksButton.tsx';
+import { CodeWarnings } from './CodeWarnings.tsx';
 import { CommentsDrawer } from './CommentsDrawer.tsx';
 import { ConsoleSettingsModal } from './ConsoleSettingsModal.tsx';
 import {
@@ -2227,6 +2228,10 @@ export function Board() {
                 <Sep />
                 run <code>rt setup status</code> to see why
               </div>
+            )}
+
+            {data.codeWarnings && data.codeWarnings.length > 0 && (
+              <CodeWarnings warnings={data.codeWarnings} />
             )}
 
             {activeTab.source.kind === 'codeowners' &&
