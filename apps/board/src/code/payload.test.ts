@@ -11,6 +11,7 @@ import {
   fixtureCodeRunner,
   readLegacySettings,
   readyPlanFor,
+  resetLegacyWarnings,
 } from './attach.ts';
 import { fixtureRow } from './fixtures.ts';
 import type { CodeRunner, CodeWarning } from './runner.ts';
@@ -204,6 +205,7 @@ describe('the old settings the built-in path reads', () => {
     expect(getDef('board.turn')!.default).toEqual(ALL_TURN);
   });
   test('a key that cannot be read warns once, not on every poll', () => {
+    resetLegacyWarnings();
     const warn = spyOn(console, 'warn').mockImplementation(() => {});
     const throwing = (key: string) => {
       if (key === 'board.readyActions') throw new Error('unknown key');
@@ -272,6 +274,18 @@ describe('readyPlanFor', () => {
       ports,
     });
     expect(calls).toEqual(['label ready-for-review', 'slack']);
+  });
+
+  test('a host-side throw answers a message, never a 500', async () => {
+    const runner = stubRunner({
+      runOne: async () => {
+        throw new Error('row would not map');
+      },
+    });
+    expect(await readyPlanFor(runner, fixtureRow(), CTX)).toEqual({
+      ok: false,
+      message: 'The board could not work out the ready plan: row would not map',
+    });
   });
 
   test('a failed run answers with the warning message and no plan', async () => {

@@ -20,6 +20,11 @@ const LEGACY_KEYS = {
 
 const warnedKeys = new Set<string>();
 
+/** Test-only: lets a test watch the once-per-key warning. */
+export function resetLegacyWarnings(): void {
+  warnedKeys.clear();
+}
+
 function warnOnce(key: string, err: unknown): void {
   if (warnedKeys.has(key)) return;
   warnedKeys.add(key);
@@ -151,7 +156,16 @@ export async function readyPlanFor(
   row: ServedRow,
   ctx: CodeCtx
 ): Promise<ReadyPlanAnswer> {
-  const answer = await runner.runOne('board.code.readyActions', row, ctx);
+  let answer: Awaited<ReturnType<CodeRunner['runOne']>>;
+  try {
+    answer = await runner.runOne('board.code.readyActions', row, ctx);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return {
+      ok: false,
+      message: `The board could not work out the ready plan: ${message}`,
+    };
+  }
   return answer.ok
     ? { ok: true, plan: answer.value as ReadyPlan }
     : { ok: false, message: answer.warning.message };

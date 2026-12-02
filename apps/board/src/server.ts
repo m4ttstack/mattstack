@@ -598,7 +598,7 @@ async function fixtureDataJson(): Promise<string> {
     slackEnabled?: boolean;
   };
   const { mrs, codeWarnings, readyCanMatch } = await attachCode(
-    fixtureCodeRunner(),
+    codeRunner,
     fixture.mrs,
     codeCtx({
       me:

@@ -449,7 +449,8 @@ test('an unverified seat needs nothing: Needs me follows the verified seat, as t
   servedData = { ...withRows([needsMeMr(1)]), seatUnverified: true };
   await mount(async container => {
     const line = container.querySelector('.tui-turn-summary');
-    expect(line?.textContent ?? '').not.toContain('need you');
+    expect(line).not.toBeNull();
+    expect(line!.textContent).not.toContain('need you');
   });
 });
 
