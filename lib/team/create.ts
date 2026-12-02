@@ -30,9 +30,9 @@ import { orgIdentityOf } from "./signing/anchor.ts";
 import { forgeRefOf } from "./signing/forge-call.ts";
 import { listSigningKeys } from "./signing/forge-keys.ts";
 import { gitAt } from "./signing/git.ts";
-import { createRealSigningKeySeam, ensureSigningKey, keychainSigner } from "./signing/keychain-key.ts";
+import { createRealSigningKeySeam, ensureSigningKey, keychainSigner, readSigningKey } from "./signing/keychain-key.ts";
 import { recordSignedOrigin, signAllScopes } from "./signing/sign-all.ts";
-import { bareKey, type Signer } from "./signing/sshsig.ts";
+import { bareKey, fingerprintOf, type Signer } from "./signing/sshsig.ts";
 import { loadTrustRecord } from "./signing/trust-store.ts";
 import { SIGNED_LAYOUT } from "./signing/types.ts";
 import { CONVERTIBLE_LAYOUT } from "./signed-conversion.ts";
@@ -79,7 +79,10 @@ export interface CreateTeamResult {
 
 /** The creator's signer and the forge's signing keys for them, used when a new org starts at a signed layout. */
 export interface CreateSigning {
+  /** Makes this Mac's signing key when it has none. */
   signer(username: string): Promise<Signer>;
+  /** This Mac's signing public key, or null when it has none; never makes one. */
+  ownKey(): Promise<string | null>;
   forgeKeys(p: Probes, remote: string, username: string): Promise<string[] | "unknown">;
 }
 
@@ -96,6 +99,10 @@ const REAL_CREATE_SIGNING: CreateSigning = {
     const seam = createRealSigningKeySeam();
     await ensureSigningKey(seam);
     return keychainSigner(seam, username);
+  },
+  async ownKey() {
+    const read = await readSigningKey(createRealSigningKeySeam());
+    return "absent" in read ? null : read.publicKey;
   },
   async forgeKeys(p, remote, username) {
     const ref = forgeRefOf(remote, await storedForgeToken(p, remote));
@@ -338,8 +345,8 @@ async function finishSigning(p: Probes, slug: string, username: string, remote: 
   const onOrigin = await p.exec(["git", "branch", "-r", "--contains", head.stdout.trim()], { cwd });
   if (onOrigin.code !== 0 || onOrigin.stdout.trim() !== "") return;
   const org = await manifestAt(gitAt(cwd), head.stdout.trim(), "org");
-  const mine = await signed.signing.signer(username);
-  if (org === null || !sameUser(org.body.signer.username, username) || org.body.signer.fingerprint !== mine.fingerprint) return;
+  const mine = await signed.signing.ownKey();
+  if (org === null || mine === null || !sameUser(org.body.signer.username, username) || org.body.signer.fingerprint !== (await fingerprintOf(mine))) return;
   await recordSignedOrigin({ git: gitAt(cwd), org: slug, identity: orgIdentityFor(remote), branch, commit: head.stdout.trim() });
   updateTeamLocal(p, slug, { signingPending: undefined });
 }

@@ -764,7 +764,7 @@ describe("an org created at the signed layout (seam forces layout 6)", () => {
     p.exec = async (argv, opts) => (argv[0] === "xcode-select" ? { code: 0, stdout: "/fake-clt", stderr: "" } : realExec(argv, opts));
     return p;
   }
-  const signedSeams = (listed: string[] | "unknown" = []) => ({ ...seams, layout: SIGNED_LAYOUT, signing: { signer: async (u: string) => ({ ...creator, username: u }), forgeKeys: async () => listed } });
+  const signedSeams = (listed: string[] | "unknown" = []) => ({ ...seams, layout: SIGNED_LAYOUT, signing: { signer: async (u: string) => ({ ...creator, username: u }), ownKey: async () => creator.publicKey, forgeKeys: async () => listed } });
   const show = (dir: string, rev: string) => Bun.spawnSync(["git", "-C", dir, "show", rev], { env: childEnv(), stdout: "pipe" }).stdout.toString();
 
   test("rt team create at layout 6 signs and records the creator's org (seam forces layout 6)", async () => {
@@ -819,6 +819,16 @@ describe("an org created at the signed layout (seam forces layout 6)", () => {
     const head = Bun.spawnSync(["git", "-C", created.dir, "rev-parse", "HEAD"], { env: childEnv(), stdout: "pipe" }).stdout.toString().trim();
     expect(loadTrustRecord("acme", "mattstack")?.state.start).toBe(head);
     expect(readTeamLocal(p, "acme").signingPending).toBeUndefined();
+  });
+
+  test("the record-only resume reads this Mac's key and never makes one", async () => {
+    const p = probes();
+    await createTeam(p, { name: "Acme", remote: REMOTE, others: false }, new FakeAgeKeySeam(), signedSeams());
+    rmSync(trustRecordPath("acme", "mattstack"));
+    updateTeamLocal(p, "acme", { signingPending: true });
+    const noMint = { ...signedSeams(), signing: { ...signedSeams().signing, signer: async (): Promise<Signer> => { throw new Error("would make a key"); } } };
+    await createTeam(p, { name: "Acme", remote: REMOTE, others: false }, new FakeAgeKeySeam(), noMint);
+    expect(loadTrustRecord("acme", "mattstack")).not.toBeNull();
   });
 
   test("a signed commit already on origin is never recorded by a create rerun", async () => {

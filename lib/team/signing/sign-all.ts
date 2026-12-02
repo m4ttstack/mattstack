@@ -44,28 +44,35 @@ export async function signAllScopes(o: { git: Git; identity: OrgIdentity; branch
   const { git } = o;
   const marker = await git.run(["show", `:${MARKER_REL}`]);
   if (marker.code !== 0) throw new Error(`the index holds no ${MARKER_REL} to mark as layout ${o.markerLayout}`);
-  const keysBefore = (await must(git, ["ls-files", "-s", "--", KEYS_REL])).trim();
-  const markerBefore = (await must(git, ["ls-files", "-s", "--", MARKER_REL])).trim();
-  await stage(git, KEYS_REL, `${JSON.stringify(o.keys, null, 2)}\n`);
-  await stage(git, MARKER_REL, markerWithLayout(marker.stdout, o.markerLayout));
-  const snaps = await scopesAt(git, (await must(git, ["write-tree"])).trim());
-  const broken = [...snaps].filter(([, s]) => s.violations.length > 0);
-  if (broken.length > 0) {
-    await restoreEntry(git, KEYS_REL, keysBefore);
-    await restoreEntry(git, MARKER_REL, markerBefore);
-    throw new Error(`rt cannot sign ${broken.map(([scope, s]) => `${scope} (${s.violations.join("; ")})`).join(", ")}`);
+  // Every entry this call may stage, as it was, so a failure anywhere leaves the index as the caller had it.
+  const before = new Map<string, string>();
+  const remember = async (path: string) => {
+    if (!before.has(path)) before.set(path, (await must(git, ["ls-files", "-s", "--", path])).trim());
+  };
+  try {
+    await remember(KEYS_REL);
+    await remember(MARKER_REL);
+    await stage(git, KEYS_REL, `${JSON.stringify(o.keys, null, 2)}\n`);
+    await stage(git, MARKER_REL, markerWithLayout(marker.stdout, o.markerLayout));
+    const snaps = await scopesAt(git, (await must(git, ["write-tree"])).trim());
+    const broken = [...snaps].filter(([, s]) => s.violations.length > 0);
+    if (broken.length > 0) throw new Error(`rt cannot sign ${broken.map(([scope, s]) => `${scope} (${s.violations.join("; ")})`).join(", ")}`);
+    const order = [...snaps.keys()].sort((a, b) => (a === "org" ? -1 : b === "org" ? 1 : a.localeCompare(b)));
+    for (const scope of order) await remember(manifestPath(scope));
+    const manifests: Manifest[] = [];
+    let org: Manifest | null = null;
+    for (const scope of order) {
+      const m = await signScope({ org: o.identity, branch: o.branch, scope, prev: null, entries: snaps.get(scope)!.entries, signer: o.signer, generation: org === null ? undefined : manifestHash(org) });
+      if (scope === "org") org = m;
+      await stage(git, manifestPath(scope), serializeManifest(m));
+      manifests.push(m);
+    }
+    await must(git, ["checkout-index", "-f", "--", KEYS_REL, MARKER_REL, ...order.map(manifestPath)]);
+    return { manifests };
+  } catch (err) {
+    for (const [path, entry] of before) await restoreEntry(git, path, entry);
+    throw err;
   }
-  const order = [...snaps.keys()].sort((a, b) => (a === "org" ? -1 : b === "org" ? 1 : a.localeCompare(b)));
-  const manifests: Manifest[] = [];
-  let org: Manifest | null = null;
-  for (const scope of order) {
-    const m = await signScope({ org: o.identity, branch: o.branch, scope, prev: null, entries: snaps.get(scope)!.entries, signer: o.signer, generation: org === null ? undefined : manifestHash(org) });
-    if (scope === "org") org = m;
-    await stage(git, manifestPath(scope), serializeManifest(m));
-    manifests.push(m);
-  }
-  await must(git, ["checkout-index", "-f", "--", KEYS_REL, MARKER_REL, ...order.map(manifestPath)]);
-  return { manifests };
 }
 
 /**
@@ -87,11 +94,24 @@ export async function recordSignedOrigin(o: { git: Git; org: string; identity: O
     scopes[scope] = link;
     outcomes[scope] = { kind: "accepted", link };
   }
-  // Marked first: a Mac that signed an org into being never bootstraps, even if what follows stops partway.
+  // Marked before the seed, so a stop after it never leaves a record without the marker; a seed that cannot be saved
+  // takes the marker back, so a local failure never uses up a Mac's one bootstrap.
+  let marked: string | null = null;
+  try {
+    marked = readFileSync(bootstrappedPath(o.org), "utf8");
+  } catch {
+    marked = null;
+  }
   writeFileDurably(bootstrappedPath(o.org), `${commit}\n`);
   const state: TrustState = { start: commit, mark: commit, foreign: [], scopes, anchored: {} };
   const seed: TrustRecord = { v: 1, org: o.org, branch: o.branch, identity: o.identity, state, local: {}, outcomes: {}, serve: {}, adopted: [], choices: [], updatedAt: new Date().toISOString() };
-  await withTrustLock(o.org, o.branch, () => saveTrustRecord(seed));
+  try {
+    await withTrustLock(o.org, o.branch, () => saveTrustRecord(seed));
+  } catch (err) {
+    if (marked === null) rmSync(bootstrappedPath(o.org), { force: true });
+    else writeFileDurably(bootstrappedPath(o.org), marked);
+    throw err;
+  }
   const head = (await must(git, ["rev-parse", "HEAD"])).trim();
   return applyWalk({ git, record: seed, result: { outcomes, state }, tip: commit, head });
 }

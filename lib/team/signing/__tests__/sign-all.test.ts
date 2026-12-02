@@ -1,8 +1,8 @@
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { existsSync, mkdtempSync, realpathSync, rmSync } from "fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
-import { bootstrappedPath } from "../../../../packages/rt-client/src/settings/trust-paths.ts";
+import { bootstrappedPath, trustRecordPath } from "../../../../packages/rt-client/src/settings/trust-paths.ts";
 import { stripJsonc } from "../../../jsonc.ts";
 import { cleanupOrgWorlds, orgWorld } from "../../__tests__/org-world.ts";
 import { anchoredState, anchorFrom } from "../anchor.ts";
@@ -12,7 +12,7 @@ import { scopesAt } from "../scopes.ts";
 import { checkShape } from "../sign-scope.ts";
 import { forgetSignedOrigin, recordSignedOrigin, signAllScopes } from "../sign-all.ts";
 import { fileSigner, verifySig, type Signer } from "../sshsig.ts";
-import { loadTrustRecord } from "../trust-store.ts";
+import { loadTrustRecord, writeFileDurably } from "../trust-store.ts";
 import type { OrgIdentity } from "../types.ts";
 import { walk } from "../walk.ts";
 import { FakeLiveChecks } from "./chain-world.ts";
@@ -69,7 +69,28 @@ describe("signAllScopes", () => {
   });
 });
 
+describe("signAllScopes failing partway", () => {
+  test("a signer that fails leaves the index as it was", async () => {
+    const w = orgWorld();
+    const before = w.git("ls-files", "-s").trim();
+    const failing: Signer = { ...signer, sign: async () => { throw new Error("keychain locked"); } };
+    await expect(signAllScopes({ git: gitAt(w.root), identity, branch: "main", signer: failing, keys: { dev1: [signer.publicKey] }, markerLayout: 6 })).rejects.toThrow(/keychain locked/);
+    expect(w.git("ls-files", "-s").trim()).toBe(before);
+  });
+});
+
 describe("recordSignedOrigin", () => {
+  test("a seed record that cannot be saved leaves no bootstrap marker, so the bootstrap is not used up", async () => {
+    const { git, commit } = await signedWorld();
+    mkdirSync(join(trustRecordPath("acme", "main"), "blocker"), { recursive: true });
+    await expect(recordSignedOrigin({ git, org: "acme", identity, branch: "main", commit })).rejects.toThrow();
+    expect(existsSync(bootstrappedPath("acme"))).toBe(false);
+    writeFileDurably(bootstrappedPath("acme"), "earlier\n");
+    await expect(recordSignedOrigin({ git, org: "acme", identity, branch: "main", commit })).rejects.toThrow();
+    expect(readFileSync(bootstrappedPath("acme"), "utf8")).toBe("earlier\n");
+  });
+
+
   test("forgetSignedOrigin removes the record and marker naming a dropped commit, and nothing naming another", async () => {
     const { git, commit } = await signedWorld();
     await recordSignedOrigin({ git, org: "acme", identity, branch: "main", commit });
@@ -80,7 +101,6 @@ describe("recordSignedOrigin", () => {
     expect(loadTrustRecord("acme", "main")).toBeNull();
     expect(existsSync(bootstrappedPath("acme"))).toBe(false);
   });
-
 
   test("the signer's record accepts every scope at the commit, serves each from the tree, and marks the Mac bootstrapped", async () => {
     const { git, manifests, commit } = await signedWorld();
