@@ -3,7 +3,7 @@
 // nobody signed never runs; writers write the clone and leave the push to
 // the caller.
 import { createHash, randomBytes } from "crypto";
-import { mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
 import { assertNotRealStoreInTest } from "../test-isolation.ts";
 import { activeTeam } from "./active-team.ts";
@@ -94,20 +94,24 @@ function writablePair(key: string, team: string): { ts: string; js: string } {
   return { ts, js };
 }
 
-/** Both temp files land before either is renamed, so a failed write leaves no stray file and at most a pair readers see as stale. */
+export type CodeWriteRefusal = { kind: "role" | "paused" | "no-org"; message: string };
+
 /** Why this Mac may not change the team's code, or null when it may; the same checks a write makes, without writing. */
-export function codeWriteRefusal(key: string, team: string): string | null {
+export function codeWriteRefusal(key: string, team: string): CodeWriteRefusal | null {
   assertTeam(team);
   assertCodeKey(key);
   try {
     writablePair(key, team);
     return null;
   } catch (err) {
-    if (err instanceof SharedStoreWriteRefused || err instanceof SettingsOwnershipRefusal || err instanceof NoOrgForCode) return err.message;
+    if (err instanceof SettingsOwnershipRefusal) return { kind: "role", message: err.message };
+    if (err instanceof SharedStoreWriteRefused) return { kind: "paused", message: err.message };
+    if (err instanceof NoOrgForCode) return { kind: "no-org", message: err.message };
     throw err;
   }
 }
 
+/** Both temp files land before either is renamed, so a failed write leaves no stray file and at most a pair readers see as stale. */
 function writePair(paths: { ts: string; js: string }, ts: string, js: string): void {
   mkdirSync(dirname(paths.ts), { recursive: true });
   const suffix = `${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
@@ -136,8 +140,11 @@ export function writeCode(key: string, team: string, ts: string, js: string): vo
   writePair(paths, ts, js);
 }
 
-export function removeCode(key: string, team: string): void {
+/** Removes the pair; true when there was a file to remove. The caller pushes. */
+export function removeCode(key: string, team: string): boolean {
   const paths = writablePair(key, team);
+  const present = existsSync(paths.ts) || existsSync(paths.js);
   rmSync(paths.js, { force: true });
   rmSync(paths.ts, { force: true });
+  return present;
 }

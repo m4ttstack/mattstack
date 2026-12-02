@@ -20,7 +20,13 @@ import {
   SHA_A,
   writeTrustRecord,
 } from '../../../../packages/rt-client/test/trust-fixture';
-import { codeSettingsRoutes, type CodeBoard } from './codeSettings';
+import {
+  boardLoopbackOrigin,
+  codeSettingsRoutes,
+  createLiveCodeBoard,
+  type CodeBoard,
+  type FetchLike,
+} from './codeSettings';
 import type { PushOrg } from './settingsSync';
 
 const KEY = 'board.code.ready';
@@ -108,10 +114,16 @@ const offline: Partial<CodeBoard> = {
   preview: async () => null,
 };
 
-function app(o: { board?: CodeBoard; pushOrg?: PushOrg } = {}) {
+function app(
+  o: { board?: CodeBoard; pushOrg?: PushOrg; readOnly?: boolean } = {}
+) {
   const pushOrg = o.pushOrg ?? vi.fn<PushOrg>(async () => PUSHED);
   return {
-    app: codeSettingsRoutes({ board: o.board ?? board(), pushOrg }),
+    app: codeSettingsRoutes({
+      board: o.board ?? board(),
+      pushOrg,
+      readOnly: o.readOnly,
+    }),
     pushOrg,
   };
 }
@@ -393,5 +405,214 @@ describe('DELETE /api/settings/code/:key', () => {
     world(6, 'someone');
     const res = await app().app.request(send('DELETE', `/${KEY}?team=widgets`));
     expect(res.status).toBe(403);
+  });
+});
+
+describe('the design fixture', () => {
+  it('GET says nobody can edit, and why', async () => {
+    world();
+    const body = (await (
+      await app({ readOnly: true }).app.request(
+        send('GET', `/${KEY}?team=widgets`)
+      )
+    ).json()) as { canEdit: boolean; readOnlyReason: string };
+    expect(body.canEdit).toBe(false);
+    expect(body.readOnlyReason).toBe('the design fixture is read-only');
+  });
+
+  it('refuses a save and writes nothing', async () => {
+    world();
+    const res = await app({ readOnly: true }).app.request(
+      send('PUT', `/${KEY}`, { ts: VALID_TS, team: 'widgets' })
+    );
+    expect(res.status).toBe(403);
+    expect(existsSync(codePath('ts'))).toBe(false);
+  });
+});
+
+describe('refusal order and edges', () => {
+  it('a write that is not local is refused', async () => {
+    world();
+    const res = await app().app.request(
+      new Request(`${URL_BASE}/${KEY}`, {
+        method: 'PUT',
+        headers: {
+          host: 'board.example.test',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ ts: VALID_TS, team: 'widgets' }),
+      })
+    );
+    expect(res.status).toBe(403);
+    expect(existsSync(codePath('ts'))).toBe(false);
+  });
+
+  it("a member's save is refused for the role first, even with a type error or the board offline", async () => {
+    world(6, 'someone');
+    const typeError = await app().app.request(
+      send('PUT', `/${KEY}`, { ts: TYPE_ERROR_TS, team: 'widgets' })
+    );
+    expect(typeError.status).toBe(403);
+    const offlineSave = await app({ board: board(offline) }).app.request(
+      send('PUT', `/${KEY}`, { ts: VALID_TS, team: 'widgets' })
+    );
+    expect(offlineSave.status).toBe(403);
+  });
+
+  it('a bad PUT body names team as optional', async () => {
+    world();
+    const res = await app().app.request(
+      send('PUT', `/${KEY}`, { team: 'widgets' })
+    );
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toContain(
+      'team?: string'
+    );
+  });
+
+  it('DELETE with nothing to remove pushes nothing', async () => {
+    world();
+    const { app: a, pushOrg } = app();
+    const res = await a.request(send('DELETE', `/${KEY}?team=widgets`));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ saved: false, push: null });
+    expect(pushOrg).not.toHaveBeenCalled();
+  });
+});
+
+describe('boardLoopbackOrigin', () => {
+  const status = (apps: unknown[]) =>
+    vi.fn<FetchLike>(async () => Response.json({ apps }));
+
+  function stateDir(port: unknown): string {
+    const dir = join(home, 'deck');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'api.json'), JSON.stringify({ port }));
+    return dir;
+  }
+
+  it("answers the board's loopback port from deck's status, never its display url", async () => {
+    const fetchImpl = status([
+      { name: 'console', port: 11001, url: 'https://console.mattstack' },
+      { name: 'board', port: 11006, url: 'https://board.mattstack' },
+    ]);
+    expect(
+      await boardLoopbackOrigin({ stateDir: stateDir(7000), fetch: fetchImpl })
+    ).toBe('http://127.0.0.1:11006');
+    expect(fetchImpl.mock.calls[0]![0]).toBe(
+      'http://127.0.0.1:7000/api/v1/status'
+    );
+  });
+
+  it('answers null when deck is not running, names no board, or gives the board no port', async () => {
+    expect(
+      await boardLoopbackOrigin({
+        stateDir: join(home, 'nowhere'),
+        fetch: status([]),
+      })
+    ).toBeNull();
+    expect(
+      await boardLoopbackOrigin({ stateDir: stateDir(7000), fetch: status([]) })
+    ).toBeNull();
+    expect(
+      await boardLoopbackOrigin({
+        stateDir: stateDir(7000),
+        fetch: status([
+          { name: 'board', port: null, url: 'https://board.mattstack' },
+        ]),
+      })
+    ).toBeNull();
+    expect(
+      await boardLoopbackOrigin({
+        stateDir: stateDir(7000),
+        fetch: vi.fn<FetchLike>(async () => {
+          throw new Error('refused');
+        }),
+      })
+    ).toBeNull();
+  });
+});
+
+describe('createLiveCodeBoard', () => {
+  const ORIGIN = 'http://127.0.0.1:11006';
+  const live = (
+    respond: (url: string, init?: RequestInit) => Response | Promise<Response>
+  ) => {
+    const fetchImpl = vi.fn<FetchLike>(async (input, init) =>
+      respond(input, init)
+    );
+    return {
+      board: createLiveCodeBoard({
+        origin: async () => ORIGIN,
+        fetch: fetchImpl,
+      }),
+      fetchImpl,
+    };
+  };
+
+  it("reads the board's types from its loopback origin", async () => {
+    const { board: b, fetchImpl } = live(() =>
+      Response.json({
+        version: 1,
+        types: TYPES,
+        defaults: { [KEY]: DEFAULT_TS },
+      })
+    );
+    expect(await b.types()).toEqual({
+      types: TYPES,
+      defaults: { [KEY]: DEFAULT_TS },
+    });
+    expect(fetchImpl.mock.calls[0]![0]).toBe(`${ORIGIN}/code/types`);
+  });
+
+  it('reads types as offline on an error status, a body that is not JSON, the wrong shape, no board or a dead socket', async () => {
+    for (const respond of [
+      () => new Response('boom', { status: 500 }),
+      () => new Response('<html>', { status: 200 }),
+      () => Response.json({ types: 3 }),
+      () => {
+        throw new Error('ECONNREFUSED');
+      },
+    ])
+      expect(await live(respond).board.types()).toBeNull();
+    const none = createLiveCodeBoard({
+      origin: async () => null,
+      fetch: vi.fn<FetchLike>(),
+    });
+    expect(await none.types()).toBeNull();
+  });
+
+  it("passes the board's JSON answer through, refusals included", async () => {
+    const ok = live(() =>
+      Response.json({ ok: true, changed: [], unchanged: 2 })
+    );
+    expect(await ok.board.preview(KEY, 'js')).toEqual({
+      status: 200,
+      body: { ok: true, changed: [], unchanged: 2 },
+    });
+    const [url, init] = ok.fetchImpl.mock.calls[0]!;
+    expect(url).toBe(`${ORIGIN}/code/preview`);
+    expect(JSON.parse(String(init!.body))).toEqual({ key: KEY, js: 'js' });
+    const refused = live(() => new Response('body too large', { status: 413 }));
+    expect(await refused.board.preview(KEY, 'js')).toEqual({
+      status: 413,
+      body: { error: 'body too large' },
+    });
+  });
+
+  it('reads preview as offline for a board without the route, a server error, or a body that fails to arrive', async () => {
+    for (const respond of [
+      () => new Response('Not Found', { status: 404 }),
+      () => new Response('<html>oops</html>', { status: 502 }),
+      () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.error(new Error('reset'));
+            },
+          })
+        ),
+    ])
+      expect(await live(respond).board.preview(KEY, 'js')).toBeNull();
   });
 });

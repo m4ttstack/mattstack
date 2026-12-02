@@ -1,4 +1,6 @@
-import { deckAppUrl } from '@mattstack/app-server/event-bridge';
+import { readFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import {
   isLocalRequest,
   type LocalServer,
@@ -47,74 +49,141 @@ const BOARD_OFFLINE = { error: 'board-offline' } as const;
 const FIXTURE_READ_ONLY = 'the design fixture is read-only';
 const UNSIGNED =
   'Team code needs signed org data, and this org is not signed yet.';
+const DECK_TIMEOUT_MS = 2_000;
 const TYPES_TIMEOUT_MS = 5_000;
 const PREVIEW_TIMEOUT_MS = 30_000;
 
-async function boardFetch(
-  path: string,
-  init: RequestInit,
-  timeoutMs: number
-): Promise<Response | null> {
-  const origin = await deckAppUrl('board');
-  if (!origin) return null;
+/**
+ * The board's loopback origin from deck's status. Deck's row also carries a
+ * display url (https://board.mattstack), which only the viewer app resolves,
+ * so a server-side fetch takes the port. Where deck writes api.json mirrors
+ * app-server's event-bridge, which keeps that path private.
+ */
+/** The one fetch call these helpers make, so a test can stand in for it. */
+export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
+
+export async function boardLoopbackOrigin(
+  opts: { stateDir?: string; fetch?: FetchLike } = {}
+): Promise<string | null> {
+  const fetchImpl: FetchLike = opts.fetch ?? fetch;
+  const stateDir =
+    opts.stateDir ??
+    process.env.LOCAL_STATE_DIR ??
+    join(process.env.HOME ?? homedir(), '.mattstack', 'deck');
   try {
-    return await fetch(`${origin.replace(/\/+$/, '')}${path}`, {
-      ...init,
-      signal: AbortSignal.timeout(timeoutMs),
+    const info = JSON.parse(
+      await readFile(join(stateDir, 'api.json'), 'utf8')
+    ) as { port?: unknown };
+    if (!Number.isInteger(info.port)) return null;
+    const res = await fetchImpl(`http://127.0.0.1:${info.port}/api/v1/status`, {
+      signal: AbortSignal.timeout(DECK_TIMEOUT_MS),
     });
+    if (!res.ok) return null;
+    const body = (await res.json()) as {
+      apps?: { name?: unknown; port?: unknown }[];
+    };
+    const row = (body.apps ?? []).find(a => a.name === 'board');
+    return Number.isInteger(row?.port) ? `http://127.0.0.1:${row!.port}` : null;
   } catch {
     return null;
   }
 }
 
-/** The board on this Mac, found through deck the way boardLink.ts finds it. */
-export const liveCodeBoard: CodeBoard = {
-  async types() {
-    const res = await boardFetch('/code/types', {}, TYPES_TIMEOUT_MS);
-    if (!res?.ok) return null;
-    const body = (await res.json().catch(() => null)) as {
-      types?: unknown;
-      defaults?: unknown;
-    } | null;
-    return typeof body?.types === 'string' &&
-      body.defaults !== null &&
-      typeof body.defaults === 'object'
-      ? {
-          types: body.types,
-          defaults: body.defaults as Record<string, string>,
-        }
-      : null;
-  },
-  async preview(key, js) {
-    const res = await boardFetch(
-      '/code/preview',
-      {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ key, js }),
-      },
-      PREVIEW_TIMEOUT_MS
-    );
-    if (!res) return null;
-    const text = await res.text();
+/** The board's code routes over HTTP; every failure to answer reads as null, which callers answer as board-offline. */
+export function createLiveCodeBoard(
+  deps: {
+    origin?: () => Promise<string | null>;
+    fetch?: FetchLike;
+  } = {}
+): CodeBoard {
+  const origin = deps.origin ?? (() => boardLoopbackOrigin());
+  const fetchImpl: FetchLike = deps.fetch ?? fetch;
+
+  async function boardFetch(
+    path: string,
+    init: RequestInit,
+    timeoutMs: number
+  ): Promise<{ res: Response; text: string } | null> {
+    const base = await origin();
+    if (!base) return null;
     try {
-      return { status: res.status, body: JSON.parse(text) as unknown };
+      const res = await fetchImpl(`${base}${path}`, {
+        ...init,
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      return { res, text: await res.text() };
     } catch {
-      return { status: res.status, body: { error: text } };
+      return null;
     }
-  },
-};
+  }
+
+  const parse = (text: string): unknown => {
+    try {
+      return JSON.parse(text) as unknown;
+    } catch {
+      return undefined;
+    }
+  };
+
+  return {
+    async types() {
+      const got = await boardFetch('/code/types', {}, TYPES_TIMEOUT_MS);
+      if (!got?.res.ok) return null;
+      const body = parse(got.text) as {
+        types?: unknown;
+        defaults?: unknown;
+      } | null;
+      return typeof body?.types === 'string' &&
+        body.defaults !== null &&
+        typeof body.defaults === 'object'
+        ? {
+            types: body.types,
+            defaults: body.defaults as Record<string, string>,
+          }
+        : null;
+    },
+    async preview(key, js) {
+      const got = await boardFetch(
+        '/code/preview',
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ key, js }),
+        },
+        PREVIEW_TIMEOUT_MS
+      );
+      // A board without the route (older) or a failing one cannot preview.
+      if (!got || got.res.status === 404 || got.res.status >= 500) return null;
+      const body = parse(got.text);
+      if (body !== undefined) return { status: got.res.status, body };
+      return got.res.ok
+        ? null
+        : { status: got.res.status, body: { error: got.text.trim() } };
+    },
+  };
+}
+
+/** The board on this Mac, at the loopback port deck reports for it. */
+export const liveCodeBoard: CodeBoard = createLiveCodeBoard();
 
 const codeMeta = (key: string): CodeMeta | null => {
   const def = getDef(key);
   return def?.type === 'code' && def.code ? def.code : null;
 };
 
-/** The compiler's module-shape refusals first, then the type check. */
-function diagnose(ts: string, types: string, meta: CodeMeta): Diagnostic[] {
+/** The compiler's module-shape refusals first, then the type check; the compiled JS when both pass. */
+function diagnose(
+  ts: string,
+  types: string,
+  meta: CodeMeta
+): { diagnostics: Diagnostic[]; js: string | null } {
   const compiled = compileCode(ts);
-  if (!compiled.ok) return compiled.diagnostics;
-  return checkCode(ts, types, { params: meta.params, returns: meta.returns });
+  if (!compiled.ok) return { diagnostics: compiled.diagnostics, js: null };
+  const diagnostics = checkCode(ts, types, {
+    params: meta.params,
+    returns: meta.returns,
+  });
+  return { diagnostics, js: diagnostics.length === 0 ? compiled.js : null };
 }
 
 /** The named team, or the active one; undefined for a name that is not a team's. */
@@ -165,8 +234,11 @@ export function codeSettingsRoutes({
         (read.kind === 'ok' || read.kind === 'incomplete') && read.ts !== null
           ? read.ts
           : defaultTs;
-      const readOnlyReason =
-        read.kind === 'unsigned' ? UNSIGNED : codeWriteRefusal(key, team);
+      const readOnlyReason = readOnly
+        ? FIXTURE_READ_ONLY
+        : read.kind === 'unsigned'
+          ? UNSIGNED
+          : (codeWriteRefusal(key, team)?.message ?? null);
       return c.json(
         {
           state: read.kind,
@@ -175,7 +247,7 @@ export function codeSettingsRoutes({
           types: served.types,
           canEdit: readOnlyReason === null,
           readOnlyReason,
-          diagnostics: diagnose(ts, served.types, meta),
+          diagnostics: diagnose(ts, served.types, meta).diagnostics,
         },
         200
       );
@@ -192,7 +264,7 @@ export function codeSettingsRoutes({
       const served = await board.types();
       if (!served) return c.json(BOARD_OFFLINE, 503);
       return c.json(
-        { diagnostics: diagnose(body.ts, served.types, meta) },
+        { diagnostics: diagnose(body.ts, served.types, meta).diagnostics },
         200
       );
     })
@@ -223,7 +295,7 @@ export function codeSettingsRoutes({
         team?: unknown;
       } | null;
       if (typeof body?.ts !== 'string')
-        return c.json({ error: 'expected { ts: string, team: string }' }, 400);
+        return c.json({ error: 'expected { ts: string, team?: string }' }, 400);
       const team = teamOf(body.team);
       if (team === undefined) return c.json({ error: 'not a team name' }, 400);
       if (team === null) return c.json({ error: 'name a team' }, 400);
@@ -231,15 +303,20 @@ export function codeSettingsRoutes({
       if (org === null) return c.json({ error: 'this Mac has no org' }, 409);
       if (readCode(key, { team }).kind === 'unsigned')
         return c.json({ error: UNSIGNED }, 409);
+      // The final refusal first: a member's save is refused for the role
+      // before the board or the type check is asked.
+      const refusal = codeWriteRefusal(key, team);
+      if (refusal)
+        return c.json(
+          { error: refusal.message },
+          refusal.kind === 'role' ? 403 : 409
+        );
       const served = await board.types();
       if (!served) return c.json(BOARD_OFFLINE, 503);
-      const diagnostics = diagnose(body.ts, served.types, meta);
-      if (diagnostics.length > 0) return c.json({ diagnostics }, 422);
-      const compiled = compileCode(body.ts);
-      if (!compiled.ok)
-        return c.json({ diagnostics: compiled.diagnostics }, 422);
+      const { diagnostics, js } = diagnose(body.ts, served.types, meta);
+      if (js === null) return c.json({ diagnostics }, 422);
       try {
-        writeCode(key, team, body.ts, compiled.js);
+        writeCode(key, team, body.ts, js);
       } catch (err) {
         const status = refusalStatus(err);
         if (status === null) throw err;
@@ -256,14 +333,16 @@ export function codeSettingsRoutes({
       if (team === null) return c.json({ error: 'name a team' }, 400);
       const org = currentOrg();
       if (org === null) return c.json({ error: 'this Mac has no org' }, 409);
+      let removed: boolean;
       try {
-        removeCode(key, team);
+        removed = removeCode(key, team);
       } catch (err) {
         const status = refusalStatus(err);
         if (status === null) throw err;
         return c.json({ error: (err as Error).message }, status);
       }
+      if (!removed) return c.json({ saved: false, push: null }, 200);
       const push = await pushOrg(org);
-      return c.json({ saved: true as const, push: push.body }, 200);
+      return c.json({ saved: true, push: push.body }, 200);
     });
 }

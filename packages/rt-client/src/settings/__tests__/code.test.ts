@@ -176,11 +176,12 @@ describe("writeCode and removeCode", () => {
     expect(() => removeCode(KEY, "../org")).toThrow();
   });
 
-  test("removeCode removes both files", () => {
+  test("removeCode removes both files and says so; with nothing there it says nothing was removed", () => {
     world(6);
     servedFromTree();
+    expect(removeCode(KEY, "widgets")).toBe(false);
     writeCode(KEY, "widgets", TS, jsFor(TS));
-    removeCode(KEY, "widgets");
+    expect(removeCode(KEY, "widgets")).toBe(true);
     expect(existsSync(join(orgDir("acme"), codeFileRel("widgets", KEY, "ts")))).toBe(false);
     expect(existsSync(join(orgDir("acme"), codeFileRel("widgets", KEY, "js")))).toBe(false);
   });
@@ -263,17 +264,17 @@ describe("codeWriteRefusal", () => {
     expect(codeWriteRefusal(KEY, "widgets")).toBeNull();
     writeFileSync(teamLocalPath("acme"), JSON.stringify({ forgeUsername: "someone" }));
     forgetStoreReads();
-    expect(codeWriteRefusal(KEY, "widgets")).toMatch(/dev2/);
+    expect(codeWriteRefusal(KEY, "widgets")).toEqual({ kind: "role", message: expect.stringMatching(/dev2/) });
     expect(existsSync(join(orgDir("acme"), codeFileRel("widgets", KEY, "ts")))).toBe(false);
   });
 
   test("says why on a Mac with no org, and while shared writes are refused", () => {
-    expect(codeWriteRefusal(KEY, "widgets")).toMatch(/no org/);
+    expect(codeWriteRefusal(KEY, "widgets")).toEqual({ kind: "no-org", message: expect.stringMatching(/no org/) });
     world(6);
     servedFromTree();
     const was = refuseSharedWrites("paused for this test");
     try {
-      expect(codeWriteRefusal(KEY, "widgets")).toBe("paused for this test");
+      expect(codeWriteRefusal(KEY, "widgets")).toEqual({ kind: "paused", message: "paused for this test" });
     } finally {
       refuseSharedWrites(was);
     }
