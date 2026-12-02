@@ -235,7 +235,8 @@ before task A0, run `git fetch origin <parent>` in Bash and merge
 `mr_create` targets exactly the branch the brief names: the parent branch
 when Repo conventions names one, else the default branch. Never infer or
 switch the target yourself; the shepherd retargets the PR after the parent
-merges.
+merges. When `mr_create` fails because the target branch is gone, ask
+through `herd_ask`.
 
 A `git_push` `refusal: "check-red"` or `"check-error"` is the repo's own
 pre-push check failing. Put `check.result.summary.failures`, or
