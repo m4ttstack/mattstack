@@ -277,6 +277,8 @@ export function keysLockPath(home: string): string {
 
 /** With the default 200 ms pause, about 30 s: a reset makes several forge calls, so the wait outlasts one. */
 const LOCK_TRIES = 150;
+/** Far longer than any run, so a marker this old was left by a run killed before cleanup, even if its pid now belongs to another process. */
+const MARKER_STALE_MS = 10 * 60_000;
 
 /**
  * One register or reset at a time on this Mac: the key is per Mac, and two
@@ -294,21 +296,24 @@ async function withKeysLock<T>(deps: KeysDeps, verb: Verb, run: () => Promise<T>
   const dir = keysLockPath(p.home);
   p.mkdirp(dir);
   const me = `${process.pid}-${Math.random().toString(36).slice(2)}`;
-  const mine = join(dir, me);
+  // A fresh name on every announce: a withdrawn marker's path is never published again, so removing a dead marker can never hit a live one.
+  let attempt = 0;
+  let mine = "";
   const others = (): string[] => {
     const live: string[] = [];
     for (const name of p.readDir(dir)) {
-      if (name.startsWith(".") || name === me) continue;
       const path = join(dir, name);
-      if (!p.exists(path)) continue;
-      const pid = /^\d+ (\d+)-/.exec(p.readFile(path) ?? "")?.[1];
-      if (pid !== undefined && processAlive(Number(pid))) live.push(name);
+      if (name.startsWith(".") || path === mine || !p.exists(path)) continue;
+      const stamp = /^(\d+) (\d+)-/.exec(p.readFile(path) ?? "");
+      const fresh = stamp !== null && Date.now() - Number(stamp[1]) < MARKER_STALE_MS;
+      if (fresh && processAlive(Number(stamp![2]))) live.push(name);
       else p.removeFile(path);
     }
     return live;
   };
   const announce = () => {
-    const aside = join(dir, `.tmp-${me}`);
+    mine = join(dir, `${me}-${++attempt}`);
+    const aside = join(dir, `.tmp-${me}-${attempt}`);
     try {
       p.writeFile(aside, `${Date.now()} ${me}`);
       p.rename(aside, mine);
@@ -339,7 +344,7 @@ async function withKeysLock<T>(deps: KeysDeps, verb: Verb, run: () => Promise<T>
     }
     return await run();
   } finally {
-    p.removeFile(mine);
+    if (mine) p.removeFile(mine);
   }
 }
 
