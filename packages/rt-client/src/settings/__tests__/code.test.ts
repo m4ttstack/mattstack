@@ -5,7 +5,7 @@ import { tmpdir } from "os";
 import { dirname, join } from "path";
 import { seedOrg } from "../../../test/org-fixture.ts";
 import { fakeHead, HASH_1, SHA_A, writeTrustCopy, writeTrustRecord } from "../../../test/trust-fixture.ts";
-import { codeFileRel, readCode, removeCode, writeCode } from "../code.ts";
+import { codeFileRel, codeWriteRefusal, readCode, removeCode, writeCode } from "../code.ts";
 import { orgDir, teamLocalPath } from "../paths.ts";
 import { getDef } from "../registry-machinery.ts";
 import { forgetStoreReads } from "../stores.ts";
@@ -253,6 +253,36 @@ describe("writeCode and removeCode", () => {
     writeFileSync(teamLocalPath("acme"), JSON.stringify({ forgeUsername: "someone" }));
     forgetStoreReads();
     expect(() => removeCode(KEY, "widgets")).toThrow(/dev2/);
+  });
+});
+
+describe("codeWriteRefusal", () => {
+  test("is null for the team's owner and names the owners for a member, writing nothing", () => {
+    world(6);
+    servedFromTree();
+    expect(codeWriteRefusal(KEY, "widgets")).toBeNull();
+    writeFileSync(teamLocalPath("acme"), JSON.stringify({ forgeUsername: "someone" }));
+    forgetStoreReads();
+    expect(codeWriteRefusal(KEY, "widgets")).toMatch(/dev2/);
+    expect(existsSync(join(orgDir("acme"), codeFileRel("widgets", KEY, "ts")))).toBe(false);
+  });
+
+  test("says why on a Mac with no org, and while shared writes are refused", () => {
+    expect(codeWriteRefusal(KEY, "widgets")).toMatch(/no org/);
+    world(6);
+    servedFromTree();
+    const was = refuseSharedWrites("paused for this test");
+    try {
+      expect(codeWriteRefusal(KEY, "widgets")).toBe("paused for this test");
+    } finally {
+      refuseSharedWrites(was);
+    }
+  });
+
+  test("a bad team name or a non-code key still throws", () => {
+    world(6);
+    expect(() => codeWriteRefusal(KEY, "../org")).toThrow();
+    expect(() => codeWriteRefusal("board.title", "widgets")).toThrow();
   });
 });
 

@@ -11,7 +11,7 @@ import { orgDir, teamFolderRel } from "./paths.ts";
 import { getDef } from "./registry-machinery.ts";
 import { currentOrg, TEAM_NAME_RE } from "./stores.ts";
 import { orgIsSigned, servedTeamRoot } from "./trust-serve.ts";
-import { assertSharedWriteAllowed, refuseUnlessOwned } from "./write.ts";
+import { assertSharedWriteAllowed, refuseUnlessOwned, SettingsOwnershipRefusal, SharedStoreWriteRefused } from "./write.ts";
 
 export type CodeRead =
   | { kind: "ok"; ts: string; js: string; team: string }
@@ -76,13 +76,15 @@ export function readCode(key: string, opts: { team?: string } = {}): CodeRead {
   return { kind: "ok", ts, js, team };
 }
 
+class NoOrgForCode extends Error {}
+
 /** The clone paths of the pair, after the checks every writer makes. */
 function writablePair(key: string, team: string): { ts: string; js: string } {
   assertTeam(team);
   assertCodeKey(key);
   assertSharedWriteAllowed("team");
   const org = currentOrg();
-  if (org === null) throw new Error("rt: this Mac has no org, so there is no team code to change");
+  if (org === null) throw new NoOrgForCode("rt: this Mac has no org, so there is no team code to change");
   const ts = join(orgDir(org), codeFileRel(team, key, "ts"));
   const js = join(orgDir(org), codeFileRel(team, key, "js"));
   for (const path of [ts, js]) {
@@ -93,6 +95,19 @@ function writablePair(key: string, team: string): { ts: string; js: string } {
 }
 
 /** Both temp files land before either is renamed, so a failed write leaves no stray file and at most a pair readers see as stale. */
+/** Why this Mac may not change the team's code, or null when it may; the same checks a write makes, without writing. */
+export function codeWriteRefusal(key: string, team: string): string | null {
+  assertTeam(team);
+  assertCodeKey(key);
+  try {
+    writablePair(key, team);
+    return null;
+  } catch (err) {
+    if (err instanceof SharedStoreWriteRefused || err instanceof SettingsOwnershipRefusal || err instanceof NoOrgForCode) return err.message;
+    throw err;
+  }
+}
+
 function writePair(paths: { ts: string; js: string }, ts: string, js: string): void {
   mkdirSync(dirname(paths.ts), { recursive: true });
   const suffix = `${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
