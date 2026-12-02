@@ -7,9 +7,9 @@ paths, as on a PR. Two of them can only run on GitHub's hosted macOS pool,
 which has left queue runs with no runner for hours, and main already passed
 them for any tree the batch leaves alone; `nightly-macos.yml` runs all three
 on main every night in case a scope rule misses a path. While the last
-scheduled nightly is red (or cannot be read), the queue runs all three in
-full again, until a night is green; a nightly GitHub cancelled for want of a
-runner tested nothing and leaves the scope on. On a pull request, a
+scheduled nightly that tested something is red (or cannot be read), the queue
+runs all three in full again, until a night is green; a nightly GitHub
+cancelled for want of a runner tested nothing and is passed over. On a pull request, a
 job runs only when the diff touches a path it can be affected by. A push to `main` runs only `purity`: the queue
 already tested that tree, and the org's five macOS slots were spending two
 thirds of their minutes on post-merge reruns. The `scope` job in

@@ -353,10 +353,10 @@ describe("CHANGED_ARGS", () => {
 });
 
 describe("queueDiff", () => {
-  test.each(["success", "cancelled", "skipped", ""])("a last nightly that reads %p keeps the batch's diff", (nightly) => {
+  test.each(["success", ""])("a last nightly that reads %p keeps the batch's diff", (nightly) => {
     expect(queueDiff(["lib/a.ts"], nightly)).toEqual(["lib/a.ts"]);
   });
-  test.each(["failure", "timed_out", "startup_failure", "unknown"])("a last nightly that reads %p drops it, so the queue runs deck and the tray in full", (nightly) => {
+  test.each(["failure", "timed_out", "startup_failure", "cancelled", "unknown"])("a last nightly that reads %p drops it, so the queue runs deck and the tray in full", (nightly) => {
     expect(queueDiff(["lib/a.ts"], nightly)).toEqual([]);
     expect(jobsFor("merge_group", queueDiff(["lib/a.ts"], nightly))).toMatchObject({ deck: true, tray: true });
   });
@@ -619,6 +619,7 @@ describe("workflow wiring", () => {
     expect(nightly).toBeGreaterThanOrEqual(0);
     expect(nightly).toBeLessThan(step.run!.indexOf("scripts/ci/test-scope.ts"));
     expect(step.run!).toContain("--workflow nightly-macos.yml --event schedule --branch main");
+    expect(step.run!).toContain('select(.conclusion != "cancelled" and .conclusion != "skipped")');
   });
 
   test.each(["checks.yml", "e2e.yml"])("every scope output %s reads is one the script writes", (file) => {

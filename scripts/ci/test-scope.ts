@@ -687,11 +687,14 @@ export function changedFiles(args: string[] = CHANGED_ARGS, cwd: string = ROOT):
   return files;
 }
 
-// The last scheduled nightly-macos run on main, as gh reports its conclusion.
-// Only a run that passed or never tested anything keeps the queue's scope:
-// after a red one, the queue runs deck and the tray in full until a night is
-// green again, since main may hold a break the scope let through.
-const NIGHTLY_KEEPS_SCOPE = new Set(["success", "cancelled", "skipped", ""]);
+// The conclusion of the last scheduled nightly-macos run on main that tested
+// something: checks.yml's lookup passes over cancelled and skipped runs, so a
+// red night holds until a later night passes. After a red one the queue runs
+// deck and the tray in full, since main may hold a break the scope let through.
+// An empty answer means no run in the lookup's window tested anything, which
+// is a hosted macOS outage, so the scope stays on rather than send every batch
+// back to the pool that is down.
+const NIGHTLY_KEEPS_SCOPE = new Set(["success", ""]);
 
 export function queueDiff(diff: string[], nightly: string): string[] {
   return NIGHTLY_KEEPS_SCOPE.has(nightly) ? diff : [];
