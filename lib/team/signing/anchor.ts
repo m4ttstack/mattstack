@@ -102,7 +102,8 @@ export function inviteAnchor(p: Pick<Probes, "home">, slug: string): Anchor | nu
  */
 async function manifestOnLine(git: Git, mark: string, scope: ScopeId, want: { manifestHash: string; seq: number }): Promise<{ atMark: boolean; first: string; manifest: Manifest } | null> {
   const path = manifestPath(scope);
-  const listed = await git.run(["rev-list", "--topo-order", mark, "--", path]);
+  // --full-history: a held link can sit on a merge parent whose manifest the merge did not keep.
+  const listed = await git.run(["rev-list", "--topo-order", "--full-history", mark, "--", path]);
   if (listed.code !== 0) return null;
   const commits = [...new Set([mark, ...listed.stdout.split("\n").filter(Boolean)])];
   const names = await git.bytes(["cat-file", "--batch-check=%(objectname) %(objecttype)"], `${commits.map((c) => `${c}:${path}`).join("\n")}\n`);

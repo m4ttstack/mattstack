@@ -112,6 +112,20 @@ describe("anchors", () => {
     expect(loadTrustRecord("acme", "main")).toBeNull();
   });
 
+  test("an anchored manifest that sits only on a merge's other parent is still found", async () => {
+    const w = await chainWorld();
+    w.git_("checkout", "-q", "-b", "side");
+    const side = (await w.change({ scope: "team:widgets", edit: setTitle("side"), signer: "dev2" })).commit;
+    w.git_("checkout", "-q", "main");
+    await w.change({ scope: "team:widgets", edit: setTitle("main"), signer: "dev2" });
+    w.git_("-c", "user.name=t", "-c", "user.email=t@e", "merge", "-q", "-s", "ours", "--no-edit", "side");
+    const mark = head(w);
+    const held = await link(w, "team:widgets", side);
+    const anchor: Anchor = { v: 1, identity: w.identity, branch: "main", mark, scopes: { org: { manifestHash: (await link(w, "org", mark)).manifestHash, seq: (await link(w, "org", mark)).seq }, "team:widgets": { manifestHash: held.manifestHash, seq: held.seq } } };
+    const state = await anchoredState(w.git, anchor);
+    expect(state.anchored["team:widgets"]).toEqual({ manifestHash: held.manifestHash, seq: held.seq });
+  });
+
   test("a Mac holding a record refuses an anchor without discardRecord", async () => {
     const w = await chainWorld();
     const record = await adminRecord(w);
