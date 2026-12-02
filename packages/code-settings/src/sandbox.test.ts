@@ -42,10 +42,29 @@ describe('sandbox', () => {
     expect(elapsed).toBeLessThan(DEFAULT_LIMITS.timeoutMs + 500);
   });
 
+  // The regex engine runs natively; it must poll the interrupt too, or one
+  // backtracking pattern holds the host's event loop past the limit.
+  test.each([
+    ['a nested quantifier', "/^(a+)+$/.test('a'.repeat(27) + '!')"],
+    [
+      'a title check',
+      "/^(\\w+\\s?)+$/.test('Fix the login redirect loops now and then!')",
+    ],
+  ])('a catastrophic regex (%s) stops with kind timeout', async (_, body) => {
+    const sandbox = await loadSandbox();
+    const started = performance.now();
+    const result = sandbox.runBatch(fn(`return ${body};`), [1], {});
+    const elapsed = performance.now() - started;
+    expect(result).toMatchObject({ ok: false, kind: 'timeout' });
+    expect(elapsed).toBeLessThan(DEFAULT_LIMITS.timeoutMs + 500);
+  });
+
   test('allocation past memoryBytes fails with kind memory', async () => {
     const sandbox = await loadSandbox();
     const result = sandbox.runBatch(
-      fn("let s = 'x'; for (;;) s = s + s;"),
+      // Arrays, not a doubling string: QuickJS builds strings as ropes and
+      // stops them at its length cap before memory runs out.
+      fn('const a = []; for (;;) a.push(new Array(1000).fill(1));'),
       [1],
       {},
       {
