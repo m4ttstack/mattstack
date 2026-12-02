@@ -244,6 +244,18 @@ export function keysResetPendingPath(home: string): string {
 /** `publicKey`: this Mac's own key when the reset was taking it off the forge (else null); `targets`: every key that reset set out to remove. */
 type ResetPending = { publicKey: string | null; account: string | null; slug: string | null; targets: OwnSigningKey[] };
 
+/** Written aside and renamed into place, so a reader never sees it empty or half written. */
+function writeAtomically(p: Probes, path: string, text: string): void {
+  const aside = `${path}.tmp-${process.pid}-${Math.random().toString(36).slice(2)}`;
+  try {
+    p.writeFile(aside, text);
+    p.rename(aside, path);
+  } catch (err) {
+    p.removeFile(aside);
+    throw err;
+  }
+}
+
 function readPending(p: Probes): ResetPending | null {
   const raw = p.readFile(keysResetPendingPath(p.home))?.trim();
   if (!raw) return null;
@@ -269,61 +281,64 @@ const LOCK_TRIES = 50;
  * One register or reset at a time on this Mac: the key is per Mac, and two
  * resets crossing would each remove the key the other just added.
  *
- * A ticket queue under `keys.lock/`: each run claims the next number by
- * renaming a folder already stamped with its pid into `keys.lock/<n>` (the
- * rename fails if that number is taken), and the lowest ticket whose run is
- * still alive holds the lock. A ticket whose run has exited is removed,
- * which is safe because a number is never claimed again while a lower one
- * is live. No run ever moves or deletes another live run's ticket.
+ * Announce, then check: a run with no other live marker in `keys.lock/`
+ * writes its own (aside, then renamed in, so it always appears whole) and
+ * looks again. Any other live marker then means another run may be inside,
+ * so this one withdraws and retries. Two runs cannot both get in: whichever
+ * announced second sees the first. A marker whose run has exited is removed.
+ * No run ever touches another live run's marker.
  */
 async function withKeysLock<T>(deps: KeysDeps, verb: Verb, run: () => Promise<T>): Promise<T> {
   const p = deps.probes;
-  const queue = keysLockPath(p.home);
-  p.mkdirp(queue);
-  const ownerId = `${process.pid}-${Math.random().toString(36).slice(2)}`;
-  const tickets = (): number[] =>
-    p
-      .readDir(queue)
-      .filter((name) => /^\d+$/.test(name) && p.exists(join(queue, name)))
-      .map(Number)
-      .sort((a, b) => a - b);
-  const alive = (n: number): boolean => {
-    const pid = /^\d+ (\d+)-/.exec(p.readFile(join(queue, String(n), "pid")) ?? "")?.[1];
-    return pid !== undefined && processAlive(Number(pid));
+  const dir = keysLockPath(p.home);
+  p.mkdirp(dir);
+  const me = `${process.pid}-${Math.random().toString(36).slice(2)}`;
+  const mine = join(dir, me);
+  const others = (): string[] => {
+    const live: string[] = [];
+    for (const name of p.readDir(dir)) {
+      if (name.startsWith(".") || name === me) continue;
+      const path = join(dir, name);
+      if (!p.exists(path)) continue;
+      const pid = /^\d+ (\d+)-/.exec(p.readFile(path) ?? "")?.[1];
+      if (pid !== undefined && processAlive(Number(pid))) live.push(name);
+      else p.removeFile(path);
+    }
+    return live;
   };
-
-  const claim = (): number => {
-    for (;;) {
-      const n = (tickets().at(-1) ?? 0) + 1;
-      const fresh = `${queue}.new-${ownerId}`;
-      p.mkdirp(fresh);
-      try {
-        p.writeFile(join(fresh, "pid"), `${Date.now()} ${ownerId}`);
-        p.rename(fresh, join(queue, String(n)));
-        return n;
-      } catch (err) {
-        p.removeDir(fresh);
-        if (!p.exists(join(queue, String(n)))) throw err;
-      }
+  const announce = () => {
+    const aside = join(dir, `.tmp-${me}`);
+    try {
+      p.writeFile(aside, `${Date.now()} ${me}`);
+      p.rename(aside, mine);
+    } catch (err) {
+      p.removeFile(aside);
+      throw err;
     }
   };
+  const pause = () => Bun.sleep((deps.lockWaitMs ?? 200) * (0.5 + Math.random()));
 
-  const mine = claim();
-  const mineDir = join(queue, String(mine));
+  let held = false;
   try {
-    let held = false;
     for (let i = 0; i < LOCK_TRIES && !held; i++) {
-      const ahead = tickets().filter((n) => n < mine);
-      for (const n of ahead) if (!alive(n)) p.removeDir(join(queue, String(n)));
-      held = ahead.every((n) => !alive(n));
-      if (!held) await Bun.sleep(deps.lockWaitMs ?? 200);
+      if (others().length > 0) {
+        await pause();
+        continue;
+      }
+      announce();
+      if (others().length === 0) {
+        held = true;
+        break;
+      }
+      p.removeFile(mine);
+      await pause();
     }
     if (!held) {
       throw new UserActionableError("keys-busy", "Another rt team keys run is changing this Mac's signing key", {}, { why: "rt waited for it to finish, and it is still going.", next: `rt team keys ${verb}` });
     }
     return await run();
   } finally {
-    p.removeDir(mineDir);
+    p.removeFile(mine);
   }
 }
 
@@ -415,8 +430,10 @@ async function resetLocked(deps: KeysDeps, username: string, ref: ForgeRef, all:
   const pendingPath = keysResetPendingPath(deps.probes.home);
   // Only when this Mac's own key is about to come off the forge: with nothing of it removed, register has nothing to refuse.
   if (targets.length > 0) {
-    const ownKeyGoing = current !== null && targets.some((key) => key.key === current) ? current : null;
-    deps.probes.writeFile(pendingPath, JSON.stringify({ publicKey: ownKeyGoing, account, slug, targets }));
+    // A retry keeps the key an earlier run already took off the forge, so register still refuses it.
+    const carried = pending?.account?.toLowerCase() === account ? pending.publicKey : null;
+    const ownKeyGoing = current !== null && targets.some((key) => key.key === current) ? current : carried;
+    writeAtomically(deps.probes, pendingPath, JSON.stringify({ publicKey: ownKeyGoing, account, slug, targets }));
   }
   const removed: string[] = [];
   const failed: string[] = [];

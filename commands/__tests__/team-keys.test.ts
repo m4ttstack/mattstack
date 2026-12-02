@@ -53,12 +53,15 @@ function world(
     files,
     dirs: { [`${HOME}/.mattstack/orgs`]: orgs },
   });
-  // The real renameSync refuses a directory onto one that has entries; the fake would merge them.
+  // The real renameSync refuses a directory onto one that has entries (the fake would merge them),
+  // and a renamed file shows in its folder's listing (the fake's file rename leaves the listing alone).
   const rawRename = raw.rename.bind(raw);
   const probes = Object.assign(raw, {
     rename: (from: string, to: string) => {
       if (raw.readDir(to).length > 0) throw Object.assign(new Error(`ENOTEMPTY: rename '${from}' -> '${to}'`), { code: "ENOTEMPTY" });
       rawRename(from, to);
+      const moved = raw.readFile(to);
+      if (moved !== null) raw.writeFile(to, moved);
     },
   });
   const keychain = new FakeKeychain();
@@ -497,73 +500,73 @@ describe("usher round 6", () => {
   });
 });
 
-describe("usher round 7: the keys lock is a ticket queue", () => {
-  const ticket = (deps: KeysDeps, n: number, pid: number) => {
-    const dir = `${keysLockPath(HOME)}/${n}`;
-    deps.probes.mkdirp(dir);
-    deps.probes.writeFile(`${dir}/pid`, `${Date.now()} ${pid}-other`);
-    return dir;
+describe("usher round 8: the keys lock is announce-then-check", () => {
+  const marker = (deps: KeysDeps, id: string, pid: number) => {
+    deps.probes.mkdirp(keysLockPath(HOME));
+    const path = `${keysLockPath(HOME)}/${id}`;
+    deps.probes.writeFile(path, `${Date.now()} ${pid}-${id}`);
+    return path;
   };
+  const liveMarkers = (deps: KeysDeps) => deps.probes.readDir(keysLockPath(HOME)).filter((name) => !name.startsWith(".") && deps.probes.exists(`${keysLockPath(HOME)}/${name}`));
 
-  test("a live run's ticket ahead keeps this run waiting, then busy, and this run's own ticket is gone", async () => {
+  test("another live run's marker keeps this run waiting, then busy, and this run leaves no marker", async () => {
     const { keychain, deps } = world("owner1");
     await ensureSigningKey(keychain);
     const item = keychain.item;
-    ticket(deps, 1, process.pid);
+    const other = marker(deps, "other", process.pid);
     await expect(resetKeys(await keysContext(deps, ARGS), { ...deps, lockWaitMs: 1 }, false)).rejects.toMatchObject({ code: "keys-busy" });
     expect(keychain.item).toBe(item);
-    expect(deps.probes.exists(`${keysLockPath(HOME)}/2`)).toBe(false);
-    expect(deps.probes.exists(`${keysLockPath(HOME)}/1`)).toBe(true);
+    expect(liveMarkers(deps)).toEqual(["other"]);
+    expect(deps.probes.exists(other)).toBe(true);
   });
 
-  test("a ticket whose run has exited is cleared and the next run goes ahead", async () => {
+  test("a marker whose run has exited is cleared and this run goes ahead", async () => {
     const { deps } = world("owner1");
-    const dead = ticket(deps, 1, 999999);
+    const dead = marker(deps, "dead", 999999);
     expect((await resetKeys(await keysContext(deps, ARGS), { ...deps, lockWaitMs: 1 }, false)).registered).toBe(true);
     expect(deps.probes.exists(dead)).toBe(false);
   });
 
-  test("a ticket with no readable owner counts as exited", async () => {
+  test("a marker with no readable owner counts as exited", async () => {
     const { deps } = world("owner1");
-    deps.probes.mkdirp(`${keysLockPath(HOME)}/1`);
+    deps.probes.mkdirp(keysLockPath(HOME));
+    deps.probes.writeFile(`${keysLockPath(HOME)}/garbled`, "");
     expect((await resetKeys(await keysContext(deps, ARGS), { ...deps, lockWaitMs: 1 }, false)).registered).toBe(true);
   });
 
-  test("a ticket is claimed already stamped, by renaming a stamped folder into its number", async () => {
+  test("this run's marker appears whole: it is written aside and renamed into place", async () => {
     const { deps } = world("owner1");
     await registerKey(await keysContext(deps, ARGS), deps);
     const calls = (deps.probes as unknown as { calls: { renames: [string, string][] } }).calls;
-    expect(calls.renames.some(([from, to]) => from.startsWith(`${keysLockPath(HOME)}.new-`) && to === `${keysLockPath(HOME)}/1`)).toBe(true);
+    expect(calls.renames.some(([from, to]) => from.startsWith(`${keysLockPath(HOME)}/.tmp-`) && to.startsWith(`${keysLockPath(HOME)}/`) && !to.includes(".tmp-"))).toBe(true);
   });
 
-  test("a number taken meanwhile makes the claim move to the next one", async () => {
-    const { deps } = world("owner1");
+  test("a run that announces and then sees another live marker backs off instead of entering", async () => {
+    const { keychain, deps } = world("owner1");
+    await ensureSigningKey(keychain);
+    const item = keychain.item;
     const rename = deps.probes.rename.bind(deps.probes);
-    let raced = false;
     const probes = Object.assign(Object.create(deps.probes), {
       rename: (from: string, to: string) => {
-        if (!raced && to === `${keysLockPath(HOME)}/1`) {
-          raced = true;
-          ticket(deps, 1, 999999);
-        }
         rename(from, to);
+        // Another run announced in the same instant.
+        if (from.includes("/.tmp-")) marker(deps, "rival", process.pid);
       },
     });
-    expect((await registerKey(await keysContext(deps, ARGS), { ...deps, probes, lockWaitMs: 1 })).registered).toBe(true);
-    expect(raced).toBe(true);
+    await expect(resetKeys(await keysContext(deps, ARGS), { ...deps, probes, lockWaitMs: 1 }, false)).rejects.toMatchObject({ code: "keys-busy" });
+    expect(keychain.item).toBe(item);
   });
 
-  test("this run's ticket is released when its work throws, and a stamp write that fails leaves no ticket", async () => {
+  test("this run's marker is released when its work throws, and a marker write that fails leaves nothing", async () => {
     const { deps } = world("owner1", { keyScopeMissing: true });
     await expect(registerKey(await keysContext(deps, ARGS), deps)).rejects.toMatchObject({ code: "keys-scope" });
-    const live = deps.probes.readDir(keysLockPath(HOME)).filter((name) => deps.probes.exists(`${keysLockPath(HOME)}/${name}`));
-    expect(live).toEqual([]);
+    expect(liveMarkers(deps)).toEqual([]);
     const writeFile = deps.probes.writeFile.bind(deps.probes);
     const probes = Object.assign(Object.create(deps.probes), {
-      writeFile: (path: string, text: string, mode?: number) => (/keys\.lock\.new-[^/]+\/pid$/.test(path) ? (() => { throw new Error("disk full"); })() : writeFile(path, text, mode)),
+      writeFile: (path: string, text: string, mode?: number) => (path.includes("/keys.lock/.tmp-") ? (() => { throw new Error("disk full"); })() : writeFile(path, text, mode)),
     });
     await expect(registerKey(await keysContext(deps, ARGS), { ...deps, probes })).rejects.toThrow("disk full");
-    expect(deps.probes.readDir(`${HOME}/.mattstack/rt`).filter((name) => name.startsWith("keys.lock.new-") && deps.probes.exists(`${HOME}/.mattstack/rt/${name}`))).toEqual([]);
+    expect(liveMarkers(deps)).toEqual([]);
   });
 
   test("two resets at once run one after the other", async () => {
@@ -629,6 +632,38 @@ describe("usher round 7: the pending record", () => {
     failSecond = false;
     await resetKeys(ctx, deps, false);
     expect(forge.keys().owner1!.map((k) => k.title)).toEqual(["mattstack studio"]);
+  });
+});
+
+describe("usher round 8: the pending record", () => {
+  test("a retry keeps the key this Mac already took off the forge, so register still refuses it", async () => {
+    let failOther = true;
+    const { forge, keychain, deps } = world("owner1", { signingKeys: { owner1: [{ title: "mattstack old", key: OTHER_KEY }] } }, {
+      wrap: (exec) => (argv, opts) => {
+        if (failOther && /DELETE \/user\/ssh_signing_keys\/1$/.test(argv.join(" "))) return { code: 1, stdout: '{"message":"Server Error"}', stderr: "gh: Server Error (HTTP 502)" };
+        return exec(argv, opts);
+      },
+    });
+    const ctx = await keysContext(deps, ARGS);
+    await registerKey(ctx, deps);
+    await expect(resetKeys(ctx, deps, true)).rejects.toMatchObject({ code: "keys-remove-failed" });
+    expect(forge.keys().owner1!.map((k) => k.title)).toEqual(["mattstack old"]);
+    keychain.failAdds();
+    await expect(resetKeys(ctx, deps, false)).rejects.toMatchObject({ code: "keys-remove-failed" });
+    failOther = false;
+    await expect(resetKeys(ctx, deps, false)).rejects.toMatchObject({ code: "keys-keychain" });
+    keychain.failAdds(false);
+    await expect(registerKey(ctx, deps)).rejects.toMatchObject({ code: "keys-reset-unfinished" });
+  });
+
+  test("the record is written aside and renamed into place", async () => {
+    const { keychain, deps } = world("owner1");
+    const ctx = await keysContext(deps, ARGS);
+    await registerKey(ctx, deps);
+    keychain.failAdds();
+    await expect(resetKeys(ctx, deps, false)).rejects.toMatchObject({ code: "keys-keychain" });
+    const calls = (deps.probes as unknown as { calls: { renames: [string, string][] } }).calls;
+    expect(calls.renames.some(([from, to]) => to === keysResetPendingPath(HOME) && from.startsWith(`${keysResetPendingPath(HOME)}.tmp-`))).toBe(true);
   });
 });
 
