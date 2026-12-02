@@ -10,7 +10,8 @@ import { pagedList } from "../forge-access.ts";
 import { failureKind, forgeCall, repoPath, type ForgeRef } from "./forge-call.ts";
 import type { Access } from "./types.ts";
 
-type Push = { tip: string; pusher: string | null };
+/** `incomplete`: a GitLab push event that names no single ref (a bulk push), which may have moved this branch. */
+type Push = { tip: string; pusher: string | null } | { incomplete: true };
 
 const ZERO = /^0+$/;
 
@@ -33,7 +34,9 @@ function toPush(ref: ForgeRef, branch: string, row: Record<string, unknown>): Pu
     return { tip, pusher: str((row.pusher as { login?: unknown } | null)?.login) ?? str((row.actor as { login?: unknown } | null)?.login) };
   }
   const data = row.push_data as { commit_to?: unknown; ref?: unknown; ref_type?: unknown } | null;
-  if (!data || data.ref_type !== "branch" || data.ref !== branch) return null;
+  if (!data || (data.ref_type !== undefined && data.ref_type !== null && data.ref_type !== "branch")) return null;
+  if (data.ref === null || data.ref === undefined) return { incomplete: true };
+  if (data.ref !== branch) return null;
   const tip = str(data.commit_to);
   if (tip === null || ZERO.test(tip)) return null;
   return { tip, pusher: str(row.author_username) ?? str((row.author as { username?: unknown } | null)?.username) };
@@ -109,8 +112,9 @@ export function createPushRecord(p: Probes, ref: ForgeRef, branch: string): Push
 /**
  * Whether `commit` was ever the branch's tip, reading back to the first push
  * whose tip is `since` or an ancestor of it. Reaching that push without
- * seeing `commit` is no; running out of record first is unknown, and so is
- * an `isAncestor` that throws.
+ * seeing `commit` is no, unless a GitLab bulk push event lay on the way;
+ * running out of record first is unknown, and so is an `isAncestor` that
+ * throws.
  */
 export async function wasBranchTip(
   p: Probes,
@@ -120,7 +124,12 @@ export async function wasBranchTip(
   o: { since: string; isAncestor: (a: string, b: string) => Promise<boolean>; record?: PushRecord },
 ): Promise<Access> {
   let answer: Access = "unknown";
+  let crossedIncomplete = false;
   const end = await (o.record ?? createPushRecord(p, ref, branch)).scan(async (push) => {
+    if ("incomplete" in push) {
+      crossedIncomplete = true;
+      return false;
+    }
     if (push.tip === commit) {
       answer = "yes";
       return true;
@@ -133,7 +142,8 @@ export async function wasBranchTip(
       answer = "unknown";
       return true;
     }
-    if (atSince) answer = "no";
+    // A bulk push between here and the newest entry may have set this branch to `commit` with no trace of it.
+    if (atSince) answer = crossedIncomplete ? "unknown" : "no";
     return atSince;
   });
   if (end === "unknown" || end === "unreadable") return end;
@@ -143,7 +153,7 @@ export async function wasBranchTip(
 export async function pusherOf(p: Probes, ref: ForgeRef, branch: string, commit: string, record?: PushRecord): Promise<string | null> {
   let pusher: string | null = null;
   await (record ?? createPushRecord(p, ref, branch)).scan(async (push) => {
-    if (push.tip !== commit) return false;
+    if ("incomplete" in push || push.tip !== commit) return false;
     pusher = push.pusher;
     return true;
   });
