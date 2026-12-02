@@ -7,7 +7,7 @@ import { readdirSync, readFileSync, statSync } from "fs";
 import { homedir } from "os";
 import { parse } from "jsonc-parser";
 import { join } from "path";
-import { orgDirUnder, teamLocalPathUnder } from "./paths.ts";
+import { ORG_STORE_REL, orgDirUnder, teamLocalPathUnder } from "./paths.ts";
 import { SIGNED_LAYOUT, type ScopeId } from "./signed-org.ts";
 import { trustCopyDirUnder, trustOrgDirUnder, trustRecordPathUnder } from "./trust-paths.ts";
 
@@ -79,12 +79,18 @@ function markerLayout(h: string, org: string): number {
   });
 }
 
+const recordsCache = new Map<string, { sig: string | null; value: boolean }>();
+
+/** Cached by the trust folder's own signature, which changes whenever a record is added or removed. */
 function hasAnyRecord(h: string, org: string): boolean {
-  try {
-    return readdirSync(trustOrgDirUnder(h, org), { withFileTypes: true }).some((e) => e.isFile() && e.name.endsWith(".json"));
-  } catch {
-    return false;
-  }
+  const dir = trustOrgDirUnder(h, org);
+  return cachedRead(recordsCache, [dir], () => {
+    try {
+      return readdirSync(dir, { withFileTypes: true }).some((e) => e.isFile() && e.name.endsWith(".json"));
+    } catch {
+      return false;
+    }
+  });
 }
 
 /** Sticky per Mac: once any trust record exists for the org, a marker set back below SIGNED_LAYOUT never turns signing off. */
@@ -113,8 +119,17 @@ function packedRef(h: string, org: string, ref: string): string | null {
   return null;
 }
 
-/** HEAD's commit, from `.git/HEAD`, then the loose ref, then `packed-refs`. */
+const headCache = new Map<string, { sig: string | null; value: string | null }>();
+
+/** HEAD's commit, from `.git/HEAD`, then the loose ref, then `packed-refs`; cached by those files' signatures. */
 export function headSha(org: string, homeDir: string = ambientHome()): string | null {
+  const git = gitDir(homeDir, org);
+  const branch = headBranch(homeDir, org);
+  const files = [join(git, "HEAD"), join(git, "packed-refs"), ...(branch === null ? [] : [join(git, "refs", "heads", branch)])];
+  return cachedRead(headCache, files, () => readHeadSha(homeDir, org));
+}
+
+function readHeadSha(homeDir: string, org: string): string | null {
   const head = readText(join(gitDir(homeDir, org), "HEAD"))?.trim();
   if (head === undefined) return null;
   if (SHA_RE.test(head)) return head;
@@ -141,7 +156,7 @@ function readServedRecord(h: string, org: string, branch: string): ServedRecord 
   return cachedRead(recordCache, [path], () => {
     const raw = readJsonc(path);
     const state = raw?.state as Record<string, unknown> | undefined;
-    if (raw === null || raw.v !== 1 || typeof raw.serve !== "object" || raw.serve === null || typeof state?.scopes !== "object" || state.scopes === null) return null;
+    if (raw === null || raw.v !== 1 || raw.org !== org || raw.branch !== branch || typeof raw.serve !== "object" || raw.serve === null || typeof state?.scopes !== "object" || state.scopes === null) return null;
     return { serve: raw.serve as ServedRecord["serve"], local: (raw.local ?? {}) as ServedRecord["local"], scopes: state.scopes as ServedRecord["scopes"] };
   });
 }
@@ -193,7 +208,16 @@ export function servedPath(org: string, scope: ScopeId, rel: string, homeDir: st
 export function servedTeamRoot(org: string, team: string, homeDir: string = ambientHome()): string | null {
   const own = served(homeDir, org, `team:${team}`);
   if (own.record === null || own.record.serve[`team:${team}`] !== undefined) return own.root;
-  return servedRoot(org, "org", homeDir);
+  // No entry: a team the served roles list was not checked, so it is held; any other folder is the org scope's.
+  const orgRoot = servedRoot(org, "org", homeDir);
+  if (orgRoot === null || listedTeams(join(orgRoot, ORG_STORE_REL)).includes(team)) return null;
+  return orgRoot;
+}
+
+function listedTeams(orgStore: string): string[] {
+  const roles = readJsonc(orgStore)?.["mattstack.org"];
+  const teams = typeof roles === "object" && roles !== null ? (roles as { teams?: unknown }).teams : undefined;
+  return typeof teams === "object" && teams !== null && !Array.isArray(teams) ? Object.keys(teams) : [];
 }
 
 export function servedTeamPath(org: string, team: string, rel: string, homeDir: string = ambientHome()): string | null {
