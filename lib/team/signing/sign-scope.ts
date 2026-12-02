@@ -1,5 +1,5 @@
-import { manifestHash, pathOrder, signedBytes } from "./manifest.ts";
-import type { ScopeSnapshot } from "./scopes.ts";
+import { manifestHash, pathOrder, serializeManifest, signedBytes } from "./manifest.ts";
+import { MAX_FILE_BYTES, type ScopeSnapshot } from "./scopes.ts";
 import type { Signer } from "./sshsig.ts";
 import type { FileEntry, Manifest, ManifestBody, OrgIdentity, ScopeId } from "./types.ts";
 
@@ -21,9 +21,16 @@ export function buildBody(o: SignInput): ManifestBody {
   };
 }
 
+/** Readers refuse a manifest over MAX_FILE_BYTES unread, so one that large is never signed. */
 export async function signScope(o: SignInput): Promise<Manifest> {
   const body = buildBody(o);
-  return { body, sig: await o.signer.sign(signedBytes(body)) };
+  const tooLarge = (bytes: number) => new Error(`the scope's manifest would be ${bytes} bytes, too large for a signed file (${MAX_FILE_BYTES})`);
+  const bodyBytes = Buffer.byteLength(serializeManifest({ body, sig: "" }), "utf8");
+  if (bodyBytes > MAX_FILE_BYTES) throw tooLarge(bodyBytes);
+  const m = { body, sig: await o.signer.sign(signedBytes(body)) };
+  const bytes = Buffer.byteLength(serializeManifest(m), "utf8");
+  if (bytes > MAX_FILE_BYTES) throw tooLarge(bytes);
+  return m;
 }
 
 function sameFiles(a: FileEntry[], b: FileEntry[]): boolean {
