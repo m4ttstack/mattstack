@@ -18,7 +18,7 @@ export type WalkResult = { outcomes: Partial<Record<ScopeId, Outcome>>; state: T
 
 const MARKER_REL = "mattstack/mattstack.jsonc";
 
-/** A manifest at its first occurrence in counting order; byte-equal blobs share an oid, so a re-committed link is the same link. */
+/** A manifest at its first occurrence in counting order, identified by its hash: a re-committed link is the same link, whatever its bytes. */
 type Link = { oid: string; manifest: Manifest; hash: string; commit: string; pos: number };
 
 type Held = Exclude<Outcome, { kind: "accepted" } | { kind: "rewound" }>["kind"];
@@ -116,6 +116,19 @@ class Reader {
     return this.prints.get(key)!;
   }
 
+  async manifestHashAt(commit: string, scope: ScopeId): Promise<string | null> {
+    const text = await this.text(commit, manifestPath(scope));
+    const m = text === null ? null : parseManifest(text);
+    return m === null ? null : manifestHash(m);
+  }
+
+  /** Whether the scope's files at `commit` are exactly the manifest's; the org is split by the roles block at that commit. */
+  async filesMatch(commit: string, scope: ScopeId, manifest: Manifest): Promise<boolean> {
+    const teams = scope === "org" ? Object.keys((await this.orgState(commit)).roles.teams) : [scope.slice("team:".length)];
+    const snap = (await this.snapshot(commit, teams)).get(scope);
+    return snap !== undefined && snap.violations.length === 0 && sameFiles(manifest.body.files, snap.entries);
+  }
+
   async keyFor(keys: string[], fingerprint: string): Promise<string | null> {
     for (const k of keys) if ((await this.fingerprint(k)) === fingerprint) return k;
     return null;
@@ -151,9 +164,14 @@ class Reader {
     const pos = new Map(order.map((c, i) => [c, i]));
     const contents = await blobs(this.git, firsts.map((f) => f.oid));
     const out: Link[] = [];
+    const hashes = new Set<string>();
     firsts.forEach((f, i) => {
       const manifest = parseManifest(new TextDecoder().decode(contents[i]!));
-      if (manifest !== null) out.push({ oid: f.oid, manifest, hash: manifestHash(manifest), commit: f.commit, pos: pos.get(f.commit)! });
+      if (manifest === null) return;
+      const hash = manifestHash(manifest);
+      if (hashes.has(hash)) return;
+      hashes.add(hash);
+      out.push({ oid: f.oid, manifest, hash, commit: f.commit, pos: pos.get(f.commit)! });
     });
     return out;
   }
@@ -204,10 +222,12 @@ class ScopeWalk {
     }
   }
 
-  /** Whether a later link with this one as prev is signed by a key the directory listed before it, or by the same person with a key the forge lists now. */
+  /** Whether a later link chained from this one is signed by a key the directory listed before it, or by the same person with a key the forge lists now. */
   private async vouched(link: Link, all: Link[], prior: KeyDirectory): Promise<boolean | Hold> {
     let unread: Hold | null = null;
-    for (const next of all.filter((l) => l.manifest.body.prev === link.hash && l.pos > link.pos)) {
+    const chain = new Set([link.hash]);
+    const later = [...all].sort((a, b) => a.pos - b.pos).filter((l) => l.pos > link.pos && l.manifest.body.prev !== null && chain.has(l.manifest.body.prev) && chain.add(l.hash));
+    for (const next of later) {
       const { username, fingerprint } = next.manifest.body.signer;
       const listed = await this.r.keyFor(entryOf(prior, username), fingerprint);
       const byDirectory = listed === null ? false : await this.sig(next.manifest, listed);
@@ -228,8 +248,8 @@ class ScopeWalk {
     return unread ?? false;
   }
 
-  /** Judges an org link against the org state accepted at `prior`. */
-  async judgeOrg(cand: Link, prev: Link, all: Link[], tipOid: string | null): Promise<Verdict> {
+  /** Judges an org link against the org state accepted at `prev`. */
+  async judgeOrg(cand: Link, prev: Link, all: Link[], tipHash: string | null): Promise<Verdict> {
     const nextState = await this.r.orgState(cand.commit);
     const snap = (await this.r.snapshot(cand.commit, Object.keys(nextState.roles.teams))).get("org")!;
     if (checkShape({ manifest: cand.manifest, snapshot: snap, org: this.o.identity, branch: this.o.branch, scope: "org", previous: prev.manifest }) !== null) return { ok: false };
@@ -266,15 +286,16 @@ class ScopeWalk {
       for (const promoted of promotedOwners(prior.roles, nextState.roles)) {
         for (const k of entryOf(nextState.keys, promoted)) answers.push(await this.o.live.keyListed(promoted, k));
       }
-      const hold = await reduceLive(answers, { atTip: cand.oid === tipOid, vouched: () => this.vouched(cand, all, prior.keys) });
+      const hold = await reduceLive(answers, { atTip: cand.hash === tipHash, vouched: () => this.vouched(cand, all, prior.keys) });
       return hold ?? ({ ok: true, key } as Verdict);
     });
   }
 
-  async judgeTeam(cand: Link, prev: Link | null, team: string, orgAt: (pos: number) => Promise<OrgState | null>): Promise<Verdict> {
+  async judgeTeam(cand: Link, prev: Link | null, team: string, orgAt: (pos: number) => Promise<OrgState | null | Hold>): Promise<Verdict> {
     const snap = (await this.r.snapshot(cand.commit, [team])).get(`team:${team}`)!;
     if (checkShape({ manifest: cand.manifest, snapshot: snap, org: this.o.identity, branch: this.o.branch, scope: `team:${team}`, previous: prev?.manifest ?? null }) !== null) return { ok: false };
     const org = await orgAt(cand.pos);
+    if (org instanceof Hold) return org;
     const signer = cand.manifest.body.signer.username;
     if (org === null || teamLinkRefusal({ org, team, signer }) !== null) return { ok: false };
     return this.guarded(async () => {
@@ -289,121 +310,133 @@ class ScopeWalk {
   /** The tip must hold the last accepted link and its files; a link first accepted in this walk also passes the tip's live check. */
   async tipCheck(scope: ScopeId, current: Link, key: string | null, fresh: boolean, teams: string[]): Promise<Hold | null> {
     const snap = (await this.r.snapshot(this.o.tip, teams)).get(scope);
-    const tipOid = (await this.r.tree(this.o.tip)).find((e) => e.path === manifestPath(scope) && e.type === "blob")?.oid ?? null;
-    if (tipOid !== current.oid) return new Hold("tampered", tipOid === null ? "the manifest is missing at the tip" : "the manifest at the tip is not the newest valid link");
+    const tipHash = await this.r.manifestHashAt(this.o.tip, scope);
+    if (tipHash !== current.hash) return new Hold("tampered", tipHash === null ? "the manifest is missing at the tip" : "the manifest at the tip is not the newest valid link");
     if (snap === undefined || snap.violations.length > 0 || !sameFiles(current.manifest.body.files, snap.entries)) return new Hold("tampered", "the files at the tip do not match the manifest");
     if (!fresh || key === null) return null;
-    return this.guarded(async () => {
-      const signer = current.manifest.body.signer.username;
-      const listed = await this.o.live.keyListed(signer, key);
-      const push = await this.o.live.pushAccess(signer);
-      if (listed === "unknown" || push === "unknown") return new Hold("unverifiable", "the tip signer's access could not be checked");
-      if (listed === "no" || push === "no") return new Hold("stale-signer", `${signer} no longer has access`);
-      return null;
-    }).then((h) => (h instanceof Hold ? h : null));
+    const signer = current.manifest.body.signer.username;
+    const listed = await this.o.live.keyListed(signer, key);
+    const push = await this.o.live.pushAccess(signer);
+    if (listed === "unknown" || push === "unknown") return new Hold("unverifiable", "the tip signer's access could not be checked");
+    if (listed === "no" || push === "no") return new Hold("stale-signer", `${signer} no longer has access`);
+    return null;
   }
 }
 
-function pickFirst(cands: Link[], choice: Choice | undefined): Link[] {
-  if (choice?.kind !== "fork") return cands;
-  return [...cands.filter((c) => c.commit === choice.keep), ...cands.filter((c) => c.commit !== choice.keep)];
+/** Candidates in counting order, with any an owner chose through a fork Choice first. */
+function pickFirst(cands: Link[], keep: Set<string>): Link[] {
+  return [...cands.filter((c) => keep.has(c.commit)), ...cands.filter((c) => !keep.has(c.commit))];
 }
 
-type ScopeResult = { outcome: Outcome; accepted: Link | null };
+/** `kept` is what the trust state keeps for the scope: the last accepted link, or the starting one when it cannot be found. */
+type ScopeResult = { outcome: Outcome; accepted: Link | null; kept: AcceptedLink | null };
 
-async function walkOrg(w: ScopeWalk, start: { hash: string } | null, tipOid: string | null, choice: Choice | undefined): Promise<ScopeResult> {
+function result(outcome: Outcome, accepted: Link | null, fallback: AcceptedLink | null = null): ScopeResult {
+  return { outcome, accepted, kept: accepted === null ? fallback : asAccepted(accepted) };
+}
+
+async function walkOrg(w: ScopeWalk, startLink: AcceptedLink | null, keep: Set<string>): Promise<ScopeResult> {
   const teamsOf = async (l: Link) => Object.keys((await w.r.orgState(l.commit)).roles.teams).sort();
   const all = await w.r.links("org", w.order, w.o.tip);
   const byHash = new Map(all.map((l) => [l.hash, l]));
-  if (start === null) return { outcome: { kind: "cant-bridge", at: null, reason: "this Mac has no accepted org state to start from" }, accepted: null };
-  let current = byHash.get(start.hash);
-  if (current === undefined) return { outcome: { kind: "cant-bridge", at: null, reason: "the accepted org link is not in the history this Mac walks" }, accepted: null };
-  let lastAcceptedBeforeCurrent: Link | null = null;
+  if (startLink === null) return result({ kind: "cant-bridge", at: null, reason: "this Mac has no accepted org state to start from" }, null);
+  let current = byHash.get(startLink.manifestHash);
+  if (current === undefined) return result({ kind: "cant-bridge", at: startLink, reason: "the accepted org link is not in the history this Mac walks" }, null, startLink);
+  if (!(await w.r.filesMatch(current.commit, "org", current.manifest))) {
+    return result({ kind: "cant-bridge", at: startLink, reason: "the org files where the accepted link first appears do not match it" }, null, startLink);
+  }
+  const tipHash = await w.r.manifestHashAt(w.o.tip, "org");
+  let beforeCurrent: Link | null = null;
   let key: string | null = null;
   let fresh = false;
   for (;;) {
     const cur = current;
-    const cands = pickFirst(all.filter((l) => l.manifest.body.prev === cur.hash && l.pos > cur.pos), choice);
+    const cands = pickFirst(all.filter((l) => l.manifest.body.prev === cur.hash && l.pos > cur.pos), keep);
     let next: Link | null = null;
     for (const cand of cands) {
-      const v = await w.judgeOrg(cand, cur, all, tipOid);
-      if (v instanceof Hold) return { outcome: heldOutcome(v.kind, asAccepted(cur), v.reason, w.o.tip), accepted: cur };
-      if (v.ok) {
+      const v = await w.judgeOrg(cand, cur, all, tipHash);
+      if (v instanceof Hold && v.kind !== "tampered") return result(heldOutcome(v.kind, asAccepted(cur), v.reason, w.o.tip), cur);
+      if (!(v instanceof Hold) && v.ok) {
         next = cand;
         key = v.key;
         break;
       }
     }
     if (next === null) break;
-    lastAcceptedBeforeCurrent = cur;
+    beforeCurrent = cur;
     current = next;
     fresh = true;
   }
-  if (w.line.undecided !== null) {
-    const changed = await w.tipCheck("org", current, null, false, await teamsOf(current));
-    if (changed !== null) return { outcome: { kind: "cant-bridge", at: asAccepted(current), reason: "a merge after the walk mark could not be decided" }, accepted: current };
+  const teams = await teamsOf(current);
+  if (w.line.undecided !== null && (await w.tipCheck("org", current, null, false, teams)) !== null) {
+    return result({ kind: "cant-bridge", at: asAccepted(current), reason: "a merge after the walk mark could not be decided" }, current);
   }
-  const hold = await w.tipCheck("org", current, key, fresh, await teamsOf(current));
+  const hold = await w.tipCheck("org", current, key, fresh, teams);
   if (hold !== null) {
-    const at = hold.kind === "tampered" ? current : (lastAcceptedBeforeCurrent ?? current);
-    return { outcome: heldOutcome(hold.kind, asAccepted(at), hold.reason, w.o.tip), accepted: at };
+    const at = hold.kind === "tampered" ? current : (beforeCurrent ?? current);
+    return result(heldOutcome(hold.kind, asAccepted(at), hold.reason, w.o.tip), at);
   }
-  return { outcome: { kind: "accepted", link: asAccepted(current) }, accepted: current };
+  return result({ kind: "accepted", link: asAccepted(current) }, current);
 }
 
 async function walkTeam(
   w: ScopeWalk,
   team: string,
-  start: { hash: string } | null,
-  org: { accepted: boolean; lastPos: number; at: (pos: number) => Promise<OrgState | null> },
+  startLink: AcceptedLink | null,
+  startHash: string | null,
+  org: { accepted: boolean; lastPos: number; at: (pos: number) => Promise<OrgState | null | Hold> },
   relocated: boolean,
-  choice: Choice | undefined,
+  keep: Set<string>,
   teamsAtTip: string[],
 ): Promise<ScopeResult> {
   const scope: ScopeId = `team:${team}`;
   const all = await w.r.links(scope, w.order, w.o.tip);
   const byHash = new Map(all.map((l) => [l.hash, l]));
   let current: Link | null = null;
-  if (start !== null) {
-    current = byHash.get(start.hash) ?? null;
-    if (current === null) return { outcome: { kind: "cant-bridge", at: null, reason: "the accepted link is not in the history this Mac walks" }, accepted: null };
+  if (startHash !== null) {
+    current = byHash.get(startHash) ?? null;
+    if (current === null) return result({ kind: "cant-bridge", at: startLink, reason: "the accepted link is not in the history this Mac walks" }, null, startLink);
   }
   const startedAt = current;
-  let prevAccepted: Link | null = null;
+  let beforeCurrent: Link | null = null;
   let key: string | null = null;
   for (;;) {
     const cur = current;
-    const cands = pickFirst(all.filter((l) => (cur === null ? l.manifest.body.seq === 1 && l.manifest.body.prev === null : l.manifest.body.prev === cur.hash && l.pos > cur.pos)), choice);
+    const cands = pickFirst(all.filter((l) => (cur === null ? l.manifest.body.seq === 1 && l.manifest.body.prev === null : l.manifest.body.prev === cur.hash && l.pos > cur.pos)), keep);
     let next: Link | null = null;
     for (const cand of cands) {
-      if (!org.accepted && cand.pos > org.lastPos) return { outcome: { kind: "waiting", at: cur === null ? null : asAccepted(cur) }, accepted: cur };
+      if (!org.accepted && cand.pos > org.lastPos) return result({ kind: "waiting", at: cur === null ? null : asAccepted(cur) }, cur, startLink);
       const v = await w.judgeTeam(cand, cur, team, org.at);
-      if (v instanceof Hold) return { outcome: heldOutcome(v.kind, cur === null ? null : asAccepted(cur), v.reason, w.o.tip), accepted: cur };
-      if (v.ok) {
+      if (v instanceof Hold && v.kind !== "tampered") return result(heldOutcome(v.kind, cur === null ? null : asAccepted(cur), v.reason, w.o.tip), cur, startLink);
+      if (!(v instanceof Hold) && v.ok) {
         next = cand;
         key = v.key;
         break;
       }
     }
     if (next === null) break;
-    prevAccepted = cur;
+    beforeCurrent = cur;
     current = next;
   }
   if (current === null) {
-    return relocated
-      ? { outcome: { kind: "cant-bridge", at: null, reason: "the scope's first link is before the moved walk mark" }, accepted: null }
-      : { outcome: { kind: "tampered", at: null, reason: "no valid first link" }, accepted: null };
+    const atStart = (await w.r.manifestHashAt(w.order[0]!, scope)) !== null;
+    return relocated || atStart
+      ? result({ kind: "cant-bridge", at: null, reason: "the scope's first link is before the history this Mac walks" }, null)
+      : result({ kind: "tampered", at: null, reason: "no valid first link" }, null);
   }
-  if (w.line.undecided !== null) {
-    const changed = await w.tipCheck(scope, current, null, false, teamsAtTip);
-    if (changed !== null) return { outcome: { kind: "cant-bridge", at: asAccepted(current), reason: "a merge after the walk mark could not be decided" }, accepted: current };
+  if (w.line.undecided !== null && (await w.tipCheck(scope, current, null, false, teamsAtTip)) !== null) {
+    return result({ kind: "cant-bridge", at: asAccepted(current), reason: "a merge after the walk mark could not be decided" }, current);
   }
   const hold = await w.tipCheck(scope, current, key, current !== startedAt, teamsAtTip);
   if (hold !== null) {
-    const at = hold.kind === "tampered" ? current : (current !== startedAt ? prevAccepted : current);
-    return { outcome: heldOutcome(hold.kind, at === null ? null : asAccepted(at), hold.reason, w.o.tip), accepted: at };
+    const at = hold.kind === "tampered" || current === startedAt ? current : beforeCurrent;
+    return result(heldOutcome(hold.kind, at === null ? null : asAccepted(at), hold.reason, w.o.tip), at);
   }
-  return { outcome: { kind: "accepted", link: asAccepted(current) }, accepted: current };
+  return result({ kind: "accepted", link: asAccepted(current) }, current);
+}
+
+function forkKeeps(choices: Choice[] | undefined, scope: ScopeId): Set<string> {
+  return new Set((choices ?? []).filter((c) => c.scope === scope && c.kind === "fork").map((c) => c.keep));
 }
 
 export async function walk(o: WalkInput): Promise<WalkResult> {
@@ -411,62 +444,65 @@ export async function walk(o: WalkInput): Promise<WalkResult> {
   const accepted = acceptedHashes(o.state);
   const acceptedAt = async (commit: string) => {
     for (const [scope, hash] of accepted) {
+      if ((await r.manifestHashAt(commit, scope)) !== hash) return false;
       const text = await r.text(commit, manifestPath(scope));
-      const m = text === null ? null : parseManifest(text);
-      if (m === null || manifestHash(m) !== hash) return false;
+      if (!(await r.filesMatch(commit, scope, parseManifest(text!)!))) return false;
     }
     return true;
   };
-  const line = await lineFrom(o.git, o.state, o.tip, { acceptedAt, wasTip: (c, s) => o.live.wasTip(c, s) });
+  let line = await lineFrom(o.git, o.state, o.tip, { acceptedAt, wasTip: (c, s) => o.live.wasTip(c, s) });
   if (line.kind === "rewound") {
     const outcomes: Partial<Record<ScopeId, Outcome>> = {};
     for (const scope of accepted.keys()) outcomes[scope] = { kind: "rewound" };
     return { outcomes, state: o.state, mergesDecided: [] };
   }
-  const lineFor = async (scope: ScopeId): Promise<Extract<Line, { kind: "line" }>> => {
-    const choice = o.choices?.find((c) => c.scope === scope && c.kind === "merge");
-    if (choice === undefined || line.undecided === null) return line;
-    const alt = await lineFrom(o.git, o.state, o.tip, { acceptedAt, wasTip: async (c) => (c === choice.keep || (await isAncestor(o.git, choice.keep, c)) ? "yes" : "no") });
-    return alt.kind === "line" ? alt : line;
-  };
+  const mergeKeeps = (o.choices ?? []).filter((c) => c.kind === "merge").map((c) => c.keep);
+  if (line.undecided !== null && mergeKeeps.length > 0) {
+    // An owner's merge pick is a fact about the history, so it resolves the line for every scope.
+    const picked = async (c: string): Promise<Access> => {
+      for (const k of mergeKeeps) if (c === k || (await isAncestor(o.git, k, c))) return "yes";
+      return "no";
+    };
+    const alt = await lineFrom(o.git, o.state, o.tip, { acceptedAt, wasTip: picked });
+    if (alt.kind === "line") line = alt;
+  }
   const relocated = line.start !== o.state.start;
   const outcomes: Partial<Record<ScopeId, Outcome>> = {};
   const scopes: TrustState["scopes"] = {};
+  const w = new ScopeWalk(r, o, line);
 
-  const orgLine = await lineFor("org");
-  const ow = new ScopeWalk(r, o, orgLine);
-  const tipTree = await r.tree(o.tip);
-  const tipOrgOid = tipTree.find((e) => e.path === manifestPath("org") && e.type === "blob")?.oid ?? null;
-  let teamsAccepted: string[] = [];
-  const orgStart = accepted.has("org") ? { hash: accepted.get("org")! } : null;
-  const orgResult = await walkOrg(ow, orgStart, tipOrgOid, o.choices?.find((c) => c.scope === "org" && c.kind === "fork"));
-  if (orgResult.accepted !== null) teamsAccepted = Object.keys((await r.orgState(orgResult.accepted.commit)).roles.teams).sort();
+  const orgResult = await walkOrg(w, o.state.scopes.org ?? (accepted.has("org") ? { manifestHash: accepted.get("org")!, seq: o.state.anchored.org!.seq, commit: o.state.start } : null), forkKeeps(o.choices, "org"));
   outcomes.org = orgResult.outcome;
-  if (orgResult.accepted !== null) scopes.org = asAccepted(orgResult.accepted);
-
-  const orgLinks = await r.links("org", ow.order, o.tip);
-  const orgByHash = new Map(orgLinks.map((l) => [l.hash, l]));
-  const chain: Link[] = [];
-  for (let l: Link | undefined = orgResult.accepted ?? undefined; l !== undefined; l = l.manifest.body.prev === null ? undefined : orgByHash.get(l.manifest.body.prev)) chain.unshift(l);
-  const orgAt = async (pos: number): Promise<OrgState | null> => {
-    const l = [...chain].reverse().find((c) => c.pos <= pos);
-    return l === undefined ? null : r.orgState(l.commit);
-  };
-  const orgInfo = { accepted: orgResult.outcome.kind === "accepted", lastPos: orgResult.accepted?.pos ?? -1, at: orgAt };
+  if (orgResult.kept !== null) scopes.org = orgResult.kept;
 
   if (orgResult.accepted === null) {
     for (const scope of accepted.keys()) {
-      if (scope !== "org") outcomes[scope] = { kind: "cant-bridge", at: o.state.scopes[scope] ?? null, reason: "the org scope this team is judged by could not be walked" };
-      if (scope !== "org" && o.state.scopes[scope]) scopes[scope] = o.state.scopes[scope];
+      if (scope === "org") continue;
+      const kept = o.state.scopes[scope] ?? null;
+      outcomes[scope] = { kind: "cant-bridge", at: kept, reason: "the org scope this team is judged by could not be walked" };
+      if (kept !== null) scopes[scope] = kept;
     }
+    return { outcomes, state: { start: line.start, mark: line.nextMark, foreign: [...new Set([...(relocated ? [] : o.state.foreign), ...line.foreign])], scopes, anchored: o.state.anchored }, mergesDecided: line.mergesDecided };
   }
+
+  const teamsAccepted = Object.keys((await r.orgState(orgResult.accepted.commit)).roles.teams).sort();
+  const orgLinks = await r.links("org", w.order, o.tip);
+  const orgByHash = new Map(orgLinks.map((l) => [l.hash, l]));
+  const chain: Link[] = [];
+  for (let l: Link | undefined = orgResult.accepted; l !== undefined; l = l.manifest.body.prev === null ? undefined : orgByHash.get(l.manifest.body.prev)) chain.unshift(l);
+  const orgAt = async (pos: number): Promise<OrgState | null | Hold> => {
+    const l = [...chain].reverse().find((c) => c.pos <= pos);
+    if (l === undefined) return null;
+    if (!(await r.filesMatch(l.commit, "org", l.manifest))) return new Hold("cant-bridge", "the org files where an accepted org link first appears do not match it");
+    return r.orgState(l.commit);
+  };
+  const orgInfo = { accepted: orgResult.outcome.kind === "accepted", lastPos: orgResult.accepted.pos, at: orgAt };
 
   for (const team of teamsAccepted) {
     const scope: ScopeId = `team:${team}`;
-    const tw = new ScopeWalk(r, o, await lineFor(scope));
-    const res = await walkTeam(tw, team, accepted.has(scope) ? { hash: accepted.get(scope)! } : null, orgInfo, relocated, o.choices?.find((c) => c.scope === scope && c.kind === "fork"), teamsAccepted);
+    const res = await walkTeam(w, team, o.state.scopes[scope] ?? null, accepted.get(scope) ?? null, orgInfo, relocated, forkKeeps(o.choices, scope), teamsAccepted);
     outcomes[scope] = res.outcome;
-    if (res.accepted !== null) scopes[scope] = asAccepted(res.accepted);
+    if (res.kept !== null) scopes[scope] = res.kept;
   }
 
   return {

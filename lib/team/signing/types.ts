@@ -50,7 +50,7 @@ export type TrustState = {
   anchored: Partial<Record<ScopeId, { manifestHash: string; seq: number }>>;
 };
 
-/** Every kind but `accepted` holds the scope at `at`, its last accepted link; only `tampered` may lead to a revert. */
+/** Every held kind keeps the scope at `at`, its last accepted link; only `tampered` may lead to a revert. */
 export type Outcome =
   | { kind: "accepted"; link: AcceptedLink }
   | { kind: "unverifiable"; at: AcceptedLink | null }

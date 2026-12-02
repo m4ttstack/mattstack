@@ -457,3 +457,100 @@ describe("a signature check that cannot run", () => {
     }
   });
 });
+
+describe("review round 1", () => {
+  test("an older manifest re-committed with other bytes is the same link: tampered, and a later losing fork stays lost", async () => {
+    const w = await chainWorld();
+    const m1 = await w.manifest("org");
+    await w.change({ scope: "org", edit: rolesEdit((r) => { r.admins = []; }), signer: "owner1" });
+    await w.tamper((root) => { w.git_("checkout", w.conversion, "--", "mattstack/org/settings.org.jsonc"); writeFileSync(join(root, manifestPath("org")), `${JSON.stringify(m1)}\n`); });
+    expect(ks((await run(w)).outcomes.org)).toEqual(["tampered", 2]);
+    await w.change({ scope: "org", edit: noteEdit("mallory"), signer: "dev1", prev: m1 });
+    expect(ks((await run(w)).outcomes.org)).toEqual(["tampered", 2]);
+  });
+
+  test("a starting link whose tree was hand edited is never used as the org state", async () => {
+    const w = await chainWorld();
+    const t = await w.tamper((root) => { rolesEdit((r) => { r.admins.push("dev3"); })(root); keysEdit((k) => { k.dev3 = [w.signers.dev3.publicKey]; })(root); });
+    const m = (await w.change({ scope: "org", edit: noteEdit("member"), signer: "dev3" })).commit;
+    const anchoredAtT: TrustState = { ...(await initial(w)), start: t, mark: t };
+    expect(ks((await run(w, { state: anchoredAtT, tip: m })).outcomes.org)[0]).toBe("cant-bridge");
+    await w.rewrite([t, m], { onto: `${w.conversion}^` });
+    expect((await run(w)).outcomes.org!.kind).not.toBe("accepted");
+  });
+
+  test("an owner's revert of a forged self-service link is accepted", async () => {
+    const w = await chainWorld();
+    const m1 = await w.manifest("org");
+    const forged = await w.newKey("dev2");
+    await w.change({ scope: "org", edit: keysEdit((k) => { k.dev2 = [...k.dev2!, forged.publicKey]; }), signer: forged });
+    expect(ks((await run(w)).outcomes.org)).toEqual(["tampered", 1]);
+    await w.change({ scope: "org", edit: () => w.git_("checkout", w.conversion, "--", "mattstack/org/keys.json"), signer: "owner1", prev: m1 });
+    expect(ks((await run(w)).outcomes.org)).toEqual(["accepted", 2]);
+  });
+
+  test("an owner's revert of a recovery-shaped link by someone who is not a repo admin is accepted", async () => {
+    const w = await chainWorld();
+    const m1 = await w.manifest("org");
+    const intruder = await w.addSigner("intruder");
+    await w.change({ scope: "org", edit: (root) => { rolesEdit((r) => { r.owners = ["intruder"]; })(root); keysEdit((k) => { k.intruder = [intruder.publicKey]; })(root); }, signer: "intruder" });
+    w.live.setRepoAdmin("intruder", "no");
+    await w.change({ scope: "org", edit: () => w.git_("checkout", w.conversion, "--", "mattstack/org/settings.org.jsonc", "mattstack/org/keys.json"), signer: "owner1", prev: m1 });
+    expect(ks((await run(w)).outcomes.org)).toEqual(["accepted", 2]);
+  });
+
+  test("a held scope whose accepted link is not in the walked history keeps it in the trust state", async () => {
+    const w = await chainWorld();
+    const ghost: AcceptedLink = { manifestHash: "0".repeat(64), seq: 5, commit: w.conversion };
+    const state = await initial(w);
+    state.scopes["team:widgets"] = ghost;
+    const r = await run(w, { state });
+    expect(r.outcomes["team:widgets"]).toMatchObject({ kind: "cant-bridge", at: ghost });
+    expect(r.state.scopes["team:widgets"]).toEqual(ghost);
+  });
+
+  test("a merge choice resolves the line for every scope, and the returned state walks on without it", async () => {
+    const w = await chainWorld();
+    const a = (await w.change({ scope: "team:widgets", edit: setTitle("a"), signer: "dev2" })).commit;
+    w.git_("reset", "-q", "--hard", w.conversion);
+    const b = await w.tamper(noteEdit("b"));
+    await w.mergeOnTop({ first: a, second: b, tree: treeOf(w, a) });
+    w.live.setWasTip(a, "unreadable");
+    w.live.setWasTip(b, "unreadable");
+    const chosen = await run(w, { choices: [{ scope: "team:widgets", kind: "merge", keep: a }] });
+    expect(ks(chosen.outcomes["team:widgets"])).toEqual(["accepted", 2]);
+    expect(chosen.state.foreign).toContain(b);
+    expect(chosen.state.mark).toBe(head(w));
+    const again = await run(w, { state: chosen.state });
+    expect(ks(again.outcomes["team:widgets"])).toEqual(["accepted", 2]);
+  });
+
+  test("a team whose first link is before the start the Mac walks from is cant-bridge, not tampered", async () => {
+    const w = await chainWorld();
+    await w.changeMany({ edit: (root) => { rolesEdit((r) => { r.teams.gadgets = { owners: ["dev2"] }; })(root); setTitle("g1", "gadgets")(root); }, links: [{ scope: "org", signer: "owner1" }, { scope: "team:gadgets", signer: "dev2" }] });
+    const c3 = (await w.changeMany({ edit: (root) => { noteEdit("3")(root); setTitle("g2", "gadgets")(root); }, links: [{ scope: "org", signer: "owner1" }, { scope: "team:gadgets", signer: "dev2" }] })).commit;
+    const state: TrustState = { start: c3, mark: c3, foreign: [], scopes: { org: await link(w, "org", c3), "team:widgets": await link(w, "team:widgets", w.conversion) }, anchored: {} };
+    expect(ks((await run(w, { state })).outcomes["team:gadgets"])).toEqual(["cant-bridge", null]);
+  });
+
+  test("a later link further down the chain can vouch for a forge-vouched link", async () => {
+    const w = await chainWorld();
+    const k2 = await w.newKey("dev1");
+    await w.change({ scope: "org", edit: keysEdit((k) => { k.dev1 = [...k.dev1!, k2.publicKey]; }), signer: k2 });
+    await w.change({ scope: "org", edit: noteEdit("g"), signer: k2 });
+    await w.change({ scope: "org", edit: noteEdit("h"), signer: "dev1" });
+    expect(ks((await run(w)).outcomes.org)).toEqual(["cant-bridge", 1]);
+  });
+
+  test("two fork choices on one scope resolve both forks in one walk", async () => {
+    const w = await chainWorld();
+    const m1 = await w.manifest("team:widgets");
+    await w.change({ scope: "team:widgets", edit: setTitle("2a"), signer: "dev2" });
+    const c3 = await w.change({ scope: "team:widgets", edit: setTitle("2b"), signer: "dev2", prev: m1 });
+    await w.change({ scope: "team:widgets", edit: setTitle("3a"), signer: "dev2", prev: c3.manifest });
+    const c5 = (await w.change({ scope: "team:widgets", edit: setTitle("3b"), signer: "dev2", prev: c3.manifest })).commit;
+    const r = await run(w, { choices: [{ scope: "team:widgets", kind: "fork", keep: c3.commit }, { scope: "team:widgets", kind: "fork", keep: c5 }] });
+    expect(ks(r.outcomes["team:widgets"])).toEqual(["accepted", 3]);
+  });
+});
+
