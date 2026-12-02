@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, rmSync, writeFileSync } from "fs";
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "fs";
 import { dirname } from "path";
 import { trustRecordPath } from "../../../../packages/rt-client/src/settings/trust-paths.ts";
 import { cleanupOrgWorlds } from "../../__tests__/org-world.ts";
@@ -58,6 +58,7 @@ describe("anchors", () => {
       identity: w.identity,
       branch: "main",
       mark: record.state.mark,
+      start: record.state.start,
       scopes: { org: { manifestHash: record.state.scopes.org!.manifestHash, seq: 1 }, "team:widgets": { manifestHash: widgets.manifestHash, seq: widgets.seq } },
     });
   });
@@ -201,5 +202,22 @@ describe("anchors", () => {
     const { "team:widgets": widgets, ...scopes } = record.state.scopes;
     const anchor = anchorFrom({ ...record, state: { ...record.state, scopes, anchored: { "team:widgets": { manifestHash: widgets!.manifestHash, seq: widgets!.seq } } } });
     expect(anchor.scopes["team:widgets"]).toEqual({ manifestHash: widgets!.manifestHash, seq: widgets!.seq });
+  });
+
+  test("an anchor never moves the walk's start back past the issuing Mac's own start", async () => {
+    const w = await chainWorld();
+    const later = (await w.change({ scope: "org", edit: (root) => writeFileSync(`${root}/notes.txt`, "x"), signer: "owner1" })).commit;
+    await w.tamper(setTitle("forged"));
+    const issued = await adminRecord(w);
+    const anchor = { ...anchorFrom(issued), start: later };
+    expect((await anchoredState(w.git, anchor)).start).toBe(later);
+    expect(anchorFrom({ ...issued, state: { ...issued.state, start: later } }).start).toBe(later);
+  });
+
+  test("a scope at the mark whose tree has a violation moves the start back, as the walk would not take it there", async () => {
+    const w = await chainWorld();
+    await w.tamper((root) => symlinkSync("/etc/hosts", `${root}/mattstack/teams/widgets/link`));
+    const anchor = anchorFrom(await adminRecord(w));
+    expect((await anchoredState(w.git, anchor)).start).not.toBe(anchor.mark);
   });
 });

@@ -11,8 +11,12 @@ import type { FileEntry, LiveChecks, Manifest, OrgIdentity, ScopeId, TrustState 
 import { scopesAt } from "./scopes.ts";
 
 /** What a Mac with no record starts trusting: an admin's accepted links for every scope, and their walk mark. */
-/** `foreign`: the issuing Mac's settled merges' losing sides, so a walk that starts before the mark loses the same forks. */
-export type Anchor = { v: 1; identity: OrgIdentity; branch: string; mark: string; scopes: Partial<Record<ScopeId, { manifestHash: string; seq: number }>>; foreign?: string[] };
+/**
+ * `foreign`: the issuing Mac's settled merges' losing sides, so a walk that starts before the mark loses the same forks.
+ * `start`: where the issuing Mac's own walked history begins; a new Mac's walk never starts before it, since the
+ * issuer's `foreign` covers nothing earlier.
+ */
+export type Anchor = { v: 1; identity: OrgIdentity; branch: string; mark: string; scopes: Partial<Record<ScopeId, { manifestHash: string; seq: number }>>; foreign?: string[]; start?: string };
 
 /** The identity a remote's manifests sign for: the forge host and the repo path. */
 export function orgIdentityOf(remote: string): OrgIdentity | null {
@@ -30,6 +34,7 @@ export function isAnchor(value: unknown): value is Anchor {
   if (typeof a !== "object" || a === null || a.v !== 1 || typeof a.branch !== "string" || !validBranch(a.branch)) return false;
   if (!isSha(a.mark)) return false;
   if (a.foreign !== undefined && (!Array.isArray(a.foreign) || !a.foreign.every(isSha))) return false;
+  if (a.start !== undefined && !isSha(a.start)) return false;
   const id = a.identity as Record<string, unknown> | null;
   if (typeof id !== "object" || id === null || typeof id.host !== "string" || typeof id.path !== "string" || id.host === "" || id.path === "") return false;
   const scopes = a.scopes as Record<string, unknown> | null;
@@ -58,7 +63,7 @@ export function anchorFrom(record: TrustRecord): Anchor {
   for (const links of [record.state.anchored, record.state.scopes]) {
     for (const [scope, link] of Object.entries(links) as [ScopeId, { manifestHash: string; seq: number }][]) scopes[scope] = { manifestHash: link.manifestHash, seq: link.seq };
   }
-  return { v: 1, identity: record.identity, branch: record.branch, mark: record.state.mark, scopes, ...(record.state.foreign.length > 0 ? { foreign: [...record.state.foreign] } : {}) };
+  return { v: 1, identity: record.identity, branch: record.branch, mark: record.state.mark, scopes, start: record.state.start, ...(record.state.foreign.length > 0 ? { foreign: [...record.state.foreign] } : {}) };
 }
 
 /** The anchor an invite from this Mac carries: null for an org that is not signed; a refusal when this Mac trusts nothing to hand over. */
@@ -98,8 +103,10 @@ async function manifestOnLine(git: Git, mark: string, scope: ScopeId, want: { ma
   return { atMark: holds.includes(mark), first: holds[holds.length - 1]!, manifest: matching.values().next().value! };
 }
 
-function filesMatch(entries: FileEntry[] | null, manifest: Manifest): boolean {
-  if (entries === null || entries.length !== manifest.body.files.length) return false;
+/** The walk's own base check: the scope's tree breaks no rule and its files are exactly the manifest's. */
+function servableAt(snap: { entries: FileEntry[]; violations: string[] } | undefined, manifest: Manifest): boolean {
+  if (snap === undefined || snap.violations.length > 0 || snap.entries.length !== manifest.body.files.length) return false;
+  const entries = snap.entries;
   return entries.every((e, i) => {
     const f = manifest.body.files[i]!;
     return e.path === f.path && e.mode === f.mode && e.sha256 === f.sha256;
@@ -124,8 +131,10 @@ export async function anchoredState(git: Git, anchor: Anchor): Promise<TrustStat
       throw refused("anchor-manifest-missing", "The anchor names a signed state the org's history does not hold", `No commit at or before ${anchor.mark.slice(0, 12)} holds the ${scope} manifest it names.`);
     }
     // Served from the mark's own tree only when the manifest and the scope's files there both match it.
-    if (!found.atMark || !filesMatch(atMark.get(scope)?.entries ?? null, found.manifest)) start = (await mergeBase(git, start, found.first)) ?? start;
+    if (!found.atMark || !servableAt(atMark.get(scope), found.manifest)) start = (await mergeBase(git, start, found.first)) ?? start;
   }
+  // The issuer found every anchored link inside its own walked history, so the walk need not start any earlier.
+  if (anchor.start !== undefined && start !== anchor.start && (await isAncestor(git, start, anchor.start).catch(() => false))) start = anchor.start;
   const foreign = start === anchor.mark ? [] : [...(anchor.foreign ?? [])];
   return { start, mark: anchor.mark, foreign, scopes: {}, anchored: { ...anchor.scopes } };
 }

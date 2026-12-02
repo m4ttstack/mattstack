@@ -102,11 +102,12 @@ function gitDir(h: string, org: string): string {
   return join(orgDirUnder(h, org), ".git");
 }
 
-/** The branch HEAD names, or null when HEAD is detached or unreadable. */
+/** The branch HEAD names, or null when HEAD is detached, unreadable, or names something git would never write as a branch. */
 function headBranch(h: string, org: string): string | null {
   const head = readText(join(gitDir(h, org), "HEAD"))?.trim();
   const m = head === undefined ? null : /^ref: refs\/heads\/(.+)$/.exec(head);
-  return m === null ? null : m[1]!;
+  if (m === null) return null;
+  return m[1]!.split("/").some((part) => part === "" || part === "." || part === "..") ? null : m[1]!;
 }
 
 function packedRef(h: string, org: string, ref: string): string | null {

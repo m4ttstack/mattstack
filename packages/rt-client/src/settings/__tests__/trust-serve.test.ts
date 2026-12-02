@@ -189,4 +189,14 @@ describe("served roots", () => {
   test("a branch named . or .. never names a trust path", () => {
     for (const branch of [".", "..", ""]) expect(() => trustRecordPath("acme", branch)).toThrow();
   });
+
+  test("a hand-corrupted HEAD naming . or .. reads as held, never throws", () => {
+    clone({ layout: 6 });
+    record({ org: { mode: "copy", manifestHash: HASH } });
+    for (const name of ["..", "."]) {
+      write(join(orgDir("acme"), ".git", "HEAD"), `ref: refs/heads/${name}\n`);
+      expect(() => servedRoot("acme", "org")).not.toThrow();
+      expect(servedRoot("acme", "org")).toBeNull();
+    }
+  });
 });
