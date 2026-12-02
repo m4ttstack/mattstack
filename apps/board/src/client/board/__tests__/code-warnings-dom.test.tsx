@@ -185,3 +185,26 @@ test('a runner message without a full stop gets one before the fallback line', (
     'Is mr.threads loaded? Using the old settings for now.',
   ]);
 });
+
+test('held, incomplete and type-error banners take the warn look; failures stay bad', () => {
+  const banners = show(
+    (['held', 'incomplete', 'types', 'threw', 'timeout', 'shape'] as const).map(
+      kind => ({
+        key: 'board.code.ready',
+        kind,
+        message: 'Detail.',
+        ownersOnly: false,
+      })
+    )
+  );
+  expect(
+    banners.map(b => [b.getAttribute('data-intent'), b.getAttribute('role')])
+  ).toEqual([
+    ['warn', 'status'],
+    ['warn', 'status'],
+    ['warn', 'status'],
+    ['bad', 'alert'],
+    ['bad', 'alert'],
+    ['bad', 'alert'],
+  ]);
+});

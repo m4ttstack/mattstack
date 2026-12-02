@@ -48,8 +48,8 @@ export function CodeWarnings({ warnings }: { warnings: CodeWarning[] }) {
           <div
             key={`${w.key}:${w.kind}`}
             className="tui-banner"
-            data-intent="bad"
-            role="alert"
+            data-intent={STATE[w.kind] ? 'warn' : 'bad'}
+            role={STATE[w.kind] ? 'status' : 'alert'}
           >
             <p className="tui-banner-title">
               ⚠ {LABEL[w.key] ?? w.key} code {STATE[w.kind] ?? 'failed'}
