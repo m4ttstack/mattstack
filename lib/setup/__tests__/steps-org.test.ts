@@ -10,6 +10,7 @@ import { orgPullStep, orgSeams, teamIdentityStep, recordForgeIdentity } from "..
 import { cloneSlugs } from "../team-settings.ts";
 import { fakeProbes as baseFakeProbes } from "./fakes.ts";
 import { ORG_LAYOUT } from "../../team/org-marker.ts";
+import { UNSIGNED_LAYOUT } from "../../team/__tests__/layouts.ts";
 
 function fakeProbes(opts: Parameters<typeof baseFakeProbes>[0] = {}) {
   return baseFakeProbes({ ...opts, exec: (argv, execOpts) => {

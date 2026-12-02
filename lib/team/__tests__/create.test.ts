@@ -24,7 +24,8 @@ import { trustRecordPath } from "../../../packages/rt-client/src/settings/trust-
 import { SIGNED_LAYOUT } from "../signing/types.ts";
 import { makeKey } from "../signing/__tests__/keys.ts";
 
-const seams = { forgeLogin: async () => "dev1", forgeToken: async () => null };
+/** Unsigned creation: the signed path has its own describe, which forces SIGNED_LAYOUT. */
+const seams = { forgeLogin: async () => "dev1", forgeToken: async () => null, layout: 5 };
 const USER_SETTINGS = "/home/x/.mattstack/user/settings.user.jsonc";
 
 const FAKE_PUBLIC_KEY = "age1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq";
@@ -279,7 +280,7 @@ describe("createTeam", () => {
       return { status: 201, body: JSON.stringify({ http_url_to_repo: remote }), headers: {} };
     });
     p.writeFile(USER_SETTINGS, JSON.stringify({ "rt.integrations": { forgeHost: "gitlab.example.com" } }));
-    const tokenSeams = { forgeLogin: async () => "janedoe", forgeToken: async (_p: unknown, at: string) => (at.startsWith("https://gitlab.example.com/") ? "glpat-sekrit" : null) };
+    const tokenSeams = { forgeLogin: async () => "janedoe", forgeToken: async (_p: unknown, at: string) => (at.startsWith("https://gitlab.example.com/") ? "glpat-sekrit" : null), layout: 5 };
 
     const result = await createTeam(p, { name: "Acme", remote: null, forgeRepo: { provider: "gitlab", host: "gitlab.example.com", namespace: "acme" }, others: false }, new FakeAgeKeySeam(), tokenSeams);
 
@@ -304,7 +305,7 @@ describe("createTeam", () => {
 
   test("--forge never hands the token to a GitLab host this Mac has not confirmed", async () => {
     const p = gitAwareFakeProbes("/home/x");
-    const tokenSeams = { forgeLogin: async () => "janedoe", forgeToken: async () => "glpat-sekrit" };
+    const tokenSeams = { forgeLogin: async () => "janedoe", forgeToken: async () => "glpat-sekrit", layout: 5 };
     await expect(
       createTeam(p, { name: "Acme", remote: null, forgeRepo: { provider: "gitlab", host: "gitlab.example.com", namespace: "acme" }, others: false }, new FakeAgeKeySeam(), tokenSeams),
     ).rejects.toMatchObject({ code: "create-repo-no-token", next: "rt setup gitlab connect --host gitlab.example.com" });
@@ -317,7 +318,7 @@ describe("createTeam", () => {
       const p = gitAwareFakeProbes("/home/x", (argv, opts) => (execOpts.push(opts), undefined));
       p.writeFile(USER_SETTINGS, JSON.stringify({ "rt.integrations": { forgeHost: "gitlab.example.com" } }));
       const asked: string[] = [];
-      const tokenSeams = { forgeLogin: async () => "janedoe", forgeToken: async (_p: unknown, at: string) => (asked.push(at), "glpat-sekrit") };
+      const tokenSeams = { forgeLogin: async () => "janedoe", forgeToken: async (_p: unknown, at: string) => (asked.push(at), "glpat-sekrit"), layout: 5 };
 
       await expect(
         createTeam(p, { name: "Acme", remote: null, forgeRepo: { provider: "github", host, namespace: "acme" }, others: false }, new FakeAgeKeySeam(), tokenSeams),
@@ -333,7 +334,7 @@ describe("createTeam", () => {
     const execOpts: unknown[] = [];
     const p = gitAwareFakeProbes("/home/x", (argv, opts) => (execOpts.push(opts), undefined));
     const asked: string[] = [];
-    const tokenSeams = { forgeLogin: async () => "janedoe", forgeToken: async (_p: unknown, at: string) => (asked.push(at), "ghp_sekrit") };
+    const tokenSeams = { forgeLogin: async () => "janedoe", forgeToken: async (_p: unknown, at: string) => (asked.push(at), "ghp_sekrit"), layout: 5 };
 
     await expect(
       createTeam(p, { name: "Acme", remote: null, forgeRepo: { provider: "gitlab", host: "github.com", namespace: "acme" }, others: false }, new FakeAgeKeySeam(), tokenSeams),
@@ -348,7 +349,7 @@ describe("createTeam", () => {
       if (url === "https://api.github.com/user") return { status: 200, body: JSON.stringify({ login: "janedoe" }), headers: {} };
       return { status: 201, body: JSON.stringify({ clone_url: "https://github.com/janedoe/mattstack-team-acme.git" }), headers: {} };
     });
-    const tokenSeams = { forgeLogin: async () => "someone-else", forgeToken: async () => "ghp_sekrit" };
+    const tokenSeams = { forgeLogin: async () => "someone-else", forgeToken: async () => "ghp_sekrit", layout: 5 };
 
     const result = await createTeam(p, { name: "Acme", remote: null, forgeRepo: { provider: "github", host: "github.com", namespace: "janedoe" }, others: false }, new FakeAgeKeySeam(), tokenSeams);
 
@@ -615,7 +616,7 @@ describe("a new org's data branch and main's pointer (real git, empty bare origi
     expect(git(created.dir, "symbolic-ref", "--short", "HEAD").out).toBe(DEFAULT_DATA_BRANCH);
     expect(git(created.dir, "ls-tree", "-r", "--name-only", "refs/heads/main").out).toBe(POINTER_REL);
     expect(git(created.dir, "rev-list", "--count", "refs/heads/main").out).toBe("1");
-    expect(git(created.dir, "show", `refs/heads/main:${POINTER_REL}`).out).toBe(pointerText("acme", "mattstack").trim());
+    expect(git(created.dir, "show", `refs/heads/main:${POINTER_REL}`).out).toBe(pointerText("acme", "mattstack", 5).trim());
     expect(git(created.dir, "status", "--porcelain").out).toBe("");
     expect(git(origin, "for-each-ref", "--format=%(refname)").out).toBe("");
   });
@@ -628,9 +629,9 @@ describe("a new org's data branch and main's pointer (real git, empty bare origi
 
     expect(git(origin, "for-each-ref", "--format=%(refname)", "refs/heads").out.split("\n")).toEqual(["refs/heads/main", "refs/heads/mattstack"]);
     expect(git(origin, "ls-tree", "-r", "--name-only", "mattstack").out.split("\n").sort()).toEqual(DATA_FILES);
-    expect(JSON.parse(git(origin, "show", `mattstack:${MARKER_PATH}`).out)).toEqual({ role: "org", org: "acme", layout: ORG_LAYOUT, dataBranch: "mattstack" });
+    expect(JSON.parse(git(origin, "show", `mattstack:${MARKER_PATH}`).out)).toEqual({ role: "org", org: "acme", layout: 5, dataBranch: "mattstack" });
     expect(git(origin, "ls-tree", "-r", "--name-only", "main").out).toBe(POINTER_REL);
-    expect(parseMarker(git(origin, "show", `main:${POINTER_REL}`).out)).toEqual({ kind: "org", org: "acme", layout: ORG_LAYOUT, dataBranch: "mattstack" });
+    expect(parseMarker(git(origin, "show", `main:${POINTER_REL}`).out)).toEqual({ kind: "org", org: "acme", layout: 5, dataBranch: "mattstack" });
     expect(git(origin, "show", `mattstack:README.md`).out).toContain(DATA_BRANCH_WARNING);
 
     expect(git(created.dir, "symbolic-ref", "--short", "HEAD").out).toBe("mattstack");
@@ -861,8 +862,8 @@ describe("an org created at the signed layout (seam forces layout 6)", () => {
 
 describe("the creator", () => {
   const HOME = "/home/x";
-  const seams = { forgeLogin: async () => "dev1", forgeToken: async () => null };
-  const unknown = { forgeLogin: async () => null, forgeToken: async () => null };
+  const seams = { forgeLogin: async () => "dev1", forgeToken: async () => null, layout: 5 };
+  const unknown = { forgeLogin: async () => null, forgeToken: async () => null, layout: 5 };
   const ORG_STORE = `${HOME}/.mattstack/orgs/acme/mattstack/org/settings.org.jsonc`;
   const GITHUB = { name: "Acme", remote: "https://github.com/acme/repo.git", others: false };
   const orgStore = (p: ReturnType<typeof gitAwareFakeProbes>) => parseSettingsBody(p.readFile(ORG_STORE)!);
@@ -925,6 +926,7 @@ describe("the creator", () => {
         seams: {
           forgeLogin: async (_p: unknown, _provider: unknown, host: string, token?: string | null) => (logins.push({ host, token }), "dev1"),
           forgeToken: async (_p: unknown, at: string) => (asked.push(at), "glpat-sekrit"),
+          layout: 5,
         },
       };
     };
@@ -1070,7 +1072,7 @@ describe("the creator", () => {
   test("an org on no recognized forge records $USER, so its creator is still its admin", async () => {
     const p = gitAwareFakeProbes(HOME);
     p.env.USER = "dev2";
-    const never = { forgeLogin: async () => { throw new Error("must not ask a forge"); }, forgeToken: async () => null };
+    const never = { forgeLogin: async () => { throw new Error("must not ask a forge"); }, forgeToken: async () => null, layout: 5 };
     await createTeam(p, { name: "Acme", remote: "https://git.example.com/acme/repo.git", others: false }, new FakeAgeKeySeam(), never);
     expect(readTeamLocal(p, "acme").forgeUsername).toBe("dev2");
     expect((orgStore(p)["mattstack.org"] as { admins: string[] }).admins).toEqual(["dev2"]);
@@ -1079,7 +1081,7 @@ describe("the creator", () => {
   test("a second run keeps the roles and the username it already wrote", async () => {
     const p = gitAwareFakeProbes(HOME);
     await createTeam(p, GITHUB, new FakeAgeKeySeam(), seams);
-    await createTeam(p, GITHUB, new FakeAgeKeySeam(), { forgeLogin: async () => "dev2", forgeToken: async () => null });
+    await createTeam(p, GITHUB, new FakeAgeKeySeam(), { forgeLogin: async () => "dev2", forgeToken: async () => null, layout: 5 });
     expect(readTeamLocal(p, "acme").forgeUsername).toBe("dev1");
     expect((orgStore(p)["mattstack.org"] as { admins: string[] }).admins).toEqual(["dev1"]);
   });
@@ -1109,7 +1111,7 @@ describe("creator commits with an existing index", () => {
           return realExec(argv, opts);
         };
         const opts = { name: "Acme", remote: "https://github.com/acme/repo.git", others: false, firstTeam: "widgets" };
-        const unknown = { forgeLogin: async () => null, forgeToken: async () => null };
+        const unknown = { forgeLogin: async () => null, forgeToken: async () => null, layout: 5 };
         const created = await createTeam(p, opts, new FakeAgeKeySeam(), mode === "already-committed" ? seams : unknown);
         if (mode === "already-committed") updateTeamLocal(p, "acme", { creatorPending: { team: "widgets", agePublicKey: FAKE_PUBLIC_KEY } });
         writeFileSync(join(created.dir, "unrelated.txt"), "original\n");
@@ -1187,7 +1189,7 @@ describe("fresh scaffold failure recovery", () => {
             return realExec(argv, opts);
           };
           const opts = { name: "Acme", remote: "https://github.com/acme/repo.git", others: false, firstTeam: "widgets" };
-          const forge = known ? seams : { forgeLogin: async () => null, forgeToken: async () => null };
+          const forge = known ? seams : { forgeLogin: async () => null, forgeToken: async () => null, layout: 5 };
           await expect(createTeam(p, opts, new FakeAgeKeySeam(), forge)).rejects.toMatchObject({ code: failure === "add" ? "git-add-failed" : "git-commit-failed" });
           writeFileSync(join(dir, "unrelated.txt"), "original\n");
           run(["add", "--", "unrelated.txt"]);
@@ -1252,7 +1254,7 @@ describe("forge identity scaffold failure recovery", () => {
             return realExec(argv, opts);
           };
           const opts = { name: "Acme", remote: "https://github.com/acme/repo.git", others: false, firstTeam: "widgets" };
-          const forge = known ? seams : { forgeLogin: async () => null, forgeToken: async () => null };
+          const forge = known ? seams : { forgeLogin: async () => null, forgeToken: async () => null, layout: 5 };
           await expect(createTeam(p, opts, new FakeAgeKeySeam(), forge)).rejects.toMatchObject({ code: failure === "add" ? "git-add-failed" : "git-commit-failed" });
           writeFileSync(join(dir, "unrelated.txt"), "original\n");
           run(["add", "--", "unrelated.txt"]);
@@ -1261,12 +1263,12 @@ describe("forge identity scaffold failure recovery", () => {
           writeFileSync(join(dir, "unrelated.txt"), "staged\n");
           run(["add", "--", "unrelated.txt"]);
           writeFileSync(join(dir, "unrelated.txt"), "working\n");
-          const failed = await recordForgeIdentity(p, "acme", { provider: "github", host: "github.com" }, null, async () => "dev1");
+          const failed = await recordForgeIdentity(p, "acme", { provider: "github", host: "github.com" }, null, async () => "dev1", { createLayout: 5 });
           expect(failed.admin).toMatchObject({ claimed: true, published: false });
           expect(readTeamLocal(p, "acme").creatorPending).toEqual({ team: "widgets", agePublicKey: FAKE_PUBLIC_KEY });
           expect(run(["ls-tree", "-r", "--name-only", "HEAD"])).toBe("unrelated.txt");
           failing = false;
-          const retried = await recordForgeIdentity(p, "acme", { provider: "github", host: "github.com" }, null, async () => "dev1");
+          const retried = await recordForgeIdentity(p, "acme", { provider: "github", host: "github.com" }, null, async () => "dev1", { createLayout: 5 });
           expect(retried.admin).toEqual({ claimed: true, published: true });
           const paths = ["mattstack/mattstack.jsonc", "mattstack/org/settings.org.jsonc", "mattstack/teams/widgets/settings.team.jsonc", ".claude-plugin/marketplace.json", ".sops.yaml", ".gitignore", "README.md"];
           for (const path of paths) expect(run(["show", `HEAD:${path}`])).toBe(p.readFile(join(dir, path))!.trim());

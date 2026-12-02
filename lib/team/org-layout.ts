@@ -45,13 +45,14 @@ export async function showMarkerAt(show: (spec: string) => Promise<Shown>, ref: 
  * does not read. A tip with no marker, a marker rt cannot parse, or a layout
  * at or below ORG_LAYOUT passes; any other git failure throws.
  */
-export function layoutAbove(shown: Shown): { layout: number } | null {
+/** `reads` is the highest layout the reading rt knows; ORG_LAYOUT unless a test pins an older rt. */
+export function layoutAbove(shown: Shown, reads: number = ORG_LAYOUT): { layout: number } | null {
   if (shown.code !== 0) {
     if (MISSING_PATH_RE.test(shown.stderr)) return null;
     throw new Error(shown.stderr.trim() || `git show exited ${shown.code}`);
   }
   const marker = parseMarker(shown.stdout);
-  return marker.kind === "org" && marker.layout > ORG_LAYOUT ? { layout: marker.layout } : null;
+  return marker.kind === "org" && marker.layout > reads ? { layout: marker.layout } : null;
 }
 
 export type GateVerdict = { kind: "above"; layout: number } | { kind: "moved"; dataBranch: string };

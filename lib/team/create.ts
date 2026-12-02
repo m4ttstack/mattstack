@@ -30,7 +30,7 @@ import { orgIdentityOf } from "./signing/anchor.ts";
 import { forgeRefOf } from "./signing/forge-call.ts";
 import { listSigningKeys } from "./signing/forge-keys.ts";
 import { gitAt } from "./signing/git.ts";
-import { createRealSigningKeySeam, ensureSigningKey, keychainSigner, readSigningKey } from "./signing/keychain-key.ts";
+import { ensureSigningKey, keychainSigner, readSigningKey } from "./signing/keychain-key.ts";
 import { commitSignedState, recordSignedOrigin, signAllScopes } from "./signing/sign-all.ts";
 import { bareKey, fingerprintOf, type Signer } from "./signing/sshsig.ts";
 import { loadTrustRecord } from "./signing/trust-store.ts";
@@ -94,26 +94,30 @@ export interface CreateTeamSeams {
   signing?: CreateSigning;
 }
 
-const REAL_CREATE_SIGNING: CreateSigning = {
-  async signer(username) {
-    const seam = createRealSigningKeySeam();
-    await ensureSigningKey(seam);
-    return keychainSigner(seam, username);
-  },
-  async ownKey() {
-    const read = await readSigningKey(createRealSigningKeySeam());
-    return "absent" in read ? null : read.publicKey;
-  },
-  async forgeKeys(p, remote, username) {
-    const ref = forgeRefOf(remote, await storedForgeToken(p, remote));
-    return ref === null ? "unknown" : listSigningKeys(p, ref, username);
-  },
-};
+/** The signing key lives in the same keychain as the age key, so it goes through the seam create already takes for that. */
+function keychainCreateSigning(seam: AgeKeySeam): CreateSigning {
+  return {
+    async signer(username) {
+      await ensureSigningKey(seam);
+      return keychainSigner(seam, username);
+    },
+    async ownKey() {
+      const read = await readSigningKey(seam);
+      return "absent" in read ? null : read.publicKey;
+    },
+    forgeKeys: forgeListedKeys,
+  };
+}
+
+async function forgeListedKeys(p: Probes, remote: string, username: string): Promise<string[] | "unknown"> {
+  const ref = forgeRefOf(remote, await storedForgeToken(p, remote));
+  return ref === null ? "unknown" : listSigningKeys(p, ref, username);
+}
 
 const REAL_SEAMS: CreateTeamSeams = { forgeLogin, forgeToken: storedForgeToken };
 
 type SignedCreate = { layout: number; signing: CreateSigning };
-const signedCreate = (seams: Pick<CreateTeamSeams, "layout" | "signing">): SignedCreate => ({ layout: seams.layout ?? ORG_LAYOUT, signing: seams.signing ?? REAL_CREATE_SIGNING });
+const signedCreate = (seams: Pick<CreateTeamSeams, "layout" | "signing">, keychain: AgeKeySeam): SignedCreate => ({ layout: seams.layout ?? ORG_LAYOUT, signing: seams.signing ?? keychainCreateSigning(keychain) });
 const JSONC_EDIT = { formattingOptions: { insertSpaces: true, tabSize: 2 } };
 const ORG_STORE_RELATIVE = "mattstack/org/settings.org.jsonc";
 const teamStoreRelative = (team: string) => `mattstack/teams/${team}/settings.team.jsonc`;
@@ -188,8 +192,8 @@ async function commitCreator(p: Probes, slug: string, username: string): Promise
 }
 
 /** Only this Mac's pending create may claim or finish its creator's role commit. */
-export async function claimPendingAdmin(p: Probes, slug: string, username: string, token: string | null, seams: Pick<CreateTeamSeams, "layout" | "signing"> = {}): Promise<{ claimed: boolean; published: boolean; detail?: string }> {
-  const signed = signedCreate(seams);
+export async function claimPendingAdmin(p: Probes, slug: string, username: string, token: string | null, seams: Pick<CreateTeamSeams, "layout" | "signing"> = {}, ageKeySeam: AgeKeySeam = createRealAgeKeySeam()): Promise<{ claimed: boolean; published: boolean; detail?: string }> {
+  const signed = signedCreate(seams, ageKeySeam);
   const pending = readTeamLocal(p, slug).creatorPending;
   if (!pending) return { claimed: false, published: false };
   const file = orgStoreFile(p.home, slug);
@@ -511,7 +515,7 @@ async function inHead(p: Probes, cwd: string, path: string): Promise<boolean> {
 
 export async function createTeam(p: Probes, opts: CreateTeamOpts, ageKeySeam: AgeKeySeam = createRealAgeKeySeam(), seams: CreateTeamSeams = REAL_SEAMS): Promise<CreateTeamResult> {
   const slug = slugify(opts.name);
-  const signed = signedCreate(seams);
+  const signed = signedCreate(seams, ageKeySeam);
   const recorded = recordedFirstTeam(p, slug);
   if (recorded && opts.firstTeam && opts.firstTeam !== recorded) throw firstTeamSet(slug, recorded, opts.firstTeam);
   const team = opts.firstTeam ?? recorded ?? defaultTeamName(slug);

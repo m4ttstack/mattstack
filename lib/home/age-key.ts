@@ -15,6 +15,7 @@
  * logged in the clear — see withArgvRedaction.
  */
 
+import { testRunSignal } from "../../packages/rt-client/src/test-isolation.ts";
 import { resolveBundledTool } from "../bundled-tool.ts";
 import * as out from "../ui/out.ts";
 
@@ -335,6 +336,11 @@ const DEFAULT_AGE_KEY_TIMEOUT_MS = 30_000;
 function createRawAgeKeySeam(): AgeKeySeam {
   return {
     async run(cmd, opts) {
+      // The keychain is the account's own, whatever HOME a test sets, so a test run never reaches it: a test passes a fake seam.
+      const testRun = testRunSignal(process.env, Bun.main);
+      if (testRun !== null && cmd[0] === "security") {
+        throw new Error(`a test run reached the real keychain (${testRun}: ${cmd.slice(0, 2).join(" ")}); pass a fake keychain seam`);
+      }
       // argv[0] resolves to the copy inside mattstack.app before PATH, so an
       // installed machine does not need age-keygen installed separately.
       // Resolved HERE rather than where the argv is built: the callers are

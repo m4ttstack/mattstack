@@ -65,7 +65,7 @@ async function teamCreateRun(ctx: ApplyContext): Promise<StepOutcome> {
 
   let created;
   try {
-    created = await createTeam(ctx.p, opts, ctx.secrets.ageKeySeam, { forgeLogin, forgeToken: (_p, remote) => forgeTokenFor(ctx, remote) });
+    created = await createTeam(ctx.p, opts, ctx.secrets.ageKeySeam, { forgeLogin, forgeToken: (_p, remote) => forgeTokenFor(ctx, remote), ...(ctx.createLayout === undefined ? {} : { layout: ctx.createLayout }) });
   } catch (err) {
     // createTeam's own git-step failures are all UserActionableError, but its
     // ensureAgeKey call (a keychain/age-keygen subprocess) is not wrapped and

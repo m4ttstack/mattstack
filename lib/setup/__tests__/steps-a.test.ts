@@ -154,6 +154,8 @@ function makeCtx(p: Probes, overrides: Partial<ApplyContext> = {}): { ctx: Apply
   const secrets = overrides.secrets ?? fakeSecrets();
   const ctx: ApplyContext = {
     p,
+    // An unsigned org: these tests drive team.create's git steps, not signing.
+    createLayout: 5,
     emit: () => {},
     log(id, line) {
       logs.push({ id, line });

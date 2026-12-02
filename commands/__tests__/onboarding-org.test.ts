@@ -188,7 +188,7 @@ function relayServing(pointer: InvitePointer): RelayClient {
 const NO_RELAY = relayServing(POINTER);
 
 async function context(p: Probes, events: ApplyEvent[], opts: { relay?: RelayClient; update?: true } = {}): Promise<ApplyContext> {
-  return createApplyContext({
+  const ctx = await createApplyContext({
     probes: p,
     emit: (event) => { events.push(event); },
     secrets: SECRETS,
@@ -197,6 +197,9 @@ async function context(p: Probes, events: ApplyEvent[], opts: { relay?: RelayCli
     secretPresence: { has: async () => null },
     flags: { nonInteractive: true, teamOfOne: false, ci: false, ...(opts.update ? { update: true as const } : {}) },
   });
+  // An unsigned org: these tests drive onboarding's steps, not signing. Set on the context the steps update.
+  ctx.createLayout = 5;
+  return ctx;
 }
 
 function settled(events: ApplyEvent[], id: string): { state: string; detail?: string; remedy?: string } | undefined {
@@ -247,7 +250,7 @@ describe("onboarding in an org", () => {
   test("create: roles wait for the forge login, then the creator is admin, owner and on the roster with the first team active", async () => {
     const p = probes();
     login = null;
-    const first = await createTeam(p, { name: "Acme", remote: REMOTE, others: false }, SECRETS.ageKeySeam, { forgeLogin, forgeToken: async () => null });
+    const first = await createTeam(p, { name: "Acme", remote: REMOTE, others: false }, SECRETS.ageKeySeam, { forgeLogin, forgeToken: async () => null, layout: 5 });
     expect(first.rolesDeferred).toBe(true);
     expect(readForgeUsername("acme")).toBeNull();
 

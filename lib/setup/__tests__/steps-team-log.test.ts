@@ -42,6 +42,7 @@ const relay = {} as RelayClient;
 function createCtx(p: Probes, slug: string, remote: string): ApplyContext {
   return {
     p,
+    createLayout: 5,
     emit: () => {},
     log: () => {},
     intent: { v: 1, at: "", mode: "create", team: { slug, name: slug, remote, others: false } },

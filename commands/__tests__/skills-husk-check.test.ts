@@ -9,7 +9,7 @@ import { materializeRepo } from "../../lib/skills/materialize.ts";
 import { resolvePluginRootsFromDir } from "../../lib/skills/sources.ts";
 import { createRealProbes } from "../../lib/setup/probes.ts";
 import { renderedTreeErrors } from "../../lib/skills/unit-maps.ts";
-import { ORG_LAYOUT } from "../../lib/team/org-marker.ts";
+import { UNSIGNED_LAYOUT } from "../../lib/team/__tests__/layouts.ts";
 import { huskCheckBindings, renderPackInto, skillsAnatomy, skillsCheck, skillsCompile } from "../skills.ts";
 
 const FIX = join(import.meta.dir, "..", "..", "lib", "skills", "__tests__", "fixtures", "compile-native");
@@ -179,7 +179,7 @@ describe("check on a husk pack", () => {
     put(join(ms, "plugins", "mattstack", ".claude-plugin", "plugin.json"), JSON.stringify({ name: "mattstack", version: "1.0.0" }));
     const orgRoot = join(ms, "orgs", "acme");
     put(join(orgRoot, ".git", "config"), "");
-    put(join(orgRoot, "mattstack", "mattstack.jsonc"), JSON.stringify({ role: "org", org: "acme", layout: ORG_LAYOUT }));
+    put(join(orgRoot, "mattstack", "mattstack.jsonc"), JSON.stringify({ role: "org", org: "acme", layout: UNSIGNED_LAYOUT }));
     const baseDir = join(orgRoot, "mattstack", "org", "packs", "acme-base");
     put(join(baseDir, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "acme-base", version: "0.1.0" }));
     put(join(baseDir, "pack", "skills.jsonc"), JSON.stringify({ base: true }));
