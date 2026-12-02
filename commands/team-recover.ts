@@ -108,10 +108,15 @@ function teamOwnersSection(teamOwners: Record<string, string[]>, title: string):
   return Object.keys(teamOwners).length > 0 ? [out.section(title, undefined, ...Object.entries(teamOwners).map(([team, list]) => out.kv(team, list.length === 0 ? "none" : list.join(", "))))] : [];
 }
 
+function droppedKeysNote(dropped: string[]): Block[] {
+  return dropped.length > 0 ? [out.callout("note", `Keys the forge no longer lists, left out: ${dropped.join(", ")}. They sign again once they run `, out.cmd("rt team keys register"))] : [];
+}
+
 export function reviewBlocks(slug: string, review: RecoverReview): Block[] {
   return [
     out.section(`Recovering ${slug}`, undefined, out.kv("New owners", review.owners.join(", ")), out.kv("Lost access, checked", review.priorRoleHolders.length === 0 ? "nobody held a role" : review.priorRoleHolders.join(", "))),
-    ...teamOwnersSection(teamOwnersOf(review.teams), "Team owners it keeps, with their signing keys"),
+    ...teamOwnersSection(teamOwnersOf(review.teams), "Team owners it keeps, with the signing keys the forge lists"),
+    ...droppedKeysNote(review.droppedKeys),
     out.callout("note", "Every member then discards their record and takes an anchor code from a new owner. Send each code through a channel they already trust."),
   ];
 }
@@ -154,6 +159,7 @@ export async function teamRecover(args: string[], _ctx: CommandContext = {}, dep
   out.print(
     out.line("done", `Recovered ${slug} for ${owners.join(", ")}`, `Signed and published in ${result.commit.slice(0, 12)}`),
     ...teamOwnersSection(teamOwners, "Team owners kept from the org's signed state"),
+    ...droppedKeysNote(result.droppedKeys),
     out.callout("next", ["Re-anchor each member: ", out.cmd("rt team anchor issue <username>")]),
   );
 }

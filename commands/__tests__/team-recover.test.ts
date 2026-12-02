@@ -235,6 +235,32 @@ describe("rt team recover", () => {
     expect(keys.dev2).toEqual(before.dev2!);
   });
 
+  test("a kept team owner's key the forge no longer lists is dropped and named, so checking Macs accept the recovery", async () => {
+    const { w, deps } = await world();
+    const other = await conversionState(w);
+    gone(w, "owner1", "dev1");
+    w.live.setKeyListed("dev2", "no");
+    const cap = captureOut();
+    try {
+      await teamRecover(["--owners", "itadmin,dev2"], {}, deps);
+    } finally {
+      cap.restore();
+    }
+    expect(cap.stdout() + cap.stderr()).toContain("Keys the forge no longer lists, left out: dev2");
+    expect(Object.keys(JSON.parse(w.git_("show", `HEAD:${KEYS_REL}`)) as Record<string, string[]>)).toEqual(["itadmin"]);
+    const r = await walk({ git: w.git, identity: w.identity, branch: w.branch, state: other, tip: head(w), live: w.live });
+    expect(r.outcomes.org?.kind).toBe("accepted");
+  });
+
+  test("a kept team owner's key rt cannot check on the forge refuses before anything is signed", async () => {
+    const { w, deps } = await world();
+    gone(w, "owner1", "dev1");
+    w.live.setKeyListed("dev2", "unknown");
+    const before = head(w);
+    await expect(teamRecover(["--owners", "itadmin", "--yes"], {}, deps)).rejects.toMatchObject({ code: "recover-unconfirmed" });
+    expect(head(w)).toBe(before);
+  });
+
   test("a commit that lands while the recovery waits for its confirmation refuses, and nothing is signed", async () => {
     const { w, deps } = await world();
     gone(w, "owner1", "dev1");

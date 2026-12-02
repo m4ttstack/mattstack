@@ -46,10 +46,10 @@ export type RecoverInput = {
 };
 
 /** What a recovery is about to do: who becomes owner, whose loss of access it checked, and the team owners it keeps. */
-export type RecoverReview = { owners: string[]; priorRoleHolders: string[]; teams: OrgRoles["teams"] };
+export type RecoverReview = { owners: string[]; priorRoleHolders: string[]; teams: OrgRoles["teams"]; droppedKeys: string[] };
 
 /** `teams`: the team owners the recovery carried over from the org's newest signed state. */
-export type RecoverResult = { commit: string; record: TrustRecord; priorRoleHolders: string[]; teams: OrgRoles["teams"] };
+export type RecoverResult = { commit: string; record: TrustRecord; priorRoleHolders: string[]; teams: OrgRoles["teams"]; droppedKeys: string[] };
 
 function refuse(code: string, title: string, why?: string, next?: string): never {
   throw new UserActionableError(code, title, {}, { ...(why === undefined ? {} : { why }), ...(next === undefined ? {} : { next }) });
@@ -153,15 +153,27 @@ async function assertTeamsVouched(o: RecoverInput, tip: string, atTip: OrgState)
   );
 }
 
-/** The caller's key, and the keys of the team owners the recovery keeps, so the roles it keeps can still sign. */
-function recoveredKeys(o: RecoverInput, atTip: OrgState, teams: OrgRoles["teams"]): Record<string, string[]> {
+/**
+ * The caller's key, and the keys of the team owners the recovery keeps that the forge still lists for them, so the roles
+ * it keeps can still sign and every checking Mac, which asks the forge about each key a recovery carries, accepts it.
+ * `dropped` names the owners whose keys the forge no longer lists; a key the forge cannot answer for refuses.
+ */
+async function recoveredKeys(o: RecoverInput, atTip: OrgState, teams: OrgRoles["teams"]): Promise<{ keys: Record<string, string[]>; dropped: string[] }> {
   const keys: Record<string, string[]> = { [o.caller]: [bareKey(o.signer.publicKey)] };
+  const dropped: string[] = [];
   const teamOwners = new Set(Object.values(teams).flatMap((t) => t.owners.map((u) => u.toLowerCase())));
   for (const [user, list] of Object.entries(atTip.keys)) {
     if (user.toLowerCase() === o.caller.toLowerCase() || !teamOwners.has(user.toLowerCase())) continue;
-    keys[user] = list;
+    const kept: string[] = [];
+    for (const key of list) {
+      const listed = await o.live.keyListed(user, key);
+      if (listed === "unknown") refuse("recover-unconfirmed", `rt could not read ${user}'s signing keys from the forge`, "Every Mac checks the keys a recovery keeps against the forge. Try again in a moment.");
+      if (listed === "yes") kept.push(key);
+    }
+    if (kept.length > 0) keys[user] = kept;
+    if (kept.length < list.length) dropped.push(user);
   }
-  return keys;
+  return { keys, dropped: dropped.sort() };
 }
 
 async function must(git: Git, args: string[]): Promise<string> {
@@ -222,7 +234,8 @@ export async function recoverOrg(o: RecoverInput): Promise<RecoverResult> {
   if (!(await verifiesWith(prev, atTip.keys))) refuse("recover-no-signed-state", "The org's newest signed state does not verify against its own key directory", "Pull the org repo, then run this again.");
   if (record === null) await assertTeamsVouched(o, tip, atTip);
   const teams = atTip.roles.teams;
-  if (o.confirm !== undefined && !(await o.confirm({ owners: o.owners, priorRoleHolders: prior, teams }))) refuse("recover-declined", "You did not confirm, so nothing changed");
+  const recovered = await recoveredKeys(o, atTip, teams);
+  if (o.confirm !== undefined && !(await o.confirm({ owners: o.owners, priorRoleHolders: prior, teams, droppedKeys: recovered.dropped }))) refuse("recover-declined", "You did not confirm, so nothing changed");
   // The checks above judged `tip`; a commit or an edit since then would be signed unchecked.
   if ((await must(git, ["rev-parse", "HEAD"])).trim() !== tip || (await must(git, ["status", "--porcelain", "--untracked-files=no"])).trim() !== "") {
     refuse("recover-moved", "Your copy of the org changed while the recovery waited, so nothing was signed", "Run it again so it checks what is there now.");
@@ -231,7 +244,7 @@ export async function recoverOrg(o: RecoverInput): Promise<RecoverResult> {
   const storePath = join(o.dir, ORG_STORE_REL);
   const before = existsSync(storePath) ? readFileSync(storePath, "utf8") : "{}\n";
   writeFileSync(storePath, applyEdits(before, modify(before, ["mattstack.org"], { owners: o.owners, admins: [], teams }, JSONC_EDIT)));
-  writeFileSync(join(o.dir, KEYS_REL), `${JSON.stringify(recoveredKeys(o, atTip, teams), null, 2)}\n`);
+  writeFileSync(join(o.dir, KEYS_REL), `${JSON.stringify(recovered.keys, null, 2)}\n`);
   await must(git, ["add", "--", ORG_STORE_REL, KEYS_REL]);
   const snap = (await scopesAt(git, (await must(git, ["write-tree"])).trim())).get("org")!;
   const link = await signScope({ org: o.identity, branch: o.branch, scope: "org", prev, entries: snap.entries, signer: o.signer });
@@ -265,7 +278,7 @@ export async function recoverOrg(o: RecoverInput): Promise<RecoverResult> {
       log: err instanceof Error ? err.message : String(err),
     });
   }
-  return { commit, record: saved, priorRoleHolders: prior, teams };
+  return { commit, record: saved, priorRoleHolders: prior, teams, droppedKeys: recovered.dropped };
 }
 
 /** Applies the walk that accepted the recovery; a save another writer made meanwhile is walked again from what it saved. */
