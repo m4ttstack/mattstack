@@ -27,6 +27,7 @@ import { isOrgAdmin, roleOf } from "../packages/rt-client/src/settings/org-roles
  *   rt team keys register|reset [--all]|status [--team <slug>] [--json] (commands/team-keys.ts)
  *   rt team anchor issue <username> [--team <slug>] [--json] | accept [--team <slug>] (commands/team-anchor.ts)
  *   rt team review <scope> [--keep | --put-back] [--team <slug>] [--json] (commands/team-review.ts)
+ *   rt team recover --owners <u1,u2> [--team <slug>] [--json] (commands/team-recover.ts)
  *   rt team status [--team <slug>] [--json]
  *   rt team peer [--team <slug>] [--rotate] [--json]
  *   rt team support on [--host <username>]|off|status [--team <slug>] [--json]
@@ -104,6 +105,7 @@ import type { PullHold } from "../lib/team/org-layout.ts";
 export { teamKeysRegister, teamKeysReset, teamKeysStatus } from "./team-keys.ts";
 export { teamReview } from "./team-review.ts";
 export { teamAnchorAccept, teamAnchorIssue } from "./team-anchor.ts";
+export { teamRecover } from "./team-recover.ts";
 
 export interface TeamDeps {
   useTeamSeams?: UseTeamSeams;

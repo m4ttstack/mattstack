@@ -3551,6 +3551,16 @@ export const TREE: Record<string, CommandNode> = {
           SETUP_JSON_ARG,
         ],
       },
+      recover: {
+        description: "Take over an org whose owners and admins are all gone, as a repo admin on the forge",
+        module: "./commands/team.ts",
+        fn: "teamRecover",
+        args: [
+          { name: "Owners", flag: "--owners", type: "text", placeholder: "dev1,dev2", hint: "The new org owners' forge usernames, comma separated" },
+          { name: "Team", flag: "--team", type: "text", placeholder: "acme", hint: "Which org clone; your only one when left out" },
+          SETUP_JSON_ARG,
+        ],
+      },
       keys: {
         description: "Manage this Mac's key for signing the org's data",
         subcommands: {
