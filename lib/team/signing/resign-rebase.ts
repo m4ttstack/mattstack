@@ -90,8 +90,10 @@ export async function resignAfterRebase(o: { git: Git; p: Probes; org: string; b
   return commitSigned({ git: o.git, p: o.p, org: o.org, record: loadTrustRecord(o.org, o.branch), signer: o.signer, identity: o.identity, branch: o.branch, message, live: o.live, amend: true, onto: o.tip });
 }
 
-/** `git rebase` onto the tip; a rebase that stopped is aborted, so the clone is left where it was. */
-/** `autostash` carries uncommitted edits across, as a verb's own `git pull --rebase --autostash` did. */
+/**
+ * `git rebase` onto the tip; a rebase that stopped is aborted, so the clone is left where it was. `autostash` carries
+ * uncommitted edits across, as a verb's own `git pull --rebase --autostash` did.
+ */
 export function plainRebase(p: Probes, dir: string, o: { autostash?: boolean } = {}): RebaseStep {
   const run = gitRunner(p, dir);
   return async (tip) => {

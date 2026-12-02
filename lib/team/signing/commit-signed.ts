@@ -7,7 +7,7 @@ import { orgIsSigned } from "../../../packages/rt-client/src/settings/trust-serv
 import type { Probes } from "../../setup/probes.ts";
 import { classifyOrgLink, MARKER_REL, orgLinkRefusal, orgStateFrom, parseKeyDirectoryStrict, promotedOwners, teamLinkRefusal, type KeyDirectory, type OrgState } from "./authority.ts";
 import { forgeRefOf, listSigningKeys } from "./forge-keys.ts";
-import { blob, blobs, lsTree, type Git } from "./git.ts";
+import { blobs, lsTree, type Git } from "./git.ts";
 import { gitRunner, GitStepError, mustRun, zList, type GitRunner } from "./git-run.ts";
 import { changedPaths, KEYS_REL, manifestHash, manifestPath, parseManifest, sameFiles, serializeManifest } from "./manifest.ts";
 import { scopeOf, scopesAt, type ScopeSnapshot } from "./scopes.ts";
