@@ -898,7 +898,7 @@ describe("final review", () => {
     expect(retry.state.scopes["team:widgets"]).toBeUndefined();
   });
 
-  test("an outer merge's pick alone decides it, with no pick needed inside the history it discards", async () => {
+  test("a pick for an outer merge while an inner merge is undecided is returned unused and changes nothing", async () => {
     const w = await chainWorld();
     const p1 = (await w.change({ scope: "team:widgets", edit: setTitle("p1"), signer: "dev2" })).commit;
     w.git_("reset", "-q", "--hard", w.conversion);
@@ -909,30 +909,11 @@ describe("final review", () => {
     const outerQ = await w.tamper(noteEdit("q"));
     const outer = await w.mergeOnTop({ first: outerP, second: outerQ, tree: treeOf(w, outerQ) });
     for (const c of [p1, q1, outerP, outerQ]) w.live.setWasTip(c, "unreadable");
-    const r = await run(w, { choices: [{ scope: "team:widgets", kind: "merge", keep: outerQ }] });
-    expect(ks(r.outcomes["team:widgets"])).toEqual(["accepted", 1]);
-    expect(r.mergesDecided).toContain(outer);
-    for (const c of [outerP, p1, q1]) expect(r.state.foreign).toContain(c);
-  });
-
-  test("every enclosing pick applies, so a farther pick decides an inner merge that a nearer pick keeps", async () => {
-    const w = await chainWorld();
-    const p1 = (await w.change({ scope: "team:widgets", edit: setTitle("p1"), signer: "dev2" })).commit;
-    w.git_("reset", "-q", "--hard", w.conversion);
-    const q1 = await w.tamper(noteEdit("q1"));
-    await w.mergeOnTop({ first: p1, second: q1, tree: treeOf(w, p1) });
-    const midP = (await w.change({ scope: "team:widgets", edit: setTitle("p2"), signer: "dev2" })).commit;
-    w.git_("reset", "-q", "--hard", w.conversion);
-    const midQ = await w.tamper(noteEdit("mid q"));
-    await w.mergeOnTop({ first: midP, second: midQ, tree: treeOf(w, midP) });
-    const outerP = (await w.change({ scope: "team:widgets", edit: setTitle("p3"), signer: "dev2" })).commit;
-    w.git_("reset", "-q", "--hard", w.conversion);
-    const outerQ = await w.tamper(noteEdit("outer q"));
-    const outer = await w.mergeOnTop({ first: outerP, second: outerQ, tree: treeOf(w, outerQ) });
-    for (const c of [p1, q1, midP, midQ, outerP, outerQ]) w.live.setWasTip(c, "unreadable");
-    const r = await run(w, { choices: [{ scope: "team:widgets", kind: "merge", keep: midP }, { scope: "team:widgets", kind: "merge", keep: outerQ }] });
-    expect(ks(r.outcomes["team:widgets"])).toEqual(["accepted", 1]);
-    expect(r.mergesDecided).toContain(outer);
-    for (const c of [outerP, midP, p1, q1]) expect(r.state.foreign).toContain(c);
+    const without = await run(w);
+    const choice: Choice = { scope: "team:widgets", kind: "merge", keep: outerQ };
+    const r = await run(w, { choices: [choice] });
+    expect(r.unusedChoices).toEqual([{ choice, reason: expect.stringContaining("innermost") }]);
+    expect(r.state).toEqual(without.state);
+    expect(r.mergesDecided).not.toContain(outer);
   });
 });
