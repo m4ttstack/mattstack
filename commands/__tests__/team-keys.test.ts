@@ -898,3 +898,53 @@ describe("talia #9648: register finishes a stopped reset's record", () => {
   });
 });
 
+describe("talia #9654: removal history across checkpoints", () => {
+  test("every deletion starts from a record that already holds the earlier removals and the ones before it", async () => {
+    const seen: string[][] = [];
+    let watch = false;
+    const { keychain, deps } = world("owner1", { signingKeys: { owner1: [{ title: "mattstack laptop", key: LAPTOP_KEY }, { title: "mattstack mini", key: OTHER_KEY }] } }, {
+      wrap: (exec) => (argv, opts) => {
+        if (watch && /DELETE \/user\/ssh_signing_keys/.test(argv.join(" "))) {
+          const record = JSON.parse(deps.probes.readFile(keysResetPendingPath(HOME)) ?? "{}") as { removed?: string[] };
+          seen.push(record.removed ?? []);
+        }
+        return exec(argv, opts);
+      },
+    });
+    const ctx = await keysContext(deps, ARGS);
+    const first = await registerKey(ctx, deps);
+    keychain.failAdds();
+    await expect(resetKeys(ctx, deps, false)).rejects.toMatchObject({ code: "keys-keychain" });
+    keychain.failAdds(false);
+    watch = true;
+    await resetKeys(ctx, deps, true);
+    expect(seen).toEqual([[first.fingerprint], [first.fingerprint, await fingerprintOf(LAPTOP_KEY)]]);
+  });
+});
+
+describe("talia #9656: register only clears its own account's record", () => {
+  test("registering the new key on another account leaves the first account's record, so a reset there still refuses", async () => {
+    let failAdd = false;
+    const { deps } = world("owner1", {}, {
+      orgs: ["acme", "beta"],
+      wrap: (exec) => (argv, opts) => (failAdd && /POST \/user\/ssh_signing_keys/.test(argv.join(" ")) ? { code: 1, stdout: '{"message":"Server Error"}', stderr: "gh: Server Error (HTTP 502)" } : exec(argv, opts)),
+    });
+    const acme = await keysContext(deps, ["--team", "acme"]);
+    await registerKey(acme, deps);
+    failAdd = true;
+    await expect(resetKeys(acme, deps, false)).rejects.toMatchObject({ code: "keys-forge-unreachable" });
+    failAdd = false;
+    const beta = { ...acme, slug: "beta", ref: { ...acme.ref!, host: "github.com" }, username: "owner1-b" };
+    const login = deps.probes.exec.bind(deps.probes);
+    const asB = Object.assign(Object.create(deps.probes), {
+      exec: async (argv: string[], opts?: Parameters<typeof deps.probes.exec>[1]) => {
+        const r = await login(argv, opts);
+        return argv.join(" ").endsWith("GET user") && r.code === 0 ? { ...r, stdout: JSON.stringify({ login: "owner1-b" }) } : r;
+      },
+    });
+    await registerKey(beta, { ...deps, probes: asB });
+    expect(deps.probes.exists(keysResetPendingPath(HOME))).toBe(true);
+    await expect(resetKeys(beta, { ...deps, probes: asB }, false)).rejects.toMatchObject({ code: "keys-reset-unfinished", next: "rt team keys reset --team acme" });
+  });
+});
+
