@@ -168,3 +168,13 @@ describe("usher round 3: pinned host and credentials", () => {
     for (const env of gl.envs) expect(env).toMatchObject({ GITLAB_HOST: "gitlab.com", GITLAB_TOKEN: "", GITLAB_ACCESS_TOKEN: "", OAUTH_TOKEN: "" });
   });
 });
+
+describe("#1308 review: GitLab API host and protocol", () => {
+  test("glab calls pin GITLAB_API_HOST to the remote's host and the API protocol to https", async () => {
+    const envs: Record<string, string>[] = [];
+    const forge = fakeGitLab({ users: USERS });
+    const p = fakeProbes({ exec: (argv, o) => (envs.push((o?.env ?? {}) as Record<string, string>), forge.exec(argv, o)) });
+    await listSigningKeys(p, forgeRefOf("https://gitlab.acme.dev/acme/widgets.git", "glpat")!, "dev1");
+    for (const env of envs) expect(env).toMatchObject({ GITLAB_HOST: "gitlab.acme.dev", GITLAB_API_HOST: "gitlab.acme.dev", GLAB_API_PROTOCOL: "https", API_PROTOCOL: "https" });
+  });
+});

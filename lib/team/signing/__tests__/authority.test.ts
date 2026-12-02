@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { OrgRoles } from "../../../../packages/rt-client/src/settings/active-team.ts";
-import { classifyOrgLink, keyChangeRefusal, orgLinkRefusal, parseKeyDirectory, promotedOwners, signerKeyFor, teamLinkRefusal, type KeyDirectory, type OrgState } from "../authority.ts";
+import { classifyOrgLink, keyChangeRefusal, orgLinkRefusal, parseKeyDirectory, parseKeyDirectoryStrict, promotedOwners, signerKeyFor, teamLinkRefusal, type KeyDirectory, type OrgState } from "../authority.ts";
 import { KEYS_REL } from "../manifest.ts";
 
 const rolesA: OrgRoles = { owners: ["owner1"], admins: ["dev1", "dev5"], teams: { widgets: { owners: ["dev2"] }, gadgets: { owners: ["dev6"] } } };
@@ -37,6 +37,14 @@ describe("org links", () => {
   test("a recovery link must name at least one org owner", () => {
     expect(orgLinkRefusal({ prior: org, next: withRoles({ owners: [], admins: [] }), signer: "dev9", kind: "recovery" })).toMatch(/owner/);
     expect(orgLinkRefusal({ prior: org, next: withRoles({ owners: ["dev9"] }), signer: "dev9", kind: "recovery" })).toBeNull();
+  });
+  test("a malformed key directory is refused for every kind of link, while an absent one reads as empty", () => {
+    for (const kind of ["normal", "self-service", "recovery"] as const) {
+      expect(orgLinkRefusal({ prior: org, next: { ...withRoles({ owners: ["owner1"] }), keys: {}, keysMalformed: true }, signer: "owner1", kind })).toMatch(/keys/);
+    }
+    expect(parseKeyDirectory(null)).toEqual({});
+    expect(parseKeyDirectoryStrict('{"dev1": "x"}')).toBeNull();
+    expect(parseKeyDirectoryStrict(null)).toEqual({});
   });
   test("an absent prior org store reads as empty", () => {
     expect(orgLinkRefusal({ prior: { ...org, storeText: null }, next: org, signer: "owner1", kind: "normal" })).toBeNull();
@@ -95,9 +103,9 @@ describe("classifyOrgLink", () => {
   test("a role holder changing only their own entry with a new key is self-service", () => expect(classifyOrgLink(ownKey)).toBe("self-service"));
   test("a self-service link that also changes roles is not self-service", () => {
     const next = state({ ...rolesA, admins: [...rolesA.admins, "dev2"] }, ownKey.next.keys);
-    expect(classifyOrgLink({ ...ownKey, next, changedPaths: [KEYS_REL, "mattstack/org/settings.org.jsonc"] })).toBe("normal");
+    expect(classifyOrgLink({ ...ownKey, next, changedPaths: [KEYS_REL, "mattstack/org/settings.org.jsonc"] })).toBe("recovery");
   });
-  test("a self-service link that also changes another file is not self-service", () => expect(classifyOrgLink({ ...ownKey, changedPaths: [KEYS_REL, ".claude-plugin/marketplace.json"] })).toBe("normal"));
+  test("a self-service link that also changes another file is not self-service", () => expect(classifyOrgLink({ ...ownKey, changedPaths: [KEYS_REL, ".claude-plugin/marketplace.json"] })).toBe("recovery"));
   test("a role holder signing with a listed key who changes only their own entry is self-service: a lost Mac's key removed", () => {
     const prior = withKeys({ dev2: ["ssh-ed25519 DEV2", "ssh-ed25519 LOST"] });
     const next = withKeys({ dev2: ["ssh-ed25519 DEV2"] });
@@ -105,8 +113,12 @@ describe("classifyOrgLink", () => {
     expect(kind).toBe("self-service");
     expect(orgLinkRefusal({ prior, next, signer: "dev2", kind })).toBeNull();
   });
-  test("a link that touches keys.json without changing any entry is not self-service", () => expect(classifyOrgLink({ ...ownKey, next: org })).toBe("normal"));
-  test("a link changing someone else's entry is not self-service", () => expect(classifyOrgLink({ ...ownKey, next: withKeys({ dev6: ["ssh-ed25519 NEW"] }) })).toBe("normal"));
+  test("a link that touches keys.json without changing any entry is not self-service", () => expect(classifyOrgLink({ ...ownKey, next: org })).toBe("recovery"));
+  test("a link changing someone else's entry is not self-service", () => expect(classifyOrgLink({ ...ownKey, next: withKeys({ dev6: ["ssh-ed25519 NEW"] }) })).toBe("recovery"));
+  test("a team owner's org link that is not self-service is a recovery link, so a team owner who is a repo admin can recover", () => {
+    expect(classifyOrgLink({ prior: org, next: withRoles({ owners: ["dev2"] }), signer: "dev2", changedPaths: ["mattstack/org/settings.org.jsonc"] })).toBe("recovery");
+    expect(classifyOrgLink({ prior: org, next: withRoles({ admins: [...rolesA.admins, "dev7"] }), signer: "dev1", changedPaths: ["mattstack/org/settings.org.jsonc"] })).toBe("normal");
+  });
   test("a signer with no prior role is a recovery link", () => expect(classifyOrgLink({ ...ownKey, signer: "dev9", next: withRoles({ owners: ["dev9"] }), changedPaths: ["mattstack/org/settings.org.jsonc"] })).toBe("recovery"));
   test("an admin's ordinary link is normal", () => expect(classifyOrgLink({ prior: org, next: withRoles({ admins: [...rolesA.admins, "dev7"] }), signer: "dev1", changedPaths: ["mattstack/org/settings.org.jsonc"] })).toBe("normal"));
 });

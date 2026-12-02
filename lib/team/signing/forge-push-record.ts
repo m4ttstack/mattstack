@@ -29,7 +29,8 @@ function toPush(ref: ForgeRef, branch: string, row: Record<string, unknown>): Pu
   if (ref.provider === "github") {
     const tip = str(row.after);
     if (tip === null || ZERO.test(tip)) return null;
-    return { tip, pusher: str((row.actor as { login?: unknown } | null)?.login) };
+    // GitHub's activity entries name the pusher as `actor`; some carry `pusher` too, which wins when present.
+    return { tip, pusher: str((row.pusher as { login?: unknown } | null)?.login) ?? str((row.actor as { login?: unknown } | null)?.login) };
   }
   const data = row.push_data as { commit_to?: unknown; ref?: unknown; ref_type?: unknown } | null;
   if (!data || data.ref_type !== "branch" || data.ref !== branch) return null;
