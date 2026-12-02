@@ -14,8 +14,8 @@ import type { TrustRecord } from "./trust-store.ts";
 import { SIGNED_LAYOUT, type Access, type LiveChecks, type OrgIdentity, type Tri } from "./types.ts";
 import type { OrgRoles } from "../../../packages/rt-client/src/settings/active-team.ts";
 
-export const BOOTSTRAP_ANCHOR = "This Mac could not accept the org's switch to signed data on its own. Ask an org admin to anchor this Mac.";
-export const BOOTSTRAP_REANCHOR = "This Mac has already been past the org's switch to signed data. Ask an org admin to re-anchor this Mac.";
+export const BOOTSTRAP_ANCHOR = "This Mac is not anchored to the org, and it could not accept the org's switch to signed data on its own. Ask an org admin to anchor this Mac.";
+export const BOOTSTRAP_REANCHOR = "This Mac is not anchored to the org, and it has already been past the org's switch to signed data. Ask an org admin to re-anchor this Mac.";
 export const BOOTSTRAP_UNREAD = "rt could not check the org's switch to signed data against the forge right now. It tries again on the next pull.";
 
 const SHA_RE = /^[0-9a-f]{40,64}$/;
