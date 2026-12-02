@@ -52,7 +52,22 @@ export default function (mr: CodeMR, ctx: CodeCtx): ReviewerReason | null {
 };
 
 export const PREVIEW = [
-  { url: 'https://forge.example/acme/web/-/merge_requests/412', title: 'Add retry backoff to the sync worker', before: null, after: 'Ready For Review label' },
-  { url: 'https://forge.example/acme/web/-/merge_requests/418', title: 'Split the invoice exporter into two jobs', before: null, after: 'Ready For Review label' },
-  { url: 'https://forge.example/acme/web/-/merge_requests/397', title: 'Fix the flaky calendar test', before: 'posted in Slack', after: null },
+  {
+    url: 'https://forge.example/acme/web/-/merge_requests/412',
+    title: 'Add retry backoff to the sync worker',
+    before: null,
+    after: 'Ready For Review label',
+  },
+  {
+    url: 'https://forge.example/acme/web/-/merge_requests/418',
+    title: 'Split the invoice exporter into two jobs',
+    before: null,
+    after: 'Ready For Review label',
+  },
+  {
+    url: 'https://forge.example/acme/web/-/merge_requests/397',
+    title: 'Fix the flaky calendar test',
+    before: 'posted in Slack',
+    after: null,
+  },
 ];

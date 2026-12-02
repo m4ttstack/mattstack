@@ -13,6 +13,7 @@ import {
 } from '@mattstack/code-settings/check';
 import {
   activeTeam,
+  allDefs,
   codeWriteRefusal,
   currentOrg,
   getDef,
@@ -24,7 +25,7 @@ import {
   writeCode,
   type CodeMeta,
 } from '@mattstack/rt-client';
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 
 import { createOrgPusher, type PushOrg } from './settingsSync';
 
@@ -224,17 +225,35 @@ export function codeSettingsRoutes({
   pushOrg = createOrgPusher(),
   readOnly = false,
 }: CodeSettingsDeps = {}) {
+  const guard = async (
+    c: Context,
+    next: () => Promise<void>
+  ): Promise<Response | void> => {
+    if (!isLocalRequest(c.req.raw, c.env as LocalServer | undefined))
+      return c.json({ error: 'forbidden' }, 403);
+    // routes.ts guards every API write the same way; these routes repeat
+    // it so they stay safe mounted on their own.
+    if (c.req.method !== 'GET' && !hasLocalOrigin(c.req.raw))
+      return c.json({ error: 'forbidden' }, 403);
+    if (readOnly && c.req.method !== 'GET')
+      return c.json({ error: FIXTURE_READ_ONLY }, 403);
+    return next();
+  };
   return new Hono()
-    .use('/api/settings/code/*', async (c, next) => {
-      if (!isLocalRequest(c.req.raw, c.env as LocalServer | undefined))
-        return c.json({ error: 'forbidden' }, 403);
-      // routes.ts guards every API write the same way; these routes repeat
-      // it so they stay safe mounted on their own.
-      if (c.req.method !== 'GET' && !hasLocalOrigin(c.req.raw))
-        return c.json({ error: 'forbidden' }, 403);
-      if (readOnly && c.req.method !== 'GET')
-        return c.json({ error: FIXTURE_READ_ONLY }, 403);
-      return next();
+    .use('/api/settings/code', guard)
+    .use('/api/settings/code/*', guard)
+    .get('/api/settings/code', c => {
+      const team = teamOf(c.req.query('team'));
+      if (team === undefined) return c.json({ error: 'not a team name' }, 400);
+      const settings = allDefs()
+        .filter(d => d.type === 'code' && d.code)
+        .map(d => ({
+          key: d.key,
+          description: d.description,
+          signature: { params: d.code!.params, returns: d.code!.returns },
+          state: team === null ? null : readCode(d.key, { team }).kind,
+        }));
+      return c.json({ team, settings }, 200);
     })
     .get('/api/settings/code/:key', async c => {
       const key = c.req.param('key');

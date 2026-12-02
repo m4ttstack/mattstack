@@ -27,8 +27,7 @@ export type PreviewAnswer =
   | { kind: 'diagnostics'; diagnostics: Diagnostic[] };
 
 export type SaveAnswer =
-  | { kind: 'saved' }
-  | { kind: 'diagnostics'; diagnostics: Diagnostic[] };
+  { kind: 'saved' } | { kind: 'diagnostics'; diagnostics: Diagnostic[] };
 
 export interface CodeSettingApi {
   load(key: string): Promise<CodeLoad>;

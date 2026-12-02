@@ -119,7 +119,14 @@ export function CodeEditor({
           const literal = /^Type '"([^"]*)"'/.exec(last)?.[1];
           const spots = literal
             ? model
-                .findMatches(`(['"\`])${escapeRe(literal)}\\1`, false, true, true, null, false)
+                .findMatches(
+                  `(['"\`])${escapeRe(literal)}\\1`,
+                  false,
+                  true,
+                  true,
+                  null,
+                  false
+                )
                 .filter(f => !at || f.range.startLineNumber >= at.line)
             : [];
           return spots.length
@@ -155,16 +162,16 @@ export function CodeEditor({
       if (sigKey !== lastSig) {
         lastSig = sigKey;
         monaco.editor.setModelMarkers(
-        model,
-        'signature',
-        [...missing, ...sig].map((p: Problem) => ({
-          severity: monaco.MarkerSeverity.Error,
-          message: p.message,
-          startLineNumber: p.line,
-          startColumn: p.column,
-          endLineNumber: p.line,
-          endColumn: p.endColumn ?? model.getLineMaxColumn(p.line),
-        }))
+          model,
+          'signature',
+          [...missing, ...sig].map((p: Problem) => ({
+            severity: monaco.MarkerSeverity.Error,
+            message: p.message,
+            startLineNumber: p.line,
+            startColumn: p.column,
+            endLineNumber: p.line,
+            endColumn: p.endColumn ?? model.getLineMaxColumn(p.line),
+          }))
         );
       }
       latest.current.onProblems(

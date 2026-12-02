@@ -15,13 +15,13 @@ import {
 import { modals } from '@mattstack/app-kit/modals';
 import { notifications } from '@mattstack/app-kit/notifications';
 
-import { CodeEditor, type EditorHandle, type Problem } from './CodeEditor';
 import type {
   CodeLoad,
   CodeSettingApi,
   PreviewAnswer,
   Signature,
 } from './codeApi';
+import { CodeEditor, type EditorHandle, type Problem } from './CodeEditor';
 
 export type CodeTab = 'code' | 'preview' | 'where';
 

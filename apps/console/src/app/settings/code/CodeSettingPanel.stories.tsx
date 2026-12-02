@@ -1,10 +1,10 @@
-import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Box } from '@mattstack/app-kit/core';
+import type { Meta, StoryObj } from '@storybook/react-vite';
 
 import type { CodeLoad, CodeSettingApi } from './codeApi';
 import { CodeSettingPanel } from './CodeSettingPanel';
-import { DEFAULTS, PREVIEW, type SpikeKey } from './fixtures';
 import TYPES from './fixture-api.d.ts.txt?raw';
+import { DEFAULTS, PREVIEW, type SpikeKey } from './fixtures';
 
 const SIGNATURES: Record<SpikeKey, string> = {
   ready: 'string | null',
@@ -15,7 +15,9 @@ const SIGNATURES: Record<SpikeKey, string> = {
 
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 
-function fakeApi(over: Partial<CodeLoad> & { ts?: string } = {}): CodeSettingApi {
+function fakeApi(
+  over: Partial<CodeLoad> & { ts?: string } = {}
+): CodeSettingApi {
   return {
     async load(key) {
       await wait(250);
