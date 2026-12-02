@@ -27,6 +27,11 @@ describe('turbo task graph', () => {
     );
   });
 
+  test('code-settings type-checks under typecheck, since the root project leaves it out', () => {
+    const run = dryRun(['typecheck', '--filter=@mattstack/code-settings']);
+    expect(realIds(run)).toContain('@mattstack/code-settings#typecheck');
+  });
+
   test('app-kit reruns when tokyo changes', () => {
     const tasks = byId(dryRun(['typecheck', '--filter=@mattstack/app-kit']));
     // tokyo has no `build` script, so the node lists with command

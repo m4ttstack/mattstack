@@ -31,7 +31,7 @@
   ],
   "scripts": {
     "build": "bun scripts/build.ts",
-    "check-types": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.check.json"
   },
   "dependencies": {
     "@jitl/quickjs-singlefile-mjs-release-sync": "catalog:",
