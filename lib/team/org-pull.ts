@@ -29,7 +29,7 @@ export type OrgPull = { outcome: "pulled" | "up-to-date" | "held" | "skipped" | 
 type PullSeams = {
   token?: (p: Probes, remote: string) => Promise<string | null>;
   signing?: OrgSigning;
-  /** The layout gate; tests of a signed org skip it while ORG_LAYOUT is below the signed layout. */
+  /** The layout gate; a test replaces it to pin an rt that reads a different highest layout. */
   gate?: (p: Probes, dir: string, ref: string, branch: string) => Promise<GateVerdict | null>;
 };
 

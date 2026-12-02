@@ -27,6 +27,7 @@ import { orgToken } from "../../lib/team/__tests__/org-token-fixtures.ts";
 import { seamsWithKey } from "../../lib/secrets/__tests__/team-fakes.ts";
 import { adminSecretsFile, readAdminSecret, readTeamRecipients, teamSopsYamlPath, writeTeamRecipients } from "../../lib/secrets/team-store.ts";
 import { switchboardUrl } from "../../packages/rt-client/src/switchboard.ts";
+import { UNSIGNED_LAYOUT } from "../../lib/team/__tests__/layouts.ts";
 
 const FAKE_PUBLIC_KEY = "age1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq";
 const FAKE_PRIVATE_KEY = "AGE-SECRET-KEY-1QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ";
@@ -58,6 +59,7 @@ function baseDeps(overrides: Partial<TeamDeps> = {}): TeamDeps & { lines: string
       throw new Error("exit sentinel");
     },
     ageKeySeam: new FakeAgeKeySeam(),
+    createLayout: UNSIGNED_LAYOUT,
     readLocalSecret: async () => null,
     readAdminSecret: async () => null,
     lines,

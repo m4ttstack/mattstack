@@ -23,12 +23,15 @@ import { roleFor } from "./roles.ts";
 import { storedForgeToken } from "./stored-forge-token.ts";
 import { editTeamLocal, readTeamLocal } from "./team-local.ts";
 import { orgIsSigned } from "../../packages/rt-client/src/settings/trust-serve.ts";
+import { sameUser } from "../../packages/rt-client/src/settings/active-team.ts";
 import { commitSigned } from "./signing/commit-signed.ts";
-import { gitAt } from "./signing/git.ts";
+import { gitAt, type Git } from "./signing/git.ts";
+import { manifestPath, parseManifest } from "./signing/manifest.ts";
+import { orgStateAt } from "./signing/org-state.ts";
 import { realOrgSigning, type OrgSigning } from "./signing/org-writes.ts";
-import { recordSignedOrigin } from "./signing/sign-all.ts";
-import type { Signer } from "./signing/sshsig.ts";
-import { loadTrustRecord, saveTrustRecord, withTrustLock, type TrustRecord } from "./signing/trust-store.ts";
+import { dropSignedState, recordSignedOrigin } from "./signing/sign-all.ts";
+import { bareKey, type Signer } from "./signing/sshsig.ts";
+import { forgetTrustRecord, loadTrustRecord, saveTrustRecord, withTrustLock, type TrustRecord } from "./signing/trust-store.ts";
 import type { ScopeId } from "./signing/types.ts";
 
 export interface BranchUse {
@@ -108,24 +111,65 @@ async function publishedDataBranch(p: Probes, dir: string, token: string | null,
   return marker?.kind === "org" ? marker.dataBranch : null;
 }
 
+/** The data branch's record and a signer whose key the org's key directory lists; refuses, naming the next step, otherwise. */
+async function trialSigning(p: Probes, slug: string, git: Git, dataBranch: string, signing: OrgSigning): Promise<{ dataRecord: TrustRecord; signer: Signer }> {
+  const refuse = (why: string, next: string) => new UserActionableError("trial-branch-unsigned", "rt cannot sign a trial of this org from this Mac", {}, { why, next });
+  const dataRecord = loadTrustRecord(slug, dataBranch, p.home);
+  if (dataRecord === null) throw refuse("This Mac does not trust the org's data branch yet, so a trial has nothing to start from.", "rt team anchor accept");
+  const signer = await signing.signer(p, slug);
+  if (signer === null) throw refuse("This Mac has no signing key for you yet.", "rt team keys register");
+  const accepted = dataRecord.state.scopes.org?.commit;
+  const keys = accepted === undefined ? {} : (await orgStateAt(git, accepted)).keys;
+  const key = bareKey(signer.publicKey);
+  const listed = Object.entries(keys).some(([user, ks]) => sameUser(user, signer.username) && ks.some((k) => bareKey(k) === key));
+  if (!listed) throw refuse(`This Mac's signing key is not in the org's key directory for ${signer.username} yet.`, "rt team keys register");
+  return { dataRecord, signer };
+}
+
+/** True while the trial's org manifest at `at` still names another branch: the trial was made but never signed for its own name. */
+async function unsignedForOwnName(git: Git, name: string, at: string): Promise<boolean> {
+  const shown = await git.run(["show", `${at}:${manifestPath("org")}`]);
+  const m = shown.code === 0 ? parseManifest(shown.stdout) : null;
+  return m !== null && m.body.branch !== name;
+}
+
 /**
- * Re-signs every scope of a new trial for the trial's own name, each link chained on the data branch's accepted one, so
- * a trial manifest never verifies on the data branch; pushes it, and starts this Mac's record for the trial there.
+ * Re-signs every scope of a trial for the trial's own name, each link chained on the data branch's accepted one, so a
+ * trial manifest never verifies on the data branch; pushes it, and starts this Mac's record for the trial there. A
+ * failure drops whatever it committed and the seed record, so a retry starts from the same tip.
  */
-async function signTrial(p: Probes, slug: string, dir: string, name: string, dataRecord: TrustRecord, signer: Signer, signing: OrgSigning, token: string | null, remote: string): Promise<void> {
+async function signTrial(p: Probes, slug: string, dir: string, name: string, ready: { dataRecord: TrustRecord; signer: Signer }, signing: OrgSigning, token: string | null, remote: string): Promise<void> {
   const git = gitAt(dir);
-  const seed: TrustRecord = { ...dataRecord, branch: name, local: {}, outcomes: {}, serve: {}, choices: [], adopted: [], updatedAt: new Date().toISOString() };
+  const before = (await git.run(["rev-parse", "HEAD"])).stdout.trim();
+  const seed: TrustRecord = { ...ready.dataRecord, branch: name, local: {}, outcomes: {}, serve: {}, choices: [], adopted: [], updatedAt: new Date().toISOString() };
   await withTrustLock(slug, name, () => saveTrustRecord(seed));
+  try {
+    await signAndPublish({ p, slug, dir, name, git, before, seed, ...ready, signing, token, remote });
+  } catch (err) {
+    const now = loadTrustRecord(slug, name, p.home);
+    if (now !== null && now.state.start === seed.state.start) await forgetTrustRecord(slug, name, now);
+    throw err;
+  }
+}
+
+type TrialSign = { p: Probes; slug: string; dir: string; name: string; git: Git; before: string; seed: TrustRecord; dataRecord: TrustRecord; signer: Signer; signing: OrgSigning; token: string | null; remote: string };
+
+async function signAndPublish(o: TrialSign): Promise<void> {
+  const { p, slug, dir, name, git, before, seed, dataRecord, signer, signing, token, remote } = o;
   const live = await signing.live(p, slug, name, git, dir);
   const scopes = Object.keys(dataRecord.state.scopes) as ScopeId[];
   const made = await commitSigned({ git, p, dir, org: slug, record: seed, signer, identity: dataRecord.identity, branch: name, message: `org: sign the ${name} trial for its own name`, baseOverride: dataRecord.state.scopes, force: scopes, ...(live === null ? {} : { live }) });
   if (made.commit === null || made.held.length > 0) {
-    throw new UserActionableError("trial-branch-unsigned", `rt switched to ${name} but could not sign it for its own name`, {}, { why: made.held.map((h) => h.why).join(" ") || "Nothing was signed." });
+    if (made.commit !== null) await dropSignedState(git, before);
+    throw new UserActionableError("trial-branch-unsigned", `rt switched to ${name} but could not sign it for its own name`, {}, { why: made.held.map((h) => h.why).join(" ") || "Nothing was signed.", next: `rt team branch use ${name}` });
   }
   const push = gitWithRtCredential(["push", "-q", "origin", `HEAD:refs/heads/${name}`], Boolean(token), ENV, { remote });
   const pushed = await p.exec(push.argv, { cwd: dir, env: push.env });
-  if (pushed.code !== 0) throw new UserActionableError("trial-branch-failed", `rt signed the ${name} trial but could not publish it`, {}, { next: `rt team publish --team ${slug}`, log: withoutUrls(`${pushed.stdout}\n${pushed.stderr}`.trim()) });
-  await recordSignedOrigin({ git, org: slug, identity: dataRecord.identity, branch: name, commit: made.commit });
+  if (pushed.code !== 0) {
+    await dropSignedState(git, before);
+    throw new UserActionableError("trial-branch-failed", `rt could not publish the ${name} trial it signed`, {}, { next: `rt team branch use ${name}`, log: withoutUrls(`${pushed.stdout}\n${pushed.stderr}`.trim()) });
+  }
+  await recordSignedOrigin({ git, org: slug, identity: dataRecord.identity, branch: name, commit: made.commit, bootstrap: false });
 }
 
 export async function useBranch(p: Probes, slug: string, name: string, opts: TrialBranchOptions = {}): Promise<BranchUse> {
@@ -162,27 +206,22 @@ export async function useBranch(p: Probes, slug: string, name: string, opts: Tri
     if (blocker?.kind === "held") throw heldError(blocker, name, slug);
     if (blocker?.kind === "failed") throw new UserActionableError("trial-branch-failed", `rt could not switch your copy of the org to ${name}`, {}, { log: blocker.log });
   }
-  // A new trial on a signed org is re-signed for its own name, so this Mac must trust the data branch and hold a key.
-  const signs = created && trial && orgIsSigned(slug, p.home);
-  const signing = opts.signing ?? realOrgSigning();
-  const dataRecord = signs && published !== null ? loadTrustRecord(slug, published, p.home) : null;
-  const signer = signs ? await signing.signer(p, slug) : null;
-  if (signs && (dataRecord === null || signer === null)) {
-    throw new UserActionableError("trial-branch-unsigned", "rt cannot sign a trial of this org from this Mac", {}, {
-      why: dataRecord === null ? "This Mac does not trust the org's data branch yet, so a trial has nothing to start from." : "This Mac has no signing key for you yet.",
-      next: dataRecord === null ? "rt team anchor accept" : "rt team keys register",
-    });
-  }
+  const signedOrg = trial && published !== null && orgIsSigned(slug, p.home);
   if (created) {
     const own = markerState(p, dir);
     // The clone's own marker and origin's pointer must both name a data branch: otherwise the org has none to start a new branch from.
     if (published === null || own.kind !== "org" || own.dataBranch === null) {
       throw new UserActionableError("trial-branch-not-moved", "The org has no data branch yet to start a new branch from", {}, { why: "You can switch to a branch the conversion script made, or run rt team pull once the org has moved." });
     }
-    await createOnRemote(p, dir, name, published, token, remote);
   } else {
     await assertHoldsOrgData(p, dir, name, token, remote);
   }
+  // A trial of a signed org is signed for its own name: a new one, or one made earlier that a hold or a failed push left
+  // unsigned. What signing needs is checked before anything changes, here or on origin.
+  const signing = opts.signing ?? realOrgSigning();
+  const signs = signedOrg && published !== null && (created || (await unsignedForOwnName(gitAt(dir), name, `refs/remotes/origin/${name}`)));
+  const ready = signs && published !== null ? await trialSigning(p, slug, gitAt(dir), published, signing) : null;
+  if (created && published !== null) await createOnRemote(p, dir, name, published, token, remote);
 
   const moved = await moveCloneToDataBranch(p, dir, name, token, remote, move);
   if (moved.kind === "held") throw heldError(moved, name, slug);
@@ -194,7 +233,18 @@ export async function useBranch(p: Probes, slug: string, name: string, opts: Tri
   } catch (err) {
     warn("trial-branch", `switched ${basename(dir)} to the ${name} branch but could not narrow it to the role's folders`, { context: { err: String(err) } });
   }
-  if (signs && dataRecord !== null && signer !== null) await signTrial(p, slug, dir, name, dataRecord, signer, signing, token, remote);
+  if (ready !== null) {
+    try {
+      await signTrial(p, slug, dir, name, ready, signing, token, remote);
+    } catch (err) {
+      // An unsigned trial serves this Mac no roles, so the copy goes back to where it was; the next use signs the trial.
+      if (current !== null && current !== name) {
+        const back = await moveCloneToDataBranch(p, dir, current, token, remote, { carry: false, leave: false, keepLocal: true });
+        if (back.kind !== "moved" && back.kind !== "already") warn("trial-branch", `could not switch ${basename(dir)} back to ${current} after the ${name} trial was left unsigned`, { context: { result: back.kind } });
+      }
+      throw err;
+    }
+  }
   // A trial the conversion script made names itself in its marker, so the data branch has to be on record before the copy sits there.
   editTeamLocal(p, slug, (record) => ({ trialBranch: trial ? name : undefined, ...(trial && published !== null && record.dataBranch === undefined ? { dataBranch: published } : {}) }));
   const left = moved.kind === "moved" && moved.left !== undefined && current !== null ? { left: { branch: current, commits: moved.left } } : {};

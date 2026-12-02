@@ -571,7 +571,7 @@ export function teamSnapshotSpec(
     signing?: OrgSigning;
     /** How owner notices go out; the daemon's notifier by default. */
     notices?: NoticeDeps;
-    /** The layout gate; tests of a signed org skip it while ORG_LAYOUT is below the signed layout. */
+    /** The layout gate; a test replaces it to pin an rt that reads a different highest layout. */
     gate?: (ref: string, branch: string) => Promise<GateVerdict | null>;
   },
 ): SnapshotSpec {

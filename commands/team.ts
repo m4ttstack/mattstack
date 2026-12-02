@@ -136,6 +136,8 @@ export interface TeamDeps {
   statusRead?: SettingsReader;
   /** The forge token rt holds for a remote's host, the real store by default. */
   forgeToken?: typeof storedForgeToken;
+  /** The org layout `rt team create` writes; ORG_LAYOUT, so signed, by default. A test of an unsigned org sets it. */
+  createLayout?: number;
   /** The daemon round trip `teamPull`/`teamStatus` use for the team-snapshot verbs (`team:pull`, `team:snapshot-status`); real `daemonQuery` by default. */
   daemon?: (cmd: string, payload: unknown, timeoutMs?: number) => Promise<unknown>;
   /** The rt-ui confirm, seamed so a test never spawns the helper. */
@@ -441,7 +443,7 @@ export async function teamCreate(args: string[], _ctx: CommandContext = {}, deps
   }
 
   try {
-    const result = await createTeam(deps.probes, { name, remote, createRepoOwner, others, firstTeam, ...(forgeRepo ? { forgeRepo } : {}) }, deps.ageKeySeam, { forgeLogin, forgeToken: deps.forgeToken ?? storedForgeToken });
+    const result = await createTeam(deps.probes, { name, remote, createRepoOwner, others, firstTeam, ...(forgeRepo ? { forgeRepo } : {}) }, deps.ageKeySeam, { forgeLogin, forgeToken: deps.forgeToken ?? storedForgeToken, ...(deps.createLayout === undefined ? {} : { layout: deps.createLayout }) });
     const peered = result.created ? await autoPeer(deps, result.slug) : null;
     if (json) {
       deps.print(JSON.stringify(envelope(result)));

@@ -50,6 +50,7 @@ import { settingsSeedStep } from "../steps/settings.ts";
 import { CLONE_STALL_ARGS, reposCloneStep, rtCredentialHelper } from "../steps/repos.ts";
 import { interceptsInstallStep } from "../steps/index.ts";
 import { sharedStorePath } from "../../../packages/rt-client/test/org-fixture.ts";
+import { UNSIGNED_LAYOUT } from "../../team/__tests__/layouts.ts";
 
 // ─── shared fakes ────────────────────────────────────────────────────────────
 
@@ -155,7 +156,7 @@ function makeCtx(p: Probes, overrides: Partial<ApplyContext> = {}): { ctx: Apply
   const ctx: ApplyContext = {
     p,
     // An unsigned org: these tests drive team.create's git steps, not signing.
-    createLayout: 5,
+    createLayout: UNSIGNED_LAYOUT,
     emit: () => {},
     log(id, line) {
       logs.push({ id, line });

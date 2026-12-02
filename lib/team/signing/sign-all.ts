@@ -99,10 +99,11 @@ export async function dropSignedState(git: Git, to: string): Promise<void> {
 /**
  * This Mac's own trust record for an org it signed into being at `commit` (create, convert, recover): every scope
  * accepted at the manifest there, whatever its seq, served from the tree when HEAD is `commit`. It replaces any record
- * this Mac held, and marks the Mac bootstrapped, so it never bootstraps from a conversion. Refuses, writing nothing, a
- * commit where a scope has no manifest or its files do not match it.
+ * this Mac held, and marks the Mac bootstrapped, so it never bootstraps from a conversion; `bootstrap: false` (a trial,
+ * which starts from a record the Mac already holds) leaves the marker alone. Refuses, writing nothing, a commit where a
+ * scope has no manifest or its files do not match it.
  */
-export async function recordSignedOrigin(o: { git: Git; org: string; identity: OrgIdentity; branch: string; commit: string }): Promise<TrustRecord> {
+export async function recordSignedOrigin(o: { git: Git; org: string; identity: OrgIdentity; branch: string; commit: string; bootstrap?: boolean }): Promise<TrustRecord> {
   const { git, commit } = o;
   const scopes: TrustState["scopes"] = {};
   const outcomes: Partial<Record<ScopeId, Outcome>> = {};
@@ -123,7 +124,8 @@ export async function recordSignedOrigin(o: { git: Git; org: string; identity: O
   } catch {
     marked = null;
   }
-  writeFileDurably(bootstrappedPath(o.org), `${commit}\n`);
+  const marks = o.bootstrap !== false;
+  if (marks) writeFileDurably(bootstrappedPath(o.org), `${commit}\n`);
   const state: TrustState = { start: commit, mark: commit, foreign: [], scopes, anchored: {} };
   const seed: TrustRecord = { v: 1, org: o.org, branch: o.branch, identity: o.identity, state, local: {}, outcomes: {}, serve: {}, adopted: [], choices: [], updatedAt: new Date().toISOString() };
   try {
@@ -137,7 +139,7 @@ export async function recordSignedOrigin(o: { git: Git; org: string; identity: O
     } catch {
       recorded = false;
     }
-    if (!recorded) {
+    if (!recorded && marks) {
       if (marked === null) rmSync(bootstrappedPath(o.org), { force: true });
       else writeFileDurably(bootstrappedPath(o.org), marked);
     }

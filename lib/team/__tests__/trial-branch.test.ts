@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
+import { bootstrappedPath, trustRecordPath } from "../../../packages/rt-client/src/settings/trust-paths.ts";
 import { trustRecordBranchOf } from "../../../packages/rt-client/src/settings/trust-serve.ts";
 import { gitAt } from "../signing/git.ts";
 import { manifestHash, manifestPath, parseManifest } from "../signing/manifest.ts";
@@ -335,6 +336,7 @@ describe("useBranch on a signed org", () => {
       w.git("cherry-pick", trialCommit);
       const r = await walk({ git, identity, branch: "mattstack", state: loadTrustRecord("acme", "mattstack")!.state, tip: w.git("rev-parse", "HEAD").trim(), live });
       expect(r.outcomes.org?.kind).toBe("tampered");
+      expect(r.outcomes["team:widgets"]?.kind).not.toBe("accepted");
     } finally {
       rmSync(keyDir, { recursive: true, force: true });
     }
@@ -348,6 +350,100 @@ describe("useBranch on a signed org", () => {
       await useBranch(w.p, "acme", "mattstack", opts);
       expect(trustRecordBranchOf("acme", w.home)).toBe("mattstack");
       expect(loadTrustRecord("acme", "mattstack")?.state.scopes.org?.commit).toBe(signedAt);
+    } finally {
+      rmSync(keyDir, { recursive: true, force: true });
+    }
+  }, 60_000);
+  async function refusedBeforeOrigin(w: ReturnType<typeof dataBranchWorld>, opts: Parameters<typeof useBranch>[3], next: string | undefined, code = "trial-branch-unsigned") {
+    const err = await useBranch(w.p, "acme", "trial-1", opts).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(UserActionableError);
+    expect([(err as UserActionableError).code, (err as UserActionableError).next]).toEqual([code, next]);
+    expect(w.atOrigin("branch", "--list", "trial-1").trim()).toBe("");
+    expect(w.git("symbolic-ref", "--short", "HEAD").trim()).toBe("mattstack");
+  }
+
+  test("a Mac with no record for the data branch reads no served roles, so it is refused as a non-admin before anything is made on origin", async () => {
+    const { w, opts, keyDir } = await signedDataBranch();
+    try {
+      rmSync(trustRecordPath("acme", "mattstack"), { force: true });
+      await refusedBeforeOrigin(w, opts, undefined, "trial-branch-admin-only");
+    } finally {
+      rmSync(keyDir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  test("a Mac with no signing key is refused before anything is made on origin", async () => {
+    const { w, opts, keyDir } = await signedDataBranch();
+    try {
+      await refusedBeforeOrigin(w, { ...opts, signing: { ...opts.signing, signer: async () => null } }, "rt team keys register");
+    } finally {
+      rmSync(keyDir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  test("a key the org's key directory does not list is refused before anything is made on origin", async () => {
+    const { w, opts, keyDir } = await signedDataBranch();
+    try {
+      const stranger = await fileSigner("dev1", await makeKey(keyDir, "dev1-other"));
+      await refusedBeforeOrigin(w, { ...opts, signing: { ...opts.signing, signer: async () => stranger } }, "rt team keys register");
+    } finally {
+      rmSync(keyDir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  test("a trial made but never signed for its own name is checked before the switch, then signed when it is used again", async () => {
+    const { w, git, live, opts, signedAt, keyDir } = await signedDataBranch();
+    try {
+      w.git("push", "-q", "origin", "mattstack:refs/heads/trial-1");
+      const stranger = await fileSigner("dev1", await makeKey(keyDir, "dev1-other"));
+      const held = await useBranch(w.p, "acme", "trial-1", { ...opts, signing: { ...opts.signing, signer: async () => stranger } }).catch((e: unknown) => e);
+      expect((held as UserActionableError).next).toBe("rt team keys register");
+      expect(w.git("symbolic-ref", "--short", "HEAD").trim()).toBe("mattstack");
+      expect(readTeamLocal(w.p, "acme").trialBranch).toBeUndefined();
+      await useBranch(w.p, "acme", "trial-1", opts);
+      const head = w.git("rev-parse", "HEAD").trim();
+      expect(w.git("rev-parse", "HEAD~1").trim()).toBe(signedAt);
+      expect(parseManifest(w.git("show", `HEAD:${manifestPath("org")}`))!.body.branch).toBe("trial-1");
+      const record = loadTrustRecord("acme", "trial-1")!;
+      expect(record.state.start).toBe(head);
+      const r = await walk({ git, identity, branch: "trial-1", state: record.state, tip: head, live });
+      expect(Object.values(r.outcomes).map((o) => o!.kind)).toEqual(["accepted", "accepted"]);
+      expect(w.atOrigin("rev-parse", "refs/heads/trial-1").trim()).toBe(head);
+      await useBranch(w.p, "acme", "mattstack", opts);
+      await useBranch(w.p, "acme", "trial-1", opts);
+      expect(w.git("rev-parse", "HEAD").trim()).toBe(head);
+    } finally {
+      rmSync(keyDir, { recursive: true, force: true });
+    }
+  }, 120_000);
+
+  test("a trial whose signed commit cannot be published leaves this Mac where it was, and the next use signs it", async () => {
+    const { w, opts, signedAt, keyDir } = await signedDataBranch();
+    try {
+      w.git("push", "-q", "origin", "mattstack:refs/heads/trial-1");
+      const hook = join(w.atOrigin("rev-parse", "--absolute-git-dir").trim(), "hooks", "pre-receive");
+      writeFileSync(hook, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+      const err = await useBranch(w.p, "acme", "trial-1", opts).catch((e: unknown) => e);
+      expect([(err as UserActionableError).code, (err as UserActionableError).next]).toEqual(["trial-branch-failed", "rt team branch use trial-1"]);
+      expect(w.git("symbolic-ref", "--short", "HEAD").trim()).toBe("mattstack");
+      expect(w.git("rev-parse", "trial-1").trim()).toBe(signedAt);
+      expect(readTeamLocal(w.p, "acme").trialBranch).toBeUndefined();
+      expect(loadTrustRecord("acme", "trial-1")).toBeNull();
+      rmSync(hook);
+      await useBranch(w.p, "acme", "trial-1", opts);
+      expect(parseManifest(w.git("show", `HEAD:${manifestPath("org")}`))!.body.branch).toBe("trial-1");
+      expect(w.atOrigin("rev-parse", "refs/heads/trial-1").trim()).toBe(w.git("rev-parse", "HEAD").trim());
+    } finally {
+      rmSync(keyDir, { recursive: true, force: true });
+    }
+  }, 120_000);
+
+  test("a trial leaves the org's bootstrap marker as it was", async () => {
+    const { w, opts, keyDir } = await signedDataBranch();
+    try {
+      const before = readFileSync(bootstrappedPath("acme"), "utf8");
+      await useBranch(w.p, "acme", "trial-1", opts);
+      expect(readFileSync(bootstrappedPath("acme"), "utf8")).toBe(before);
     } finally {
       rmSync(keyDir, { recursive: true, force: true });
     }

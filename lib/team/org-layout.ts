@@ -43,9 +43,9 @@ export async function showMarkerAt(show: (spec: string) => Promise<Shown>, ref: 
 /**
  * The layout a `git show` of the marker printed, when it is one this rt
  * does not read. A tip with no marker, a marker rt cannot parse, or a layout
- * at or below ORG_LAYOUT passes; any other git failure throws.
+ * at or below `reads` (the highest layout the reading rt knows: ORG_LAYOUT
+ * unless a test pins an older rt) passes; any other git failure throws.
  */
-/** `reads` is the highest layout the reading rt knows; ORG_LAYOUT unless a test pins an older rt. */
 export function layoutAbove(shown: Shown, reads: number = ORG_LAYOUT): { layout: number } | null {
   if (shown.code !== 0) {
     if (MISSING_PATH_RE.test(shown.stderr)) return null;
