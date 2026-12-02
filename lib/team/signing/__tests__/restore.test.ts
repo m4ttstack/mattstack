@@ -86,7 +86,8 @@ describe("restoreRewound", () => {
     if (!("result" in r)) throw new Error(JSON.stringify(r));
     pushResult(w, r.result);
     const p = await pull(w);
-    expect(["reset", "fast-forwarded"]).toContain(p.outcome);
+    // A re-play inside the same second as the originals rebuilds them byte for byte, so HEAD may already be the restored tip.
+    expect(["reset", "fast-forwarded", "up-to-date"]).toContain(p.outcome);
     expect(headOf(w)).toBe(r.result);
     expect(w.git_("status", "--porcelain")).toBe("");
     const after = loadTrustRecord("acme", w.branch)!;
