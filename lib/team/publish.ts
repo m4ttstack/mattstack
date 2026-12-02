@@ -30,6 +30,10 @@ import { headHoldsOrgStore } from "./org-layout.ts";
 import { DATA_BRANCH_WARNING, DATA_README, DATA_README_REL, markerState } from "./org-marker.ts";
 import { assertOriginTakesNewOrg, pendingPointer, publishPointer } from "./org-data-branch.ts";
 import { orgDirUnder } from "../rt-paths.ts";
+import { orgIsSigned } from "../../packages/rt-client/src/settings/trust-serve.ts";
+import { unsignedAhead } from "./signing/checked-pull.ts";
+import { gitAt, isAncestor } from "./signing/git.ts";
+import { loadTrustRecord } from "./signing/trust-store.ts";
 import { ORG_STORE_REL } from "../../packages/rt-client/src/settings/paths.ts";
 
 export interface PublishTeamResult {
@@ -219,6 +223,7 @@ export async function publishTeam(p: Probes, slug: string, remote: string | null
     if (path === ORG_STORE_REL) continue;
     if (!mayWrite(path)) refuse(path);
   }
+  await refuseUnsignedAhead(p, slug, dir, branch);
   const push = await p.exec(cmd.argv, { cwd: dir, env: cmd.env });
 
   if (push.code !== 0) {
@@ -241,4 +246,24 @@ export async function publishTeam(p: Probes, slug: string, remote: string | null
   const publicRemote = stripUserinfo(activeRemote);
   const stdout = push.stdout.trim();
   return { remote: publicRemote, pushed: true, detail: stdout ? withoutUrls(stdout) : `pushed to ${publicRemote}` };
+}
+
+/**
+ * A signed org never takes a commit rt did not sign: a rebase finished by hand, or a commit made with plain git, waits
+ * for rt team pull, which re-signs it.
+ */
+async function refuseUnsignedAhead(p: Probes, slug: string, dir: string, branch: string): Promise<void> {
+  if (!orgIsSigned(slug, p.home)) return;
+  const record = loadTrustRecord(slug, branch, p.home);
+  const git = gitAt(dir);
+  const tip = await git.run(["rev-parse", "--verify", "-q", `refs/remotes/origin/${branch}^{commit}`]);
+  const head = await git.run(["rev-parse", "--verify", "HEAD"]);
+  if (tip.code !== 0 || head.code !== 0 || record === null) return;
+  const [t, h] = [tip.stdout.trim(), head.stdout.trim()];
+  if (t === h || !(await isAncestor(git, t, h)) || !(await unsignedAhead(git, record, t, h))) return;
+  throw new UserActionableError("org-unsigned-commits", "Your copy of the org has commits rt has not signed", {}, {
+    why: "rt signs them when it brings in the org's changes, then they can be published.",
+    next: `rt team pull --team ${slug}`,
+    thenRun: `rt team publish --team ${slug}`,
+  });
 }

@@ -118,6 +118,35 @@ describe("the daemon on a signed org", () => {
     }
   });
 
+  test("a conflicted signed clone a person rebased by hand goes through the checked pull, which re-signs the hand commit", async () => {
+    const w = await chainWorld();
+    await walkToHead(w);
+    w.git_("push", "-q", "origin", "main");
+    await w.change({ scope: "team:widgets", edit: setTitle("theirs"), signer: "dev2" });
+    w.git_("push", "-q", "origin", "main");
+    let pulls = 0;
+    const { handle, close } = engine(w, (spec) => ({
+      ...spec,
+      signing: { ...spec.signing!, pull: async (branch) => (++pulls === 1 ? { outcome: "conflict", why: "CONFLICT (content)", scopesHeld: [] } : spec.signing!.pull(branch)) },
+    }));
+    try {
+      await handle.ready;
+      expect((await handle.pullNow()).outcome).toBe("conflict");
+      // The person settles it by hand: their edit, committed with plain git on top of origin's tip.
+      writeFileSync(join(w.root, "mattstack/org/notes.md"), "settled by hand\n");
+      w.git_("add", "-A");
+      w.git_("commit", "-qm", "settled by hand");
+      const second = await handle.pullNow();
+      expect(pulls).toBe(2);
+      expect(second.outcome).toBe("rebased");
+      expect(handle.status().conflicted).toBeNull();
+      const walked = await walk({ git: w.git, identity: w.identity, branch: w.branch, state: await conversionState(w), tip: headOf(w), live: w.live });
+      expect(walked.outcomes.org?.kind).toBe("accepted");
+    } finally {
+      close();
+    }
+  });
+
   test("an owner's daemon restores history a force-push dropped, pushes it, and the next pull lands on it", async () => {
     const w = await chainWorld();
     await w.change({ scope: "team:widgets", edit: setTitle("l1"), signer: "dev2" });

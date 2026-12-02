@@ -1188,7 +1188,9 @@ export function startSnapshot(spec: SnapshotSpec, rawDeps: SnapshotDeps): Snapsh
     }
     // A saved conflict whose commits add nothing still passes the layout gate
     // below before the reset, so it never lands on a layout this rt cannot read.
-    if (conflicted && !(await nothingAhead(branch, ahead))) return { outcome: "skipped", detail: conflicted.detail };
+    // A signed clone a person rebased by hand (origin's tip under HEAD) goes on to the checked pull, which re-signs it.
+    const signedRound = spec.signing !== undefined && (await spec.signing.active());
+    if (conflicted && !(signedRound && behind === 0) && !(await nothingAhead(branch, ahead))) return { outcome: "skipped", detail: conflicted.detail };
     // Asked even with nothing to pull: a clone already sitting on main's pointer (a hand pull, an older rt) is moved only from here.
     if (spec.pull?.gate) {
       let verdict: GateVerdict | null = null;
@@ -1224,7 +1226,6 @@ export function startSnapshot(spec: SnapshotSpec, rawDeps: SnapshotDeps): Snapsh
       loggedHold = null;
       if (!threw) loggedGateError = null;
     }
-    const signedRound = spec.signing !== undefined && (await spec.signing.active());
     if (conflicted) {
       // A signed clone moves only through the checked pull, which drops commits a rewrite already carried upstream.
       if (signedRound) {

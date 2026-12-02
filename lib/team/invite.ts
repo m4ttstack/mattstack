@@ -1,3 +1,4 @@
+import { orgIsSigned } from "../../packages/rt-client/src/settings/trust-serve.ts";
 import { isAbsolute, join, relative } from "path";
 import { sameUser } from "../../packages/rt-client/src/settings/active-team.ts";
 import { assertTeamFolders } from "./team-names.ts";
@@ -184,10 +185,10 @@ async function refuseIfBusy(p: Probes, dir: string): Promise<void> {
   });
 }
 
-function changedConcurrently(dir: string, slug: string, branch: string, log: string): UserActionableError {
+function changedConcurrently(dir: string, slug: string, branch: string, log: string, signed: boolean): UserActionableError {
   return new UserActionableError("org-changed-concurrently", "Someone else changed the org at the same time, so rt made no invite", {}, {
     why: `rt put your copy of the org back as it was. ${SETTLE_THE_CLASH}`,
-    ...settleTheClash(dir, slug, branch),
+    ...settleTheClash(dir, slug, branch, signed),
     log,
   });
 }
@@ -201,8 +202,12 @@ function peeringNotEmbedded(log: string): UserActionableError {
 
 const SETTLE_THE_CLASH = "Pull their change and settle any clash, publish, then invite again.";
 
-/** The daemon's pull replays the same rebase and stops on the same clash, so the remedy is a pull a person finishes by hand. */
-function settleTheClash(dir: string, slug: string, branch: string): { next: string; thenRun: string } {
+/**
+ * The daemon's pull replays the same rebase and stops on the same clash, so on an unsigned org the remedy is a pull a
+ * person finishes by hand. A signed org's hand pull would skip the check, so the remedy there is rt's own pull.
+ */
+export function settleTheClash(dir: string, slug: string, branch: string, signed: boolean): { next: string; thenRun: string } {
+  if (signed) return { next: `rt team pull --team ${slug}`, thenRun: `rt team publish --team ${slug}` };
   return { next: `git -C ${shellQuote(dir)} pull --rebase --autostash origin ${shellQuote(branch)}`, thenRun: `rt team publish --team ${slug}` };
 }
 
@@ -242,7 +247,7 @@ export function realMintInviteSeams(signing?: OrgSigning): MintInviteSeams {
             log: withoutUrls(pulled.why ?? ""),
           });
         }
-        throw changedConcurrently(dir, slug, wanted, withoutUrls(pulled.why ?? ""));
+        throw changedConcurrently(dir, slug, wanted, withoutUrls(pulled.why ?? ""), orgIsSigned(slug, p.home));
       }
       if (pulled.outcome === "held") throw new UserActionableError("org-pull-held", `${heldSentence("pull", pulled.why ?? "rt could not check the org's changes")}, so rt made no invite`);
       if (pulled.outcome === "refused") {
@@ -411,7 +416,7 @@ export async function mintInvite(p: Probes, relay: RelayClient, opts: MintInvite
     const reason = (err instanceof Error ? err.message : String(err)).replace(/\.$/, "");
     throw new UserActionableError("roster-not-published", `rt could not push ${opts.handle}'s roster entry, so it made no invite`, {}, {
       why: `${reason}. Pull any change someone else pushed and settle any clash, publish, then invite again.`,
-      ...settleTheClash(orgDirUnder(p.home, opts.slug), opts.slug, dataBranch ?? "main"),
+      ...settleTheClash(orgDirUnder(p.home, opts.slug), opts.slug, dataBranch ?? "main", orgIsSigned(opts.slug, p.home)),
     });
   }
 

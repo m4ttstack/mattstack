@@ -144,7 +144,7 @@ export async function checkedPull(o: CheckedPullInput): Promise<CheckedPull> {
 }
 
 /** Whether a commit ahead of the tip changed a scope without this Mac's own link for it (a rebase finished by hand). */
-async function unsignedAhead(git: Git, record: TrustRecord, tip: string, head: string): Promise<boolean> {
+export async function unsignedAhead(git: Git, record: TrustRecord, tip: string, head: string): Promise<boolean> {
   const atTip = await scopesAt(git, tip);
   const atHead = await scopesAt(git, head);
   for (const [scope, snap] of atHead) {
