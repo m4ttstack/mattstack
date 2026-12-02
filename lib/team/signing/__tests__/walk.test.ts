@@ -617,6 +617,7 @@ describe("final review", () => {
   const deep = `{"a": ${"[".repeat(200000)}${"]".repeat(200000)}}`;
 
   test("a keyless junk link beside hostile store, marker or oversized bytes is tampered, and the owner's revert is accepted", async () => {
+    // The junk link parses (valid armor), so judging it reads the hostile store, marker and keys before any signature check.
     const hostile: Record<string, (root: string) => void> = {
       store: (root) => writeFileSync(join(root, "mattstack/org/settings.org.jsonc"), deep),
       marker: (root) => writeFileSync(join(root, "mattstack/mattstack.jsonc"), deep),
@@ -626,7 +627,7 @@ describe("final review", () => {
     for (const [name, edit] of Object.entries(hostile)) {
       const w = await chainWorld();
       const m1 = await w.manifest("org");
-      const junk = { body: { ...m1.body, seq: 2, prev: manifestHash(m1), signer: { username: "nobody", fingerprint: "SHA256:x" } }, sig: "x" };
+      const junk = { body: { ...m1.body, seq: 2, prev: manifestHash(m1), signer: { username: "nobody", fingerprint: "SHA256:x" } }, sig: "-----BEGIN SSH SIGNATURE-----\nAAAA\n-----END SSH SIGNATURE-----\n" };
       await w.tamper((root) => {
         edit(root);
         writeFileSync(join(root, manifestPath("org")), serializeManifest(junk));
