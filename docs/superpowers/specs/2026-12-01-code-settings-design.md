@@ -19,7 +19,7 @@ This builds on signed org data
 is a file in the team's signed scope, so only an owner's signed change can
 alter what runs on a teammate's Mac. Code settings are built after signed
 org data has shipped (layout 6). On an org that is not signed, team code
-does not run: every function runs its default.
+does not run: each key is computed as it is today.
 
 ## Goals
 
@@ -263,7 +263,7 @@ Each gets its own spec section and plan when it comes up.
   for changed rows after that.
 - A failing function falls back to the default and warns.
 - Limits: 50 ms per call and 16 MB per sandbox.
-- Code settings wait for signed org data; unsigned orgs run the defaults.
+- Code settings wait for signed org data; on unsigned orgs team code does not run.
 - `readyActions` runs on every refresh too, so the row menu keeps working;
   the Ready and Not posted Show items are always offered.
 
