@@ -97,6 +97,7 @@ export async function commitInOrg(
   return commitSigned({
     git: c.git,
     p,
+    dir: c.dir,
     org,
     record: c.record,
     signer: c.signer,

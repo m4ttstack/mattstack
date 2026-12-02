@@ -1615,7 +1615,7 @@ export async function teamStatus(args: string[], _ctx: CommandContext = {}, deps
     const { invites, relayFailed } = inviteResult;
     const replied = invites.filter((invite) => invite.state === "replied").map((invite) => invite.handle);
 
-    const result = { slug, name, remote, branch, dataBranch: homeBranch, trial, lastPush, members: membersWithPeering, invites, role, activeTeam: active.team, teams: active.listedOn, orgTeams, ...sync, pullIntervalSec, relayFailed, adminSecrets, ...(signing === undefined ? {} : { signing }) };
+    const result = { slug, name, remote, branch, dataBranch: homeBranch, trial, lastPush, members: membersWithPeering, invites, role, activeTeam: active.team, teams: active.listedOn, orgTeams, ...sync, pullIntervalSec, relayFailed, ...(signing === undefined ? {} : { signing }), adminSecrets };
     if (json) {
       deps.print(JSON.stringify(envelope(result)));
       return;
