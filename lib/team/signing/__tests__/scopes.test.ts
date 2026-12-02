@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "
 import { join } from "path";
 import { cleanupOrgWorlds, orgWorld } from "../../__tests__/org-world.ts";
 import { sha256Hex } from "../canonical.ts";
-import { ancestryPath, blob, blobs, gitAt, isAncestor, lsTree, mergeBase, revList, type Git } from "../git.ts";
+import { ancestryPath, blob, blobs, eachBlob, gitAt, isAncestor, lsTree, mergeBase, revList, type Git } from "../git.ts";
 import { pathOrder } from "../manifest.ts";
 import { MAX_FILE_BYTES, MAX_TREE_BYTES, scopeOf, scopesAt, teamsAt } from "../scopes.ts";
 import { childEnv } from "../../../subprocess.ts";
@@ -80,6 +80,24 @@ describe("git reads", () => {
     const other = w.git("rev-parse", "HEAD:other.txt").trim();
     w.git("replace", real, other);
     expect(new TextDecoder().decode(await blob(git, real))).toBe("real");
+  });
+
+  test("eachBlob reads in batches bounded by the blobs' sizes and visits in request order", async () => {
+    const batches: string[][] = [];
+    const fake: Git = {
+      run: async () => ({ code: 0, stdout: "" }),
+      bytes: async (_args, stdin) => {
+        const oids = stdin!.split("\n").filter((l) => l !== "");
+        batches.push(oids);
+        return { code: 0, stdout: new TextEncoder().encode(oids.map((o) => `${o} blob 1\n${o[0]}\n`).join("")) };
+      },
+    };
+    const mib = 1024 * 1024;
+    const refs = [{ oid: "a".repeat(40), size: 20 * mib }, { oid: "b".repeat(40), size: 20 * mib }, { oid: "c".repeat(40), size: 1 }];
+    const seen: string[] = [];
+    await eachBlob(fake, refs, (bytes, i) => seen.push(`${i}:${new TextDecoder().decode(bytes)}`));
+    expect(batches.map((b) => b.length)).toEqual([1, 2]);
+    expect(seen).toEqual(["0:a", "1:b", "2:c"]);
   });
 
   test("an unknown commit throws rather than answering", async () => {

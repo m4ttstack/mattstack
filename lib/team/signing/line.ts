@@ -1,4 +1,4 @@
-import { ancestryPath, blobs, isAncestor, revList, type Git } from "./git.ts";
+import { ancestryPath, blobRefs, blobs, eachBlob, isAncestor, revList, type BlobRef, type Git } from "./git.ts";
 import { manifestHash, manifestPath, parseManifest } from "./manifest.ts";
 import { MAX_FILE_BYTES } from "./scopes.ts";
 import type { Access, ScopeId, TrustState } from "./types.ts";
@@ -137,16 +137,6 @@ export function acceptedHashes(state: TrustState): Map<ScopeId, string> {
   return accepted;
 }
 
-/** `<commit>:<path>` blob ids in one cat-file process; null where the path is absent. */
-async function blobIds(git: Git, specs: string[]): Promise<(string | null)[]> {
-  if (specs.length === 0) return [];
-  const r = await git.bytes(["cat-file", "--batch-check"], `${specs.join("\n")}\n`);
-  if (r.code !== 0) throw new Error(`git cat-file --batch-check failed (exit ${r.code})`);
-  const lines = new TextDecoder().decode(r.stdout).split("\n").filter((l) => l !== "");
-  if (lines.length !== specs.length) throw new Error("git cat-file --batch-check returned a short answer");
-  return lines.map((l) => (/^[0-9a-f]{40,64} blob \d+$/.test(l) && Number(l.split(" ")[2]) <= MAX_FILE_BYTES ? l.split(" ")[0]! : null));
-}
-
 /** Accepted scopes whose manifest is in no commit's tree; every accepted scope when each survives somewhere but no commit holds them all. */
 async function rewoundScopes(git: Git, state: TrustState, tip: string): Promise<ScopeId[]> {
   const accepted = acceptedHashes(state);
@@ -154,10 +144,12 @@ async function rewoundScopes(git: Git, state: TrustState, tip: string): Promise<
   for (const [scope, hash] of accepted) {
     const path = manifestPath(scope);
     const touching = await shas(git, ["--full-history", tip, "--", path]);
-    const oids = new Set((await blobIds(git, touching.map((c) => `${c}:${path}`))).filter((o): o is string => o !== null));
-    const found = (await blobs(git, [...oids])).some((b) => {
+    const refs = new Map<string, BlobRef>();
+    for (const ref of await blobRefs(git, touching.map((c) => `${c}:${path}`), MAX_FILE_BYTES)) if (ref !== null) refs.set(ref.oid, ref);
+    let found = false;
+    await eachBlob(git, [...refs.values()], (b) => {
       const m = parseManifest(new TextDecoder().decode(b));
-      return m !== null && manifestHash(m) === hash;
+      if (m !== null && manifestHash(m) === hash) found = true;
     });
     if (!found) missing.push(scope);
   }
@@ -167,7 +159,7 @@ async function rewoundScopes(git: Git, state: TrustState, tip: string): Promise<
 /** Whether `commit` holds every accepted manifest, compared by hash; `seen` caches each manifest blob's hash. */
 async function holdsManifests(git: Git, accepted: Map<ScopeId, string>, commit: string, seen: Map<string, string | null>): Promise<boolean> {
   const scopes = [...accepted.keys()];
-  const ids = await blobIds(git, scopes.map((s) => `${commit}:${manifestPath(s)}`));
+  const ids = (await blobRefs(git, scopes.map((s) => `${commit}:${manifestPath(s)}`), MAX_FILE_BYTES)).map((r) => r?.oid ?? null);
   const unread = [...new Set(ids.filter((id): id is string => id !== null && !seen.has(id)))];
   (await blobs(git, unread)).forEach((b, i) => {
     const m = parseManifest(new TextDecoder().decode(b));

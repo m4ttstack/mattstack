@@ -96,6 +96,37 @@ export async function blobs(git: Git, oids: string[]): Promise<Uint8Array[]> {
   return out;
 }
 
+/** The most blob bytes one `eachBlob` batch holds in memory. */
+const BATCH_BYTES = 32 * 1024 * 1024;
+
+export type BlobRef = { oid: string; size: number };
+
+/** `<commit>:<path>` blob ids and sizes in one cat-file process; null where the path is absent, not a blob, or over `maxSize`. */
+export async function blobRefs(git: Git, specs: string[], maxSize: number): Promise<(BlobRef | null)[]> {
+  if (specs.length === 0) return [];
+  const r = await git.bytes(["cat-file", "--batch-check"], `${specs.join("\n")}\n`);
+  if (r.code !== 0) throw new Error(`git cat-file --batch-check failed (exit ${r.code})`);
+  const lines = new TextDecoder().decode(r.stdout).split("\n").filter((l) => l !== "");
+  if (lines.length !== specs.length) throw new Error("git cat-file --batch-check returned a short answer");
+  return lines.map((l) => {
+    if (!/^[0-9a-f]{40,64} blob \d+$/.test(l)) return null;
+    const [oid, , size] = l.split(" ") as [string, string, string];
+    return Number(size) <= maxSize ? { oid, size: Number(size) } : null;
+  });
+}
+
+/** Calls `visit` with each blob in request order, reading at most BATCH_BYTES per cat-file batch, so a long history is never held whole. */
+export async function eachBlob(git: Git, refs: BlobRef[], visit: (bytes: Uint8Array, i: number) => void): Promise<void> {
+  let start = 0;
+  while (start < refs.length) {
+    let end = start;
+    let bytes = 0;
+    while (end < refs.length && (end === start || bytes + refs[end]!.size <= BATCH_BYTES)) bytes += refs[end++]!.size;
+    (await blobs(git, refs.slice(start, end).map((r) => r.oid))).forEach((b, i) => visit(b, start + i));
+    start = end;
+  }
+}
+
 export async function blob(git: Git, oid: string): Promise<Uint8Array> {
   const [bytes] = await blobs(git, [oid]);
   return bytes!;
