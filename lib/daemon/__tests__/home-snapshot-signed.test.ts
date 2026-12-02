@@ -11,6 +11,9 @@ import type { OrgSigning } from "../../team/signing/org-writes.ts";
 import { walk } from "../../team/signing/walk.ts";
 import { fakeProbes } from "../../setup/__tests__/fakes.ts";
 import { teamSpecSigning } from "../team-signing.ts";
+import { memoryLimiter } from "../../team/signing/notices.ts";
+import { loadTrustRecord } from "../../team/signing/trust-store.ts";
+import { updateTeamLocal } from "../../team/team-local.ts";
 import { startSnapshot, teamSnapshotSpec, type HomeSnapshotSettings, type SnapshotSpec } from "../home-snapshot.ts";
 
 setDefaultTimeout(90_000);
@@ -162,5 +165,30 @@ describe("the daemon on a signed org", () => {
     );
     expect(settled.committed).toBe(false);
     expect(headOf(w)).toBe(before);
+  });
+
+  test("after a check, the owner's daemon tells them what it put back, naming who pushed it, once an hour", async () => {
+    const w = await chainWorld();
+    await w.tamper(setTitle("forged"));
+    const record = await walkToHead(w);
+    const sent: { category?: string; message: string; team?: string }[] = [];
+    const notices = { notify: (e: { category?: string; message: string; team?: string }) => (sent.push(e), true), limiter: memoryLimiter(), pusher: async () => ({ name: "sam", verified: false }), now: () => 0 };
+    const signing = teamSpecSigning("acme", w.root, w.p, signingAs(w), notices);
+    const pulled = { outcome: "fast-forwarded" as const, record, scopesHeld: [{ scope: "team:widgets" as const, kind: "tampered" as const }] };
+    await signing.settle(pulled, w.branch, async () => true);
+    expect(sent).toEqual([expect.objectContaining({ category: "org_reverted", team: "acme", message: "widgets was changed outside mattstack by sam (unverified). rt put it back." })]);
+    await signing.settle({ ...pulled, record: loadTrustRecord("acme", w.branch)! }, w.branch, async () => true);
+    expect(sent).toHaveLength(1);
+  });
+
+  test("a member's daemon sends no notice", async () => {
+    const w = await chainWorld();
+    await w.tamper(setTitle("forged"));
+    const record = await walkToHead(w);
+    updateTeamLocal(w.p, "acme", { forgeUsername: "dev3" });
+    const sent: unknown[] = [];
+    const signing = teamSpecSigning("acme", w.root, w.p, { signer: async () => null, live: async () => w.live }, { notify: (e: unknown) => (sent.push(e), true), limiter: memoryLimiter(), pusher: async () => null, now: () => 0 });
+    await signing.settle({ outcome: "fast-forwarded", record, scopesHeld: [{ scope: "team:widgets", kind: "tampered" }] }, w.branch, async () => true);
+    expect(sent).toEqual([]);
   });
 });

@@ -15,6 +15,18 @@ import { restoreRewound } from "../team/signing/restore.ts";
 import { revertScope } from "../team/signing/revert.ts";
 import { loadTrustRecord } from "../team/signing/trust-store.ts";
 import type { SpecSigning } from "./home-snapshot.ts";
+import { join } from "path";
+import { getKvValue, setKvValue } from "../state/kv-blob.ts";
+import { loadNotificationPrefs, notifyEvent, type NotifyEventInput } from "../notifier.ts";
+import { parseOriginUrl } from "../setup/team-settings.ts";
+import { storedForgeToken } from "../team/stored-forge-token.ts";
+import { readTeamLocal } from "../team/team-local.ts";
+import type { CheckedPull } from "../team/signing/checked-pull.ts";
+import { orgStateAt } from "../team/signing/commit-signed.ts";
+import { forgeRefOf } from "../team/signing/forge-call.ts";
+import { pusherOf } from "../team/signing/forge-push-record.ts";
+import { memoryLimiter, ownerNotices, type NoticeLimiter, type Pusher } from "../team/signing/notices.ts";
+import type { ScopeId } from "../team/signing/types.ts";
 
 const SHA = /^[0-9a-f]{40,64}$/;
 
@@ -31,8 +43,57 @@ function probesGit(p: Probes, dir: string): Git {
   };
 }
 
-export function teamSpecSigning(slug: string, repoDir: string, probes: Probes, signing: OrgSigning = realOrgSigning()): SpecSigning {
+/** How the owner notices go out; the daemon's notifier, its KV and the forge's push record by default. */
+export type NoticeDeps = {
+  notify(event: NotifyEventInput): boolean;
+  limiter: NoticeLimiter;
+  /** Who pushed `commit`: the forge's push record, else the commit's author, unverified. */
+  pusher(commit: string): Promise<Pusher | null>;
+  now(): number;
+};
+
+function realNoticeDeps(slug: string, repoDir: string, probes: Probes, git: Git): NoticeDeps {
+  const ns = `signing-notices:${slug}`;
+  return {
+    notify: (event) => loadNotificationPrefs()[event.category ?? ""] !== false && notifyEvent(event),
+    limiter: { last: (id) => getKvValue<number | null>(ns, id, null), mark: (id, at) => setKvValue(ns, id, at) },
+    async pusher(commit) {
+      const remote = originUrlOf(probes, repoDir);
+      const branch = await checkedOutBranch(probes, repoDir);
+      const ref = remote === null ? null : forgeRefOf(remote, await storedForgeToken(probes, remote));
+      if (ref !== null && branch !== null) {
+        const name = await pusherOf(probes, ref, branch, commit).catch(() => null);
+        if (name !== null) return { name, verified: true };
+      }
+      const author = (await git.run(["log", "-1", "--format=%an", commit])).stdout.trim();
+      return author === "" ? null : { name: author, verified: false };
+    },
+    now: () => Date.now(),
+  };
+}
+
+function originUrlOf(p: Probes, dir: string): string | null {
+  const config = p.readFile(join(dir, ".git", "config"));
+  return config === null ? null : parseOriginUrl(config);
+}
+
+export function teamSpecSigning(slug: string, repoDir: string, probes: Probes, signing: OrgSigning = realOrgSigning(), notices?: NoticeDeps): SpecSigning {
   const git = gitAt(repoDir);
+  /** Only the scope's owners and the org's admins and owners hear of a hold, at most once a scope and kind an hour. */
+  const sendNotices = async (pull: CheckedPull, branch: string, username: string | null, reverted: ScopeId[], restoreStopped: ScopeId[]): Promise<void> => {
+    if (username === null || pull.record === undefined) return;
+    const orgLink = pull.record.local.org ?? pull.record.state.scopes.org;
+    if (orgLink === undefined) return;
+    const d = notices ?? realNoticeDeps(slug, repoDir, probes, git);
+    const roles = (await orgStateAt(git, orgLink.commit)).roles;
+    const due = { pull, username, roles, now: d.now(), reverted, restoreStopped };
+    // Asked without touching the limiter first, so a pull that owes nothing never reads the forge.
+    if (ownerNotices({ ...due, pusher: null, limiter: memoryLimiter() }).length === 0) return;
+    const tip = (await git.run(["rev-parse", "--verify", `refs/remotes/origin/${branch}`])).stdout.trim();
+    const pusher = tip === "" ? null : await d.pusher(tip);
+    for (const n of ownerNotices({ ...due, pusher, limiter: d.limiter })) d.notify({ id: `${n.key}:${slug}:${n.scope}:${due.now}`, title: n.title, message: n.body, category: n.key, team: slug });
+  };
+
   return {
     async active() {
       if (orgIsSigned(slug, probes.home)) return true;
@@ -56,8 +117,13 @@ export function teamSpecSigning(slug: string, repoDir: string, probes: Probes, s
       const notes: string[] = [];
       if (pull.record === undefined) return { committed: false, notes };
       const signer = await signing.signer(probes, slug);
-      if (signer === null) return { committed: false, notes };
+      if (signer === null) {
+        await sendNotices(pull, branch, readTeamLocal(probes, slug).forgeUsername ?? null, [], []);
+        return { committed: false, notes };
+      }
       let committed = false;
+      const reverted: ScopeId[] = [];
+      const restoreStopped: ScopeId[] = [];
       // A whole held pull leaves the clone on history a restore may replace, so nothing is reverted onto it.
       for (const held of pull.outcome === "held" ? [] : pull.scopesHeld) {
         if (held.kind !== "tampered") continue;
@@ -65,6 +131,7 @@ export function teamSpecSigning(slug: string, repoDir: string, probes: Probes, s
         const r = await revertScope({ git, p: probes, org: slug, record, scope: held.scope, signer, identity: record.identity, branch });
         if ("commit" in r) {
           committed = true;
+          reverted.push(held.scope);
           notes.push(`put back ${scopeName(held.scope)}, which was changed outside mattstack`);
         }
       }
@@ -72,8 +139,12 @@ export function teamSpecSigning(slug: string, repoDir: string, probes: Probes, s
         const tip = (await git.run(["rev-parse", "--verify", `refs/remotes/origin/${branch}`])).stdout.trim();
         const r = await restoreRewound({ git, p: probes, record: pull.record, tip, username: signer.username });
         if ("result" in r) notes.push((await pushCommit(r.result)) ? `restored ${r.replayed.length} commits the org's history lost` : "restored the org's lost history here, but the push failed; it is tried again at the next pull");
-        else if ("stopped" in r) notes.push(r.stopped.reason);
+        else if ("stopped" in r) {
+          notes.push(r.stopped.reason);
+          restoreStopped.push(r.stopped.scope);
+        }
       }
+      await sendNotices(pull, branch, signer.username, reverted, restoreStopped);
       return { committed, notes };
     },
   };

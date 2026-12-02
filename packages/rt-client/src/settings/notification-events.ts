@@ -15,6 +15,7 @@ export const NOTIFICATION_EVENT_KEYS = [
   "worktree_triage",
   "setup_update",
   "usage_limit",
+  "org_tampered", "org_stale_signer", "org_rewound", "org_restore_stopped", "org_reverted", "org_merge_pushed",
 ] as const;
 
 export const NOTIFICATION_DEFAULTS: Readonly<Record<(typeof NOTIFICATION_EVENT_KEYS)[number], boolean>> = Object.freeze(

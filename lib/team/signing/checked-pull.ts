@@ -30,6 +30,8 @@ export type CheckedPull = {
   /** Why the re-sign held each scope it held. */
   resignHeld?: HeldScope[];
   keptWorkAt?: string;
+  /** Merge commits the check decided, so the owners hear one was pushed even when no scope changed. */
+  mergesDecided?: string[];
 };
 
 export type CheckedPullInput = {
@@ -114,6 +116,7 @@ export async function checkedPull(o: CheckedPullInput): Promise<CheckedPull> {
   if (!signed) return integrate(o, git, run, head, tip, null);
 
   let record: TrustRecord;
+  let mergesDecided: string[] = [];
   try {
     const existing = loadTrustRecord(o.org, o.branch);
     if (existing === null) {
@@ -125,12 +128,14 @@ export async function checkedPull(o: CheckedPullInput): Promise<CheckedPull> {
     const checked = await checkOrg({ org: o.org, branch: o.branch, identity: o.identity, git, tip, head, live: o.live });
     if ("notAnchored" in checked) return { outcome: "held", why: REANCHOR, scopesHeld: [] };
     record = checked.record;
+    mergesDecided = checked.mergesDecided;
   } catch (err) {
     return { outcome: "held", why: `rt could not check the org's changes: ${err instanceof Error ? err.message : String(err)}`, scopesHeld: [] };
   }
   const rewound = heldScopes(record).filter((s) => s.kind === "rewound").map((s) => s.scope);
   if (rewound.length > 0) return { outcome: "held", why: `The org's history was rewritten, so rt is waiting for an owner to restore ${rewound.join(", ")}.`, record, scopesHeld: heldScopes(record) };
-  return integrate(o, git, run, head, tip, record);
+  const integrated = await integrate(o, git, run, head, tip, record);
+  return mergesDecided.length > 0 ? { ...integrated, mergesDecided } : integrated;
 }
 
 /** Whether a commit ahead of the tip changed a scope without this Mac's own link for it (a rebase finished by hand). */
