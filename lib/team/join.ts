@@ -625,6 +625,7 @@ export async function joinRedeem(
   // `relay.redeem` succeeds.
   const priorIntent = p.readFile(intentPath(p.home));
   writeIntent(p, { v: 1, at: p.now().toISOString(), mode: "join", join: { id: idHex, keyB64: Buffer.from(key).toString("base64"), pointer } });
+  const ownIntent = p.readFile(intentPath(p.home));
 
   const dir = orgDirUnder(p.home, pointer.team);
 
@@ -850,8 +851,11 @@ export async function joinRedeem(
     } catch {
       prior = null;
     }
-    if (priorIntent !== null && prior?.join?.id !== idHex) p.writeFile(intentPath(p.home), priorIntent, 0o600);
-    else clearIntent(p);
+    // Only the intent this run wrote: another run that wrote its own since (and may have won) keeps it.
+    if (p.readFile(intentPath(p.home)) === ownIntent) {
+      if (priorIntent !== null && prior?.join?.id !== idHex) p.writeFile(intentPath(p.home), priorIntent, 0o600);
+      else clearIntent(p);
+    }
     updateTeamLocal(p, pointer.team, { joinedByRt: priorJoined });
     throw inviteUnknownError("That invite was already used", `Ask ${pointer.owner} for a new one.`);
   }

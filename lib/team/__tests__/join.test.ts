@@ -605,6 +605,20 @@ describe("joinRedeem", () => {
     }
   });
 
+  test("a join that loses the redeem race leaves alone an intent another run wrote meanwhile", async () => {
+    const p = redeemProbes();
+    const other = JSON.stringify({ v: 1, at: "later", mode: "join", join: { id: "other-run", keyB64: "k", pointer: POINTER } });
+    const relay = fakeRelay({
+      redeem: async () => {
+        p.writeFile(intentPath(p.home), other, 0o600);
+        return "already" as const;
+      },
+    });
+    const { seams } = baseJoinRedeemSeams();
+    await expect(joinRedeem(p, relay.client, () => NO_SECRETS, { code: CODE }, seams)).rejects.toThrow("already used");
+    expect(p.readFile(intentPath(p.home))).toBe(other);
+  });
+
   test("a fresh join that loses the redeem race removes the trust record it made", async () => {
     const seed = { v: 1 as const, org: "acme", branch: "main", identity: { host: "github.com", path: "acme/team" }, state: { start: "a".repeat(40), mark: "a".repeat(40), foreign: [], scopes: {}, anchored: {} }, local: {}, outcomes: {}, serve: {}, adopted: [], choices: [], updatedAt: new Date(0).toISOString() };
     try {
