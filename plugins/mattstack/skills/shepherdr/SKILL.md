@@ -318,7 +318,7 @@ digraph shepherdr_start {
 }
 ```
 
-<!-- part: block:shepherdr/start-and-spawn/specify-jobs source=mattstack:shepherdr path=attachments/orchestration/shepherdr/start-and-spawn/specify-jobs.block.md lines=9-38 -->
+<!-- part: block:shepherdr/start-and-spawn/specify-jobs source=mattstack:shepherdr path=attachments/orchestration/shepherdr/start-and-spawn/specify-jobs.block.md lines=9-39 -->
 ### Specify the jobs
 
 **Domain hook -- intake.** Unbound: the jobs are what the user hands you;
@@ -331,6 +331,7 @@ Decompose into independent jobs:
 - Disjoint file ownership per job -- the write fence.
 - Item-coded task lists (A1, A2...) where the strategy produces items, so reports check at a glance.
 - A deliverable that needs no other job's output. Sequential work (B needs A) joins later: after A's report, walk the start graph and brief B into this session's live herd as a later job; never start a second herd.
+- B built on A's unmerged branch is stacked: B's Repo conventions names A's branch as its parent, so B's PR targets A's branch and review sees only B's diff. Track the chain as a gitq stack (gitq:track); once A merges, gitq:publish retargets B's PR to the default branch.
 
 An **execution job** is fully specified: brief in, report out, no
 questions. A **design job** expects questions mid-run; N design jobs are N
