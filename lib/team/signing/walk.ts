@@ -7,7 +7,7 @@ import { acceptedHashes, lineFrom, type Line } from "./line.ts";
 import { KEYS_REL, manifestHash, manifestPath, parseManifest, signedBytes } from "./manifest.ts";
 import { MAX_FILE_BYTES, scopesAt, type ScopeSnapshot } from "./scopes.ts";
 import { checkShape } from "./sign-scope.ts";
-import { fingerprintOf, SignatureCheckUnavailable, verifySig } from "./sshsig.ts";
+import { bareKey, fingerprintOf, SignatureCheckUnavailable, verifySig } from "./sshsig.ts";
 import type { Access, AcceptedLink, FileEntry, LiveChecks, Manifest, OrgIdentity, Outcome, ScopeId, Tri, TrustState } from "./types.ts";
 
 /**
@@ -132,8 +132,9 @@ class Reader {
     return snap !== undefined && snap.violations.length === 0 && sameFiles(manifest.body.files, snap.entries);
   }
 
+  /** The bare `type base64` form: a directory entry's comment is not part of the key a live check asks about. */
   async keyFor(keys: string[], fingerprint: string): Promise<string | null> {
-    for (const k of keys) if ((await this.fingerprint(k)) === fingerprint) return k;
+    for (const k of keys) if ((await this.fingerprint(k)) === fingerprint) return bareKey(k);
     return null;
   }
 
@@ -289,7 +290,7 @@ class ScopeWalk {
         for (const u of [...new Set([...effectiveOwners, ...prior.roles.admins])]) answers.push(invert(await this.o.live.pushAccess(u)));
       }
       for (const promoted of promotedOwners(prior.roles, nextState.roles)) {
-        for (const k of entryOf(nextState.keys, promoted)) answers.push(await this.o.live.keyListed(promoted, k));
+        for (const k of entryOf(nextState.keys, promoted)) answers.push(await this.o.live.keyListed(promoted, bareKey(k)));
       }
       const hold = await reduceLive(answers, { atTip: cand.hash === tipHash, vouched: () => this.vouched(cand, all, prior.keys) });
       return hold ?? ({ ok: true, key } as Verdict);

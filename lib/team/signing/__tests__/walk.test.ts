@@ -741,4 +741,26 @@ describe("final review", () => {
     expect([ks(r.outcomes.org), ks(r.outcomes["team:widgets"])]).toEqual([["accepted", 1], ["accepted", 2]]);
     expect(r.state.start).toBe(out[2]!);
   });
+
+  test("the live checks get a directory key without its comment", async () => {
+    const w = await chainWorld();
+    await w.change({ scope: "org", edit: keysEdit((k) => { k.dev2 = [`${w.signers.dev2.publicKey} laptop`]; }), signer: "owner1" });
+    await w.change({ scope: "team:widgets", edit: setTitle("2"), signer: "dev2" });
+    expect(ks((await run(w)).outcomes["team:widgets"])).toEqual(["accepted", 2]);
+  });
+
+  test("a merge whose tree carries a valid link from its foreign side counts it at the merge", async () => {
+    const w = await chainWorld();
+    const c1 = (await w.change({ scope: "org", edit: noteEdit("x"), signer: "owner1" })).commit;
+    const state: TrustState = { ...(await initial(w)), mark: c1, scopes: { org: await link(w, "org", c1), "team:widgets": await link(w, "team:widgets", w.conversion) } };
+    w.git_("reset", "-q", "--hard", w.conversion);
+    const b = (await w.change({ scope: "team:widgets", edit: setTitle("side"), signer: "dev2" })).commit;
+    const merge = await w.mergeOnTop({ first: b, second: c1 });
+    w.live.setWasTip(b, "no");
+    const r = await run(w, { state });
+    expect(ks(r.outcomes["team:widgets"])).toEqual(["accepted", 2]);
+    expect(r.state.scopes["team:widgets"]?.commit).toBe(merge);
+    expect(r.state.foreign).toContain(b);
+    expect(r.mergesDecided).toContain(merge);
+  });
 });

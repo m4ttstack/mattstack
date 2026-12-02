@@ -23,7 +23,7 @@ function utf8(bytes: Uint8Array): string | null {
 }
 
 /** The `<type> <base64>` part of an OpenSSH public key line, without its comment. */
-function bareKey(line: string): string {
+export function bareKey(line: string): string {
   return line.trim().split(/\s+/).slice(0, 2).join(" ");
 }
 
