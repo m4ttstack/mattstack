@@ -294,6 +294,7 @@ export function signedTeamRoot(org: string, team: string, homeDir: string = ambi
  * exactly what HEAD holds, so a clone file that differs from it is a change not committed yet. Null otherwise.
  */
 export function grantedHeadTeamRoot(org: string, team: string, homeDir: string = ambientHome()): string | null {
+  if (!orgIsSigned(org, homeDir)) return null;
   return teamRoot(homeDir, org, team, { copy: true, pinned: false, atHead: true });
 }
 

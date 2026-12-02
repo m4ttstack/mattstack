@@ -191,10 +191,12 @@ export function codeReplacing(key: string, team: string | null): string[] {
 }
 
 /**
- * The clone's pair when it differs from what HEAD holds, the code a push would publish: a save whose push failed, or
- * `{ ts: null }` for a removal not pushed yet. Judged only while the team is served from the tree at its granted HEAD,
- * where the signed copy is HEAD's content; a held team, a missing copy, or a HEAD that moved past its grant (pulled,
- * not accepted yet) read null, since there the clone is not this Mac's edit.
+ * The clone's pair when it differs from what HEAD holds: a save not committed yet (its push failed before the
+ * daemon's round committed it), or `{ ts: null }` for such a removal. Judged only while the team is served from the
+ * tree at its granted HEAD, where the signed copy is HEAD's content; a held team, a missing copy, or a HEAD that moved
+ * past its grant read null, since there the clone is not known to be this Mac's edit. A save the daemon committed but
+ * could not push also moves HEAD past the grant, so it reads null too: telling it from a pull needs the local signing
+ * plan 4 adds, which serves such a save from its own link.
  */
 export function unpublishedCode(key: string, team: string, opts: CodeOrgOpts = {}): { ts: string | null } | null {
   assertTeam(team);

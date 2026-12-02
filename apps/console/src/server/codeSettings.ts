@@ -246,8 +246,10 @@ export function codeSettingsRoutes({
       if (team === null) return c.json({ error: 'name a team' }, 400);
       const org = currentOrg() ?? undefined;
       const read = readCode(key, { team, org });
-      // A save whose push failed stays in the clone; the editor shows it, so
-      // the next save builds on it instead of silently dropping it.
+      // A save not committed yet (its push failed first) stays in the clone;
+      // the editor shows it, so the next save builds on it. One the daemon
+      // committed but could not push is not caught until plan 4 signs locally
+      // (unpublishedCode says why).
       const unpublished = unpublishedCode(key, team, { org });
       const served = await board.types();
       if (!served) return c.json(BOARD_OFFLINE, 503);
