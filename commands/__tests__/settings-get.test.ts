@@ -15,7 +15,7 @@ import * as out from "../../lib/ui/out.ts";
 import { captureOut } from "../../lib/ui/__tests__/capture-out.ts";
 import { getSetting, setSettingsWarnSink } from "../../lib/settings/resolve.ts";
 import { seedOrg } from "../../packages/rt-client/test/org-fixture.ts";
-import { fakeHead, HASH_1, SHA_A, writeTrustRecord } from "../../packages/rt-client/test/trust-fixture.ts";
+import { fakeHead, HASH_1, SHA_A, writeTrustCopy, writeTrustRecord } from "../../packages/rt-client/test/trust-fixture.ts";
 import { createHash } from "crypto";
 
 const CODE_TS = "export default function (): string | null {\n  return null;\n}\n";
@@ -29,6 +29,8 @@ function signedTeamCode(home: string, serve: "tree" | "held"): void {
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "board.code.ready.ts"), CODE_TS);
   writeFileSync(join(dir, "board.code.ready.js"), CODE_JS);
+  const rel = "mattstack/teams/widgets/code/board.code.ready";
+  writeTrustCopy("acme", "team:widgets", HASH_1, { [`${rel}.ts`]: CODE_TS, [`${rel}.js`]: CODE_JS });
   writeTrustRecord("acme", {
     serve: { org: { mode: "tree", head: SHA_A }, "team:widgets": serve === "tree" ? { mode: "tree", head: SHA_A } : { mode: "held" } },
     scopes: { org: { manifestHash: HASH_1, seq: 1, commit: SHA_A }, "team:widgets": { manifestHash: HASH_1, seq: 1, commit: SHA_A } },
