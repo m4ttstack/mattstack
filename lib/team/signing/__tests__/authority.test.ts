@@ -1,0 +1,102 @@
+import { describe, expect, test } from "bun:test";
+import type { OrgRoles } from "../../../../packages/rt-client/src/settings/active-team.ts";
+import { classifyOrgLink, keyChangeRefusal, orgLinkRefusal, parseKeyDirectory, promotedOwners, signerKeyFor, teamLinkRefusal, type KeyDirectory, type OrgState } from "../authority.ts";
+import { KEYS_REL } from "../manifest.ts";
+
+const rolesA: OrgRoles = { owners: ["owner1"], admins: ["dev1", "dev5"], teams: { widgets: { owners: ["dev2"] }, gadgets: { owners: ["dev6"] } } };
+const keysA: KeyDirectory = { owner1: ["ssh-ed25519 OWNER1"], dev1: ["ssh-ed25519 DEV1"], dev2: ["ssh-ed25519 DEV2"], dev5: ["ssh-ed25519 DEV5"] };
+
+function state(roles: OrgRoles = rolesA, keys: KeyDirectory = keysA, extra: Record<string, unknown> = {}): OrgState {
+  return { roles, keys, storeText: JSON.stringify({ "mattstack.org": roles, ...extra }, null, 2), layout: 6 };
+}
+
+const org = state();
+const withRoles = (patch: Partial<OrgRoles>) => state({ ...rolesA, ...patch });
+const withKeys = (patch: KeyDirectory) => state(rolesA, { ...keysA, ...patch });
+const asSigner = (signer: string, next = withRoles({ admins: [...rolesA.admins, "dev7"] })) => ({ prior: org, next, signer, kind: "normal" as const });
+
+describe("org links", () => {
+  test("a member cannot sign an org link", () => expect(orgLinkRefusal(asSigner("dev3"))).not.toBeNull());
+  test("a team owner cannot sign a normal org link", () => expect(orgLinkRefusal(asSigner("dev2"))).not.toBeNull());
+  test("an admin may add an admin; an org owner may change owners", () => {
+    expect(orgLinkRefusal(asSigner("dev1"))).toBeNull();
+    expect(orgLinkRefusal(asSigner("owner1", withRoles({ owners: ["owner1", "dev1"] })))).toBeNull();
+  });
+  test("an admin cannot change owners by hand", () => expect(orgLinkRefusal(asSigner("dev1", withRoles({ owners: ["owner1", "dev1"] })))).toMatch(/org owner/));
+  test("an edit cannot grant itself the role that approves it", () => expect(orgLinkRefusal(asSigner("dev3", withRoles({ admins: [...rolesA.admins, "dev3"] })))).not.toBeNull());
+  test("a normal org link also runs the key rule", () => expect(orgLinkRefusal(asSigner("dev1", withKeys({ owner1: ["ssh-ed25519 OWNER1", "ssh-ed25519 PLANTED"] })))).not.toBeNull());
+  test("a malformed roles block in the next state is refused even for an org owner", () => {
+    const next: OrgState = { ...org, storeText: JSON.stringify({ "mattstack.org": { admins: "dev1", teams: {} } }) };
+    expect(orgLinkRefusal({ prior: org, next, signer: "owner1", kind: "normal" })).not.toBeNull();
+  });
+  test("an org store that does not parse is refused", () => {
+    expect(orgLinkRefusal({ prior: org, next: { ...org, storeText: "{ nope" }, signer: "owner1", kind: "normal" })).not.toBeNull();
+  });
+  test("self-service and recovery links are left to the live checks", () => {
+    expect(orgLinkRefusal({ prior: org, next: withKeys({ dev2: ["ssh-ed25519 NEW"] }), signer: "dev2", kind: "self-service" })).toBeNull();
+    expect(orgLinkRefusal({ prior: org, next: withRoles({ owners: ["dev9"] }), signer: "dev9", kind: "recovery" })).toBeNull();
+  });
+});
+
+describe("key directory", () => {
+  test("an admin cannot add a key under an org owner's name", () => expect(keyChangeRefusal({ prior: org, next: withKeys({ owner1: ["ssh-ed25519 OWNER1", "ssh-ed25519 X"] }), signer: "dev1" })).not.toBeNull());
+  test("an admin cannot plant a key for someone the same link makes an org owner", () => {
+    const next = state({ ...rolesA, owners: ["owner1", "dev5"] }, { ...keysA, dev5: ["ssh-ed25519 DEV5", "ssh-ed25519 X"] });
+    expect(keyChangeRefusal({ prior: org, next, signer: "dev1" })).not.toBeNull();
+  });
+  test("an admin may add a key for another admin or a team owner", () => {
+    expect(keyChangeRefusal({ prior: org, next: withKeys({ dev5: ["ssh-ed25519 DEV5", "ssh-ed25519 X"] }), signer: "dev1" })).toBeNull();
+    expect(keyChangeRefusal({ prior: org, next: withKeys({ dev6: ["ssh-ed25519 X"] }), signer: "dev1" })).toBeNull();
+  });
+  test("an org owner may change any entry, and anyone may change their own", () => {
+    expect(keyChangeRefusal({ prior: org, next: withKeys({ dev1: [] }), signer: "owner1" })).toBeNull();
+    expect(keyChangeRefusal({ prior: org, next: withKeys({ owner1: ["ssh-ed25519 NEW"] }), signer: "owner1" })).toBeNull();
+    expect(keyChangeRefusal({ prior: org, next: withKeys({ dev2: ["ssh-ed25519 NEW"] }), signer: "dev2" })).toBeNull();
+  });
+  test("a team owner cannot change someone else's entry", () => expect(keyChangeRefusal({ prior: org, next: withKeys({ dev6: ["ssh-ed25519 X"] }), signer: "dev2" })).not.toBeNull());
+  test("reordering an entry is not a change", () => {
+    const prior = withKeys({ dev1: ["ssh-ed25519 A", "ssh-ed25519 B"] });
+    expect(keyChangeRefusal({ prior, next: withKeys({ dev1: ["ssh-ed25519 B", "ssh-ed25519 A"] }), signer: "dev2" })).toBeNull();
+  });
+  test("parseKeyDirectory reads a map of usernames to keys, else is empty", () => {
+    expect(parseKeyDirectory(JSON.stringify(keysA))).toEqual(keysA);
+    for (const bad of [null, "", "{", "[]", JSON.stringify({ dev1: "ssh-ed25519 X" }), JSON.stringify({ dev1: [1] }), JSON.stringify({ "../x": ["ssh-ed25519 X"] })]) expect(parseKeyDirectory(bad)).toEqual({});
+  });
+  test("KEYS_REL lives in the org scope", () => expect(KEYS_REL.startsWith("mattstack/org/")).toBe(true));
+});
+
+describe("classifyOrgLink", () => {
+  const ownKey = { prior: org, next: withKeys({ dev2: ["ssh-ed25519 DEV2", "ssh-ed25519 NEW"] }), signer: "dev2", signerKey: "ssh-ed25519 NEW", changedPaths: [KEYS_REL] };
+  test("a role holder changing only their own entry with a new key is self-service", () => expect(classifyOrgLink(ownKey)).toBe("self-service"));
+  test("a self-service link that also changes roles is not self-service", () => {
+    const next = state({ ...rolesA, admins: [...rolesA.admins, "dev2"] }, ownKey.next.keys);
+    expect(classifyOrgLink({ ...ownKey, next, changedPaths: [KEYS_REL, "mattstack/org/settings.org.jsonc"] })).toBe("normal");
+  });
+  test("a self-service link that also changes another file is not self-service", () => expect(classifyOrgLink({ ...ownKey, changedPaths: [KEYS_REL, ".claude-plugin/marketplace.json"] })).toBe("normal"));
+  test("a link signed with a key already listed is not self-service", () => expect(classifyOrgLink({ ...ownKey, signerKey: "ssh-ed25519 DEV2" })).toBe("normal"));
+  test("a link changing someone else's entry is not self-service", () => expect(classifyOrgLink({ ...ownKey, next: withKeys({ dev6: ["ssh-ed25519 NEW"] }) })).toBe("normal"));
+  test("a signer with no prior role is a recovery link", () => expect(classifyOrgLink({ ...ownKey, signer: "dev9", next: withRoles({ owners: ["dev9"] }), changedPaths: ["mattstack/org/settings.org.jsonc"] })).toBe("recovery"));
+  test("an admin's ordinary link is normal", () => expect(classifyOrgLink({ prior: org, next: withRoles({ admins: [...rolesA.admins, "dev7"] }), signer: "dev1", signerKey: "ssh-ed25519 DEV1", changedPaths: ["mattstack/org/settings.org.jsonc"] })).toBe("normal"));
+});
+
+describe("promotions and teams", () => {
+  test("promotedOwners lists new owners only", () => expect(promotedOwners(rolesA, { ...rolesA, owners: ["owner1", "dev4"] })).toEqual(["dev4"]));
+  test("with no owners listed the admins are the owners, so a new admin is a promotion", () => {
+    const noOwners: OrgRoles = { owners: [], admins: ["dev1"], teams: {} };
+    expect(promotedOwners(noOwners, { ...noOwners, admins: ["dev1", "dev4"] })).toEqual(["dev4"]);
+    expect(promotedOwners(noOwners, { ...noOwners, owners: ["dev1"] })).toEqual([]);
+  });
+  test("a team link needs that team's owner, an admin or an org owner", () => {
+    expect(teamLinkRefusal({ org, team: "widgets", signer: "dev2" })).toBeNull();
+    expect(teamLinkRefusal({ org, team: "gadgets", signer: "dev2" })).not.toBeNull();
+    expect(teamLinkRefusal({ org, team: "gadgets", signer: "dev1" })).toBeNull();
+    expect(teamLinkRefusal({ org, team: "gadgets", signer: "owner1" })).toBeNull();
+    expect(teamLinkRefusal({ org, team: "widgets", signer: "dev3" })).not.toBeNull();
+  });
+  test("a team the org state does not list has no team links", () => expect(teamLinkRefusal({ org, team: "rogue", signer: "owner1" })).not.toBeNull());
+  test("signerKeyFor", () => {
+    expect(signerKeyFor({ kind: "normal", keys: keysA, signer: "dev1", fingerprint: "SHA256:x" })).toBe("directory");
+    expect(signerKeyFor({ kind: "self-service", keys: keysA, signer: "dev1", fingerprint: "SHA256:x" })).toBe("forge");
+    expect(signerKeyFor({ kind: "recovery", keys: keysA, signer: "dev9", fingerprint: "SHA256:x" })).toBe("forge");
+  });
+});

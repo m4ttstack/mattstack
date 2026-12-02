@@ -1,0 +1,112 @@
+import { isDeepStrictEqual } from "node:util";
+import { sameUser, type OrgRoles } from "../../../packages/rt-client/src/settings/active-team.ts";
+import { orgStoreChangeRefusal } from "../../../packages/rt-client/src/settings/org-store-guard.ts";
+import { isOrgAdmin, roleOf } from "../../../packages/rt-client/src/settings/org-roles.ts";
+import { ORG_STORE_REL } from "../../../packages/rt-client/src/settings/paths.ts";
+import { parseStoreTextStrict } from "../../../packages/rt-client/src/settings/stores.ts";
+import { KEYS_REL } from "./manifest.ts";
+import { FORGE_HANDLE_RE } from "./types.ts";
+
+export type KeyDirectory = Record<string, string[]>;
+
+/** `layout` is the marker's layout at that commit. */
+export type OrgState = { roles: OrgRoles; keys: KeyDirectory; storeText: string | null; layout: number };
+
+export type LinkKind = "normal" | "self-service" | "recovery";
+
+export function parseKeyDirectory(text: string | null): KeyDirectory {
+  if (text === null) return {};
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return {};
+  }
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const out: KeyDirectory = {};
+  for (const [user, keys] of Object.entries(raw)) {
+    if (!FORGE_HANDLE_RE.test(user) || !Array.isArray(keys) || !keys.every((k) => typeof k === "string")) return {};
+    out[user] = keys;
+  }
+  return out;
+}
+
+function bare(key: string): string {
+  return key.trim().split(/\s+/).slice(0, 2).join(" ");
+}
+
+/** Forge usernames are case-insensitive, so a directory's entries are merged by lowercase name. */
+function entries(keys: KeyDirectory): Map<string, Set<string>> {
+  const out = new Map<string, Set<string>>();
+  for (const [user, list] of Object.entries(keys)) {
+    const set = out.get(user.toLowerCase()) ?? new Set<string>();
+    for (const k of list) set.add(bare(k));
+    out.set(user.toLowerCase(), set);
+  }
+  return out;
+}
+
+function changedUsers(prior: KeyDirectory, next: KeyDirectory): string[] {
+  const a = entries(prior);
+  const b = entries(next);
+  return [...new Set([...a.keys(), ...b.keys()])].filter((u) => !isDeepStrictEqual([...(a.get(u) ?? [])].sort(), [...(b.get(u) ?? [])].sort()));
+}
+
+function holdsRole(user: string, roles: OrgRoles): boolean {
+  const kind = roleOf(user, roles).kind;
+  return kind !== "member" && kind !== "unknown";
+}
+
+export function classifyOrgLink(o: { prior: OrgState; next: OrgState; signer: string; signerKey: string; changedPaths: string[] }): LinkKind {
+  if (!holdsRole(o.signer, o.prior.roles)) return "recovery";
+  const listed = entries(o.prior.keys).get(o.signer.toLowerCase()) ?? new Set<string>();
+  const onlyOwnEntry =
+    o.changedPaths.every((p) => p === KEYS_REL) &&
+    changedUsers(o.prior.keys, o.next.keys).every((u) => sameUser(u, o.signer)) &&
+    isDeepStrictEqual(o.prior.roles, o.next.roles) &&
+    o.prior.storeText === o.next.storeText &&
+    o.prior.layout === o.next.layout;
+  return !listed.has(bare(o.signerKey)) && onlyOwnEntry ? "self-service" : "normal";
+}
+
+export function keyChangeRefusal(o: { prior: OrgState; next: OrgState; signer: string }): string | null {
+  const signerRole = roleOf(o.signer, o.prior.roles);
+  for (const user of changedUsers(o.prior.keys, o.next.keys)) {
+    if (sameUser(user, o.signer)) continue;
+    const ownerEntry = roleOf(user, o.prior.roles).kind === "org-owner" || roleOf(user, o.next.roles).kind === "org-owner";
+    if (ownerEntry && signerRole.kind !== "org-owner") return `Only an org owner, or ${user} themselves, can change ${user}'s signing keys.`;
+    if (!isOrgAdmin(signerRole)) return `Only an org admin or owner, or ${user} themselves, can change ${user}'s signing keys.`;
+  }
+  return null;
+}
+
+export function orgLinkRefusal(o: { prior: OrgState; next: OrgState; signer: string; kind: LinkKind }): string | null {
+  if (o.kind !== "normal") return null;
+  const role = roleOf(o.signer, o.prior.roles);
+  if (!isOrgAdmin(role)) return `${o.signer} is not an org admin or owner, so they cannot sign a change to the org's shared files.`;
+  const before = parseStoreTextStrict(ORG_STORE_REL, o.prior.storeText ?? "");
+  const after = parseStoreTextStrict(ORG_STORE_REL, o.next.storeText ?? "");
+  if (before === null || after === null) return "The org's settings store does not parse.";
+  return orgStoreChangeRefusal(role, before, after) ?? keyChangeRefusal(o);
+}
+
+/** With no owners listed the admins are the org owners (roleOf), so they count as owners here too. */
+function effectiveOwners(roles: OrgRoles): string[] {
+  return roles.owners.length > 0 ? roles.owners : roles.admins;
+}
+
+export function promotedOwners(prior: OrgRoles, next: OrgRoles): string[] {
+  const before = effectiveOwners(prior);
+  return effectiveOwners(next).filter((u) => !before.some((b) => sameUser(b, u)));
+}
+
+export function teamLinkRefusal(o: { org: OrgState; team: string; signer: string }): string | null {
+  if (!Object.hasOwn(o.org.roles.teams, o.team)) return `The org does not list a team named ${o.team}.`;
+  const role = roleOf(o.signer, o.org.roles);
+  if (isOrgAdmin(role) || (role.kind === "owner" && role.teams.includes(o.team))) return null;
+  return `${o.signer} does not own the ${o.team} team and is not an org admin or owner.`;
+}
+
+export function signerKeyFor(o: { kind: LinkKind; keys: KeyDirectory; signer: string; fingerprint: string }): "directory" | "forge" {
+  return o.kind === "normal" ? "directory" : "forge";
+}
