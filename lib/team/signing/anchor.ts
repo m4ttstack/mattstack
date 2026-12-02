@@ -17,6 +17,24 @@ export function orgIdentityOf(remote: string): OrgIdentity | null {
   return parsed === null ? null : { host: parsed.host, path: parsed.path };
 }
 
+const HEX_RE = /^[0-9a-f]+$/;
+
+/** An anchor arrives sealed from another Mac; anything but this exact shape is refused before it is trusted. */
+export function isAnchor(value: unknown): value is Anchor {
+  const a = value as Record<string, unknown> | null;
+  if (typeof a !== "object" || a === null || a.v !== 1 || typeof a.branch !== "string" || a.branch === "") return false;
+  if (typeof a.mark !== "string" || !HEX_RE.test(a.mark) || (a.mark.length !== 40 && a.mark.length !== 64)) return false;
+  const id = a.identity as Record<string, unknown> | null;
+  if (typeof id !== "object" || id === null || typeof id.host !== "string" || typeof id.path !== "string" || id.host === "" || id.path === "") return false;
+  const scopes = a.scopes as Record<string, unknown> | null;
+  if (typeof scopes !== "object" || scopes === null || Array.isArray(scopes) || !("org" in scopes)) return false;
+  return Object.entries(scopes).every(([scope, link]) => {
+    const l = link as Record<string, unknown> | null;
+    const named = scope === "org" || /^team:[a-z][a-z0-9-]*$/.test(scope);
+    return named && typeof l === "object" && l !== null && typeof l.manifestHash === "string" && /^[0-9a-f]{64}$/.test(l.manifestHash) && Number.isSafeInteger(l.seq) && (l.seq as number) >= 1;
+  });
+}
+
 const sameIdentity = (a: OrgIdentity, b: OrgIdentity): boolean => a.host === b.host && a.path === b.path;
 
 /**
