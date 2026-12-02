@@ -1,3 +1,4 @@
+import { orgIsSigned } from "../../packages/rt-client/src/settings/trust-serve.ts";
 /**
  * One pull of an org clone that works whether or not the rt daemon runs. A
  * Mac that is still waiting for its join to be approved has no daemon yet,
@@ -90,7 +91,8 @@ async function pullDirect(p: Probes, slug: string, seams: PullSeams): Promise<Or
 
   const heads = await p.exec(["git", "-C", dir, "rev-parse", "HEAD", "FETCH_HEAD"]);
   const [head, tip] = heads.stdout.split("\n").map((l) => l.trim());
-  if (heads.code === 0 && head && head === tip) return { outcome: "up-to-date", detail: `${slug} is already up to date` };
+  // A signed clone goes through the check even with nothing new: it says whether this Mac is anchored and what it holds.
+  if (heads.code === 0 && head && head === tip && !orgIsSigned(slug, p.home)) return { outcome: "up-to-date", detail: `${slug} is already up to date` };
 
   const status = await p.exec(["git", "-C", dir, "status", "--porcelain"]);
   if (status.code !== 0) return { outcome: "failed", detail: firstLine(status.stderr, `git status exited ${status.code}`) };

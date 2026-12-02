@@ -123,7 +123,7 @@ describe("restoreRewound", () => {
   });
 
   test("an owner with an unpushed change during someone else's restore keeps the change and lands on the restored tip", async () => {
-    const { w, record, tip } = await rewound();
+    const { w, l2, record, tip } = await rewound();
     writeFileSync(join(w.root, "mattstack/org/notes.md"), "unpushed\n");
     w.git_("add", "-A");
     await commitSigned({ git: w.git, p: w.p, org: "acme", record: loadTrustRecord("acme", w.branch), signer: w.signers.dev1!, identity: w.identity, branch: w.branch, message: "unpushed", live: w.live });
@@ -131,7 +131,8 @@ describe("restoreRewound", () => {
     if (!("result" in r)) throw new Error(JSON.stringify(r));
     pushResult(w, r.result);
     const p = await pull(w);
-    expect(p.outcome).toBe("rebased");
+    // A re-play inside the same second as the originals rebuilds them byte for byte, so the restored tip is already under HEAD.
+    expect(p.outcome).toBe(r.result === l2.commit ? "up-to-date" : "rebased");
     expect(w.git_("rev-parse", "HEAD^").trim()).toBe(r.result);
     expect(readFileSync(join(w.root, "mattstack/org/notes.md"), "utf8")).toBe("unpushed\n");
     expect((await walkedFromConversion(w, headOf(w))).outcomes.org?.kind).toBe("accepted");
