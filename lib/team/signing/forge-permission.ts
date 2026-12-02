@@ -6,7 +6,9 @@
  * A forge may refuse to show someone else's permission to a caller below
  * push (GitHub answers 403 or 404). That reads `unreadable`, never `none`:
  * the caller's own level, asked once per ForgeRef, tells such a refusal from
- * a real "not a collaborator", which only a caller with push can see.
+ * a real "not a collaborator", which only a caller with push can see on
+ * GitHub. GitLab shows the member list to every member, so there a 404 to
+ * a Reporter or Guest is a real non-member.
  */
 
 import type { Probes } from "../../setup/probes.ts";
@@ -57,22 +59,26 @@ function githubPermission(body: unknown): Known | null {
 
 const callerLevels = new WeakMap<ForgeRef, Promise<RepoLevel>>();
 
-async function readCallerLevel(p: Probes, ref: ForgeRef): Promise<RepoLevel> {
+/** `keep`: the level came from the forge's own answer, so it holds for the life of the ref. A refusal or an outage is asked again next time. */
+async function readCallerLevel(p: Probes, ref: ForgeRef): Promise<{ level: RepoLevel; keep: boolean }> {
   const r = await forgeCall(p, ref, { method: "GET", path: repoPath(ref) });
-  if (r.code !== 0) return failureKind(r) === "transient" ? "unknown" : "none";
+  if (r.code !== 0) return { level: failureKind(r) === "transient" ? "unknown" : "none", keep: false };
   const body = parseJson(r.stdout) as { permissions?: unknown } | null;
-  if (body === null) return "unknown";
-  if (ref.provider === "github") return githubFlags(body.permissions) ?? "none";
+  if (body === null) return { level: "unknown", keep: false };
+  if (ref.provider === "github") {
+    const flags = githubFlags(body.permissions);
+    return { level: flags ?? "none", keep: flags !== null };
+  }
   const perms = body.permissions as { project_access?: { access_level?: unknown } | null; group_access?: { access_level?: unknown } | null } | undefined;
   const levels = [perms?.project_access?.access_level, perms?.group_access?.access_level].filter((n): n is number => typeof n === "number");
-  return gitlabLevel(Math.max(0, ...levels));
+  return { level: gitlabLevel(Math.max(0, ...levels)), keep: perms !== undefined };
 }
 
 function callerLevel(p: Probes, ref: ForgeRef): Promise<RepoLevel> {
   const cached = callerLevels.get(ref);
   if (cached) return cached;
-  const asked = readCallerLevel(p, ref).then((level) => {
-    if (level === "unknown") callerLevels.delete(ref);
+  const asked = readCallerLevel(p, ref).then(({ level, keep }) => {
+    if (!keep) callerLevels.delete(ref);
     return level;
   });
   callerLevels.set(ref, asked);
@@ -82,6 +88,7 @@ function callerLevel(p: Probes, ref: ForgeRef): Promise<RepoLevel> {
 async function refusedLevel(p: Probes, ref: ForgeRef, missing: boolean): Promise<RepoLevel> {
   const caller = await callerLevel(p, ref);
   if (caller === "unknown") return "unknown";
+  if (ref.provider === "gitlab" && missing && caller === "read") return "none";
   if (!atLeastPush(caller)) return "unreadable";
   return missing ? "none" : "unknown";
 }

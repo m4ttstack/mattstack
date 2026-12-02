@@ -26,7 +26,35 @@ const rateLimited: Wrap = (forge) => (argv, o) => {
   return forge.exec(argv, o);
 };
 
+const refuses403: Wrap = (forge) => (argv, o) => {
+  if (/collaborators\/dev1\/permission|members\/all\//.test(argv.join(" "))) return { code: 1, stdout: '{"message":"Forbidden"}', stderr: "gh: Forbidden (HTTP 403)" } satisfies ExecResult;
+  return forge.exec(argv, o);
+};
+
+const noPermissionsOnRepo: Wrap = (forge) => (argv, o) => {
+  const r = forge.exec(argv, o);
+  if (!argv.join(" ").endsWith("GET /repos/acme/widgets")) return r;
+  const body = JSON.parse(r.stdout) as Record<string, unknown>;
+  delete body.permissions;
+  return { ...r, stdout: JSON.stringify(body) };
+};
+
+const repoRefused: Wrap = (forge) => (argv, o) => {
+  if (/GET (\/repos\/acme\/widgets|projects\/acme%2Fwidgets)$/.test(argv.join(" "))) return { code: 1, stdout: '{"message":"Not Found"}', stderr: "gh: Not Found (HTTP 404)" } satisfies ExecResult;
+  return forge.exec(argv, o);
+};
+
 describe("repoLevel: GitHub", () => {
+  test("a 404 to a read-only caller is unreadable, not none", async () => {
+    const { p, ref } = FORGES.github({ users: USERS, members: { me: { level: "read" }, dev1: { level: "admin" } }, hidesPermissionsBelowPush: 404 });
+    expect(await repoLevel(p, ref, "dev1")).toBe("unreadable");
+  });
+
+  test("a repo body with no permissions reads as a caller with none", async () => {
+    const { p, ref } = FORGES.github({ users: USERS, members: { me: { level: "write" } }, hidesPermissionsBelowPush: 404 }, noPermissionsOnRepo);
+    expect(await repoLevel(p, ref, "dev1")).toBe("unreadable");
+  });
+
   test("GitHub maintain is push, not admin", async () => {
     const { p, ref } = FORGES.github({ users: USERS, members: { me: { level: "admin" }, dev1: { level: "write", roleName: "maintain" } } });
     expect(await repoLevel(p, ref, "dev1")).toBe("push");
@@ -57,6 +85,16 @@ describe("repoLevel: GitLab", () => {
     expect(await repoLevel(p, ref, "ghost")).toBe("none");
   });
 
+  test("a 404 to a Reporter caller is a real non-member: GitLab shows members to every member", async () => {
+    const { p, ref } = FORGES.gitlab({ users: USERS, members: { me: { level: "read" } } });
+    expect(await repoLevel(p, ref, "dev1")).toBe("none");
+  });
+
+  test("a caller's access through a group counts", async () => {
+    const { p, ref } = FORGES.gitlab({ users: USERS, members: {}, callerGroupLevel: 30, hidesPermissionsBelowPush: 404 });
+    expect(await repoLevel(p, ref, "dev1")).toBe("none");
+  });
+
   test("an account the forge does not know is none", async () => {
     const { p, ref } = FORGES.gitlab({ users: USERS, members: { me: { level: "admin" } } });
     expect(await repoLevel(p, ref, "nobody")).toBe("none");
@@ -65,11 +103,6 @@ describe("repoLevel: GitLab", () => {
 
 for (const [name, make] of Object.entries(FORGES)) {
   describe(`repoLevel refusals: ${name}`, () => {
-    test("a 404 to a read-only caller is unreadable, not none", async () => {
-      const { p, ref } = make({ users: USERS, members: { me: { level: "read" }, dev1: { level: "admin" } }, hidesPermissionsBelowPush: 404 });
-      expect(await repoLevel(p, ref, "dev1")).toBe("unreadable");
-    });
-
     test("a 403 to a read-only caller is unreadable", async () => {
       const { p, ref } = make({ users: USERS, members: { me: { level: "read" }, dev1: { level: "admin" } }, hidesPermissionsBelowPush: 403 });
       expect(await repoLevel(p, ref, "dev1")).toBe("unreadable");
@@ -87,9 +120,21 @@ for (const [name, make] of Object.entries(FORGES)) {
       expect(await repoLevel(limited.p, limited.ref, "dev1")).toBe("unknown");
     });
 
+    test("a 403 to a caller with push is unknown", async () => {
+      const { p, ref } = make({ users: USERS, members: { me: { level: "write" }, dev1: { level: "admin" } } }, refuses403);
+      expect(await repoLevel(p, ref, "dev1")).toBe("unknown");
+    });
+
     test("a non-collaborator seen by a caller with push is none", async () => {
       const { p, ref } = make({ users: USERS, members: { me: { level: "write" } }, hidesPermissionsBelowPush: 404 });
       expect(await repoLevel(p, ref, "dev1")).toBe("none");
+    });
+
+    test("a caller level read from a refusal is not kept, so a fixed token is asked again", async () => {
+      const { p, ref } = make({ users: USERS, members: { me: { level: "read" }, dev1: { level: "admin" } }, hidesPermissionsBelowPush: 404 }, repoRefused);
+      await repoLevel(p, ref, "dev1");
+      await repoLevel(p, ref, "dev1");
+      expect(p.calls.exec.filter((argv) => /GET (\/repos\/acme\/widgets|projects\/acme%2Fwidgets)$/.test(argv.join(" ")))).toHaveLength(2);
     });
 
     test("the caller's own level is asked once per ForgeRef", async () => {

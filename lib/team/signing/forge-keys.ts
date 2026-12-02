@@ -3,7 +3,9 @@
  * only the caller's own can be added or removed. On GitLab one key list
  * serves both uses, so a key counts as a signing key only when its
  * `usage_type` is `signing` or `auth_and_signing` (GitLab's default, which
- * an older GitLab that sends no `usage_type` also means).
+ * an older GitLab that sends no `usage_type` also means; a GitLab before
+ * 15.7 has no signing keys, so there every key counts). An expired GitLab
+ * key no longer verifies, so it is not listed.
  */
 
 import type { Probes } from "../../setup/probes.ts";
@@ -21,6 +23,16 @@ export function normalizeKey(publicKey: string): string {
 
 const isSigning = (row: Record<string, unknown>) => row.usage_type === undefined || row.usage_type === "signing" || row.usage_type === "auth_and_signing";
 
+function signingRows(ref: ForgeRef, rows: Record<string, unknown>[]): Record<string, unknown>[] {
+  return ref.provider === "github" ? rows : rows.filter(isSigning);
+}
+
+function expired(row: Record<string, unknown>): boolean {
+  if (typeof row.expires_at !== "string") return false;
+  const at = Date.parse(row.expires_at);
+  return !Number.isNaN(at) && at <= Date.now();
+}
+
 export async function listSigningKeys(p: Probes, ref: ForgeRef, username: string): Promise<string[] | "unknown"> {
   let path: string;
   if (ref.provider === "github") {
@@ -34,7 +46,9 @@ export async function listSigningKeys(p: Probes, ref: ForgeRef, username: string
   if (r.code !== 0) return failureKind(r) === "missing" ? [] : "unknown";
   const rows = pagedList(r.stdout, cliOf(ref));
   if (rows === null) return "unknown";
-  return rows.filter((row) => ref.provider === "github" || isSigning(row)).flatMap((row) => (typeof row.key === "string" ? [normalizeKey(row.key)] : []));
+  return signingRows(ref, rows)
+    .filter((row) => !expired(row))
+    .flatMap((row) => (typeof row.key === "string" ? [normalizeKey(row.key)] : []));
 }
 
 export async function listOwnSigningKeys(p: Probes, ref: ForgeRef): Promise<OwnSigningKey[] | "unknown"> {
@@ -43,9 +57,7 @@ export async function listOwnSigningKeys(p: Probes, ref: ForgeRef): Promise<OwnS
   if (r.code !== 0) return "unknown";
   const rows = pagedList(r.stdout, cliOf(ref));
   if (rows === null) return "unknown";
-  return rows
-    .filter((row) => ref.provider === "github" || isSigning(row))
-    .flatMap((row) =>
+  return signingRows(ref, rows).flatMap((row) =>
       (typeof row.id === "number" || typeof row.id === "string") && typeof row.key === "string"
         ? [{ id: String(row.id), title: typeof row.title === "string" ? row.title : "", key: normalizeKey(row.key) }]
         : [],
@@ -64,9 +76,17 @@ export async function addOwnSigningKey(p: Probes, ref: ForgeRef, title: string, 
   return { id: String(id) };
 }
 
-/** True once the key is gone, including when it already was. */
+/**
+ * True once the key is gone, including when it already was. A 404 alone
+ * does not say so: GitHub also answers 404 to a token without
+ * admin:ssh_signing_key, so a 404 counts only when the key list reads back
+ * without that id.
+ */
 export async function removeOwnSigningKey(p: Probes, ref: ForgeRef, id: string): Promise<boolean> {
   const path = ref.provider === "github" ? `/user/ssh_signing_keys/${encodeURIComponent(id)}` : `user/keys/${encodeURIComponent(id)}`;
   const r = await forgeCall(p, ref, { method: "DELETE", path });
-  return r.code === 0 || failureKind(r) === "missing";
+  if (r.code === 0) return true;
+  if (failureKind(r) !== "missing") return false;
+  const own = await listOwnSigningKeys(p, ref);
+  return own !== "unknown" && !own.some((key) => key.id === id);
 }

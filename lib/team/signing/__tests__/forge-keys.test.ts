@@ -108,3 +108,21 @@ describe("GitLab key usage", () => {
     expect(await listOwnSigningKeys(p, ref)).toEqual([]);
   });
 });
+
+describe("tokens that cannot reach the signing-key list", () => {
+  test("GitHub's 404 for a token without admin:ssh_signing_key is not a removal", async () => {
+    const { p, ref } = FORGES.github({ users: USERS, caller: "dev1", signingKeys: { dev1: [{ title: "mattstack old", key: KEY_A }] }, keyScopeMissing: true });
+    expect(await removeOwnSigningKey(p, ref, "1")).toBe(false);
+    expect(await listOwnSigningKeys(p, ref)).toBe("unknown");
+  });
+});
+
+describe("GitLab key expiry", () => {
+  test("an expired GitLab key is not listed as a signing key", async () => {
+    const { p, ref } = FORGES.gitlab({
+      users: USERS,
+      signingKeys: { dev1: [{ title: "old", key: KEY_A, expires: "2020-01-01T00:00:00Z" }, { title: "new", key: KEY_B, expires: "2999-01-01T00:00:00Z" }] },
+    });
+    expect(await listSigningKeys(p, ref, "dev1")).toEqual([KEY_B]);
+  });
+});

@@ -23,6 +23,8 @@ export interface FakeKey {
   key: string;
   /** GitLab's usage_type; absent reads as GitLab's default, auth_and_signing. GitHub ignores it: its signing keys are their own list. */
   usage?: "auth" | "signing" | "auth_and_signing";
+  /** GitLab only: when the key expires (`expires_at`). */
+  expires?: string;
 }
 
 export interface FakePush {
@@ -62,6 +64,10 @@ export interface FakeForgeOpts {
   pushes?: Record<string, FakePush[]>;
   /** The push record refuses this caller (HTTP 403). */
   pushRecordRefused?: boolean;
+  /** GitHub only: the token lacks admin:ssh_signing_key, so every `/user/ssh_signing_keys` call answers 404 as GitHub does. */
+  keyScopeMissing?: boolean;
+  /** GitLab only: the caller's access through a group, beside any project membership. */
+  callerGroupLevel?: number;
 }
 
 type Exec = (argv: string[], opts?: Parameters<Probes["exec"]>[1]) => ExecResult;
@@ -180,6 +186,7 @@ export function fakeGitHub(opts: FakeForgeOpts): FakeForge {
       if (!exists(user)) return fail(404, "Not Found");
       return page(keys.of(user).map((k) => ({ id: k.id, key: bareKey(k.key) })));
     }
+    if (opts.keyScopeMissing && route.startsWith("/user/ssh_signing_keys")) return fail(404, 'Not Found. This API operation needs the "admin:ssh_signing_key" scope.');
     if (route === "/user/ssh_signing_keys" && method === "GET") return page(keys.of(caller).map((k) => ({ id: k.id, title: k.title, key: bareKey(k.key) })));
     if (route === "/user/ssh_signing_keys" && method === "POST") {
       writes.push(`${method} ${path}`);
@@ -197,11 +204,20 @@ export function fakeGitHub(opts: FakeForgeOpts): FakeForge {
       const ref = new URLSearchParams(query).get("ref") ?? "";
       const branch = ref.replace(/^refs\/heads\//, "");
       const record = opts.pushes?.[branch] ?? [];
-      return page(
-        record
-          .map((push, i) => ({ id: i + 1, before: i === 0 ? "0".repeat(40) : record[i - 1]!.tip, after: push.tip, ref: `refs/heads/${branch}`, activity_type: "push", actor: { login: push.pusher }, timestamp: push.at ?? "2026-12-01T00:00:00Z" }))
-          .reverse(),
-      );
+      const newestFirst = record
+        .map((push, i) => ({ id: i + 1, before: i === 0 ? "0".repeat(40) : record[i - 1]!.tip, after: push.tip, ref: `refs/heads/${branch}`, activity_type: "push", actor: { login: push.pusher }, timestamp: push.at ?? "2026-12-01T00:00:00Z" }))
+        .reverse();
+      if (paginate) return page(newestFirst);
+      // Cursor paging as GitHub does it: `after` names where the next page starts, and the Link header carries it.
+      const params = new URLSearchParams(query);
+      const perPage = Number(params.get("per_page") ?? 30);
+      const from = Number(params.get("after") ?? 0);
+      const items = newestFirst.slice(from, from + perPage);
+      const body = JSON.stringify(items);
+      if (!argv.includes("-i")) return okJson(items);
+      const next = from + perPage < newestFirst.length ? new URLSearchParams({ ref, per_page: String(perPage), after: String(from + perPage) }) : null;
+      const link = next ? `Link: <https://api.github.com/repositories/1/activity?${next.toString()}>; rel="next"\r\n` : "";
+      return { code: 0, stdout: `HTTP/2.0 200 OK\r\nContent-Type: application/json\r\n${link}\r\n${body}`, stderr: "" };
     }
 
     if (method !== "GET") writes.push(`${method} ${path}`);
@@ -309,9 +325,10 @@ export function fakeGitLab(opts: FakeForgeOpts): FakeForge {
   const caller = opts.caller ?? opts.users[0] ?? "";
   const callerAccess = (): number => {
     const m = members.get(caller.toLowerCase());
-    return m && !m.pending ? (m.gitlabLevel ?? GITLAB_LEVEL[m.level]) : 0;
+    const own = m && !m.pending ? (m.gitlabLevel ?? GITLAB_LEVEL[m.level]) : 0;
+    return Math.max(own, opts.callerGroupLevel ?? 0);
   };
-  const keyRow = (k: FakeKey & { id: number }) => ({ id: k.id, title: k.title, key: k.key, usage_type: k.usage ?? "auth_and_signing" });
+  const keyRow = (k: FakeKey & { id: number }) => ({ id: k.id, title: k.title, key: k.key, usage_type: k.usage ?? "auth_and_signing", expires_at: k.expires ?? null });
 
   const exec: Exec = (argv, o) => {
     const { method, path, fields, body } = parseApi(argv, o?.input);
@@ -340,13 +357,16 @@ export function fakeGitLab(opts: FakeForgeOpts): FakeForge {
     if (method === "GET" && route === `${project}/events`) {
       if (opts.pushRecordRefused) return fail(403, "403 Forbidden");
       const entries = Object.entries(opts.pushes ?? {}).flatMap(([branch, record]) =>
-        record.map((push, i) => ({ seq: i, branch, push, from: i === 0 ? "0".repeat(40) : record[i - 1]!.tip })),
+        record.map((push, i) => ({ branch, push, from: i === 0 ? "0".repeat(40) : record[i - 1]!.tip })),
       );
+      const params = new URLSearchParams(query);
+      const perPage = Number(params.get("per_page") ?? 20);
+      const pageNo = Number(params.get("page") ?? 1);
       return okJson(
         entries
-          .map((e, i) => ({ order: i, e }))
           .reverse()
-          .map(({ e }) => ({ action_name: "pushed to", created_at: e.push.at ?? "2026-12-01T00:00:00Z", author_username: e.push.pusher, author: { username: e.push.pusher }, push_data: { commit_from: e.from, commit_to: e.push.tip, ref: e.branch, ref_type: "branch", action: "pushed" } })),
+          .slice((pageNo - 1) * perPage, pageNo * perPage)
+          .map((e) => ({ action_name: "pushed to", created_at: e.push.at ?? "2026-12-01T00:00:00Z", author_username: e.push.pusher, author: { username: e.push.pusher }, push_data: { commit_from: e.from, commit_to: e.push.tip, ref: e.branch, ref_type: "branch", action: "pushed" } })),
       );
     }
     const memberAll = /^projects\/acme%2Fwidgets\/members\/all\/(\d+)$/.exec(route);
@@ -376,7 +396,11 @@ export function fakeGitLab(opts: FakeForgeOpts): FakeForge {
       defaultBranch = fields.default_branch!;
       return okJson({ default_branch: defaultBranch });
     }
-    if (route === project) return okJson({ default_branch: defaultBranch, permissions: { project_access: callerAccess() > 0 ? { access_level: callerAccess() } : null, group_access: null } });
+    if (route === project) {
+      const m = members.get(caller.toLowerCase());
+      const own = m && !m.pending ? (m.gitlabLevel ?? GITLAB_LEVEL[m.level]) : 0;
+      return okJson({ default_branch: defaultBranch, permissions: { project_access: own > 0 ? { access_level: own } : null, group_access: opts.callerGroupLevel ? { access_level: opts.callerGroupLevel } : null } });
+    }
     if (method === "GET" && route === `${project}/members/all`) return okJson([...members.values()].map(row));
     if (method === "GET" && route === `${project}/members`) return okJson([...members.values()].filter((m) => !m.inherited).map(row));
     if (method === "POST" && route === `${project}/members`) {
