@@ -36,7 +36,9 @@ does not run: each key is computed as it is today.
   from the checked `.ts`.
 - One sandbox, QuickJS compiled to WebAssembly, in every host that runs
   team code: the board server (which also runs previews), rt's command
-  shim and the VS Code extension.
+  shim and the VS Code extension. The engine is quickjs-emscripten 0.32
+  (QuickJS 2025-09-13), whose regex engine honours the time limit; an
+  older build let one backtracking regex hold the board for seconds.
 - Later plans, in this order: `rt.branchNaming` (VS Code extension host),
   then `rt.intercepts` (rt's command shim host).
 
@@ -167,8 +169,13 @@ Because each row carries its plan, the row's Ready actions menu still
 lists each planned action and can run one alone (`runReadyActions`'s
 `which` path), and "Set to ready" still leads the menu when the plan has
 actions besides clearing draft and no ready reason shows. `readyCanMatch`
-goes away: a function cannot be inspected for whether it can ever match,
-so the Ready and Not posted Show items are always offered.
+stays, as a flag the server sends with each board: on the old settings or
+the default it is computed as before (a label rule needs label names, a
+Slack post needs Slack), and when team code answers ready it is true,
+since a function cannot be inspected for whether it can ever match. The
+client hides the Ready and Not posted Show items when it is false, so a
+board with no way to be ready never hides every row; a missing flag, from
+an older server, reads as false.
 
 The client stops computing ready and turns itself (`turn.ts`, `ready.ts`'s
 `readySignal`, `needs-me.ts`, `view.ts`, `row-actions.ts`) and reads the
@@ -180,9 +187,9 @@ behaviour on top of those results.
 A function that throws, passes its time or memory limit, or returns the
 wrong shape:
 
-- falls back for that setting, for every row, until the code changes: to
-  the default function, or, before the team has converted, to the value
-  computed from the old setting;
+- falls back for that setting, for every row, until the code changes, to
+  the value computed from the old settings (with nothing set, that is what
+  the default function returns);
 - shows a warning on the board naming the setting and the error;
 - never empties or freezes the board.
 
@@ -211,16 +218,24 @@ the usual control:
 ### Moving existing teams over
 
 Code replaces the switches; there is one way to configure each setting.
-A conversion writes each team's current `board.ready`, `board.readyActions`
-and `board.turn` values as generated functions in the team's `code/`
-folder, signed by the owner who runs it, and removes the old keys. A team
-that set nothing gets no file and runs the default. Personal (user-scope)
-values of the three keys are dropped; nobody has one today.
+`rt settings code convert` (a team's owner, an admin or an org owner)
+writes the team's current `board.ready`, `board.readyActions` and
+`board.turn` values as generated functions in the team's `code/` folder,
+signed by the owner who runs it, then pushes. It reads each value as the
+team resolves it without the user layer (the team's store, else the
+org's). A key whose value works as the default gets no file, and a key
+that already has team code is skipped and never overwritten. Personal
+(user-scope) values of the three keys lose to team code; nobody has one
+today.
 
-Until a team converts, the board keeps computing each key from the old
-setting exactly as today, and tells owners on a signed org that the
-settings can move to code. Conversion refuses on an unsigned org. A later
-release retires the old keys once teams have converted.
+The old keys stay in the team store, so an older app keeps reading them
+during rollout. Once a team has code for a key, the board ignores the old
+value, and writing that old key says the team's code replaces it. Until a
+team converts, the board keeps computing each key from the old setting
+exactly as today, and tells owners on a signed org that the settings can
+move to code (only for a key with no code whose old value converts to real
+code). Conversion refuses on an unsigned org. A later release retires the
+old keys once teams have converted.
 
 ### Later hosts
 
@@ -261,16 +276,15 @@ Each gets its own spec section and plan when it comes up.
   the MR.
 - The board server runs the functions once per refresh, batched, and only
   for changed rows after that.
-- A failing function falls back and warns: to the default, or to the old setting's value before the team converts.
+- A failing function falls back and warns: to the value computed from the old settings, which with nothing set is the default's.
 - Limits: 50 ms per call and 16 MB per sandbox.
 - Code settings wait for signed org data; on unsigned orgs team code does not run.
 - `readyActions` runs on every refresh too, so the row menu keeps working;
-  the Ready and Not posted Show items are always offered.
+  the server's `readyCanMatch` flag decides whether the Ready and Not
+  posted Show items are offered.
 
 ## Left to the builder
 
 - The exact `.d.ts` generation from the board's exported types.
 - The TypeScript worker setup and how the compiled output is produced.
-- How the conversion is run (a setup migration or an admin command) and
-  how older apps that still read the old keys are handled during rollout.
 - Error message wording, following the `rt:ui-copy` skill.
