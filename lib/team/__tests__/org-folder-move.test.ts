@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { fakeProbes, realFsProbes } from "../../setup/__tests__/fakes.ts";
@@ -203,6 +203,22 @@ describe("the trust folder", () => {
       writeFileSync(join(rt, "trust", "widgets", "main.json"), rec("widgets", "2026-01-02T00:00:00.000Z", "late"));
       cleanupMovedRecords(p, "acme", () => false);
       expect(read("acme")).toMatchObject({ org: "acme", title: "renamed" });
+    });
+
+    test("cleanup stops, keeping the old folder and the tie, when an old-name record cannot be read", () => {
+      const p = realFsProbes(home);
+      copyOrgRecords(p, "widgets", "acme");
+      const late = join(rt, "trust", "widgets", "main.json");
+      writeFileSync(late, rec("widgets", "2026-01-02T00:00:00.000Z", "late"));
+      chmodSync(late, 0o000);
+      try {
+        expect(cleanupMovedRecords(p, "acme", () => false)).toEqual([]);
+        expect(existsSync(late)).toBe(true);
+        expect(existsSync(join(rt, "teams", "widgets.json"))).toBe(true);
+        expect(readTeamLocal(p, "acme").movedFrom).toBe("widgets");
+      } finally {
+        chmodSync(late, 0o600);
+      }
     });
 
     test("a late record's copies are carried from the copies folder", () => {

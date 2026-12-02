@@ -153,14 +153,18 @@ function updatedAtOf(raw: string | null): string {
  * old folder goes, with their branch's scope copies (hash folders never change, so carrying one again is harmless). A
  * record the new name already holds is replaced only by a newer one, so a write under the new name is never undone.
  */
-function carryLateTrustRecords(p: MoveProbes, old: string, org: string): void {
+function carryLateTrustRecords(p: MoveProbes, old: string, org: string): boolean {
   const from = trustOrgDirUnder(p.home, old);
   const to = trustOrgDirUnder(p.home, org);
   for (const name of p.readDir(from)) {
     const branch = trustRecordBranch(name);
     if (branch === null) continue;
     const raw = p.readFile(join(from, name));
-    if (raw === null) continue;
+    // A record that is there but cannot be read may be newer than its copy; the old folder stays for a retry.
+    if (raw === null) {
+      if (p.exists(join(from, name))) return false;
+      continue;
+    }
     const renamed = renameTrustRecord(raw, old, org);
     const there = p.readFile(join(to, name));
     if (there !== null && (there === renamed || updatedAtOf(raw) <= updatedAtOf(there))) continue;
@@ -171,6 +175,7 @@ function carryLateTrustRecords(p: MoveProbes, old: string, org: string): void {
     p.writeFile(temp, renamed, RECORD_MODE);
     p.rename(temp, join(to, name));
   }
+  return true;
 }
 
 /** Removes the records a copied `<org>.json` says it came from, once no folder of that name is left, and clears the tie. A record with no `movedFrom` is never touched. */
@@ -179,15 +184,16 @@ export function cleanupMovedRecords(p: MoveProbes, org: string, folderExists: (n
   const trustTie = p.readFile(join(trustOrgDirUnder(p.home, org), TRUST_MOVED_FROM))?.trim() || undefined;
   const old = teamsTie ?? readInviteMovedFrom(p, org) ?? trustTie;
   if (old === undefined || old === org || folderExists(old)) return [];
+  const oldTrust = trustOrgDirUnder(p.home, old);
+  // Carried first: a trust record that cannot be read stops the whole cleanup, so the tie and every old record stay.
+  if (p.exists(oldTrust) && !carryLateTrustRecords(p, old, org)) return [];
   const removed: string[] = [];
   for (const path of [teamLocalPath(p.home, old), inviteRecordsPath(p.home, old)]) {
     if (!p.exists(path)) continue;
     p.removeFile(path);
     removed.push(path);
   }
-  const oldTrust = trustOrgDirUnder(p.home, old);
   if (p.exists(oldTrust)) {
-    carryLateTrustRecords(p, old, org);
     p.removeDir(oldTrust);
     removed.push(oldTrust);
   }
