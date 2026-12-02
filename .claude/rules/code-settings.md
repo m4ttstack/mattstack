@@ -30,7 +30,8 @@ The host runs team code in a QuickJS sandbox (`@mattstack/code-settings/sandbox`
 the single-file build with its wasm embedded): one batch per key over the
 rows it has no fresh result for, 50 ms and 16 MB per batch, one retry after
 a first timeout. Any failure gives that key what the host computes with no
-team code, with a warning, and the failure sticks until the `.js` changes.
+team code, with a warning, for five minutes or until the `.js` changes;
+then the key runs again, so it retries at most once per five minutes.
 
 The board owns four: `board.code.ready`, `board.code.readyActions`,
 `board.code.authorTurn` and `board.code.reviewerTurn`, team scope only.

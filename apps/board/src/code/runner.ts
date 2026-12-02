@@ -227,6 +227,8 @@ export function runCandidate(
 type KeyState = {
   jsHash: string;
   failure: CodeWarning | null;
+  /** When the failure was recorded (ctx.now); it expires STALE_MS later. */
+  failedAt: number;
   cache: Map<string, { value: unknown; at: number }>;
 };
 
@@ -254,7 +256,7 @@ export function createCodeRunner(deps: CodeRunnerDeps): CodeRunner {
     const jsHash = hash(js);
     let state = keys.get(key);
     if (state?.jsHash !== jsHash) {
-      state = { jsHash, failure: null, cache: new Map() };
+      state = { jsHash, failure: null, failedAt: 0, cache: new Map() };
       keys.set(key, state);
     }
     return state;
@@ -289,7 +291,19 @@ export function createCodeRunner(deps: CodeRunnerDeps): CodeRunner {
     return null;
   }
 
-  /** Runs one key's code over `mrs`; a failure is the key's sticky warning. */
+  /** Whether the key is still on its recorded failure at `now`: a failure
+      holds for STALE_MS, so a key retries at most once per window, and a
+      transient timeout or one bad row recovers on its own. */
+  function failing(state: KeyState, now: number): boolean {
+    if (!state.failure) return false;
+    if (Number.isFinite(now) && now - state.failedAt > STALE_MS) {
+      state.failure = null;
+      return false;
+    }
+    return true;
+  }
+
+  /** Runs one key's code over `mrs`; a failure is the key's warning until it expires. */
   function runKey(
     key: CodeKey,
     state: KeyState,
@@ -300,8 +314,9 @@ export function createCodeRunner(deps: CodeRunnerDeps): CodeRunner {
   ): { ok: true; values: unknown[] } | { ok: false; warning: CodeWarning } {
     const ran = runCandidate(key, sandbox, js, mrs, ctx);
     if (!ran.ok) {
-      // Once per .js: the failure sticks, so later runs never reach here.
+      // Once per failure: later runs take the fallback until it expires.
       state.failure = ran.warning;
+      state.failedAt = Date.parse(ctx.now);
       log(
         `board: ${key} falls back to the old settings: ${ran.warning.message}`
       );
@@ -354,14 +369,14 @@ export function createCodeRunner(deps: CodeRunnerDeps): CodeRunner {
         const typesWarning = recheckTypes(key, read.ts);
         if (typesWarning) warnings.push(typesWarning);
         const state = stateFor(key, read.js);
-        if (state.failure) {
-          warnings.push(state.failure);
+        if (failing(state, now)) {
+          warnings.push(state.failure!);
           continue;
         }
         sandbox ??= await loadSandbox();
         // Another run may have failed this key while this one waited.
-        if (state.failure) {
-          warnings.push(state.failure);
+        if (failing(state, now)) {
+          warnings.push(state.failure!);
           continue;
         }
         if (sandbox instanceof Error) {
@@ -435,9 +450,10 @@ export function createCodeRunner(deps: CodeRunnerDeps): CodeRunner {
       const read = readCodeOf(key);
       if (read?.kind !== 'ok') return legacy();
       const state = stateFor(key, read.js);
-      if (state.failure) return legacy();
+      const now = Date.parse(ctx.now);
+      if (failing(state, now)) return legacy();
       const sandbox = await loadSandbox();
-      if (state.failure) return legacy();
+      if (failing(state, now)) return legacy();
       if (sandbox instanceof Error)
         return {
           ok: false,

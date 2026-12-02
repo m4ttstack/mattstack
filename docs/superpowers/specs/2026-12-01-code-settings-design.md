@@ -187,9 +187,12 @@ behaviour on top of those results.
 A function that throws, passes its time or memory limit, or returns the
 wrong shape:
 
-- falls back for that setting, for every row, until the code changes, to
-  the value computed from the old settings (with nothing set, that is what
-  the default function returns);
+- falls back for that setting, for every row, to the value computed from
+  the old settings (with nothing set, that is what the default function
+  returns), for five minutes or until the code changes, whichever comes
+  first; then it runs again, so a transient timeout or one bad MR
+  recovers, and code that keeps failing reruns at most once per five
+  minutes;
 - shows a warning on the board naming the setting and the error;
 - never empties or freezes the board.
 

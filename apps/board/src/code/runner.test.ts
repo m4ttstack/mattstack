@@ -768,3 +768,46 @@ describe('a failure recorded while a run waited for the sandbox', () => {
     expect(batches).toBe(1);
   });
 });
+
+describe('a failure expires after the stale window', () => {
+  const at = (iso: string): CodeCtx => ({ ...CTX, now: iso });
+  const TIMEOUT: BatchResult = {
+    ok: false,
+    kind: 'timeout',
+    error: 'Stopped after 50 ms',
+  };
+
+  test('a failing key reruns once the window has passed, not before, and recovers if it now runs', async () => {
+    const real = await loadSandbox();
+    // Two timeouts (the first run and its one retry) fail the key; later
+    // batches run for real.
+    const script = [TIMEOUT, TIMEOUT];
+    let batches = 0;
+    const { run } = runner(
+      { 'board.code.ready': team(READY_ALWAYS) },
+      {
+        sandbox: async () => ({
+          runBatch: (js, inputs, ctx, limits, globals) => {
+            batches++;
+            return (
+              script.shift() ?? real.runBatch(js, inputs, ctx, limits, globals)
+            );
+          },
+        }),
+      }
+    );
+    const failed = await run.evaluate(ROWS, at('2026-11-22T12:00:00.000Z'));
+    expect(batches).toBe(2);
+    expect(failed.warnings.map(w => w.kind)).toEqual(['timeout']);
+
+    const within = await run.evaluate(ROWS, at('2026-11-22T12:04:59.000Z'));
+    expect(batches).toBe(2);
+    expect(within.warnings.map(w => w.kind)).toEqual(['timeout']);
+    expect(within.teamKeys.has('board.code.ready')).toBe(false);
+
+    const after = await run.evaluate(ROWS, at('2026-11-22T12:05:01.000Z'));
+    expect(batches).toBe(3);
+    expect(after.warnings).toEqual([]);
+    expect(after.teamKeys.has('board.code.ready')).toBe(true);
+  });
+});
