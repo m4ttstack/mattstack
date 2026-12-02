@@ -47,6 +47,10 @@ import { validBranch } from "./org-marker.ts";
 import { decodeCode, open, sealReply } from "./invite-crypto.ts";
 import { AUTH_FAILURE_PATTERN } from "./publish.ts";
 import { scrub, withoutUrls } from "./redact.ts";
+import { acceptAnchor, orgIdentityOf, type Anchor } from "./signing/anchor.ts";
+import { forgeRefOf } from "./signing/forge-call.ts";
+import { gitAt } from "./signing/git.ts";
+import { realLiveChecks } from "./signing/live-checks.ts";
 import { assertNotRealStoreInTest } from "../../packages/rt-client/src/test-isolation.ts";
 import type { RelayClient } from "./relay-client.ts";
 import { warn as warnLine, type ShownWarning } from "../ui/warn.ts";
@@ -323,6 +327,25 @@ export interface JoinRedeemSeams {
   writeUserSetting: (key: string, value: unknown) => void;
   /** `message` is the log text; `shown` is what a person reads, and a warning without it shows its message. */
   warn: (message: string, shown?: ShownWarning) => void;
+  /** Starts trusting a signed org from the invite's anchor, in the fresh clone at `dir`; `acceptJoinAnchor` when left out. */
+  acceptAnchor?: (p: Probes, anchor: Anchor, pointer: InvitePointer, dir: string, token: string | null) => Promise<void>;
+}
+
+/**
+ * Accepts the invite's anchor for the org the invite's remote names. A Mac that already trusts a state of the org keeps
+ * it: join asks nobody, and replacing what a Mac trusts needs `rt team anchor accept`'s question.
+ */
+export async function acceptJoinAnchor(p: Probes, anchor: Anchor, pointer: InvitePointer, dir: string, token: string | null): Promise<void> {
+  const ref = forgeRefOf(pointer.remote, token);
+  const known = orgIdentityOf(pointer.remote);
+  if (ref === null || known === null) throw new Error(`rt cannot check signatures for ${withoutUrls(pointer.remote)}`);
+  const git = gitAt(dir);
+  try {
+    await acceptAnchor({ org: pointer.team, anchor, git, live: realLiveChecks(p, ref, anchor.branch, git), knownIdentity: known, discardRecord: false });
+  } catch (err) {
+    if (err instanceof UserActionableError && err.code === "anchor-record-exists") return;
+    throw err;
+  }
 }
 
 /** Degrades to `undefined` on a resolver-layer throw rather than taking the redeem down with it — mirrors invite.ts's own default reader. */
@@ -751,6 +774,18 @@ export async function joinRedeem(
     throw new UserActionableError("invite-login-mismatch", `This invite is for ${pointer.username}; you're signed in as ${handle}.`, {}, {
       why: `Ask for an invite for ${handle}, or connect ${pointer.username}'s token.`,
     });
+  }
+
+  // Before the redeem, so an anchor this Mac refuses leaves the invite unused.
+  if (pointer.anchor !== undefined) {
+    try {
+      await (seams.acceptAnchor ?? acceptJoinAnchor)(p, pointer.anchor, pointer, dir, token);
+    } catch (err) {
+      throw new UserActionableError("invite-anchor-refused", "rt could not start trusting the org's signed data from this invite. The invite has not been used yet.", {}, {
+        why: `${(err instanceof Error ? err.message : String(err)).replace(/\.$/, "")}. Ask ${pointer.owner} for a fresh invite.`,
+        log: `the team is cloned at ${dir}`,
+      });
+    }
   }
 
   let redeemed: "redeemed" | "already";
