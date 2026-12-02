@@ -5,12 +5,10 @@
  * the key. Never required.
  */
 
-import { join } from "path";
 import { isOrgAdmin } from "../../../packages/rt-client/src/settings/org-roles.ts";
-import { orgDirUnder } from "../../rt-paths.ts";
 import { parseStoreText } from "../../settings/stores.ts";
 import { canonicalHandle } from "../../team/board-peers.ts";
-import { servedOrgStoreFile } from "../../team/served.ts";
+import { servedOrgPath, servedOrgStoreFile } from "../../team/served.ts";
 import { roleFor } from "../../team/roles.ts";
 import { row, type Action, type Row } from "../contract.ts";
 import type { Probes } from "../probes.ts";
@@ -49,7 +47,8 @@ export function supportKeyRow(p: Probes, org: string): Row | null {
     return null;
   }
   if (store["support.enabled"] !== true) return null;
-  if (p.readFile(join(orgDirUnder(p.home, org), "mattstack", "org", "secrets", "support.json")) !== null) return null;
+  const key = servedOrgPath(p.home, org, "mattstack/org/secrets/support.json");
+  if (key !== null && p.readFile(key) !== null) return null;
   const action: Action = hostHolds(store) ? { type: "run", label: "Fix", verb: ["team", "support", "on", "--team", org] } : NAME_HOST;
   return row({ ...BASE, status: "needs-you", detail: "Your org has support on but no key", action });
 }

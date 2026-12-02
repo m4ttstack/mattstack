@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { seedOrg } from "../../../packages/rt-client/test/org-fixture.ts";
@@ -13,6 +13,9 @@ import { activeTeamFor } from "../active-team.ts";
 import { roleConeOf } from "../org-cone.ts";
 import { rolesFor } from "../roles.ts";
 import { orgStoreKeys } from "../forge-access-apply.ts";
+import { readPackRequirements } from "../../setup/requirements.ts";
+import { anyHuskPack } from "../../skills/render-paths.ts";
+import { approvalState } from "../approval.ts";
 import { readZonesFrom } from "../../skills/init.ts";
 import { trustCopyDir } from "../../../packages/rt-client/src/settings/trust-paths.ts";
 
@@ -104,5 +107,33 @@ describe("lib readers of shared data", () => {
     const zones = readZonesFrom(p, orgs, { home });
     expect(zones.map((z) => [z.team, z.dir, z.orgDir])).toEqual([["widgets", join(trustCopyDir("acme", "main", "team:widgets", HASH_2), "mattstack/teams/widgets"), trustCopyDir("acme", "main", "org", HASH_1)]]);
     expect(readZonesFrom(p, orgs).map((z) => z.team)).toEqual(["gadgets", "widgets"]);
+  });
+
+  test("required tools come from the served org and team files, and a held team requires nothing", () => {
+    const clone = join(home, ".mattstack", "orgs", "acme");
+    writeFileSync(join(clone, "mattstack/org/requirements.jsonc"), JSON.stringify({ tools: [{ name: "planted", why: "x" }] }));
+    servedCopies();
+    writeTrustCopy("acme", "org", HASH_1, { "mattstack/org/requirements.jsonc": { tools: [{ name: "jq", why: "x" }] } });
+    const reqs = readPackRequirements(p, "acme", "widgets");
+    expect(reqs.flatMap((r) => r.tools.map((t) => t.name))).toEqual(["jq"]);
+    expect(readPackRequirements(p, "acme", "gadgets").flatMap((r) => r.tools.map((t) => t.name))).toEqual(["jq"]);
+  });
+
+  test("approval reads the served .sops.yaml, and a held org says so", () => {
+    writeFileSync(join(home, ".mattstack", "rt", "teams", "acme.json"), JSON.stringify({ forgeUsername: "dev3", joinedByRt: true, agePublicKey: "age1mine" }));
+    expect(approvalState(p, "acme")).toMatchObject({ kind: "unreadable", reason: "is held until this Mac accepts the org's data" });
+    servedCopies();
+    writeTrustCopy("acme", "org", HASH_1, { ".sops.yaml": "creation_rules:\n  - path_regex: ^mattstack/org/secrets/.*\\.json$\n    age: age1mine\n" });
+    expect(approvalState(p, "acme").kind).not.toBe("unreadable");
+  });
+
+  test("a husk opt-in planted in a held team's clone folder does not count", () => {
+    const fs = { readDir: (d: string) => p.readDir(d), readFile: (f: string) => p.readFile(f) } as Parameters<typeof anyHuskPack>[0];
+    writeFileSync(join(home, ".mattstack", "orgs", "acme", "mattstack/teams/gadgets/plugin.json"), "");
+    const planted = join(home, ".mattstack", "orgs", "acme", "mattstack/teams/gadgets/plugin/pack");
+    mkdirSync(planted, { recursive: true });
+    writeFileSync(join(planted, "skills.jsonc"), JSON.stringify({ husks: true }));
+    servedCopies();
+    expect(anyHuskPack(fs, home)).toBe(false);
   });
 });

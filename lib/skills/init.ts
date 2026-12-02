@@ -216,7 +216,7 @@ export function readZonesFrom(fs: InitFs, teams: string, served?: { home: string
       hostOnly(stored("board.gitlabHost", orgSettings)) ??
       hostOnly(forgeHost(teamSettings)) ??
       hostOnly(forgeHost(orgSettings));
-    if (isUnconvertedTeamPack(fs, dir, team)) throw unconvertedTeamPackError(orgDir, team);
+    if (isUnconvertedTeamPack(fs, dir, team)) throw unconvertedTeamPackError(join(teams, org), team);
     const packDir = zonePackDir({ dir });
     zones.push({ slug: `${org}/${team}`, org, team, orgDir, dir, host, projects, marketplace, hasPack: isPackDir(fs, packDir) && !isBasePack(fs, packDir), packCompiled: packIsCompiled(fs, packDir) });
   }

@@ -18,9 +18,8 @@ import { ADMIN_PATH_REGEX, parseSopsRules } from "../../secrets/team-store.ts";
 import { parseStoreText } from "../../settings/stores.ts";
 import { adminKeysIn } from "../../team/admin-secrets.ts";
 import { boardEnvValue } from "../../team/board-token.ts";
-import { servedOrgStoreFile } from "../../team/served.ts";
+import { servedOrgPath, servedOrgStoreFile } from "../../team/served.ts";
 import { roleFor } from "../../team/roles.ts";
-import { orgDirUnder } from "../../rt-paths.ts";
 import { row, type Action, type Row } from "../contract.ts";
 import type { Probes } from "../probes.ts";
 import { discoverOrgs } from "../team-settings.ts";
@@ -92,7 +91,8 @@ async function ownTokens(p: Probes, secrets: SecretPresence): Promise<OwnToken[]
 }
 
 async function lockVerdict(p: Probes, org: string, secrets: SecretPresence, want: string[]): Promise<Row | null> {
-  const sops = p.readFile(join(orgDirUnder(p.home, org), ".sops.yaml"));
+  const sopsPath = servedOrgPath(p.home, org, ".sops.yaml");
+  const sops = sopsPath === null ? null : p.readFile(sopsPath);
   const locked = (sops === null ? null : parseSopsRules(sops))?.find((r) => r.pathRegex === ADMIN_PATH_REGEX)?.recipients ?? null;
   if (locked !== null && !sameKeys(want, locked)) {
     return row({ ...BASE, status: "needs-you", detail: "The org's owners and admins changed since its admin-only secrets were last locked to them", action: ADMIN_SECRETS_SYNC_STEPS });

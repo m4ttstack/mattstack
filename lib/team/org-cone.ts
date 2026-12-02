@@ -5,7 +5,7 @@
  * so listing `mattstack/org` keeps `mattstack/mattstack.jsonc` too.
  */
 
-import { join } from "path";
+import { join, resolve } from "path";
 import { rosterFrom, sameUser } from "../../packages/rt-client/src/settings/active-team.ts";
 import { readSection } from "../../packages/rt-client/src/settings/migrate.ts";
 import { getDef } from "../../packages/rt-client/src/settings/registry-machinery.ts";
@@ -37,7 +37,7 @@ export function roleConeOf(p: Pick<Probes, "readFile" | "home">, dir: string, or
   const username = readTeamLocal(p, org).forgeUsername ?? null;
   if (username === null) return null;
   // The served org state, so a roster nobody signed never widens or narrows the cone; a held org keeps the full cone.
-  const file = dir === orgDirUnder(p.home, org) ? servedOrgStoreFile(p.home, org) : join(dir, ORG_STORE_REL);
+  const file = resolve(dir) === resolve(orgDirUnder(p.home, org)) ? servedOrgStoreFile(p.home, org) : join(dir, ORG_STORE_REL);
   const raw = file === null ? null : p.readFile(file);
   if (raw === null) return null;
   const store = parseStoreTextStrict(ORG_STORE_REL, raw);

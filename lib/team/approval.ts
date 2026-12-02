@@ -11,6 +11,7 @@ import { orgDirUnder } from "../rt-paths.ts";
 import { parseSopsRules, TEAM_PATH_REGEX } from "../secrets/team-store.ts";
 import type { Probes } from "../setup/probes.ts";
 import { readTeamLocal } from "./team-local.ts";
+import { servedOrgPath } from "./served.ts";
 
 export type ApprovalState = { kind: "not-joined" } | { kind: "waiting"; since: string | null } | { kind: "approved" } | { kind: "unreadable"; path: string; reason: string };
 
@@ -40,7 +41,8 @@ export function approvalState(p: Pick<Probes, "readFile" | "home">, slug: string
   const mine = ownRecipients(p, slug);
   if (mine.size === 0) return { kind: "not-joined" };
 
-  const path = join(orgDirUnder(p.home, slug), ".sops.yaml");
+  const path = servedOrgPath(p.home, slug, ".sops.yaml");
+  if (path === null) return { kind: "unreadable", path: join(orgDirUnder(p.home, slug), ".sops.yaml"), reason: "is held until this Mac accepts the org's data" };
   const raw = p.readFile(path);
   if (raw === null) return { kind: "unreadable", path, reason: "is missing" };
   const rules = parseSopsRules(raw);
