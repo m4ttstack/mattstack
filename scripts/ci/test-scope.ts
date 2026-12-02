@@ -311,11 +311,18 @@ export const GLITTER_TRIGGERS = [
 
 export type Jobs = { go: boolean; deck: boolean; tray: boolean; e2e: boolean; glitter: boolean; website: boolean };
 
-// Which path-gated jobs a CI event runs. Anything but a pull request (the
-// merge queue's run, a push) runs them all: that tree is what lands and what
-// releases cut from, so a wrong rule fails there rather than ships. Without
-// e2eReach, every rt TypeScript file counts.
+// Which path-gated jobs a CI event runs. Anything but a pull request runs
+// them all: the merge queue's tree is what lands and what releases cut from,
+// so a wrong rule fails there rather than ships. Deck and the tray are the
+// exception in the queue, following the batch's diff: they need GitHub's
+// hosted macOS pool, which has left queue runs with no runner for hours, and
+// main already passed them on any tree the batch leaves alone. An empty queue
+// diff is one that could not be read. Without e2eReach, every rt TypeScript
+// file counts.
 export function jobsFor(event: string, changed: string[], reach?: ReadonlySet<string>): Jobs {
+  if (event === "merge_group" && changed.length > 0) {
+    return { go: true, deck: changed.some(deckReads), tray: changed.some(trayReads), e2e: true, glitter: true, website: true };
+  }
   if (event !== "pull_request") return { go: true, deck: true, tray: true, e2e: true, glitter: true, website: true };
   return {
     go: changed.some(goReads),
@@ -663,16 +670,24 @@ function testFiles(dir: string): string[] {
 
 export const CHANGED_ARGS = ["diff", "--no-renames", "--name-only", "HEAD^1", "HEAD"];
 
-function changedFiles(): string[] {
-  const diff = spawnSync("git", CHANGED_ARGS, { cwd: ROOT, encoding: "utf8" });
+function changedFiles(args: string[] = CHANGED_ARGS): string[] {
+  const diff = spawnSync("git", args, { cwd: ROOT, encoding: "utf8" });
   if (diff.status !== 0) throw new Error(`git diff failed: ${diff.stderr}`);
   return diff.stdout.split("\n").filter(Boolean);
+}
+
+// A merge group's diff against the main tip it was built on is every PR in
+// the batch, however many commits deep.
+function queueChangedFiles(base: string): string[] {
+  return changedFiles(["diff", "--no-renames", "--name-only", base, "HEAD"]);
 }
 
 if (import.meta.main) {
   const event = process.env.EVENT_NAME ?? process.env.GITHUB_EVENT_NAME ?? "push";
   const pr = event === "pull_request";
-  const changed = pr ? changedFiles() : [];
+  const queueBase = event === "merge_group" ? process.env.MERGE_BASE_SHA || undefined : undefined;
+  const changed = pr ? changedFiles() : queueBase ? queueChangedFiles(queueBase) : [];
+  if (queueBase) console.log(`queue diff: ${changed.length} file(s) against ${queueBase}`);
   const scope = pr
     ? collectSources()
     : { sources: new Map<string, string>(), preloadImports: new Set<string>(), tests: [], graph: new Map<string, string[]>() };

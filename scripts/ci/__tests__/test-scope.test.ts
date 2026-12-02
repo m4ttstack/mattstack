@@ -558,6 +558,12 @@ describe("workflow wiring", () => {
     });
   });
 
+  test("checks.yml's scope step fetches the merge group's base and hands it to the script", () => {
+    const step = jobs("checks.yml").scope!.steps!.find((s) => s.run?.includes("scripts/ci/test-scope.ts")) as Step & { env?: Record<string, string> };
+    expect(step.env?.MERGE_BASE_SHA).toBe("${{ github.event.merge_group.base_sha }}");
+    expect(step.run!.indexOf('git fetch --no-tags --depth=1 origin "$MERGE_BASE_SHA"')).toBeLessThan(step.run!.indexOf("scripts/ci/test-scope.ts"));
+  });
+
   test.each(["checks.yml", "e2e.yml"])("every scope output %s reads is one the script writes", (file) => {
     const scope = Object.values(jobs(file)).find((job) => job.outputs)!;
     const written = new Set(["mode", "shards", "extra", "dirs", "always", "plugins", "macos", "macos_runner", ...jobKeys]);
@@ -683,6 +689,33 @@ describe("the scope script's output", () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+
+  function queueRun(base: string): { exitCode: number; out: string[] } {
+    const root = mkdtempSync(join(tmpdir(), "test-scope-queue-"));
+    try {
+      const file = join(root, "out");
+      const run = Bun.spawnSync(["bun", join(ROOT, "scripts/ci/test-scope.ts")], {
+        cwd: ROOT,
+        env: { ...process.env, EVENT_NAME: "merge_group", MERGE_BASE_SHA: base, GITHUB_OUTPUT: file },
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      return { exitCode: run.exitCode, out: existsSync(file) ? readFileSync(file, "utf8").split("\n") : [] };
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+
+  test("a merge queue run with an empty batch diff runs deck and the tray", () => {
+    const run = queueRun("HEAD");
+    expect(run.exitCode).toBe(0);
+    expect(run.out).toContain("deck=true");
+    expect(run.out).toContain("tray=true");
+  });
+
+  test("a merge queue run whose base cannot be diffed fails rather than guessing", () => {
+    expect(queueRun("0".repeat(40)).exitCode).not.toBe(0);
   });
 });
 
@@ -891,10 +924,28 @@ describe("jobsFor", () => {
   const none = { go: false, deck: false, tray: false, e2e: false, glitter: false, website: false };
   const every = { go: true, deck: true, tray: true, e2e: true, glitter: true, website: true };
 
-  test("a push to main or a merge-queue run runs every job", () => {
+  test("a push to main runs every job", () => {
     expect(jobsFor("push", [])).toEqual(every);
     expect(jobsFor("push", ["docs/a.md"])).toEqual(every);
-    expect(jobsFor("merge_group", [])).toEqual(every);
+  });
+
+  describe("a merge-queue run", () => {
+    test("runs every job but deck and the tray, which follow the batch's diff", () => {
+      expect(jobsFor("merge_group", ["lib/daemon.ts", "docs/a.md"])).toEqual({ ...every, deck: false, tray: false });
+    });
+    test("runs deck when the batch reaches deck", () => {
+      expect(jobsFor("merge_group", ["apps/deck/src/main.ts"])).toEqual({ ...every, tray: false });
+      expect(jobsFor("merge_group", ["bun.lock"])).toEqual({ ...every, tray: false });
+    });
+    test("runs the tray compile when the batch reaches the tray", () => {
+      expect(jobsFor("merge_group", ["rt-tray/project.yml"])).toEqual({ ...every, deck: false });
+    });
+    test.each([".github/workflows/checks.yml", "scripts/ci/test-scope.ts"])("runs both when the batch changes %s", (f) => {
+      expect(jobsFor("merge_group", [f])).toEqual(every);
+    });
+    test("runs every job when the batch's diff could not be read", () => {
+      expect(jobsFor("merge_group", [])).toEqual(every);
+    });
   });
 
   test("a website-only PR builds the site and nothing else", () => {
