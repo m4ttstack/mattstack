@@ -280,6 +280,75 @@ describe('CodeSettingPanel', () => {
     expect(await editor()).toHaveValue('// mobile\n');
   });
 
+  it("a save that finishes after the team changes leaves the new team's code open", async () => {
+    let finishSave!: () => void;
+    const a = api(
+      {},
+      {
+        save: vi.fn(
+          () =>
+            new Promise<{ kind: 'saved'; pushError: string | null }>(r => {
+              finishSave = () => r({ kind: 'saved', pushError: null });
+            })
+        ),
+      }
+    );
+    const b = api({}, { load: vi.fn(async () => loadOf('// mobile\n')) });
+    const panel = (x: CodeSettingApi, team: string) => (
+      <CodeSettingPanel
+        settingKey="board.code.ready"
+        signature={{ params: [], returns: 'string | null' }}
+        api={x}
+        team={team}
+      />
+    );
+    const { rerender } = renderWithProviders(panel(a, 'web'));
+    fireEvent.change(await editor(), { target: { value: DEFAULT } });
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    rerender(panel(b, 'mobile'));
+    expect(await editor()).toHaveValue('// mobile\n');
+    finishSave();
+    await new Promise(r => setTimeout(r, 0));
+    expect(await editor()).toHaveValue('// mobile\n');
+  });
+
+  it("a reset that finishes after the team changes leaves the new team's code open", async () => {
+    let finishReset!: () => void;
+    const a = api(
+      {},
+      {
+        reset: vi.fn(
+          () =>
+            new Promise<{ pushError: string | null }>(r => {
+              finishReset = () => r({ pushError: null });
+            })
+        ),
+      }
+    );
+    const b = api({}, { load: vi.fn(async () => loadOf('// mobile\n')) });
+    const panel = (x: CodeSettingApi, team: string) => (
+      <CodeSettingPanel
+        settingKey="board.code.ready"
+        signature={{ params: [], returns: 'string | null' }}
+        api={x}
+        team={team}
+      />
+    );
+    const { rerender } = renderWithProviders(panel(a, 'web'));
+    await editor();
+    await userEvent.click(
+      screen.getByRole('button', { name: /Reset to default/ })
+    );
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Remove team code' })
+    );
+    rerender(panel(b, 'mobile'));
+    expect(await editor()).toHaveValue('// mobile\n');
+    finishReset();
+    await new Promise(r => setTimeout(r, 0));
+    expect(await editor()).toHaveValue('// mobile\n');
+  });
+
   it('holds the editor and the write buttons while a reset is pending', async () => {
     let finish!: (ok: boolean) => void;
     const a = api(
@@ -422,6 +491,7 @@ describe('CodeSettingPanel', () => {
     await userEvent.click(
       screen.getByRole('button', { name: /Reset to default/ })
     );
+    expect(await screen.findByText("Remove the team's code?")).toBeVisible();
     expect(
       await screen.findByText(
         "This removes your team's code for this setting. Every teammate's board goes back to the team's old settings, or the built-in function when none are set."
