@@ -339,10 +339,11 @@ async function signNewOrg(p: Probes, slug: string, username: string, remote: str
   const keys = { [username]: [...new Set([...(listed === "unknown" ? [] : listed.map(bareKey)), bareKey(signer.publicKey)])] };
   const branch = (await checkedOutBranch(p, cwd)) ?? DEFAULT_DATA_BRANCH;
   const git = gitAt(cwd);
-  await signAllScopes({ git, identity, branch, signer, keys, markerLayout: SIGNED_LAYOUT });
+  const parent = await git.run(["rev-parse", "--verify", "-q", "HEAD"]);
+  const { tree } = await signAllScopes({ git, identity, branch, signer, keys, markerLayout: SIGNED_LAYOUT });
   let commit: string;
   try {
-    commit = await commitSignedState(git, cwd, `team: sign the ${slug} org's data`);
+    commit = await commitSignedState(git, cwd, `team: sign the ${slug} org's data`, { tree, branch, parent: parent.code === 0 ? parent.stdout.trim() : null });
   } catch (err) {
     throw gitStepError("git-commit-failed", "git commit", { code: 1, stdout: "", stderr: err instanceof Error ? err.message : String(err) });
   }

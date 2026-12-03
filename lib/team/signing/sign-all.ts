@@ -42,7 +42,7 @@ function markerWithLayout(text: string, layout: number): string {
  * checks the staged files out, so the next commit signs the org into being. A team's first link names the org link
  * signed here, the one that adds it. Refuses, before signing anything, a scope holding a file signing cannot cover.
  */
-export async function signAllScopes(o: { git: Git; identity: OrgIdentity; branch: string; signer: Signer; keys: KeyDirectory; markerLayout: 6 }): Promise<{ manifests: Manifest[] }> {
+export async function signAllScopes(o: { git: Git; identity: OrgIdentity; branch: string; signer: Signer; keys: KeyDirectory; markerLayout: 6 }): Promise<{ manifests: Manifest[]; tree: string }> {
   const { git } = o;
   const marker = await git.run(["show", `:${MARKER_REL}`]);
   if (marker.code !== 0) throw new Error(`the index holds no ${MARKER_REL} to mark as layout ${o.markerLayout}`);
@@ -70,7 +70,9 @@ export async function signAllScopes(o: { git: Git; identity: OrgIdentity; branch
       manifests.push(m);
     }
     await must(git, ["checkout-index", "-f", "--", KEYS_REL, MARKER_REL, ...order.map(manifestPath)]);
-    return { manifests };
+    // The tree the manifests describe, read before anything else can stage: what commitSignedState commits.
+    const tree = (await must(git, ["write-tree"])).trim();
+    return { manifests, tree };
   } catch (err) {
     // The failure that stopped signing is the one reported; a restore that also fails leaves that entry staged.
     for (const [path, entry] of before) await restoreEntry(git, path, entry).catch(() => undefined);
@@ -84,12 +86,17 @@ const COMMIT_TIMEOUT_MS = 30_000;
  * Commits what the index holds as one signed state of the org and returns the commit: the one place an org is signed
  * into being (create, the conversion, a recovery), since commitSigned needs a record those steps have not written yet.
  */
-export async function commitSignedState(git: Git, dir: string, message: string): Promise<string> {
-  // gitAt's command line, with stderr kept and a longer limit for a signing commit; a commit stuck on a prompt fails, never hangs.
-  const r = await runCapture(["git", "--no-replace-objects", "-C", dir, "-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", message], { env: childEnv(), stderr: "pipe", timeoutMs: COMMIT_TIMEOUT_MS });
-  if (r.timedOut) throw new Error(`git commit did not finish within ${COMMIT_TIMEOUT_MS / 1000} s; it may be waiting on a prompt, such as a commit-signing passphrase`);
-  if (r.exitCode !== 0) throw new Error(`git commit failed (exit ${r.exitCode}): ${(r.stderr || r.stdout).trim()}`);
-  return (await must(git, ["rev-parse", "HEAD"])).trim();
+export async function commitSignedState(git: Git, dir: string, message: string, o: { tree: string; branch: string; parent: string | null }): Promise<string> {
+  // The exact tree that was signed, never the live index, which another process may have staged into meanwhile. gitAt's
+  // command line, with stderr kept and a longer limit for a signing commit; a commit stuck on a prompt fails, never hangs.
+  const r = await runCapture(["git", "--no-replace-objects", "-C", dir, "-c", "core.hooksPath=/dev/null", "commit-tree", o.tree, ...(o.parent === null ? [] : ["-p", o.parent]), "-m", message], { env: childEnv(), stderr: "pipe", timeoutMs: COMMIT_TIMEOUT_MS });
+  if (r.timedOut) throw new Error(`git commit-tree did not finish within ${COMMIT_TIMEOUT_MS / 1000} s; it may be waiting on a prompt, such as a commit-signing passphrase`);
+  if (r.exitCode !== 0) throw new Error(`git commit-tree failed (exit ${r.exitCode}): ${(r.stderr || r.stdout).trim()}`);
+  const commit = r.stdout.trim();
+  // Moves the branch only while it still sits where the signing started, so a commit made meanwhile is never lost.
+  const moved = await git.run(["update-ref", `refs/heads/${o.branch}`, commit, o.parent ?? ""]);
+  if (moved.code !== 0) throw new Error(`the ${o.branch} branch moved while rt signed the org, so rt did not commit`);
+  return commit;
 }
 
 /**

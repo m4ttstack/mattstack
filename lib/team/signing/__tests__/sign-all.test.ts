@@ -10,7 +10,7 @@ import { gitAt } from "../git.ts";
 import { KEYS_REL, manifestHash, signedBytes } from "../manifest.ts";
 import { scopesAt } from "../scopes.ts";
 import { checkShape } from "../sign-scope.ts";
-import { dropSignedStateIfUnchanged, forgetSignedOrigin, recordSignedOrigin, signAllScopes } from "../sign-all.ts";
+import { commitSignedState, dropSignedStateIfUnchanged, forgetSignedOrigin, recordSignedOrigin, signAllScopes } from "../sign-all.ts";
 import { fileSigner, verifySig, type Signer } from "../sshsig.ts";
 import { loadTrustRecord, withTrustLock, writeFileDurably } from "../trust-store.ts";
 import type { OrgIdentity } from "../types.ts";
@@ -41,6 +41,33 @@ async function signedWorld() {
 }
 
 const show = (w: ReturnType<typeof orgWorld>, path: string) => w.git("show", `HEAD:${path}`);
+
+describe("commitSignedState", () => {
+  test("commits the tree that was signed, leaving an edit another process staged meanwhile staged and out of it", async () => {
+    const w = orgWorld();
+    const git = gitAt(w.root);
+    const parent = w.git("rev-parse", "HEAD").trim();
+    const { tree } = await signAllScopes({ git, identity, branch: "main", signer, keys: { dev1: [signer.publicKey] }, markerLayout: 6 });
+    writeFileSync(join(w.root, "mattstack/org/notes.md"), "staged meanwhile\n");
+    w.git("add", "mattstack/org/notes.md");
+    const commit = await commitSignedState(git, w.root, "sign", { tree, branch: "main", parent });
+    expect(w.git("rev-parse", `${commit}^{tree}`).trim()).toBe(tree);
+    expect(w.git("rev-parse", "HEAD").trim()).toBe(commit);
+    expect(w.git("diff", "--cached", "--name-only").trim()).toBe("mattstack/org/notes.md");
+    await recordSignedOrigin({ git, org: "acme", identity, branch: "main", commit });
+  });
+
+  test("never moves a branch that moved while it signed", async () => {
+    const w = orgWorld();
+    const git = gitAt(w.root);
+    const parent = w.git("rev-parse", "HEAD").trim();
+    const { tree } = await signAllScopes({ git, identity, branch: "main", signer, keys: { dev1: [signer.publicKey] }, markerLayout: 6 });
+    w.git("commit", "-q", "--allow-empty", "-m", "moved meanwhile");
+    const moved = w.git("rev-parse", "HEAD").trim();
+    await expect(commitSignedState(git, w.root, "sign", { tree, branch: "main", parent })).rejects.toThrow(/moved/);
+    expect(w.git("rev-parse", "HEAD").trim()).toBe(moved);
+  });
+});
 
 describe("dropSignedStateIfUnchanged", () => {
   test("takes back a signed commit only while it is HEAD and the copy is clean", async () => {

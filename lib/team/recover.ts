@@ -312,7 +312,8 @@ export async function recoverOrg(o: RecoverInput): Promise<RecoverResult> {
     const link = await signScope({ org: o.identity, branch: o.branch, scope: "org", prev, entries: snap.entries, signer: o.signer });
     writeFileSync(join(o.dir, manifestPath("org")), serializeManifest(link));
     await must(git, ["add", "--", manifestPath("org")]);
-    commit = await commitSignedState(git, o.dir, `org: recover the org for ${o.owners.join(", ")}`);
+    const tree = (await must(git, ["write-tree"])).trim();
+    commit = await commitSignedState(git, o.dir, `org: recover the org for ${o.owners.join(", ")}`, { tree, branch: o.branch, parent: tip });
   } catch (err) {
     clearPending(o.org);
     throw err;

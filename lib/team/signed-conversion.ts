@@ -261,8 +261,8 @@ export async function writeSignedConversion(o: {
   if ((await read(git, ["rev-parse", "HEAD"]))?.trim() !== plan.head || (await branchOf(git)) !== plan.branch || (await read(git, ["status", "--porcelain", "--untracked-files=all"])) !== "") {
     throw new SignedConversionRefusal("The clone changed while you confirmed, so nothing was signed", "Run the script again so the review shows what will be signed.");
   }
-  await signAllScopes({ git, identity: plan.identity, branch: plan.branch, signer, keys: plan.keys, markerLayout: SIGNED_LAYOUT });
-  const signedAt = await commitSignedState(git, plan.dir, `org: sign the org's data (layout ${SIGNED_LAYOUT})`);
+  const { tree } = await signAllScopes({ git, identity: plan.identity, branch: plan.branch, signer, keys: plan.keys, markerLayout: SIGNED_LAYOUT });
+  const signedAt = await commitSignedState(git, plan.dir, `org: sign the org's data (layout ${SIGNED_LAYOUT})`, { tree, branch: plan.branch, parent: plan.head });
   const record = await recordSignedOrigin({ git, org: plan.org, identity: plan.identity, branch: plan.branch, commit: signedAt });
   try {
     await (o.push ?? ((d, b) => gitPush(d, b, rtCredential, signedAt)))(plan.dir, plan.branch);
