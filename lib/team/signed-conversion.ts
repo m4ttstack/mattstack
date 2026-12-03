@@ -262,6 +262,10 @@ export async function writeSignedConversion(o: {
       throw new SignedConversionRefusal("rt could not tell whether the push landed, so the conversion stays on this Mac", `${err instanceof Error ? err.message : String(err)}. Run the script again with --write once origin answers: it publishes the conversion, or takes it back if origin moved.`);
     }
     if (await landedOn(git, signedAt, tip)) return { commit: signedAt, record };
+    // Taking it back resets the clone: a commit or a change made while the push was pending keeps the conversion instead.
+    if ((await read(git, ["rev-parse", "HEAD"]))?.trim() !== signedAt || (await read(git, ["status", "--porcelain", "--untracked-files=all"])) !== "") {
+      throw new SignedConversionRefusal("The push did not go through, and the clone has changes made since, so rt left the conversion in place", `${err instanceof Error ? err.message : String(err)}. Commit or set those changes aside, then run the script again with --write: it publishes the conversion, or takes it back if origin moved.`);
+    }
     await dropSignedState(git, plan.head);
     const undone = await forgetSignedOrigin(plan.org, plan.branch, signedAt).then(() => "", (e: unknown) => ` rt could not take back this Mac's record of it (${e instanceof Error ? e.message : String(e)}).`);
     throw new SignedConversionRefusal("The push did not go through, so rt took the conversion back", `${err instanceof Error ? err.message : String(err)}. Nothing changed on origin; run the script again.${undone}`);

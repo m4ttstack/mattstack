@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { execFileSync } from "child_process";
-import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { stripJsonc } from "../../lib/jsonc.ts";
@@ -192,6 +192,18 @@ describe("writing", () => {
     expect(head).not.toBe(plan.head);
     expect(loadTrustRecord("acme", "main")?.state.start).toBe(head);
     expect(await unpublishedConversion(w.root)).toMatchObject({ head });
+  });
+
+  test("an edit saved while the push is pending is never reset away when origin refuses the conversion", async () => {
+    const w = world();
+    const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });
+    const push = async () => {
+      writeFileSync(join(w.root, "mattstack/org/settings.org.jsonc"), "{}\n// saved while the push was pending\n");
+      throw new Error("origin refused");
+    };
+    await expect(writeSignedConversion({ plan, signer: dev1, confirm: async () => true, push, originTip: async () => plan.head })).rejects.toThrow(/left the conversion in place/);
+    expect(readFileSync(join(w.root, "mattstack/org/settings.org.jsonc"), "utf8")).toBe("{}\n// saved while the push was pending\n");
+    expect(w.git("rev-parse", "HEAD").trim()).not.toBe(plan.head);
   });
 
   test("a teammate's push that lands after the review is caught after the confirmation, before anything is signed", async () => {
