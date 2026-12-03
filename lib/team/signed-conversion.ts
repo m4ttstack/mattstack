@@ -12,7 +12,9 @@ import { runCapture, childEnv } from "../subprocess.ts";
 import * as out from "../ui/out.ts";
 import type { Block } from "../ui/protocol.ts";
 import { gitWithRtCredential } from "./git-credential.ts";
+import { shellQuote } from "./org-branch.ts";
 import { parseMarker } from "./org-marker.ts";
+import { withoutUrls } from "./redact.ts";
 import { orgIdentityOf } from "./signing/anchor.ts";
 import { MARKER_REL, type KeyDirectory } from "./signing/authority.ts";
 import { gitAt, type Git } from "./signing/git.ts";
@@ -90,13 +92,13 @@ async function lastAuthors(git: Git): Promise<Map<string, string>> {
  * layout 5, an admin who is not an admin or org owner there, a detached HEAD, a remote with no forge identity, and a
  * forge whose key list cannot be read for someone.
  */
-export async function planSignedConversion(o: { dir: string; admin: string; forgeKeys: ForgeKeys }): Promise<ConversionPlan> {
+export async function planSignedConversion(o: { dir: string; admin: string; forgeKeys: ForgeKeys; rtCredential?: boolean }): Promise<ConversionPlan> {
   const git = gitAt(o.dir);
   const marker = parseMarker(await read(git, ["show", `HEAD:${MARKER_REL}`]));
   if (marker.kind !== "org") throw new SignedConversionRefusal("This is not a mattstack org repo", `${MARKER_REL} at HEAD does not name an org.`);
   if (marker.layout === SIGNED_LAYOUT) {
     if ((await unpublishedConversion(o.dir)) !== null) {
-      throw new SignedConversionRefusal("This Mac signed the org but never published the conversion", "Run the script again with --write: it publishes the conversion if origin has not moved since, or takes it back so you can convert again.", `bun scripts/move-to-signed-data.ts ${o.dir} --admin ${o.admin} --write`);
+      throw new SignedConversionRefusal("This Mac signed the org but never published the conversion", "Run the script again with --write: it publishes the conversion if origin has not moved since, or takes it back so you can convert again.", `bun scripts/move-to-signed-data.ts ${shellQuote(o.dir)} --admin ${shellQuote(o.admin)} --write`);
     }
     throw new SignedConversionRefusal("This org's data is already signed");
   }
@@ -107,9 +109,13 @@ export async function planSignedConversion(o: { dir: string; admin: string; forg
   const branch = (await read(git, ["symbolic-ref", "-q", "--short", "HEAD"]))?.trim() ?? "";
   if (branch === "") throw new SignedConversionRefusal("The clone has no branch checked out", "Check out the org's data branch.");
   // origin's main names the data branch every Mac reads (layout 4 and up), or holds the data itself; a trial names itself.
-  const pointer = parseMarker(await read(git, ["show", `refs/remotes/origin/main:${MARKER_REL}`]));
-  const dataBranch = pointer.kind === "org" ? (pointer.dataBranch ?? "main") : null;
-  if (dataBranch !== null && branch !== dataBranch) {
+  // Fetched now: rt's own clones often track the data branch alone.
+  const fetchMain = await gitArgs(o.dir, ["fetch", "-q", "origin", "+refs/heads/main:refs/remotes/origin/main"], o.rtCredential ?? false);
+  const fetched = await runCapture(fetchMain.argv, { env: fetchMain.env, stderr: "pipe" });
+  const pointer = parseMarker(fetched.exitCode === 0 ? await read(git, ["show", `refs/remotes/origin/main:${MARKER_REL}`]) : null);
+  if (pointer.kind !== "org") throw new SignedConversionRefusal("rt could not read which branch holds the org's data", fetched.exitCode === 0 ? `origin's main has no readable ${MARKER_REL}.` : withoutUrls(fetched.stderr.trim()) || "Fetching origin's main failed.");
+  const dataBranch = pointer.dataBranch ?? "main";
+  if (branch !== dataBranch) {
     throw new SignedConversionRefusal(`This copy is on ${branch}, not the org's data branch ${dataBranch}`, "The conversion signs the branch every Mac reads, so it runs there.", `rt team branch use ${dataBranch}`);
   }
   const remote = (await read(git, ["config", "--get", "remote.origin.url"]))?.trim() ?? "";
@@ -235,8 +241,8 @@ export async function writeSignedConversion(o: {
     // A push can land and still report an error (a connection dropped after the ref moved): origin then holds the conversion.
     if ((await originTip(plan.dir, plan.branch).catch(() => null)) === signedAt) return { commit: signedAt, record };
     await dropSignedState(git, plan.head);
-    await forgetSignedOrigin(plan.org, plan.branch, signedAt);
-    throw new SignedConversionRefusal("The push did not go through, so rt took the conversion back", `${err instanceof Error ? err.message : String(err)}. Nothing changed on this Mac or on origin; run the script again.`);
+    const undone = await forgetSignedOrigin(plan.org, plan.branch, signedAt).then(() => "", (e: unknown) => ` rt could not take back this Mac's record of it (${e instanceof Error ? e.message : String(e)}).`);
+    throw new SignedConversionRefusal("The push did not go through, so rt took the conversion back", `${err instanceof Error ? err.message : String(err)}. Nothing changed on origin; run the script again.${undone}`);
   }
   return { commit: signedAt, record };
 }
@@ -273,7 +279,8 @@ export async function resumeSignedConversion(o: { dir: string; org: string; bran
   const originTip = o.originTip ?? ((d: string, b: string) => fetchOriginTip(d, b, rtCredential));
   const parent = (await read(git, ["rev-parse", `${o.head}^`]))?.trim() ?? "";
   const tip = await originTip(o.dir, o.branch);
-  if (tip === o.head) return { published: o.head };
+  // Origin holds the conversion when its tip is it or builds on it (a push that landed before a teammate's).
+  if (tip !== "" && (tip === o.head || (await git.run(["merge-base", "--is-ancestor", o.head, tip])).code === 0)) return { published: o.head };
   if (tip === parent) {
     try {
       await (o.push ?? ((d, b) => gitPush(d, b, rtCredential)))(o.dir, o.branch);

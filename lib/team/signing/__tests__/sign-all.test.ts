@@ -117,13 +117,16 @@ describe("recordSignedOrigin", () => {
     await recordSignedOrigin({ git, org: "acme", identity, branch: "main", commit });
     mkdirSync(join(trustBranchDir("acme", "main"), "org"), { recursive: true });
     let ran = false;
+    let ranWhileLocked: boolean | null = null;
+    let waiting: Promise<void> = Promise.resolve();
     await withTrustLock("acme", "main", async () => {
-      const waiting = forgetSignedOrigin("acme", "main", commit).then(() => { ran = true; });
+      waiting = forgetSignedOrigin("acme", "main", commit).then(() => { ran = true; });
       await new Promise((r) => setTimeout(r, 300));
-      expect(ran).toBe(false);
-      return waiting;
-    }).catch(() => undefined);
-    await forgetSignedOrigin("acme", "main", commit);
+      ranWhileLocked = ran;
+    });
+    await waiting;
+    expect(ranWhileLocked as boolean | null).toBe(false);
+    expect(ran).toBe(true);
     expect(existsSync(trustBranchDir("acme", "main"))).toBe(false);
   });
 

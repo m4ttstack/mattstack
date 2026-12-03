@@ -135,7 +135,6 @@ export async function forgetTrustRecord(org: string, branch: string, made: Trust
   });
 }
 
-/** Puts a record's exact text back, as atomically as a save; the caller holds the record lock. */
 /**
  * Takes back a record a signer wrote for `commit` (its walk starts there) with its served copies, under the trust lock
  * and durably; a record that starts anywhere else is left alone.
@@ -155,6 +154,7 @@ export async function forgetRecordStartingAt(org: string, branch: string, commit
   });
 }
 
+/** Puts a record's exact text back, as atomically as a save; the caller holds the record lock. */
 export function writeTrustRecordText(org: string, branch: string, text: string): void {
   const path = trustRecordPath(org, branch);
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });

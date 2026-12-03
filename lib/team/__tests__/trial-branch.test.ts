@@ -488,6 +488,25 @@ describe("useBranch on a signed org", () => {
     }
   }, 120_000);
 
+  test("a trial push that reports an error but landed on origin keeps the trial and its record", async () => {
+    const { w, opts, keyDir } = await signedDataBranch();
+    try {
+      w.git("push", "-q", "origin", "mattstack:refs/heads/trial-1");
+      const exec = w.p.exec;
+      w.p.exec = async (argv, o) => {
+        const r = await exec(argv, o);
+        return argv.includes("push") && argv.includes("HEAD:refs/heads/trial-1") ? { code: 1, stdout: "", stderr: "the connection dropped after the push" } : r;
+      };
+      await useBranch(w.p, "acme", "trial-1", opts);
+      const head = w.git("rev-parse", "HEAD").trim();
+      expect(w.atOrigin("rev-parse", "refs/heads/trial-1").trim()).toBe(head);
+      expect(loadTrustRecord("acme", "trial-1")?.state.start).toBe(head);
+      expect(w.git("symbolic-ref", "--short", "HEAD").trim()).toBe("trial-1");
+    } finally {
+      rmSync(keyDir, { recursive: true, force: true });
+    }
+  }, 120_000);
+
   test("a trial leaves the org's bootstrap marker as it was", async () => {
     const { w, opts, keyDir } = await signedDataBranch();
     try {

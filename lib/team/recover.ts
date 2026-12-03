@@ -189,8 +189,19 @@ function readMarker(org: string): string | null {
 
 /** Takes back the record and marker recordSignedOrigin wrote for `commit`, and puts back a marker that was there before. */
 async function undoRecord(org: string, branch: string, commit: string, marked: string | null): Promise<void> {
-  await forgetSignedOrigin(org, branch, commit);
-  if (marked !== null) writeFileDurably(bootstrappedPath(org), marked);
+  try {
+    await forgetSignedOrigin(org, branch, commit);
+  } finally {
+    if (marked !== null) writeFileDurably(bootstrappedPath(org), marked);
+  }
+}
+
+/** Runs a rollback step and returns what to add to the error that caused it, so its own failure never hides that one. */
+async function alsoUndo(step: () => Promise<void>): Promise<string> {
+  return step().then(
+    () => "",
+    (e: unknown) => `\nrt could not take back this Mac's record of it: ${e instanceof Error ? e.message : String(e)}`,
+  );
 }
 
 async function fetchedTip(git: Git, branch: string): Promise<string | null> {
@@ -300,8 +311,8 @@ export async function recoverOrg(o: RecoverInput): Promise<RecoverResult> {
       saved = await recordSignedOrigin({ git, org: o.org, identity: o.identity, branch: o.branch, commit });
     } catch (err) {
       await dropSignedState(git, tip);
-      await undoRecord(o.org, o.branch, commit, marked);
-      throw new UserActionableError("recover-not-recorded", "rt could not record the recovery on this Mac, so it took it back and nothing changed", {}, { log: err instanceof Error ? err.message : String(err) });
+      const undone = await alsoUndo(() => undoRecord(o.org, o.branch, commit, marked));
+      throw new UserActionableError("recover-not-recorded", "rt could not record the recovery on this Mac, so it took it back and nothing changed", {}, { log: `${err instanceof Error ? err.message : String(err)}${undone}` });
     }
   }
   try {
@@ -311,8 +322,8 @@ export async function recoverOrg(o: RecoverInput): Promise<RecoverResult> {
     const landed = await (o.originTip ?? ((_d: string, b: string) => fetchedTip(git, b)))(o.dir, o.branch).catch(() => null);
     if (landed === commit) return finish(o, { commit, record, walked, saved, prior, teams, dropped: recovered.dropped });
     await dropSignedState(git, tip);
-    if (record === null) await undoRecord(o.org, o.branch, commit, marked);
-    throw new UserActionableError("recover-push-failed", "rt could not push the recovery, so it took it back and nothing changed", {}, { log: err instanceof Error ? err.message : String(err) });
+    const undone = record === null ? await alsoUndo(() => undoRecord(o.org, o.branch, commit, marked)) : "";
+    throw new UserActionableError("recover-push-failed", "rt could not push the recovery, so it took it back and nothing changed", {}, { log: `${err instanceof Error ? err.message : String(err)}${undone}` });
   }
   return finish(o, { commit, record, walked, saved, prior, teams, dropped: recovered.dropped });
 }

@@ -74,6 +74,8 @@ describe("planning", () => {
     const w = world();
     w.git("checkout", "-q", "-b", "trial-1");
     w.git("push", "-q", "origin", "trial-1");
+    // rt's own clones often fetch the data branch alone, so origin's main may not be tracked here at all.
+    w.git("update-ref", "-d", "refs/remotes/origin/main");
     await expect(planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) })).rejects.toMatchObject({ message: expect.stringContaining("not the org's data branch main"), next: "rt team branch use main" });
   });
 
@@ -172,6 +174,23 @@ describe("writing", () => {
     expect(await resumeSignedConversion({ ...stopped!, dir: w.root })).toEqual({ published: done.commit });
     expect(w.atOrigin("rev-parse", "main").trim()).toBe(done.commit);
     expect(await unpublishedConversion(w.root)).toBeNull();
+  });
+
+  test("a stopped conversion that landed on origin, with a teammate's push on top, is kept as published", async () => {
+    const w = world();
+    const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });
+    const done = await writeSignedConversion({ plan, signer: dev1, confirm: async () => true, push: async () => undefined });
+    if (!("commit" in done)) throw new Error("declined");
+    // The push landed but this clone never saw it: pushed by URL, so the tracking ref stays put.
+    w.git("push", "-q", w.remote, "HEAD:main");
+    w.git("checkout", "-q", "-b", "teammate");
+    w.git("commit", "-q", "--allow-empty", "-m", "a teammate's change");
+    w.git("push", "-q", w.remote, "teammate:main");
+    w.git("checkout", "-q", "main");
+    const stopped = (await unpublishedConversion(w.root))!;
+    expect(stopped).not.toBeNull();
+    expect(await resumeSignedConversion({ ...stopped, dir: w.root })).toEqual({ published: done.commit });
+    expect(loadTrustRecord("acme", "main")?.state.start).toBe(done.commit);
   });
 
   test("a stopped conversion behind a teammate's push is taken back, record and marker too, so it can run again", async () => {

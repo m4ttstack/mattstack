@@ -192,12 +192,19 @@ async function signAndPublish(o: TrialSign): Promise<void> {
     throw new UserActionableError("trial-branch-unsigned", `rt switched to ${name} but could not sign it for its own name`, {}, { why: made.held.map((h) => h.why).join(" ") || "Nothing was signed.", next: `rt team branch use ${name}` });
   }
   // Recorded before it leaves, so origin never holds a signed trial this Mac has no record of; a failed push takes both back.
-  await recordSignedOrigin({ git, org: slug, identity: dataRecord.identity, branch: name, commit: made.commit, bootstrap: false });
+  try {
+    await recordSignedOrigin({ git, org: slug, identity: dataRecord.identity, branch: name, commit: made.commit, bootstrap: false });
+  } catch (err) {
+    await dropSignedState(git, before);
+    await forgetRecordStartingAt(slug, name, made.commit).catch(() => undefined);
+    throw err;
+  }
   const push = gitWithRtCredential(["push", "-q", "origin", `HEAD:refs/heads/${name}`], Boolean(token), ENV, { remote });
   const pushed = await p.exec(push.argv, { cwd: dir, env: push.env });
-  if (pushed.code !== 0) {
+  // A push can land and still report an error (a connection dropped after the ref moved): origin then holds the trial.
+  if (pushed.code !== 0 && (await fetchTip(p, dir, name, token, remote, "").catch(() => null)) !== made.commit) {
     await dropSignedState(git, before);
-    await forgetRecordStartingAt(slug, name, made.commit);
+    await forgetRecordStartingAt(slug, name, made.commit).catch(() => undefined);
     throw new UserActionableError("trial-branch-failed", `rt could not publish the ${name} trial it signed`, {}, { next: `rt team branch use ${name}`, log: withoutUrls(`${pushed.stdout}\n${pushed.stderr}`.trim()) });
   }
 }

@@ -82,7 +82,7 @@ async function main(): Promise<void> {
     }
     return;
   }
-  const plan = await guarded(() => planSignedConversion({ dir: repo.path, admin: adminName, forgeKeys: async (u) => (ref === null ? "unknown" : listSigningKeys(p, ref, u)) }));
+  const plan = await guarded(() => planSignedConversion({ dir: repo.path, admin: adminName, rtCredential: token !== null, forgeKeys: async (u) => (ref === null ? "unknown" : listSigningKeys(p, ref, u)) }));
   // rt reads, pulls and publishes the clone under ~/.mattstack/orgs, so a conversion made in any other clone would never reach the org.
   if (repo.path !== orgDir(plan.org) || currentOrg() !== plan.org) {
     refuse("Run this on the org clone rt reads", undefined, `bun scripts/move-to-signed-data.ts ~/.mattstack/orgs/${plan.org} --admin ${shellQuote(adminName)}`);
