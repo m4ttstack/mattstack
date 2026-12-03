@@ -1,4 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { execFileSync } from "child_process";
+import { childEnv } from "../../../subprocess.ts";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
@@ -98,7 +100,7 @@ describe("moveCheckoutOn", () => {
     w.git("checkout", "-q", "main");
     const lock = join(w.git("rev-parse", "--absolute-git-dir").trim(), "HEAD.lock");
     writeFileSync(lock, "");
-    expect(await moveCheckoutOn(git, "main", parent, commit)).toBe("moved");
+    expect(await moveCheckoutOn(git, "main", parent, commit)).toEqual({ locked: lock });
     expect(existsSync(join(w.root, KEYS_REL))).toBe(false);
     rmSync(lock);
     expect(await moveCheckoutOn(git, "main", parent, commit)).toBeNull();
@@ -106,15 +108,48 @@ describe("moveCheckoutOn", () => {
     expect(existsSync(lock)).toBe(false);
   });
 
-  test("a commit whose copy switched branch puts its branch back and refuses", async () => {
+  test("on a reftable repo the branch check reads HEAD through git, so a signing on the branch moves the copy", async () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), "rt-reftable-")));
+    try {
+      const g = (...args: string[]) => execFileSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.test", ...args], { env: childEnv(), encoding: "utf8" });
+      execFileSync("git", ["init", "-q", "-b", "main", "--ref-format=reftable", dir], { env: childEnv() });
+      writeFileSync(join(dir, "a.txt"), "one\n");
+      g("add", "a.txt");
+      g("commit", "-q", "-m", "one");
+      const from = g("rev-parse", "HEAD").trim();
+      writeFileSync(join(dir, "a.txt"), "two\n");
+      g("add", "a.txt");
+      g("commit", "-q", "-m", "two");
+      const to = g("rev-parse", "HEAD").trim();
+      g("read-tree", "-m", "-u", to, from);
+      expect(await moveCheckoutOn(gitAt(dir), "main", from, to)).toBeNull();
+      expect(readFileSync(join(dir, "a.txt"), "utf8")).toBe("two\n");
+      g("checkout", "-q", "-b", "other");
+      expect(await moveCheckoutOn(gitAt(dir), "main", to, from)).toBe("moved");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a lock another git left behind is named with how to clear it, never read as a branch switch", async () => {
     const w = orgWorld();
     const git = gitAt(w.root);
     const parent = w.git("rev-parse", "HEAD").trim();
     const { tree } = await signAllScopes({ git, base: parent, identity, branch: "main", signer, keys: keys(), markerLayout: 6 });
     const lock = join(w.git("rev-parse", "--absolute-git-dir").trim(), "HEAD.lock");
     writeFileSync(lock, "");
-    await expect(commitSignedState(git, w.root, "sign", { tree, branch: "main", parent })).rejects.toThrow(/switched|moved/);
+    await expect(commitSignedState(git, w.root, "sign", { tree, branch: "main", parent })).rejects.toThrow(/HEAD\.lock.*remove it/);
     rmSync(lock);
+    expect(w.git("rev-parse", "main").trim()).toBe(parent);
+  });
+
+  test("a commit whose copy switched branch puts its branch back and refuses", async () => {
+    const w = orgWorld();
+    const git = gitAt(w.root);
+    const parent = w.git("rev-parse", "HEAD").trim();
+    const { tree } = await signAllScopes({ git, base: parent, identity, branch: "main", signer, keys: keys(), markerLayout: 6 });
+    w.git("symbolic-ref", "HEAD", "refs/heads/elsewhere");
+    await expect(commitSignedState(git, w.root, "sign", { tree, branch: "main", parent })).rejects.toThrow(/not on the main branch|switched/);
     expect(w.git("rev-parse", "main").trim()).toBe(parent);
   });
 });

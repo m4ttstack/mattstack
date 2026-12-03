@@ -1,8 +1,15 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
+import { execFileSync } from "child_process";
+import { writeFileSync } from "fs";
+import { join } from "path";
+import { childEnv } from "../../../subprocess.ts";
+import { cleanupOrgWorlds } from "../../__tests__/org-world.ts";
+import { chainWorld } from "./chain-world.ts";
+import { walkToHead } from "./records.ts";
 import type { ExecResult } from "../../../setup/probes.ts";
 import { fakeProbes } from "../../../setup/__tests__/fakes.ts";
 import { forgeRefOf } from "../forge-call.ts";
-import { readRootPin, ROOT_PIN_NAME, writeRootPin } from "../root-pin.ts";
+import { acceptedRoot, readRootPin, ROOT_PIN_NAME, writeRootPin } from "../root-pin.ts";
 
 const SHA = "a".repeat(40);
 const notFound: ExecResult = { code: 1, stdout: '{"message":"Not Found"}', stderr: "gh: Not Found (HTTP 404)" };
@@ -71,3 +78,23 @@ for (const provider of ["github", "gitlab"] as const) {
     });
   });
 }
+
+describe("acceptedRoot", () => {
+  afterEach(() => cleanupOrgWorlds());
+
+  test("an anchored record never pins a back-dated copy of the root that a merge made the first parent of its line", async () => {
+    const w = await chainWorld();
+    const env = { ...childEnv(), GIT_COMMITTER_DATE: "2001-01-01T00:00:00Z", GIT_AUTHOR_DATE: "2001-01-01T00:00:00Z" };
+    const copy = execFileSync("git", ["-C", w.root, "commit-tree", `${w.conversion}^{tree}`, "-p", `${w.conversion}^`, "-m", "back-dated"], { env, encoding: "utf8" }).trim();
+    const legit = (await w.change({ scope: "org", edit: (root) => writeFileSync(join(root, "mattstack/org/notes.md"), "one\n"), signer: "owner1" })).commit;
+    const merge = w.git_("commit-tree", `${legit}^{tree}`, "-p", copy, "-p", legit, "-m", "merge").trim();
+    w.git_("reset", "-q", "--hard", merge);
+    await w.change({ scope: "org", edit: (root) => writeFileSync(join(root, "mattstack/org/notes.md"), "two\n"), signer: "owner1" });
+    const walked = await walkToHead(w);
+    // An anchored Mac's record starts at its anchor's mark, not at the root.
+    const anchored = { ...walked, state: { ...walked.state, start: legit } };
+    const root = await acceptedRoot(w.git, anchored, w.git_("rev-parse", "HEAD").trim());
+    expect(root).not.toBe(copy);
+    expect([w.conversion, null]).toContain(root);
+  });
+});

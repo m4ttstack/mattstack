@@ -336,7 +336,7 @@ export async function pinAcceptedRoot(dir: string, pin: PinRoot): Promise<{ root
   }
   if (record === null) throw new SignedConversionRefusal("This Mac has no trust record for the org, so it cannot tell which commit is the org's first signed state", "Run it from a Mac that trusts the org's signed data.", "rt team pull");
   const root = await acceptedRoot(git, record, head);
-  if (root === null) throw new SignedConversionRefusal("The chain this Mac accepted does not reach the org's first signed state in this clone", "Pull the org, then run this again.", "rt team pull");
+  if (root === null) throw new SignedConversionRefusal("rt cannot tell which commit holds the org's first signed state from this Mac", "The chain this Mac accepted does not reach it in this clone, or more than one commit holds it and none is this Mac's own start. Pull the org and run this again, or run it from the Mac that converted or created the org.", "rt team pull");
   const r = await pin(root).catch((err: unknown) => ({ refused: err instanceof Error ? err.message : String(err) }));
   return r === "written" ? { root } : { root, refused: r.refused };
 }

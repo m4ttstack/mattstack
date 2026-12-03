@@ -1,5 +1,5 @@
 import { randomUUID } from "crypto";
-import { closeSync, openSync, readFileSync, rmSync } from "fs";
+import { closeSync, existsSync, openSync, readFileSync, rmSync } from "fs";
 import { dirname, join } from "path";
 import { childEnv, runCapture } from "../../subprocess.ts";
 import { bootstrappedPath, trustRecordPath } from "../../../packages/rt-client/src/settings/trust-paths.ts";
@@ -98,26 +98,46 @@ async function moveCheckout(git: Git, from: string | null, to: string | null): P
   return status.split("\n").filter((l) => l.trim() !== "").map((l) => l.slice(3));
 }
 
-/**
- * moveCheckout while `branch` is checked out, holding git's own HEAD.lock, so a checkout in another terminal cannot switch
- * branch until the copy has moved: the move depends on the HEAD it read. "moved" when HEAD names another branch or another
- * git holds the lock, with nothing changed.
- */
-export async function moveCheckoutOn(git: Git, branch: string, from: string | null, to: string | null): Promise<string[] | null | "moved"> {
+/** The lock git takes to change HEAD: HEAD.lock, or the reftable stack's lock on a reftable repo. */
+async function headLockPath(git: Git): Promise<string> {
   const gitDir = (await must(git, ["rev-parse", "--absolute-git-dir"])).trim();
-  const lock = join(gitDir, "HEAD.lock");
+  const reftable = (await git.run(["rev-parse", "--show-ref-format"])).stdout.trim() === "reftable";
+  return reftable ? join(gitDir, "reftable", "tables.list.lock") : join(gitDir, "HEAD.lock");
+}
+
+const lockedError = (lock: string) => new Error(`another git process holds ${lock}, so rt did not commit; if no git is running, remove it (rm ${lock}) and run this again`);
+
+/** Signals that end a run while it holds a git lock, which is removed on the way out so git is not left blocked. */
+const LOCK_SIGNALS: NodeJS.Signals[] = ["SIGINT", "SIGTERM", "SIGHUP"];
+
+/**
+ * moveCheckout while `branch` is checked out, holding the lock git takes to change HEAD (HEAD.lock, or the reftable
+ * stack's lock), so a checkout in another terminal cannot switch branch until the copy has moved: the move depends on
+ * the HEAD it read, through git. "moved" when HEAD names another branch; `locked` when another git holds the lock.
+ * Either way nothing changed.
+ */
+export async function moveCheckoutOn(git: Git, branch: string, from: string | null, to: string | null): Promise<string[] | null | "moved" | { locked: string }> {
+  const lock = await headLockPath(git);
   let fd: number;
   try {
     fd = openSync(lock, "wx");
   } catch {
-    return "moved";
+    return { locked: lock };
   }
+  const release = () => rmSync(lock, { force: true });
+  const onSignal = (signal: NodeJS.Signals) => {
+    release();
+    for (const s of LOCK_SIGNALS) process.removeListener(s, onSignal);
+    process.kill(process.pid, signal);
+  };
+  for (const s of LOCK_SIGNALS) process.on(s, onSignal);
   try {
-    if (readFileSync(join(gitDir, "HEAD"), "utf8").trim() !== `ref: refs/heads/${branch}`) return "moved";
+    if ((await git.run(["symbolic-ref", "-q", "HEAD"])).stdout.trim() !== `refs/heads/${branch}`) return "moved";
     return await moveCheckout(git, from, to);
   } finally {
+    for (const s of LOCK_SIGNALS) process.removeListener(s, onSignal);
     closeSync(fd);
-    rmSync(lock, { force: true });
+    release();
   }
 }
 
@@ -141,11 +161,16 @@ export async function commitSignedState(git: Git, dir: string, message: string, 
   if (r.exitCode !== 0) throw new Error(`git commit-tree failed (exit ${r.exitCode}): ${(r.stderr || r.stdout).trim()}`);
   const commit = r.stdout.trim();
   const ref = `refs/heads/${o.branch}`;
-  if ((await git.run(["update-ref", ref, commit, o.parent ?? ""])).code !== 0) throw new Error(`the ${o.branch} branch moved while rt signed the org, so rt did not commit`);
+  if ((await git.run(["update-ref", ref, commit, o.parent ?? ""])).code !== 0) {
+    const lock = await headLockPath(git);
+    if (existsSync(lock)) throw lockedError(lock);
+    throw new Error(`the ${o.branch} branch moved while rt signed the org, so rt did not commit`);
+  }
   const blocked = await moveCheckoutOn(git, o.branch, o.from ?? o.parent, commit);
   if (blocked !== null) {
     await git.run(o.parent === null ? ["update-ref", "-d", ref, commit] : ["update-ref", ref, o.parent, commit]);
     if (blocked === "moved") throw new Error(`the copy switched off the ${o.branch} branch while rt signed the org, so rt did not commit`);
+    if (!Array.isArray(blocked)) throw lockedError(blocked.locked);
     throw new Error(`${blocked.length > 0 ? blocked.join(", ") : "the copy"} changed while rt signed the org, so rt did not commit; commit or set aside those changes, then run it again`);
   }
   return commit;

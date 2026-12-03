@@ -8,7 +8,7 @@ import type { Probes } from "../../setup/probes.ts";
 import { parseJson } from "../forge-access.ts";
 import { failureKind, failureText, forgeCall, repoPath, type ForgeRef } from "./forge-call.ts";
 import { orgLinksBefore } from "./generation.ts";
-import { revList, type Git } from "./git.ts";
+import type { Git } from "./git.ts";
 import type { TrustRecord } from "./trust-store.ts";
 import type { Manifest } from "./types.ts";
 
@@ -51,9 +51,10 @@ export async function rootLinks(git: Git, tip: string): Promise<RootLink[]> {
 }
 
 /**
- * The commit of the org chain `record` accepted where its root link was signed: followed back by prev hash through
- * `head`'s history, then taken from the record's own line (its start, else the oldest on its first-parent line), never
- * the oldest by date, which a back-dated copy merged in would win. Null when the chain breaks.
+ * The commit of the org chain `record` accepted where its root link was signed, followed back by prev hash through
+ * `head`'s history: the record's own start when it holds that link, else the one commit holding it that is not on a merge
+ * side the walk set aside. Never picked by date or by line, which a back-dated copy merged in can win. Null when the
+ * chain breaks or more than one commit is left to choose from.
  */
 export async function acceptedRoot(git: Git, record: TrustRecord, head: string): Promise<string | null> {
   const accepted = record.state.scopes.org;
@@ -64,9 +65,9 @@ export async function acceptedRoot(git: Git, record: TrustRecord, head: string):
     seen.add(at.hash);
     if (at.manifest.body.prev !== null) continue;
     if (at.commits.includes(record.state.start)) return record.state.start;
-    const holding = new Set(at.commits);
-    const line = (await revList(git, ["--first-parent", "--topo-order", accepted.commit])).map((r) => r.sha).filter((c) => holding.has(c));
-    return line.at(-1) ?? null;
+    const foreign = new Set(record.state.foreign);
+    const left = at.commits.filter((c) => !foreign.has(c));
+    return left.length === 1 ? left[0]! : null;
   }
   return null;
 }
