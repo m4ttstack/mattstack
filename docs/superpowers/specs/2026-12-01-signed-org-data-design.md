@@ -606,22 +606,23 @@ The root is the one link nothing before it can judge, so it needs an
 anchor that a member with push access cannot produce. That member can push
 any commit, including a whole rewritten history whose root names
 themselves as an admin and is signed with their own forge-listed key. So
-the anchor must come from something only a repo admin can set or confirm:
-
-- **A pinned root:** the conversion (and `rt team create`) writes the root
-  link's commit into a setting on the forge repo that only repo admins can
-  write (a repository variable on GitHub, a project variable on GitLab).
-  Recovery reads it there and refuses a chain whose root differs.
-- **A confirmed root:** recovery shows the root link (commit, date, signer
-  and the roles it names) and the recovering repo admin confirms it against
-  a value they hold out of band. `rt team status` on any anchored Mac shows
-  the root commit to compare with.
-
-Which anchor rt uses is a product decision (see the PR). A chain whose root
-the anchor does not vouch for is refused before anything is signed.
+the anchor comes from something only a repo admin can set: a **pinned
+root**. The conversion and `rt team create` write the root link's commit
+into the repo's `MATTSTACK_SIGNED_ROOT` setting (a GitHub repository
+variable, a GitLab project variable). A recovery with no trust record reads
+it there and refuses when it is missing or cannot be read, saying why, and
+when the history holds no first link at that commit. When the forge refuses
+the write (the admin converting is not a repo admin), the org works as
+before and a repo admin pins it later from a Mac that trusts the org
+(`scripts/move-to-signed-data.ts --pin-root`, which pins the root of the
+chain that Mac's record accepted).
 
 ## Known limits
 
+- On GitLab, Maintainers can write project variables, and rt counts a
+  Maintainer as push access, not a repo admin. A Maintainer can therefore
+  replace the root pin along with the history, so the pin is only as strong
+  as the project's Maintainer list.
 - Roles name forge usernames. A forge rename drops that person's role until
   an admin edits the roles block.
 - A rewritten history (no branch protection is required) rewinds Macs

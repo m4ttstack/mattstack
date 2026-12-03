@@ -160,8 +160,15 @@ block says who may sign what. The design is
   or a restore stopped; `rt team recover --owners <u1,u2>` lets a repo admin
   on the forge re-root an org whose owners and admins are all gone, after
   it shows whose loss of access it checked and they confirm (`--yes` off a
-  terminal); without a trust record it refuses a team whose files or
-  manifest the org's newest signed state does not vouch for.
+  terminal). Without a trust record it walks the signed history from the
+  org's first signed commit, the one pinned in the repo's
+  `MATTSTACK_SIGNED_ROOT` setting (a GitHub repository variable or a GitLab
+  project variable), and refuses when the pin is missing, unreadable or names
+  another root, or when the walk does not accept the org or a team at the
+  tip. `rt team create` and the conversion write the pin; only a repo admin
+  can, so when the forge refuses it a repo admin runs
+  `bun scripts/move-to-signed-data.ts <clone-dir> --pin-root` from a Mac that
+  trusts the org.
 - **Membership:** from layout 6 only org admins and owners move people
   between teams; team owners no longer change the roster.
 
