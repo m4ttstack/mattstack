@@ -64,34 +64,9 @@
   --hairline: #e2e0db;
 }
 
-/* The ink tile: brand marks always sit on brand-ink. On a dark page the page
-   is the ink; in the light theme the mark carries its own tile. */
-.horsey-tile--on,
-:root[data-theme="light"] .horsey-tile {
-  background: var(--brand-ink);
-  padding: var(--horsey-pad);
-  border-radius: var(--horsey-r);
-}
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]) .horsey-tile {
-    background: var(--brand-ink);
-    padding: var(--horsey-pad);
-    border-radius: var(--horsey-r);
-  }
-}
-
 .horsey-mark {
   display: block;
   flex: none;
-}
-.horsey-mark-body {
-  fill: var(--brand-signal);
-}
-.horsey-mark-face {
-  fill: var(--brand-ink);
-}
-.horsey-mark .horsey-mark-glint {
-  fill: var(--brand-paper);
 }
 
 /* Lockup: every part is a multiple of --s, the wordmark's font size, rounded
@@ -101,16 +76,11 @@
   display: inline-flex;
   align-items: center;
   gap: round(calc(var(--s) * 0.25), 1px);
-  --horsey-pad: round(calc(var(--s) * 0.4), 1px) round(calc(var(--s) * 0.5), 1px);
-  --horsey-r: round(calc(var(--s) * 0.25), 1px);
 }
-/* The mark alone, for small placements: in the light theme its ink tile pads
-   it by 0.18 of its size and rounds the tile's corners by 22.5%. */
+/* The mark alone, for small placements. The mark carries its own beige tile. */
 .horsey-mark-alone {
   --m: 24px;
   display: inline-flex;
-  --horsey-pad: round(calc(var(--m) * 0.18), 1px);
-  --horsey-r: 22.5%;
 }
 .horsey-mark-alone .horsey-mark {
   width: var(--m);
@@ -127,7 +97,7 @@
   font-size: var(--s);
   letter-spacing: -0.03em;
   line-height: 1;
-  color: var(--brand-paper);
+  color: var(--ink);
 }
 .horsey-cursor {
   display: block;

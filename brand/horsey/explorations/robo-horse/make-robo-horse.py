@@ -265,8 +265,8 @@ elif VARIANT == "minimal":
 HEAD_ONLY = len(sys.argv) > 4 and sys.argv[4] == "head"
 FLOAT = HEAD_ONLY and VARIANT.startswith("collar")
 TILE = FLOAT and os.environ.get("TILE") == "1"
-# The tile: a square around the head with about 6% clear on each side, corners rounded 22.5%.
-VIEW = ((793, 26, 940, 940) if TILE else (812, 43, 900, 900) if FLOAT
+# The tile: a square around the head with about 11% clear on each side, corners rounded 22.5%.
+VIEW = ((738, -29, 1050, 1050) if TILE else (812, 43, 900, 900) if FLOAT
         else (826, 104, 880, 672) if HEAD_ONLY else (296, 107, 1423, 1338))
 x, y, w, h = VIEW
 bg = sys.argv[3] if len(sys.argv) > 3 and sys.argv[3] != "none" else None

@@ -112,28 +112,10 @@ h3 {
 
 /* The robo-pony alone: on a dark page the page is its ink; in the light theme
    it carries its own ink tile, padded 0.18 of its size, corners 22.5%. */
-.horsey-mark-tile {
-  display: inline-flex;
-  border-radius: 22.5%;
-}
-
-[data-theme="light"] .horsey-mark-tile {
-  padding: 5px;
-  background: var(--ms-brand-ink);
-}
-
 .horsey-mark {
   display: block;
-  width: 28px;
-  height: 28px;
-}
-
-.horsey-mark-body {
-  fill: var(--ms-brand-signal);
-}
-
-.horsey-mark-face {
-  fill: var(--ms-brand-ink);
+  width: 30px;
+  height: 30px;
 }
 
 .brand-name {
