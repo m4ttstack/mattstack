@@ -61,6 +61,17 @@ describe("rt team adopt", () => {
     expect(record.adopted).toEqual([{ scope: "team:widgets", kind: "merge", keep: p1, at: new Date(0).toISOString(), by: "owner1" }]);
   });
 
+  test("a merge pick keeps this Mac's own unpushed links", async () => {
+    const w = await chainWorld();
+    await owner(w);
+    const { p1 } = await undecidedMerge(w);
+    const before = loadTrustRecord("acme", "main")!;
+    const local = { org: { ...before.state.scopes.org!, seq: 99 } };
+    saveTrustRecord({ ...before, local });
+    await teamAdopt(["widgets"], {}, deps(w, { picks: [p1] }));
+    expect(loadTrustRecord("acme", "main")?.local).toEqual(local);
+  });
+
   test("a side that is not valid from what this Mac accepted is refused, and the record stays as it was", async () => {
     const w = await chainWorld();
     await owner(w);

@@ -509,7 +509,8 @@ async function publishReplacing(o: { git: Git; record: TrustRecord; result: { ou
   } catch {
     replaced = null;
   }
-  const next: TrustRecord = { ...record, state, local: {}, outcomes, serve: serveFor(state, outcomes, {}, tip, head), updatedAt: new Date().toISOString() };
+  // The record's own unpushed links stay (an adopt merge pick carries them); a fresh record brings none.
+  const next: TrustRecord = { ...record, state, local: record.local, outcomes, serve: serveFor(state, outcomes, record.local, tip, head), updatedAt: new Date().toISOString() };
   await ensureCopies(git, next);
   saveTrustRecord(next);
   prune(next, replaced);
