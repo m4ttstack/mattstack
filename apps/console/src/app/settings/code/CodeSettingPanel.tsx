@@ -312,6 +312,12 @@ export function CodeSettingPanel({
   // server's DELETE takes it out.
   const unpushedSave = !hasTeamCode && unpublished !== null;
 
+  // A write that lands after the team changed must not touch the new
+  // team's state: replacing its slot would leave the panel loading forever.
+  const keep = (by: CodeSettingApi, value: CodeLoad) => {
+    if (by === currentApi.current) setSlot({ api: by, key: settingKey, value });
+  };
+
   const save = () => {
     const by = api;
     setSaving(true);
@@ -333,22 +339,14 @@ export function CodeSettingPanel({
         refreshCodeList();
         if (got.pushError === null) {
           notifications.success('Saved, signed and pushed to your team.');
-          setSlot({
-            api: by,
-            key: settingKey,
-            value: { ...loaded, ts: draft, state: 'ok', unpublished: null },
-          });
+          keep(by, { ...loaded, ts: draft, state: 'ok', unpublished: null });
           return;
         }
         notifications.warning({
           title: 'Saved on this Mac, not pushed',
           message: got.pushError,
         });
-        setSlot({
-          api: by,
-          key: settingKey,
-          value: { ...loaded, ts: draft, unpublished: { ts: draft } },
-        });
+        keep(by, { ...loaded, ts: draft, unpublished: { ts: draft } });
       },
       (err: Error) => {
         setSaving(false);
@@ -359,7 +357,11 @@ export function CodeSettingPanel({
 
   const reset = () =>
     modals.confirm({
-      title: 'Go back to the built-in function?',
+      title: hasTeamCode
+        ? "Remove the team's code?"
+        : unpushedSave
+          ? 'Discard the unpushed code?'
+          : 'Go back to the built-in function?',
       message: hasTeamCode
         ? "This removes your team's code for this setting. Every teammate's board goes back to the team's old settings, or the built-in function when none are set."
         : unpushedSave
@@ -398,19 +400,19 @@ export function CodeSettingPanel({
                   ? 'Team code removed and pushed.'
                   : 'Unpushed code discarded.'
               );
-            setSlot({
-              api: by,
-              key: settingKey,
-              value: pending
+            if (by !== currentApi.current) return;
+            keep(
+              by,
+              pending
                 ? { ...loaded, ts: loaded.defaultTs, unpublished: { ts: null } }
                 : {
                     ...loaded,
                     ts: loaded.defaultTs,
                     state: 'none',
                     unpublished: null,
-                  },
-            });
-            if (by === currentApi.current) setDraft(loaded.defaultTs);
+                  }
+            );
+            setDraft(loaded.defaultTs);
           },
           (err: Error) => {
             setResetting(false);
