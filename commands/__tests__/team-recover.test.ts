@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { readFileSync, writeFileSync } from "fs";
+import { existsSync, readFileSync, writeFileSync } from "fs";
 import { join } from "path";
 import { cleanupOrgWorlds } from "../../lib/team/__tests__/org-world.ts";
 import { chainWorld, keysEdit, rolesEdit, setTitle, type ChainWorld } from "../../lib/team/signing/__tests__/chain-world.ts";
@@ -286,8 +286,12 @@ describe("rt team recover", () => {
     await expect(teamRecover(["--owners", "itadmin", "--yes"], {}, unreachable(deps))).rejects.toMatchObject({ code: "recover-push-unknown" });
     // The forge no longer lists the key that signed the recovery, so the walk holds it.
     w.live.setKeyListed("itadmin", "no");
-    await expect(teamRecover(["--owners", "itadmin", "--yes"], {}, deps)).rejects.toMatchObject({ code: "recover-not-accepted" });
+    const local = head(w);
+    await expect(teamRecover(["--owners", "itadmin", "--yes"], {}, deps)).rejects.toMatchObject({ code: "recover-not-accepted", message: expect.stringContaining("took it back") });
     expect(w.atOrigin("rev-parse", "main").trim()).toBe(before);
+    // Origin never held it, so it is taken back and the next run starts afresh rather than refusing forever.
+    expect(head(w)).toBe(w.git_("rev-parse", `${local}^`).trim());
+    expect(existsSync(join(trustOrgDir("acme"), "recovery-pending"))).toBe(false);
   });
 
   test("an edit saved while the push is pending is never reset away when origin refuses the recovery", async () => {

@@ -4,7 +4,7 @@ import { orgDir } from "../lib/rt-paths.ts";
 import { createRealProbes } from "../lib/setup/probes.ts";
 import { shellQuote } from "../lib/team/org-branch.ts";
 import { ORG_CLONE_FOLDERS } from "../lib/team/org-clone.ts";
-import { KEYS_REL } from "../lib/team/signing/manifest.ts";
+import { KEYS_REL, manifestPath, parseManifest } from "../lib/team/signing/manifest.ts";
 import { conversionReviewBlocks, planSignedConversion, resumeSignedConversion, unpublishedConversion, SignedConversionRefusal, writeSignedConversion, type ConversionPlan } from "../lib/team/signed-conversion.ts";
 import { forgeRefOf } from "../lib/team/signing/forge-call.ts";
 import { listSigningKeys } from "../lib/team/signing/forge-keys.ts";
@@ -109,7 +109,18 @@ async function main(): Promise<void> {
     // Only the files the conversion writes may be reset away; anything else changed meanwhile keeps the clone as it is.
     const changed = repo.git("status", "--porcelain").split("\n").filter((l) => l.trim() !== "").map((l) => l.slice(3));
     const own = (path: string) => path === KEYS_REL || path === "mattstack/mattstack.jsonc" || (path.startsWith("mattstack/") && path.endsWith("/manifest.json"));
-    if (changed.some((path) => !own(path))) {
+    // HEAD must be the start or this run's own conversion: one commit on the start, its org link signed by this admin.
+    const read = (...argv: string[]): string | null => {
+      try {
+        return repo.git(...argv);
+      } catch {
+        return null;
+      }
+    };
+    const parent = reached === start ? start : read("rev-parse", "--verify", "-q", `${reached}^`)?.trim();
+    const orgLink = reached === start ? null : parseManifest(read("show", `${reached}:${manifestPath("org")}`) ?? "");
+    const ours = reached === start || (parent === start && orgLink !== null && orgLink.body.signer.username.toLowerCase() === adminName.toLowerCase());
+    if (!ours || changed.some((path) => !own(path))) {
       throw new UserActionableError("move-stopped", "The conversion stopped partway, and the clone has other changes made meanwhile, so rt left it as it is", {}, { log: errorText(err), next: `git -C ${shellQuote(repo.path)} status` });
     }
     if (reached !== start || changed.length > 0) {

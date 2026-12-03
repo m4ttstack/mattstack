@@ -586,6 +586,38 @@ describe("useBranch on a signed org", () => {
     }
   }, 120_000);
 
+  test("a stopped trial whose branch was rewritten on origin forgets its record, so the next use signs what origin holds", async () => {
+    const { w, opts, signedAt, keyDir } = await signedDataBranch();
+    try {
+      w.git("push", "-q", "origin", "mattstack:refs/heads/trial-1");
+      const exec = w.p.exec;
+      let snapshot: { commit: string; record: string } | null = null;
+      w.p.exec = async (argv, o) => {
+        if (snapshot === null && argv.includes("push") && argv.some((a) => a.endsWith(":refs/heads/trial-1"))) {
+          snapshot = { commit: w.git("rev-parse", "HEAD").trim(), record: readFileSync(trustRecordPath("acme", "trial-1"), "utf8") };
+          throw new Error("the process stopped here");
+        }
+        return exec(argv, o);
+      };
+      await expect(useBranch(w.p, "acme", "trial-1", opts)).rejects.toThrow("the process stopped here");
+      const { commit, record } = snapshot!;
+      w.git("checkout", "-q", "-B", "trial-1", commit);
+      writeFileSync(trustRecordPath("acme", "trial-1"), record);
+      // Someone rewrote the trial on origin: a sibling of the stopped commit, which never builds on it.
+      const rewritten = w.git("commit-tree", `${signedAt}^{tree}`, "-p", signedAt, "-m", "rewritten").trim();
+      w.git("push", "-q", "-f", "origin", `${rewritten}:refs/heads/trial-1`);
+      w.p.exec = exec;
+      const first = await useBranch(w.p, "acme", "trial-1", opts).catch((e: unknown) => e);
+      // Never the stale start again: its record is gone, so a later use is not refused the same way every time.
+      expect(loadTrustRecord("acme", "trial-1")?.state.start).not.toBe(commit);
+      const again = await useBranch(w.p, "acme", "trial-1", opts).catch((e: unknown) => e);
+      expect([first, again].some((r) => !(r instanceof Error))).toBe(true);
+      expect(w.atOrigin("rev-parse", "refs/heads/trial-1").trim()).not.toBe(commit);
+    } finally {
+      rmSync(keyDir, { recursive: true, force: true });
+    }
+  }, 120_000);
+
   test("a trial push whose outcome rt cannot read keeps the signed trial, and the next use publishes it", async () => {
     const { w, opts, keyDir } = await signedDataBranch();
     try {

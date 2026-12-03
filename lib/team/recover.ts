@@ -373,7 +373,7 @@ function pushUnknown(err: unknown): UserActionableError {
  * Takes back a recovery origin did not take: the commit, and the record a recovery with no prior record wrote. Never
  * over work made since: a copy that moved or holds changes keeps the recovery, and a rerun settles it.
  */
-async function takeBack(o: RecoverInput, r: { commit: string; parent: string; recordless: boolean; marked: string | null; err: unknown }): Promise<never> {
+async function takeBack(o: RecoverInput, r: { commit: string; parent: string; recordless: boolean; marked: string | null; err: unknown; code?: string; title?: string }): Promise<never> {
   const log = r.err instanceof Error ? r.err.message : String(r.err);
   const head = (await must(o.git, ["rev-parse", "HEAD"])).trim();
   if (head !== r.commit || (await must(o.git, ["status", "--porcelain", "--untracked-files=no"])).trim() !== "") {
@@ -385,7 +385,7 @@ async function takeBack(o: RecoverInput, r: { commit: string; parent: string; re
   await dropSignedState(o.git, r.parent);
   const undone = r.recordless ? await alsoUndo(() => undoRecord(o.org, o.branch, r.commit, r.marked)) : "";
   clearPending(o.org);
-  throw new UserActionableError("recover-push-failed", "rt could not push the recovery, so it took it back and nothing changed", {}, { log: `${log}${undone}` });
+  throw new UserActionableError(r.code ?? "recover-push-failed", r.title ?? "rt could not push the recovery, so it took it back and nothing changed", {}, { log: `${log}${undone}` });
 }
 
 /**
@@ -428,6 +428,9 @@ async function resumeRecovery(o: RecoverInput, pending: Pending): Promise<Recove
     record = null;
   }
   const recordless = record === null || record.state.start === commit;
+  const tip = await (o.originTip ?? ((_d: string, b: string) => fetchedTip(git, b)))(o.dir, o.branch).catch(() => null);
+  if (tip === null) throw pushUnknown(new Error("origin did not answer"));
+  const onOrigin = tip === commit || (await isAncestor(git, commit, tip).catch(() => false));
   // Judged and recorded before anything leaves this Mac, as a fresh recovery is.
   let walked: WalkResult | null = null;
   let saved: TrustRecord | null = null;
@@ -439,12 +442,16 @@ async function resumeRecovery(o: RecoverInput, pending: Pending): Promise<Recove
     walked = await walk({ git, identity: o.identity, branch: o.branch, state: record.state, tip: commit, live: o.live, choices: record.choices });
     const outcome = walked.outcomes.org;
     if (outcome?.kind !== "accepted" || outcome.link.commit !== commit) {
-      refuse("recover-not-accepted", "This Mac's own check does not accept the recovery that did not finish", outcome === undefined ? undefined : `The org reads as ${outcome.kind.replace("-", " ")}.`, "rt team pull");
+      const reads = outcome === undefined ? "" : `The org reads as ${outcome.kind.replace("-", " ")}.`;
+      // On origin, the pull walks it like any other change; never published, it is this Mac's own to take back.
+      if (onOrigin) {
+        clearPending(o.org);
+        refuse("recover-not-accepted", "The recovery is on origin, but this Mac's own check does not accept it", reads || undefined, "rt team pull");
+      }
+      return takeBack(o, { commit, parent: pending.tip, recordless, marked: pending.marked, err: new Error(reads || "this Mac's own check does not accept it"), code: "recover-not-accepted", title: "This Mac's own check does not accept the recovery that did not finish, so rt took it back" });
     }
   }
-  const tip = await (o.originTip ?? ((_d: string, b: string) => fetchedTip(git, b)))(o.dir, o.branch).catch(() => null);
-  if (tip === null) throw pushUnknown(new Error("origin did not answer"));
-  if (tip !== commit && !(await isAncestor(git, commit, tip).catch(() => false))) {
+  if (!onOrigin) {
     // Origin moved off the recovery's line (a teammate's push it does not build on): it can never fast-forward.
     if (!(await isAncestor(git, tip, commit).catch(() => false))) return takeBack(o, { commit, parent: pending.tip, recordless, marked: pending.marked, err: new Error("origin moved since the recovery that did not finish") });
     const pushed = await pushRecovery(o, commit);

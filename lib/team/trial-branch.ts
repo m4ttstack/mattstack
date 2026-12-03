@@ -245,9 +245,23 @@ async function stoppedTrial(p: Probes, slug: string, dir: string, name: string):
   if (local.code !== 0) return null;
   // The local trial tip is the signed commit, or holds commits made on top of it, which stay where they are.
   if (local.stdout.trim() !== record.state.start && !(await isAncestor(gitAt(dir), record.state.start, local.stdout.trim()).catch(() => false))) return null;
+  const start = record.state.start;
+  const git = gitAt(dir);
   const origin = await p.exec(["git", "rev-parse", "--verify", "-q", `refs/remotes/origin/${name}`], { cwd: dir, env: ENV });
-  if (origin.code === 0 && (await isAncestor(gitAt(dir), record.state.start, origin.stdout.trim()).catch(() => false))) return null;
-  return record.state.start;
+  const originTip = origin.code === 0 ? origin.stdout.trim() : null;
+  if (originTip !== null && (await isAncestor(git, start, originTip).catch(() => false))) return null;
+  if (originTip !== null && !(await isAncestor(git, originTip, start).catch(() => false))) {
+    // Origin's trial was rewritten under it, so this commit can never be published: its record goes, and a local branch
+    // holding nothing but rt's signing commit follows origin, so the trial is signed again from what origin holds.
+    await forgetRecordStartingAt(slug, name, start).catch(() => undefined);
+    if (local.stdout.trim() === start) {
+      const current = await checkedOutBranch(p, dir);
+      if (current === name) await dropSignedStateIfUnchanged(git, start, originTip);
+      else await p.exec(["git", "branch", "-f", name, originTip], { cwd: dir, env: ENV });
+    }
+    return null;
+  }
+  return start;
 }
 
 export async function useBranch(p: Probes, slug: string, name: string, opts: TrialBranchOptions = {}): Promise<BranchUse> {
