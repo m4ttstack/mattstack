@@ -581,9 +581,7 @@ describe('the design fixture', () => {
       send('POST', `/${KEY}/preview`, { ts: VALID_TS })
     );
     const del = await a.request(send('DELETE', `/${KEY}?team=widgets`));
-    expect([check.status, preview.status, del.status]).toEqual([
-      200, 200, 403,
-    ]);
+    expect([check.status, preview.status, del.status]).toEqual([200, 200, 403]);
     expect(pushOrg).not.toHaveBeenCalled();
   });
 });

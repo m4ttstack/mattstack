@@ -37,21 +37,25 @@ const sentence = (s: string) => {
 
 const suffix = (key: string) => key.slice(key.lastIndexOf('.') + 1);
 
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** An action with its arguments, so an edit that changes only those shows. */
+function actionText(a: unknown): string {
+  if (typeof a === 'string') return a;
+  if (!isRecord(a) || typeof a.kind !== 'string') return JSON.stringify(a);
+  const arg = a.names ?? a.usernames ?? a.slug;
+  if (arg === undefined) return a.kind;
+  return `${a.kind}(${Array.isArray(arg) ? arg.join(', ') : String(arg)})`;
+}
+
 /** One cell of a preview row, in the board's own words. */
 export function answerText(key: string, v: unknown): string {
   const k = suffix(key);
   if (k === 'ready') return v === null ? 'not ready' : `Ready: ${String(v)}`;
   if (k === 'readyActions') {
     if (!Array.isArray(v) || v.length === 0) return 'no actions';
-    return v
-      .map(a =>
-        typeof a === 'string'
-          ? a
-          : typeof a === 'object' && a && 'kind' in a
-            ? String((a as { kind: unknown }).kind)
-            : JSON.stringify(a)
-      )
-      .join(', ');
+    return v.map(actionText).join(', ');
   }
   return v === null ? 'not their turn' : String(v);
 }
@@ -207,7 +211,16 @@ export function CodeSettingPanel({
   const [ownTab, setOwnTab] = useState<CodeTab>('code');
   const tab = tabProp ?? ownTab;
   const setTab = (t: CodeTab) => (onTab ? onTab(t) : setOwnTab(t));
-  const [loaded, setLoaded] = useState<CodeLoad | null>(null);
+  // Tagged with the api that read it: a panel kept open across a team
+  // change must never show, or save, the team before's code.
+  const [slot, setSlot] = useState<{
+    api: CodeSettingApi;
+    key: string;
+    value: CodeLoad;
+  } | null>(null);
+  const loaded =
+    slot && slot.api === api && slot.key === settingKey ? slot.value : null;
+  const [resetting, setResetting] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [problems, setProblems] = useState<Problem[]>([]);
@@ -219,14 +232,23 @@ export function CodeSettingPanel({
   const editor = useRef<EditorHandle | null>(null);
   const colors = useSchemeColors();
 
+  const currentApi = useRef(api);
+  useEffect(() => {
+    currentApi.current = api;
+  }, [api]);
+  const loadId = useRef(0);
   const load = useCallback(() => {
+    const id = ++loadId.current;
     setLoadError(null);
     api.load(settingKey).then(
       got => {
-        setLoaded(got);
+        if (id !== loadId.current) return;
+        setSlot({ api, key: settingKey, value: got });
         setDraft(got.ts);
       },
-      (err: Error) => setLoadError(err.message)
+      (err: Error) => {
+        if (id === loadId.current) setLoadError(err.message);
+      }
     );
   }, [api, settingKey]);
   useEffect(load, [load]);
@@ -248,8 +270,10 @@ export function CodeSettingPanel({
   }, [api, settingKey, draft]);
 
   useEffect(() => {
+    // Not before the load: the draft is empty until then.
+    if (!loaded) return;
     if (tab === 'preview' && previewFor !== draft && !previewing) runPreview();
-  }, [tab, draft, previewFor, previewing, runPreview]);
+  }, [loaded, tab, draft, previewFor, previewing, runPreview]);
 
   if (loadError)
     return (
@@ -279,8 +303,9 @@ export function CodeSettingPanel({
   const isDefault = draft === loaded.defaultTs;
 
   const save = () => {
+    const by = api;
     setSaving(true);
-    api.save(settingKey, draft).then(
+    by.save(settingKey, draft).then(
       got => {
         setSaving(false);
         if (got.kind === 'diagnostics') {
@@ -297,7 +322,11 @@ export function CodeSettingPanel({
         }
         notifications.success('Saved, signed and pushed to your team.');
         refreshCodeList();
-        setLoaded({ ...loaded, ts: draft, state: 'ok' });
+        setSlot({
+          api: by,
+          key: settingKey,
+          value: { ...loaded, ts: draft, state: 'ok' },
+        });
       },
       (err: Error) => {
         setSaving(false);
@@ -319,15 +348,27 @@ export function CodeSettingPanel({
           setDraft(loaded.defaultTs);
           return;
         }
-        api.reset(settingKey).then(
+        const by = api;
+        setResetting(true);
+        by.reset(settingKey).then(
           () => {
+            setResetting(false);
             notifications.success('Team code removed and pushed.');
             refreshCodeList();
-            setLoaded({ ...loaded, ts: loaded.defaultTs, state: 'none' });
-            setDraft(loaded.defaultTs);
+            setSlot({
+              api: by,
+              key: settingKey,
+              value: { ...loaded, ts: loaded.defaultTs, state: 'none' },
+            });
+            if (by === currentApi.current) setDraft(loaded.defaultTs);
           },
-          (err: Error) =>
-            notifications.error({ title: 'Reset failed', message: err.message })
+          (err: Error) => {
+            setResetting(false);
+            notifications.error({
+              title: 'Reset failed',
+              message: err.message,
+            });
+          }
         );
       },
     });
@@ -339,11 +380,11 @@ export function CodeSettingPanel({
         variant="subtle"
         leftSection={<Icons.rotateCcw size={14} />}
         onClick={reset}
-        disabled={!hasTeamCode && isDefault}
+        disabled={(!hasTeamCode && isDefault) || resetting || saving}
       >
         Reset to default
       </Button>
-    ) : tab === 'preview' && preview ? (
+    ) : tab === 'preview' && (preview || previewError) ? (
       <Button
         size="compact-sm"
         variant="subtle"
@@ -386,7 +427,7 @@ export function CodeSettingPanel({
             types={loaded.types}
             value={draft}
             onChange={setDraft}
-            readOnly={!loaded.canEdit}
+            readOnly={!loaded.canEdit || resetting}
             onProblems={setProblems}
             handle={editor}
           />
@@ -404,7 +445,7 @@ export function CodeSettingPanel({
               <Button
                 size="compact-sm"
                 variant="default"
-                disabled={!dirty || saving}
+                disabled={!dirty || saving || resetting}
                 onClick={() => setDraft(loaded.ts)}
               >
                 Cancel
@@ -413,7 +454,7 @@ export function CodeSettingPanel({
                 size="compact-sm"
                 onClick={save}
                 loading={saving}
-                disabled={!dirty || errors > 0}
+                disabled={!dirty || errors > 0 || resetting}
               >
                 Save
               </Button>

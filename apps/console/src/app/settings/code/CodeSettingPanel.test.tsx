@@ -59,6 +59,17 @@ function api(over: Partial<CodeLoad> = {}, more: Partial<CodeSettingApi> = {}) {
   } satisfies CodeSettingApi;
 }
 
+const loadOf = (ts: string): CodeLoad => ({
+  state: 'ok',
+  ts,
+  defaultTs: DEFAULT,
+  types: '',
+  canEdit: true,
+  readOnlyReason: null,
+  diagnostics: [],
+  file: 'mattstack/teams/web/code/board.code.ready.ts',
+});
+
 function show(a: CodeSettingApi, tab?: 'code' | 'preview' | 'where') {
   renderWithProviders(
     <CodeSettingPanel
@@ -210,6 +221,109 @@ describe('CodeSettingPanel', () => {
     expect(await editor()).toHaveValue(DEFAULT);
   });
 
+  it("a slower load for the team before never replaces the new team's code", async () => {
+    const pending = (ts: string) => {
+      let resolve!: () => void;
+      const done = new Promise<CodeLoad>(r => {
+        resolve = () => r(loadOf(ts));
+      });
+      return { done, resolve };
+    };
+    const first = pending('// web\n');
+    const second = pending('// mobile\n');
+    const a = api({}, { load: vi.fn(() => first.done) });
+    const b = api({}, { load: vi.fn(() => second.done) });
+    const panel = (x: CodeSettingApi, team: string) => (
+      <CodeSettingPanel
+        settingKey="board.code.ready"
+        signature={{ params: [], returns: 'string | null' }}
+        api={x}
+        team={team}
+      />
+    );
+    const { rerender } = renderWithProviders(panel(a, 'web'));
+    rerender(panel(b, 'mobile'));
+    second.resolve();
+    expect(await editor()).toHaveValue('// mobile\n');
+    first.resolve();
+    await new Promise(r => setTimeout(r, 0));
+    expect(await editor()).toHaveValue('// mobile\n');
+  });
+
+  it("after the team changes, the old team's draft is gone until the new one loads", async () => {
+    let resolveB!: (v: CodeLoad) => void;
+    const a = api();
+    const b = api(
+      {},
+      { load: vi.fn(() => new Promise<CodeLoad>(r => (resolveB = r))) }
+    );
+    const panel = (x: CodeSettingApi, team: string) => (
+      <CodeSettingPanel
+        settingKey="board.code.ready"
+        signature={{ params: [], returns: 'string | null' }}
+        api={x}
+        team={team}
+      />
+    );
+    const { rerender } = renderWithProviders(panel(a, 'web'));
+    fireEvent.change(await editor(), { target: { value: DEFAULT } });
+    rerender(panel(b, 'mobile'));
+    expect(screen.queryByRole('textbox', { name: 'code' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    resolveB(loadOf('// mobile\n'));
+    expect(await editor()).toHaveValue('// mobile\n');
+  });
+
+  it('holds the editor and the write buttons while a reset is pending', async () => {
+    let finish!: (ok: boolean) => void;
+    const a = api(
+      {},
+      {
+        reset: vi.fn(
+          () =>
+            new Promise<void>((res, rej) => {
+              finish = ok => (ok ? res() : rej(new Error('push failed')));
+            })
+        ),
+      }
+    );
+    show(a);
+    fireEvent.change(await editor(), { target: { value: '// typed\n' } });
+    await userEvent.click(
+      screen.getByRole('button', { name: /Reset to default/ })
+    );
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Remove team code' })
+    );
+    expect(await editor()).toHaveAttribute('readonly');
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: /Reset to default/ })
+    ).toBeDisabled();
+    finish(false);
+    await waitFor(async () =>
+      expect(await editor()).not.toHaveAttribute('readonly')
+    );
+    expect(await editor()).toHaveValue('// typed\n');
+  });
+
+  it('a first preview that fails can be run again', async () => {
+    const preview = vi
+      .fn<CodeSettingApi['preview']>()
+      .mockRejectedValueOnce(new Error('board-offline'))
+      .mockResolvedValue({ kind: 'changes', changed: [], unchanged: 4 });
+    show(api({}, { preview }), 'preview');
+    expect(
+      await screen.findByText('Preview failed: board-offline')
+    ).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Run again' }));
+    expect(
+      await screen.findByText("Nothing changes on the board's 4 open MRs.")
+    ).toBeVisible();
+    expect(preview).toHaveBeenCalledTimes(2);
+  });
+
   it("Where it's set names the team's file", async () => {
     show(api(), 'where');
     expect(
@@ -232,6 +346,16 @@ describe('answerText', () => {
         { kind: 'slackPost' },
       ])
     ).toBe('label, slackPost');
+  });
+
+  it('shows each action with its arguments, so an edit to them shows', () => {
+    expect(
+      answerText('board.code.readyActions', [
+        { kind: 'label', names: ['ready', 'review'] },
+        { kind: 'reviewers', usernames: ['dev2'] },
+        { kind: 'githubTeam', slug: 'web-core' },
+      ])
+    ).toBe('label(ready, review), reviewers(dev2), githubTeam(web-core)');
   });
 
   it('reads turns', () => {
