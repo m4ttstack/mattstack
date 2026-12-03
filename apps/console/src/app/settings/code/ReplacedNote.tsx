@@ -10,7 +10,7 @@ import { useCodeList } from './codeList';
 export function ReplacedNote({ settingKey }: { settingKey: string }) {
   const viewTeam = useSettingsViewTeam();
   const ownTeam = useSettingsTeam();
-  const by = useCodeList(viewTeam ?? ownTeam)?.replaced[settingKey];
+  const by = useCodeList(viewTeam ?? ownTeam).list?.replaced[settingKey];
   if (!by || by.length === 0) return null;
   return (
     <Group gap={6} wrap="nowrap" data-testid="replaced-note">
