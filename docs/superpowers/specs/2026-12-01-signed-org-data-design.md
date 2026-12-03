@@ -582,6 +582,36 @@ Mac) holds at the recovery link as can't bridge; the new owner re-anchors
 each of them, the same way as a reinstall. The new owners then re-sign team
 scopes as they change them.
 
+### Recovering from a Mac with no trust record
+
+A recovery that runs from a Mac with no trust record never judges the tip
+alone. It walks the signed chain under the normal rules from the root link
+(the org link with no prev, the conversion or the creating commit) to the
+tip, exactly as an anchored Mac walks from its record. It then chains the
+recovery link on the newest link that walk accepts. The key directory,
+roles block and team links at the tip count only as far as that walk
+accepts them. A retired generation, a replayed older state, or a forged
+link signed with a directory key the tip alone vouches for never reaches
+the recovery.
+
+The root is the one link nothing before it can judge, so it needs an
+anchor that a member with push access cannot produce. That member can push
+any commit, including a whole rewritten history whose root names
+themselves as an admin and is signed with their own forge-listed key. So
+the anchor must come from something only a repo admin can set or confirm:
+
+- **A pinned root:** the conversion (and `rt team create`) writes the root
+  link's commit into a setting on the forge repo that only repo admins can
+  write (a repository variable on GitHub, a project variable on GitLab).
+  Recovery reads it there and refuses a chain whose root differs.
+- **A confirmed root:** recovery shows the root link (commit, date, signer
+  and the roles it names) and the recovering repo admin confirms it against
+  a value they hold out of band. `rt team status` on any anchored Mac shows
+  the root commit to compare with.
+
+Which anchor rt uses is a product decision (see the PR). A chain whose root
+the anchor does not vouch for is refused before anything is signed.
+
 ## Known limits
 
 - Roles name forge usernames. A forge rename drops that person's role until
