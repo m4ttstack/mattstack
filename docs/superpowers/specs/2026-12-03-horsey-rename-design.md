@@ -32,7 +32,9 @@ horsey; mattstack is the label on the box.
   stay with it.
 - Changing bundle ids or launchd labels (`com.mattstack.*`).
 - Renaming tools that are not named after Matt: `rt`, `deck`, `board`,
-  `gitq`, `chat`, `console`, `boxscore`, flock, herdr.
+  `gitq`, `chat`, `console`, `boxscore`, fast-browser, flock, herdr. The CLI
+  stays `rt`; there is no `horsey` command (Matt's decision). flock keeps
+  its own name and icon.
 - Renaming code identifiers, file names and internal manifests
   (`mattstack.deck.json`, variables, module names). Users don't see them.
 
@@ -141,11 +143,21 @@ the dev bundle) resolves the bundle through one helper instead:
 tests move to the new name. During the transition the helper accepts
 either filename, so a not-yet-renamed install still works.
 
+### Brand
+
+Done on the `horsey-rename-spec` branch, ahead of the rest of release 1:
+the robo-pony mark, the regenerated app, menu bar and favicon icons, the
+home site rebrand, and the horsey design system (logos, components,
+tokens, including each app's icon color from the viewer). The new
+`AppIcon.icns` and menu bar image reach users with release 1's build.
+
 ### User-facing text
 
 - App: menu bar title, about box, windows, setup screens, notifications,
   test-drive banner.
 - CLI: rt's printed text, setup checklist wording, `--help` descriptions.
+  `rt --help` opens with the horsey wordmark line and lists the apps by
+  their plain names; the command stays `rt`.
 - Docs site and READMEs: horsey throughout; mattstack named only as the
   publisher.
 - Skill and rule prose that names the product: horsey. (The skill
@@ -169,13 +181,17 @@ either filename, so a not-yet-renamed install still works.
 
 ### Docs and domains
 
-- `horsey.dev` serves the home page (`sites/home`); `docs.horsey.dev`
-  serves the docs (`sites/docs`, Worker `mattstack-docs` gains the route).
-- `mattstack.dev`, `docs.mattstack.dev` and `install.mattstack.dev` 301 to
-  the matching horsey.dev paths. `install.horsey.dev` is the install link
-  everything prints.
-- `switchboard.mattstack.dev` and `deck.mattstack.dev` stay: installed
-  clients call them and users don't see them.
+- Release 1 ships on the current domains: the rebranded home page and docs
+  stay at `mattstack.dev` and `docs.mattstack.dev`.
+- The move to horsey.dev waits until trademark and domain clearance for
+  "horsey" is done and horsey.dev is owned (Matt's decision). Then:
+  `horsey.dev` serves the home page (`sites/home`); `docs.horsey.dev`
+  serves the docs (`sites/docs`, Worker `mattstack-docs` gains the route);
+  `mattstack.dev`, `docs.mattstack.dev` and `install.mattstack.dev` 301 to
+  the matching horsey.dev paths, and `install.horsey.dev` becomes the
+  install link everything prints.
+- `switchboard.mattstack.dev` and `deck.mattstack.dev` stay either way:
+  installed clients call them and users don't see them.
 
 ### Other repos (first task, before release 1 ships)
 
@@ -189,7 +205,8 @@ could not search outside this repo; this is my call.)
 
 ### Repo
 
-- GitHub repo `m4ttstack/mattstack` renamed to `m4ttstack/horsey`.
+- GitHub repo `m4ttstack/mattstack` renamed to `m4ttstack/horsey` in
+  release 1 (Matt's decision).
   References in the repo (567 of them) follow; the AGENTS.md "never
   recreate" rule names both old names.
 - Other `m4ttstack/*` repos (marketplace, herdr, flock, gitq, fast-browser)
