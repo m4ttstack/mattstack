@@ -21,9 +21,10 @@ import { teamLinkRefusal, type OrgState } from "./signing/authority.ts";
 import { revList, type Git } from "./signing/git.ts";
 import { scopesAt, type ScopeSnapshot } from "./signing/scopes.ts";
 import { signScope } from "./signing/sign-scope.ts";
-import { commitSignedState, dropSignedState, recordSignedOrigin } from "./signing/sign-all.ts";
+import { commitSignedState, dropSignedState, forgetSignedOrigin, recordSignedOrigin } from "./signing/sign-all.ts";
+import { bootstrappedPath } from "../../packages/rt-client/src/settings/trust-paths.ts";
 import { bareKey, fingerprintOf, verifySig, type Signer } from "./signing/sshsig.ts";
-import { applyWalk, loadTrustRecord, StaleWalkError, type TrustRecord } from "./signing/trust-store.ts";
+import { applyWalk, loadTrustRecord, StaleWalkError, writeFileDurably, type TrustRecord } from "./signing/trust-store.ts";
 import { walk, type WalkResult } from "./signing/walk.ts";
 import type { LiveChecks, Manifest, OrgIdentity, ScopeId } from "./signing/types.ts";
 
@@ -176,6 +177,20 @@ async function recoveredKeys(o: RecoverInput, atTip: OrgState, teams: OrgRoles["
   return { keys, dropped: dropped.sort() };
 }
 
+function readMarker(org: string): string | null {
+  try {
+    return readFileSync(bootstrappedPath(org), "utf8");
+  } catch {
+    return null;
+  }
+}
+
+/** Takes back the record and marker recordSignedOrigin wrote for `commit`, and puts back a marker that was there before. */
+function undoRecord(org: string, branch: string, commit: string, marked: string | null): void {
+  forgetSignedOrigin(org, branch, commit);
+  if (marked !== null) writeFileDurably(bootstrappedPath(org), marked);
+}
+
 async function must(git: Git, args: string[]): Promise<string> {
   const r = await git.run(args);
   if (r.code !== 0) throw new Error(`git ${args[0]} failed (exit ${r.code})`);
@@ -261,23 +276,38 @@ export async function recoverOrg(o: RecoverInput): Promise<RecoverResult> {
       refuse("recover-not-accepted", "This Mac's own check does not accept the recovery, so rt took it back", outcome === undefined ? undefined : `The org reads as ${outcome.kind.replace("-", " ")}.`);
     }
   }
+  // Without a record, this Mac records the recovery before it leaves, as the conversion does: a save that fails then
+  // takes it back unpublished, never leaving a published recovery its own Mac has no record of.
+  let saved: TrustRecord | null = null;
+  const marked = readMarker(o.org);
+  if (record === null) {
+    try {
+      saved = await recordSignedOrigin({ git, org: o.org, identity: o.identity, branch: o.branch, commit });
+    } catch (err) {
+      await dropSignedState(git, tip);
+      undoRecord(o.org, o.branch, commit, marked);
+      throw new UserActionableError("recover-not-recorded", "rt could not record the recovery on this Mac, so it took it back and nothing changed", {}, { log: err instanceof Error ? err.message : String(err) });
+    }
+  }
   try {
     await (o.push ?? gitPush)(o.dir, o.branch);
   } catch (err) {
     await dropSignedState(git, tip);
+    if (record === null) undoRecord(o.org, o.branch, commit, marked);
     throw new UserActionableError("recover-push-failed", "rt could not push the recovery, so it took it back and nothing changed", {}, { log: err instanceof Error ? err.message : String(err) });
   }
-  let saved: TrustRecord;
-  try {
-    saved = record !== null && walked !== null ? await recordWalked(o, record, walked, commit) : await recordSignedOrigin({ git, org: o.org, identity: o.identity, branch: o.branch, commit });
-  } catch (err) {
-    // With a record, the next pull walks onto the recovery; without one, the Mac has nothing to walk from until it is anchored.
-    throw new UserActionableError("recover-not-recorded", "rt published the recovery but could not record it on this Mac", {}, {
-      why: record !== null ? "Other Macs check it as usual. This Mac catches up on its next pull." : "Other Macs check it as usual. This Mac's pulls hold until it is anchored: ask another of the new owners for an anchor code.",
-      next: record !== null ? "rt team pull" : "rt team anchor accept",
-      log: err instanceof Error ? err.message : String(err),
-    });
+  if (saved === null && record !== null && walked !== null) {
+    try {
+      saved = await recordWalked(o, record, walked, commit);
+    } catch (err) {
+      throw new UserActionableError("recover-not-recorded", "rt published the recovery but could not record it on this Mac", {}, {
+        why: "Other Macs check it as usual. This Mac catches up on its next pull.",
+        next: "rt team pull",
+        log: err instanceof Error ? err.message : String(err),
+      });
+    }
   }
+  if (saved === null) throw new Error("the recovery was published with no record written for it");
   return { commit, record: saved, priorRoleHolders: prior, teams, droppedKeys: recovered.dropped };
 }
 

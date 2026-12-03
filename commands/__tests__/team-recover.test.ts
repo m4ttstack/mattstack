@@ -6,7 +6,8 @@ import { chainWorld, keysEdit, rolesEdit, setTitle, type ChainWorld } from "../.
 import { KEYS_REL, manifestPath } from "../../lib/team/signing/manifest.ts";
 import { scopesAt } from "../../lib/team/signing/scopes.ts";
 import { conversionState, walkToHead } from "../../lib/team/signing/__tests__/records.ts";
-import { loadTrustRecord, saveTrustRecord } from "../../lib/team/signing/trust-store.ts";
+import { loadTrustRecord, saveTrustRecord, writeFileDurably } from "../../lib/team/signing/trust-store.ts";
+import { bootstrappedPath } from "../../packages/rt-client/src/settings/trust-paths.ts";
 import type { TrustState } from "../../lib/team/signing/types.ts";
 import { walk } from "../../lib/team/signing/walk.ts";
 import { updateTeamLocal } from "../../lib/team/team-local.ts";
@@ -148,6 +149,21 @@ describe("rt team recover", () => {
     expect(head(w)).toBe(before);
     expect(w.git_("status", "--porcelain").trim()).toBe("");
     expect(loadTrustRecord("acme", "main")).toBeNull();
+  });
+
+  test("with no record the recovery is recorded before it is pushed, and a failed push takes the record back and keeps an earlier marker", async () => {
+    const { w, deps } = await world();
+    gone(w, "owner1", "dev1");
+    writeFileDurably(bootstrappedPath("acme"), "earlier\n");
+    let recordedAtPush = false;
+    const push = async () => {
+      recordedAtPush = loadTrustRecord("acme", "main") !== null;
+      throw new Error("origin refused");
+    };
+    await expect(teamRecover(["--owners", "itadmin", "--yes"], {}, { ...deps, push })).rejects.toMatchObject({ code: "recover-push-failed" });
+    expect(recordedAtPush).toBe(true);
+    expect(loadTrustRecord("acme", "main")).toBeNull();
+    expect(readFileSync(bootstrappedPath("acme"), "utf8")).toBe("earlier\n");
   });
 
   test("a save another writer makes while the recovery is pushed is walked again, and the recovery is still recorded", async () => {
