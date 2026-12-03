@@ -17,6 +17,11 @@ export type ManifestBody = {
   prev: string | null;
   files: FileEntry[];
   signer: { username: string; fingerprint: string };
+  /**
+   * A team manifest only: the hash of the org link that added (or re-added) the team. Every link of one team generation
+   * names the same one, so a retired generation's root can never root the re-created team.
+   */
+  generation?: string;
 };
 
 export type Manifest = { body: ManifestBody; sig: string };

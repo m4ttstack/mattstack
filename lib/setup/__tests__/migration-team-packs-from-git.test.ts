@@ -117,7 +117,7 @@ describe("2026-11-02-team-packs-from-git", () => {
     expect(p.readFile(join(generated(), ".claude-plugin", "marketplace.json"))).toContain('"git-subdir"');
   });
 
-  for (const layout of [2, 6]) {
+  for (const layout of [2, 7]) {
     test(`a clone on layout ${layout}, which this rt does not read, writes nothing and stays unrecorded without failing`, async () => {
       const { ctx, calls, p } = harness({ layout, installed: { [defaultDir()]: [{ id: `widgets@${MARKET}`, enabled: true }] } });
 

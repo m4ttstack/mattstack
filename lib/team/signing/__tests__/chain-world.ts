@@ -2,7 +2,8 @@ import { mkdirSync, readFileSync, writeFileSync } from "fs";
 import { join } from "path";
 import { orgWorld } from "../../__tests__/org-world.ts";
 import { gitAt, type Git } from "../git.ts";
-import { KEYS_REL, manifestPath, parseManifest, serializeManifest } from "../manifest.ts";
+import { teamGeneration } from "../generation.ts";
+import { KEYS_REL, manifestHash, manifestPath, parseManifest, serializeManifest } from "../manifest.ts";
 import { scopesAt } from "../scopes.ts";
 import { signScope } from "../sign-scope.ts";
 import { fileSigner, type Signer } from "../sshsig.ts";
@@ -142,13 +143,21 @@ export async function chainWorld() {
     return r.code === 0 ? parseManifest(r.stdout) : null;
   };
 
-  const signAndCommit = async (links: { scope: ScopeId; signer: Signer; prev: Manifest | null }[], message: string) => {
+  /** A team's first link names `generation`, else an org link signed earlier in the same commit, else the org link HEAD's history says added the team. */
+  const signAndCommit = async (links: { scope: ScopeId; signer: Signer; prev: Manifest | null; generation?: string }[], message: string) => {
     git_("add", "-A");
     const tree = git_("write-tree").trim();
     const snaps = await scopesAt(git, tree);
     const out: Manifest[] = [];
+    const firstLinkGeneration = async (l: { scope: ScopeId; generation?: string }): Promise<string | undefined> => {
+      if (l.generation !== undefined) return l.generation;
+      const sameCommitOrg = out.find((m) => m.body.scope === "org");
+      if (sameCommitOrg !== undefined) return manifestHash(sameCommitOrg);
+      return (await teamGeneration(git, head(), l.scope.slice("team:".length))) ?? undefined;
+    };
     for (const l of links) {
-      const m = await signScope({ org: identity, branch, scope: l.scope, prev: l.prev, entries: snaps.get(l.scope)?.entries ?? [], signer: l.signer });
+      const generation = l.scope === "org" || l.prev !== null ? undefined : await firstLinkGeneration(l);
+      const m = await signScope({ org: identity, branch, scope: l.scope, prev: l.prev, entries: snaps.get(l.scope)?.entries ?? [], signer: l.signer, generation });
       writeFileSync(join(base.root, manifestPath(l.scope)), serializeManifest(m));
       out.push(m);
     }
@@ -163,13 +172,13 @@ export async function chainWorld() {
   writeJson(base.root, MARKER, { ...readJson(base.root, MARKER), layout: SIGNED_LAYOUT });
   const conversion = (await signAndCommit([{ scope: "org", signer: signers.owner1, prev: null }, { scope: "team:widgets", signer: signers.owner1, prev: null }], "convert")).commit;
 
-  async function changeMany(o: { edit: (root: string) => void; links: { scope: ScopeId; signer: string | Signer; prev?: Manifest | "current" | null }[] }): Promise<{ commit: string; manifests: Manifest[] }> {
+  async function changeMany(o: { edit: (root: string) => void; links: { scope: ScopeId; signer: string | Signer; prev?: Manifest | "current" | null; generation?: string }[] }): Promise<{ commit: string; manifests: Manifest[] }> {
     o.edit(base.root);
     const links = [];
     for (const l of o.links) {
       const signer = typeof l.signer === "string" ? signers[l.signer] : l.signer;
       if (signer === undefined) throw new Error(`no signer named ${String(l.signer)}`);
-      links.push({ scope: l.scope, signer, prev: l.prev === undefined || l.prev === "current" ? await manifestAt(l.scope, "HEAD") : l.prev });
+      links.push({ scope: l.scope, signer, prev: l.prev === undefined || l.prev === "current" ? await manifestAt(l.scope, "HEAD") : l.prev, generation: l.generation });
     }
     return signAndCommit(links, `change ${o.links.map((l) => l.scope).join(" ")}`);
   }
@@ -198,8 +207,8 @@ export async function chainWorld() {
       return m;
     },
     changeMany,
-    async change(o: { scope: ScopeId; edit: (root: string) => void; signer: string | Signer; prev?: Manifest | "current" | null }): Promise<{ commit: string; manifest: Manifest }> {
-      const { commit, manifests } = await changeMany({ edit: o.edit, links: [{ scope: o.scope, signer: o.signer, prev: o.prev }] });
+    async change(o: { scope: ScopeId; edit: (root: string) => void; signer: string | Signer; prev?: Manifest | "current" | null; generation?: string }): Promise<{ commit: string; manifest: Manifest }> {
+      const { commit, manifests } = await changeMany({ edit: o.edit, links: [{ scope: o.scope, signer: o.signer, prev: o.prev, generation: o.generation }] });
       return { commit, manifest: manifests[0]! };
     },
     async tamper(edit: (root: string) => void): Promise<string> {

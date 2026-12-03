@@ -85,7 +85,9 @@ and review channels into the org's `mattstack.directory`
 layout 5 marks an org whose packs are all block packs
 (`bun scripts/move-to-block-packs.ts <clone-dir> --admin <username>
 [--write]`), so an app that reads only up to 4 holds its pull instead of
-reading block-keyed bindings it cannot merge. A change to the org or team stores is a conversion like these,
+reading block-keyed bindings it cannot merge; layout 6 signs every scope
+(`bun scripts/move-to-signed-data.ts <clone-dir> --admin <username>
+[--write]`, see "Signed org data" below). A change to the org or team stores is a conversion like these,
 or an admin's `rt settings set`, never a setup migration; the rt:settings
 skill's "Changing the org repo's layout" is the runbook.
 
@@ -126,6 +128,49 @@ before and after a change and enforces this in `setSetting`/`unsetSetting`,
 `publishTeam` (which judges the change by the roles at the remote head) and the
 daemon's auto-commit scope (commits judged by the roles at HEAD, pushes by the
 remote-tracking ref, failing closed when the roles cannot be read).
+
+## Signed org data
+
+From layout 6 every scope of the org (the org's shared files, and each team
+folder) carries a signed `manifest.json`: the sorted list of its files and
+their hashes, the org's identity and branch, a `seq` and the hash of the
+manifest before it, signed with an owner's or admin's SSH key. A team's
+manifests also name their generation, the org link that added the team. The
+org scope holds `mattstack/org/keys.json`, the key directory, and the roles
+block says who may sign what. The design is
+`docs/superpowers/specs/2026-12-01-signed-org-data-design.md`.
+
+- **Writes** go through `commitSigned` (`lib/team/signing/commit-signed.ts`),
+  which signs each changed scope on top of this Mac's last accepted link, and
+  **pulls** through `checkedPull`, which walks every new link by the rules
+  before the clone moves.
+- **Trust lives on each Mac**, never in the repo: the trust record under
+  `~/.mattstack/rt/trust/<org>/` holds the links this Mac accepted per scope,
+  and readers serve shared settings from those accepted links (`servedPath`
+  in rt-client's `trust-serve.ts`), so a tampered file is never read.
+- **How a Mac starts trusting:** `rt team create` and the conversion script
+  write the signing Mac's own record; an existing member's Mac accepts the
+  conversion once, judged by its own pre-conversion roles (the bootstrap);
+  every other Mac takes an anchor, sealed into an invite or handed over with
+  `rt team anchor issue <username>` and `rt team anchor accept`.
+- **Owner and admin verbs:** `rt team keys register` and `rt team keys reset`
+  manage this Mac's signing key on the forge; `rt team review <scope>` keeps
+  or puts back a change signed by someone who lost access; `rt team adopt
+  <scope>` (an org owner, at a terminal) picks a side where the history split
+  or a restore stopped; `rt team recover --owners <u1,u2>` lets a repo admin
+  on the forge re-root an org whose owners and admins are all gone, after
+  it shows whose loss of access it checked and they confirm (`--yes` off a
+  terminal). Without a trust record it walks the signed history from the
+  org's first signed commit, the one pinned in the repo's
+  `MATTSTACK_SIGNED_ROOT` setting (a GitHub repository variable or a GitLab
+  project variable), and refuses when the pin is missing, unreadable or names
+  another root, or when the walk does not accept the org or a team at the
+  tip. `rt team create` and the conversion write the pin; only a repo admin
+  can, so when the forge refuses it a repo admin runs
+  `bun scripts/move-to-signed-data.ts <clone-dir> --pin-root` from a Mac that
+  trusts the org.
+- **Membership:** from layout 6 only org admins and owners move people
+  between teams; team owners no longer change the roster.
 
 ## The resolver and registry
 

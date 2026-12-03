@@ -1,9 +1,8 @@
 import { existsSync, readFileSync } from "fs";
 import { orgIsSigned } from "../../../packages/rt-client/src/settings/trust-serve.ts";
 import { markerScanPath, preBumpHeadPath } from "../../../packages/rt-client/src/settings/trust-paths.ts";
-import { parseStoreTextStrict } from "../../../packages/rt-client/src/settings/stores.ts";
 import type { Probes } from "../../setup/probes.ts";
-import { MARKER_REL } from "./authority.ts";
+import { MARKER_REL, markerLayoutOf } from "./authority.ts";
 import { checkOrg } from "./check-org.ts";
 import { manifestAt, type HeldScope } from "./commit-signed.ts";
 import { gitAt, isAncestor, type Git } from "./git.ts";
@@ -82,8 +81,8 @@ export async function signedFromHistory(org: string, git: Git, head: string, tip
   let signed = false;
   for (const c of r.stdout.split("\n").filter((l) => l !== "")) {
     const text = await git.run(["cat-file", "blob", `${c}:${MARKER_REL}`]);
-    const layout = text.code === 0 ? parseStoreTextStrict(MARKER_REL, text.stdout)?.global.layout : undefined;
-    if (typeof layout === "number" && layout >= SIGNED_LAYOUT) {
+    const layout = text.code === 0 ? markerLayoutOf(text.stdout) : null;
+    if (layout !== null && layout >= SIGNED_LAYOUT) {
       signed = true;
       break;
     }
@@ -126,14 +125,11 @@ export async function checkedPull(o: CheckedPullInput): Promise<CheckedPull> {
     const existing = loadTrustRecord(o.org, o.branch);
     // Read before the check moves it: what the remote served before this fetch is never this Mac's own work.
     if (existing !== null) fetched.push(existing.state.mark);
-    if (existing === null) {
-      // A bootstrap judges the conversion by the HEAD this Mac held before it ever saw a signed tip, so only the first is kept.
-      if (!existsSync(preBumpHeadPath(o.org))) writeFileDurably(preBumpHeadPath(o.org), `${head}\n`);
-      return { outcome: "held", why: REANCHOR, scopesHeld: [] };
-    }
+    // A bootstrap judges the conversion by the HEAD this Mac held before it ever saw a signed tip, so only the first is kept.
+    if (existing === null && !existsSync(preBumpHeadPath(o.org))) writeFileDurably(preBumpHeadPath(o.org), `${head}\n`);
     if (o.live === null) return { outcome: "held", why: "rt could not check the org's changes: it cannot reach the forge from this Mac.", scopesHeld: [] };
     const checked = await checkOrg({ org: o.org, branch: o.branch, identity: o.identity, git, tip, head, live: o.live });
-    if ("notAnchored" in checked) return { outcome: "held", why: REANCHOR, scopesHeld: [] };
+    if ("notAnchored" in checked) return { outcome: "held", why: checked.why ?? REANCHOR, scopesHeld: [] };
     record = checked.record;
     mergesDecided = checked.mergesDecided;
   } catch (err) {

@@ -50,6 +50,23 @@ async function signForBranch(w: ChainWorld, o: { scope: ScopeId; branch: string;
   return w.tamper((root) => writeFileSync(join(root, manifestPath(o.scope)), serializeManifest(m)));
 }
 
+describe("membership at the signed layout", () => {
+  test("a team owner's own signed roster move reads as tampered; the same move by an admin is accepted", async () => {
+    const w = await chainWorld();
+    const roster = (teams: string[]) => (root: string) => {
+      const path = join(root, "mattstack/org/settings.org.jsonc");
+      const store = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
+      store["mattstack.roster"] = [{ username: "dev3", teams }];
+      writeFileSync(path, `${JSON.stringify(store, null, 2)}\n`);
+    };
+    await w.change({ scope: "org", edit: roster(["widgets"]), signer: "dev2" });
+    expect(ks((await run(w)).outcomes.org)[0]).toBe("tampered");
+    w.git_("reset", "-q", "--hard", w.conversion);
+    await w.change({ scope: "org", edit: roster(["widgets"]), signer: "dev1" });
+    expect(ks((await run(w)).outcomes.org)).toEqual(["accepted", 2]);
+  });
+});
+
 describe("chains", () => {
   test("a valid chain is accepted to the tip", async () => {
     const w = await chainWorld();
@@ -905,6 +922,17 @@ describe("final review", () => {
     expect(retry.state.scopes["team:widgets"]).toBeUndefined();
   });
 
+  test("a walk names the merge it could not decide, with its parents, and names none once it is decided", async () => {
+    const w = await chainWorld();
+    const p1 = (await w.change({ scope: "team:widgets", edit: setTitle("p1"), signer: "dev2" })).commit;
+    w.git_("reset", "-q", "--hard", w.conversion);
+    const q1 = await w.tamper(noteEdit("q1"));
+    const merge = await w.mergeOnTop({ first: p1, second: q1, tree: treeOf(w, p1) });
+    for (const c of [p1, q1]) w.live.setWasTip(c, "unreadable");
+    expect((await run(w)).undecidedMerge).toEqual({ merge, parents: [p1, q1] });
+    expect((await run(w, { choices: [{ scope: "team:widgets", kind: "merge", keep: p1 }] })).undecidedMerge).toBeNull();
+  });
+
   test("a pick for an outer merge while an inner merge is undecided is returned unused and changes nothing", async () => {
     const w = await chainWorld();
     const p1 = (await w.change({ scope: "team:widgets", edit: setTitle("p1"), signer: "dev2" })).commit;
@@ -977,9 +1005,64 @@ describe("final review", () => {
     expect(r.state).toEqual(state);
   });
 
-  test("known limit: after a rewrite, a retired team root first seen past a visible re-add roots the new generation", async () => {
-    // Pinned so a later generation binding (a manifest field naming the re-add link) has a test to flip. It needs a rewritten
-    // history, an owner's own earlier signature and matching files; re-anchoring clears it.
+  test("a re-created team's first link must name the org link that added it back", async () => {
+    const w = await chainWorld();
+    const conversionOrg = manifestHash(await w.manifest("org", w.conversion));
+    await w.change({ scope: "org", edit: (root) => { rolesEdit((r) => { delete r.teams.widgets; })(root); rmSync(join(root, "mattstack/teams/widgets"), { recursive: true }); }, signer: "owner1" });
+    const readd = await w.change({ scope: "org", edit: rolesEdit((r) => { r.teams.widgets = { owners: ["dev2"] }; }), signer: "owner1" });
+    await w.change({ scope: "team:widgets", edit: setTitle("new 1"), signer: "dev2", prev: null, generation: conversionOrg });
+    expect(ks((await run(w)).outcomes["team:widgets"])).toEqual(["tampered", null]);
+    w.git_("reset", "-q", "--hard", readd.commit);
+    await w.change({ scope: "team:widgets", edit: setTitle("new 1"), signer: "dev2", prev: null, generation: manifestHash(readd.manifest) });
+    expect(ks((await run(w)).outcomes["team:widgets"])).toEqual(["accepted", 1]);
+  });
+
+  test("on a Mac whose walk starts after the team was added, the first link names the org link before the start that added it", async () => {
+    const w = await chainWorld();
+    await w.change({ scope: "org", edit: (root) => { rolesEdit((r) => { delete r.teams.widgets; })(root); rmSync(join(root, "mattstack/teams/widgets"), { recursive: true }); }, signer: "owner1" });
+    const readd = await w.change({ scope: "org", edit: rolesEdit((r) => { r.teams.widgets = { owners: ["dev2"] }; }), signer: "owner1" });
+    const mark = (await w.change({ scope: "org", edit: (root) => writeFileSync(join(root, "mattstack/org/notes.md"), "x"), signer: "owner1" })).commit;
+    const state: TrustState = { start: mark, mark, foreign: [], scopes: { org: await link(w, "org", mark) }, anchored: {} };
+    const conversionOrg = manifestHash(await w.manifest("org", w.conversion));
+    await w.change({ scope: "team:widgets", edit: setTitle("new 1"), signer: "dev2", prev: null, generation: conversionOrg });
+    expect(ks((await run(w, { state })).outcomes["team:widgets"])).toEqual(["tampered", null]);
+    w.git_("reset", "-q", "--hard", mark);
+    await w.change({ scope: "team:widgets", edit: setTitle("new 1"), signer: "dev2", prev: null, generation: manifestHash(readd.manifest) });
+    expect(ks((await run(w, { state })).outcomes["team:widgets"])).toEqual(["accepted", 1]);
+  });
+
+  test("a first link whose team's adding org link cannot be traced holds instead of rooting the team", async () => {
+    const w = await chainWorld();
+    const c1 = (await w.change({ scope: "org", edit: (root) => writeFileSync(join(root, "mattstack/org/notes.md"), "a"), signer: "owner1" })).commit;
+    const [mark] = await w.rewrite([c1], { onto: `${w.conversion}^` });
+    rmSync(join(w.root, "mattstack/teams/widgets"), { recursive: true });
+    await w.tamper(() => {});
+    const state: TrustState = { start: mark!, mark: mark!, foreign: [], scopes: { org: await link(w, "org", mark!) }, anchored: {} };
+    await w.change({ scope: "team:widgets", edit: setTitle("new 1"), signer: "dev2", prev: null, generation: manifestHash(await w.manifest("org", mark!)) });
+    const r = await run(w, { state });
+    expect(r.outcomes["team:widgets"]).toEqual({ kind: "cant-bridge", at: null, reason: expect.stringContaining("added this team") });
+  });
+
+  test("a team with no first link anywhere keeps its own reason, never an untraced generation", async () => {
+    const w = await chainWorld();
+    const c1 = (await w.change({ scope: "org", edit: rolesEdit((r) => { r.teams.gadgets = { owners: ["dev2"] }; }), signer: "owner1" })).commit;
+    const [mark] = await w.rewrite([c1], { onto: `${w.conversion}^` });
+    const state: TrustState = { start: mark!, mark: mark!, foreign: [], scopes: { org: await link(w, "org", mark!) }, anchored: {} };
+    const r = await run(w, { state });
+    expect(r.outcomes["team:gadgets"]).toEqual({ kind: "tampered", at: null, reason: "no valid first link" });
+  });
+
+  test("on a Mac anchored several org links after a team was added, its first link names that org link", async () => {
+    const w = await chainWorld();
+    const added = await w.change({ scope: "org", edit: rolesEdit((r) => { r.teams.gadgets = { owners: ["dev2"] }; }), signer: "owner1" });
+    await w.change({ scope: "org", edit: (root) => writeFileSync(join(root, "mattstack/org/notes.md"), "a"), signer: "owner1" });
+    const mark = (await w.change({ scope: "org", edit: (root) => writeFileSync(join(root, "mattstack/org/notes.md"), "b"), signer: "owner1" })).commit;
+    const state: TrustState = { start: mark, mark, foreign: [], scopes: { org: await link(w, "org", mark), "team:widgets": await link(w, "team:widgets", w.conversion) }, anchored: {} };
+    await w.change({ scope: "team:gadgets", edit: setTitle("g", "gadgets"), signer: "dev2", prev: null, generation: manifestHash(added.manifest) });
+    expect(ks((await run(w, { state })).outcomes["team:gadgets"])).toEqual(["accepted", 1]);
+  });
+
+  test("after a rewrite, a retired team root first seen past a visible re-add never roots the new generation", async () => {
     const w = await chainWorld();
     const removal = (await w.change({ scope: "org", edit: (root) => { rolesEdit((r) => { delete r.teams.widgets; })(root); rmSync(join(root, "mattstack/teams/widgets"), { recursive: true }); }, signer: "owner1" })).commit;
     const afterRemoval = await run(w);
@@ -989,6 +1072,7 @@ describe("final review", () => {
     await w.rewrite([removal, readd, replay], { onto: `${w.conversion}^` });
     const r = await run(w, { state: afterRemoval.state });
     expect(r.state.start).not.toBe(afterRemoval.state.start);
-    expect(ks(r.outcomes["team:widgets"])).toEqual(["accepted", 1]);
+    expect(ks(r.outcomes["team:widgets"])).toEqual(["tampered", null]);
+    expect(r.state.scopes["team:widgets"]).toBeUndefined();
   });
 });

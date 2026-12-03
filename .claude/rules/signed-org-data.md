@@ -9,6 +9,14 @@ paths:
   - "lib/skills/sync.ts"
   - "commands/team-review.ts"
   - "commands/team-keys.ts"
+  - "commands/team-recover.ts"
+  - "commands/team-adopt.ts"
+  - "lib/team/recover.ts"
+  - "lib/team/adopt.ts"
+  - "lib/team/create.ts"
+  - "lib/team/trial-branch.ts"
+  - "lib/team/signed-conversion.ts"
+  - "scripts/move-to-signed-data.ts"
   - "apps/console/src/shared/settings-sync.ts"
 ---
 
@@ -75,3 +83,15 @@ console's `TeamStatusJson` mirrors it, and `adminSecrets` stays the full
 envelope's last key. A key register or reset signs the person's own key
 directory entry (`selfServiceKeyLink`), and a reset re-signs what the old
 key signed.
+
+## Signing an org into being
+
+Create, the layout 6 conversion and `rt team recover` sign every scope at
+once through `lib/team/signing/sign-all.ts` (`signAllScopes`, then
+`commitSignedState`), and the Mac that signs writes its own trust record in
+the same step (`recordSignedOrigin`); every other Mac starts from a
+conversion bootstrap (`bootstrap.ts`) or an anchor. A new trial on a signed
+org re-signs every scope for its own name, chained on the data branch's
+accepted links, and keeps a record of its own; a trial is never merged on
+the forge. `rt team adopt` (terminal only, owners) settles forks and merges
+the walk left undecided.

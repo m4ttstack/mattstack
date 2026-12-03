@@ -27,6 +27,8 @@ import { isOrgAdmin, roleOf } from "../packages/rt-client/src/settings/org-roles
  *   rt team keys register|reset [--all]|status [--team <slug>] [--json] (commands/team-keys.ts)
  *   rt team anchor issue <username> [--team <slug>] [--json] | accept [--team <slug>] (commands/team-anchor.ts)
  *   rt team review <scope> [--keep | --put-back] [--team <slug>] [--json] (commands/team-review.ts)
+ *   rt team recover --owners <u1,u2> [--team <slug>] [--json] (commands/team-recover.ts)
+ *   rt team adopt [<scope>] [--team <slug>] (commands/team-adopt.ts)
  *   rt team status [--team <slug>] [--json]
  *   rt team peer [--team <slug>] [--rotate] [--json]
  *   rt team support on [--host <username>]|off|status [--team <slug>] [--json]
@@ -104,6 +106,8 @@ import type { PullHold } from "../lib/team/org-layout.ts";
 export { teamKeysRegister, teamKeysReset, teamKeysStatus } from "./team-keys.ts";
 export { teamReview } from "./team-review.ts";
 export { teamAnchorAccept, teamAnchorIssue } from "./team-anchor.ts";
+export { teamRecover } from "./team-recover.ts";
+export { teamAdopt } from "./team-adopt.ts";
 
 export interface TeamDeps {
   useTeamSeams?: UseTeamSeams;
@@ -132,6 +136,8 @@ export interface TeamDeps {
   statusRead?: SettingsReader;
   /** The forge token rt holds for a remote's host, the real store by default. */
   forgeToken?: typeof storedForgeToken;
+  /** The org layout `rt team create` writes; ORG_LAYOUT, so signed, by default. A test of an unsigned org sets it. */
+  createLayout?: number;
   /** The daemon round trip `teamPull`/`teamStatus` use for the team-snapshot verbs (`team:pull`, `team:snapshot-status`); real `daemonQuery` by default. */
   daemon?: (cmd: string, payload: unknown, timeoutMs?: number) => Promise<unknown>;
   /** The rt-ui confirm, seamed so a test never spawns the helper. */
@@ -437,7 +443,7 @@ export async function teamCreate(args: string[], _ctx: CommandContext = {}, deps
   }
 
   try {
-    const result = await createTeam(deps.probes, { name, remote, createRepoOwner, others, firstTeam, ...(forgeRepo ? { forgeRepo } : {}) }, deps.ageKeySeam, { forgeLogin, forgeToken: deps.forgeToken ?? storedForgeToken });
+    const result = await createTeam(deps.probes, { name, remote, createRepoOwner, others, firstTeam, ...(forgeRepo ? { forgeRepo } : {}) }, deps.ageKeySeam, { forgeLogin, forgeToken: deps.forgeToken ?? storedForgeToken, ...(deps.createLayout === undefined ? {} : { layout: deps.createLayout }) });
     const peered = result.created ? await autoPeer(deps, result.slug) : null;
     if (json) {
       deps.print(JSON.stringify(envelope(result)));
@@ -448,12 +454,21 @@ export async function teamCreate(args: string[], _ctx: CommandContext = {}, deps
         ? out.line("done", `Created the ${result.slug} org`, result.remote)
         : out.line("skipped", `The ${result.slug} org is already set up`, result.remote),
       ...(result.rolesDeferred ? [out.callout("next", "Connect your forge account in Setup so rt can make you this org's admin")] : []),
+      ...(result.keyUnregistered === undefined ? [] : keyNotOnForgeBlocks(result.keyUnregistered)),
       ...(peered === "needs-org-token" ? NEEDS_ORG_TOKEN_BLOCKS() : peered ? peerBlocks(peered) : []),
     );
   } catch (err) {
     if (err instanceof UserActionableError) exitTeamError(err, json, deps);
     throw err;
   }
+}
+
+/** Every Mac checks the org's signatures against the keys the forge lists, the creator's own Macs included. */
+export function keyNotOnForgeBlocks(why: string): Block[] {
+  return [
+    out.callout("why", `Your signing key is not on your forge account yet: ${why}. Until it is, your own Macs hold the changes it signs.`),
+    out.callout("next", ["Add it with ", out.cmd("rt team keys register")]),
+  ];
 }
 
 function peerSeamsFor(deps: TeamDeps): PeerSeams {

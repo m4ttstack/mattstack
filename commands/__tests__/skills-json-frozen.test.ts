@@ -6,7 +6,7 @@ import type { CapturedOut } from "../../lib/ui/__tests__/capture-out.ts";
 import { captureSkills } from "../../lib/skills/__tests__/helpers.ts";
 import { checkPack, skillsCheck, skillsCompile, skillsComposition, skillsPacks, skillsSurface } from "../skills.ts";
 import { skillsLink } from "../skills-link.ts";
-import { ORG_LAYOUT } from "../../lib/team/org-marker.ts";
+import { UNSIGNED_LAYOUT } from "../../lib/team/__tests__/layouts.ts";
 
 let io: CapturedOut;
 let root: string;
@@ -26,7 +26,7 @@ function makeTeamPackMissingASection(): string {
   const org = join(root, "orgs", "acme");
   mkdirSync(join(org, ".git"), { recursive: true });
   mkdirSync(join(org, "mattstack"), { recursive: true });
-  writeFileSync(join(org, "mattstack", "mattstack.jsonc"), JSON.stringify({ role: "org", org: "acme", layout: ORG_LAYOUT }));
+  writeFileSync(join(org, "mattstack", "mattstack.jsonc"), JSON.stringify({ role: "org", org: "acme", layout: UNSIGNED_LAYOUT }));
   const base = join(org, "mattstack", "org", "packs", "acme-base");
   mkdirSync(join(base, "pack"), { recursive: true });
   writeFileSync(join(base, "pack", "skills.jsonc"), JSON.stringify({ base: true }));

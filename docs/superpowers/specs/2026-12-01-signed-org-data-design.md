@@ -121,7 +121,16 @@ canonical encoding of:
 - the sorted list of `{path, mode, sha256}` for every file in the scope (the
   manifest excluded). Only regular files are allowed: a symlink or a
   submodule entry in a scope is tamper;
-- the signer's forge username and key fingerprint.
+- the signer's forge username and key fingerprint;
+- `generation`, in a team's manifest only: the hash of the org link that
+  added (or re-added) the team. Every link of one generation of a team names
+  the same org link, and a team's first link counts only when it names the
+  org link that added the team in the history being walked: the newest
+  walked org link that added it back, or else the one found by following the
+  org chain's `prev` hashes back from the first walked org link. A retired
+  generation's root names the org link that added the old team, so it can
+  never root the re-created one, even after a rewrite. When that org link
+  cannot be traced, the team holds as can't bridge.
 
 Secrets files are hashed as stored (ciphertext). Hashes are taken from git
 objects at the commit being checked, never from the working tree, so a
@@ -320,7 +329,8 @@ seq 12 cannot sign seq 13.
 
 **First acceptance of a team scope** with no accepted state (a person newly
 added to a team, a team the anchor did not cover) walks that team's chain
-from its `seq` 1 link forward. The org states those links are judged by are
+from its `seq` 1 link forward; that link must name the team's generation
+(see Manifests). The org states those links are judged by are
 fixed by hash: each is in the `prev` chain of an org manifest this Mac
 accepted, so a history rewritten before the join cannot slip a forged early
 chain under a genuine anchor. A replayed older team state at the tip breaks
@@ -555,6 +565,14 @@ and the read-only review output it needs.
   the Mac holds and asks for a re-anchor; it never treats this as tamper.
 - Conversion scripts (`scripts/move-*.ts`) sign as their last step with the
   running admin's key.
+- Signing an org into being (create, the conversion, a recovery) builds the
+  signed tree in a private index from the commit it reviewed, never the live
+  index, so a file staged by hand is never signed and a stop before the
+  commit leaves the copy untouched. The branch moves only while it still
+  sits on that commit, and the copy follows it the way a checkout would,
+  keeping every other change. Taking back an unpublished signing works the
+  same way in reverse, and leaves the commit in place when a file it wrote
+  changed since.
 
 ### Recovering an org with no owners or admins left
 
@@ -572,8 +590,46 @@ Mac) holds at the recovery link as can't bridge; the new owner re-anchors
 each of them, the same way as a reinstall. The new owners then re-sign team
 scopes as they change them.
 
+### Recovering from a Mac with no trust record
+
+A recovery that runs from a Mac with no trust record never judges the tip
+alone. It walks the signed chain under the normal rules from the root link
+(the org link with no prev, the conversion or the creating commit) to the
+tip, exactly as an anchored Mac walks from its record. It then chains the
+recovery link on the newest link that walk accepts. The key directory,
+roles block and team links at the tip count only as far as that walk
+accepts them. A retired generation, a replayed older state, or a forged
+link signed with a directory key the tip alone vouches for never reaches
+the recovery.
+
+The root is the one link nothing before it can judge, so it needs an
+anchor that a member with push access cannot produce. That member can push
+any commit, including a whole rewritten history whose root names
+themselves as an admin and is signed with their own forge-listed key. So
+the anchor comes from something only a repo admin can set: a **pinned
+root**. The conversion and `rt team create` write the root link's commit
+into the repo's `MATTSTACK_SIGNED_ROOT` setting (a GitHub repository
+variable, a GitLab project variable). A recovery with no trust record reads
+it there and refuses when it is missing or cannot be read, saying why, and
+when the history holds no first link at that commit. When the forge refuses
+the write (the admin converting is not a repo admin), the org works as
+before and a repo admin pins it later from a Mac that trusts the org
+(`scripts/move-to-signed-data.ts --pin-root`, which pins the root of the
+chain that Mac's record accepted).
+
 ## Known limits
 
+- With no trust record, a recovery trusts whatever valid chain origin
+  holds from the pinned root. Someone with push access can force-push
+  origin back to an older state that was valid when it was signed (a prefix
+  of the real chain). The walk accepts it, so the recovery chains on that
+  older state: changes signed after it are dropped, and the older roles
+  decide whose loss of access is checked. A Mac with a trust record reads
+  the same push as a rewind and refuses.
+- On GitLab, Maintainers can write project variables, and rt counts a
+  Maintainer as push access, not a repo admin. A Maintainer can therefore
+  replace the root pin along with the history, so the pin is only as strong
+  as the project's Maintainer list.
 - Roles name forge usernames. A forge rename drops that person's role until
   an admin edits the roles block.
 - A rewritten history (no branch protection is required) rewinds Macs
@@ -593,6 +649,7 @@ scopes as they change them.
   fork with a re-played link; the restore stops there and an org owner
   runs `rt team adopt`.
 - On an org that has not converted yet, a hand edit setting the marker to layout 6 makes Macs with no record treat the org as signed and hold their pulls (no candidate conversion passes). Putting the marker back does not undo it; converting the org does.
+- Someone with push access can push, before the real conversion, a forged conversion that names a known admin as its signer and verifies against its own key directory. A Mac with no record holds on it (the forge does not list that key) and needs an anchor, even after the real conversion lands. A conversion that does not verify against its own key directory is passed over. This is a loud, attributable denial of service, never a takeover.
 - After a recovery, every member is asked to discard their record and
   re-anchor, which is the same request a forger would make. The new owner
   should send it through a channel the member already trusts.
@@ -604,13 +661,6 @@ scopes as they change them.
   same side; this needs a role holder acting in bad faith and a stale Mac.
 - A Mac that is not anchored runs without shared scopes until an admin
   anchors it.
-- A team's first link is signed for the scope name, not for one creation of
-  the team. After a history rewrite that drops the retired generation's
-  commits, a retired root first seen past a visible re-add can root the
-  re-created team, if its files, signer, key and live checks still match. It
-  needs a rewritten history and an owner's own earlier signature;
-  re-anchoring clears it. Binding roots to a generation is an open format
-  decision.
 
 ## Decisions made with Matt
 
@@ -628,6 +678,8 @@ scopes as they change them.
 - The console shows the signing states. Keys and review get console
   buttons that run the rt commands like every other console button, so
   review needs no terminal and agents may run it.
+- A team's manifests carry their generation, the org link that added the
+  team, so a retired generation's root can never root a re-created team.
 
 ## My calls (the builder may revisit)
 

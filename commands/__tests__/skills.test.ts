@@ -17,7 +17,7 @@ import { captureSkills, rootPropValues, runExpectingCleanExit } from "../../lib/
 import type { CapturedOut } from "../../lib/ui/__tests__/capture-out.ts";
 import * as ui from "../../lib/ui/out.ts";
 import { renderPlain } from "../../lib/ui/out-plain.ts";
-import { ORG_LAYOUT } from "../../lib/team/org-marker.ts";
+import { UNSIGNED_LAYOUT } from "../../lib/team/__tests__/layouts.ts";
 import { VERSIONLESS_IDS_MIN_ENGINE } from "../../lib/skills/team-params.ts";
 import { openingLine } from "../../lib/skills/pointers.ts";
 import { attachMaps, withMapFile } from "../../lib/skills/unit-maps.ts";
@@ -218,7 +218,7 @@ function makeMattstackDir(): string {
 function seedOrg(mattstackRoot: string, org: string, opts: { projects: string[]; host?: string | null; teams: string[] }): void {
   const dir = join(mattstackRoot, "orgs", org, "mattstack");
   writeFile(join(mattstackRoot, "orgs", org, ".git", "config"), "");
-  writeFile(join(dir, "mattstack.jsonc"), JSON.stringify({ role: "org", org, layout: ORG_LAYOUT }));
+  writeFile(join(dir, "mattstack.jsonc"), JSON.stringify({ role: "org", org, layout: UNSIGNED_LAYOUT }));
   const settings: Record<string, unknown> = { "board.projects": opts.projects };
   if (opts.host !== null) settings["board.gitlabHost"] = opts.host ?? "https://gitlab.example.com";
   writeFile(join(dir, "org", "settings.org.jsonc"), JSON.stringify(settings));

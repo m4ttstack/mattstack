@@ -139,13 +139,19 @@ export async function commitInOrgWhole(p: Probes, org: string, o: Parameters<typ
 
 export async function pullOrg(p: Probes, org: string, o: { fetch: () => Promise<void>; tipRef?: string; rebase?: RebaseStep; dir?: string; signing?: OrgSigning; autostash?: boolean; unsignedRebase?: RebaseStep }): Promise<CheckedPull> {
   const c = await orgContext(p, org, o);
-  const live = c.signed ? await (o.signing ?? realOrgSigning()).live(p, org, c.branch, c.git, c.dir) : null;
+  const signing = o.signing ?? realOrgSigning();
+  const branch = c.signed ? c.branch : ((await checkedOutBranch(p, c.dir)) ?? "");
+  // A copy unsigned on disk may be pulling the org's conversion, which the bootstrap judges against the forge; the
+  // forge is asked only if the check runs, so an unsigned org's pull reads no token.
+  const remote = originOf(p, c.dir);
+  const identity = c.signed ? c.identity : ((remote === null ? null : orgIdentityOf(remote)) ?? NO_IDENTITY);
+  const live = c.signed ? await signing.live(p, org, c.branch, c.git, c.dir) : branch === "" ? null : lazyLive(() => signing.live(p, org, branch, c.git, c.dir));
   return checkedPull({
     p,
     org,
     dir: c.dir,
-    branch: c.signed ? c.branch : ((await checkedOutBranch(p, c.dir)) ?? ""),
-    identity: c.identity,
+    branch,
+    identity,
     live,
     signer: c.signer,
     fetch: o.fetch,
@@ -153,6 +159,19 @@ export async function pullOrg(p: Probes, org: string, o: { fetch: () => Promise<
     ...(c.signed ? (o.rebase === undefined ? {} : { rebase: o.rebase }) : (o.unsignedRebase ?? o.rebase) === undefined ? {} : { rebase: (o.unsignedRebase ?? o.rebase)! }),
     ...(o.autostash ? { autostash: true } : {}),
   });
+}
+
+/** Live checks made on first use; where they cannot be made, every answer is "unknown", so the check holds. */
+export function lazyLive(make: () => Promise<LiveChecks | null>): LiveChecks {
+  let made: Promise<LiveChecks | null> | null = null;
+  const get = () => (made ??= make());
+  return {
+    keyListed: async (u, k) => (await get())?.keyListed(u, k) ?? "unknown",
+    forgeKeys: async (u) => (await get())?.forgeKeys(u) ?? "unknown",
+    pushAccess: async (u) => (await get())?.pushAccess(u) ?? "unknown",
+    repoAdmin: async (u) => (await get())?.repoAdmin(u) ?? "unknown",
+    wasTip: async (c, since) => (await get())?.wasTip(c, since) ?? "unknown",
+  };
 }
 
 function lowerFirst(s: string): string {

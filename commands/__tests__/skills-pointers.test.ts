@@ -11,7 +11,7 @@ import { openingLine } from "../../lib/skills/pointers.ts";
 import type { CompiledFile } from "../../lib/skills/types.ts";
 import { VERSIONLESS_IDS_MIN_ENGINE } from "../../lib/skills/team-params.ts";
 import { compareVersions } from "../../lib/skills/installed-plugins.ts";
-import { ORG_LAYOUT } from "../../lib/team/org-marker.ts";
+import { UNSIGNED_LAYOUT } from "../../lib/team/__tests__/layouts.ts";
 import { captureSkills, runExpectingCleanExit } from "../../lib/skills/__tests__/helpers.ts";
 import { renderPlain } from "../../lib/ui/out-plain.ts";
 
@@ -49,7 +49,7 @@ type Fixture = { packDir: string; mattstackDir: string; manifest: string; baseDi
  */
 function seed(opts: { receiveExtra?: string } = {}): Fixture {
   const root = tmp("rt-pointers-org-");
-  writeFile(join(root, "mattstack", "mattstack.jsonc"), JSON.stringify({ role: "org", org: "acme", layout: ORG_LAYOUT }));
+  writeFile(join(root, "mattstack", "mattstack.jsonc"), JSON.stringify({ role: "org", org: "acme", layout: UNSIGNED_LAYOUT }));
   const baseDir = join(root, "mattstack", "org", "packs", "acme-base");
   writeFile(join(baseDir, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "acme-base", version: "0.1.0" }));
   writeFile(join(baseDir, "pack", "skills.jsonc"), JSON.stringify({ base: true }));
