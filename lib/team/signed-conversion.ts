@@ -101,6 +101,12 @@ export async function planSignedConversion(o: { dir: string; admin: string; forg
   if (!isOrgAdmin(roleOf(o.admin, roles))) throw new SignedConversionRefusal(`${o.admin} is not an admin or owner of this org`, "Only an org admin or owner signs the org's data into being.");
   const branch = (await read(git, ["symbolic-ref", "-q", "--short", "HEAD"]))?.trim() ?? "";
   if (branch === "") throw new SignedConversionRefusal("The clone has no branch checked out", "Check out the org's data branch.");
+  // origin's main names the data branch every Mac reads (layout 4 and up), or holds the data itself; a trial names itself.
+  const pointer = parseMarker(await read(git, ["show", `refs/remotes/origin/main:${MARKER_REL}`]));
+  const dataBranch = pointer.kind === "org" ? (pointer.dataBranch ?? "main") : null;
+  if (dataBranch !== null && branch !== dataBranch) {
+    throw new SignedConversionRefusal(`This copy is on ${branch}, not the org's data branch ${dataBranch}`, "The conversion signs the branch every Mac reads, so it runs there.", `rt team branch use ${dataBranch}`);
+  }
   const remote = (await read(git, ["config", "--get", "remote.origin.url"]))?.trim() ?? "";
   const identity = orgIdentityOf(remote);
   if (identity === null) throw new SignedConversionRefusal("rt signs org data only on a GitHub or GitLab repo", "The org's origin is not a repo rt can check signing keys on.");

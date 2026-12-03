@@ -70,6 +70,13 @@ describe("planning", () => {
     await expect(planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({}) })).rejects.toThrow(/layout 4/);
   });
 
+  test("a copy on a trial is refused, so the conversion never signs a trial as the org's data", async () => {
+    const w = world();
+    w.git("checkout", "-q", "-b", "trial-1");
+    w.git("push", "-q", "origin", "trial-1");
+    await expect(planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) })).rejects.toMatchObject({ message: expect.stringContaining("not the org's data branch main"), next: "rt team branch use main" });
+  });
+
   test("owners and admins with no signing key are listed, not blocking", async () => {
     const w = world({ owners: ["owner1"], admins: ["dev1"], teams: { widgets: { owners: ["dev2"] } } });
     const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });
