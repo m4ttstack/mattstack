@@ -307,11 +307,11 @@ describe('evaluate', () => {
     for (const [value, why] of <[string, string][]>[
       [
         `{ ready: 'x', actions: [{ kind: 'slack' }, { kind: 'clearDraft' }, { kind: 'nope' }] }`,
-        "action 3 is not one of the board's actions",
+        'action 3 is not a valid board action',
       ],
       [
         `{ ready: 'x', actions: [{ kind: 'label', names: [] }] }`,
-        "action 1 is not one of the board's actions",
+        'action 1 is not a valid board action',
       ],
       [`{ ready: 3, actions: [] }`, 'ready is not a string or null'],
       [`{ ready: 'x', actions: { kind: 'slack' } }`, 'actions is not a list'],

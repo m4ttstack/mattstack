@@ -4437,11 +4437,12 @@ const httpServer = Bun.serve({
           );
           if (!answer.ok) return new Response(answer.message, { status: 409 });
           const which = (action as ReadyActionKind | undefined) ?? 'all';
-          skipped = answer.skipped;
           // A team action asked for alone has nothing to run while the
-          // team's ready code fails; setting the MR ready still works.
-          if (skipped && which !== 'all' && which !== 'clearDraft')
-            return new Response(skipped, { status: 409 });
+          // team's ready code fails; clearing draft still works, and only a
+          // whole Set to ready skipped anything worth saying.
+          if (answer.skipped && which !== 'all' && which !== 'clearDraft')
+            return new Response(answer.skipped, { status: 409 });
+          if (which === 'all') skipped = answer.skipped;
           steps = await runReadyActions({
             actions: answer.plan,
             which,

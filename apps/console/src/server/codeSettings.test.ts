@@ -184,6 +184,25 @@ describe('GET /api/settings/code/:key', () => {
     });
   });
 
+  it("with no team code, the editor starts on the team's old values as code, so a save keeps its ready actions", async () => {
+    world();
+    const old = JSON.stringify({ 'board.readyActions': [{ kind: 'slack' }] });
+    const store = join(
+      orgDir(),
+      'mattstack',
+      'teams',
+      'widgets',
+      'settings.team.jsonc'
+    );
+    writeFileSync(store, old);
+    signedCopy({ 'mattstack/teams/widgets/settings.team.jsonc': old });
+    const body = await getBody();
+    expect(body.state).toBe('none');
+    expect(body.defaultTs).toBe(DEFAULT_TS);
+    expect(body.ts).toContain('board.ready and board.readyActions');
+    expect(body.ts).toContain('{ kind: "slack" }');
+  });
+
   it('a save the push has not published yet is what the editor shows, marked unpublished', async () => {
     world();
     clonePair(VALID_TS);

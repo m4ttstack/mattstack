@@ -223,6 +223,10 @@ export async function readyPlanFor(
     : {
         ok: true,
         plan: [],
-        skipped: `ready actions skipped: the team's ready code failed (${answer.warning.message})`,
+        // The failure may be from another row, recorded by an earlier run.
+        skipped:
+          answer.warning.kind === 'load'
+            ? `ready actions skipped: the team's ready code could not run (${answer.warning.message})`
+            : `ready actions skipped: the team's ready code is failing (last error: ${answer.warning.message})`,
       };
 }

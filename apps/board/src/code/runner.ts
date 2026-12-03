@@ -189,7 +189,7 @@ const VALIDATE: Record<CodeKey, (value: unknown) => Valid> = {
     if (bad >= 0)
       return {
         ok: false,
-        why: `action ${bad + 1} is not one of the board's actions`,
+        why: `action ${bad + 1} is not a valid board action`,
       };
     return {
       ok: true,

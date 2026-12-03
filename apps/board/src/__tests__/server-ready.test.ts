@@ -520,7 +520,7 @@ describe('POST /ready while the team ready code fails', () => {
     expect(res.status).toBe(200);
     expect(shape(res.json.steps)).toEqual([['clearDraft', 'done', null]]);
     expect(res.json.skipped).toContain(
-      "ready actions skipped: the team's ready code failed"
+      "ready actions skipped: the team's ready code is failing"
     );
     expect(res.json.skipped).toContain('no ready today');
     expect(failing.writes.slice(from)).toEqual([
@@ -536,6 +536,19 @@ describe('POST /ready while the team ready code fails', () => {
     expect(posts(failing)).toHaveLength(0);
   }, 20_000);
 
+  test('clear draft asked for alone just clears draft, with nothing reported skipped', async () => {
+    const from = failing.writes.length;
+    const res = await ready(failing, {
+      mrUrl: prUrl(7),
+      iid: 7,
+      action: 'clearDraft',
+    });
+    expect(res.status).toBe(200);
+    expect(shape(res.json.steps)).toEqual([['clearDraft', 'done', null]]);
+    expect(res.json.skipped).toBeUndefined();
+    expect(failing.writes.slice(from)).toHaveLength(1);
+  }, 20_000);
+
   test('one team action asked for alone is refused with the reason, and nothing runs', async () => {
     const from = failing.writes.length;
     const res = await ready(failing, {
@@ -545,7 +558,7 @@ describe('POST /ready while the team ready code fails', () => {
     });
     expect(res.status).toBe(409);
     expect(res.text).toContain(
-      "ready actions skipped: the team's ready code failed"
+      "ready actions skipped: the team's ready code is failing"
     );
     expect(failing.writes.slice(from)).toEqual([]);
   }, 20_000);

@@ -386,7 +386,23 @@ describe('readyPlanFor', () => {
     expect(await readyPlanFor(runner, async () => fixtureRow(), CTX)).toEqual({
       ok: true,
       plan: [],
-      skipped: "ready actions skipped: the team's ready code failed (boom)",
+      skipped:
+        "ready actions skipped: the team's ready code is failing (last error: boom)",
+    });
+  });
+
+  test('a sandbox that did not start says the code could not run', async () => {
+    const runner = stubRunner({
+      runOne: async () => ({
+        ok: false,
+        warning: { ...WARNING, kind: 'load', message: 'wasm would not start' },
+      }),
+    });
+    expect(await readyPlanFor(runner, async () => fixtureRow(), CTX)).toEqual({
+      ok: true,
+      plan: [],
+      skipped:
+        "ready actions skipped: the team's ready code could not run (wasm would not start)",
     });
   });
 });
@@ -438,7 +454,7 @@ describe('readyPlanFor with a failing ready function', () => {
       expect(answer).toMatchObject({ ok: true, plan: [] });
       if (!answer.ok) throw new Error('expected an empty plan');
       expect(answer.skipped).toStartWith(
-        "ready actions skipped: the team's ready code failed ("
+        "ready actions skipped: the team's ready code is failing (last error: "
       );
       expect(answer.skipped).toContain('no ready today');
       await runReadyActions({
