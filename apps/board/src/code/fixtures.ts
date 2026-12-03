@@ -1,4 +1,4 @@
-// Invented rows for the code settings tests: one per shape the four
+// Invented rows for the code settings tests: one per shape the three
 // functions branch on.
 import type { ServedRow } from './to-code-mr.ts';
 

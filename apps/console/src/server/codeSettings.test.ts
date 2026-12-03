@@ -37,13 +37,15 @@ const URL_BASE = 'http://localhost/api/settings/code';
 const TYPES = [
   'declare type CodeMR = { title: string; slack: { posted: boolean } };',
   'declare type CodeCtx = { me: string | null };',
+  "declare type ReadyAction = { kind: 'slack' } | { kind: 'clearDraft' };",
+  'declare type ReadyConfig = { ready: string | null; actions: ReadyAction[] };',
 ].join('\n');
 const DEFAULT_TS =
-  "export default function (mr: CodeMR, ctx: CodeCtx): string | null {\n  return mr.slack.posted ? 'posted in Slack' : null;\n}\n";
+  "export default function (mr: CodeMR, ctx: CodeCtx): ReadyConfig {\n  return { ready: mr.slack.posted ? 'posted in Slack' : null, actions: [] };\n}\n";
 const VALID_TS =
-  "export default function (mr: CodeMR): string | null {\n  return mr.title.startsWith('WIDGET') ? 'named' : null;\n}\n";
+  "export default function (mr: CodeMR): ReadyConfig {\n  return { ready: mr.title.startsWith('WIDGET') ? 'named' : null, actions: [{ kind: 'slack' }] };\n}\n";
 const TYPE_ERROR_TS =
-  'export default function (mr: CodeMR): string | null {\n  return mr.slack.posted;\n}\n';
+  'export default function (mr: CodeMR): ReadyConfig {\n  return mr.slack.posted;\n}\n';
 
 const PUSHED = {
   status: 200 as const,
@@ -182,6 +184,25 @@ describe('GET /api/settings/code/:key', () => {
     });
   });
 
+  it("with no team code, the editor starts on the team's old values as code, so a save keeps its ready actions", async () => {
+    world();
+    const old = JSON.stringify({ 'board.readyActions': [{ kind: 'slack' }] });
+    const store = join(
+      orgDir(),
+      'mattstack',
+      'teams',
+      'widgets',
+      'settings.team.jsonc'
+    );
+    writeFileSync(store, old);
+    signedCopy({ 'mattstack/teams/widgets/settings.team.jsonc': old });
+    const body = await getBody();
+    expect(body.state).toBe('none');
+    expect(body.defaultTs).toBe(DEFAULT_TS);
+    expect(body.ts).toContain('board.ready and board.readyActions');
+    expect(body.ts).toContain('{ kind: "slack" }');
+  });
+
   it('a save the push has not published yet is what the editor shows, marked unpublished', async () => {
     world();
     clonePair(VALID_TS);
@@ -311,24 +332,23 @@ describe('GET /api/settings/code', () => {
   const list = async (a: ReturnType<typeof app>['app']) =>
     (await (await a.request(send('GET', '?team=widgets'))).json()) as List;
 
-  it('lists the four board code settings with their signatures and state', async () => {
+  it('lists the three board code settings with their signatures and state', async () => {
     world();
     const body = await list(app().app);
     expect(body.team).toBe('widgets');
     expect(body.settings.map(s => s.key)).toEqual([
       'board.code.ready',
-      'board.code.readyActions',
       'board.code.authorTurn',
       'board.code.reviewerTurn',
     ]);
     expect(body.settings[0]).toMatchObject({
-      signature: { params: ['CodeMR', 'CodeCtx'], returns: 'string | null' },
+      signature: { params: ['CodeMR', 'CodeCtx'], returns: 'ReadyConfig' },
       state: 'none',
     });
     expect(body.replaced).toEqual({});
   });
 
-  it('names the old key a saved function replaces', async () => {
+  it('names the old keys a saved ready function replaces, once signed', async () => {
     world();
     const { app: a } = app();
     const saved = await a.request(
@@ -342,7 +362,10 @@ describe('GET /api/settings/code', () => {
     });
     const body = await list(a);
     expect(body.settings.find(s => s.key === KEY)?.state).toBe('ok');
-    expect(body.replaced).toEqual({ 'board.ready': { by: [KEY], still: [] } });
+    expect(body.replaced).toEqual({
+      'board.ready': { by: [KEY], still: [] },
+      'board.readyActions': { by: [KEY], still: [] },
+    });
   });
 
   it('refuses a team name that is not one', async () => {

@@ -4,7 +4,6 @@ import { describe, expect, test } from 'bun:test';
 
 import authorTurn from './defaults/authorTurn.ts';
 import ready from './defaults/ready.ts';
-import readyActions from './defaults/readyActions.ts';
 import reviewerTurn from './defaults/reviewerTurn.ts';
 import { FIXTURE_ROSTER, FIXTURE_ROWS } from './fixtures.ts';
 import { legacyRowCode } from './legacy.ts';
@@ -35,9 +34,10 @@ const NOTHING_SET = {
 
 function fromDefaults(row: ServedRow, ctx: CodeCtx): RowCode {
   const mr = toCodeMR(row);
+  const config = ready(mr, ctx);
   return {
-    ready: ready(mr, ctx),
-    plan: readyActions(mr, ctx),
+    ready: config.ready,
+    plan: config.actions,
     authorTurn: authorTurn(mr, ctx),
     reviewerTurn: reviewerTurn(mr, ctx),
   };

@@ -159,7 +159,7 @@ describe('toCodeMR', () => {
 });
 
 describe('GET /code/types', () => {
-  test('answers the version, the types text and the four default sources', async () => {
+  test('answers the version, the types text and the default sources', async () => {
     const res = codeTypesResponse(
       new Request('http://localhost/code/types'),
       true

@@ -11,7 +11,7 @@ import {
 import {
   legacyRowCode,
   readyCanMatch,
-  resolveReadyConfig,
+  resolveReadyRules,
   type LegacyRaw,
 } from './legacy.ts';
 import {
@@ -167,7 +167,7 @@ export async function attachCode<T extends ServedRow>(
         mrs: rows.map(row => ({ ...row, code: legacyRowCode(row, ctx, raw) })),
         codeWarnings,
         readyCanMatch: readyCanMatch(
-          resolveReadyConfig(raw.ready, raw.readyActions),
+          resolveReadyRules(raw.ready, raw.readyActions),
           !!opts.slackEnabled
         ),
       };
@@ -189,17 +189,20 @@ export async function attachCode<T extends ServedRow>(
     readyCanMatch:
       teamKeys.has('board.code.ready') ||
       readyCanMatch(
-        resolveReadyConfig(legacy.ready, legacy.readyActions),
+        resolveReadyRules(legacy.ready, legacy.readyActions),
         !!opts.slackEnabled
       ),
   };
 }
 
 export type ReadyPlanAnswer =
-  { ok: true; plan: ReadyPlan } | { ok: false; message: string };
+  | { ok: true; plan: ReadyPlan; skipped?: string }
+  | { ok: false; message: string };
 
-/** The plan Set to ready carries out for one served row, from team code or
-    the old settings; a failed run carries out nothing. */
+/** The plan Set to ready carries out for one served row: the actions of
+    the team's ready function, or the old settings' plan. While the team's
+    ready code fails the plan is empty and `skipped` says why, so the click
+    still sets the MR ready and runs none of the team's actions. */
 export async function readyPlanFor(
   runner: CodeRunner,
   loadRow: () => Promise<ServedRow>,
@@ -207,11 +210,7 @@ export async function readyPlanFor(
 ): Promise<ReadyPlanAnswer> {
   let answer: Awaited<ReturnType<CodeRunner['runOne']>>;
   try {
-    answer = await runner.runOne(
-      'board.code.readyActions',
-      await loadRow(),
-      ctx
-    );
+    answer = await runner.runOne('board.code.ready', await loadRow(), ctx);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     return {
@@ -220,6 +219,14 @@ export async function readyPlanFor(
     };
   }
   return answer.ok
-    ? { ok: true, plan: answer.value as ReadyPlan }
-    : { ok: false, message: answer.warning.message };
+    ? { ok: true, plan: (answer.value as ReadyConfig).actions }
+    : {
+        ok: true,
+        plan: [],
+        // The failure may be from another row, recorded by an earlier run.
+        skipped:
+          answer.warning.kind === 'load'
+            ? `ready actions skipped: the team's ready code could not run (${answer.warning.message})`
+            : `ready actions skipped: the team's ready code is failing (last error: ${answer.warning.message})`,
+      };
 }

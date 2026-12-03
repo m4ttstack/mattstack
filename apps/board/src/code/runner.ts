@@ -1,5 +1,5 @@
 /// <reference path="./api.d.ts" />
-// Runs the four board functions over the served rows: team code in the
+// Runs the three board functions over the served rows: team code in the
 // sandbox where a team has signed code, the old settings' computation
 // everywhere else, and the old computation again whenever team code fails.
 import { createHash } from 'node:crypto';
@@ -76,13 +76,32 @@ export type CodeRunner = {
 };
 
 const KEYS = Object.keys(CODE_KEYS) as CodeKey[];
-/** The RowCode field each key fills. */
-export const FIELD: Record<CodeKey, keyof RowCode> = {
-  'board.code.ready': 'ready',
-  'board.code.readyActions': 'plan',
-  'board.code.authorTurn': 'authorTurn',
-  'board.code.reviewerTurn': 'reviewerTurn',
-};
+
+/** The RowCode fields a key's checked value fills. */
+export function fill(key: CodeKey, value: unknown): Partial<RowCode> {
+  switch (key) {
+    case 'board.code.ready': {
+      const config = value as ReadyConfig;
+      return { ready: config.ready, plan: config.actions };
+    }
+    case 'board.code.authorTurn':
+      return { authorTurn: value as AuthorReason | null };
+    case 'board.code.reviewerTurn':
+      return { reviewerTurn: value as ReviewerReason | null };
+  }
+}
+
+/** A row's code as the value `key` returns. */
+export function read(key: CodeKey, code: RowCode): unknown {
+  switch (key) {
+    case 'board.code.ready':
+      return { ready: code.ready, actions: code.plan } satisfies ReadyConfig;
+    case 'board.code.authorTurn':
+      return code.authorTurn;
+    case 'board.code.reviewerTurn':
+      return code.reviewerTurn;
+  }
+}
 const MESSAGE_CAP = 300;
 const STALE_MS = 5 * 60_000;
 const OWNERS_ONLY: ReadonlySet<CodeWarningKind> = new Set([
@@ -132,7 +151,8 @@ const INCOMPLETE: Record<'no-js' | 'no-ts' | 'stale', string> = {
     "The compiled file does not match its source, so the board falls back. Save the code again on the console's settings page.",
 };
 
-type Valid = { ok: true; value: unknown } | { ok: false };
+/** A failed check may say which part was wrong. */
+type Valid = { ok: true; value: unknown } | { ok: false; why?: string };
 
 const oneOf =
   (list: readonly string[]) =>
@@ -141,24 +161,45 @@ const oneOf =
       ? { ok: true, value }
       : { ok: false };
 
-/** Each key's return check. A plan keeps only the menu's fields. */
+const isPlainObject = (value: unknown): value is Record<string, unknown> => {
+  if (typeof value !== 'object' || value === null) return false;
+  const proto: unknown = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+};
+
+/** Each key's return check. A plan keeps only the menu's fields, and one
+    action outside the menu makes the whole result the wrong shape. */
 const VALIDATE: Record<CodeKey, (value: unknown) => Valid> = {
-  // A blank reason would draw a Ready mark with nothing to say: not ready.
-  'board.code.ready': value =>
-    value === null
-      ? { ok: true, value }
-      : typeof value === 'string'
-        ? {
-            ok: true,
-            value: value.trim() === '' ? null : capReadyReason(value),
-          }
-        : { ok: false },
-  'board.code.readyActions': value => {
-    if (!Array.isArray(value)) return { ok: false };
-    const plan = value.map(toAction);
-    return plan.every(item => item !== null)
-      ? { ok: true, value: plan }
-      : { ok: false };
+  'board.code.ready': value => {
+    if (!isPlainObject(value)) return { ok: false, why: 'it is not an object' };
+    const keys = Object.keys(value);
+    if (
+      keys.length !== 2 ||
+      !keys.includes('ready') ||
+      !keys.includes('actions')
+    )
+      return { ok: false, why: 'it needs exactly ready and actions' };
+    const { ready, actions } = value;
+    if (ready !== null && typeof ready !== 'string')
+      return { ok: false, why: 'ready is not a string or null' };
+    if (!Array.isArray(actions))
+      return { ok: false, why: 'actions is not a list' };
+    const plan = actions.map(toAction);
+    const bad = plan.findIndex(item => item === null);
+    if (bad >= 0)
+      return {
+        ok: false,
+        why: `action ${bad + 1} is not a valid board action`,
+      };
+    return {
+      ok: true,
+      value: {
+        // A blank reason would draw a Ready mark with nothing to say: not ready.
+        ready:
+          ready === null || ready.trim() === '' ? null : capReadyReason(ready),
+        actions: plan as ReadyPlan,
+      } satisfies ReadyConfig,
+    };
   },
   'board.code.authorTurn': oneOf(AUTHOR_SIGNALS),
   'board.code.reviewerTurn': oneOf(REVIEWER_SIGNALS),
@@ -216,7 +257,7 @@ export function runCandidate(
         warning: warning(
           key,
           'shape',
-          `Returned ${describe(raw)} for ${mrs[i]!.url}, which is not ${CODE_KEYS[key].returns}`
+          `Returned ${describe(raw)} for ${mrs[i]!.url}, which is not ${CODE_KEYS[key].returns}${checked.why ? `: ${checked.why}` : ''}`
         ),
       };
     values.push(checked.value);
@@ -346,13 +387,19 @@ export function createCodeRunner(deps: CodeRunnerDeps): CodeRunner {
       let mrs: { url: string; mr: CodeMR; rowKey: string }[] | null = null;
       let sandbox: Sandbox | Error | null = null;
       const kinds = new Map<CodeKey, CodeRead['kind'] | 'unreadable'>();
+      /** A failing ready function keeps the old reason and plans nothing,
+          so Set to ready never carries out a plan the team's code replaced. */
+      const failed = (key: CodeKey) => {
+        if (key !== 'board.code.ready') return;
+        for (const [url, code] of byUrl) byUrl.set(url, { ...code, plan: [] });
+      };
 
       for (const key of KEYS) {
         const got = readCodeOf(key);
-        const read = got ?? { kind: 'none' as const };
+        const stored = got ?? { kind: 'none' as const };
         kinds.set(key, got === null ? 'unreadable' : got.kind);
-        if (read.kind === 'none' || read.kind === 'unsigned') continue;
-        if (read.kind === 'held') {
+        if (stored.kind === 'none' || stored.kind === 'unsigned') continue;
+        if (stored.kind === 'held') {
           warnings.push(
             warning(
               key,
@@ -362,24 +409,28 @@ export function createCodeRunner(deps: CodeRunnerDeps): CodeRunner {
           );
           continue;
         }
-        if (read.kind === 'incomplete') {
-          warnings.push(warning(key, 'incomplete', INCOMPLETE[read.why]));
+        if (stored.kind === 'incomplete') {
+          warnings.push(warning(key, 'incomplete', INCOMPLETE[stored.why]));
           continue;
         }
-        const typesWarning = recheckTypes(key, read.ts);
+        const typesWarning = recheckTypes(key, stored.ts);
         if (typesWarning) warnings.push(typesWarning);
-        const state = stateFor(key, read.js);
+        const state = stateFor(key, stored.js);
         if (failing(state, now)) {
           warnings.push(state.failure!);
+          failed(key);
           continue;
         }
         sandbox ??= await loadSandbox();
         // Another run may have failed this key while this one waited.
         if (failing(state, now)) {
           warnings.push(state.failure!);
+          failed(key);
           continue;
         }
         if (sandbox instanceof Error) {
+          // One load warning, under the first key with code: ready leads
+          // CODE_KEYS, so a failing ready function's banner says so.
           if (!warnings.some(w => w.kind === 'load'))
             warnings.push(
               warning(
@@ -388,6 +439,7 @@ export function createCodeRunner(deps: CodeRunnerDeps): CodeRunner {
                 `The code sandbox did not start: ${sandbox.message}`
               )
             );
+          failed(key);
           continue;
         }
         mrs ??= rows.map((row, i) => {
@@ -404,10 +456,11 @@ export function createCodeRunner(deps: CodeRunnerDeps): CodeRunner {
           now - entry.at <= STALE_MS;
         const pending = mrs.filter(m => !fresh(state.cache.get(m.rowKey)));
         if (pending.length > 0) {
-          const ran = runKey(key, state, sandbox, read.js, pending, ctx);
+          const ran = runKey(key, state, sandbox, stored.js, pending, ctx);
           if (!ran.ok) {
             state.cache.clear();
             warnings.push(ran.warning);
+            failed(key);
             continue;
           }
           pending.forEach((m, i) =>
@@ -423,7 +476,7 @@ export function createCodeRunner(deps: CodeRunnerDeps): CodeRunner {
           const entry = state.cache.get(m.rowKey)!;
           kept.set(m.rowKey, entry);
           const code = byUrl.get(m.url)!;
-          byUrl.set(m.url, { ...code, [FIELD[key]]: entry.value });
+          byUrl.set(m.url, { ...code, ...fill(key, entry.value) });
         }
         state.cache = kept;
         teamKeys.add(key);
@@ -444,16 +497,18 @@ export function createCodeRunner(deps: CodeRunnerDeps): CodeRunner {
     async runOne(key, row, ctx) {
       const legacy = (): RunOneAnswer => ({
         ok: true,
-        value: legacyRowCode(row, ctx, deps.readLegacy())[FIELD[key]],
+        value: read(key, legacyRowCode(row, ctx, deps.readLegacy())),
         source: 'legacy',
       });
-      const read = readCodeOf(key);
-      if (read?.kind !== 'ok') return legacy();
-      const state = stateFor(key, read.js);
+      const got = readCodeOf(key);
+      if (got?.kind !== 'ok') return legacy();
+      const state = stateFor(key, got.js);
       const now = Date.parse(ctx.now);
-      if (failing(state, now)) return legacy();
+      // Failing code runs nothing at click time: the old plan is what the
+      // team's code replaced, so the click says why instead.
+      if (failing(state, now)) return { ok: false, warning: state.failure! };
       const sandbox = await loadSandbox();
-      if (failing(state, now)) return legacy();
+      if (failing(state, now)) return { ok: false, warning: state.failure! };
       if (sandbox instanceof Error)
         return {
           ok: false,
@@ -467,7 +522,7 @@ export function createCodeRunner(deps: CodeRunnerDeps): CodeRunner {
         key,
         state,
         sandbox,
-        read.js,
+        got.js,
         [{ url: urlOf(row), mr: toCodeMR(row) }],
         ctx
       );

@@ -57,10 +57,9 @@ function servedFromTree(): void {
 }
 
 describe("the code setting type", () => {
-  test("the four board keys are team-only code entries with no default", () => {
+  test("the three board keys are team-only code entries with no default", () => {
     for (const [key, returns] of [
-      ["board.code.ready", "string | null"],
-      ["board.code.readyActions", "ReadyPlan"],
+      ["board.code.ready", "ReadyConfig"],
       ["board.code.authorTurn", "AuthorReason | null"],
       ["board.code.reviewerTurn", "ReviewerReason | null"],
     ] as const) {
@@ -435,9 +434,18 @@ describe("writing an old board key the team's code replaces", () => {
     ]);
   });
 
-  test("says nothing when the matching key has no code", () => {
+  test("board.readyActions names the ready function that replaces it", () => {
     signedWithCode("board.code.ready");
     setSetting("board.readyActions", [{ kind: "clearDraft" }], "team");
+    const said = notices.filter((n) => n.includes("board.code.ready"));
+    expect(said).toHaveLength(1);
+    expect(said[0]).toContain("board.readyActions");
+  });
+
+  test("says nothing when the matching key has no code", () => {
+    signedWithCode("board.code.authorTurn");
+    setSetting("board.readyActions", [{ kind: "clearDraft" }], "team");
+    setSetting("board.ready", { signals: ["label"] }, "team");
     expect(notices.some((n) => n.includes("board.code"))).toBe(false);
   });
 });

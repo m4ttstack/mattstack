@@ -2120,6 +2120,11 @@ button.tui-status-more-verb:active {
   margin-bottom: 1rem;
   background: color-mix(in srgb, var(--fill-warn) 7%, transparent);
 }
+.tui-banner[data-intent='warn'] {
+  color: var(--text-warn-small);
+  border-color: color-mix(in srgb, var(--fill-warn) 45%, transparent);
+  background: color-mix(in srgb, var(--fill-warn) 7%, transparent);
+}
 .tui-banner[data-intent='bad'] {
   color: var(--text-bad-small);
   border-color: color-mix(in srgb, var(--fill-bad) 45%, transparent);

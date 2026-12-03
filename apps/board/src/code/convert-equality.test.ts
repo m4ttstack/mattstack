@@ -13,7 +13,7 @@ import { API_TEXT } from './api-text.generated.ts';
 import { DEFAULT_SOURCES } from './defaults-text.generated.ts';
 import { FIXTURE_ROSTER, FIXTURE_ROWS } from './fixtures.ts';
 import { legacyRowCode, type LegacyRaw } from './legacy.ts';
-import { FIELD, runCandidate } from './runner.ts';
+import { read, runCandidate } from './runner.ts';
 import { toCodeMR, type ServedRow } from './to-code-mr.ts';
 import { CODE_KEYS, type CodeKey } from './types.ts';
 
@@ -72,6 +72,25 @@ const VALUES: Record<string, LegacyRaw> = {
       { kind: 'githubTeam', slug: 'core' },
       { kind: 'notifyPeers' },
     ],
+    turn: undefined,
+  },
+  'a label rule with clearDraft and slack': {
+    ready: { signals: ['label'] },
+    readyActions: [
+      { kind: 'clearDraft' },
+      { kind: 'label', names: ['Ready'] },
+      { kind: 'slack' },
+    ],
+    turn: undefined,
+  },
+  'the default ready rule with clearDraft and slack': {
+    ready: undefined,
+    readyActions: [{ kind: 'clearDraft' }, { kind: 'slack' }],
+    turn: undefined,
+  },
+  'an empty signals list with actions': {
+    ready: { signals: [] },
+    readyActions: [{ kind: 'slack' }],
     turn: undefined,
   },
   'an empty signals list': {
@@ -164,14 +183,21 @@ describe('generated code matches the old settings row for row', () => {
           };
           const ran = runCandidate(key, sandbox, js, mrs, ctx);
           if (!ran.ok) throw new Error(ran.warning.message);
-          const want = ROWS.map(
-            row => legacyRowCode(row, ctx, raw)[FIELD[key]]
-          );
+          const want = ROWS.map(row => read(key, legacyRowCode(row, ctx, raw)));
           expect({ me, values: ran.values }).toEqual({ me, values: want });
         }
       });
     }
   }
+
+  test('every value with actions converts ready to a file', () => {
+    for (const [name, raw] of Object.entries(VALUES))
+      if (Array.isArray(raw.readyActions) && raw.readyActions.length > 0)
+        expect({
+          name,
+          file: generated('board.code.ready', raw) !== null,
+        }).toEqual({ name, file: true });
+  });
 
   test('the values cover a ready reason long enough to be cut', () => {
     const raw = VALUES['a label-only rule']!;

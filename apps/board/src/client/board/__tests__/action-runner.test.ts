@@ -952,3 +952,32 @@ test('runMany ready names each MR whose steps failed apart from the clean ones',
     'ran ready actions on !1; !2: added label; posted to the team channel failed (no channel)'
   );
 });
+
+test('runOne ready words skipped team actions after the steps it ran', async () => {
+  const a = fakeDeps(() =>
+    ok({
+      steps: [{ kind: 'clearDraft', status: 'done' }],
+      skipped:
+        "ready actions skipped: the team's ready code failed (Stopped after 50 ms)",
+    } as never)
+  );
+  await runOne({ kind: 'ready' }, mr(7), a.deps);
+  expect(a.events).toContain(
+    "done !7: cleared draft; ready actions skipped: the team's ready code failed (Stopped after 50 ms)"
+  );
+});
+
+test('runMany ready names an MR whose team actions were skipped apart from the clean ones', async () => {
+  const a = fakeDeps(p =>
+    p.iid === 2
+      ? ok({
+          steps: [{ kind: 'clearDraft', status: 'done' }],
+          skipped: "ready actions skipped: the team's ready code failed (boom)",
+        } as never)
+      : ok({ steps: [{ kind: 'label', status: 'done' }] } as never)
+  );
+  await runMany({ kind: 'ready' }, [mr(1), mr(2)], a.deps);
+  expect(a.events.join('\n')).toContain(
+    "ran ready actions on !1; !2: cleared draft; ready actions skipped: the team's ready code failed (boom)"
+  );
+});

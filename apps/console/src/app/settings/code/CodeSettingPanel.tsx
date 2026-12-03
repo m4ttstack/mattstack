@@ -25,6 +25,7 @@ import type {
 import { CodeEditor, type EditorHandle, type Problem } from './CodeEditor';
 import { refreshCodeList } from './codeList';
 import classes from './CodeSettingPanel.module.css';
+import { keyName } from './keyName';
 
 export type CodeTab = 'code' | 'preview' | 'where';
 
@@ -34,8 +35,6 @@ const sentence = (s: string) => {
   const up = t.charAt(0).toUpperCase() + t.slice(1);
   return /[.!?]$/.test(up) ? up : `${up}.`;
 };
-
-const suffix = (key: string) => key.slice(key.lastIndexOf('.') + 1);
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -51,11 +50,18 @@ function actionText(a: unknown): string {
 
 /** One cell of a preview row, in the board's own words. */
 export function answerText(key: string, v: unknown): string {
-  const k = suffix(key);
-  if (k === 'ready') return v === null ? 'not ready' : `Ready: ${String(v)}`;
-  if (k === 'readyActions') {
-    if (!Array.isArray(v) || v.length === 0) return 'no actions';
-    return v.map(actionText).join(', ');
+  const k = keyName(key);
+  if (k === 'ready') {
+    // Anything but a ReadyConfig is shown as it came, never as "not ready".
+    if (
+      !isRecord(v) ||
+      (v.ready !== null && typeof v.ready !== 'string') ||
+      !Array.isArray(v.actions)
+    )
+      return JSON.stringify(v);
+    const head = v.ready === null ? 'not ready' : `Ready: ${v.ready}`;
+    const actions = v.actions.map(actionText);
+    return actions.length === 0 ? head : `${head}; then ${actions.join(', ')}`;
   }
   return v === null ? 'not their turn' : String(v);
 }
