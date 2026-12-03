@@ -7,7 +7,7 @@ import { KEYS_REL, manifestPath } from "../../lib/team/signing/manifest.ts";
 import { scopesAt } from "../../lib/team/signing/scopes.ts";
 import { conversionState, walkToHead } from "../../lib/team/signing/__tests__/records.ts";
 import { loadTrustRecord, saveTrustRecord, writeFileDurably } from "../../lib/team/signing/trust-store.ts";
-import { bootstrappedPath } from "../../packages/rt-client/src/settings/trust-paths.ts";
+import { bootstrappedPath, trustOrgDir } from "../../packages/rt-client/src/settings/trust-paths.ts";
 import type { TrustState } from "../../lib/team/signing/types.ts";
 import { walk } from "../../lib/team/signing/walk.ts";
 import { updateTeamLocal } from "../../lib/team/team-local.ts";
@@ -206,6 +206,55 @@ describe("rt team recover", () => {
     await teamRecover(["--owners", "itadmin", "--yes"], {}, deps);
     expect(w.atOrigin("rev-parse", "main").trim()).toBe(recovery);
     expect(head(w)).toBe(recovery);
+    expect(loadTrustRecord("acme", "main")?.state.start).toBe(recovery);
+  });
+
+  const unreachable = (deps: RecoverDeps): RecoverDeps => ({ ...deps, push: async () => { throw new Error("the connection dropped"); }, originTipFor: () => async () => { throw new Error("origin is unreachable"); } });
+
+  test("a pending recovery origin moved away from is taken back by the next run, and the marker the Mac had comes back", async () => {
+    const { w, deps } = await world();
+    gone(w, "owner1", "dev1");
+    const before = head(w);
+    w.git_("push", "-q", "-f", "origin", `${before}:refs/heads/main`);
+    writeFileDurably(bootstrappedPath("acme"), "earlier\n");
+    await expect(teamRecover(["--owners", "itadmin", "--yes"], {}, unreachable(deps))).rejects.toMatchObject({ code: "recover-push-unknown" });
+    const elsewhere = w.git_("commit-tree", `${before}^{tree}`, "-p", before, "-m", "a teammate's change").trim();
+    w.git_("push", "-q", "-f", "origin", `${elsewhere}:refs/heads/main`);
+    await expect(teamRecover(["--owners", "itadmin", "--yes"], {}, deps)).rejects.toMatchObject({ code: "recover-push-failed", message: expect.stringContaining("took it back") });
+    expect(head(w)).toBe(before);
+    expect(loadTrustRecord("acme", "main")).toBeNull();
+    expect(readFileSync(bootstrappedPath("acme"), "utf8")).toBe("earlier\n");
+  });
+
+  test("a pending recovery is settled only with the owners it was made for", async () => {
+    const { w, deps } = await world();
+    gone(w, "owner1", "dev1");
+    await expect(teamRecover(["--owners", "itadmin", "--yes"], {}, unreachable(deps))).rejects.toMatchObject({ code: "recover-push-unknown" });
+    await expect(teamRecover(["--owners", "dev2", "--yes"], {}, deps)).rejects.toMatchObject({ code: "recover-owners-differ", next: "rt team recover --owners itadmin" });
+  });
+
+  test("a recovery that stopped before its commit was on record is still settled by the next run", async () => {
+    const { w, deps } = await world();
+    gone(w, "owner1", "dev1");
+    await expect(teamRecover(["--owners", "itadmin", "--yes"], {}, unreachable(deps))).rejects.toMatchObject({ code: "recover-push-unknown" });
+    const recovery = head(w);
+    const pendingFile = join(trustOrgDir("acme"), "recovery-pending");
+    const { commit: _commit, ...beforeCommit } = JSON.parse(readFileSync(pendingFile, "utf8")) as Record<string, unknown>;
+    writeFileSync(pendingFile, `${JSON.stringify(beforeCommit)}\n`);
+    await teamRecover(["--owners", "itadmin", "--yes"], {}, deps);
+    expect(w.atOrigin("rev-parse", "main").trim()).toBe(recovery);
+  });
+
+  test("commits made on top of a pending recovery stay, and the next run publishes the recovery alone", async () => {
+    const { w, deps } = await world();
+    gone(w, "owner1", "dev1");
+    await expect(teamRecover(["--owners", "itadmin", "--yes"], {}, unreachable(deps))).rejects.toMatchObject({ code: "recover-push-unknown" });
+    const recovery = head(w);
+    w.git_("commit", "-q", "--allow-empty", "-m", "made on top");
+    const onTop = head(w);
+    await teamRecover(["--owners", "itadmin", "--yes"], {}, deps);
+    expect(w.atOrigin("rev-parse", "main").trim()).toBe(recovery);
+    expect(head(w)).toBe(onTop);
     expect(loadTrustRecord("acme", "main")?.state.start).toBe(recovery);
   });
 
