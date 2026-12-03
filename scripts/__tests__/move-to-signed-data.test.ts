@@ -345,12 +345,34 @@ describe("writing", () => {
     // What a stop between the commit and the record leaves: the commit and its intent, no record, no marker.
     rmSync(trustRecordPath("acme", "main"), { force: true });
     rmSync(bootstrappedPath("acme"), { force: true });
-    writeFileSync(join(trustOrgDir("acme"), "conversion-pending"), `${JSON.stringify({ branch: "main", parent: plan.head, admin: "dev1" })}\n`);
-    const stopped = await unpublishedConversion(w.root);
+    const tree = w.git("rev-parse", `${done.commit}^{tree}`).trim();
+    writeFileSync(join(trustOrgDir("acme"), "conversion-pending"), `${JSON.stringify({ branch: "main", parent: plan.head, admin: "dev1", tree })}\n`);
+    // Planning, the dry run, names the stopped conversion and never records it.
+    await expect(planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) })).rejects.toThrow(/never published/);
+    expect(loadTrustRecord("acme", "main")).toBeNull();
+    const stopped = await unpublishedConversion(w.root, { rebuild: true });
     expect(stopped).toMatchObject({ head: done.commit });
     expect(loadTrustRecord("acme", "main")?.state.start).toBe(done.commit);
     expect(await resumeSignedConversion({ ...stopped!, dir: w.root })).toEqual({ published: done.commit });
     expect(w.atOrigin("rev-parse", "main").trim()).toBe(done.commit);
+  });
+
+  test("an intent whose signed tree is not the commit's is never recorded from", async () => {
+    const w = world();
+    const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });
+    await writeSignedConversion({ plan, signer: dev1, confirm: async () => true, push: async () => undefined });
+    rmSync(trustRecordPath("acme", "main"), { force: true });
+    writeFileSync(join(trustOrgDir("acme"), "conversion-pending"), `${JSON.stringify({ branch: "main", parent: plan.head, admin: "dev1", tree: "e".repeat(40) })}\n`);
+    expect(await unpublishedConversion(w.root, { rebuild: true })).toBeNull();
+    expect(loadTrustRecord("acme", "main")).toBeNull();
+  });
+
+  test("a conversion that fails before its commit leaves no intent behind", async () => {
+    const w = world();
+    const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });
+    const failing = { ...dev1, sign: async () => { throw new Error("the keychain went away"); } };
+    await expect(writeSignedConversion({ plan, signer: failing, confirm: async () => true })).rejects.toThrow("the keychain went away");
+    expect(existsSync(join(trustOrgDir("acme"), "conversion-pending"))).toBe(false);
   });
 
   test("a layout 6 commit with no intent and no record is never taken for a stopped conversion", async () => {

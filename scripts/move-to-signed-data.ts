@@ -5,7 +5,7 @@ import { createRealProbes } from "../lib/setup/probes.ts";
 import { shellQuote } from "../lib/team/org-branch.ts";
 import { ORG_CLONE_FOLDERS } from "../lib/team/org-clone.ts";
 import { KEYS_REL, manifestPath, parseManifest } from "../lib/team/signing/manifest.ts";
-import { conversionReviewBlocks, planSignedConversion, resumeSignedConversion, unpublishedConversion, SignedConversionRefusal, writeSignedConversion, type ConversionPlan } from "../lib/team/signed-conversion.ts";
+import { clearConversionIntent, conversionReviewBlocks, planSignedConversion, resumeSignedConversion, unpublishedConversion, SignedConversionRefusal, writeSignedConversion, type ConversionPlan } from "../lib/team/signed-conversion.ts";
 import { forgeRefOf } from "../lib/team/signing/forge-call.ts";
 import { listSigningKeys } from "../lib/team/signing/forge-keys.ts";
 import { createRealSigningKeySeam, keychainSigner } from "../lib/team/signing/keychain-key.ts";
@@ -73,7 +73,7 @@ async function main(): Promise<void> {
   const token = await storedForgeToken(p, remote);
   const ref = forgeRefOf(remote, token);
   // A conversion stopped between its commit and its push: --write publishes it or takes it back; a plain run names it.
-  const stopped = write ? await unpublishedConversion(repo.path) : null;
+  const stopped = write ? await unpublishedConversion(repo.path, { rebuild: true }) : null;
   if (stopped !== null) {
     const resumed = await guarded(() => resumeSignedConversion({ ...stopped, dir: repo.path, rtCredential: token !== null }));
     if ("published" in resumed) {
@@ -128,6 +128,7 @@ async function main(): Promise<void> {
         repo.git("reset", "-q", "--hard", start);
         // A record or marker written for the commit the reset drops would read the org as signed.
         if (reached !== start) await forgetSignedOrigin(plan.org, plan.branch, reached);
+        clearConversionIntent(plan.org);
       } catch (resetErr) {
         throw new UserActionableError("move-rollback-failed", "The conversion stopped partway, and the clone could not be put back", {}, { log: `conversion: ${errorText(err)}\nreset: ${errorText(resetErr)}`, next: `git -C ${shellQuote(repo.path)} status` });
       }

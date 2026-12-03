@@ -265,10 +265,17 @@ export async function writeSignedConversion(o: {
   if ((await read(git, ["rev-parse", "HEAD"]))?.trim() !== plan.head || (await branchOf(git)) !== plan.branch || (await read(git, ["status", "--porcelain", "--untracked-files=all"])) !== "") {
     throw new SignedConversionRefusal("The clone changed while you confirmed, so nothing was signed", "Run the script again so the review shows what will be signed.");
   }
-  // On record before the commit exists, so a stop before its trust record is saved can still be found and finished.
-  writeIntent(plan.org, { branch: plan.branch, parent: plan.head, admin: plan.admin });
-  const { tree } = await signAllScopes({ git, identity: plan.identity, branch: plan.branch, signer, keys: plan.keys, markerLayout: SIGNED_LAYOUT });
-  const signedAt = await commitSignedState(git, plan.dir, `org: sign the org's data (layout ${SIGNED_LAYOUT})`, { tree, branch: plan.branch, parent: plan.head });
+  // On record, with the exact tree signed, before the commit exists, so a stop before its trust record is saved can still
+  // be found and finished; a failure before the commit takes it back.
+  let signedAt: string;
+  try {
+    const { tree } = await signAllScopes({ git, identity: plan.identity, branch: plan.branch, signer, keys: plan.keys, markerLayout: SIGNED_LAYOUT });
+    writeIntent(plan.org, { branch: plan.branch, parent: plan.head, admin: plan.admin, tree });
+    signedAt = await commitSignedState(git, plan.dir, `org: sign the org's data (layout ${SIGNED_LAYOUT})`, { tree, branch: plan.branch, parent: plan.head });
+  } catch (err) {
+    clearIntent(plan.org);
+    throw err;
+  }
   const record = await recordSignedOrigin({ git, org: plan.org, identity: plan.identity, branch: plan.branch, commit: signedAt });
   try {
     await (o.push ?? ((d, b) => gitPush(d, b, rtCredential, signedAt)))(plan.dir, plan.branch);
@@ -300,7 +307,7 @@ export async function writeSignedConversion(o: {
  * A conversion this Mac signed and recorded but never published (stopped between its commit and its push): this Mac's
  * record starts at a layout 6 commit that HEAD is or builds on, and origin's branch does not hold it. Null otherwise.
  */
-export async function unpublishedConversion(dir: string): Promise<{ org: string; branch: string; head: string } | null> {
+export async function unpublishedConversion(dir: string, o: { rebuild?: boolean } = {}): Promise<{ org: string; branch: string; head: string } | null> {
   const git = gitAt(dir);
   const marker = parseMarker(await read(git, ["show", `HEAD:${MARKER_REL}`]));
   const branch = (await read(git, ["symbolic-ref", "-q", "--short", "HEAD"]))?.trim() ?? "";
@@ -312,7 +319,13 @@ export async function unpublishedConversion(dir: string): Promise<{ org: string;
   } catch {
     record = null;
   }
-  if (record === null) record = await recordFromIntent(git, marker.org, branch, head);
+  if (record === null) {
+    // Only --write rebuilds a missing record; planning (the dry run) names the stopped conversion and writes nothing.
+    const intended = await intentCommit(git, marker.org, branch, head);
+    if (intended === null) return null;
+    if (!o.rebuild) return { org: marker.org, branch, head: intended };
+    record = await recordFromIntent(git, marker.org, branch, intended);
+  }
   // HEAD is the conversion, or holds commits made on top of it, which stay where they are.
   if (record === null || (record.state.start !== head && (await git.run(["merge-base", "--is-ancestor", record.state.start, head])).code !== 0)) return null;
   const start = record.state.start;
@@ -361,7 +374,7 @@ export async function resumeSignedConversion(o: { dir: string; org: string; bran
 }
 
 /** What a conversion is about to sign: the branch, the commit it builds on, and the admin who signs. */
-type Intent = { branch: string; parent: string; admin: string };
+type Intent = { branch: string; parent: string; admin: string; tree: string };
 
 function intentPath(org: string): string {
   return join(trustOrgDir(org), "conversion-pending");
@@ -378,27 +391,33 @@ function clearIntent(org: string): void {
 function readIntent(org: string): Intent | null {
   try {
     const i = JSON.parse(readFileSync(intentPath(org), "utf8")) as Partial<Intent>;
-    return typeof i.branch === "string" && typeof i.parent === "string" && /^[0-9a-f]{40,64}$/.test(i.parent) && typeof i.admin === "string" ? { branch: i.branch, parent: i.parent, admin: i.admin } : null;
+    const sha = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{40,64}$/.test(v);
+    return typeof i.branch === "string" && sha(i.parent) && typeof i.admin === "string" && sha(i.tree) ? { branch: i.branch, parent: i.parent, admin: i.admin, tree: i.tree } : null;
   } catch {
     return null;
   }
 }
 
 /**
- * The record a conversion that stopped before saving it would have written, rebuilt from its intent: only for the one
- * commit on the intent's parent, on its branch, at layout 6, with its org link signed by the intent's admin, which HEAD
- * is or builds on. Any other layout 6 commit gets none.
+ * The commit a conversion that stopped before saving its record made, found from its intent: the one commit on the
+ * intent's parent, on its branch, whose tree is exactly the tree the intent signed, at layout 6, with its org link signed
+ * by the intent's admin, which HEAD is or builds on. Any other layout 6 commit is none.
  */
-async function recordFromIntent(git: Git, org: string, branch: string, head: string): Promise<TrustRecord | null> {
+async function intentCommit(git: Git, org: string, branch: string, head: string): Promise<string | null> {
   const intent = readIntent(org);
   if (intent === null || intent.branch !== branch) return null;
   const path = ((await read(git, ["rev-list", "--ancestry-path", "--reverse", `${intent.parent}..${head}`])) ?? "").split("\n").filter((l) => l !== "");
   const commit = path[0];
   if (commit === undefined || (await read(git, ["rev-parse", `${commit}^`]))?.trim() !== intent.parent) return null;
-  if (parseMarker(await read(git, ["show", `${commit}:${MARKER_REL}`])).kind !== "org") return null;
-  const layout = markerLayoutOf(await read(git, ["show", `${commit}:${MARKER_REL}`]));
+  if ((await read(git, ["rev-parse", `${commit}^{tree}`]))?.trim() !== intent.tree) return null;
+  if (markerLayoutOf(await read(git, ["show", `${commit}:${MARKER_REL}`])) !== SIGNED_LAYOUT) return null;
   const link = parseManifest((await read(git, ["show", `${commit}:${manifestPath("org")}`])) ?? "");
-  if (layout !== SIGNED_LAYOUT || link === null || link.body.signer.username.toLowerCase() !== intent.admin.toLowerCase()) return null;
+  if (link === null || link.body.signer.username.toLowerCase() !== intent.admin.toLowerCase()) return null;
+  return commit;
+}
+
+/** Writes the record the stopped conversion at `commit` (from intentCommit) would have written. */
+async function recordFromIntent(git: Git, org: string, branch: string, commit: string): Promise<TrustRecord | null> {
   const identity = orgIdentityOf((await read(git, ["config", "--get", "remote.origin.url"]))?.trim() ?? "");
   if (identity === null) return null;
   try {
@@ -406,4 +425,9 @@ async function recordFromIntent(git: Git, org: string, branch: string, head: str
   } catch {
     return null;
   }
+}
+
+/** Takes back a conversion's intent, for a caller that rolled its commit back itself. */
+export function clearConversionIntent(org: string): void {
+  clearIntent(org);
 }
