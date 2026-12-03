@@ -1,0 +1,158 @@
+/* horsey design tokens (brand/horsey/tokens.json) and logo primitives.
+   Dark is the default; light applies under [data-theme="light"], or under
+   prefers-color-scheme: light unless the page pins [data-theme="dark"]. */
+
+:root {
+  color-scheme: dark;
+  --brand-ink: #0e1116;
+  --brand-signal: #3ddc97;
+  --brand-paper: #e6edf3;
+  --bg: #0e1116;
+  --surface: #161b22;
+  --ink: #e6edf3;
+  --mute: #9aa4b2;
+  --signal: #3ddc97;
+  --signal-text: #3ddc97;
+  --on-signal: #0e1116;
+  --hairline: #2a313b;
+
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans: Inter, system-ui, -apple-system, sans-serif;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 40px;
+  --space-8: 72px;
+
+  --radius-sm: 12px;
+  --radius-md: 24px;
+  --radius-icon: 22.5%;
+  --radius-none: 0;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    color-scheme: light;
+    --bg: #ffffff;
+    --surface: #f4f2ee;
+    --ink: #0e1116;
+    --mute: #555a63;
+    --signal-text: #0b7a4d;
+    --hairline: #e2e0db;
+  }
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --surface: #f4f2ee;
+  --ink: #0e1116;
+  --mute: #555a63;
+  --signal-text: #0b7a4d;
+  --hairline: #e2e0db;
+}
+
+/* The ink tile: brand marks always sit on brand-ink. On a dark page the page
+   is the ink; in the light theme the mark carries its own tile. */
+.horsey-tile--on,
+:root[data-theme="light"] .horsey-tile {
+  background: var(--brand-ink);
+  padding: var(--horsey-pad);
+  border-radius: var(--horsey-r);
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) .horsey-tile {
+    background: var(--brand-ink);
+    padding: var(--horsey-pad);
+    border-radius: var(--horsey-r);
+  }
+}
+
+.horsey-knight {
+  display: block;
+  flex: none;
+}
+.horsey-knight path {
+  fill: var(--brand-signal);
+}
+.horsey-knight circle {
+  fill: var(--brand-ink);
+}
+
+/* Lockup: every part is a multiple of --s, the wordmark's font size, rounded
+   to whole pixels the way the design system's component rounds them. */
+.horsey-lockup {
+  --s: 80px;
+  display: inline-flex;
+  align-items: center;
+  gap: round(calc(var(--s) * 0.25), 1px);
+  --horsey-pad: round(calc(var(--s) * 0.4), 1px) round(calc(var(--s) * 0.5), 1px);
+  --horsey-r: round(calc(var(--s) * 0.25), 1px);
+}
+.horsey-lockup .horsey-knight {
+  width: round(calc(var(--s) * 1.05), 1px);
+  height: round(calc(var(--s) * 1.05), 1px);
+}
+.horsey-word {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: var(--s);
+  letter-spacing: -0.03em;
+  line-height: 1;
+  color: var(--brand-paper);
+}
+.horsey-cursor {
+  display: block;
+  flex: none;
+  width: round(calc(var(--s) * 0.475), 1px);
+  height: round(calc(var(--s) * 0.9), 1px);
+  background: var(--brand-signal);
+}
+
+/* Suite lockup: knight, "horsey", the tool name in signal. */
+.horsey-suite {
+  --s: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: round(calc(var(--s) * 0.375), 1px);
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: var(--s);
+  letter-spacing: -0.02em;
+  line-height: 1;
+  --horsey-pad: round(calc(var(--s) * 0.4), 1px) round(calc(var(--s) * 0.5), 1px);
+  --horsey-r: round(calc(var(--s) * 0.3), 1px);
+}
+.horsey-suite .horsey-knight {
+  width: round(calc(var(--s) * 1.06), 1px);
+  height: round(calc(var(--s) * 1.06), 1px);
+}
+.horsey-suite-name {
+  color: var(--brand-paper);
+}
+.horsey-suite-tool {
+  color: var(--brand-signal);
+}
+
+@keyframes horsey-blink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+.horsey-cursor--blink {
+  animation: horsey-blink 1.1s steps(1) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .horsey-cursor--blink {
+    animation: none;
+  }
+}

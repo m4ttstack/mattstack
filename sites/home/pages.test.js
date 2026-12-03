@@ -11,3 +11,34 @@ for (const page of ["index.html", "join/index.html"]) {
     for (const mention of mentions) assert.match(mention, /Intel/);
   });
 }
+
+// horsey.css carries tokens.json exactly: every color token in both themes,
+// plus the type families, spacing and radius tokens.
+test("assets/horsey.css matches brand/horsey/tokens.json", () => {
+  const tokens = JSON.parse(readFileSync(join(__dirname, "../../brand/horsey/tokens.json"), "utf8"));
+  const css = readFileSync(join(__dirname, "assets/horsey.css"), "utf8");
+  const vars = (block) =>
+    Object.fromEntries([...block.matchAll(/--([a-z0-9-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+  const blockAfter = (selector) => {
+    const start = css.indexOf(selector);
+    assert.ok(start >= 0, `missing ${selector}`);
+    return css.slice(css.indexOf("{", start) + 1, css.indexOf("}", start));
+  };
+  const dark = vars(blockAfter(":root {"));
+  const light = { ...dark, ...vars(blockAfter(':root[data-theme="light"] {')) };
+  const media = { ...dark, ...vars(blockAfter(':root:not([data-theme="dark"]) {')) };
+  assert.deepEqual(media, light, "prefers-color-scheme light and [data-theme=light] differ");
+
+  const byName = Object.fromEntries(tokens.color.tokens.map((t) => [t.name, t.value]));
+  const resolve = (theme, value) => {
+    const ref = /^\{(.+)\}$/.exec(value);
+    return (ref ? resolve(theme, byName[ref[1]][theme]) : value).toLowerCase();
+  };
+  for (const t of tokens.color.tokens) {
+    assert.equal(dark[t.name], resolve("dark", t.value.dark), `--${t.name} (dark)`);
+    assert.equal(light[t.name], resolve("light", t.value.light), `--${t.name} (light)`);
+  }
+  assert.equal(dark["font-mono"], tokens.type.families.mono);
+  assert.equal(dark["font-sans"], tokens.type.families.sans);
+  for (const t of [...tokens.spacing.tokens, ...tokens.radius.tokens]) assert.equal(dark[t.name], t.value, `--${t.name}`);
+});
