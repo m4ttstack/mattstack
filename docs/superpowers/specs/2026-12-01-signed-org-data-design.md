@@ -607,15 +607,46 @@ anchor that a member with push access cannot produce. That member can push
 any commit, including a whole rewritten history whose root names
 themselves as an admin and is signed with their own forge-listed key. So
 the anchor comes from something only a repo admin can set: a **pinned
-root**. The conversion and `rt team create` write the root link's commit
-into the repo's `MATTSTACK_SIGNED_ROOT` setting (a GitHub repository
-variable, a GitLab project variable). A recovery with no trust record reads
-it there and refuses when it is missing or cannot be read, saying why, and
-when the history holds no first link at that commit. When the forge refuses
-the write (the admin converting is not a repo admin), the org works as
-before and a repo admin pins it later from a Mac that trusts the org
-(`scripts/move-to-signed-data.ts --pin-root`, which pins the root of the
-chain that Mac's record accepted).
+root**, the root link's commit kept in a forge setting that push access
+cannot write. Only GitLab has one: a CI/CD variable on the project's group
+named `MATTSTACK_SIGNED_ROOT_<project id>`. GitLab lets only the group's
+Owners read or write group variables. The key carries the project's id, so
+several org repos in one group each keep their own pin. The conversion and
+`rt team create` write it.
+
+Where no such setting exists, rt keeps no pin, never reads one, and a
+recovery with no trust record refuses (fail closed):
+
+- On GitHub, anyone with write access can change a repository variable
+  (GitHub's role table gives it to Write, Maintain and Admin), and rt gives
+  write access to every role holder, so a team owner could point a
+  variable at a forged root.
+- A GitLab project in a personal namespace has only project variables,
+  which its Maintainers can write, and no setting that only the
+  namespace's owner can write and others can read (custom attributes are
+  instance-admin only, and absent from GitLab.com).
+
+There the refusal names the way out: run the recovery from a Mac that
+trusts the org's signed data, which walks from its own record and needs no
+pin. On GitLab, moving the project into a group and pinning it from such a
+Mac with `rt team pin-root` also works. The lasting anchor for these forges
+belongs to a later design.
+
+A project variable never stands in for the group's pin. Builds before the
+group pin kept a GitLab group project's pin in a project variable; no
+release carried them. rt never reads that variable, as a fallback or to
+migrate it, because a Maintainer could have written it, and a missing
+group pin is exactly when a planted one would be believed. Such an org
+reads as unpinned until an Owner of the group runs `rt team pin-root` from
+a Mac that trusts the org.
+
+A recovery with no trust record on a GitLab group project reads the pin
+and refuses when it is missing or cannot be read, saying why, and when the
+history holds no first link at that commit. When GitLab refuses the write
+(the admin converting is not an Owner of the project's group), the org
+works as before and a group Owner pins it later from a Mac that trusts the
+org with `rt team pin-root`, which pins the root of the chain that Mac's
+record accepted.
 
 ## Known limits
 
@@ -626,10 +657,13 @@ chain that Mac's record accepted).
   older state: changes signed after it are dropped, and the older roles
   decide whose loss of access is checked. A Mac with a trust record reads
   the same push as a rewind and refuses.
-- On GitLab, Maintainers can write project variables, and rt counts a
-  Maintainer as push access, not a repo admin. A Maintainer can therefore
-  replace the root pin along with the history, so the pin is only as strong
-  as the project's Maintainer list.
+- On GitHub, and for a GitLab project in a personal namespace, a recovery
+  needs a Mac that trusts the org's signed data. When every such Mac is
+  gone, rt cannot recover the org.
+- On GitLab the pin needs an Owner of the project's group, both to write
+  it and to read it. A repo admin who is an Owner of the project alone,
+  not of its group, cannot pin the root, and a recovery with no trust
+  record they run refuses because it cannot read the pin.
 - Roles name forge usernames. A forge rename drops that person's role until
   an admin edits the roles block.
 - A rewritten history (no branch protection is required) rewinds Macs

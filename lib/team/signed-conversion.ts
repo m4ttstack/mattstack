@@ -15,13 +15,13 @@ import { gitWithRtCredential } from "./git-credential.ts";
 import { shellQuote } from "./org-branch.ts";
 import { showMarkerAt } from "./org-layout.ts";
 import { parseMarker } from "./org-marker.ts";
+import type { PinRoot } from "./pin-root.ts";
 import { withoutUrls } from "./redact.ts";
 import { orgIdentityOf } from "./signing/anchor.ts";
 import { MARKER_REL, markerLayoutOf, type KeyDirectory } from "./signing/authority.ts";
 import { gitAt, type Git } from "./signing/git.ts";
 import { scopeOf } from "./signing/scopes.ts";
 import { commitSignedState, forgetSignedOrigin, recordSignedOrigin, settleSignedCheckout, signAllScopes, takeBackSignedState } from "./signing/sign-all.ts";
-import { acceptedRoot } from "./signing/root-pin.ts";
 import { bareKey, type Signer } from "./signing/sshsig.ts";
 import { loadTrustRecord, writeFileDurably, type TrustRecord } from "./signing/trust-store.ts";
 import { manifestPath, parseManifest } from "./signing/manifest.ts";
@@ -253,9 +253,9 @@ export async function writeSignedConversion(o: {
   push?: (dir: string, branch: string) => Promise<void>;
   originTip?: (dir: string, branch: string) => Promise<string>;
   rtCredential?: boolean;
-  /** Pins the published conversion as the org's root on the forge; only a repo admin can, so a refusal is reported. */
+  /** Pins the published conversion as the org's root on the forge; only someone who can write the pin can, so a refusal is reported. */
   pinRoot?: PinRoot;
-}): Promise<{ commit: string; record: TrustRecord; pinRefused?: string } | { declined: true }> {
+}): Promise<{ commit: string; record: TrustRecord; pinRefused?: string; pinUnsupported?: string } | { declined: true }> {
   const { plan, signer } = o;
   const rtCredential = o.rtCredential ?? false;
   if (!(plan.keys[plan.admin] ?? []).includes(bareKey(signer.publicKey))) {
@@ -315,37 +315,12 @@ export async function writeSignedConversion(o: {
   return { commit: signedAt, record, ...(await pinned(o.pinRoot, signedAt)) };
 }
 
-export type PinRoot = (commit: string) => Promise<"written" | { refused: string }>;
-
-/**
- * Pins the root of the org chain this Mac's trust record accepted, for an org whose pin was refused when it was created
- * or converted. Refuses on a Mac with no record for the clone's org and branch, or whose accepted chain does not reach a
- * root in the clone's history.
- */
-export async function pinAcceptedRoot(dir: string, pin: PinRoot): Promise<{ root: string; refused?: string }> {
-  const git = gitAt(dir);
-  const head = (await read(git, ["rev-parse", "HEAD"]))?.trim() ?? "";
-  const marker = parseMarker(head === "" ? null : await read(git, ["show", `${head}:${MARKER_REL}`]));
-  const branch = await branchOf(git);
-  if (marker.kind !== "org" || branch === "") throw new SignedConversionRefusal("This is not a mattstack org clone on a branch", "Run it on the org clone rt reads.");
-  let record: TrustRecord | null;
-  try {
-    record = loadTrustRecord(marker.org, branch);
-  } catch {
-    record = null;
-  }
-  if (record === null) throw new SignedConversionRefusal("This Mac has no trust record for the org, so it cannot tell which commit is the org's first signed state", "Run it from a Mac that trusts the org's signed data.", "rt team pull");
-  const root = await acceptedRoot(git, record, head);
-  if (root === null) throw new SignedConversionRefusal("rt cannot tell which commit holds the org's first signed state from this Mac", "The chain this Mac accepted does not reach it in this clone, or more than one commit holds it and none is this Mac's own start. Pull the org and run this again, or run it from the Mac that converted or created the org.", "rt team pull");
-  const r = await pin(root).catch((err: unknown) => ({ refused: err instanceof Error ? err.message : String(err) }));
-  return r === "written" ? { root } : { root, refused: r.refused };
-}
-
-/** Pins a published conversion's commit as the org's root; a refusal comes back as `pinRefused`, the conversion stands. */
-async function pinned(pin: PinRoot | undefined, commit: string): Promise<{ pinRefused?: string }> {
+/** Pins a published conversion's commit as the org's root; a refusal comes back as `pinRefused`, a forge that keeps no pin as `pinUnsupported`, and the conversion stands. */
+async function pinned(pin: PinRoot | undefined, commit: string): Promise<{ pinRefused?: string; pinUnsupported?: string }> {
   if (pin === undefined) return {};
   const r = await pin(commit).catch((err: unknown) => ({ refused: err instanceof Error ? err.message : String(err) }));
-  return r === "written" ? {} : { pinRefused: r.refused };
+  if (r === "written") return {};
+  return "unsupported" in r ? { pinUnsupported: r.unsupported } : { pinRefused: r.refused };
 }
 
 /**
@@ -383,7 +358,7 @@ export async function unpublishedConversion(dir: string, o: { rebuild?: boolean 
  * Finishes a stopped conversion: publishes it when origin still sits at the commit it was signed on, and otherwise takes
  * it back, commit, record and marker, so the script converts what origin holds now.
  */
-export async function resumeSignedConversion(o: { dir: string; org: string; branch: string; head: string; push?: (dir: string, branch: string) => Promise<void>; originTip?: (dir: string, branch: string) => Promise<string>; rtCredential?: boolean; pinRoot?: PinRoot }): Promise<{ published: string; pinRefused?: string } | { rolledBack: true }> {
+export async function resumeSignedConversion(o: { dir: string; org: string; branch: string; head: string; push?: (dir: string, branch: string) => Promise<void>; originTip?: (dir: string, branch: string) => Promise<string>; rtCredential?: boolean; pinRoot?: PinRoot }): Promise<{ published: string; pinRefused?: string; pinUnsupported?: string } | { rolledBack: true }> {
   const rtCredential = o.rtCredential ?? false;
   const git = gitAt(o.dir);
   // A stop between the branch moving and the copy following leaves the copy on the parent; it catches up first.
@@ -477,3 +452,5 @@ async function recordFromIntent(git: Git, org: string, branch: string, commit: s
 export function clearConversionIntent(org: string): void {
   clearIntent(org);
 }
+
+export type { PinRoot };

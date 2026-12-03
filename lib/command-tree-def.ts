@@ -3586,6 +3586,15 @@ export const TREE: Record<string, CommandNode> = {
           SETUP_JSON_ARG,
         ],
       },
+      "pin-root": {
+        description: "Pin the org's first signed commit on the forge, so a recovery can check its history",
+        module: "./commands/team.ts",
+        fn: "teamPinRoot",
+        args: [
+          { name: "Team", flag: "--team", type: "text", placeholder: "acme", hint: "Which org clone; your only one when left out" },
+          SETUP_JSON_ARG,
+        ],
+      },
       keys: {
         description: "Manage this Mac's key for signing the org's data",
         subcommands: {

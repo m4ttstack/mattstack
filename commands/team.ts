@@ -28,6 +28,7 @@ import { isOrgAdmin, roleOf } from "../packages/rt-client/src/settings/org-roles
  *   rt team anchor issue <username> [--team <slug>] [--json] | accept [--team <slug>] (commands/team-anchor.ts)
  *   rt team review <scope> [--keep | --put-back] [--team <slug>] [--json] (commands/team-review.ts)
  *   rt team recover --owners <u1,u2> [--team <slug>] [--json] (commands/team-recover.ts)
+ *   rt team pin-root [--team <slug>] [--json] (commands/team-pin-root.ts)
  *   rt team adopt [<scope>] [--team <slug>] (commands/team-adopt.ts)
  *   rt team status [--team <slug>] [--json]
  *   rt team peer [--team <slug>] [--rotate] [--json]
@@ -107,6 +108,7 @@ export { teamKeysRegister, teamKeysReset, teamKeysStatus } from "./team-keys.ts"
 export { teamReview } from "./team-review.ts";
 export { teamAnchorAccept, teamAnchorIssue } from "./team-anchor.ts";
 export { teamRecover } from "./team-recover.ts";
+export { teamPinRoot } from "./team-pin-root.ts";
 export { teamAdopt } from "./team-adopt.ts";
 
 export interface TeamDeps {

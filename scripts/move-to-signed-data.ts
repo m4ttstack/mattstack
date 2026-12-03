@@ -5,12 +5,12 @@ import { createRealProbes } from "../lib/setup/probes.ts";
 import { shellQuote } from "../lib/team/org-branch.ts";
 import { ORG_CLONE_FOLDERS } from "../lib/team/org-clone.ts";
 import { KEYS_REL, manifestPath, parseManifest } from "../lib/team/signing/manifest.ts";
-import { clearConversionIntent, conversionReviewBlocks, pinAcceptedRoot, planSignedConversion, resumeSignedConversion, unpublishedConversion, SignedConversionRefusal, writeSignedConversion, type ConversionPlan, type PinRoot } from "../lib/team/signed-conversion.ts";
+import { clearConversionIntent, conversionReviewBlocks, planSignedConversion, resumeSignedConversion, unpublishedConversion, SignedConversionRefusal, writeSignedConversion, type ConversionPlan, type PinRoot } from "../lib/team/signed-conversion.ts";
 import { forgeRefOf } from "../lib/team/signing/forge-call.ts";
 import { listSigningKeys } from "../lib/team/signing/forge-keys.ts";
 import { createRealSigningKeySeam, keychainSigner } from "../lib/team/signing/keychain-key.ts";
 import { gitAt } from "../lib/team/signing/git.ts";
-import { ROOT_PIN_NAME, writeRootPin } from "../lib/team/signing/root-pin.ts";
+import { PIN_WRITERS, writeRootPin } from "../lib/team/signing/root-pin.ts";
 import { forgetSignedOrigin, takeBackSignedState } from "../lib/team/signing/sign-all.ts";
 import type { Signer } from "../lib/team/signing/sshsig.ts";
 import { storedForgeToken } from "../lib/team/stored-forge-token.ts";
@@ -19,7 +19,7 @@ import { usageFailure } from "../lib/ui/usage.ts";
 import { currentOrg } from "../packages/rt-client/src/settings/stores.ts";
 import { ConversionRefusal, cloneRoot, preflight } from "./lib/org-conversion.ts";
 
-const USAGE = "bun scripts/move-to-signed-data.ts <clone-dir> --admin <username> [--write] | <clone-dir> --pin-root";
+const USAGE = "bun scripts/move-to-signed-data.ts <clone-dir> --admin <username> [--write]";
 
 function refuse(title: string, why?: string, next?: string | string[]): never {
   const commands = next === undefined ? [] : Array.isArray(next) ? next : [next];
@@ -55,18 +55,16 @@ async function main(): Promise<void> {
   }
   let admin: string | undefined;
   let write = false;
-  let pinRootOnly = false;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
     if (arg === "--write") write = true;
-    else if (arg === "--pin-root") pinRootOnly = true;
     else if (arg === "--admin" && args[i + 1] && !args[i + 1]!.startsWith("--") && admin === undefined) admin = args[++i]!;
     else {
       out.fail(usageFailure("Check the arguments", USAGE));
       process.exit(2);
     }
   }
-  if (!admin && !pinRootOnly) {
+  if (!admin) {
     out.fail(usageFailure("Name the org admin who signs the org's data", USAGE));
     process.exit(2);
   }
@@ -74,32 +72,25 @@ async function main(): Promise<void> {
   const p = createRealProbes();
   const remote = repo.git("config", "--get", "remote.origin.url").trim();
   const token = await storedForgeToken(p, remote);
-  const ref = forgeRefOf(remote, token);
-  const forgeRef = ref;
+  const forgeRef = forgeRefOf(remote, token);
   const pinRoot: PinRoot | undefined = forgeRef === null ? undefined : (commit) => writeRootPin(p, forgeRef, commit);
-  const pinRetry = `bun scripts/move-to-signed-data.ts ${shellQuote(repo.path)} --pin-root`;
-  const pinNote = (refused: string | undefined) =>
-    refused === undefined ? [] : [out.callout("note", `rt could not pin the org's first signed commit in the repo's ${ROOT_PIN_NAME} setting (${refused}). A repo admin pins it, so a recovery from a Mac with no trust record can check the history: `, out.cmd(pinRetry))];
-  if (pinRootOnly) {
-    if (forgeRef === null) refuse("rt cannot reach this org's forge", "The org's origin is not a GitHub or GitLab repo rt holds a token for.");
-    const pinned = await guarded(() => pinAcceptedRoot(repo.path, async (commit) => writeRootPin(p, forgeRef, commit)));
-    if (pinned.refused !== undefined) refuse(`The forge refused the pin: ${pinned.refused}`, `Only a repo admin can write the repo's ${ROOT_PIN_NAME} setting.`);
-    out.print(out.line("done", `Pinned ${pinned.root.slice(0, 12)} as the org's first signed commit`, `In the repo's ${ROOT_PIN_NAME} setting`));
-    return;
-  }
+  const noPinNote = (why: string | undefined) =>
+    why === undefined ? [] : [out.callout("note", `This org's forge keeps no root pin: ${why}. A recovery of this org will need a Mac that trusts its signed data.`)];
+  const pinNote = (refused: string | undefined, org: string) =>
+    refused === undefined ? [] : [out.callout("note", `rt could not pin the org's first signed commit on the forge (${refused}). Someone who can write it pins it (${PIN_WRITERS}), so a recovery from a Mac with no trust record can check the history: `, out.cmd(`rt team pin-root --team ${shellQuote(org)}`))];
   const adminName = admin!;
   // A conversion stopped between its commit and its push: --write publishes it or takes it back; a plain run names it.
   const stopped = write ? await unpublishedConversion(repo.path, { rebuild: true }) : null;
   if (stopped !== null) {
     const resumed = await guarded(() => resumeSignedConversion({ ...stopped, dir: repo.path, rtCredential: token !== null, ...(pinRoot === undefined ? {} : { pinRoot }) }));
     if ("published" in resumed) {
-      out.print(out.line("done", `Published the conversion of the ${stopped.org} org in ${resumed.published.slice(0, 12)}`, "Existing Macs accept it once they update; turn team sync back on"), ...pinNote(resumed.pinRefused), out.callout("next", out.cmd("rt settings set rt.teamSnapshot '{\"enabled\": true}' --scope machine")));
+      out.print(out.line("done", `Published the conversion of the ${stopped.org} org in ${resumed.published.slice(0, 12)}`, "Existing Macs accept it once they update; turn team sync back on"), ...pinNote(resumed.pinRefused, stopped.org), ...noPinNote(resumed.pinUnsupported), out.callout("next", out.cmd("rt settings set rt.teamSnapshot '{\"enabled\": true}' --scope machine")));
     } else {
       out.print(out.line("off", "Origin moved since the stopped conversion, so rt took it back", "Run the script again to review and convert what origin holds now"), out.callout("next", out.cmd(`bun scripts/move-to-signed-data.ts ${shellQuote(repo.path)} --admin ${shellQuote(adminName)}`)));
     }
     return;
   }
-  const plan = await guarded(() => planSignedConversion({ dir: repo.path, admin: adminName, rtCredential: token !== null, forgeKeys: async (u) => (ref === null ? "unknown" : listSigningKeys(p, ref, u)) }));
+  const plan = await guarded(() => planSignedConversion({ dir: repo.path, admin: adminName, rtCredential: token !== null, forgeKeys: async (u) => (forgeRef === null ? "unknown" : listSigningKeys(p, forgeRef, u)) }));
   // rt reads, pulls and publishes the clone under ~/.mattstack/orgs, so a conversion made in any other clone would never reach the org.
   if (repo.path !== orgDir(plan.org) || currentOrg() !== plan.org) {
     refuse("Run this on the org clone rt reads", undefined, `bun scripts/move-to-signed-data.ts ~/.mattstack/orgs/${plan.org} --admin ${shellQuote(adminName)}`);
@@ -160,7 +151,8 @@ async function main(): Promise<void> {
   }
   out.print(
     out.line("done", `Signed every scope of the ${plan.org} org in ${done.commit.slice(0, 12)} and published it`, "Existing Macs accept it once they update; turn team sync back on"),
-    ...pinNote(pinRoot === undefined ? "rt has no forge token for this org's host" : done.pinRefused),
+    ...pinNote(pinRoot === undefined ? "rt has no forge token for this org's host" : done.pinRefused, plan.org),
+    ...noPinNote(done.pinUnsupported),
     out.callout("next", out.cmd("rt settings set rt.teamSnapshot '{\"enabled\": true}' --scope machine")),
   );
 }
