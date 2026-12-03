@@ -1,12 +1,26 @@
 import { UserActionableError } from "../../errors.ts";
 import { bootstrapFromConversion } from "./bootstrap.ts";
 import type { Git } from "./git.ts";
-import { applyWalk, loadTrustRecord, StaleWalkError, type TrustRecord } from "./trust-store.ts";
+import { applyWalk, loadTrustRecord, StaleWalkError, writeFileDurably, type TrustRecord } from "./trust-store.ts";
+import { PENDING_MARK } from "./sign-all.ts";
+import { bootstrappedPath } from "../../../packages/rt-client/src/settings/trust-paths.ts";
+import { readFileSync } from "fs";
 import type { LiveChecks, OrgIdentity } from "./types.ts";
 import { walk, type WalkResult } from "./walk.ts";
 
 /** `why`: the bootstrap's reason for holding, when a Mac with no record tried it. */
 export type CheckOrgResult = { record: TrustRecord; mergesDecided: string[]; unusedChoices: WalkResult["unusedChoices"]; undecidedMerge: WalkResult["undecidedMerge"] } | { notAnchored: true; why?: string };
+
+/** A marker still pending beside a published record (a stop between the two writes) is made final, so a later lost record asks for a re-anchor. */
+function finishPendingMark(org: string, record: TrustRecord): void {
+  let marked: string;
+  try {
+    marked = readFileSync(bootstrappedPath(org), "utf8").trim();
+  } catch {
+    return;
+  }
+  if (marked === `${PENDING_MARK}${record.state.start}`.trim()) writeFileDurably(bootstrappedPath(org), `${record.state.start}\n`);
+}
 
 /** Another writer saving between the walk and its save is rare; past this many retries the race is reported. */
 const STALE_RETRIES = 3;
@@ -31,6 +45,7 @@ export async function checkOrg(o: { org: string; branch: string; identity: OrgId
       if ("hold" in boot) return { notAnchored: true, why: boot.hold };
       record = boot.record;
     }
+    finishPendingMark(o.org, record);
     if (record.identity.host !== o.identity.host || record.identity.path !== o.identity.path) {
       throw new UserActionableError("trust-record-identity", "This Mac's trust record is for a different org repo", {}, {
         why: `It names ${record.identity.host}/${record.identity.path}; the org's repo is ${o.identity.host}/${o.identity.path}. An org admin can re-anchor this Mac.`,

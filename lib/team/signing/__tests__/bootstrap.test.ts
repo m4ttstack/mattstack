@@ -8,6 +8,7 @@ import { childEnv } from "../../../subprocess.ts";
 import { cleanupOrgWorlds, orgWorld } from "../../__tests__/org-world.ts";
 import { BOOTSTRAP_ANCHOR, BOOTSTRAP_REANCHOR, BOOTSTRAP_UNREAD, bootstrapFromConversion } from "../bootstrap.ts";
 import { checkedPull } from "../checked-pull.ts";
+import { checkOrg } from "../check-org.ts";
 import { pullOrg } from "../org-writes.ts";
 import { gitAt } from "../git.ts";
 import { manifestPath, parseManifest, serializeManifest } from "../manifest.ts";
@@ -15,7 +16,7 @@ import { scopesAt } from "../scopes.ts";
 import { signAllScopes } from "../sign-all.ts";
 import { signScope } from "../sign-scope.ts";
 import { fileSigner, type Signer } from "../sshsig.ts";
-import { loadTrustRecord, writeFileDurably } from "../trust-store.ts";
+import { loadTrustRecord, saveTrustRecord, StaleWalkError, writeFileDurably } from "../trust-store.ts";
 import type { OrgIdentity } from "../types.ts";
 import { FakeLiveChecks, rolesEdit, setTitle } from "./chain-world.ts";
 import { makeKey } from "./keys.ts";
@@ -205,6 +206,40 @@ describe("bootstrapFromConversion", () => {
     w.git("reset", "-q", "--hard", w.preBump);
     const conversion = await convert(w);
     expect(await boot(w, conversion)).toEqual({ hold: BOOTSTRAP_REANCHOR });
+  });
+
+  test("a Mac that stopped between writing its marker and its first record bootstraps again", async () => {
+    const w = world();
+    const conversion = await convert(w);
+    writeFileDurably(bootstrappedPath("acme"), `pending ${conversion}\n`);
+    const r = await boot(w, conversion);
+    if (!("record" in r)) throw new Error(r.hold);
+    expect(r.record.state.start).toBe(conversion);
+    expect(readFileSync(bootstrappedPath("acme"), "utf8").trim()).toBe(conversion);
+  });
+
+  test("a marker left pending beside a published record is made final by the next check, so a later lost record asks for a re-anchor", async () => {
+    const w = world();
+    const conversion = await convert(w);
+    expect("record" in (await boot(w, conversion))).toBe(true);
+    writeFileDurably(bootstrappedPath("acme"), `pending ${conversion}\n`);
+    await checkOrg({ org: "acme", branch: "main", identity, git: gitAt(w.root), tip: conversion, head: conversion, live: w.live });
+    expect(readFileSync(bootstrappedPath("acme"), "utf8").trim()).toBe(conversion);
+    rmSync(trustRecordPath("acme", "main"));
+    expect(await boot(w, conversion)).toEqual({ hold: BOOTSTRAP_REANCHOR });
+  });
+
+  test("an anchor accepted while the bootstrap waits on the forge is never replaced by it", async () => {
+    const w = world();
+    const conversion = await convert(w);
+    const anchored = { v: 1 as const, org: "acme", branch: "main", identity, state: { start: conversion, mark: conversion, foreign: [], scopes: {}, anchored: {} }, local: {}, outcomes: {}, serve: {}, adopted: [], choices: [], updatedAt: "the anchor" };
+    const live = Object.create(w.live) as typeof w.live;
+    live.pushAccess = async (u: string) => {
+      if (loadTrustRecord("acme", "main") === null) saveTrustRecord(anchored);
+      return w.live.pushAccess(u);
+    };
+    await expect(bootstrapFromConversion({ git: gitAt(w.root), org: "acme", branch: "main", identity, tip: conversion, live })).rejects.toBeInstanceOf(StaleWalkError);
+    expect(loadTrustRecord("acme", "main")?.updatedAt).toBe("the anchor");
   });
 
   test("a Mac with no pre-bump HEAD holds", async () => {

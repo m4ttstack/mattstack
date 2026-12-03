@@ -8,7 +8,7 @@ import { mergeBase, revList, type Git } from "./git.ts";
 import { manifestHash, manifestPath, signedBytes } from "./manifest.ts";
 import { scopesAt } from "./scopes.ts";
 import { checkShape } from "./sign-scope.ts";
-import { recordSignedOrigin } from "./sign-all.ts";
+import { PENDING_MARK, recordSignedOrigin } from "./sign-all.ts";
 import { bareKey, fingerprintOf, SignatureCheckUnavailable, verifySig } from "./sshsig.ts";
 import type { TrustRecord } from "./trust-store.ts";
 import { SIGNED_LAYOUT, type Access, type LiveChecks, type Manifest, type OrgIdentity, type Tri } from "./types.ts";
@@ -136,7 +136,8 @@ async function judgeConversion(git: Git, o: { identity: OrgIdentity; branch: str
  */
 export async function bootstrapFromConversion(o: { git: Git; org: string; branch: string; identity: OrgIdentity; tip: string; live: LiveChecks }): Promise<{ record: TrustRecord } | { hold: string }> {
   const { git } = o;
-  if (existsSync(bootstrappedPath(o.org))) return { hold: BOOTSTRAP_REANCHOR };
+  // A pending marker is one a stop left before the first record was published: that Mac never bootstrapped.
+  if (existsSync(bootstrappedPath(o.org)) && !readFileSync(bootstrappedPath(o.org), "utf8").startsWith(PENDING_MARK)) return { hold: BOOTSTRAP_REANCHOR };
   let preBump: string;
   try {
     preBump = readFileSync(preBumpHeadPath(o.org), "utf8").trim();
@@ -154,7 +155,7 @@ export async function bootstrapFromConversion(o: { git: Git; org: string; branch
     if (((await markerLayout(git, sha)) ?? 0) < SIGNED_LAYOUT) continue;
     const verdict = await judgeConversion(git, o, sha, roles, live);
     if (verdict === "unknown") return { hold: BOOTSTRAP_UNREAD };
-    if (verdict === "ok") return { record: await recordSignedOrigin({ git, org: o.org, identity: o.identity, branch: o.branch, commit: sha }) };
+    if (verdict === "ok") return { record: await recordSignedOrigin({ git, org: o.org, identity: o.identity, branch: o.branch, commit: sha, expectAbsent: true }) };
     // The first conversion by an admin this Mac knew decides: one that fails its check holds, never a later re-sign.
     if (verdict === "no") return { hold: BOOTSTRAP_ANCHOR };
   }

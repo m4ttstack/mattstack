@@ -9,7 +9,7 @@ import { KEYS_REL, manifestHash, manifestPath, parseManifest, sameFiles, seriali
 import { scopesAt } from "./scopes.ts";
 import { signScope } from "./sign-scope.ts";
 import type { Signer } from "./sshsig.ts";
-import { applyWalk, forgetRecordStartingAt, loadTrustRecord, saveTrustRecord, syncDir, withTrustLock, writeFileDurably, type TrustRecord } from "./trust-store.ts";
+import { applyWalk, forgetRecordStartingAt, loadTrustRecord, readTrustRecordText, StaleWalkError, syncDir, UNREADABLE, writeFileDurably, type TrustRecord } from "./trust-store.ts";
 import type { AcceptedLink, Manifest, OrgIdentity, Outcome, ScopeId, TrustState } from "./types.ts";
 
 async function must(git: Git, args: string[]): Promise<string> {
@@ -98,13 +98,16 @@ export async function dropSignedState(git: Git, to: string): Promise<void> {
 }
 
 /**
- * This Mac's own trust record for an org it signed into being at `commit` (create, convert, recover): every scope
- * accepted at the manifest there, whatever its seq, served from the tree when HEAD is `commit`. It replaces any record
- * this Mac held, and marks the Mac bootstrapped, so it never bootstraps from a conversion; `bootstrap: false` (a trial,
- * which starts from a record the Mac already holds) leaves the marker alone. Refuses, writing nothing, a commit where a
- * scope has no manifest or its files do not match it.
+ * This Mac's own trust record for an org it signed into being at `commit` (create, convert, recover) or bootstrapped
+ * from (`expectAbsent`): every scope accepted at the manifest there, whatever its seq, served from the tree when HEAD is
+ * `commit`. It is published in one compare-and-replace: it replaces the record that was there when it started (create,
+ * convert and recover mean to), while `expectAbsent` throws StaleWalkError when a record appeared meanwhile (an anchor
+ * accepted while a bootstrap waited on the forge). It marks the Mac bootstrapped, first as pending, so a stop before the
+ * record is published leaves a Mac that can still bootstrap, and finally once it is; `bootstrap: false` (a trial, which
+ * starts from a record the Mac already holds) leaves the marker alone. Refuses, writing nothing, a commit where a scope
+ * has no manifest or its files do not match it.
  */
-export async function recordSignedOrigin(o: { git: Git; org: string; identity: OrgIdentity; branch: string; commit: string; bootstrap?: boolean }): Promise<TrustRecord> {
+export async function recordSignedOrigin(o: { git: Git; org: string; identity: OrgIdentity; branch: string; commit: string; bootstrap?: boolean; expectAbsent?: boolean }): Promise<TrustRecord> {
   const { git, commit } = o;
   const scopes: TrustState["scopes"] = {};
   const outcomes: Partial<Record<ScopeId, Outcome>> = {};
@@ -117,8 +120,12 @@ export async function recordSignedOrigin(o: { git: Git; org: string; identity: O
     scopes[scope] = link;
     outcomes[scope] = { kind: "accepted", link };
   }
-  // Marked before the seed, so a stop after it never leaves a record without the marker; a seed that cannot be saved
-  // takes the marker back, so a local failure never uses up a Mac's one bootstrap.
+  let replacing: string | null;
+  try {
+    replacing = o.expectAbsent ? null : readTrustRecordText(o.org, o.branch);
+  } catch {
+    replacing = UNREADABLE;
+  }
   let marked: string | null = null;
   try {
     marked = readFileSync(bootstrappedPath(o.org), "utf8");
@@ -126,29 +133,35 @@ export async function recordSignedOrigin(o: { git: Git; org: string; identity: O
     marked = null;
   }
   const marks = o.bootstrap !== false;
-  if (marks) writeFileDurably(bootstrappedPath(o.org), `${commit}\n`);
+  if (marks) writeFileDurably(bootstrappedPath(o.org), `${PENDING_MARK}${commit}\n`);
   const state: TrustState = { start: commit, mark: commit, foreign: [], scopes, anchored: {} };
   const seed: TrustRecord = { v: 1, org: o.org, branch: o.branch, identity: o.identity, state, local: {}, outcomes: {}, serve: {}, adopted: [], choices: [], updatedAt: new Date().toISOString() };
+  const head = (await must(git, ["rev-parse", "HEAD"])).trim();
+  let record: TrustRecord;
   try {
-    await withTrustLock(o.org, o.branch, () => saveTrustRecord(seed));
+    record = await applyWalk({ git, record: seed, result: { outcomes, state }, tip: commit, head, replacing: { text: replacing, changed: () => new StaleWalkError(o.org, o.branch) } });
   } catch (err) {
-    // Another writer may have saved a record meanwhile (the daemon and a pull bootstrapping at once); the Mac is then
-    // anchored, and its marker stays.
-    let recorded = false;
-    try {
-      recorded = loadTrustRecord(o.org, o.branch) !== null;
-    } catch {
-      recorded = false;
-    }
-    if (!recorded && marks) {
-      if (marked === null) rmSync(bootstrappedPath(o.org), { force: true });
+    // Nothing was published, so the marker goes back as it was: a failure never uses up a Mac's one bootstrap. A
+    // record another writer saved meanwhile (an anchor) means the Mac is anchored, and the marker stays, made final.
+    if (marks) {
+      let recorded = false;
+      try {
+        recorded = loadTrustRecord(o.org, o.branch) !== null;
+      } catch {
+        recorded = false;
+      }
+      if (recorded) writeFileDurably(bootstrappedPath(o.org), `${commit}\n`);
+      else if (marked === null) rmSync(bootstrappedPath(o.org), { force: true });
       else writeFileDurably(bootstrappedPath(o.org), marked);
     }
     throw err;
   }
-  const head = (await must(git, ["rev-parse", "HEAD"])).trim();
-  return applyWalk({ git, record: seed, result: { outcomes, state }, tip: commit, head });
+  if (marks) writeFileDurably(bootstrappedPath(o.org), `${commit}\n`);
+  return record;
 }
+
+/** A marker written before the first record, made final once that record is published. */
+export const PENDING_MARK = "pending ";
 
 /** Undoes recordSignedOrigin for a signed commit that was then dropped: its record, served copies and bootstrap marker go, nothing else does. */
 export async function forgetSignedOrigin(org: string, branch: string, commit: string): Promise<void> {
@@ -159,7 +172,7 @@ export async function forgetSignedOrigin(org: string, branch: string, commit: st
   } catch {
     marked = "";
   }
-  if (marked === commit) {
+  if (marked === commit || marked === `${PENDING_MARK}${commit}`) {
     rmSync(bootstrappedPath(org), { force: true });
     syncDir(dirname(bootstrappedPath(org)));
   }
