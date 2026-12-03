@@ -154,6 +154,12 @@ tokens, including each app's icon color from the viewer). The new
 The home site went live on mattstack.dev on 2026-12-03, deployed from this
 branch ahead of release 1. Until this branch merges, a deploy from `main`
 (`bun run deploy` in `sites/home`) puts the old mattstack site back.
+The docs went live the same day, rebranded in look and prose (the app's
+file name, paths, packages, plugin names and on-screen labels stay
+literal until release 1 renames them). The same hazard applies, and it
+is likelier: a release's publish leg runs `bun run docs:deploy` from
+`main`, so a release cut before this branch merges puts the mattstack
+docs back and drops `docs.horsey.dev` from the Worker.
 
 ### flock becomes stable
 
@@ -211,6 +217,8 @@ Left for the flock repo, on its own schedule:
 - horsey.dev is owned, and since 2026-12-03 it serves the home page too:
   it is a second custom domain on the `mattstack-dev` Pages project, so
   both domains show the same site and every deploy updates both.
+  `docs.horsey.dev` serves the docs the same way, as a second custom
+  domain on the `mattstack-docs` Worker (`sites/docs/wrangler.jsonc`).
 - The rest of the move waits until trademark clearance for "horsey" is
   done (Matt's decision). Then:
   `horsey.dev` serves the home page (`sites/home`); `docs.horsey.dev`
