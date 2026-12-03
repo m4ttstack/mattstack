@@ -17,7 +17,7 @@ import { anchoredState, type Anchor } from "./signing/anchor.ts";
 import { isAncestor, type Git } from "./signing/git.ts";
 import { manifestHash, manifestPath, parseManifest } from "./signing/manifest.ts";
 import { orgStateAt } from "./signing/org-state.ts";
-import { applyWalk, loadTrustRecord, saveTrustRecord, withTrustLock, type TrustRecord } from "./signing/trust-store.ts";
+import { applyWalk, loadTrustRecord, readTrustRecordText, type TrustRecord } from "./signing/trust-store.ts";
 import type { LiveChecks, Manifest, OrgIdentity, ScopeId } from "./signing/types.ts";
 import type { Choice, WalkResult } from "./signing/walk.ts";
 import { walk } from "./signing/walk.ts";
@@ -160,6 +160,7 @@ export type AdoptOutcome = { saved: true; record: TrustRecord; unusedChoices: Wa
  * accepts the scope, so an inner pick is never kept on its own word.
  */
 export async function adoptPick(c: AdoptContext, o: { scope: ScopeId; stuck: Exclude<Stuck, { kind: "none" }>; keep: string; by: string; now: Date; pending?: Choice[]; seen?: TrustRecord }): Promise<AdoptOutcome> {
+  const beforeText = readTrustRecordText(c.org, c.branch);
   const before = loadTrustRecord(c.org, c.branch);
   if (before === null) throw new UserActionableError("adopt-not-anchored", "This Mac does not trust the org's signed data yet, so there is nothing to adopt from");
   const changed = () => new UserActionableError("adopt-changed", "This Mac's trust record changed while you were picking, so rt kept it as it is now", {}, { why: "A pull or another adopt saved it meanwhile. Look at what is stuck again.", next: `rt team adopt ${o.scope === "org" ? "org" : o.scope.slice("team:".length)}` });
@@ -218,11 +219,8 @@ export async function adoptPick(c: AdoptContext, o: { scope: ScopeId; stuck: Exc
   if (roleOf(o.by, (await orgStateAt(c.git, org.commit)).roles).kind !== "org-owner") {
     refuse(`The chain you picked no longer names ${o.by} as an org owner, so adopting it cannot help`, `To take the org back, ${ADOPT_RECOVER_HINT}.`, "rt team recover --owners <username>");
   }
-  await withTrustLock(c.org, c.branch, () => {
-    const now = loadTrustRecord(c.org, c.branch);
-    if (now === null || !sameDecisions(now, before)) throw changed();
-    saveTrustRecord(next);
-  });
-  const record = await applyWalk({ git: c.git, record: next, result, tip: c.tip, head: c.head });
+  // The pick and its walked state are published together, after their copies are written, and only over the exact
+  // record this run read: a copy that cannot be written leaves the record this Mac had in use.
+  const record = await applyWalk({ git: c.git, record: next, result, tip: c.tip, head: c.head, replacing: { text: beforeText, changed } });
   return { saved: true, record, unusedChoices: result.unusedChoices };
 }

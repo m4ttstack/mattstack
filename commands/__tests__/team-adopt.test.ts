@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { writeFileSync } from "fs";
+import { rmSync, writeFileSync } from "fs";
 import { join } from "path";
 import { cleanupOrgWorlds } from "../../lib/team/__tests__/org-world.ts";
 import { chainWorld, keysEdit, rolesEdit, setTitle, type ChainWorld } from "../../lib/team/signing/__tests__/chain-world.ts";
 import { walkToHead } from "../../lib/team/signing/__tests__/records.ts";
-import { loadTrustRecord, saveTrustRecord } from "../../lib/team/signing/trust-store.ts";
+import { loadTrustRecord, readTrustRecordText, saveTrustRecord } from "../../lib/team/signing/trust-store.ts";
+import { trustBranchDir } from "../../packages/rt-client/src/settings/trust-paths.ts";
 import { captureOut } from "../../lib/ui/__tests__/capture-out.ts";
 import { updateTeamLocal } from "../../lib/team/team-local.ts";
 import { teamAdopt, type AdoptDeps } from "../team-adopt.ts";
@@ -267,6 +268,21 @@ describe("rt team adopt", () => {
     }
     expect(cap.stdout()).toContain("seq 3 by dev2; seq 2 by dev2");
     expect(cap.stdout()).toContain(`seq 3 by dev2 in ${t2.slice(0, 12)}; seq 2 by dev2 in ${t1.slice(0, 12)}`);
+  });
+
+  test("a pick whose served copies cannot be written leaves the record this Mac had in use", async () => {
+    const w = await chainWorld();
+    await owner(w);
+    const root = await w.manifest("team:widgets", w.conversion);
+    await w.change({ scope: "team:widgets", edit: setTitle("a"), signer: "dev2" });
+    const b = (await w.change({ scope: "team:widgets", edit: setTitle("b"), signer: "dev2", prev: root })).commit;
+    publish(w);
+    await walkToHead(w);
+    const before = readTrustRecordText("acme", "main");
+    rmSync(trustBranchDir("acme", "main"), { recursive: true, force: true });
+    writeFileSync(trustBranchDir("acme", "main"), "not a folder\n");
+    await expect(teamAdopt(["widgets"], {}, deps(w, { picks: [b] }))).rejects.toThrow();
+    expect(readTrustRecordText("acme", "main")).toBe(before);
   });
 
   test("with nothing stuck, picks that decide nothing are still shown with their reason", async () => {
