@@ -9880,6 +9880,20 @@
                           "fill": "$menubarText",
                           "width": 2.638844786349922,
                           "height": 1.5967623609205792
+                        },
+                        {
+                          "type": "rectangle",
+                          "cornerRadius": 0.8650000000000001,
+                          "id": "OorP5",
+                          "x": 5.78,
+                          "y": 6.6000000000000005,
+                          "name": "Visor (cut out)",
+                          "fill": [
+                            "$menubar",
+                            "$itemHi"
+                          ],
+                          "width": 3.34,
+                          "height": 1.7300000000000002
                         }
                       ]
                     },
@@ -10619,7 +10633,7 @@
               "id": "K5DAKU",
               "name": "Zoom caption",
               "fill": "$menuQuiet",
-              "content": "18 pt template image, no eye, shown at 4x",
+              "content": "18 pt template image, visor cut out, shown at 4x",
               "fontFamily": "Inter",
               "fontSize": 12,
               "fontWeight": "normal"
@@ -10742,6 +10756,17 @@
                           "fill": "$menubarText",
                           "width": 10.555379145399687,
                           "height": 6.387049443682317
+                        },
+                        {
+                          "type": "rectangle",
+                          "cornerRadius": 3.4600000000000004,
+                          "id": "XywPX",
+                          "x": 23.12,
+                          "y": 26.400000000000002,
+                          "name": "Visor (cut out)",
+                          "fill": "$menubar",
+                          "width": 13.36,
+                          "height": 6.920000000000001
                         }
                       ]
                     }
@@ -10858,6 +10883,20 @@
                           "fill": "$menubarText",
                           "width": 10.555379145399687,
                           "height": 6.387049443682317
+                        },
+                        {
+                          "type": "rectangle",
+                          "cornerRadius": 3.4600000000000004,
+                          "id": "tLji0",
+                          "x": 23.12,
+                          "y": 26.400000000000002,
+                          "name": "Visor (cut out)",
+                          "fill": [
+                            "$menu",
+                            "$itemHi"
+                          ],
+                          "width": 13.36,
+                          "height": 6.920000000000001
                         }
                       ]
                     },
@@ -11129,6 +11168,20 @@
                           "fill": "$menubarText",
                           "width": 2.638844786349922,
                           "height": 1.5967623609205792
+                        },
+                        {
+                          "type": "rectangle",
+                          "cornerRadius": 0.8650000000000001,
+                          "id": "v6Pp9",
+                          "x": 5.78,
+                          "y": 6.6000000000000005,
+                          "name": "Visor (cut out)",
+                          "fill": [
+                            "$menubar",
+                            "$itemHi"
+                          ],
+                          "width": 3.34,
+                          "height": 1.7300000000000002
                         }
                       ]
                     },
@@ -11868,7 +11921,7 @@
               "id": "TblUM",
               "name": "Zoom caption",
               "fill": "$menuQuiet",
-              "content": "18 pt template image, no eye, shown at 4x",
+              "content": "18 pt template image, visor cut out, shown at 4x",
               "fontFamily": "Inter",
               "fontSize": 12,
               "fontWeight": "normal"
@@ -11991,6 +12044,17 @@
                           "fill": "$menubarText",
                           "width": 10.555379145399687,
                           "height": 6.387049443682317
+                        },
+                        {
+                          "type": "rectangle",
+                          "cornerRadius": 3.4600000000000004,
+                          "id": "mQ7dX",
+                          "x": 23.12,
+                          "y": 26.400000000000002,
+                          "name": "Visor (cut out)",
+                          "fill": "$menubar",
+                          "width": 13.36,
+                          "height": 6.920000000000001
                         }
                       ]
                     }
@@ -12107,6 +12171,20 @@
                           "fill": "$menubarText",
                           "width": 10.555379145399687,
                           "height": 6.387049443682317
+                        },
+                        {
+                          "type": "rectangle",
+                          "cornerRadius": 3.4600000000000004,
+                          "id": "LPDQC",
+                          "x": 23.12,
+                          "y": 26.400000000000002,
+                          "name": "Visor (cut out)",
+                          "fill": [
+                            "$menu",
+                            "$itemHi"
+                          ],
+                          "width": 13.36,
+                          "height": 6.920000000000001
                         }
                       ]
                     },
