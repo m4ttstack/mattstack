@@ -32,7 +32,7 @@ import { orgStateAt } from "./signing/org-state.ts";
 import { realOrgSigning, type OrgSigning } from "./signing/org-writes.ts";
 import { dropSignedState, recordSignedOrigin } from "./signing/sign-all.ts";
 import { bareKey, type Signer } from "./signing/sshsig.ts";
-import { forgetTrustRecord, loadTrustRecord, saveTrustRecord, withTrustLock, type TrustRecord } from "./signing/trust-store.ts";
+import { forgetRecordStartingAt, forgetTrustRecord, loadTrustRecord, saveTrustRecord, withTrustLock, type TrustRecord } from "./signing/trust-store.ts";
 import type { ScopeId } from "./signing/types.ts";
 
 export interface BranchUse {
@@ -161,8 +161,8 @@ async function unsignedForOwnName(git: Git, name: string, at: string): Promise<b
 
 /**
  * Re-signs every scope of a trial for the trial's own name, each link chained on the data branch's accepted one, so a
- * trial manifest never verifies on the data branch; pushes it, and starts this Mac's record for the trial there. A
- * failure drops whatever it committed and the seed record, so a retry starts from the same tip.
+ * trial manifest never verifies on the data branch; starts this Mac's record for the trial there, then pushes it. A
+ * failure drops whatever it committed and recorded, so a retry starts from the same tip.
  */
 async function signTrial(p: Probes, slug: string, dir: string, name: string, ready: { dataRecord: TrustRecord; signer: Signer }, signing: OrgSigning, token: string | null, remote: string): Promise<void> {
   const git = gitAt(dir);
@@ -191,13 +191,15 @@ async function signAndPublish(o: TrialSign): Promise<void> {
     if (made.commit !== null) await dropSignedState(git, before);
     throw new UserActionableError("trial-branch-unsigned", `rt switched to ${name} but could not sign it for its own name`, {}, { why: made.held.map((h) => h.why).join(" ") || "Nothing was signed.", next: `rt team branch use ${name}` });
   }
+  // Recorded before it leaves, so origin never holds a signed trial this Mac has no record of; a failed push takes both back.
+  await recordSignedOrigin({ git, org: slug, identity: dataRecord.identity, branch: name, commit: made.commit, bootstrap: false });
   const push = gitWithRtCredential(["push", "-q", "origin", `HEAD:refs/heads/${name}`], Boolean(token), ENV, { remote });
   const pushed = await p.exec(push.argv, { cwd: dir, env: push.env });
   if (pushed.code !== 0) {
     await dropSignedState(git, before);
+    await forgetRecordStartingAt(slug, name, made.commit);
     throw new UserActionableError("trial-branch-failed", `rt could not publish the ${name} trial it signed`, {}, { next: `rt team branch use ${name}`, log: withoutUrls(`${pushed.stdout}\n${pushed.stderr}`.trim()) });
   }
-  await recordSignedOrigin({ git, org: slug, identity: dataRecord.identity, branch: name, commit: made.commit, bootstrap: false });
 }
 
 export async function useBranch(p: Probes, slug: string, name: string, opts: TrialBranchOptions = {}): Promise<BranchUse> {

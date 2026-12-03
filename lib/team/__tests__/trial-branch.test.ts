@@ -473,6 +473,21 @@ describe("useBranch on a signed org", () => {
     }
   }, 60_000);
 
+  test("a trial's record is written before its signed commit is pushed, so origin never holds a trial this Mac has no record of", async () => {
+    const { w, opts, keyDir } = await signedDataBranch();
+    try {
+      w.git("push", "-q", "origin", "mattstack:refs/heads/trial-1");
+      const hook = join(w.atOrigin("rev-parse", "--absolute-git-dir").trim(), "hooks", "pre-receive");
+      // Origin takes the signed commit only once the trial's record starts at it.
+      writeFileSync(hook, `#!/bin/sh\nread old new ref\ngrep -q "\\"start\\": \\"$new\\"" '${trustRecordPath("acme", "trial-1")}' || exit 1\n`, { mode: 0o755 });
+      await useBranch(w.p, "acme", "trial-1", opts);
+      expect(w.atOrigin("rev-parse", "refs/heads/trial-1").trim()).toBe(w.git("rev-parse", "HEAD").trim());
+      expect(loadTrustRecord("acme", "trial-1")?.state.start).toBe(w.git("rev-parse", "HEAD").trim());
+    } finally {
+      rmSync(keyDir, { recursive: true, force: true });
+    }
+  }, 120_000);
+
   test("a trial leaves the org's bootstrap marker as it was", async () => {
     const { w, opts, keyDir } = await signedDataBranch();
     try {
