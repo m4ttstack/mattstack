@@ -833,7 +833,7 @@ describe("an org created at the signed layout (seam forces layout 6)", () => {
     expect(loadTrustRecord("acme", "mattstack")).not.toBeNull();
   });
 
-  test("a forge that keeps no pin leaves the org created with no warning", async () => {
+  test("a forge that keeps no pin leaves the org created and tells the creator a recovery needs a Mac that trusts the org", async () => {
     const base = signedSeams();
     const warned: string[] = [];
     setWarningLog((_module, message) => { warned.push(message); });
@@ -843,7 +843,7 @@ describe("an org created at the signed layout (seam forces layout 6)", () => {
     } finally {
       setWarningLog(null);
     }
-    expect(warned.filter((m) => m.includes("pin"))).toEqual([]);
+    expect(warned).toContainEqual(expect.stringMatching(/keeps no root pin.*write access/));
   });
 
   test("a create that stopped after its record and before its pin pins the root on the next run", async () => {

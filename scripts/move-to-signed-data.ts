@@ -74,6 +74,8 @@ async function main(): Promise<void> {
   const token = await storedForgeToken(p, remote);
   const forgeRef = forgeRefOf(remote, token);
   const pinRoot: PinRoot | undefined = forgeRef === null ? undefined : (commit) => writeRootPin(p, forgeRef, commit);
+  const noPinNote = (why: string | undefined) =>
+    why === undefined ? [] : [out.callout("note", `This org's forge keeps no root pin: ${why}. A recovery of this org will need a Mac that trusts its signed data.`)];
   const pinNote = (refused: string | undefined, org: string) =>
     refused === undefined ? [] : [out.callout("note", `rt could not pin the org's first signed commit on the forge (${refused}). Someone who can write it pins it (${PIN_WRITERS}), so a recovery from a Mac with no trust record can check the history: `, out.cmd(`rt team pin-root --team ${shellQuote(org)}`))];
   const adminName = admin!;
@@ -82,7 +84,7 @@ async function main(): Promise<void> {
   if (stopped !== null) {
     const resumed = await guarded(() => resumeSignedConversion({ ...stopped, dir: repo.path, rtCredential: token !== null, ...(pinRoot === undefined ? {} : { pinRoot }) }));
     if ("published" in resumed) {
-      out.print(out.line("done", `Published the conversion of the ${stopped.org} org in ${resumed.published.slice(0, 12)}`, "Existing Macs accept it once they update; turn team sync back on"), ...pinNote(resumed.pinRefused, stopped.org), out.callout("next", out.cmd("rt settings set rt.teamSnapshot '{\"enabled\": true}' --scope machine")));
+      out.print(out.line("done", `Published the conversion of the ${stopped.org} org in ${resumed.published.slice(0, 12)}`, "Existing Macs accept it once they update; turn team sync back on"), ...pinNote(resumed.pinRefused, stopped.org), ...noPinNote(resumed.pinUnsupported), out.callout("next", out.cmd("rt settings set rt.teamSnapshot '{\"enabled\": true}' --scope machine")));
     } else {
       out.print(out.line("off", "Origin moved since the stopped conversion, so rt took it back", "Run the script again to review and convert what origin holds now"), out.callout("next", out.cmd(`bun scripts/move-to-signed-data.ts ${shellQuote(repo.path)} --admin ${shellQuote(adminName)}`)));
     }
@@ -150,6 +152,7 @@ async function main(): Promise<void> {
   out.print(
     out.line("done", `Signed every scope of the ${plan.org} org in ${done.commit.slice(0, 12)} and published it`, "Existing Macs accept it once they update; turn team sync back on"),
     ...pinNote(pinRoot === undefined ? "rt has no forge token for this org's host" : done.pinRefused, plan.org),
+    ...noPinNote(done.pinUnsupported),
     out.callout("next", out.cmd("rt settings set rt.teamSnapshot '{\"enabled\": true}' --scope machine")),
   );
 }

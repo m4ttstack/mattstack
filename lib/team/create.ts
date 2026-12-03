@@ -133,7 +133,13 @@ async function pinForgeRoot(p: Probes, remote: string, commit: string): Promise<
 async function pinNewRoot(p: Probes, slug: string, remote: string, commit: string, signing: CreateSigning): Promise<void> {
   if (signing.pinRoot === undefined) return;
   const pinned = await signing.pinRoot(p, remote, commit).catch((err: unknown) => ({ refused: err instanceof Error ? err.message : String(err) }));
-  if (pinned === "written" || "unsupported" in pinned) return;
+  if (pinned === "written") return;
+  if ("unsupported" in pinned) {
+    warn("team", `the forge keeps no root pin for this org: ${pinned.unsupported}`, {
+      show: { title: "This org's forge keeps no root pin", hint: `${pinned.unsupported}. A recovery of this org will need a Mac that trusts its signed data` },
+    });
+    return;
+  }
   warn("team", `rt could not pin the org's signed root ${commit} on the forge: ${pinned.refused}`, {
     show: { title: "rt could not pin the org's first signed commit on the forge", hint: `${pinned.refused}. Someone who can write it pins it (${PIN_WRITERS}), so a recovery from a Mac with no trust record can check the history`, next: `rt team pin-root --team ${slug}` },
   });

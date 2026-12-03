@@ -255,7 +255,7 @@ export async function writeSignedConversion(o: {
   rtCredential?: boolean;
   /** Pins the published conversion as the org's root on the forge; only someone who can write the pin can, so a refusal is reported. */
   pinRoot?: PinRoot;
-}): Promise<{ commit: string; record: TrustRecord; pinRefused?: string } | { declined: true }> {
+}): Promise<{ commit: string; record: TrustRecord; pinRefused?: string; pinUnsupported?: string } | { declined: true }> {
   const { plan, signer } = o;
   const rtCredential = o.rtCredential ?? false;
   if (!(plan.keys[plan.admin] ?? []).includes(bareKey(signer.publicKey))) {
@@ -315,11 +315,12 @@ export async function writeSignedConversion(o: {
   return { commit: signedAt, record, ...(await pinned(o.pinRoot, signedAt)) };
 }
 
-/** Pins a published conversion's commit as the org's root; a refusal comes back as `pinRefused`, the conversion stands. */
-async function pinned(pin: PinRoot | undefined, commit: string): Promise<{ pinRefused?: string }> {
+/** Pins a published conversion's commit as the org's root; a refusal comes back as `pinRefused`, a forge that keeps no pin as `pinUnsupported`, and the conversion stands. */
+async function pinned(pin: PinRoot | undefined, commit: string): Promise<{ pinRefused?: string; pinUnsupported?: string }> {
   if (pin === undefined) return {};
   const r = await pin(commit).catch((err: unknown) => ({ refused: err instanceof Error ? err.message : String(err) }));
-  return r === "written" || "unsupported" in r ? {} : { pinRefused: r.refused };
+  if (r === "written") return {};
+  return "unsupported" in r ? { pinUnsupported: r.unsupported } : { pinRefused: r.refused };
 }
 
 /**
@@ -357,7 +358,7 @@ export async function unpublishedConversion(dir: string, o: { rebuild?: boolean 
  * Finishes a stopped conversion: publishes it when origin still sits at the commit it was signed on, and otherwise takes
  * it back, commit, record and marker, so the script converts what origin holds now.
  */
-export async function resumeSignedConversion(o: { dir: string; org: string; branch: string; head: string; push?: (dir: string, branch: string) => Promise<void>; originTip?: (dir: string, branch: string) => Promise<string>; rtCredential?: boolean; pinRoot?: PinRoot }): Promise<{ published: string; pinRefused?: string } | { rolledBack: true }> {
+export async function resumeSignedConversion(o: { dir: string; org: string; branch: string; head: string; push?: (dir: string, branch: string) => Promise<void>; originTip?: (dir: string, branch: string) => Promise<string>; rtCredential?: boolean; pinRoot?: PinRoot }): Promise<{ published: string; pinRefused?: string; pinUnsupported?: string } | { rolledBack: true }> {
   const rtCredential = o.rtCredential ?? false;
   const git = gitAt(o.dir);
   // A stop between the branch moving and the copy following leaves the copy on the parent; it catches up first.
