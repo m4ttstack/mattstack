@@ -25,9 +25,10 @@ does not run: each key is computed as it is today.
 
 - A general code setting type: any setting can declare a function
   signature (input types, output type) and the host that runs it.
-- The first version covers four board settings, as team code:
-  - `isReady(mr, ctx)`, replacing `board.ready`.
-  - `readyActions(mr, ctx)`, replacing `board.readyActions`.
+- The first version covers three board settings, as team code:
+  - `ready(mr, ctx)`, replacing `board.ready` and `board.readyActions`: one
+    function answers both whether an MR is ready and what Set to ready
+    does, so the two cannot disagree.
   - `authorTurn(mr, ctx)`, replacing `board.turn.author`.
   - `reviewerTurn(mr, ctx)`, replacing `board.turn.reviewer`.
 - Owners edit on the console settings page, with type checking as they
@@ -48,7 +49,7 @@ does not run: each key is computed as it is today.
   the board already fetches.
 - `rt.roles`. It stays data. Its `hook` stays a shell command, protected by
   signing.
-- Personal overrides of the four board functions. They are team only.
+- Personal overrides of the three board functions. They are team only.
 - Code that performs side effects. Functions return data or a plan; the app
   carries the plan out.
 - Changing what the board fetches.
@@ -102,7 +103,7 @@ gains a `type: "code"` with:
   type, each named by a TypeScript type the app exports (for the board,
   `BoardMR`, `CodeCtx` and the return types below).
 - `host`: where it runs (`board`, `shim`, `vscode`).
-- `scopes`: as any setting. The board four are `["team"]`.
+- `scopes`: as any setting. The board three are `["team"]`.
 - No registry `default`: the app that hosts the setting owns the built-in
   function and its source (the board serves its defaults with its types).
 - Limits: `timeoutMs` (default 50) and `memoryBytes` (default 16 MB).
@@ -118,7 +119,7 @@ Both are ordinary files in the team's signed scope, so the manifest covers
 them and the readers serve the accepted copy. A team with no file runs the
 default.
 
-### The board four
+### The board three
 
 The input is the board's MR, through a stable type made for team code:
 `CodeMR` (version 1), a forge-neutral view the board maps from its own
@@ -140,8 +141,7 @@ ISO time), and the team's roster usernames.
 
 | Function | Returns | Replaces |
 |---|---|---|
-| `isReady(mr, ctx)` | `null` (not ready) or a short reason shown on the Ready mark | `board.ready` |
-| `readyActions(mr, ctx)` | a plan: a list drawn from the fixed action menu | `board.readyActions` |
+| `ready(mr, ctx)` | a `ReadyConfig`: `{ ready, actions }`, where `ready` is `null` (not ready) or a short reason shown on the Ready mark, and `actions` is the plan Set to ready carries out, drawn from the fixed action menu | `board.ready` and `board.readyActions` |
 | `authorTurn(mr, ctx)` | `null` or one of `threads`, `changesRequested`, `conflicts`, `rebase`, `ciFailing`, `readyToMerge` | `board.turn.author` |
 | `reviewerTurn(mr, ctx)` | `null` or one of `assigned`, `approvalReset`, `repliedThreads` | `board.turn.reviewer` |
 
@@ -158,7 +158,7 @@ The defaults reproduce today's default behaviour exactly.
 The board server runs the functions, not the browser:
 
 - Once per data refresh, one sandbox call per function over every row
-  (the spike's batched path), all four functions, and attaches the results
+  (the spike's batched path), all three functions, and attaches the results
   to each row in the payload: its ready reason, its ready plan, its author
   turn and its reviewer turn.
 - On later refreshes, only rows whose MR changed since the last run.
@@ -196,8 +196,14 @@ wrong shape:
 - shows a warning on the board naming the setting and the error;
 - never empties or freezes the board.
 
-A `readyActions` failure runs no actions and tells the person who marked
-the MR ready.
+For `ready`, the fallback during a failure and its five-minute window is
+the old settings' ready reason with an empty plan: the row menu lists no
+ready actions, and Set to ready still marks the MR ready (it clears draft)
+but carries out none of the team's actions, and tells the person who
+marked it ready why. A team with no running code for `ready` (no file, an
+unsigned org, a held scope, an incomplete pair) is not a failure: its old
+settings' reason and plan apply, as before code settings. A sandbox that
+did not start counts as a failure.
 
 ### The editor
 
@@ -222,8 +228,9 @@ the usual control:
 
 Code replaces the switches; there is one way to configure each setting.
 `rt settings code convert` (a team's owner, an admin or an org owner)
-writes the team's current `board.ready`, `board.readyActions` and
-`board.turn` values as generated functions in the team's `code/` folder,
+writes the team's current `board.ready` and `board.readyActions` values
+as one generated `ready` function, and `board.turn` as the two turn
+functions, in the team's `code/` folder,
 signed by the owner who runs it, then pushes. It reads each value as the
 team resolves it without the user layer (the team's store, else the
 org's). A key whose value works as the default gets no file, and a key
@@ -255,11 +262,11 @@ Each gets its own spec section and plan when it comes up.
 
 ## Decisions made with Matt
 
-- Code settings are a general type; the board four come first, then
+- Code settings are a general type; the board three come first, then
   `rt.branchNaming`, then `rt.intercepts`.
 - The input is the board's MR, not raw forge data.
 - Code replaces the switches.
-- The board four are team only, with no personal overrides.
+- The board three are team only, with no personal overrides.
 - Type checking plus a live preview before saving; no agent review.
 - The editor lives on the console settings page.
 - QuickJS everywhere, after the spike.
@@ -267,14 +274,20 @@ Each gets its own spec section and plan when it comes up.
 - Personal values of the old keys are dropped.
 - Team code reads a stable, versioned `CodeMR`, and saved code is
   re-type-checked when the board starts and in the console.
+- Ready and ready actions are one function returning `{ ready, actions }`,
+  a config shape like a module's export, after plan 1 shipped them as two
+  (decided 2026-12-02: the split was a side effect of the old keys, never
+  intended).
+- While the team's ready code fails, Set to ready still clears draft and
+  skips the team's actions, saying why (decided 2026-12-02).
 
 ## My calls (the builder may revisit)
 
 - Code is stored as a `.ts` and a compiled `.js` file pair in the scope
   folder, not inline in the jsonc, so diffs, signing and the editor work on
   real files and no host compiles TypeScript.
-- `isReady` returns a reason string instead of a boolean, so the Ready mark
-  can still say why.
+- `ready`'s `ready` field is a reason string instead of a boolean, so the
+  Ready mark can still say why.
 - `ctx` carries `me`, `now` and the roster. The Slack post is already on
   the MR.
 - The board server runs the functions once per refresh, batched, and only
@@ -282,7 +295,7 @@ Each gets its own spec section and plan when it comes up.
 - A failing function falls back and warns: to the value computed from the old settings, which with nothing set is the default's.
 - Limits: 50 ms per call and 16 MB per sandbox.
 - Code settings wait for signed org data; on unsigned orgs team code does not run.
-- `readyActions` runs on every refresh too, so the row menu keeps working;
+- `ready` runs on every refresh, actions included, so the row menu keeps working;
   the server's `readyCanMatch` flag decides whether the Ready and Not
   posted Show items are offered.
 

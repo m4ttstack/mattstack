@@ -4,7 +4,7 @@
 import { codeSettingsRoutes, type CodeBoard } from './codeSettings';
 
 const TYPES =
-  'interface CodeMR { title: string }\ninterface CodeCtx { me: string | null }\n';
+  'interface CodeMR { title: string }\ninterface CodeCtx { me: string | null }\ntype ReadyConfig = { ready: string | null; actions: { kind: string }[] };\n';
 const board: CodeBoard = {
   types: async () => ({ types: TYPES, defaults: {} }),
   preview: async () => null,
@@ -29,7 +29,7 @@ async function check(ts: string): Promise<unknown[]> {
 }
 
 const good =
-  'export default function (mr: CodeMR, ctx: CodeCtx): string | null {\n  return mr.title;\n}\n';
+  'export default function (mr: CodeMR, ctx: CodeCtx): ReadyConfig {\n  return { ready: mr.title, actions: [] };\n}\n';
 const clean = await check(good);
 const typo = await check(good.replace('mr.title', 'mr.titel'));
 if (clean.length !== 0 || typo.length === 0) {

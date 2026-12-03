@@ -180,19 +180,18 @@ describe("rt settings code convert", () => {
     expect(codeFiles()).toEqual([
       "board.code.ready.js",
       "board.code.ready.ts",
-      "board.code.readyActions.js",
-      "board.code.readyActions.ts",
       "board.code.reviewerTurn.js",
       "board.code.reviewerTurn.ts",
     ]);
     forgetStoreReads();
-    for (const key of ["board.code.ready", "board.code.readyActions", "board.code.reviewerTurn"]) expect(readCode(key).kind).toBe("ok");
+    for (const key of ["board.code.ready", "board.code.reviewerTurn"]) expect(readCode(key).kind).toBe("ok");
     expect(readCode("board.code.authorTurn").kind).toBe("none");
     expect(readFileSync(teamStore(), "utf8")).toBe(storeBefore);
     expect(pushes).toEqual(["acme"]);
     const text = cap.stdout();
-    expect(text).toContain("board.code.ready");
-    expect(text).toContain("board.code.reviewerTurn");
+    expect(text).toContain("Wrote board.code.ready  from board.ready and board.readyActions");
+    expect(text).toContain("board.code.authorTurn needs no code  board.turn works as the built-in function");
+    expect(text).toContain("Wrote board.code.reviewerTurn  from board.turn");
     expect(text).not.toContain("older");
   });
 
@@ -205,7 +204,7 @@ describe("rt settings code convert", () => {
     await run([]);
     expect(readFileSync(join(codeDir(), "board.code.ready.ts"), "utf8")).toBe(KEPT_TS);
     expect(readFileSync(join(codeDir(), "board.code.ready.js"), "utf8")).toBe(KEPT_JS);
-    expect(existsSync(join(codeDir(), "board.code.readyActions.ts"))).toBe(true);
+    expect(existsSync(join(codeDir(), "board.code.reviewerTurn.ts"))).toBe(true);
     expect(cap.stdout()).toMatch(/board\.code\.ready\b.*already has team code/);
   });
 
@@ -226,7 +225,22 @@ describe("rt settings code convert", () => {
     expect(readFileSync(join(codeDir(), "board.code.ready.ts"), "utf8")).toBe(KEPT_TS);
     expect(readFileSync(join(codeDir(), "board.code.ready.js"), "utf8")).toBe(KEPT_JS);
     const body = JSON.parse(printed[0]!);
-    expect(body.keys[0]).toEqual({ key: "board.code.ready", from: "board.ready", outcome: "skipped", state: "unpushed" });
+    expect(body.keys[0]).toEqual({ key: "board.code.ready", from: ["board.ready", "board.readyActions"], outcome: "skipped", state: "unpushed" });
+  });
+
+  test("ready with the default rule but non-default actions gets a file, from both old keys", async () => {
+    world({ team: { "board.readyActions": [{ kind: "clearDraft" }, { kind: "slack" }], "board.turn": {}, ...OTHER } });
+    await run(["--json"]);
+    expect(codeFiles()).toEqual(["board.code.ready.js", "board.code.ready.ts"]);
+    const body = JSON.parse(printed[0]!);
+    expect(body.keys[0]).toEqual({ key: "board.code.ready", from: ["board.ready", "board.readyActions"], outcome: "written" });
+  });
+
+  test("a default ready rule and plan say both old keys work as the built-in function", async () => {
+    world({ team: { "board.ready": { signals: ["slackPost"] }, "board.turn": { reviewer: [] }, ...OTHER } });
+    await run([]);
+    expect(cap.stdout()).toContain("board.code.ready needs no code  board.ready and board.readyActions work as the built-in function");
+    expect(cap.stdout()).toContain("board.code.authorTurn needs no code  board.turn works as the built-in function");
   });
 
   test("a team whose old values are all defaults gets no file and no push", async () => {
@@ -249,10 +263,9 @@ describe("rt settings code convert", () => {
     expect(body).toMatchObject({
       team: "widgets",
       keys: [
-        { key: "board.code.ready", from: "board.ready", outcome: "skipped", state: "ok" },
-        { key: "board.code.readyActions", from: "board.readyActions", outcome: "written" },
-        { key: "board.code.authorTurn", from: "board.turn", outcome: "default" },
-        { key: "board.code.reviewerTurn", from: "board.turn", outcome: "written" },
+        { key: "board.code.ready", from: ["board.ready", "board.readyActions"], outcome: "skipped", state: "ok" },
+        { key: "board.code.authorTurn", from: ["board.turn"], outcome: "default" },
+        { key: "board.code.reviewerTurn", from: ["board.turn"], outcome: "written" },
       ],
       push: { pushed: true, committed: true },
     });

@@ -153,30 +153,40 @@ function ruleExpression(rule: ReadyRule, top = true): string {
   return top ? joined : `(${joined})`;
 }
 
-/** board.ready (with the label names from board.readyActions) as team code,
-    or null when it behaves as the default: ready once posted in Slack. */
+/** board.ready and board.readyActions as one ready function, or null when
+    both work as the default: ready once posted in Slack, with no actions.
+    board.ready's label signal looks for board.readyActions' label names. */
 export function generateReady(raw: unknown, actions: unknown): string | null {
   const rule = readyRuleOf(raw);
   const signals = ruleSignals(rule);
-  if (signals.length === 1 && signals[0] === 'slackPost') return null;
+  const plan = toActions(actions);
+  if (signals.length === 1 && signals[0] === 'slackPost' && plan.length === 0)
+    return null;
   const head = [
-    `// Converted from board.ready by ${COMMAND}.`,
+    `// Converted from board.ready and board.readyActions by ${COMMAND}.`,
     '// Return a short reason to show on the Ready mark, or null when the MR is',
-    '// not ready. The reason lists every signal the MR shows, in rule order.',
+    '// not ready, and the actions "Set to ready" carries out, in order.',
+    'export default function (mr: CodeMR, ctx: CodeCtx): ReadyConfig {',
+    plan.length === 0
+      ? '  const actions: ReadyPlan = [];'
+      : [
+          '  const actions: ReadyPlan = [',
+          ...plan.map(action => `    ${literal(action)},`),
+          '  ];',
+        ].join('\n'),
   ];
   if (signals.length === 0)
     return [
       ...head,
-      '// The old rule named no signal, so no MR is ever ready.',
-      'export default function (mr: CodeMR, ctx: CodeCtx): string | null {',
-      '  return null;',
+      '  // The old rule named no signal, so no MR is ever ready.',
+      '  return { ready: null, actions };',
       '}',
       '',
     ].join('\n');
   const body: string[] = [];
   if (signals.includes('label')) {
     const wanted: string[] = [];
-    for (const action of toActions(actions)) {
+    for (const action of plan) {
       if (action.kind !== 'label') continue;
       for (const name of action.names) {
         const lower = name.toLowerCase();
@@ -196,8 +206,11 @@ export function generateReady(raw: unknown, actions: unknown): string | null {
     body.push('  const reviewers = mr.reviewers.length > 0;');
   if (signals.includes('notDraft'))
     body.push('  const notDraft = mr.isDraft === false;');
-  body.push(`  if (!(${ruleExpression(rule)})) return null;`);
-  body.push('  const reasons: string[] = [];');
+  body.push(
+    `  if (!(${ruleExpression(rule)})) return { ready: null, actions };`,
+    '  // The reason lists every signal the MR shows, in rule order.',
+    '  const reasons: string[] = [];'
+  );
   for (const signal of signals) {
     const reason =
       signal === 'label'
@@ -211,31 +224,8 @@ export function generateReady(raw: unknown, actions: unknown): string | null {
           );
     body.push(`  if (${SIGNAL_VAR[signal]}) reasons.push(${reason});`);
   }
-  body.push("  return reasons.join(', ');");
-  return [
-    ...head,
-    'export default function (mr: CodeMR, ctx: CodeCtx): string | null {',
-    ...body,
-    '}',
-    '',
-  ].join('\n');
-}
-
-/** board.readyActions as team code, or null when it holds no action the
-    board accepts (the default plan is empty). */
-export function generateReadyActions(actions: unknown): string | null {
-  const plan = toActions(actions);
-  if (plan.length === 0) return null;
-  return [
-    `// Converted from board.readyActions by ${COMMAND}.`,
-    '// The actions "Set to ready" carries out, in order.',
-    'export default function (mr: CodeMR, ctx: CodeCtx): ReadyPlan {',
-    '  return [',
-    ...plan.map(action => `    ${literal(action)},`),
-    '  ];',
-    '}',
-    '',
-  ].join('\n');
+  body.push("  return { ready: reasons.join(', '), actions };");
+  return [...head, ...body, '}', ''].join('\n');
 }
 
 const AUTHOR_LINES: Record<(typeof AUTHOR_SIGNALS)[number], string[]> = {
@@ -325,34 +315,25 @@ export type OldBoardSettings = {
   turn: unknown;
 };
 
-/** Each board code key, the old key it comes from, and its generator. */
+/** Each board code key, the old keys it comes from, and its generator. */
 export const CONVERSIONS: readonly {
-  key:
-    | 'board.code.ready'
-    | 'board.code.readyActions'
-    | 'board.code.authorTurn'
-    | 'board.code.reviewerTurn';
-  from: 'board.ready' | 'board.readyActions' | 'board.turn';
+  key: 'board.code.ready' | 'board.code.authorTurn' | 'board.code.reviewerTurn';
+  from: string[];
   generate: (old: OldBoardSettings) => string | null;
 }[] = [
   {
     key: 'board.code.ready',
-    from: 'board.ready',
+    from: ['board.ready', 'board.readyActions'],
     generate: old => generateReady(old.ready, old.readyActions),
   },
   {
-    key: 'board.code.readyActions',
-    from: 'board.readyActions',
-    generate: old => generateReadyActions(old.readyActions),
-  },
-  {
     key: 'board.code.authorTurn',
-    from: 'board.turn',
+    from: ['board.turn'],
     generate: old => generateAuthorTurn(old.turn),
   },
   {
     key: 'board.code.reviewerTurn',
-    from: 'board.turn',
+    from: ['board.turn'],
     generate: old => generateReviewerTurn(old.turn),
   },
 ];

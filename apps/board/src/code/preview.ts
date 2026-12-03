@@ -1,7 +1,7 @@
 /// <reference path="./api.d.ts" />
 import type { Sandbox } from '@mattstack/code-settings/sandbox';
 import { requireJsonBody } from '../local.ts';
-import { FIELD, isCodeKey, runCandidate, warning } from './runner.ts';
+import { isCodeKey, read, runCandidate, warning } from './runner.ts';
 import { toCodeMR, type ServedRow } from './to-code-mr.ts';
 import { CODE_KEYS, type RowCode } from './types.ts';
 
@@ -97,7 +97,7 @@ export async function codePreviewResponse(
     after: unknown;
   }[] = [];
   rows.forEach((row, i) => {
-    const before = row.code[FIELD[key]];
+    const before = read(key, row.code);
     const after = ran.values[i];
     if (!same(before, after))
       changed.push({ url: row.webUrl ?? '', title: row.title, before, after });

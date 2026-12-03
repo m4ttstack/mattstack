@@ -78,3 +78,11 @@ type ReadyAction =
 
 /** The actions marking an MR ready carries out, in order. */
 type ReadyPlan = ReadyAction[];
+
+/** What the ready function returns. */
+type ReadyConfig = {
+  /** A short reason shown on the Ready mark, or null when the MR is not ready. */
+  ready: string | null;
+  /** The actions Set to ready carries out, in order. */
+  actions: ReadyPlan;
+};

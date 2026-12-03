@@ -7,7 +7,6 @@ import {
   CONVERSIONS,
   generateAuthorTurn,
   generateReady,
-  generateReadyActions,
   generateReviewerTurn,
 } from './convert.ts';
 
@@ -39,17 +38,13 @@ describe('a value that behaves as the default generates nothing', () => {
     expect(
       generateReady({ signals: ['slackPost'], rule: { xor: ['label'] } }, [])
     ).toBeNull();
-    // Label actions alone do not change a rule that never looks at labels.
+    // Actions that are not a list leave the plan empty: the default.
+    expect(generateReady(undefined, 'clearDraft')).toBeNull();
+    // An action the board would drop leaves the plan empty: the default.
+    expect(generateReady(undefined, [{ kind: 'bogus' }])).toBeNull();
     expect(
-      generateReady(undefined, [{ kind: 'label', names: ['Ready'] }])
+      generateReady(undefined, [{ kind: 'label', names: ['a,b'] }])
     ).toBeNull();
-  });
-
-  test('board.readyActions', () => {
-    expect(generateReadyActions(undefined)).toBeNull();
-    expect(generateReadyActions([])).toBeNull();
-    expect(generateReadyActions('clearDraft')).toBeNull();
-    expect(generateReadyActions([{ kind: 'bogus' }])).toBeNull();
   });
 
   test("board.turn's author and reviewer lists", () => {
@@ -68,13 +63,14 @@ describe('a value that behaves as the default generates nothing', () => {
 });
 
 describe('any other value generates one module that compiles', () => {
-  test('board.ready, naming where it came from', () => {
+  test('board.ready and board.readyActions, naming where they came from', () => {
     const source = generateReady(
       { rule: { and: ['notDraft', { or: ['label', 'slackPost'] }] } },
       [{ kind: 'label', names: ['Ready'] }]
     );
     compiles(source);
-    expect(source).toContain('board.ready');
+    expect(source).toContain('board.ready and board.readyActions');
+    expect(source).toContain('): ReadyConfig {');
     expect(source).toContain('rt settings code convert');
     expect(source).toContain('export default function');
   });
@@ -82,7 +78,7 @@ describe('any other value generates one module that compiles', () => {
   test('a rule that names no signal is never ready', () => {
     const source = generateReady({ signals: [] }, []);
     compiles(source);
-    expect(source).toContain('return null;');
+    expect(source).toContain('return { ready: null, actions };');
   });
 
   test('label names are written as string literals, quotes and all', () => {
@@ -94,8 +90,24 @@ describe('any other value generates one module that compiles', () => {
     expect(source).toContain(JSON.stringify(name.toLowerCase()));
   });
 
-  test('board.readyActions keeps only the actions the board accepts, in order', () => {
-    const source = generateReadyActions([
+  test('the default ready rule with actions still gets a file', () => {
+    const source = generateReady(undefined, [
+      { kind: 'clearDraft' },
+      { kind: 'slack' },
+    ]);
+    compiles(source);
+    expect(source).toContain('mr.slack.posted');
+    expect(source).toContain('{ kind: "clearDraft" }');
+  });
+
+  test('a rule that names no signal keeps its actions', () => {
+    const source = generateReady({ signals: [] }, [{ kind: 'slack' }]);
+    compiles(source);
+    expect(source).toContain('{ kind: "slack" }');
+  });
+
+  test('the actions keep only what the board accepts, in order', () => {
+    const source = generateReady({ signals: ['notDraft'] }, [
       { kind: 'clearDraft', extra: true },
       { kind: 'bogus' },
       { kind: 'label', names: ['a,b'] },
@@ -103,7 +115,6 @@ describe('any other value generates one module that compiles', () => {
       { kind: 'githubTeam', slug: 'core' },
     ]);
     compiles(source);
-    expect(source).toContain('board.readyActions');
     expect(source).not.toContain('extra');
     expect(source).not.toContain('a,b');
     expect(source!.indexOf('clearDraft')).toBeLessThan(
@@ -138,10 +149,9 @@ describe('any other value generates one module that compiles', () => {
 describe('CONVERSIONS', () => {
   test('names each board code key once, with the old key it comes from', () => {
     expect(CONVERSIONS.map(c => [c.key, c.from])).toEqual([
-      ['board.code.ready', 'board.ready'],
-      ['board.code.readyActions', 'board.readyActions'],
-      ['board.code.authorTurn', 'board.turn'],
-      ['board.code.reviewerTurn', 'board.turn'],
+      ['board.code.ready', ['board.ready', 'board.readyActions']],
+      ['board.code.authorTurn', ['board.turn']],
+      ['board.code.reviewerTurn', ['board.turn']],
     ]);
   });
 
@@ -153,7 +163,6 @@ describe('CONVERSIONS', () => {
     };
     expect(CONVERSIONS.map(c => c.generate(old))).toEqual([
       generateReady(old.ready, old.readyActions),
-      generateReadyActions(old.readyActions),
       generateAuthorTurn(old.turn),
       generateReviewerTurn(old.turn),
     ]);
@@ -189,9 +198,10 @@ describe('compileGenerated', () => {
     const run = new Function('exports', js);
     const exports: { default?: (mr: unknown, ctx: unknown) => unknown } = {};
     run(exports);
-    expect(exports.default!({ labels: [name.toUpperCase()] }, {})).toBe(
-      `${name.toUpperCase()} label`
-    );
+    expect(exports.default!({ labels: [name.toUpperCase()] }, {})).toEqual({
+      ready: `${name.toUpperCase()} label`,
+      actions: [{ kind: 'label', names: [name] }],
+    });
   });
 
   test('refuses source that is not one export default function', () => {

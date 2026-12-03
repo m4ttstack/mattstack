@@ -4,11 +4,11 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import type { CodeLoad, CodeSettingApi } from './codeApi';
 import { CodeSettingPanel } from './CodeSettingPanel';
 import TYPES from './fixture-api.d.ts.txt?raw';
-import { DEFAULTS, PREVIEW, type SpikeKey } from './fixtures';
+import { DEFAULTS, previewFor, type SpikeKey } from './fixtures';
+import { keyName } from './keyName';
 
 const SIGNATURES: Record<SpikeKey, string> = {
-  ready: 'string | null',
-  readyActions: 'ReadyPlan',
+  ready: 'ReadyConfig',
   authorTurn: 'AuthorReason | null',
   reviewerTurn: 'ReviewerReason | null',
 };
@@ -21,7 +21,7 @@ function fakeApi(
   return {
     async load(key) {
       await wait(250);
-      const k = key.slice(key.lastIndexOf('.') + 1) as SpikeKey;
+      const k = keyName(key) as SpikeKey;
       return {
         state: 'ok',
         ts: DEFAULTS[k],
@@ -35,9 +35,9 @@ function fakeApi(
         ...over,
       };
     },
-    async preview() {
+    async preview(key) {
       await wait(600);
-      return { kind: 'changes', changed: PREVIEW, unchanged: 14 };
+      return { kind: 'changes', changed: previewFor(key), unchanged: 14 };
     },
     async save() {
       await wait(500);
@@ -103,7 +103,7 @@ export const MemberReadOnly: Story = {
 };
 
 export const BuiltIn: Story = {
-  args: { ...base('readyActions'), api: fakeApi({ state: 'none' }) },
+  args: { ...base('authorTurn'), api: fakeApi({ state: 'none' }) },
 };
 
 export const LoadFailed: Story = {

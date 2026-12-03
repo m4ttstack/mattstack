@@ -7,9 +7,9 @@ import {
   DEFAULT_READY,
   READY_SIGNALS,
   type ReadyAction,
-  type ReadyConfig,
   type ReadyRow,
   type ReadyRule,
+  type ReadyRules,
   type ReadySignal,
 } from '../ready.ts';
 import {
@@ -89,15 +89,12 @@ function ruleSignals(rule: ReadyRule, out: ReadySignal[] = []): ReadySignal[] {
   return out;
 }
 
-export const readyRule = (cfg: ReadyConfig): ReadyRule =>
+export const readyRule = (cfg: ReadyRules): ReadyRule =>
   cfg.rule ?? { or: cfg.signals };
 
 /** Whether the old rule can ever match on this board: a label signal needs
     label names (from the team's label actions), a Slack post needs Slack. */
-export function readyCanMatch(
-  cfg: ReadyConfig,
-  slackEnabled: boolean
-): boolean {
+export function readyCanMatch(cfg: ReadyRules, slackEnabled: boolean): boolean {
   const live = (rule: ReadyRule): boolean => {
     if (rule === 'label') return cfg.labels.length > 0;
     if (rule === 'slackPost') return slackEnabled;
@@ -107,10 +104,10 @@ export function readyCanMatch(
   return live(readyRule(cfg));
 }
 
-export function resolveReadyConfig(
+export function resolveReadyRules(
   rawReady: unknown,
   rawActions: unknown
-): ReadyConfig {
+): ReadyRules {
   const rawSignals = isRecord(rawReady) ? rawReady.signals : undefined;
   const listed = Array.isArray(rawSignals)
     ? rawSignals.filter(isSignal)
@@ -137,10 +134,7 @@ export function resolveReadyConfig(
 
 /** When the rule matches, the first signal in rule order that this row
     shows; null when the rule does not match. */
-export function readySignal(
-  mr: ReadyRow,
-  cfg: ReadyConfig
-): ReadySignal | null {
+export function readySignal(mr: ReadyRow, cfg: ReadyRules): ReadySignal | null {
   const wanted = new Set(cfg.labels.map(l => l.toLowerCase()));
   const shows = (signal: ReadySignal): boolean => {
     switch (signal) {
@@ -244,7 +238,7 @@ const SIGNAL_WORDS: Record<ReadySignal, string> = {
 
 /** Every ready signal this row shows, in the team's order, each worded for
     the marker's tooltip; a label signal names the labels that matched. */
-export function readyMatches(mr: ReadyRow, cfg: ReadyConfig): string[] {
+export function readyMatches(mr: ReadyRow, cfg: ReadyRules): string[] {
   return cfg.signals
     .filter(s => readySignal(mr, { ...cfg, signals: [s], rule: s }) !== null)
     .map(s => {
@@ -262,14 +256,14 @@ export type LegacyRaw = {
   turn: unknown;
 };
 
-/** One row's four results from the old settings. With no reviewer seat
+/** One row's code from the old settings. With no reviewer seat
     there is no reviewer turn. */
 export function legacyRowCode(
   row: ServedRow,
   ctx: CodeCtx,
   raw: LegacyRaw
 ): RowCode {
-  const ready = resolveReadyConfig(raw.ready, raw.readyActions);
+  const ready = resolveReadyRules(raw.ready, raw.readyActions);
   const turn = resolveTurnConfig(raw.turn);
   return {
     ready:

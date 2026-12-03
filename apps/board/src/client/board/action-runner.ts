@@ -256,6 +256,9 @@ function postSpec(req: PostRequest, people: People): PostSpec {
       };
       const stepsOf = (r: ActionResult): Step[] =>
         (r.body as { steps?: Step[] } | undefined)?.steps ?? [];
+      /** Why the team's actions did not run while its ready code fails. */
+      const skippedOf = (r: ActionResult): string | null =>
+        (r.body as { skipped?: string } | undefined)?.skipped ?? null;
       // A done step with a note made no new write ("already in slack", "no
       // teammates on mattstack"), so the note says what happened.
       const ran = (r: ActionResult) =>
@@ -271,9 +274,11 @@ function postSpec(req: PostRequest, people: People): PostSpec {
           );
       const summary = (mr: BoardMR, r: ActionResult) => {
         const head = `${mrRef(mr)}: ${ran(r).join(', ') || 'nothing to do'}`;
-        const bad = failed(r);
-        return bad.length ? `${head}; ${bad.join('; ')}` : head;
+        const notes = [...failed(r), ...(skippedOf(r) ? [skippedOf(r)] : [])];
+        return notes.length ? `${head}; ${notes.join('; ')}` : head;
       };
+      const clean = (r: ActionResult) =>
+        failed(r).length === 0 && skippedOf(r) === null;
       return {
         path: '/ready',
         payload: (mr, url) => ({
@@ -290,10 +295,10 @@ function postSpec(req: PostRequest, people: People): PostSpec {
         },
         fresh: true,
         manyDone: done => {
-          const clean = done.filter(d => failed(d.result).length === 0);
-          const partial = done.filter(d => failed(d.result).length > 0);
+          const whole = done.filter(d => clean(d.result));
+          const partial = done.filter(d => !clean(d.result));
           return [
-            ...(clean.length ? [`ran ready actions on ${on(clean)}`] : []),
+            ...(whole.length ? [`ran ready actions on ${on(whole)}`] : []),
             ...partial.map(d => summary(d.mr, d.result)),
           ].join('; ');
         },

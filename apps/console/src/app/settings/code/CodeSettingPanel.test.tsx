@@ -48,8 +48,11 @@ function api(over: Partial<CodeLoad> = {}, more: Partial<CodeSettingApi> = {}) {
         {
           url: 'https://forge.example/acme/web/-/merge_requests/412',
           title: 'Add retry backoff to the sync worker',
-          before: null,
-          after: 'Ready For Review label',
+          before: { ready: null, actions: [] },
+          after: {
+            ready: 'Ready For Review label',
+            actions: [{ kind: 'slack' }],
+          },
         },
       ],
       unchanged: 16,
@@ -80,7 +83,7 @@ function show(a: CodeSettingApi, tab?: 'code' | 'preview' | 'where') {
     <CodeSettingPanel
       settingKey="board.code.ready"
       description="Team code that decides when an open MR is ready for review."
-      signature={{ params: ['CodeMR', 'CodeCtx'], returns: 'string | null' }}
+      signature={{ params: ['CodeMR', 'CodeCtx'], returns: 'ReadyConfig' }}
       api={a}
       team="web"
       tab={tab}
@@ -168,7 +171,42 @@ describe('CodeSettingPanel', () => {
       screen.getByRole('link', { name: 'Add retry backoff to the sync worker' })
     ).toBeVisible();
     expect(screen.getByText('not ready')).toBeVisible();
-    expect(screen.getByText('Ready: Ready For Review label')).toBeVisible();
+    expect(
+      screen.getByText('Ready: Ready For Review label; then slack')
+    ).toBeVisible();
+  });
+
+  it('shows an edit that changes only the actions, arguments included', async () => {
+    const a = api(
+      {},
+      {
+        preview: vi.fn<CodeSettingApi['preview']>(async () => ({
+          kind: 'changes',
+          changed: [
+            {
+              url: 'https://forge.example/acme/web/-/merge_requests/405',
+              title: 'Move the audit log to its own table',
+              before: {
+                ready: 'posted in Slack',
+                actions: [{ kind: 'label', names: ['Ready'] }],
+              },
+              after: {
+                ready: 'posted in Slack',
+                actions: [{ kind: 'label', names: ['Ready', 'Web'] }],
+              },
+            },
+          ],
+          unchanged: 3,
+        })),
+      }
+    );
+    show(a, 'preview');
+    expect(
+      await screen.findByText('Ready: posted in Slack; then label(Ready)')
+    ).toBeVisible();
+    expect(
+      screen.getByText('Ready: posted in Slack; then label(Ready, Web)')
+    ).toBeVisible();
   });
 
   it("says when the board couldn't run the code", async () => {
@@ -578,29 +616,63 @@ describe('CodeSettingPanel', () => {
 });
 
 describe('answerText', () => {
-  it('reads ready answers', () => {
-    expect(answerText('board.code.ready', null)).toBe('not ready');
-    expect(answerText('board.code.ready', 'posted')).toBe('Ready: posted');
+  it('reads a ready answer and its actions', () => {
+    expect(answerText('board.code.ready', { ready: null, actions: [] })).toBe(
+      'not ready'
+    );
+    expect(
+      answerText('board.code.ready', {
+        ready: 'posted',
+        actions: [{ kind: 'label' }, { kind: 'slack' }],
+      })
+    ).toBe('Ready: posted; then label, slack');
+    expect(
+      answerText('board.code.ready', {
+        ready: null,
+        actions: [{ kind: 'slack' }],
+      })
+    ).toBe('not ready; then slack');
+    expect(
+      answerText('board.code.ready', { ready: 'posted', actions: [] })
+    ).toBe('Ready: posted');
   });
 
-  it('reads ready actions', () => {
-    expect(answerText('board.code.readyActions', [])).toBe('no actions');
+  it("names each action's arguments, so a change to them shows", () => {
     expect(
-      answerText('board.code.readyActions', [
-        { kind: 'label' },
-        { kind: 'slackPost' },
-      ])
-    ).toBe('label, slackPost');
+      answerText('board.code.ready', {
+        ready: 'x',
+        actions: [
+          { kind: 'label', names: ['A', 'B'] },
+          { kind: 'reviewers', usernames: ['ann', 'bo'] },
+          { kind: 'githubTeam', slug: 'web' },
+          { kind: 'slack' },
+        ],
+      })
+    ).toBe(
+      'Ready: x; then label(A, B), reviewers(ann, bo), githubTeam(web), slack'
+    );
+  });
+
+  it('shows a ready answer that is not a ReadyConfig as it came', () => {
+    expect(answerText('board.code.ready', 'posted')).toBe('"posted"');
+    expect(answerText('board.code.ready', { ready: 3, actions: [] })).toBe(
+      '{"ready":3,"actions":[]}'
+    );
   });
 
   it('shows each action with its arguments, so an edit to them shows', () => {
     expect(
-      answerText('board.code.readyActions', [
-        { kind: 'label', names: ['ready', 'review'] },
-        { kind: 'reviewers', usernames: ['dev2'] },
-        { kind: 'githubTeam', slug: 'web-core' },
-      ])
-    ).toBe('label(ready, review), reviewers(dev2), githubTeam(web-core)');
+      answerText('board.code.ready', {
+        ready: null,
+        actions: [
+          { kind: 'label', names: ['ready', 'review'] },
+          { kind: 'reviewers', usernames: ['dev2'] },
+          { kind: 'githubTeam', slug: 'web-core' },
+        ],
+      })
+    ).toBe(
+      'not ready; then label(ready, review), reviewers(dev2), githubTeam(web-core)'
+    );
   });
 
   it('reads turns', () => {

@@ -3,11 +3,11 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 import { readyMatches } from '../../../code/legacy.ts';
 import { NO_CODE } from '../../../code/types.ts';
-import type { ReadyConfig } from '../../../ready.ts';
+import type { ReadyRules } from '../../../ready.ts';
 import { ReadyMark } from '../ReadyMark.tsx';
 import { readyActionOptions } from '../row-actions.ts';
 
-const cfg: ReadyConfig = {
+const cfg: ReadyRules = {
   signals: ['label', 'slackPost', 'notDraft'],
   labels: ['Ready For Review'],
   actions: [{ kind: 'label', names: ['Ready For Review'] }, { kind: 'slack' }],
@@ -27,7 +27,7 @@ test('readyMatches names every signal the row shows, labels by name, in the team
 });
 
 test('readyMatches under an and/or rule names only the leaves the row shows', () => {
-  const rule: ReadyConfig = {
+  const rule: ReadyRules = {
     ...cfg,
     signals: ['notDraft', 'label', 'slackPost'],
     rule: { and: ['notDraft', { or: ['label', 'slackPost'] }] },
@@ -69,7 +69,7 @@ test('no ready flag on a row from an older server with no code', () => {
 });
 
 test('the ready actions flyout: clear draft first on a draft, then each team action once with its hint', () => {
-  const twoLabels: ReadyConfig = {
+  const twoLabels: ReadyRules = {
     ...cfg,
     actions: [
       { kind: 'label', names: ['Ready For Review'] },
@@ -105,7 +105,7 @@ test('the ready actions flyout: clear draft first on a draft, then each team act
 });
 
 test('the flyout hints every reviewer and team across actions, and offers clear draft only on a draft', () => {
-  const many: ReadyConfig = {
+  const many: ReadyRules = {
     ...cfg,
     actions: [
       { kind: 'clearDraft' },
