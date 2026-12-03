@@ -4,22 +4,22 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex" />
-    <title>mattstack</title>
+    <title>horsey</title>
     <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Inter:wght@400;600&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/assets/horsey.css" />
     <style>
-      :root { color-scheme: light dark; --bg: #0e0e11; --fg: #f4f4f5; --muted: #9d9da6; --accent: #e64980; font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace; }
-      @media (prefers-color-scheme: light) { :root { --bg: #fafafa; --fg: #17171c; --muted: #6b6b74; } }
-      body { margin: 0; background: var(--bg); color: var(--fg); min-height: 100vh; display: grid; place-items: center; padding: 24px; }
-      .mark { font-size: 40px; font-weight: 700; letter-spacing: -1px; }
-      .mark span { color: var(--accent); }
-      p { color: var(--muted); line-height: 1.55; margin: 14px 0 0; }
+      body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-sans); min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+      .horsey-lockup { --s: 48px; }
+      p { color: var(--mute); line-height: 1.5; margin: 14px 0 0; }
+      p:first-of-type { margin-top: 28px; }
     </style>
   </head>
   <body>
     <main>
-      <div class="mark">matt<span>stack</span></div>
+      <span class="horsey-lockup horsey-tile" role="img" aria-label="horsey"><svg class="horsey-knight" viewBox="0 0 100 100" aria-hidden="true"><path d="M30 92 L80 92 L80 82 L73 82 C75 64 81 50 79 36 C77 22 67 12 55 10 L51 3 L45 12 C37 14 27 22 21 32 L12 47 C10 51 12 55 16 56 L23 57 C27 57 31 55 35 51 L41 49 C39 59 33 69 31 82 L30 82 Z" /><circle cx="47" cy="28" r="3.6" /></svg><span class="horsey-word" aria-hidden="true">horsey</span><span class="horsey-cursor horsey-cursor--blink" aria-hidden="true"></span></span>
       <p>A suite of agentic development tools built for you and your team.</p>
       <p>Coming soon.</p>
     </main>
