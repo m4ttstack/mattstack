@@ -506,6 +506,31 @@ describe('CodeSettingPanel', () => {
     ).toBeVisible();
   });
 
+  it('a save whose push failed can be pushed again from the same button', async () => {
+    const a = api(
+      {},
+      {
+        save: vi
+          .fn<CodeSettingApi['save']>()
+          .mockResolvedValueOnce({
+            kind: 'saved',
+            pushError: 'skipped: conflict',
+          })
+          .mockResolvedValueOnce({ kind: 'saved', pushError: null }),
+      }
+    );
+    show(a);
+    fireEvent.change(await editor(), { target: { value: DEFAULT } });
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const again = await screen.findByRole('button', { name: 'Push again' });
+    expect(again).toBeEnabled();
+    await userEvent.click(again);
+    expect(a.save).toHaveBeenNthCalledWith(2, 'board.code.ready', DEFAULT);
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    );
+  });
+
   it('a removal whose push fails keeps Reset, so the removal can be pushed again', async () => {
     const a = api(
       {},
