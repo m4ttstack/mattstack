@@ -339,7 +339,7 @@ export function CodeSettingPanel({
     modals.confirm({
       title: 'Go back to the built-in function?',
       message: hasTeamCode
-        ? "This removes your team's code for this setting. Every teammate's board goes back to the built-in function."
+        ? "This removes your team's code for this setting. Every teammate's board falls back to the old board settings."
         : 'This puts the built-in function back in the editor.',
       labels: { confirm: hasTeamCode ? 'Remove team code' : 'Reset' },
       destructive: hasTeamCode,
@@ -487,7 +487,7 @@ export function CodeSettingPanel({
           <Text fz={13}>
             {hasTeamCode
               ? `Set by ${team ? `the ${team} team's` : "your team's"} code. Every teammate's board runs it.`
-              : "Not set. Every teammate's board runs the built-in function."}
+              : "Not set. Every teammate's board falls back to the old board settings."}
           </Text>
           {hasTeamCode && team && (
             <Text fz={12} c={muted} ff="monospace">
@@ -496,8 +496,8 @@ export function CodeSettingPanel({
           )}
           {loaded.state === 'incomplete' && (
             <Text fz={12} c="var(--tk-text-warn-small)">
-              The team's compiled copy is missing or stale, so boards run the
-              built-in function until an owner saves again.
+              The team's compiled copy is missing or stale, so boards fall back
+              to the old board settings until an owner saves again.
             </Text>
           )}
         </Stack>

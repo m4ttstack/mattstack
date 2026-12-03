@@ -324,6 +324,15 @@ describe('CodeSettingPanel', () => {
     expect(preview).toHaveBeenCalledTimes(2);
   });
 
+  it("Where it's set says a key with no team code falls back to the old settings", async () => {
+    show(api({ state: 'none', ts: DEFAULT }), 'where');
+    expect(
+      await screen.findByText(
+        "Not set. Every teammate's board falls back to the old board settings."
+      )
+    ).toBeVisible();
+  });
+
   it("Where it's set names the team's file", async () => {
     show(api(), 'where');
     expect(
