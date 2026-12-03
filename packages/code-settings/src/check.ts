@@ -135,7 +135,14 @@ function moduleShapeDiagnostics(
   };
   directives(file);
   directives(file.endOfFileToken);
-  const visit = (node: TS.Node) => {
+  // The sandbox runs the CommonJS output inside a plain function, where a
+  // top-level await is a syntax error at load.
+  const visit = (node: TS.Node, inFunction = false) => {
+    const topAwait =
+      !inFunction &&
+      (t.isAwaitExpression(node) ||
+        (t.isForOfStatement(node) && node.awaitModifier !== undefined));
+    if (topAwait) at(node, 'Team code cannot await outside a function.');
     const importCall =
       t.isCallExpression(node) &&
       node.expression.kind === t.SyntaxKind.ImportKeyword;
@@ -147,7 +154,8 @@ function moduleShapeDiagnostics(
         node,
         'Team code cannot import. Everything it needs comes in as arguments.'
       );
-    t.forEachChild(node, visit);
+    const inside = inFunction || t.isFunctionLike(node);
+    t.forEachChild(node, child => visit(child, inside));
   };
   visit(file);
   return out;
