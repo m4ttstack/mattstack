@@ -1,10 +1,14 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { join } from "path";
 import { fakeProbes, type ExecScript } from "../../setup/__tests__/fakes.ts";
 import type { ExecResult } from "../../setup/probes.ts";
 import { orgDirUnder } from "../../rt-paths.ts";
 import { pullOrgClone } from "../org-pull.ts";
+import { cleanupOrgWorlds, orgWorld } from "./org-world.ts";
 import { expectNoToken, rtHelperHost } from "./rt-credential-argv.ts";
+
+setDefaultTimeout(60_000);
+afterEach(() => cleanupOrgWorlds());
 
 const HOME = "/fake-home";
 const SLUG = "acme";
@@ -58,23 +62,41 @@ describe("pullOrgClone", () => {
     expect((await pullOrgClone(held, SLUG, noToken)).outcome).toBe("held");
   });
 
+  /** A real clone whose origin is one commit ahead. */
+  function behindOrigin() {
+    const w = orgWorld();
+    w.git("commit", "-q", "--allow-empty", "-m", "ahead on origin");
+    w.git("push", "-q", "origin", "main");
+    const tip = w.git("rev-parse", "HEAD").trim();
+    w.git("reset", "-q", "--hard", "HEAD^");
+    return { w, tip };
+  }
+
   test("a running daemon with no instance for the slug: the direct pull runs", async () => {
-    const p = probes(git(), (cmd) => (cmd === "ping" ? { ok: true } : { ok: false, error: "no team", failure: { code: "no-team", message: "no team" } }));
-    const pull = await pullOrgClone(p, SLUG, noToken);
+    const { w, tip } = behindOrigin();
+    w.p.daemon = async (cmd: string) => (cmd === "ping" ? { ok: true } : { ok: false, error: "no team", failure: { code: "no-team", message: "no team" } }) as never;
+    const pull = await pullOrgClone(w.p, SLUG, noToken);
     expect(pull.outcome).toBe("pulled");
-    expect(p.calls.exec.some((argv) => subcommand(argv, "fetch"))).toBe(true);
+    expect(w.git("rev-parse", "HEAD").trim()).toBe(tip);
   });
 
-  test("no daemon: fetch, then fast-forward a clean clone", async () => {
-    const p = probes(git());
-    const pull = await pullOrgClone(p, SLUG, noToken);
-    expect(pull.outcome).toBe("pulled");
-    const gitCalls = p.calls.exec.filter((argv) => argv[0] === "git");
-    const fetch = gitCalls.findIndex((argv) => subcommand(argv, "fetch"));
-    const merge = gitCalls.findIndex((argv) => subcommand(argv, "merge"));
-    expect(gitCalls[fetch]!.slice(-2)).toEqual(["origin", "main"]);
-    expect(gitCalls[merge]).toEqual(["git", "-C", DIR, "merge", "--ff-only", "FETCH_HEAD"]);
-    expect(fetch).toBeLessThan(merge);
+  test("no daemon: fetch, then the checked pull fast-forwards a clean clone", async () => {
+    const { w, tip } = behindOrigin();
+    w.p.daemon = async () => null;
+    const pull = await pullOrgClone(w.p, SLUG, noToken);
+    expect(pull).toEqual({ outcome: "pulled", detail: "Pulled acme" });
+    expect(w.git("rev-parse", "HEAD").trim()).toBe(tip);
+    expect(w.git("status", "--porcelain")).toBe("");
+  });
+
+  test("no daemon, an unsigned clone with its own commits that origin moved past is refused and left alone, as before", async () => {
+    const { w } = behindOrigin();
+    w.git("commit", "-q", "--allow-empty", "-m", "mine");
+    const mine = w.git("rev-parse", "HEAD").trim();
+    w.p.daemon = async () => null;
+    const pull = await pullOrgClone(w.p, SLUG, noToken);
+    expect(pull.outcome).toBe("failed");
+    expect(w.git("rev-parse", "HEAD").trim()).toBe(mine);
   });
 
   test("no daemon, equal heads: up to date, nothing merged", async () => {

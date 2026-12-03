@@ -18,6 +18,8 @@ import { UserActionableError } from "../errors.ts";
 import type { ExecResult, Probes } from "../setup/probes.ts";
 import { hostFromRemote, parseOriginUrl, stripUserinfo } from "../setup/team-settings.ts";
 import { withoutUrls } from "./redact.ts";
+import { CommitFailedError, type CommitSignedResult } from "./signing/commit-signed.ts";
+import { commitInOrgWhole, type OrgSigning } from "./signing/org-writes.ts";
 import { REPO_HIDDEN_PATTERN } from "./repo-access.ts";
 import { assertMayWrite, roleFor, rolesFor } from "./roles.ts";
 import { isOrgAdmin, mayWritePath, orgOwnersAsk, ownedRoots, roleOf, writeRefusalFor } from "../../packages/rt-client/src/settings/org-roles.ts";
@@ -28,6 +30,10 @@ import { headHoldsOrgStore } from "./org-layout.ts";
 import { DATA_BRANCH_WARNING, DATA_README, DATA_README_REL, markerState } from "./org-marker.ts";
 import { assertOriginTakesNewOrg, pendingPointer, publishPointer } from "./org-data-branch.ts";
 import { orgDirUnder } from "../rt-paths.ts";
+import { orgIsSigned } from "../../packages/rt-client/src/settings/trust-serve.ts";
+import { unsignedAhead } from "./signing/checked-pull.ts";
+import { gitAt, isAncestor } from "./signing/git.ts";
+import { loadTrustRecord } from "./signing/trust-store.ts";
 import { ORG_STORE_REL } from "../../packages/rt-client/src/settings/paths.ts";
 
 export interface PublishTeamResult {
@@ -65,7 +71,7 @@ const ADMIN_ROOT_FILES = [".gitignore", DATA_README_REL];
  * every Mac's rt carries, so a forge maintainer reading the branch is told
  * what it is. Any other branch, or a member, is left alone.
  */
-async function commitDataReadme(p: Probes, slug: string, dir: string, branch: string): Promise<void> {
+async function commitDataReadme(p: Probes, slug: string, dir: string, branch: string, signing?: OrgSigning): Promise<void> {
   const own = markerState(p, dir);
   if (own.kind !== "org" || own.dataBranch !== branch || !isOrgAdmin(roleFor(p, slug))) return;
   if ((await headHoldsOrgStore(p.exec, dir)) !== true) return;
@@ -75,9 +81,15 @@ async function commitDataReadme(p: Probes, slug: string, dir: string, branch: st
   if (current !== null && current.includes(DATA_BRANCH_WARNING)) return;
   p.writeFile(file, DATA_README);
   const add = await p.exec(["git", "add", "--", DATA_README_REL], { cwd: dir });
-  const commit = add.code === 0 ? await p.exec(["git", "commit", "-q", "-m", "team: say what the data branch is", "--", DATA_README_REL], { cwd: dir }) : add;
-  if (commit.code !== 0) {
-    throw new UserActionableError("git-commit-failed", "rt could not commit the data branch's README", {}, { log: withoutUrls(`${commit.stdout}\n${commit.stderr}`.trim()) });
+  const failed = (r: { stdout: string; stderr: string }) =>
+    new UserActionableError("git-commit-failed", "rt could not commit the data branch's README", {}, { log: withoutUrls(`${r.stdout}\n${r.stderr}`.trim()) });
+  if (add.code !== 0) throw failed(add);
+  let made: CommitSignedResult;
+  try {
+    made = await commitInOrgWhole(p, slug, { message: "team: say what the data branch is", paths: [DATA_README_REL], dir, ...(signing === undefined ? {} : { signing }) });
+  } catch (err) {
+    if (err instanceof CommitFailedError) throw failed(err.result);
+    throw err;
   }
 }
 
@@ -97,7 +109,7 @@ export function withheldPublishHost(remote: string, token: string | null | undef
 }
 
 /** `opts.tokenRemote` is the remote `opts.token` was looked up for; rt offers its helper for that https host only, where `rt git credential` would answer. */
-export async function publishTeam(p: Probes, slug: string, remote: string | null, opts: { token?: string | null; tokenRemote?: string | null } = {}): Promise<PublishTeamResult> {
+export async function publishTeam(p: Probes, slug: string, remote: string | null, opts: { token?: string | null; tokenRemote?: string | null; signing?: OrgSigning } = {}): Promise<PublishTeamResult> {
   try {
     validateSlug(slug);
   } catch (err) {
@@ -151,7 +163,7 @@ export async function publishTeam(p: Probes, slug: string, remote: string | null
   const head = () => remoteHead(p, dir, urls[0]!, ref, token, tokenRemote);
   const base = await head();
   if (!base.ok) throw inspectionFailure();
-  if (deferredRefusal === null) await commitDataReadme(p, slug, dir, branch);
+  if (deferredRefusal === null) await commitDataReadme(p, slug, dir, branch, opts.signing);
   const pointer = await pendingPointer(p, dir, branch);
   if (pointer !== null) await assertOriginTakesNewOrg(p, dir, pointer, urls[0]!, token, tokenRemote);
   const pending = await unpublishedPaths((argv) => p.exec(argv, { cwd: dir }), base.sha ? `${base.sha}..${ref}` : ref);
@@ -210,6 +222,7 @@ export async function publishTeam(p: Probes, slug: string, remote: string | null
     if (path === ORG_STORE_REL) continue;
     if (!mayWrite(path)) refuse(path);
   }
+  await refuseUnsignedAhead(p, slug, dir, branch);
   const push = await p.exec(cmd.argv, { cwd: dir, env: cmd.env });
 
   if (push.code !== 0) {
@@ -232,4 +245,24 @@ export async function publishTeam(p: Probes, slug: string, remote: string | null
   const publicRemote = stripUserinfo(activeRemote);
   const stdout = push.stdout.trim();
   return { remote: publicRemote, pushed: true, detail: stdout ? withoutUrls(stdout) : `pushed to ${publicRemote}` };
+}
+
+/**
+ * A signed org never takes a commit rt did not sign: a rebase finished by hand, or a commit made with plain git, waits
+ * for rt team pull, which re-signs it.
+ */
+async function refuseUnsignedAhead(p: Probes, slug: string, dir: string, branch: string): Promise<void> {
+  if (!orgIsSigned(slug, p.home)) return;
+  const record = loadTrustRecord(slug, branch, p.home);
+  const git = gitAt(dir);
+  const tip = await git.run(["rev-parse", "--verify", "-q", `refs/remotes/origin/${branch}^{commit}`]);
+  const head = await git.run(["rev-parse", "--verify", "HEAD"]);
+  if (tip.code !== 0 || head.code !== 0 || record === null) return;
+  const [t, h] = [tip.stdout.trim(), head.stdout.trim()];
+  if (t === h || !(await isAncestor(git, t, h)) || !(await unsignedAhead(git, record, t, h))) return;
+  throw new UserActionableError("org-unsigned-commits", "Your copy of the org has commits rt has not signed", {}, {
+    why: "rt signs them when it brings in the org's changes, then they can be published.",
+    next: `rt team pull --team ${slug}`,
+    thenRun: `rt team publish --team ${slug}`,
+  });
 }

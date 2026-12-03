@@ -15,6 +15,16 @@ group("parseSummary", () => {
     const s = parseSummary('{"mode":"changed","selected":3,"passed":3,"failed":0,"durationMs":10,"failures":[],"failedTests":["cart > rounds up"]}', 0, 50);
     expect(s).toEqual({ mode: "changed", selected: 3, passed: 3, failed: 0, durationMs: 10, failures: [] });
   });
+  test("keeps the files a check left to CI's full run, bounded like the names", () => {
+    const s = parseSummary('{"mode":"skip","selected":0,"passed":0,"failed":0,"durationMs":10,"failures":[],"leftToCi":["bun.lock",7]}', 0, 50);
+    expect(s.leftToCi).toEqual(["bun.lock"]);
+    const many = Array.from({ length: MAX_FAILED_TESTS + 5 }, (_, i) => `f${i}.json`);
+    expect(parseSummary(JSON.stringify({ mode: "skip", leftToCi: many }), 0, 50).leftToCi).toHaveLength(MAX_FAILED_TESTS);
+  });
+  test("a summary that left nothing to CI has no leftToCi key", () => {
+    expect(parseSummary('{"mode":"changed","leftToCi":[]}', 0, 50)).not.toHaveProperty("leftToCi");
+    expect(parseSummary('{"mode":"changed"}', 0, 50)).not.toHaveProperty("leftToCi");
+  });
   test("a summary with no names has no failedTests key", () => {
     expect(parseSummary('{"mode":"full","failed":2,"failedTests":[]}', 1, 50)).not.toHaveProperty("failedTests");
     expect(parseSummary('{"mode":"full","failed":2}', 1, 50)).not.toHaveProperty("failedTests");
@@ -66,6 +76,12 @@ group("describe", () => {
   });
   test("skip says nothing ran", () => {
     expect(describe("green", { ...green, mode: "skip", selected: 0 }, "hilbert")).toBe("skip: nothing to run for this diff");
+  });
+  test("a skip that left the full suite to CI says so", () => {
+    expect(describe("green", { ...green, mode: "skip", selected: 0, leftToCi: ["bun.lock"] }, "hilbert")).toBe("skip: the full suite is left to CI");
+  });
+  test("a scoped run that left the full suite to CI says so after its count", () => {
+    expect(describe("green", { ...green, leftToCi: ["bun.lock"] }, "hilbert")).toBe("changed: 95 tests in 41s on hilbert, full suite left to CI");
   });
   test("red counts failures and names the first file with a +n tail", () => {
     const red = { ...green, failed: 2, failures: ["lib/__tests__/x.test.ts", "lib/__tests__/y.test.ts"] };

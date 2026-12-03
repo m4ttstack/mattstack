@@ -1,3 +1,4 @@
+import type { ScopeId } from "../../team/signing/types.ts";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
@@ -97,6 +98,18 @@ type World = {
  * installed copy, the same effect the real CLI has on disk.
  */
 function makeDeps(pack: PackInfo, engine: PackInfo, world: World): SyncDeps {
+  const deps = makeFakeDeps(pack, engine, world);
+  // The org clone's door to the choke points runs the same fake git, as the plain merge and commit did.
+  return {
+    ...deps,
+    orgGit: {
+      pull: (clone, tip) => deps.run("git", ["merge", "--ff-only", tip], { cwd: clone }),
+      commit: (_clone, message) => deps.run("git", ["commit", "-m", message], { cwd: pack.dir }),
+    },
+  };
+}
+
+function makeFakeDeps(pack: PackInfo, engine: PackInfo, world: World): SyncDeps {
   const claudeBin = world.claudeBinOverride === undefined ? "/usr/local/bin/claude" : world.claudeBinOverride;
   const installedVersions = new Map<string, string>(Object.entries(world.installed ?? {}));
   const installDirs = new Map<string, string>();
@@ -1410,6 +1423,55 @@ describe("an org clone's pack installs from the data branch", () => {
   });
 });
 
+describe("a pack publish in a signed org clone", () => {
+  const origHome = process.env.HOME;
+  beforeEach(() => {
+    process.env.HOME = tmp("rt-sync-home-");
+  });
+  afterEach(() => {
+    rmSync(process.env.HOME!, { recursive: true, force: true });
+    process.env.HOME = origHome;
+  });
+
+  function heldCommit(heldScopes: ScopeId[]) {
+    const { clone, pack } = orgClonePack();
+    writeFileSync(join(clone, "mattstack", "mattstack.jsonc"), `{ "role": "org", "org": "acme", "layout": 5 }\n`);
+    const engine = fixturePack("beacon", "local", "2.0.0");
+    const calls: Call[] = [];
+    const base = makeDeps(pack, engine, { calls, installed: { [pluginId(pack)]: "1.0.0", [pluginId(engine)]: "2.0.0" }, drift: [true, false], originMarker: { [clone]: null } });
+    const deps: SyncDeps = {
+      ...base,
+      orgsRoot: dirname(clone),
+      forgeUsername: () => "dev1",
+      orgGit: {
+        pull: base.orgGit!.pull,
+        // The fake git makes the commit, so sync can find it; the door then says what it held back.
+        commit: async (clone, message) => ({ ...(await base.orgGit!.commit(clone, message)), held: "rt held the commit: the widgets team was changed outside mattstack", heldScopes }),
+      },
+    };
+    return { pack, engine, deps, calls };
+  }
+
+  test("a commit that held the pack's own team stops the publish in rt's words and pushes nothing", async () => {
+    const { pack, engine, deps, calls } = heldCommit(["team:widgets"]);
+    const report = await syncPack(pack, engine, deps);
+    const step = report.steps.find((s) => s.name === "commit-push")!;
+    expect(step.status).toBe("refused");
+    expect(step.detail).toContain("rt held the commit: the widgets team was changed outside mattstack");
+    expect(calls.some((c) => c.cmd === "git" && c.args[0] === "push")).toBe(false);
+    // What the held commit did make is undone with the rest of the build.
+    expect(calls.some((c) => c.cmd === "git" && c.args[0] === "update-ref" && c.args.includes("HEAD"))).toBe(true);
+    expect(report.ok).toBe(false);
+  });
+
+  test("a commit that held only another scope publishes, with the hold as a warning", async () => {
+    const { pack, engine, deps } = heldCommit(["org"]);
+    const report = await syncPack(pack, engine, deps);
+    expect(report.steps.find((s) => s.name === "commit-push")!.detail).not.toContain("rt held the commit");
+    expect(report.warnings).toContain("rt held the commit: the widgets team was changed outside mattstack");
+  });
+});
+
 describe("a block pack on an org below layout 5", () => {
   const V2 = { bindings: { "mattstack:ship/flow/gate-ship": { rules: "widgets:ship-rules/gate" } } };
   const OLD = { bindings: { "mattstack:ship": { domain: "widgets:ship-domain" } } };
@@ -2077,13 +2139,18 @@ function realPackRepo(packRel: "" | "packs"): { root: string; remote: string; pa
 /** Real git for every call inside the pack's repo; the engine, the claude CLI and the compile seams stay fake. */
 function realGitDeps(root: string, pack: PackInfo, engine: PackInfo, world: World): SyncDeps {
   const base = makeDeps(pack, engine, world);
+  const run: SyncDeps["run"] = async (cmd, args, opts) => {
+    const cwd = opts?.cwd ?? "";
+    if (cmd !== "git" || !(cwd === root || cwd.startsWith(`${root}/`))) return base.run(cmd, args, opts);
+    world.calls.push({ cmd, args, cwd });
+    return realGit(cwd, args);
+  };
   return {
     ...base,
-    run: async (cmd, args, opts) => {
-      const cwd = opts?.cwd ?? "";
-      if (cmd !== "git" || !(cwd === root || cwd.startsWith(`${root}/`))) return base.run(cmd, args, opts);
-      world.calls.push({ cmd, args, cwd });
-      return realGit(cwd, args);
+    run,
+    orgGit: {
+      pull: (clone, tip) => run("git", ["merge", "--ff-only", tip], { cwd: clone }),
+      commit: (_clone, message) => run("git", ["commit", "-m", message], { cwd: pack.dir }),
     },
   };
 }

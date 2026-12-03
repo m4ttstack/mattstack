@@ -11,6 +11,25 @@ export function manifestPath(scope: ScopeId): string {
   return scope === "org" ? "mattstack/manifest.json" : `mattstack/teams/${scope.slice("team:".length)}/manifest.json`;
 }
 
+/** The scope whose manifest sits at `path`, or null for any other path. */
+export function scopeOfManifestPath(path: string): ScopeId | null {
+  if (path === manifestPath("org")) return "org";
+  const team = /^mattstack\/teams\/([^/]+)\/manifest\.json$/.exec(path)?.[1];
+  return team !== undefined && TEAM_NAME_RE.test(team) && manifestPath(`team:${team}`) === path ? `team:${team}` : null;
+}
+
+/** The paths whose mode or content differ between two file lists. */
+export function changedPaths(a: FileEntry[], b: FileEntry[]): string[] {
+  const key = (f: FileEntry) => `${f.mode} ${f.sha256}`;
+  const before = new Map(a.map((f) => [f.path, key(f)]));
+  const after = new Map(b.map((f) => [f.path, key(f)]));
+  return [...new Set([...before.keys(), ...after.keys()])].filter((p) => before.get(p) !== after.get(p)).sort();
+}
+
+export function sameFiles(a: FileEntry[], b: FileEntry[]): boolean {
+  return changedPaths(a, b).length === 0;
+}
+
 /** Byte order of the UTF-8 paths, the order git lists a tree in. */
 export function pathOrder(a: string, b: string): number {
   return Buffer.compare(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"));

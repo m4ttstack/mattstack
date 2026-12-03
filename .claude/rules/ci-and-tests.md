@@ -16,7 +16,9 @@ halves of its shard in parallel (`bun test --shard=i/6
 --timings=test-timings.json`, balanced by the committed timings file,
 which the Timings workflow regenerates). The tests in
 `scripts/ci/macos-only-tests.txt` run in `unit-macos` instead, and
-`nightly-macos.yml` runs the whole suite on macOS. A new test that fails
+`nightly-macos.yml` runs the whole suite on macOS, plus `deck-macos`,
+`deck-dom` and `tray-compile`, which the merge queue runs only when the
+batch's diff reaches them (`jobsFor` in `test-scope.ts`). A new test that fails
 on ubuntu goes on that list only if it cannot pass there: one that names a
 Mac path, identity or tool gets made portable (`docs/ci.md`, "Tests that
 need a Mac"). Two bun processes share a runner safely because the preload keys
@@ -46,9 +48,11 @@ which is not the same thing.
 check `rt check` and `git_push` run. It asks `test-scope.ts` what a PR with
 the diff `RT_CHECK_BASE..RT_CHECK_HEAD` would run, then runs `--changed` over
 the unit directories in `cores / 2` processes (at most six) and the `extra`
-tests in a separate call, as the `unit` job does; a `skip` runs nothing and
-`RT_CHECK_FULL=1` or a `full` decision builds `packages/rt-client` and runs
-the whole suite. Stdout carries
+tests in a separate call, as the `unit` job does; a `skip` runs nothing. A
+`full` decision runs what the diff reaches without the files that each force
+full, and names those in the summary's `leftToCi`: CI runs the full suite for
+them. Only `RT_CHECK_FULL=1` builds `packages/rt-client` and runs the whole
+suite. Stdout carries
 only the last-line JSON summary (`mode: "error"` when it throws before running), so anything printed there by a change to
 this script breaks `rt check`. It reads bun's `N pass` / `N fail` lines, each
 `(fail)` line's test name and the file header before it, so keep `parseTestOutput` in step with

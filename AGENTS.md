@@ -33,6 +33,7 @@ there? Read its rule file first.
 | `.claude/rules/daemon.md` | Logging seams, the EnterWorktree check, the trust dialog parser | `lib/daemon/**`, `lib/daemon.ts`, `lib/daemon-logger.ts`, more in the file |
 | `.claude/rules/mcp-and-gates.md` | `rt_verb`, the tool roster and its guards, decision gates, baseline permissions | `lib/mcp/**`, `commands/mcp.ts`, `commands/gate.ts`, more in the file |
 | `.claude/rules/team-switchboard.md` | Invite, join, peer and the board-peering row | `lib/team/**`, `packages/rt-client/src/switchboard.ts`, `lib/setup/validators/accounts.ts`, more in the file |
+| `.claude/rules/signed-org-data.md` | Signed org data: the commit and pull choke points, holds, re-signs, owners, status | `lib/team/signing/**`, `lib/team/publish.ts`, `lib/daemon/team-signing.ts`, more in the file |
 | `.claude/rules/setup.md` | Checklist rows, setup after an update, migrations | `lib/setup/**`, `commands/setup.ts`, more in the file |
 | `.claude/rules/setup-tools.md` | Org requirements, new tool notices, the tools stage and its rows | `lib/setup/**`, `commands/setup.ts`, more in the file |
 | `.claude/rules/writing-style.md` | Writing-style presets: resolution, the setup row, the new-Mac seed | `lib/skills/writing-style.ts`, `commands/skills-writing-style.ts`, `lib/setup/validators/writing-style.ts`, more in the file |

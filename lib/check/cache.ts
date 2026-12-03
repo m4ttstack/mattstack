@@ -69,6 +69,13 @@ export function readCached(key: string, deps: CacheDeps): Configured | null {
   return { ...entry.result, fromCache: true };
 }
 
+export function dropCached(key: string, deps: CacheDeps): void {
+  const entries = load(deps);
+  if (!(key in entries)) return;
+  delete entries[key];
+  deps.write(cachePath(), JSON.stringify(entries));
+}
+
 export function writeCached(key: string, result: Configured, deps: CacheDeps): void {
   if (result.verdict !== "green" || result.dirty) return;
   const now = deps.now();

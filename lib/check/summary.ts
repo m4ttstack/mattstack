@@ -9,6 +9,8 @@ export type CheckSummary = {
   failures: string[];
   /** Absent on an exit 0, so a green result and its frozen --json never carry the key. */
   failedTests?: string[];
+  /** Files the command left to CI's full run instead of running the whole suite itself; absent when there are none. */
+  leftToCi?: string[];
 };
 
 export type CheckVerdict = "green" | "red" | "error";
@@ -34,6 +36,7 @@ export function parseSummary(stdout: string, exitCode: number, wallMs: number): 
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return fallback;
   const o = parsed as Record<string, unknown>;
   const failedTests = exitCode === 0 ? [] : boundedTestNames(strings(o.failedTests));
+  const leftToCi = boundedTestNames(strings(o.leftToCi));
   return {
     mode: typeof o.mode === "string" ? o.mode : "exit",
     selected: num(o.selected),
@@ -42,6 +45,7 @@ export function parseSummary(stdout: string, exitCode: number, wallMs: number): 
     durationMs: typeof o.durationMs === "number" ? o.durationMs : wallMs,
     failures: strings(o.failures).slice(0, MAX_FAILED_TESTS),
     ...(failedTests.length > 0 ? { failedTests } : {}),
+    ...(leftToCi.length > 0 ? { leftToCi } : {}),
   };
 }
 
@@ -69,9 +73,10 @@ export function describe(verdict: CheckVerdict, summary: CheckSummary, machine: 
   if (verdict === "error") return timedOutAfter === undefined ? "error: the check could not run" : `error: timed out after ${timedOutAfter}s`;
   const time = duration(summary.durationMs);
   if (verdict === "green") {
-    if (summary.mode === "skip") return clip("skip: nothing to run for this diff");
+    const leftToCi = (summary.leftToCi?.length ?? 0) > 0;
+    if (summary.mode === "skip") return clip(leftToCi ? "skip: the full suite is left to CI" : "skip: nothing to run for this diff");
     if (summary.mode === "exit") return clip(`exit 0 in ${time} on ${machine}`);
-    return clip(`${summary.mode}: ${testCount(summary.selected ?? 0)} in ${time} on ${machine}`);
+    return clip(`${summary.mode}: ${testCount(summary.selected ?? 0)} in ${time} on ${machine}${leftToCi ? ", full suite left to CI" : ""}`);
   }
   if (!summary.failed) return clip(`red: command failed in ${time} on ${machine}`);
   const of = summary.selected === null ? "" : ` of ${summary.selected}`;
