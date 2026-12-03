@@ -151,6 +151,10 @@ home site rebrand, and the horsey design system (logos, components,
 tokens, including each app's icon color from the viewer). The new
 `AppIcon.icns` and menu bar image reach users with release 1's build.
 
+The home site went live on mattstack.dev on 2026-12-03, deployed from this
+branch ahead of release 1. Until this branch merges, a deploy from `main`
+(`bun run deploy` in `sites/home`) puts the old mattstack site back.
+
 ### flock becomes stable
 
 flock, the native Mac window onto herdr, is renamed **stable** and takes
