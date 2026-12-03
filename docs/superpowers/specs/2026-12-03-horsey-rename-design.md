@@ -113,8 +113,12 @@ The pattern is Syrtis's (`Nanako0129/syrtis#395`), adapted:
 - Runs in the tray before `NSApplication` starts.
 - Fires only when the running bundle's filename is exactly `mattstack.app`
   (prod) or `mattstack-dev.app` (dev), the launch is a user session, the
-  path is not translocated, no `horsey.app` / `horsey-dev.app` sits beside
-  it, and the folder is writable.
+  path is not translocated, and no `horsey.app` / `horsey-dev.app` sits
+  beside it.
+- When the folder is not writable (a standard user under `/Applications`),
+  the app asks once for admin authorization to rename itself, the way
+  Sparkle does for a protected install (Matt's decision). Declining leaves
+  it running in place and asks again at a later launch.
 - Moves the bundle within its own folder (wherever that is, not only
   `/Applications`), relaunches the new path with `open -n`, exits.
 - A failed move continues in place. A failed relaunch moves the bundle back
@@ -122,9 +126,9 @@ The pattern is Syrtis's (`Nanako0129/syrtis#395`), adapted:
 - The relaunched app repairs a pinned Dock tile, then re-registers the
   daemon and deck agents (the existing agent refresh, triggered by the path
   change if the plist hash alone wouldn't), and runs `rt setup update`.
-- When it can't rename (folder not writable, name taken), the app runs as
-  it is and tells the user once, in plain words, with the fix (see
-  "Left to the builder").
+- When it can't rename (a `horsey.app` already there, authorization
+  declined, a move that fails), the app runs as it is and tells the user
+  once, in plain words, with the fix (see "Left to the builder").
 
 ### Code that finds the app by path
 
@@ -151,10 +155,17 @@ either filename, so a not-yet-renamed install still works.
 
 ### Local URLs and URL scheme
 
-- `https://<app>.horsey` becomes the local URL form; `<app>.mattstack`
-  keeps working (both suffixes accepted by the proxy and `OpenLink`).
-- `horsey://open/...` is registered alongside `mattstack://open/...`.
-  Everything rt prints or opens uses the horsey forms.
+- The local proxy is a root launch daemon whose plist pins
+  `PORTLESS_TLD = "localhost,mattstack"`
+  (`rt-tray/proxy-helper/Sources/ProxyInstall/LaunchdPlist.swift`), and
+  changing it re-runs the privileged installer, which prompts for an admin
+  password. So `.horsey` is **not** in release 1. It is added with the next
+  portless version bump, which already prompts (Matt's decision). From
+  then on `https://<app>.horsey` is the form rt prints and opens, and
+  `<app>.mattstack` keeps working (both suffixes in the proxy and
+  `OpenLink`). Until then, URLs stay `<app>.mattstack`.
+- `horsey://open/...` is registered alongside `mattstack://open/...` in
+  release 1 (no privilege needed); rt prints the horsey form.
 
 ### Docs and domains
 
@@ -165,6 +176,16 @@ either filename, so a not-yet-renamed install still works.
   everything prints.
 - `switchboard.mattstack.dev` and `deck.mattstack.dev` stay: installed
   clients call them and users don't see them.
+
+### Other repos (first task, before release 1 ships)
+
+Audit the herdr fork, paddock/flock, fast-browser, the superpowers fork,
+matt-skills and every team pack for code that finds the app by
+`/Applications/mattstack.app` or shows "mattstack" as the product name. Any
+that finds the app by path ships a fix (accept either filename) before
+release 1, because a self-renamed install breaks it on the spot. Product
+name text in those repos can follow at their own pace. (The builder check
+could not search outside this repo; this is my call.)
 
 ### Repo
 
@@ -183,13 +204,31 @@ either filename, so a not-yet-renamed install still works.
   files: skills, compiled verbs, rules, team pack sources, docs, tests).
   `ENGINE_PACK_REF`, `BASE_PLUGINS` and the plugins setup step move to
   `horsey@mattstack`.
-- Setup swaps the plugin on every machine: installs `horsey@mattstack`,
-  confirms it loaded, then uninstalls `mattstack@mattstack`, in that order,
-  so no session is left with neither.
-- Team packs: the claimview pack (and every other installed pack) is
-  recompiled against the horsey engine and released with `horsey:`
-  references. The pack's `minEngine` rises to the release-2 engine, the
-  one real need for it.
+- **Order, so no Mac is left with neither prefix** (my call, from the
+  builder check):
+  1. The horsey-built team packs (claimview and every other installed
+     pack, recompiled with `horsey:` references, `minEngine` raised to the
+     release-2 engine, the one real need for it) publish before the app
+     release.
+  2. The release-2 marketplace catalog lists `horsey` **and** keeps a
+     frozen `mattstack` entry for one more release, so a Mac whose catalog
+     refreshes before its app updates still resolves its installed plugin.
+  3. Setup installs `horsey@mattstack` and confirms it loaded. It removes
+     `mattstack@mattstack` only once every installed pack is built against
+     the horsey engine; until then both stay installed.
+  4. The release after drops the frozen `mattstack` catalog entry.
+  Running sessions keep their skill list until `/reload-plugins`; the
+  release notes say to run it.
+- **MCP tool names change**: `mcp__plugin_mattstack_mattstack__*` becomes
+  `mcp__plugin_horsey_mattstack__*`.
+  - `lib/setup/base-permissions.ts`, `.claude/rules/mcp-and-gates.md`, the
+    docs and skill text that name tools move to the new prefix.
+  - The gate-form mod and plugin hooks (`mods/gate-form/src/register.tsx`,
+    `plugins/gate-form/hooks/register.js`) match both prefixes, and ship
+    before release 2, since they update on their own schedule.
+  - Setup rewrites the old tool prefix to the new one in the permission
+    lists of `~/.claude/settings.json`, including entries people added by
+    hand, and touches nothing else in the file (Matt's decision).
 - Rules the plugin ships into the shared Claude rules folder move with it;
   the reconcile removes the old copies.
 - Matt's own memory and CLAUDE.md files that cite `mattstack:` skills are
@@ -218,3 +257,8 @@ either filename, so a not-yet-renamed install still works.
 - How long the dual `.mattstack` / `.horsey` URL suffix and dual URL scheme
   stay. My call: keep them; they're cheap and old links live in chat
   history and tickets.
+- Settled by the builder from the code, noted so the plan covers them:
+  agent re-registration (the launch agent plists use a relative
+  `BundleProgram`), the stored `mattstack.appPath` setting, re-linking
+  `~/.local/bin`, and the repo identity change after the GitHub rename
+  (the daemon's rename detection and `rt repos reidentify`).
