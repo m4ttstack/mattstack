@@ -1,0 +1,46 @@
+/* One surface and one border, like the kit's CodeMirror: the problems
+   strip sits inside the editor's frame rather than in a box of its own. */
+.frame {
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-default);
+  overflow: hidden;
+  background: var(--mantine-color-body);
+}
+
+.frame:focus-within {
+  border-color: var(--mantine-primary-color-filled);
+}
+
+.status {
+  border-top: 1px solid var(--mantine-color-default-border);
+  padding: 6px 12px 7px;
+}
+
+.problem {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  padding-block: 2px;
+  text-align: left;
+}
+
+@media (hover: hover) {
+  .problem:hover .message {
+    text-decoration: underline;
+  }
+}
+
+.list {
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-default);
+  background: var(--mantine-color-body);
+}
+
+.change {
+  padding: 8px 12px;
+}
+
+.change + .change {
+  border-top: 1px solid var(--mantine-color-default-border);
+}

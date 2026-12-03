@@ -2128,6 +2128,15 @@ button.tui-status-more-verb:active {
 .tui-banner code {
   white-space: nowrap;
 }
+/* A banner with a title over its detail, in place of a separator. */
+.tui-banner-title {
+  margin: 0;
+  font-weight: 600;
+}
+.tui-banner-detail {
+  margin: 0.1rem 0 0;
+  font-weight: 400;
+}
 .tui-banner-btn {
   margin-left: 0.6rem;
   font: inherit;

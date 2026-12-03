@@ -10,6 +10,7 @@ import {
 import { useSchemeColors } from '@mattstack/app-kit/hooks';
 
 import { useAgentModels } from '../config/useSettings';
+import { CodeSettingRows } from './code/CodeSettingRows';
 import type { OpenRow } from './explainParam';
 import type { WireIssue } from './issues';
 import type { PanelStore } from './KeyPanel';
@@ -267,6 +268,9 @@ export function SettingsSection({
       )}
       {section.subsections.map(sub => (
         <ScopeBlock key={sub.scope} scope={sub.scope}>
+          {section.group.id === 'board' && sub.scope === 'team' && (
+            <TeamCode query={query} />
+          )}
           {sub.defs.map(def => (
             <SettingRow
               key={def.key}
@@ -282,6 +286,29 @@ export function SettingsSection({
           ))}
         </ScopeBlock>
       ))}
+      {section.group.id === 'board' &&
+        !section.subsections.some(sub => sub.scope === 'team') && (
+          <ScopeBlock scope="team">
+            <TeamCode query={query} />
+          </ScopeBlock>
+        )}
     </Box>
+  );
+}
+
+/** The board's team functions, edited in code, ahead of its team keys. */
+function TeamCode({ query }: { query: string }) {
+  return (
+    <>
+      <Divider
+        className={classes.run}
+        label="Team code"
+        labelPosition="left"
+        styles={{
+          label: { fontSize: 14, fontWeight: 600, color: 'var(--tk-text-1)' },
+        }}
+      />
+      <CodeSettingRows query={query} />
+    </>
   );
 }

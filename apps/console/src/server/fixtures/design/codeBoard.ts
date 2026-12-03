@@ -1,0 +1,21 @@
+import types from '../../../app/settings/code/fixture-api.d.ts.txt' with { type: 'text' };
+import { DEFAULTS, PREVIEW } from '../../../app/settings/code/fixtures';
+import type { CodeBoard } from '../../codeSettings';
+
+/** An invented board for the design fixture: its types, its starting code, and one preview answer. */
+export const fixtureCodeBoard: CodeBoard = {
+  async types() {
+    return {
+      types,
+      defaults: Object.fromEntries(
+        Object.entries(DEFAULTS).map(([k, ts]) => [`board.code.${k}`, ts])
+      ),
+    };
+  },
+  async preview() {
+    return {
+      status: 200,
+      body: { ok: true, changed: PREVIEW, unchanged: 14 },
+    };
+  },
+};

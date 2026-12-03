@@ -6,7 +6,7 @@
 
 **Architecture:** A private package `@mattstack/code-settings` holds the sandbox (`/sandbox`, QuickJS) and the checker (`/check`, the TypeScript compiler API). rt-client gains `type: "code"` registry entries and reads code files only through signed org data's served paths. The board maps each served row (after `withRowState`, so Slack is on it) to a stable `CodeMR`, runs all four functions per refresh (batched, cached per row content), attaches the results to each row, and falls back on any failure. Until a team has converted, the board keeps computing from the old keys. The console server type-checks, compiles and saves; the board serves types and previews.
 
-**Tech Stack:** Bun, TypeScript, quickjs-emscripten 0.31 (the single-file variant, wasm embedded), typescript (catalog `~6`), Hono (console), the board's Bun server.
+**Tech Stack:** Bun, TypeScript, quickjs-emscripten-core 0.32 (the single-file variant, wasm embedded), typescript (catalog `~6`), Hono (console), the board's Bun server.
 
 **Spec:** `docs/superpowers/specs/2026-12-01-code-settings-design.md` (builds on `docs/superpowers/specs/2026-12-01-signed-org-data-design.md`).
 
@@ -60,7 +60,7 @@
 
 **Files:**
 - Create: `packages/code-settings/package.json` (private; `exports` `./sandbox`, `./check` and `./convert`, each with `bun` -> `src/*.ts` and `import` -> `dist/*.js` as rt-client does; a `build` script; dependencies through the catalog), `packages/code-settings/tsconfig.json`, `packages/code-settings/src/sandbox.ts`
-- Modify: root `package.json` (catalog `quickjs-emscripten: 0.31.0` and `@jitl/quickjs-singlefile-mjs-release-sync: 0.31.0`; add `packages/code-settings` to the `test` script's directory list, its build to `postinstall` beside rt-client's, and a `gen:code-texts` script running `packages/code-settings/scripts/gen-texts.ts`), `turbo.json` (the package's `build` under `^build`), `scripts/ci/test-scope.ts` (a change under `packages/code-settings` runs rt's unit shards and the board and console suites), `bun.lock`
+- Modify: root `package.json` (catalog `quickjs-emscripten-core: 0.32.0` and `@jitl/quickjs-singlefile-mjs-release-sync: 0.32.0`; add `packages/code-settings` to the `test` script's directory list, its build to `postinstall` beside rt-client's, and a `gen:code-texts` script running `packages/code-settings/scripts/gen-texts.ts`), `turbo.json` (the package's `build` under `^build`), `scripts/ci/test-scope.ts` (a change under `packages/code-settings` runs rt's unit shards and the board and console suites), `bun.lock`
 - Test: `packages/code-settings/src/sandbox.test.ts`
 
 **Interfaces:**

@@ -1,0 +1,11 @@
+/* An open code row stays in the list's flow: no lift, shadow or margin.
+   Doubled class to outrank SettingRow.module.css's `.item[data-open]`. */
+.flat.flat[data-open] {
+  --inset: 12px;
+  margin-block: 0;
+  background: transparent;
+  border: 0 solid transparent;
+  border-bottom: 1px solid var(--tk-border-soft);
+  border-radius: 0;
+  box-shadow: none;
+}

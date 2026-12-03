@@ -52,7 +52,8 @@ const wall = (pkg, subpath) => ({
 Two `patterns` entries extend the wall to package families:
 `react-icons`/`react-icons/*` is banned outright, and
 `codemirror`/`@codemirror/*` is banned everywhere except inside the kit's
-own `./lazy` CodeMirror loader. A third pattern bans `@ui/*` outright (the
+own `./lazy` CodeMirror loader, and `monaco-editor` the same way outside its
+`./lazy` Monaco loader. A third pattern bans `@ui/*` outright (the
 old mantine-kit alias does not exist here), and a fourth bans any value
 import from `**/server/**` (type imports allowed), so a server module
 never reaches the browser bundle.

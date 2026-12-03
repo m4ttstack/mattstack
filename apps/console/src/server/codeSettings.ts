@@ -13,6 +13,10 @@ import {
 } from '@mattstack/code-settings/check';
 import {
   activeTeam,
+  allDefs,
+  codeFileRel,
+  codeReplaceable,
+  codeReplacing,
   codeWriteRefusal,
   currentOrg,
   getDef,
@@ -25,7 +29,8 @@ import {
   writeCode,
   type CodeMeta,
 } from '@mattstack/rt-client';
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 
 import { createOrgPusher, type PushOrg } from './settingsSync';
 
@@ -58,6 +63,12 @@ const PREVIEW_TIMEOUT_MS = 30_000;
 const CODE_MAX_BYTES = 256 * 1024;
 const TOO_LARGE = { error: 'the code is larger than 256 KB' } as const;
 const tooLarge = (ts: string) => Buffer.byteLength(ts, 'utf8') > CODE_MAX_BYTES;
+/** JSON escaping can grow source under the cap, so the body gets room for it. */
+const BODY_MAX_BYTES = 2 * CODE_MAX_BYTES + 4096;
+const limitBody = bodyLimit({
+  maxSize: BODY_MAX_BYTES,
+  onError: c => c.json({ error: 'the request body is too large' }, 413),
+});
 
 /** The one fetch call these helpers make, so a test can stand in for it. */
 export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
@@ -225,17 +236,53 @@ export function codeSettingsRoutes({
   pushOrg = createOrgPusher(),
   readOnly = false,
 }: CodeSettingsDeps = {}) {
+  const guard = async (
+    c: Context,
+    next: () => Promise<void>
+  ): Promise<Response | void> => {
+    if (!isLocalRequest(c.req.raw, c.env as LocalServer | undefined))
+      return c.json({ error: 'forbidden' }, 403);
+    // routes.ts guards every API write the same way; these routes repeat
+    // it so they stay safe mounted on their own.
+    if (c.req.method !== 'GET' && !hasLocalOrigin(c.req.raw))
+      return c.json({ error: 'forbidden' }, 403);
+    // The fixture still checks and previews an edit; only saves and removals write.
+    if (readOnly && (c.req.method === 'PUT' || c.req.method === 'DELETE'))
+      return c.json({ error: FIXTURE_READ_ONLY }, 403);
+    if (c.req.method === 'GET') return next();
+    return limitBody(c, next);
+  };
   return new Hono()
-    .use('/api/settings/code/*', async (c, next) => {
-      if (!isLocalRequest(c.req.raw, c.env as LocalServer | undefined))
-        return c.json({ error: 'forbidden' }, 403);
-      // routes.ts guards every API write the same way; these routes repeat
-      // it so they stay safe mounted on their own.
-      if (c.req.method !== 'GET' && !hasLocalOrigin(c.req.raw))
-        return c.json({ error: 'forbidden' }, 403);
-      if (readOnly && c.req.method !== 'GET')
-        return c.json({ error: FIXTURE_READ_ONLY }, 403);
-      return next();
+    .use('/api/settings/code', guard)
+    .use('/api/settings/code/*', guard)
+    .get('/api/settings/code', c => {
+      const team = teamOf(c.req.query('team'));
+      if (team === undefined) return c.json({ error: 'not a team name' }, 400);
+      const settings = allDefs()
+        .filter(d => d.type === 'code' && d.code)
+        .map(d => ({
+          key: d.key,
+          description: d.description,
+          signature: { params: d.code!.params, returns: d.code!.returns },
+          state: team === null ? null : readCode(d.key, { team }).kind,
+        }));
+      // Old keys team code replaces, as a write of one warns: the code keys
+      // that replace it, and the ones with no running code that still use it.
+      const replaced =
+        team === null
+          ? {}
+          : Object.fromEntries(
+              allDefs()
+                .map(d => {
+                  const by = codeReplacing(d.key, team);
+                  const still = codeReplaceable(d.key).filter(
+                    k => !by.includes(k)
+                  );
+                  return [d.key, { by, still }] as const;
+                })
+                .filter(([, r]) => r.by.length > 0)
+            );
+      return c.json({ team, settings, replaced }, 200);
     })
     .get('/api/settings/code/:key', async c => {
       const key = c.req.param('key');
@@ -274,6 +321,7 @@ export function codeSettingsRoutes({
           readOnlyReason,
           diagnostics: diagnose(ts, served.types, meta).diagnostics,
           unpublished,
+          file: codeFileRel(team, key, 'ts'),
         },
         200
       );
