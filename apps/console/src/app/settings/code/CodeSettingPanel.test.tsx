@@ -350,6 +350,45 @@ describe('CodeSettingPanel', () => {
     expect(await editor()).toHaveValue('// mobile\n');
   });
 
+  it("a refused save that comes back after the team changes leaves the new team's problems and tab alone", async () => {
+    let refuse!: () => void;
+    const a = api(
+      {},
+      {
+        save: vi.fn(
+          () =>
+            new Promise<{
+              kind: 'diagnostics';
+              diagnostics: { line: number; column: number; message: string }[];
+            }>(r => {
+              refuse = () =>
+                r({
+                  kind: 'diagnostics',
+                  diagnostics: [{ line: 1, column: 1, message: 'Old team.' }],
+                });
+            })
+        ),
+      }
+    );
+    const b = api({}, { load: vi.fn(async () => loadOf('// mobile\n')) });
+    const panel = (x: CodeSettingApi, team: string) => (
+      <CodeSettingPanel
+        settingKey="board.code.ready"
+        signature={{ params: [], returns: 'string | null' }}
+        api={x}
+        team={team}
+      />
+    );
+    const { rerender } = renderWithProviders(panel(a, 'web'));
+    fireEvent.change(await editor(), { target: { value: DEFAULT } });
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    rerender(panel(b, 'mobile'));
+    expect(await editor()).toHaveValue('// mobile\n');
+    refuse();
+    await new Promise(r => setTimeout(r, 0));
+    expect(screen.queryByText('Old team.')).toBeNull();
+  });
+
   it("a reset that finishes after the team changes leaves the new team's code open", async () => {
     let finishReset!: () => void;
     const a = api(
