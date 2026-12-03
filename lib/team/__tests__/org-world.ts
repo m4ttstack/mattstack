@@ -40,7 +40,8 @@ export function orgWorld(username = "dev1", extra: { settings?: Record<string, u
   git("config", "user.email", `${username}@example.test`);
   git("add", "-A");
   git("commit", "-q", "-m", "seed");
-  execFileSync("git", ["init", "--bare", "-q", remote], { env: childEnv() });
+  // Named, so a clone checks out main wherever git's own default branch is master (CI's is).
+  execFileSync("git", ["init", "--bare", "-q", "-b", "main", remote], { env: childEnv() });
   git("remote", "add", "origin", remote);
   git("push", "-q", "-u", "origin", "main");
   const p = createRealProbes();

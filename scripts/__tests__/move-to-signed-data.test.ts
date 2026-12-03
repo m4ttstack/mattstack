@@ -202,6 +202,8 @@ describe("writing", () => {
     w.git("commit", "-q", "--allow-empty", "-m", "a teammate's change");
     w.git("push", "-q", w.remote, "teammate:main");
     w.git("checkout", "-q", "main");
+    // Some git versions move the tracking ref on a push by URL; this Mac never saw the push.
+    w.git("update-ref", "refs/remotes/origin/main", plan.head);
     const stopped = (await unpublishedConversion(w.root))!;
     expect(stopped).not.toBeNull();
     expect(await resumeSignedConversion({ ...stopped, dir: w.root })).toEqual({ published: done.commit });
