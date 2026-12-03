@@ -315,6 +315,7 @@ export async function recoverOrg(o: RecoverInput): Promise<RecoverResult> {
     const tree = (await must(git, ["write-tree"])).trim();
     commit = await commitSignedState(git, o.dir, `org: recover the org for ${o.owners.join(", ")}`, { tree, branch: o.branch, parent: tip });
   } catch (err) {
+    await restoreOwnWrites(git, tip);
     clearPending(o.org);
     throw err;
   }
@@ -408,6 +409,8 @@ async function resumeRecovery(o: RecoverInput, pending: Pending): Promise<Recove
   let commit = pending.commit ?? null;
   // Stopped before the commit was on record with nothing made: this run recovers afresh, with the owners it names.
   if (commit === null && head === pending.tip) {
+    // Whatever it wrote before its commit is its own: the roles, the key directory and the org manifest go back to the tip.
+    await restoreOwnWrites(git, pending.tip);
     clearPending(o.org);
     return null;
   }
@@ -475,6 +478,11 @@ async function resumeRecovery(o: RecoverInput, pending: Pending): Promise<Recove
 
 /** A recovery on record before it changes anything: the tip it starts from, its owners, the marker as it was, and its commit once made. */
 type Pending = { tip: string; owners: string[]; marked: string | null; commit?: string };
+
+/** The only files a recovery writes before its commit; put back as they are at `tip`, in the index and the work tree. */
+async function restoreOwnWrites(git: Git, tip: string): Promise<void> {
+  await git.run(["checkout", tip, "--", ORG_STORE_REL, KEYS_REL, manifestPath("org")]);
+}
 
 function pendingPath(org: string): string {
   return join(trustOrgDir(org), "recovery-pending");

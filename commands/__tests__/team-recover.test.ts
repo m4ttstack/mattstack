@@ -294,6 +294,31 @@ describe("rt team recover", () => {
     expect(existsSync(join(trustOrgDir("acme"), "recovery-pending"))).toBe(false);
   });
 
+  test("a signer that fails before the commit leaves the copy as it was, so the next run can recover", async () => {
+    const { w, deps } = await world();
+    gone(w, "owner1", "dev1");
+    const before = head(w);
+    const good = await deps.signer("itadmin");
+    const failing = { ...deps, signer: async () => ({ ...good, sign: async () => { throw new Error("the keychain went away"); } }) };
+    await expect(teamRecover(["--owners", "itadmin", "--yes"], {}, failing)).rejects.toThrow("the keychain went away");
+    expect(head(w)).toBe(before);
+    expect(w.git_("status", "--porcelain", "--untracked-files=no").trim()).toBe("");
+    await teamRecover(["--owners", "itadmin", "--yes"], {}, deps);
+    expect(w.atOrigin("rev-parse", "main").trim()).toBe(head(w));
+  });
+
+  test("a recovery that stopped after writing its files and before its commit is cleared by the next run", async () => {
+    const { w, deps } = await world();
+    gone(w, "owner1", "dev1");
+    const tip = head(w);
+    writeFileDurably(join(trustOrgDir("acme"), "recovery-pending"), `${JSON.stringify({ tip, owners: ["itadmin"], marked: null })}\n`);
+    writeFileSync(join(w.root, "mattstack/org/keys.json"), "{}\n");
+    w.git_("add", "mattstack/org/keys.json");
+    await teamRecover(["--owners", "itadmin", "--yes"], {}, deps);
+    expect(w.atOrigin("rev-parse", "main").trim()).toBe(head(w));
+    expect(head(w)).not.toBe(tip);
+  });
+
   test("an edit saved while the push is pending is never reset away when origin refuses the recovery", async () => {
     const { w, deps } = await world();
     gone(w, "owner1", "dev1");
