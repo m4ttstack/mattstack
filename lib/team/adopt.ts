@@ -73,7 +73,7 @@ async function alsoRestored(c: AdoptContext, record: TrustRecord, scope: ScopeId
   const also: Restored[] = [];
   for (const other of (Object.keys(record.outcomes) as ScopeId[]).sort()) {
     if (other === scope || record.outcomes[other]?.kind !== "rewound") continue;
-    const r = await restored(c, record, other, walked);
+    const r = await restored(c, record, other, walked, true);
     if (r !== null && (r.mine.length > 0 || r.history.links.length > 0)) also.push(r);
   }
   return also;
@@ -81,11 +81,21 @@ async function alsoRestored(c: AdoptContext, record: TrustRecord, scope: ScopeId
 
 const restoredKey = (also: Restored[]) => JSON.stringify(also.map((a) => [a.scope, a.mine, a.history.links]));
 
-/** What a restore does to a rewound `scope`: what this Mac held past the link the history shares, and the history's chain. */
-async function restored(c: AdoptContext, record: TrustRecord, scope: ScopeId, walked: WalkResult): Promise<Restored | null> {
+/**
+ * What a restore does to a rewound `scope`: what this Mac held past the link the history shares, and the history's chain.
+ * `unshared`: for a scope other than the one picked, a chain the history holds no link of still counts, all of it dropped.
+ */
+async function restored(c: AdoptContext, record: TrustRecord, scope: ScopeId, walked: WalkResult, unshared = false): Promise<Restored | null> {
   const chain = await acceptedChain(c, record, scope);
   const inHistory = await manifestsIn(c.git, c.tip, scope);
   const fork = chain.find((l) => inHistory.has(l.hash));
+  if (fork === undefined && unshared && chain[0] !== undefined) {
+    const accepted = walked.outcomes[scope];
+    const theirs: Seen[] = [];
+    for (let at = accepted?.kind === "accepted" ? inHistory.get(accepted.link.manifestHash) : undefined; at !== undefined; at = at.manifest.body.prev === null ? undefined : inHistory.get(at.manifest.body.prev)) theirs.push(at);
+    const mine = chain.map((l) => ({ seq: l.manifest.body.seq, signer: l.manifest.body.signer.username }));
+    return { scope, mine, history: await side(c, scope, c.tip, "the chain in the history", theirs, null) };
+  }
   // The newest link whose own chain reaches the shared one: what the walk can accept, never a stray link or a retired
   // generation's chain at a higher seq.
   const reaches = (from: Seen): boolean => {

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { rmSync, writeFileSync } from "fs";
+import { mkdirSync, rmSync, writeFileSync } from "fs";
 import { join } from "path";
 import { cleanupOrgWorlds } from "../../lib/team/__tests__/org-world.ts";
 import { chainWorld, keysEdit, rolesEdit, setTitle, type ChainWorld } from "../../lib/team/signing/__tests__/chain-world.ts";
@@ -332,6 +332,30 @@ describe("rt team adopt", () => {
     const record = loadTrustRecord("acme", "main")!;
     expect(record.outcomes.org).toMatchObject({ kind: "accepted", link: { commit: org } });
     expect(record.outcomes["team:widgets"]?.kind).toBe("accepted");
+  });
+
+  test("a stopped restore names a rewound team the history holds no link of, since the restore drops it too", async () => {
+    const w = await chainWorld();
+    await owner(w);
+    const added = await w.change({ scope: "org", edit: rolesEdit((r) => { r.teams.gadgets = { owners: ["dev2"] }; }), signer: "owner1" });
+    await w.change({ scope: "team:gadgets", edit: (root) => { mkdirSync(join(root, "mattstack/teams/gadgets"), { recursive: true }); writeFileSync(join(root, "mattstack/teams/gadgets/settings.team.jsonc"), '{"board.title":"gadgets"}\n'); }, signer: "dev2", prev: null, generation: manifestHash(added.manifest) });
+    await w.change({ scope: "team:widgets", edit: setTitle("mine"), signer: "dev2" });
+    publish(w);
+    await walkToHead(w);
+    w.git_("reset", "-q", "--hard", w.conversion);
+    await w.change({ scope: "team:widgets", edit: setTitle("theirs"), signer: "dev2" });
+    publish(w);
+    await walkToHead(w);
+    expect(loadTrustRecord("acme", "main")?.outcomes["team:gadgets"]?.kind).toBe("rewound");
+    const d = deps(w, { confirm: false });
+    const cap = captureOut();
+    try {
+      await teamAdopt(["widgets"], {}, d).catch(() => undefined);
+    } finally {
+      cap.restore();
+    }
+    expect(cap.stdout()).toContain("also restores the gadgets team");
+    expect(d.asked.at(-1)).toContain("the gadgets team");
   });
 
   test("a widgets-only stopped restore shows only widgets", async () => {
