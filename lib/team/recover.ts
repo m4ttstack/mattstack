@@ -42,6 +42,8 @@ export type RecoverInput = {
   live: LiveChecks;
   signer: Signer;
   push?: (dir: string, branch: string) => Promise<void>;
+  /** Origin's tip of `branch`, fetched now; null when it cannot be read. */
+  originTip?: (dir: string, branch: string) => Promise<string | null>;
   /** Asked once every check passed and before anything is written; false changes nothing. */
   confirm?: (review: RecoverReview) => Promise<boolean>;
 };
@@ -191,6 +193,12 @@ async function undoRecord(org: string, branch: string, commit: string, marked: s
   if (marked !== null) writeFileDurably(bootstrappedPath(org), marked);
 }
 
+async function fetchedTip(git: Git, branch: string): Promise<string | null> {
+  if ((await git.run(["fetch", "-q", "origin", `+refs/heads/${branch}:refs/remotes/origin/${branch}`])).code !== 0) return null;
+  const r = await git.run(["rev-parse", "--verify", "-q", `refs/remotes/origin/${branch}`]);
+  return r.code === 0 ? r.stdout.trim() : null;
+}
+
 async function must(git: Git, args: string[]): Promise<string> {
   const r = await git.run(args);
   if (r.code !== 0) throw new Error(`git ${args[0]} failed (exit ${r.code})`);
@@ -241,7 +249,14 @@ export async function recoverOrg(o: RecoverInput): Promise<RecoverResult> {
     if (access === "yes") stillIn.push(u);
   }
   if (stillIn.length > 0) {
-    refuse("recover-owners-remain", `${stillIn.join(", ")} still ${stillIn.length === 1 ? "has" : "have"} push access to the org's repo`, "Recovery is for an org whose owners and admins are all gone. Ask them to make the change, or remove their access on the forge first.");
+    // Deliberate: rt cannot tell a former owner who kept push access from a current one, so anyone counted blocks it.
+    refuse(
+      "recover-owners-remain",
+      `${stillIn.join(", ")} still ${stillIn.length === 1 ? "has" : "have"} push access to the org's repo`,
+      record === null
+        ? "Recovery is for an org whose owners and admins are all gone. With no trust record, rt counts everyone the org's history ever named as an owner or admin, so remove their push access on the forge, or ask them to make the change."
+        : "Recovery is for an org whose owners and admins are all gone. Remove their push access on the forge, or ask them to make the change.",
+    );
   }
   const listed = await live.forgeKeys(o.caller);
   if (listed === "unknown") refuse("recover-unconfirmed", "rt could not read your signing keys from the forge", "Try again in a moment.");
@@ -292,13 +307,22 @@ export async function recoverOrg(o: RecoverInput): Promise<RecoverResult> {
   try {
     await (o.push ?? gitPush)(o.dir, o.branch);
   } catch (err) {
+    // A push can land and still report an error (a connection dropped after the ref moved): origin then holds the recovery.
+    const landed = await (o.originTip ?? ((_d: string, b: string) => fetchedTip(git, b)))(o.dir, o.branch).catch(() => null);
+    if (landed === commit) return finish(o, { commit, record, walked, saved, prior, teams, dropped: recovered.dropped });
     await dropSignedState(git, tip);
     if (record === null) await undoRecord(o.org, o.branch, commit, marked);
     throw new UserActionableError("recover-push-failed", "rt could not push the recovery, so it took it back and nothing changed", {}, { log: err instanceof Error ? err.message : String(err) });
   }
-  if (saved === null && record !== null && walked !== null) {
+  return finish(o, { commit, record, walked, saved, prior, teams, dropped: recovered.dropped });
+}
+
+/** After the recovery is on origin: records it through this Mac's own walk when it had a record (the other path recorded before the push). */
+async function finish(o: RecoverInput, r: { commit: string; record: TrustRecord | null; walked: WalkResult | null; saved: TrustRecord | null; prior: string[]; teams: OrgRoles["teams"]; dropped: string[] }): Promise<RecoverResult> {
+  let saved = r.saved;
+  if (saved === null && r.record !== null && r.walked !== null) {
     try {
-      saved = await recordWalked(o, record, walked, commit);
+      saved = await recordWalked(o, r.record, r.walked, r.commit);
     } catch (err) {
       throw new UserActionableError("recover-not-recorded", "rt published the recovery but could not record it on this Mac", {}, {
         why: "Other Macs check it as usual. This Mac catches up on its next pull.",
@@ -308,7 +332,7 @@ export async function recoverOrg(o: RecoverInput): Promise<RecoverResult> {
     }
   }
   if (saved === null) throw new Error("the recovery was published with no record written for it");
-  return { commit, record: saved, priorRoleHolders: prior, teams, droppedKeys: recovered.dropped };
+  return { commit: r.commit, record: saved, priorRoleHolders: r.prior, teams: r.teams, droppedKeys: r.dropped };
 }
 
 /** Applies the walk that accepted the recovery; a save another writer made meanwhile is walked again from what it saved. */

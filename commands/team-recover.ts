@@ -39,6 +39,8 @@ export interface RecoverDeps {
   push?: (dir: string, branch: string) => Promise<void>;
   /** The push for one org's clone, used when `push` is not given. */
   pushFor?: (slug: string) => (dir: string, branch: string) => Promise<void>;
+  /** Reads origin's tip for one org's clone after a push that reported an error. */
+  originTipFor?: (slug: string) => (dir: string, branch: string) => Promise<string | null>;
   isTTY: () => boolean;
   /** Asks a yes or no question at the terminal. */
   confirm: (question: string) => Promise<boolean>;
@@ -58,11 +60,22 @@ async function pushWithRtCredential(p: Probes, slug: string, dir: string, branch
   if (r.exitCode !== 0) throw new Error(withoutUrls(r.stderr.trim()) || `git push failed (exit ${r.exitCode})`);
 }
 
+/** Origin's tip of `branch`, fetched with rt's forge token, as the push is. */
+async function originTipWithRtCredential(p: Probes, slug: string, dir: string, branch: string): Promise<string | null> {
+  const remote = originOf(p, slug);
+  const token = remote === null ? null : gatedToken(await forgeTokenLookupReal(p, remote), remote, readUserIntegrationOverrides().forgeHost);
+  const fetch = gitWithRtCredential(["-C", dir, "fetch", "-q", "origin", `+refs/heads/${branch}:refs/remotes/origin/${branch}`], token !== null, { ...childEnv(), GIT_TERMINAL_PROMPT: "0" }, { remote });
+  if ((await runCapture(fetch.argv as [string, ...string[]], { env: fetch.env, stderr: "pipe" })).exitCode !== 0) return null;
+  const tip = await runCapture(["git", "-C", dir, "rev-parse", "--verify", "-q", `refs/remotes/origin/${branch}`], { env: childEnv(), stderr: "pipe" });
+  return tip.exitCode === 0 ? tip.stdout.trim() : null;
+}
+
 export function realRecoverDeps(): RecoverDeps {
   const probes = createRealProbes();
   return {
     probes,
     pushFor: (slug) => (dir, branch) => pushWithRtCredential(probes, slug, dir, branch),
+    originTipFor: (slug) => (dir, branch) => originTipWithRtCredential(probes, slug, dir, branch),
     print: (s) => out.payload(`${s}\n`),
     identity: (p, slug) => {
       const remote = originOf(p, slug);
@@ -150,7 +163,7 @@ export async function teamRecover(args: string[], _ctx: CommandContext = {}, dep
     out.print(...reviewBlocks(slug, review));
     return deps.confirm(`Make ${review.owners.join(", ")} the owners of ${slug}?`);
   };
-  const result = await recoverOrg({ git, dir, org: slug, branch, identity, caller, owners, live: await deps.live(p, slug, branch, git), signer: await deps.signer(caller), confirm, ...(deps.push !== undefined ? { push: deps.push } : deps.pushFor !== undefined ? { push: deps.pushFor(slug) } : {}) });
+  const result = await recoverOrg({ git, dir, org: slug, branch, identity, caller, owners, live: await deps.live(p, slug, branch, git), signer: await deps.signer(caller), confirm, ...(deps.push !== undefined ? { push: deps.push } : deps.pushFor !== undefined ? { push: deps.pushFor(slug) } : {}), ...(deps.originTipFor !== undefined ? { originTip: deps.originTipFor(slug) } : {}) });
   const teamOwners = teamOwnersOf(result.teams);
   if (json) {
     deps.print(JSON.stringify({ ok: true, commit: result.commit, owners, teamOwners }));

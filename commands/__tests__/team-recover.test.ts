@@ -94,7 +94,7 @@ describe("rt team recover", () => {
     await w.change({ scope: "org", edit: rolesEdit((r) => { r.admins = []; }), signer: "owner1" });
     gone(w, "owner1");
     // dev1 stays a member with push access. With no record, history still names them as an admin:
-    await expect(teamRecover(["--owners", "itadmin"], {}, deps)).rejects.toMatchObject({ code: "recover-owners-remain", message: expect.stringContaining("dev1") });
+    await expect(teamRecover(["--owners", "itadmin"], {}, deps)).rejects.toMatchObject({ code: "recover-owners-remain", message: expect.stringContaining("dev1"), why: expect.stringContaining("With no trust record, rt counts everyone the org's history ever named as an owner or admin") });
     // This Mac accepts the demotion while owner1 still has access, then owner1 leaves.
     w.live.setPushAccess("owner1", "yes");
     await walkToHead(w);
@@ -164,6 +164,18 @@ describe("rt team recover", () => {
     expect(recordedAtPush).toBe(true);
     expect(loadTrustRecord("acme", "main")).toBeNull();
     expect(readFileSync(bootstrappedPath("acme"), "utf8")).toBe("earlier\n");
+  });
+
+  test("a push that reports an error but landed on origin keeps the recovery and its record", async () => {
+    const { w, deps } = await world();
+    gone(w, "owner1", "dev1");
+    const push = async (_dir: string, branch: string) => {
+      w.git_("push", "-q", "origin", `HEAD:refs/heads/${branch}`);
+      throw new Error("the connection dropped after the push");
+    };
+    await teamRecover(["--owners", "itadmin", "--yes"], {}, { ...deps, push });
+    expect(w.atOrigin("rev-parse", "main").trim()).toBe(head(w));
+    expect(loadTrustRecord("acme", "main")?.state.start).toBe(head(w));
   });
 
   test("a save another writer makes while the recovery is pushed is walked again, and the recovery is still recorded", async () => {
