@@ -27,7 +27,7 @@ import { unpublishedPaths } from "./publish-history.ts";
 import { containsCommit, remoteHead, remoteMovedPast } from "./remote-head.ts";
 import { orgBranch } from "./org-branch.ts";
 import { headHoldsOrgStore } from "./org-layout.ts";
-import { DATA_BRANCH_WARNING, DATA_README, DATA_README_REL, markerState } from "./org-marker.ts";
+import { DATA_BRANCH_WARNING, DATA_README, DATA_README_REL, markerState, orgLayoutOn } from "./org-marker.ts";
 import { assertOriginTakesNewOrg, pendingPointer, publishPointer } from "./org-data-branch.ts";
 import { orgDirUnder } from "../rt-paths.ts";
 import { orgIsSigned } from "../../packages/rt-client/src/settings/trust-serve.ts";
@@ -211,7 +211,7 @@ export async function publishTeam(p: Probes, slug: string, remote: string | null
         why: `Fix the mistake in ${ORG_STORE_REL}, commit the fix, then publish again.`,
       });
     }
-    const refusal = orgStoreChangeRefusal(judge, before, after);
+    const refusal = orgStoreChangeRefusal(judge, before, after, orgLayoutOn(p, orgDirUnder(p.home, slug)));
     if (refusal) {
       const roles = baseRoles ?? rolesFor(p, slug);
       const why = writeRefusalFor(judge, roles, ORG_STORE_REL)?.why ?? orgOwnersAsk(roles);

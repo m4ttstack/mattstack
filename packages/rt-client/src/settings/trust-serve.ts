@@ -66,9 +66,9 @@ function readJsonc(path: string): Record<string, unknown> | null {
 
 const markerCache = new Map<string, { sig: string | null; value: number }>();
 
-/** The highest layout either marker file names, so a pointer and a folder marker that disagree err toward signed. */
-function markerLayout(h: string, org: string): number {
-  const files = [join(orgDirUnder(h, org), POINTER_REL), join(orgDirUnder(h, org), MARKER_REL)];
+/** The highest layout either marker file in an org clone names, so a pointer and a folder marker that disagree err toward signed; 0 when neither names one. */
+export function markerLayoutAt(dir: string): number {
+  const files = [join(dir, POINTER_REL), join(dir, MARKER_REL)];
   return cachedRead(markerCache, files, () => {
     let best = 0;
     for (const f of files) {
@@ -77,6 +77,15 @@ function markerLayout(h: string, org: string): number {
     }
     return best;
   });
+}
+
+function markerLayout(h: string, org: string): number {
+  return markerLayoutAt(orgDirUnder(h, org));
+}
+
+/** The org clone's layout as its marker files name it; the store guard reads it. */
+export function orgMarkerLayout(org: string, homeDir: string = ambientHome()): number {
+  return markerLayout(homeDir, org);
 }
 
 const recordsCache = new Map<string, { sig: string | null; value: boolean }>();

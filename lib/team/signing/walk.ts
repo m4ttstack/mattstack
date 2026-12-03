@@ -2,6 +2,7 @@ import { sameUser } from "../../../packages/rt-client/src/settings/active-team.t
 import { ORG_STORE_REL } from "../../../packages/rt-client/src/settings/paths.ts";
 import { classifyOrgLink, MARKER_REL, orgLinkRefusal, orgStateFrom, promotedOwners, signerKeyFor, teamLinkRefusal, type KeyDirectory, type LinkKind, type OrgState } from "./authority.ts";
 import { blob, blobRefs, eachBlob, isAncestor, lsTree, revList, type BlobRef, type Git, type TreeEntry } from "./git.ts";
+import { orgLinksBefore, teamGeneration } from "./generation.ts";
 import { acceptedHashes, lineFrom, type Line } from "./line.ts";
 import { changedPaths, KEYS_REL, manifestHash, manifestPath, parseManifest, sameFiles, signedBytes } from "./manifest.ts";
 import { MAX_FILE_BYTES, scopesAt, type ScopeSnapshot } from "./scopes.ts";
@@ -18,8 +19,17 @@ import type { Access, AcceptedLink, FileEntry, LiveChecks, Manifest, OrgIdentity
 export type Choice = { scope: ScopeId; kind: "fork" | "merge"; keep: string };
 
 export type WalkInput = { git: Git; identity: OrgIdentity; branch: string; state: TrustState; tip: string; live: LiveChecks; choices?: Choice[] };
-/** `unusedChoices`: merge picks that named no parent of an undecided merge this walk reached, with why; they changed nothing. */
-export type WalkResult = { outcomes: Partial<Record<ScopeId, Outcome>>; state: TrustState; mergesDecided: string[]; unusedChoices: { choice: Choice; reason: string }[] };
+/**
+ * `unusedChoices`: merge picks that named no parent of an undecided merge this walk reached, with why; they changed
+ * nothing. `undecidedMerge`: the first merge the walk could not decide, which `rt team adopt` offers to pick.
+ */
+export type WalkResult = {
+  outcomes: Partial<Record<ScopeId, Outcome>>;
+  state: TrustState;
+  mergesDecided: string[];
+  unusedChoices: { choice: Choice; reason: string }[];
+  undecidedMerge: { merge: string; parents: string[] } | null;
+};
 
 const PINNED_REASON = "the walk held for a re-created team after a rewrite, so it kept nothing it decided";
 const UNUSED_MERGE_PICK = "A merge pick must name a parent of the first undecided merge. Pick nested merges innermost-out, through rt team adopt.";
@@ -404,7 +414,7 @@ async function walkTeam(
   team: string,
   startLink: AcceptedLink | null,
   startHash: string | null,
-  org: { accepted: boolean; lastPos: number; at: (pos: number) => Promise<OrgState | null | Hold>; addedAt: (team: string) => Promise<number> },
+  org: { accepted: boolean; lastPos: number; at: (pos: number) => Promise<OrgState | null | Hold>; addedAt: (team: string) => Promise<number>; generation: (team: string, addedAt: number) => Promise<string | null> },
   relocated: boolean,
   keep: Set<string>,
   teamsAtTip: string[],
@@ -432,7 +442,18 @@ async function walkTeam(
   const path: Accepted[] = [];
   for (;;) {
     const cur = current;
-    const cands = pickFirst(all.filter((l) => (cur === null ? l.manifest.body.seq === 1 && l.manifest.body.prev === null && l.pos >= addedAt : l.manifest.body.prev === cur.hash && l.pos > cur.pos)), keep);
+    let cands: Link[];
+    if (cur === null) {
+      const roots = all.filter((l) => l.manifest.body.seq === 1 && l.manifest.body.prev === null && l.pos >= addedAt);
+      // A root names the org link that added this generation of the team, so a retired generation's root never roots it.
+      const generation = roots.length === 0 ? null : await org.generation(team, addedAt);
+      if (roots.length > 0 && generation === null) {
+        return result({ kind: "cant-bridge", at: null, reason: "rt can't trace the org link that added this team in the history this Mac walks" }, null);
+      }
+      cands = pickFirst(roots.filter((l) => l.manifest.body.generation === generation), keep);
+    } else {
+      cands = pickFirst(all.filter((l) => l.manifest.body.prev === cur.hash && l.pos > cur.pos), keep);
+    }
     let next: Link | null = null;
     let undecidable: Hold | null = null;
     for (const cand of cands) {
@@ -496,7 +517,7 @@ export async function walk(o: WalkInput): Promise<WalkResult> {
   if (line.kind === "rewound") {
     const outcomes: Partial<Record<ScopeId, Outcome>> = {};
     for (const scope of accepted.keys()) outcomes[scope] = { kind: "rewound" };
-    return { outcomes, state: o.state, mergesDecided: [], unusedChoices: (o.choices ?? []).filter((c) => c.kind === "merge").map((choice) => ({ choice, reason: UNUSED_MERGE_PICK })) };
+    return { outcomes, state: o.state, mergesDecided: [], unusedChoices: (o.choices ?? []).filter((c) => c.kind === "merge").map((choice) => ({ choice, reason: UNUSED_MERGE_PICK })), undecidedMerge: null };
   }
   const mergeKeeps = (o.choices ?? []).filter((c) => c.kind === "merge").map((c) => c.keep);
   // An owner's merge pick is a fact about the history, so it resolves the line for every scope, but only for the sides of
@@ -531,6 +552,7 @@ export async function walk(o: WalkInput): Promise<WalkResult> {
     if (alt.kind !== "line") break;
     line = alt;
   }
+  const undecidedMerge = line.kind === "line" && line.undecided !== null ? { merge: line.undecided.merge, parents: (await revList(o.git, ["-n1", line.undecided.merge]))[0]!.parents } : null;
   const relocated = line.start !== o.state.start;
   // A rewrite can relocate onto the stored start; a commit the stored state ruled foreign that this line counts is foreign no longer.
   const counted = new Set([...line.walked, ...line.fresh]);
@@ -545,6 +567,7 @@ export async function walk(o: WalkInput): Promise<WalkResult> {
         unusedChoices,
         state: { start: line.start, mark: line.nextMark, foreign: [...new Set([...(relocated ? [] : o.state.foreign.filter((c) => !counted.has(c))), ...line.foreign])], scopes, anchored },
         mergesDecided: line.mergesDecided,
+        undecidedMerge,
       };
     }
     // A pinned walk keeps none of its decisions: every scope holds at the link it came in with (a tampered read on the
@@ -554,7 +577,7 @@ export async function walk(o: WalkInput): Promise<WalkResult> {
       kept[scope] = { kind: "cant-bridge", at: o.state.scopes[scope] ?? null, reason: outcome.kind === "cant-bridge" ? outcome.reason : PINNED_REASON };
     }
     const allUnused = (o.choices ?? []).filter((c) => c.kind === "merge").map((choice) => ({ choice, reason: PINNED_REASON }));
-    return { outcomes: kept, unusedChoices: allUnused, state: o.state, mergesDecided: [] };
+    return { outcomes: kept, unusedChoices: allUnused, state: o.state, mergesDecided: [], undecidedMerge };
   };
   const w = new ScopeWalk(r, o, line);
 
@@ -593,7 +616,14 @@ export async function walk(o: WalkInput): Promise<WalkResult> {
     }
     return pos;
   };
-  const orgInfo = { accepted: orgResult.outcome.kind === "accepted", lastPos: orgResult.accepted.pos, at: orgAt, addedAt };
+  /** The hash of the org link that added `team`: the newest walked re-add, else traced back from the first walked org link. */
+  let before: ReturnType<typeof orgLinksBefore> | null = null;
+  const generation = async (team: string, at: number): Promise<string | null> => {
+    if (at !== -1) return chain.find((c) => c.pos === at)!.hash;
+    before ??= orgLinksBefore(o.git, chain[0]!.commit);
+    return teamGeneration(o.git, chain[0]!.commit, team, { links: await before, reads: { orgState: (c) => r.orgState(c), filesMatch: (c, m) => r.filesMatch(c, "org", m) } });
+  };
+  const orgInfo = { accepted: orgResult.outcome.kind === "accepted", lastPos: orgResult.accepted.pos, at: orgAt, addedAt, generation };
 
   for (const team of teamsAccepted) {
     const scope: ScopeId = `team:${team}`;

@@ -113,6 +113,8 @@ export interface ApplyContext {
    * this same need protocol and this same context type — typecheck too.
    */
   need(id: EventId, request: NeedRequest): Promise<NeedReply | "timeout" | "app-gone" | "no-app" | "app-unanswerable" | "needs-terminal" | "unattended">;
+  /** The layout `team.create` starts a new org at; ORG_LAYOUT unless a test forces an unsigned org. */
+  createLayout?: number;
 }
 
 export interface StepDef {

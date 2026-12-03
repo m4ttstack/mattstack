@@ -7,7 +7,8 @@ import { orgIsSigned } from "../../../packages/rt-client/src/settings/trust-serv
 import type { Probes } from "../../setup/probes.ts";
 import { classifyOrgLink, MARKER_REL, orgLinkRefusal, orgStateFrom, parseKeyDirectoryStrict, promotedOwners, teamLinkRefusal, type KeyDirectory, type OrgState } from "./authority.ts";
 import { forgeRefOf, listSigningKeys } from "./forge-keys.ts";
-import { blobs, lsTree, type Git } from "./git.ts";
+import type { Git } from "./git.ts";
+import { orgStateAt, readTexts } from "./org-state.ts";
 import { gitRunner, GitStepError, mustRun, zList, type GitRunner } from "./git-run.ts";
 import { changedPaths, KEYS_REL, manifestHash, manifestPath, parseManifest, sameFiles, serializeManifest } from "./manifest.ts";
 import { scopeOf, scopesAt, type ScopeSnapshot } from "./scopes.ts";
@@ -69,26 +70,7 @@ function outcomeHold(scope: ScopeId, kind: string): string {
   return `rt can't check ${name} right now, so it will not sign on top of it.`;
 }
 
-/** Lists only `paths`, never the whole tree, then reads their blobs in one batch. */
-async function readTexts(git: Git, treeish: string, paths: string[]): Promise<Map<string, string | null>> {
-  const listed = await git.run(["ls-tree", "-z", "--full-tree", treeish, "--", ...paths]);
-  if (listed.code !== 0) throw new Error(`git ls-tree failed (exit ${listed.code})`);
-  const found = new Map<string, string>();
-  for (const row of listed.stdout.split("\0")) {
-    const m = /^\d+ blob ([0-9a-f]{40,64})\t(.+)$/.exec(row);
-    if (m !== null) found.set(m[2]!, m[1]!);
-  }
-  const wanted = paths.filter((p) => found.has(p));
-  const bodies = await blobs(git, wanted.map((p) => found.get(p)!));
-  const out = new Map<string, string | null>(paths.map((p) => [p, null]));
-  wanted.forEach((p, i) => out.set(p, new TextDecoder().decode(bodies[i]!)));
-  return out;
-}
-
-export async function orgStateAt(git: Git, treeish: string): Promise<OrgState> {
-  const t = await readTexts(git, treeish, [ORG_STORE_REL, MARKER_REL, KEYS_REL]);
-  return orgStateFrom({ store: t.get(ORG_STORE_REL)!, marker: t.get(MARKER_REL)!, keys: t.get(KEYS_REL)! });
-}
+export { orgStateAt };
 
 export async function manifestAt(git: Git, commit: string, scope: ScopeId): Promise<Manifest | null> {
   const text = (await readTexts(git, commit, [manifestPath(scope)])).get(manifestPath(scope));
@@ -286,10 +268,14 @@ async function planSigning(c: Ctx): Promise<Plan> {
       continue;
     }
     const sign = [...new Set([...bases, ...resign])].sort((a, b) => (a === "org" ? -1 : b === "org" ? 1 : a.localeCompare(b)));
+    // A team's first link is signed only in the commit whose org link adds the team (baseHold), and org signs first.
+    let orgLink: Manifest | null = null;
     for (const scope of sign) {
       const base = baseLink(c.o, scope);
       const prev = base === null ? null : await manifestAt(c.o.git, base.commit, scope);
-      const m = await signScope({ org: c.o.identity, branch: c.o.branch, scope, prev, entries: snaps.get(scope)!.entries, signer: c.o.signer! });
+      const generation = scope !== "org" && prev === null && orgLink !== null ? manifestHash(orgLink) : undefined;
+      const m = await signScope({ org: c.o.identity, branch: c.o.branch, scope, prev, entries: snaps.get(scope)!.entries, signer: c.o.signer!, generation });
+      if (scope === "org") orgLink = m;
       const text = serializeManifest(m);
       await stageText(c.ix, manifestPath(scope), text);
       staged.set(manifestPath(scope), text);

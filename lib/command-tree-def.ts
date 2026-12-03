@@ -3565,6 +3565,36 @@ export const TREE: Record<string, CommandNode> = {
           SETUP_JSON_ARG,
         ],
       },
+      adopt: {
+        description: "Pick which side this Mac trusts when the org's history split or a restore stopped",
+        module: "./commands/team.ts",
+        fn: "teamAdopt",
+        omitBehavior: "picker",
+        args: [
+          { name: "Scope", type: "text", placeholder: "widgets", hint: "org, or the team that is held; a held one is offered when left out", optional: true },
+          { name: "Team", flag: "--team", type: "text", placeholder: "acme", hint: "Which org clone; your only one when left out" },
+        ],
+      },
+      recover: {
+        description: "Take over an org whose owners and admins are all gone, as a repo admin on the forge",
+        module: "./commands/team.ts",
+        fn: "teamRecover",
+        args: [
+          { name: "Owners", flag: "--owners", type: "text", placeholder: "dev1,dev2", hint: "The new org owners' forge usernames, comma separated" },
+          { name: "Team", flag: "--team", type: "text", placeholder: "acme", hint: "Which org clone; your only one when left out" },
+          { name: "Yes", flag: "--yes", type: "boolean", default: false, hint: "Skip the question; needed off a terminal" },
+          SETUP_JSON_ARG,
+        ],
+      },
+      "pin-root": {
+        description: "Pin the org's first signed commit on the forge, so a recovery can check its history",
+        module: "./commands/team.ts",
+        fn: "teamPinRoot",
+        args: [
+          { name: "Team", flag: "--team", type: "text", placeholder: "acme", hint: "Which org clone; your only one when left out" },
+          SETUP_JSON_ARG,
+        ],
+      },
       keys: {
         description: "Manage this Mac's key for signing the org's data",
         subcommands: {

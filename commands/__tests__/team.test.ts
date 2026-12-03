@@ -13,7 +13,7 @@ import * as ui from "../../lib/ui/out.ts";
 import { renderPlain } from "../../lib/ui/out-plain.ts";
 import { captureOut } from "../../lib/ui/__tests__/capture-out.ts";
 import { setWarningLog, __test__ as warnTest } from "../../lib/ui/warn.ts";
-import { adminSecretsBlocks, realTeamDeps, teamAdd, teamAdminSecrets, teamAnnounce, teamCreate, teamInvite, manageMembershipBlocks, teamManageMembership, teamPeer, teamPublish, teamPull, teamPush, teamStatus, type TeamDeps } from "../team.ts";
+import { adminSecretsBlocks, keyNotOnForgeBlocks, realTeamDeps, teamAdd, teamAdminSecrets, teamAnnounce, teamCreate, teamInvite, manageMembershipBlocks, teamManageMembership, teamPeer, teamPublish, teamPull, teamPush, teamStatus, type TeamDeps } from "../team.ts";
 import { fakeProbes } from "../../lib/setup/__tests__/fakes.ts";
 import type { AgeExecResult, AgeKeySeam } from "../../lib/home/age-key.ts";
 import type { ExecScript } from "../../lib/setup/__tests__/fakes.ts";
@@ -27,6 +27,7 @@ import { orgToken } from "../../lib/team/__tests__/org-token-fixtures.ts";
 import { seamsWithKey } from "../../lib/secrets/__tests__/team-fakes.ts";
 import { adminSecretsFile, readAdminSecret, readTeamRecipients, teamSopsYamlPath, writeTeamRecipients } from "../../lib/secrets/team-store.ts";
 import { switchboardUrl } from "../../packages/rt-client/src/switchboard.ts";
+import { UNSIGNED_LAYOUT } from "../../lib/team/__tests__/layouts.ts";
 
 const FAKE_PUBLIC_KEY = "age1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq";
 const FAKE_PRIVATE_KEY = "AGE-SECRET-KEY-1QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ";
@@ -58,6 +59,7 @@ function baseDeps(overrides: Partial<TeamDeps> = {}): TeamDeps & { lines: string
       throw new Error("exit sentinel");
     },
     ageKeySeam: new FakeAgeKeySeam(),
+    createLayout: UNSIGNED_LAYOUT,
     readLocalSecret: async () => null,
     readAdminSecret: async () => null,
     lines,
@@ -87,6 +89,12 @@ async function runExpectingProcessExit(fn: () => Promise<void>): Promise<number 
 }
 
 describe("teamCreate", () => {
+  test("a create whose signing key the forge did not take says why and names rt team keys register", () => {
+    const text = renderPlain(keyNotOnForgeBlocks("this Mac's forge token can't add signing keys"));
+    expect(text).toContain("Your signing key is not on your forge account yet: this Mac's forge token can't add signing keys.");
+    expect(text).toContain("rt team keys register");
+  });
+
   test("--first-team names the team without becoming a name positional", async () => {
     const deps = baseDeps();
     await teamCreate(["--first-team", "widgets", "Acme", "--remote", "https://github.com/acme/repo.git", "--json"], {}, deps);

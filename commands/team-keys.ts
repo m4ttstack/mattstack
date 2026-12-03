@@ -732,7 +732,7 @@ export function keysStatusBlocks(status: KeysStatus, org = ""): Block[] {
   const fingerprint = status.unreadable ? "can't be read" : (status.fingerprint ?? "none yet");
   const blocks: Block[] = [out.kv("fingerprint", fingerprint), out.kv("on your forge account", registered), out.kv("your role", ROLE_WORDS[status.role])];
   if (status.unreadable) blocks.push(out.callout("next", out.cmd(`rt team keys reset${org}`)));
-  else if (status.fingerprint === null && signsAs(status.role)) blocks.push(out.callout("next", out.cmd(`rt team keys register${org}`)));
+  else if ((status.fingerprint === null || status.registered === false) && signsAs(status.role)) blocks.push(out.callout("next", out.cmd(`rt team keys register${org}`)));
   return blocks;
 }
 

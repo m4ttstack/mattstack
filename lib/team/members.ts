@@ -36,6 +36,7 @@ import { SettingsOwnershipRefusal } from "../../packages/rt-client/src/settings/
 import { setSetting } from "../settings/write.ts";
 import { UserActionableError } from "../errors.ts";
 import type { Probes } from "../setup/probes.ts";
+import { orgLayoutOn } from "./org-marker.ts";
 import { parseOriginUrl } from "../setup/team-settings.ts";
 import { revokeRead, type RevokeAccess } from "./forge.ts";
 import { canonicalHandle, realReadAdminSecret, realReadLocalSecret, revokeBoard, type ReadAdminSecret, type ReadLocalSecret } from "./board-peers.ts";
@@ -278,6 +279,10 @@ export interface MembersSetResult {
   previous: string[];
 }
 
+function orgLayoutOf(p: Probes, slug: string): number {
+  return orgLayoutOn(p, orgDirUnder(p.home, slug));
+}
+
 function rosterOnlyStore(roster: unknown) {
   return parseStoreText("org.jsonc", JSON.stringify({ "mattstack.roster": roster }));
 }
@@ -295,7 +300,7 @@ export function membersSetTeams(p: Probes, seams: MembersSeams, slug: string, ha
   const nextRoster = roster.map((member) => member === entry ? { ...member, teams: next } : member);
 
   const role = roleFor(p, slug);
-  const refusal = orgStoreChangeRefusal(role, rosterOnlyStore(roster), rosterOnlyStore(nextRoster));
+  const refusal = orgStoreChangeRefusal(role, rosterOnlyStore(roster), rosterOnlyStore(nextRoster), orgLayoutOf(p, slug));
   if (refusal !== null) {
     const roles = rolesFor(p, slug);
     const why = writeRefusalFor(role, roles, ORG_STORE_REL)?.why ?? orgOwnersAsk(roles);

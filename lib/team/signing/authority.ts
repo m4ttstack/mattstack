@@ -17,10 +17,16 @@ export const MARKER_REL = "mattstack/mattstack.jsonc";
 
 const EMPTY_ROLES: OrgRoles = { owners: [], admins: [], teams: {} };
 
+/** The layout a marker's text names, or null: the one reading of it, so the pull and the bootstrap agree on what is signed. */
+export function markerLayoutOf(text: string | null): number | null {
+  const layout = text === null ? undefined : parseStoreTextStrict(MARKER_REL, text)?.global.layout;
+  return typeof layout === "number" ? layout : null;
+}
+
 /** The org state the files at one commit (or index tree) describe; each text is null when its file is absent or unreadable. */
 export function orgStateFrom(texts: { store: string | null; marker: string | null; keys: string | null }): OrgState {
   const store = texts.store === null ? null : parseStoreTextStrict(ORG_STORE_REL, texts.store);
-  const layout = texts.marker === null ? null : parseStoreTextStrict(MARKER_REL, texts.marker)?.global.layout;
+  const layout = markerLayoutOf(texts.marker);
   const keys = parseKeyDirectoryStrict(texts.keys);
   return { roles: store === null ? EMPTY_ROLES : rolesFrom(store), keys: keys ?? {}, keysMalformed: keys === null, storeText: texts.store, layout: typeof layout === "number" ? layout : 0 };
 }
@@ -118,7 +124,7 @@ export function orgLinkRefusal(o: { prior: OrgState; next: OrgState; signer: str
   if (!isOrgAdmin(role)) return `${o.signer} is not an org admin or owner, so they cannot sign a change to the org's shared files.`;
   const before = parseStoreTextStrict(ORG_STORE_REL, o.prior.storeText ?? "");
   if (before === null) return "The org's settings store does not parse.";
-  return orgStoreChangeRefusal(role, before, after) ?? keyChangeRefusal(o);
+  return orgStoreChangeRefusal(role, before, after, o.prior.layout) ?? keyChangeRefusal(o);
 }
 
 /** With no owners listed the admins are the org owners (roleOf), so they count as owners here too. */

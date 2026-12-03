@@ -9,7 +9,7 @@ import { repoDataDir, userSettingsPath } from "../../rt-paths.ts";
 import { serializeIdentity } from "../../settings/identity.ts";
 import { getSetting } from "../../settings/resolve.ts";
 import { setSetting, setSettingsNoticeSink } from "../../settings/write.ts";
-import { ORG_LAYOUT } from "../../team/org-marker.ts";
+import { UNSIGNED_LAYOUT } from "../../team/__tests__/layouts.ts";
 import type { ApplyContext, StepOutcome } from "../apply.ts";
 import { MIGRATIONS } from "../migrations/index.ts";
 import { importLegacySettingsMigration, legacyHooksValue, parsePreferencesStyle } from "../migrations/import-legacy-settings.ts";
@@ -215,7 +215,7 @@ describe("2026-10-10-import-legacy-settings", () => {
 
   test("a writing style your team sets keeps winning: preferences.md is not copied", async () => {
     const seeded = seedOrg({
-      layout: ORG_LAYOUT,
+      layout: UNSIGNED_LAYOUT,
       org: "acme",
       username: "dev1",
       roster: [{ username: "dev1", teams: ["widgets"] }],

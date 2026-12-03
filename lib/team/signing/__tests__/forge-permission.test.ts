@@ -95,6 +95,18 @@ describe("repoLevel: GitLab", () => {
     expect(await repoLevel(p, ref, "dev1")).toBe("none");
   });
 
+  test("a personal namespace's owner, whom GitLab shows as Maintainer (40) on older projects, is admin; another Maintainer there is push", async () => {
+    const { p, ref } = FORGES.gitlab({ users: [...USERS, "acme"], personalNamespace: true, members: { me: { level: "admin" }, acme: { level: "admin", gitlabLevel: 40 }, dev1: { level: "admin", gitlabLevel: 40 } } });
+    expect(await repoLevel(p, ref, "acme")).toBe("admin");
+    expect(await repoLevel(p, ref, "ACME")).toBe("admin");
+    expect(await repoLevel(p, ref, "dev1")).toBe("push");
+  });
+
+  test("a Maintainer whose name matches a group's path is still push", async () => {
+    const { p, ref } = FORGES.gitlab({ users: [...USERS, "acme"], members: { me: { level: "admin" }, acme: { level: "admin", gitlabLevel: 40 } } });
+    expect(await repoLevel(p, ref, "acme")).toBe("push");
+  });
+
   test("an account the forge does not know is none", async () => {
     const { p, ref } = FORGES.gitlab({ users: USERS, members: { me: { level: "admin" } } });
     expect(await repoLevel(p, ref, "nobody")).toBe("none");
