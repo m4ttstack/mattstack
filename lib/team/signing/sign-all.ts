@@ -92,6 +92,17 @@ export async function commitSignedState(git: Git, dir: string, message: string):
   return (await must(git, ["rev-parse", "HEAD"])).trim();
 }
 
+/**
+ * Takes back `commit` only while it is still HEAD and the copy holds no changes, so a commit or an edit made during a slow
+ * step is never reset away; false when it left the copy alone.
+ */
+export async function dropSignedStateIfUnchanged(git: Git, commit: string, to: string): Promise<boolean> {
+  if ((await must(git, ["rev-parse", "HEAD"])).trim() !== commit) return false;
+  if ((await must(git, ["status", "--porcelain", "--untracked-files=no"])).trim() !== "") return false;
+  await dropSignedState(git, to);
+  return true;
+}
+
 /** Takes back a signed state commitSignedState made that was not published: the clone goes back to `to`. */
 export async function dropSignedState(git: Git, to: string): Promise<void> {
   await must(git, ["reset", "-q", "--hard", to]);

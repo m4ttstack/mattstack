@@ -4,6 +4,7 @@ import { orgDir } from "../lib/rt-paths.ts";
 import { createRealProbes } from "../lib/setup/probes.ts";
 import { shellQuote } from "../lib/team/org-branch.ts";
 import { ORG_CLONE_FOLDERS } from "../lib/team/org-clone.ts";
+import { KEYS_REL } from "../lib/team/signing/manifest.ts";
 import { conversionReviewBlocks, planSignedConversion, resumeSignedConversion, unpublishedConversion, SignedConversionRefusal, writeSignedConversion, type ConversionPlan } from "../lib/team/signed-conversion.ts";
 import { forgeRefOf } from "../lib/team/signing/forge-call.ts";
 import { listSigningKeys } from "../lib/team/signing/forge-keys.ts";
@@ -105,7 +106,13 @@ async function main(): Promise<void> {
     done = await guarded(() => writeSignedConversion({ plan, signer, confirm: confirmAtTerminal, rtCredential: token !== null }));
   } catch (err) {
     const reached = repo.git("rev-parse", "HEAD").trim();
-    if (reached !== start || repo.git("status", "--porcelain").trim() !== "") {
+    // Only the files the conversion writes may be reset away; anything else changed meanwhile keeps the clone as it is.
+    const changed = repo.git("status", "--porcelain").split("\n").filter((l) => l.trim() !== "").map((l) => l.slice(3));
+    const own = (path: string) => path === KEYS_REL || path === "mattstack/mattstack.jsonc" || (path.startsWith("mattstack/") && path.endsWith("/manifest.json"));
+    if (changed.some((path) => !own(path))) {
+      throw new UserActionableError("move-stopped", "The conversion stopped partway, and the clone has other changes made meanwhile, so rt left it as it is", {}, { log: errorText(err), next: `git -C ${shellQuote(repo.path)} status` });
+    }
+    if (reached !== start || changed.length > 0) {
       try {
         repo.git("reset", "-q", "--hard", start);
         // A record or marker written for the commit the reset drops would read the org as signed.

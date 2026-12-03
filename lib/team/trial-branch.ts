@@ -30,7 +30,7 @@ import { scopesAt } from "./signing/scopes.ts";
 import { manifestHash, manifestPath, parseManifest, sameFiles } from "./signing/manifest.ts";
 import { orgStateAt } from "./signing/org-state.ts";
 import { realOrgSigning, type OrgSigning } from "./signing/org-writes.ts";
-import { dropSignedState, recordSignedOrigin } from "./signing/sign-all.ts";
+import { dropSignedState, dropSignedStateIfUnchanged, recordSignedOrigin } from "./signing/sign-all.ts";
 import { bareKey, type Signer } from "./signing/sshsig.ts";
 import { forgetRecordStartingAt, forgetTrustRecord, loadTrustRecord, saveTrustRecord, withTrustLock, type TrustRecord } from "./signing/trust-store.ts";
 import type { ScopeId } from "./signing/types.ts";
@@ -192,14 +192,15 @@ async function signAndPublish(o: TrialSign): Promise<void> {
   const scopes = Object.keys(dataRecord.state.scopes) as ScopeId[];
   const made = await commitSigned({ git, p, dir, org: slug, record: seed, signer, identity: dataRecord.identity, branch: name, message: `org: sign the ${name} trial for its own name`, baseOverride: dataRecord.state.scopes, force: scopes, ...(live === null ? {} : { live }) });
   if (made.commit === null || made.held.length > 0) {
-    if (made.commit !== null) await dropSignedState(git, before);
+    if (made.commit !== null) await dropSignedStateIfUnchanged(git, made.commit, before);
     throw new UserActionableError("trial-branch-unsigned", `rt switched to ${name} but could not sign it for its own name`, {}, { why: made.held.map((h) => h.why).join(" ") || "Nothing was signed.", next: `rt team branch use ${name}` });
   }
   // Recorded before it leaves, so origin never holds a signed trial this Mac has no record of; a failed push takes both back.
   try {
     await recordSignedOrigin({ git, org: slug, identity: dataRecord.identity, branch: name, commit: made.commit, bootstrap: false });
   } catch (err) {
-    await dropSignedState(git, before);
+    // A copy that changed during the slow record step keeps the commit; the next use signs again from what is there.
+    await dropSignedStateIfUnchanged(git, made.commit, before);
     await forgetRecordStartingAt(slug, name, made.commit).catch(() => undefined);
     throw err;
   }
@@ -231,7 +232,7 @@ async function publishSigned(o: { p: Probes; slug: string; dir: string; name: st
   throw new UserActionableError("trial-branch-failed", `rt could not publish the ${name} trial it signed`, {}, { next: `rt team branch use ${name}`, log });
 }
 
-/** A trial this Mac signed and recorded whose push never reached origin: its record starts at the local trial branch's tip, which origin's branch does not hold. */
+/** A trial this Mac signed and recorded whose push never reached origin: its record starts at the local trial branch's tip or under it, and origin's branch does not hold that commit. */
 async function stoppedTrial(p: Probes, slug: string, dir: string, name: string): Promise<string | null> {
   let record: TrustRecord | null;
   try {
@@ -241,7 +242,9 @@ async function stoppedTrial(p: Probes, slug: string, dir: string, name: string):
   }
   if (record === null) return null;
   const local = await p.exec(["git", "rev-parse", "--verify", "-q", `refs/heads/${name}^{commit}`], { cwd: dir, env: ENV });
-  if (local.code !== 0 || local.stdout.trim() !== record.state.start) return null;
+  if (local.code !== 0) return null;
+  // The local trial tip is the signed commit, or holds commits made on top of it, which stay where they are.
+  if (local.stdout.trim() !== record.state.start && !(await isAncestor(gitAt(dir), record.state.start, local.stdout.trim()).catch(() => false))) return null;
   const origin = await p.exec(["git", "rev-parse", "--verify", "-q", `refs/remotes/origin/${name}`], { cwd: dir, env: ENV });
   if (origin.code === 0 && (await isAncestor(gitAt(dir), record.state.start, origin.stdout.trim()).catch(() => false))) return null;
   return record.state.start;

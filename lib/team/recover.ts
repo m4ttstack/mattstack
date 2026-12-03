@@ -21,7 +21,7 @@ import { teamLinkRefusal, type OrgState } from "./signing/authority.ts";
 import { isAncestor, revList, type Git } from "./signing/git.ts";
 import { scopesAt, type ScopeSnapshot } from "./signing/scopes.ts";
 import { signScope } from "./signing/sign-scope.ts";
-import { commitSignedState, dropSignedState, forgetSignedOrigin, recordSignedOrigin } from "./signing/sign-all.ts";
+import { commitSignedState, dropSignedState, dropSignedStateIfUnchanged, forgetSignedOrigin, recordSignedOrigin } from "./signing/sign-all.ts";
 import { bootstrappedPath, trustOrgDir } from "../../packages/rt-client/src/settings/trust-paths.ts";
 import { bareKey, fingerprintOf, verifySig, type Signer } from "./signing/sshsig.ts";
 import { applyWalk, loadTrustRecord, StaleWalkError, writeFileDurably, type TrustRecord } from "./signing/trust-store.ts";
@@ -316,9 +316,11 @@ export async function recoverOrg(o: RecoverInput): Promise<RecoverResult> {
     walked = await walk({ git, identity: o.identity, branch: o.branch, state: record.state, tip: commit, live, choices: record.choices });
     const outcome = walked.outcomes.org;
     if (outcome?.kind !== "accepted" || outcome.link.commit !== commit) {
-      await dropSignedState(git, tip);
+      const dropped = await dropSignedStateIfUnchanged(git, commit, tip);
       clearPending(o.org);
-      refuse("recover-not-accepted", "This Mac's own check does not accept the recovery, so rt took it back", outcome === undefined ? undefined : `The org reads as ${outcome.kind.replace("-", " ")}.`);
+      const reads = outcome === undefined ? "" : `The org reads as ${outcome.kind.replace("-", " ")}. `;
+      if (!dropped) refuse("recover-not-accepted", "This Mac's own check does not accept the recovery, and your copy changed meanwhile, so rt left the commit in place", `${reads}Move your changes aside, then take the recovery commit back yourself.`, `git -C ${o.dir} reset --keep ${tip}`);
+      refuse("recover-not-accepted", "This Mac's own check does not accept the recovery, so rt took it back", reads.trim() || undefined);
     }
   }
   // Without a record, this Mac records the recovery before it leaves, as the conversion does: a save that fails then
@@ -328,10 +330,12 @@ export async function recoverOrg(o: RecoverInput): Promise<RecoverResult> {
     try {
       saved = await recordSignedOrigin({ git, org: o.org, identity: o.identity, branch: o.branch, commit });
     } catch (err) {
-      await dropSignedState(git, tip);
+      const dropped = await dropSignedStateIfUnchanged(git, commit, tip);
       const undone = await alsoUndo(() => undoRecord(o.org, o.branch, commit, marked));
       clearPending(o.org);
-      throw new UserActionableError("recover-not-recorded", "rt could not record the recovery on this Mac, so it took it back and nothing changed", {}, { log: `${err instanceof Error ? err.message : String(err)}${undone}` });
+      const log = `${err instanceof Error ? err.message : String(err)}${undone}`;
+      if (!dropped) throw new UserActionableError("recover-not-recorded", "rt could not record the recovery on this Mac, and your copy changed meanwhile, so rt left the commit in place", {}, { why: "Move your changes aside, then take the recovery commit back yourself.", next: `git -C ${o.dir} reset --keep ${tip}`, log });
+      throw new UserActionableError("recover-not-recorded", "rt could not record the recovery on this Mac, so it took it back and nothing changed", {}, { log });
     }
   }
   const pushed = await pushRecovery(o, commit);

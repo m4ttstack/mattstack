@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { bootstrappedPath, trustBranchDir, trustRecordPath } from "../../../../packages/rt-client/src/settings/trust-paths.ts";
@@ -10,7 +10,7 @@ import { gitAt } from "../git.ts";
 import { KEYS_REL, manifestHash, signedBytes } from "../manifest.ts";
 import { scopesAt } from "../scopes.ts";
 import { checkShape } from "../sign-scope.ts";
-import { forgetSignedOrigin, recordSignedOrigin, signAllScopes } from "../sign-all.ts";
+import { dropSignedStateIfUnchanged, forgetSignedOrigin, recordSignedOrigin, signAllScopes } from "../sign-all.ts";
 import { fileSigner, verifySig, type Signer } from "../sshsig.ts";
 import { loadTrustRecord, withTrustLock, writeFileDurably } from "../trust-store.ts";
 import type { OrgIdentity } from "../types.ts";
@@ -41,6 +41,22 @@ async function signedWorld() {
 }
 
 const show = (w: ReturnType<typeof orgWorld>, path: string) => w.git("show", `HEAD:${path}`);
+
+describe("dropSignedStateIfUnchanged", () => {
+  test("takes back a signed commit only while it is HEAD and the copy is clean", async () => {
+    const { w, git, commit } = await signedWorld();
+    const parent = w.git("rev-parse", "HEAD~1").trim();
+    writeFileSync(join(w.root, "mattstack/org/settings.org.jsonc"), "{}\n// edited meanwhile\n");
+    expect(await dropSignedStateIfUnchanged(git, commit, parent)).toBe(false);
+    expect(w.git("rev-parse", "HEAD").trim()).toBe(commit);
+    w.git("checkout", "--", "mattstack/org/settings.org.jsonc");
+    w.git("commit", "-q", "--allow-empty", "-m", "on top");
+    expect(await dropSignedStateIfUnchanged(git, commit, parent)).toBe(false);
+    w.git("reset", "-q", "--hard", commit);
+    expect(await dropSignedStateIfUnchanged(git, commit, parent)).toBe(true);
+    expect(w.git("rev-parse", "HEAD").trim()).toBe(parent);
+  });
+});
 
 describe("signAllScopes", () => {
   test("every scope is signed at seq 1 and verifies, with the key directory and layout 6 in the same commit", async () => {
