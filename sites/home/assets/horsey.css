@@ -116,31 +116,6 @@
   background: var(--brand-signal);
 }
 
-/* Suite lockup: robo-pony, "horsey", the tool name in signal. */
-.horsey-suite {
-  --s: 32px;
-  display: inline-flex;
-  align-items: center;
-  gap: round(calc(var(--s) * 0.375), 1px);
-  font-family: var(--font-mono);
-  font-weight: 700;
-  font-size: var(--s);
-  letter-spacing: -0.02em;
-  line-height: 1;
-  --horsey-pad: round(calc(var(--s) * 0.4), 1px) round(calc(var(--s) * 0.5), 1px);
-  --horsey-r: round(calc(var(--s) * 0.3), 1px);
-}
-.horsey-suite .horsey-mark {
-  width: round(calc(var(--s) * 1.06), 1px);
-  height: round(calc(var(--s) * 1.06), 1px);
-}
-.horsey-suite-name {
-  color: var(--brand-paper);
-}
-.horsey-suite-tool {
-  color: var(--brand-signal);
-}
-
 @keyframes horsey-blink {
   0%,
   49% {
