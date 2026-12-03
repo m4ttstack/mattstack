@@ -3,9 +3,9 @@ import type * as Preset from "@docusaurus/preset-classic";
 import { prismTheme } from "./src/prism-theme";
 
 const config: Config = {
-  title: "mattstack",
+  title: "horsey",
   tagline: "An agentic application stack for engineers.",
-  favicon: "img/app-icon.png",
+  favicon: "img/favicon.svg",
   headTags: [
     { tagName: "link", attributes: { rel: "preconnect", href: "https://fonts.googleapis.com" } },
     { tagName: "link", attributes: { rel: "preconnect", href: "https://fonts.gstatic.com", crossorigin: "anonymous" } },
@@ -13,7 +13,7 @@ const config: Config = {
       tagName: "link",
       attributes: {
         rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap",
+        href: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap",
       },
     },
   ],
@@ -62,11 +62,11 @@ const config: Config = {
     footer: {
       style: "light",
       links: [
-        { label: "mattstack.dev", href: "https://mattstack.dev" },
+        { label: "horsey", href: "https://mattstack.dev" },
         { label: "GitHub", href: "https://github.com/m4ttstack/mattstack" },
         { label: "Releases", href: "https://github.com/m4ttstack/mattstack/releases" },
       ],
-      copyright: "mattstack",
+      copyright: "horsey, made by mattstack",
     },
     prism: {
       theme: prismTheme,

@@ -3,16 +3,16 @@
 /* html[data-theme] outranks Infima's own [data-theme="dark"] block. */
 :root,
 html[data-theme] {
-  --ifm-color-primary: #e64980;
-  --ifm-color-primary-dark: #e22e6d;
-  --ifm-color-primary-darker: #e12164;
-  --ifm-color-primary-darkest: #ba1a52;
-  --ifm-color-primary-light: #ea6493;
-  --ifm-color-primary-lighter: #eb719c;
-  --ifm-color-primary-lightest: #f199b8;
+  --ifm-color-primary: #0b7a4d;
+  --ifm-color-primary-dark: #0a6e45;
+  --ifm-color-primary-darker: #096841;
+  --ifm-color-primary-darkest: #085536;
+  --ifm-color-primary-light: #0c8655;
+  --ifm-color-primary-lighter: #0d8c59;
+  --ifm-color-primary-lightest: #0f9f65;
   --ifm-font-family-base: "Inter", system-ui, -apple-system, "Segoe UI", Helvetica, sans-serif;
   --ifm-heading-font-family: var(--ifm-font-family-base);
-  --ifm-font-family-monospace: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --ifm-font-family-monospace: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --ifm-heading-font-weight: 700;
   --ifm-h1-font-size: 2.375rem;
   --ifm-h2-font-size: 1.5rem;
@@ -59,6 +59,16 @@ html[data-theme] {
   --docusaurus-highlighted-code-line-bg: var(--ms-accent-wash);
 }
 
+html[data-theme="dark"] {
+  --ifm-color-primary: #3ddc97;
+  --ifm-color-primary-dark: #27d68a;
+  --ifm-color-primary-darker: #25ca83;
+  --ifm-color-primary-darkest: #1ea76c;
+  --ifm-color-primary-light: #53e0a4;
+  --ifm-color-primary-lighter: #5ee2a9;
+  --ifm-color-primary-lightest: #7fe8ba;
+}
+
 body {
   -webkit-font-smoothing: antialiased;
 }
@@ -100,22 +110,37 @@ h3 {
   color: var(--ms-fg);
 }
 
-.ms-brand .navbar__logo {
-  width: 26px;
-  height: 26px;
-  margin: 0;
-  border-radius: 7px;
+/* The robo-pony alone: on a dark page the page is its ink; in the light theme
+   it carries its own ink tile, padded 0.18 of its size, corners 22.5%. */
+.horsey-mark-tile {
+  display: inline-flex;
+  border-radius: 22.5%;
+}
+
+[data-theme="light"] .horsey-mark-tile {
+  padding: 5px;
+  background: var(--ms-brand-ink);
+}
+
+.horsey-mark {
+  display: block;
+  width: 28px;
+  height: 28px;
+}
+
+.horsey-mark-body {
+  fill: var(--ms-brand-signal);
+}
+
+.horsey-mark-face {
+  fill: var(--ms-brand-ink);
 }
 
 .brand-name {
+  font-family: var(--ifm-font-family-monospace);
   font-size: 16px;
   font-weight: 700;
-  letter-spacing: -0.3px;
-}
-
-.brand-name em {
-  font-style: normal;
-  color: var(--ms-accent);
+  letter-spacing: -0.03em;
 }
 
 .navbar__link {
