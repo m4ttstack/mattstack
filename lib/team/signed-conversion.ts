@@ -177,6 +177,12 @@ export function conversionReviewBlocks(plan: ConversionPlan): Block[] {
   return blocks;
 }
 
+/** Whether origin holds `commit`: its tip is it, or builds on it (a teammate's push that followed). */
+async function landedOn(git: Git, commit: string, tip: string | null): Promise<boolean> {
+  if (tip === null || tip === "") return false;
+  return tip === commit || (await git.run(["merge-base", "--is-ancestor", commit, tip])).code === 0;
+}
+
 /** `rtCredential`: name `rt git credential` as the helper, so git uses rt's forge token for origin's host. */
 async function gitArgs(dir: string, args: string[], rtCredential: boolean): Promise<{ argv: [string, ...string[]]; env: Record<string, string> }> {
   const remote = (await read(gitAt(dir), ["config", "--get", "remote.origin.url"]))?.trim() ?? null;
@@ -239,7 +245,7 @@ export async function writeSignedConversion(o: {
     await (o.push ?? ((d, b) => gitPush(d, b, rtCredential)))(plan.dir, plan.branch);
   } catch (err) {
     // A push can land and still report an error (a connection dropped after the ref moved): origin then holds the conversion.
-    if ((await originTip(plan.dir, plan.branch).catch(() => null)) === signedAt) return { commit: signedAt, record };
+    if (await landedOn(git, signedAt, await originTip(plan.dir, plan.branch).catch(() => null))) return { commit: signedAt, record };
     await dropSignedState(git, plan.head);
     const undone = await forgetSignedOrigin(plan.org, plan.branch, signedAt).then(() => "", (e: unknown) => ` rt could not take back this Mac's record of it (${e instanceof Error ? e.message : String(e)}).`);
     throw new SignedConversionRefusal("The push did not go through, so rt took the conversion back", `${err instanceof Error ? err.message : String(err)}. Nothing changed on origin; run the script again.${undone}`);
@@ -279,14 +285,13 @@ export async function resumeSignedConversion(o: { dir: string; org: string; bran
   const originTip = o.originTip ?? ((d: string, b: string) => fetchOriginTip(d, b, rtCredential));
   const parent = (await read(git, ["rev-parse", `${o.head}^`]))?.trim() ?? "";
   const tip = await originTip(o.dir, o.branch);
-  // Origin holds the conversion when its tip is it or builds on it (a push that landed before a teammate's).
-  if (tip !== "" && (tip === o.head || (await git.run(["merge-base", "--is-ancestor", o.head, tip])).code === 0)) return { published: o.head };
+  if (await landedOn(git, o.head, tip)) return { published: o.head };
   if (tip === parent) {
     try {
       await (o.push ?? ((d, b) => gitPush(d, b, rtCredential)))(o.dir, o.branch);
       return { published: o.head };
     } catch (err) {
-      if ((await originTip(o.dir, o.branch).catch(() => null)) === o.head) return { published: o.head };
+      if (await landedOn(git, o.head, await originTip(o.dir, o.branch).catch(() => null))) return { published: o.head };
       throw new SignedConversionRefusal("The push did not go through, so the conversion is still waiting on this Mac", `${err instanceof Error ? err.message : String(err)}. Run the script again with --write to retry.`);
     }
   }

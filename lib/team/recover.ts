@@ -18,7 +18,7 @@ import { childEnv, runCapture } from "../subprocess.ts";
 import { KEYS_REL, manifestHash, manifestPath, parseManifest, sameFiles, serializeManifest, signedBytes } from "./signing/manifest.ts";
 import { orgStateAt } from "./signing/org-state.ts";
 import { teamLinkRefusal, type OrgState } from "./signing/authority.ts";
-import { revList, type Git } from "./signing/git.ts";
+import { isAncestor, revList, type Git } from "./signing/git.ts";
 import { scopesAt, type ScopeSnapshot } from "./signing/scopes.ts";
 import { signScope } from "./signing/sign-scope.ts";
 import { commitSignedState, dropSignedState, forgetSignedOrigin, recordSignedOrigin } from "./signing/sign-all.ts";
@@ -318,9 +318,10 @@ export async function recoverOrg(o: RecoverInput): Promise<RecoverResult> {
   try {
     await (o.push ?? gitPush)(o.dir, o.branch);
   } catch (err) {
-    // A push can land and still report an error (a connection dropped after the ref moved): origin then holds the recovery.
+    // A push can land and still report an error (a connection dropped after the ref moved): origin then holds the recovery,
+    // at its tip or under a teammate's push that followed.
     const landed = await (o.originTip ?? ((_d: string, b: string) => fetchedTip(git, b)))(o.dir, o.branch).catch(() => null);
-    if (landed === commit) return finish(o, { commit, record, walked, saved, prior, teams, dropped: recovered.dropped });
+    if (landed !== null && (landed === commit || (await isAncestor(git, commit, landed).catch(() => false)))) return finish(o, { commit, record, walked, saved, prior, teams, dropped: recovered.dropped });
     await dropSignedState(git, tip);
     const undone = record === null ? await alsoUndo(() => undoRecord(o.org, o.branch, commit, marked)) : "";
     throw new UserActionableError("recover-push-failed", "rt could not push the recovery, so it took it back and nothing changed", {}, { log: `${err instanceof Error ? err.message : String(err)}${undone}` });

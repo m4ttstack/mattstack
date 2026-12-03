@@ -136,6 +136,21 @@ describe("writing", () => {
     expect(existsSync(bootstrappedPath("acme"))).toBe(true);
   });
 
+  test("a push that landed, with a teammate's push on top before the error came back, keeps the conversion", async () => {
+    const w = world();
+    const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });
+    const push = async (_dir: string, branch: string) => {
+      w.git("push", "-q", "origin", `HEAD:refs/heads/${branch}`);
+      const signed = w.git("rev-parse", "HEAD").trim();
+      const onTop = w.git("commit-tree", `${signed}^{tree}`, "-p", signed, "-m", "a teammate's change").trim();
+      w.git("push", "-q", "origin", `${onTop}:refs/heads/${branch}`);
+      throw new Error("the connection dropped after the push");
+    };
+    const done = await writeSignedConversion({ plan, signer: dev1, confirm: async () => true, push });
+    if (!("commit" in done)) throw new Error("declined");
+    expect(loadTrustRecord("acme", "main")?.state.start).toBe(done.commit);
+  });
+
   test("a teammate's push that lands after the review is caught after the confirmation, before anything is signed", async () => {
     const w = world();
     const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });

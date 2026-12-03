@@ -178,6 +178,22 @@ describe("rt team recover", () => {
     expect(loadTrustRecord("acme", "main")?.state.start).toBe(head(w));
   });
 
+  test("a push that landed, with a teammate's push on top before the error came back, keeps the recovery", async () => {
+    const { w, deps } = await world();
+    gone(w, "owner1", "dev1");
+    let recovery = "";
+    const push = async (_dir: string, branch: string) => {
+      w.git_("push", "-q", "origin", `HEAD:refs/heads/${branch}`);
+      recovery = head(w);
+      const onTop = w.git_("commit-tree", `${recovery}^{tree}`, "-p", recovery, "-m", "a teammate's change").trim();
+      w.git_("push", "-q", "origin", `${onTop}:refs/heads/${branch}`);
+      throw new Error("the connection dropped after the push");
+    };
+    await teamRecover(["--owners", "itadmin", "--yes"], {}, { ...deps, push });
+    expect(head(w)).toBe(recovery);
+    expect(loadTrustRecord("acme", "main")?.state.start).toBe(recovery);
+  });
+
   test("a save another writer makes while the recovery is pushed is walked again, and the recovery is still recorded", async () => {
     const { w, deps } = await world();
     await walkToHead(w);
