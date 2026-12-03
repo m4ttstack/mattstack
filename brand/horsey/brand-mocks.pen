@@ -9894,6 +9894,16 @@
                           ],
                           "width": 3.34,
                           "height": 1.7300000000000002
+                        },
+                        {
+                          "type": "ellipse",
+                          "id": "R7K6V",
+                          "x": 6.34,
+                          "y": 7,
+                          "name": "Glint",
+                          "fill": "$menubarText",
+                          "width": 0.5900000000000001,
+                          "height": 0.5900000000000001
                         }
                       ]
                     },
@@ -10633,7 +10643,7 @@
               "id": "K5DAKU",
               "name": "Zoom caption",
               "fill": "$menuQuiet",
-              "content": "18 pt template image, visor cut out, shown at 4x",
+              "content": "18 pt template image, visor cut out with glint, shown at 4x",
               "fontFamily": "Inter",
               "fontSize": 12,
               "fontWeight": "normal"
@@ -10767,6 +10777,16 @@
                           "fill": "$menubar",
                           "width": 13.36,
                           "height": 6.920000000000001
+                        },
+                        {
+                          "type": "ellipse",
+                          "id": "eFQaO",
+                          "x": 25.36,
+                          "y": 28,
+                          "name": "Glint",
+                          "fill": "$menubarText",
+                          "width": 2.3600000000000003,
+                          "height": 2.3600000000000003
                         }
                       ]
                     }
@@ -10897,6 +10917,16 @@
                           ],
                           "width": 13.36,
                           "height": 6.920000000000001
+                        },
+                        {
+                          "type": "ellipse",
+                          "id": "l3tYv3",
+                          "x": 25.36,
+                          "y": 28,
+                          "name": "Glint",
+                          "fill": "$menubarText",
+                          "width": 2.3600000000000003,
+                          "height": 2.3600000000000003
                         }
                       ]
                     },
@@ -11182,6 +11212,16 @@
                           ],
                           "width": 3.34,
                           "height": 1.7300000000000002
+                        },
+                        {
+                          "type": "ellipse",
+                          "id": "j9cWBQ",
+                          "x": 6.34,
+                          "y": 7,
+                          "name": "Glint",
+                          "fill": "$menubarText",
+                          "width": 0.5900000000000001,
+                          "height": 0.5900000000000001
                         }
                       ]
                     },
@@ -11921,7 +11961,7 @@
               "id": "TblUM",
               "name": "Zoom caption",
               "fill": "$menuQuiet",
-              "content": "18 pt template image, visor cut out, shown at 4x",
+              "content": "18 pt template image, visor cut out with glint, shown at 4x",
               "fontFamily": "Inter",
               "fontSize": 12,
               "fontWeight": "normal"
@@ -12055,6 +12095,16 @@
                           "fill": "$menubar",
                           "width": 13.36,
                           "height": 6.920000000000001
+                        },
+                        {
+                          "type": "ellipse",
+                          "id": "qnVDr",
+                          "x": 25.36,
+                          "y": 28,
+                          "name": "Glint",
+                          "fill": "$menubarText",
+                          "width": 2.3600000000000003,
+                          "height": 2.3600000000000003
                         }
                       ]
                     }
@@ -12185,6 +12235,16 @@
                           ],
                           "width": 13.36,
                           "height": 6.920000000000001
+                        },
+                        {
+                          "type": "ellipse",
+                          "id": "c6eABZ",
+                          "x": 25.36,
+                          "y": 28,
+                          "name": "Glint",
+                          "fill": "$menubarText",
+                          "width": 2.3600000000000003,
+                          "height": 2.3600000000000003
                         }
                       ]
                     },
