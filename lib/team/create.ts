@@ -348,7 +348,13 @@ async function signNewOrg(p: Probes, slug: string, username: string, remote: str
   }
   await recordSignedOrigin({ git, org: slug, identity, branch, commit });
   updateTeamLocal(p, slug, { signingPending: undefined });
-  return registerUnlisted(p, remote, username, signer.publicKey, signing, listed);
+  return settleKey(p, slug, await registerUnlisted(p, remote, username, signer.publicKey, signing, listed));
+}
+
+/** Keeps a refused registration on record, so the next create or setup run asks again; returns why it was refused. */
+function settleKey(p: Probes, slug: string, refused: string | undefined): string | undefined {
+  updateTeamLocal(p, slug, { keyRegistrationPending: refused === undefined ? undefined : true });
+  return refused;
 }
 
 /** Puts `publicKey` on the creator's forge account unless the forge already lists it; returns why that did not happen. */
@@ -365,7 +371,13 @@ async function registerUnlisted(p: Probes, remote: string, username: string, pub
  * its org link is signed with this Mac's key for the creator, so fetched state is never recorded unchecked.
  */
 async function finishSigning(p: Probes, slug: string, username: string, remote: string, signed: SignedCreate): Promise<string | undefined> {
-  if (signed.layout < SIGNED_LAYOUT || readTeamLocal(p, slug).signingPending !== true) return undefined;
+  if (signed.layout < SIGNED_LAYOUT) return undefined;
+  const local = readTeamLocal(p, slug);
+  if (local.signingPending !== true) {
+    if (local.keyRegistrationPending !== true) return undefined;
+    const mine = await signed.signing.ownKey();
+    return mine === null ? undefined : settleKey(p, slug, await registerUnlisted(p, remote, username, mine, signed.signing));
+  }
   const cwd = orgDirUnder(p.home, slug);
   const marker = await p.exec(["git", "show", `HEAD:${SCAFFOLD_MARKER}`], { cwd });
   const atHead = marker.code === 0 ? markerLayoutOf(marker.stdout) : null;
@@ -384,7 +396,7 @@ async function finishSigning(p: Probes, slug: string, username: string, remote: 
   if (org === null || mine === null || !sameUser(org.body.signer.username, username) || org.body.signer.fingerprint !== (await fingerprintOf(mine))) return;
   await recordSignedOrigin({ git: gitAt(cwd), org: slug, identity: orgIdentityFor(remote), branch, commit: head.stdout.trim() });
   updateTeamLocal(p, slug, { signingPending: undefined });
-  return registerUnlisted(p, remote, username, mine, signed.signing);
+  return settleKey(p, slug, await registerUnlisted(p, remote, username, mine, signed.signing));
 }
 
 /** `main`'s pointer carries the marker's layout, so at a signed layout it waits until the org is signed. */

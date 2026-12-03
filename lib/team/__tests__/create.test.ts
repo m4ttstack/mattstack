@@ -830,6 +830,21 @@ describe("an org created at the signed layout (seam forces layout 6)", () => {
     expect(loadTrustRecord("acme", "mattstack")).not.toBeNull();
   });
 
+  test("a key the forge refused is asked again on the next create run until it is on the forge", async () => {
+    const p = probes();
+    const first = await createTeam(p, { name: "Acme", remote: REMOTE, others: false }, new FakeAgeKeySeam(), signedSeams([], async () => ({ refused: "no token" })));
+    expect(first.keyUnregistered).toBe("no token");
+    registered.length = 0;
+    const again = await createTeam(p, { name: "Acme", remote: REMOTE, others: false }, new FakeAgeKeySeam(), signedSeams([], async () => ({ refused: "still no token" })));
+    expect(again.keyUnregistered).toBe("still no token");
+    expect(registered).toEqual([{ username: "dev1", publicKey: creator.publicKey }]);
+    const done = await createTeam(p, { name: "Acme", remote: REMOTE, others: false }, new FakeAgeKeySeam(), signedSeams());
+    expect(done.keyUnregistered).toBeUndefined();
+    registered.length = 0;
+    await createTeam(p, { name: "Acme", remote: REMOTE, others: false }, new FakeAgeKeySeam(), signedSeams());
+    expect(registered).toEqual([]);
+  });
+
   test("a remote with no forge identity refuses a signed create before naming the remote, so a forge remote works next", async () => {
     const origin = join(root, "origin.git");
     await expect(createTeam(probes(), { name: "Acme", remote: origin, others: false }, new FakeAgeKeySeam(), signedSeams())).rejects.toMatchObject({ code: "create-unsigned-remote" });
