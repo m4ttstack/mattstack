@@ -20,7 +20,7 @@ import { orgIdentityOf } from "./signing/anchor.ts";
 import { MARKER_REL, markerLayoutOf, type KeyDirectory } from "./signing/authority.ts";
 import { gitAt, type Git } from "./signing/git.ts";
 import { scopeOf } from "./signing/scopes.ts";
-import { commitSignedState, dropSignedState, forgetSignedOrigin, recordSignedOrigin, signAllScopes } from "./signing/sign-all.ts";
+import { commitSignedState, forgetSignedOrigin, recordSignedOrigin, signAllScopes, takeBackSignedState } from "./signing/sign-all.ts";
 import { bareKey, type Signer } from "./signing/sshsig.ts";
 import { loadTrustRecord, writeFileDurably, type TrustRecord } from "./signing/trust-store.ts";
 import { manifestPath, parseManifest } from "./signing/manifest.ts";
@@ -80,9 +80,16 @@ async function lastRolesChange(git: Git, head: string): Promise<ConversionPlan["
   return null;
 }
 
+/** The review must show every file it signs, so a read that fails refuses rather than showing fewer. */
+async function mustList(git: Git, args: string[]): Promise<string> {
+  const out = await read(git, args);
+  if (out === null) throw new SignedConversionRefusal("rt could not list the files the review shows, so nothing was signed", "git could not read the reviewed commit's files or history on this clone. Check it with git fsck, then run this again.");
+  return out;
+}
+
 /** Each tracked file's last author, from one pass over the history. */
 async function lastAuthors(git: Git, head: string): Promise<Map<string, string>> {
-  const log = (await read(git, ["-c", "core.quotePath=false", "log", "--format=%x01%an", "--name-only", head])) ?? "";
+  const log = await mustList(git, ["-c", "core.quotePath=false", "log", "--format=%x01%an", "--name-only", head]);
   const authors = new Map<string, string>();
   let author = "";
   for (const line of log.split("\n")) {
@@ -147,7 +154,7 @@ export async function planSignedConversion(o: { dir: string; admin: string; forg
 
   const teams = Object.keys(roles.teams).sort();
   const authors = await lastAuthors(git, head);
-  const files = ((await read(git, ["-c", "core.quotePath=false", "ls-tree", "-r", "--name-only", head])) ?? "").split("\n").filter((l) => l !== "");
+  const files = (await mustList(git, ["-c", "core.quotePath=false", "ls-tree", "-r", "--name-only", head])).split("\n").filter((l) => l !== "");
   const byScope = new Map<ScopeId, { path: string; author: string }[]>([["org", []], ...teams.map((t) => [`team:${t}` as ScopeId, []] as [ScopeId, { path: string; author: string }[]])]);
   for (const path of files) byScope.get(scopeOf(path, teams))!.push({ path, author: authors.get(path) ?? "unknown" });
   return {
@@ -212,9 +219,12 @@ async function gitArgs(dir: string, args: string[], rtCredential: boolean): Prom
   return { argv: made.argv as [string, ...string[]], env: made.env };
 }
 
-/** Pushes `commit`, the one signed and recorded, never whatever HEAD reads by then. */
-async function gitPush(dir: string, branch: string, rtCredential: boolean, commit: string): Promise<void> {
-  const { argv, env } = await gitArgs(dir, ["push", "-q", "origin", `${commit}:refs/heads/${branch}`], rtCredential);
+/**
+ * Pushes `commit`, the one signed and recorded, never whatever HEAD reads by then, and only while origin's branch is
+ * still `parent`, the commit it was signed on: origin rewound behind it in the meantime refuses, never restored.
+ */
+async function gitPush(dir: string, branch: string, rtCredential: boolean, commit: string, parent: string): Promise<void> {
+  const { argv, env } = await gitArgs(dir, ["push", "-q", `--force-with-lease=refs/heads/${branch}:${parent}`, "origin", `${commit}:refs/heads/${branch}`], rtCredential);
   const r = await runCapture(argv, { env, stderr: "pipe" });
   if (r.exitCode !== 0) throw new Error(`git push failed (exit ${r.exitCode}): ${r.stderr.trim()}`);
 }
@@ -249,7 +259,7 @@ export async function writeSignedConversion(o: {
     throw new SignedConversionRefusal("The forge does not list this Mac's signing key for you yet", "Every Mac in the org checks the conversion against the keys the forge lists, so register this Mac's key first.", "rt team keys register");
   }
   const git = gitAt(plan.dir);
-  // What is signed is the index, so it must still be exactly the HEAD the review showed.
+  // What is signed is HEAD, so it must still be exactly the commit the review showed, with nothing staged to carry over.
   const head = (await read(git, ["rev-parse", "HEAD"]))?.trim();
   const status = await read(git, ["status", "--porcelain", "--untracked-files=all"]);
   if (head !== plan.head || status !== "") {
@@ -261,7 +271,7 @@ export async function writeSignedConversion(o: {
   if ((await originTip(plan.dir, plan.branch)) !== plan.head) {
     throw new SignedConversionRefusal("Someone published to the org since the review, so nothing was signed", "Run the script again so the review shows what is there now.");
   }
-  // What is signed is the index, so a commit or a staged change made while the admin confirmed would be signed unreviewed.
+  // A commit made while the admin confirmed would move the branch past what was reviewed, so it refuses here too.
   if ((await read(git, ["rev-parse", "HEAD"]))?.trim() !== plan.head || (await branchOf(git)) !== plan.branch || (await read(git, ["status", "--porcelain", "--untracked-files=all"])) !== "") {
     throw new SignedConversionRefusal("The clone changed while you confirmed, so nothing was signed", "Run the script again so the review shows what will be signed.");
   }
@@ -269,7 +279,7 @@ export async function writeSignedConversion(o: {
   // be found and finished; a failure before the commit takes it back.
   let signedAt: string;
   try {
-    const { tree } = await signAllScopes({ git, identity: plan.identity, branch: plan.branch, signer, keys: plan.keys, markerLayout: SIGNED_LAYOUT });
+    const { tree } = await signAllScopes({ git, base: plan.head, identity: plan.identity, branch: plan.branch, signer, keys: plan.keys, markerLayout: SIGNED_LAYOUT });
     writeIntent(plan.org, { branch: plan.branch, parent: plan.head, admin: plan.admin, tree });
     signedAt = await commitSignedState(git, plan.dir, `org: sign the org's data (layout ${SIGNED_LAYOUT})`, { tree, branch: plan.branch, parent: plan.head });
   } catch (err) {
@@ -278,7 +288,7 @@ export async function writeSignedConversion(o: {
   }
   const record = await recordSignedOrigin({ git, org: plan.org, identity: plan.identity, branch: plan.branch, commit: signedAt });
   try {
-    await (o.push ?? ((d, b) => gitPush(d, b, rtCredential, signedAt)))(plan.dir, plan.branch);
+    await (o.push ?? ((d, b) => gitPush(d, b, rtCredential, signedAt, plan.head)))(plan.dir, plan.branch);
   } catch (err) {
     // A push can land and still report an error (a connection dropped after the ref moved): origin then holds the conversion.
     // When origin cannot be read either, the outcome is unknown: the conversion stays, and a rerun with --write settles it.
@@ -290,11 +300,10 @@ export async function writeSignedConversion(o: {
       clearIntent(plan.org);
       return { commit: signedAt, record };
     }
-    // Taking it back resets the clone: a commit or a change made while the push was pending keeps the conversion instead.
-    if ((await read(git, ["rev-parse", "HEAD"]))?.trim() !== signedAt || (await branchOf(git)) !== plan.branch || (await read(git, ["status", "--porcelain", "--untracked-files=all"])) !== "") {
+    // A commit made while the push was pending, or a change to a file the conversion wrote, keeps the conversion instead.
+    if (!(await takeBackSignedState(git, { branch: plan.branch, commit: signedAt, to: plan.head }))) {
       throw new SignedConversionRefusal("The push did not go through, and the clone has changes made since, so rt left the conversion in place", `${err instanceof Error ? err.message : String(err)}. Move those changes aside or discard them, keeping the conversion commit where it is, then run the script again with --write: it publishes the conversion, or takes it back if origin moved.`);
     }
-    await dropSignedState(git, plan.head);
     clearIntent(plan.org);
     const undone = await forgetSignedOrigin(plan.org, plan.branch, signedAt).then(() => "", (e: unknown) => ` rt could not take back this Mac's record of it (${e instanceof Error ? e.message : String(e)}).`);
     throw new SignedConversionRefusal("The push did not go through, so rt took the conversion back", `${err instanceof Error ? err.message : String(err)}. Nothing changed on origin; run the script again.${undone}`);
@@ -352,7 +361,7 @@ export async function resumeSignedConversion(o: { dir: string; org: string; bran
   if (landed === "unknown" && tip !== "" && tip !== parent) throw new SignedConversionRefusal("rt could not tell whether origin holds the stopped conversion, so it stays on this Mac", "Run the script again with --write once git and origin answer.");
   if (tip === parent) {
     try {
-      await (o.push ?? ((d, b) => gitPush(d, b, rtCredential, o.head)))(o.dir, o.branch);
+      await (o.push ?? ((d, b) => gitPush(d, b, rtCredential, o.head, parent)))(o.dir, o.branch);
       clearIntent(o.org);
       return { published: o.head };
     } catch (err) {
@@ -363,11 +372,10 @@ export async function resumeSignedConversion(o: { dir: string; org: string; bran
       throw new SignedConversionRefusal("The push did not go through, so the conversion is still waiting on this Mac", `${err instanceof Error ? err.message : String(err)}. Run the script again with --write to retry.`);
     }
   }
-  // Taking it back resets the clone, so it must still be exactly the stopped conversion, with nothing made since.
-  if ((await read(git, ["rev-parse", "HEAD"]))?.trim() !== o.head || (await branchOf(git)) !== o.branch || (await read(git, ["status", "--porcelain", "--untracked-files=all"])) !== "") {
+  // Taken back only while the branch is still the stopped conversion and the files it wrote are as it wrote them.
+  if (!(await takeBackSignedState(git, { branch: o.branch, commit: o.head, to: parent }))) {
     throw new SignedConversionRefusal("Origin moved since the stopped conversion, but the clone has changes or commits made since, so rt left it as it is", "Move those changes aside or discard them, keeping the conversion commit where it is, then run the script again with --write.");
   }
-  await dropSignedState(git, parent);
   await forgetSignedOrigin(o.org, o.branch, o.head);
   clearIntent(o.org);
   return { rolledBack: true };

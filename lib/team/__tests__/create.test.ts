@@ -933,6 +933,19 @@ describe("an org created at the signed layout (seam forces layout 6)", () => {
     expect(parseMarker(Bun.spawnSync(["git", "--git-dir", join(root, "origin.git"), "show", `main:${POINTER_REL}`], { env: childEnv(), stdout: "pipe" }).stdout.toString())).toMatchObject({ layout: SIGNED_LAYOUT });
     expect(Bun.spawnSync(["git", "--git-dir", join(root, "origin.git"), "rev-parse", "mattstack"], { env: childEnv(), stdout: "pipe" }).stdout.toString().trim()).toBe(head);
   });
+
+  test("a claim signs only what rt wrote, leaving a file the admin staged out of the signed commit and still staged", async () => {
+    const p = probes();
+    delete process.env.USER;
+    const created = await createTeam(p, { name: "Acme", remote: REMOTE, others: false }, new FakeAgeKeySeam(), { ...signedSeams(), forgeLogin: async () => null });
+    writeFileSync(join(created.dir, "unreviewed.md"), "staged by hand\n");
+    Bun.spawnSync(["git", "-C", created.dir, "add", "unreviewed.md"], { env: childEnv() });
+    updateTeamLocal(p, "acme", { forgeUsername: "dev1" });
+    expect((await claimPendingAdmin(p, "acme", "dev1", null, signedSeams())).claimed).toBe(true);
+    expect(Bun.spawnSync(["git", "-C", created.dir, "cat-file", "-e", "HEAD:unreviewed.md"], { env: childEnv() }).exitCode).not.toBe(0);
+    expect(parseManifest(show(created.dir, `HEAD:${manifestPath("org")}`))!.body.files.map((f) => f.path)).not.toContain("unreviewed.md");
+    expect(Bun.spawnSync(["git", "-C", created.dir, "diff", "--cached", "--name-only"], { env: childEnv(), stdout: "pipe" }).stdout.toString().trim()).toBe("unreviewed.md");
+  });
 });
 
 describe("the creator", () => {

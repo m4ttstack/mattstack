@@ -1,5 +1,6 @@
+import { randomUUID } from "crypto";
 import { readFileSync, rmSync } from "fs";
-import { dirname } from "path";
+import { dirname, join } from "path";
 import { childEnv, runCapture } from "../../subprocess.ts";
 import { bootstrappedPath, trustRecordPath } from "../../../packages/rt-client/src/settings/trust-paths.ts";
 import { stripJsonc } from "../../jsonc.ts";
@@ -18,17 +19,28 @@ async function must(git: Git, args: string[]): Promise<string> {
   return r.stdout;
 }
 
-async function stage(git: Git, path: string, text: string): Promise<void> {
+/** Stages `text` at `path` in the index `git` uses. */
+export async function stageText(git: Git, path: string, text: string): Promise<void> {
   const r = await git.bytes(["hash-object", "-w", "--stdin"], text);
   if (r.code !== 0) throw new Error(`git hash-object failed (exit ${r.code})`);
   await must(git, ["update-index", "--add", "--cacheinfo", `100644,${new TextDecoder().decode(r.stdout).trim()},${path}`]);
 }
 
-/** Puts an index entry back as `git ls-files -s` printed it, or removes it when it printed nothing. */
-async function restoreEntry(git: Git, path: string, lsFiles: string): Promise<void> {
-  const m = /^(\d+) ([0-9a-f]+) \d\t/.exec(lsFiles);
-  if (m === null) await must(git, ["update-index", "--force-remove", "--", path]);
-  else await must(git, ["update-index", "--add", "--cacheinfo", `${m[1]},${m[2]},${path}`]);
+/**
+ * Runs `fn` on a private index read from `base` (empty for null), removed afterwards, so what is staged and signed is
+ * exactly `base` plus what `fn` stages: never the live index, which another process may stage into, nor the checkout.
+ */
+export async function withPrivateIndex<T>(git: Git, base: string | null, fn: (ix: Git) => Promise<T>): Promise<T> {
+  if (git.withIndex === undefined) throw new Error("rt signs an org's data only through a private index, which this git cannot use");
+  const file = join((await must(git, ["rev-parse", "--absolute-git-dir"])).trim(), `rt-sign-${process.pid}-${randomUUID()}.index`);
+  const ix = git.withIndex(file);
+  try {
+    await must(ix, base === null ? ["read-tree", "--empty"] : ["read-tree", base]);
+    return await fn(ix);
+  } finally {
+    rmSync(file, { force: true });
+    rmSync(`${file}.lock`, { force: true });
+  }
 }
 
 /** The marker with `layout` set, keeping its one-line header and every other key. */
@@ -38,81 +50,95 @@ function markerWithLayout(text: string, layout: number): string {
 }
 
 /**
- * Stages the key directory, the marker at `markerLayout` and every scope's manifest at seq 1, signed by `signer`, and
- * checks the staged files out, so the next commit signs the org into being. A team's first link names the org link
+ * Signs `base` (the commit the signing builds on; null for an org with no commit yet), plus the checkout's copy of the
+ * `add` paths, with the key directory, the marker at `markerLayout` and every scope's manifest at seq 1, signed by
+ * `signer`, and returns the tree that holds them for commitSignedState, with `from`, the tree it started from (`base`
+ * plus `add`), which is what the checkout holds before the commit. It works in a private index, so neither the live
+ * index nor the checkout changes, and a stop at any point leaves nothing to undo. A team's first link names the org link
  * signed here, the one that adds it. Refuses, before signing anything, a scope holding a file signing cannot cover.
  */
-export async function signAllScopes(o: { git: Git; identity: OrgIdentity; branch: string; signer: Signer; keys: KeyDirectory; markerLayout: 6 }): Promise<{ manifests: Manifest[]; tree: string }> {
-  const { git } = o;
-  const marker = await git.run(["show", `:${MARKER_REL}`]);
-  if (marker.code !== 0) throw new Error(`the index holds no ${MARKER_REL} to mark as layout ${o.markerLayout}`);
-  // Every entry this call may stage, as it was, so a failure anywhere leaves the index as the caller had it.
-  const before = new Map<string, string>();
-  const remember = async (path: string) => {
-    if (!before.has(path)) before.set(path, (await must(git, ["ls-files", "-s", "--", path])).trim());
-  };
-  try {
-    await remember(KEYS_REL);
-    await remember(MARKER_REL);
-    await stage(git, KEYS_REL, `${JSON.stringify(o.keys, null, 2)}\n`);
-    await stage(git, MARKER_REL, markerWithLayout(marker.stdout, o.markerLayout));
-    const snaps = await scopesAt(git, (await must(git, ["write-tree"])).trim());
+export async function signAllScopes(o: { git: Git; base: string | null; add?: string[]; identity: OrgIdentity; branch: string; signer: Signer; keys: KeyDirectory; markerLayout: 6 }): Promise<{ manifests: Manifest[]; tree: string; from: string }> {
+  return withPrivateIndex(o.git, o.base, async (ix) => {
+    if (o.add !== undefined && o.add.length > 0) await must(ix, ["update-index", "--add", "--", ...o.add]);
+    const from = (await must(ix, ["write-tree"])).trim();
+    const marker = await ix.run(["show", `:${MARKER_REL}`]);
+    if (marker.code !== 0) throw new Error(`there is no ${MARKER_REL} to mark as layout ${o.markerLayout}`);
+    await stageText(ix, KEYS_REL, `${JSON.stringify(o.keys, null, 2)}\n`);
+    await stageText(ix, MARKER_REL, markerWithLayout(marker.stdout, o.markerLayout));
+    const snaps = await scopesAt(ix, (await must(ix, ["write-tree"])).trim());
     const broken = [...snaps].filter(([, s]) => s.violations.length > 0);
     if (broken.length > 0) throw new Error(`rt cannot sign ${broken.map(([scope, s]) => `${scope} (${s.violations.join("; ")})`).join(", ")}`);
     const order = [...snaps.keys()].sort((a, b) => (a === "org" ? -1 : b === "org" ? 1 : a.localeCompare(b)));
-    for (const scope of order) await remember(manifestPath(scope));
     const manifests: Manifest[] = [];
     let org: Manifest | null = null;
     for (const scope of order) {
       const m = await signScope({ org: o.identity, branch: o.branch, scope, prev: null, entries: snaps.get(scope)!.entries, signer: o.signer, generation: org === null ? undefined : manifestHash(org) });
       if (scope === "org") org = m;
-      await stage(git, manifestPath(scope), serializeManifest(m));
+      await stageText(ix, manifestPath(scope), serializeManifest(m));
       manifests.push(m);
     }
-    await must(git, ["checkout-index", "-f", "--", KEYS_REL, MARKER_REL, ...order.map(manifestPath)]);
-    // The tree the manifests describe, read before anything else can stage: what commitSignedState commits.
-    const tree = (await must(git, ["write-tree"])).trim();
-    return { manifests, tree };
-  } catch (err) {
-    // The failure that stopped signing is the one reported; a restore that also fails leaves that entry staged.
-    for (const [path, entry] of before) await restoreEntry(git, path, entry).catch(() => undefined);
-    throw err;
-  }
+    return { manifests, tree: (await must(ix, ["write-tree"])).trim(), from };
+  });
 }
 
 const COMMIT_TIMEOUT_MS = 30_000;
 
+const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+
 /**
- * Commits what the index holds as one signed state of the org and returns the commit: the one place an org is signed
- * into being (create, the conversion, a recovery), since commitSigned needs a record those steps have not written yet.
+ * Moves the checkout from `from` to `to` the way a checkout of `to` would: paths that differ between them take `to`'s
+ * copy, and every other staged or unstaged change stays. Null once moved; otherwise the paths with changes of their
+ * own that stopped it, with the index and the checkout left as they were.
  */
-export async function commitSignedState(git: Git, dir: string, message: string, o: { tree: string; branch: string; parent: string | null }): Promise<string> {
-  // The exact tree that was signed, never the live index, which another process may have staged into meanwhile. gitAt's
-  // command line, with stderr kept and a longer limit for a signing commit; a commit stuck on a prompt fails, never hangs.
+async function moveCheckout(git: Git, from: string | null, to: string | null): Promise<string[] | null> {
+  await git.run(["update-index", "-q", "--refresh"]);
+  if ((await git.run(["read-tree", "-m", "-u", from ?? EMPTY_TREE, to ?? EMPTY_TREE])).code === 0) return null;
+  const changed = (await must(git, ["diff-tree", "-r", "--name-only", "--no-renames", from ?? EMPTY_TREE, to ?? EMPTY_TREE])).split("\n").filter((l) => l !== "");
+  const status = changed.length === 0 ? "" : await must(git, ["status", "--porcelain", "--untracked-files=all", "--no-renames", "--", ...changed]);
+  return status.split("\n").filter((l) => l.trim() !== "").map((l) => l.slice(3));
+}
+
+async function onBranch(git: Git, branch: string): Promise<boolean> {
+  return (await git.run(["symbolic-ref", "-q", "HEAD"])).stdout.trim() === `refs/heads/${branch}`;
+}
+
+/**
+ * Commits `tree`, the signed state signAllScopes returned, on `parent` and brings the checked-out branch and the checkout
+ * to it: the one place an org is signed into being (create, the conversion, a recovery), since commitSigned needs a
+ * record those steps have not written yet. The branch moves only while it still sits at `parent`, and the checkout
+ * moves as a checkout would, so a commit or a change made meanwhile is never lost: a change to a file the signing
+ * writes puts the branch back and refuses, so a rerun signs again from the start. `from` is the tree the checkout held
+ * when the signing started (signAllScopes's `from`), when that is not `parent`'s, as for a new org's staged scaffold.
+ */
+export async function commitSignedState(git: Git, dir: string, message: string, o: { tree: string; branch: string; parent: string | null; from?: string }): Promise<string> {
+  if (!(await onBranch(git, o.branch))) throw new Error(`the copy is not on the ${o.branch} branch, so rt did not commit`);
+  // gitAt's command line, with stderr kept and a longer limit for a signing commit; a commit stuck on a prompt fails, never hangs.
   const r = await runCapture(["git", "--no-replace-objects", "-C", dir, "-c", "core.hooksPath=/dev/null", "commit-tree", o.tree, ...(o.parent === null ? [] : ["-p", o.parent]), "-m", message], { env: childEnv(), stderr: "pipe", timeoutMs: COMMIT_TIMEOUT_MS });
   if (r.timedOut) throw new Error(`git commit-tree did not finish within ${COMMIT_TIMEOUT_MS / 1000} s; it may be waiting on a prompt, such as a commit-signing passphrase`);
   if (r.exitCode !== 0) throw new Error(`git commit-tree failed (exit ${r.exitCode}): ${(r.stderr || r.stdout).trim()}`);
   const commit = r.stdout.trim();
-  // Moves the branch only while it still sits where the signing started, so a commit made meanwhile is never lost.
-  const moved = await git.run(["update-ref", `refs/heads/${o.branch}`, commit, o.parent ?? ""]);
-  if (moved.code !== 0) throw new Error(`the ${o.branch} branch moved while rt signed the org, so rt did not commit`);
+  const ref = `refs/heads/${o.branch}`;
+  if ((await git.run(["update-ref", ref, commit, o.parent ?? ""])).code !== 0) throw new Error(`the ${o.branch} branch moved while rt signed the org, so rt did not commit`);
+  const blocked = await moveCheckout(git, o.from ?? o.parent, commit);
+  if (blocked !== null) {
+    await git.run(o.parent === null ? ["update-ref", "-d", ref, commit] : ["update-ref", ref, o.parent, commit]);
+    throw new Error(`${blocked.length > 0 ? blocked.join(", ") : "the copy"} changed while rt signed the org, so rt did not commit; commit or set aside those changes, then run it again`);
+  }
   return commit;
 }
 
 /**
- * Takes back `commit` only while it is still HEAD and the copy holds no changes, so a commit or an edit made during a slow
- * step is never reset away; false when it left the copy alone.
+ * Takes back `commit`, a signed state commitSignedState made that was not published, while `branch` is checked out
+ * there: the branch goes back to `to` and the files the commit changed go back with it, as a checkout would, keeping
+ * every other change. False, leaving everything in place, when the branch moved on or one of those files changed since.
  */
-export async function dropSignedStateIfUnchanged(git: Git, commit: string, to: string): Promise<boolean> {
-  if ((await must(git, ["rev-parse", "HEAD"])).trim() !== commit) return false;
-  if ((await must(git, ["status", "--porcelain", "--untracked-files=no"])).trim() !== "") return false;
-  await dropSignedState(git, to);
-  return true;
-}
-
-/** Takes back a signed state commitSignedState made that was not published: the clone goes back to `to`. */
-export async function dropSignedState(git: Git, to: string): Promise<void> {
-  await must(git, ["reset", "-q", "--hard", to]);
+export async function takeBackSignedState(git: Git, o: { branch: string; commit: string; to: string }): Promise<boolean> {
+  if (!(await onBranch(git, o.branch))) return false;
+  const ref = `refs/heads/${o.branch}`;
+  if ((await git.run(["update-ref", ref, o.to, o.commit])).code !== 0) return false;
+  if ((await moveCheckout(git, o.commit, o.to)) === null) return true;
+  await git.run(["update-ref", ref, o.commit, o.to]);
+  return false;
 }
 
 /**

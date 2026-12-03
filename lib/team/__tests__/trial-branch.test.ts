@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
-import { bootstrappedPath, trustRecordPath } from "../../../packages/rt-client/src/settings/trust-paths.ts";
+import { bootstrappedPath, trustBranchDir, trustRecordPath } from "../../../packages/rt-client/src/settings/trust-paths.ts";
 import { trustRecordBranchOf } from "../../../packages/rt-client/src/settings/trust-serve.ts";
 import { gitAt } from "../signing/git.ts";
 import { manifestHash, manifestPath, parseManifest } from "../signing/manifest.ts";
-import { recordSignedOrigin, signAllScopes } from "../signing/sign-all.ts";
+import { commitSignedState, recordSignedOrigin, signAllScopes } from "../signing/sign-all.ts";
 import { fileSigner } from "../signing/sshsig.ts";
 import { loadTrustRecord } from "../signing/trust-store.ts";
 import { walk } from "../signing/walk.ts";
@@ -294,9 +294,9 @@ describe("useBranch on a signed org", () => {
     const keyDir = realpathSync(mkdtempSync(join(tmpdir(), "rt-trial-keys-")));
     const dev1 = await fileSigner("dev1", await makeKey(keyDir, "dev1"));
     const git = gitAt(w.root);
-    await signAllScopes({ git, identity, branch: "mattstack", signer: dev1, keys: { dev1: [dev1.publicKey] }, markerLayout: 6 });
-    w.git("commit", "-q", "-m", "sign");
-    const signedAt = w.git("rev-parse", "HEAD").trim();
+    const parent = w.git("rev-parse", "HEAD").trim();
+    const { tree } = await signAllScopes({ git, base: parent, identity, branch: "mattstack", signer: dev1, keys: { dev1: [dev1.publicKey] }, markerLayout: 6 });
+    const signedAt = await commitSignedState(git, w.root, "sign", { tree, branch: "mattstack", parent });
     await recordSignedOrigin({ git, org: "acme", identity, branch: "mattstack", commit: signedAt });
     w.git("push", "-q", "origin", "mattstack");
     const live = new FakeLiveChecks();
@@ -659,7 +659,7 @@ describe("useBranch on a signed org", () => {
     }
   }, 120_000);
 
-  test("an edit saved while a trial push is pending is never reset away when origin refuses it", async () => {
+  test("an edit saved while a trial push is pending stays when origin refuses it and rt takes the trial back", async () => {
     const { w, opts, signedAt, keyDir } = await signedDataBranch();
     try {
       w.git("push", "-q", "origin", "mattstack:refs/heads/trial-1");
@@ -671,9 +671,56 @@ describe("useBranch on a signed org", () => {
         }
         return exec(argv, o);
       };
-      await expect(useBranch(w.p, "acme", "trial-1", opts)).rejects.toThrow(/left the trial in place/);
+      await expect(useBranch(w.p, "acme", "trial-1", opts)).rejects.toThrow(/could not publish the trial-1 trial it signed/);
       expect(readFileSync(join(w.root, "mattstack/teams/widgets/settings.team.jsonc"), "utf8")).toBe('{"board.title":"saved while the push was pending"}');
+      expect(w.git("rev-parse", "HEAD").trim()).toBe(signedAt);
       expect(w.atOrigin("rev-parse", "refs/heads/trial-1").trim()).toBe(signedAt);
+    } finally {
+      rmSync(keyDir, { recursive: true, force: true });
+    }
+  }, 120_000);
+
+  test("an edit to a manifest the trial wrote, saved while its push is pending, keeps the trial in place", async () => {
+    const { w, opts, signedAt, keyDir } = await signedDataBranch();
+    try {
+      w.git("push", "-q", "origin", "mattstack:refs/heads/trial-1");
+      const exec = w.p.exec;
+      const manifest = join(w.root, manifestPath("team:widgets"));
+      w.p.exec = async (argv, o) => {
+        if (argv.includes("push") && argv.some((a) => a.endsWith(":refs/heads/trial-1"))) {
+          writeFileSync(manifest, "{}\n");
+          return { code: 1, stdout: "", stderr: "origin refused" };
+        }
+        return exec(argv, o);
+      };
+      await expect(useBranch(w.p, "acme", "trial-1", opts)).rejects.toThrow(/left the trial in place/);
+      expect(readFileSync(manifest, "utf8")).toBe("{}\n");
+      expect(w.git("rev-parse", "HEAD").trim()).not.toBe(signedAt);
+    } finally {
+      rmSync(keyDir, { recursive: true, force: true });
+    }
+  }, 120_000);
+
+  test("a trial whose push landed before the run stopped loses its push-pending note on the next use", async () => {
+    const { w, opts, keyDir } = await signedDataBranch();
+    try {
+      w.git("push", "-q", "origin", "mattstack:refs/heads/trial-1");
+      const exec = w.p.exec;
+      let stopped = false;
+      w.p.exec = async (argv, o) => {
+        const r = await exec(argv, o);
+        if (!stopped && argv.includes("push") && argv.some((a) => a.endsWith(":refs/heads/trial-1"))) {
+          stopped = true;
+          throw new Error("the process stopped here");
+        }
+        return r;
+      };
+      await expect(useBranch(w.p, "acme", "trial-1", opts)).rejects.toThrow("the process stopped here");
+      w.p.exec = exec;
+      expect(existsSync(join(trustBranchDir("acme", "trial-1"), "push-pending"))).toBe(true);
+      w.git("fetch", "-q", "origin", "+refs/heads/trial-1:refs/remotes/origin/trial-1");
+      await useBranch(w.p, "acme", "trial-1", opts);
+      expect(existsSync(join(trustBranchDir("acme", "trial-1"), "push-pending"))).toBe(false);
     } finally {
       rmSync(keyDir, { recursive: true, force: true });
     }

@@ -9,7 +9,7 @@
  */
 
 import { applyEdits, modify } from "jsonc-parser";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "fs";
+import { readFileSync, rmSync } from "fs";
 import { join } from "path";
 import { ORG_STORE_REL } from "../../packages/rt-client/src/settings/paths.ts";
 import type { OrgRoles } from "../../packages/rt-client/src/settings/active-team.ts";
@@ -22,8 +22,8 @@ import { teamLinkRefusal, type OrgState } from "./signing/authority.ts";
 import { isAncestor, revList, type Git } from "./signing/git.ts";
 import { scopesAt, type ScopeSnapshot } from "./signing/scopes.ts";
 import { signScope } from "./signing/sign-scope.ts";
-import { commitSignedState, dropSignedState, dropSignedStateIfUnchanged, forgetSignedOrigin, recordSignedOrigin } from "./signing/sign-all.ts";
-import { bootstrappedPath, trustOrgDir } from "../../packages/rt-client/src/settings/trust-paths.ts";
+import { commitSignedState, forgetSignedOrigin, recordSignedOrigin, stageText, takeBackSignedState, withPrivateIndex } from "./signing/sign-all.ts";
+import { bootstrappedPath, trustBranchDir } from "../../packages/rt-client/src/settings/trust-paths.ts";
 import { bareKey, fingerprintOf, verifySig, type Signer } from "./signing/sshsig.ts";
 import { applyWalk, loadTrustRecord, StaleWalkError, writeFileDurably, type TrustRecord } from "./signing/trust-store.ts";
 import { walk, type WalkResult } from "./signing/walk.ts";
@@ -263,7 +263,7 @@ export async function recoverOrg(o: RecoverInput): Promise<RecoverResult> {
     refuse("recover-not-repo-admin", admin === "no" ? `${o.caller} is not an admin of the org's repo on the forge` : "rt can't confirm you are an admin of the org's repo on the forge", "Only a repo admin on the forge can recover an org whose owners and admins are gone.");
   }
   // A recovery this Mac made whose push did not finish (an unknown outcome, a stop, or changes in the way) is settled first.
-  const pending = readPending(o.org);
+  const pending = readPending(o.org, o.branch);
   if (pending !== null) {
     const resumed = await resumeRecovery(o, pending);
     if (resumed !== null) return resumed;
@@ -326,34 +326,34 @@ export async function recoverOrg(o: RecoverInput): Promise<RecoverResult> {
   // On record before anything is written, with the marker as it was, so a stop at any later step is settled by a rerun.
   const marked = readMarker(o.org);
   const plan: Pending = { tip, owners: o.owners, marked };
-  writePending(o.org, plan);
+  writePending(o.org, o.branch, plan);
   let commit: string;
   try {
-    const storePath = join(o.dir, ORG_STORE_REL);
-    const before = existsSync(storePath) ? readFileSync(storePath, "utf8") : "{}\n";
-    writeFileSync(storePath, applyEdits(before, modify(before, ["mattstack.org"], { owners: o.owners, admins: [], teams }, JSONC_EDIT)));
-    writeFileSync(join(o.dir, KEYS_REL), `${JSON.stringify(recovered.keys, null, 2)}\n`);
-    await must(git, ["add", "--", ORG_STORE_REL, KEYS_REL]);
-    const snap = (await scopesAt(git, (await must(git, ["write-tree"])).trim())).get("org")!;
-    const link = await signScope({ org: o.identity, branch: o.branch, scope: "org", prev, entries: snap.entries, signer: o.signer });
-    writeFileSync(join(o.dir, manifestPath("org")), serializeManifest(link));
-    await must(git, ["add", "--", manifestPath("org")]);
-    const tree = (await must(git, ["write-tree"])).trim();
+    // Built in a private index from the tip, so nothing reaches the copy before the commit: a stop leaves it untouched.
+    const tree = await withPrivateIndex(git, tip, async (ix) => {
+      const shown = await ix.run(["show", `${tip}:${ORG_STORE_REL}`]);
+      const before = shown.code === 0 ? shown.stdout : "{}\n";
+      await stageText(ix, ORG_STORE_REL, applyEdits(before, modify(before, ["mattstack.org"], { owners: o.owners, admins: [], teams }, JSONC_EDIT)));
+      await stageText(ix, KEYS_REL, `${JSON.stringify(recovered.keys, null, 2)}\n`);
+      const snap = (await scopesAt(ix, (await must(ix, ["write-tree"])).trim())).get("org")!;
+      const link = await signScope({ org: o.identity, branch: o.branch, scope: "org", prev, entries: snap.entries, signer: o.signer });
+      await stageText(ix, manifestPath("org"), serializeManifest(link));
+      return (await must(ix, ["write-tree"])).trim();
+    });
     commit = await commitSignedState(git, o.dir, `org: recover the org for ${o.owners.join(", ")}`, { tree, branch: o.branch, parent: tip });
   } catch (err) {
-    await restoreOwnWrites(git, tip);
-    clearPending(o.org);
+    clearPending(o.org, o.branch);
     throw err;
   }
-  writePending(o.org, { ...plan, commit });
+  writePending(o.org, o.branch, { ...plan, commit });
   // Judged before anything leaves this Mac: with a record, by this Mac's own walk from what it accepted.
   let walked: WalkResult | null = null;
   if (record !== null) {
     walked = await walk({ git, identity: o.identity, branch: o.branch, state: record.state, tip: commit, live, choices: record.choices });
     const outcome = walked.outcomes.org;
     if (outcome?.kind !== "accepted" || outcome.link.commit !== commit) {
-      const dropped = await dropSignedStateIfUnchanged(git, commit, tip);
-      clearPending(o.org);
+      const dropped = await takeBackSignedState(git, { branch: o.branch, commit, to: tip });
+      clearPending(o.org, o.branch);
       const reads = outcome === undefined ? "" : `The org reads as ${outcome.kind.replace("-", " ")}. `;
       if (!dropped) refuse("recover-not-accepted", "This Mac's own check does not accept the recovery, and your copy changed meanwhile, so rt left the commit in place", `${reads}Move your changes aside, then take the recovery commit back yourself.`, `git -C ${o.dir} reset --keep ${tip}`);
       refuse("recover-not-accepted", "This Mac's own check does not accept the recovery, so rt took it back", reads.trim() || undefined);
@@ -366,9 +366,9 @@ export async function recoverOrg(o: RecoverInput): Promise<RecoverResult> {
     try {
       saved = await recordSignedOrigin({ git, org: o.org, identity: o.identity, branch: o.branch, commit });
     } catch (err) {
-      const dropped = await dropSignedStateIfUnchanged(git, commit, tip);
+      const dropped = await takeBackSignedState(git, { branch: o.branch, commit, to: tip });
       const undone = await alsoUndo(() => undoRecord(o.org, o.branch, commit, marked));
-      clearPending(o.org);
+      clearPending(o.org, o.branch);
       const log = `${err instanceof Error ? err.message : String(err)}${undone}`;
       if (!dropped) throw new UserActionableError("recover-not-recorded", "rt could not record the recovery on this Mac, and your copy changed meanwhile, so rt left the commit in place", {}, { why: "Move your changes aside, then take the recovery commit back yourself.", next: `git -C ${o.dir} reset --keep ${tip}`, log });
       throw new UserActionableError("recover-not-recorded", "rt could not record the recovery on this Mac, so it took it back and nothing changed", {}, { log });
@@ -377,7 +377,7 @@ export async function recoverOrg(o: RecoverInput): Promise<RecoverResult> {
   const pushed = await pushRecovery(o, commit);
   if (pushed.outcome === "unknown") throw pushUnknown(pushed.err);
   if (pushed.outcome === "refused") return takeBack(o, { commit, parent: tip, recordless: record === null, marked, err: pushed.err });
-  clearPending(o.org);
+  clearPending(o.org, o.branch);
   return finish(o, { commit, record, walked, saved, prior, teams, dropped: recovered.dropped });
 }
 
@@ -411,16 +411,14 @@ function pushUnknown(err: unknown): UserActionableError {
  */
 async function takeBack(o: RecoverInput, r: { commit: string; parent: string; recordless: boolean; marked: string | null; err: unknown; code?: string; title?: string }): Promise<never> {
   const log = r.err instanceof Error ? r.err.message : String(r.err);
-  const head = (await must(o.git, ["rev-parse", "HEAD"])).trim();
-  if (head !== r.commit || (await must(o.git, ["status", "--porcelain", "--untracked-files=no"])).trim() !== "") {
+  if (!(await takeBackSignedState(o.git, { branch: o.branch, commit: r.commit, to: r.parent }))) {
     throw new UserActionableError("recover-push-failed", "rt could not push the recovery, and your copy has changes made since, so rt left the recovery in place", {}, {
       why: "Move those changes aside or discard them, keeping the recovery commit where it is, then run rt team recover again: it pushes the recovery again, or takes it back if origin moved.",
       log,
     });
   }
-  await dropSignedState(o.git, r.parent);
   const undone = r.recordless ? await alsoUndo(() => undoRecord(o.org, o.branch, r.commit, r.marked)) : "";
-  clearPending(o.org);
+  clearPending(o.org, o.branch);
   throw new UserActionableError(r.code ?? "recover-push-failed", r.title ?? "rt could not push the recovery, so it took it back and nothing changed", {}, { log: `${log}${undone}` });
 }
 
@@ -433,14 +431,10 @@ async function resumeRecovery(o: RecoverInput, pending: Pending): Promise<Recove
   const same = (a: string[], b: string[]) => JSON.stringify([...a].map((u) => u.toLowerCase()).sort()) === JSON.stringify([...b].map((u) => u.toLowerCase()).sort());
   const head = (await must(git, ["rev-parse", "HEAD"])).trim();
   let commit = pending.commit ?? null;
-  // Stopped before the commit was on record with nothing made: this run recovers afresh, with the owners it names.
+  // Stopped before the commit: a recovery writes nothing to the copy until its commit, so this run recovers afresh, with
+  // the owners it names, and any change in the copy is the operator's own.
   if (commit === null && head === pending.tip) {
-    // Nothing was committed. Files the stopped run may have written are named, never discarded: they may hold edits since.
-    clearPending(o.org);
-    const changed = (await must(git, ["status", "--porcelain", "--untracked-files=no", "--", ...OWN_WRITES])).split("\n").filter((l) => l.trim() !== "").map((l) => l.slice(3));
-    if (changed.length > 0) {
-      refuse("recover-dirty", "A recovery that stopped before its commit left changes in your copy of the org", `It may have written ${changed.join(", ")}. Put them back to the newest signed state, then run this again.`, `git -C ${o.dir} checkout HEAD -- ${changed.join(" ")}`);
-    }
+    clearPending(o.org, o.branch);
     return null;
   }
   if (!same(pending.owners, o.owners)) {
@@ -452,14 +446,14 @@ async function resumeRecovery(o: RecoverInput, pending: Pending): Promise<Recove
     const m = await git.run(["show", `${head}:${manifestPath("org")}`]);
     const link = m.code === 0 ? parseManifest(m.stdout) : null;
     if (parent !== pending.tip || link === null || link.body.signer.username.toLowerCase() !== o.caller.toLowerCase()) {
-      clearPending(o.org);
+      clearPending(o.org, o.branch);
       refuse("recover-moved", "Your copy of the org moved since the recovery that did not finish, so rt stopped", "Run this again to recover from where your copy is now.");
     }
     commit = head;
   }
   // HEAD is the recovery, or holds commits made on top of it, which stay where they are.
   if (head !== commit && !(await isAncestor(git, commit, head).catch(() => false))) {
-    clearPending(o.org);
+    clearPending(o.org, o.branch);
     refuse("recover-moved", "Your copy of the org moved since the recovery that did not finish, so rt stopped", "Run this again to recover from where your copy is now.");
   }
   let record: TrustRecord | null;
@@ -486,7 +480,7 @@ async function resumeRecovery(o: RecoverInput, pending: Pending): Promise<Recove
       const reads = outcome === undefined ? "" : `The org reads as ${outcome.kind.replace("-", " ")}.`;
       // On origin, the pull walks it like any other change; never published, it is this Mac's own to take back.
       if (onOrigin) {
-        clearPending(o.org);
+        clearPending(o.org, o.branch);
         refuse("recover-not-accepted", "The recovery is on origin, but this Mac's own check does not accept it", reads || undefined, "rt team pull");
       }
       return takeBack(o, { commit, parent: pending.tip, recordless, marked: pending.marked, err: new Error(reads || "this Mac's own check does not accept it"), code: "recover-not-accepted", title: "This Mac's own check does not accept the recovery that did not finish, so rt took it back" });
@@ -501,32 +495,21 @@ async function resumeRecovery(o: RecoverInput, pending: Pending): Promise<Recove
   }
   if (saved === null && record !== null && walked !== null) saved = await recordWalked(o, record, walked, commit);
   if (saved === null) throw new Error("the recovery was published with no record written for it");
-  clearPending(o.org);
+  clearPending(o.org, o.branch);
   return { commit, record: saved, priorRoleHolders: [], teams: (await orgStateAt(git, commit)).roles.teams, droppedKeys: [] };
 }
 
 /** A recovery on record before it changes anything: the tip it starts from, its owners, the marker as it was, and its commit once made. */
 type Pending = { tip: string; owners: string[]; marked: string | null; commit?: string };
 
-/** The only files a recovery writes before its commit. */
-const OWN_WRITES = [ORG_STORE_REL, KEYS_REL, manifestPath("org")];
-
-/** Puts the files a recovery writes back as they are at `tip`, in the index and the work tree; a path `tip` lacks goes. */
-async function restoreOwnWrites(git: Git, tip: string): Promise<void> {
-  for (const path of OWN_WRITES) {
-    const at = await git.run(["cat-file", "-e", `${tip}:${path}`]);
-    const r = at.code === 0 ? await git.run(["checkout", tip, "--", path]) : await git.run(["rm", "-q", "-f", "--ignore-unmatch", "--", path]);
-    if (r.code !== 0) throw new Error(`rt could not put ${path} back after the recovery stopped (git exit ${r.code})`);
-  }
+/** Kept per branch, so a recovery on one branch is never settled or cleared by a run on another. */
+function pendingPath(org: string, branch: string): string {
+  return join(trustBranchDir(org, branch), "recovery-pending");
 }
 
-function pendingPath(org: string): string {
-  return join(trustOrgDir(org), "recovery-pending");
-}
-
-function readPending(org: string): Pending | null {
+function readPending(org: string, branch: string): Pending | null {
   try {
-    const p = JSON.parse(readFileSync(pendingPath(org), "utf8")) as Partial<Pending>;
+    const p = JSON.parse(readFileSync(pendingPath(org, branch), "utf8")) as Partial<Pending>;
     const sha = (v: unknown) => typeof v === "string" && /^[0-9a-f]{40,64}$/.test(v);
     if (!sha(p.tip) || !Array.isArray(p.owners) || !p.owners.every((u) => typeof u === "string") || (p.commit !== undefined && !sha(p.commit))) return null;
     return { tip: p.tip!, owners: p.owners, marked: typeof p.marked === "string" ? p.marked : null, ...(p.commit === undefined ? {} : { commit: p.commit }) };
@@ -535,12 +518,12 @@ function readPending(org: string): Pending | null {
   }
 }
 
-function writePending(org: string, pending: Pending): void {
-  writeFileDurably(pendingPath(org), `${JSON.stringify(pending)}\n`);
+function writePending(org: string, branch: string, pending: Pending): void {
+  writeFileDurably(pendingPath(org, branch), `${JSON.stringify(pending)}\n`);
 }
 
-function clearPending(org: string): void {
-  rmSync(pendingPath(org), { force: true });
+function clearPending(org: string, branch: string): void {
+  rmSync(pendingPath(org, branch), { force: true });
 }
 
 /** After the recovery is on origin: records it through this Mac's own walk when it had a record (the other path recorded before the push). */

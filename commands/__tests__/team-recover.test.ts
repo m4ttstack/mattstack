@@ -7,7 +7,7 @@ import { KEYS_REL, manifestPath } from "../../lib/team/signing/manifest.ts";
 import { scopesAt } from "../../lib/team/signing/scopes.ts";
 import { conversionState, walkToHead } from "../../lib/team/signing/__tests__/records.ts";
 import { loadTrustRecord, saveTrustRecord, writeFileDurably } from "../../lib/team/signing/trust-store.ts";
-import { bootstrappedPath, trustOrgDir } from "../../packages/rt-client/src/settings/trust-paths.ts";
+import { bootstrappedPath, trustBranchDir, trustOrgDir } from "../../packages/rt-client/src/settings/trust-paths.ts";
 import type { TrustState } from "../../lib/team/signing/types.ts";
 import { walk } from "../../lib/team/signing/walk.ts";
 import { updateTeamLocal } from "../../lib/team/team-local.ts";
@@ -30,6 +30,7 @@ async function world() {
 
 const gone = (w: ChainWorld, ...users: string[]) => users.forEach((u) => w.live.setPushAccess(u, "no"));
 const head = (w: ChainWorld) => w.git_("rev-parse", "HEAD").trim();
+const pendingFile = () => join(trustBranchDir("acme", "main"), "recovery-pending");
 
 describe("rt team recover", () => {
   test("a prior owner who still has push access refuses the recovery", async () => {
@@ -238,9 +239,8 @@ describe("rt team recover", () => {
     gone(w, "owner1", "dev1");
     await expect(teamRecover(["--owners", "itadmin", "--yes"], {}, unreachable(deps))).rejects.toMatchObject({ code: "recover-push-unknown" });
     const recovery = head(w);
-    const pendingFile = join(trustOrgDir("acme"), "recovery-pending");
-    const { commit: _commit, ...beforeCommit } = JSON.parse(readFileSync(pendingFile, "utf8")) as Record<string, unknown>;
-    writeFileSync(pendingFile, `${JSON.stringify(beforeCommit)}\n`);
+    const { commit: _commit, ...beforeCommit } = JSON.parse(readFileSync(pendingFile(), "utf8")) as Record<string, unknown>;
+    writeFileSync(pendingFile(), `${JSON.stringify(beforeCommit)}\n`);
     await teamRecover(["--owners", "itadmin", "--yes"], {}, deps);
     expect(w.atOrigin("rev-parse", "main").trim()).toBe(recovery);
   });
@@ -272,7 +272,7 @@ describe("rt team recover", () => {
     const { w, deps } = await world();
     gone(w, "owner1", "dev1");
     const tip = head(w);
-    writeFileDurably(join(trustOrgDir("acme"), "recovery-pending"), `${JSON.stringify({ tip, owners: ["dev2"], marked: null })}\n`);
+    writeFileDurably(pendingFile(), `${JSON.stringify({ tip, owners: ["dev2"], marked: null })}\n`);
     await teamRecover(["--owners", "itadmin", "--yes"], {}, deps);
     expect(w.atOrigin("rev-parse", "main").trim()).toBe(head(w));
     expect(head(w)).not.toBe(tip);
@@ -291,7 +291,7 @@ describe("rt team recover", () => {
     expect(w.atOrigin("rev-parse", "main").trim()).toBe(before);
     // Origin never held it, so it is taken back and the next run starts afresh rather than refusing forever.
     expect(head(w)).toBe(w.git_("rev-parse", `${local}^`).trim());
-    expect(existsSync(join(trustOrgDir("acme"), "recovery-pending"))).toBe(false);
+    expect(existsSync(pendingFile())).toBe(false);
   });
 
   test("a signer that fails before the commit leaves the copy as it was, so the next run can recover", async () => {
@@ -307,20 +307,54 @@ describe("rt team recover", () => {
     expect(w.atOrigin("rev-parse", "main").trim()).toBe(head(w));
   });
 
-  test("a recovery that stopped after writing its files and before its commit names them, never discarding them silently", async () => {
+  test("an edit saved to a file the recovery writes, while it signs, stays when signing fails", async () => {
+    const { w, deps } = await world();
+    gone(w, "owner1", "dev1");
+    const before = head(w);
+    const good = await deps.signer("itadmin");
+    const store = join(w.root, "mattstack/org/settings.org.jsonc");
+    const failing = { ...deps, signer: async () => ({ ...good, sign: async () => { writeFileSync(store, "{}\n// saved while it signed\n"); throw new Error("the keychain went away"); } }) };
+    await expect(teamRecover(["--owners", "itadmin", "--yes"], {}, failing)).rejects.toThrow("the keychain went away");
+    expect(head(w)).toBe(before);
+    expect(readFileSync(store, "utf8")).toBe("{}\n// saved while it signed\n");
+    expect(existsSync(pendingFile())).toBe(false);
+  });
+
+  test("a recovery that stopped before its commit wrote nothing to the copy, and an edit made since is refused as the operator's own, never discarded", async () => {
     const { w, deps } = await world();
     gone(w, "owner1", "dev1");
     const tip = head(w);
-    writeFileDurably(join(trustOrgDir("acme"), "recovery-pending"), `${JSON.stringify({ tip, owners: ["itadmin"], marked: null })}\n`);
+    writeFileDurably(pendingFile(), `${JSON.stringify({ tip, owners: ["itadmin"], marked: null })}\n`);
     writeFileSync(join(w.root, "mattstack/org/keys.json"), "{}\n");
     w.git_("add", "mattstack/org/keys.json");
-    const err = await teamRecover(["--owners", "itadmin", "--yes"], {}, deps).catch((e: unknown) => e);
-    expect(err).toMatchObject({ code: "recover-dirty", next: expect.stringContaining("mattstack/org/keys.json") });
+    await expect(teamRecover(["--owners", "itadmin", "--yes"], {}, deps)).rejects.toMatchObject({ code: "recover-dirty", message: expect.stringContaining("not committed") });
     expect(readFileSync(join(w.root, "mattstack/org/keys.json"), "utf8")).toBe("{}\n");
     w.git_("checkout", "HEAD", "--", "mattstack/org/keys.json");
     await teamRecover(["--owners", "itadmin", "--yes"], {}, deps);
     expect(w.atOrigin("rev-parse", "main").trim()).toBe(head(w));
     expect(head(w)).not.toBe(tip);
+  });
+
+  test("a pending recovery is kept under its branch, so a run on another branch never settles or clears it", async () => {
+    const { w, deps } = await world();
+    gone(w, "owner1", "dev1");
+    await expect(teamRecover(["--owners", "itadmin", "--yes"], {}, unreachable(deps))).rejects.toMatchObject({ code: "recover-push-unknown" });
+    expect(existsSync(pendingFile())).toBe(true);
+    expect(existsSync(join(trustOrgDir("acme"), "recovery-pending"))).toBe(false);
+  });
+
+  test("an edit to a file the recovery did not write, saved while the push is pending, stays when rt takes the recovery back", async () => {
+    const { w, deps } = await world();
+    gone(w, "owner1", "dev1");
+    const before = head(w);
+    const team = join(w.root, "mattstack/teams/widgets/settings.team.jsonc");
+    const push = async () => {
+      writeFileSync(team, "{}\n// saved while the push was pending\n");
+      throw new Error("origin refused");
+    };
+    await expect(teamRecover(["--owners", "itadmin", "--yes"], {}, { ...deps, push, originTipFor: () => async () => before })).rejects.toMatchObject({ code: "recover-push-failed", message: expect.stringContaining("took it back") });
+    expect(head(w)).toBe(before);
+    expect(readFileSync(team, "utf8")).toBe("{}\n// saved while the push was pending\n");
   });
 
   test("an edit saved while the push is pending is never reset away when origin refuses the recovery", async () => {

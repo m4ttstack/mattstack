@@ -10,7 +10,7 @@ import { gitAt } from "../git.ts";
 import { KEYS_REL, manifestHash, signedBytes } from "../manifest.ts";
 import { scopesAt } from "../scopes.ts";
 import { checkShape } from "../sign-scope.ts";
-import { commitSignedState, dropSignedStateIfUnchanged, forgetSignedOrigin, recordSignedOrigin, signAllScopes } from "../sign-all.ts";
+import { commitSignedState, forgetSignedOrigin, recordSignedOrigin, signAllScopes, takeBackSignedState } from "../sign-all.ts";
 import { fileSigner, verifySig, type Signer } from "../sshsig.ts";
 import { loadTrustRecord, withTrustLock, writeFileDurably } from "../trust-store.ts";
 import type { OrgIdentity } from "../types.ts";
@@ -31,29 +31,34 @@ afterEach(() => cleanupOrgWorlds());
 
 const identity: OrgIdentity = { host: "github.com", path: "acme/org" };
 
+const keys = () => ({ dev1: [signer.publicKey] });
+
 async function signedWorld() {
   const w = orgWorld();
   const git = gitAt(w.root);
-  const { manifests } = await signAllScopes({ git, identity, branch: "main", signer, keys: { dev1: [signer.publicKey] }, markerLayout: 6 });
-  w.git("commit", "-q", "-m", "sign");
-  const commit = w.git("rev-parse", "HEAD").trim();
-  return { w, git, manifests, commit };
+  const parent = w.git("rev-parse", "HEAD").trim();
+  const { manifests, tree } = await signAllScopes({ git, base: parent, identity, branch: "main", signer, keys: keys(), markerLayout: 6 });
+  const commit = await commitSignedState(git, w.root, "sign", { tree, branch: "main", parent });
+  return { w, git, manifests, commit, parent };
 }
 
 const show = (w: ReturnType<typeof orgWorld>, path: string) => w.git("show", `HEAD:${path}`);
 
 describe("commitSignedState", () => {
-  test("commits the tree that was signed, leaving an edit another process staged meanwhile staged and out of it", async () => {
+  test("commits the tree that was signed and brings the checkout to it, leaving work made meanwhile on other paths in place", async () => {
     const w = orgWorld();
     const git = gitAt(w.root);
     const parent = w.git("rev-parse", "HEAD").trim();
-    const { tree } = await signAllScopes({ git, identity, branch: "main", signer, keys: { dev1: [signer.publicKey] }, markerLayout: 6 });
+    const { tree } = await signAllScopes({ git, base: parent, identity, branch: "main", signer, keys: keys(), markerLayout: 6 });
     writeFileSync(join(w.root, "mattstack/org/notes.md"), "staged meanwhile\n");
     w.git("add", "mattstack/org/notes.md");
+    writeFileSync(join(w.root, "mattstack/teams/widgets/settings.team.jsonc"), "{}\n// edited meanwhile\n");
     const commit = await commitSignedState(git, w.root, "sign", { tree, branch: "main", parent });
     expect(w.git("rev-parse", `${commit}^{tree}`).trim()).toBe(tree);
     expect(w.git("rev-parse", "HEAD").trim()).toBe(commit);
     expect(w.git("diff", "--cached", "--name-only").trim()).toBe("mattstack/org/notes.md");
+    expect(w.git("diff", "--name-only").trim()).toBe("mattstack/teams/widgets/settings.team.jsonc");
+    expect(JSON.parse(readFileSync(join(w.root, KEYS_REL), "utf8"))).toEqual(keys());
     await recordSignedOrigin({ git, org: "acme", identity, branch: "main", commit });
   });
 
@@ -61,27 +66,52 @@ describe("commitSignedState", () => {
     const w = orgWorld();
     const git = gitAt(w.root);
     const parent = w.git("rev-parse", "HEAD").trim();
-    const { tree } = await signAllScopes({ git, identity, branch: "main", signer, keys: { dev1: [signer.publicKey] }, markerLayout: 6 });
+    const { tree } = await signAllScopes({ git, base: parent, identity, branch: "main", signer, keys: keys(), markerLayout: 6 });
     w.git("commit", "-q", "--allow-empty", "-m", "moved meanwhile");
     const moved = w.git("rev-parse", "HEAD").trim();
     await expect(commitSignedState(git, w.root, "sign", { tree, branch: "main", parent })).rejects.toThrow(/moved/);
     expect(w.git("rev-parse", "HEAD").trim()).toBe(moved);
   });
+
+  test("an edit to a file the signing changes keeps the branch where it was and the edit as it is", async () => {
+    const w = orgWorld();
+    const git = gitAt(w.root);
+    const parent = w.git("rev-parse", "HEAD").trim();
+    const { tree } = await signAllScopes({ git, base: parent, identity, branch: "main", signer, keys: keys(), markerLayout: 6 });
+    const marker = join(w.root, "mattstack/mattstack.jsonc");
+    const edited = `${readFileSync(marker, "utf8")}// edited meanwhile\n`;
+    writeFileSync(marker, edited);
+    await expect(commitSignedState(git, w.root, "sign", { tree, branch: "main", parent })).rejects.toThrow(/mattstack\/mattstack.jsonc/);
+    expect(w.git("rev-parse", "HEAD").trim()).toBe(parent);
+    expect(readFileSync(marker, "utf8")).toBe(edited);
+    expect(existsSync(join(w.root, KEYS_REL))).toBe(false);
+  });
 });
 
-describe("dropSignedStateIfUnchanged", () => {
-  test("takes back a signed commit only while it is HEAD and the copy is clean", async () => {
-    const { w, git, commit } = await signedWorld();
-    const parent = w.git("rev-parse", "HEAD~1").trim();
-    writeFileSync(join(w.root, "mattstack/org/settings.org.jsonc"), "{}\n// edited meanwhile\n");
-    expect(await dropSignedStateIfUnchanged(git, commit, parent)).toBe(false);
-    expect(w.git("rev-parse", "HEAD").trim()).toBe(commit);
-    w.git("checkout", "--", "mattstack/org/settings.org.jsonc");
-    w.git("commit", "-q", "--allow-empty", "-m", "on top");
-    expect(await dropSignedStateIfUnchanged(git, commit, parent)).toBe(false);
-    w.git("reset", "-q", "--hard", commit);
-    expect(await dropSignedStateIfUnchanged(git, commit, parent)).toBe(true);
+describe("takeBackSignedState", () => {
+  test("takes back a signed commit while its branch is checked out there, keeping work on other paths", async () => {
+    const { w, git, commit, parent } = await signedWorld();
+    writeFileSync(join(w.root, "mattstack/org/notes.md"), "staged meanwhile\n");
+    w.git("add", "mattstack/org/notes.md");
+    writeFileSync(join(w.root, "mattstack/teams/widgets/settings.team.jsonc"), "{}\n// edited meanwhile\n");
+    expect(await takeBackSignedState(git, { branch: "main", commit, to: parent })).toBe(true);
     expect(w.git("rev-parse", "HEAD").trim()).toBe(parent);
+    expect(existsSync(join(w.root, KEYS_REL))).toBe(false);
+    expect(w.git("diff", "--cached", "--name-only").trim()).toBe("mattstack/org/notes.md");
+    expect(w.git("diff", "--name-only").trim()).toBe("mattstack/teams/widgets/settings.team.jsonc");
+  });
+
+  test("leaves the commit in place when its own files changed since, or the branch moved on", async () => {
+    const { w, git, commit, parent } = await signedWorld();
+    writeFileSync(join(w.root, KEYS_REL), "{}\n");
+    expect(await takeBackSignedState(git, { branch: "main", commit, to: parent })).toBe(false);
+    expect(w.git("rev-parse", "HEAD").trim()).toBe(commit);
+    expect(readFileSync(join(w.root, KEYS_REL), "utf8")).toBe("{}\n");
+    w.git("checkout", "--", KEYS_REL);
+    w.git("commit", "-q", "--allow-empty", "-m", "on top");
+    const top = w.git("rev-parse", "HEAD").trim();
+    expect(await takeBackSignedState(git, { branch: "main", commit, to: parent })).toBe(false);
+    expect(w.git("rev-parse", "HEAD").trim()).toBe(top);
   });
 });
 
@@ -97,28 +127,57 @@ describe("signAllScopes", () => {
       expect(checkShape({ manifest: m, snapshot: snaps.get(m.body.scope)!, org: identity, branch: "main", scope: m.body.scope, previous: null })).toBeNull();
     }
     expect(manifests.find((m) => m.body.scope === "team:widgets")!.body.generation).toBe(manifestHash(org));
-    expect(JSON.parse(show(w, KEYS_REL))).toEqual({ dev1: [signer.publicKey] });
+    expect(JSON.parse(show(w, KEYS_REL))).toEqual(keys());
     expect((JSON.parse(stripJsonc(show(w, "mattstack/mattstack.jsonc"))) as { layout: number }).layout).toBe(6);
     expect(w.git("status", "--porcelain").trim()).toBe("");
+  });
+
+  test("signs the base it is given, never the live index or the checkout, and leaves both untouched", async () => {
+    const w = orgWorld();
+    const base = w.git("rev-parse", "HEAD").trim();
+    writeFileSync(join(w.root, "mattstack/org/notes.md"), "staged, not reviewed\n");
+    w.git("add", "mattstack/org/notes.md");
+    writeFileSync(join(w.root, "mattstack/teams/widgets/settings.team.jsonc"), "{}\n// not staged\n");
+    const index = w.git("ls-files", "-s");
+    const status = w.git("status", "--porcelain");
+    const { tree } = await signAllScopes({ git: gitAt(w.root), base, identity, branch: "main", signer, keys: keys(), markerLayout: 6 });
+    expect(w.git("ls-tree", "-r", "--name-only", tree)).not.toContain("mattstack/org/notes.md");
+    expect(w.git("show", `${tree}:mattstack/teams/widgets/settings.team.jsonc`)).toBe(w.git("show", `${base}:mattstack/teams/widgets/settings.team.jsonc`));
+    expect(w.git("ls-files", "-s")).toBe(index);
+    expect(w.git("status", "--porcelain")).toBe(status);
+    expect(existsSync(join(w.root, KEYS_REL))).toBe(false);
+  });
+
+  test("signs the checkout's copy of the paths it is told to add, and nothing else from it", async () => {
+    const w = orgWorld();
+    const base = w.git("rev-parse", "HEAD").trim();
+    writeFileSync(join(w.root, "mattstack/org/notes.md"), "scaffold\n");
+    writeFileSync(join(w.root, "mattstack/org/other.md"), "staged, not named\n");
+    w.git("add", "mattstack/org/other.md");
+    const { tree } = await signAllScopes({ git: gitAt(w.root), base, add: ["mattstack/org/notes.md"], identity, branch: "main", signer, keys: keys(), markerLayout: 6 });
+    expect(w.git("show", `${tree}:mattstack/org/notes.md`)).toBe("scaffold\n");
+    expect(w.git("ls-tree", "-r", "--name-only", tree)).not.toContain("mattstack/org/other.md");
   });
 
   test("a scope holding a file signing cannot cover is refused before anything is signed", async () => {
     const w = orgWorld();
     w.git("rm", "-q", "--cached", "mattstack/teams/widgets/settings.team.jsonc");
     w.git("update-index", "--add", "--cacheinfo", `120000,${w.git("hash-object", "-w", "--stdin").trim()},mattstack/teams/widgets/settings.team.jsonc`);
-    await expect(signAllScopes({ git: gitAt(w.root), identity, branch: "main", signer, keys: { dev1: [signer.publicKey] }, markerLayout: 6 })).rejects.toThrow(/widgets/);
-    expect(w.git("ls-files", "--", KEYS_REL).trim()).toBe("");
-    expect(w.git("diff", "--cached", "--name-only", "--", "mattstack/mattstack.jsonc").trim()).toBe("");
+    w.git("commit", "-q", "-m", "a link");
+    await expect(signAllScopes({ git: gitAt(w.root), base: "HEAD", identity, branch: "main", signer, keys: keys(), markerLayout: 6 })).rejects.toThrow(/widgets/);
   });
 });
 
 describe("signAllScopes failing partway", () => {
-  test("a signer that fails leaves the index as it was", async () => {
+  test("a signer that fails leaves the index and the checkout as they were, and no private index behind", async () => {
     const w = orgWorld();
     const before = w.git("ls-files", "-s").trim();
     const failing: Signer = { ...signer, sign: async () => { throw new Error("keychain locked"); } };
-    await expect(signAllScopes({ git: gitAt(w.root), identity, branch: "main", signer: failing, keys: { dev1: [signer.publicKey] }, markerLayout: 6 })).rejects.toThrow(/keychain locked/);
+    await expect(signAllScopes({ git: gitAt(w.root), base: "HEAD", identity, branch: "main", signer: failing, keys: keys(), markerLayout: 6 })).rejects.toThrow(/keychain locked/);
     expect(w.git("ls-files", "-s").trim()).toBe(before);
+    expect(w.git("status", "--porcelain").trim()).toBe("");
+    const gitDir = w.git("rev-parse", "--absolute-git-dir").trim();
+    expect(require("fs").readdirSync(gitDir).filter((f: string) => f.startsWith("rt-sign-"))).toEqual([]);
   });
 });
 

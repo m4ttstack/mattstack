@@ -311,7 +311,7 @@ async function completeScaffold(p: Probes, slug: string, team: string, name: str
   }
   const add = await p.exec(["git", "add", "--", ...Object.keys(files)], { cwd });
   if (add.code !== 0) throw gitStepError("git-add-failed", "git add", add);
-  return signNewOrg(p, slug, creator, remote, signed.signing);
+  return signNewOrg(p, slug, creator, remote, signed.signing, Object.keys(files));
 }
 
 function orgIdentityFor(remote: string): { host: string; path: string } {
@@ -326,10 +326,11 @@ function orgIdentityFor(remote: string): { host: string; path: string } {
 }
 
 /**
- * Signs everything staged into one commit with the creator's key and writes this Mac's trust record, then puts the key
- * on the creator's forge account, which every Mac (theirs too) checks it against. Returns why that did not happen.
+ * Signs HEAD, plus the checkout's copy of the `scaffold` paths rt just wrote, into one commit with the creator's key and
+ * writes this Mac's trust record, then puts the key on the creator's forge account, which every Mac (theirs too) checks
+ * it against. Nothing else staged is signed. Returns why the key did not go on the forge.
  */
-async function signNewOrg(p: Probes, slug: string, username: string, remote: string, signing: CreateSigning): Promise<string | undefined> {
+async function signNewOrg(p: Probes, slug: string, username: string, remote: string, signing: CreateSigning, scaffold: string[] = []): Promise<string | undefined> {
   const cwd = orgDirUnder(p.home, slug);
   const identity = orgIdentityFor(remote);
   updateTeamLocal(p, slug, { signingPending: true });
@@ -339,11 +340,12 @@ async function signNewOrg(p: Probes, slug: string, username: string, remote: str
   const keys = { [username]: [...new Set([...(listed === "unknown" ? [] : listed.map(bareKey)), bareKey(signer.publicKey)])] };
   const branch = (await checkedOutBranch(p, cwd)) ?? DEFAULT_DATA_BRANCH;
   const git = gitAt(cwd);
-  const parent = await git.run(["rev-parse", "--verify", "-q", "HEAD"]);
-  const { tree } = await signAllScopes({ git, identity, branch, signer, keys, markerLayout: SIGNED_LAYOUT });
+  const head = await git.run(["rev-parse", "--verify", "-q", "HEAD"]);
+  const parent = head.code === 0 ? head.stdout.trim() : null;
+  const { tree, from } = await signAllScopes({ git, base: parent, add: scaffold, identity, branch, signer, keys, markerLayout: SIGNED_LAYOUT });
   let commit: string;
   try {
-    commit = await commitSignedState(git, cwd, `team: sign the ${slug} org's data`, { tree, branch, parent: parent.code === 0 ? parent.stdout.trim() : null });
+    commit = await commitSignedState(git, cwd, `team: sign the ${slug} org's data`, { tree, branch, parent, from });
   } catch (err) {
     throw gitStepError("git-commit-failed", "git commit", { code: 1, stdout: "", stderr: err instanceof Error ? err.message : String(err) });
   }

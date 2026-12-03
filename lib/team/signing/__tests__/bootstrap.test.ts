@@ -53,7 +53,9 @@ async function convert(w: World, o: { signer?: string; as?: Signer; keys?: Recor
   o.edit?.(w.root);
   w.git("add", "-A");
   const git = gitAt(w.root);
-  await signAllScopes({ git, identity, branch: "main", signer: o.as ?? signers[o.signer ?? "dev1"]!, keys: o.keys ?? { dev1: [signers.dev1!.publicKey], dev2: [signers.dev2!.publicKey] }, markerLayout: 6 });
+  const { tree } = await signAllScopes({ git, base: w.git("write-tree").trim(), identity, branch: "main", signer: o.as ?? signers[o.signer ?? "dev1"]!, keys: o.keys ?? { dev1: [signers.dev1!.publicKey], dev2: [signers.dev2!.publicKey] }, markerLayout: 6 });
+  w.git("read-tree", tree);
+  w.git("checkout-index", "-f", "-a");
   if (o.after !== undefined) {
     await o.after(w.root);
     w.git("add", "-A");
@@ -298,7 +300,8 @@ describe("through pullOrg, the door rt team pull and the daemon use", () => {
     execFileSync("git", ["clone", "-q", w.remote, admin], { env: childEnv() });
     execFileSync("git", ["-C", admin, "config", "user.name", "dev1"], { env: childEnv() });
     execFileSync("git", ["-C", admin, "config", "user.email", "dev1@example.test"], { env: childEnv() });
-    await signAllScopes({ git: gitAt(admin), identity, branch: "main", signer: signers.dev1!, keys: { dev1: [signers.dev1!.publicKey] }, markerLayout: 6 });
+    const { tree } = await signAllScopes({ git: gitAt(admin), base: "HEAD", identity, branch: "main", signer: signers.dev1!, keys: { dev1: [signers.dev1!.publicKey] }, markerLayout: 6 });
+    execFileSync("git", ["-C", admin, "read-tree", "-m", "-u", "HEAD", tree], { env: childEnv() });
     execFileSync("git", ["-C", admin, "commit", "-q", "-m", "convert"], { env: childEnv() });
     execFileSync("git", ["-C", admin, "push", "-q", "origin", "main"], { env: childEnv() });
     const conversion = execFileSync("git", ["-C", admin, "rev-parse", "HEAD"], { env: childEnv(), encoding: "utf8" }).trim();

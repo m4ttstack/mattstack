@@ -30,7 +30,7 @@ import { scopesAt } from "./signing/scopes.ts";
 import { manifestHash, manifestPath, parseManifest, sameFiles } from "./signing/manifest.ts";
 import { orgStateAt } from "./signing/org-state.ts";
 import { realOrgSigning, type OrgSigning } from "./signing/org-writes.ts";
-import { dropSignedState, dropSignedStateIfUnchanged, recordSignedOrigin } from "./signing/sign-all.ts";
+import { recordSignedOrigin, takeBackSignedState } from "./signing/sign-all.ts";
 import { bareKey, type Signer } from "./signing/sshsig.ts";
 import { forgetRecordStartingAt, forgetTrustRecord, loadTrustRecord, saveTrustRecord, withTrustLock, writeFileDurably, type TrustRecord } from "./signing/trust-store.ts";
 import { trustBranchDir } from "../../packages/rt-client/src/settings/trust-paths.ts";
@@ -194,7 +194,7 @@ async function signAndPublish(o: TrialSign): Promise<void> {
   const scopes = Object.keys(dataRecord.state.scopes) as ScopeId[];
   const made = await commitSigned({ git, p, dir, org: slug, record: seed, signer, identity: dataRecord.identity, branch: name, message: `org: sign the ${name} trial for its own name`, baseOverride: dataRecord.state.scopes, force: scopes, ...(live === null ? {} : { live }) });
   if (made.commit === null || made.held.length > 0) {
-    if (made.commit !== null) await dropSignedStateIfUnchanged(git, made.commit, before);
+    if (made.commit !== null) await takeBackSignedState(git, { branch: name, commit: made.commit, to: before });
     throw new UserActionableError("trial-branch-unsigned", `rt switched to ${name} but could not sign it for its own name`, {}, { why: made.held.map((h) => h.why).join(" ") || "Nothing was signed.", next: `rt team branch use ${name}` });
   }
   // On record as not yet published from the moment it exists, so a later run tells a push that never landed from a
@@ -204,8 +204,8 @@ async function signAndPublish(o: TrialSign): Promise<void> {
   try {
     await recordSignedOrigin({ git, org: slug, identity: dataRecord.identity, branch: name, commit: made.commit, bootstrap: false });
   } catch (err) {
-    // A copy that changed during the slow record step keeps the commit; the next use signs again from what is there.
-    await dropSignedStateIfUnchanged(git, made.commit, before);
+    // A copy whose signed files changed during the slow record step keeps the commit; the next use signs again from there.
+    await takeBackSignedState(git, { branch: name, commit: made.commit, to: before });
     await forgetRecordStartingAt(slug, name, made.commit).catch(() => undefined);
     throw err;
   }
@@ -228,11 +228,10 @@ async function publishSigned(o: { p: Probes; slug: string; dir: string; name: st
     throw new UserActionableError("trial-branch-failed", `rt could not tell whether the ${name} trial reached origin, so it stays signed on this Mac`, {}, { why: "Origin did not answer after the push.", next: `rt team branch use ${name}`, log });
   }
   if (tip === commit || (await isAncestor(git, commit, tip).catch(() => false))) return clearPushPending(slug, name);
-  // Taking it back resets the copy: a change or commit made while the push was pending keeps the signed trial instead.
-  if ((await git.run(["rev-parse", "HEAD"])).stdout.trim() !== commit || (await git.run(["status", "--porcelain", "--untracked-files=no"])).stdout.trim() !== "") {
+  // A commit made while the push was pending, or a change to a file the trial signed, keeps the signed trial instead.
+  if (!(await takeBackSignedState(git, { branch: name, commit, to: o.undoTo }))) {
     throw new UserActionableError("trial-branch-failed", `rt could not publish the ${name} trial, and your copy has changes made since, so rt left the trial in place`, {}, { why: "Move those changes aside or discard them, keeping the trial commit where it is, then use the branch again: it publishes the trial.", next: `rt team branch use ${name}`, log });
   }
-  await dropSignedState(git, o.undoTo);
   await forgetRecordStartingAt(slug, name, commit).catch(() => undefined);
   throw new UserActionableError("trial-branch-failed", `rt could not publish the ${name} trial it signed`, {}, { next: `rt team branch use ${name}`, log });
 }
@@ -255,7 +254,12 @@ async function trialState(p: Probes, slug: string, dir: string, name: string): P
   const git = gitAt(dir);
   const origin = await p.exec(["git", "rev-parse", "--verify", "-q", `refs/remotes/origin/${name}`], { cwd: dir, env: ENV });
   const originTip = origin.code === 0 ? origin.stdout.trim() : null;
-  if (originTip !== null && (await isAncestor(git, start, originTip).catch(() => false))) return null;
+  if (originTip !== null && (await isAncestor(git, start, originTip).catch(() => false))) {
+    // Origin holds it, so a push that landed before a stop is published: its note goes, or a later rewrite of origin's
+    // branch would read as a push that never landed.
+    if (readPushPending(slug, name) === start) clearPushPending(slug, name);
+    return null;
+  }
   if (readPushPending(slug, name) !== start) return originTip === null ? null : { kind: "rewritten" };
   const local = await p.exec(["git", "rev-parse", "--verify", "-q", `refs/heads/${name}^{commit}`], { cwd: dir, env: ENV });
   if (local.code !== 0) return null;
@@ -267,7 +271,7 @@ async function trialState(p: Probes, slug: string, dir: string, name: string): P
     await forgetRecordStartingAt(slug, name, start).catch(() => undefined);
     if (local.stdout.trim() === start) {
       const current = await checkedOutBranch(p, dir);
-      if (current === name) await dropSignedStateIfUnchanged(git, start, originTip);
+      if (current === name) await takeBackSignedState(git, { branch: name, commit: start, to: originTip });
       else await p.exec(["git", "branch", "-f", name, originTip], { cwd: dir, env: ENV });
     }
     return null;

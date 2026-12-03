@@ -565,6 +565,14 @@ and the read-only review output it needs.
   the Mac holds and asks for a re-anchor; it never treats this as tamper.
 - Conversion scripts (`scripts/move-*.ts`) sign as their last step with the
   running admin's key.
+- Signing an org into being (create, the conversion, a recovery) builds the
+  signed tree in a private index from the commit it reviewed, never the live
+  index, so a file staged by hand is never signed and a stop before the
+  commit leaves the copy untouched. The branch moves only while it still
+  sits on that commit, and the copy follows it the way a checkout would,
+  keeping every other change. Taking back an unpublished signing works the
+  same way in reverse, and leaves the commit in place when a file it wrote
+  changed since.
 
 ### Recovering an org with no owners or admins left
 

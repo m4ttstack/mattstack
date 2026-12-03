@@ -114,6 +114,13 @@ describe("planning", () => {
     expect(plan.scopes.flatMap((sc) => sc.files.map((f) => f.path))).not.toContain("mattstack/org/arrived.md");
   });
 
+  test("a review that cannot list the files refuses, never showing an empty scope", async () => {
+    const w = world();
+    const widgets = w.git("rev-parse", "HEAD:mattstack/teams/widgets").trim();
+    rmSync(join(w.root, ".git", "objects", widgets.slice(0, 2), widgets.slice(2)));
+    await expect(planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) })).rejects.toThrow(/could not list the files/);
+  });
+
   test("owners and admins with no signing key are listed, not blocking", async () => {
     const w = world({ owners: ["owner1"], admins: ["dev1"], teams: { widgets: { owners: ["dev2"] } } });
     const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });
@@ -145,6 +152,36 @@ describe("writing", () => {
     expect(loadTrustRecord("acme", "main")?.state.start).toBe(done.commit);
     expect(existsSync(bootstrappedPath("acme"))).toBe(true);
     expect(w.atOrigin("rev-parse", "main").trim()).toBe(done.commit);
+  });
+
+  test("a signing that stops before the branch moves leaves the checkout and the index as they were, so a rerun converts", async () => {
+    const w = world();
+    const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });
+    const failing: Signer = { ...dev1, sign: async (bytes) => { if (new TextDecoder().decode(bytes).includes("team:widgets")) throw new Error("keychain locked"); return dev1.sign(bytes); } };
+    await expect(writeSignedConversion({ plan, signer: failing, confirm: async () => true })).rejects.toThrow(/keychain locked/);
+    expect(w.git("status", "--porcelain", "--untracked-files=all").trim()).toBe("");
+    expect(w.git("rev-parse", "HEAD").trim()).toBe(plan.head);
+    const again = await writeSignedConversion({ plan, signer: dev1, confirm: async () => true });
+    expect("commit" in again).toBe(true);
+  });
+
+  test("origin rewound behind the reviewed commit after the check refuses the push instead of restoring what was removed", async () => {
+    const w = world();
+    w.git("commit", "-q", "--allow-empty", "-m", "a later change");
+    w.git("push", "-q", "origin", "HEAD:main");
+    const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });
+    let reads = 0;
+    const originTip = async () => {
+      reads += 1;
+      if (reads === 1) {
+        w.atOrigin("update-ref", "refs/heads/main", `${plan.head}^`);
+        return plan.head;
+      }
+      return w.atOrigin("rev-parse", "main").trim();
+    };
+    await expect(writeSignedConversion({ plan, signer: dev1, confirm: async () => true, originTip })).rejects.toThrow(/took the conversion back/);
+    expect(w.atOrigin("rev-parse", "main").trim()).toBe(w.git("rev-parse", `${plan.head}^`).trim());
+    expect(w.git("rev-parse", "HEAD").trim()).toBe(plan.head);
   });
 
   test("a push origin refuses takes the conversion back, record and marker too, and asks for a rerun", async () => {
@@ -215,15 +252,27 @@ describe("writing", () => {
     expect(await unpublishedConversion(w.root)).toMatchObject({ head });
   });
 
-  test("an edit saved while the push is pending is never reset away when origin refuses the conversion", async () => {
+  test("an edit saved while the push is pending stays when origin refuses the conversion and rt takes it back", async () => {
     const w = world();
     const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });
     const push = async () => {
       writeFileSync(join(w.root, "mattstack/org/settings.org.jsonc"), "{}\n// saved while the push was pending\n");
       throw new Error("origin refused");
     };
-    await expect(writeSignedConversion({ plan, signer: dev1, confirm: async () => true, push, originTip: async () => plan.head })).rejects.toThrow(/left the conversion in place/);
+    await expect(writeSignedConversion({ plan, signer: dev1, confirm: async () => true, push, originTip: async () => plan.head })).rejects.toThrow(/took the conversion back/);
     expect(readFileSync(join(w.root, "mattstack/org/settings.org.jsonc"), "utf8")).toBe("{}\n// saved while the push was pending\n");
+    expect(w.git("rev-parse", "HEAD").trim()).toBe(plan.head);
+  });
+
+  test("an edit to a file the conversion wrote, saved while the push is pending, keeps the conversion in place", async () => {
+    const w = world();
+    const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });
+    const push = async () => {
+      writeFileSync(join(w.root, KEYS_REL), "{}\n");
+      throw new Error("origin refused");
+    };
+    await expect(writeSignedConversion({ plan, signer: dev1, confirm: async () => true, push, originTip: async () => plan.head })).rejects.toThrow(/left the conversion in place/);
+    expect(readFileSync(join(w.root, KEYS_REL), "utf8")).toBe("{}\n");
     expect(w.git("rev-parse", "HEAD").trim()).not.toBe(plan.head);
   });
 
@@ -316,11 +365,28 @@ describe("writing", () => {
     w.git("push", "-q", "origin", "teammate:main");
     w.git("checkout", "-q", "main");
     w.git("update-ref", "refs/remotes/origin/main", plan.head);
-    writeFileSync(join(w.root, "mattstack/org/settings.org.jsonc"), "{}\n");
+    writeFileSync(join(w.root, KEYS_REL), "{}\n");
     const stopped = (await unpublishedConversion(w.root))!;
     await expect(resumeSignedConversion({ ...stopped, dir: w.root })).rejects.toThrow(/changes or commits made since/);
     expect(w.git("rev-parse", "HEAD").trim()).toBe(done.commit);
-    expect(w.git("status", "--porcelain").trim()).not.toBe("");
+    expect(readFileSync(join(w.root, KEYS_REL), "utf8")).toBe("{}\n");
+  });
+
+  test("a stopped conversion behind a teammate's push is taken back around an edit to a file it did not write", async () => {
+    const w = world();
+    const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });
+    const done = await writeSignedConversion({ plan, signer: dev1, confirm: async () => true, push: async () => undefined });
+    if (!("commit" in done)) throw new Error("declined");
+    w.git("checkout", "-q", "-b", "teammate", plan.head);
+    w.git("commit", "-q", "--allow-empty", "-m", "a teammate's change");
+    w.git("push", "-q", "origin", "teammate:main");
+    w.git("checkout", "-q", "main");
+    w.git("update-ref", "refs/remotes/origin/main", plan.head);
+    writeFileSync(join(w.root, "mattstack/org/settings.org.jsonc"), "{}\n");
+    const stopped = (await unpublishedConversion(w.root))!;
+    expect(await resumeSignedConversion({ ...stopped, dir: w.root })).toEqual({ rolledBack: true });
+    expect(w.git("rev-parse", "HEAD").trim()).toBe(plan.head);
+    expect(readFileSync(join(w.root, "mattstack/org/settings.org.jsonc"), "utf8")).toBe("{}\n");
   });
 
   test("commits made on top of a stopped conversion stay, and --write publishes the conversion alone", async () => {
