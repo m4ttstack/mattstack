@@ -38,7 +38,7 @@ describe('horsey brand masters', () => {
 describe('face rules', () => {
   const signal = master('horsey-mark-signal.svg');
 
-  test('marks drop the face below 24 px and keep it from 24 px', () => {
+  test('marks drop the face below 20 px and keep it from 20 px', () => {
     expect(detailFor(signal, 16, MARK_FACE_MIN)).not.toContain('id="face"');
     expect(detailFor(signal, MARK_FACE_MIN, MARK_FACE_MIN)).toContain('id="face"');
   });

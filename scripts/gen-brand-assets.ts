@@ -23,8 +23,8 @@ export const SITE = join(ROOT, 'sites/home');
 
 export const MARKS = ['signal', 'ink', 'solid'] as const;
 export const MARK_SIZES = [16, 32, 64, 128, 256, 512] as const;
-/** Marks keep the face (visor, nostril) at 24 px and up; the app icon at 32 px and up. */
-export const MARK_FACE_MIN = 24;
+/** Marks keep the face (visor, nostril) at 20 px and up; the app icon at 32 px and up. */
+export const MARK_FACE_MIN = 20;
 export const ICON_FACE_MIN = 32;
 /** The visor's glint is under a pixel below 64 px. */
 export const GLINT_MIN = 64;
