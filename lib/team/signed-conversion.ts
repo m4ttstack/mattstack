@@ -264,7 +264,7 @@ export async function writeSignedConversion(o: {
     if (await landedOn(git, signedAt, tip)) return { commit: signedAt, record };
     // Taking it back resets the clone: a commit or a change made while the push was pending keeps the conversion instead.
     if ((await read(git, ["rev-parse", "HEAD"]))?.trim() !== signedAt || (await read(git, ["status", "--porcelain", "--untracked-files=all"])) !== "") {
-      throw new SignedConversionRefusal("The push did not go through, and the clone has changes made since, so rt left the conversion in place", `${err instanceof Error ? err.message : String(err)}. Commit or set those changes aside, then run the script again with --write: it publishes the conversion, or takes it back if origin moved.`);
+      throw new SignedConversionRefusal("The push did not go through, and the clone has changes made since, so rt left the conversion in place", `${err instanceof Error ? err.message : String(err)}. Move those changes aside or discard them, keeping the conversion commit where it is, then run the script again with --write: it publishes the conversion, or takes it back if origin moved.`);
     }
     await dropSignedState(git, plan.head);
     const undone = await forgetSignedOrigin(plan.org, plan.branch, signedAt).then(() => "", (e: unknown) => ` rt could not take back this Mac's record of it (${e instanceof Error ? e.message : String(e)}).`);
@@ -274,8 +274,8 @@ export async function writeSignedConversion(o: {
 }
 
 /**
- * A conversion this Mac signed and recorded but never published (stopped between its commit and its push): HEAD is a
- * layout 6 commit this Mac's record starts at, and origin's branch does not hold it. Null otherwise.
+ * A conversion this Mac signed and recorded but never published (stopped between its commit and its push): this Mac's
+ * record starts at a layout 6 commit that HEAD is or builds on, and origin's branch does not hold it. Null otherwise.
  */
 export async function unpublishedConversion(dir: string): Promise<{ org: string; branch: string; head: string } | null> {
   const git = gitAt(dir);
@@ -289,10 +289,12 @@ export async function unpublishedConversion(dir: string): Promise<{ org: string;
   } catch {
     record = null;
   }
-  if (record === null || record.state.start !== head) return null;
+  // HEAD is the conversion, or holds commits made on top of it, which stay where they are.
+  if (record === null || (record.state.start !== head && (await git.run(["merge-base", "--is-ancestor", record.state.start, head])).code !== 0)) return null;
+  const start = record.state.start;
   const origin = (await read(git, ["rev-parse", "--verify", "-q", `refs/remotes/origin/${branch}`]))?.trim();
-  if (origin !== undefined && origin !== "" && (await git.run(["merge-base", "--is-ancestor", head, origin])).code === 0) return null;
-  return { org: marker.org, branch, head };
+  if (origin !== undefined && origin !== "" && (await git.run(["merge-base", "--is-ancestor", start, origin])).code === 0) return null;
+  return { org: marker.org, branch, head: start };
 }
 
 /**
@@ -317,7 +319,7 @@ export async function resumeSignedConversion(o: { dir: string; org: string; bran
   }
   // Taking it back resets the clone, so it must still be exactly the stopped conversion, with nothing made since.
   if ((await read(git, ["rev-parse", "HEAD"]))?.trim() !== o.head || (await read(git, ["status", "--porcelain", "--untracked-files=all"])) !== "") {
-    throw new SignedConversionRefusal("Origin moved since the stopped conversion, but the clone has changes that are not committed, so rt left it as it is", "Commit or set those changes aside, then run the script again with --write.");
+    throw new SignedConversionRefusal("Origin moved since the stopped conversion, but the clone has changes or commits made since, so rt left it as it is", "Move those changes aside or discard them, keeping the conversion commit where it is, then run the script again with --write.");
   }
   await dropSignedState(git, parent);
   await forgetSignedOrigin(o.org, o.branch, o.head);

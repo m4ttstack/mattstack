@@ -277,9 +277,23 @@ describe("writing", () => {
     w.git("update-ref", "refs/remotes/origin/main", plan.head);
     writeFileSync(join(w.root, "mattstack/org/settings.org.jsonc"), "{}\n");
     const stopped = (await unpublishedConversion(w.root))!;
-    await expect(resumeSignedConversion({ ...stopped, dir: w.root })).rejects.toThrow(/changes that are not committed/);
+    await expect(resumeSignedConversion({ ...stopped, dir: w.root })).rejects.toThrow(/changes or commits made since/);
     expect(w.git("rev-parse", "HEAD").trim()).toBe(done.commit);
     expect(w.git("status", "--porcelain").trim()).not.toBe("");
+  });
+
+  test("commits made on top of a stopped conversion stay, and --write publishes the conversion alone", async () => {
+    const w = world();
+    const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });
+    const done = await writeSignedConversion({ plan, signer: dev1, confirm: async () => true, push: async () => undefined });
+    if (!("commit" in done)) throw new Error("declined");
+    w.git("commit", "-q", "--allow-empty", "-m", "made on top");
+    const onTop = w.git("rev-parse", "HEAD").trim();
+    const stopped = await unpublishedConversion(w.root);
+    expect(stopped).toMatchObject({ head: done.commit });
+    expect(await resumeSignedConversion({ ...stopped!, dir: w.root })).toEqual({ published: done.commit });
+    expect(w.atOrigin("rev-parse", "main").trim()).toBe(done.commit);
+    expect(w.git("rev-parse", "HEAD").trim()).toBe(onTop);
   });
 
   test("a stopped conversion behind a teammate's push is taken back, record and marker too, so it can run again", async () => {
