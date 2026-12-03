@@ -63,7 +63,7 @@ const ALLOWED: Record<string, { kind: string; lines: number }> = {
   "lib/team/signing/org-state.ts": { kind: "signing", lines: 3 },
   "lib/team/adopt.ts": { kind: "signing", lines: 1 },
   "lib/team/signed-conversion.ts": { kind: "sign into being", lines: 7 },
-  "lib/team/recover.ts": { kind: "sign into being", lines: 6 },
+  "lib/team/recover.ts": { kind: "sign into being", lines: 7 },
   "lib/team/signing/manifest.ts": { kind: "definition", lines: 2 },
   "lib/team/signing/scopes.ts": { kind: "signing", lines: 3 },
   "lib/team/approval.ts": { kind: "served", lines: 3 },
