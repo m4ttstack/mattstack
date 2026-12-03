@@ -107,6 +107,11 @@ export function activeTeamFrom(org: string, orgStore: StoreFile, userStore: Stor
 export function activeTeam(): ActiveTeam {
   const org = currentOrg();
   if (org === null) return { org: null, team: null, reason: "no-org", username: null, listedOn: [] };
+  return activeTeamIn(org);
+}
+
+/** This Mac's team in a named org, chosen the way activeTeam chooses it in the current one. */
+export function activeTeamIn(org: string): ActiveTeam {
   return activeTeamFrom(org, readServedOrgStore(org), readStore(userSettingsPath()));
 }
 

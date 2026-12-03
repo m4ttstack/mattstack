@@ -41,6 +41,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 
 /** An action with its arguments, so an edit that changes only those shows. */
 function actionText(a: unknown): string {
+  if (typeof a === 'string') return a;
   if (!isRecord(a) || typeof a.kind !== 'string') return JSON.stringify(a);
   const arg = a.names ?? a.usernames ?? a.slug;
   if (arg === undefined) return a.kind;
@@ -216,7 +217,16 @@ export function CodeSettingPanel({
   const [ownTab, setOwnTab] = useState<CodeTab>('code');
   const tab = tabProp ?? ownTab;
   const setTab = (t: CodeTab) => (onTab ? onTab(t) : setOwnTab(t));
-  const [loaded, setLoaded] = useState<CodeLoad | null>(null);
+  // Tagged with the api that read it: a panel kept open across a team
+  // change must never show, or save, the team before's code.
+  const [slot, setSlot] = useState<{
+    api: CodeSettingApi;
+    key: string;
+    value: CodeLoad;
+  } | null>(null);
+  const loaded =
+    slot && slot.api === api && slot.key === settingKey ? slot.value : null;
+  const [resetting, setResetting] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [problems, setProblems] = useState<Problem[]>([]);
@@ -228,14 +238,23 @@ export function CodeSettingPanel({
   const editor = useRef<EditorHandle | null>(null);
   const colors = useSchemeColors();
 
+  const currentApi = useRef(api);
+  useEffect(() => {
+    currentApi.current = api;
+  }, [api]);
+  const loadId = useRef(0);
   const load = useCallback(() => {
+    const id = ++loadId.current;
     setLoadError(null);
     api.load(settingKey).then(
       got => {
-        setLoaded(got);
+        if (id !== loadId.current) return;
+        setSlot({ api, key: settingKey, value: got });
         setDraft(got.ts);
       },
-      (err: Error) => setLoadError(err.message)
+      (err: Error) => {
+        if (id === loadId.current) setLoadError(err.message);
+      }
     );
   }, [api, settingKey]);
   useEffect(load, [load]);
@@ -257,8 +276,10 @@ export function CodeSettingPanel({
   }, [api, settingKey, draft]);
 
   useEffect(() => {
+    // Not before the load: the draft is empty until then.
+    if (!loaded) return;
     if (tab === 'preview' && previewFor !== draft && !previewing) runPreview();
-  }, [tab, draft, previewFor, previewing, runPreview]);
+  }, [loaded, tab, draft, previewFor, previewing, runPreview]);
 
   if (loadError)
     return (
@@ -286,10 +307,15 @@ export function CodeSettingPanel({
   const dirty = draft !== loaded.ts;
   const hasTeamCode = loaded.state === 'ok' || loaded.state === 'incomplete';
   const isDefault = draft === loaded.defaultTs;
+  const unpublished = loaded.unpublished;
+  // A save that never reached teammates lives only in the clone; only the
+  // server's DELETE takes it out.
+  const unpushedSave = !hasTeamCode && unpublished !== null;
 
   const save = () => {
+    const by = api;
     setSaving(true);
-    api.save(settingKey, draft).then(
+    by.save(settingKey, draft).then(
       got => {
         setSaving(false);
         if (got.kind === 'diagnostics') {
@@ -304,9 +330,25 @@ export function CodeSettingPanel({
           setTab('code');
           return;
         }
-        notifications.success('Saved, signed and pushed to your team.');
         refreshCodeList();
-        setLoaded({ ...loaded, ts: draft, state: 'ok' });
+        if (got.pushError === null) {
+          notifications.success('Saved, signed and pushed to your team.');
+          setSlot({
+            api: by,
+            key: settingKey,
+            value: { ...loaded, ts: draft, state: 'ok', unpublished: null },
+          });
+          return;
+        }
+        notifications.warning({
+          title: 'Saved on this Mac, not pushed',
+          message: got.pushError,
+        });
+        setSlot({
+          api: by,
+          key: settingKey,
+          value: { ...loaded, ts: draft, unpublished: { ts: draft } },
+        });
       },
       (err: Error) => {
         setSaving(false);
@@ -319,24 +361,64 @@ export function CodeSettingPanel({
     modals.confirm({
       title: 'Go back to the built-in function?',
       message: hasTeamCode
-        ? "This removes your team's code for this setting. Every teammate's board goes back to the built-in function."
-        : 'This puts the built-in function back in the editor.',
-      labels: { confirm: hasTeamCode ? 'Remove team code' : 'Reset' },
-      destructive: hasTeamCode,
+        ? "This removes your team's code for this setting. Every teammate's board goes back to the team's old settings, or the built-in function when none are set."
+        : unpushedSave
+          ? 'This discards the code saved on this Mac that was never pushed, and puts the built-in function back in the editor.'
+          : 'This puts the built-in function back in the editor.',
+      labels: {
+        confirm: hasTeamCode
+          ? 'Remove team code'
+          : unpushedSave
+            ? 'Discard unpushed code'
+            : 'Reset',
+      },
+      destructive: hasTeamCode || unpushedSave,
       onConfirm: () => {
-        if (!hasTeamCode) {
+        if (!hasTeamCode && !unpushedSave) {
           setDraft(loaded.defaultTs);
           return;
         }
-        api.reset(settingKey).then(
-          () => {
-            notifications.success('Team code removed and pushed.');
+        const by = api;
+        setResetting(true);
+        by.reset(settingKey).then(
+          got => {
+            setResetting(false);
             refreshCodeList();
-            setLoaded({ ...loaded, ts: loaded.defaultTs, state: 'none' });
-            setDraft(loaded.defaultTs);
+            // A removal its push did not publish: boards still run the
+            // signed code, and Reset stays to push the removal again.
+            const pending = hasTeamCode && got.pushError !== null;
+            if (pending)
+              notifications.warning({
+                title: 'Removed on this Mac, not pushed',
+                message: got.pushError,
+              });
+            else
+              notifications.success(
+                hasTeamCode
+                  ? 'Team code removed and pushed.'
+                  : 'Unpushed code discarded.'
+              );
+            setSlot({
+              api: by,
+              key: settingKey,
+              value: pending
+                ? { ...loaded, ts: loaded.defaultTs, unpublished: { ts: null } }
+                : {
+                    ...loaded,
+                    ts: loaded.defaultTs,
+                    state: 'none',
+                    unpublished: null,
+                  },
+            });
+            if (by === currentApi.current) setDraft(loaded.defaultTs);
           },
-          (err: Error) =>
-            notifications.error({ title: 'Reset failed', message: err.message })
+          (err: Error) => {
+            setResetting(false);
+            notifications.error({
+              title: 'Reset failed',
+              message: err.message,
+            });
+          }
         );
       },
     });
@@ -348,11 +430,13 @@ export function CodeSettingPanel({
         variant="subtle"
         leftSection={<Icons.rotateCcw size={14} />}
         onClick={reset}
-        disabled={!hasTeamCode && isDefault}
+        disabled={
+          (!hasTeamCode && !unpushedSave && isDefault) || resetting || saving
+        }
       >
         Reset to default
       </Button>
-    ) : tab === 'preview' && preview ? (
+    ) : tab === 'preview' && (preview || previewError) ? (
       <Button
         size="compact-sm"
         variant="subtle"
@@ -395,7 +479,7 @@ export function CodeSettingPanel({
             types={loaded.types}
             value={draft}
             onChange={setDraft}
-            readOnly={!loaded.canEdit}
+            readOnly={!loaded.canEdit || resetting}
             onProblems={setProblems}
             handle={editor}
           />
@@ -404,6 +488,16 @@ export function CodeSettingPanel({
             onJump={p => editor.current?.jump(p)}
           />
         </Box>
+        {unpublished && (
+          <Group gap={6} wrap="nowrap" px={8}>
+            <Icons.warning size={13} color="var(--tk-text-warn-small)" />
+            <Text fz={12} c="var(--tk-text-warn-small)">
+              {unpublished.ts === null
+                ? 'Removed on this Mac, not pushed yet. Teammates keep the code until a push.'
+                : 'Saved on this Mac, not pushed yet. Teammates get it after a push.'}
+            </Text>
+          </Group>
+        )}
         <Group justify="flex-end" gap={8} wrap="nowrap">
           {loaded.canEdit ? (
             <>
@@ -413,7 +507,7 @@ export function CodeSettingPanel({
               <Button
                 size="compact-sm"
                 variant="default"
-                disabled={!dirty || saving}
+                disabled={!dirty || saving || resetting}
                 onClick={() => setDraft(loaded.ts)}
               >
                 Cancel
@@ -422,7 +516,7 @@ export function CodeSettingPanel({
                 size="compact-sm"
                 onClick={save}
                 loading={saving}
-                disabled={!dirty || errors > 0}
+                disabled={!dirty || errors > 0 || resetting}
               >
                 Save
               </Button>
@@ -455,7 +549,7 @@ export function CodeSettingPanel({
           <Text fz={13}>
             {hasTeamCode
               ? `Set by ${team ? `the ${team} team's` : "your team's"} code. Every teammate's board runs it.`
-              : "Not set. Every teammate's board runs the built-in function."}
+              : "Not set. Every teammate's board falls back to the old board settings."}
           </Text>
           {hasTeamCode && team && (
             <Text fz={12} c={muted} ff="monospace">
@@ -464,8 +558,8 @@ export function CodeSettingPanel({
           )}
           {loaded.state === 'incomplete' && (
             <Text fz={12} c="var(--tk-text-warn-small)">
-              The team's compiled copy is missing or stale, so boards run the
-              built-in function until an owner saves again.
+              The team's compiled copy is missing or stale, so boards fall back
+              to the old board settings until an owner saves again.
             </Text>
           )}
         </Stack>

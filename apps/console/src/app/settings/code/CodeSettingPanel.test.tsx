@@ -37,6 +37,7 @@ function api(over: Partial<CodeLoad> = {}, more: Partial<CodeSettingApi> = {}) {
     readOnlyReason: null,
     diagnostics: [],
     file: 'mattstack/teams/web/code/board.code.ready.ts',
+    unpublished: null,
     ...over,
   };
   return {
@@ -56,11 +57,26 @@ function api(over: Partial<CodeLoad> = {}, more: Partial<CodeSettingApi> = {}) {
       ],
       unchanged: 16,
     })),
-    save: vi.fn<CodeSettingApi['save']>(async () => ({ kind: 'saved' })),
-    reset: vi.fn(async () => {}),
+    save: vi.fn<CodeSettingApi['save']>(async () => ({
+      kind: 'saved',
+      pushError: null,
+    })),
+    reset: vi.fn<CodeSettingApi['reset']>(async () => ({ pushError: null })),
     ...more,
   } satisfies CodeSettingApi;
 }
+
+const loadOf = (ts: string): CodeLoad => ({
+  state: 'ok',
+  ts,
+  defaultTs: DEFAULT,
+  types: '',
+  canEdit: true,
+  readOnlyReason: null,
+  diagnostics: [],
+  file: 'mattstack/teams/web/code/board.code.ready.ts',
+  unpublished: null,
+});
 
 function show(a: CodeSettingApi, tab?: 'code' | 'preview' | 'where') {
   renderWithProviders(
@@ -237,6 +253,7 @@ describe('CodeSettingPanel', () => {
             readOnlyReason: null,
             diagnostics: [],
             file: 'mattstack/teams/web/code/board.code.ready.ts',
+            unpublished: null,
           }),
       }
     );
@@ -246,6 +263,208 @@ describe('CodeSettingPanel', () => {
     ).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await editor()).toHaveValue(DEFAULT);
+  });
+
+  it("a slower load for the team before never replaces the new team's code", async () => {
+    const pending = (ts: string) => {
+      let resolve!: () => void;
+      const done = new Promise<CodeLoad>(r => {
+        resolve = () => r(loadOf(ts));
+      });
+      return { done, resolve };
+    };
+    const first = pending('// web\n');
+    const second = pending('// mobile\n');
+    const a = api({}, { load: vi.fn(() => first.done) });
+    const b = api({}, { load: vi.fn(() => second.done) });
+    const panel = (x: CodeSettingApi, team: string) => (
+      <CodeSettingPanel
+        settingKey="board.code.ready"
+        signature={{ params: [], returns: 'string | null' }}
+        api={x}
+        team={team}
+      />
+    );
+    const { rerender } = renderWithProviders(panel(a, 'web'));
+    rerender(panel(b, 'mobile'));
+    second.resolve();
+    expect(await editor()).toHaveValue('// mobile\n');
+    first.resolve();
+    await new Promise(r => setTimeout(r, 0));
+    expect(await editor()).toHaveValue('// mobile\n');
+  });
+
+  it("after the team changes, the old team's draft is gone until the new one loads", async () => {
+    let resolveB!: (v: CodeLoad) => void;
+    const a = api();
+    const b = api(
+      {},
+      { load: vi.fn(() => new Promise<CodeLoad>(r => (resolveB = r))) }
+    );
+    const panel = (x: CodeSettingApi, team: string) => (
+      <CodeSettingPanel
+        settingKey="board.code.ready"
+        signature={{ params: [], returns: 'string | null' }}
+        api={x}
+        team={team}
+      />
+    );
+    const { rerender } = renderWithProviders(panel(a, 'web'));
+    fireEvent.change(await editor(), { target: { value: DEFAULT } });
+    rerender(panel(b, 'mobile'));
+    expect(screen.queryByRole('textbox', { name: 'code' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    resolveB(loadOf('// mobile\n'));
+    expect(await editor()).toHaveValue('// mobile\n');
+  });
+
+  it('holds the editor and the write buttons while a reset is pending', async () => {
+    let finish!: (ok: boolean) => void;
+    const a = api(
+      {},
+      {
+        reset: vi.fn(
+          () =>
+            new Promise<{ pushError: string | null }>((res, rej) => {
+              finish = ok =>
+                ok ? res({ pushError: null }) : rej(new Error('push failed'));
+            })
+        ),
+      }
+    );
+    show(a);
+    fireEvent.change(await editor(), { target: { value: '// typed\n' } });
+    await userEvent.click(
+      screen.getByRole('button', { name: /Reset to default/ })
+    );
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Remove team code' })
+    );
+    expect(await editor()).toHaveAttribute('readonly');
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: /Reset to default/ })
+    ).toBeDisabled();
+    finish(false);
+    await waitFor(async () =>
+      expect(await editor()).not.toHaveAttribute('readonly')
+    );
+    expect(await editor()).toHaveValue('// typed\n');
+  });
+
+  it('a first preview that fails can be run again', async () => {
+    const preview = vi
+      .fn<CodeSettingApi['preview']>()
+      .mockRejectedValueOnce(new Error('board-offline'))
+      .mockResolvedValue({ kind: 'changes', changed: [], unchanged: 4 });
+    show(api({}, { preview }), 'preview');
+    expect(
+      await screen.findByText('Preview failed: board-offline')
+    ).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Run again' }));
+    expect(
+      await screen.findByText("Nothing changes on the board's 4 open MRs.")
+    ).toBeVisible();
+    expect(preview).toHaveBeenCalledTimes(2);
+  });
+
+  it("Where it's set says a key with no team code falls back to the old settings", async () => {
+    show(api({ state: 'none', ts: DEFAULT }), 'where');
+    expect(
+      await screen.findByText(
+        "Not set. Every teammate's board falls back to the old board settings."
+      )
+    ).toBeVisible();
+  });
+
+  it('a save whose push fails says it is saved here but not pushed', async () => {
+    const a = api(
+      {},
+      {
+        save: vi.fn<CodeSettingApi['save']>(async () => ({
+          kind: 'saved',
+          pushError: 'skipped: conflict',
+        })),
+      }
+    );
+    show(a);
+    fireEvent.change(await editor(), { target: { value: DEFAULT } });
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(
+      await screen.findByText(
+        'Saved on this Mac, not pushed yet. Teammates get it after a push.'
+      )
+    ).toBeVisible();
+  });
+
+  it('a removal whose push fails keeps Reset, so the removal can be pushed again', async () => {
+    const a = api(
+      {},
+      {
+        reset: vi.fn<CodeSettingApi['reset']>(async () => ({
+          pushError: 'skipped: conflict',
+        })),
+      }
+    );
+    show(a);
+    await editor();
+    await userEvent.click(
+      screen.getByRole('button', { name: /Reset to default/ })
+    );
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Remove team code' })
+    );
+    expect(
+      await screen.findByText(
+        'Removed on this Mac, not pushed yet. Teammates keep the code until a push.'
+      )
+    ).toBeVisible();
+    expect(await editor()).toHaveValue(DEFAULT);
+    expect(
+      screen.getByRole('button', { name: /Reset to default/ })
+    ).toBeEnabled();
+  });
+
+  it('an unpublished draft is marked, and Reset discards it on the server', async () => {
+    const a = api({
+      state: 'none',
+      ts: SAVED,
+      unpublished: { ts: SAVED },
+    });
+    show(a);
+    expect(await editor()).toHaveValue(SAVED);
+    expect(
+      screen.getByText(
+        'Saved on this Mac, not pushed yet. Teammates get it after a push.'
+      )
+    ).toBeVisible();
+    await userEvent.click(
+      screen.getByRole('button', { name: /Reset to default/ })
+    );
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Discard unpushed code' })
+    );
+    expect(a.reset).toHaveBeenCalledWith('board.code.ready');
+    await waitFor(async () => expect(await editor()).toHaveValue(DEFAULT));
+    expect(
+      screen.queryByText(
+        'Saved on this Mac, not pushed yet. Teammates get it after a push.'
+      )
+    ).toBeNull();
+  });
+
+  it("Reset's confirm says boards go back to the old settings", async () => {
+    show(api());
+    await editor();
+    await userEvent.click(
+      screen.getByRole('button', { name: /Reset to default/ })
+    );
+    expect(
+      await screen.findByText(
+        "This removes your team's code for this setting. Every teammate's board goes back to the team's old settings, or the built-in function when none are set."
+      )
+    ).toBeVisible();
   });
 
   it("Where it's set names the team's file", async () => {
@@ -298,6 +517,21 @@ describe('answerText', () => {
     expect(answerText('board.code.ready', 'posted')).toBe('"posted"');
     expect(answerText('board.code.ready', { ready: 3, actions: [] })).toBe(
       '{"ready":3,"actions":[]}'
+    );
+  });
+
+  it('shows each action with its arguments, so an edit to them shows', () => {
+    expect(
+      answerText('board.code.ready', {
+        ready: null,
+        actions: [
+          { kind: 'label', names: ['ready', 'review'] },
+          { kind: 'reviewers', usernames: ['dev2'] },
+          { kind: 'githubTeam', slug: 'web-core' },
+        ],
+      })
+    ).toBe(
+      'not ready; then label(ready, review), reviewers(dev2), githubTeam(web-core)'
     );
   });
 

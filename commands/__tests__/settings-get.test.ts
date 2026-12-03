@@ -66,9 +66,11 @@ describe("rt settings get / list / explain", () => {
     rmSync(home, { recursive: true, force: true });
   });
 
-  test("a code key with no team code says the built-in function runs", async () => {
+  test("a code key with no team code says the board falls back to its old settings", async () => {
     await settingsGet(["board.code.ready", "--json"]);
     expect(JSON.parse(cap.stdout())).toEqual({ ok: true, key: "board.code.ready", state: "none", team: null, source: null });
+    await settingsGet(["board.code.ready"]);
+    expect(cap.stderr()).toContain("no team code: the board falls back to its old settings");
   });
 
   test("a code key on an unsigned org says team code does not run, and prints no source", async () => {
@@ -89,12 +91,12 @@ describe("rt settings get / list / explain", () => {
     expect(cap.stderr()).toContain("team code from widgets");
   });
 
-  test("a held code key says the built-in function runs", async () => {
+  test("a held code key says the board falls back to its old settings", async () => {
     signedTeamCode(home, "held");
     await settingsGet(["board.code.ready"]);
     expect(cap.stdout()).toBe("");
     expect(cap.stderr()).toContain("held");
-    expect(cap.stderr()).toContain("the board's built-in function runs");
+    expect(cap.stderr()).toContain("the board falls back to its old settings");
   });
 
   test("explain of a code key shows its state and points at get for the source", async () => {

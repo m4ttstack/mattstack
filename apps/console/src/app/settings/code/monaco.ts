@@ -53,3 +53,34 @@ export function signatureModel(api: MonacoApi, key: string, sig: Signature) {
   else api.editor.createModel(check, 'typescript', uri);
   return uri;
 }
+
+const RECHECK_MS = 300;
+
+/**
+ * Monaco revalidates only the model that changed, never the hidden model
+ * that imports it, so its signature markers would go stale. After each edit
+ * the hidden model is rewritten with a fresh round number, which makes
+ * Monaco check it again against the current source.
+ */
+export function recheckSignatureOnEdit(
+  api: MonacoApi,
+  source: { onDidChangeContent(listener: () => void): { dispose(): void } },
+  checkUri: ReturnType<MonacoApi['Uri']['parse']>
+): () => void {
+  let round = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const sub = source.onDidChangeContent(() => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      const hidden = api.editor.getModel(checkUri);
+      if (!hidden) return;
+      round += 1;
+      const body = hidden.getValue().replace(/\n\/\/ round \d+\n$/, '\n');
+      hidden.setValue(`${body}\n// round ${round}\n`);
+    }, RECHECK_MS);
+  });
+  return () => {
+    clearTimeout(timer);
+    sub.dispose();
+  };
+}

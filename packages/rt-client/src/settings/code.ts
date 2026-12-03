@@ -6,7 +6,7 @@ import { createHash, randomBytes } from "crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
 import { assertNotRealStoreInTest } from "../test-isolation.ts";
-import { activeTeam } from "./active-team.ts";
+import { activeTeamIn } from "./active-team.ts";
 import { orgDir, teamFolderRel } from "./paths.ts";
 import { getDef } from "./registry-machinery.ts";
 import { explainSetting } from "./resolve.ts";
@@ -60,10 +60,9 @@ const pairMatches = (ts: string, js: string) => headerHash(js) === createHash("s
 export function readCode(key: string, opts: { team?: string } & CodeOrgOpts = {}): CodeRead {
   assertCodeKey(key);
   if (opts.team !== undefined) assertTeam(opts.team);
-  const active = opts.team === undefined ? activeTeam() : null;
-  const org = active ? active.org : (opts.org ?? currentOrg());
+  const org = opts.org ?? currentOrg();
   if (org === null) return { kind: "none" };
-  const team = opts.team ?? active?.team ?? null;
+  const team = opts.team ?? activeTeamIn(org).team;
   if (team === null) return { kind: "none" };
   if (!orgIsSigned(org)) return { kind: "unsigned" };
   // The signed copy, never the clone: a save not yet pushed must not run, even at the granted HEAD.
@@ -176,6 +175,11 @@ const REPLACED_BY: Record<string, string[]> = {
   "board.readyActions": ["board.code.ready"],
   "board.turn": ["board.code.authorTurn", "board.code.reviewerTurn"],
 };
+
+/** Every code key that can replace `key`, whatever code a team has; empty for a key no code replaces. */
+export function codeReplaceable(key: string): string[] {
+  return [...(REPLACED_BY[key] ?? [])];
+}
 
 /** The code keys whose team code replaces `key` for `team` (only running code counts); empty when none does or a read fails. */
 export function codeReplacing(key: string, team: string | null): string[] {

@@ -2,6 +2,7 @@ import { lazy, Suspense, useMemo, useState } from 'react';
 import {
   ActionIcon,
   Box,
+  Button,
   Collapse,
   Group,
   Loader,
@@ -125,9 +126,21 @@ export function CodeSettingRows({ query }: { query: string }) {
   const viewTeam = useSettingsViewTeam();
   const ownTeam = useSettingsTeam();
   const team = viewTeam ?? ownTeam;
-  const list = useCodeList(team);
+  const { list, failed, retry } = useCodeList(team);
   const rows = list?.settings;
   const [openKey, setOpenKey] = useState<string | null>(null);
+
+  if (failed)
+    return (
+      <Group gap={8} px={8} py={6} data-testid="code-setting-rows">
+        <Text fz={13} c="dimmed">
+          Could not load the team code settings.
+        </Text>
+        <Button size="compact-sm" variant="default" onClick={retry}>
+          Try again
+        </Button>
+      </Group>
+    );
 
   const needle = query.trim().toLowerCase();
   const shown = (rows ?? []).filter(
