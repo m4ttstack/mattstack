@@ -141,7 +141,9 @@ function moduleShapeDiagnostics(
     const topAwait =
       !inFunction &&
       (t.isAwaitExpression(node) ||
-        (t.isForOfStatement(node) && node.awaitModifier !== undefined));
+        (t.isForOfStatement(node) && node.awaitModifier !== undefined) ||
+        (t.isVariableDeclarationList(node) &&
+          (node.flags & t.NodeFlags.AwaitUsing) === t.NodeFlags.AwaitUsing));
     if (topAwait) at(node, 'Team code cannot await outside a function.');
     const importCall =
       t.isCallExpression(node) &&

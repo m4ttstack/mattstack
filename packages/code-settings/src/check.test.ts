@@ -59,6 +59,7 @@ describe('compileCode', () => {
     for (const source of [
       `await Promise.resolve(1);\nexport default function (): string | null { return null; }\n`,
       `for await (const x of []) {}\nexport default function (): string | null { return null; }\n`,
+      `await using x = { async [Symbol.asyncDispose]() {} };\nexport default function (): string | null { return null; }\n`,
     ]) {
       const compiled = compileCode(source);
       expect(compiled.ok).toBe(false);
