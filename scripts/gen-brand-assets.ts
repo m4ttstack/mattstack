@@ -119,14 +119,6 @@ function appIcons(): void {
     render(detailFor(svg, px, ICON_FACE_MIN), px, join(EXPORTS, 'app-icon', `horsey-app-icon-${px}.png`));
   }
   iconset(join(TRAY, 'AppIcon.iconset'), join(TRAY, 'AppIcon.icns'));
-  // flock is a separate repo; this is the set to copy into its Tauri icons folder.
-  const tauri = join(EXPORTS, 'flock-tauri');
-  const margined = iconWithMargin(svg);
-  for (const [name, px] of [['32x32.png', 32], ['128x128.png', 128], ['128x128@2x.png', 256], ['icon.png', 512]] as const) {
-    render(detailFor(margined, px, ICON_FACE_MIN), px, join(tauri, name));
-  }
-  iconset(join(tauri, 'icon.iconset'), join(tauri, 'icon.icns'));
-  rmSync(join(tauri, 'icon.iconset'), { recursive: true, force: true });
 }
 
 /** 18 pt template image for the menu bar: black robo-pony with the visor cut out, tinted by macOS. */
