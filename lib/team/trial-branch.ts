@@ -25,7 +25,7 @@ import { editTeamLocal, readTeamLocal } from "./team-local.ts";
 import { orgIsSigned } from "../../packages/rt-client/src/settings/trust-serve.ts";
 import { sameUser } from "../../packages/rt-client/src/settings/active-team.ts";
 import { commitSigned } from "./signing/commit-signed.ts";
-import { blob, gitAt, type Git } from "./signing/git.ts";
+import { blob, gitAt, isAncestor, type Git } from "./signing/git.ts";
 import { scopesAt } from "./signing/scopes.ts";
 import { manifestHash, manifestPath, parseManifest, sameFiles } from "./signing/manifest.ts";
 import { orgStateAt } from "./signing/org-state.ts";
@@ -203,14 +203,44 @@ async function signAndPublish(o: TrialSign): Promise<void> {
     await forgetRecordStartingAt(slug, name, made.commit).catch(() => undefined);
     throw err;
   }
-  const push = gitWithRtCredential(["push", "-q", "origin", `${made.commit}:refs/heads/${name}`], Boolean(token), ENV, { remote });
+  await publishSigned({ p, slug, dir, name, git, commit: made.commit, undoTo: before, token, remote });
+}
+
+/**
+ * Pushes a signed, recorded trial commit. A push that reports an error but landed (origin's tip is the commit, or builds
+ * on it) counts; one origin refused takes back the commit and its record; one whose outcome rt cannot read keeps both,
+ * and the next `rt team branch use` publishes them.
+ */
+async function publishSigned(o: { p: Probes; slug: string; dir: string; name: string; git: Git; commit: string; undoTo: string; token: string | null; remote: string }): Promise<void> {
+  const { p, slug, dir, name, git, commit, token, remote } = o;
+  const push = gitWithRtCredential(["push", "-q", "origin", `${commit}:refs/heads/${name}`], Boolean(token), ENV, { remote });
   const pushed = await p.exec(push.argv, { cwd: dir, env: push.env });
-  // A push can land and still report an error (a connection dropped after the ref moved): origin then holds the trial.
-  if (pushed.code !== 0 && (await fetchTip(p, dir, name, token, remote, "").catch(() => null)) !== made.commit) {
-    await dropSignedState(git, before);
-    await forgetRecordStartingAt(slug, name, made.commit).catch(() => undefined);
-    throw new UserActionableError("trial-branch-failed", `rt could not publish the ${name} trial it signed`, {}, { next: `rt team branch use ${name}`, log: withoutUrls(`${pushed.stdout}\n${pushed.stderr}`.trim()) });
+  if (pushed.code === 0) return;
+  const log = withoutUrls(`${pushed.stdout}\n${pushed.stderr}`.trim());
+  const tip = await fetchTip(p, dir, name, token, remote, "").catch(() => null);
+  if (tip === null) {
+    throw new UserActionableError("trial-branch-failed", `rt could not tell whether the ${name} trial reached origin, so it stays signed on this Mac`, {}, { why: "Origin did not answer after the push.", next: `rt team branch use ${name}`, log });
   }
+  if (tip === commit || (await isAncestor(git, commit, tip).catch(() => false))) return;
+  await dropSignedState(git, o.undoTo);
+  await forgetRecordStartingAt(slug, name, commit).catch(() => undefined);
+  throw new UserActionableError("trial-branch-failed", `rt could not publish the ${name} trial it signed`, {}, { next: `rt team branch use ${name}`, log });
+}
+
+/** A trial this Mac signed and recorded whose push never reached origin: its record starts at the local trial branch's tip, which origin's branch does not hold. */
+async function stoppedTrial(p: Probes, slug: string, dir: string, name: string): Promise<string | null> {
+  let record: TrustRecord | null;
+  try {
+    record = loadTrustRecord(slug, name, p.home);
+  } catch {
+    return null;
+  }
+  if (record === null) return null;
+  const local = await p.exec(["git", "rev-parse", "--verify", "-q", `refs/heads/${name}^{commit}`], { cwd: dir, env: ENV });
+  if (local.code !== 0 || local.stdout.trim() !== record.state.start) return null;
+  const origin = await p.exec(["git", "rev-parse", "--verify", "-q", `refs/remotes/origin/${name}`], { cwd: dir, env: ENV });
+  if (origin.code === 0 && (await isAncestor(gitAt(dir), record.state.start, origin.stdout.trim()).catch(() => false))) return null;
+  return record.state.start;
 }
 
 export async function useBranch(p: Probes, slug: string, name: string, opts: TrialBranchOptions = {}): Promise<BranchUse> {
@@ -261,7 +291,9 @@ export async function useBranch(p: Probes, slug: string, name: string, opts: Tri
   // A trial of a signed org is signed for its own name: a new one, or one made earlier that a hold or a failed push left
   // unsigned. What signing needs is checked before anything changes, here or on origin.
   const signing = opts.signing ?? realOrgSigning();
-  const signs = signedOrg && published !== null && (created || (await unsignedForOwnName(gitAt(dir), name, `refs/remotes/origin/${name}`)));
+  // A trial signed and recorded on this Mac whose push never landed (a stop, or an outcome rt could not read) is published, never signed again.
+  const stopped = signedOrg && !created ? await stoppedTrial(p, slug, dir, name) : null;
+  const signs = stopped === null && signedOrg && published !== null && (created || (await unsignedForOwnName(gitAt(dir), name, `refs/remotes/origin/${name}`)));
   const ready = signs && published !== null ? await trialSigning(p, slug, gitAt(dir), published, signing) : null;
   if (ready !== null) {
     const unaccepted = await unacceptedAt(gitAt(dir), ready.dataRecord, start ?? `refs/remotes/origin/${name}`);
@@ -278,6 +310,10 @@ export async function useBranch(p: Probes, slug: string, name: string, opts: Tri
     await applyRoleCone(p, dir, basename(dir));
   } catch (err) {
     warn("trial-branch", `switched ${basename(dir)} to the ${name} branch but could not narrow it to the role's folders`, { context: { err: String(err) } });
+  }
+  if (stopped !== null) {
+    const parent = (await gitAt(dir).run(["rev-parse", `${stopped}^`])).stdout.trim();
+    await publishSigned({ p, slug, dir, name, git: gitAt(dir), commit: stopped, undoTo: parent, token, remote });
   }
   if (ready !== null) {
     try {

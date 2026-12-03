@@ -529,6 +529,59 @@ describe("useBranch on a signed org", () => {
     }
   }, 120_000);
 
+  test("a trial that stopped after its record and before its push is published by the next use, never re-signed", async () => {
+    const { w, opts, keyDir } = await signedDataBranch();
+    try {
+      w.git("push", "-q", "origin", "mattstack:refs/heads/trial-1");
+      const exec = w.p.exec;
+      let snapshot: { commit: string; record: string } | null = null;
+      w.p.exec = async (argv, o) => {
+        if (snapshot === null && argv.includes("push") && argv.some((a) => a.endsWith(":refs/heads/trial-1"))) {
+          snapshot = { commit: w.git("rev-parse", "HEAD").trim(), record: readFileSync(trustRecordPath("acme", "trial-1"), "utf8") };
+          throw new Error("the process stopped here");
+        }
+        return exec(argv, o);
+      };
+      await expect(useBranch(w.p, "acme", "trial-1", opts)).rejects.toThrow("the process stopped here");
+      // What a stop leaves: the signed commit on the local trial branch and the trial's record naming it.
+      const { commit, record } = snapshot!;
+      w.git("checkout", "-q", "-B", "trial-1", commit);
+      writeFileSync(trustRecordPath("acme", "trial-1"), record);
+      w.p.exec = exec;
+      await useBranch(w.p, "acme", "trial-1", opts);
+      expect(w.atOrigin("rev-parse", "refs/heads/trial-1").trim()).toBe(commit);
+      expect(w.git("rev-parse", "HEAD").trim()).toBe(commit);
+      expect(loadTrustRecord("acme", "trial-1")?.state.start).toBe(commit);
+    } finally {
+      rmSync(keyDir, { recursive: true, force: true });
+    }
+  }, 120_000);
+
+  test("a trial push whose outcome rt cannot read keeps the signed trial, and the next use publishes it", async () => {
+    const { w, opts, keyDir } = await signedDataBranch();
+    try {
+      w.git("push", "-q", "origin", "mattstack:refs/heads/trial-1");
+      const exec = w.p.exec;
+      let pushed = false;
+      w.p.exec = async (argv, o) => {
+        if (argv.includes("push") && argv.some((a) => a.endsWith(":refs/heads/trial-1"))) {
+          pushed = true;
+          return { code: 1, stdout: "", stderr: "the connection dropped" };
+        }
+        if (pushed && argv.includes("fetch")) return { code: 1, stdout: "", stderr: "origin is unreachable" };
+        return exec(argv, o);
+      };
+      await expect(useBranch(w.p, "acme", "trial-1", opts)).rejects.toThrow(/could not tell whether/);
+      const commit = w.git("rev-parse", "trial-1").trim();
+      expect(loadTrustRecord("acme", "trial-1")?.state.start).toBe(commit);
+      w.p.exec = exec;
+      await useBranch(w.p, "acme", "trial-1", opts);
+      expect(w.atOrigin("rev-parse", "refs/heads/trial-1").trim()).toBe(commit);
+    } finally {
+      rmSync(keyDir, { recursive: true, force: true });
+    }
+  }, 120_000);
+
   test("a trial leaves the org's bootstrap marker as it was", async () => {
     const { w, opts, keyDir } = await signedDataBranch();
     try {
