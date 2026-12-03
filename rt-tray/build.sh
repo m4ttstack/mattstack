@@ -161,9 +161,13 @@ else
 fi
 mkdir -p "$CONTENTS/Resources" "$CONTENTS/Helpers" "$CONTENTS/Frameworks" "$CONTENTS/Library/LaunchAgents"
 
-# Icons (make-icon.swift emits both flavors; bundle-internal name is always AppIcon.icns).
-if [ ! -f "$SCRIPT_DIR/AppIcon.icns" ] || [ ! -f "$SCRIPT_DIR/AppIcon-dev.icns" ]; then
-    echo "  Generating AppIcon.icns + AppIcon-dev.icns..."; swift "$SCRIPT_DIR/make-icon.swift"
+# Icons (bundle-internal name is always AppIcon.icns). Prod is the horsey icon
+# from scripts/gen-brand-assets.ts; make-icon.swift draws only the dev icon.
+if [ ! -f "$SCRIPT_DIR/AppIcon.icns" ]; then
+    echo "  ✗ AppIcon.icns missing: run bun scripts/gen-brand-assets.ts" >&2; exit 1
+fi
+if [ ! -f "$SCRIPT_DIR/AppIcon-dev.icns" ]; then
+    echo "  Generating AppIcon-dev.icns..."; swift "$SCRIPT_DIR/make-icon.swift"
 fi
 ICON_SRC="$SCRIPT_DIR/AppIcon.icns"; [ "$IS_DEV" = true ] && ICON_SRC="$SCRIPT_DIR/AppIcon-dev.icns"
 if [ -f "$ICON_SRC" ]; then

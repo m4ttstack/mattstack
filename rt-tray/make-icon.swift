@@ -1,24 +1,17 @@
 #!/usr/bin/env swift
 /**
- * make-icon.swift — mattstack app icon generator
+ * make-icon.swift — dev app icon generator
  *
- * Draws the "m" wordmark at every required macOS iconset size using Core
- * Graphics, then shells out to `iconutil` to produce AppIcon.icns.
- *
- * Generates BOTH bundle flavors in one run (cheap — a couple dozen small
- * PNGs each): the prod icon (AppIcon.iconset/AppIcon.icns) and a visibly
- * tinted dev variant (AppIcon-dev.iconset/AppIcon-dev.icns). build.sh picks
- * whichever .icns matches the flavor it's assembling and copies it into the
- * bundle as Contents/Resources/AppIcon.icns — the bundle-internal name stays
- * "AppIcon" for both flavors (that's what Info.plist's CFBundleIconFile
- * names); only the source file build.sh copies FROM differs per flavor.
+ * Draws the dev flavor's "m" wordmark icon at every macOS iconset size using
+ * Core Graphics, then shells out to `iconutil` to produce AppIcon-dev.icns.
+ * The prod icon is the horsey app icon, rendered from brand/horsey/logos by
+ * `bun scripts/gen-brand-assets.ts`; this script must never write it.
  *
  * Run from the rt-tray directory:
  *   swift make-icon.swift
  *
  * Output:
- *   ./AppIcon.iconset/       ./AppIcon.icns       (prod — copied by build.sh)
- *   ./AppIcon-dev.iconset/   ./AppIcon-dev.icns   (dev  — copied by build.sh)
+ *   ./AppIcon-dev.iconset/   ./AppIcon-dev.icns   (dev — copied by build.sh)
  */
 
 import Foundation
@@ -30,22 +23,14 @@ import AppKit
 // T.bgBase  = [22, 18, 36]   #161224  dark plum-black  (canvas fill)
 // T.pink    = [255, 107, 157] #FF6B9D  rose pink        (primary / borders / active)
 //
-// The dev flavor reuses the same background but swaps the wordmark to amber
-// (#FFB347) so the two flavors are unmistakable side by side in the menu bar
-// and in Finder/Launchpad, without standing up a separate icon pipeline.
 struct Palette {
     let bg: (CGFloat, CGFloat, CGFloat)
     let fg: (CGFloat, CGFloat, CGFloat)
 }
 
-let prodPalette = Palette(
-    bg: (22 / 255, 18 / 255, 36 / 255),    // #161224 dark plum-black
-    fg: (255 / 255, 107 / 255, 157 / 255)  // #FF6B9D rose pink
-)
-
 let devPalette = Palette(
-    bg: (22 / 255, 18 / 255, 36 / 255),    // same canvas — only the mark differs
-    fg: (255 / 255, 179 / 255, 71 / 255)   // #FFB347 amber — visibly distinct from prod pink
+    bg: (22 / 255, 18 / 255, 36 / 255),    // #161224
+    fg: (255 / 255, 179 / 255, 71 / 255)   // #FFB347 amber
 )
 
 struct Flavor {
@@ -55,7 +40,6 @@ struct Flavor {
 }
 
 let flavors: [Flavor] = [
-    Flavor(iconsetDir: "AppIcon.iconset", icnsPath: "AppIcon.icns", palette: prodPalette),
     Flavor(iconsetDir: "AppIcon-dev.iconset", icnsPath: "AppIcon-dev.icns", palette: devPalette),
 ]
 
