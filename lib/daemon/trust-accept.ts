@@ -174,7 +174,11 @@ export interface TrustSpawnDeps extends TrustDriveDeps {
   /** herdr's own wait needs a client timeout longer than the wait it asks
       for; each caller passes its own conversion. */
   waitTimeout?: (budgetMs: number) => number;
+  /** The clock the register budget is spent on; a test passes a fake so a slow host cannot cut the polls short. */
+  clock?: { now: () => number; sleep: (ms: number) => Promise<void> };
 }
+
+const REAL_CLOCK = { now: () => Date.now(), sleep: (ms: number) => Bun.sleep(ms) };
 
 /**
  * The whole post-spawn sequence: wait for claude to come up and paint, then
@@ -191,10 +195,11 @@ export async function acceptTrustOnPane(deps: TrustSpawnDeps): Promise<TrustOutc
   const registerBudgetMs = deps.registerBudgetMs ?? REGISTER_BUDGET_MS;
   const waitBudgetMs = deps.waitBudgetMs ?? WAIT_BUDGET_MS;
   const waitTimeout = deps.waitTimeout ?? ((ms: number) => ms + 5_000);
+  const clock = deps.clock ?? REAL_CLOCK;
   try {
-    const deadline = Date.now() + registerBudgetMs;
+    const deadline = clock.now() + registerBudgetMs;
     let registered = false;
-    while (Date.now() < deadline) {
+    while (clock.now() < deadline) {
       const got = await herdr("agent.get", { target: pane }, sock);
       if (got.ok) { registered = true; break; }
       // "not registered yet" is what this poll is waiting out. A server that
@@ -208,7 +213,7 @@ export async function acceptTrustOnPane(deps: TrustSpawnDeps): Promise<TrustOutc
         log?.warn({ ...context, pane, err: got.message }, "trust: herdr unreachable; dialog not checked");
         return "unchecked";
       }
-      await Bun.sleep(REGISTER_POLL_MS);
+      await clock.sleep(REGISTER_POLL_MS);
     }
     if (registered) {
       const settled = await herdr<{ agent: { agent_status: string } }>("agent.wait", { target: pane, until: SETTLE_UNTIL, timeout_ms: waitBudgetMs }, { ...sock, timeoutMs: waitTimeout(waitBudgetMs) });

@@ -1,8 +1,10 @@
 import { expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 
+import { readyMatches } from '../../../code/legacy.ts';
+import { NO_CODE } from '../../../code/types.ts';
 import type { ReadyConfig } from '../../../ready.ts';
-import { ReadyMark, readyMatches } from '../ReadyMark.tsx';
+import { ReadyMark } from '../ReadyMark.tsx';
 import { readyActionOptions } from '../row-actions.ts';
 
 const cfg: ReadyConfig = {
@@ -35,9 +37,11 @@ test('readyMatches under an and/or rule names only the leaves the row shows', ()
   ).toEqual(['out of draft', 'posted in Slack']);
 });
 
-test('the ready flag renders as a header flag with the matched signals in its tip', () => {
+test("the ready flag renders as a header flag with the row's reason in its tip", () => {
   const html = renderToStaticMarkup(
-    <ReadyMark mr={{ isDraft: false, slack: { posted: true } }} ready={cfg} />
+    <ReadyMark
+      mr={{ code: { ...NO_CODE, ready: 'posted in Slack, out of draft' } }}
+    />
   );
   expect(html).toContain('data-flag="ready"');
   expect(html).toContain('lucide-hand');
@@ -46,14 +50,22 @@ test('the ready flag renders as a header flag with the matched signals in its ti
   );
 });
 
-test('no ready flag on a row no signal matches, or with no config', () => {
-  const draft = { isDraft: true, labels: [], slack: { posted: false } };
-  expect(renderToStaticMarkup(<ReadyMark mr={draft} ready={cfg} />)).toBe('');
+test("the flag follows the row's code, not its fields", () => {
+  const posted = { isDraft: false, slack: { posted: true } };
+  const draftReady = {
+    isDraft: true,
+    code: { ...NO_CODE, ready: 'team says so' },
+  };
   expect(
-    renderToStaticMarkup(
-      <ReadyMark mr={{ isDraft: false, slack: { posted: true } }} />
-    )
+    renderToStaticMarkup(<ReadyMark mr={{ ...posted, code: NO_CODE }} />)
   ).toBe('');
+  expect(renderToStaticMarkup(<ReadyMark mr={draftReady} />)).toContain(
+    'ready for review: team says so'
+  );
+});
+
+test('no ready flag on a row from an older server with no code', () => {
+  expect(renderToStaticMarkup(<ReadyMark mr={{}} />)).toBe('');
 });
 
 test('the ready actions flyout: clear draft first on a draft, then each team action once with its hint', () => {
@@ -66,7 +78,10 @@ test('the ready actions flyout: clear draft first on a draft, then each team act
     ],
   };
   expect(
-    readyActionOptions({ isDraft: true, slackChannel: 'team-mrs' }, twoLabels)
+    readyActionOptions(
+      { isDraft: true, slackChannel: 'team-mrs' },
+      twoLabels.actions
+    )
   ).toEqual([
     { value: 'clearDraft', label: 'clear draft', glyph: expect.anything() },
     {
@@ -83,7 +98,7 @@ test('the ready actions flyout: clear draft first on a draft, then each team act
     },
   ]);
   expect(
-    readyActionOptions({ isDraft: false, slackChannel: null }, cfg).map(
+    readyActionOptions({ isDraft: false, slackChannel: null }, cfg.actions).map(
       o => o.value
     )
   ).toEqual(['label', 'slack']);
@@ -100,7 +115,7 @@ test('the flyout hints every reviewer and team across actions, and offers clear 
       { kind: 'githubTeam', slug: 'api' },
     ],
   };
-  const opts = readyActionOptions({ isDraft: false }, many);
+  const opts = readyActionOptions({ isDraft: false }, many.actions);
   expect(opts.map(o => [o.value, o.hint])).toEqual([
     ['reviewers', 'ana, bo'],
     ['githubTeam', 'web, api'],

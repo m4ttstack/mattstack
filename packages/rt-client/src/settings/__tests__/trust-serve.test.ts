@@ -5,7 +5,7 @@ import { dirname, join } from "path";
 import { seedOrg } from "../../../test/org-fixture.ts";
 import { orgDir, orgMarkerPath, teamLocalPath } from "../paths.ts";
 import { trustCopyDir, trustRecordPath } from "../trust-paths.ts";
-import { headSha, orgIsSigned, pinRecordBranchOf, servedPath, servedRoot, servedTeamRoot } from "../trust-serve.ts";
+import { grantedHeadTeamRoot, headSha, orgIsSigned, pinRecordBranchOf, servedPath, servedRoot, servedTeamRoot } from "../trust-serve.ts";
 
 const A = "a".repeat(40);
 const B = "b".repeat(40);
@@ -69,6 +69,11 @@ describe("served roots", () => {
     expect(orgIsSigned("acme")).toBe(false);
     expect(servedRoot("acme", "org")).toBe(orgDir("acme"));
     expect(servedPath("acme", "team:widgets", "mattstack/teams/widgets/settings.team.jsonc")).toBe(join(orgDir("acme"), "mattstack/teams/widgets/settings.team.jsonc"));
+  });
+
+  test("an unsigned org has no granted HEAD, so grantedHeadTeamRoot is null rather than the clone", () => {
+    clone({ layout: 5 });
+    expect(grantedHeadTeamRoot("acme", "widgets")).toBeNull();
   });
 
   test("tree is served only while HEAD is the sha it was granted for", () => {

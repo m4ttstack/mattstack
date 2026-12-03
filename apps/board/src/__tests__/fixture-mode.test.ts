@@ -107,6 +107,23 @@ test('fixture mode serves canned endpoints and refuses POSTs', async () => {
   expect(shell).toContain('<div id="root">');
 }, 30_000);
 
+test('fixture mode rows carry code from the built-in functions', async () => {
+  const NONE = { ready: null, plan: [], authorTurn: null, reviewerTurn: null };
+  const data = (await (await fetch(`${board.origin}/data.json`)).json()) as {
+    mrs: Array<{ code?: unknown }>;
+    codeWarnings?: unknown[];
+    readyCanMatch?: boolean;
+  };
+  expect(data.mrs[0]!.code).toEqual(NONE);
+  expect(data.codeWarnings).toEqual([]);
+  // Slack is off in this fixture and no team code runs, so nothing can be ready.
+  expect(data.readyCanMatch).toBe(false);
+  const member = (await (
+    await fetch(`${board.origin}/member?u=matt`)
+  ).json()) as { mrs: Array<{ code?: unknown }> };
+  expect(member.mrs[0]!.code).toEqual(NONE);
+}, 30_000);
+
 test('fixture mode never opens state.db under HOME', async () => {
   // The boot-time getStateDb('server') call (server.ts) runs unconditionally
   // and is the very first thing that could open a db in this process, so its

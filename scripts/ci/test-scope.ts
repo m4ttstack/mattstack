@@ -311,11 +311,18 @@ export const GLITTER_TRIGGERS = [
 
 export type Jobs = { go: boolean; deck: boolean; tray: boolean; e2e: boolean; glitter: boolean; website: boolean };
 
-// Which path-gated jobs a CI event runs. Anything but a pull request (the
-// merge queue's run, a push) runs them all: that tree is what lands and what
-// releases cut from, so a wrong rule fails there rather than ships. Without
-// e2eReach, every rt TypeScript file counts.
+// Which path-gated jobs a CI event runs. Anything but a pull request runs
+// them all: the merge queue's tree is what lands and what releases cut from,
+// so a wrong rule fails there rather than ships. Deck and the tray are the
+// exception in the queue, following the batch's diff: they need GitHub's
+// hosted macOS pool, which has left queue runs with no runner for hours, and
+// main already passed them on any tree the batch leaves alone. An empty queue
+// diff is one that could not be read. Without e2eReach, every rt TypeScript
+// file counts.
 export function jobsFor(event: string, changed: string[], reach?: ReadonlySet<string>): Jobs {
+  if (event === "merge_group" && changed.length > 0) {
+    return { go: true, deck: changed.some(deckReads), tray: changed.some(trayReads), e2e: true, glitter: true, website: true };
+  }
   if (event !== "pull_request") return { go: true, deck: true, tray: true, e2e: true, glitter: true, website: true };
   return {
     go: changed.some(goReads),
@@ -415,7 +422,8 @@ function invisible(input: ScopeInput, f: string): string | undefined {
   if (input.preloadImports.has(f)) return "imported by the preload";
   if (isFixture(f)) return "a fixture";
   if (f.startsWith("scripts/ci/")) return "the scope script";
-  if (f.startsWith("packages/glance/")) return "a workspace package --changed cannot trace through a bare import";
+  if (f.startsWith("packages/glance/") || f.startsWith("packages/code-settings/"))
+    return "a workspace package --changed cannot trace through a bare import";
   return undefined;
 }
 
@@ -661,18 +669,47 @@ function testFiles(dir: string): string[] {
   return out;
 }
 
-export const CHANGED_ARGS = ["diff", "--no-renames", "--name-only", "HEAD^1", "HEAD"];
+// -z keeps a path git would otherwise quote (a space, a non-ASCII byte) as
+// written, so the prefix rules above still match it.
+export function diffArgs(base: string, head: string): string[] {
+  return ["diff", "--no-renames", "--name-only", "-z", base, head];
+}
 
-function changedFiles(): string[] {
-  const diff = spawnSync("git", CHANGED_ARGS, { cwd: ROOT, encoding: "utf8" });
+export const CHANGED_ARGS = diffArgs("HEAD^1", "HEAD");
+
+// A PR names its own paths, and every output below is one GITHUB_OUTPUT
+// record a line, so a path with a line break could forge another record.
+export function changedFiles(args: string[] = CHANGED_ARGS, cwd: string = ROOT): string[] {
+  const diff = spawnSync("git", args, { cwd, encoding: "utf8" });
   if (diff.status !== 0) throw new Error(`git diff failed: ${diff.stderr}`);
-  return diff.stdout.split("\n").filter(Boolean);
+  const files = diff.stdout.split("\0").filter(Boolean);
+  const broken = files.find((f) => /[\r\n]/.test(f));
+  if (broken) throw new Error(`a changed path holds a line break, which the scope outputs cannot carry: ${JSON.stringify(broken)}`);
+  return files;
+}
+
+// The conclusion of the last scheduled nightly-macos run on main that tested
+// something: checks.yml's lookup passes over cancelled and skipped runs, so a
+// red night holds until a later night passes. After a red one the queue runs
+// deck and the tray in full, since main may hold a break the scope let through.
+// An empty answer means no run in the lookup's window tested anything, which
+// is a hosted macOS outage, so the scope stays on rather than send every batch
+// back to the pool that is down.
+const NIGHTLY_KEEPS_SCOPE = new Set(["success", ""]);
+
+export function queueDiff(diff: string[], nightly: string): string[] {
+  return NIGHTLY_KEEPS_SCOPE.has(nightly) ? diff : [];
 }
 
 if (import.meta.main) {
   const event = process.env.EVENT_NAME ?? process.env.GITHUB_EVENT_NAME ?? "push";
   const pr = event === "pull_request";
-  const changed = pr ? changedFiles() : [];
+  const queueBase = event === "merge_group" ? process.env.MERGE_BASE_SHA || undefined : undefined;
+  // A merge group's diff against the main tip it was built on is every PR in
+  // the batch, however many commits deep.
+  const nightly = process.env.NIGHTLY_MACOS ?? "unknown";
+  const changed = pr ? changedFiles() : queueBase ? queueDiff(changedFiles(diffArgs(queueBase, "HEAD")), nightly) : [];
+  if (queueBase) console.log(`queue diff: ${changed.length} file(s) against ${queueBase}, last nightly ${nightly || "none"}`);
   const scope = pr
     ? collectSources()
     : { sources: new Map<string, string>(), preloadImports: new Set<string>(), tests: [], graph: new Map<string, string[]>() };

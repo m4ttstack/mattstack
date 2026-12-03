@@ -329,7 +329,7 @@ describe("settings/registry", () => {
       expect(def?.merge).toBe("replace");
     });
 
-    test("has exactly the 24 migrated:true keys and the 119 suite keys", () => {
+    test("has exactly the 24 migrated:true keys and the 123 suite keys", () => {
       const migratedFalseKeys: string[] = [];
       const migratedTrueKeys = [
         "rt.roles", "rt.intercepts", "rt.ignoredMrs", "rt.worktrees", "rt.worktreeReadyApproval", "rt.repoIdentityOverrides", "rt.repoRoots",
@@ -382,6 +382,10 @@ describe("settings/registry", () => {
         "board.turn",
         "board.ready",
         "board.readyActions",
+        "board.code.ready",
+        "board.code.readyActions",
+        "board.code.authorTurn",
+        "board.code.reviewerTurn",
         "boxscore.projects",
         "boxscore.linearDoneStates",
         "boxscore.sizeBand",
@@ -459,7 +463,7 @@ describe("settings/registry", () => {
         "rt.work.gateModeShadow",
         "superpowers.execution",
       ];
-      expect(suiteKeys).toHaveLength(119);
+      expect(suiteKeys).toHaveLength(123);
 
       expect(allDefs().map((d) => d.key).sort()).toEqual(
         [...migratedFalseKeys, ...migratedTrueKeys, ...suiteKeys].sort(),
@@ -659,9 +663,10 @@ describe("migrations in the registry", () => {
 });
 
 describe("org scope", () => {
-  test("every key a team may set, the org may set too", () => {
+  test("every key a team may set, the org may set too, except a code key", () => {
     for (const def of allDefs()) {
-      if (def.scopes.includes("team")) expect(def.scopes).toContain("org");
+      if (def.type === "code") expect(def.scopes).toEqual(["team"]);
+      else if (def.scopes.includes("team")) expect(def.scopes).toContain("org");
     }
   });
 

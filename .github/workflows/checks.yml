@@ -3,7 +3,8 @@ name: Checks
 # A PR runs scoped; the merge queue runs the full suite on the exact tree
 # that lands, so a push to main itself runs nothing here: the org's five
 # macOS slots were spending two thirds of their minutes re-testing merged
-# trees, and PR shards queued behind them.
+# trees, and PR shards queued behind them. In the queue, deck-macos, deck-dom
+# and tray-compile still follow the batch's diff (docs/ci.md).
 on:
   pull_request:
   merge_group:
@@ -42,10 +43,22 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
+      # A merge group is one or more commits past main; deck and the tray
+      # follow its diff against the base it was built on, so that base is
+      # fetched first. After a red nightly they run in full instead, and a
+      # lookup that fails counts as red.
       - id: scope
         env:
           EVENT_NAME: ${{ github.event_name }}
-        run: bun scripts/ci/test-scope.ts
+          MERGE_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -n "$MERGE_BASE_SHA" ]; then
+            git fetch --no-tags --depth=1 origin "$MERGE_BASE_SHA"
+            NIGHTLY_MACOS=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow nightly-macos.yml --event schedule --branch main --status completed --limit 20 --json conclusion --jq '[.[] | select(.conclusion != "cancelled" and .conclusion != "skipped")][0].conclusion // ""') || NIGHTLY_MACOS=unknown
+            export NIGHTLY_MACOS
+          fi
+          bun scripts/ci/test-scope.ts
       - id: runner
         env:
           GITHUB_TOKEN: ${{ github.token }}

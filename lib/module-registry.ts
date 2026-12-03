@@ -46,6 +46,7 @@ export const MODULE_REGISTRY: Record<string, () => Promise<any>> = {
   "./commands/secrets.ts": () => import("../commands/secrets.ts"),
   "./commands/servers.ts": () => import("../commands/servers.ts"),
   "./commands/settings.ts": () => import("../commands/settings.ts"),
+  "./commands/settings-code.ts": () => import("../commands/settings-code.ts"),
   "./commands/settings-keys.ts": () => import("../commands/settings-keys.ts"),
   "./commands/settings-schema.ts": () => import("../commands/settings-schema.ts"),
   "./commands/telemetry.ts": () => import("../commands/telemetry.ts"),

@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 
+import { legacyRowCode } from '../code/legacy.ts';
+import type { RowCode } from '../code/types.ts';
 import type { TabConfig } from '../config.ts';
 import type { BoardMR, BoardSyncError } from '../data.ts';
-import { DEFAULT_READY, type ReadyConfig } from '../ready.ts';
-import { ALL_TURN } from '../turn.ts';
 import {
   activeOff,
   ageText,
@@ -58,6 +58,16 @@ function mr(overrides: Partial<BoardMR>): BoardMR {
     autoMergeButton: { visible: false, isActive: false },
     ...overrides,
   } as unknown as BoardMR;
+}
+
+/** A served row: the built-in results under default settings, unless a test names its own. */
+function served<M extends BoardMR>(row: M, code: Partial<RowCode> = {}) {
+  const builtIn = legacyRowCode(
+    row as never,
+    { me: null, now: '2026-07-02T00:00:00Z', roster: [] },
+    { ready: undefined, readyActions: undefined, turn: undefined }
+  );
+  return { ...row, code: { ...builtIn, ...code } };
 }
 
 describe('isOwnMr', () => {
@@ -119,37 +129,45 @@ describe('boardSeat', () => {
 });
 
 describe('filterByShow', () => {
-  const posted = mr({
-    iid: 1,
-    slack: { status: 'found', reactions: [], posted: true },
-  } as any);
-  const notPosted = mr({
-    iid: 2,
-    slack: { status: 'found', reactions: [], posted: false },
-  } as any);
-  const unresolved = mr({ iid: 3 });
-  const draft = mr({
-    iid: 4,
-    isDraft: true,
-    slack: { status: 'found', reactions: [], posted: true },
-  } as any);
-  const authorsTurn = mr({
-    iid: 5,
-    slack: { status: 'found', reactions: [], posted: true },
-    threadSummary: { awaiting: 2, replied: 0, resolved: 0 },
-  } as any);
+  const posted = served(
+    mr({
+      iid: 1,
+      slack: { status: 'found', reactions: [], posted: true },
+    } as any)
+  );
+  const notPosted = served(
+    mr({
+      iid: 2,
+      slack: { status: 'found', reactions: [], posted: false },
+    } as any)
+  );
+  const unresolved = served(mr({ iid: 3 }));
+  const draft = served(
+    mr({
+      iid: 4,
+      isDraft: true,
+      slack: { status: 'found', reactions: [], posted: true },
+    } as any)
+  );
+  const authorsTurn = served(
+    mr({
+      iid: 5,
+      slack: { status: 'found', reactions: [], posted: true },
+      threadSummary: { awaiting: 2, replied: 0, resolved: 0 },
+    } as any)
+  );
   const list = [posted, notPosted, unresolved, draft, authorsTurn];
   const ALL = ['ready', 'notPosted', 'authorTurn', 'myDrafts'] as const;
 
   test('drafts stay hidden wherever My drafts is not offered', () => {
     const offered = ['ready', 'notPosted', 'authorTurn'] as const;
-    const r = filterByShow(list, [], offered, ALL_TURN);
+    const r = filterByShow(list, [], offered);
     expect(r.rows).not.toContain(draft);
     expect(r.rows).toHaveLength(4);
   });
 
   test('nothing off shows everything, and counts cover every row', () => {
-    const r = filterByShow(list, [], ALL, ALL_TURN);
+    const r = filterByShow(list, [], ALL);
     expect(r.rows).toHaveLength(5);
     expect(r.counts).toEqual({
       ready: 3,
@@ -160,70 +178,98 @@ describe('filterByShow', () => {
     });
   });
   test('Not Posted off keeps only posted rows (old slack=posted)', () => {
-    expect(
-      filterByShow(list, ['notPosted'], ALL, ALL_TURN).rows.map(m => m.iid)
-    ).toEqual([1, 4, 5]);
+    expect(filterByShow(list, ['notPosted'], ALL).rows.map(m => m.iid)).toEqual(
+      [1, 4, 5]
+    );
   });
   test('a row is dropped when any item that matches it is off', () => {
     expect(
-      filterByShow(list, ['authorTurn'], ALL, ALL_TURN).rows.map(m => m.iid)
+      filterByShow(list, ['authorTurn'], ALL).rows.map(m => m.iid)
     ).toEqual([1, 2, 3, 4]);
     expect(
-      filterByShow(list, ['myDrafts', 'notPosted'], ALL, ALL_TURN).rows.map(
-        m => m.iid
-      )
+      filterByShow(list, ['myDrafts', 'notPosted'], ALL).rows.map(m => m.iid)
     ).toEqual([1, 5]);
   });
   test('an item that is not offered never filters, even if stored off', () => {
     const offered = ['authorTurn', 'myDrafts'] as const;
-    expect(
-      filterByShow(list, ['notPosted'], offered, ALL_TURN).rows
-    ).toHaveLength(5);
+    expect(filterByShow(list, ['notPosted'], offered).rows).toHaveLength(5);
   });
-  test('waiting on author follows the turn config', () => {
-    const cfg = { ...ALL_TURN, author: [] };
-    expect(filterByShow(list, ['authorTurn'], ALL, cfg).rows).toHaveLength(5);
+  test("waiting on author follows the row's code, not its fields", () => {
+    const quiet = list.map(m => ({
+      ...m,
+      code: { ...m.code, authorTurn: null },
+    }));
+    expect(filterByShow(quiet, ['authorTurn'], ALL).rows).toHaveLength(5);
+    const turned = {
+      ...unresolved,
+      code: { ...unresolved.code, authorTurn: 'rebase' as const },
+    };
+    expect(filterByShow([turned], ['authorTurn'], ALL).rows).toHaveLength(0);
+  });
+  test("Ready and Not ready follow the row's code, not its Slack post", () => {
+    const readyByCode = {
+      ...notPosted,
+      code: { ...notPosted.code, ready: 'team check' },
+    };
+    const notByCode = { ...posted, code: { ...posted.code, ready: null } };
+    const r = filterByShow([readyByCode, notByCode], ['notPosted'], ALL);
+    expect(r.rows.map(m => m.iid)).toEqual([2]);
+    expect(r.counts).toMatchObject({ ready: 1, notPosted: 1 });
+  });
+  test('a row from an older server with no code is not ready and waits on nobody', () => {
+    const old = mr({
+      iid: 9,
+      threadSummary: { awaiting: 2, replied: 0, resolved: 0 },
+    } as any);
+    expect(matchesShowItem(old, 'ready')).toBe(false);
+    expect(matchesShowItem(old, 'notPosted')).toBe(true);
+    expect(matchesShowItem(old, 'authorTurn')).toBe(false);
   });
   test('a count leaves out rows another off item still hides', () => {
-    const both = mr({
-      iid: 6,
-      slack: { status: 'found', reactions: [], posted: false },
-      threadSummary: { awaiting: 1, replied: 0, resolved: 0 },
-    } as any);
-    const r = filterByShow([posted, both], ['authorTurn'], ALL, ALL_TURN);
+    const both = served(
+      mr({
+        iid: 6,
+        slack: { status: 'found', reactions: [], posted: false },
+        threadSummary: { awaiting: 1, replied: 0, resolved: 0 },
+      } as any)
+    );
+    const r = filterByShow([posted, both], ['authorTurn'], ALL);
     expect(r.rows.map(m => m.iid)).toEqual([1]);
     expect(r.counts.notPosted).toBe(0);
     expect(r.counts.authorTurn).toBe(1);
   });
   test('your own MRs never count as waiting on author', () => {
-    const own = mr({
-      iid: 7,
-      author: { id: 'a', username: 'Alice', name: 'Alice', avatarUrl: null },
-      slack: { status: 'found', reactions: [], posted: true },
-      threadSummary: { awaiting: 1, replied: 0, resolved: 0 },
-    } as any);
-    const r = filterByShow([own], ['authorTurn'], ALL, ALL_TURN, 'alice');
+    const own = served(
+      mr({
+        iid: 7,
+        author: { id: 'a', username: 'Alice', name: 'Alice', avatarUrl: null },
+        slack: { status: 'found', reactions: [], posted: true },
+        threadSummary: { awaiting: 1, replied: 0, resolved: 0 },
+      } as any)
+    );
+    const r = filterByShow([own], ['authorTurn'], ALL, 'alice');
     expect(r.rows).toHaveLength(1);
     expect(r.counts.authorTurn).toBe(0);
   });
   test("My MRs off hides the seat's own rows and counts them", () => {
-    const own = mr({
-      iid: 8,
-      author: { id: 'p', username: 'Pat', name: 'Pat', avatarUrl: null },
-      slack: { status: 'found', reactions: [], posted: true },
-    } as any);
+    const own = served(
+      mr({
+        iid: 8,
+        author: { id: 'p', username: 'Pat', name: 'Pat', avatarUrl: null },
+        slack: { status: 'found', reactions: [], posted: true },
+      } as any)
+    );
     const r = filterByShow(
       [posted, own],
       ['mine'],
       ['ready', 'notPosted', 'mine'],
-      ALL_TURN,
       'pat'
     );
     expect(r.rows.map(m => m.iid)).toEqual([1]);
     expect(r.counts.mine).toBe(1);
   });
   test('an off item counts the rows switching it on would bring back', () => {
-    const r = filterByShow(list, ['notPosted', 'authorTurn'], ALL, ALL_TURN);
+    const r = filterByShow(list, ['notPosted', 'authorTurn'], ALL);
     expect(r.counts).toEqual({
       ready: 2,
       notPosted: 2,
@@ -236,10 +282,10 @@ describe('filterByShow', () => {
 
 describe('offeredShowItems', () => {
   const base = {
-    slackEnabled: true,
     seatTab: false,
     seat: 'alice',
     member: 'all',
+    readyCanMatch: true,
   };
   test('the All view offers everything but your drafts, plus My MRs', () => {
     expect(offeredShowItems(base)).toEqual([
@@ -262,14 +308,16 @@ describe('offeredShowItems', () => {
     expect(items).not.toContain('myDrafts');
     expect(items).not.toContain('mine');
   });
-  test('the seat tab, a seatless board and no slack drop their items', () => {
+  test('the seat tab and a seatless board drop their items', () => {
     expect(offeredShowItems({ ...base, seatTab: true })).not.toContain(
       'authorTurn'
     );
     expect(offeredShowItems({ ...base, seatTab: true })).not.toContain('mine');
-    expect(
-      offeredShowItems({ ...base, seat: null, slackEnabled: false })
-    ).toEqual(['authorTurn']);
+    expect(offeredShowItems({ ...base, seat: null })).toEqual([
+      'ready',
+      'notPosted',
+      'authorTurn',
+    ]);
   });
 });
 
@@ -279,24 +327,28 @@ describe('visibleByAuthor', () => {
   const posted = { status: 'found', reactions: [], posted: true };
   const waiting = { awaiting: 1, replied: 0, resolved: 0 };
   const rows = [
-    mr({ iid: 1, author: author('alice'), slack: posted } as any),
-    mr({
-      iid: 2,
-      author: author('alice'),
-      slack: posted,
-      threadSummary: waiting,
-    } as any),
-    mr({
-      iid: 3,
-      author: author('bob'),
-      slack: posted,
-      threadSummary: waiting,
-    } as any),
+    served(mr({ iid: 1, author: author('alice'), slack: posted } as any)),
+    served(
+      mr({
+        iid: 2,
+        author: author('alice'),
+        slack: posted,
+        threadSummary: waiting,
+      } as any)
+    ),
+    served(
+      mr({
+        iid: 3,
+        author: author('bob'),
+        slack: posted,
+        threadSummary: waiting,
+      } as any)
+    ),
   ];
   const ALL = ['ready', 'notPosted', 'authorTurn', 'myDrafts'] as const;
 
   test('the counts add up to the total, own MRs never waiting on you', () => {
-    const v = visibleByAuthor(rows, ['authorTurn'], ALL, ALL_TURN, 'alice');
+    const v = visibleByAuthor(rows, ['authorTurn'], ALL, 'alice');
     expect(v.byAuthor.get('alice')).toBe(2);
     expect(v.byAuthor.has('bob')).toBe(false);
     expect(v.total).toBe(2);
@@ -1755,111 +1807,47 @@ describe('approvalSlots', () => {
 });
 
 describe('the Ready Show item', () => {
-  const labelCfg: ReadyConfig = {
-    signals: ['label'],
-    labels: ['Ready-For-Review'],
-    actions: [],
-  };
-  const labelled = mr({ iid: 21, labels: ['ready-for-review'] } as any);
-  const plain = mr({ iid: 22, labels: [] } as any);
-  const posted = mr({
-    iid: 23,
-    slack: { status: 'found', reactions: [], posted: true },
-  } as any);
+  const labelled = served(
+    mr({ iid: 21, labels: ['ready-for-review'] } as any),
+    {
+      ready: 'ready-for-review label',
+    }
+  );
+  const plain = served(mr({ iid: 22, labels: [] } as any));
+  const posted = served(
+    mr({
+      iid: 23,
+      slack: { status: 'found', reactions: [], posted: true },
+    } as any)
+  );
 
-  test('a label config matches a labelled row and not an unlabelled one', () => {
-    expect(matchesShowItem(labelled, 'ready', ALL_TURN, null, labelCfg)).toBe(
-      true
-    );
-    expect(matchesShowItem(plain, 'ready', ALL_TURN, null, labelCfg)).toBe(
-      false
-    );
-  });
-  test('the default config is a team Slack post, as Posted was', () => {
-    expect(matchesShowItem(posted, 'ready', ALL_TURN)).toBe(true);
+  test('a row is ready when its code gives a reason, whatever its fields say', () => {
+    expect(matchesShowItem(labelled, 'ready')).toBe(true);
+    expect(matchesShowItem(plain, 'ready')).toBe(false);
     expect(
-      matchesShowItem(labelled, 'ready', ALL_TURN, null, DEFAULT_READY)
+      matchesShowItem(
+        { ...posted, code: { ...posted.code, ready: null } },
+        'ready'
+      )
     ).toBe(false);
   });
-  test('filterByShow counts ready rows under the given config', () => {
-    const r = filterByShow(
-      [labelled, plain, posted],
-      [],
-      ['ready'],
-      ALL_TURN,
-      null,
-      labelCfg
-    );
-    expect(r.counts.ready).toBe(1);
+  test('the built-in check counts a team Slack post, as Posted was', () => {
+    expect(matchesShowItem(posted, 'ready')).toBe(true);
   });
-  test('the default picks keep a row ready by label and hide one that is not', () => {
-    const r = filterByShow(
-      [labelled, plain],
-      DEFAULT_VIEW.off,
-      ['ready', 'notPosted'],
-      ALL_TURN,
-      null,
-      labelCfg
-    );
+  test('the default picks keep a ready row and hide one that is not', () => {
+    const r = filterByShow([labelled, plain], DEFAULT_VIEW.off, [
+      'ready',
+      'notPosted',
+    ]);
     expect(r.rows.map(m => m.iid)).toEqual([21]);
     expect(r.counts.ready).toBe(1);
     expect(r.counts.notPosted).toBe(1);
   });
-  test('Not ready is the complement of Ready under any config', () => {
+  test('Not ready is the complement of Ready', () => {
     for (const row of [labelled, plain, posted])
-      expect(matchesShowItem(row, 'notPosted', ALL_TURN, null, labelCfg)).toBe(
-        !matchesShowItem(row, 'ready', ALL_TURN, null, labelCfg)
+      expect(matchesShowItem(row, 'notPosted')).toBe(
+        !matchesShowItem(row, 'ready')
       );
-  });
-  test('with no ready signals neither chip is offered and the default picks hide nothing', () => {
-    const none: ReadyConfig = { signals: [], labels: [], actions: [] };
-    const offered = offeredShowItems({
-      slackEnabled: true,
-      seatTab: false,
-      seat: 'alice',
-      member: 'all',
-      ready: none,
-    });
-    expect(offered).not.toContain('ready');
-    expect(offered).not.toContain('notPosted');
-    const r = filterByShow(
-      [labelled, plain, posted],
-      DEFAULT_VIEW.off,
-      offered,
-      ALL_TURN,
-      null,
-      none
-    );
-    expect(r.rows).toHaveLength(3);
-  });
-  test('a label signal with no label names offers neither chip', () => {
-    const base = {
-      slackEnabled: true,
-      seatTab: false,
-      seat: 'alice',
-      member: 'all',
-    };
-    const noNames: ReadyConfig = {
-      signals: ['label'],
-      labels: [],
-      actions: [],
-    };
-    expect(offeredShowItems({ ...base, ready: noNames })).not.toContain(
-      'notPosted'
-    );
-    expect(
-      offeredShowItems({
-        ...base,
-        ready: { ...noNames, signals: ['label', 'slackPost'] },
-      })
-    ).toContain('notPosted');
-    expect(
-      offeredShowItems({
-        ...base,
-        slackEnabled: false,
-        ready: { ...noNames, signals: ['label', 'slackPost'] },
-      })
-    ).not.toContain('notPosted');
   });
   test('a stored posted pick maps to ready', () => {
     const v = parseViewState(
@@ -1883,17 +1871,27 @@ describe('the Ready Show item', () => {
       ownOff: ['ready'],
     });
   });
-  test('Ready is offered without Slack when another signal is configured', () => {
-    const base = {
-      slackEnabled: false,
+  test('Ready and Not ready are offered when the ready check can match, and neither when it cannot', () => {
+    const base = { seatTab: false, seat: 'alice', member: 'all' };
+    const can = offeredShowItems({ ...base, readyCanMatch: true });
+    expect(can).toContain('ready');
+    expect(can).toContain('notPosted');
+    const cannot = offeredShowItems({ ...base, readyCanMatch: false });
+    expect(cannot).not.toContain('ready');
+    expect(cannot).not.toContain('notPosted');
+  });
+  test('with neither offered, the default picks hide no unready row', () => {
+    const offered = offeredShowItems({
       seatTab: false,
       seat: 'alice',
       member: 'all',
-    };
-    expect(offeredShowItems({ ...base, ready: labelCfg })).toContain('ready');
-    expect(offeredShowItems({ ...base, ready: labelCfg })).toContain(
-      'notPosted'
+      readyCanMatch: false,
+    });
+    const r = filterByShow(
+      [labelled, plain, posted],
+      DEFAULT_VIEW.off,
+      offered
     );
-    expect(offeredShowItems(base)).not.toContain('ready');
+    expect(r.rows).toHaveLength(3);
   });
 });

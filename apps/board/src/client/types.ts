@@ -1,16 +1,16 @@
 import type { MouseEvent } from 'react';
 
 import type { GateDomain } from '@mattstack/gate-kit';
+import type { CodeWarning } from '../code/runner.ts';
+import type { RowCode } from '../code/types.ts';
 import type { TabConfig } from '../config.ts';
 import type { BoardMR, BoardSyncError } from '../data.ts';
 import type { GateRow } from '../gates/store.ts';
-import type { ReadyConfig } from '../ready.ts';
 import type { RespondStatus } from '../respond-outcome.ts';
 import type { ReviewRevision } from '../review-revision.ts';
 import type { ReactedBy } from '../slack-emoji.ts';
 import type { SlackTemplates } from '../template.ts';
 import type { Handoff, HandoffKind } from '../triage/memory.ts';
-import type { TurnConfig } from '../turn.ts';
 
 export interface RosterMember {
   username: string;
@@ -238,6 +238,9 @@ export type BoardMRWithReview = BoardMR & {
   /** Worker handoffs whose edge still holds against this row. */
   handoffs?: Partial<Record<HandoffKind, Handoff>>;
   slack?: SlackInfo;
+  /** The four board functions' results for this row. Absent from an older
+      server: read it through `codeOf`. */
+  code?: RowCode;
   /** The channel "post to slack" sends this MR to. */
   slackChannel?: string;
   /** Channels the last "post to slack" offered and did not post to. Absent
@@ -390,12 +393,13 @@ export interface BoardData {
       against `scopeWindowDays` -- a board asking for more history than rt
       syncs. null when unset: the board then follows rt's window. */
   staleAfterDays: number | null;
-  /** Resolved board.turn. Absent from an older server: read it as
-      `data.turn ?? ALL_TURN`. */
-  turn?: TurnConfig;
-  /** Resolved board.ready and board.readyActions. Absent from an older
-      server: read it as `data.ready ?? DEFAULT_READY`. */
-  ready?: ReadyConfig;
+  /** Why team code fell back on this snapshot. Absent from an older server. */
+  codeWarnings?: CodeWarning[];
+  /** False when nothing on this board can be ready (the built-in check with
+      no Slack, say), so the Ready and Not ready chips hide. Absent from an
+      older server: read it as false, since that server's rows carry no code
+      and none of them can be ready. */
+  readyCanMatch?: boolean;
   /** Whether this board can hand out peer-board invites: local request, and the
       board holds the switchboard admin credential. */
   canInvite: boolean;
@@ -460,8 +464,6 @@ export interface RowContext {
   self: string | null;
   slackTemplates: SlackTemplates;
   slackEnabled: boolean;
-  /** The team's ready signals; absent means no ready marker. */
-  ready?: ReadyConfig;
   onContext: (e: MouseEvent, mr: BoardMR) => void;
   onOpenReview: (mr: BoardMRWithReview) => void;
   onOpenRespond: (mr: BoardMRWithReview) => void;

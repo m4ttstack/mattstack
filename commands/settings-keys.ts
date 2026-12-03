@@ -46,6 +46,7 @@ import { pruneStoreName, setSetting, setSettingsNoticeSink, SettingsOwnershipRef
 import { noticeBlocks } from "../lib/settings/notice-blocks.ts";
 import { currentStoreName, renamedHeir } from "../lib/settings/migrate.ts";
 import { getDef, isMigrated, type SettingDef, type SettingScope } from "../lib/settings/registry.ts";
+import { readCode, type CodeRead } from "../packages/rt-client/src/settings/code.ts";
 import { firstIssueText, formatIssuePath } from "../lib/settings/schema.ts";
 import { checkStores, type CheckFinding } from "../lib/settings/check.ts";
 import { planStoreMigrations, type MigrationPlan, type OlderName } from "../lib/settings/migrate-stores.ts";
@@ -219,6 +220,7 @@ export async function settingsGet(args: string[]): Promise<void> {
 
   const def = getDef(key) ?? renamedHeir(key);
   if (!def) fail({ title: `No setting is called ${key}`, next: out.cmd("rt settings list") });
+  if (def.type === "code") return printCodeSetting(key, json);
 
   let resolved: Resolved<unknown>;
   try {
@@ -250,6 +252,58 @@ export async function settingsGet(args: string[]): Promise<void> {
   out.print(out.kv(key, undefined, describeProvenance(resolved.provenance)), ...(note ? [out.callout("note", note)] : []));
   if (resolved.value !== undefined) out.payload(`${formatValuePretty(resolved.value)}\n`);
   noteTeamAliases(teamAliasesIn(getSetting(key, { repoIdentity: repoCtx.repoIdentity, expand: false }).value));
+}
+
+function codeStateLine(read: CodeRead): string {
+  switch (read.kind) {
+    case "ok":
+      return `team code from ${read.team}`;
+    case "none":
+      return "no team code: the board's built-in function runs";
+    case "unsigned":
+      return "this org is not signed, so team code does not run";
+    case "held":
+      return "held: signed org data has not accepted this team's latest change, so the board's built-in function runs";
+    case "incomplete":
+      return read.why === "no-js"
+        ? "incomplete: the compiled file is missing, so the board falls back"
+        : read.why === "no-ts"
+          ? "incomplete: the source file is missing, so the board falls back"
+          : "incomplete: the compiled file does not match its source, so the board falls back";
+  }
+}
+
+/** A code key's value is a file pair, so get prints its state and its TypeScript source instead of a stored value. */
+function printCodeSetting(key: string, json: boolean): void {
+  let read: CodeRead;
+  try {
+    read = readCode(key);
+  } catch (err) {
+    failWithError(err);
+  }
+  const source = read.kind === "ok" || read.kind === "incomplete" ? read.ts : null;
+  if (json) {
+    out.json({ ok: true, key, state: read.kind, team: read.kind === "ok" ? read.team : null, ...(read.kind === "incomplete" ? { why: read.why } : {}), source });
+    return;
+  }
+  out.print(out.kv(key, undefined, codeStateLine(read)));
+  if (source !== null) out.payload(source);
+}
+
+/** A code key has no layers to walk: explain says where its code stands and that get prints the source. */
+function explainCodeSetting(key: string, json: boolean): void {
+  let read: CodeRead;
+  try {
+    read = readCode(key);
+  } catch (err) {
+    failWithError(err);
+  }
+  if (json) {
+    out.json({ ok: true, key, state: read.kind, team: read.kind === "ok" ? read.team : null, rows: [], currentStore: null });
+    return;
+  }
+  out.print(out.kv(key, undefined, codeStateLine(read)));
+  out.note(out.callout("next", out.cmd(`rt settings get ${key}`)));
 }
 
 // ─── set / unset ────────────────────────────────────────────────────────────
@@ -495,6 +549,7 @@ export async function settingsExplain(args: string[]): Promise<void> {
 
   const def = getDef(key);
   if (!def) fail({ title: `No setting is called ${key}`, next: out.cmd("rt settings list") });
+  if (def.type === "code") return explainCodeSetting(key, json);
 
   let rows: ExplainRow[];
   try {

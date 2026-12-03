@@ -27,6 +27,20 @@ describe('turbo task graph', () => {
     );
   });
 
+  test('code-settings type-checks under typecheck, since the root project leaves it out', () => {
+    const run = dryRun(['typecheck', '--filter=@mattstack/code-settings']);
+    expect(realIds(run)).toContain('@mattstack/code-settings#typecheck');
+  });
+
+  test("code-settings' typecheck builds the package first, since its scripts import its own dist", () => {
+    const tasks = byId(
+      dryRun(['typecheck', '--filter=@mattstack/code-settings'])
+    );
+    expect(
+      tasks.get('@mattstack/code-settings#typecheck')?.dependencies
+    ).toContain('@mattstack/code-settings#build');
+  });
+
   test('app-kit reruns when tokyo changes', () => {
     const tasks = byId(dryRun(['typecheck', '--filter=@mattstack/app-kit']));
     // tokyo has no `build` script, so the node lists with command
@@ -47,6 +61,7 @@ describe('turbo task graph', () => {
     const run = dryRun(['serve-check']);
     const tasks = byId(run);
     expect(realIds(run)).toEqual([
+      '@mattstack/code-settings#build',
       '@mattstack/glance#build',
       '@mattstack/rt-client#build',
       '@mattstack/settings-kit#build',

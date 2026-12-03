@@ -146,6 +146,46 @@ or "just sed the jsonc" — is the bug this contract exists to prevent.
 `rt settings explain <key>` shows per-scope provenance and is the first
 move on any "why is this value what it is" question.
 
+## Adding a code setting
+
+A code setting's value is team code: a TypeScript function a team writes
+and a host app runs, such as the board's `board.code.ready`. It is never a
+stored value, so `getSetting` and `setSetting` do not apply to it. Adding
+one takes these parts:
+
+1. **The registry row**, in `registry-defs.ts`: `type: "code"`,
+   `scopes: ["team"]`, `merge: "replace"`, a `defaultNote` naming the
+   built-in function (`"The board's built-in function."`), and a `code`
+   block (`CodeMeta`): `{ host, params, returns }`, with each parameter and
+   the return type named as the host's types file declares them. No
+   `default` and no zod schema (`registry-console-ready.test.ts` refuses a
+   schema on a code row).
+2. **A global types file** in the host, written as global declarations so
+   team code names its types with no import (the board's is
+   `apps/board/src/code/api.d.ts`). It only grows: a change to an existing
+   type bumps the host's code API version.
+3. **The default**, one file per key under the host's `defaults/` folder,
+   written against those types. The host serves the defaults and the types
+   file as generated text (the board's `defaults-text.generated.ts` and
+   `api-text.generated.ts`, from `packages/code-settings/scripts/gen-texts.ts`;
+   a new host adds its paths there), and answers `/code/types` with them so
+   the console's editor can load and check code.
+4. **A host runner** that reads the pair with `readCode` (served data only),
+   runs the `.js` in `@mattstack/code-settings/sandbox`, checks the return
+   value, and on any failure uses the host's own computation with a warning
+   (the board's is `apps/board/src/code/runner.ts`).
+
+The files live in the team's folder, `mattstack/teams/<team>/code/<key>.ts`
+and `<key>.js`; `writeCode` writes the pair and `readCode` reads the copy
+signed org data serves, never the working tree (on an unsigned org
+it answers `unsigned`). `.claude/rules/code-settings.md` in the mattstack
+checkout has the read and run rules.
+
+After a TypeScript bump (the catalog's `typescript`), and after changing a
+host's types file or a default, run `bun run gen:code-texts`: it regenerates
+the TypeScript lib texts `checkCode` loads (`libs.generated.ts`) and each
+host's generated texts.
+
 ## Changing the org repo's layout
 
 First, which tool a change takes:

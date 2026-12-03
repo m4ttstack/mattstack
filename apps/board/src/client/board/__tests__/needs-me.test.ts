@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
-import { ALL_TURN, type TurnConfig } from '../../../turn.ts';
+import { legacyRowCode } from '../../../code/legacy.ts';
+import type { RowCode } from '../../../code/types.ts';
 import type { BoardMRWithReview } from '../../types.ts';
 import { needOf } from '../needs-me.ts';
 
@@ -9,8 +10,9 @@ const NONE: ReadonlyMap<string, 'posted' | 'dismissed'> = new Map();
 const ME = 'me';
 
 type Over = Record<string, unknown>;
+/** The served row: its code is the built-in results for the seat, unless a test names its own. */
 function mr(over: Over = {}): BoardMRWithReview {
-  return {
+  const row = {
     iid: 1418,
     title: 'ACME-2214 Port the v2 quiet-mode flows',
     webUrl: 'https://gitlab.example.com/acme/webapp/-/merge_requests/1418',
@@ -23,7 +25,19 @@ function mr(over: Over = {}): BoardMRWithReview {
     gates: [],
     ...over,
   } as unknown as BoardMRWithReview;
+  return 'code' in over
+    ? row
+    : {
+        ...row,
+        code: legacyRowCode(
+          row,
+          { me: ME, now: new Date(NOW).toISOString(), roster: [] },
+          { ready: undefined, readyActions: undefined, turn: undefined }
+        ),
+      };
 }
+const withCode = (m: BoardMRWithReview, code: Partial<RowCode>) =>
+  ({ ...m, code: { ...m.code!, ...code } }) as BoardMRWithReview;
 const own = (over: Over = {}) =>
   mr({ author: { username: 'me', name: 'Me' }, ...over });
 const reviewing = (reviewState: string, over: Over = {}) =>
@@ -233,18 +247,22 @@ describe('needOf: driven by board.turn', () => {
       need(mr({ myThreads: { awaiting: 0, replied: 0, resolved: 2 } }))
     ).toBeNull();
   });
-  test('ciFailing switched off: my red-CI MR is not a fix', () => {
-    const cfg: TurnConfig = {
-      ...ALL_TURN,
-      author: ALL_TURN.author.filter(s => s !== 'ciFailing'),
-    };
+  test("the row's code wins: no author turn means my red-CI MR is not a fix", () => {
     const m = own({ blockers: { any: true, pipelineFailing: true } });
     expect(needOf(m, ME, NOW, NONE)).toBe('fix');
-    expect(needOf(m, ME, NOW, NONE, cfg)).toBeNull();
+    expect(needOf(withCode(m, { authorTurn: null }), ME, NOW, NONE)).toBeNull();
   });
-  test('assigned switched off: an unstarted review is not mine', () => {
-    const cfg: TurnConfig = { ...ALL_TURN, reviewer: [] };
-    expect(needOf(reviewing('UNREVIEWED'), ME, NOW, NONE, cfg)).toBeNull();
+  test("the row's code wins: no reviewer turn means an unstarted review is not mine", () => {
+    const m = reviewing('UNREVIEWED');
+    expect(needOf(m, ME, NOW, NONE)).toBe('review');
+    expect(
+      needOf(withCode(m, { reviewerTurn: null }), ME, NOW, NONE)
+    ).toBeNull();
+  });
+  test("the row's code wins: a turn the fields do not show still counts", () => {
+    expect(
+      needOf(withCode(own(), { authorTurn: 'threads' }), ME, NOW, NONE)
+    ).toBe('respond');
   });
 });
 
