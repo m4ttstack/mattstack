@@ -13,6 +13,7 @@ import * as out from "../ui/out.ts";
 import type { Block } from "../ui/protocol.ts";
 import { gitWithRtCredential } from "./git-credential.ts";
 import { shellQuote } from "./org-branch.ts";
+import { showMarkerAt } from "./org-layout.ts";
 import { parseMarker } from "./org-marker.ts";
 import { withoutUrls } from "./redact.ts";
 import { orgIdentityOf } from "./signing/anchor.ts";
@@ -112,8 +113,13 @@ export async function planSignedConversion(o: { dir: string; admin: string; forg
   // Fetched now: rt's own clones often track the data branch alone.
   const fetchMain = await gitArgs(o.dir, ["fetch", "-q", "origin", "+refs/heads/main:refs/remotes/origin/main"], o.rtCredential ?? false);
   const fetched = await runCapture(fetchMain.argv, { env: fetchMain.env, stderr: "pipe" });
-  const pointer = parseMarker(fetched.exitCode === 0 ? await read(git, ["show", `refs/remotes/origin/main:${MARKER_REL}`]) : null);
-  if (pointer.kind !== "org") throw new SignedConversionRefusal("rt could not read which branch holds the org's data", fetched.exitCode === 0 ? `origin's main has no readable ${MARKER_REL}.` : withoutUrls(fetched.stderr.trim()) || "Fetching origin's main failed.");
+  // The root pointer first, then the marker in the folder, as every reader takes them.
+  const shown = fetched.exitCode === 0 ? await showMarkerAt(async (spec) => {
+    const r = await runCapture(["git", "-C", o.dir, "show", spec], { env: childEnv(), stderr: "pipe" });
+    return { code: r.exitCode, stdout: r.stdout, stderr: r.stderr };
+  }, "refs/remotes/origin/main") : null;
+  const pointer = parseMarker(shown !== null && shown.code === 0 ? shown.stdout : null);
+  if (pointer.kind !== "org") throw new SignedConversionRefusal("rt could not read which branch holds the org's data", fetched.exitCode === 0 ? "origin's main holds no readable pointer or marker." : withoutUrls(fetched.stderr.trim()) || "Fetching origin's main failed.");
   const dataBranch = pointer.dataBranch ?? "main";
   if (branch !== dataBranch) {
     throw new SignedConversionRefusal(`This copy is on ${branch}, not the org's data branch ${dataBranch}`, "The conversion signs the branch every Mac reads, so it runs there.", `rt team branch use ${dataBranch}`);
@@ -190,8 +196,9 @@ async function gitArgs(dir: string, args: string[], rtCredential: boolean): Prom
   return { argv: made.argv as [string, ...string[]], env: made.env };
 }
 
-async function gitPush(dir: string, branch: string, rtCredential: boolean): Promise<void> {
-  const { argv, env } = await gitArgs(dir, ["push", "-q", "origin", `HEAD:refs/heads/${branch}`], rtCredential);
+/** Pushes `commit`, the one signed and recorded, never whatever HEAD reads by then. */
+async function gitPush(dir: string, branch: string, rtCredential: boolean, commit: string): Promise<void> {
+  const { argv, env } = await gitArgs(dir, ["push", "-q", "origin", `${commit}:refs/heads/${branch}`], rtCredential);
   const r = await runCapture(argv, { env, stderr: "pipe" });
   if (r.exitCode !== 0) throw new Error(`git push failed (exit ${r.exitCode}): ${r.stderr.trim()}`);
 }
@@ -238,14 +245,23 @@ export async function writeSignedConversion(o: {
   if ((await originTip(plan.dir, plan.branch)) !== plan.head) {
     throw new SignedConversionRefusal("Someone published to the org since the review, so nothing was signed", "Run the script again so the review shows what is there now.");
   }
+  // What is signed is the index, so a commit or a staged change made while the admin confirmed would be signed unreviewed.
+  if ((await read(git, ["rev-parse", "HEAD"]))?.trim() !== plan.head || (await read(git, ["status", "--porcelain", "--untracked-files=all"])) !== "") {
+    throw new SignedConversionRefusal("The clone changed while you confirmed, so nothing was signed", "Run the script again so the review shows what will be signed.");
+  }
   await signAllScopes({ git, identity: plan.identity, branch: plan.branch, signer, keys: plan.keys, markerLayout: SIGNED_LAYOUT });
   const signedAt = await commitSignedState(git, plan.dir, `org: sign the org's data (layout ${SIGNED_LAYOUT})`);
   const record = await recordSignedOrigin({ git, org: plan.org, identity: plan.identity, branch: plan.branch, commit: signedAt });
   try {
-    await (o.push ?? ((d, b) => gitPush(d, b, rtCredential)))(plan.dir, plan.branch);
+    await (o.push ?? ((d, b) => gitPush(d, b, rtCredential, signedAt)))(plan.dir, plan.branch);
   } catch (err) {
     // A push can land and still report an error (a connection dropped after the ref moved): origin then holds the conversion.
-    if (await landedOn(git, signedAt, await originTip(plan.dir, plan.branch).catch(() => null))) return { commit: signedAt, record };
+    // When origin cannot be read either, the outcome is unknown: the conversion stays, and a rerun with --write settles it.
+    const tip = await originTip(plan.dir, plan.branch).catch(() => null);
+    if (tip === null || tip === "") {
+      throw new SignedConversionRefusal("rt could not tell whether the push landed, so the conversion stays on this Mac", `${err instanceof Error ? err.message : String(err)}. Run the script again with --write once origin answers: it publishes the conversion, or takes it back if origin moved.`);
+    }
+    if (await landedOn(git, signedAt, tip)) return { commit: signedAt, record };
     await dropSignedState(git, plan.head);
     const undone = await forgetSignedOrigin(plan.org, plan.branch, signedAt).then(() => "", (e: unknown) => ` rt could not take back this Mac's record of it (${e instanceof Error ? e.message : String(e)}).`);
     throw new SignedConversionRefusal("The push did not go through, so rt took the conversion back", `${err instanceof Error ? err.message : String(err)}. Nothing changed on origin; run the script again.${undone}`);
@@ -288,12 +304,16 @@ export async function resumeSignedConversion(o: { dir: string; org: string; bran
   if (await landedOn(git, o.head, tip)) return { published: o.head };
   if (tip === parent) {
     try {
-      await (o.push ?? ((d, b) => gitPush(d, b, rtCredential)))(o.dir, o.branch);
+      await (o.push ?? ((d, b) => gitPush(d, b, rtCredential, o.head)))(o.dir, o.branch);
       return { published: o.head };
     } catch (err) {
       if (await landedOn(git, o.head, await originTip(o.dir, o.branch).catch(() => null))) return { published: o.head };
       throw new SignedConversionRefusal("The push did not go through, so the conversion is still waiting on this Mac", `${err instanceof Error ? err.message : String(err)}. Run the script again with --write to retry.`);
     }
+  }
+  // Taking it back resets the clone, so it must still be exactly the stopped conversion, with nothing made since.
+  if ((await read(git, ["rev-parse", "HEAD"]))?.trim() !== o.head || (await read(git, ["status", "--porcelain", "--untracked-files=all"])) !== "") {
+    throw new SignedConversionRefusal("Origin moved since the stopped conversion, but the clone has changes that are not committed, so rt left it as it is", "Commit or set those changes aside, then run the script again with --write.");
   }
   await dropSignedState(git, parent);
   await forgetSignedOrigin(o.org, o.branch, o.head);

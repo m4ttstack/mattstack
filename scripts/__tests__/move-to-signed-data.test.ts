@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { execFileSync } from "child_process";
 import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
@@ -79,6 +80,19 @@ describe("planning", () => {
     await expect(planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) })).rejects.toMatchObject({ message: expect.stringContaining("not the org's data branch main"), next: "rt team branch use main" });
   });
 
+  test("origin's main holding only the root pointer names the data branch, so a copy on it plans", async () => {
+    const w = world();
+    w.git("checkout", "-q", "-b", "mattstack");
+    w.git("push", "-q", "origin", "mattstack");
+    const run = (args: string[], input?: string) => execFileSync("git", ["-C", w.root, ...args], { env: childEnv(), input, encoding: "utf8" }).trim();
+    const blob = run(["hash-object", "-w", "--stdin"], `${JSON.stringify({ role: "org", org: "acme", layout: 5, dataBranch: "mattstack" })}\n`);
+    const tree = run(["mktree"], `100644 blob ${blob}\t.mattstack.jsonc\n`);
+    const pointer = run(["commit-tree", tree, "-m", "pointer"]);
+    run(["push", "-q", "-f", "origin", `${pointer}:refs/heads/main`]);
+    const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });
+    expect(plan.branch).toBe("mattstack");
+  });
+
   test("owners and admins with no signing key are listed, not blocking", async () => {
     const w = world({ owners: ["owner1"], admins: ["dev1"], teams: { widgets: { owners: ["dev2"] } } });
     const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });
@@ -151,6 +165,35 @@ describe("writing", () => {
     expect(loadTrustRecord("acme", "main")?.state.start).toBe(done.commit);
   });
 
+  test("a change staged while the admin confirms is never signed", async () => {
+    const w = world();
+    const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });
+    const confirm = async () => {
+      writeFileSync(join(w.root, "mattstack/org/notes.md"), "unreviewed\n");
+      w.git("add", "-A");
+      return true;
+    };
+    await expect(writeSignedConversion({ plan, signer: dev1, confirm })).rejects.toThrow(/changed while you confirmed/);
+    expect(w.git("rev-parse", "HEAD").trim()).toBe(plan.head);
+    expect(loadTrustRecord("acme", "main")).toBeNull();
+  });
+
+  test("a push whose outcome rt cannot check keeps the conversion, so a rerun with --write settles it", async () => {
+    const w = world();
+    const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });
+    let reads = 0;
+    const originTip = async () => {
+      reads += 1;
+      if (reads === 1) return plan.head;
+      throw new Error("origin is unreachable");
+    };
+    await expect(writeSignedConversion({ plan, signer: dev1, confirm: async () => true, originTip, push: async () => { throw new Error("the connection dropped"); } })).rejects.toThrow(/could not tell whether the push landed/);
+    const head = w.git("rev-parse", "HEAD").trim();
+    expect(head).not.toBe(plan.head);
+    expect(loadTrustRecord("acme", "main")?.state.start).toBe(head);
+    expect(await unpublishedConversion(w.root)).toMatchObject({ head });
+  });
+
   test("a teammate's push that lands after the review is caught after the confirmation, before anything is signed", async () => {
     const w = world();
     const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });
@@ -208,6 +251,23 @@ describe("writing", () => {
     expect(stopped).not.toBeNull();
     expect(await resumeSignedConversion({ ...stopped, dir: w.root })).toEqual({ published: done.commit });
     expect(loadTrustRecord("acme", "main")?.state.start).toBe(done.commit);
+  });
+
+  test("a stopped conversion with local edits on top is never rolled back over them", async () => {
+    const w = world();
+    const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });
+    const done = await writeSignedConversion({ plan, signer: dev1, confirm: async () => true, push: async () => undefined });
+    if (!("commit" in done)) throw new Error("declined");
+    w.git("checkout", "-q", "-b", "teammate", plan.head);
+    w.git("commit", "-q", "--allow-empty", "-m", "a teammate's change");
+    w.git("push", "-q", "origin", "teammate:main");
+    w.git("checkout", "-q", "main");
+    w.git("update-ref", "refs/remotes/origin/main", plan.head);
+    writeFileSync(join(w.root, "mattstack/org/settings.org.jsonc"), "{}\n");
+    const stopped = (await unpublishedConversion(w.root))!;
+    await expect(resumeSignedConversion({ ...stopped, dir: w.root })).rejects.toThrow(/changes that are not committed/);
+    expect(w.git("rev-parse", "HEAD").trim()).toBe(done.commit);
+    expect(w.git("status", "--porcelain").trim()).not.toBe("");
   });
 
   test("a stopped conversion behind a teammate's push is taken back, record and marker too, so it can run again", async () => {
