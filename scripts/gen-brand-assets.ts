@@ -13,7 +13,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
 export const KNIGHT_PATH =
-  'M30 92 L80 92 L80 82 L73 82 C75 64 81 50 79 36 C77 22 67 12 55 10 L51 3 L45 12 C37 14 27 22 21 32 L12 47 C10 51 12 55 16 56 L23 57 C27 57 31 55 35 51 L41 49 C39 59 33 69 31 82 L30 82 Z';
+  'M28 92 L80 92 L80 82 L75 82 C76 66 82 52 80 38 C78 23 68 13 56 10 L51 2 L45 12 C36 15 27 22 21 32 L13 45 C10.5 49.5 12.5 55.5 17.5 56 L23 56.5 C29 57 35 54.5 42 48.5 C39.5 59 34 70 33 82 L28 82 Z';
 
 const ROOT = resolve(import.meta.dir, '..');
 export const LOGOS = join(ROOT, 'brand/horsey/logos');

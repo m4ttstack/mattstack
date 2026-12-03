@@ -19,10 +19,10 @@ import {
 
 // SHA-256 of each master as published in the horsey design system.
 const MASTERS: Record<string, string> = {
-  'horsey-app-icon.svg': '2e842bcb45b0b52caf6778bc6c1c576774d1256108986443fb14fbce1d3906dd',
-  'horsey-mark-ink.svg': '8c0c639e5716eab17f34bd76c3e75fb94be8e545b6796b66204588d41671ed98',
-  'horsey-mark-signal.svg': '7fa7a6f4d3bceb202b617e2f2e1d9da1f0bd64cf6816dff22081995067c30357',
-  'horsey-mark-solid.svg': 'fb452e380dc893bb1c66e873ba63b865b16b6d6e56aa0f994187244cb5065ceb',
+  'horsey-app-icon.svg': '58bbc8584c7444887ea3baf0fb66f210ed733ab707c47273d6733c1b1acfd8c2',
+  'horsey-mark-ink.svg': '5a1247129f7613dd340c6a897a2b052681de3a621f5a1faae8175c932b8e1301',
+  'horsey-mark-signal.svg': '82e00474a9613276263670994a39cc61749900bc240b47ceaaa650e48e31080e',
+  'horsey-mark-solid.svg': 'df8f1c7cfd2b950c5c007f4540ad51b1c58a93cf18c009f1773ae1a20a975260',
 };
 
 describe('horsey brand masters', () => {
