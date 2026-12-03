@@ -193,6 +193,27 @@ describe("readCode", () => {
     expect(readCode(KEY)).toEqual({ kind: "none" });
   });
 
+  test("a named org wins over the active one, with the team resolved in that org", () => {
+    world(6);
+    servedFromTree();
+    copyFile(codeFileRel("widgets", KEY, "ts"), TS);
+    copyFile(codeFileRel("widgets", KEY, "js"), jsFor(TS));
+    const betaTs = "export default function (mr: CodeMR): string | null {\n  return 'beta';\n}\n";
+    seedOrg({ org: "beta", layout: 6, username: "dev2", roles: ROLES, roster: [{ username: "dev2", teams: ["widgets"] }], teams: { widgets: {} } });
+    fakeHead("beta", SHA_A);
+    writeTrustRecord("beta", {
+      serve: { org: { mode: "tree", head: SHA_A }, "team:widgets": { mode: "tree", head: SHA_A } },
+      scopes: { org: { manifestHash: HASH_1, seq: 1, commit: SHA_A }, "team:widgets": { manifestHash: HASH_1, seq: 1, commit: SHA_A } },
+    });
+    writeTrustCopy("beta", "team:widgets", HASH_1, {
+      [codeFileRel("widgets", KEY, "ts")]: betaTs,
+      [codeFileRel("widgets", KEY, "js")]: jsFor(betaTs),
+    });
+    forgetStoreReads();
+    expect(readCode(KEY)).toMatchObject({ kind: "ok", ts: TS });
+    expect(readCode(KEY, { org: "beta" })).toEqual({ kind: "ok", ts: betaTs, js: jsFor(betaTs), team: "widgets" });
+  });
+
   test("a bad team name throws", () => {
     world(6);
     expect(() => readCode(KEY, { team: "../org" })).toThrow();
@@ -394,11 +415,24 @@ describe("writing an old board key the team's code replaces", () => {
     expect(said[0]).toContain("widgets");
   });
 
-  test("board.turn names whichever turn key has code", () => {
+  test("board.turn with code for one turn key names it, and says the other still uses the value", () => {
     signedWithCode("board.code.reviewerTurn");
     setSetting("board.turn", { reviewer: [] }, "team");
-    expect(notices.filter((n) => n.includes("board.code.reviewerTurn"))).toHaveLength(1);
-    expect(notices.some((n) => n.includes("board.code.authorTurn"))).toBe(false);
+    const said = notices.filter((n) => n.includes("board.code.reviewerTurn"));
+    expect(said).toEqual([
+      "The widgets team's code for board.code.reviewerTurn replaces that part of board.turn; board.code.authorTurn still uses this value.",
+    ]);
+  });
+
+  test("board.turn with code for both turn keys changes nothing on the board", () => {
+    signedWithCode("board.code.reviewerTurn");
+    copyFile(codeFileRel("widgets", "board.code.authorTurn", "ts"), TS);
+    copyFile(codeFileRel("widgets", "board.code.authorTurn", "js"), jsFor(TS));
+    forgetStoreReads();
+    setSetting("board.turn", { reviewer: [] }, "team");
+    expect(notices.filter((n) => n.includes("board.code"))).toEqual([
+      "The widgets team's code for board.code.authorTurn and board.code.reviewerTurn replaces board.turn, so this value changes nothing on the board. Change the team code instead.",
+    ]);
   });
 
   test("says nothing when the matching key has no code", () => {

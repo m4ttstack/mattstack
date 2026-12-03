@@ -9,10 +9,13 @@ export type CodeRow = {
   state: string | null;
 };
 
+/** An old key's replacement: the code keys whose team code replaces it, and those that still use it. */
+export type Replacement = { by: string[]; still: string[] };
+
 /** GET /api/settings/code: the code settings, and the old keys their code replaces. */
 export type CodeList = {
   settings: CodeRow[];
-  replaced: Record<string, string[]>;
+  replaced: Record<string, Replacement>;
 };
 
 // One read per team, shared by the Team code rows and the old keys' rows.

@@ -306,7 +306,7 @@ describe('GET /api/settings/code', () => {
   type List = {
     team: string | null;
     settings: { key: string; signature: unknown; state: string | null }[];
-    replaced: Record<string, string[]>;
+    replaced: Record<string, { by: string[]; still: string[] }>;
   };
   const list = async (a: ReturnType<typeof app>['app']) =>
     (await (await a.request(send('GET', '?team=widgets'))).json()) as List;
@@ -342,7 +342,7 @@ describe('GET /api/settings/code', () => {
     });
     const body = await list(a);
     expect(body.settings.find(s => s.key === KEY)?.state).toBe('ok');
-    expect(body.replaced).toEqual({ 'board.ready': [KEY] });
+    expect(body.replaced).toEqual({ 'board.ready': { by: [KEY], still: [] } });
   });
 
   it('refuses a team name that is not one', async () => {

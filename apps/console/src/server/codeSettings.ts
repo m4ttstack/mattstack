@@ -15,6 +15,7 @@ import {
   activeTeam,
   allDefs,
   codeFileRel,
+  codeReplaceable,
   codeReplacing,
   codeWriteRefusal,
   currentOrg,
@@ -265,15 +266,21 @@ export function codeSettingsRoutes({
           signature: { params: d.code!.params, returns: d.code!.returns },
           state: team === null ? null : readCode(d.key, { team }).kind,
         }));
-      // Old keys whose value no longer reaches the board: each names the
-      // code keys that replace it, as a write of it warns.
+      // Old keys team code replaces, as a write of one warns: the code keys
+      // that replace it, and the ones with no running code that still use it.
       const replaced =
         team === null
           ? {}
           : Object.fromEntries(
               allDefs()
-                .map(d => [d.key, codeReplacing(d.key, team)] as const)
-                .filter(([, by]) => by.length > 0)
+                .map(d => {
+                  const by = codeReplacing(d.key, team);
+                  const still = codeReplaceable(d.key).filter(
+                    k => !by.includes(k)
+                  );
+                  return [d.key, { by, still }] as const;
+                })
+                .filter(([, r]) => r.by.length > 0)
             );
       return c.json({ team, settings, replaced }, 200);
     })
