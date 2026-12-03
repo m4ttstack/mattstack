@@ -336,6 +336,18 @@ describe("writing", () => {
     expect(await unpublishedConversion(w.root)).toBeNull();
   });
 
+  test("a conversion that stopped after its branch moved and before the copy followed is published with the copy brought along", async () => {
+    const w = world();
+    const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });
+    const done = await writeSignedConversion({ plan, signer: dev1, confirm: async () => true, push: async () => undefined });
+    if (!("commit" in done)) throw new Error("declined");
+    w.git("read-tree", "-m", "-u", done.commit, plan.head);
+    const stopped = (await unpublishedConversion(w.root))!;
+    expect(await resumeSignedConversion({ ...stopped, dir: w.root })).toEqual({ published: done.commit });
+    expect(w.git("status", "--porcelain", "--untracked-files=all").trim()).toBe("");
+    expect(existsSync(join(w.root, KEYS_REL))).toBe(true);
+  });
+
   test("a stopped conversion that landed on origin, with a teammate's push on top, is kept as published", async () => {
     const w = world();
     const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });

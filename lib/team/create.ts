@@ -33,7 +33,7 @@ import { addOwnSigningKey, listSigningKeys } from "./signing/forge-keys.ts";
 import { hostname } from "os";
 import { gitAt } from "./signing/git.ts";
 import { ensureSigningKey, keychainSigner, readSigningKey } from "./signing/keychain-key.ts";
-import { commitSignedState, recordSignedOrigin, signAllScopes } from "./signing/sign-all.ts";
+import { commitSignedState, recordSignedOrigin, settleSignedCheckout, signAllScopes } from "./signing/sign-all.ts";
 import { bareKey, fingerprintOf, type Signer } from "./signing/sshsig.ts";
 import { loadTrustRecord } from "./signing/trust-store.ts";
 import { SIGNED_LAYOUT } from "./signing/types.ts";
@@ -407,6 +407,8 @@ async function finishSigning(p: Probes, slug: string, username: string, remote: 
   }
   const head = await p.exec(["git", "rev-parse", "HEAD"], { cwd });
   if (head.code !== 0) throw gitStepError("git-commit-failed", "git rev-parse HEAD", head);
+  // A stop between the branch moving and the copy following leaves the copy behind; it catches up first.
+  await settleSignedCheckout(gitAt(cwd), { branch, commit: head.stdout.trim() });
   const onOrigin = await p.exec(["git", "branch", "-r", "--contains", head.stdout.trim()], { cwd });
   if (onOrigin.code !== 0 || onOrigin.stdout.trim() !== "") return;
   const org = await manifestAt(gitAt(cwd), head.stdout.trim(), "org");

@@ -20,7 +20,7 @@ import { orgIdentityOf } from "./signing/anchor.ts";
 import { MARKER_REL, markerLayoutOf, type KeyDirectory } from "./signing/authority.ts";
 import { gitAt, type Git } from "./signing/git.ts";
 import { scopeOf } from "./signing/scopes.ts";
-import { commitSignedState, forgetSignedOrigin, recordSignedOrigin, signAllScopes, takeBackSignedState } from "./signing/sign-all.ts";
+import { commitSignedState, forgetSignedOrigin, recordSignedOrigin, settleSignedCheckout, signAllScopes, takeBackSignedState } from "./signing/sign-all.ts";
 import { bareKey, type Signer } from "./signing/sshsig.ts";
 import { loadTrustRecord, writeFileDurably, type TrustRecord } from "./signing/trust-store.ts";
 import { manifestPath, parseManifest } from "./signing/manifest.ts";
@@ -350,6 +350,8 @@ export async function unpublishedConversion(dir: string, o: { rebuild?: boolean 
 export async function resumeSignedConversion(o: { dir: string; org: string; branch: string; head: string; push?: (dir: string, branch: string) => Promise<void>; originTip?: (dir: string, branch: string) => Promise<string>; rtCredential?: boolean }): Promise<{ published: string } | { rolledBack: true }> {
   const rtCredential = o.rtCredential ?? false;
   const git = gitAt(o.dir);
+  // A stop between the branch moving and the copy following leaves the copy on the parent; it catches up first.
+  await settleSignedCheckout(git, { branch: o.branch, commit: o.head });
   const originTip = o.originTip ?? ((d: string, b: string) => fetchOriginTip(d, b, rtCredential));
   const parent = (await read(git, ["rev-parse", `${o.head}^`]))?.trim() ?? "";
   const tip = await originTip(o.dir, o.branch);

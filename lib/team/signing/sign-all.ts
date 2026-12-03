@@ -128,6 +128,25 @@ export async function commitSignedState(git: Git, dir: string, message: string, 
 }
 
 /**
+ * Finishes a commitSignedState that stopped after it moved the branch and before the copy followed: with `branch` checked
+ * out at `commit` and the index still exactly the commit it was signed on, the copy moves to `commit` as a checkout would.
+ * True once the index is the signed commit's; false, leaving everything alone, when the index holds changes of its own.
+ */
+export async function settleSignedCheckout(git: Git, o: { branch: string; commit: string }): Promise<boolean> {
+  if (!(await onBranch(git, o.branch)) || (await must(git, ["rev-parse", "HEAD"])).trim() !== o.commit) return false;
+  await git.run(["update-index", "-q", "--refresh"]);
+  const index = (await must(git, ["write-tree"])).trim();
+  const signed = (await must(git, ["rev-parse", `${o.commit}^{tree}`])).trim();
+  if (index === signed) return true;
+  const parent = await git.run(["rev-parse", "--verify", "-q", `${o.commit}^`]);
+  // A first commit has no parent: the index then holds what was staged for it, and settles only when the commit holds all of it.
+  const from = parent.code === 0 ? (await must(git, ["rev-parse", `${parent.stdout.trim()}^{tree}`])).trim() : index;
+  if (index !== from) return false;
+  if ((await must(git, ["diff-tree", "-r", "--name-only", "--diff-filter=D", from, signed])).trim() !== "") return false;
+  return (await moveCheckout(git, from, o.commit)) === null;
+}
+
+/**
  * Takes back `commit`, a signed state commitSignedState made that was not published, while `branch` is checked out
  * there: the branch goes back to `to` and the files the commit changed go back with it, as a checkout would, keeping
  * every other change. False, leaving everything in place, when the branch moved on or one of those files changed since.

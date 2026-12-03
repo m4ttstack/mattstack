@@ -10,7 +10,7 @@ import { gitAt } from "../git.ts";
 import { KEYS_REL, manifestHash, signedBytes } from "../manifest.ts";
 import { scopesAt } from "../scopes.ts";
 import { checkShape } from "../sign-scope.ts";
-import { commitSignedState, forgetSignedOrigin, recordSignedOrigin, signAllScopes, takeBackSignedState } from "../sign-all.ts";
+import { commitSignedState, forgetSignedOrigin, recordSignedOrigin, settleSignedCheckout, signAllScopes, takeBackSignedState } from "../sign-all.ts";
 import { fileSigner, verifySig, type Signer } from "../sshsig.ts";
 import { loadTrustRecord, withTrustLock, writeFileDurably } from "../trust-store.ts";
 import type { OrgIdentity } from "../types.ts";
@@ -84,6 +84,28 @@ describe("commitSignedState", () => {
     await expect(commitSignedState(git, w.root, "sign", { tree, branch: "main", parent })).rejects.toThrow(/mattstack\/mattstack.jsonc/);
     expect(w.git("rev-parse", "HEAD").trim()).toBe(parent);
     expect(readFileSync(marker, "utf8")).toBe(edited);
+    expect(existsSync(join(w.root, KEYS_REL))).toBe(false);
+  });
+});
+
+describe("settleSignedCheckout", () => {
+  test("a stop after the branch moved and before the copy followed brings the copy to the signed commit, keeping other changes", async () => {
+    const { w, git, commit, parent } = await signedWorld();
+    // What a stop between the two steps leaves: the branch on the signed commit, the index and files still on its parent.
+    w.git("read-tree", "-m", "-u", commit, parent);
+    writeFileSync(join(w.root, "mattstack/teams/widgets/settings.team.jsonc"), "{}\n// edited meanwhile\n");
+    expect(await settleSignedCheckout(git, { branch: "main", commit })).toBe(true);
+    expect(JSON.parse(readFileSync(join(w.root, KEYS_REL), "utf8"))).toEqual(keys());
+    expect(w.git("status", "--porcelain").trim()).toBe("M mattstack/teams/widgets/settings.team.jsonc");
+  });
+
+  test("a copy already on the signed commit, or with staged changes of its own, is left alone", async () => {
+    const { w, git, commit, parent } = await signedWorld();
+    expect(await settleSignedCheckout(git, { branch: "main", commit })).toBe(true);
+    w.git("read-tree", "-m", "-u", commit, parent);
+    writeFileSync(join(w.root, "mattstack/org/notes.md"), "staged\n");
+    w.git("add", "mattstack/org/notes.md");
+    expect(await settleSignedCheckout(git, { branch: "main", commit })).toBe(false);
     expect(existsSync(join(w.root, KEYS_REL))).toBe(false);
   });
 });

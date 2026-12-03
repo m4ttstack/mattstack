@@ -23,7 +23,7 @@ import type { OrgState } from "./signing/authority.ts";
 import { isAncestor, revList, type Git } from "./signing/git.ts";
 import { scopesAt } from "./signing/scopes.ts";
 import { signScope } from "./signing/sign-scope.ts";
-import { commitSignedState, forgetSignedOrigin, recordSignedOrigin, stageText, takeBackSignedState, withPrivateIndex } from "./signing/sign-all.ts";
+import { commitSignedState, forgetSignedOrigin, recordSignedOrigin, settleSignedCheckout, stageText, takeBackSignedState, withPrivateIndex } from "./signing/sign-all.ts";
 import { bootstrappedPath, trustBranchDir } from "../../packages/rt-client/src/settings/trust-paths.ts";
 import { bareKey, fingerprintOf, verifySig, type Signer } from "./signing/sshsig.ts";
 import { applyWalk, loadTrustRecord, StaleWalkError, writeFileDurably, type TrustRecord } from "./signing/trust-store.ts";
@@ -437,6 +437,8 @@ async function resumeRecovery(o: RecoverInput, pending: Pending): Promise<Recove
     }
     commit = head;
   }
+  // A stop between the branch moving and the copy following leaves the copy on the tip; it catches up first.
+  if (head === commit) await settleSignedCheckout(git, { branch: o.branch, commit });
   // HEAD is the recovery, or holds commits made on top of it, which stay where they are.
   if (head !== commit && !(await isAncestor(git, commit, head).catch(() => false))) {
     clearPending(o.org, o.branch);
