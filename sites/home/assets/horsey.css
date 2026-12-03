@@ -16,6 +16,14 @@
   --on-signal: #0e1116;
   --hairline: #2a313b;
 
+  --app-deck: #8b8e97;
+  --app-board: #c19ee0;
+  --app-boxscore: #7ac8bf;
+  --app-console: #95a9ec;
+  --app-chat: #f394ba;
+  --app-fast-browser: #f5c26b;
+  --app-glyph: #1d1830;
+
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --font-sans: Inter, system-ui, -apple-system, sans-serif;
 
