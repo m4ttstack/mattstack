@@ -174,11 +174,11 @@ move, as does a local copy of the data branch holding commits origin lacks
 (the move never resets it). The `org.layout` row names the first three; a
 clash or such a branch shows only when the move tries (`moveBlocker` cannot
 see it), in `rt team pull`, the setup update and the daemon log. `team.sync` gives a held clone
-no remedy. After every
-pull that moves a clone the daemon converges (`createOnPulled` in
+no remedy. After every pull that moves a clone, or a signed pull that changes
+where a scope serves from, the daemon converges (`createOnPulled` in
 `lib/daemon/team-snapshots.ts`), then runs `composePullHooks` over the
 intercept hook, `createMaterializePullHook` and `createToolNoticePullHook`.
-A pull that finds nothing new runs only the tool-notice hook, through
+Any other pull that finds nothing new runs only the tool-notice hook, through
 `afterUpToDatePull`.
 The old `~/.mattstack/teams/` root is legacy: `lib/__tests__/no-legacy-teams-root.test.ts`
 keeps it out of source, and the `org.folder` step of `rt setup update` moves a

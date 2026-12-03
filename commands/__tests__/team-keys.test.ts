@@ -187,6 +187,78 @@ describe("rt team keys reset", () => {
   });
 });
 
+describe("a signed org", () => {
+  type Linked = Parameters<NonNullable<KeysDeps["keyLink"]>>[0];
+
+  test("register ends with a self-service link that adds this Mac's key", async () => {
+    const { deps } = world("dev1");
+    const calls: Linked[] = [];
+    deps.keyLink = async (o) => (calls.push(o), "1234567890abcdef");
+    const result = await registerKey(await keysContext(deps, ARGS), deps);
+    expect(result.linked).toBe("1234567890abcdef");
+    expect(calls).toEqual([{ slug: "acme", username: "dev1", publicKey: expect.stringMatching(/^ssh-ed25519 /), dropKeys: [], oldFingerprints: [] }]);
+    expect(renderPlain(keysBlocks("register", result))).toContain("Signed this Mac's key change into the org's data");
+  });
+
+  test("reset links the new key, drops the old one, and names the old key's fingerprint for the re-sign", async () => {
+    const { keychain, deps } = world("dev1");
+    const ctx = await keysContext(deps, ARGS);
+    const before = await registerKey(ctx, deps);
+    const { publicKey: old } = await ensureSigningKey(keychain);
+    const calls: Linked[] = [];
+    deps.keyLink = async (o) => (calls.push(o), "fedcba0987654321");
+    const result = await resetKeys(ctx, deps, false);
+    expect(result.linked).toBe("fedcba0987654321");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ slug: "acme", username: "dev1", dropKeys: [old], oldFingerprints: [before.fingerprint] });
+    expect(calls[0]!.publicKey).not.toBe(old);
+  });
+
+  test("a reset whose link fails is finished by the next register: the old key is dropped and what it signed re-signed", async () => {
+    const { keychain, deps } = world("dev1");
+    const ctx = await keysContext(deps, ARGS);
+    const before = await registerKey(ctx, deps);
+    const { publicKey: old } = await ensureSigningKey(keychain);
+    deps.keyLink = async () => {
+      throw new Error("the forge did not answer");
+    };
+    await expect(resetKeys(ctx, deps, false)).rejects.toMatchObject({ code: "keys-link-failed", next: "rt team keys register" });
+    const calls: Linked[] = [];
+    deps.keyLink = async (o) => (calls.push(o), "0123456789abcdef");
+    const result = await registerKey(ctx, deps);
+    expect(result.linked).toBe("0123456789abcdef");
+    expect(calls).toEqual([expect.objectContaining({ dropKeys: [old], oldFingerprints: [before.fingerprint] })]);
+    calls.length = 0;
+    await registerKey(ctx, deps);
+    expect(calls).toEqual([expect.objectContaining({ dropKeys: [], oldFingerprints: [] })]);
+  });
+
+  test("a reset run again after its link failed re-signs from every old key it owes, not just the first", async () => {
+    const { keychain, deps } = world("dev1");
+    const ctx = await keysContext(deps, ARGS);
+    const first = await registerKey(ctx, deps);
+    deps.keyLink = async () => {
+      throw new Error("the re-sign was held");
+    };
+    await expect(resetKeys(ctx, deps, false)).rejects.toMatchObject({ code: "keys-link-failed" });
+    const second = (await ensureSigningKey(keychain)).publicKey;
+    const secondPrint = await fingerprintOf(second);
+    const calls: Linked[] = [];
+    deps.keyLink = async (o) => (calls.push(o), "fedcba9876543210");
+    await resetKeys(ctx, deps, false);
+    expect(calls).toHaveLength(1);
+    expect([...calls[0]!.oldFingerprints].sort()).toEqual([first.fingerprint, secondPrint].sort());
+  });
+
+  test("an unsigned org gets no link and no line about one", async () => {
+    const { deps } = world("dev1");
+    deps.keyLink = async () => null;
+    const result = await registerKey(await keysContext(deps, ARGS), deps);
+    expect(result.linked).toBeUndefined();
+    expect(renderPlain(keysBlocks("register", result))).not.toContain("key change into the org's data");
+  });
+});
+
 describe("rt team keys status", () => {
   test("status --json reports the fingerprint and registration", async () => {
     const { deps, printed } = world("owner1");

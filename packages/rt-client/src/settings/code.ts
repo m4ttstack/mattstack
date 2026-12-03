@@ -11,7 +11,7 @@ import { orgDir, teamFolderRel } from "./paths.ts";
 import { getDef } from "./registry-machinery.ts";
 import { explainSetting } from "./resolve.ts";
 import { currentOrg, TEAM_NAME_RE } from "./stores.ts";
-import { orgIsSigned, signedTeamRoot } from "./trust-serve.ts";
+import { grantedHeadTeamRoot, orgIsSigned, signedTeamRoot } from "./trust-serve.ts";
 import { assertSharedWriteAllowed, refuseUnlessOwned, SettingsOwnershipRefusal, SharedStoreWriteRefused } from "./write.ts";
 
 export type CodeRead =
@@ -190,25 +190,30 @@ export function codeReplacing(key: string, team: string | null): string[] {
   });
 }
 
-/** Whether the clone holds either half of a key's pair, served or not: code saved on this Mac that is not pushed yet still counts. */
 /**
- * The clone's pair when it differs from the signed one, the code a push would publish: a save whose push failed,
- * or `{ ts: null }` for a removal not pushed yet. Null when they match, and on an org with nothing signed.
+ * The clone's pair when it differs from what HEAD holds: a save not committed yet (its push failed before the
+ * daemon's round committed it), or `{ ts: null }` for such a removal. Judged only while the team is served from the
+ * tree at its granted HEAD, where the signed copy is HEAD's content; a held team, a missing copy, or a HEAD that moved
+ * past its grant read null, since there the clone is not known to be this Mac's edit. A save the daemon committed but
+ * could not push also moves HEAD past the grant, so it reads null too: telling it from a pull needs the local signing
+ * plan 4 adds, which serves such a save from its own link.
  */
 export function unpublishedCode(key: string, team: string, opts: CodeOrgOpts = {}): { ts: string | null } | null {
   assertTeam(team);
   assertCodeKey(key);
   const org = opts.org ?? currentOrg();
   if (org === null || !orgIsSigned(org)) return null;
-  const root = signedTeamRoot(org, team);
-  const signedTs = root === null ? null : readOrNull(join(root, codeFileRel(team, key, "ts")));
-  const signedJs = root === null ? null : readOrNull(join(root, codeFileRel(team, key, "js")));
+  const root = grantedHeadTeamRoot(org, team);
+  if (root === null || !existsSync(root)) return null;
+  const signedTs = readOrNull(join(root, codeFileRel(team, key, "ts")));
+  const signedJs = readOrNull(join(root, codeFileRel(team, key, "js")));
   const clone = clonePair(key, team, org);
   const ts = readOrNull(clone.ts);
   const js = readOrNull(clone.js);
   return ts === signedTs && js === signedJs ? null : { ts };
 }
 
+/** Whether the clone holds either half of a key's pair, served or not: code saved on this Mac that is not pushed yet still counts. */
 export function codeInClone(key: string, team: string, opts: CodeOrgOpts = {}): boolean {
   assertTeam(team);
   assertCodeKey(key);

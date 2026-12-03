@@ -204,6 +204,23 @@ describe('GET /api/settings/code/:key', () => {
     });
   });
 
+  it("a held team's clone code is never loaded into the editor as an edit", async () => {
+    world();
+    writeTrustRecord('acme', {
+      serve: {
+        org: { mode: 'tree', head: SHA_A },
+        'team:widgets': { mode: 'held' },
+      },
+    });
+    clonePair(VALID_TS);
+    const body = await getBody();
+    expect(body).toMatchObject({
+      state: 'held',
+      ts: DEFAULT_TS,
+      unpublished: null,
+    });
+  });
+
   it('a clone that holds the signed pair is not marked', async () => {
     world();
     signedCopy({ [codeRel('ts')]: VALID_TS, [codeRel('js')]: jsFor(VALID_TS) });

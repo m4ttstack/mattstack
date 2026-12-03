@@ -79,6 +79,19 @@ function writeDurably(path: string, data: string | Uint8Array, mode = 0o600): vo
   }
 }
 
+/** Replaces `path` whole through a rename, so a reader never sees part of it. */
+export function writeFileDurably(path: string, text: string): void {
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  const tmp = `${path}.tmp-${process.pid}-${Math.random().toString(36).slice(2)}`;
+  try {
+    writeDurably(tmp, text);
+    renameSync(tmp, path);
+  } catch (err) {
+    rmSync(tmp, { force: true });
+    throw err;
+  }
+}
+
 /** A rename is durable only once its folder is synced. */
 function syncDir(dir: string): void {
   const fd = openSync(dir, "r");
@@ -486,6 +499,44 @@ async function publishReplacing(o: { git: Git; record: TrustRecord; result: { ou
 }
 
 /** This Mac's own signed, unpushed link counts as accepted: it is copied, served from the tree at the new `HEAD`, and kept until the remote holds it. */
+/**
+ * After HEAD moved back off `undone` (an rt commit taken back when its push failed), each link that commit recorded goes
+ * back to what the clone now holds: an earlier unpushed link of this Mac's, or none when that is the accepted one.
+ */
+export async function forgetUndoneSign(o: { git: Git; org: string; branch: string; undone: string }): Promise<void> {
+  const { git, org, branch, undone } = o;
+  const headR = await git.run(["rev-parse", "--verify", "HEAD"]);
+  if (headR.code !== 0) return;
+  const head = headR.stdout.trim();
+  await withTrustLock(org, branch, async () => {
+    const onDisk = loadTrustRecord(org, branch);
+    if (onDisk === null) return;
+    const local = { ...onDisk.local };
+    const serve = { ...onDisk.serve };
+    let changed = false;
+    for (const [scope, link] of Object.entries(onDisk.local) as [ScopeId, AcceptedLink][]) {
+      if (link.commit !== undone) continue;
+      changed = true;
+      const shown = await git.run(["cat-file", "blob", `${head}:${manifestPath(scope)}`]);
+      const m = shown.code === 0 ? parseManifest(shown.stdout) : null;
+      const accepted = onDisk.state.scopes[scope];
+      if (m === null || (accepted !== undefined && manifestHash(m) === accepted.manifestHash)) delete local[scope];
+      else local[scope] = { manifestHash: manifestHash(m), seq: m.body.seq, commit: (await git.run(["log", "-1", "--format=%H", head, "--", manifestPath(scope)])).stdout.trim() };
+      const pending = local[scope];
+      if (pending !== undefined) serve[scope] = { mode: "tree", head };
+      else if (onDisk.outcomes[scope]?.kind === "accepted" && head === onDisk.state.mark) serve[scope] = { mode: "tree", head };
+      else if (accepted !== undefined) serve[scope] = { mode: "copy", manifestHash: accepted.manifestHash };
+      else serve[scope] = { mode: "held" };
+    }
+    if (!changed) return;
+    const next: TrustRecord = { ...onDisk, local, serve, updatedAt: new Date().toISOString() };
+    await ensureCopies(git, next);
+    saveTrustRecord(next);
+    prune(next, onDisk);
+    await repointPins(git, next);
+  });
+}
+
 export async function recordLocalSign(o: { git: Git; record: TrustRecord; scope: ScopeId; manifest: Manifest; commit: string; head: string }): Promise<TrustRecord> {
   const { git, record, scope, manifest, commit, head } = o;
   const link: AcceptedLink = { manifestHash: manifestHash(manifest), seq: manifest.body.seq, commit };

@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { sameUser, type OrgRoles } from "../../../packages/rt-client/src/settings/active-team.ts";
+import { rolesFrom, sameUser, type OrgRoles } from "../../../packages/rt-client/src/settings/active-team.ts";
 import { hasMalformedOrgBlock, orgStoreChangeRefusal } from "../../../packages/rt-client/src/settings/org-store-guard.ts";
 import { isOrgAdmin, roleOf } from "../../../packages/rt-client/src/settings/org-roles.ts";
 import { ORG_STORE_REL } from "../../../packages/rt-client/src/settings/paths.ts";
@@ -12,6 +12,18 @@ export type KeyDirectory = Record<string, string[]>;
 /** `layout` is the marker's layout at that commit. */
 /** `keysMalformed`: keys.json is present but not a map of usernames to key lists, so `keys` reads empty and the link is refused. */
 export type OrgState = { roles: OrgRoles; keys: KeyDirectory; storeText: string | null; layout: number; keysMalformed?: boolean };
+
+export const MARKER_REL = "mattstack/mattstack.jsonc";
+
+const EMPTY_ROLES: OrgRoles = { owners: [], admins: [], teams: {} };
+
+/** The org state the files at one commit (or index tree) describe; each text is null when its file is absent or unreadable. */
+export function orgStateFrom(texts: { store: string | null; marker: string | null; keys: string | null }): OrgState {
+  const store = texts.store === null ? null : parseStoreTextStrict(ORG_STORE_REL, texts.store);
+  const layout = texts.marker === null ? null : parseStoreTextStrict(MARKER_REL, texts.marker)?.global.layout;
+  const keys = parseKeyDirectoryStrict(texts.keys);
+  return { roles: store === null ? EMPTY_ROLES : rolesFrom(store), keys: keys ?? {}, keysMalformed: keys === null, storeText: texts.store, layout: typeof layout === "number" ? layout : 0 };
+}
 
 export type LinkKind = "normal" | "self-service" | "recovery";
 

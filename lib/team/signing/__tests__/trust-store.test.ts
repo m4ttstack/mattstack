@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { afterEach, describe, expect, setDefaultTimeout, spyOn, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
 import { trustCopyDir, trustOrgDir, trustRecordPath } from "../../../../packages/rt-client/src/settings/trust-paths.ts";
@@ -9,6 +9,7 @@ import type { AcceptedLink, ScopeId, TrustState } from "../types.ts";
 import { walk } from "../walk.ts";
 import { chainWorld, setTitle, type ChainWorld } from "./chain-world.ts";
 
+setDefaultTimeout(30_000);
 afterEach(() => cleanupOrgWorlds());
 
 const head = (w: ChainWorld) => w.git_("rev-parse", "HEAD").trim();

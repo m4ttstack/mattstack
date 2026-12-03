@@ -221,9 +221,10 @@ type Served = { root: string | null; record: ServedRecord | null };
 
 /**
  * `copy`: never the clone, even at the granted HEAD. `pinned` (with `copy`): the data branch's record, not a trial's;
- * a reader that installs what it reads elsewhere, as packs install, wants that.
+ * a reader that installs what it reads elsewhere, as packs install, wants that. `atHead` (with `copy`): only a tree
+ * entry granted for the current HEAD, whose copy is then exactly what HEAD holds; anything else is null.
  */
-type ServeHow = { copy: boolean; pinned: boolean };
+type ServeHow = { copy: boolean; pinned: boolean; atHead?: boolean };
 const FROM_CLONE: ServeHow = { copy: false, pinned: false };
 
 function served(h: string, org: string, scope: ScopeId, how: ServeHow = FROM_CLONE): Served {
@@ -234,6 +235,7 @@ function served(h: string, org: string, scope: ScopeId, how: ServeHow = FROM_CLO
   const record = readServedRecord(h, org, branch);
   const entry = record?.serve[scope];
   if (record === null || entry === undefined) return { root: null, record };
+  if (how.atHead && (entry.mode !== "tree" || entry.head !== headSha(org, h))) return { root: null, record };
   if (entry.mode === "tree") {
     if (!copyOnly && entry.head === headSha(org, h)) return { root: orgDirUnder(h, org), record };
     return { root: copyOrNull(h, org, branch, scope, record.local[scope]?.manifestHash ?? record.scopes[scope]?.manifestHash), record };
@@ -285,6 +287,15 @@ export function acceptedTeamCopyRoot(org: string, team: string, homeDir: string 
  */
 export function signedTeamRoot(org: string, team: string, homeDir: string = ambientHome()): string | null {
   return teamRoot(homeDir, org, team, { copy: true, pinned: false });
+}
+
+/**
+ * signedTeamRoot, but only while the team is served from the tree at the HEAD its grant names: then the copy holds
+ * exactly what HEAD holds, so a clone file that differs from it is a change not committed yet. Null otherwise.
+ */
+export function grantedHeadTeamRoot(org: string, team: string, homeDir: string = ambientHome()): string | null {
+  if (!orgIsSigned(org, homeDir)) return null;
+  return teamRoot(homeDir, org, team, { copy: true, pinned: false, atHead: true });
 }
 
 function teamRoot(h: string, org: string, team: string, how: ServeHow): string | null {

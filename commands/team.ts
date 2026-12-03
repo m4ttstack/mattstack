@@ -26,6 +26,7 @@ import { isOrgAdmin, roleOf } from "../packages/rt-client/src/settings/org-roles
  *   rt team members remove <handle> [--key <age1...>] [--team <slug>] [--json]
  *   rt team keys register|reset [--all]|status [--team <slug>] [--json] (commands/team-keys.ts)
  *   rt team anchor issue <username> [--team <slug>] [--json] | accept [--team <slug>] (commands/team-anchor.ts)
+ *   rt team review <scope> [--keep | --put-back] [--team <slug>] [--json] (commands/team-review.ts)
  *   rt team status [--team <slug>] [--json]
  *   rt team peer [--team <slug>] [--rotate] [--json]
  *   rt team support on [--host <username>]|off|status [--team <slug>] [--json]
@@ -54,6 +55,10 @@ import type { Block, RenderStatus } from "../lib/ui/protocol.ts";
 import { usageFailure } from "../lib/ui/usage.ts";
 import { warn } from "../lib/ui/warn.ts";
 import { UserActionableError, exitUserError, logFailureDetail } from "../lib/errors.ts";
+import { scopeHeldSentence } from "../lib/team/signing/org-writes.ts";
+import { scopeName } from "../lib/team/signing/commit-signed.ts";
+import { signingStatus, type Clears, type HeldReason, type SigningStatus } from "../lib/team/signing/status.ts";
+import type { Outcome as SigningOutcome, ScopeId } from "../lib/team/signing/types.ts";
 import { createRealProbes, readStdinJson, type Probes } from "../lib/setup/probes.ts";
 import { discoverOrgs, readTeamSnapshot, stripUserinfo, type SettingsReader } from "../lib/setup/team-settings.ts";
 import { forgeLogin } from "../lib/team/forge.ts";
@@ -97,6 +102,7 @@ import { clampPullIntervalSec } from "../lib/daemon/snapshot-interval.ts";
 import type { PullHold } from "../lib/team/org-layout.ts";
 
 export { teamKeysRegister, teamKeysReset, teamKeysStatus } from "./team-keys.ts";
+export { teamReview } from "./team-review.ts";
 export { teamAnchorAccept, teamAnchorIssue } from "./team-anchor.ts";
 
 export interface TeamDeps {
@@ -278,6 +284,7 @@ function usageError(deps: TeamDeps, json: boolean, title: string, usage: string)
 
 /** rt declining by policy rather than failing: a person reads a refused line, never a failure block. */
 const REFUSAL_CODES = new Set([
+  "members-remove-owner",
   "team-push-skipped",
   "not-on-team",
   "team-pull-only",
@@ -672,6 +679,7 @@ const PULL_COPY: Record<string, { status: RenderStatus; title: (slug: string) =>
 };
 
 const HELD_COPY = { status: "needs-you" as RenderStatus, title: (slug: string) => `The ${slug} team pull is waiting on you` };
+const SIGNING_HELD_COPY = { status: "needs-you" as RenderStatus, title: (slug: string) => `The ${slug} team pull is waiting` };
 
 export async function teamPull(args: string[], _ctx: CommandContext = {}, deps: TeamDeps = realTeamDeps()): Promise<void> {
   const json = args.includes("--json");
@@ -682,7 +690,7 @@ export async function teamPull(args: string[], _ctx: CommandContext = {}, deps: 
     // for status reads) aborts mid-pull and reports an unreachable daemon for
     // a pull that then succeeds.
     const res = (await call("team:pull", { slug }, PULL_TIMEOUT_MS)) as
-      | { ok: boolean; data?: { outcome: string; detail: string | null; hold?: PullHold; needsYou?: true }; error?: string; failure?: { code: string; message: string } }
+      | { ok: boolean; data?: { outcome: string; detail: string | null; hold?: PullHold; needsYou?: true; signingHeld?: true; scopesHeld?: { scope: ScopeId; kind: SigningOutcome["kind"] }[] }; error?: string; failure?: { code: string; message: string } }
       | null;
     if (!res) {
       throw new UserActionableError("daemon-unreachable", "The rt daemon is not running", {}, {
@@ -694,15 +702,16 @@ export async function teamPull(args: string[], _ctx: CommandContext = {}, deps: 
       throw new UserActionableError(res.failure?.code ?? "team-pull-failed", res.failure?.message ?? res.error ?? "team pull failed");
     }
     if (json) {
-      const { outcome, detail, hold } = res.data;
-      deps.print(JSON.stringify(envelope({ slug, outcome, detail, ...(hold ? { hold } : {}) })));
+      const { outcome, detail, hold, scopesHeld } = res.data;
+      deps.print(JSON.stringify(envelope({ slug, outcome, detail, ...(hold ? { hold } : {}), ...(scopesHeld && scopesHeld.length > 0 ? { scopesHeld } : {}) })));
       return;
     }
     const { outcome, hold } = res.data;
     // A newer layout waits on an app update, a held move on the person's own changes; a move rt makes itself stays a skip.
-    const copy = res.data.needsYou === true || (hold !== undefined && "layout" in hold) ? HELD_COPY : PULL_COPY[outcome];
+    const copy = res.data.signingHeld === true ? SIGNING_HELD_COPY : res.data.needsYou === true || (hold !== undefined && "layout" in hold) ? HELD_COPY : PULL_COPY[outcome];
+    const heldLines = (res.data.scopesHeld ?? []).map((s) => out.line("pending", scopeHeldSentence(s.scope, s.kind)));
     if (copy) {
-      out.print(out.line(copy.status, copy.title(slug), res.data.detail ?? undefined));
+      out.print(out.line(copy.status, copy.title(slug), res.data.detail ?? undefined), ...heldLines);
     } else {
       const hint = res.data.detail ? `outcome: ${outcome}, ${res.data.detail}` : `outcome: ${outcome}`;
       out.print(out.line("warn", `The ${slug} team pull ended in a way rt does not recognize`, hint));
@@ -1423,11 +1432,14 @@ interface TeamSyncFields {
   lastPullError: string | null;
   layoutHold: boolean;
   unownedDirty: string[];
+  /** The daemon's signing round, read into `signing` rather than spread into the envelope. */
+  signingInputs: { pushWaitsOn: ScopeId[]; restoreStopped: ScopeId[] };
 }
 
 const NO_SYNC: TeamSyncFields = {
   lastPull: null, lastPushAt: null, lastPullSkipped: null, conflicted: null, pullOnly: false, reachable: false, heldBack: [],
   pending: null, lastPushError: null, lastCommitError: null, lastPullError: null, layoutHold: false, unownedDirty: [],
+  signingInputs: { pushWaitsOn: [], restoreStopped: [] },
 };
 
 /** `deps.daemon?.("team:snapshot-status", {})` round trip, reduced to the five fields `teamStatus` shows for `slug`. Any failure (daemon down, malformed response, slug absent from the list) collapses to `NO_SYNC` rather than throwing; sync state is a nicety on top of the local status, never a reason to fail the whole command. */
@@ -1452,9 +1464,20 @@ async function readTeamSyncFields(deps: TeamDeps, slug: string): Promise<TeamSyn
       lastPullError: entry.lastPullError ?? null,
       layoutHold: entry.layoutHold != null,
       unownedDirty: entry.unownedDirty ?? [],
+      signingInputs: { pushWaitsOn: entry.pushWaitsOn ?? [], restoreStopped: entry.restoreStopped ?? [] },
     };
   } catch {
     return NO_SYNC;
+  }
+}
+
+/** Like the sync fields, the signing state never fails the status: an unreadable one is left out, not reported as unsigned. */
+async function readSigning(deps: TeamDeps, slug: string, dir: string, inputs: TeamSyncFields["signingInputs"]): Promise<SigningStatus | null | undefined> {
+  try {
+    return await signingStatus(deps.probes, slug, dir, inputs);
+  } catch (err) {
+    warn("team", `the signing state of ${slug} could not be read: ${err instanceof Error ? err.message : String(err)}`);
+    return undefined;
   }
 }
 
@@ -1465,10 +1488,46 @@ async function teamSyncStatus(deps: TeamDeps, slug: string, dir: string) {
   const homeBranch = approvedBranches(deps.probes, slug, dir)[0] ?? "main";
   const trialBranch = readTeamLocal(deps.probes, slug).trialBranch;
   const trial = branch !== null && branch === trialBranch && branch !== homeBranch;
-  const { reachable: _reachable, ...sync } = await readTeamSyncFields(deps, slug);
+  const { reachable: _reachable, signingInputs, ...sync } = await readTeamSyncFields(deps, slug);
   const pullIntervalSec = clampPullIntervalSec(Number(read<{ pullIntervalSec?: unknown }>("rt.teamSnapshot")?.pullIntervalSec));
-  return { slug, branch, trial, ...sync, pullIntervalSec };
+  const signing = await readSigning(deps, slug, dir, signingInputs);
+  return { slug, branch, trial, ...sync, pullIntervalSec, ...(signing === undefined ? {} : { signing }) };
 }
+
+const CLEARS_LINE: Record<Clears, (scope: ScopeId, slug: string) => Block[]> = {
+  review: (scope, slug) => [out.callout("next", ["Keep it or put it back: ", out.cmd(`rt team review ${scope === "org" ? "org" : scope.slice("team:".length)} --team ${slug}`)])],
+  anchor: (_scope, slug) => [out.callout("next", ["Ask an org admin for an anchor code, then run ", out.cmd(`rt team anchor accept --team ${slug}`)])],
+  adopt: () => [out.callout("note", "An org owner decides which change stays.")],
+  recover: () => [out.callout("note", "An org admin can recover it.")],
+  wait: () => [],
+  none: () => [],
+};
+
+const REASON_WORDS: Record<HeldReason, string> = {
+  tampered: "was changed outside mattstack; an owner's rt puts it back",
+  "stale-signer": "has a change signed by someone who no longer has access",
+  rewound: "waits for an owner's rt to restore the org's rewritten history",
+  "restore-stopped": "stopped restoring: a different change already follows in the history",
+  waiting: "waits for a change rt has not seen yet",
+  "cant-bridge": "has a change rt cannot connect to the last copy it checked",
+  unverifiable: "has a change rt could not check yet",
+};
+
+/** One line per held scope, with what clears it; an unanchored Mac gets one line for all of them. */
+export function signingBlocks(signing: SigningStatus, slug: string): Block[] {
+  if (!signing.anchored) {
+    return [out.line("needs-you", "This Mac does not trust the org's signed data yet, so it keeps every shared scope as it was"), ...CLEARS_LINE.anchor("org", slug)];
+  }
+  const blocks: Block[] = [];
+  for (const h of signing.held) {
+    blocks.push(out.line(h.clears === "none" || h.clears === "wait" ? "pending" : "needs-you", `${capitalized(scopeName(h.scope))} ${REASON_WORDS[h.reason]}`, h.by === null ? undefined : h.by.verified ? h.by.name : `${h.by.name} (unverified)`));
+    blocks.push(...CLEARS_LINE[h.clears](h.scope, slug));
+  }
+  if (signing.pushWaitsOn.length > 0) blocks.push(out.line("pending", "Some of your changes wait to be signed", signing.pushWaitsOn.map(scopeName).join(", ")));
+  return blocks;
+}
+
+const capitalized = (s: string) => `${s[0]!.toUpperCase()}${s.slice(1)}`;
 
 export async function teamStatus(args: string[], _ctx: CommandContext = {}, deps: TeamDeps = realTeamDeps()): Promise<void> {
   const json = args.includes("--json");
@@ -1524,7 +1583,8 @@ export async function teamStatus(args: string[], _ctx: CommandContext = {}, deps
 
     const remote = snapshot.remote !== null ? stripUserinfo(snapshot.remote) : null;
 
-    const { reachable, ...sync } = await readTeamSyncFields(deps, slug);
+    const { reachable, signingInputs, ...sync } = await readTeamSyncFields(deps, slug);
+    const signing = await readSigning(deps, slug, dir, signingInputs);
     const heldBack = sync.heldBack;
     const pullIntervalSec = clampPullIntervalSec(Number(read<{ pullIntervalSec?: unknown }>("rt.teamSnapshot")?.pullIntervalSec));
 
@@ -1555,7 +1615,7 @@ export async function teamStatus(args: string[], _ctx: CommandContext = {}, deps
     const { invites, relayFailed } = inviteResult;
     const replied = invites.filter((invite) => invite.state === "replied").map((invite) => invite.handle);
 
-    const result = { slug, name, remote, branch, dataBranch: homeBranch, trial, lastPush, members: membersWithPeering, invites, role, activeTeam: active.team, teams: active.listedOn, orgTeams, ...sync, pullIntervalSec, relayFailed, adminSecrets };
+    const result = { slug, name, remote, branch, dataBranch: homeBranch, trial, lastPush, members: membersWithPeering, invites, role, activeTeam: active.team, teams: active.listedOn, orgTeams, ...sync, pullIntervalSec, relayFailed, ...(signing === undefined ? {} : { signing }), adminSecrets };
     if (json) {
       deps.print(JSON.stringify(envelope(result)));
       return;
@@ -1588,6 +1648,7 @@ export async function teamStatus(args: string[], _ctx: CommandContext = {}, deps
         out.kv("sync", syncState, syncNotes.length > 0 ? syncNotes.join("; ") : undefined),
         ...(sync.conflicted !== null ? [out.line("needs-you", "The team has changes that clash with yours", sync.conflicted.detail)] : []),
       ),
+      ...(signing === null || signing === undefined ? [] : signingBlocks(signing, slug)),
       ...(heldBack.length > 0
         ? [
           out.line("pending", "A new pack is not shared with your org yet", "its marketplace entry stays on this Mac until then"),
