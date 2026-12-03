@@ -319,6 +319,8 @@ export function CodeSettingPanel({
       got => {
         setSaving(false);
         if (got.kind === 'diagnostics') {
+          // Problems and the tab belong to whichever team is open now.
+          if (by !== currentApi.current) return;
           setProblems(
             got.diagnostics.map(d => ({
               line: d.line,
