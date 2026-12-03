@@ -305,6 +305,56 @@ describe("rt team adopt", () => {
     expect(loadTrustRecord("acme", "main")).toEqual(saved);
   });
 
+  test("a stopped restore that also replaces the org's chain shows the org's change too before asking", async () => {
+    const w = await chainWorld();
+    await owner(w);
+    await w.change({ scope: "org", edit: (root) => writeFileSync(join(root, "mattstack/org/notes.md"), "mine"), signer: "owner1" });
+    await w.change({ scope: "team:widgets", edit: setTitle("mine"), signer: "dev2" });
+    publish(w);
+    await walkToHead(w);
+    w.git_("reset", "-q", "--hard", w.conversion);
+    const org = (await w.change({ scope: "org", edit: (root) => writeFileSync(join(root, "mattstack/org/notes.md"), "theirs"), signer: "owner1" })).commit;
+    await w.change({ scope: "team:widgets", edit: setTitle("theirs"), signer: "dev2" });
+    publish(w);
+    await walkToHead(w);
+    expect(loadTrustRecord("acme", "main")?.outcomes.org?.kind).toBe("rewound");
+    const d = deps(w, { confirm: false });
+    const cap = captureOut();
+    try {
+      await teamAdopt(["widgets"], {}, d).catch(() => undefined);
+    } finally {
+      cap.restore();
+    }
+    expect(cap.stdout()).toContain("also restores the org's shared files");
+    expect(cap.stdout()).toContain(`seq 2 by owner1 in ${org.slice(0, 12)}`);
+    expect(d.asked.at(-1)).toContain("the org's shared files");
+    await teamAdopt(["widgets"], {}, deps(w));
+    const record = loadTrustRecord("acme", "main")!;
+    expect(record.outcomes.org).toMatchObject({ kind: "accepted", link: { commit: org } });
+    expect(record.outcomes["team:widgets"]?.kind).toBe("accepted");
+  });
+
+  test("a widgets-only stopped restore shows only widgets", async () => {
+    const w = await chainWorld();
+    await owner(w);
+    await w.change({ scope: "team:widgets", edit: setTitle("mine"), signer: "dev2" });
+    publish(w);
+    await walkToHead(w);
+    w.git_("reset", "-q", "--hard", w.conversion);
+    await w.change({ scope: "team:widgets", edit: setTitle("theirs"), signer: "dev2" });
+    publish(w);
+    await walkToHead(w);
+    const d = deps(w, { confirm: false });
+    const cap = captureOut();
+    try {
+      await teamAdopt(["widgets"], {}, d).catch(() => undefined);
+    } finally {
+      cap.restore();
+    }
+    expect(cap.stdout()).not.toContain("also restores");
+    expect(d.asked.at(-1)).not.toContain("org's shared files");
+  });
+
   test("a stopped restore shows both chains past the point they share", async () => {
     const w = await chainWorld();
     await owner(w);

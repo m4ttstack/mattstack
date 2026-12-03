@@ -101,6 +101,11 @@ function shownStuck(scope: ScopeId, stuck: Exclude<Stuck, { kind: "none" }>): Bl
       out.line("needs-you", `rt stopped restoring ${scopeWords(scope)}`, "The history and this Mac hold different changes"),
       out.kv("this Mac holds", stuck.mine.length === 0 ? "nothing past the shared change" : stuck.mine.map((l) => `seq ${l.seq} by ${l.signer}`).join("; ")),
       ...sideBlocks(stuck.history),
+      ...stuck.also.flatMap((a) => [
+        out.line("needs-you", `It also restores ${scopeWords(a.scope)}`, "The history and this Mac hold different changes there too"),
+        out.kv("this Mac holds", a.mine.length === 0 ? "nothing past the shared change" : a.mine.map((l) => `seq ${l.seq} by ${l.signer}`).join("; ")),
+        ...sideBlocks(a.history),
+      ]),
     ];
   }
   const what = stuck.kind === "merge" ? `A merge in ${stuck.merge.slice(0, 12)} joined two sides rt cannot choose between` : `Two changes to ${scopeWords(scope)} follow the same change at seq ${stuck.at.seq}`;
@@ -193,7 +198,8 @@ export async function teamAdopt(args: string[], _ctx: CommandContext = {}, deps:
       }
       keep = picked;
     }
-    const question = stuck.kind === "restore" ? `Accept the chain in the history for ${scopeWords(scope)}, and drop what this Mac held past it?` : `Trust the side you picked for ${scopeWords(scope)}?`;
+    const restoring = stuck.kind === "restore" ? [scope, ...stuck.also.map((a) => a.scope)].map(scopeWords).join(" and ") : "";
+    const question = stuck.kind === "restore" ? `Accept the chain in the history for ${restoring}, and drop what this Mac held past it?` : `Trust the side you picked for ${scopeWords(scope)}?`;
     if (!(await deps.confirm(question))) {
       await stopWith("Nothing changed: this Mac keeps what it trusts now");
       return;

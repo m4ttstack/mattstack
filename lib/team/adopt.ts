@@ -27,12 +27,18 @@ export type Side = { keep: string; title: string; links: { seq: number; signer: 
 
 export type Stuck =
   | { kind: "merge"; merge: string; sides: Side[] }
-  /** `mine` and `history.links`: each chain past the link they share, newest first. */
-  | { kind: "restore"; mine: { seq: number; signer: string }[]; history: Side }
+  /**
+   * `mine` and `history.links`: each chain past the link they share, newest first. `also`: every other scope the restore
+   * replaces, since it rebuilds and saves them all, so the owner confirms the whole change.
+   */
+  | { kind: "restore"; mine: { seq: number; signer: string }[]; history: Side; also: Restored[] }
   | { kind: "fork"; at: { seq: number; hash: string; commit: string }; sides: Side[] }
   | { kind: "none" };
 
 type Seen = { manifest: Manifest; hash: string; commit: string };
+
+/** One scope a stopped restore puts back on the history's chain. */
+export type Restored = { scope: ScopeId; mine: { seq: number; signer: string }[]; history: Side };
 
 export type AdoptContext = { git: Git; org: string; branch: string; identity: OrgIdentity; tip: string; head: string; live: LiveChecks };
 
@@ -62,6 +68,39 @@ async function acceptedChain(c: AdoptContext, record: TrustRecord, scope: ScopeI
   return chain;
 }
 
+/** The other rewound scopes whose chain a restore's walk changes: it rebuilds every scope, so each is shown and confirmed. */
+async function alsoRestored(c: AdoptContext, record: TrustRecord, scope: ScopeId, walked: WalkResult): Promise<Restored[]> {
+  const also: Restored[] = [];
+  for (const other of (Object.keys(record.outcomes) as ScopeId[]).sort()) {
+    if (other === scope || record.outcomes[other]?.kind !== "rewound") continue;
+    const r = await restored(c, record, other, walked);
+    if (r !== null && (r.mine.length > 0 || r.history.links.length > 0)) also.push(r);
+  }
+  return also;
+}
+
+const restoredKey = (also: Restored[]) => JSON.stringify(also.map((a) => [a.scope, a.mine, a.history.links]));
+
+/** What a restore does to a rewound `scope`: what this Mac held past the link the history shares, and the history's chain. */
+async function restored(c: AdoptContext, record: TrustRecord, scope: ScopeId, walked: WalkResult): Promise<Restored | null> {
+  const chain = await acceptedChain(c, record, scope);
+  const inHistory = await manifestsIn(c.git, c.tip, scope);
+  const fork = chain.find((l) => inHistory.has(l.hash));
+  // The newest link whose own chain reaches the shared one: what the walk can accept, never a stray link or a retired
+  // generation's chain at a higher seq.
+  const reaches = (from: Seen): boolean => {
+    for (let at: Seen | undefined = from; at !== undefined; at = at.manifest.body.prev === null ? undefined : inHistory.get(at.manifest.body.prev)) if (at.hash === fork?.hash) return true;
+    return false;
+  };
+  const accepted = walked.outcomes[scope];
+  const newest = (accepted?.kind === "accepted" ? inHistory.get(accepted.link.manifestHash) : undefined) ?? [...inHistory.values()].sort((a, b) => b.manifest.body.seq - a.manifest.body.seq).find(reaches);
+  if (fork === undefined || newest === undefined || chain[0] === undefined) return null;
+  const mine = chain.slice(0, chain.indexOf(fork)).map((l) => ({ seq: l.manifest.body.seq, signer: l.manifest.body.signer.username }));
+  const theirs: Seen[] = [];
+  for (let at: Seen | undefined = newest; at !== undefined && at.hash !== fork.hash; at = at.manifest.body.prev === null ? undefined : inHistory.get(at.manifest.body.prev)) theirs.push(at);
+  return { scope, mine, history: await side(c, scope, fork.commit, "the chain in the history", theirs, fork.commit, newest.commit) };
+}
+
 /** `to` is the commit the side's changes run to, `keep` unless the pick names an earlier commit (a restore's fork point). */
 async function side(c: AdoptContext, scope: ScopeId, keep: string, title: string, links: Seen[], base: string | null, to: string = keep): Promise<Side> {
   const files = base === null ? [] : await lines(c.git, ["diff", "--name-only", base, to]);
@@ -72,24 +111,11 @@ async function side(c: AdoptContext, scope: ScopeId, keep: string, title: string
 /** `pending`: merge picks made earlier in this run and not saved yet, which the walk applies first, innermost out. */
 export async function findStuck(c: AdoptContext, record: TrustRecord, scope: ScopeId, pending: Choice[] = []): Promise<Stuck> {
   if (record.outcomes[scope]?.kind === "rewound") {
-    const chain = await acceptedChain(c, record, scope);
-    const inHistory = await manifestsIn(c.git, c.tip, scope);
-    const fork = chain.find((l) => inHistory.has(l.hash));
-    // The newest link whose own chain reaches the shared one: what the walk can accept, never a stray link or a retired
-    // generation's chain at a higher seq.
-    const reaches = (from: Seen): boolean => {
-      for (let at: Seen | undefined = from; at !== undefined; at = at.manifest.body.prev === null ? undefined : inHistory.get(at.manifest.body.prev)) if (at.hash === fork?.hash) return true;
-      return false;
-    };
     // The link the pick's own walk accepts, so a team the history re-created after the shared link previews as itself.
     const walked = await walk({ git: c.git, identity: c.identity, branch: c.branch, state: await restoreState(c, record), tip: c.tip, live: c.live, choices: record.choices });
-    const accepted = walked.outcomes[scope];
-    const newest = (accepted?.kind === "accepted" ? inHistory.get(accepted.link.manifestHash) : undefined) ?? [...inHistory.values()].sort((a, b) => b.manifest.body.seq - a.manifest.body.seq).find(reaches);
-    if (fork === undefined || newest === undefined || chain[0] === undefined) return { kind: "none" };
-    const mine = chain.slice(0, chain.indexOf(fork)).map((l) => ({ seq: l.manifest.body.seq, signer: l.manifest.body.signer.username }));
-    const theirs: Seen[] = [];
-    for (let at: Seen | undefined = newest; at !== undefined && at.hash !== fork.hash; at = at.manifest.body.prev === null ? undefined : inHistory.get(at.manifest.body.prev)) theirs.push(at);
-    return { kind: "restore", mine, history: await side(c, scope, fork.commit, "the chain in the history", theirs, fork.commit, newest.commit) };
+    const main = await restored(c, record, scope, walked);
+    if (main === null) return { kind: "none" };
+    return { kind: "restore", mine: main.mine, history: main.history, also: await alsoRestored(c, record, scope, walked) };
   }
   const result = await walk({ git: c.git, identity: c.identity, branch: c.branch, state: record.state, tip: c.tip, live: c.live, choices: [...record.choices, ...pending] });
   if (result.undecidedMerge !== null) {
@@ -209,6 +235,9 @@ export async function adoptPick(c: AdoptContext, o: { scope: ScopeId; stuck: Exc
     next = { ...before, state, local: {}, outcomes: {}, serve: {}, choices, adopted: [...before.adopted, adoption] };
   } else {
     const state = await restoreState(c, before);
+    // The confirmation covered exactly these changes to the other scopes; a restore that would now make others asks again.
+    const walked = await walk({ git: c.git, identity: c.identity, branch: c.branch, state, tip: c.tip, live: c.live, choices: before.choices });
+    if (restoredKey(await alsoRestored(c, before, o.scope, walked)) !== restoredKey(o.stuck.also)) throw changed();
     next = { ...before, state, local: {}, outcomes: {}, serve: {}, choices: before.choices, adopted: [...before.adopted, adoption] };
   }
   // Judged in memory first: a pick the walk does not accept never reaches the record.
