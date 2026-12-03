@@ -208,8 +208,11 @@ Left for the flock repo, on its own schedule:
 
 - Release 1 ships on the current domains: the rebranded home page and docs
   stay at `mattstack.dev` and `docs.mattstack.dev`.
-- The move to horsey.dev waits until trademark and domain clearance for
-  "horsey" is done and horsey.dev is owned (Matt's decision). Then:
+- horsey.dev is owned, and since 2026-12-03 it serves the home page too:
+  it is a second custom domain on the `mattstack-dev` Pages project, so
+  both domains show the same site and every deploy updates both.
+- The rest of the move waits until trademark clearance for "horsey" is
+  done (Matt's decision). Then:
   `horsey.dev` serves the home page (`sites/home`); `docs.horsey.dev`
   serves the docs (`sites/docs`, Worker `mattstack-docs` gains the route);
   `mattstack.dev`, `docs.mattstack.dev` and `install.mattstack.dev` 301 to
