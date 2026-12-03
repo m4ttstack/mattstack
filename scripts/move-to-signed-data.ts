@@ -4,7 +4,7 @@ import { orgDir } from "../lib/rt-paths.ts";
 import { createRealProbes } from "../lib/setup/probes.ts";
 import { shellQuote } from "../lib/team/org-branch.ts";
 import { ORG_CLONE_FOLDERS } from "../lib/team/org-clone.ts";
-import { conversionReviewBlocks, planSignedConversion, SignedConversionRefusal, writeSignedConversion, type ConversionPlan } from "../lib/team/signed-conversion.ts";
+import { conversionReviewBlocks, planSignedConversion, resumeSignedConversion, unpublishedConversion, SignedConversionRefusal, writeSignedConversion, type ConversionPlan } from "../lib/team/signed-conversion.ts";
 import { forgeRefOf } from "../lib/team/signing/forge-call.ts";
 import { listSigningKeys } from "../lib/team/signing/forge-keys.ts";
 import { createRealSigningKeySeam, keychainSigner } from "../lib/team/signing/keychain-key.ts";
@@ -71,6 +71,17 @@ async function main(): Promise<void> {
   const remote = repo.git("config", "--get", "remote.origin.url").trim();
   const token = await storedForgeToken(p, remote);
   const ref = forgeRefOf(remote, token);
+  // A conversion stopped between its commit and its push: --write publishes it or takes it back; a plain run names it.
+  const stopped = write ? await unpublishedConversion(repo.path) : null;
+  if (stopped !== null) {
+    const resumed = await guarded(() => resumeSignedConversion({ ...stopped, dir: repo.path, rtCredential: token !== null }));
+    if ("published" in resumed) {
+      out.print(out.line("done", `Published the conversion of the ${stopped.org} org in ${resumed.published.slice(0, 12)}`, "Existing Macs accept it once they update; turn team sync back on"), out.callout("next", out.cmd("rt settings set rt.teamSnapshot '{\"enabled\": true}' --scope machine")));
+    } else {
+      out.print(out.line("off", "Origin moved since the stopped conversion, so rt took it back", "Run the script again to review and convert what origin holds now"), out.callout("next", out.cmd(`bun scripts/move-to-signed-data.ts ${shellQuote(repo.path)} --admin ${shellQuote(adminName)}`)));
+    }
+    return;
+  }
   const plan = await guarded(() => planSignedConversion({ dir: repo.path, admin: adminName, forgeKeys: async (u) => (ref === null ? "unknown" : listSigningKeys(p, ref, u)) }));
   // rt reads, pulls and publishes the clone under ~/.mattstack/orgs, so a conversion made in any other clone would never reach the org.
   if (repo.path !== orgDir(plan.org) || currentOrg() !== plan.org) {

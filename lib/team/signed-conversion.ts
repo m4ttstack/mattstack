@@ -19,7 +19,7 @@ import { gitAt, type Git } from "./signing/git.ts";
 import { scopeOf } from "./signing/scopes.ts";
 import { commitSignedState, dropSignedState, forgetSignedOrigin, recordSignedOrigin, signAllScopes } from "./signing/sign-all.ts";
 import { bareKey, type Signer } from "./signing/sshsig.ts";
-import type { TrustRecord } from "./signing/trust-store.ts";
+import { loadTrustRecord, type TrustRecord } from "./signing/trust-store.ts";
 import { SIGNED_LAYOUT, type OrgIdentity, type ScopeId } from "./signing/types.ts";
 
 /** The layout a conversion starts from: block packs. */
@@ -94,7 +94,12 @@ export async function planSignedConversion(o: { dir: string; admin: string; forg
   const git = gitAt(o.dir);
   const marker = parseMarker(await read(git, ["show", `HEAD:${MARKER_REL}`]));
   if (marker.kind !== "org") throw new SignedConversionRefusal("This is not a mattstack org repo", `${MARKER_REL} at HEAD does not name an org.`);
-  if (marker.layout === SIGNED_LAYOUT) throw new SignedConversionRefusal("This org's data is already signed");
+  if (marker.layout === SIGNED_LAYOUT) {
+    if ((await unpublishedConversion(o.dir)) !== null) {
+      throw new SignedConversionRefusal("This Mac signed the org but never published the conversion", "Run the script again with --write: it publishes the conversion if origin has not moved since, or takes it back so you can convert again.", `bun scripts/move-to-signed-data.ts ${o.dir} --admin ${o.admin} --write`);
+    }
+    throw new SignedConversionRefusal("This org's data is already signed");
+  }
   if (marker.layout !== CONVERTIBLE_LAYOUT) throw new SignedConversionRefusal(`This org is on layout ${marker.layout}`, `Signing starts from layout ${CONVERTIBLE_LAYOUT}. Move the org there first.`);
   const roles = rolesAt(await read(git, ["show", `HEAD:${ORG_STORE_REL}`]));
   if (roles === null) throw new SignedConversionRefusal("The org store cannot be read", `${ORG_STORE_REL} at HEAD is missing or has a syntax error. Fix it, then run this again.`);
@@ -234,4 +239,51 @@ export async function writeSignedConversion(o: {
     throw new SignedConversionRefusal("The push did not go through, so rt took the conversion back", `${err instanceof Error ? err.message : String(err)}. Nothing changed on this Mac or on origin; run the script again.`);
   }
   return { commit: signedAt, record };
+}
+
+/**
+ * A conversion this Mac signed and recorded but never published (stopped between its commit and its push): HEAD is a
+ * layout 6 commit this Mac's record starts at, and origin's branch does not hold it. Null otherwise.
+ */
+export async function unpublishedConversion(dir: string): Promise<{ org: string; branch: string; head: string } | null> {
+  const git = gitAt(dir);
+  const marker = parseMarker(await read(git, ["show", `HEAD:${MARKER_REL}`]));
+  const branch = (await read(git, ["symbolic-ref", "-q", "--short", "HEAD"]))?.trim() ?? "";
+  const head = (await read(git, ["rev-parse", "HEAD"]))?.trim() ?? "";
+  if (marker.kind !== "org" || marker.layout !== SIGNED_LAYOUT || branch === "" || head === "") return null;
+  let record: TrustRecord | null;
+  try {
+    record = loadTrustRecord(marker.org, branch);
+  } catch {
+    record = null;
+  }
+  if (record === null || record.state.start !== head) return null;
+  const origin = (await read(git, ["rev-parse", "--verify", "-q", `refs/remotes/origin/${branch}`]))?.trim();
+  if (origin !== undefined && origin !== "" && (await git.run(["merge-base", "--is-ancestor", head, origin])).code === 0) return null;
+  return { org: marker.org, branch, head };
+}
+
+/**
+ * Finishes a stopped conversion: publishes it when origin still sits at the commit it was signed on, and otherwise takes
+ * it back, commit, record and marker, so the script converts what origin holds now.
+ */
+export async function resumeSignedConversion(o: { dir: string; org: string; branch: string; head: string; push?: (dir: string, branch: string) => Promise<void>; originTip?: (dir: string, branch: string) => Promise<string>; rtCredential?: boolean }): Promise<{ published: string } | { rolledBack: true }> {
+  const rtCredential = o.rtCredential ?? false;
+  const git = gitAt(o.dir);
+  const originTip = o.originTip ?? ((d: string, b: string) => fetchOriginTip(d, b, rtCredential));
+  const parent = (await read(git, ["rev-parse", `${o.head}^`]))?.trim() ?? "";
+  const tip = await originTip(o.dir, o.branch);
+  if (tip === o.head) return { published: o.head };
+  if (tip === parent) {
+    try {
+      await (o.push ?? ((d, b) => gitPush(d, b, rtCredential)))(o.dir, o.branch);
+      return { published: o.head };
+    } catch (err) {
+      if ((await originTip(o.dir, o.branch).catch(() => null)) === o.head) return { published: o.head };
+      throw new SignedConversionRefusal("The push did not go through, so the conversion is still waiting on this Mac", `${err instanceof Error ? err.message : String(err)}. Run the script again with --write to retry.`);
+    }
+  }
+  await dropSignedState(git, parent);
+  await forgetSignedOrigin(o.org, o.branch, o.head);
+  return { rolledBack: true };
 }

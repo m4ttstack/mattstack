@@ -5,7 +5,7 @@ import { join } from "path";
 import { stripJsonc } from "../../lib/jsonc.ts";
 import { childEnv } from "../../lib/subprocess.ts";
 import { cleanupOrgWorlds, orgWorld } from "../../lib/team/__tests__/org-world.ts";
-import { conversionReviewBlocks, planSignedConversion, SignedConversionRefusal, writeSignedConversion } from "../../lib/team/signed-conversion.ts";
+import { conversionReviewBlocks, planSignedConversion, resumeSignedConversion, SignedConversionRefusal, unpublishedConversion, writeSignedConversion } from "../../lib/team/signed-conversion.ts";
 import { anchoredState, anchorFrom } from "../../lib/team/signing/anchor.ts";
 import { gitAt } from "../../lib/team/signing/git.ts";
 import { KEYS_REL, manifestPath, parseManifest } from "../../lib/team/signing/manifest.ts";
@@ -159,6 +159,35 @@ describe("writing", () => {
     await expect(writeSignedConversion({ plan, signer: dev1, confirm: async () => ((asked = true), true) })).rejects.toThrow(/changed since the review/);
     expect(asked).toBe(false);
     expect(loadTrustRecord("acme", "main")).toBeNull();
+  });
+
+  test("a conversion stopped between its commit and its push is named, and a rerun publishes it while origin has not moved", async () => {
+    const w = world();
+    const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });
+    const done = await writeSignedConversion({ plan, signer: dev1, confirm: async () => true, push: async () => undefined });
+    if (!("commit" in done)) throw new Error("declined");
+    await expect(planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) })).rejects.toThrow(/signed the org but never published/);
+    const stopped = await unpublishedConversion(w.root);
+    expect(stopped).toMatchObject({ org: "acme", branch: "main", head: done.commit });
+    expect(await resumeSignedConversion({ ...stopped!, dir: w.root })).toEqual({ published: done.commit });
+    expect(w.atOrigin("rev-parse", "main").trim()).toBe(done.commit);
+    expect(await unpublishedConversion(w.root)).toBeNull();
+  });
+
+  test("a stopped conversion behind a teammate's push is taken back, record and marker too, so it can run again", async () => {
+    const w = world();
+    const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });
+    const done = await writeSignedConversion({ plan, signer: dev1, confirm: async () => true, push: async () => undefined });
+    if (!("commit" in done)) throw new Error("declined");
+    w.git("checkout", "-q", "-b", "teammate", plan.head);
+    w.git("commit", "-q", "--allow-empty", "-m", "a teammate's change");
+    w.git("push", "-q", "origin", "teammate:main");
+    w.git("checkout", "-q", "main");
+    const stopped = (await unpublishedConversion(w.root))!;
+    expect(await resumeSignedConversion({ ...stopped, dir: w.root })).toEqual({ rolledBack: true });
+    expect(w.git("rev-parse", "HEAD").trim()).toBe(plan.head);
+    expect(loadTrustRecord("acme", "main")).toBeNull();
+    expect(existsSync(bootstrappedPath("acme"))).toBe(false);
   });
 
   test("the review says when the admins stand in as the org owners", async () => {
