@@ -252,7 +252,9 @@ export async function writeSignedConversion(o: {
   push?: (dir: string, branch: string) => Promise<void>;
   originTip?: (dir: string, branch: string) => Promise<string>;
   rtCredential?: boolean;
-}): Promise<{ commit: string; record: TrustRecord } | { declined: true }> {
+  /** Pins the published conversion as the org's root on the forge; only a repo admin can, so a refusal is reported. */
+  pinRoot?: PinRoot;
+}): Promise<{ commit: string; record: TrustRecord; pinRefused?: string } | { declined: true }> {
   const { plan, signer } = o;
   const rtCredential = o.rtCredential ?? false;
   if (!(plan.keys[plan.admin] ?? []).includes(bareKey(signer.publicKey))) {
@@ -298,7 +300,7 @@ export async function writeSignedConversion(o: {
     }
     if (landed === "yes") {
       clearIntent(plan.org);
-      return { commit: signedAt, record };
+      return { commit: signedAt, record, ...(await pinned(o.pinRoot, signedAt)) };
     }
     // A commit made while the push was pending, or a change to a file the conversion wrote, keeps the conversion instead.
     if (!(await takeBackSignedState(git, { branch: plan.branch, commit: signedAt, to: plan.head }))) {
@@ -309,7 +311,16 @@ export async function writeSignedConversion(o: {
     throw new SignedConversionRefusal("The push did not go through, so rt took the conversion back", `${err instanceof Error ? err.message : String(err)}. Nothing changed on origin; run the script again.${undone}`);
   }
   clearIntent(plan.org);
-  return { commit: signedAt, record };
+  return { commit: signedAt, record, ...(await pinned(o.pinRoot, signedAt)) };
+}
+
+export type PinRoot = (commit: string) => Promise<"written" | { refused: string }>;
+
+/** Pins a published conversion's commit as the org's root; a refusal comes back as `pinRefused`, the conversion stands. */
+async function pinned(pin: PinRoot | undefined, commit: string): Promise<{ pinRefused?: string }> {
+  if (pin === undefined) return {};
+  const r = await pin(commit).catch((err: unknown) => ({ refused: err instanceof Error ? err.message : String(err) }));
+  return r === "written" ? {} : { pinRefused: r.refused };
 }
 
 /**
@@ -347,7 +358,7 @@ export async function unpublishedConversion(dir: string, o: { rebuild?: boolean 
  * Finishes a stopped conversion: publishes it when origin still sits at the commit it was signed on, and otherwise takes
  * it back, commit, record and marker, so the script converts what origin holds now.
  */
-export async function resumeSignedConversion(o: { dir: string; org: string; branch: string; head: string; push?: (dir: string, branch: string) => Promise<void>; originTip?: (dir: string, branch: string) => Promise<string>; rtCredential?: boolean }): Promise<{ published: string } | { rolledBack: true }> {
+export async function resumeSignedConversion(o: { dir: string; org: string; branch: string; head: string; push?: (dir: string, branch: string) => Promise<void>; originTip?: (dir: string, branch: string) => Promise<string>; rtCredential?: boolean; pinRoot?: PinRoot }): Promise<{ published: string; pinRefused?: string } | { rolledBack: true }> {
   const rtCredential = o.rtCredential ?? false;
   const git = gitAt(o.dir);
   // A stop between the branch moving and the copy following leaves the copy on the parent; it catches up first.
@@ -358,18 +369,18 @@ export async function resumeSignedConversion(o: { dir: string; org: string; bran
   const landed = await landedOn(git, o.head, tip);
   if (landed === "yes") {
     clearIntent(o.org);
-    return { published: o.head };
+    return { published: o.head, ...(await pinned(o.pinRoot, o.head)) };
   }
   if (landed === "unknown" && tip !== "" && tip !== parent) throw new SignedConversionRefusal("rt could not tell whether origin holds the stopped conversion, so it stays on this Mac", "Run the script again with --write once git and origin answer.");
   if (tip === parent) {
     try {
       await (o.push ?? ((d, b) => gitPush(d, b, rtCredential, o.head, parent)))(o.dir, o.branch);
       clearIntent(o.org);
-      return { published: o.head };
+      return { published: o.head, ...(await pinned(o.pinRoot, o.head)) };
     } catch (err) {
       if ((await landedOn(git, o.head, await originTip(o.dir, o.branch).catch(() => null))) === "yes") {
         clearIntent(o.org);
-        return { published: o.head };
+        return { published: o.head, ...(await pinned(o.pinRoot, o.head)) };
       }
       throw new SignedConversionRefusal("The push did not go through, so the conversion is still waiting on this Mac", `${err instanceof Error ? err.message : String(err)}. Run the script again with --write to retry.`);
     }

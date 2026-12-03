@@ -818,6 +818,20 @@ describe("an org created at the signed layout (seam forces layout 6)", () => {
     expect(created.keyUnregistered).toBeUndefined();
   });
 
+  test("create pins the signed root on the forge, and a pin the forge refuses leaves the org created and signed", async () => {
+    const pinned: string[] = [];
+    const base = signedSeams();
+    const created = await createTeam(probes(), { name: "Acme", remote: REMOTE, others: false }, new FakeAgeKeySeam(), { ...base, signing: { ...base.signing, pinRoot: async (_p: Probes, _remote: string, commit: string) => { pinned.push(commit); return "written" as const; } } });
+    const head = Bun.spawnSync(["git", "-C", created.dir, "rev-parse", "HEAD"], { env: childEnv(), stdout: "pipe" }).stdout.toString().trim();
+    expect(pinned).toEqual([head]);
+    rmSync(join(process.env.HOME!, ".mattstack"), { recursive: true, force: true });
+    rmSync(join(root, "origin.git"), { recursive: true, force: true });
+    Bun.spawnSync(["git", "init", "-q", "--bare", join(root, "origin.git")], { env: childEnv() });
+    const refused = await createTeam(probes(), { name: "Acme", remote: REMOTE, others: false }, new FakeAgeKeySeam(), { ...base, signing: { ...base.signing, pinRoot: async () => ({ refused: "Must have admin rights to Repository." }) } });
+    expect(refused.created).toBe(true);
+    expect(loadTrustRecord("acme", "mattstack")).not.toBeNull();
+  });
+
   test("a key the forge already lists is not added again", async () => {
     registered.length = 0;
     await createTeam(probes(), { name: "Acme", remote: REMOTE, others: false }, new FakeAgeKeySeam(), signedSeams([bareKey(creator.publicKey)]));

@@ -9,6 +9,7 @@ import { cleanupOrgWorlds, orgWorld } from "../../lib/team/__tests__/org-world.t
 import { conversionReviewBlocks, planSignedConversion, resumeSignedConversion, SignedConversionRefusal, unpublishedConversion, writeSignedConversion } from "../../lib/team/signed-conversion.ts";
 import { anchoredState, anchorFrom } from "../../lib/team/signing/anchor.ts";
 import { gitAt } from "../../lib/team/signing/git.ts";
+import { acceptedRoot } from "../../lib/team/signing/root-pin.ts";
 import { KEYS_REL, manifestPath, parseManifest } from "../../lib/team/signing/manifest.ts";
 import { fileSigner, type Signer } from "../../lib/team/signing/sshsig.ts";
 import { loadTrustRecord } from "../../lib/team/signing/trust-store.ts";
@@ -182,6 +183,37 @@ describe("writing", () => {
     await expect(writeSignedConversion({ plan, signer: dev1, confirm: async () => true, originTip })).rejects.toThrow(/took the conversion back/);
     expect(w.atOrigin("rev-parse", "main").trim()).toBe(w.git("rev-parse", `${plan.head}^`).trim());
     expect(w.git("rev-parse", "HEAD").trim()).toBe(plan.head);
+  });
+
+  test("a published conversion pins its commit as the org's root on the forge, and a refused pin is reported, never undoing it", async () => {
+    const w = world();
+    const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });
+    const pinned: string[] = [];
+    const done = await writeSignedConversion({ plan, signer: dev1, confirm: async () => true, pinRoot: async (commit) => (pinned.push(commit), "written") });
+    if (!("commit" in done)) throw new Error("declined");
+    expect(pinned).toEqual([done.commit]);
+    expect(done.pinRefused).toBeUndefined();
+    expect(await acceptedRoot(gitAt(w.root), loadTrustRecord("acme", "main")!, w.git("rev-parse", "HEAD").trim())).toBe(done.commit);
+  });
+
+  test("a pin the forge refuses leaves the conversion published and says why", async () => {
+    const w = world();
+    const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });
+    const done = await writeSignedConversion({ plan, signer: dev1, confirm: async () => true, pinRoot: async () => ({ refused: "Must have admin rights to Repository." }) });
+    if (!("commit" in done)) throw new Error("declined");
+    expect(done.pinRefused).toBe("Must have admin rights to Repository.");
+    expect(w.atOrigin("rev-parse", "main").trim()).toBe(done.commit);
+  });
+
+  test("a stopped conversion published by a rerun pins its root too", async () => {
+    const w = world();
+    const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });
+    const done = await writeSignedConversion({ plan, signer: dev1, confirm: async () => true, push: async () => undefined });
+    if (!("commit" in done)) throw new Error("declined");
+    const pinned: string[] = [];
+    const stopped = (await unpublishedConversion(w.root))!;
+    expect(await resumeSignedConversion({ ...stopped, dir: w.root, pinRoot: async (commit) => (pinned.push(commit), "written") })).toEqual({ published: done.commit });
+    expect(pinned).toEqual([done.commit]);
   });
 
   test("a push origin refuses takes the conversion back, record and marker too, and asks for a rerun", async () => {

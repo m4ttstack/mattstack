@@ -18,7 +18,7 @@ import { childEnv, runCapture } from "../subprocess.ts";
 import { KEYS_REL, manifestHash, manifestPath, parseManifest, sameFiles, serializeManifest, signedBytes } from "./signing/manifest.ts";
 import { orgStateAt } from "./signing/org-state.ts";
 import { anchoredState, type Anchor } from "./signing/anchor.ts";
-import { ROOT_PIN_NAME, type RootPin } from "./signing/root-pin.ts";
+import { ROOT_PIN_NAME, rootLinks, type RootLink, type RootPin } from "./signing/root-pin.ts";
 import { orgLinksBefore } from "./signing/generation.ts";
 import type { OrgState } from "./signing/authority.ts";
 import { isAncestor, revList, type Git } from "./signing/git.ts";
@@ -54,8 +54,7 @@ export type RecoverInput = {
   anchorRoot?: RootAnchor;
 };
 
-/** A first org link (no prev) in the history, at the oldest commit that holds it. */
-export type RootLink = { commit: string; manifest: Manifest; hash: string };
+export type { RootLink };
 
 /** Vouches for the root a recovery with no trust record walks from: the one it vouches for, or null. */
 export type RootAnchor = (roots: RootLink[]) => Promise<RootLink | null>;
@@ -109,11 +108,6 @@ async function priorRoleHolders(git: Git, record: Trusted): Promise<string[]> {
 
 /** What a recovery judges from: this Mac's record, or with none, what the walk from the vouched root accepted. */
 type Trusted = Pick<TrustRecord, "state" | "outcomes" | "choices">;
-
-/** The history's first org links (no prev), each at the oldest commit holding it. */
-async function rootLinks(git: Git, tip: string): Promise<RootLink[]> {
-  return [...(await orgLinksBefore(git, tip)).values()].filter((l) => l.manifest.body.prev === null).map((l) => ({ commit: l.commits.at(-1)!, manifest: l.manifest, hash: l.hash }));
-}
 
 /**
  * With no trust record: walks the signed chain to `to` under the normal rules from the root the anchor vouches for,
