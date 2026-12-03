@@ -53,8 +53,11 @@ export interface TeamLocalRecord {
   creatorPending?: { team: string; agePublicKey?: string };
   /** This Mac's own create still has to sign the new org, or record the signed commit it made; nothing else signs on a create rerun. */
   signingPending?: true;
-  /** The forge refused this Mac's signing key at create; each create or setup run asks again until it is on the forge. */
-  keyRegistrationPending?: true;
+  /**
+   * The public key that signed the org, which the forge refused at create; each create or setup run asks again until
+   * that key is on the forge. `true` is an older rt's record, which names no key.
+   */
+  keyRegistrationPending?: string | true;
   /** New packs (with their org-relative paths) whose share commit has not landed; `rt team publish` commits them. */
   pendingPackShares?: PendingPackShare[];
   /** The folder this record was copied from by the org.folder move; cleared once the old-name records are gone, so a later run removes only what a move left behind. */
@@ -122,7 +125,7 @@ export function readTeamLocal(p: Pick<Probes, "readFile" | "home">, slug: string
       } : {}),
       ...(typeof parsed.forgeUsername === "string" && parsed.forgeUsername.trim() !== "" ? { forgeUsername: parsed.forgeUsername.trim() } : {}),
       ...(parsed.signingPending === true ? { signingPending: true as const } : {}),
-      ...(parsed.keyRegistrationPending === true ? { keyRegistrationPending: true as const } : {}),
+      ...(parsed.keyRegistrationPending === true || (typeof parsed.keyRegistrationPending === "string" && parsed.keyRegistrationPending.trim() !== "") ? { keyRegistrationPending: parsed.keyRegistrationPending } : {}),
       ...(typeof parsed.trialBranch === "string" && parsed.trialBranch !== "" ? { trialBranch: parsed.trialBranch } : {}),
       ...(typeof parsed.dataBranch === "string" && validBranch(parsed.dataBranch) ? { dataBranch: parsed.dataBranch } : {}),
       ...(typeof parsed.dataBranchTip === "string" && /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(parsed.dataBranchTip) ? { dataBranchTip: parsed.dataBranchTip } : {}),

@@ -845,15 +845,44 @@ describe("an org created at the signed layout (seam forces layout 6)", () => {
     expect(registered).toEqual([]);
   });
 
+  test("a refused registration stays tied to the key that signed, so a later run registers that key even once this Mac's key is gone or replaced", async () => {
+    const p = probes();
+    await createTeam(p, { name: "Acme", remote: REMOTE, others: false }, new FakeAgeKeySeam(), signedSeams([], async () => ({ refused: "no token" })));
+    const replacement = await fileSigner("dev1", await makeKey(root, "dev1-replacement"));
+    const withOwnKey = (own: string | null) => {
+      const base = signedSeams();
+      return { ...base, signing: { ...base.signing, ownKey: async () => own } };
+    };
+    registered.length = 0;
+    const replaced = await createTeam(p, { name: "Acme", remote: REMOTE, others: false }, new FakeAgeKeySeam(), { ...withOwnKey(replacement.publicKey), signing: { ...withOwnKey(replacement.publicKey).signing, registerKey: async (_p: Probes, _r: string, username: string, publicKey: string) => { registered.push({ username, publicKey }); return { refused: "still no token" }; } } });
+    expect(registered.map((r) => bareKey(r.publicKey))).toEqual([bareKey(creator.publicKey)]);
+    expect(replaced.keyUnregistered).toBe("still no token");
+    registered.length = 0;
+    const gone = await createTeam(p, { name: "Acme", remote: REMOTE, others: false }, new FakeAgeKeySeam(), withOwnKey(null));
+    expect(registered.map((r) => bareKey(r.publicKey))).toEqual([bareKey(creator.publicKey)]);
+    expect(gone.keyUnregistered).toBeUndefined();
+    expect(readTeamLocal(p, "acme").keyRegistrationPending).toBeUndefined();
+  });
+
+  test("a registration left pending by an older rt, on a Mac whose key is gone, says why it cannot continue", async () => {
+    const p = probes();
+    await createTeam(p, { name: "Acme", remote: REMOTE, others: false }, new FakeAgeKeySeam(), signedSeams([], async () => ({ refused: "no token" })));
+    updateTeamLocal(p, "acme", { keyRegistrationPending: true });
+    const base = signedSeams();
+    const again = await createTeam(p, { name: "Acme", remote: REMOTE, others: false }, new FakeAgeKeySeam(), { ...base, signing: { ...base.signing, ownKey: async () => null } });
+    expect(again.keyUnregistered).toMatch(/no longer holds the signing key/);
+    expect(readTeamLocal(p, "acme").keyRegistrationPending).toBe(true);
+  });
+
   test("key registration is on record as pending before trust is recorded, so a stop in between still registers on the next run", async () => {
     const p = probes();
-    let pendingWhenAsked: boolean | undefined;
+    let pendingWhenAsked: string | true | undefined;
     const seen = signedSeams([], async () => {
       pendingWhenAsked = readTeamLocal(p, "acme").keyRegistrationPending;
       return "added";
     });
     await createTeam(p, { name: "Acme", remote: REMOTE, others: false }, new FakeAgeKeySeam(), seen);
-    expect(pendingWhenAsked).toBe(true);
+    expect(pendingWhenAsked).toBe(bareKey(creator.publicKey));
     expect(readTeamLocal(p, "acme").keyRegistrationPending).toBeUndefined();
     // A stop after the record and before registration: the record exists and both flags are still set.
     updateTeamLocal(p, "acme", { signingPending: true, keyRegistrationPending: true });

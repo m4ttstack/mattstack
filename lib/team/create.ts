@@ -351,16 +351,27 @@ async function signNewOrg(p: Probes, slug: string, username: string, remote: str
   }
   // On record as pending before trust is, so a stop between the two still registers the key on the next run.
   const onForge = listed !== "unknown" && listed.map(bareKey).includes(bareKey(signer.publicKey));
-  if (!onForge) updateTeamLocal(p, slug, { keyRegistrationPending: true });
+  const key = bareKey(signer.publicKey);
+  if (!onForge) updateTeamLocal(p, slug, { keyRegistrationPending: key });
   await recordSignedOrigin({ git, org: slug, identity, branch, commit });
   updateTeamLocal(p, slug, { signingPending: undefined });
-  return settleKey(p, slug, await registerUnlisted(p, remote, username, signer.publicKey, signing, listed));
+  return settleKey(p, slug, key, await registerUnlisted(p, remote, username, signer.publicKey, signing, listed));
 }
 
-/** Keeps a refused registration on record, so the next create or setup run asks again; returns why it was refused. */
-function settleKey(p: Probes, slug: string, refused: string | undefined): string | undefined {
-  updateTeamLocal(p, slug, { keyRegistrationPending: refused === undefined ? undefined : true });
+/** Keeps a refused registration of `key` on record, so the next create or setup run asks again; returns why it was refused. */
+function settleKey(p: Probes, slug: string, key: string, refused: string | undefined): string | undefined {
+  updateTeamLocal(p, slug, { keyRegistrationPending: refused === undefined ? undefined : key });
   return refused;
+}
+
+/**
+ * Asks the forge again for the key a refused registration left pending: the key that signed the org, whatever key this
+ * Mac holds now. An older rt's record names no key, so it falls back to this Mac's own, and says why when there is none.
+ */
+async function retryRegistration(p: Probes, slug: string, remote: string, username: string, signing: CreateSigning, pending: string | true): Promise<string | undefined> {
+  const key = pending === true ? await signing.ownKey() : pending;
+  if (key === null) return "This Mac no longer holds the signing key that signed the org, so rt cannot put it on the forge. Register this Mac's key with rt team keys register.";
+  return settleKey(p, slug, bareKey(key), await registerUnlisted(p, remote, username, key, signing));
 }
 
 /** Puts `publicKey` on the creator's forge account unless the forge already lists it; returns why that did not happen. */
@@ -380,9 +391,8 @@ async function finishSigning(p: Probes, slug: string, username: string, remote: 
   if (signed.layout < SIGNED_LAYOUT) return undefined;
   const local = readTeamLocal(p, slug);
   if (local.signingPending !== true) {
-    if (local.keyRegistrationPending !== true) return undefined;
-    const mine = await signed.signing.ownKey();
-    return mine === null ? undefined : settleKey(p, slug, await registerUnlisted(p, remote, username, mine, signed.signing));
+    if (local.keyRegistrationPending === undefined) return undefined;
+    return retryRegistration(p, slug, remote, username, signed.signing, local.keyRegistrationPending);
   }
   const cwd = orgDirUnder(p.home, slug);
   const marker = await p.exec(["git", "show", `HEAD:${SCAFFOLD_MARKER}`], { cwd });
@@ -392,9 +402,8 @@ async function finishSigning(p: Probes, slug: string, username: string, remote: 
   if (loadTrustRecord(slug, branch, p.home) !== null) {
     updateTeamLocal(p, slug, { signingPending: undefined });
     // The org is signed and recorded; a registration a stop cut short is still settled.
-    if (local.keyRegistrationPending !== true) return undefined;
-    const mine = await signed.signing.ownKey();
-    return mine === null ? undefined : settleKey(p, slug, await registerUnlisted(p, remote, username, mine, signed.signing));
+    if (local.keyRegistrationPending === undefined) return undefined;
+    return retryRegistration(p, slug, remote, username, signed.signing, local.keyRegistrationPending);
   }
   const head = await p.exec(["git", "rev-parse", "HEAD"], { cwd });
   if (head.code !== 0) throw gitStepError("git-commit-failed", "git rev-parse HEAD", head);
@@ -405,7 +414,7 @@ async function finishSigning(p: Probes, slug: string, username: string, remote: 
   if (org === null || mine === null || !sameUser(org.body.signer.username, username) || org.body.signer.fingerprint !== (await fingerprintOf(mine))) return;
   await recordSignedOrigin({ git: gitAt(cwd), org: slug, identity: orgIdentityFor(remote), branch, commit: head.stdout.trim() });
   updateTeamLocal(p, slug, { signingPending: undefined });
-  return settleKey(p, slug, await registerUnlisted(p, remote, username, mine, signed.signing));
+  return settleKey(p, slug, bareKey(mine), await registerUnlisted(p, remote, username, mine, signed.signing));
 }
 
 /** `main`'s pointer carries the marker's layout, so at a signed layout it waits until the org is signed. */
