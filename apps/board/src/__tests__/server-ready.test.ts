@@ -8,6 +8,14 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 
+import { compileCode } from '@mattstack/code-settings/check';
+import {
+  fakeHead,
+  HASH_1,
+  SHA_A,
+  writeTrustCopy,
+  writeTrustRecord,
+} from '../../../../packages/rt-client/test/trust-fixture.ts';
 import { bootBoardServer, type BoardServer } from './board-server.ts';
 
 const HOST = 'https://github.test';
@@ -79,7 +87,53 @@ interface Board {
   stop(): void;
 }
 
-function board(slackToken: string): Board {
+const READY_THROWS =
+  "export default function (mr: CodeMR, ctx: CodeCtx): ReadyConfig {\n  throw new Error('no ready today');\n}\n";
+
+/** Signs the test org (layout 6, both scopes served from the tree) and puts a
+    ready function that throws in the web team's signed copy. */
+function signWithFailingReady(home: string, teamSettings: unknown): void {
+  const prior = process.env.HOME;
+  process.env.HOME = home;
+  try {
+    writeFileSync(
+      join(
+        home,
+        '.mattstack',
+        'orgs',
+        'testteam',
+        'mattstack',
+        'mattstack.jsonc'
+      ),
+      JSON.stringify({ role: 'org', org: 'testteam', layout: 6 })
+    );
+    fakeHead('testteam', SHA_A);
+    writeTrustRecord('testteam', {
+      serve: {
+        org: { mode: 'tree', head: SHA_A },
+        'team:web': { mode: 'tree', head: SHA_A },
+      },
+      scopes: {
+        org: { manifestHash: HASH_1, seq: 1, commit: SHA_A },
+        'team:web': { manifestHash: HASH_1, seq: 1, commit: SHA_A },
+      },
+    });
+    const compiled = compileCode(READY_THROWS);
+    if (!compiled.ok) throw new Error(JSON.stringify(compiled.diagnostics));
+    writeTrustCopy('testteam', 'team:web', HASH_1, {
+      'mattstack/teams/web/settings.team.jsonc': JSON.stringify(teamSettings),
+      'mattstack/teams/web/code/board.code.ready.ts': READY_THROWS,
+      'mattstack/teams/web/code/board.code.ready.js': compiled.js,
+    });
+  } finally {
+    process.env.HOME = prior;
+  }
+}
+
+function board(
+  slackToken: string,
+  opts: { failingReady?: boolean } = {}
+): Board {
   const home = mkdtempSync(join(tmpdir(), 'board-ready-'));
   const teamDir = join(
     home,
@@ -112,17 +166,19 @@ function board(slackToken: string): Board {
   );
   const webTeamDir = join(teamDir, '..', 'teams', 'web');
   mkdirSync(webTeamDir, { recursive: true });
+  const teamSettings = {
+    'board.readyActions': [
+      { kind: 'label', names: ['ready-for-review'] },
+      { kind: 'slack' },
+      { kind: 'reviewers', usernames: ['bob'] },
+      { kind: 'notifyPeers' },
+    ],
+  };
   writeFileSync(
     join(webTeamDir, 'settings.team.jsonc'),
-    JSON.stringify({
-      'board.readyActions': [
-        { kind: 'label', names: ['ready-for-review'] },
-        { kind: 'slack' },
-        { kind: 'reviewers', usernames: ['bob'] },
-        { kind: 'notifyPeers' },
-      ],
-    })
+    JSON.stringify(teamSettings)
   );
+  if (opts.failingReady) signWithFailingReady(home, teamSettings);
   const userDir = join(home, '.mattstack', 'user');
   mkdirSync(userDir, { recursive: true });
   writeFileSync(
@@ -216,7 +272,9 @@ function board(slackToken: string): Board {
 
 const withSlack = board('fake-slack-token');
 const noSlack = board('');
+const failing = board('fake-slack-token', { failingReady: true });
 afterAll(() => {
+  failing.stop();
   withSlack.stop();
   noSlack.stop();
 });
@@ -231,6 +289,7 @@ async function ready(b: Board, body: unknown) {
   let json: {
     ok?: boolean;
     steps?: Array<{ kind: string; status: string; note?: string }>;
+    skipped?: string;
   } = {};
   try {
     json = JSON.parse(text);
@@ -245,7 +304,7 @@ const shape = (
 ) => steps.map(s => [s.kind, s.status, s.note ?? null]);
 
 beforeAll(async () => {
-  for (const b of [withSlack, noSlack]) {
+  for (const b of [withSlack, noSlack, failing]) {
     const deadline = Date.now() + 15_000;
     while (Date.now() < deadline) {
       const data = (await (
@@ -451,5 +510,43 @@ describe('POST /ready', () => {
       ['reviewers', 'done', null],
       ['notifyPeers', 'failed', 'this board is not on the switchboard'],
     ]);
+  }, 20_000);
+});
+
+describe('POST /ready while the team ready code fails', () => {
+  test('a draft is still set to ready, the team actions are skipped, and the answer says why', async () => {
+    const from = failing.writes.length;
+    const res = await ready(failing, { mrUrl: prUrl(7), iid: 7 });
+    expect(res.status).toBe(200);
+    expect(shape(res.json.steps)).toEqual([['clearDraft', 'done', null]]);
+    expect(res.json.skipped).toContain(
+      "ready actions skipped: the team's ready code failed"
+    );
+    expect(res.json.skipped).toContain('no ready today');
+    expect(failing.writes.slice(from)).toEqual([
+      {
+        cmd: 'mr:action',
+        body: expect.objectContaining({
+          iid: 7,
+          action: 'toggleDraft',
+          args: [false],
+        }),
+      },
+    ]);
+    expect(posts(failing)).toHaveLength(0);
+  }, 20_000);
+
+  test('one team action asked for alone is refused with the reason, and nothing runs', async () => {
+    const from = failing.writes.length;
+    const res = await ready(failing, {
+      mrUrl: prUrl(9),
+      iid: 9,
+      action: 'label',
+    });
+    expect(res.status).toBe(409);
+    expect(res.text).toContain(
+      "ready actions skipped: the team's ready code failed"
+    );
+    expect(failing.writes.slice(from)).toEqual([]);
   }, 20_000);
 });

@@ -20,12 +20,13 @@ const sentence = (message: string) =>
   /[.!?]$/.test(message.trim()) ? message : `${message}.`;
 
 /** What follows the message. A failing ready function keeps the old reason
-    but plans nothing, so Set to ready carries out no actions. */
+    but plans nothing, so Set to ready sets the MR ready and skips the
+    team's actions. */
 function detailAfter(w: CodeWarning): string {
   if (w.kind === 'types') return ' It still runs.';
   if (w.kind === 'held' || w.kind === 'incomplete') return '';
   return w.key === 'board.code.ready'
-    ? ' Using the old settings for now. Set to ready does nothing.'
+    ? " Using the old settings for now. Set to ready skips the team's actions."
     : ' Using the old settings for now.';
 }
 

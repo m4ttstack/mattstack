@@ -57,7 +57,7 @@ test('a function that fell back gets a bad banner naming it, with the error unde
   );
 });
 
-test('a failing ready function says Set to ready does nothing meanwhile', () => {
+test('a failing ready function says Set to ready skips the team actions meanwhile', () => {
   const [banner] = show([
     {
       key: 'board.code.ready',
@@ -67,7 +67,7 @@ test('a failing ready function says Set to ready does nothing meanwhile', () => 
     },
   ]);
   expect(banner!.querySelector('.tui-banner-detail')!.textContent).toBe(
-    'Stopped after 50 ms. Using the old settings for now. Set to ready does nothing.'
+    "Stopped after 50 ms. Using the old settings for now. Set to ready skips the team's actions."
   );
 });
 
@@ -181,7 +181,7 @@ test('a runner message without a full stop gets one before the fallback line', (
   expect(
     banners.map(b => b.querySelector('.tui-banner-detail')!.textContent)
   ).toEqual([
-    'Stopped after 50 ms. Using the old settings for now. Set to ready does nothing.',
+    "Stopped after 50 ms. Using the old settings for now. Set to ready skips the team's actions.",
     'Is mr.threads loaded? Using the old settings for now.',
   ]);
 });

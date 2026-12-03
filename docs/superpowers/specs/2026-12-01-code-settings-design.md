@@ -198,8 +198,9 @@ wrong shape:
 
 For `ready`, the fallback during a failure and its five-minute window is
 the old settings' ready reason with an empty plan: the row menu lists no
-ready actions, and Set to ready runs none and tells the person who marked
-the MR ready why. A team with no running code for `ready` (no file, an
+ready actions, and Set to ready still marks the MR ready (it clears draft)
+but carries out none of the team's actions, and tells the person who
+marked it ready why. A team with no running code for `ready` (no file, an
 unsigned org, a held scope, an incomplete pair) is not a failure: its old
 settings' reason and plan apply, as before code settings. A sandbox that
 did not start counts as a failure.
@@ -277,6 +278,8 @@ Each gets its own spec section and plan when it comes up.
   a config shape like a module's export, after plan 1 shipped them as two
   (decided 2026-12-02: the split was a side effect of the old keys, never
   intended).
+- While the team's ready code fails, Set to ready still clears draft and
+  skips the team's actions, saying why (decided 2026-12-02).
 
 ## My calls (the builder may revisit)
 

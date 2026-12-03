@@ -379,13 +379,14 @@ describe('readyPlanFor', () => {
     });
   });
 
-  test('a failed run answers with the warning message and no plan', async () => {
+  test('a failed run answers an empty plan and the skipped reason', async () => {
     const runner = stubRunner({
       runOne: async () => ({ ok: false, warning: WARNING }),
     });
     expect(await readyPlanFor(runner, async () => fixtureRow(), CTX)).toEqual({
-      ok: false,
-      message: "The team's ready code failed, so nothing ran: boom",
+      ok: true,
+      plan: [],
+      skipped: "ready actions skipped: the team's ready code failed (boom)",
     });
   });
 });
@@ -400,7 +401,7 @@ describe('readyPlanFor with a failing ready function', () => {
     turn: undefined,
   };
 
-  test('a click while the ready code fails runs nothing and says why, also inside the window', async () => {
+  test('a click while the ready code fails clears draft only and says why, also inside the window', async () => {
     if (!THROWS.ok) throw new Error('did not compile');
     const runner = createCodeRunner({
       readCode: key =>
@@ -434,22 +435,20 @@ describe('readyPlanFor with a failing ready function', () => {
         ...CTX,
         now,
       });
-      expect(answer).toMatchObject({ ok: false });
-      if (answer.ok) {
-        await runReadyActions({
-          actions: answer.plan,
-          which: 'all',
-          isDraft: false,
-          ports,
-        });
-      } else {
-        expect(answer.message).toStartWith(
-          "The team's ready code failed, so nothing ran: "
-        );
-        expect(answer.message).toContain('no ready today');
-      }
+      expect(answer).toMatchObject({ ok: true, plan: [] });
+      if (!answer.ok) throw new Error('expected an empty plan');
+      expect(answer.skipped).toStartWith(
+        "ready actions skipped: the team's ready code failed ("
+      );
+      expect(answer.skipped).toContain('no ready today');
+      await runReadyActions({
+        actions: answer.plan,
+        which: 'all',
+        isDraft: true,
+        ports,
+      });
     }
-    expect(calls).toEqual([]);
+    expect(calls).toEqual(['clearDraft', 'clearDraft']);
   });
 });
 

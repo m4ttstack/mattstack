@@ -4425,6 +4425,7 @@ const httpServer = Bun.serve({
           },
         });
         let steps;
+        let skipped: string | undefined;
         readyRunning.add(parsed.mrUrl);
         try {
           // The plan comes from the served row, Slack and all, as the
@@ -4435,9 +4436,15 @@ const httpServer = Bun.serve({
             codeCtx({ me: actingSeat(), members: config.members })
           );
           if (!answer.ok) return new Response(answer.message, { status: 409 });
+          const which = (action as ReadyActionKind | undefined) ?? 'all';
+          skipped = answer.skipped;
+          // A team action asked for alone has nothing to run while the
+          // team's ready code fails; setting the MR ready still works.
+          if (skipped && which !== 'all' && which !== 'clearDraft')
+            return new Response(skipped, { status: 409 });
           steps = await runReadyActions({
             actions: answer.plan,
-            which: (action as ReadyActionKind | undefined) ?? 'all',
+            which,
             isDraft: mr.isDraft,
             ports,
           });
@@ -4449,7 +4456,11 @@ const httpServer = Bun.serve({
           readyRunning.delete(parsed.mrUrl);
         }
         cache.invalidate();
-        return Response.json({ ok: true, steps });
+        return Response.json({
+          ok: true,
+          steps,
+          ...(skipped ? { skipped } : {}),
+        });
       }
       case '/mr/refresh': {
         // Re-read one MR from its forge into the daemon's store. The store's

@@ -17,7 +17,7 @@
 - `CODE_API_VERSION` stays 1: no team can hold saved code before signed org data (layout 6) ships, so no saved `readyActions` code exists. This plan's PR must merge before signed data plan 5's PR (layout 6). If it cannot, stop and ask Matt whether to bump the version instead.
 - Which old value `board.code.ready` gives, in both `evaluate` and `runOne`:
   - The team has no running code for it (no file, unsigned org, held scope, incomplete pair): the old settings' ready reason and plan, as today.
-  - The team's code failed (threw, timed out, memory, wrong shape, a sandbox that did not start) and inside the five-minute failure window after it: in `evaluate`, the old settings' ready reason and an empty plan, with the existing warning; in `runOne` (the Set to ready click), `{ ok: false }` with the failure's message, so the click runs nothing and says why.
+  - The team's code failed (threw, timed out, memory, wrong shape, a sandbox that did not start) and inside the five-minute failure window after it: in `evaluate`, the old settings' ready reason and an empty plan, with the existing warning; in `runOne`, `{ ok: false }` with the failure's message, and the Set to ready click still clears draft, runs none of the team's actions and answers why (`/ready`'s `skipped`).
   - Saved code that no longer type-checks only warns owners, as today: its result still applies.
 - After any change to `api.d.ts` or a default, run `bun run gen:code-texts` and commit the generated files.
 - Targeted tests only locally; CI runs the full suites. `bun test` does not typecheck: each task ends with the typecheck it names. No em dashes in copy or docs.
@@ -25,7 +25,7 @@
 
 ## Review Focus
 
-- Clicking Set to ready while the team's ready code is failing, or inside its five-minute window: no actions run (not the old `board.readyActions` plan), and the click answers with the failure's message.
+- Clicking Set to ready while the team's ready code is failing, or inside its five-minute window: the draft is cleared, none of the team's actions run (not the old `board.readyActions` plan), and the click answers why.
 - A team function returning a well-formed `ready` with one unknown action kind: the whole result is the wrong shape, so the key gives the old ready reason and no actions, with a `shape` warning; never a partial plan.
 - A function that returns the old `string | null` shape (code written for plan 1's `board.code.ready`): wrong shape, with a warning naming `ReadyConfig`.
 - `ready: ''` or whitespace with actions: reads as not ready, actions kept.

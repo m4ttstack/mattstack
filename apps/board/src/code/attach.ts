@@ -196,11 +196,13 @@ export async function attachCode<T extends ServedRow>(
 }
 
 export type ReadyPlanAnswer =
-  { ok: true; plan: ReadyPlan } | { ok: false; message: string };
+  | { ok: true; plan: ReadyPlan; skipped?: string }
+  | { ok: false; message: string };
 
 /** The plan Set to ready carries out for one served row: the actions of
-    the team's ready function, or the old settings' plan; failing code
-    carries out nothing. */
+    the team's ready function, or the old settings' plan. While the team's
+    ready code fails the plan is empty and `skipped` says why, so the click
+    still sets the MR ready and runs none of the team's actions. */
 export async function readyPlanFor(
   runner: CodeRunner,
   loadRow: () => Promise<ServedRow>,
@@ -219,7 +221,8 @@ export async function readyPlanFor(
   return answer.ok
     ? { ok: true, plan: (answer.value as ReadyConfig).actions }
     : {
-        ok: false,
-        message: `The team's ready code failed, so nothing ran: ${answer.warning.message}`,
+        ok: true,
+        plan: [],
+        skipped: `ready actions skipped: the team's ready code failed (${answer.warning.message})`,
       };
 }

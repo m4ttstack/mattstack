@@ -42,7 +42,8 @@ whole result the wrong shape. Until a team has code for one, the board
 computes it from the old keys (`board.ready` and `board.readyActions` for
 ready, `board.turn` for the two turns) as before. A failing ready function
 keeps the old settings' reason with no actions, and a Set to ready click
-while it fails runs nothing and says why. `rt settings code convert` writes
+while it fails still sets the MR ready, skips the team's actions and says
+why. `rt settings code convert` writes
 a team's old values as code (both ready keys as one function), skips a key
 that already has code, and leaves the old keys in the team store; a later
 release retires them.

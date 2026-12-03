@@ -92,8 +92,8 @@ The ready function returns a `ReadyConfig` (`{ ready, actions }`), which
 fills the row's `ready` and `plan`; `fill` and `read` in `runner.ts` map
 each key to its fields. A key with no team code, or whose code fails, takes
 the old settings' computation (`src/code/legacy.ts`), except that failing
-ready code plans nothing: Set to ready then runs no actions and answers
-with the failure. The built-in defaults in `src/code/defaults/` match the
+ready code plans nothing: Set to ready then clears draft, skips the team's
+actions and answers why (`/ready`'s `skipped`). The built-in defaults in `src/code/defaults/` match the
 old computation row for row (`defaults.test.ts`). The client reads only
 `codeOf(row)`.
 
