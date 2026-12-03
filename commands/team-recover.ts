@@ -103,8 +103,9 @@ function flag(args: string[], name: string): string | undefined {
 
 function pickOrg(p: Probes, args: string[]): string {
   const named = flag(args, "--team");
-  if (named !== undefined) {
-    if (named === "" || named.startsWith("--")) throw new UserActionableError("usage", "Name the org after --team", {}, { next: RECOVER_USAGE });
+  if (args.includes("--team")) {
+    // A bare --team names no org; it never falls back to the one this Mac has.
+    if (named === undefined || named === "" || named.startsWith("--")) throw new UserActionableError("usage", "Name the org after --team", {}, { next: RECOVER_USAGE });
     return named;
   }
   const orgs = discoverOrgs(p);

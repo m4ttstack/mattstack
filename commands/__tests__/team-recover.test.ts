@@ -448,6 +448,14 @@ describe("rt team recover", () => {
     expect(loadTrustRecord("acme", "main")).toBeNull();
   });
 
+  test("--team with no value is refused, never read as this Mac's only org", async () => {
+    const { w, deps } = await world();
+    gone(w, "owner1", "dev1");
+    const before = head(w);
+    await expect(teamRecover(["--owners", "itadmin", "--yes", "--team"], {}, deps)).rejects.toMatchObject({ code: "usage" });
+    expect(head(w)).toBe(before);
+  });
+
   test("with no new owners named it says how to name them", async () => {
     const { deps } = await world();
     const cap = captureOut();
