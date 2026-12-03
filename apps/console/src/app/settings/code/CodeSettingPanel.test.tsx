@@ -158,7 +158,11 @@ describe('CodeSettingPanel', () => {
   it('previews the draft and lists the rows that change', async () => {
     const a = api();
     show(a, 'preview');
-    expect(await screen.findByText('1 of 17 open MRs change.')).toBeVisible();
+    expect(
+      await screen.findByText(
+        "1 of 17 open MRs on this Mac's board change, as you see them."
+      )
+    ).toBeVisible();
     expect(a.preview).toHaveBeenCalledWith('board.code.ready', SAVED);
     expect(
       screen.getByRole('link', { name: 'Add retry backoff to the sync worker' })
@@ -434,7 +438,9 @@ describe('CodeSettingPanel', () => {
     ).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Run again' }));
     expect(
-      await screen.findByText("Nothing changes on the board's 4 open MRs.")
+      await screen.findByText(
+        "Nothing changes on this Mac's board (4 open MRs, as you see them)."
+      )
     ).toBeVisible();
     expect(preview).toHaveBeenCalledTimes(2);
   });
