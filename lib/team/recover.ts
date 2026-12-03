@@ -70,7 +70,9 @@ export function pinnedRootAnchor(read: () => Promise<RootPin>): RootAnchor {
     const pin = await read();
     if (pin.kind === "absent") refuse("recover-root-unpinned", "The org's first signed state is not pinned on the forge, so nothing was signed", `rt checks a recovery from a Mac with no trust record against the root commit in the repo's ${ROOT_PIN_NAME} setting, and the repo has none. ${PIN_STEP}`);
     if (pin.kind === "unreadable") refuse("recover-root-unpinned", "rt could not read the org's pinned first signed state from the forge, so nothing was signed", `Reading the repo's ${ROOT_PIN_NAME} setting failed: ${pin.why}. Try again in a moment.`);
-    return roots.find((r) => r.commit === pin.commit) ?? null;
+    // Anchored at the pinned commit itself, whichever other commits hold the same manifest.
+    const root = roots.find((r) => r.commits.includes(pin.commit));
+    return root === undefined ? null : { ...root, commit: pin.commit };
   };
 }
 

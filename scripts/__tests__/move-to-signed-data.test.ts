@@ -208,6 +208,18 @@ describe("writing", () => {
     expect(await pinAcceptedRoot(w.root, async () => ({ refused: "Must have admin rights to Repository." }))).toEqual({ root: done.commit, refused: "Must have admin rights to Repository." });
   });
 
+  test("--pin-root pins the conversion commit on this Mac's own line, never a back-dated copy merged in", async () => {
+    const w = world();
+    const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });
+    const done = await writeSignedConversion({ plan, signer: dev1, confirm: async () => true });
+    if (!("commit" in done)) throw new Error("declined");
+    const copy = execFileSync("git", ["-C", w.root, "commit-tree", `${done.commit}^{tree}`, "-p", plan.head, "-m", "back-dated"], { env: { ...childEnv(), GIT_COMMITTER_DATE: "2001-01-01T00:00:00Z", GIT_AUTHOR_DATE: "2001-01-01T00:00:00Z" }, encoding: "utf8" }).trim();
+    // The copy is made the merge's first parent, so the merge's own line runs through it.
+    const merge = w.git("commit-tree", `${done.commit}^{tree}`, "-p", copy, "-p", done.commit, "-m", "merge").trim();
+    w.git("reset", "-q", "--hard", merge);
+    expect(await pinAcceptedRoot(w.root, async () => "written")).toEqual({ root: done.commit });
+  });
+
   test("a pin the forge refuses leaves the conversion published and says why", async () => {
     const w = world();
     const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });

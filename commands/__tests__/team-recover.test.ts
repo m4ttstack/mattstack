@@ -14,6 +14,9 @@ import { updateTeamLocal } from "../../lib/team/team-local.ts";
 import { captureOut } from "../../lib/ui/__tests__/capture-out.ts";
 import { realRecoverDeps, teamRecover, type RecoverDeps } from "../team-recover.ts";
 import { pinnedRootAnchor } from "../../lib/team/recover.ts";
+import { acceptedRoot } from "../../lib/team/signing/root-pin.ts";
+import { execFileSync } from "child_process";
+import { childEnv } from "../../lib/subprocess.ts";
 
 setDefaultTimeout(120_000);
 afterEach(() => cleanupOrgWorlds());
@@ -120,6 +123,18 @@ describe("rt team recover", () => {
     await expect(teamRecover(["--owners", "itadmin", "--yes"], {}, { ...deps, anchorRoot: pinnedRootAnchor(async () => ({ kind: "absent" })) })).rejects.toMatchObject({ code: "recover-root-unpinned", why: expect.stringContaining("MATTSTACK_SIGNED_ROOT") });
     await expect(teamRecover(["--owners", "itadmin", "--yes"], {}, { ...deps, anchorRoot: pinnedRootAnchor(async () => ({ kind: "unreadable", why: "HTTP 502" })) })).rejects.toMatchObject({ code: "recover-root-unpinned", why: expect.stringContaining("HTTP 502") });
     expect(loadTrustRecord("acme", "main")).toBeNull();
+  });
+
+  test("with no record, a back-dated copy of the root merged into the history never hides the pinned root", async () => {
+    const { w, deps } = await world();
+    // Someone with push access commits the conversion's own tree again, dated years earlier, and merges it in.
+    const copy = execFileSync("git", ["-C", w.root, "commit-tree", `${w.conversion}^{tree}`, "-p", `${w.conversion}^`, "-m", "back-dated"], { env: { ...childEnv(), GIT_COMMITTER_DATE: "2001-01-01T00:00:00Z", GIT_AUTHOR_DATE: "2001-01-01T00:00:00Z" }, encoding: "utf8" }).trim();
+    w.git_("merge", "-q", "-s", "ours", "--no-edit", copy);
+    w.git_("push", "-q", "origin", "HEAD:main");
+    gone(w, "owner1", "dev1");
+    await teamRecover(["--owners", "itadmin", "--yes"], {}, deps);
+    expect(w.atOrigin("rev-parse", "main").trim()).toBe(head(w));
+    expect(await acceptedRoot(w.git, loadTrustRecord("acme", "main")!, head(w))).not.toBe(copy);
   });
 
   test("with no record, a history whose first signed state is not the pinned root is refused", async () => {
