@@ -186,8 +186,8 @@ async function fetchOriginTip(dir: string, branch: string, rtCredential: boolean
  * Asks through `confirm`, reads origin again, then signs every scope in one commit with the admin's key, writes the
  * admin's trust record and pushes. Refuses before asking when the forge does not list the admin's own key, since every
  * existing Mac bootstraps by checking the conversion against the keys the forge lists; refuses after asking, signing
- * nothing, when origin moved past what the review showed; a push that fails takes the commit, the record and the
- * bootstrap marker back, so a rerun converts what origin holds then.
+ * nothing, when origin moved past what the review showed; a push that fails, and did not land on origin after all,
+ * takes the commit, the record and the bootstrap marker back, so a rerun converts what origin holds then.
  */
 export async function writeSignedConversion(o: {
   plan: ConversionPlan;
@@ -211,7 +211,8 @@ export async function writeSignedConversion(o: {
   }
   if (!(await o.confirm(plan))) return { declined: true };
   // The review can sit open for a while; a teammate's push meanwhile would be rewound by this conversion.
-  if ((await (o.originTip ?? ((d, b) => fetchOriginTip(d, b, rtCredential)))(plan.dir, plan.branch)) !== plan.head) {
+  const originTip = o.originTip ?? ((d: string, b: string) => fetchOriginTip(d, b, rtCredential));
+  if ((await originTip(plan.dir, plan.branch)) !== plan.head) {
     throw new SignedConversionRefusal("Someone published to the org since the review, so nothing was signed", "Run the script again so the review shows what is there now.");
   }
   await signAllScopes({ git, identity: plan.identity, branch: plan.branch, signer, keys: plan.keys, markerLayout: SIGNED_LAYOUT });
@@ -220,6 +221,8 @@ export async function writeSignedConversion(o: {
   try {
     await (o.push ?? ((d, b) => gitPush(d, b, rtCredential)))(plan.dir, plan.branch);
   } catch (err) {
+    // A push can land and still report an error (a connection dropped after the ref moved): origin then holds the conversion.
+    if ((await originTip(plan.dir, plan.branch).catch(() => null)) === signedAt) return { commit: signedAt, record };
     await dropSignedState(git, plan.head);
     forgetSignedOrigin(plan.org, plan.branch, signedAt);
     throw new SignedConversionRefusal("The push did not go through, so rt took the conversion back", `${err instanceof Error ? err.message : String(err)}. Nothing changed on this Mac or on origin; run the script again.`);
