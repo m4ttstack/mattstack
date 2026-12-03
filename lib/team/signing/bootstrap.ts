@@ -11,8 +11,8 @@ import { checkShape } from "./sign-scope.ts";
 import { recordSignedOrigin } from "./sign-all.ts";
 import { bareKey, fingerprintOf, SignatureCheckUnavailable, verifySig } from "./sshsig.ts";
 import type { TrustRecord } from "./trust-store.ts";
-import { SIGNED_LAYOUT, type Access, type LiveChecks, type OrgIdentity, type Tri } from "./types.ts";
-import type { OrgRoles } from "../../../packages/rt-client/src/settings/active-team.ts";
+import { SIGNED_LAYOUT, type Access, type LiveChecks, type Manifest, type OrgIdentity, type Tri } from "./types.ts";
+import { sameUser, type OrgRoles } from "../../../packages/rt-client/src/settings/active-team.ts";
 
 export const BOOTSTRAP_ANCHOR = "This Mac is not anchored to the org, and it could not accept the org's switch to signed data on its own. Ask an org admin to anchor this Mac.";
 export const BOOTSTRAP_REANCHOR = "This Mac is not anchored to the org, and it has already been past the org's switch to signed data. Ask an org admin to re-anchor this Mac.";
@@ -56,6 +56,17 @@ class SignerChecks {
   }
 }
 
+async function verifiesAgainst(m: Manifest, keys: string[]): Promise<"ok" | "no" | "unknown"> {
+  for (const k of keys) {
+    try {
+      if ((await fingerprintOf(k)) === m.body.signer.fingerprint && (await verifySig(signedBytes(m.body), m.sig, m.body.signer.username, bareKey(k)))) return "ok";
+    } catch (err) {
+      if (err instanceof SignatureCheckUnavailable) return "unknown";
+    }
+  }
+  return "no";
+}
+
 /**
  * Whether `commit` is a conversion this Mac accepts. It is a candidate when every scope's manifest is a seq-1 link of
  * this org and branch over the files there (a team's naming that commit's org link as its generation), signed by an
@@ -73,6 +84,13 @@ async function judgeConversion(git: Git, o: { identity: OrgIdentity; branch: str
     if (scope !== "org" && m.body.generation !== manifestHash(org)) return "skip";
     if (!isOrgAdmin(roleOf(m.body.signer.username, roles))) return "skip";
     links.push(m);
+  }
+  // A conversion verifies against the key directory it carries; one that does not is junk, never a real attempt, so it
+  // cannot block the real conversion behind it. A self-consistent forgery still decides, and holds below.
+  const own = (await orgStateAt(git, commit)).keys;
+  for (const m of links) {
+    const verdict = await verifiesAgainst(m, own[Object.keys(own).find((u) => sameUser(u, m.body.signer.username)) ?? ""] ?? []);
+    if (verdict !== "ok") return verdict === "unknown" ? "unknown" : "skip";
   }
   for (const m of links) {
     const signer = m.body.signer.username;

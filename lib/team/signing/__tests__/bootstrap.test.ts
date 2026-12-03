@@ -48,11 +48,11 @@ function world(): World {
 }
 
 /** The admin's conversion: `edit` runs before signing; `after` may rewrite staged manifests. Returns the commit. */
-async function convert(w: World, o: { signer?: string; as?: Signer; edit?: (root: string) => void; after?: (root: string) => Promise<void> } = {}): Promise<string> {
+async function convert(w: World, o: { signer?: string; as?: Signer; keys?: Record<string, string[]>; edit?: (root: string) => void; after?: (root: string) => Promise<void> } = {}): Promise<string> {
   o.edit?.(w.root);
   w.git("add", "-A");
   const git = gitAt(w.root);
-  await signAllScopes({ git, identity, branch: "main", signer: o.as ?? signers[o.signer ?? "dev1"]!, keys: { dev1: [signers.dev1!.publicKey], dev2: [signers.dev2!.publicKey] }, markerLayout: 6 });
+  await signAllScopes({ git, identity, branch: "main", signer: o.as ?? signers[o.signer ?? "dev1"]!, keys: o.keys ?? { dev1: [signers.dev1!.publicKey], dev2: [signers.dev2!.publicKey] }, markerLayout: 6 });
   if (o.after !== undefined) {
     await o.after(w.root);
     w.git("add", "-A");
@@ -167,10 +167,20 @@ describe("bootstrapFromConversion", () => {
 
   test("a conversion by an admin this Mac knew that fails its check holds, even when a later re-sign would pass", async () => {
     const w = world();
-    await convert(w, { as: stranger });
+    // Self-consistent: its own key directory lists the key it is signed with, which the forge does not.
+    await convert(w, { as: stranger, keys: { dev1: [stranger.publicKey] } });
     const resigned = await convert(w, { edit: (root) => writeFileSync(join(root, "mattstack/org/notes.md"), "again\n") });
     expect(await boot(w, resigned)).toEqual({ hold: BOOTSTRAP_ANCHOR });
     expect(loadTrustRecord("acme", "main")).toBeNull();
+  });
+
+  test("a junk conversion whose signature does not verify against its own key directory never blocks the real one", async () => {
+    const w = world();
+    await convert(w, { as: stranger });
+    const real = await convert(w, { edit: (root) => writeFileSync(join(root, "mattstack/org/notes.md"), "real\n") });
+    const r = await boot(w, real);
+    if (!("record" in r)) throw new Error(r.hold);
+    expect(r.record.state.start).toBe(real);
   });
 
   test("a Mac whose pre-bump HEAD is a commit it never pushed still bootstraps from the conversion", async () => {

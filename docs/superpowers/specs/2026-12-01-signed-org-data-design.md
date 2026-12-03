@@ -603,6 +603,7 @@ scopes as they change them.
   fork with a re-played link; the restore stops there and an org owner
   runs `rt team adopt`.
 - On an org that has not converted yet, a hand edit setting the marker to layout 6 makes Macs with no record treat the org as signed and hold their pulls (no candidate conversion passes). Putting the marker back does not undo it; converting the org does.
+- Someone with push access can push, before the real conversion, a forged conversion that names a known admin as its signer and verifies against its own key directory. A Mac with no record holds on it (the forge does not list that key) and needs an anchor, even after the real conversion lands. A conversion that does not verify against its own key directory is passed over. This is a loud, attributable denial of service, never a takeover.
 - After a recovery, every member is asked to discard their record and
   re-anchor, which is the same request a forger would make. The new owner
   should send it through a channel the member already trusts.
