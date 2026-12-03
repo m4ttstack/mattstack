@@ -305,6 +305,8 @@ export function CodeSettingPanel({
   // A save that never reached teammates lives only in the clone; only the
   // server's DELETE takes it out.
   const unpushedSave = !hasTeamCode && unpublished !== null;
+  // The open code is saved here but its push failed: saving it again retries.
+  const pushAgain = !dirty && unpublished !== null && unpublished.ts === draft;
 
   // A write that lands after the team changed must not touch the new
   // team's state: replacing its slot would leave the panel loading forever.
@@ -514,9 +516,9 @@ export function CodeSettingPanel({
                 size="compact-sm"
                 onClick={save}
                 loading={saving}
-                disabled={!dirty || errors > 0 || resetting}
+                disabled={(!dirty && !pushAgain) || errors > 0 || resetting}
               >
-                Save
+                {pushAgain ? 'Push again' : 'Save'}
               </Button>
             </>
           ) : (
