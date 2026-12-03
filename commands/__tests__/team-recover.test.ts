@@ -194,6 +194,34 @@ describe("rt team recover", () => {
     expect(loadTrustRecord("acme", "main")?.state.start).toBe(recovery);
   });
 
+  test("a push whose outcome rt cannot read keeps the recovery, and running recover again publishes it", async () => {
+    const { w, deps } = await world();
+    gone(w, "owner1", "dev1");
+    const before = head(w);
+    const unreachable = { ...deps, push: async () => { throw new Error("the connection dropped"); }, originTipFor: () => async () => { throw new Error("origin is unreachable"); } };
+    await expect(teamRecover(["--owners", "itadmin", "--yes"], {}, unreachable)).rejects.toMatchObject({ code: "recover-push-unknown" });
+    const recovery = head(w);
+    expect(recovery).not.toBe(before);
+    expect(loadTrustRecord("acme", "main")?.state.start).toBe(recovery);
+    await teamRecover(["--owners", "itadmin", "--yes"], {}, deps);
+    expect(w.atOrigin("rev-parse", "main").trim()).toBe(recovery);
+    expect(head(w)).toBe(recovery);
+    expect(loadTrustRecord("acme", "main")?.state.start).toBe(recovery);
+  });
+
+  test("an edit saved while the push is pending is never reset away when origin refuses the recovery", async () => {
+    const { w, deps } = await world();
+    gone(w, "owner1", "dev1");
+    const before = head(w);
+    const push = async () => {
+      writeFileSync(join(w.root, "mattstack/org/settings.org.jsonc"), "{}\n// saved while the push was pending\n");
+      throw new Error("origin refused");
+    };
+    await expect(teamRecover(["--owners", "itadmin", "--yes"], {}, { ...deps, push, originTipFor: () => async () => before })).rejects.toMatchObject({ code: "recover-push-failed", message: expect.stringContaining("left the recovery in place") });
+    expect(head(w)).not.toBe(before);
+    expect(readFileSync(join(w.root, "mattstack/org/settings.org.jsonc"), "utf8")).toBe("{}\n// saved while the push was pending\n");
+  });
+
   test("a save another writer makes while the recovery is pushed is walked again, and the recovery is still recorded", async () => {
     const { w, deps } = await world();
     await walkToHead(w);

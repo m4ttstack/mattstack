@@ -9,7 +9,7 @@
  */
 
 import { applyEdits, modify } from "jsonc-parser";
-import { existsSync, readFileSync, writeFileSync } from "fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "fs";
 import { join } from "path";
 import { ORG_STORE_REL } from "../../packages/rt-client/src/settings/paths.ts";
 import type { OrgRoles } from "../../packages/rt-client/src/settings/active-team.ts";
@@ -22,7 +22,7 @@ import { isAncestor, revList, type Git } from "./signing/git.ts";
 import { scopesAt, type ScopeSnapshot } from "./signing/scopes.ts";
 import { signScope } from "./signing/sign-scope.ts";
 import { commitSignedState, dropSignedState, forgetSignedOrigin, recordSignedOrigin } from "./signing/sign-all.ts";
-import { bootstrappedPath } from "../../packages/rt-client/src/settings/trust-paths.ts";
+import { bootstrappedPath, trustOrgDir } from "../../packages/rt-client/src/settings/trust-paths.ts";
 import { bareKey, fingerprintOf, verifySig, type Signer } from "./signing/sshsig.ts";
 import { applyWalk, loadTrustRecord, StaleWalkError, writeFileDurably, type TrustRecord } from "./signing/trust-store.ts";
 import { walk, type WalkResult } from "./signing/walk.ts";
@@ -230,6 +230,9 @@ export async function recoverOrg(o: RecoverInput): Promise<RecoverResult> {
   if (admin !== "yes") {
     refuse("recover-not-repo-admin", admin === "no" ? `${o.caller} is not an admin of the org's repo on the forge` : "rt can't confirm you are an admin of the org's repo on the forge", "Only a repo admin on the forge can recover an org whose owners and admins are gone.");
   }
+  // A recovery this Mac made whose push did not finish (an unknown outcome, a stop, or changes in the way) is settled first.
+  const pending = readPending(o.org);
+  if (pending !== null) return resumeRecovery(o, pending);
   const tip = (await must(git, ["rev-parse", "HEAD"])).trim();
   if ((await must(git, ["status", "--porcelain", "--untracked-files=no"])).trim() !== "") {
     refuse("recover-dirty", "Your copy of the org has changes that are not committed", "A recovery signs exactly what the org's newest signed state holds, so commit or discard them first.", `git -C ${o.dir} status`);
@@ -315,18 +318,114 @@ export async function recoverOrg(o: RecoverInput): Promise<RecoverResult> {
       throw new UserActionableError("recover-not-recorded", "rt could not record the recovery on this Mac, so it took it back and nothing changed", {}, { log: `${err instanceof Error ? err.message : String(err)}${undone}` });
     }
   }
+  writePending(o.org, commit);
+  const pushed = await pushRecovery(o, commit);
+  if (pushed.outcome === "unknown") throw pushUnknown(pushed.err);
+  if (pushed.outcome === "refused") return takeBack(o, { commit, parent: tip, recordless: record === null, marked, err: pushed.err });
+  clearPending(o.org);
+  return finish(o, { commit, record, walked, saved, prior, teams, dropped: recovered.dropped });
+}
+
+/**
+ * Pushes the recovery. A push that reports an error but landed (origin's tip is the recovery, or builds on it) counts;
+ * one whose outcome origin cannot answer is unknown.
+ */
+async function pushRecovery(o: RecoverInput, commit: string): Promise<{ outcome: "pushed" | "unknown" | "refused"; err?: unknown }> {
   try {
     await (o.push ?? gitPush)(o.dir, o.branch);
+    return { outcome: "pushed" };
   } catch (err) {
-    // A push can land and still report an error (a connection dropped after the ref moved): origin then holds the recovery,
-    // at its tip or under a teammate's push that followed.
-    const landed = await (o.originTip ?? ((_d: string, b: string) => fetchedTip(git, b)))(o.dir, o.branch).catch(() => null);
-    if (landed !== null && (landed === commit || (await isAncestor(git, commit, landed).catch(() => false)))) return finish(o, { commit, record, walked, saved, prior, teams, dropped: recovered.dropped });
-    await dropSignedState(git, tip);
-    const undone = record === null ? await alsoUndo(() => undoRecord(o.org, o.branch, commit, marked)) : "";
-    throw new UserActionableError("recover-push-failed", "rt could not push the recovery, so it took it back and nothing changed", {}, { log: `${err instanceof Error ? err.message : String(err)}${undone}` });
+    const tip = await (o.originTip ?? ((_d: string, b: string) => fetchedTip(o.git, b)))(o.dir, o.branch).catch(() => null);
+    if (tip === null) return { outcome: "unknown", err };
+    if (tip === commit || (await isAncestor(o.git, commit, tip).catch(() => false))) return { outcome: "pushed" };
+    return { outcome: "refused", err };
   }
-  return finish(o, { commit, record, walked, saved, prior, teams, dropped: recovered.dropped });
+}
+
+function pushUnknown(err: unknown): UserActionableError {
+  return new UserActionableError("recover-push-unknown", "rt could not tell whether the recovery reached origin, so it kept it on this Mac", {}, {
+    why: "Run rt team recover again once origin answers: it publishes the recovery, or takes it back if origin moved.",
+    next: "rt team recover --owners <username>",
+    log: err instanceof Error ? err.message : String(err),
+  });
+}
+
+/**
+ * Takes back a recovery origin did not take: the commit, and the record a recovery with no prior record wrote. Never
+ * over work made since: a copy that moved or holds changes keeps the recovery, and a rerun settles it.
+ */
+async function takeBack(o: RecoverInput, r: { commit: string; parent: string; recordless: boolean; marked: string | null; err: unknown }): Promise<never> {
+  const log = r.err instanceof Error ? r.err.message : String(r.err);
+  const head = (await must(o.git, ["rev-parse", "HEAD"])).trim();
+  if (head !== r.commit || (await must(o.git, ["status", "--porcelain", "--untracked-files=no"])).trim() !== "") {
+    throw new UserActionableError("recover-push-failed", "rt could not push the recovery, and your copy has changes made since, so rt left the recovery in place", {}, {
+      why: "Commit or set those changes aside, then run rt team recover again: it pushes the recovery again, or takes it back if origin moved.",
+      log,
+    });
+  }
+  await dropSignedState(o.git, r.parent);
+  const undone = r.recordless ? await alsoUndo(() => undoRecord(o.org, o.branch, r.commit, r.marked)) : "";
+  clearPending(o.org);
+  throw new UserActionableError("recover-push-failed", "rt could not push the recovery, so it took it back and nothing changed", {}, { log: `${log}${undone}` });
+}
+
+/** Settles a recovery whose push did not finish: records it once origin holds it, pushes it again while origin has not moved, or takes it back. */
+async function resumeRecovery(o: RecoverInput, pending: string): Promise<RecoverResult> {
+  const { git } = o;
+  if ((await must(git, ["rev-parse", "HEAD"])).trim() !== pending) {
+    clearPending(o.org);
+    refuse("recover-moved", "Your copy of the org moved since the recovery that did not finish, so rt stopped", "Run this again to recover from where your copy is now.");
+  }
+  const parent = (await must(git, ["rev-parse", `${pending}^`])).trim();
+  let record: TrustRecord | null;
+  try {
+    record = loadTrustRecord(o.org, o.branch);
+  } catch {
+    record = null;
+  }
+  const recordless = record !== null && record.state.start === pending;
+  const tip = await (o.originTip ?? ((_d: string, b: string) => fetchedTip(git, b)))(o.dir, o.branch).catch(() => null);
+  if (tip === null) throw pushUnknown(new Error("origin did not answer"));
+  if (tip !== pending && !(await isAncestor(git, pending, tip).catch(() => false))) {
+    // Origin moved off the recovery's line (a teammate's push it does not build on): it can never fast-forward.
+    if (!(await isAncestor(git, tip, pending).catch(() => false))) return takeBack(o, { commit: pending, parent, recordless, marked: null, err: new Error("origin moved since the recovery that did not finish") });
+    const pushed = await pushRecovery(o, pending);
+    if (pushed.outcome === "unknown") throw pushUnknown(pushed.err);
+    if (pushed.outcome === "refused") return takeBack(o, { commit: pending, parent, recordless, marked: null, err: pushed.err });
+  }
+  let saved: TrustRecord;
+  if (record !== null && recordless) {
+    saved = record;
+  } else if (record !== null) {
+    const walked = await walk({ git, identity: o.identity, branch: o.branch, state: record.state, tip: pending, live: o.live, choices: record.choices });
+    saved = await recordWalked(o, record, walked, pending);
+  } else {
+    clearPending(o.org);
+    refuse("recover-not-recorded", "The recovery is on origin, but this Mac has no record of it", "Ask another of the new owners for an anchor code.", "rt team anchor accept");
+  }
+  clearPending(o.org);
+  return { commit: pending, record: saved, priorRoleHolders: [], teams: (await orgStateAt(git, pending)).roles.teams, droppedKeys: [] };
+}
+
+function pendingPath(org: string): string {
+  return join(trustOrgDir(org), "recovery-pending");
+}
+
+function readPending(org: string): string | null {
+  try {
+    const text = readFileSync(pendingPath(org), "utf8").trim();
+    return /^[0-9a-f]{40,64}$/.test(text) ? text : null;
+  } catch {
+    return null;
+  }
+}
+
+function writePending(org: string, commit: string): void {
+  writeFileDurably(pendingPath(org), `${commit}\n`);
+}
+
+function clearPending(org: string): void {
+  rmSync(pendingPath(org), { force: true });
 }
 
 /** After the recovery is on origin: records it through this Mac's own walk when it had a record (the other path recorded before the push). */
