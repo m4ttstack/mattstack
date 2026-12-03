@@ -98,7 +98,7 @@ async function main(): Promise<void> {
       try {
         repo.git("reset", "-q", "--hard", start);
         // A record or marker written for the commit the reset drops would read the org as signed.
-        if (reached !== start) forgetSignedOrigin(plan.org, plan.branch, reached);
+        if (reached !== start) await forgetSignedOrigin(plan.org, plan.branch, reached);
       } catch (resetErr) {
         throw new UserActionableError("move-rollback-failed", "The conversion stopped partway, and the clone could not be put back", {}, { log: `conversion: ${errorText(err)}\nreset: ${errorText(resetErr)}`, next: `git -C ${shellQuote(repo.path)} status` });
       }

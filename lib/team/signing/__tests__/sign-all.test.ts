@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, te
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
-import { bootstrappedPath, trustRecordPath } from "../../../../packages/rt-client/src/settings/trust-paths.ts";
+import { bootstrappedPath, trustBranchDir, trustRecordPath } from "../../../../packages/rt-client/src/settings/trust-paths.ts";
 import { stripJsonc } from "../../../jsonc.ts";
 import { cleanupOrgWorlds, orgWorld } from "../../__tests__/org-world.ts";
 import { anchoredState, anchorFrom } from "../anchor.ts";
@@ -104,12 +104,27 @@ describe("recordSignedOrigin", () => {
   test("forgetSignedOrigin removes the record and marker naming a dropped commit, and nothing naming another", async () => {
     const { git, commit } = await signedWorld();
     await recordSignedOrigin({ git, org: "acme", identity, branch: "main", commit });
-    forgetSignedOrigin("acme", "main", "0".repeat(40));
+    await forgetSignedOrigin("acme", "main", "0".repeat(40));
     expect(loadTrustRecord("acme", "main")).not.toBeNull();
     expect(existsSync(bootstrappedPath("acme"))).toBe(true);
-    forgetSignedOrigin("acme", "main", commit);
+    await forgetSignedOrigin("acme", "main", commit);
     expect(loadTrustRecord("acme", "main")).toBeNull();
     expect(existsSync(bootstrappedPath("acme"))).toBe(false);
+  });
+
+  test("forgetSignedOrigin takes the served copies with the record, under the trust lock", async () => {
+    const { git, commit } = await signedWorld();
+    await recordSignedOrigin({ git, org: "acme", identity, branch: "main", commit });
+    mkdirSync(join(trustBranchDir("acme", "main"), "org"), { recursive: true });
+    let ran = false;
+    await withTrustLock("acme", "main", async () => {
+      const waiting = forgetSignedOrigin("acme", "main", commit).then(() => { ran = true; });
+      await new Promise((r) => setTimeout(r, 300));
+      expect(ran).toBe(false);
+      return waiting;
+    }).catch(() => undefined);
+    await forgetSignedOrigin("acme", "main", commit);
+    expect(existsSync(trustBranchDir("acme", "main"))).toBe(false);
   });
 
   test("the signer's record accepts every scope at the commit, serves each from the tree, and marks the Mac bootstrapped", async () => {

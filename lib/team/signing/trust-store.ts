@@ -92,8 +92,8 @@ export function writeFileDurably(path: string, text: string): void {
   }
 }
 
-/** A rename is durable only once its folder is synced. */
-function syncDir(dir: string): void {
+/** A rename or a removal is durable only once its folder is synced. */
+export function syncDir(dir: string): void {
   const fd = openSync(dir, "r");
   try {
     fsyncSync(fd);
@@ -136,6 +136,25 @@ export async function forgetTrustRecord(org: string, branch: string, made: Trust
 }
 
 /** Puts a record's exact text back, as atomically as a save; the caller holds the record lock. */
+/**
+ * Takes back a record a signer wrote for `commit` (its walk starts there) with its served copies, under the trust lock
+ * and durably; a record that starts anywhere else is left alone.
+ */
+export async function forgetRecordStartingAt(org: string, branch: string, commit: string): Promise<void> {
+  await withTrustLock(org, branch, () => {
+    let record: TrustRecord | null;
+    try {
+      record = loadTrustRecord(org, branch);
+    } catch {
+      return;
+    }
+    if (record === null || record.state.start !== commit) return;
+    rmSync(trustRecordPath(org, branch), { force: true });
+    rmSync(trustBranchDir(org, branch), { recursive: true, force: true });
+    syncDir(dirname(trustRecordPath(org, branch)));
+  });
+}
+
 export function writeTrustRecordText(org: string, branch: string, text: string): void {
   const path = trustRecordPath(org, branch);
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });

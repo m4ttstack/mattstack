@@ -224,7 +224,7 @@ export async function writeSignedConversion(o: {
     // A push can land and still report an error (a connection dropped after the ref moved): origin then holds the conversion.
     if ((await originTip(plan.dir, plan.branch).catch(() => null)) === signedAt) return { commit: signedAt, record };
     await dropSignedState(git, plan.head);
-    forgetSignedOrigin(plan.org, plan.branch, signedAt);
+    await forgetSignedOrigin(plan.org, plan.branch, signedAt);
     throw new SignedConversionRefusal("The push did not go through, so rt took the conversion back", `${err instanceof Error ? err.message : String(err)}. Nothing changed on this Mac or on origin; run the script again.`);
   }
   return { commit: signedAt, record };

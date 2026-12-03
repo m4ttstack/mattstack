@@ -1,4 +1,5 @@
 import { readFileSync, rmSync } from "fs";
+import { dirname } from "path";
 import { childEnv, runCapture } from "../../subprocess.ts";
 import { bootstrappedPath, trustRecordPath } from "../../../packages/rt-client/src/settings/trust-paths.ts";
 import { stripJsonc } from "../../jsonc.ts";
@@ -8,7 +9,7 @@ import { KEYS_REL, manifestHash, manifestPath, parseManifest, sameFiles, seriali
 import { scopesAt } from "./scopes.ts";
 import { signScope } from "./sign-scope.ts";
 import type { Signer } from "./sshsig.ts";
-import { applyWalk, loadTrustRecord, saveTrustRecord, withTrustLock, writeFileDurably, type TrustRecord } from "./trust-store.ts";
+import { applyWalk, forgetRecordStartingAt, loadTrustRecord, saveTrustRecord, syncDir, withTrustLock, writeFileDurably, type TrustRecord } from "./trust-store.ts";
 import type { AcceptedLink, Manifest, OrgIdentity, Outcome, ScopeId, TrustState } from "./types.ts";
 
 async function must(git: Git, args: string[]): Promise<string> {
@@ -149,20 +150,17 @@ export async function recordSignedOrigin(o: { git: Git; org: string; identity: O
   return applyWalk({ git, record: seed, result: { outcomes, state }, tip: commit, head });
 }
 
-/** Undoes recordSignedOrigin for a signed commit that was then dropped: its record and its bootstrap marker go, nothing else does. */
-export function forgetSignedOrigin(org: string, branch: string, commit: string): void {
-  let record: TrustRecord | null = null;
-  try {
-    record = loadTrustRecord(org, branch);
-  } catch {
-    record = null;
-  }
-  if (record !== null && record.state.start === commit) rmSync(trustRecordPath(org, branch), { force: true });
+/** Undoes recordSignedOrigin for a signed commit that was then dropped: its record, served copies and bootstrap marker go, nothing else does. */
+export async function forgetSignedOrigin(org: string, branch: string, commit: string): Promise<void> {
+  await forgetRecordStartingAt(org, branch, commit);
   let marked = "";
   try {
     marked = readFileSync(bootstrappedPath(org), "utf8").trim();
   } catch {
     marked = "";
   }
-  if (marked === commit) rmSync(bootstrappedPath(org), { force: true });
+  if (marked === commit) {
+    rmSync(bootstrappedPath(org), { force: true });
+    syncDir(dirname(bootstrappedPath(org)));
+  }
 }

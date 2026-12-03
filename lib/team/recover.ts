@@ -186,8 +186,8 @@ function readMarker(org: string): string | null {
 }
 
 /** Takes back the record and marker recordSignedOrigin wrote for `commit`, and puts back a marker that was there before. */
-function undoRecord(org: string, branch: string, commit: string, marked: string | null): void {
-  forgetSignedOrigin(org, branch, commit);
+async function undoRecord(org: string, branch: string, commit: string, marked: string | null): Promise<void> {
+  await forgetSignedOrigin(org, branch, commit);
   if (marked !== null) writeFileDurably(bootstrappedPath(org), marked);
 }
 
@@ -285,7 +285,7 @@ export async function recoverOrg(o: RecoverInput): Promise<RecoverResult> {
       saved = await recordSignedOrigin({ git, org: o.org, identity: o.identity, branch: o.branch, commit });
     } catch (err) {
       await dropSignedState(git, tip);
-      undoRecord(o.org, o.branch, commit, marked);
+      await undoRecord(o.org, o.branch, commit, marked);
       throw new UserActionableError("recover-not-recorded", "rt could not record the recovery on this Mac, so it took it back and nothing changed", {}, { log: err instanceof Error ? err.message : String(err) });
     }
   }
@@ -293,7 +293,7 @@ export async function recoverOrg(o: RecoverInput): Promise<RecoverResult> {
     await (o.push ?? gitPush)(o.dir, o.branch);
   } catch (err) {
     await dropSignedState(git, tip);
-    if (record === null) undoRecord(o.org, o.branch, commit, marked);
+    if (record === null) await undoRecord(o.org, o.branch, commit, marked);
     throw new UserActionableError("recover-push-failed", "rt could not push the recovery, so it took it back and nothing changed", {}, { log: err instanceof Error ? err.message : String(err) });
   }
   if (saved === null && record !== null && walked !== null) {
