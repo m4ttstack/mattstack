@@ -10,7 +10,7 @@ import { gitAt } from "../git.ts";
 import { KEYS_REL, manifestHash, signedBytes } from "../manifest.ts";
 import { scopesAt } from "../scopes.ts";
 import { checkShape } from "../sign-scope.ts";
-import { commitSignedState, forgetSignedOrigin, recordSignedOrigin, settleSignedCheckout, signAllScopes, takeBackSignedState } from "../sign-all.ts";
+import { commitSignedState, forgetSignedOrigin, moveCheckoutOn, recordSignedOrigin, settleSignedCheckout, signAllScopes, takeBackSignedState } from "../sign-all.ts";
 import { fileSigner, verifySig, type Signer } from "../sshsig.ts";
 import { loadTrustRecord, withTrustLock, writeFileDurably } from "../trust-store.ts";
 import type { OrgIdentity } from "../types.ts";
@@ -85,6 +85,37 @@ describe("commitSignedState", () => {
     expect(w.git("rev-parse", "HEAD").trim()).toBe(parent);
     expect(readFileSync(marker, "utf8")).toBe(edited);
     expect(existsSync(join(w.root, KEYS_REL))).toBe(false);
+  });
+});
+
+describe("moveCheckoutOn", () => {
+  test("moves the copy only while HEAD still names the branch, holding git's HEAD lock so a checkout cannot switch it meanwhile", async () => {
+    const { w, git, commit, parent } = await signedWorld();
+    w.git("read-tree", "-m", "-u", commit, parent);
+    w.git("checkout", "-q", "-b", "elsewhere");
+    expect(await moveCheckoutOn(git, "main", parent, commit)).toBe("moved");
+    expect(existsSync(join(w.root, KEYS_REL))).toBe(false);
+    w.git("checkout", "-q", "main");
+    const lock = join(w.git("rev-parse", "--absolute-git-dir").trim(), "HEAD.lock");
+    writeFileSync(lock, "");
+    expect(await moveCheckoutOn(git, "main", parent, commit)).toBe("moved");
+    expect(existsSync(join(w.root, KEYS_REL))).toBe(false);
+    rmSync(lock);
+    expect(await moveCheckoutOn(git, "main", parent, commit)).toBeNull();
+    expect(existsSync(join(w.root, KEYS_REL))).toBe(true);
+    expect(existsSync(lock)).toBe(false);
+  });
+
+  test("a commit whose copy switched branch puts its branch back and refuses", async () => {
+    const w = orgWorld();
+    const git = gitAt(w.root);
+    const parent = w.git("rev-parse", "HEAD").trim();
+    const { tree } = await signAllScopes({ git, base: parent, identity, branch: "main", signer, keys: keys(), markerLayout: 6 });
+    const lock = join(w.git("rev-parse", "--absolute-git-dir").trim(), "HEAD.lock");
+    writeFileSync(lock, "");
+    await expect(commitSignedState(git, w.root, "sign", { tree, branch: "main", parent })).rejects.toThrow(/switched|moved/);
+    rmSync(lock);
+    expect(w.git("rev-parse", "main").trim()).toBe(parent);
   });
 });
 

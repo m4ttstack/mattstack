@@ -1,5 +1,5 @@
 import { randomUUID } from "crypto";
-import { readFileSync, rmSync } from "fs";
+import { closeSync, openSync, readFileSync, rmSync } from "fs";
 import { dirname, join } from "path";
 import { childEnv, runCapture } from "../../subprocess.ts";
 import { bootstrappedPath, trustRecordPath } from "../../../packages/rt-client/src/settings/trust-paths.ts";
@@ -98,6 +98,29 @@ async function moveCheckout(git: Git, from: string | null, to: string | null): P
   return status.split("\n").filter((l) => l.trim() !== "").map((l) => l.slice(3));
 }
 
+/**
+ * moveCheckout while `branch` is checked out, holding git's own HEAD.lock, so a checkout in another terminal cannot switch
+ * branch until the copy has moved: the move depends on the HEAD it read. "moved" when HEAD names another branch or another
+ * git holds the lock, with nothing changed.
+ */
+export async function moveCheckoutOn(git: Git, branch: string, from: string | null, to: string | null): Promise<string[] | null | "moved"> {
+  const gitDir = (await must(git, ["rev-parse", "--absolute-git-dir"])).trim();
+  const lock = join(gitDir, "HEAD.lock");
+  let fd: number;
+  try {
+    fd = openSync(lock, "wx");
+  } catch {
+    return "moved";
+  }
+  try {
+    if (readFileSync(join(gitDir, "HEAD"), "utf8").trim() !== `ref: refs/heads/${branch}`) return "moved";
+    return await moveCheckout(git, from, to);
+  } finally {
+    closeSync(fd);
+    rmSync(lock, { force: true });
+  }
+}
+
 async function onBranch(git: Git, branch: string): Promise<boolean> {
   return (await git.run(["symbolic-ref", "-q", "HEAD"])).stdout.trim() === `refs/heads/${branch}`;
 }
@@ -119,9 +142,10 @@ export async function commitSignedState(git: Git, dir: string, message: string, 
   const commit = r.stdout.trim();
   const ref = `refs/heads/${o.branch}`;
   if ((await git.run(["update-ref", ref, commit, o.parent ?? ""])).code !== 0) throw new Error(`the ${o.branch} branch moved while rt signed the org, so rt did not commit`);
-  const blocked = await moveCheckout(git, o.from ?? o.parent, commit);
+  const blocked = await moveCheckoutOn(git, o.branch, o.from ?? o.parent, commit);
   if (blocked !== null) {
     await git.run(o.parent === null ? ["update-ref", "-d", ref, commit] : ["update-ref", ref, o.parent, commit]);
+    if (blocked === "moved") throw new Error(`the copy switched off the ${o.branch} branch while rt signed the org, so rt did not commit`);
     throw new Error(`${blocked.length > 0 ? blocked.join(", ") : "the copy"} changed while rt signed the org, so rt did not commit; commit or set aside those changes, then run it again`);
   }
   return commit;
@@ -143,7 +167,7 @@ export async function settleSignedCheckout(git: Git, o: { branch: string; commit
   const from = parent.code === 0 ? (await must(git, ["rev-parse", `${parent.stdout.trim()}^{tree}`])).trim() : index;
   if (index !== from) return false;
   if ((await must(git, ["diff-tree", "-r", "--name-only", "--diff-filter=D", from, signed])).trim() !== "") return false;
-  return (await moveCheckout(git, from, o.commit)) === null;
+  return (await moveCheckoutOn(git, o.branch, from, o.commit)) === null;
 }
 
 /**
@@ -155,7 +179,7 @@ export async function takeBackSignedState(git: Git, o: { branch: string; commit:
   if (!(await onBranch(git, o.branch))) return false;
   const ref = `refs/heads/${o.branch}`;
   if ((await git.run(["update-ref", ref, o.to, o.commit])).code !== 0) return false;
-  if ((await moveCheckout(git, o.commit, o.to)) === null) return true;
+  if ((await moveCheckoutOn(git, o.branch, o.commit, o.to)) === null) return true;
   await git.run(["update-ref", ref, o.commit, o.to]);
   return false;
 }
