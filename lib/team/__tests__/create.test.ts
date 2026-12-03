@@ -845,6 +845,24 @@ describe("an org created at the signed layout (seam forces layout 6)", () => {
     expect(registered).toEqual([]);
   });
 
+  test("key registration is on record as pending before trust is recorded, so a stop in between still registers on the next run", async () => {
+    const p = probes();
+    let pendingWhenAsked: boolean | undefined;
+    const seen = signedSeams([], async () => {
+      pendingWhenAsked = readTeamLocal(p, "acme").keyRegistrationPending;
+      return "added";
+    });
+    await createTeam(p, { name: "Acme", remote: REMOTE, others: false }, new FakeAgeKeySeam(), seen);
+    expect(pendingWhenAsked).toBe(true);
+    expect(readTeamLocal(p, "acme").keyRegistrationPending).toBeUndefined();
+    // A stop after the record and before registration: the record exists and both flags are still set.
+    updateTeamLocal(p, "acme", { signingPending: true, keyRegistrationPending: true });
+    registered.length = 0;
+    await createTeam(p, { name: "Acme", remote: REMOTE, others: false }, new FakeAgeKeySeam(), signedSeams());
+    expect(registered).toEqual([{ username: "dev1", publicKey: creator.publicKey }]);
+    expect(readTeamLocal(p, "acme").keyRegistrationPending).toBeUndefined();
+  });
+
   test("a remote with no forge identity refuses a signed create before naming the remote, so a forge remote works next", async () => {
     const origin = join(root, "origin.git");
     await expect(createTeam(probes(), { name: "Acme", remote: origin, others: false }, new FakeAgeKeySeam(), signedSeams())).rejects.toMatchObject({ code: "create-unsigned-remote" });

@@ -346,6 +346,9 @@ async function signNewOrg(p: Probes, slug: string, username: string, remote: str
   } catch (err) {
     throw gitStepError("git-commit-failed", "git commit", { code: 1, stdout: "", stderr: err instanceof Error ? err.message : String(err) });
   }
+  // On record as pending before trust is, so a stop between the two still registers the key on the next run.
+  const onForge = listed !== "unknown" && listed.map(bareKey).includes(bareKey(signer.publicKey));
+  if (!onForge) updateTeamLocal(p, slug, { keyRegistrationPending: true });
   await recordSignedOrigin({ git, org: slug, identity, branch, commit });
   updateTeamLocal(p, slug, { signingPending: undefined });
   return settleKey(p, slug, await registerUnlisted(p, remote, username, signer.publicKey, signing, listed));
@@ -385,7 +388,10 @@ async function finishSigning(p: Probes, slug: string, username: string, remote: 
   const branch = (await checkedOutBranch(p, cwd)) ?? DEFAULT_DATA_BRANCH;
   if (loadTrustRecord(slug, branch, p.home) !== null) {
     updateTeamLocal(p, slug, { signingPending: undefined });
-    return;
+    // The org is signed and recorded; a registration a stop cut short is still settled.
+    if (local.keyRegistrationPending !== true) return undefined;
+    const mine = await signed.signing.ownKey();
+    return mine === null ? undefined : settleKey(p, slug, await registerUnlisted(p, remote, username, mine, signed.signing));
   }
   const head = await p.exec(["git", "rev-parse", "HEAD"], { cwd });
   if (head.code !== 0) throw gitStepError("git-commit-failed", "git rev-parse HEAD", head);
