@@ -307,13 +307,17 @@ describe("rt team recover", () => {
     expect(w.atOrigin("rev-parse", "main").trim()).toBe(head(w));
   });
 
-  test("a recovery that stopped after writing its files and before its commit is cleared by the next run", async () => {
+  test("a recovery that stopped after writing its files and before its commit names them, never discarding them silently", async () => {
     const { w, deps } = await world();
     gone(w, "owner1", "dev1");
     const tip = head(w);
     writeFileDurably(join(trustOrgDir("acme"), "recovery-pending"), `${JSON.stringify({ tip, owners: ["itadmin"], marked: null })}\n`);
     writeFileSync(join(w.root, "mattstack/org/keys.json"), "{}\n");
     w.git_("add", "mattstack/org/keys.json");
+    const err = await teamRecover(["--owners", "itadmin", "--yes"], {}, deps).catch((e: unknown) => e);
+    expect(err).toMatchObject({ code: "recover-dirty", next: expect.stringContaining("mattstack/org/keys.json") });
+    expect(readFileSync(join(w.root, "mattstack/org/keys.json"), "utf8")).toBe("{}\n");
+    w.git_("checkout", "HEAD", "--", "mattstack/org/keys.json");
     await teamRecover(["--owners", "itadmin", "--yes"], {}, deps);
     expect(w.atOrigin("rev-parse", "main").trim()).toBe(head(w));
     expect(head(w)).not.toBe(tip);

@@ -435,9 +435,12 @@ async function resumeRecovery(o: RecoverInput, pending: Pending): Promise<Recove
   let commit = pending.commit ?? null;
   // Stopped before the commit was on record with nothing made: this run recovers afresh, with the owners it names.
   if (commit === null && head === pending.tip) {
-    // Whatever it wrote before its commit is its own: the roles, the key directory and the org manifest go back to the tip.
-    await restoreOwnWrites(git, pending.tip);
+    // Nothing was committed. Files the stopped run may have written are named, never discarded: they may hold edits since.
     clearPending(o.org);
+    const changed = (await must(git, ["status", "--porcelain", "--untracked-files=no", "--", ...OWN_WRITES])).split("\n").filter((l) => l.trim() !== "").map((l) => l.slice(3));
+    if (changed.length > 0) {
+      refuse("recover-dirty", "A recovery that stopped before its commit left changes in your copy of the org", `It may have written ${changed.join(", ")}. Put them back to the newest signed state, then run this again.`, `git -C ${o.dir} checkout HEAD -- ${changed.join(" ")}`);
+    }
     return null;
   }
   if (!same(pending.owners, o.owners)) {
@@ -505,9 +508,16 @@ async function resumeRecovery(o: RecoverInput, pending: Pending): Promise<Recove
 /** A recovery on record before it changes anything: the tip it starts from, its owners, the marker as it was, and its commit once made. */
 type Pending = { tip: string; owners: string[]; marked: string | null; commit?: string };
 
-/** The only files a recovery writes before its commit; put back as they are at `tip`, in the index and the work tree. */
+/** The only files a recovery writes before its commit. */
+const OWN_WRITES = [ORG_STORE_REL, KEYS_REL, manifestPath("org")];
+
+/** Puts the files a recovery writes back as they are at `tip`, in the index and the work tree; a path `tip` lacks goes. */
 async function restoreOwnWrites(git: Git, tip: string): Promise<void> {
-  await git.run(["checkout", tip, "--", ORG_STORE_REL, KEYS_REL, manifestPath("org")]);
+  for (const path of OWN_WRITES) {
+    const at = await git.run(["cat-file", "-e", `${tip}:${path}`]);
+    const r = at.code === 0 ? await git.run(["checkout", tip, "--", path]) : await git.run(["rm", "-q", "-f", "--ignore-unmatch", "--", path]);
+    if (r.code !== 0) throw new Error(`rt could not put ${path} back after the recovery stopped (git exit ${r.code})`);
+  }
 }
 
 function pendingPath(org: string): string {
