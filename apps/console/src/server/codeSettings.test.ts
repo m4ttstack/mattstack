@@ -570,6 +570,22 @@ describe('the design fixture', () => {
     expect(res.status).toBe(403);
     expect(existsSync(codePath('ts'))).toBe(false);
   });
+
+  it('still checks and previews an edit, and refuses a removal', async () => {
+    world();
+    const { app: a, pushOrg } = app({ readOnly: true });
+    const check = await a.request(
+      send('POST', `/${KEY}/check`, { ts: VALID_TS })
+    );
+    const preview = await a.request(
+      send('POST', `/${KEY}/preview`, { ts: VALID_TS })
+    );
+    const del = await a.request(send('DELETE', `/${KEY}?team=widgets`));
+    expect([check.status, preview.status, del.status]).toEqual([
+      200, 200, 403,
+    ]);
+    expect(pushOrg).not.toHaveBeenCalled();
+  });
 });
 
 describe('refusal order and edges', () => {
@@ -769,6 +785,22 @@ describe('code too large to save', () => {
       ['POST', `/${KEY}/check`, { ts: huge }],
       ['POST', `/${KEY}/preview`, { ts: huge }],
       ['PUT', `/${KEY}`, { ts: huge, team: 'widgets' }],
+    ] as const) {
+      const res = await a.request(send(method, path, body));
+      expect(res.status).toBe(413);
+    }
+    expect(existsSync(codePath('ts'))).toBe(false);
+    expect(pushOrg).not.toHaveBeenCalled();
+  });
+
+  it('a body past the limit is refused before it is parsed, even with short code', async () => {
+    world();
+    const { app: a, pushOrg } = app();
+    const padding = 'x'.repeat(1024 * 1024);
+    for (const [method, path, body] of [
+      ['POST', `/${KEY}/check`, { ts: VALID_TS, padding }],
+      ['POST', `/${KEY}/preview`, { ts: VALID_TS, padding }],
+      ['PUT', `/${KEY}`, { ts: VALID_TS, team: 'widgets', padding }],
     ] as const) {
       const res = await a.request(send(method, path, body));
       expect(res.status).toBe(413);
