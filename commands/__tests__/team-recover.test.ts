@@ -24,7 +24,7 @@ async function world() {
   updateTeamLocal(w.p, "acme", { forgeUsername: "itadmin" });
   const printed: string[] = [];
   const reviews: string[] = [];
-  const deps: RecoverDeps = { probes: w.p, print: (s) => printed.push(s), identity: () => w.identity, live: async () => w.live, signer: async () => itadmin, isTTY: () => true, confirm: async (question) => { reviews.push(question); return true; } };
+  const deps: RecoverDeps = { probes: w.p, print: (s) => printed.push(s), identity: () => w.identity, live: async () => w.live, signer: async () => itadmin, isTTY: () => true, confirm: async (question) => { reviews.push(question); return true; }, anchorRoot: async (roots) => roots.find((r) => r.commit === w.conversion) ?? null };
   return { w, deps, printed, reviews };
 }
 
@@ -87,15 +87,55 @@ describe("rt team recover", () => {
     // Someone with push access signs, with their own key and directory, a state naming an owner who never existed.
     await w.change({ scope: "org", edit: (root) => { rolesEdit((r) => { r.owners = ["ghost"]; r.admins = []; })(root); keysEdit((k) => { for (const u of Object.keys(k)) delete k[u]; k.mallory = [mallory.publicKey]; })(root); }, signer: "mallory" });
     gone(w, "ghost", "dev1", "mallory");
-    await expect(teamRecover(["--owners", "itadmin"], {}, deps)).rejects.toMatchObject({ code: "recover-owners-remain", message: expect.stringContaining("owner1") });
+    await expect(teamRecover(["--owners", "itadmin"], {}, deps)).rejects.toMatchObject({ code: "recover-not-walked" });
+  });
+
+  test("with no record, an org change a non-admin forged with their own key in the directory is refused, never chained on", async () => {
+    const { w, deps } = await world();
+    // dev2 owns a team, not the org, and is no repo admin, yet signs an org state whose own key directory vouches for it.
+    w.live.setRepoAdmin("dev2", "no");
+    const published = w.atOrigin("rev-parse", "main").trim();
+    await w.change({ scope: "org", edit: rolesEdit((r) => { r.teams.widgets = { owners: ["dev2", "dev3"] }; }), signer: "dev2" });
+    gone(w, "owner1", "dev1");
+    const before = head(w);
+    await expect(teamRecover(["--owners", "itadmin", "--yes"], {}, deps)).rejects.toMatchObject({ code: "recover-not-walked" });
+    expect(head(w)).toBe(before);
+    expect(w.atOrigin("rev-parse", "main").trim()).toBe(published);
+    expect(loadTrustRecord("acme", "main")).toBeNull();
+  });
+
+  test("with no record, a first signed state the anchor does not vouch for is refused before anything is signed", async () => {
+    const { w, deps } = await world();
+    gone(w, "owner1", "dev1");
+    const before = head(w);
+    await expect(teamRecover(["--owners", "itadmin", "--yes"], {}, { ...deps, anchorRoot: async () => null })).rejects.toMatchObject({ code: "recover-root-unvouched" });
+    expect(head(w)).toBe(before);
+    expect(loadTrustRecord("acme", "main")).toBeNull();
+  });
+
+  test("a stopped recovery from a Mac with no record is walked from the root again before it is pushed, so a key the forge dropped meanwhile never reaches origin", async () => {
+    const { w, deps } = await world();
+    gone(w, "owner1", "dev1");
+    const before = w.atOrigin("rev-parse", "main").trim();
+    await expect(teamRecover(["--owners", "itadmin", "--yes"], {}, unreachable(deps))).rejects.toMatchObject({ code: "recover-push-unknown" });
+    const local = head(w);
+    w.live.setKeyListed("itadmin", "no");
+    await expect(teamRecover(["--owners", "itadmin", "--yes"], {}, deps)).rejects.toMatchObject({ code: "recover-not-accepted" });
+    expect(w.atOrigin("rev-parse", "main").trim()).toBe(before);
+    expect(head(w)).toBe(w.git_("rev-parse", `${local}^`).trim());
+    expect(loadTrustRecord("acme", "main")).toBeNull();
+  });
+
+  test("with no record, a demotion signed by an owner who has since left still counts the demoted admin, since the walk holds that change", async () => {
+    const { w, deps } = await world();
+    await w.change({ scope: "org", edit: rolesEdit((r) => { r.admins = []; }), signer: "owner1" });
+    gone(w, "owner1");
+    await expect(teamRecover(["--owners", "itadmin"], {}, deps)).rejects.toMatchObject({ code: "recover-owners-remain", message: expect.stringContaining("dev1") });
   });
 
   test("with a trust record the prior roles are the accepted ones, so a demoted admin who kept push access does not block it", async () => {
     const { w, deps } = await world();
     await w.change({ scope: "org", edit: rolesEdit((r) => { r.admins = []; }), signer: "owner1" });
-    gone(w, "owner1");
-    // dev1 stays a member with push access. With no record, history still names them as an admin:
-    await expect(teamRecover(["--owners", "itadmin"], {}, deps)).rejects.toMatchObject({ code: "recover-owners-remain", message: expect.stringContaining("dev1"), why: expect.stringContaining("With no trust record, rt counts everyone the org's history ever named as an owner or admin") });
     // This Mac accepts the demotion while owner1 still has access, then owner1 leaves.
     w.live.setPushAccess("owner1", "yes");
     await walkToHead(w);
@@ -426,7 +466,7 @@ describe("rt team recover", () => {
     w.git_("commit", "-q", "-m", "replay");
     gone(w, "owner1", "dev1");
     const before = head(w);
-    await expect(teamRecover(["--owners", "itadmin", "--yes"], {}, deps)).rejects.toMatchObject({ code: "recover-replayed" });
+    await expect(teamRecover(["--owners", "itadmin", "--yes"], {}, deps)).rejects.toMatchObject({ code: "recover-not-walked" });
     expect(head(w)).toBe(before);
     expect(loadTrustRecord("acme", "main")).toBeNull();
   });

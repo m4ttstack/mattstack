@@ -14,7 +14,7 @@ import { gitWithRtCredential } from "../lib/team/git-credential.ts";
 import { withoutUrls } from "../lib/team/redact.ts";
 import { childEnv, runCapture } from "../lib/subprocess.ts";
 import { checkedOutBranch } from "../lib/team/org-branch.ts";
-import { recoverOrg, type RecoverReview } from "../lib/team/recover.ts";
+import { recoverOrg, type RecoverReview, type RootAnchor } from "../lib/team/recover.ts";
 import { orgIdentityOf } from "../lib/team/signing/anchor.ts";
 import { forgeRefOf } from "../lib/team/signing/forge-call.ts";
 import { gitAt, type Git } from "../lib/team/signing/git.ts";
@@ -44,6 +44,8 @@ export interface RecoverDeps {
   isTTY: () => boolean;
   /** Asks a yes or no question at the terminal. */
   confirm: (question: string) => Promise<boolean>;
+  /** With no trust record on this Mac: vouches for the org's first signed state, which the recovery walks from. */
+  anchorRoot?: RootAnchor;
 }
 
 function originOf(p: Probes, slug: string): string | null {
@@ -164,7 +166,7 @@ export async function teamRecover(args: string[], _ctx: CommandContext = {}, dep
     out.print(...reviewBlocks(slug, review));
     return deps.confirm(`Make ${review.owners.join(", ")} the owners of ${slug}?`);
   };
-  const result = await recoverOrg({ git, dir, org: slug, branch, identity, caller, owners, live: await deps.live(p, slug, branch, git), signer: await deps.signer(caller), confirm, ...(deps.push !== undefined ? { push: deps.push } : deps.pushFor !== undefined ? { push: deps.pushFor(slug) } : {}), ...(deps.originTipFor !== undefined ? { originTip: deps.originTipFor(slug) } : {}) });
+  const result = await recoverOrg({ git, dir, org: slug, branch, identity, caller, owners, live: await deps.live(p, slug, branch, git), signer: await deps.signer(caller), confirm, ...(deps.push !== undefined ? { push: deps.push } : deps.pushFor !== undefined ? { push: deps.pushFor(slug) } : {}), ...(deps.originTipFor !== undefined ? { originTip: deps.originTipFor(slug) } : {}), ...(deps.anchorRoot !== undefined ? { anchorRoot: deps.anchorRoot } : {}) });
   const teamOwners = teamOwnersOf(result.teams);
   if (json) {
     deps.print(JSON.stringify({ ok: true, commit: result.commit, owners, teamOwners }));

@@ -2,10 +2,10 @@
  * `rt team recover`: a forge repo admin re-roots an org whose owners and admins have all gone. It runs from a clone with
  * no trust record (the spec's case: an IT admin who never joined) as well as from an anchored one.
  *
- * The prior owners and admins whose loss of access it checks are never read from one unauthenticated manifest: with a
- * trust record they are the roles of the org state this Mac accepted (and of a newest org change it holds as signed by
- * someone who lost access, which the recovery then chains on); without one they are every owner and admin any
- * roles block in the tip's history ever named, so a forged newer manifest can add names but never hide a real owner.
+ * Nothing is judged from the tip alone. With a trust record, the recovery chains on the org state this Mac accepted
+ * (or a newest org change it holds as signed by someone who lost access). Without one, it walks the signed chain under
+ * the normal rules from the org's first link, the root an anchor vouches for, and treats what that walk accepts exactly
+ * as a record: the prior owners and admins, the key directory and the team links it carries all come from there.
  */
 
 import { applyEdits, modify } from "jsonc-parser";
@@ -17,17 +17,18 @@ import { UserActionableError } from "../errors.ts";
 import { childEnv, runCapture } from "../subprocess.ts";
 import { KEYS_REL, manifestHash, manifestPath, parseManifest, sameFiles, serializeManifest, signedBytes } from "./signing/manifest.ts";
 import { orgStateAt } from "./signing/org-state.ts";
-import { orgLinksBefore, teamGeneration } from "./signing/generation.ts";
-import { teamLinkRefusal, type OrgState } from "./signing/authority.ts";
+import { anchoredState, type Anchor } from "./signing/anchor.ts";
+import { orgLinksBefore } from "./signing/generation.ts";
+import type { OrgState } from "./signing/authority.ts";
 import { isAncestor, revList, type Git } from "./signing/git.ts";
-import { scopesAt, type ScopeSnapshot } from "./signing/scopes.ts";
+import { scopesAt } from "./signing/scopes.ts";
 import { signScope } from "./signing/sign-scope.ts";
 import { commitSignedState, forgetSignedOrigin, recordSignedOrigin, stageText, takeBackSignedState, withPrivateIndex } from "./signing/sign-all.ts";
 import { bootstrappedPath, trustBranchDir } from "../../packages/rt-client/src/settings/trust-paths.ts";
 import { bareKey, fingerprintOf, verifySig, type Signer } from "./signing/sshsig.ts";
 import { applyWalk, loadTrustRecord, StaleWalkError, writeFileDurably, type TrustRecord } from "./signing/trust-store.ts";
 import { walk, type WalkResult } from "./signing/walk.ts";
-import type { LiveChecks, Manifest, OrgIdentity, ScopeId } from "./signing/types.ts";
+import type { LiveChecks, Manifest, OrgIdentity, ScopeId, TrustState } from "./signing/types.ts";
 
 const JSONC_EDIT = { formattingOptions: { insertSpaces: true, tabSize: 2 } };
 
@@ -48,7 +49,15 @@ export type RecoverInput = {
   originTip?: (dir: string, branch: string) => Promise<string | null>;
   /** Asked once every check passed and before anything is written; false changes nothing. */
   confirm?: (review: RecoverReview) => Promise<boolean>;
+  /** With no trust record: which of the history's first org links to walk from. None given, or none vouched for, refuses. */
+  anchorRoot?: RootAnchor;
 };
+
+/** A first org link (no prev) in the history, at the oldest commit that holds it. */
+export type RootLink = { commit: string; manifest: Manifest; hash: string };
+
+/** Vouches for the root a recovery with no trust record walks from: the one it vouches for, or null. */
+export type RootAnchor = (roots: RootLink[]) => Promise<RootLink | null>;
 
 /** What a recovery is about to do: who becomes owner, whose loss of access it checked, and the team owners it keeps. */
 export type RecoverReview = { owners: string[]; priorRoleHolders: string[]; teams: OrgRoles["teams"]; droppedKeys: string[] };
@@ -63,33 +72,89 @@ function refuse(code: string, title: string, why?: string, next?: string): never
 const roleHolders = (roles: OrgRoles): string[] => [...roles.owners, ...roles.admins];
 
 /** The org link this Mac holds as signed by someone who lost access, the newest one its walk found valid; null otherwise. */
-function heldTipLink(record: TrustRecord | null): { manifestHash: string; commit: string } | null {
+function heldTipLink(record: Pick<TrustRecord, "outcomes"> | null): { manifestHash: string; commit: string } | null {
   const outcome = record?.outcomes.org;
   return outcome?.kind === "stale-signer" && outcome.link !== undefined ? outcome.link : null;
 }
 
-/** Who held a role before: the accepted roles with a record, else every owner and admin the tip's history ever named. */
-export async function priorRoleHolders(git: Git, org: string, branch: string, tip: string): Promise<string[]> {
-  let record: TrustRecord | null;
-  try {
-    record = loadTrustRecord(org, branch);
-  } catch {
-    record = null;
-  }
-  const accepted = record?.state.scopes.org;
+/** Who held a role before: the roles of the accepted org state, and of a held newest change by someone who left. */
+async function priorRoleHolders(git: Git, record: Trusted): Promise<string[]> {
   const names = new Map<string, string>();
   const add = (list: string[]) => {
     for (const u of list) if (!names.has(u.toLowerCase())) names.set(u.toLowerCase(), u);
   };
-  if (accepted !== undefined) {
-    add(roleHolders((await orgStateAt(git, accepted.commit)).roles));
-    // A held newest change by someone who left is what a recovery chains on, and what checking Macs judge it against.
-    const held = heldTipLink(record);
-    if (held !== null) add(roleHolders((await orgStateAt(git, held.commit)).roles));
-  } else {
-    for (const { sha } of await revList(git, ["--full-history", tip, "--", ORG_STORE_REL])) add(roleHolders((await orgStateAt(git, sha)).roles));
-  }
+  const accepted = record.state.scopes.org;
+  if (accepted !== undefined) add(roleHolders((await orgStateAt(git, accepted.commit)).roles));
+  // A held newest change by someone who left is what a recovery chains on, and what checking Macs judge it against.
+  const held = heldTipLink(record);
+  if (held !== null) add(roleHolders((await orgStateAt(git, held.commit)).roles));
   return [...names.values()].sort();
+}
+
+/** What a recovery judges from: this Mac's record, or with none, what the walk from the vouched root accepted. */
+type Trusted = Pick<TrustRecord, "state" | "outcomes" | "choices">;
+
+/** The history's first org links (no prev), each at the oldest commit holding it. */
+async function rootLinks(git: Git, tip: string): Promise<RootLink[]> {
+  return [...(await orgLinksBefore(git, tip)).values()].filter((l) => l.manifest.body.prev === null).map((l) => ({ commit: l.commits.at(-1)!, manifest: l.manifest, hash: l.hash }));
+}
+
+/**
+ * With no trust record: walks the signed chain to `to` under the normal rules from the root the anchor vouches for,
+ * anchored at every scope's first link there. Refuses when the history holds no root or the anchor vouches for none.
+ */
+async function walkFromRoot(o: RecoverInput, to: string): Promise<{ state: TrustState; result: WalkResult }> {
+  const roots = await rootLinks(o.git, to);
+  if (roots.length === 0) refuse("recover-no-signed-state", "The org's history holds no first signed state to check the recovery from");
+  const root = o.anchorRoot === undefined ? null : await o.anchorRoot(roots);
+  if (root === null) {
+    refuse("recover-root-unvouched", "rt can't confirm the org's first signed state, so nothing was signed", "With no trust record on this Mac, a recovery checks the whole signed history from the org's first signed state, and that state needs a vouch that someone with push access cannot fake.");
+  }
+  const scopes: Anchor["scopes"] = {};
+  for (const scope of (await scopesAt(o.git, root.commit)).keys()) {
+    const shown = await o.git.run(["show", `${root.commit}:${manifestPath(scope)}`]);
+    const m = shown.code === 0 ? parseManifest(shown.stdout) : null;
+    if (m !== null && m.body.prev === null) scopes[scope] = { manifestHash: manifestHash(m), seq: m.body.seq };
+  }
+  const state = await anchoredState(o.git, { v: 1, identity: o.identity, branch: o.branch, mark: root.commit, scopes });
+  return { state, result: await walk({ git: o.git, identity: o.identity, branch: o.branch, state, tip: to, live: o.live, choices: [] }) };
+}
+
+/**
+ * Every team the recovery carries must be at the link the walk from the root accepts at the tip, since the recovery hands
+ * it to every Mac it re-anchors. Refuses, naming the newest commit where the team was at its last accepted link.
+ */
+async function assertTeamsAccepted(o: RecoverInput, walked: WalkResult, tip: string, teams: string[]): Promise<void> {
+  const failing: ScopeId[] = [];
+  for (const team of teams) {
+    const scope: ScopeId = `team:${team}`;
+    const shown = await o.git.run(["show", `${tip}:${manifestPath(scope)}`]);
+    const m = shown.code === 0 ? parseManifest(shown.stdout) : null;
+    const outcome = walked.outcomes[scope];
+    if (m === null || outcome?.kind !== "accepted" || outcome.link.manifestHash !== manifestHash(m)) failing.push(scope);
+  }
+  const first = failing[0];
+  if (first === undefined) return;
+  const name = (s: ScopeId) => s.slice("team:".length);
+  const back = await lastAccepted(o.git, tip, first, walked.state.scopes[first]?.manifestHash, teams);
+  refuse(
+    "recover-team-unsigned",
+    `${failing.map(name).join(", ")} ${failing.length === 1 ? "is" : "are"} not at a signed state the org's history vouches for`,
+    `rt walked the signed history and does not accept ${failing.length === 1 ? "its" : "their"} state at the tip. Put ${failing.length === 1 ? "it" : "each"} back to its last accepted state and commit that, then run this again.`,
+    back === null ? undefined : `git -C ${o.dir} checkout ${back} -- mattstack/teams/${name(first)}`,
+  );
+}
+
+/** The newest commit before `tip` that changed the team's folder and holds its manifest `hash` with the files it lists. */
+async function lastAccepted(git: Git, tip: string, scope: ScopeId, hash: string | undefined, teams: string[]): Promise<string | null> {
+  if (hash === undefined) return null;
+  for (const { sha } of (await revList(git, [tip, "--", `mattstack/teams/${scope.slice("team:".length)}`])).slice(0, 200)) {
+    const snap = (await scopesAt(git, sha, teams)).get(scope);
+    const shown = await git.run(["show", `${sha}:${manifestPath(scope)}`]);
+    const m = shown.code === 0 ? parseManifest(shown.stdout) : null;
+    if (snap !== undefined && m !== null && manifestHash(m) === hash && snap.violations.length === 0 && sameFiles(m.body.files, snap.entries)) return sha;
+  }
+  return null;
 }
 
 async function gitPush(dir: string, branch: string, commit: string): Promise<void> {
@@ -104,88 +169,6 @@ async function verifiesWith(m: Manifest, keys: OrgState["keys"]): Promise<boolea
     if ((await fingerprintOf(k).catch(() => null)) === m.body.signer.fingerprint && (await verifySig(signedBytes(m.body), m.sig, m.body.signer.username, bareKey(k)).catch(() => false))) return true;
   }
   return false;
-}
-
-/**
- * Why a team scope is not one `org` vouches for, or null: its files are its manifest's, the manifest is for this org,
- * branch and scope, its signer may sign the team in `org`, and it verifies against `org`'s key directory.
- */
-async function teamUnvouched(git: Git, o: { scope: ScopeId; snap: ScopeSnapshot; org: OrgState; identity: OrgIdentity; branch: string; generation: string | null }): Promise<string | null> {
-  const { scope, snap, org } = o;
-  if (snap.violations.length > 0) return snap.violations[0]!;
-  if (snap.manifestOid === null) return "it has no manifest";
-  const shown = await git.run(["cat-file", "blob", snap.manifestOid]);
-  const m = shown.code === 0 ? parseManifest(shown.stdout) : null;
-  if (m === null) return "its manifest cannot be read";
-  if (m.body.scope !== scope || m.body.branch !== o.branch || m.body.org.host !== o.identity.host || m.body.org.path !== o.identity.path) return "its manifest is for another org, branch or scope";
-  if (!sameFiles(m.body.files, snap.entries)) return "its files are not the ones its manifest lists";
-  // A retired generation's manifest, replayed, must never be recorded for the team that was added back.
-  if (o.generation === null) return "rt could not trace which generation of the team is current";
-  if (m.body.generation !== o.generation) return "its manifest is from a generation of the team that was retired";
-  const refusal = teamLinkRefusal({ org, team: scope.slice("team:".length), signer: m.body.signer.username });
-  if (refusal !== null) return refusal;
-  if (!(await verifiesWith(m, org.keys))) return "its manifest does not verify against the org's key directory";
-  return null;
-}
-
-/** The newest commit before `tip` that changed the team's folder and where the team is one `org` vouches for. */
-async function lastVouched(git: Git, tip: string, scope: ScopeId, org: OrgState, identity: OrgIdentity, branch: string, generation: string | null): Promise<string | null> {
-  const folder = `mattstack/teams/${scope.slice("team:".length)}`;
-  for (const { sha } of (await revList(git, [tip, "--", folder])).slice(0, 200)) {
-    const snap = (await scopesAt(git, sha, Object.keys(org.roles.teams))).get(scope);
-    if (snap !== undefined && (await teamUnvouched(git, { scope, snap, org, identity, branch, generation })) === null) return sha;
-  }
-  return null;
-}
-
-/**
- * With no trust record, the tip's own signed state is the only anchor, so it must be the newest one its history holds: a
- * later link chained on the tip's org link, or on any team's link, means an older state was put back over it (a member
- * replaying a removed owner's roles, keys and team). Refuses, naming nothing to sign.
- */
-async function assertNotReplayed(o: RecoverInput, tip: string, prev: Manifest, atTip: OrgState): Promise<void> {
-  const replayed = (scope: string) => refuse("recover-replayed", `The ${scope} state at the tip is older than one its history holds`, "Someone may have put back an earlier signed state over a later one. Put the later state back, then run this again.");
-  const tipOrg = manifestHash(prev);
-  for (const link of (await orgLinksBefore(o.git, tip)).values()) if (link.manifest.body.prev === tipOrg) replayed("org");
-  for (const team of Object.keys(atTip.roles.teams)) {
-    const scope: ScopeId = `team:${team}`;
-    const shown = await o.git.run(["show", `${tip}:${manifestPath(scope)}`]);
-    const at = shown.code === 0 ? parseManifest(shown.stdout) : null;
-    if (at === null) continue;
-    const hash = manifestHash(at);
-    for (const { sha } of await revList(o.git, ["--full-history", tip, "--", manifestPath(scope)])) {
-      const r = await o.git.run(["show", `${sha}:${manifestPath(scope)}`]);
-      const m = r.code === 0 ? parseManifest(r.stdout) : null;
-      if (m !== null && m.body.prev === hash) replayed(`${team} team's`);
-    }
-  }
-}
-
-/**
- * With no trust record nothing has checked the team scopes, and the recovery carries them to every member it re-anchors,
- * so each must be one the tip's org state vouches for. Refuses, naming the commit to put the first failing team back to.
- */
-async function assertTeamsVouched(o: RecoverInput, tip: string, atTip: OrgState): Promise<void> {
-  const failing: { scope: ScopeId; why: string }[] = [];
-  const links = await orgLinksBefore(o.git, tip);
-  const generations = new Map<ScopeId, string | null>();
-  for (const [scope, snap] of await scopesAt(o.git, tip, Object.keys(atTip.roles.teams))) {
-    if (scope === "org") continue;
-    const generation = await teamGeneration(o.git, tip, scope.slice("team:".length), { links });
-    generations.set(scope, generation);
-    const why = await teamUnvouched(o.git, { scope, snap, org: atTip, identity: o.identity, branch: o.branch, generation });
-    if (why !== null) failing.push({ scope, why });
-  }
-  const first = failing[0];
-  if (first === undefined) return;
-  const back = await lastVouched(o.git, tip, first.scope, atTip, o.identity, o.branch, generations.get(first.scope) ?? null);
-  const folder = `mattstack/teams/${first.scope.slice("team:".length)}`;
-  refuse(
-    "recover-team-unsigned",
-    `${failing.map((f) => f.scope.slice("team:".length)).join(", ")} ${failing.length === 1 ? "is" : "are"} not signed by someone the org's newest signed state vouches for`,
-    `${failing.map((f) => `${f.scope.slice("team:".length)}: ${f.why}.`).join(" ")} Put ${failing.length === 1 ? "it" : "each"} back to its last signed state and commit that, then run this again.`,
-    back === null ? undefined : `git -C ${o.dir} checkout ${back} -- ${folder}`,
-  );
 }
 
 /**
@@ -286,11 +269,18 @@ export async function recoverOrg(o: RecoverInput): Promise<RecoverResult> {
   } catch {
     record = null;
   }
-  // With a record, the recovery chains on the org state this Mac accepted, so every prior role holder is known to it.
-  if (record !== null && record.state.scopes.org?.manifestHash !== manifestHash(prev) && heldTipLink(record)?.manifestHash !== manifestHash(prev)) {
-    refuse("recover-not-walked", "This Mac has not accepted the org's newest signed state yet", "A recovery chains on the state this Mac trusts. Pull the org, then run this again.", "rt team pull");
+  // The recovery chains on the org state this Mac trusts: its record's, or with none, the walk from the vouched root's.
+  const fromRoot = record === null ? await walkFromRoot(o, tip) : null;
+  const trusted: Trusted = record ?? { state: fromRoot!.result.state, outcomes: fromRoot!.result.outcomes, choices: [] };
+  // A record holds what this Mac accepted; a walk's own state also keeps the newest valid link of a scope it does not
+  // accept at the tip, so with no record only its outcome counts.
+  const acceptedOrg = record !== null ? record.state.scopes.org?.manifestHash : trusted.outcomes.org?.kind === "accepted" ? trusted.outcomes.org.link.manifestHash : undefined;
+  if (acceptedOrg !== manifestHash(prev) && heldTipLink(trusted)?.manifestHash !== manifestHash(prev)) {
+    if (record !== null) refuse("recover-not-walked", "This Mac has not accepted the org's newest signed state yet", "A recovery chains on the state this Mac trusts. Pull the org, then run this again.", "rt team pull");
+    const reads = trusted.outcomes.org === undefined ? "" : ` It reads as ${trusted.outcomes.org.kind.replace("-", " ")}.`;
+    refuse("recover-not-walked", "The org's newest signed state does not follow from its first one, so nothing was signed", `rt walked the signed history from the org's first signed state and does not accept the state at the tip.${reads} Put the org back to its last accepted state, then run this again.`);
   }
-  const prior = await priorRoleHolders(git, o.org, o.branch, tip);
+  const prior = await priorRoleHolders(git, trusted);
   const stillIn: string[] = [];
   for (const u of prior) {
     const access = await live.pushAccess(u);
@@ -302,19 +292,14 @@ export async function recoverOrg(o: RecoverInput): Promise<RecoverResult> {
     refuse(
       "recover-owners-remain",
       `${stillIn.join(", ")} still ${stillIn.length === 1 ? "has" : "have"} push access to the org's repo`,
-      record === null
-        ? "Recovery is for an org whose owners and admins are all gone. With no trust record, rt counts everyone the org's history ever named as an owner or admin, so remove their push access on the forge, or ask them to make the change."
-        : "Recovery is for an org whose owners and admins are all gone. Remove their push access on the forge, or ask them to make the change.",
+      "Recovery is for an org whose owners and admins are all gone. Remove their push access on the forge, or ask them to make the change.",
     );
   }
   const listed = await live.forgeKeys(o.caller);
   if (listed === "unknown") refuse("recover-unconfirmed", "rt could not read your signing keys from the forge", "Try again in a moment.");
   if (!listed.map(bareKey).includes(bareKey(o.signer.publicKey))) refuse("recover-key-not-listed", "The forge does not list this Mac's signing key for you yet", "Every Mac checks the recovery against the keys the forge lists.", "rt team keys register");
   if (!(await verifiesWith(prev, atTip.keys))) refuse("recover-no-signed-state", "The org's newest signed state does not verify against its own key directory", "Pull the org repo, then run this again.");
-  if (record === null) {
-    await assertNotReplayed(o, tip, prev, atTip);
-    await assertTeamsVouched(o, tip, atTip);
-  }
+  if (fromRoot !== null) await assertTeamsAccepted(o, fromRoot.result, tip, Object.keys(atTip.roles.teams));
   const teams = atTip.roles.teams;
   const recovered = await recoveredKeys(o, atTip, teams);
   if (o.confirm !== undefined && !(await o.confirm({ owners: o.owners, priorRoleHolders: prior, teams, droppedKeys: recovered.dropped }))) refuse("recover-declined", "You did not confirm, so nothing changed");
@@ -346,11 +331,12 @@ export async function recoverOrg(o: RecoverInput): Promise<RecoverResult> {
     throw err;
   }
   writePending(o.org, o.branch, { ...plan, commit });
-  // Judged before anything leaves this Mac: with a record, by this Mac's own walk from what it accepted.
+  // Judged before anything leaves this Mac, by this Mac's own walk: from what it accepted, or from the vouched root.
   let walked: WalkResult | null = null;
-  if (record !== null) {
-    walked = await walk({ git, identity: o.identity, branch: o.branch, state: record.state, tip: commit, live, choices: record.choices });
-    const outcome = walked.outcomes.org;
+  {
+    const judged = await walk({ git, identity: o.identity, branch: o.branch, state: record?.state ?? fromRoot!.state, tip: commit, live, choices: record?.choices ?? [] });
+    if (record !== null) walked = judged;
+    const outcome = judged.outcomes.org;
     if (outcome?.kind !== "accepted" || outcome.link.commit !== commit) {
       const dropped = await takeBackSignedState(git, { branch: o.branch, commit, to: tip });
       clearPending(o.org, o.branch);
@@ -466,26 +452,23 @@ async function resumeRecovery(o: RecoverInput, pending: Pending): Promise<Recove
   const tip = await (o.originTip ?? ((_d: string, b: string) => fetchedTip(git, b)))(o.dir, o.branch).catch(() => null);
   if (tip === null) throw pushUnknown(new Error("origin did not answer"));
   const onOrigin = tip === commit || (await isAncestor(git, commit, tip).catch(() => false));
-  // Judged and recorded before anything leaves this Mac, as a fresh recovery is.
-  let walked: WalkResult | null = null;
-  let saved: TrustRecord | null = null;
-  if (record === null) {
-    saved = await recordSignedOrigin({ git, org: o.org, identity: o.identity, branch: o.branch, commit });
-  } else if (record.state.start === commit) {
-    saved = record;
-  } else {
-    walked = await walk({ git, identity: o.identity, branch: o.branch, state: record.state, tip: commit, live: o.live, choices: record.choices });
-    const outcome = walked.outcomes.org;
-    if (outcome?.kind !== "accepted" || outcome.link.commit !== commit) {
-      const reads = outcome === undefined ? "" : `The org reads as ${outcome.kind.replace("-", " ")}.`;
-      // On origin, the pull walks it like any other change; never published, it is this Mac's own to take back.
-      if (onOrigin) {
-        clearPending(o.org, o.branch);
-        refuse("recover-not-accepted", "The recovery is on origin, but this Mac's own check does not accept it", reads || undefined, "rt team pull");
-      }
-      return takeBack(o, { commit, parent: pending.tip, recordless, marked: pending.marked, err: new Error(reads || "this Mac's own check does not accept it"), code: "recover-not-accepted", title: "This Mac's own check does not accept the recovery that did not finish, so rt took it back" });
+  // Judged again before anything leaves this Mac, as a fresh recovery is. A recovery made with no record is walked from
+  // the vouched root again, never taken on the record it seeded itself, so a key or an access the forge changed since counts.
+  const judged = recordless ? (await walkFromRoot(o, commit)).result : await walk({ git, identity: o.identity, branch: o.branch, state: record!.state, tip: commit, live: o.live, choices: record!.choices });
+  const walked: WalkResult | null = recordless ? null : judged;
+  const outcome = judged.outcomes.org;
+  if (outcome?.kind !== "accepted" || outcome.link.commit !== commit) {
+    const reads = outcome === undefined ? "" : `The org reads as ${outcome.kind.replace("-", " ")}.`;
+    // On origin, the pull walks it like any other change; never published, it is this Mac's own to take back.
+    if (onOrigin) {
+      clearPending(o.org, o.branch);
+      refuse("recover-not-accepted", "The recovery is on origin, but this Mac's own check does not accept it", reads || undefined, "rt team pull");
     }
+    return takeBack(o, { commit, parent: pending.tip, recordless, marked: pending.marked, err: new Error(reads || "this Mac's own check does not accept it"), code: "recover-not-accepted", title: "This Mac's own check does not accept the recovery that did not finish, so rt took it back" });
   }
+  let saved: TrustRecord | null = null;
+  if (record === null) saved = await recordSignedOrigin({ git, org: o.org, identity: o.identity, branch: o.branch, commit });
+  else if (record.state.start === commit) saved = record;
   if (!onOrigin) {
     // Origin moved off the recovery's line (a teammate's push it does not build on): it can never fast-forward.
     if (!(await isAncestor(git, tip, commit).catch(() => false))) return takeBack(o, { commit, parent: pending.tip, recordless, marked: pending.marked, err: new Error("origin moved since the recovery that did not finish") });
