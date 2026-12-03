@@ -93,6 +93,27 @@ describe("planning", () => {
     expect(plan.branch).toBe("mattstack");
   });
 
+  test("the plan reads every file from the one commit it reviews, even when HEAD moves while the forge answers", async () => {
+    const w = world();
+    const head = w.git("rev-parse", "HEAD").trim();
+    let moved = false;
+    const plan = await planSignedConversion({
+      dir: w.root,
+      admin: "dev1",
+      forgeKeys: async (u) => {
+        if (!moved) {
+          moved = true;
+          writeFileSync(join(w.root, "mattstack/org/arrived.md"), "arrived meanwhile\n");
+          w.git("add", "-A");
+          w.git("commit", "-q", "-m", "arrived meanwhile");
+        }
+        return forgeKeys({ dev1: [dev1.publicKey] })(u);
+      },
+    });
+    expect(plan.head).toBe(head);
+    expect(plan.scopes.flatMap((sc) => sc.files.map((f) => f.path))).not.toContain("mattstack/org/arrived.md");
+  });
+
   test("owners and admins with no signing key are listed, not blocking", async () => {
     const w = world({ owners: ["owner1"], admins: ["dev1"], teams: { widgets: { owners: ["dev2"] } } });
     const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });
@@ -204,6 +225,26 @@ describe("writing", () => {
     await expect(writeSignedConversion({ plan, signer: dev1, confirm: async () => true, push, originTip: async () => plan.head })).rejects.toThrow(/left the conversion in place/);
     expect(readFileSync(join(w.root, "mattstack/org/settings.org.jsonc"), "utf8")).toBe("{}\n// saved while the push was pending\n");
     expect(w.git("rev-parse", "HEAD").trim()).not.toBe(plan.head);
+  });
+
+  test("a switch to another branch at the same commit while the admin confirms is refused", async () => {
+    const w = world();
+    const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });
+    const confirm = async () => {
+      w.git("checkout", "-q", "-b", "trial-x");
+      return true;
+    };
+    await expect(writeSignedConversion({ plan, signer: dev1, confirm })).rejects.toThrow(/changed while you confirmed/);
+    expect(loadTrustRecord("acme", "main")).toBeNull();
+  });
+
+  test("an ancestry check git cannot answer keeps the conversion instead of taking it back", async () => {
+    const w = world();
+    const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });
+    let reads = 0;
+    const originTip = async () => (++reads === 1 ? plan.head : "f".repeat(40));
+    await expect(writeSignedConversion({ plan, signer: dev1, confirm: async () => true, originTip, push: async () => { throw new Error("the connection dropped"); } })).rejects.toThrow(/could not tell whether the push landed/);
+    expect(loadTrustRecord("acme", "main")?.state.start).toBe(w.git("rev-parse", "HEAD").trim());
   });
 
   test("a teammate's push that lands after the review is caught after the confirmation, before anything is signed", async () => {

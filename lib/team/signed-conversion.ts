@@ -65,8 +65,8 @@ function rolesAt(text: string | null): OrgRoles | null {
 
 const sameRoles = (a: OrgRoles | null, b: OrgRoles | null) => JSON.stringify(a) === JSON.stringify(b);
 
-async function lastRolesChange(git: Git): Promise<ConversionPlan["rolesChange"]> {
-  const log = (await read(git, ["log", "--format=%H%x09%an", "HEAD", "--", ORG_STORE_REL])) ?? "";
+async function lastRolesChange(git: Git, head: string): Promise<ConversionPlan["rolesChange"]> {
+  const log = (await read(git, ["log", "--format=%H%x09%an", head, "--", ORG_STORE_REL])) ?? "";
   for (const row of log.split("\n").filter((l) => l !== "")) {
     const [commit, author] = row.split("\t") as [string, string];
     const at = rolesAt(await read(git, ["show", `${commit}:${ORG_STORE_REL}`]));
@@ -77,8 +77,8 @@ async function lastRolesChange(git: Git): Promise<ConversionPlan["rolesChange"]>
 }
 
 /** Each tracked file's last author, from one pass over the history. */
-async function lastAuthors(git: Git): Promise<Map<string, string>> {
-  const log = (await read(git, ["-c", "core.quotePath=false", "log", "--format=%x01%an", "--name-only", "HEAD"])) ?? "";
+async function lastAuthors(git: Git, head: string): Promise<Map<string, string>> {
+  const log = (await read(git, ["-c", "core.quotePath=false", "log", "--format=%x01%an", "--name-only", head])) ?? "";
   const authors = new Map<string, string>();
   let author = "";
   for (const line of log.split("\n")) {
@@ -95,7 +95,10 @@ async function lastAuthors(git: Git): Promise<Map<string, string>> {
  */
 export async function planSignedConversion(o: { dir: string; admin: string; forgeKeys: ForgeKeys; rtCredential?: boolean }): Promise<ConversionPlan> {
   const git = gitAt(o.dir);
-  const marker = parseMarker(await read(git, ["show", `HEAD:${MARKER_REL}`]));
+  // One commit feeds the whole review, so HEAD moving while the forge answers never mixes two states.
+  const head = (await read(git, ["rev-parse", "HEAD"]))?.trim() ?? "";
+  if (head === "") throw new SignedConversionRefusal("The clone has no commit to sign");
+  const marker = parseMarker(await read(git, ["show", `${head}:${MARKER_REL}`]));
   if (marker.kind !== "org") throw new SignedConversionRefusal("This is not a mattstack org repo", `${MARKER_REL} at HEAD does not name an org.`);
   if (marker.layout === SIGNED_LAYOUT) {
     if ((await unpublishedConversion(o.dir)) !== null) {
@@ -104,7 +107,7 @@ export async function planSignedConversion(o: { dir: string; admin: string; forg
     throw new SignedConversionRefusal("This org's data is already signed");
   }
   if (marker.layout !== CONVERTIBLE_LAYOUT) throw new SignedConversionRefusal(`This org is on layout ${marker.layout}`, `Signing starts from layout ${CONVERTIBLE_LAYOUT}. Move the org there first.`);
-  const roles = rolesAt(await read(git, ["show", `HEAD:${ORG_STORE_REL}`]));
+  const roles = rolesAt(await read(git, ["show", `${head}:${ORG_STORE_REL}`]));
   if (roles === null) throw new SignedConversionRefusal("The org store cannot be read", `${ORG_STORE_REL} at HEAD is missing or has a syntax error. Fix it, then run this again.`);
   if (!isOrgAdmin(roleOf(o.admin, roles))) throw new SignedConversionRefusal(`${o.admin} is not an admin or owner of this org`, "Only an org admin or owner signs the org's data into being.");
   const branch = (await read(git, ["symbolic-ref", "-q", "--short", "HEAD"]))?.trim() ?? "";
@@ -127,7 +130,6 @@ export async function planSignedConversion(o: { dir: string; admin: string; forg
   const remote = (await read(git, ["config", "--get", "remote.origin.url"]))?.trim() ?? "";
   const identity = orgIdentityOf(remote);
   if (identity === null) throw new SignedConversionRefusal("rt signs org data only on a GitHub or GitLab repo", "The org's origin is not a repo rt can check signing keys on.");
-  const head = (await read(git, ["rev-parse", "HEAD"]))!.trim();
 
   const people = [...new Set([...roles.owners, ...roles.admins, ...Object.values(roles.teams).flatMap((t) => t.owners)])].sort();
   const keys: KeyDirectory = {};
@@ -140,8 +142,8 @@ export async function planSignedConversion(o: { dir: string; admin: string; forg
   }
 
   const teams = Object.keys(roles.teams).sort();
-  const authors = await lastAuthors(git);
-  const files = ((await read(git, ["-c", "core.quotePath=false", "ls-tree", "-r", "--name-only", "HEAD"])) ?? "").split("\n").filter((l) => l !== "");
+  const authors = await lastAuthors(git, head);
+  const files = ((await read(git, ["-c", "core.quotePath=false", "ls-tree", "-r", "--name-only", head])) ?? "").split("\n").filter((l) => l !== "");
   const byScope = new Map<ScopeId, { path: string; author: string }[]>([["org", []], ...teams.map((t) => [`team:${t}` as ScopeId, []] as [ScopeId, { path: string; author: string }[]])]);
   for (const path of files) byScope.get(scopeOf(path, teams))!.push({ path, author: authors.get(path) ?? "unknown" });
   return {
@@ -152,7 +154,7 @@ export async function planSignedConversion(o: { dir: string; admin: string; forg
     admin: o.admin,
     head,
     roles,
-    rolesChange: await lastRolesChange(git),
+    rolesChange: await lastRolesChange(git, head),
     scopes: [...byScope].map(([scope, f]) => ({ scope, files: f })),
     keys,
     keyless,
@@ -183,10 +185,20 @@ export function conversionReviewBlocks(plan: ConversionPlan): Block[] {
   return blocks;
 }
 
-/** Whether origin holds `commit`: its tip is it, or builds on it (a teammate's push that followed). */
-async function landedOn(git: Git, commit: string, tip: string | null): Promise<boolean> {
-  if (tip === null || tip === "") return false;
-  return tip === commit || (await git.run(["merge-base", "--is-ancestor", commit, tip])).code === 0;
+/**
+ * Whether origin holds `commit`: its tip is it, or builds on it (a teammate's push that followed). Only git's own "not
+ * an ancestor" (exit 1) is a no; any other failure is unknown, and never reads as one.
+ */
+async function landedOn(git: Git, commit: string, tip: string | null): Promise<"yes" | "no" | "unknown"> {
+  if (tip === null || tip === "") return "unknown";
+  if (tip === commit) return "yes";
+  const r = await git.run(["merge-base", "--is-ancestor", commit, tip]);
+  return r.code === 0 ? "yes" : r.code === 1 ? "no" : "unknown";
+}
+
+/** The branch HEAD names, or "" when detached. */
+async function branchOf(git: Git): Promise<string> {
+  return (await read(git, ["symbolic-ref", "-q", "--short", "HEAD"]))?.trim() ?? "";
 }
 
 /** `rtCredential`: name `rt git credential` as the helper, so git uses rt's forge token for origin's host. */
@@ -246,7 +258,7 @@ export async function writeSignedConversion(o: {
     throw new SignedConversionRefusal("Someone published to the org since the review, so nothing was signed", "Run the script again so the review shows what is there now.");
   }
   // What is signed is the index, so a commit or a staged change made while the admin confirmed would be signed unreviewed.
-  if ((await read(git, ["rev-parse", "HEAD"]))?.trim() !== plan.head || (await read(git, ["status", "--porcelain", "--untracked-files=all"])) !== "") {
+  if ((await read(git, ["rev-parse", "HEAD"]))?.trim() !== plan.head || (await branchOf(git)) !== plan.branch || (await read(git, ["status", "--porcelain", "--untracked-files=all"])) !== "") {
     throw new SignedConversionRefusal("The clone changed while you confirmed, so nothing was signed", "Run the script again so the review shows what will be signed.");
   }
   await signAllScopes({ git, identity: plan.identity, branch: plan.branch, signer, keys: plan.keys, markerLayout: SIGNED_LAYOUT });
@@ -257,13 +269,13 @@ export async function writeSignedConversion(o: {
   } catch (err) {
     // A push can land and still report an error (a connection dropped after the ref moved): origin then holds the conversion.
     // When origin cannot be read either, the outcome is unknown: the conversion stays, and a rerun with --write settles it.
-    const tip = await originTip(plan.dir, plan.branch).catch(() => null);
-    if (tip === null || tip === "") {
+    const landed = await landedOn(git, signedAt, await originTip(plan.dir, plan.branch).catch(() => null));
+    if (landed === "unknown") {
       throw new SignedConversionRefusal("rt could not tell whether the push landed, so the conversion stays on this Mac", `${err instanceof Error ? err.message : String(err)}. Run the script again with --write once origin answers: it publishes the conversion, or takes it back if origin moved.`);
     }
-    if (await landedOn(git, signedAt, tip)) return { commit: signedAt, record };
+    if (landed === "yes") return { commit: signedAt, record };
     // Taking it back resets the clone: a commit or a change made while the push was pending keeps the conversion instead.
-    if ((await read(git, ["rev-parse", "HEAD"]))?.trim() !== signedAt || (await read(git, ["status", "--porcelain", "--untracked-files=all"])) !== "") {
+    if ((await read(git, ["rev-parse", "HEAD"]))?.trim() !== signedAt || (await branchOf(git)) !== plan.branch || (await read(git, ["status", "--porcelain", "--untracked-files=all"])) !== "") {
       throw new SignedConversionRefusal("The push did not go through, and the clone has changes made since, so rt left the conversion in place", `${err instanceof Error ? err.message : String(err)}. Move those changes aside or discard them, keeping the conversion commit where it is, then run the script again with --write: it publishes the conversion, or takes it back if origin moved.`);
     }
     await dropSignedState(git, plan.head);
@@ -307,18 +319,20 @@ export async function resumeSignedConversion(o: { dir: string; org: string; bran
   const originTip = o.originTip ?? ((d: string, b: string) => fetchOriginTip(d, b, rtCredential));
   const parent = (await read(git, ["rev-parse", `${o.head}^`]))?.trim() ?? "";
   const tip = await originTip(o.dir, o.branch);
-  if (await landedOn(git, o.head, tip)) return { published: o.head };
+  const landed = await landedOn(git, o.head, tip);
+  if (landed === "yes") return { published: o.head };
+  if (landed === "unknown" && tip !== "" && tip !== parent) throw new SignedConversionRefusal("rt could not tell whether origin holds the stopped conversion, so it stays on this Mac", "Run the script again with --write once git and origin answer.");
   if (tip === parent) {
     try {
       await (o.push ?? ((d, b) => gitPush(d, b, rtCredential, o.head)))(o.dir, o.branch);
       return { published: o.head };
     } catch (err) {
-      if (await landedOn(git, o.head, await originTip(o.dir, o.branch).catch(() => null))) return { published: o.head };
+      if ((await landedOn(git, o.head, await originTip(o.dir, o.branch).catch(() => null))) === "yes") return { published: o.head };
       throw new SignedConversionRefusal("The push did not go through, so the conversion is still waiting on this Mac", `${err instanceof Error ? err.message : String(err)}. Run the script again with --write to retry.`);
     }
   }
   // Taking it back resets the clone, so it must still be exactly the stopped conversion, with nothing made since.
-  if ((await read(git, ["rev-parse", "HEAD"]))?.trim() !== o.head || (await read(git, ["status", "--porcelain", "--untracked-files=all"])) !== "") {
+  if ((await read(git, ["rev-parse", "HEAD"]))?.trim() !== o.head || (await branchOf(git)) !== o.branch || (await read(git, ["status", "--porcelain", "--untracked-files=all"])) !== "") {
     throw new SignedConversionRefusal("Origin moved since the stopped conversion, but the clone has changes or commits made since, so rt left it as it is", "Move those changes aside or discard them, keeping the conversion commit where it is, then run the script again with --write.");
   }
   await dropSignedState(git, parent);
