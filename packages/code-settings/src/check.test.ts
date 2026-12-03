@@ -55,6 +55,27 @@ describe('compileCode', () => {
     expect(compiled.ok).toBe(false);
   });
 
+  test('a top-level await is refused at the await, since the sandbox cannot load it', () => {
+    for (const source of [
+      `await Promise.resolve(1);\nexport default function (): string | null { return null; }\n`,
+      `for await (const x of []) {}\nexport default function (): string | null { return null; }\n`,
+      `await using x = { async [Symbol.asyncDispose]() {} };\nexport default function (): string | null { return null; }\n`,
+    ]) {
+      const compiled = compileCode(source);
+      expect(compiled.ok).toBe(false);
+      if (compiled.ok) continue;
+      expect(compiled.diagnostics[0]).toMatchObject({ line: 1, column: 1 });
+      expect(compiled.diagnostics[0]!.message).toMatch(/await/);
+    }
+  });
+
+  test('await inside an async function is not a top-level await', () => {
+    const compiled = compileCode(
+      `async function later() { await Promise.resolve(1); }\nvoid later;\nexport default function (): string | null { return null; }\n`
+    );
+    expect(compiled.ok).toBe(true);
+  });
+
   test('a dynamic import is refused', () => {
     const compiled = compileCode(
       `export default function () { void import("node:fs"); return null; }`

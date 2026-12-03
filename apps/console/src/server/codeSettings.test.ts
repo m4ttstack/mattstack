@@ -178,6 +178,7 @@ describe('GET /api/settings/code/:key', () => {
       readOnlyReason: null,
       diagnostics: [],
       unpublished: null,
+      file: `mattstack/teams/widgets/code/${KEY}.ts`,
     });
   });
 
@@ -294,6 +295,66 @@ describe('GET /api/settings/code/:key', () => {
     world();
     const res = await app().app.request(
       new Request(`${URL_BASE}/${KEY}?team=widgets`, {
+        headers: { host: 'board.example.test' },
+      })
+    );
+    expect(res.status).toBe(403);
+  });
+});
+
+describe('GET /api/settings/code', () => {
+  type List = {
+    team: string | null;
+    settings: { key: string; signature: unknown; state: string | null }[];
+    replaced: Record<string, { by: string[]; still: string[] }>;
+  };
+  const list = async (a: ReturnType<typeof app>['app']) =>
+    (await (await a.request(send('GET', '?team=widgets'))).json()) as List;
+
+  it('lists the four board code settings with their signatures and state', async () => {
+    world();
+    const body = await list(app().app);
+    expect(body.team).toBe('widgets');
+    expect(body.settings.map(s => s.key)).toEqual([
+      'board.code.ready',
+      'board.code.readyActions',
+      'board.code.authorTurn',
+      'board.code.reviewerTurn',
+    ]);
+    expect(body.settings[0]).toMatchObject({
+      signature: { params: ['CodeMR', 'CodeCtx'], returns: 'string | null' },
+      state: 'none',
+    });
+    expect(body.replaced).toEqual({});
+  });
+
+  it('names the old key a saved function replaces', async () => {
+    world();
+    const { app: a } = app();
+    const saved = await a.request(
+      send('PUT', `/${KEY}`, { ts: VALID_TS, team: 'widgets' })
+    );
+    expect(saved.status).toBe(200);
+    // Code runs only once signed: stand in for the push and acceptance.
+    signedCopy({
+      [codeRel('ts')]: readFileSync(codePath('ts'), 'utf8'),
+      [codeRel('js')]: readFileSync(codePath('js'), 'utf8'),
+    });
+    const body = await list(a);
+    expect(body.settings.find(s => s.key === KEY)?.state).toBe('ok');
+    expect(body.replaced).toEqual({ 'board.ready': { by: [KEY], still: [] } });
+  });
+
+  it('refuses a team name that is not one', async () => {
+    world();
+    const res = await app().app.request(send('GET', '?team=../org'));
+    expect(res.status).toBe(400);
+  });
+
+  it('refuses a request that is not local', async () => {
+    world();
+    const res = await app().app.request(
+      new Request(`${URL_BASE}?team=widgets`, {
         headers: { host: 'board.example.test' },
       })
     );
@@ -509,6 +570,20 @@ describe('the design fixture', () => {
     expect(res.status).toBe(403);
     expect(existsSync(codePath('ts'))).toBe(false);
   });
+
+  it('still checks and previews an edit, and refuses a removal', async () => {
+    world();
+    const { app: a, pushOrg } = app({ readOnly: true });
+    const check = await a.request(
+      send('POST', `/${KEY}/check`, { ts: VALID_TS })
+    );
+    const preview = await a.request(
+      send('POST', `/${KEY}/preview`, { ts: VALID_TS })
+    );
+    const del = await a.request(send('DELETE', `/${KEY}?team=widgets`));
+    expect([check.status, preview.status, del.status]).toEqual([200, 200, 403]);
+    expect(pushOrg).not.toHaveBeenCalled();
+  });
 });
 
 describe('refusal order and edges', () => {
@@ -708,6 +783,22 @@ describe('code too large to save', () => {
       ['POST', `/${KEY}/check`, { ts: huge }],
       ['POST', `/${KEY}/preview`, { ts: huge }],
       ['PUT', `/${KEY}`, { ts: huge, team: 'widgets' }],
+    ] as const) {
+      const res = await a.request(send(method, path, body));
+      expect(res.status).toBe(413);
+    }
+    expect(existsSync(codePath('ts'))).toBe(false);
+    expect(pushOrg).not.toHaveBeenCalled();
+  });
+
+  it('a body past the limit is refused before it is parsed, even with short code', async () => {
+    world();
+    const { app: a, pushOrg } = app();
+    const padding = 'x'.repeat(1024 * 1024);
+    for (const [method, path, body] of [
+      ['POST', `/${KEY}/check`, { ts: VALID_TS, padding }],
+      ['POST', `/${KEY}/preview`, { ts: VALID_TS, padding }],
+      ['PUT', `/${KEY}`, { ts: VALID_TS, team: 'widgets', padding }],
     ] as const) {
       const res = await a.request(send(method, path, body));
       expect(res.status).toBe(413);

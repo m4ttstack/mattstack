@@ -87,6 +87,7 @@ import {
 import { codePreviewResponse } from './code/preview.ts';
 import type { ServedRow } from './code/to-code-mr.ts';
 import { codeTypesResponse } from './code/types-route.ts';
+import { teamCodeOwner, visibleWarnings } from './code/viewer.ts';
 import {
   NO_REVIEW_CHANNEL,
   ownerRulesFromApprovalState,
@@ -3008,7 +3009,7 @@ const httpServer = Bun.serve({
             scopeUncoveredSections: snapshot.scopeUncoveredSections,
             scopeKnownSections: snapshot.scopeKnownSections,
             staleAfterDays: config.staleAfterDays,
-            codeWarnings,
+            codeWarnings: visibleWarnings(codeWarnings, teamCodeOwner()),
             readyCanMatch,
             tabs: config.tabs,
           }),

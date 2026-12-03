@@ -93,7 +93,7 @@ import { isDeepStrictEqual } from "util";
 import { assertNotRealStoreInTest } from "../test-isolation.ts";
 import { baselinesOf, baselinesToRecord, currentStoreName, MIGRATED_PROP, olderStoreNames, readSection } from "./migrate.ts";
 import { activeTeam, readOrgRoles } from "./active-team.ts";
-import { codeReplacing } from "./code.ts";
+import { codeReplaceable, codeReplacing } from "./code.ts";
 import { machineSettingsPath, orgDir, orgSettingsPath, orgsDir, teamSettingsPath, userSettingsPath } from "./paths.ts";
 import { getDef, isMigrated, isRetiredKey, type SettingDef, type SettingScope } from "./registry-machinery.ts";
 import { orgOwnersAsk, roleOf, writeRefusalFor, type OrgRole } from "./org-roles.ts";
@@ -224,8 +224,11 @@ export function setSetting(key: string, value: unknown, scope: SettingScope, opt
   if (scope === "team" || scope === "user") {
     const team = scope === "team" ? (opts.team ?? activeTeam().team) : activeTeam().team;
     const replacing = codeReplacing(key, team);
-    if (replacing.length > 0)
+    const still = codeReplaceable(key).filter((k) => !replacing.includes(k));
+    if (replacing.length > 0 && still.length === 0)
       notify({ text: `The ${team} team's code for ${replacing.join(" and ")} replaces ${key}, so this value changes nothing on the board. Change the team code instead.` });
+    else if (replacing.length > 0)
+      notify({ text: `The ${team} team's code for ${replacing.join(" and ")} replaces that part of ${key}; ${still.join(" and ")} still uses this value.` });
   }
 
   shareTip("saved", key, scope, storePath);

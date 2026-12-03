@@ -51,6 +51,10 @@ export const importWall = {
       message: `Import from '${KIT}/lazy' instead.`,
     },
     {
+      group: ['monaco-editor', 'monaco-editor/*'],
+      message: `Import from '${KIT}/lazy' instead.`,
+    },
+    {
       group: ['recharts', 'recharts/*'],
       message: `Import from '${KIT}/charts' instead.`,
     },
