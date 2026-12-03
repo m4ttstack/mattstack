@@ -386,11 +386,12 @@ turn team sync off; run `bun scripts/move-to-signed-data.ts <clone-dir>
 --admin <username>` and read the review (the roles block first, then every
 file and who last changed it; owners and admins with no key yet are
 listed); run it again with `--write`, which asks before it signs every scope
-in one commit, writes your own trust record, pushes, and pins the conversion
-commit on the forge (a GitHub repository variable, or on GitLab a CI/CD
-variable on the project's group); turn sync back on. Only a repo admin (on
-GitLab, an Owner of the project's group) can write the pin, so if the script
-says the forge refused it, a repo admin runs `rt team pin-root`.
+in one commit, writes your own trust record, pushes, and on a GitLab
+project in a group pins the conversion commit in a CI/CD variable on the
+group; turn sync back on. Only an Owner of the group can write the pin, so
+if the script says GitLab refused it, a group Owner runs `rt team pin-root`.
+GitHub and a GitLab personal namespace keep no pin, so a recovery there needs
+a Mac that trusts the org.
 Each member's Mac accepts the conversion once, judged by its own roles from
 before the conversion; a Mac that cannot asks for an anchor, which an admin
 issues with `rt team anchor issue <username>`.
