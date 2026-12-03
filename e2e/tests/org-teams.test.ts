@@ -3,7 +3,7 @@ import { execFileSync } from "child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
 import { gitAt } from "../../lib/team/signing/git.ts";
-import { recordSignedOrigin, signAllScopes } from "../../lib/team/signing/sign-all.ts";
+import { commitSignedState, recordSignedOrigin, signAllScopes } from "../../lib/team/signing/sign-all.ts";
 import { fileSigner } from "../../lib/team/signing/sshsig.ts";
 import { createTestHome, rt } from "../harness.ts";
 
@@ -149,9 +149,10 @@ describe("a signed org (layout 6)", () => {
     process.env.HOME = home;
     try {
       const repo = gitAt(dir);
-      await signAllScopes({ git: repo, identity, branch: "mattstack", signer, keys: { dev1: [signer.publicKey] }, markerLayout: 6 });
-      git("commit", "-q", "-m", "sign");
-      await recordSignedOrigin({ git: repo, org: "acme", identity, branch: "mattstack", commit: git("rev-parse", "HEAD").trim() });
+      const parent = git("rev-parse", "HEAD").trim();
+      const { tree } = await signAllScopes({ git: repo, base: parent, identity, branch: "mattstack", signer, keys: { dev1: [signer.publicKey] }, markerLayout: 6 });
+      const commit = await commitSignedState(repo, dir, "sign", { tree, branch: "mattstack", parent });
+      await recordSignedOrigin({ git: repo, org: "acme", identity, branch: "mattstack", commit });
     } finally {
       process.env.HOME = prior;
     }
