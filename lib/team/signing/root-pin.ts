@@ -1,7 +1,9 @@
 /**
- * The root pin: the commit of an org's first signed link, kept in a forge setting only a repo admin can write (a GitHub
- * repository variable, a GitLab project variable). A recovery from a Mac with no trust record walks the signed history
- * from the root this pin names, so someone with push access cannot hand it a history of their own.
+ * The root pin: the commit of an org's first signed link, kept in a forge setting only a repo admin can write. On GitHub
+ * it is a repository variable. On GitLab, where a project Maintainer can write project variables, it is a CI/CD variable
+ * on the project's group, which only the group's Owners can read or write, keyed by the project's id; a project in a
+ * personal namespace has no group, so it falls back to a project variable. A recovery from a Mac with no trust record
+ * walks the signed history from the root this pin names, so someone with push access cannot hand it a history of their own.
  */
 
 import type { Probes } from "../../setup/probes.ts";
@@ -18,24 +20,44 @@ export type RootPin = { kind: "pinned"; commit: string } | { kind: "absent" } | 
 
 const SHA_RE = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 
-const variables = (ref: ForgeRef) => `${repoPath(ref)}${ref.provider === "github" ? "/actions/variables" : "/variables"}`;
+/** Where the pin lives: the variables collection and the variable's name in it. */
+type PinPlace = { provider: ForgeRef["provider"]; variables: string; key: string };
+
+async function pinPlace(p: Probes, ref: ForgeRef): Promise<PinPlace | { failed: string }> {
+  if (ref.provider === "github") return { provider: "github", variables: `${repoPath(ref)}/actions/variables`, key: ROOT_PIN_NAME };
+  const r = await forgeCall(p, ref, { method: "GET", path: repoPath(ref) });
+  const project = r.code === 0 ? (parseJson(r.stdout) as { id?: unknown; namespace?: { id?: unknown; kind?: unknown } } | null) : null;
+  const id = project?.id;
+  const ns = project?.namespace;
+  if (typeof id !== "number") return { failed: r.code === 0 ? "GitLab did not say which project this is" : failureText(r) };
+  if (ns?.kind === "group" && typeof ns.id === "number") return { provider: "gitlab", variables: `groups/${ns.id}/variables`, key: `${ROOT_PIN_NAME}_${id}` };
+  if (ns?.kind === "user") return { provider: "gitlab", variables: `${repoPath(ref)}/variables`, key: ROOT_PIN_NAME };
+  return { failed: "GitLab did not say which group holds this project" };
+}
 
 export async function readRootPin(p: Probes, ref: ForgeRef): Promise<RootPin> {
-  const r = await forgeCall(p, ref, { method: "GET", path: `${variables(ref)}/${ROOT_PIN_NAME}` });
+  const place = await pinPlace(p, ref);
+  if ("failed" in place) return { kind: "unreadable", why: place.failed };
+  const r = await forgeCall(p, ref, { method: "GET", path: `${place.variables}/${place.key}` });
   if (r.code !== 0) return failureKind(r) === "missing" ? { kind: "absent" } : { kind: "unreadable", why: failureText(r) };
   const value = (parseJson(r.stdout) as { value?: unknown } | null)?.value;
-  if (typeof value !== "string" || !SHA_RE.test(value.trim())) return { kind: "unreadable", why: `the forge's ${ROOT_PIN_NAME} setting does not name a commit` };
+  if (typeof value !== "string" || !SHA_RE.test(value.trim())) return { kind: "unreadable", why: `the forge's ${place.key} setting does not name a commit` };
   return { kind: "pinned", commit: value.trim() };
 }
 
-/** Sets the pin to `commit`, replacing one already there; the forge lets only a repo admin write it. */
+/** Sets the pin to `commit`, replacing one already there; the forge lets only a repo admin (a GitLab group Owner) write it. */
 export async function writeRootPin(p: Probes, ref: ForgeRef, commit: string): Promise<"written" | { refused: string }> {
-  const replace = ref.provider === "github"
-    ? await forgeCall(p, ref, { method: "PATCH", path: `${variables(ref)}/${ROOT_PIN_NAME}`, body: { name: ROOT_PIN_NAME, value: commit } })
-    : await forgeCall(p, ref, { method: "PUT", path: `${variables(ref)}/${ROOT_PIN_NAME}`, body: { value: commit } });
+  const place = await pinPlace(p, ref);
+  if ("failed" in place) return { refused: place.failed };
+  const replace = place.provider === "github"
+    ? await forgeCall(p, ref, { method: "PATCH", path: `${place.variables}/${place.key}`, body: { name: place.key, value: commit } })
+    : await forgeCall(p, ref, { method: "PUT", path: `${place.variables}/${place.key}`, body: { value: commit } });
   if (replace.code === 0) return "written";
   if (failureKind(replace) !== "missing") return { refused: failureText(replace) };
-  const create = await forgeCall(p, ref, { method: "POST", path: variables(ref), body: ref.provider === "github" ? { name: ROOT_PIN_NAME, value: commit } : { key: ROOT_PIN_NAME, value: commit } });
+  const body = place.provider === "github"
+    ? { name: place.key, value: commit }
+    : { key: place.key, value: commit, description: `mattstack: the first signed commit of the org data in ${ref.owner}/${ref.repo}` };
+  const create = await forgeCall(p, ref, { method: "POST", path: place.variables, body });
   return create.code === 0 ? "written" : { refused: failureText(create) };
 }
 
