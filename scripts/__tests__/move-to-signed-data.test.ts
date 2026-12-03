@@ -16,7 +16,7 @@ import { walk } from "../../lib/team/signing/walk.ts";
 import { FakeLiveChecks } from "../../lib/team/signing/__tests__/chain-world.ts";
 import { makeKey } from "../../lib/team/signing/__tests__/keys.ts";
 import { renderPlain } from "../../lib/ui/out-plain.ts";
-import { bootstrappedPath } from "../../packages/rt-client/src/settings/trust-paths.ts";
+import { bootstrappedPath, trustOrgDir, trustRecordPath } from "../../packages/rt-client/src/settings/trust-paths.ts";
 
 setDefaultTimeout(120_000);
 
@@ -335,6 +335,31 @@ describe("writing", () => {
     expect(await resumeSignedConversion({ ...stopped!, dir: w.root })).toEqual({ published: done.commit });
     expect(w.atOrigin("rev-parse", "main").trim()).toBe(done.commit);
     expect(w.git("rev-parse", "HEAD").trim()).toBe(onTop);
+  });
+
+  test("a conversion that stopped before its trust record was saved is found from its intent and published", async () => {
+    const w = world();
+    const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });
+    const done = await writeSignedConversion({ plan, signer: dev1, confirm: async () => true, push: async () => undefined });
+    if (!("commit" in done)) throw new Error("declined");
+    // What a stop between the commit and the record leaves: the commit and its intent, no record, no marker.
+    rmSync(trustRecordPath("acme", "main"), { force: true });
+    rmSync(bootstrappedPath("acme"), { force: true });
+    writeFileSync(join(trustOrgDir("acme"), "conversion-pending"), `${JSON.stringify({ branch: "main", parent: plan.head, admin: "dev1" })}\n`);
+    const stopped = await unpublishedConversion(w.root);
+    expect(stopped).toMatchObject({ head: done.commit });
+    expect(loadTrustRecord("acme", "main")?.state.start).toBe(done.commit);
+    expect(await resumeSignedConversion({ ...stopped!, dir: w.root })).toEqual({ published: done.commit });
+    expect(w.atOrigin("rev-parse", "main").trim()).toBe(done.commit);
+  });
+
+  test("a layout 6 commit with no intent and no record is never taken for a stopped conversion", async () => {
+    const w = world();
+    const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });
+    await writeSignedConversion({ plan, signer: dev1, confirm: async () => true, push: async () => undefined });
+    rmSync(trustRecordPath("acme", "main"), { force: true });
+    rmSync(join(trustOrgDir("acme"), "conversion-pending"), { force: true });
+    expect(await unpublishedConversion(w.root)).toBeNull();
   });
 
   test("a stopped conversion behind a teammate's push is taken back, record and marker too, so it can run again", async () => {
