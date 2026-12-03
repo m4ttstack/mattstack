@@ -4,6 +4,7 @@ import { join } from "path";
 import { cleanupOrgWorlds } from "../../lib/team/__tests__/org-world.ts";
 import { chainWorld, keysEdit, rolesEdit, setTitle, type ChainWorld } from "../../lib/team/signing/__tests__/chain-world.ts";
 import { walkToHead } from "../../lib/team/signing/__tests__/records.ts";
+import { manifestHash } from "../../lib/team/signing/manifest.ts";
 import { loadTrustRecord, readTrustRecordText, saveTrustRecord } from "../../lib/team/signing/trust-store.ts";
 import { trustBranchDir } from "../../packages/rt-client/src/settings/trust-paths.ts";
 import { captureOut } from "../../lib/ui/__tests__/capture-out.ts";
@@ -126,6 +127,27 @@ describe("rt team adopt", () => {
     }
     expect(cap.stdout()).toContain(`seq 2 by dev2 in ${theirs.slice(0, 12)}`);
     expect(cap.stdout()).not.toContain("seq 7");
+  });
+
+  test("a stopped restore of a team re-created after the shared link previews the new team's chain, the one the walk accepts", async () => {
+    const w = await chainWorld();
+    await owner(w);
+    await w.change({ scope: "team:widgets", edit: setTitle("mine"), signer: "dev2" });
+    publish(w);
+    await walkToHead(w);
+    w.git_("reset", "-q", "--hard", w.conversion);
+    await w.change({ scope: "org", edit: (root) => { rolesEdit((r) => { delete r.teams.widgets; })(root); rmSync(join(root, "mattstack/teams/widgets"), { recursive: true }); }, signer: "owner1" });
+    const readded = await w.change({ scope: "org", edit: rolesEdit((r) => { r.teams.widgets = { owners: ["dev2"] }; }), signer: "owner1" });
+    const reborn = (await w.change({ scope: "team:widgets", edit: setTitle("new 1"), signer: "dev2", prev: null, generation: manifestHash(readded.manifest) })).commit;
+    publish(w);
+    await walkToHead(w);
+    const cap = captureOut();
+    try {
+      await teamAdopt(["widgets"], {}, deps(w, { confirm: false })).catch(() => undefined);
+    } finally {
+      cap.restore();
+    }
+    expect(cap.stdout()).toContain(`seq 1 by dev2 in ${reborn.slice(0, 12)}`);
   });
 
   test("a chain that no longer names the caller as an org owner is refused with the way out", async () => {

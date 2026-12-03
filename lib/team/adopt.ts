@@ -18,7 +18,7 @@ import { isAncestor, type Git } from "./signing/git.ts";
 import { manifestHash, manifestPath, parseManifest } from "./signing/manifest.ts";
 import { orgStateAt } from "./signing/org-state.ts";
 import { applyWalk, loadTrustRecord, readTrustRecordText, type TrustRecord } from "./signing/trust-store.ts";
-import type { LiveChecks, Manifest, OrgIdentity, ScopeId } from "./signing/types.ts";
+import type { LiveChecks, Manifest, OrgIdentity, ScopeId, TrustState } from "./signing/types.ts";
 import type { Choice, WalkResult } from "./signing/walk.ts";
 import { walk } from "./signing/walk.ts";
 
@@ -81,7 +81,10 @@ export async function findStuck(c: AdoptContext, record: TrustRecord, scope: Sco
       for (let at: Seen | undefined = from; at !== undefined; at = at.manifest.body.prev === null ? undefined : inHistory.get(at.manifest.body.prev)) if (at.hash === fork?.hash) return true;
       return false;
     };
-    const newest = [...inHistory.values()].sort((a, b) => b.manifest.body.seq - a.manifest.body.seq).find(reaches);
+    // The link the pick's own walk accepts, so a team the history re-created after the shared link previews as itself.
+    const walked = await walk({ git: c.git, identity: c.identity, branch: c.branch, state: await restoreState(c, record), tip: c.tip, live: c.live, choices: record.choices });
+    const accepted = walked.outcomes[scope];
+    const newest = (accepted?.kind === "accepted" ? inHistory.get(accepted.link.manifestHash) : undefined) ?? [...inHistory.values()].sort((a, b) => b.manifest.body.seq - a.manifest.body.seq).find(reaches);
     if (fork === undefined || newest === undefined || chain[0] === undefined) return { kind: "none" };
     const mine = chain.slice(0, chain.indexOf(fork)).map((l) => ({ seq: l.manifest.body.seq, signer: l.manifest.body.signer.username }));
     const theirs: Seen[] = [];
@@ -134,6 +137,27 @@ async function chainsThrough(c: AdoptContext, scope: ScopeId, hash: string, keep
   return false;
 }
 
+/**
+ * The state a stopped restore walks from: back to links this Mac already accepted and the history still holds, marked
+ * where they meet the history, so the walk judges everything after that point, merges and their foreign sides included,
+ * by the normal rules. The preview and the pick both walk from it, so the preview shows what the pick accepts.
+ */
+async function restoreState(c: AdoptContext, before: TrustRecord): Promise<TrustState> {
+  const scopes: Anchor["scopes"] = {};
+  const found: string[] = [];
+  for (const s of Object.keys(before.state.scopes) as ScopeId[]) {
+    const chain = await acceptedChain(c, before, s);
+    const inHistory = await manifestsIn(c.git, c.tip, s);
+    const at = chain.find((l) => inHistory.has(l.hash));
+    if (at !== undefined) {
+      scopes[s] = { manifestHash: at.hash, seq: at.manifest.body.seq };
+      found.push(inHistory.get(at.hash)!.commit);
+    }
+  }
+  const mark = (await relocationMark(c.git, found)) ?? c.tip;
+  return anchoredState(c.git, { v: 1, identity: c.identity, branch: c.branch, mark, scopes, foreign: before.state.foreign });
+}
+
 /** The one commit of `commits` every other one is an ancestor of, or null when they do not lie on one line. */
 async function relocationMark(git: Git, commits: string[]): Promise<string | null> {
   for (const candidate of commits) {
@@ -184,21 +208,7 @@ export async function adoptPick(c: AdoptContext, o: { scope: ScopeId; stuck: Exc
     const choices: Choice[] = [...before.choices.filter((x) => !(x.kind === "fork" && x.scope === o.scope)), { scope: o.scope, kind: "fork", keep: o.keep }];
     next = { ...before, state, local: {}, outcomes: {}, serve: {}, choices, adopted: [...before.adopted, adoption] };
   } else {
-    // Back to links this Mac already accepted and the history still holds, marked where they meet the history, so the
-    // walk judges everything after that point, merges and their foreign sides included, by the normal rules.
-    const scopes: Anchor["scopes"] = {};
-    const found: string[] = [];
-    for (const s of Object.keys(before.state.scopes) as ScopeId[]) {
-      const chain = await acceptedChain(c, before, s);
-      const inHistory = await manifestsIn(c.git, c.tip, s);
-      const at = chain.find((l) => inHistory.has(l.hash));
-      if (at !== undefined) {
-        scopes[s] = { manifestHash: at.hash, seq: at.manifest.body.seq };
-        found.push(inHistory.get(at.hash)!.commit);
-      }
-    }
-    const mark = (await relocationMark(c.git, found)) ?? c.tip;
-    const state = await anchoredState(c.git, { v: 1, identity: c.identity, branch: c.branch, mark, scopes, foreign: before.state.foreign });
+    const state = await restoreState(c, before);
     next = { ...before, state, local: {}, outcomes: {}, serve: {}, choices: before.choices, adopted: [...before.adopted, adoption] };
   }
   // Judged in memory first: a pick the walk does not accept never reaches the record.
