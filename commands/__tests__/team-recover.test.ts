@@ -13,6 +13,7 @@ import { walk } from "../../lib/team/signing/walk.ts";
 import { updateTeamLocal } from "../../lib/team/team-local.ts";
 import { captureOut } from "../../lib/ui/__tests__/capture-out.ts";
 import { realRecoverDeps, teamRecover, type RecoverDeps } from "../team-recover.ts";
+import { pinnedRootAnchor } from "../../lib/team/recover.ts";
 
 setDefaultTimeout(120_000);
 afterEach(() => cleanupOrgWorlds());
@@ -24,7 +25,7 @@ async function world() {
   updateTeamLocal(w.p, "acme", { forgeUsername: "itadmin" });
   const printed: string[] = [];
   const reviews: string[] = [];
-  const deps: RecoverDeps = { probes: w.p, print: (s) => printed.push(s), identity: () => w.identity, live: async () => w.live, signer: async () => itadmin, isTTY: () => true, confirm: async (question) => { reviews.push(question); return true; }, anchorRoot: async (roots) => roots.find((r) => r.commit === w.conversion) ?? null };
+  const deps: RecoverDeps = { probes: w.p, print: (s) => printed.push(s), identity: () => w.identity, live: async () => w.live, signer: async () => itadmin, isTTY: () => true, confirm: async (question) => { reviews.push(question); return true; }, anchorRoot: pinnedRootAnchor(async () => ({ kind: "pinned", commit: w.conversion })) };
   return { w, deps, printed, reviews };
 }
 
@@ -111,6 +112,20 @@ describe("rt team recover", () => {
     await expect(teamRecover(["--owners", "itadmin", "--yes"], {}, { ...deps, anchorRoot: async () => null })).rejects.toMatchObject({ code: "recover-root-unvouched" });
     expect(head(w)).toBe(before);
     expect(loadTrustRecord("acme", "main")).toBeNull();
+  });
+
+  test("with no record, a root pin the forge does not hold, or cannot read, refuses and says why", async () => {
+    const { w, deps } = await world();
+    gone(w, "owner1", "dev1");
+    await expect(teamRecover(["--owners", "itadmin", "--yes"], {}, { ...deps, anchorRoot: pinnedRootAnchor(async () => ({ kind: "absent" })) })).rejects.toMatchObject({ code: "recover-root-unpinned", why: expect.stringContaining("MATTSTACK_SIGNED_ROOT") });
+    await expect(teamRecover(["--owners", "itadmin", "--yes"], {}, { ...deps, anchorRoot: pinnedRootAnchor(async () => ({ kind: "unreadable", why: "HTTP 502" })) })).rejects.toMatchObject({ code: "recover-root-unpinned", why: expect.stringContaining("HTTP 502") });
+    expect(loadTrustRecord("acme", "main")).toBeNull();
+  });
+
+  test("with no record, a history whose first signed state is not the pinned root is refused", async () => {
+    const { w, deps } = await world();
+    gone(w, "owner1", "dev1");
+    await expect(teamRecover(["--owners", "itadmin", "--yes"], {}, { ...deps, anchorRoot: pinnedRootAnchor(async () => ({ kind: "pinned", commit: "f".repeat(40) })) })).rejects.toMatchObject({ code: "recover-root-unvouched", message: expect.stringContaining("pinned") });
   });
 
   test("a stopped recovery from a Mac with no record is walked from the root again before it is pushed, so a key the forge dropped meanwhile never reaches origin", async () => {

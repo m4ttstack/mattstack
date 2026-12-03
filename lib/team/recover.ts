@@ -18,6 +18,7 @@ import { childEnv, runCapture } from "../subprocess.ts";
 import { KEYS_REL, manifestHash, manifestPath, parseManifest, sameFiles, serializeManifest, signedBytes } from "./signing/manifest.ts";
 import { orgStateAt } from "./signing/org-state.ts";
 import { anchoredState, type Anchor } from "./signing/anchor.ts";
+import { ROOT_PIN_NAME, type RootPin } from "./signing/root-pin.ts";
 import { orgLinksBefore } from "./signing/generation.ts";
 import type { OrgState } from "./signing/authority.ts";
 import { isAncestor, revList, type Git } from "./signing/git.ts";
@@ -58,6 +59,21 @@ export type RootLink = { commit: string; manifest: Manifest; hash: string };
 
 /** Vouches for the root a recovery with no trust record walks from: the one it vouches for, or null. */
 export type RootAnchor = (roots: RootLink[]) => Promise<RootLink | null>;
+
+const PIN_STEP = `An org admin who is also a repo admin pins it from a Mac that trusts the org: bun scripts/move-to-signed-data.ts <org clone> --admin <username> --pin-root.`;
+
+/**
+ * The root the forge's pin names, a setting only a repo admin can write. A pin that is missing or cannot be read refuses,
+ * saying why; a pin naming no root the history holds vouches for nothing.
+ */
+export function pinnedRootAnchor(read: () => Promise<RootPin>): RootAnchor {
+  return async (roots) => {
+    const pin = await read();
+    if (pin.kind === "absent") refuse("recover-root-unpinned", "The org's first signed state is not pinned on the forge, so nothing was signed", `rt checks a recovery from a Mac with no trust record against the root commit in the repo's ${ROOT_PIN_NAME} setting, and the repo has none. ${PIN_STEP}`);
+    if (pin.kind === "unreadable") refuse("recover-root-unpinned", "rt could not read the org's pinned first signed state from the forge, so nothing was signed", `Reading the repo's ${ROOT_PIN_NAME} setting failed: ${pin.why}. Try again in a moment.`);
+    return roots.find((r) => r.commit === pin.commit) ?? null;
+  };
+}
 
 /** What a recovery is about to do: who becomes owner, whose loss of access it checked, and the team owners it keeps. */
 export type RecoverReview = { owners: string[]; priorRoleHolders: string[]; teams: OrgRoles["teams"]; droppedKeys: string[] };
@@ -108,7 +124,7 @@ async function walkFromRoot(o: RecoverInput, to: string): Promise<{ state: Trust
   if (roots.length === 0) refuse("recover-no-signed-state", "The org's history holds no first signed state to check the recovery from");
   const root = o.anchorRoot === undefined ? null : await o.anchorRoot(roots);
   if (root === null) {
-    refuse("recover-root-unvouched", "rt can't confirm the org's first signed state, so nothing was signed", "With no trust record on this Mac, a recovery checks the whole signed history from the org's first signed state, and that state needs a vouch that someone with push access cannot fake.");
+    refuse("recover-root-unvouched", "The org's history does not start at the first signed state pinned on the forge, so nothing was signed", "Someone may have pushed a history of their own. Put back the org's real history, the one that starts at the pinned commit, then run this again.");
   }
   const scopes: Anchor["scopes"] = {};
   for (const scope of (await scopesAt(o.git, root.commit)).keys()) {

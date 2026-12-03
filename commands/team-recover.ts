@@ -14,7 +14,8 @@ import { gitWithRtCredential } from "../lib/team/git-credential.ts";
 import { withoutUrls } from "../lib/team/redact.ts";
 import { childEnv, runCapture } from "../lib/subprocess.ts";
 import { checkedOutBranch } from "../lib/team/org-branch.ts";
-import { recoverOrg, type RecoverReview, type RootAnchor } from "../lib/team/recover.ts";
+import { pinnedRootAnchor, recoverOrg, type RecoverReview, type RootAnchor } from "../lib/team/recover.ts";
+import { readRootPin } from "../lib/team/signing/root-pin.ts";
 import { orgIdentityOf } from "../lib/team/signing/anchor.ts";
 import { forgeRefOf } from "../lib/team/signing/forge-call.ts";
 import { gitAt, type Git } from "../lib/team/signing/git.ts";
@@ -46,6 +47,8 @@ export interface RecoverDeps {
   confirm: (question: string) => Promise<boolean>;
   /** With no trust record on this Mac: vouches for the org's first signed state, which the recovery walks from. */
   anchorRoot?: RootAnchor;
+  /** The anchor for one org's clone, used when `anchorRoot` is not given: the root pinned on its forge. */
+  anchorRootFor?: (p: Probes, slug: string) => RootAnchor;
 }
 
 function originOf(p: Probes, slug: string): string | null {
@@ -91,6 +94,11 @@ export function realRecoverDeps(): RecoverDeps {
       return realLiveChecks(p, ref, branch, git);
     },
     signer: (username) => keychainSigner(createRealSigningKeySeam(), username),
+    anchorRootFor: (p, slug) => pinnedRootAnchor(async () => {
+      const remote = originOf(p, slug);
+      const ref = remote === null ? null : forgeRefOf(remote, gatedToken(await forgeTokenLookupReal(p, remote), remote, readUserIntegrationOverrides().forgeHost));
+      return ref === null ? { kind: "unreadable", why: "the org's copy names no GitHub or GitLab repo" } : readRootPin(p, ref);
+    }),
     isTTY: () => Boolean(process.stdin.isTTY && process.stdout.isTTY),
     confirm: (message) => confirmPrompt({ message }),
   };
@@ -166,7 +174,7 @@ export async function teamRecover(args: string[], _ctx: CommandContext = {}, dep
     out.print(...reviewBlocks(slug, review));
     return deps.confirm(`Make ${review.owners.join(", ")} the owners of ${slug}?`);
   };
-  const result = await recoverOrg({ git, dir, org: slug, branch, identity, caller, owners, live: await deps.live(p, slug, branch, git), signer: await deps.signer(caller), confirm, ...(deps.push !== undefined ? { push: deps.push } : deps.pushFor !== undefined ? { push: deps.pushFor(slug) } : {}), ...(deps.originTipFor !== undefined ? { originTip: deps.originTipFor(slug) } : {}), ...(deps.anchorRoot !== undefined ? { anchorRoot: deps.anchorRoot } : {}) });
+  const result = await recoverOrg({ git, dir, org: slug, branch, identity, caller, owners, live: await deps.live(p, slug, branch, git), signer: await deps.signer(caller), confirm, ...(deps.push !== undefined ? { push: deps.push } : deps.pushFor !== undefined ? { push: deps.pushFor(slug) } : {}), ...(deps.originTipFor !== undefined ? { originTip: deps.originTipFor(slug) } : {}), ...(deps.anchorRoot !== undefined ? { anchorRoot: deps.anchorRoot } : deps.anchorRootFor !== undefined ? { anchorRoot: deps.anchorRootFor(p, slug) } : {}) });
   const teamOwners = teamOwnersOf(result.teams);
   if (json) {
     deps.print(JSON.stringify({ ok: true, commit: result.commit, owners, teamOwners }));
