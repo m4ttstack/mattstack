@@ -182,6 +182,10 @@ Left for the flock repo, on its own schedule:
   renaming any of them strands installed copies unless the old feed
   redirects, so it needs its own plan.
 
+An idea for stable, not decided yet: use the run of greens from yellow to
+blue (`brand/horsey/explorations/robo-horse/color-options.png`) in the app
+itself, for example one shade per herd, pane or profile.
+
 ### User-facing text
 
 - App: menu bar title, about box, windows, setup screens, notifications,
