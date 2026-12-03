@@ -6,7 +6,7 @@ The product is called mattstack today, which puts Matt's name on everything
 a user sees. It becomes **horsey**, a play on the "jockey riding a very fast
 AI horse" line: Claude is the horse, the person steering it is the jockey.
 The name joins the herding family the tools already use (herdr, shepherdr,
-flock, paddock, pr-usher).
+paddock, stable, pr-usher).
 
 mattstack does not disappear. It stays as the **publisher**, the way a
 maker's name sits above a product (`@vercel/next`): the npm scope, the
@@ -32,9 +32,9 @@ horsey; mattstack is the label on the box.
   stay with it.
 - Changing bundle ids or launchd labels (`com.mattstack.*`).
 - Renaming tools that are not named after Matt: `rt`, `deck`, `board`,
-  `gitq`, `chat`, `console`, `boxscore`, fast-browser, flock, herdr. The CLI
-  stays `rt`; there is no `horsey` command (Matt's decision). flock keeps
-  its own name and icon.
+  `gitq`, `chat`, `console`, `boxscore`, fast-browser, herdr. The CLI
+  stays `rt`; there is no `horsey` command (Matt's decision). flock is the
+  exception: it becomes stable (see "flock becomes stable").
 - Renaming code identifiers, file names and internal manifests
   (`mattstack.deck.json`, variables, module names). Users don't see them.
 
@@ -151,6 +151,27 @@ home site rebrand, and the horsey design system (logos, components,
 tokens, including each app's icon color from the viewer). The new
 `AppIcon.icns` and menu bar image reach users with release 1's build.
 
+### flock becomes stable
+
+flock, the native Mac window onto herdr, is renamed **stable** and takes
+the robo-pony in place of the ram (Matt's decision). Its icon keeps
+flock's colors and recipe: `brand/horsey/exports/stable/` holds the icon
+set, rendered by a copy of flock's `scripts/make-icon.swift` with the
+pony swapped in.
+
+Done on this branch: the icon set, and the home site's section, which
+says stable (its download still points at `m4ttstack/flock` releases).
+
+Left for the flock repo, on its own schedule:
+
+- The app icon, from `brand/horsey/exports/stable/AppIcon.appiconset`.
+- The app's name, window titles and menus.
+- The ram everywhere else in the app (`HerdrRam`): the pane loader, the
+  profile-switch loader, the no-herdr screen and the herds list.
+- The bundle id, the repo name and the Sparkle feed. Not decided yet:
+  renaming any of them strands installed copies unless the old feed
+  redirects, so it needs its own plan.
+
 ### User-facing text
 
 - App: menu bar title, about box, windows, setup screens, notifications,
@@ -209,8 +230,8 @@ could not search outside this repo; this is my call.)
   release 1 (Matt's decision).
   References in the repo (567 of them) follow; the AGENTS.md "never
   recreate" rule names both old names.
-- Other `m4ttstack/*` repos (marketplace, herdr, flock, gitq, fast-browser)
-  keep their names.
+- Other `m4ttstack/*` repos (marketplace, herdr, gitq, fast-browser)
+  keep their names. The flock repo is left to "flock becomes stable".
 
 ## Release 2: the skill prefix
 
