@@ -582,6 +582,38 @@ describe("useBranch on a signed org", () => {
     }
   }, 120_000);
 
+  test("an edit saved while a trial push is pending is never reset away when origin refuses it", async () => {
+    const { w, opts, signedAt, keyDir } = await signedDataBranch();
+    try {
+      w.git("push", "-q", "origin", "mattstack:refs/heads/trial-1");
+      const exec = w.p.exec;
+      w.p.exec = async (argv, o) => {
+        if (argv.includes("push") && argv.some((a) => a.endsWith(":refs/heads/trial-1"))) {
+          writeFileSync(join(w.root, "mattstack/teams/widgets/settings.team.jsonc"), '{"board.title":"saved while the push was pending"}');
+          return { code: 1, stdout: "", stderr: "origin refused" };
+        }
+        return exec(argv, o);
+      };
+      await expect(useBranch(w.p, "acme", "trial-1", opts)).rejects.toThrow(/left the trial in place/);
+      expect(readFileSync(join(w.root, "mattstack/teams/widgets/settings.team.jsonc"), "utf8")).toBe('{"board.title":"saved while the push was pending"}');
+      expect(w.atOrigin("rev-parse", "refs/heads/trial-1").trim()).toBe(signedAt);
+    } finally {
+      rmSync(keyDir, { recursive: true, force: true });
+    }
+  }, 120_000);
+
+  test("a data branch tip rt cannot read refuses a new trial before any push", async () => {
+    const { w, opts, keyDir } = await signedDataBranch();
+    try {
+      const exec = w.p.exec;
+      w.p.exec = async (argv, o) => (argv.includes("rev-parse") && argv.some((a) => a.startsWith("refs/remotes/origin/mattstack^")) ? { code: 128, stdout: "", stderr: "fatal: not a valid object name" } : exec(argv, o));
+      await expect(useBranch(w.p, "acme", "trial-1", opts)).rejects.toMatchObject({ code: "trial-branch-failed" });
+      expect(w.atOrigin("branch", "--list", "trial-1").trim()).toBe("");
+    } finally {
+      rmSync(keyDir, { recursive: true, force: true });
+    }
+  }, 120_000);
+
   test("a trial leaves the org's bootstrap marker as it was", async () => {
     const { w, opts, keyDir } = await signedDataBranch();
     try {

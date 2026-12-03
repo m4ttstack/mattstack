@@ -222,6 +222,10 @@ async function publishSigned(o: { p: Probes; slug: string; dir: string; name: st
     throw new UserActionableError("trial-branch-failed", `rt could not tell whether the ${name} trial reached origin, so it stays signed on this Mac`, {}, { why: "Origin did not answer after the push.", next: `rt team branch use ${name}`, log });
   }
   if (tip === commit || (await isAncestor(git, commit, tip).catch(() => false))) return;
+  // Taking it back resets the copy: a change or commit made while the push was pending keeps the signed trial instead.
+  if ((await git.run(["rev-parse", "HEAD"])).stdout.trim() !== commit || (await git.run(["status", "--porcelain", "--untracked-files=no"])).stdout.trim() !== "") {
+    throw new UserActionableError("trial-branch-failed", `rt could not publish the ${name} trial, and your copy has changes made since, so rt left the trial in place`, {}, { why: "Move those changes aside or discard them, keeping the trial commit where it is, then use the branch again: it publishes the trial.", next: `rt team branch use ${name}`, log });
+  }
   await dropSignedState(git, o.undoTo);
   await forgetRecordStartingAt(slug, name, commit).catch(() => undefined);
   throw new UserActionableError("trial-branch-failed", `rt could not publish the ${name} trial it signed`, {}, { next: `rt team branch use ${name}`, log });
