@@ -139,6 +139,29 @@ async function lastVouched(git: Git, tip: string, scope: ScopeId, org: OrgState,
 }
 
 /**
+ * With no trust record, the tip's own signed state is the only anchor, so it must be the newest one its history holds: a
+ * later link chained on the tip's org link, or on any team's link, means an older state was put back over it (a member
+ * replaying a removed owner's roles, keys and team). Refuses, naming nothing to sign.
+ */
+async function assertNotReplayed(o: RecoverInput, tip: string, prev: Manifest, atTip: OrgState): Promise<void> {
+  const replayed = (scope: string) => refuse("recover-replayed", `The ${scope} state at the tip is older than one its history holds`, "Someone may have put back an earlier signed state over a later one. Put the later state back, then run this again.");
+  const tipOrg = manifestHash(prev);
+  for (const link of (await orgLinksBefore(o.git, tip)).values()) if (link.manifest.body.prev === tipOrg) replayed("org");
+  for (const team of Object.keys(atTip.roles.teams)) {
+    const scope: ScopeId = `team:${team}`;
+    const shown = await o.git.run(["show", `${tip}:${manifestPath(scope)}`]);
+    const at = shown.code === 0 ? parseManifest(shown.stdout) : null;
+    if (at === null) continue;
+    const hash = manifestHash(at);
+    for (const { sha } of await revList(o.git, ["--full-history", tip, "--", manifestPath(scope)])) {
+      const r = await o.git.run(["show", `${sha}:${manifestPath(scope)}`]);
+      const m = r.code === 0 ? parseManifest(r.stdout) : null;
+      if (m !== null && m.body.prev === hash) replayed(`${team} team's`);
+    }
+  }
+}
+
+/**
  * With no trust record nothing has checked the team scopes, and the recovery carries them to every member it re-anchors,
  * so each must be one the tip's org state vouches for. Refuses, naming the commit to put the first failing team back to.
  */
@@ -288,7 +311,10 @@ export async function recoverOrg(o: RecoverInput): Promise<RecoverResult> {
   if (listed === "unknown") refuse("recover-unconfirmed", "rt could not read your signing keys from the forge", "Try again in a moment.");
   if (!listed.map(bareKey).includes(bareKey(o.signer.publicKey))) refuse("recover-key-not-listed", "The forge does not list this Mac's signing key for you yet", "Every Mac checks the recovery against the keys the forge lists.", "rt team keys register");
   if (!(await verifiesWith(prev, atTip.keys))) refuse("recover-no-signed-state", "The org's newest signed state does not verify against its own key directory", "Pull the org repo, then run this again.");
-  if (record === null) await assertTeamsVouched(o, tip, atTip);
+  if (record === null) {
+    await assertNotReplayed(o, tip, prev, atTip);
+    await assertTeamsVouched(o, tip, atTip);
+  }
   const teams = atTip.roles.teams;
   const recovered = await recoveredKeys(o, atTip, teams);
   if (o.confirm !== undefined && !(await o.confirm({ owners: o.owners, priorRoleHolders: prior, teams, droppedKeys: recovered.dropped }))) refuse("recover-declined", "You did not confirm, so nothing changed");

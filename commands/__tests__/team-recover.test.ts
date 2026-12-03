@@ -378,6 +378,21 @@ describe("rt team recover", () => {
     expect(loadTrustRecord("acme", "main")).toBeNull();
   });
 
+  test("an older org state replayed whole at the tip, team folder and all, is refused, never recovered from", async () => {
+    const { w, deps } = await world();
+    const old = head(w);
+    // dev2 is removed as the widgets owner, signed by owner1.
+    await w.change({ scope: "org", edit: rolesEdit((r) => { r.teams.widgets = { owners: ["dev3"] }; }), signer: "owner1" });
+    // Someone with push access puts back the whole older state: org store, keys, org manifest and team folder.
+    w.git_("checkout", old, "--", "mattstack");
+    w.git_("commit", "-q", "-m", "replay");
+    gone(w, "owner1", "dev1");
+    const before = head(w);
+    await expect(teamRecover(["--owners", "itadmin", "--yes"], {}, deps)).rejects.toMatchObject({ code: "recover-replayed" });
+    expect(head(w)).toBe(before);
+    expect(loadTrustRecord("acme", "main")).toBeNull();
+  });
+
   test("a team manifest whose file list was rewritten under its old signature is refused, never carried into the recovery", async () => {
     const { w, deps } = await world();
     gone(w, "owner1", "dev1");
