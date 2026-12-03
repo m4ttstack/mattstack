@@ -21,6 +21,7 @@ import { MARKER_REL, markerLayoutOf, type KeyDirectory } from "./signing/authori
 import { gitAt, type Git } from "./signing/git.ts";
 import { scopeOf } from "./signing/scopes.ts";
 import { commitSignedState, forgetSignedOrigin, recordSignedOrigin, settleSignedCheckout, signAllScopes, takeBackSignedState } from "./signing/sign-all.ts";
+import { acceptedRoot } from "./signing/root-pin.ts";
 import { bareKey, type Signer } from "./signing/sshsig.ts";
 import { loadTrustRecord, writeFileDurably, type TrustRecord } from "./signing/trust-store.ts";
 import { manifestPath, parseManifest } from "./signing/manifest.ts";
@@ -315,6 +316,30 @@ export async function writeSignedConversion(o: {
 }
 
 export type PinRoot = (commit: string) => Promise<"written" | { refused: string }>;
+
+/**
+ * Pins the root of the org chain this Mac's trust record accepted, for an org whose pin was refused when it was created
+ * or converted. Refuses on a Mac with no record for the clone's org and branch, or whose accepted chain does not reach a
+ * root in the clone's history.
+ */
+export async function pinAcceptedRoot(dir: string, pin: PinRoot): Promise<{ root: string; refused?: string }> {
+  const git = gitAt(dir);
+  const head = (await read(git, ["rev-parse", "HEAD"]))?.trim() ?? "";
+  const marker = parseMarker(head === "" ? null : await read(git, ["show", `${head}:${MARKER_REL}`]));
+  const branch = await branchOf(git);
+  if (marker.kind !== "org" || branch === "") throw new SignedConversionRefusal("This is not a mattstack org clone on a branch", "Run it on the org clone rt reads.");
+  let record: TrustRecord | null;
+  try {
+    record = loadTrustRecord(marker.org, branch);
+  } catch {
+    record = null;
+  }
+  if (record === null) throw new SignedConversionRefusal("This Mac has no trust record for the org, so it cannot tell which commit is the org's first signed state", "Run it from a Mac that trusts the org's signed data.", "rt team pull");
+  const root = await acceptedRoot(git, record, head);
+  if (root === null) throw new SignedConversionRefusal("The chain this Mac accepted does not reach the org's first signed state in this clone", "Pull the org, then run this again.", "rt team pull");
+  const r = await pin(root).catch((err: unknown) => ({ refused: err instanceof Error ? err.message : String(err) }));
+  return r === "written" ? { root } : { root, refused: r.refused };
+}
 
 /** Pins a published conversion's commit as the org's root; a refusal comes back as `pinRefused`, the conversion stands. */
 async function pinned(pin: PinRoot | undefined, commit: string): Promise<{ pinRefused?: string }> {

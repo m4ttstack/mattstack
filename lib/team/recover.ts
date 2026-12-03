@@ -59,7 +59,7 @@ export type { RootLink };
 /** Vouches for the root a recovery with no trust record walks from: the one it vouches for, or null. */
 export type RootAnchor = (roots: RootLink[]) => Promise<RootLink | null>;
 
-const PIN_STEP = `An org admin who is also a repo admin pins it from a Mac that trusts the org: bun scripts/move-to-signed-data.ts <org clone> --admin <username> --pin-root.`;
+const PIN_STEP = `A repo admin pins it from a Mac that trusts the org: bun scripts/move-to-signed-data.ts <org clone> --pin-root.`;
 
 /**
  * The root the forge's pin names, a setting only a repo admin can write. A pin that is missing or cannot be read refuses,

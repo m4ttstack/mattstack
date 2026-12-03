@@ -135,7 +135,7 @@ async function pinNewRoot(p: Probes, remote: string, commit: string, signing: Cr
   const pinned = await signing.pinRoot(p, remote, commit).catch((err: unknown) => ({ refused: err instanceof Error ? err.message : String(err) }));
   if (pinned === "written") return;
   warn("team", `rt could not pin the org's signed root ${commit} on the forge: ${pinned.refused}`, {
-    show: { title: "rt could not pin the org's first signed commit on the forge", hint: `${pinned.refused}. A repo admin pins it, so a recovery from a Mac with no trust record can check the history`, next: "bun scripts/move-to-signed-data.ts <org clone> --admin <username> --pin-root" },
+    show: { title: "rt could not pin the org's first signed commit on the forge", hint: `${pinned.refused}. A repo admin pins it, so a recovery from a Mac with no trust record can check the history`, next: "bun scripts/move-to-signed-data.ts <org clone> --pin-root" },
   });
 }
 
