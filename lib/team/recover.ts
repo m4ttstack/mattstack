@@ -18,7 +18,7 @@ import { childEnv, runCapture } from "../subprocess.ts";
 import { KEYS_REL, manifestHash, manifestPath, parseManifest, sameFiles, serializeManifest, signedBytes } from "./signing/manifest.ts";
 import { orgStateAt } from "./signing/org-state.ts";
 import { anchoredState, type Anchor } from "./signing/anchor.ts";
-import { ROOT_PIN_NAME, rootLinks, type RootLink, type RootPin } from "./signing/root-pin.ts";
+import { rootLinks, type RootLink, type RootPin } from "./signing/root-pin.ts";
 import { orgLinksBefore } from "./signing/generation.ts";
 import type { OrgState } from "./signing/authority.ts";
 import { isAncestor, revList, type Git } from "./signing/git.ts";
@@ -59,7 +59,7 @@ export type { RootLink };
 /** Vouches for the root a recovery with no trust record walks from: the one it vouches for, or null. */
 export type RootAnchor = (roots: RootLink[]) => Promise<RootLink | null>;
 
-const PIN_STEP = `A repo admin pins it from a Mac that trusts the org: bun scripts/move-to-signed-data.ts <org clone> --pin-root.`;
+const PIN_STEP = `A repo admin pins it from a Mac that trusts the org with rt team pin-root.`;
 
 /**
  * The root the forge's pin names, a setting only a repo admin can write. A pin that is missing or cannot be read refuses,
@@ -68,8 +68,8 @@ const PIN_STEP = `A repo admin pins it from a Mac that trusts the org: bun scrip
 export function pinnedRootAnchor(read: () => Promise<RootPin>): RootAnchor {
   return async (roots) => {
     const pin = await read();
-    if (pin.kind === "absent") refuse("recover-root-unpinned", "The org's first signed state is not pinned on the forge, so nothing was signed", `rt checks a recovery from a Mac with no trust record against the root commit in the repo's ${ROOT_PIN_NAME} setting, and the repo has none. ${PIN_STEP}`);
-    if (pin.kind === "unreadable") refuse("recover-root-unpinned", "rt could not read the org's pinned first signed state from the forge, so nothing was signed", `Reading the repo's ${ROOT_PIN_NAME} setting failed: ${pin.why}. Try again in a moment.`);
+    if (pin.kind === "absent") refuse("recover-root-unpinned", "The org's first signed state is not pinned on the forge, so nothing was signed", `rt checks a recovery from a Mac with no trust record against the org's first signed commit pinned on the forge, and the forge has none. ${PIN_STEP}`);
+    if (pin.kind === "unreadable") refuse("recover-root-unpinned", "rt could not read the org's pinned first signed state from the forge, so nothing was signed", `Reading the pin failed: ${pin.why}. On GitLab only an Owner of the project's group can read it; if you are one, try again in a moment.`);
     // Anchored at the pinned commit itself, whichever other commits hold the same manifest.
     const root = roots.find((r) => r.commits.includes(pin.commit));
     return root === undefined ? null : { ...root, commit: pin.commit };

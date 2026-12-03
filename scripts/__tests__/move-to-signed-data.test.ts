@@ -6,7 +6,7 @@ import { join } from "path";
 import { stripJsonc } from "../../lib/jsonc.ts";
 import { childEnv } from "../../lib/subprocess.ts";
 import { cleanupOrgWorlds, orgWorld } from "../../lib/team/__tests__/org-world.ts";
-import { conversionReviewBlocks, pinAcceptedRoot, planSignedConversion, resumeSignedConversion, SignedConversionRefusal, unpublishedConversion, writeSignedConversion } from "../../lib/team/signed-conversion.ts";
+import { conversionReviewBlocks, planSignedConversion, resumeSignedConversion, SignedConversionRefusal, unpublishedConversion, writeSignedConversion } from "../../lib/team/signed-conversion.ts";
 import { anchoredState, anchorFrom } from "../../lib/team/signing/anchor.ts";
 import { gitAt } from "../../lib/team/signing/git.ts";
 import { acceptedRoot } from "../../lib/team/signing/root-pin.ts";
@@ -194,30 +194,6 @@ describe("writing", () => {
     expect(pinned).toEqual([done.commit]);
     expect(done.pinRefused).toBeUndefined();
     expect(await acceptedRoot(gitAt(w.root), loadTrustRecord("acme", "main")!, w.git("rev-parse", "HEAD").trim())).toBe(done.commit);
-  });
-
-  test("--pin-root pins the root of the chain this Mac accepted, and refuses on a Mac with no record", async () => {
-    const w = world();
-    await expect(pinAcceptedRoot(w.root, async () => "written")).rejects.toThrow(/no trust record/);
-    const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });
-    const done = await writeSignedConversion({ plan, signer: dev1, confirm: async () => true });
-    if (!("commit" in done)) throw new Error("declined");
-    const pinned: string[] = [];
-    expect(await pinAcceptedRoot(w.root, async (commit) => (pinned.push(commit), "written"))).toEqual({ root: done.commit });
-    expect(pinned).toEqual([done.commit]);
-    expect(await pinAcceptedRoot(w.root, async () => ({ refused: "Must have admin rights to Repository." }))).toEqual({ root: done.commit, refused: "Must have admin rights to Repository." });
-  });
-
-  test("--pin-root pins the conversion commit on this Mac's own line, never a back-dated copy merged in", async () => {
-    const w = world();
-    const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });
-    const done = await writeSignedConversion({ plan, signer: dev1, confirm: async () => true });
-    if (!("commit" in done)) throw new Error("declined");
-    const copy = execFileSync("git", ["-C", w.root, "commit-tree", `${done.commit}^{tree}`, "-p", plan.head, "-m", "back-dated"], { env: { ...childEnv(), GIT_COMMITTER_DATE: "2001-01-01T00:00:00Z", GIT_AUTHOR_DATE: "2001-01-01T00:00:00Z" }, encoding: "utf8" }).trim();
-    // The copy is made the merge's first parent, so the merge's own line runs through it.
-    const merge = w.git("commit-tree", `${done.commit}^{tree}`, "-p", copy, "-p", done.commit, "-m", "merge").trim();
-    w.git("reset", "-q", "--hard", merge);
-    expect(await pinAcceptedRoot(w.root, async () => "written")).toEqual({ root: done.commit });
   });
 
   test("a pin the forge refuses leaves the conversion published and says why", async () => {

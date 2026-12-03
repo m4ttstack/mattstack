@@ -130,12 +130,12 @@ async function pinForgeRoot(p: Probes, remote: string, commit: string): Promise<
  * Pins the new org's root on the forge. Only a repo admin can, so a refusal leaves the org as it is and says how to pin
  * it later; until then a recovery from a Mac with no trust record refuses.
  */
-async function pinNewRoot(p: Probes, remote: string, commit: string, signing: CreateSigning): Promise<void> {
+async function pinNewRoot(p: Probes, slug: string, remote: string, commit: string, signing: CreateSigning): Promise<void> {
   if (signing.pinRoot === undefined) return;
   const pinned = await signing.pinRoot(p, remote, commit).catch((err: unknown) => ({ refused: err instanceof Error ? err.message : String(err) }));
   if (pinned === "written") return;
   warn("team", `rt could not pin the org's signed root ${commit} on the forge: ${pinned.refused}`, {
-    show: { title: "rt could not pin the org's first signed commit on the forge", hint: `${pinned.refused}. A repo admin pins it, so a recovery from a Mac with no trust record can check the history`, next: "bun scripts/move-to-signed-data.ts <org clone> --pin-root" },
+    show: { title: "rt could not pin the org's first signed commit on the forge", hint: `${pinned.refused}. A repo admin pins it, so a recovery from a Mac with no trust record can check the history`, next: `rt team pin-root --team ${slug}` },
   });
 }
 
@@ -378,7 +378,7 @@ async function signNewOrg(p: Probes, slug: string, username: string, remote: str
   if (!onForge) updateTeamLocal(p, slug, { keyRegistrationPending: key });
   await recordSignedOrigin({ git, org: slug, identity, branch, commit });
   // Pinned while signing is still on record as pending, so a stop before the pin is retried by the next run.
-  await pinNewRoot(p, remote, commit, signing);
+  await pinNewRoot(p, slug, remote, commit, signing);
   updateTeamLocal(p, slug, { signingPending: undefined });
   return settleKey(p, slug, key, await registerUnlisted(p, remote, username, signer.publicKey, signing, listed));
 }
@@ -427,7 +427,7 @@ async function finishSigning(p: Probes, slug: string, username: string, remote: 
   const recorded = loadTrustRecord(slug, branch, p.home);
   if (recorded !== null) {
     // A stop after the record and before the pin: the record starts at the org's signed root.
-    await pinNewRoot(p, remote, recorded.state.start, signed.signing);
+    await pinNewRoot(p, slug, remote, recorded.state.start, signed.signing);
     updateTeamLocal(p, slug, { signingPending: undefined });
     // The org is signed and recorded; a registration a stop cut short is still settled.
     if (local.keyRegistrationPending === undefined) return undefined;
@@ -443,7 +443,7 @@ async function finishSigning(p: Probes, slug: string, username: string, remote: 
   const mine = await signed.signing.ownKey();
   if (org === null || mine === null || !sameUser(org.body.signer.username, username) || org.body.signer.fingerprint !== (await fingerprintOf(mine))) return;
   await recordSignedOrigin({ git: gitAt(cwd), org: slug, identity: orgIdentityFor(remote), branch, commit: head.stdout.trim() });
-  await pinNewRoot(p, remote, head.stdout.trim(), signed.signing);
+  await pinNewRoot(p, slug, remote, head.stdout.trim(), signed.signing);
   updateTeamLocal(p, slug, { signingPending: undefined });
   return settleKey(p, slug, bareKey(mine), await registerUnlisted(p, remote, username, mine, signed.signing));
 }
