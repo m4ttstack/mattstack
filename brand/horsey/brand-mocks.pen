@@ -5616,6 +5616,469 @@
           ]
         }
       ]
+    },
+    {
+      "type": "frame",
+      "id": "mrp6O",
+      "x": 0,
+      "y": 2520,
+      "name": "Organic knights (Staunton era)",
+      "fill": "#e9e7e2",
+      "layout": "vertical",
+      "gap": 24,
+      "padding": 40,
+      "children": [
+        {
+          "type": "text",
+          "id": "PHsOn",
+          "name": "Heading",
+          "fill": "#0e1116",
+          "content": "Organic knight, no eye: building off Polished",
+          "fontFamily": "Inter",
+          "fontSize": 20,
+          "fontWeight": "600"
+        },
+        {
+          "type": "frame",
+          "id": "ZK2xC",
+          "name": "Knights",
+          "gap": 28,
+          "children": [
+            {
+              "type": "frame",
+              "id": "npz9S",
+              "name": "Polished (now)",
+              "layout": "vertical",
+              "gap": 12,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "JTJzt",
+                  "name": "Polished (now) label",
+                  "fill": "#0e1116",
+                  "content": "Polished (now)",
+                  "fontFamily": "JetBrains Mono",
+                  "fontSize": 14,
+                  "fontWeight": "700"
+                },
+                {
+                  "type": "frame",
+                  "id": "j0uooR",
+                  "name": "Polished (now) tile",
+                  "width": 260,
+                  "height": 260,
+                  "fill": "$brand-ink",
+                  "cornerRadius": 58.3984375,
+                  "layout": "none",
+                  "children": [
+                    {
+                      "type": "path",
+                      "id": "Z1lt6r",
+                      "x": 55.3515625,
+                      "y": 52.8125,
+                      "name": "Knight",
+                      "geometry": "M28 92l52 0 0-10-5 0c1-16 7-30 5-44-2-15-12-25-24-28l-5-8-6 10c-9 3-18 10-24 20l-8 13c-2.5 4.5-0.5 10.5 4.5 11l5.5 0.5c6 0.5 12-2 19-8-2.5 10.5-8 21.5-9 33.5l-5 0z",
+                      "viewBox": [
+                        0,
+                        0,
+                        100,
+                        100
+                      ],
+                      "fill": "$brand-signal",
+                      "width": 162.5,
+                      "height": 162.5
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "DYVFb",
+                  "name": "Polished (now) small",
+                  "gap": 12,
+                  "alignItems": "end",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "BwoA7",
+                      "name": "64px",
+                      "width": 64,
+                      "height": 64,
+                      "fill": "$brand-ink",
+                      "cornerRadius": 14.375,
+                      "layout": "none",
+                      "children": [
+                        {
+                          "type": "path",
+                          "id": "qBpdA",
+                          "x": 13.625,
+                          "y": 13,
+                          "name": "Knight",
+                          "geometry": "M28 92l52 0 0-10-5 0c1-16 7-30 5-44-2-15-12-25-24-28l-5-8-6 10c-9 3-18 10-24 20l-8 13c-2.5 4.5-0.5 10.5 4.5 11l5.5 0.5c6 0.5 12-2 19-8-2.5 10.5-8 21.5-9 33.5l-5 0z",
+                          "viewBox": [
+                            0,
+                            0,
+                            100,
+                            100
+                          ],
+                          "fill": "$brand-signal",
+                          "width": 40,
+                          "height": 40
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "O0wiWj",
+                      "name": "32px",
+                      "width": 32,
+                      "height": 32,
+                      "fill": "$brand-ink",
+                      "cornerRadius": 7.1875,
+                      "layout": "none",
+                      "children": [
+                        {
+                          "type": "path",
+                          "id": "Z1Chdv",
+                          "x": 6.8125,
+                          "y": 6.5,
+                          "name": "Knight",
+                          "geometry": "M28 92l52 0 0-10-5 0c1-16 7-30 5-44-2-15-12-25-24-28l-5-8-6 10c-9 3-18 10-24 20l-8 13c-2.5 4.5-0.5 10.5 4.5 11l5.5 0.5c6 0.5 12-2 19-8-2.5 10.5-8 21.5-9 33.5l-5 0z",
+                          "viewBox": [
+                            0,
+                            0,
+                            100,
+                            100
+                          ],
+                          "fill": "$brand-signal",
+                          "width": 20,
+                          "height": 20
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "h89dK",
+                      "name": "16px",
+                      "width": 16,
+                      "height": 16,
+                      "fill": "$brand-ink",
+                      "cornerRadius": 3.59375,
+                      "layout": "none",
+                      "children": [
+                        {
+                          "type": "path",
+                          "id": "xR3Dl",
+                          "x": 3.40625,
+                          "y": 3.25,
+                          "name": "Knight",
+                          "geometry": "M28 92l52 0 0-10-5 0c1-16 7-30 5-44-2-15-12-25-24-28l-5-8-6 10c-9 3-18 10-24 20l-8 13c-2.5 4.5-0.5 10.5 4.5 11l5.5 0.5c6 0.5 12-2 19-8-2.5 10.5-8 21.5-9 33.5l-5 0z",
+                          "viewBox": [
+                            0,
+                            0,
+                            100,
+                            100
+                          ],
+                          "fill": "$brand-signal",
+                          "width": 10,
+                          "height": 10
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "DcmGq",
+              "name": "O3 · Organic on Polished's bones",
+              "layout": "vertical",
+              "gap": 12,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dMgGq",
+                  "name": "O3 · Organic on Polished's bones label",
+                  "fill": "#0e1116",
+                  "content": "O3 · Organic on Polished's bones",
+                  "fontFamily": "JetBrains Mono",
+                  "fontSize": 14,
+                  "fontWeight": "700"
+                },
+                {
+                  "type": "frame",
+                  "id": "a1Qmwg",
+                  "name": "O3 · Organic on Polished's bones tile",
+                  "width": 260,
+                  "height": 260,
+                  "fill": "$brand-ink",
+                  "cornerRadius": 58.3984375,
+                  "layout": "none",
+                  "children": [
+                    {
+                      "type": "path",
+                      "id": "cdS5B",
+                      "x": 55.3515625,
+                      "y": 52.8125,
+                      "name": "Knight",
+                      "geometry": "M24 94l62 0c0-3-2-5.5-6-6 1-1.5 0-4.5-3.5-5 0.5-15 7.5-29 5.5-44-2-15-13-25-25-28.5-1.5-3.5-3.5-6.5-6-9-1.5 3.5-3 7-6 10-9 3.5-18 10.5-24 20.5-3 5-6 9-8.5 13.5-2 4 0 10 5 10.5l2.5 0c1.5 0 2.5-0.8 3.5-1.4 1 1.9 2.5 2.4 4.5 2.4 5 0 9.5-3 14-8.5-1.5 7.5-5 12.5-5.5 18.5-0.5 6 1.5 11-2 16-3.5 0.5-4.5 3.5-3.5 5-5 0.5-7 3-7 6z",
+                      "viewBox": [
+                        0,
+                        0,
+                        100,
+                        100
+                      ],
+                      "fill": "$brand-signal",
+                      "width": 162.5,
+                      "height": 162.5
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "c27Jy",
+                  "name": "O3 · Organic on Polished's bones small",
+                  "gap": 12,
+                  "alignItems": "end",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "cDfhj",
+                      "name": "64px",
+                      "width": 64,
+                      "height": 64,
+                      "fill": "$brand-ink",
+                      "cornerRadius": 14.375,
+                      "layout": "none",
+                      "children": [
+                        {
+                          "type": "path",
+                          "id": "g4WxP1",
+                          "x": 13.625,
+                          "y": 13,
+                          "name": "Knight",
+                          "geometry": "M24 94l62 0c0-3-2-5.5-6-6 1-1.5 0-4.5-3.5-5 0.5-15 7.5-29 5.5-44-2-15-13-25-25-28.5-1.5-3.5-3.5-6.5-6-9-1.5 3.5-3 7-6 10-9 3.5-18 10.5-24 20.5-3 5-6 9-8.5 13.5-2 4 0 10 5 10.5l2.5 0c1.5 0 2.5-0.8 3.5-1.4 1 1.9 2.5 2.4 4.5 2.4 5 0 9.5-3 14-8.5-1.5 7.5-5 12.5-5.5 18.5-0.5 6 1.5 11-2 16-3.5 0.5-4.5 3.5-3.5 5-5 0.5-7 3-7 6z",
+                          "viewBox": [
+                            0,
+                            0,
+                            100,
+                            100
+                          ],
+                          "fill": "$brand-signal",
+                          "width": 40,
+                          "height": 40
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "g4rIXY",
+                      "name": "32px",
+                      "width": 32,
+                      "height": 32,
+                      "fill": "$brand-ink",
+                      "cornerRadius": 7.1875,
+                      "layout": "none",
+                      "children": [
+                        {
+                          "type": "path",
+                          "id": "h7fsgG",
+                          "x": 6.8125,
+                          "y": 6.5,
+                          "name": "Knight",
+                          "geometry": "M24 94l62 0c0-3-2-5.5-6-6 1-1.5 0-4.5-3.5-5 0.5-15 7.5-29 5.5-44-2-15-13-25-25-28.5-1.5-3.5-3.5-6.5-6-9-1.5 3.5-3 7-6 10-9 3.5-18 10.5-24 20.5-3 5-6 9-8.5 13.5-2 4 0 10 5 10.5l2.5 0c1.5 0 2.5-0.8 3.5-1.4 1 1.9 2.5 2.4 4.5 2.4 5 0 9.5-3 14-8.5-1.5 7.5-5 12.5-5.5 18.5-0.5 6 1.5 11-2 16-3.5 0.5-4.5 3.5-3.5 5-5 0.5-7 3-7 6z",
+                          "viewBox": [
+                            0,
+                            0,
+                            100,
+                            100
+                          ],
+                          "fill": "$brand-signal",
+                          "width": 20,
+                          "height": 20
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "e8yXHu",
+                      "name": "16px",
+                      "width": 16,
+                      "height": 16,
+                      "fill": "$brand-ink",
+                      "cornerRadius": 3.59375,
+                      "layout": "none",
+                      "children": [
+                        {
+                          "type": "path",
+                          "id": "VvdvN",
+                          "x": 3.40625,
+                          "y": 3.25,
+                          "name": "Knight",
+                          "geometry": "M24 94l62 0c0-3-2-5.5-6-6 1-1.5 0-4.5-3.5-5 0.5-15 7.5-29 5.5-44-2-15-13-25-25-28.5-1.5-3.5-3.5-6.5-6-9-1.5 3.5-3 7-6 10-9 3.5-18 10.5-24 20.5-3 5-6 9-8.5 13.5-2 4 0 10 5 10.5l2.5 0c1.5 0 2.5-0.8 3.5-1.4 1 1.9 2.5 2.4 4.5 2.4 5 0 9.5-3 14-8.5-1.5 7.5-5 12.5-5.5 18.5-0.5 6 1.5 11-2 16-3.5 0.5-4.5 3.5-3.5 5-5 0.5-7 3-7 6z",
+                          "viewBox": [
+                            0,
+                            0,
+                            100,
+                            100
+                          ],
+                          "fill": "$brand-signal",
+                          "width": 10,
+                          "height": 10
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "RrVCS",
+              "name": "O4 · Organic, carved mane",
+              "layout": "vertical",
+              "gap": 12,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "i1Wsp",
+                  "name": "O4 · Organic, carved mane label",
+                  "fill": "#0e1116",
+                  "content": "O4 · Organic, carved mane",
+                  "fontFamily": "JetBrains Mono",
+                  "fontSize": 14,
+                  "fontWeight": "700"
+                },
+                {
+                  "type": "frame",
+                  "id": "JWcUA",
+                  "name": "O4 · Organic, carved mane tile",
+                  "width": 260,
+                  "height": 260,
+                  "fill": "$brand-ink",
+                  "cornerRadius": 58.3984375,
+                  "layout": "none",
+                  "children": [
+                    {
+                      "type": "path",
+                      "id": "Rg4DF",
+                      "x": 55.3515625,
+                      "y": 52.8125,
+                      "name": "Knight",
+                      "geometry": "M24 94l62 0c0-3-2-5.5-6-6 1-1.5 0-4.5-3.5-5 4-4 5.5-10 3-14 5-4 6.5-10 2.5-14 4-4 4-10 0-14 3-4 1.5-10-4-13 3-5-2-9.5-9-10.5-3-4.5-8-6-12-7-1.5-3.5-3.5-6.5-6-9-1.5 3.5-3 7-6 10-9 3.5-18 10.5-24 20.5-3 5-6 9-8.5 13.5-2 4 0 10 5 10.5l2.5 0c1.5 0 2.5-0.8 3.5-1.4 1 1.9 2.5 2.4 4.5 2.4 5 0 9.5-3 14-8.5-1.5 7.5-5 12.5-5.5 18.5-0.5 6 1.5 11-2 16-3.5 0.5-4.5 3.5-3.5 5-5 0.5-7 3-7 6z",
+                      "viewBox": [
+                        0,
+                        0,
+                        100,
+                        100
+                      ],
+                      "fill": "$brand-signal",
+                      "width": 162.5,
+                      "height": 162.5
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "NFYo1",
+                  "name": "O4 · Organic, carved mane small",
+                  "gap": 12,
+                  "alignItems": "end",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "xDpb5",
+                      "name": "64px",
+                      "width": 64,
+                      "height": 64,
+                      "fill": "$brand-ink",
+                      "cornerRadius": 14.375,
+                      "layout": "none",
+                      "children": [
+                        {
+                          "type": "path",
+                          "id": "ZU5vg",
+                          "x": 13.625,
+                          "y": 13,
+                          "name": "Knight",
+                          "geometry": "M24 94l62 0c0-3-2-5.5-6-6 1-1.5 0-4.5-3.5-5 4-4 5.5-10 3-14 5-4 6.5-10 2.5-14 4-4 4-10 0-14 3-4 1.5-10-4-13 3-5-2-9.5-9-10.5-3-4.5-8-6-12-7-1.5-3.5-3.5-6.5-6-9-1.5 3.5-3 7-6 10-9 3.5-18 10.5-24 20.5-3 5-6 9-8.5 13.5-2 4 0 10 5 10.5l2.5 0c1.5 0 2.5-0.8 3.5-1.4 1 1.9 2.5 2.4 4.5 2.4 5 0 9.5-3 14-8.5-1.5 7.5-5 12.5-5.5 18.5-0.5 6 1.5 11-2 16-3.5 0.5-4.5 3.5-3.5 5-5 0.5-7 3-7 6z",
+                          "viewBox": [
+                            0,
+                            0,
+                            100,
+                            100
+                          ],
+                          "fill": "$brand-signal",
+                          "width": 40,
+                          "height": 40
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "jdIQS",
+                      "name": "32px",
+                      "width": 32,
+                      "height": 32,
+                      "fill": "$brand-ink",
+                      "cornerRadius": 7.1875,
+                      "layout": "none",
+                      "children": [
+                        {
+                          "type": "path",
+                          "id": "QnmuM",
+                          "x": 6.8125,
+                          "y": 6.5,
+                          "name": "Knight",
+                          "geometry": "M24 94l62 0c0-3-2-5.5-6-6 1-1.5 0-4.5-3.5-5 4-4 5.5-10 3-14 5-4 6.5-10 2.5-14 4-4 4-10 0-14 3-4 1.5-10-4-13 3-5-2-9.5-9-10.5-3-4.5-8-6-12-7-1.5-3.5-3.5-6.5-6-9-1.5 3.5-3 7-6 10-9 3.5-18 10.5-24 20.5-3 5-6 9-8.5 13.5-2 4 0 10 5 10.5l2.5 0c1.5 0 2.5-0.8 3.5-1.4 1 1.9 2.5 2.4 4.5 2.4 5 0 9.5-3 14-8.5-1.5 7.5-5 12.5-5.5 18.5-0.5 6 1.5 11-2 16-3.5 0.5-4.5 3.5-3.5 5-5 0.5-7 3-7 6z",
+                          "viewBox": [
+                            0,
+                            0,
+                            100,
+                            100
+                          ],
+                          "fill": "$brand-signal",
+                          "width": 20,
+                          "height": 20
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "cegmJ",
+                      "name": "16px",
+                      "width": 16,
+                      "height": 16,
+                      "fill": "$brand-ink",
+                      "cornerRadius": 3.59375,
+                      "layout": "none",
+                      "children": [
+                        {
+                          "type": "path",
+                          "id": "f1yXY8",
+                          "x": 3.40625,
+                          "y": 3.25,
+                          "name": "Knight",
+                          "geometry": "M24 94l62 0c0-3-2-5.5-6-6 1-1.5 0-4.5-3.5-5 4-4 5.5-10 3-14 5-4 6.5-10 2.5-14 4-4 4-10 0-14 3-4 1.5-10-4-13 3-5-2-9.5-9-10.5-3-4.5-8-6-12-7-1.5-3.5-3.5-6.5-6-9-1.5 3.5-3 7-6 10-9 3.5-18 10.5-24 20.5-3 5-6 9-8.5 13.5-2 4 0 10 5 10.5l2.5 0c1.5 0 2.5-0.8 3.5-1.4 1 1.9 2.5 2.4 4.5 2.4 5 0 9.5-3 14-8.5-1.5 7.5-5 12.5-5.5 18.5-0.5 6 1.5 11-2 16-3.5 0.5-4.5 3.5-3.5 5-5 0.5-7 3-7 6z",
+                          "viewBox": [
+                            0,
+                            0,
+                            100,
+                            100
+                          ],
+                          "fill": "$brand-signal",
+                          "width": 10,
+                          "height": 10
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
     }
   ],
   "themes": {
