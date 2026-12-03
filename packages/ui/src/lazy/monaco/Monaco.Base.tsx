@@ -4,6 +4,7 @@ import editorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker';
 import tsWorker from 'monaco-editor/esm/vs/language/typescript/ts.worker?worker';
 
 import { useLightDark } from '../../hooks';
+import { acquireModel } from './acquireModel';
 import classes from './Monaco.module.css';
 
 export type MonacoApi = typeof monaco;
@@ -122,11 +123,7 @@ export default function MonacoBase({
     if (!host.current) return;
     setWorkers();
     beforeMount?.(monaco);
-    const uri = path ? monaco.Uri.parse(path) : undefined;
-    const model =
-      (uri && monaco.editor.getModel(uri)) ||
-      monaco.editor.createModel(value, language, uri);
-    if (model.getValue() !== value) model.setValue(value);
+    const { model, release } = acquireModel(monaco, value, language, path);
     const e = monaco.editor.create(host.current, {
       model,
       theme: themeFor(dark),
@@ -173,6 +170,7 @@ export default function MonacoBase({
       cleanup?.();
       subs.forEach(s => s.dispose());
       e.dispose();
+      release();
       editor.current = null;
     };
     // Built once per path; value, theme and readOnly follow below.
