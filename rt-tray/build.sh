@@ -176,7 +176,7 @@ else
     echo "  ⚠ $(basename "$ICON_SRC") not found — notifications will show a default icon"
 fi
 
-# Menu bar knight (template image; NSImage(named:) picks the @2x on Retina).
+# Menu bar robo-pony (template image; NSImage(named:) picks the @2x on Retina).
 for png in "$SCRIPT_DIR"/Resources/horsey-menubar*.png; do
     cp "$png" "$CONTENTS/Resources/" && echo "  ✓ $(basename "$png")"
 done

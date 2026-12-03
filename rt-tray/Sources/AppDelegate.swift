@@ -1375,8 +1375,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
 
     /// Dark text on the dev orange (the splash's dev mark color): the pair
     /// holds its contrast whatever the menu bar shows through.
-    /// The knight as a template image, so macOS tints it for light and dark menu bars.
-    private static let menuBarKnight: NSImage? = {
+    /// The robo-pony as a template image, so macOS tints it for light and dark menu bars.
+    private static let menuBarMark: NSImage? = {
         guard let image = NSImage(named: "horsey-menubar") else { return nil }
         image.size = NSSize(width: 18, height: 18)
         image.isTemplate = true
@@ -1399,7 +1399,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
         }
     }()
 
-    /// Update the menu bar button: the horsey knight + colored status dot.
+    /// Update the menu bar button: the horsey robo-pony + colored status dot.
     private func updateMenuBarTitle(status: DaemonHealth) {
         guard let button = statusItem.button else { return }
 
@@ -1419,7 +1419,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
             dotColor = .tertiaryLabelColor
         }
 
-        button.image = Self.menuBarKnight
+        button.image = Self.menuBarMark
         button.imagePosition = .imageLeft
 
         let attributed = NSMutableAttributedString()

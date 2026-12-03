@@ -4,25 +4,26 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import {
-  eyeFor,
-  ICON_EYE_MIN,
+  detailFor,
+  GLINT_MIN,
+  HEAD_PATH,
+  ICON_FACE_MIN,
   iconWithMargin,
-  KNIGHT_PATH,
   LOGOS,
-  MARK_EYE_MIN,
+  MARK_FACE_MIN,
   master,
   packIco,
   SITE,
   TRAY,
-  withoutEye,
+  withoutFace,
 } from '../gen-brand-assets';
 
 // SHA-256 of each master as published in the horsey design system.
 const MASTERS: Record<string, string> = {
-  'horsey-app-icon.svg': '58bbc8584c7444887ea3baf0fb66f210ed733ab707c47273d6733c1b1acfd8c2',
-  'horsey-mark-ink.svg': '5a1247129f7613dd340c6a897a2b052681de3a621f5a1faae8175c932b8e1301',
-  'horsey-mark-signal.svg': '82e00474a9613276263670994a39cc61749900bc240b47ceaaa650e48e31080e',
-  'horsey-mark-solid.svg': 'df8f1c7cfd2b950c5c007f4540ad51b1c58a93cf18c009f1773ae1a20a975260',
+  'horsey-app-icon.svg': '57edae76cc6c3fbacb413dfdcbd3c8c159fb6b68b0eb782f4c8ab949dee3535b',
+  'horsey-mark-ink.svg': '537a20877e3ab167393cf88f5af99c3b33010e3fcf72d081a92f9ba8ac002158',
+  'horsey-mark-signal.svg': 'd4feaf97d4292640dba8e8af16955a460982b7988df3dba457210b4e7c4a35d0',
+  'horsey-mark-solid.svg': 'd2f2d2766644cba7ae601325ee02365c0b209a57043aba2204606c21d77dfd87',
 };
 
 describe('horsey brand masters', () => {
@@ -34,29 +35,41 @@ describe('horsey brand masters', () => {
   }
 });
 
-describe('eye rules', () => {
+describe('face rules', () => {
   const signal = master('horsey-mark-signal.svg');
 
-  test('marks drop the eye below 24 px and keep it from 24 px', () => {
-    expect(eyeFor(signal, 16, MARK_EYE_MIN)).not.toContain('<circle');
-    expect(eyeFor(signal, MARK_EYE_MIN, MARK_EYE_MIN)).toContain('<circle');
+  test('marks drop the face below 24 px and keep it from 24 px', () => {
+    expect(detailFor(signal, 16, MARK_FACE_MIN)).not.toContain('id="face"');
+    expect(detailFor(signal, MARK_FACE_MIN, MARK_FACE_MIN)).toContain('id="face"');
   });
 
-  test('the app icon drops the eye below 32 px', () => {
+  test('the app icon drops the face below 32 px', () => {
     const icon = master('horsey-app-icon.svg');
-    expect(eyeFor(icon, 16, ICON_EYE_MIN)).not.toContain('<circle');
-    expect(eyeFor(icon, 32, ICON_EYE_MIN)).toContain('<circle');
+    expect(detailFor(icon, 16, ICON_FACE_MIN)).not.toContain('id="face"');
+    expect(detailFor(icon, 32, ICON_FACE_MIN)).toContain('id="face"');
   });
 
-  test('removing the eye leaves the knight path untouched', () => {
-    expect(withoutEye(signal)).toContain(`d="${KNIGHT_PATH}"`);
+  test('the glint shows from 64 px only', () => {
+    expect(detailFor(signal, 32, MARK_FACE_MIN)).not.toContain('id="glint"');
+    expect(detailFor(signal, GLINT_MIN, MARK_FACE_MIN)).toContain('id="glint"');
+  });
+
+  test('the solid mark cuts the visor out, and fills it in below the face size', () => {
+    const solid = master('horsey-mark-solid.svg');
+    expect(solid).toContain('mask="url(#visor)"');
+    expect(solid).toContain('<g id="face">');
+    expect(detailFor(solid, 16, MARK_FACE_MIN)).not.toContain('<g id="face">');
+  });
+
+  test('removing the face leaves the head path untouched', () => {
+    expect(withoutFace(signal)).toContain(`d="${HEAD_PATH}"`);
   });
 
   test('the icon margin wraps the master without changing it', () => {
     const icon = master('horsey-app-icon.svg');
     const wrapped = iconWithMargin(icon);
     expect(wrapped).toContain('translate(100 100) scale(0.8046875)');
-    expect(wrapped).toContain(`d="${KNIGHT_PATH}"`);
+    expect(wrapped).toContain(`d="${HEAD_PATH}"`);
   });
 });
 

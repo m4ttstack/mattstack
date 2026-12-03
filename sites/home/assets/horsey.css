@@ -72,15 +72,18 @@
   }
 }
 
-.horsey-knight {
+.horsey-mark {
   display: block;
   flex: none;
 }
-.horsey-knight path {
+.horsey-mark-body {
   fill: var(--brand-signal);
 }
-.horsey-knight circle {
+.horsey-mark-face {
   fill: var(--brand-ink);
+}
+.horsey-mark .horsey-mark-glint {
+  fill: var(--brand-paper);
 }
 
 /* Lockup: every part is a multiple of --s, the wordmark's font size, rounded
@@ -93,7 +96,7 @@
   --horsey-pad: round(calc(var(--s) * 0.4), 1px) round(calc(var(--s) * 0.5), 1px);
   --horsey-r: round(calc(var(--s) * 0.25), 1px);
 }
-.horsey-lockup .horsey-knight {
+.horsey-lockup .horsey-mark {
   width: round(calc(var(--s) * 1.05), 1px);
   height: round(calc(var(--s) * 1.05), 1px);
 }
@@ -113,7 +116,7 @@
   background: var(--brand-signal);
 }
 
-/* Suite lockup: knight, "horsey", the tool name in signal. */
+/* Suite lockup: robo-pony, "horsey", the tool name in signal. */
 .horsey-suite {
   --s: 32px;
   display: inline-flex;
@@ -127,7 +130,7 @@
   --horsey-pad: round(calc(var(--s) * 0.4), 1px) round(calc(var(--s) * 0.5), 1px);
   --horsey-r: round(calc(var(--s) * 0.3), 1px);
 }
-.horsey-suite .horsey-knight {
+.horsey-suite .horsey-mark {
   width: round(calc(var(--s) * 1.06), 1px);
   height: round(calc(var(--s) * 1.06), 1px);
 }
