@@ -319,7 +319,7 @@ export async function writeSignedConversion(o: {
 async function pinned(pin: PinRoot | undefined, commit: string): Promise<{ pinRefused?: string }> {
   if (pin === undefined) return {};
   const r = await pin(commit).catch((err: unknown) => ({ refused: err instanceof Error ? err.message : String(err) }));
-  return r === "written" ? {} : { pinRefused: r.refused };
+  return r === "written" || "unsupported" in r ? {} : { pinRefused: r.refused };
 }
 
 /**

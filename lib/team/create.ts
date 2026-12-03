@@ -34,7 +34,7 @@ import { hostname } from "os";
 import { gitAt } from "./signing/git.ts";
 import { ensureSigningKey, keychainSigner, readSigningKey } from "./signing/keychain-key.ts";
 import { commitSignedState, recordSignedOrigin, settleSignedCheckout, signAllScopes } from "./signing/sign-all.ts";
-import { PIN_WRITERS, writeRootPin } from "./signing/root-pin.ts";
+import { PIN_WRITERS, writeRootPin, type PinWrite } from "./signing/root-pin.ts";
 import { warn } from "../ui/warn.ts";
 import { bareKey, fingerprintOf, type Signer } from "./signing/sshsig.ts";
 import { loadTrustRecord } from "./signing/trust-store.ts";
@@ -93,7 +93,7 @@ export interface CreateSigning {
   /** Adds `publicKey` to the creator's own forge account as a signing key, as `rt team keys register` does. */
   registerKey(p: Probes, remote: string, username: string, publicKey: string): Promise<"added" | { refused: string }>;
   /** Pins the org's first signed commit in the forge setting a recovery from a Mac with no trust record walks from. */
-  pinRoot?(p: Probes, remote: string, commit: string): Promise<"written" | { refused: string }>;
+  pinRoot?(p: Probes, remote: string, commit: string): Promise<PinWrite>;
 }
 
 export interface CreateTeamSeams {
@@ -121,7 +121,7 @@ function keychainCreateSigning(seam: AgeKeySeam): CreateSigning {
   };
 }
 
-async function pinForgeRoot(p: Probes, remote: string, commit: string): Promise<"written" | { refused: string }> {
+async function pinForgeRoot(p: Probes, remote: string, commit: string): Promise<PinWrite> {
   const ref = forgeRefOf(remote, await storedForgeToken(p, remote));
   return ref === null ? { refused: "rt has no forge token for this org's host" } : writeRootPin(p, ref, commit);
 }
@@ -133,7 +133,7 @@ async function pinForgeRoot(p: Probes, remote: string, commit: string): Promise<
 async function pinNewRoot(p: Probes, slug: string, remote: string, commit: string, signing: CreateSigning): Promise<void> {
   if (signing.pinRoot === undefined) return;
   const pinned = await signing.pinRoot(p, remote, commit).catch((err: unknown) => ({ refused: err instanceof Error ? err.message : String(err) }));
-  if (pinned === "written") return;
+  if (pinned === "written" || "unsupported" in pinned) return;
   warn("team", `rt could not pin the org's signed root ${commit} on the forge: ${pinned.refused}`, {
     show: { title: "rt could not pin the org's first signed commit on the forge", hint: `${pinned.refused}. Someone who can write it pins it (${PIN_WRITERS}), so a recovery from a Mac with no trust record can check the history`, next: `rt team pin-root --team ${slug}` },
   });

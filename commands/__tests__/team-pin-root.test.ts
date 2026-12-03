@@ -51,6 +51,12 @@ describe("rt team pin-root", () => {
     await expect(teamPinRoot([], {}, deps)).rejects.toMatchObject({ code: "pin-root-refused", message: expect.stringContaining("403 Forbidden"), why: expect.stringContaining("Owner") });
   });
 
+  test("a forge with no setting only a repo admin can write refuses and says recovery needs a Mac that trusts the org", async () => {
+    const { w, deps } = await world({ unsupported: "GitHub lets anyone with write access change a repository variable" } as never);
+    await walkToHead(w);
+    await expect(teamPinRoot([], {}, deps)).rejects.toMatchObject({ code: "pin-root-unsupported", message: expect.stringContaining("write access"), why: expect.stringContaining("trusts the org") });
+  });
+
   test("an org on a forge rt cannot reach refuses", async () => {
     const { w, deps } = await world();
     await walkToHead(w);

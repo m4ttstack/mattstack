@@ -24,6 +24,7 @@ import { trustRecordPath } from "../../../packages/rt-client/src/settings/trust-
 import { SIGNED_LAYOUT } from "../signing/types.ts";
 import { makeKey } from "../signing/__tests__/keys.ts";
 import { UNSIGNED_LAYOUT } from "./layouts.ts";
+import { setWarningLog } from "../../ui/warn.ts";
 
 /** Unsigned creation: the signed path has its own describe, which forces SIGNED_LAYOUT. */
 const seams = { forgeLogin: async () => "dev1", forgeToken: async () => null, layout: UNSIGNED_LAYOUT };
@@ -830,6 +831,19 @@ describe("an org created at the signed layout (seam forces layout 6)", () => {
     const refused = await createTeam(probes(), { name: "Acme", remote: REMOTE, others: false }, new FakeAgeKeySeam(), { ...base, signing: { ...base.signing, pinRoot: async () => ({ refused: "Must have admin rights to Repository." }) } });
     expect(refused.created).toBe(true);
     expect(loadTrustRecord("acme", "mattstack")).not.toBeNull();
+  });
+
+  test("a forge that keeps no pin leaves the org created with no warning", async () => {
+    const base = signedSeams();
+    const warned: string[] = [];
+    setWarningLog((_module, message) => { warned.push(message); });
+    try {
+      const created = await createTeam(probes(), { name: "Acme", remote: REMOTE, others: false }, new FakeAgeKeySeam(), { ...base, signing: { ...base.signing, pinRoot: async () => ({ unsupported: "GitHub lets anyone with write access change a repository variable" }) } });
+      expect(created.created).toBe(true);
+    } finally {
+      setWarningLog(null);
+    }
+    expect(warned.filter((m) => m.includes("pin"))).toEqual([]);
   });
 
   test("a create that stopped after its record and before its pin pins the root on the next run", async () => {

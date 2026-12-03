@@ -68,8 +68,12 @@ const PIN_STEP = `It is pinned from a Mac that trusts the org, by someone who ca
 export function pinnedRootAnchor(read: () => Promise<RootPin>): RootAnchor {
   return async (roots) => {
     const pin = await read();
+    if (pin.kind === "unsupported") {
+      const way = pin.place === "github" ? "Run the recovery from a Mac that trusts the org's signed data." : "Run the recovery from a Mac that trusts the org's signed data, or move the project into a group and pin it from such a Mac with rt team pin-root.";
+      refuse("recover-root-untrusted", "rt can't check this org's history from a Mac with no trust record, so nothing was signed", `${pin.why[0]!.toUpperCase()}${pin.why.slice(1)}. ${way}`);
+    }
     if (pin.kind === "absent") refuse("recover-root-unpinned", "The org's first signed state is not pinned on the forge, so nothing was signed", `rt checks a recovery from a Mac with no trust record against the org's first signed commit pinned on the forge, and the forge has none. ${PIN_STEP}`, "rt team pin-root");
-    if (pin.kind === "unreadable") refuse("recover-root-unpinned", "rt could not read the org's pinned first signed state from the forge, so nothing was signed", `Reading the pin failed: ${pin.why}. On GitLab only an Owner of the project's group can read it, or for a project in a personal namespace a Maintainer; if that is you, try again in a moment.`);
+    if (pin.kind === "unreadable") refuse("recover-root-unpinned", "rt could not read the org's pinned first signed state from the forge, so nothing was signed", `Reading the pin failed: ${pin.why}. Only an Owner of the GitLab project's group can read it; if that is you, try again in a moment.`);
     // Anchored at the pinned commit itself, whichever other commits hold the same manifest.
     const root = roots.find((r) => r.commits.includes(pin.commit));
     return root === undefined ? null : { ...root, commit: pin.commit };

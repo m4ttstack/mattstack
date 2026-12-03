@@ -63,6 +63,9 @@ export async function teamPinRoot(args: string[], _ctx: CommandContext = {}, dep
   const pin = await deps.pinFor(p, slug);
   if (pin === null) throw new UserActionableError("pin-root-no-forge", "rt can't reach this org's forge", {}, { why: "The org's copy names no GitHub or GitLab repo that rt holds a token for." });
   const pinned = await pinAcceptedRoot(orgDirUnder(p.home, slug), pin);
+  if (pinned.unsupported !== undefined) {
+    throw new UserActionableError("pin-root-unsupported", `rt keeps no pin on this org's forge: ${pinned.unsupported}`, {}, { why: "A recovery of this org needs a Mac that trusts the org's signed data. On GitLab, moving the project into a group lets an Owner of the group pin it." });
+  }
   if (pinned.refused !== undefined) {
     throw new UserActionableError("pin-root-refused", `The forge refused the pin: ${pinned.refused}`, {}, { why: `Only someone who can write it can pin it: ${PIN_WRITERS}.` });
   }

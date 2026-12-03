@@ -196,6 +196,15 @@ describe("writing", () => {
     expect(await acceptedRoot(gitAt(w.root), loadTrustRecord("acme", "main")!, w.git("rev-parse", "HEAD").trim())).toBe(done.commit);
   });
 
+  test("a forge that keeps no pin publishes the conversion and reports no refusal", async () => {
+    const w = world();
+    const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });
+    const done = await writeSignedConversion({ plan, signer: dev1, confirm: async () => true, pinRoot: async () => ({ unsupported: "GitHub lets anyone with write access change a repository variable" }) });
+    if (!("commit" in done)) throw new Error("declined");
+    expect(done.pinRefused).toBeUndefined();
+    expect(w.atOrigin("rev-parse", "main").trim()).toBe(done.commit);
+  });
+
   test("a pin the forge refuses leaves the conversion published and says why", async () => {
     const w = world();
     const plan = await planSignedConversion({ dir: w.root, admin: "dev1", forgeKeys: forgeKeys({ dev1: [dev1.publicKey] }) });

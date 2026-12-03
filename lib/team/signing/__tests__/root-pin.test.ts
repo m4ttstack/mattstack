@@ -68,7 +68,24 @@ function forge(place: Place, o: { vars?: Record<string, string>; projectVars?: R
   return { p: fakeProbes({ exec }), ref: forgeRefOf(remote, "token")!, vars, key, calls };
 }
 
-for (const place of ["github", "gitlab-group", "gitlab-personal"] as const) {
+describe("a forge with no setting only a repo admin can write", () => {
+  test("GitHub, where anyone with write access can change a repository variable, keeps no pin and is never asked", async () => {
+    const f = forge("github", { vars: { [ROOT_PIN_NAME]: SHA } });
+    expect(await readRootPin(f.p, f.ref)).toMatchObject({ kind: "unsupported", place: "github" });
+    expect(await writeRootPin(f.p, f.ref, SHA)).toMatchObject({ unsupported: expect.stringContaining("write access") });
+    expect(f.calls).toEqual([]);
+  });
+
+  test("a GitLab project in a personal namespace, whose Maintainers can write project variables, keeps no pin", async () => {
+    const f = forge("gitlab-personal", { vars: { [ROOT_PIN_NAME]: SHA } });
+    expect(await readRootPin(f.p, f.ref)).toMatchObject({ kind: "unsupported", place: "gitlab-personal" });
+    expect(await writeRootPin(f.p, f.ref, "b".repeat(40))).toMatchObject({ unsupported: expect.stringContaining("personal namespace") });
+    expect(f.vars.get(ROOT_PIN_NAME)).toBe(SHA);
+    expect(f.calls.filter((c) => c.includes("variables"))).toEqual([]);
+  });
+});
+
+for (const place of ["gitlab-group"] as const) {
   describe(`the root pin on ${place}`, () => {
     test("a pinned root reads back as the commit, and an absent one as absent", async () => {
       const key = place === "gitlab-group" ? GROUP_KEY : ROOT_PIN_NAME;
