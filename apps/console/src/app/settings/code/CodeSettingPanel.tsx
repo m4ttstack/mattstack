@@ -166,8 +166,8 @@ function PreviewView({
     <Stack gap={8}>
       <Text fz={12} c={text.muted} px={8}>
         {changed.length === 0
-          ? `Nothing changes on the board's ${unchanged} open ${unchanged === 1 ? 'MR' : 'MRs'}.`
-          : `${changed.length} of ${changed.length + unchanged} open MRs change.`}
+          ? `Nothing changes on this Mac's board (${unchanged} open ${unchanged === 1 ? 'MR' : 'MRs'}, as you see them).`
+          : `${changed.length} of ${changed.length + unchanged} open MRs on this Mac's board change, as you see them.`}
       </Text>
       {changed.length > 0 && (
         <Box className={classes.list}>
