@@ -3,7 +3,8 @@ import os
 import sys
 
 G = sys.argv[2] if len(sys.argv) > 2 else "#ff7a1a"
-K, W = "#0e1116", "#f4f2ee"
+K, W = os.environ.get("INK", "#0e1116"), os.environ.get("EYE", "#f4f2ee")
+MANE = os.environ.get("MANE", K)
 parts = []
 
 
@@ -53,7 +54,7 @@ MANE_BOTTOM = round(COLLAR_LOW[0][1] - _neck_cos() * COLLAR_GAP, 1) if COLLAR_GA
 
 # Mane: pixel steps, the neck covers their right ends.
 path(f"""M1068,225 L1200,225 L1200,300 L1230,300 L1230,{MANE_BOTTOM} L922,{MANE_BOTTOM} L922,626 L854,626 L854,536 L940,536 L940,466
-     L896,466 L896,376 L982,376 L982,296 L1068,296 Z""", K)
+     L896,466 L896,376 L982,376 L982,296 L1068,296 Z""", MANE)
 
 # Body and neck.
 path("""M785,736 L1000,736 C1030,600 1060,470 1100,395 C1130,345 1170,312 1222,300 L1330,300
@@ -97,8 +98,31 @@ HEAD_D = """M1212,298 L1474,298 L1481,292 Q1483,306 1503,311 C1532,320 1557,346 
 path(HEAD_D, G)
 
 # Ears and the forelock between them.
-poly([(1300, 214), (1388, 214), (1472, 300), (1300, 300)], K)
+poly([(1300, 214), (1388, 214), (1472, 300), (1300, 300)], MANE)
 path("M1196,330 L1196,168 C1196,140 1236,128 1258,152 C1300,200 1330,245 1344,302 L1344,330 Z", G)
+FORELOCK_TIP_R = float(os.environ.get("FORELOCK_TIP_R", "10"))
+
+
+def forelock_tip(r):
+    """Green rounding off the forelock's sharp bottom tip, where it meets the right ear and the head."""
+    import math
+    # The visible slant is the right ear's inner edge, (1388,214) to (1472,304), which is steeper than
+    # the forelock's own, so the round is fitted to it and to the forelock's bottom at y=300.
+    c = (1388 + 86 * 84 / 90, 300)
+    n = math.hypot(84, 90)
+    e1 = (-84 / n, -90 / n)
+    e2 = (-1.0, 0.0)  # along its bottom edge
+    half = math.acos(e1[0] * e2[0] + e1[1] * e2[1]) / 2
+    t = r / math.tan(half)
+    t1 = (c[0] + e1[0] * t, c[1] + e1[1] * t)
+    t2 = (c[0] + e2[0] * t, c[1] + e2[1] * t)
+    f = lambda q: f"{round(q[0], 2)},{round(q[1], 2)}"
+    # The corner runs a little past the tip into the green, so no black survives at the point.
+    return f"M{f(t1)} L{c[0] + 6},{c[1] - 1} L{c[0] + 4},{c[1] + 2} L{f(t2)} A{r},{r} 0 0 0 {f(t1)} Z"
+
+
+if FORELOCK_TIP_R > 0:
+    path(forelock_tip(FORELOCK_TIP_R), G)
 path("M1388,214 L1452,140 Q1462,132 1474,134 Q1486,138 1486,152 L1481,292 L1481,304 L1472,304 Z", G)
 
 CHEEK_THROAT = """M1178,422 C1140,480 1130,560 1200,620 C1240,646 1257,652 1258,690 L1266,800
@@ -240,10 +264,14 @@ elif VARIANT == "minimal":
 
 HEAD_ONLY = len(sys.argv) > 4 and sys.argv[4] == "head"
 FLOAT = HEAD_ONLY and VARIANT.startswith("collar")
-VIEW = (812, 43, 900, 900) if FLOAT else (826, 104, 880, 672) if HEAD_ONLY else (296, 107, 1423, 1338)
+TILE = FLOAT and os.environ.get("TILE") == "1"
+# The tile: a square around the head with about 6% clear on each side, corners rounded 22.5%.
+VIEW = ((793, 26, 940, 940) if TILE else (812, 43, 900, 900) if FLOAT
+        else (826, 104, 880, 672) if HEAD_ONLY else (296, 107, 1423, 1338))
 x, y, w, h = VIEW
 bg = sys.argv[3] if len(sys.argv) > 3 and sys.argv[3] != "none" else None
-back = f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="{bg}"/>' if bg else ""
+rx = f' rx="{w * 0.225}"' if TILE else ""
+back = f'<rect x="{x}" y="{y}" width="{w}" height="{h}"{rx} fill="{bg}"/>' if bg else ""
 body = "".join(parts)
 cut = 724
 if FLOAT:
@@ -251,7 +279,7 @@ if FLOAT:
     _, up = collar_offset(gap)
     (ax, ay), (bx, by) = COLLAR_LOW
     ux, uy, vx, vy = ax + up[0], ay + up[1], bx + up[0], by + up[1]
-    keep = (f'<polygon points="{x},{y} {x + w},{y} {x + w},{vy} {vx},{vy} {ux},{uy} {x},{uy}" fill="white"/>')
+    keep = (f'<polygon points="846,{y} {x + w},{y} {x + w},{vy} {vx},{vy} {ux},{uy} 846,{uy} 846,{y}" fill="white"/>')
 elif HEAD_ONLY:
     keep = f'<polygon points="{x},{y} {x + w},{y} {x + w},{y + h} 1000,{y + h} 1000,{cut} {x},{cut}" fill="white"/>'
 else:
