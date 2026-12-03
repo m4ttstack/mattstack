@@ -9,6 +9,7 @@ import type { Signature } from './codeApi';
 import {
   codePath,
   configureTypeScript,
+  recheckSignatureOnEdit,
   setTypes,
   signatureModel,
 } from './monaco';
@@ -186,9 +187,14 @@ export function CodeEditor({
         const model = e.getModel();
         if (!model) return;
         const checkUri = signatureModel(m, settingKey, signature);
-        const stop = watchProblems(m, model, checkUri, signature, p =>
+        const stopWatch = watchProblems(m, model, checkUri, signature, p =>
           latest.current(p)
         );
+        const stopRecheck = recheckSignatureOnEdit(m, model, checkUri);
+        const stop = () => {
+          stopRecheck();
+          stopWatch();
+        };
         if (handle)
           handle.current = {
             jump: p => {
