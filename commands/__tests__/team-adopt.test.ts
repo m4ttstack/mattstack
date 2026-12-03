@@ -104,6 +104,30 @@ describe("rt team adopt", () => {
     expect(cap.stdout()).toContain("mattstack/teams/widgets/settings.team.jsonc");
   });
 
+  test("a stopped restore previews the chain from the shared link, never a higher link that does not chain on it", async () => {
+    const w = await chainWorld();
+    await owner(w);
+    await w.change({ scope: "team:widgets", edit: setTitle("mine"), signer: "dev2" });
+    publish(w);
+    await walkToHead(w);
+    w.git_("reset", "-q", "--hard", w.conversion);
+    const root = await w.manifest("team:widgets", w.conversion);
+    const theirs = (await w.change({ scope: "team:widgets", edit: setTitle("theirs"), signer: "dev2" })).commit;
+    // A stray link at a higher seq whose prev is in no history, so it chains on nothing this Mac accepted.
+    await w.change({ scope: "team:widgets", edit: setTitle("stray"), signer: "dev2", prev: { ...root, body: { ...root.body, seq: 6 } } });
+    publish(w);
+    await walkToHead(w);
+    expect(loadTrustRecord("acme", "main")?.outcomes["team:widgets"]?.kind).toBe("rewound");
+    const cap = captureOut();
+    try {
+      await teamAdopt(["widgets"], {}, deps(w, { confirm: false })).catch(() => undefined);
+    } finally {
+      cap.restore();
+    }
+    expect(cap.stdout()).toContain(`seq 2 by dev2 in ${theirs.slice(0, 12)}`);
+    expect(cap.stdout()).not.toContain("seq 7");
+  });
+
   test("a chain that no longer names the caller as an org owner is refused with the way out", async () => {
     const w = await chainWorld();
     await owner(w);

@@ -75,7 +75,13 @@ export async function findStuck(c: AdoptContext, record: TrustRecord, scope: Sco
     const chain = await acceptedChain(c, record, scope);
     const inHistory = await manifestsIn(c.git, c.tip, scope);
     const fork = chain.find((l) => inHistory.has(l.hash));
-    const newest = [...inHistory.values()].sort((a, b) => b.manifest.body.seq - a.manifest.body.seq)[0];
+    // The newest link whose own chain reaches the shared one: what the walk can accept, never a stray link or a retired
+    // generation's chain at a higher seq.
+    const reaches = (from: Seen): boolean => {
+      for (let at: Seen | undefined = from; at !== undefined; at = at.manifest.body.prev === null ? undefined : inHistory.get(at.manifest.body.prev)) if (at.hash === fork?.hash) return true;
+      return false;
+    };
+    const newest = [...inHistory.values()].sort((a, b) => b.manifest.body.seq - a.manifest.body.seq).find(reaches);
     if (fork === undefined || newest === undefined || chain[0] === undefined) return { kind: "none" };
     const mine = chain.slice(0, chain.indexOf(fork)).map((l) => ({ seq: l.manifest.body.seq, signer: l.manifest.body.signer.username }));
     const theirs: Seen[] = [];
