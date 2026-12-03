@@ -624,6 +624,13 @@ into a forge setting that only a repo admin can write:
   GitLab.com). Such a project keeps the pin in the project variable
   `MATTSTACK_SIGNED_ROOT`, with the known limit below.
 
+Builds before the group pin kept a GitLab group project's pin in the
+project variable; no release carried them. rt never reads that variable
+for a project in a group, as a fallback or to migrate it, because a
+Maintainer could have written it, and a missing group pin is exactly when a
+planted one would be believed. Such an org reads as unpinned until an Owner
+of the group runs `rt team pin-root` from a Mac that trusts the org.
+
 A recovery with no trust record reads the pin and refuses when it is
 missing or cannot be read, saying why, and when the history holds no first
 link at that commit. When the forge refuses the write (the admin converting

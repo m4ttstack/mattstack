@@ -34,7 +34,7 @@ import { hostname } from "os";
 import { gitAt } from "./signing/git.ts";
 import { ensureSigningKey, keychainSigner, readSigningKey } from "./signing/keychain-key.ts";
 import { commitSignedState, recordSignedOrigin, settleSignedCheckout, signAllScopes } from "./signing/sign-all.ts";
-import { writeRootPin } from "./signing/root-pin.ts";
+import { PIN_WRITERS, writeRootPin } from "./signing/root-pin.ts";
 import { warn } from "../ui/warn.ts";
 import { bareKey, fingerprintOf, type Signer } from "./signing/sshsig.ts";
 import { loadTrustRecord } from "./signing/trust-store.ts";
@@ -127,7 +127,7 @@ async function pinForgeRoot(p: Probes, remote: string, commit: string): Promise<
 }
 
 /**
- * Pins the new org's root on the forge. Only a repo admin can, so a refusal leaves the org as it is and says how to pin
+ * Pins the new org's root on the forge. Only someone who can write the pin can (PIN_WRITERS), so a refusal leaves the org as it is and says how to pin
  * it later; until then a recovery from a Mac with no trust record refuses.
  */
 async function pinNewRoot(p: Probes, slug: string, remote: string, commit: string, signing: CreateSigning): Promise<void> {
@@ -135,7 +135,7 @@ async function pinNewRoot(p: Probes, slug: string, remote: string, commit: strin
   const pinned = await signing.pinRoot(p, remote, commit).catch((err: unknown) => ({ refused: err instanceof Error ? err.message : String(err) }));
   if (pinned === "written") return;
   warn("team", `rt could not pin the org's signed root ${commit} on the forge: ${pinned.refused}`, {
-    show: { title: "rt could not pin the org's first signed commit on the forge", hint: `${pinned.refused}. A repo admin pins it, so a recovery from a Mac with no trust record can check the history`, next: `rt team pin-root --team ${slug}` },
+    show: { title: "rt could not pin the org's first signed commit on the forge", hint: `${pinned.refused}. Someone who can write it pins it (${PIN_WRITERS}), so a recovery from a Mac with no trust record can check the history`, next: `rt team pin-root --team ${slug}` },
   });
 }
 

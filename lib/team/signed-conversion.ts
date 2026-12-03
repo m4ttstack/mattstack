@@ -253,7 +253,7 @@ export async function writeSignedConversion(o: {
   push?: (dir: string, branch: string) => Promise<void>;
   originTip?: (dir: string, branch: string) => Promise<string>;
   rtCredential?: boolean;
-  /** Pins the published conversion as the org's root on the forge; only a repo admin can, so a refusal is reported. */
+  /** Pins the published conversion as the org's root on the forge; only someone who can write the pin can, so a refusal is reported. */
   pinRoot?: PinRoot;
 }): Promise<{ commit: string; record: TrustRecord; pinRefused?: string } | { declined: true }> {
   const { plan, signer } = o;

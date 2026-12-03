@@ -10,7 +10,7 @@ import { forgeRefOf } from "../lib/team/signing/forge-call.ts";
 import { listSigningKeys } from "../lib/team/signing/forge-keys.ts";
 import { createRealSigningKeySeam, keychainSigner } from "../lib/team/signing/keychain-key.ts";
 import { gitAt } from "../lib/team/signing/git.ts";
-import { writeRootPin } from "../lib/team/signing/root-pin.ts";
+import { PIN_WRITERS, writeRootPin } from "../lib/team/signing/root-pin.ts";
 import { forgetSignedOrigin, takeBackSignedState } from "../lib/team/signing/sign-all.ts";
 import type { Signer } from "../lib/team/signing/sshsig.ts";
 import { storedForgeToken } from "../lib/team/stored-forge-token.ts";
@@ -75,7 +75,7 @@ async function main(): Promise<void> {
   const forgeRef = forgeRefOf(remote, token);
   const pinRoot: PinRoot | undefined = forgeRef === null ? undefined : (commit) => writeRootPin(p, forgeRef, commit);
   const pinNote = (refused: string | undefined, org: string) =>
-    refused === undefined ? [] : [out.callout("note", `rt could not pin the org's first signed commit on the forge (${refused}). A repo admin pins it, so a recovery from a Mac with no trust record can check the history: `, out.cmd(`rt team pin-root --team ${shellQuote(org)}`))];
+    refused === undefined ? [] : [out.callout("note", `rt could not pin the org's first signed commit on the forge (${refused}). Someone who can write it pins it (${PIN_WRITERS}), so a recovery from a Mac with no trust record can check the history: `, out.cmd(`rt team pin-root --team ${shellQuote(org)}`))];
   const adminName = admin!;
   // A conversion stopped between its commit and its push: --write publishes it or takes it back; a plain run names it.
   const stopped = write ? await unpublishedConversion(repo.path, { rebuild: true }) : null;

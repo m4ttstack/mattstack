@@ -1,5 +1,5 @@
 /**
- * rt team pin-root [--team <org>] [--json]: a repo admin pins the org's first signed commit on the forge
+ * rt team pin-root [--team <org>] [--json]: someone who can write the pin (a repo admin; on GitLab a group Owner) pins the org's first signed commit on the forge
  * (lib/team/pin-root.ts), so a recovery from a Mac with no trust record can check the history from it.
  */
 
@@ -12,7 +12,7 @@ import { discoverOrgs, parseOriginUrl, readUserIntegrationOverrides } from "../l
 import { forgeTokenLookupReal } from "../lib/team/forge-token.ts";
 import { pinAcceptedRoot, type PinRoot } from "../lib/team/pin-root.ts";
 import { forgeRefOf } from "../lib/team/signing/forge-call.ts";
-import { writeRootPin } from "../lib/team/signing/root-pin.ts";
+import { PIN_WRITERS, writeRootPin } from "../lib/team/signing/root-pin.ts";
 import * as out from "../lib/ui/out.ts";
 import { gatedToken } from "./team-keys.ts";
 
@@ -64,7 +64,7 @@ export async function teamPinRoot(args: string[], _ctx: CommandContext = {}, dep
   if (pin === null) throw new UserActionableError("pin-root-no-forge", "rt can't reach this org's forge", {}, { why: "The org's copy names no GitHub or GitLab repo that rt holds a token for." });
   const pinned = await pinAcceptedRoot(orgDirUnder(p.home, slug), pin);
   if (pinned.refused !== undefined) {
-    throw new UserActionableError("pin-root-refused", `The forge refused the pin: ${pinned.refused}`, {}, { why: "Only a repo admin can write it: on GitHub, someone with admin on the repo; on GitLab, an Owner of the project's group, or for a project in a personal namespace, its owner." });
+    throw new UserActionableError("pin-root-refused", `The forge refused the pin: ${pinned.refused}`, {}, { why: `Only someone who can write it can pin it: ${PIN_WRITERS}.` });
   }
   if (json) {
     deps.print(JSON.stringify({ ok: true, root: pinned.root }));

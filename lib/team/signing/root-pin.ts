@@ -16,6 +16,9 @@ import type { Manifest } from "./types.ts";
 
 export const ROOT_PIN_NAME = "MATTSTACK_SIGNED_ROOT";
 
+/** Who the forge lets write the pin, and on GitLab also read it, for the copy a person reads. */
+export const PIN_WRITERS = "on GitHub, someone with admin on the repo; on GitLab, an Owner of the project's group, or for a project in a personal namespace, a Maintainer";
+
 export type RootPin = { kind: "pinned"; commit: string } | { kind: "absent" } | { kind: "unreadable"; why: string };
 
 const SHA_RE = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
