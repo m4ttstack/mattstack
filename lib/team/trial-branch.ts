@@ -80,12 +80,16 @@ async function fetchTip(p: Probes, dir: string, branch: string, token: string | 
   const fetch = gitWithRtCredential(["fetch", "-q", "origin", `+refs/heads/${branch}:${tracking}`], Boolean(token), ENV, { remote });
   const fetched = await p.exec(fetch.argv, { cwd: dir, env: fetch.env });
   if (fetched.code !== 0) throw new UserActionableError("trial-branch-failed", failure, {}, { log: withoutUrls(`${fetched.stdout}\n${fetched.stderr}`.trim()) });
-  return (await p.exec(["git", "rev-parse", "--verify", `${tracking}^{commit}`], { cwd: dir, env: ENV })).stdout.trim();
+  const tip = await p.exec(["git", "rev-parse", "--verify", `${tracking}^{commit}`], { cwd: dir, env: ENV });
+  // An empty commit would make the push refspec ":refs/heads/<name>", which deletes the branch.
+  if (tip.code !== 0 || !/^[0-9a-f]{40,64}$/.test(tip.stdout.trim())) throw new UserActionableError("trial-branch-failed", failure, {}, { log: withoutUrls(tip.stderr.trim()) });
+  return tip.stdout.trim();
 }
 
 /** Makes `name` on origin at `start`, a commit of the data branch's published history, never from local commits that are not published. */
 async function createOnRemote(p: Probes, dir: string, name: string, start: string, token: string | null, remote: string): Promise<void> {
-  const push = gitWithRtCredential(["push", "-q", "origin", `${start}:refs/heads/${name}`], Boolean(token), ENV, { remote });
+  // Only while the branch is still absent: another admin may have made it under this name since rt looked.
+  const push = gitWithRtCredential(["push", "-q", `--force-with-lease=refs/heads/${name}:`, "origin", `${start}:refs/heads/${name}`], Boolean(token), ENV, { remote });
   const pushed = await p.exec(push.argv, { cwd: dir, env: push.env });
   if (pushed.code !== 0) throw new UserActionableError("trial-branch-failed", `rt could not publish the ${name} branch`, {}, { why: "Check that you can push to the org repo.", log: withoutUrls(`${pushed.stdout}\n${pushed.stderr}`.trim()) });
 }
@@ -199,7 +203,7 @@ async function signAndPublish(o: TrialSign): Promise<void> {
     await forgetRecordStartingAt(slug, name, made.commit).catch(() => undefined);
     throw err;
   }
-  const push = gitWithRtCredential(["push", "-q", "origin", `HEAD:refs/heads/${name}`], Boolean(token), ENV, { remote });
+  const push = gitWithRtCredential(["push", "-q", "origin", `${made.commit}:refs/heads/${name}`], Boolean(token), ENV, { remote });
   const pushed = await p.exec(push.argv, { cwd: dir, env: push.env });
   // A push can land and still report an error (a connection dropped after the ref moved): origin then holds the trial.
   if (pushed.code !== 0 && (await fetchTip(p, dir, name, token, remote, "").catch(() => null)) !== made.commit) {

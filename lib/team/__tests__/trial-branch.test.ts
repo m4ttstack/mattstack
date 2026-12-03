@@ -495,13 +495,35 @@ describe("useBranch on a signed org", () => {
       const exec = w.p.exec;
       w.p.exec = async (argv, o) => {
         const r = await exec(argv, o);
-        return argv.includes("push") && argv.includes("HEAD:refs/heads/trial-1") ? { code: 1, stdout: "", stderr: "the connection dropped after the push" } : r;
+        return argv.includes("push") && argv.some((a) => a.endsWith(":refs/heads/trial-1")) ? { code: 1, stdout: "", stderr: "the connection dropped after the push" } : r;
       };
       await useBranch(w.p, "acme", "trial-1", opts);
       const head = w.git("rev-parse", "HEAD").trim();
       expect(w.atOrigin("rev-parse", "refs/heads/trial-1").trim()).toBe(head);
       expect(loadTrustRecord("acme", "trial-1")?.state.start).toBe(head);
       expect(w.git("symbolic-ref", "--short", "HEAD").trim()).toBe("trial-1");
+    } finally {
+      rmSync(keyDir, { recursive: true, force: true });
+    }
+  }, 120_000);
+
+  test("a new trial never overwrites a branch another admin made under the same name meanwhile", async () => {
+    const { w, opts, keyDir } = await signedDataBranch();
+    try {
+      // Their trial starts at an older data commit, so a plain push would fast-forward it to ours.
+      const theirs = w.git("rev-parse", "mattstack~1").trim();
+      const exec = w.p.exec;
+      let raced = false;
+      w.p.exec = async (argv, o) => {
+        const refspec = argv.find((a) => a.endsWith(":refs/heads/trial-1"));
+        if (!raced && argv.includes("push") && refspec !== undefined) {
+          raced = true;
+          w.git("push", "-q", "origin", `${theirs}:refs/heads/trial-1`);
+        }
+        return exec(argv, o);
+      };
+      await expect(useBranch(w.p, "acme", "trial-1", opts)).rejects.toMatchObject({ code: "trial-branch-failed" });
+      expect(w.atOrigin("rev-parse", "refs/heads/trial-1").trim()).toBe(theirs);
     } finally {
       rmSync(keyDir, { recursive: true, force: true });
     }
