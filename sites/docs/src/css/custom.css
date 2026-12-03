@@ -116,6 +116,12 @@ h3 {
   display: block;
   width: 30px;
   height: 30px;
+  border-radius: 22.5%;
+}
+/* On a light page the beige tile needs an edge, drawn like the home site's ghost button border. */
+[data-theme="light"] .horsey-mark {
+  outline: 1px solid #555a63;
+  outline-offset: -1px;
 }
 
 .brand-name {

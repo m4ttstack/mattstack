@@ -67,6 +67,18 @@
 .horsey-mark {
   display: block;
   flex: none;
+  border-radius: var(--radius-icon);
+}
+/* On a light page the beige tile needs an edge, drawn like the ghost button's border. */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) .horsey-mark {
+    outline: 1px solid var(--mute);
+    outline-offset: -1px;
+  }
+}
+:root[data-theme="light"] .horsey-mark {
+  outline: 1px solid var(--mute);
+  outline-offset: -1px;
 }
 
 /* Lockup: every part is a multiple of --s, the wordmark's font size, rounded
