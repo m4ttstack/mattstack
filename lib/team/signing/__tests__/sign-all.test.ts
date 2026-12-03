@@ -101,6 +101,21 @@ describe("recordSignedOrigin", () => {
     expect(existsSync(bootstrappedPath("acme"))).toBe(true);
   });
 
+  test("a Mac already marked keeps its final marker while a new record is published, so a stop there never reads as pending", async () => {
+    const { git, commit } = await signedWorld();
+    writeFileDurably(bootstrappedPath("acme"), "earlier\n");
+    let seen = "";
+    let publishing: Promise<unknown> = Promise.resolve();
+    await withTrustLock("acme", "main", async () => {
+      publishing = recordSignedOrigin({ git, org: "acme", identity, branch: "main", commit }).catch(() => undefined);
+      await new Promise((r) => setTimeout(r, 300));
+      seen = readFileSync(bootstrappedPath("acme"), "utf8");
+    });
+    await publishing;
+    expect(seen).toBe("earlier\n");
+    expect(readFileSync(bootstrappedPath("acme"), "utf8").trim()).toBe(commit);
+  });
+
   test("forgetSignedOrigin removes the record and marker naming a dropped commit, and nothing naming another", async () => {
     const { git, commit } = await signedWorld();
     await recordSignedOrigin({ git, org: "acme", identity, branch: "main", commit });

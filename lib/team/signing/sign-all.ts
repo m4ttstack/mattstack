@@ -133,7 +133,8 @@ export async function recordSignedOrigin(o: { git: Git; org: string; identity: O
     marked = null;
   }
   const marks = o.bootstrap !== false;
-  if (marks) writeFileDurably(bootstrappedPath(o.org), `${PENDING_MARK}${commit}\n`);
+  // Pending only on a Mac not marked yet: a final marker stays final, so a stop here never turns it into a pending one.
+  if (marks && (marked === null || marked.startsWith(PENDING_MARK))) writeFileDurably(bootstrappedPath(o.org), `${PENDING_MARK}${commit}\n`);
   const state: TrustState = { start: commit, mark: commit, foreign: [], scopes, anchored: {} };
   const seed: TrustRecord = { v: 1, org: o.org, branch: o.branch, identity: o.identity, state, local: {}, outcomes: {}, serve: {}, adopted: [], choices: [], updatedAt: new Date().toISOString() };
   const head = (await must(git, ["rev-parse", "HEAD"])).trim();
