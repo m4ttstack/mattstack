@@ -31,6 +31,7 @@ function fakeApi(
         readOnlyReason: null,
         diagnostics: [],
         file: `teams/web/code/${key}.ts`,
+        unpublished: null,
         ...over,
       };
     },
@@ -40,10 +41,11 @@ function fakeApi(
     },
     async save() {
       await wait(500);
-      return { kind: 'saved' };
+      return { kind: 'saved', pushError: null };
     },
     async reset() {
       await wait(300);
+      return { pushError: null };
     },
   };
 }

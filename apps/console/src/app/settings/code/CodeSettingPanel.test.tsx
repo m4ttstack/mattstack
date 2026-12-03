@@ -37,6 +37,7 @@ function api(over: Partial<CodeLoad> = {}, more: Partial<CodeSettingApi> = {}) {
     readOnlyReason: null,
     diagnostics: [],
     file: 'mattstack/teams/web/code/board.code.ready.ts',
+    unpublished: null,
     ...over,
   };
   return {
@@ -53,8 +54,11 @@ function api(over: Partial<CodeLoad> = {}, more: Partial<CodeSettingApi> = {}) {
       ],
       unchanged: 16,
     })),
-    save: vi.fn<CodeSettingApi['save']>(async () => ({ kind: 'saved' })),
-    reset: vi.fn(async () => {}),
+    save: vi.fn<CodeSettingApi['save']>(async () => ({
+      kind: 'saved',
+      pushError: null,
+    })),
+    reset: vi.fn<CodeSettingApi['reset']>(async () => ({ pushError: null })),
     ...more,
   } satisfies CodeSettingApi;
 }
@@ -68,6 +72,7 @@ const loadOf = (ts: string): CodeLoad => ({
   readOnlyReason: null,
   diagnostics: [],
   file: 'mattstack/teams/web/code/board.code.ready.ts',
+  unpublished: null,
 });
 
 function show(a: CodeSettingApi, tab?: 'code' | 'preview' | 'where') {
@@ -210,6 +215,7 @@ describe('CodeSettingPanel', () => {
             readOnlyReason: null,
             diagnostics: [],
             file: 'mattstack/teams/web/code/board.code.ready.ts',
+            unpublished: null,
           }),
       }
     );
@@ -281,8 +287,9 @@ describe('CodeSettingPanel', () => {
       {
         reset: vi.fn(
           () =>
-            new Promise<void>((res, rej) => {
-              finish = ok => (ok ? res() : rej(new Error('push failed')));
+            new Promise<{ pushError: string | null }>((res, rej) => {
+              finish = ok =>
+                ok ? res({ pushError: null }) : rej(new Error('push failed'));
             })
         ),
       }
@@ -329,6 +336,95 @@ describe('CodeSettingPanel', () => {
     expect(
       await screen.findByText(
         "Not set. Every teammate's board falls back to the old board settings."
+      )
+    ).toBeVisible();
+  });
+
+  it('a save whose push fails says it is saved here but not pushed', async () => {
+    const a = api(
+      {},
+      {
+        save: vi.fn<CodeSettingApi['save']>(async () => ({
+          kind: 'saved',
+          pushError: 'skipped: conflict',
+        })),
+      }
+    );
+    show(a);
+    fireEvent.change(await editor(), { target: { value: DEFAULT } });
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(
+      await screen.findByText(
+        'Saved on this Mac, not pushed yet. Teammates get it after a push.'
+      )
+    ).toBeVisible();
+  });
+
+  it('a removal whose push fails keeps Reset, so the removal can be pushed again', async () => {
+    const a = api(
+      {},
+      {
+        reset: vi.fn<CodeSettingApi['reset']>(async () => ({
+          pushError: 'skipped: conflict',
+        })),
+      }
+    );
+    show(a);
+    await editor();
+    await userEvent.click(
+      screen.getByRole('button', { name: /Reset to default/ })
+    );
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Remove team code' })
+    );
+    expect(
+      await screen.findByText(
+        'Removed on this Mac, not pushed yet. Teammates keep the code until a push.'
+      )
+    ).toBeVisible();
+    expect(await editor()).toHaveValue(DEFAULT);
+    expect(
+      screen.getByRole('button', { name: /Reset to default/ })
+    ).toBeEnabled();
+  });
+
+  it('an unpublished draft is marked, and Reset discards it on the server', async () => {
+    const a = api({
+      state: 'none',
+      ts: SAVED,
+      unpublished: { ts: SAVED },
+    });
+    show(a);
+    expect(await editor()).toHaveValue(SAVED);
+    expect(
+      screen.getByText(
+        'Saved on this Mac, not pushed yet. Teammates get it after a push.'
+      )
+    ).toBeVisible();
+    await userEvent.click(
+      screen.getByRole('button', { name: /Reset to default/ })
+    );
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Discard unpushed code' })
+    );
+    expect(a.reset).toHaveBeenCalledWith('board.code.ready');
+    await waitFor(async () => expect(await editor()).toHaveValue(DEFAULT));
+    expect(
+      screen.queryByText(
+        'Saved on this Mac, not pushed yet. Teammates get it after a push.'
+      )
+    ).toBeNull();
+  });
+
+  it("Reset's confirm says boards go back to the old settings", async () => {
+    show(api());
+    await editor();
+    await userEvent.click(
+      screen.getByRole('button', { name: /Reset to default/ })
+    );
+    expect(
+      await screen.findByText(
+        "This removes your team's code for this setting. Every teammate's board goes back to the team's old settings, or the built-in function when none are set."
       )
     ).toBeVisible();
   });

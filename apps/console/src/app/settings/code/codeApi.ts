@@ -13,6 +13,8 @@ export type CodeLoad = {
   /** The team's source file, relative to the org clone. */
   file: string;
   diagnostics: Diagnostic[];
+  /** A save (`ts`) or removal (`ts: null`) on this Mac its push has not published yet. */
+  unpublished: { ts: string | null } | null;
 };
 
 export type PreviewChange = {
@@ -28,14 +30,39 @@ export type PreviewAnswer =
   | { kind: 'failed'; message: string }
   | { kind: 'diagnostics'; diagnostics: Diagnostic[] };
 
+/** A write lands on this Mac first; `pushError` says why its push did not publish it. */
 export type SaveAnswer =
-  { kind: 'saved' } | { kind: 'diagnostics'; diagnostics: Diagnostic[] };
+  | { kind: 'saved'; pushError: string | null }
+  | { kind: 'diagnostics'; diagnostics: Diagnostic[] };
 
 export interface CodeSettingApi {
   load(key: string): Promise<CodeLoad>;
   preview(key: string, ts: string): Promise<PreviewAnswer>;
   save(key: string, ts: string): Promise<SaveAnswer>;
-  reset(key: string): Promise<void>;
+  reset(key: string): Promise<{ pushError: string | null }>;
+}
+
+type PushBody =
+  | {
+      ok: true;
+      result: {
+        committed: boolean;
+        pushed: boolean;
+        error: string | null;
+        skipped: string | null;
+      };
+    }
+  | { error: string };
+
+/** Why the org push a write ran did not publish it; null when it did. */
+function pushErrorOf(push: PushBody | undefined): string | null {
+  if (!push) return 'the push did not answer';
+  if ('error' in push) return push.error;
+  const { committed, pushed, error, skipped } = push.result;
+  if (error) return error;
+  if (skipped) return `skipped: ${skipped}`;
+  if (committed && !pushed) return 'the commit was not pushed';
+  return null;
 }
 
 async function errorOf(res: Response): Promise<Error> {
@@ -86,11 +113,14 @@ export function liveCodeApi(team: string | null): CodeSettingApi {
         return { kind: 'diagnostics', diagnostics: body.diagnostics };
       }
       if (!res.ok) throw await errorOf(res);
-      return { kind: 'saved' };
+      const body = (await res.json()) as { push?: PushBody };
+      return { kind: 'saved', pushError: pushErrorOf(body.push) };
     },
     async reset(key) {
       const res = await fetch(path(key, team), { method: 'DELETE' });
       if (!res.ok) throw await errorOf(res);
+      const body = (await res.json()) as { push?: PushBody };
+      return { pushError: pushErrorOf(body.push) };
     },
   };
 }

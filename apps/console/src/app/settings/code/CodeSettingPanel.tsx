@@ -301,6 +301,10 @@ export function CodeSettingPanel({
   const dirty = draft !== loaded.ts;
   const hasTeamCode = loaded.state === 'ok' || loaded.state === 'incomplete';
   const isDefault = draft === loaded.defaultTs;
+  const unpublished = loaded.unpublished;
+  // A save that never reached teammates lives only in the clone; only the
+  // server's DELETE takes it out.
+  const unpushedSave = !hasTeamCode && unpublished !== null;
 
   const save = () => {
     const by = api;
@@ -320,12 +324,24 @@ export function CodeSettingPanel({
           setTab('code');
           return;
         }
-        notifications.success('Saved, signed and pushed to your team.');
         refreshCodeList();
+        if (got.pushError === null) {
+          notifications.success('Saved, signed and pushed to your team.');
+          setSlot({
+            api: by,
+            key: settingKey,
+            value: { ...loaded, ts: draft, state: 'ok', unpublished: null },
+          });
+          return;
+        }
+        notifications.warning({
+          title: 'Saved on this Mac, not pushed',
+          message: got.pushError,
+        });
         setSlot({
           api: by,
           key: settingKey,
-          value: { ...loaded, ts: draft, state: 'ok' },
+          value: { ...loaded, ts: draft, unpublished: { ts: draft } },
         });
       },
       (err: Error) => {
@@ -339,26 +355,54 @@ export function CodeSettingPanel({
     modals.confirm({
       title: 'Go back to the built-in function?',
       message: hasTeamCode
-        ? "This removes your team's code for this setting. Every teammate's board falls back to the old board settings."
-        : 'This puts the built-in function back in the editor.',
-      labels: { confirm: hasTeamCode ? 'Remove team code' : 'Reset' },
-      destructive: hasTeamCode,
+        ? "This removes your team's code for this setting. Every teammate's board goes back to the team's old settings, or the built-in function when none are set."
+        : unpushedSave
+          ? 'This discards the code saved on this Mac that was never pushed, and puts the built-in function back in the editor.'
+          : 'This puts the built-in function back in the editor.',
+      labels: {
+        confirm: hasTeamCode
+          ? 'Remove team code'
+          : unpushedSave
+            ? 'Discard unpushed code'
+            : 'Reset',
+      },
+      destructive: hasTeamCode || unpushedSave,
       onConfirm: () => {
-        if (!hasTeamCode) {
+        if (!hasTeamCode && !unpushedSave) {
           setDraft(loaded.defaultTs);
           return;
         }
         const by = api;
         setResetting(true);
         by.reset(settingKey).then(
-          () => {
+          got => {
             setResetting(false);
-            notifications.success('Team code removed and pushed.');
             refreshCodeList();
+            // A removal its push did not publish: boards still run the
+            // signed code, and Reset stays to push the removal again.
+            const pending = hasTeamCode && got.pushError !== null;
+            if (pending)
+              notifications.warning({
+                title: 'Removed on this Mac, not pushed',
+                message: got.pushError,
+              });
+            else
+              notifications.success(
+                hasTeamCode
+                  ? 'Team code removed and pushed.'
+                  : 'Unpushed code discarded.'
+              );
             setSlot({
               api: by,
               key: settingKey,
-              value: { ...loaded, ts: loaded.defaultTs, state: 'none' },
+              value: pending
+                ? { ...loaded, ts: loaded.defaultTs, unpublished: { ts: null } }
+                : {
+                    ...loaded,
+                    ts: loaded.defaultTs,
+                    state: 'none',
+                    unpublished: null,
+                  },
             });
             if (by === currentApi.current) setDraft(loaded.defaultTs);
           },
@@ -380,7 +424,9 @@ export function CodeSettingPanel({
         variant="subtle"
         leftSection={<Icons.rotateCcw size={14} />}
         onClick={reset}
-        disabled={(!hasTeamCode && isDefault) || resetting || saving}
+        disabled={
+          (!hasTeamCode && !unpushedSave && isDefault) || resetting || saving
+        }
       >
         Reset to default
       </Button>
@@ -436,6 +482,16 @@ export function CodeSettingPanel({
             onJump={p => editor.current?.jump(p)}
           />
         </Box>
+        {unpublished && (
+          <Group gap={6} wrap="nowrap" px={8}>
+            <Icons.warning size={13} color="var(--tk-text-warn-small)" />
+            <Text fz={12} c="var(--tk-text-warn-small)">
+              {unpublished.ts === null
+                ? 'Removed on this Mac, not pushed yet. Teammates keep the code until a push.'
+                : 'Saved on this Mac, not pushed yet. Teammates get it after a push.'}
+            </Text>
+          </Group>
+        )}
         <Group justify="flex-end" gap={8} wrap="nowrap">
           {loaded.canEdit ? (
             <>
