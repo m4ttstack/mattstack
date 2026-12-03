@@ -619,6 +619,13 @@ chain that Mac's record accepted).
 
 ## Known limits
 
+- With no trust record, a recovery trusts whatever valid chain origin
+  holds from the pinned root. Someone with push access can force-push
+  origin back to an older state that was valid when it was signed (a prefix
+  of the real chain). The walk accepts it, so the recovery chains on that
+  older state: changes signed after it are dropped, and the older roles
+  decide whose loss of access is checked. A Mac with a trust record reads
+  the same push as a rewind and refuses.
 - On GitLab, Maintainers can write project variables, and rt counts a
   Maintainer as push access, not a repo admin. A Maintainer can therefore
   replace the root pin along with the history, so the pin is only as strong

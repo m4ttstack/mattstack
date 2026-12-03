@@ -377,8 +377,9 @@ async function signNewOrg(p: Probes, slug: string, username: string, remote: str
   const key = bareKey(signer.publicKey);
   if (!onForge) updateTeamLocal(p, slug, { keyRegistrationPending: key });
   await recordSignedOrigin({ git, org: slug, identity, branch, commit });
-  updateTeamLocal(p, slug, { signingPending: undefined });
+  // Pinned while signing is still on record as pending, so a stop before the pin is retried by the next run.
   await pinNewRoot(p, remote, commit, signing);
+  updateTeamLocal(p, slug, { signingPending: undefined });
   return settleKey(p, slug, key, await registerUnlisted(p, remote, username, signer.publicKey, signing, listed));
 }
 
@@ -423,7 +424,10 @@ async function finishSigning(p: Probes, slug: string, username: string, remote: 
   const atHead = marker.code === 0 ? markerLayoutOf(marker.stdout) : null;
   if (atHead === null || atHead < SIGNED_LAYOUT) return signNewOrg(p, slug, username, remote, signed.signing);
   const branch = (await checkedOutBranch(p, cwd)) ?? DEFAULT_DATA_BRANCH;
-  if (loadTrustRecord(slug, branch, p.home) !== null) {
+  const recorded = loadTrustRecord(slug, branch, p.home);
+  if (recorded !== null) {
+    // A stop after the record and before the pin: the record starts at the org's signed root.
+    await pinNewRoot(p, remote, recorded.state.start, signed.signing);
     updateTeamLocal(p, slug, { signingPending: undefined });
     // The org is signed and recorded; a registration a stop cut short is still settled.
     if (local.keyRegistrationPending === undefined) return undefined;
@@ -439,8 +443,8 @@ async function finishSigning(p: Probes, slug: string, username: string, remote: 
   const mine = await signed.signing.ownKey();
   if (org === null || mine === null || !sameUser(org.body.signer.username, username) || org.body.signer.fingerprint !== (await fingerprintOf(mine))) return;
   await recordSignedOrigin({ git: gitAt(cwd), org: slug, identity: orgIdentityFor(remote), branch, commit: head.stdout.trim() });
-  updateTeamLocal(p, slug, { signingPending: undefined });
   await pinNewRoot(p, remote, head.stdout.trim(), signed.signing);
+  updateTeamLocal(p, slug, { signingPending: undefined });
   return settleKey(p, slug, bareKey(mine), await registerUnlisted(p, remote, username, mine, signed.signing));
 }
 

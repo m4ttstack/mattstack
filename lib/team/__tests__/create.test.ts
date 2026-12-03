@@ -832,6 +832,19 @@ describe("an org created at the signed layout (seam forces layout 6)", () => {
     expect(loadTrustRecord("acme", "mattstack")).not.toBeNull();
   });
 
+  test("a create that stopped after its record and before its pin pins the root on the next run", async () => {
+    const p = probes();
+    const base = signedSeams();
+    const created = await createTeam(p, { name: "Acme", remote: REMOTE, others: false }, new FakeAgeKeySeam(), base);
+    const head = Bun.spawnSync(["git", "-C", created.dir, "rev-parse", "HEAD"], { env: childEnv(), stdout: "pipe" }).stdout.toString().trim();
+    // What a stop between the record and the pin leaves.
+    updateTeamLocal(p, "acme", { signingPending: true });
+    const pinned: string[] = [];
+    await createTeam(p, { name: "Acme", remote: REMOTE, others: false }, new FakeAgeKeySeam(), { ...base, signing: { ...base.signing, pinRoot: async (_p: Probes, _remote: string, commit: string) => { pinned.push(commit); return "written" as const; } } });
+    expect(pinned).toEqual([head]);
+    expect(readTeamLocal(p, "acme").signingPending).toBeUndefined();
+  });
+
   test("a key the forge already lists is not added again", async () => {
     registered.length = 0;
     await createTeam(probes(), { name: "Acme", remote: REMOTE, others: false }, new FakeAgeKeySeam(), signedSeams([bareKey(creator.publicKey)]));
