@@ -41,7 +41,8 @@ export type RecoverInput = {
   owners: string[];
   live: LiveChecks;
   signer: Signer;
-  push?: (dir: string, branch: string) => Promise<void>;
+  /** Pushes `commit`, the recovery, to `branch`, never whatever HEAD reads by then. */
+  push?: (dir: string, branch: string, commit: string) => Promise<void>;
   /** Origin's tip of `branch`, fetched now; null when it cannot be read. */
   originTip?: (dir: string, branch: string) => Promise<string | null>;
   /** Asked once every check passed and before anything is written; false changes nothing. */
@@ -90,7 +91,7 @@ export async function priorRoleHolders(git: Git, org: string, branch: string, ti
   return [...names.values()].sort();
 }
 
-async function gitPush(dir: string, branch: string, commit = "HEAD"): Promise<void> {
+async function gitPush(dir: string, branch: string, commit: string): Promise<void> {
   const r = await runCapture(["git", "-C", dir, "push", "-q", "origin", `${commit}:refs/heads/${branch}`], { env: { ...childEnv(), GIT_TERMINAL_PROMPT: "0" }, stderr: "pipe" });
   if (r.exitCode !== 0) throw new Error(r.stderr.trim() || `git push failed (exit ${r.exitCode})`);
 }
@@ -346,7 +347,7 @@ export async function recoverOrg(o: RecoverInput): Promise<RecoverResult> {
  */
 async function pushRecovery(o: RecoverInput, commit: string): Promise<{ outcome: "pushed" | "unknown" | "refused"; err?: unknown }> {
   try {
-    await (o.push ?? ((d, b) => gitPush(d, b, commit)))(o.dir, o.branch);
+    await (o.push ?? gitPush)(o.dir, o.branch, commit);
     return { outcome: "pushed" };
   } catch (err) {
     const tip = await (o.originTip ?? ((_d: string, b: string) => fetchedTip(o.git, b)))(o.dir, o.branch).catch(() => null);
@@ -390,17 +391,18 @@ async function takeBack(o: RecoverInput, r: { commit: string; parent: string; re
 async function resumeRecovery(o: RecoverInput, pending: Pending): Promise<RecoverResult | null> {
   const { git } = o;
   const same = (a: string[], b: string[]) => JSON.stringify([...a].map((u) => u.toLowerCase()).sort()) === JSON.stringify([...b].map((u) => u.toLowerCase()).sort());
+  const head = (await must(git, ["rev-parse", "HEAD"])).trim();
+  let commit = pending.commit ?? null;
+  // Stopped before the commit was on record with nothing made: this run recovers afresh, with the owners it names.
+  if (commit === null && head === pending.tip) {
+    clearPending(o.org);
+    return null;
+  }
   if (!same(pending.owners, o.owners)) {
     refuse("recover-owners-differ", `A recovery for ${pending.owners.join(", ")} did not finish on this Mac`, "Settle it first, by running recover again with the same owners.", `rt team recover --owners ${pending.owners.join(",")}`);
   }
-  const head = (await must(git, ["rev-parse", "HEAD"])).trim();
-  let commit = pending.commit ?? null;
   if (commit === null) {
-    // Stopped before the commit was on record: nothing was made, or the commit was made and is HEAD, on the tip.
-    if (head === pending.tip) {
-      clearPending(o.org);
-      return null;
-    }
+    // Stopped before the commit was on record, after it was made: it is HEAD, on the tip.
     const parent = (await git.run(["rev-parse", `${head}^`])).stdout.trim();
     const m = await git.run(["show", `${head}:${manifestPath("org")}`]);
     const link = m.code === 0 ? parseManifest(m.stdout) : null;
@@ -422,6 +424,20 @@ async function resumeRecovery(o: RecoverInput, pending: Pending): Promise<Recove
     record = null;
   }
   const recordless = record === null || record.state.start === commit;
+  // Judged and recorded before anything leaves this Mac, as a fresh recovery is.
+  let walked: WalkResult | null = null;
+  let saved: TrustRecord | null = null;
+  if (record === null) {
+    saved = await recordSignedOrigin({ git, org: o.org, identity: o.identity, branch: o.branch, commit });
+  } else if (record.state.start === commit) {
+    saved = record;
+  } else {
+    walked = await walk({ git, identity: o.identity, branch: o.branch, state: record.state, tip: commit, live: o.live, choices: record.choices });
+    const outcome = walked.outcomes.org;
+    if (outcome?.kind !== "accepted" || outcome.link.commit !== commit) {
+      refuse("recover-not-accepted", "This Mac's own check does not accept the recovery that did not finish", outcome === undefined ? undefined : `The org reads as ${outcome.kind.replace("-", " ")}.`, "rt team pull");
+    }
+  }
   const tip = await (o.originTip ?? ((_d: string, b: string) => fetchedTip(git, b)))(o.dir, o.branch).catch(() => null);
   if (tip === null) throw pushUnknown(new Error("origin did not answer"));
   if (tip !== commit && !(await isAncestor(git, commit, tip).catch(() => false))) {
@@ -431,20 +447,8 @@ async function resumeRecovery(o: RecoverInput, pending: Pending): Promise<Recove
     if (pushed.outcome === "unknown") throw pushUnknown(pushed.err);
     if (pushed.outcome === "refused") return takeBack(o, { commit, parent: pending.tip, recordless, marked: pending.marked, err: pushed.err });
   }
-  let saved: TrustRecord;
-  if (record === null) {
-    saved = await recordSignedOrigin({ git, org: o.org, identity: o.identity, branch: o.branch, commit });
-  } else if (record.state.start === commit) {
-    saved = record;
-  } else {
-    const walked = await walk({ git, identity: o.identity, branch: o.branch, state: record.state, tip: commit, live: o.live, choices: record.choices });
-    const outcome = walked.outcomes.org;
-    if (outcome?.kind !== "accepted" || outcome.link.commit !== commit) {
-      clearPending(o.org);
-      refuse("recover-not-accepted", "The recovery is on origin, but this Mac's own check does not accept it", outcome === undefined ? undefined : `The org reads as ${outcome.kind.replace("-", " ")}.`, "rt team pull");
-    }
-    saved = await recordWalked(o, record, walked, commit);
-  }
+  if (saved === null && record !== null && walked !== null) saved = await recordWalked(o, record, walked, commit);
+  if (saved === null) throw new Error("the recovery was published with no record written for it");
   clearPending(o.org);
   return { commit, record: saved, priorRoleHolders: [], teams: (await orgStateAt(git, commit)).roles.teams, droppedKeys: [] };
 }

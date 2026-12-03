@@ -12,7 +12,7 @@ import type { TrustState } from "../../lib/team/signing/types.ts";
 import { walk } from "../../lib/team/signing/walk.ts";
 import { updateTeamLocal } from "../../lib/team/team-local.ts";
 import { captureOut } from "../../lib/ui/__tests__/capture-out.ts";
-import { teamRecover, type RecoverDeps } from "../team-recover.ts";
+import { realRecoverDeps, teamRecover, type RecoverDeps } from "../team-recover.ts";
 
 setDefaultTimeout(120_000);
 afterEach(() => cleanupOrgWorlds());
@@ -256,6 +256,38 @@ describe("rt team recover", () => {
     expect(w.atOrigin("rev-parse", "main").trim()).toBe(recovery);
     expect(head(w)).toBe(onTop);
     expect(loadTrustRecord("acme", "main")?.state.start).toBe(recovery);
+  });
+
+  test("the real push publishes a pending recovery alone, never the commits made on top of it", async () => {
+    const { w, deps } = await world();
+    gone(w, "owner1", "dev1");
+    await expect(teamRecover(["--owners", "itadmin", "--yes"], {}, unreachable(deps))).rejects.toMatchObject({ code: "recover-push-unknown" });
+    const recovery = head(w);
+    w.git_("commit", "-q", "--allow-empty", "-m", "made on top");
+    await teamRecover(["--owners", "itadmin", "--yes"], {}, { ...deps, pushFor: realRecoverDeps().pushFor });
+    expect(w.atOrigin("rev-parse", "main").trim()).toBe(recovery);
+  });
+
+  test("a rerun after a recovery that stopped before making anything recovers afresh, whatever owners it names", async () => {
+    const { w, deps } = await world();
+    gone(w, "owner1", "dev1");
+    const tip = head(w);
+    writeFileDurably(join(trustOrgDir("acme"), "recovery-pending"), `${JSON.stringify({ tip, owners: ["dev2"], marked: null })}\n`);
+    await teamRecover(["--owners", "itadmin", "--yes"], {}, deps);
+    expect(w.atOrigin("rev-parse", "main").trim()).toBe(head(w));
+    expect(head(w)).not.toBe(tip);
+  });
+
+  test("a pending recovery this Mac's own walk no longer accepts never reaches origin", async () => {
+    const { w, deps } = await world();
+    await walkToHead(w);
+    gone(w, "owner1", "dev1");
+    const before = w.atOrigin("rev-parse", "main").trim();
+    await expect(teamRecover(["--owners", "itadmin", "--yes"], {}, unreachable(deps))).rejects.toMatchObject({ code: "recover-push-unknown" });
+    // The forge no longer lists the key that signed the recovery, so the walk holds it.
+    w.live.setKeyListed("itadmin", "no");
+    await expect(teamRecover(["--owners", "itadmin", "--yes"], {}, deps)).rejects.toMatchObject({ code: "recover-not-accepted" });
+    expect(w.atOrigin("rev-parse", "main").trim()).toBe(before);
   });
 
   test("an edit saved while the push is pending is never reset away when origin refuses the recovery", async () => {

@@ -36,9 +36,9 @@ export interface RecoverDeps {
   identity: (p: Probes, slug: string) => OrgIdentity | null;
   live: (p: Probes, slug: string, branch: string, git: Git) => Promise<LiveChecks>;
   signer: (username: string) => Promise<Signer>;
-  push?: (dir: string, branch: string) => Promise<void>;
+  push?: (dir: string, branch: string, commit: string) => Promise<void>;
   /** The push for one org's clone, used when `push` is not given. */
-  pushFor?: (slug: string) => (dir: string, branch: string) => Promise<void>;
+  pushFor?: (slug: string) => (dir: string, branch: string, commit: string) => Promise<void>;
   /** Reads origin's tip for one org's clone after a push that reported an error. */
   originTipFor?: (slug: string) => (dir: string, branch: string) => Promise<string | null>;
   isTTY: () => boolean;
@@ -52,10 +52,10 @@ function originOf(p: Probes, slug: string): string | null {
 }
 
 /** Pushes with rt's forge token for origin's host, as every other org push does, so a Mac whose git holds no credential still publishes. */
-async function pushWithRtCredential(p: Probes, slug: string, dir: string, branch: string): Promise<void> {
+async function pushWithRtCredential(p: Probes, slug: string, dir: string, branch: string, commit: string): Promise<void> {
   const remote = originOf(p, slug);
   const token = remote === null ? null : gatedToken(await forgeTokenLookupReal(p, remote), remote, readUserIntegrationOverrides().forgeHost);
-  const push = gitWithRtCredential(["-C", dir, "push", "-q", "origin", `HEAD:refs/heads/${branch}`], token !== null, { ...childEnv(), GIT_TERMINAL_PROMPT: "0" }, { remote });
+  const push = gitWithRtCredential(["-C", dir, "push", "-q", "origin", `${commit}:refs/heads/${branch}`], token !== null, { ...childEnv(), GIT_TERMINAL_PROMPT: "0" }, { remote });
   const r = await runCapture(push.argv as [string, ...string[]], { env: push.env, stderr: "pipe" });
   if (r.exitCode !== 0) throw new Error(withoutUrls(r.stderr.trim()) || `git push failed (exit ${r.exitCode})`);
 }
@@ -74,7 +74,7 @@ export function realRecoverDeps(): RecoverDeps {
   const probes = createRealProbes();
   return {
     probes,
-    pushFor: (slug) => (dir, branch) => pushWithRtCredential(probes, slug, dir, branch),
+    pushFor: (slug) => (dir, branch, commit) => pushWithRtCredential(probes, slug, dir, branch, commit),
     originTipFor: (slug) => (dir, branch) => originTipWithRtCredential(probes, slug, dir, branch),
     print: (s) => out.payload(`${s}\n`),
     identity: (p, slug) => {
