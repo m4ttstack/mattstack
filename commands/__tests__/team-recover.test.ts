@@ -120,7 +120,7 @@ describe("rt team recover", () => {
   test("with no record, a root pin the forge does not hold, or cannot read, refuses and says why", async () => {
     const { w, deps } = await world();
     gone(w, "owner1", "dev1");
-    await expect(teamRecover(["--owners", "itadmin", "--yes"], {}, { ...deps, anchorRoot: pinnedRootAnchor(async () => ({ kind: "absent" })) })).rejects.toMatchObject({ code: "recover-root-unpinned", why: expect.stringContaining("MATTSTACK_SIGNED_ROOT") });
+    await expect(teamRecover(["--owners", "itadmin", "--yes"], {}, { ...deps, anchorRoot: pinnedRootAnchor(async () => ({ kind: "absent" })) })).rejects.toMatchObject({ code: "recover-root-unpinned", why: expect.stringContaining("rt team pin-root") });
     await expect(teamRecover(["--owners", "itadmin", "--yes"], {}, { ...deps, anchorRoot: pinnedRootAnchor(async () => ({ kind: "unreadable", why: "HTTP 502" })) })).rejects.toMatchObject({ code: "recover-root-unpinned", why: expect.stringContaining("HTTP 502") });
     expect(loadTrustRecord("acme", "main")).toBeNull();
   });
