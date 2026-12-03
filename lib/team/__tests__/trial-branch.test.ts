@@ -618,6 +618,22 @@ describe("useBranch on a signed org", () => {
     }
   }, 120_000);
 
+  test("a published trial later rewritten on origin keeps its record, and the next use says so rather than signing over it", async () => {
+    const { w, opts, signedAt, keyDir } = await signedDataBranch();
+    try {
+      await useBranch(w.p, "acme", "trial-1", opts);
+      const published = w.git("rev-parse", "HEAD").trim();
+      await useBranch(w.p, "acme", "mattstack", opts);
+      const rewritten = w.git("commit-tree", `${signedAt}^{tree}`, "-p", signedAt, "-m", "rewritten").trim();
+      w.git("push", "-q", "-f", "origin", `${rewritten}:refs/heads/trial-1`);
+      await expect(useBranch(w.p, "acme", "trial-1", opts)).rejects.toMatchObject({ code: "trial-branch-rewritten" });
+      expect(loadTrustRecord("acme", "trial-1")?.state.start).toBe(published);
+      expect(w.atOrigin("rev-parse", "refs/heads/trial-1").trim()).toBe(rewritten);
+    } finally {
+      rmSync(keyDir, { recursive: true, force: true });
+    }
+  }, 120_000);
+
   test("a trial push whose outcome rt cannot read keeps the signed trial, and the next use publishes it", async () => {
     const { w, opts, keyDir } = await signedDataBranch();
     try {

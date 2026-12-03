@@ -5,7 +5,7 @@
  * this Mac only (`trialBranch`).
  */
 
-import { basename } from "path";
+import { basename, join } from "path";
 import { isOrgAdmin } from "../../packages/rt-client/src/settings/org-roles.ts";
 import { ORG_STORE_REL } from "../../packages/rt-client/src/settings/paths.ts";
 import { UserActionableError } from "../errors.ts";
@@ -32,7 +32,9 @@ import { orgStateAt } from "./signing/org-state.ts";
 import { realOrgSigning, type OrgSigning } from "./signing/org-writes.ts";
 import { dropSignedState, dropSignedStateIfUnchanged, recordSignedOrigin } from "./signing/sign-all.ts";
 import { bareKey, type Signer } from "./signing/sshsig.ts";
-import { forgetRecordStartingAt, forgetTrustRecord, loadTrustRecord, saveTrustRecord, withTrustLock, type TrustRecord } from "./signing/trust-store.ts";
+import { forgetRecordStartingAt, forgetTrustRecord, loadTrustRecord, saveTrustRecord, withTrustLock, writeFileDurably, type TrustRecord } from "./signing/trust-store.ts";
+import { trustBranchDir } from "../../packages/rt-client/src/settings/trust-paths.ts";
+import { readFileSync, rmSync } from "fs";
 import type { ScopeId } from "./signing/types.ts";
 
 export interface BranchUse {
@@ -195,7 +197,10 @@ async function signAndPublish(o: TrialSign): Promise<void> {
     if (made.commit !== null) await dropSignedStateIfUnchanged(git, made.commit, before);
     throw new UserActionableError("trial-branch-unsigned", `rt switched to ${name} but could not sign it for its own name`, {}, { why: made.held.map((h) => h.why).join(" ") || "Nothing was signed.", next: `rt team branch use ${name}` });
   }
-  // Recorded before it leaves, so origin never holds a signed trial this Mac has no record of; a failed push takes both back.
+  // On record as not yet published from the moment it exists, so a later run tells a push that never landed from a
+  // published trial that origin rewrote. Recorded before it leaves, so origin never holds a signed trial this Mac has no
+  // record of; a failed push takes both back.
+  writePushPending(slug, name, made.commit);
   try {
     await recordSignedOrigin({ git, org: slug, identity: dataRecord.identity, branch: name, commit: made.commit, bootstrap: false });
   } catch (err) {
@@ -216,13 +221,13 @@ async function publishSigned(o: { p: Probes; slug: string; dir: string; name: st
   const { p, slug, dir, name, git, commit, token, remote } = o;
   const push = gitWithRtCredential(["push", "-q", "origin", `${commit}:refs/heads/${name}`], Boolean(token), ENV, { remote });
   const pushed = await p.exec(push.argv, { cwd: dir, env: push.env });
-  if (pushed.code === 0) return;
+  if (pushed.code === 0) return clearPushPending(slug, name);
   const log = withoutUrls(`${pushed.stdout}\n${pushed.stderr}`.trim());
   const tip = await fetchTip(p, dir, name, token, remote, "").catch(() => null);
   if (tip === null) {
     throw new UserActionableError("trial-branch-failed", `rt could not tell whether the ${name} trial reached origin, so it stays signed on this Mac`, {}, { why: "Origin did not answer after the push.", next: `rt team branch use ${name}`, log });
   }
-  if (tip === commit || (await isAncestor(git, commit, tip).catch(() => false))) return;
+  if (tip === commit || (await isAncestor(git, commit, tip).catch(() => false))) return clearPushPending(slug, name);
   // Taking it back resets the copy: a change or commit made while the push was pending keeps the signed trial instead.
   if ((await git.run(["rev-parse", "HEAD"])).stdout.trim() !== commit || (await git.run(["status", "--porcelain", "--untracked-files=no"])).stdout.trim() !== "") {
     throw new UserActionableError("trial-branch-failed", `rt could not publish the ${name} trial, and your copy has changes made since, so rt left the trial in place`, {}, { why: "Move those changes aside or discard them, keeping the trial commit where it is, then use the branch again: it publishes the trial.", next: `rt team branch use ${name}`, log });
@@ -232,8 +237,13 @@ async function publishSigned(o: { p: Probes; slug: string; dir: string; name: st
   throw new UserActionableError("trial-branch-failed", `rt could not publish the ${name} trial it signed`, {}, { next: `rt team branch use ${name}`, log });
 }
 
-/** A trial this Mac signed and recorded whose push never reached origin: its record starts at the local trial branch's tip or under it, and origin's branch does not hold that commit. */
-async function stoppedTrial(p: Probes, slug: string, dir: string, name: string): Promise<string | null> {
+/**
+ * What this Mac's record says about a trial whose signed commit origin's branch does not hold. `stopped`: rt signed and
+ * recorded it but its push never confirmed (a stop, or an outcome rt could not read), and the local trial is it or builds
+ * on it, so the next use publishes it. `rewritten`: it was published, and origin's branch was rewritten since, so its
+ * record stays for the pull to judge. Null when origin holds it, or the record never named an unpublished commit.
+ */
+async function trialState(p: Probes, slug: string, dir: string, name: string): Promise<{ kind: "stopped"; commit: string } | { kind: "rewritten" } | null> {
   let record: TrustRecord | null;
   try {
     record = loadTrustRecord(slug, name, p.home);
@@ -241,18 +251,19 @@ async function stoppedTrial(p: Probes, slug: string, dir: string, name: string):
     return null;
   }
   if (record === null) return null;
-  const local = await p.exec(["git", "rev-parse", "--verify", "-q", `refs/heads/${name}^{commit}`], { cwd: dir, env: ENV });
-  if (local.code !== 0) return null;
-  // The local trial tip is the signed commit, or holds commits made on top of it, which stay where they are.
-  if (local.stdout.trim() !== record.state.start && !(await isAncestor(gitAt(dir), record.state.start, local.stdout.trim()).catch(() => false))) return null;
   const start = record.state.start;
   const git = gitAt(dir);
   const origin = await p.exec(["git", "rev-parse", "--verify", "-q", `refs/remotes/origin/${name}`], { cwd: dir, env: ENV });
   const originTip = origin.code === 0 ? origin.stdout.trim() : null;
   if (originTip !== null && (await isAncestor(git, start, originTip).catch(() => false))) return null;
+  if (readPushPending(slug, name) !== start) return originTip === null ? null : { kind: "rewritten" };
+  const local = await p.exec(["git", "rev-parse", "--verify", "-q", `refs/heads/${name}^{commit}`], { cwd: dir, env: ENV });
+  if (local.code !== 0) return null;
+  // The local trial tip is the signed commit, or holds commits made on top of it, which stay where they are.
+  if (local.stdout.trim() !== start && !(await isAncestor(git, start, local.stdout.trim()).catch(() => false))) return null;
   if (originTip !== null && !(await isAncestor(git, originTip, start).catch(() => false))) {
-    // Origin's trial was rewritten under it, so this commit can never be published: its record goes, and a local branch
-    // holding nothing but rt's signing commit follows origin, so the trial is signed again from what origin holds.
+    // Never published, and origin's trial was rewritten under it, so this commit can never be published: its record goes,
+    // and a local branch holding nothing but rt's signing commit follows origin, so the trial is signed again from there.
     await forgetRecordStartingAt(slug, name, start).catch(() => undefined);
     if (local.stdout.trim() === start) {
       const current = await checkedOutBranch(p, dir);
@@ -261,7 +272,27 @@ async function stoppedTrial(p: Probes, slug: string, dir: string, name: string):
     }
     return null;
   }
-  return start;
+  return { kind: "stopped", commit: start };
+}
+
+function pushPendingPath(slug: string, name: string): string {
+  return join(trustBranchDir(slug, name), "push-pending");
+}
+
+function writePushPending(slug: string, name: string, commit: string): void {
+  writeFileDurably(pushPendingPath(slug, name), `${commit}\n`);
+}
+
+function readPushPending(slug: string, name: string): string | null {
+  try {
+    return readFileSync(pushPendingPath(slug, name), "utf8").trim();
+  } catch {
+    return null;
+  }
+}
+
+function clearPushPending(slug: string, name: string): void {
+  rmSync(pushPendingPath(slug, name), { force: true });
 }
 
 export async function useBranch(p: Probes, slug: string, name: string, opts: TrialBranchOptions = {}): Promise<BranchUse> {
@@ -313,7 +344,11 @@ export async function useBranch(p: Probes, slug: string, name: string, opts: Tri
   // unsigned. What signing needs is checked before anything changes, here or on origin.
   const signing = opts.signing ?? realOrgSigning();
   // A trial signed and recorded on this Mac whose push never landed (a stop, or an outcome rt could not read) is published, never signed again.
-  const stopped = signedOrg && !created ? await stoppedTrial(p, slug, dir, name) : null;
+  const state = signedOrg && !created ? await trialState(p, slug, dir, name) : null;
+  if (state?.kind === "rewritten") {
+    throw new UserActionableError("trial-branch-rewritten", `Origin's ${name} branch was rewritten after this Mac published its signed trial, so rt did not sign over it`, {}, { why: "This Mac keeps its record of the trial it published. Pulling on the trial judges what origin holds now.", next: "rt team pull" });
+  }
+  const stopped = state?.kind === "stopped" ? state.commit : null;
   const signs = stopped === null && signedOrg && published !== null && (created || (await unsignedForOwnName(gitAt(dir), name, `refs/remotes/origin/${name}`)));
   const ready = signs && published !== null ? await trialSigning(p, slug, gitAt(dir), published, signing) : null;
   if (ready !== null) {
