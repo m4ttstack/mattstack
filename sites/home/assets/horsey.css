@@ -104,6 +104,19 @@
   --horsey-pad: round(calc(var(--s) * 0.4), 1px) round(calc(var(--s) * 0.5), 1px);
   --horsey-r: round(calc(var(--s) * 0.25), 1px);
 }
+/* The mark alone, for small placements: in the light theme its ink tile pads
+   it by 0.18 of its size and rounds the tile's corners by 22.5%. */
+.horsey-mark-alone {
+  --m: 24px;
+  display: inline-flex;
+  --horsey-pad: round(calc(var(--m) * 0.18), 1px);
+  --horsey-r: 22.5%;
+}
+.horsey-mark-alone .horsey-mark {
+  width: var(--m);
+  height: var(--m);
+}
+
 .horsey-lockup .horsey-mark {
   width: round(calc(var(--s) * 1.05), 1px);
   height: round(calc(var(--s) * 1.05), 1px);
