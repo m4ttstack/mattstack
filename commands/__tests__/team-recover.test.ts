@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { existsSync, readFileSync, writeFileSync } from "fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "fs";
 import { join } from "path";
 import { cleanupOrgWorlds } from "../../lib/team/__tests__/org-world.ts";
 import { chainWorld, keysEdit, rolesEdit, setTitle, type ChainWorld } from "../../lib/team/signing/__tests__/chain-world.ts";
@@ -334,6 +334,22 @@ describe("rt team recover", () => {
     expect(err).toMatchObject({ code: "recover-team-unsigned", next: `git -C ${w.root} checkout ${last} -- mattstack/teams/widgets` });
     expect(head(w)).toBe(before);
     expect(w.atOrigin("rev-parse", "main").trim()).toBe(before);
+    expect(loadTrustRecord("acme", "main")).toBeNull();
+  });
+
+  test("a retired generation's team manifest replayed at the tip is refused, never recorded for the re-created team", async () => {
+    const { w, deps } = await world();
+    const old = (await w.change({ scope: "team:widgets", edit: setTitle("old 2"), signer: "dev2" })).commit;
+    await w.change({ scope: "org", edit: (root) => { rolesEdit((r) => { delete r.teams.widgets; })(root); rmSync(join(root, "mattstack/teams/widgets"), { recursive: true }); }, signer: "owner1" });
+    await w.change({ scope: "org", edit: rolesEdit((r) => { r.teams.widgets = { owners: ["dev2"] }; }), signer: "owner1" });
+    await w.change({ scope: "team:widgets", edit: setTitle("new 1"), signer: "dev2", prev: null });
+    // Someone with push access puts the retired generation's files and manifest back.
+    w.git_("checkout", old, "--", "mattstack/teams/widgets");
+    w.git_("commit", "-q", "-m", "replay");
+    gone(w, "owner1", "dev1");
+    const before = head(w);
+    await expect(teamRecover(["--owners", "itadmin", "--yes"], {}, deps)).rejects.toMatchObject({ code: "recover-team-unsigned" });
+    expect(head(w)).toBe(before);
     expect(loadTrustRecord("acme", "main")).toBeNull();
   });
 

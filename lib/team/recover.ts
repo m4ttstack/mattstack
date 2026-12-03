@@ -17,6 +17,7 @@ import { UserActionableError } from "../errors.ts";
 import { childEnv, runCapture } from "../subprocess.ts";
 import { KEYS_REL, manifestHash, manifestPath, parseManifest, sameFiles, serializeManifest, signedBytes } from "./signing/manifest.ts";
 import { orgStateAt } from "./signing/org-state.ts";
+import { orgLinksBefore, teamGeneration } from "./signing/generation.ts";
 import { teamLinkRefusal, type OrgState } from "./signing/authority.ts";
 import { isAncestor, revList, type Git } from "./signing/git.ts";
 import { scopesAt, type ScopeSnapshot } from "./signing/scopes.ts";
@@ -109,7 +110,7 @@ async function verifiesWith(m: Manifest, keys: OrgState["keys"]): Promise<boolea
  * Why a team scope is not one `org` vouches for, or null: its files are its manifest's, the manifest is for this org,
  * branch and scope, its signer may sign the team in `org`, and it verifies against `org`'s key directory.
  */
-async function teamUnvouched(git: Git, o: { scope: ScopeId; snap: ScopeSnapshot; org: OrgState; identity: OrgIdentity; branch: string }): Promise<string | null> {
+async function teamUnvouched(git: Git, o: { scope: ScopeId; snap: ScopeSnapshot; org: OrgState; identity: OrgIdentity; branch: string; generation: string | null }): Promise<string | null> {
   const { scope, snap, org } = o;
   if (snap.violations.length > 0) return snap.violations[0]!;
   if (snap.manifestOid === null) return "it has no manifest";
@@ -118,6 +119,9 @@ async function teamUnvouched(git: Git, o: { scope: ScopeId; snap: ScopeSnapshot;
   if (m === null) return "its manifest cannot be read";
   if (m.body.scope !== scope || m.body.branch !== o.branch || m.body.org.host !== o.identity.host || m.body.org.path !== o.identity.path) return "its manifest is for another org, branch or scope";
   if (!sameFiles(m.body.files, snap.entries)) return "its files are not the ones its manifest lists";
+  // A retired generation's manifest, replayed, must never be recorded for the team that was added back.
+  if (o.generation === null) return "rt could not trace which generation of the team is current";
+  if (m.body.generation !== o.generation) return "its manifest is from a generation of the team that was retired";
   const refusal = teamLinkRefusal({ org, team: scope.slice("team:".length), signer: m.body.signer.username });
   if (refusal !== null) return refusal;
   if (!(await verifiesWith(m, org.keys))) return "its manifest does not verify against the org's key directory";
@@ -125,11 +129,11 @@ async function teamUnvouched(git: Git, o: { scope: ScopeId; snap: ScopeSnapshot;
 }
 
 /** The newest commit before `tip` that changed the team's folder and where the team is one `org` vouches for. */
-async function lastVouched(git: Git, tip: string, scope: ScopeId, org: OrgState, identity: OrgIdentity, branch: string): Promise<string | null> {
+async function lastVouched(git: Git, tip: string, scope: ScopeId, org: OrgState, identity: OrgIdentity, branch: string, generation: string | null): Promise<string | null> {
   const folder = `mattstack/teams/${scope.slice("team:".length)}`;
   for (const { sha } of (await revList(git, [tip, "--", folder])).slice(0, 200)) {
     const snap = (await scopesAt(git, sha, Object.keys(org.roles.teams))).get(scope);
-    if (snap !== undefined && (await teamUnvouched(git, { scope, snap, org, identity, branch })) === null) return sha;
+    if (snap !== undefined && (await teamUnvouched(git, { scope, snap, org, identity, branch, generation })) === null) return sha;
   }
   return null;
 }
@@ -140,14 +144,18 @@ async function lastVouched(git: Git, tip: string, scope: ScopeId, org: OrgState,
  */
 async function assertTeamsVouched(o: RecoverInput, tip: string, atTip: OrgState): Promise<void> {
   const failing: { scope: ScopeId; why: string }[] = [];
+  const links = await orgLinksBefore(o.git, tip);
+  const generations = new Map<ScopeId, string | null>();
   for (const [scope, snap] of await scopesAt(o.git, tip, Object.keys(atTip.roles.teams))) {
     if (scope === "org") continue;
-    const why = await teamUnvouched(o.git, { scope, snap, org: atTip, identity: o.identity, branch: o.branch });
+    const generation = await teamGeneration(o.git, tip, scope.slice("team:".length), { links });
+    generations.set(scope, generation);
+    const why = await teamUnvouched(o.git, { scope, snap, org: atTip, identity: o.identity, branch: o.branch, generation });
     if (why !== null) failing.push({ scope, why });
   }
   const first = failing[0];
   if (first === undefined) return;
-  const back = await lastVouched(o.git, tip, first.scope, atTip, o.identity, o.branch);
+  const back = await lastVouched(o.git, tip, first.scope, atTip, o.identity, o.branch, generations.get(first.scope) ?? null);
   const folder = `mattstack/teams/${first.scope.slice("team:".length)}`;
   refuse(
     "recover-team-unsigned",
