@@ -68,7 +68,31 @@
       }
       .brand {
         display: inline-flex;
+        align-items: center;
+        gap: 10px;
         text-decoration: none;
+        opacity: 0;
+        transform: translateY(-6px);
+        visibility: hidden;
+        transition: opacity 0.2s ease, transform 0.2s ease, visibility 0s 0.2s;
+      }
+      .nav.show-brand .brand {
+        opacity: 1;
+        transform: none;
+        visibility: visible;
+        transition-delay: 0s;
+      }
+      .brand-word {
+        font-family: var(--font-mono);
+        font-weight: 700;
+        font-size: 18px;
+        letter-spacing: -0.03em;
+        color: var(--ink);
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .brand {
+          transition: none;
+        }
       }
       .nav-mark {
         --m: 32px;
@@ -472,7 +496,7 @@
   <body>
     <header class="nav">
       <a class="brand" href="/">
-        <span class="horsey-mark-alone nav-mark" role="img" aria-label="horsey"><img class="horsey-mark" src="/assets/horsey-mark-32.svg" alt="" /></span>
+        <span class="horsey-mark-alone nav-mark" role="img" aria-label="horsey"><img class="horsey-mark" src="/assets/horsey-mark-32.svg" alt="" /></span><span class="brand-word" aria-hidden="true">horsey</span>
       </a>
       <nav class="nav-links">
         <a class="only-wide" href="#apps">Apps</a>
@@ -769,6 +793,11 @@
       </nav>
     </footer>
 
+    <script>
+      new IntersectionObserver(([e]) => {
+        document.querySelector(".nav").classList.toggle("show-brand", !e.isIntersecting);
+      }, { rootMargin: "-64px 0px 0px 0px" }).observe(document.querySelector(".lockup-hero"));
+    </script>
     <script>
       // Releases attach versioned asset names, so every download button
       // resolves the latest DMG at view time instead of pinning a URL that
