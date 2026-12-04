@@ -424,3 +424,9 @@ describe("createRealAgeKeySeam timeout (S070)", () => {
     expect(Date.now() - start).toBeLessThan(4000);
   });
 });
+
+describe("the real seam in a test run", () => {
+  test("refuses to reach the login keychain, which no temp HOME isolates", async () => {
+    await expect(createRealAgeKeySeam().run(["security", "find-generic-password", "-s", "nothing"])).rejects.toThrow(/a test run reached the real keychain/);
+  });
+});

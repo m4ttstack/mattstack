@@ -8,9 +8,10 @@
  * against this machine's own public keys.
  */
 
+import { join } from "path";
 import { approvalState, ownRecipients } from "../team/approval.ts";
 import type { Probes } from "./probes.ts";
-import { servedOrgPath } from "../team/served.ts";
+import { orgDirUnder } from "../rt-paths.ts";
 
 export type SlackSecretWait = { kind: "awaiting-acceptance" } | { kind: "not-shared" } | { kind: "unreadable"; path: string; reason: string };
 
@@ -33,8 +34,8 @@ export function slackSecretWait(p: Pick<Probes, "readFile" | "fileSize" | "home"
   if (approval.kind === "waiting") return { kind: "awaiting-acceptance" };
   const mine = ownRecipients(p, slug);
 
-  const path = servedOrgPath(p.home, slug, "mattstack/org/secrets/board.json");
-  if (path === null || p.fileSize(path) === null) return { kind: "not-shared" };
+  const path = join(orgDirUnder(p.home, slug), "mattstack", "org", "secrets", "board.json");
+  if (p.fileSize(path) === null) return { kind: "not-shared" };
   const raw = p.readFile(path);
   if (raw === null) return { kind: "unreadable", path, reason: "could not be read" };
 

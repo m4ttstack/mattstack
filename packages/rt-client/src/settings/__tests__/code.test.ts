@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { spawnSync } from "child_process";
 import { createHash } from "crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { dirname, join } from "path";
 import { seedOrg } from "../../../test/org-fixture.ts";
-import { fakeHead, HASH_1, SHA_A, SHA_B, writeTrustCopy, writeTrustRecord } from "../../../test/trust-fixture.ts";
-import { codeFileRel, codeInClone, codeWriteRefusal, readCode, removeCode, teamBoardSettings, unpublishedCode, writeCode } from "../code.ts";
+import { codeFileRel, codeWriteRefusal, readCode, removeCode, teamBoardSettings, unpublishedCode, writeCode } from "../code.ts";
 import { orgDir, teamLocalPath } from "../paths.ts";
 import { getDef } from "../registry-machinery.ts";
 import { forgetStoreReads } from "../stores.ts";
@@ -33,9 +33,8 @@ afterEach(() => {
   rmSync(home, { recursive: true, force: true });
 });
 
-function world(layout: number, username = "dev2"): void {
-  seedOrg({ org: "acme", layout, username, roles: ROLES, roster: [{ username, teams: ["widgets"] }], teams: { widgets: {} } });
-  fakeHead("acme", SHA_A);
+function world(username = "dev2"): void {
+  seedOrg({ org: "acme", layout: 5, username, roles: ROLES, roster: [{ username, teams: ["widgets"] }], teams: { widgets: {} } });
 }
 
 function cloneFile(rel: string, text: string): void {
@@ -44,16 +43,16 @@ function cloneFile(rel: string, text: string): void {
   writeFileSync(path, text);
 }
 
-/** A file in the team's accepted copy, the folder a tree-served team's code is read from. */
-function copyFile(rel: string, text: string): void {
-  writeTrustCopy("acme", "team:widgets", HASH_1, { [rel]: text });
+function git(...args: string[]): void {
+  const run = spawnSync("git", ["-C", orgDir("acme"), ...args], { encoding: "utf8" });
+  if (run.status !== 0) throw new Error(`git ${args.join(" ")}: ${run.stderr}`);
 }
 
-function servedFromTree(): void {
-  writeTrustRecord("acme", {
-    serve: { org: { mode: "tree", head: SHA_A }, "team:widgets": { mode: "tree", head: SHA_A } },
-    scopes: { org: { manifestHash: HASH_1, seq: 1, commit: SHA_A }, "team:widgets": { manifestHash: HASH_1, seq: 1, commit: SHA_A } },
-  });
+/** Makes the clone a git repo with everything in it committed, so HEAD holds what the clone holds now. */
+function commitAll(): void {
+  git("init", "-q");
+  git("add", "-A");
+  git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "seed", "--allow-empty");
 }
 
 describe("the code setting type", () => {
@@ -79,111 +78,49 @@ describe("the code setting type", () => {
 });
 
 describe("readCode", () => {
-  test("an unsigned org reads unsigned even with both files present", () => {
-    world(5);
+  test("reads the clone's pair, a save not pushed yet included", () => {
+    world();
     cloneFile(codeFileRel("widgets", KEY, "ts"), TS);
     cloneFile(codeFileRel("widgets", KEY, "js"), jsFor(TS));
-    expect(readCode(KEY)).toEqual({ kind: "unsigned" });
-  });
-
-  test("a held scope reads held, and the working tree's files never run", () => {
-    world(6);
-    cloneFile(codeFileRel("widgets", KEY, "ts"), TS);
-    cloneFile(codeFileRel("widgets", KEY, "js"), jsFor(TS));
-    writeTrustRecord("acme", { serve: { org: { mode: "tree", head: SHA_A }, "team:widgets": { mode: "held" } } });
-    expect(readCode(KEY)).toEqual({ kind: "held" });
-  });
-
-  test("a served copy that differs from the working tree reads the copy's content", () => {
-    world(6);
-    cloneFile(codeFileRel("widgets", KEY, "ts"), "// tampered\n");
-    cloneFile(codeFileRel("widgets", KEY, "js"), jsFor("// tampered\n"));
-    writeTrustCopy("acme", "team:widgets", HASH_1, { [codeFileRel("widgets", KEY, "ts")]: TS, [codeFileRel("widgets", KEY, "js")]: jsFor(TS) });
-    writeTrustRecord("acme", { serve: { org: { mode: "tree", head: SHA_A }, "team:widgets": { mode: "copy", manifestHash: HASH_1 } } });
     expect(readCode(KEY)).toEqual({ kind: "ok", ts: TS, js: jsFor(TS), team: "widgets" });
-  });
-
-  test("a team the served roles list with no serve entry reads held", () => {
-    world(6);
-    cloneFile(codeFileRel("widgets", KEY, "ts"), TS);
-    cloneFile(codeFileRel("widgets", KEY, "js"), jsFor(TS));
-    writeTrustRecord("acme", { serve: { org: { mode: "tree", head: SHA_A } } });
-    expect(readCode(KEY)).toEqual({ kind: "held" });
-  });
-
-  test("a tree entry whose head moved reads the accepted copy, not the working tree", () => {
-    world(6);
-    cloneFile(codeFileRel("widgets", KEY, "ts"), "// moved on\n");
-    cloneFile(codeFileRel("widgets", KEY, "js"), jsFor("// moved on\n"));
-    writeTrustCopy("acme", "team:widgets", HASH_1, { [codeFileRel("widgets", KEY, "ts")]: TS, [codeFileRel("widgets", KEY, "js")]: jsFor(TS) });
-    writeTrustRecord("acme", {
-      serve: { org: { mode: "tree", head: SHA_A }, "team:widgets": { mode: "tree", head: SHA_B } },
-      scopes: { org: { manifestHash: HASH_1, seq: 1, commit: SHA_A }, "team:widgets": { manifestHash: HASH_1, seq: 1, commit: SHA_A } },
-    });
-    expect(readCode(KEY)).toEqual({ kind: "ok", ts: TS, js: jsFor(TS), team: "widgets" });
-  });
-
-  test("a tree-served team reads its accepted copy, never an unpublished edit in the working tree at the same HEAD", () => {
-    world(6);
-    servedFromTree();
-    copyFile(codeFileRel("widgets", KEY, "ts"), TS);
-    copyFile(codeFileRel("widgets", KEY, "js"), jsFor(TS));
-    const edit = "export default function (mr: CodeMR): string | null {\n  return 'unpublished';\n}\n";
-    cloneFile(codeFileRel("widgets", KEY, "ts"), edit);
-    cloneFile(codeFileRel("widgets", KEY, "js"), jsFor(edit));
-    expect(readCode(KEY)).toEqual({ kind: "ok", ts: TS, js: jsFor(TS), team: "widgets" });
-  });
-
-  test("a tree-served team whose accepted copy is missing reads held, not the working tree", () => {
-    world(6);
-    servedFromTree();
-    cloneFile(codeFileRel("widgets", KEY, "ts"), TS);
-    cloneFile(codeFileRel("widgets", KEY, "js"), jsFor(TS));
-    expect(readCode(KEY)).toEqual({ kind: "held" });
   });
 
   test("no files read none", () => {
-    world(6);
-    servedFromTree();
-    copyFile("mattstack/teams/widgets/settings.team.jsonc", "{}\n");
+    world();
+    cloneFile("mattstack/teams/widgets/settings.team.jsonc", "{}\n");
     expect(readCode(KEY)).toEqual({ kind: "none" });
   });
 
   test("a missing .js reads incomplete/no-js with the .ts", () => {
-    world(6);
-    servedFromTree();
-    copyFile(codeFileRel("widgets", KEY, "ts"), TS);
+    world();
+    cloneFile(codeFileRel("widgets", KEY, "ts"), TS);
     expect(readCode(KEY)).toEqual({ kind: "incomplete", ts: TS, why: "no-js" });
   });
 
   test("a .js with no .ts reads incomplete/no-ts", () => {
-    world(6);
-    servedFromTree();
-    copyFile(codeFileRel("widgets", KEY, "js"), jsFor(TS));
+    world();
+    cloneFile(codeFileRel("widgets", KEY, "js"), jsFor(TS));
     expect(readCode(KEY)).toEqual({ kind: "incomplete", ts: null, why: "no-ts" });
   });
 
   test("a .js whose header hash differs from the .ts reads incomplete/stale", () => {
-    world(6);
-    servedFromTree();
-    copyFile(codeFileRel("widgets", KEY, "ts"), TS);
-    copyFile(codeFileRel("widgets", KEY, "js"), jsFor("export default function () { return 'old'; }\n"));
+    world();
+    cloneFile(codeFileRel("widgets", KEY, "ts"), TS);
+    cloneFile(codeFileRel("widgets", KEY, "js"), jsFor("export default function () { return 'old'; }\n"));
     expect(readCode(KEY)).toEqual({ kind: "incomplete", ts: TS, why: "stale" });
   });
 
   test("a .js with no header reads incomplete/stale", () => {
-    world(6);
-    servedFromTree();
-    copyFile(codeFileRel("widgets", KEY, "ts"), TS);
-    copyFile(codeFileRel("widgets", KEY, "js"), "exports.default = function () { return null; };\n");
+    world();
+    cloneFile(codeFileRel("widgets", KEY, "ts"), TS);
+    cloneFile(codeFileRel("widgets", KEY, "js"), "exports.default = function () { return null; };\n");
     expect(readCode(KEY)).toEqual({ kind: "incomplete", ts: TS, why: "stale" });
   });
 
   test("both files with a matching header read ok, for the active team or a named one", () => {
-    world(6);
-    servedFromTree();
-    copyFile(codeFileRel("widgets", KEY, "ts"), TS);
-    copyFile(codeFileRel("widgets", KEY, "js"), jsFor(TS));
+    world();
+    cloneFile(codeFileRel("widgets", KEY, "ts"), TS);
+    cloneFile(codeFileRel("widgets", KEY, "js"), jsFor(TS));
     expect(readCode(KEY)).toEqual({ kind: "ok", ts: TS, js: jsFor(TS), team: "widgets" });
     expect(readCode(KEY, { team: "widgets" })).toEqual({ kind: "ok", ts: TS, js: jsFor(TS), team: "widgets" });
   });
@@ -193,57 +130,49 @@ describe("readCode", () => {
   });
 
   test("a named org wins over the active one, with the team resolved in that org", () => {
-    world(6);
-    servedFromTree();
-    copyFile(codeFileRel("widgets", KEY, "ts"), TS);
-    copyFile(codeFileRel("widgets", KEY, "js"), jsFor(TS));
+    world();
+    cloneFile(codeFileRel("widgets", KEY, "ts"), TS);
+    cloneFile(codeFileRel("widgets", KEY, "js"), jsFor(TS));
     const betaTs = "export default function (mr: CodeMR): string | null {\n  return 'beta';\n}\n";
-    seedOrg({ org: "beta", layout: 6, username: "dev2", roles: ROLES, roster: [{ username: "dev2", teams: ["widgets"] }], teams: { widgets: {} } });
-    fakeHead("beta", SHA_A);
-    writeTrustRecord("beta", {
-      serve: { org: { mode: "tree", head: SHA_A }, "team:widgets": { mode: "tree", head: SHA_A } },
-      scopes: { org: { manifestHash: HASH_1, seq: 1, commit: SHA_A }, "team:widgets": { manifestHash: HASH_1, seq: 1, commit: SHA_A } },
-    });
-    writeTrustCopy("beta", "team:widgets", HASH_1, {
-      [codeFileRel("widgets", KEY, "ts")]: betaTs,
-      [codeFileRel("widgets", KEY, "js")]: jsFor(betaTs),
-    });
+    seedOrg({ org: "beta", layout: 5, username: "dev2", roles: ROLES, roster: [{ username: "dev2", teams: ["widgets"] }], teams: { widgets: {} } });
+    for (const [ext, text] of [["ts", betaTs], ["js", jsFor(betaTs)]] as const) {
+      const path = join(orgDir("beta"), codeFileRel("widgets", KEY, ext));
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, text);
+    }
     forgetStoreReads();
     expect(readCode(KEY)).toMatchObject({ kind: "ok", ts: TS });
     expect(readCode(KEY, { org: "beta" })).toEqual({ kind: "ok", ts: betaTs, js: jsFor(betaTs), team: "widgets" });
   });
 
   test("a bad team name throws", () => {
-    world(6);
+    world();
     expect(() => readCode(KEY, { team: "../org" })).toThrow();
   });
 });
 
 describe("writeCode and removeCode", () => {
   test("writeCode writes both files into the clone", () => {
-    world(6);
-    servedFromTree();
+    world();
     writeCode(KEY, "widgets", TS, jsFor(TS));
     expect(readFileSync(join(orgDir("acme"), codeFileRel("widgets", KEY, "ts")), "utf8")).toBe(TS);
     expect(readFileSync(join(orgDir("acme"), codeFileRel("widgets", KEY, "js")), "utf8")).toBe(jsFor(TS));
   });
 
   test("a member is refused and nothing is written", () => {
-    world(6, "someone");
-    servedFromTree();
+    world("someone");
     expect(() => writeCode(KEY, "widgets", TS, jsFor(TS))).toThrow(/dev2/);
     expect(existsSync(join(orgDir("acme"), codeFileRel("widgets", KEY, "ts")))).toBe(false);
   });
 
   test("a bad team name throws before any write", () => {
-    world(6);
+    world();
     expect(() => writeCode(KEY, "../org", TS, jsFor(TS))).toThrow();
     expect(() => removeCode(KEY, "../org")).toThrow();
   });
 
   test("removeCode removes both files and says so; with nothing there it says nothing was removed", () => {
-    world(6);
-    servedFromTree();
+    world();
     expect(removeCode(KEY, "widgets")).toBe(false);
     writeCode(KEY, "widgets", TS, jsFor(TS));
     expect(removeCode(KEY, "widgets")).toBe(true);
@@ -252,16 +181,14 @@ describe("writeCode and removeCode", () => {
   });
 
   test("writeCode refuses a compiled file whose header does not hash the source, and writes nothing", () => {
-    world(6);
-    servedFromTree();
+    world();
     expect(() => writeCode(KEY, "widgets", TS, jsFor("// other\n"))).toThrow(/does not match/);
     expect(existsSync(join(orgDir("acme"), codeFileRel("widgets", KEY, "ts")))).toBe(false);
     expect(existsSync(join(orgDir("acme"), codeFileRel("widgets", KEY, "js")))).toBe(false);
   });
 
   test("a failed write leaves no temp file and no half pair", () => {
-    world(6);
-    servedFromTree();
+    world();
     const js = join(orgDir("acme"), codeFileRel("widgets", KEY, "js"));
     mkdirSync(js, { recursive: true });
     expect(() => writeCode(KEY, "widgets", TS, jsFor(TS))).toThrow();
@@ -273,35 +200,30 @@ describe("writeCode and removeCode", () => {
   test("another team's owner is refused, naming this team's owners", () => {
     seedOrg({
       org: "acme",
-      layout: 6,
+      layout: 5,
       username: "dev3",
       roles: { owners: ["boss"], admins: [], teams: { widgets: { owners: ["dev2"] }, gadgets: { owners: ["dev3"] } } },
       roster: [{ username: "dev3", teams: ["gadgets"] }, { username: "dev2", teams: ["widgets"] }],
       teams: { widgets: {}, gadgets: {} },
     });
-    fakeHead("acme", SHA_A);
-    servedFromTree();
     expect(() => writeCode(KEY, "widgets", TS, jsFor(TS))).toThrow(/dev2/);
   });
 
   test("an org admin may write any team's code", () => {
     seedOrg({
       org: "acme",
-      layout: 6,
+      layout: 5,
       username: "adm",
       roles: { owners: ["boss"], admins: ["adm"], teams: { widgets: { owners: ["dev2"] } } },
       roster: [{ username: "adm", teams: [] }, { username: "dev2", teams: ["widgets"] }],
       teams: { widgets: {} },
     });
-    fakeHead("acme", SHA_A);
-    servedFromTree();
     writeCode(KEY, "widgets", TS, jsFor(TS));
     expect(readFileSync(join(orgDir("acme"), codeFileRel("widgets", KEY, "ts")), "utf8")).toBe(TS);
   });
 
   test("while shared writes are refused, writeCode and removeCode throw that sentence", () => {
-    world(6);
-    servedFromTree();
+    world();
     const was = refuseSharedWrites("shared writes are paused for this test");
     try {
       expect(() => writeCode(KEY, "widgets", TS, jsFor(TS))).toThrow("shared writes are paused for this test");
@@ -313,8 +235,7 @@ describe("writeCode and removeCode", () => {
   });
 
   test("a member cannot remove team code", () => {
-    world(6);
-    servedFromTree();
+    world();
     writeCode(KEY, "widgets", TS, jsFor(TS));
     writeFileSync(teamLocalPath("acme"), JSON.stringify({ forgeUsername: "someone" }));
     forgetStoreReads();
@@ -324,8 +245,7 @@ describe("writeCode and removeCode", () => {
 
 describe("codeWriteRefusal", () => {
   test("is null for the team's owner and names the owners for a member, writing nothing", () => {
-    world(6);
-    servedFromTree();
+    world();
     expect(codeWriteRefusal(KEY, "widgets")).toBeNull();
     writeFileSync(teamLocalPath("acme"), JSON.stringify({ forgeUsername: "someone" }));
     forgetStoreReads();
@@ -335,8 +255,7 @@ describe("codeWriteRefusal", () => {
 
   test("says why on a Mac with no org, and while shared writes are refused", () => {
     expect(codeWriteRefusal(KEY, "widgets")).toEqual({ kind: "no-org", message: expect.stringMatching(/no org/) });
-    world(6);
-    servedFromTree();
+    world();
     const was = refuseSharedWrites("paused for this test");
     try {
       expect(codeWriteRefusal(KEY, "widgets")).toEqual({ kind: "paused", message: "paused for this test" });
@@ -346,7 +265,7 @@ describe("codeWriteRefusal", () => {
   });
 
   test("a bad team name or a non-code key still throws", () => {
-    world(6);
+    world();
     expect(() => codeWriteRefusal(KEY, "../org")).toThrow();
     expect(() => codeWriteRefusal("board.title", "widgets")).toThrow();
   });
@@ -354,7 +273,7 @@ describe("codeWriteRefusal", () => {
 
 describe("the settings verbs refuse code keys", () => {
   test("setSetting and unsetSetting name the console's settings page", () => {
-    world(6);
+    world();
     expect(() => setSetting(KEY, "x", "team")).toThrow(/console's settings page/);
     expect(() => unsetSetting(KEY, "team")).toThrow(/console's settings page/);
   });
@@ -362,9 +281,7 @@ describe("the settings verbs refuse code keys", () => {
 
 describe("teamBoardSettings", () => {
   test("reads the old board keys from the team's own store, not the user's or the default", () => {
-    seedOrg({ org: "acme", layout: 6, username: "dev2", roles: ROLES, roster: [{ username: "dev2", teams: ["widgets"] }], teams: { widgets: { "board.ready": { signals: ["label"] }, "board.turn": { reviewer: [] } } } });
-    fakeHead("acme", SHA_A);
-    servedFromTree();
+    seedOrg({ org: "acme", layout: 5, username: "dev2", roles: ROLES, roster: [{ username: "dev2", teams: ["widgets"] }], teams: { widgets: { "board.ready": { signals: ["label"] }, "board.turn": { reviewer: [] } } } });
     setSetting("board.readyActions", [{ kind: "clearDraft" }], "user");
     forgetStoreReads();
     expect(teamBoardSettings()).toEqual({ ready: { signals: ["label"] }, readyActions: undefined, turn: { reviewer: [] } });
@@ -378,9 +295,7 @@ describe("teamBoardSettings", () => {
 
 describe("teamBoardSettings with an org value", () => {
   test("a key the team store does not hold reads the org store's value, and the team's wins over it", () => {
-    seedOrg({ org: "acme", layout: 6, username: "dev2", roles: ROLES, roster: [{ username: "dev2", teams: ["widgets"] }], settings: { "board.readyActions": [{ kind: "label", names: ["Ready"] }], "board.turn": { reviewer: [] } }, teams: { widgets: { "board.ready": { signals: ["label"] }, "board.turn": { author: ["threads"] } } } });
-    fakeHead("acme", SHA_A);
-    servedFromTree();
+    seedOrg({ org: "acme", layout: 5, username: "dev2", roles: ROLES, roster: [{ username: "dev2", teams: ["widgets"] }], settings: { "board.readyActions": [{ kind: "label", names: ["Ready"] }], "board.turn": { reviewer: [] } }, teams: { widgets: { "board.ready": { signals: ["label"] }, "board.turn": { author: ["threads"] } } } });
     forgetStoreReads();
     expect(teamBoardSettings()).toEqual({ ready: { signals: ["label"] }, readyActions: [{ kind: "label", names: ["Ready"] }], turn: { author: ["threads"] } });
   });
@@ -396,16 +311,15 @@ describe("writing an old board key the team's code replaces", () => {
   });
   afterEach(() => restore());
 
-  function signedWithCode(key: string): void {
-    world(6);
-    servedFromTree();
-    copyFile(codeFileRel("widgets", key, "ts"), TS);
-    copyFile(codeFileRel("widgets", key, "js"), jsFor(TS));
+  function withCode(key: string): void {
+    world();
+    cloneFile(codeFileRel("widgets", key, "ts"), TS);
+    cloneFile(codeFileRel("widgets", key, "js"), jsFor(TS));
     forgetStoreReads();
   }
 
   test("says the team's code replaces it, at team or user scope", () => {
-    signedWithCode("board.code.ready");
+    withCode("board.code.ready");
     setSetting("board.ready", { signals: ["label"] }, "team");
     setSetting("board.ready", { signals: ["notDraft"] }, "user");
     const said = notices.filter((n) => n.includes("board.code.ready"));
@@ -415,7 +329,7 @@ describe("writing an old board key the team's code replaces", () => {
   });
 
   test("board.turn with code for one turn key names it, and says the other still uses the value", () => {
-    signedWithCode("board.code.reviewerTurn");
+    withCode("board.code.reviewerTurn");
     setSetting("board.turn", { reviewer: [] }, "team");
     const said = notices.filter((n) => n.includes("board.code.reviewerTurn"));
     expect(said).toEqual([
@@ -424,9 +338,9 @@ describe("writing an old board key the team's code replaces", () => {
   });
 
   test("board.turn with code for both turn keys changes nothing on the board", () => {
-    signedWithCode("board.code.reviewerTurn");
-    copyFile(codeFileRel("widgets", "board.code.authorTurn", "ts"), TS);
-    copyFile(codeFileRel("widgets", "board.code.authorTurn", "js"), jsFor(TS));
+    withCode("board.code.reviewerTurn");
+    cloneFile(codeFileRel("widgets", "board.code.authorTurn", "ts"), TS);
+    cloneFile(codeFileRel("widgets", "board.code.authorTurn", "js"), jsFor(TS));
     forgetStoreReads();
     setSetting("board.turn", { reviewer: [] }, "team");
     expect(notices.filter((n) => n.includes("board.code"))).toEqual([
@@ -435,7 +349,7 @@ describe("writing an old board key the team's code replaces", () => {
   });
 
   test("board.readyActions names the ready function that replaces it", () => {
-    signedWithCode("board.code.ready");
+    withCode("board.code.ready");
     setSetting("board.readyActions", [{ kind: "clearDraft" }], "team");
     const said = notices.filter((n) => n.includes("board.code.ready"));
     expect(said).toHaveLength(1);
@@ -443,35 +357,22 @@ describe("writing an old board key the team's code replaces", () => {
   });
 
   test("says nothing when the matching key has no code", () => {
-    signedWithCode("board.code.authorTurn");
+    withCode("board.code.authorTurn");
     setSetting("board.readyActions", [{ kind: "clearDraft" }], "team");
     setSetting("board.ready", { signals: ["label"] }, "team");
     expect(notices.some((n) => n.includes("board.code"))).toBe(false);
   });
 });
 
-describe("codeInClone and a named org", () => {
-  test("codeInClone sees either half of a pair in the clone, whatever is served", () => {
-    world(6);
-    expect(codeInClone(KEY, "widgets")).toBe(false);
-    cloneFile(codeFileRel("widgets", KEY, "js"), jsFor(TS));
-    expect(codeInClone(KEY, "widgets")).toBe(true);
-  });
-
+describe("a named org", () => {
   test("writeCode, removeCode and codeWriteRefusal act on the org the caller names", () => {
-    world(6);
-    seedOrg({ org: "beta", layout: 6, username: "dev2", roles: ROLES, roster: [{ username: "dev2", teams: ["widgets"] }], teams: { widgets: {} } });
-    fakeHead("beta", SHA_A);
-    writeTrustRecord("beta", {
-      serve: { org: { mode: "tree", head: SHA_A }, "team:widgets": { mode: "tree", head: SHA_A } },
-      scopes: { org: { manifestHash: HASH_1, seq: 1, commit: SHA_A }, "team:widgets": { manifestHash: HASH_1, seq: 1, commit: SHA_A } },
-    });
+    world();
+    seedOrg({ org: "beta", layout: 5, username: "dev2", roles: ROLES, roster: [{ username: "dev2", teams: ["widgets"] }], teams: { widgets: {} } });
     forgetStoreReads();
     expect(codeWriteRefusal(KEY, "widgets", { org: "beta" })).toBeNull();
     writeCode(KEY, "widgets", TS, jsFor(TS), { org: "beta" });
     expect(existsSync(join(orgDir("beta"), codeFileRel("widgets", KEY, "ts")))).toBe(true);
     expect(existsSync(join(orgDir("acme"), codeFileRel("widgets", KEY, "ts")))).toBe(false);
-    expect(codeInClone(KEY, "widgets", { org: "beta" })).toBe(true);
     expect(removeCode(KEY, "widgets", { org: "beta" })).toBe(true);
     expect(existsSync(join(orgDir("beta"), codeFileRel("widgets", KEY, "ts")))).toBe(false);
   });
@@ -479,81 +380,55 @@ describe("codeInClone and a named org", () => {
 
 describe("unpublishedCode", () => {
   const OTHER = "export default function (mr: CodeMR): string | null {\n  return 'saved';\n}\n";
-  const signed = (ts: string) => {
-    copyFile(codeFileRel("widgets", KEY, "ts"), ts);
-    copyFile(codeFileRel("widgets", KEY, "js"), jsFor(ts));
-  };
   const cloned = (ts: string) => {
     cloneFile(codeFileRel("widgets", KEY, "ts"), ts);
     cloneFile(codeFileRel("widgets", KEY, "js"), jsFor(ts));
   };
 
-  test("a clone pair that differs from the signed one is the clone's .ts", () => {
-    world(6);
-    servedFromTree();
-    signed(TS);
-    cloned(OTHER);
-    expect(unpublishedCode(KEY, "widgets")).toEqual({ ts: OTHER });
-  });
-
-  test("a clone that holds the signed pair is nothing unpublished", () => {
-    world(6);
-    servedFromTree();
-    signed(TS);
+  test("a clone pair that differs from HEAD's is the clone's .ts", async () => {
+    world();
     cloned(TS);
-    expect(unpublishedCode(KEY, "widgets")).toBeNull();
-  });
-
-  test("signed code the clone no longer holds is an unpublished removal", () => {
-    world(6);
-    servedFromTree();
-    signed(TS);
-    expect(unpublishedCode(KEY, "widgets")).toEqual({ ts: null });
-  });
-
-  test("a held team reads nothing unpublished, whatever its clone holds", () => {
-    world(6);
-    writeTrustRecord("acme", { serve: { org: { mode: "tree", head: SHA_A }, "team:widgets": { mode: "held" } } });
+    commitAll();
     cloned(OTHER);
-    expect(unpublishedCode(KEY, "widgets")).toBeNull();
+    expect(await unpublishedCode(KEY, "widgets")).toEqual({ ts: OTHER });
   });
 
-  test("an org with no trust record reads nothing unpublished", () => {
-    world(6);
-    cloned(OTHER);
-    expect(readCode(KEY, { team: "widgets" })).toEqual({ kind: "held" });
-    expect(unpublishedCode(KEY, "widgets")).toBeNull();
+  test("a pair HEAD does not hold yet is the clone's .ts", async () => {
+    world();
+    commitAll();
+    cloned(TS);
+    expect(await unpublishedCode(KEY, "widgets")).toEqual({ ts: TS });
   });
 
-  test("a tree-served team whose copy is missing reads nothing unpublished", () => {
-    world(6);
-    servedFromTree();
-    cloned(OTHER);
-    expect(unpublishedCode(KEY, "widgets")).toBeNull();
+  test("a clone that holds HEAD's pair is nothing unpublished", async () => {
+    world();
+    cloned(TS);
+    commitAll();
+    expect(await unpublishedCode(KEY, "widgets")).toBeNull();
   });
 
-  test("a clone whose HEAD moved past the grant (pulled, not accepted yet) reads nothing unpublished", () => {
-    world(6);
-    writeTrustRecord("acme", {
-      serve: { org: { mode: "tree", head: SHA_A }, "team:widgets": { mode: "tree", head: SHA_B } },
-      scopes: { org: { manifestHash: HASH_1, seq: 1, commit: SHA_A }, "team:widgets": { manifestHash: HASH_1, seq: 1, commit: SHA_B } },
-    });
-    signed(TS);
-    cloned(OTHER);
-    expect(unpublishedCode(KEY, "widgets")).toBeNull();
+  test("committed code the clone no longer holds is an unpublished removal", async () => {
+    world();
+    cloned(TS);
+    commitAll();
+    rmSync(join(orgDir("acme"), codeFileRel("widgets", KEY, "ts")));
+    rmSync(join(orgDir("acme"), codeFileRel("widgets", KEY, "js")));
+    expect(await unpublishedCode(KEY, "widgets")).toEqual({ ts: null });
   });
 
-  test("a copy-served team reads nothing unpublished: its clone is not what was signed", () => {
-    world(6);
-    writeTrustRecord("acme", { serve: { org: { mode: "tree", head: SHA_A }, "team:widgets": { mode: "copy", manifestHash: HASH_1 } } });
-    signed(TS);
+  test("a change staged and then undone in the working tree is nothing unpublished", async () => {
+    world();
+    cloned(TS);
+    commitAll();
     cloned(OTHER);
-    expect(unpublishedCode(KEY, "widgets")).toBeNull();
+    git("add", "-A");
+    cloned(TS);
+    expect(await unpublishedCode(KEY, "widgets")).toBeNull();
   });
 
-  test("an unsigned org has nothing signed to compare, so nothing reads unpublished", () => {
-    world(5);
+  test("a clone that is not a git repo reads nothing unpublished", async () => {
+    world();
     cloned(OTHER);
-    expect(unpublishedCode(KEY, "widgets")).toBeNull();
+    expect(await unpublishedCode(KEY, "widgets")).toBeNull();
   });
 });

@@ -14,7 +14,7 @@ import { parseStoreText } from "../settings/stores.ts";
 import type { Probes } from "../setup/probes.ts";
 import { canonicalHandle, realReadLocalSecret, type ReadLocalSecret } from "./board-peers.ts";
 import { readBoardSwitchboardToken } from "./board-token.ts";
-import { servedOrgStoreFile } from "./served.ts";
+import { orgStoreFile } from "./org-store.ts";
 import { roleFor } from "./roles.ts";
 import { realSealedText, type SealedText } from "./sealed-text.ts";
 import { readTeamLocal } from "./team-local.ts";
@@ -54,11 +54,10 @@ function notSealed(why: string, next?: string): UserActionableError {
   return failure("announce-not-sealed", "This Mac could not lock the announcement, so nothing was sent", why, next);
 }
 
-/** The served roster, so a name nobody signed in never receives the sealed text. */
 function rosterHandles(p: Probes, slug: string): string[] {
-  const file = servedOrgStoreFile(p.home, slug);
-  const raw = file === null ? null : p.readFile(file);
-  return raw === null || file === null ? [] : rosterFrom(parseStoreText(file, raw)).map((e) => canonicalHandle(e.username));
+  const file = orgStoreFile(p.home, slug);
+  const raw = p.readFile(file);
+  return raw === null ? [] : rosterFrom(parseStoreText(file, raw)).map((e) => canonicalHandle(e.username));
 }
 
 /** The org's people are the recipients, so a board the relay lists but the roster does not cannot read it. */

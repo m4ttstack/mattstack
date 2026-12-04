@@ -19,13 +19,11 @@ a pair whose header does not hash its source, and writes both files under
 the same role rules as the team store (the team's owners, an org admin, an
 org owner).
 
-Code is read only from what was signed: `readCode` answers `unsigned` on an
-org that is not signed, `held` when the team's scope is held or its folder
-is missing, and otherwise reads the folder `signedTeamRoot` names: this
-Mac's copy of the accepted or pending local link, never the clone, even
-while HEAD is the sha a tree grant names. So a Console save that is not
-pushed yet, or any other working-tree file, never runs. A missing half or a
-stale header reads `incomplete`.
+`readCode` reads the pair from the org clone (`orgDir`), like a plain team
+setting, so a Console save runs on this Mac before its push lands. A
+missing half or a stale header reads `incomplete`. `unpublishedCode` asks
+git whether the clone's pair differs from HEAD, so the console can mark a
+save whose push failed before it was committed.
 
 The host runs team code in a QuickJS sandbox (`@mattstack/code-settings/sandbox`,
 the single-file build with its wasm embedded): one batch per key over the

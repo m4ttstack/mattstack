@@ -1,6 +1,6 @@
 /// <reference path="./api.d.ts" />
 // Runs the three board functions over the served rows: team code in the
-// sandbox where a team has signed code, the old settings' computation
+// sandbox where a team has code, the old settings' computation
 // everywhere else, and the old computation again whenever team code fails.
 import { createHash } from 'node:crypto';
 
@@ -32,7 +32,6 @@ export type CodeWarningKind =
   | 'shape'
   | 'types'
   | 'incomplete'
-  | 'held'
   | 'convert';
 
 export type CodeWarning = {
@@ -398,17 +397,7 @@ export function createCodeRunner(deps: CodeRunnerDeps): CodeRunner {
         const got = readCodeOf(key);
         const stored = got ?? { kind: 'none' as const };
         kinds.set(key, got === null ? 'unreadable' : got.kind);
-        if (stored.kind === 'none' || stored.kind === 'unsigned') continue;
-        if (stored.kind === 'held') {
-          warnings.push(
-            warning(
-              key,
-              'held',
-              "Signed org data is holding this team's code, so the board falls back."
-            )
-          );
-          continue;
-        }
+        if (stored.kind === 'none') continue;
         if (stored.kind === 'incomplete') {
           warnings.push(warning(key, 'incomplete', INCOMPLETE[stored.why]));
           continue;
@@ -482,11 +471,9 @@ export function createCodeRunner(deps: CodeRunnerDeps): CodeRunner {
         teamKeys.add(key);
       }
       // A key counts once its old value would convert to code and the team
-      // has none: a held key may hold code, and an unsigned org takes none.
-      // A read that threw may hide code, so it never counts as none.
+      // has none. A read that threw may hide code, so it never counts as none.
       const without = CONVERSIONS.filter(c => kinds.get(c.key) === 'none');
-      const signed = ![...kinds.values()].includes('unsigned');
-      if (signed && without.length > 0 && deps.readTeamLegacy) {
+      if (without.length > 0 && deps.readTeamLegacy) {
         const teamRaw = deps.readTeamLegacy();
         if (without.some(c => c.generate(teamRaw) !== null))
           warnings.push(warning('board.code', 'convert', CONVERT_MESSAGE));

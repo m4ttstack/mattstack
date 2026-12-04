@@ -342,7 +342,7 @@ export function CodeSettingPanel({
         }
         refreshCodeList();
         if (got.pushError === null) {
-          notifications.success('Saved, signed and pushed to your team.');
+          notifications.success('Saved and pushed to your team.');
           keep(by, { ...loaded, ts: draft, state: 'ok', unpublished: null });
           return;
         }
@@ -350,7 +350,12 @@ export function CodeSettingPanel({
           title: 'Saved on this Mac, not pushed',
           message: got.pushError,
         });
-        keep(by, { ...loaded, ts: draft, unpublished: { ts: draft } });
+        keep(by, {
+          ...loaded,
+          ts: draft,
+          state: 'ok',
+          unpublished: { ts: draft },
+        });
       },
       (err: Error) => {
         setSaving(false);
@@ -390,8 +395,8 @@ export function CodeSettingPanel({
           got => {
             setResetting(false);
             refreshCodeList();
-            // A removal its push did not publish: boards still run the
-            // signed code, and Reset stays to push the removal again.
+            // A removal its push did not publish: other Macs still run the
+            // pushed code, and Reset stays to push the removal again.
             const pending = hasTeamCode && got.pushError !== null;
             if (pending)
               notifications.warning({
@@ -508,7 +513,7 @@ export function CodeSettingPanel({
           {loaded.canEdit ? (
             <>
               <Text fz={12} c={muted}>
-                {`Saves to team${team ? ` (${team})` : ''}, signed by you`}
+                {`Saves to team${team ? ` (${team})` : ''}`}
               </Text>
               <Button
                 size="compact-sm"

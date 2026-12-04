@@ -98,9 +98,7 @@ describe('CodeSettingPanel', () => {
     const a = api();
     show(a);
     expect(await editor()).toHaveValue(SAVED);
-    expect(
-      screen.getByText('Saves to team (web), signed by you')
-    ).toBeVisible();
+    expect(screen.getByText('Saves to team (web)')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     fireEvent.change(await editor(), { target: { value: DEFAULT } });
     expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
@@ -510,6 +508,24 @@ describe('CodeSettingPanel', () => {
         'Saved on this Mac, not pushed yet. Teammates get it after a push.'
       )
     ).toBeVisible();
+  });
+
+  it('a first save whose push fails is team code this Mac runs, so Reset removes it', async () => {
+    const a = api(
+      { state: 'none', ts: DEFAULT },
+      {
+        save: vi.fn<CodeSettingApi['save']>(async () => ({
+          kind: 'saved',
+          pushError: 'skipped: conflict',
+        })),
+      }
+    );
+    show(a);
+    fireEvent.change(await editor(), { target: { value: `${DEFAULT}\n` } });
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByRole('button', { name: 'Push again' });
+    await userEvent.click(screen.getByRole('button', { name: /Reset/ }));
+    expect(await screen.findByText("Remove the team's code?")).toBeVisible();
   });
 
   it('a save whose push failed can be pushed again from the same button', async () => {

@@ -45,7 +45,6 @@ import { createRealAgeKeySeam, renderSopsYamlRules } from "../home/age-key.ts";
 import { orgAdminSecretsDir, orgDir, orgSecretsDir } from "../rt-paths.ts";
 import { createRealProbes, type Probes } from "../setup/probes.ts";
 import { assertMayWrite } from "../team/roles.ts";
-import { servedPath } from "../../packages/rt-client/src/settings/trust-serve.ts";
 import {
   createRealSecretsExecSeam,
   decryptAtLocation,
@@ -161,15 +160,6 @@ function teamLocation(slug: string, domain: string): SecretsLocation {
     filenameOverride: join("mattstack", "org", "secrets", `${domain}.json`),
     cwd: teamCloneRoot(slug),
   };
-}
-
-/**
- * A read decrypts the served copy of the file: the clone's in an unsigned org, the accepted state's in a signed one.
- * Null when the org scope is held, which reads as no secrets. Writes keep `teamLocation`.
- */
-async function decryptServed(slug: string, location: SecretsLocation, seams: SecretsSeams): Promise<Record<string, string> | null> {
-  const filePath = servedPath(slug, "org", location.filenameOverride);
-  return filePath === null ? null : decryptAtLocation({ ...location, filePath }, seams);
 }
 
 /**
@@ -291,13 +281,13 @@ async function readableBy<T>(slug: string, read: () => Promise<T>): Promise<T> {
 
 export async function readTeamSecret(slug: string, domain: string, key: string, seams: SecretsSeams): Promise<string | null> {
   validateKey(key);
-  const payload = await readableBy(slug, () => decryptServed(slug, teamLocation(slug, domain), seams));
+  const payload = await readableBy(slug, () => decryptAtLocation(teamLocation(slug, domain), seams));
   return payload === null ? null : payload[key] ?? null;
 }
 
 /** Names only for one team domain — mirrors `store.ts`'s `listSecretNames`, never call this to expose values. */
 export async function listTeamSecretNames(slug: string, domain: string, seams: SecretsSeams): Promise<string[]> {
-  const payload = await readableBy(slug, () => decryptServed(slug, teamLocation(slug, domain), seams));
+  const payload = await readableBy(slug, () => decryptAtLocation(teamLocation(slug, domain), seams));
   return payload === null ? [] : Object.keys(payload);
 }
 
@@ -353,7 +343,7 @@ export function adminSecretsUnreadable(slug: string, cause: SopsDecryptError): U
 export async function readAdminSecret(slug: string, domain: string, key: string, seams: SecretsSeams): Promise<string | null> {
   validateKey(key);
   try {
-    const payload = await decryptServed(slug, adminLocation(slug, domain), seams);
+    const payload = await decryptAtLocation(adminLocation(slug, domain), seams);
     return payload === null ? null : payload[key] ?? null;
   } catch (err) {
     if (err instanceof NoAgeKeyError) return null;

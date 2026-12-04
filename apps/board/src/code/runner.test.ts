@@ -102,23 +102,6 @@ describe('evaluate', () => {
     expect(batches).toEqual([]);
   });
 
-  test('an unsigned org uses the legacy value from the old settings and warns nothing', async () => {
-    const raw: LegacyRaw = {
-      ready: { signals: ['notDraft'] },
-      readyActions: undefined,
-      turn: undefined,
-    };
-    const { run } = runner(
-      { 'board.code.ready': { kind: 'unsigned' } },
-      {},
-      raw
-    );
-    const { byUrl, warnings } = await run.evaluate(ROWS, CTX);
-    for (const row of ROWS)
-      expect(byUrl.get(row.webUrl!)?.ready).toEqual(legacy(row, raw).ready);
-    expect(warnings).toEqual([]);
-  });
-
   test('team code runs in the sandbox and lands per URL, the other keys stay legacy', async () => {
     const { run, batches } = runner({ 'board.code.ready': team(READY_ALWAYS) });
     const { byUrl, warnings } = await run.evaluate(ROWS, CTX);
@@ -405,11 +388,9 @@ describe('evaluate', () => {
       });
   });
 
-  test('with no running ready code (none, unsigned, held, incomplete) the old reason and the old plan apply', async () => {
+  test('with no running ready code (none, incomplete) the old reason and the old plan apply', async () => {
     for (const read of [
       { kind: 'none' },
-      { kind: 'unsigned' },
-      { kind: 'held' },
       { kind: 'incomplete', ts: READY_ALWAYS, why: 'stale' },
     ] as CodeRead[]) {
       const { run } = runner({ 'board.code.ready': read }, {}, OLD_PLAN);
@@ -448,16 +429,6 @@ describe('evaluate', () => {
     for (const row of ROWS) expect(byUrl.get(row.webUrl!)).toEqual(legacy(row));
     expect(warnings).toMatchObject([
       { key: 'board.code.ready', kind: 'incomplete', ownersOnly: true },
-    ]);
-    expect(batches).toEqual([]);
-  });
-
-  test('a held scope falls back with a held warning', async () => {
-    const { run, batches } = runner({ 'board.code.ready': { kind: 'held' } });
-    const { byUrl, warnings } = await run.evaluate(ROWS, CTX);
-    for (const row of ROWS) expect(byUrl.get(row.webUrl!)).toEqual(legacy(row));
-    expect(warnings).toMatchObject([
-      { key: 'board.code.ready', kind: 'held', ownersOnly: false },
     ]);
     expect(batches).toEqual([]);
   });
@@ -727,9 +698,15 @@ describe('runOne', () => {
     expect(answer.warning.message).toContain('wasm would not start');
   });
 
-  test('a held key answers the legacy value, as the menu showed', async () => {
+  test('an incomplete key answers the legacy value, as the menu showed', async () => {
     const { run } = runner(
-      { 'board.code.ready': { kind: 'held' } },
+      {
+        'board.code.ready': {
+          kind: 'incomplete',
+          ts: READY_ALWAYS,
+          why: 'stale',
+        },
+      },
       {},
       OLD_PLAN
     );
@@ -761,7 +738,7 @@ describe('the convert warning', () => {
   const converts = (warnings: CodeWarning[]) =>
     warnings.filter(w => w.kind === 'convert');
 
-  test('a signed org whose team store still holds old values and no code gets one owners-only warning', async () => {
+  test('a team store that still holds old values and no code gets one owners-only warning', async () => {
     const { run } = runner({}, { readTeamLegacy: () => OLD });
     const { warnings } = await run.evaluate(ROWS, CTX);
     expect(converts(warnings)).toEqual([
@@ -808,22 +785,20 @@ describe('the convert warning', () => {
     expect(converts((await run.evaluate(ROWS, CTX)).warnings)).toEqual([]);
   });
 
-  test('an unsigned org gets no warning', async () => {
-    const unsigned = {
-      'board.code.ready': { kind: 'unsigned' },
-      'board.code.authorTurn': { kind: 'unsigned' },
-      'board.code.reviewerTurn': { kind: 'unsigned' },
-    } as const;
-    const { run } = runner(unsigned, { readTeamLegacy: () => OLD });
-    expect(converts((await run.evaluate(ROWS, CTX)).warnings)).toEqual([]);
-  });
-
   test('the team store is not read when no key reads none', async () => {
     let reads = 0;
     const all = {
       'board.code.ready': team(READY_ALWAYS),
-      'board.code.authorTurn': { kind: 'held' },
-      'board.code.reviewerTurn': { kind: 'held' },
+      'board.code.authorTurn': {
+        kind: 'incomplete',
+        ts: READY_ALWAYS,
+        why: 'stale',
+      },
+      'board.code.reviewerTurn': {
+        kind: 'incomplete',
+        ts: READY_ALWAYS,
+        why: 'stale',
+      },
     } as const;
     const { run } = runner(all, {
       readTeamLegacy: () => {
@@ -873,12 +848,20 @@ describe('the convert warning', () => {
     });
   });
 
-  test('a held key is not a key without code', async () => {
-    const held = {
-      'board.code.ready': { kind: 'held' },
-      'board.code.reviewerTurn': { kind: 'held' },
+  test('an incomplete key is not a key without code', async () => {
+    const incomplete = {
+      'board.code.ready': {
+        kind: 'incomplete',
+        ts: READY_ALWAYS,
+        why: 'stale',
+      },
+      'board.code.reviewerTurn': {
+        kind: 'incomplete',
+        ts: READY_ALWAYS,
+        why: 'stale',
+      },
     } as const;
-    const { run } = runner(held, { readTeamLegacy: () => OLD });
+    const { run } = runner(incomplete, { readTeamLegacy: () => OLD });
     expect(converts((await run.evaluate(ROWS, CTX)).warnings)).toEqual([]);
   });
 });

@@ -111,13 +111,12 @@ test('each board code key gets its own name, and ready is one function', () => {
   ]);
 });
 
-test('held or incomplete ready code is not running: the old plan still runs, so no Set to ready line', () => {
+test('incomplete ready code is not running: the old plan still runs, so no Set to ready line', () => {
   const banners = show([
     {
       key: 'board.code.ready',
-      kind: 'held',
-      message:
-        "Signed org data is holding this team's code, so the board falls back.",
+      kind: 'incomplete',
+      message: 'The source file is missing, so the board falls back.',
       ownersOnly: false,
     },
     {
@@ -136,7 +135,7 @@ test('held or incomplete ready code is not running: the old plan still runs, so 
   ).toEqual([
     [
       '⚠ ready code is not running',
-      "Signed org data is holding this team's code, so the board falls back.",
+      'The source file is missing, so the board falls back.',
     ],
     [
       '⚠ waiting on author code is not running',
@@ -186,9 +185,9 @@ test('a runner message without a full stop gets one before the fallback line', (
   ]);
 });
 
-test('held, incomplete and type-error banners take the warn look; failures stay bad', () => {
+test('incomplete and type-error banners take the warn look; failures stay bad', () => {
   const banners = show(
-    (['held', 'incomplete', 'types', 'threw', 'timeout', 'shape'] as const).map(
+    (['incomplete', 'types', 'threw', 'timeout', 'shape'] as const).map(
       kind => ({
         key: 'board.code.ready',
         kind,
@@ -200,7 +199,6 @@ test('held, incomplete and type-error banners take the warn look; failures stay 
   expect(
     banners.map(b => [b.getAttribute('data-intent'), b.getAttribute('role')])
   ).toEqual([
-    ['warn', 'status'],
     ['warn', 'status'],
     ['warn', 'status'],
     ['bad', 'alert'],

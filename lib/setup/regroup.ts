@@ -37,7 +37,6 @@ const HOME: Record<string, GroupId> = {
   "org.sparse": "team",
   "org.branch": "team",
   "org.data-branch": "team",
-  "org.trust": "team",
   "org.main": "team",
   "org.unpublished-packs": "team",
   "org.requirements": "team",

@@ -56,8 +56,6 @@ interface CodeSettingsDeps {
 
 const BOARD_OFFLINE = { error: 'board-offline' } as const;
 const FIXTURE_READ_ONLY = 'the design fixture is read-only';
-const UNSIGNED =
-  'Team code needs signed org data, and this org is not signed yet.';
 const DECK_TIMEOUT_MS = 2_000;
 const TYPES_TIMEOUT_MS = 5_000;
 const PREVIEW_TIMEOUT_MS = 30_000;
@@ -310,25 +308,21 @@ export function codeSettingsRoutes({
       const org = currentOrg() ?? undefined;
       const read = readCode(key, { team, org });
       // A save not committed yet (its push failed first) stays in the clone;
-      // the editor shows it, so the next save builds on it. One the daemon
-      // committed but could not push is not caught until plan 4 signs locally
-      // (unpublishedCode says why).
-      const unpublished = unpublishedCode(key, team, { org });
+      // the editor marks it, so the next save builds on it.
+      const unpublished = await unpublishedCode(key, team, { org });
       const served = await board.types();
       if (!served) return c.json(BOARD_OFFLINE, 503);
       const defaultTs = served.defaults[key] ?? '';
-      const signedTs =
+      const storedTs =
         (read.kind === 'ok' || read.kind === 'incomplete') && read.ts !== null
           ? read.ts
           : read.kind === 'none'
             ? (fromOldSettings(key, team) ?? defaultTs)
             : defaultTs;
-      const ts = unpublished ? (unpublished.ts ?? defaultTs) : signedTs;
+      const ts = storedTs;
       const readOnlyReason = readOnly
         ? FIXTURE_READ_ONLY
-        : read.kind === 'unsigned'
-          ? UNSIGNED
-          : (codeWriteRefusal(key, team, { org })?.message ?? null);
+        : (codeWriteRefusal(key, team, { org })?.message ?? null);
       return c.json(
         {
           state: read.kind,
@@ -396,8 +390,6 @@ export function codeSettingsRoutes({
       if (team === null) return c.json({ error: 'name a team' }, 400);
       const org = currentOrg();
       if (org === null) return c.json({ error: 'this Mac has no org' }, 409);
-      if (readCode(key, { team, org }).kind === 'unsigned')
-        return c.json({ error: UNSIGNED }, 409);
       // The final refusal first: a member's save is refused for the role
       // before the board or the type check is asked.
       const refusal = codeWriteRefusal(key, team, { org });

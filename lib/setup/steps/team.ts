@@ -65,7 +65,7 @@ async function teamCreateRun(ctx: ApplyContext): Promise<StepOutcome> {
 
   let created;
   try {
-    created = await createTeam(ctx.p, opts, ctx.secrets.ageKeySeam, { forgeLogin, forgeToken: (_p, remote) => forgeTokenFor(ctx, remote), ...(ctx.createLayout === undefined ? {} : { layout: ctx.createLayout }) });
+    created = await createTeam(ctx.p, opts, ctx.secrets.ageKeySeam, { forgeLogin, forgeToken: (_p, remote) => forgeTokenFor(ctx, remote) });
   } catch (err) {
     // createTeam's own git-step failures are all UserActionableError, but its
     // ensureAgeKey call (a keychain/age-keygen subprocess) is not wrapped and
@@ -86,10 +86,6 @@ async function teamCreateRun(ctx: ApplyContext): Promise<StepOutcome> {
   try {
     token = await forgeTokenFor(ctx, created.remote);
     const published = await publishTeam(ctx.p, created.slug, null, { token, tokenRemote: created.remote });
-    // Every Mac checks the org's signatures against the keys the forge lists, the creator's own Macs included.
-    if (created.keyUnregistered !== undefined) {
-      return { state: "partial", detail: `${published.detail}, but your signing key is not on your forge account yet: ${created.keyUnregistered}`, remedy: "Run rt team keys register" };
-    }
     return { state: "done", detail: published.detail };
   } catch (err) {
     if (err instanceof UserActionableError) {

@@ -1,7 +1,7 @@
 // Code settings: a team's function lives as a .ts and .js pair in its code
-// folder. Readers take the pair only from the served org state, so code
-// nobody signed never runs; writers write the clone and leave the push to
-// the caller.
+// folder in the org clone. Readers and writers both use the clone; writers
+// leave the push to the caller.
+import { execFile } from "child_process";
 import { createHash, randomBytes } from "crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
@@ -11,14 +11,11 @@ import { orgDir, teamFolderRel } from "./paths.ts";
 import { getDef } from "./registry-machinery.ts";
 import { explainSetting } from "./resolve.ts";
 import { currentOrg, TEAM_NAME_RE } from "./stores.ts";
-import { grantedHeadTeamRoot, orgIsSigned, signedTeamRoot } from "./trust-serve.ts";
 import { assertSharedWriteAllowed, refuseUnlessOwned, SettingsOwnershipRefusal, SharedStoreWriteRefused } from "./write.ts";
 
 export type CodeRead =
   | { kind: "ok"; ts: string; js: string; team: string }
   | { kind: "none" }
-  | { kind: "unsigned" }
-  | { kind: "held" }
   | { kind: "incomplete"; ts: string | null; why: "no-js" | "no-ts" | "stale" };
 
 const HEADER_PREFIX = "// source-sha256: ";
@@ -64,12 +61,9 @@ export function readCode(key: string, opts: { team?: string } & CodeOrgOpts = {}
   if (org === null) return { kind: "none" };
   const team = opts.team ?? activeTeamIn(org).team;
   if (team === null) return { kind: "none" };
-  if (!orgIsSigned(org)) return { kind: "unsigned" };
-  // The signed copy, never the clone: a save not yet pushed must not run, even at the granted HEAD.
-  const root = signedTeamRoot(org, team);
-  if (root === null || !existsSync(root)) return { kind: "held" };
-  const ts = readOrNull(join(root, codeFileRel(team, key, "ts")));
-  const js = readOrNull(join(root, codeFileRel(team, key, "js")));
+  const { ts: tsPath, js: jsPath } = clonePair(key, team, org);
+  const ts = readOrNull(tsPath);
+  const js = readOrNull(jsPath);
   if (ts === null && js === null) return { kind: "none" };
   if (js === null) return { kind: "incomplete", ts, why: "no-js" };
   if (ts === null) return { kind: "incomplete", ts: null, why: "no-ts" };
@@ -194,35 +188,30 @@ export function codeReplacing(key: string, team: string | null): string[] {
   });
 }
 
-/**
- * The clone's pair when it differs from what HEAD holds: a save not committed yet (its push failed before the
- * daemon's round committed it), or `{ ts: null }` for such a removal. Judged only while the team is served from the
- * tree at its granted HEAD, where the signed copy is HEAD's content; a held team, a missing copy, or a HEAD that moved
- * past its grant read null, since there the clone is not known to be this Mac's edit. A save the daemon committed but
- * could not push also moves HEAD past the grant, so it reads null too: telling it from a pull needs the local signing
- * plan 4 adds, which serves such a save from its own link.
- */
-export function unpublishedCode(key: string, team: string, opts: CodeOrgOpts = {}): { ts: string | null } | null {
-  assertTeam(team);
-  assertCodeKey(key);
-  const org = opts.org ?? currentOrg();
-  if (org === null || !orgIsSigned(org)) return null;
-  const root = grantedHeadTeamRoot(org, team);
-  if (root === null || !existsSync(root)) return null;
-  const signedTs = readOrNull(join(root, codeFileRel(team, key, "ts")));
-  const signedJs = readOrNull(join(root, codeFileRel(team, key, "js")));
-  const clone = clonePair(key, team, org);
-  const ts = readOrNull(clone.ts);
-  const js = readOrNull(clone.js);
-  return ts === signedTs && js === signedJs ? null : { ts };
+/** A file's text at HEAD in the clone; null when HEAD lacks it or git cannot read it. */
+function atHead(dir: string, rel: string): Promise<string | null> {
+  return new Promise((resolve) => {
+    execFile("git", ["-C", dir, "show", `HEAD:${rel}`], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } }, (err, stdout) => resolve(err === null ? stdout : null));
+  });
 }
 
-/** Whether the clone holds either half of a key's pair, served or not: code saved on this Mac that is not pushed yet still counts. */
-export function codeInClone(key: string, team: string, opts: CodeOrgOpts = {}): boolean {
+/**
+ * The clone's pair when it differs from what HEAD holds: a save not committed yet (its push failed before the
+ * daemon's round committed it), or `{ ts: null }` for such a removal. Null when the clone matches HEAD or the clone
+ * is not a git repo.
+ */
+export async function unpublishedCode(key: string, team: string, opts: CodeOrgOpts = {}): Promise<{ ts: string | null } | null> {
   assertTeam(team);
   assertCodeKey(key);
   const org = opts.org ?? currentOrg();
-  if (org === null) return false;
-  const { ts, js } = clonePair(key, team, org);
-  return existsSync(ts) || existsSync(js);
+  if (org === null) return null;
+  const dir = orgDir(org);
+  const isRepo = await new Promise<boolean>((resolve) => {
+    execFile("git", ["-C", dir, "rev-parse", "--verify", "-q", "HEAD"], { env: { ...process.env, LC_ALL: "C" } }, (err) => resolve(err === null));
+  });
+  if (!isRepo) return null;
+  const pair = clonePair(key, team, org);
+  const [headTs, headJs] = await Promise.all([atHead(dir, codeFileRel(team, key, "ts")), atHead(dir, codeFileRel(team, key, "js"))]);
+  const ts = readOrNull(pair.ts);
+  return ts === headTs && readOrNull(pair.js) === headJs ? null : { ts };
 }

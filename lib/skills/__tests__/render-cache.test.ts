@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { UNSIGNED_LAYOUT } from "../../team/__tests__/layouts.ts";
+import { ORG_LAYOUT } from "../../team/org-marker.ts";
 import { LOCK_REL, serializeLock } from "../compiled-lock.ts";
 import { readZonesFrom, type ZoneInfo } from "../init.ts";
 import type { MaterializeDeps, MaterializeFs } from "../materialize.ts";
@@ -39,7 +39,7 @@ function world() {
   const mattstackRoot = join(home, ".mattstack");
   const orgDir = join(mattstackRoot, "orgs", "acme");
   write(join(orgDir, ".git", "config"), "");
-  write(join(orgDir, "mattstack", "mattstack.jsonc"), JSON.stringify({ role: "org", org: "acme", layout: UNSIGNED_LAYOUT }));
+  write(join(orgDir, "mattstack", "mattstack.jsonc"), JSON.stringify({ role: "org", org: "acme", layout: ORG_LAYOUT }));
   write(join(orgDir, "mattstack", "org", "settings.org.jsonc"), JSON.stringify({ "board.gitlabHost": "https://gitlab.example.com", "board.projects": ["acme/widgets"] }));
   const teamDir = join(orgDir, "mattstack", "teams", "widgets");
   write(join(teamDir, "settings.team.jsonc"), "{}");

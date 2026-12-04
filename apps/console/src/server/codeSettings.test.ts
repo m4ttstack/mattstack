@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   existsSync,
@@ -14,13 +15,6 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { seedOrg } from '../../../../packages/rt-client/test/org-fixture';
-import {
-  fakeHead,
-  HASH_1,
-  SHA_A,
-  writeTrustCopy,
-  writeTrustRecord,
-} from '../../../../packages/rt-client/test/trust-fixture';
 import {
   boardLoopbackOrigin,
   codeSettingsRoutes,
@@ -73,11 +67,11 @@ const orgDir = () => join(home, '.mattstack', 'orgs', 'acme');
 const codePath = (ext: 'ts' | 'js') =>
   join(orgDir(), 'mattstack', 'teams', 'widgets', 'code', `${KEY}.${ext}`);
 
-/** A signed (layout 6) or unsigned (5) org with the widgets team served from the tree. */
-function world(layout = 6, username = 'dev2'): void {
+/** An org with the widgets team; the clone is not a git repo until `committed`. */
+function world(username = 'dev2'): void {
   seedOrg({
     org: 'acme',
-    layout,
+    layout: 5,
     username,
     roles: {
       owners: ['boss'],
@@ -87,30 +81,33 @@ function world(layout = 6, username = 'dev2'): void {
     roster: [{ username, teams: ['widgets'] }],
     teams: { widgets: {} },
   });
-  fakeHead('acme', SHA_A);
-  if (layout < 6) return;
-  writeTrustRecord('acme', {
-    serve: {
-      org: { mode: 'tree', head: SHA_A },
-      'team:widgets': { mode: 'tree', head: SHA_A },
-    },
-    scopes: {
-      org: { manifestHash: HASH_1, seq: 1, commit: SHA_A },
-      'team:widgets': { manifestHash: HASH_1, seq: 1, commit: SHA_A },
-    },
-  });
-  signedCopy({});
 }
 
 const codeRel = (ext: 'ts' | 'js') =>
   `mattstack/teams/widgets/code/${KEY}.${ext}`;
 
-/** The team's signed copy, which a tree-served team's code is read from. */
-function signedCopy(files: Record<string, string>): void {
-  writeTrustCopy('acme', 'team:widgets', HASH_1, {
-    'mattstack/teams/widgets/settings.team.jsonc': '{}\n',
-    ...files,
-  });
+function git(...args: string[]): void {
+  const run = spawnSync('git', ['-C', orgDir(), ...args], { encoding: 'utf8' });
+  if (run.status !== 0) throw new Error(`git ${args.join(' ')}: ${run.stderr}`);
+}
+
+/** Writes `files` into the clone and commits everything, as a pushed save leaves it. */
+function committed(files: Record<string, string>): void {
+  for (const [rel, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(orgDir(), rel)), { recursive: true });
+    writeFileSync(join(orgDir(), rel), text);
+  }
+  git('init', '-q');
+  git('add', '-A');
+  git(
+    '-c',
+    'user.name=t',
+    '-c',
+    'user.email=t@example.com',
+    'commit',
+    '-qm',
+    'seed'
+  );
 }
 
 function board(over: Partial<CodeBoard> = {}): CodeBoard {
@@ -195,7 +192,6 @@ describe('GET /api/settings/code/:key', () => {
       'settings.team.jsonc'
     );
     writeFileSync(store, old);
-    signedCopy({ 'mattstack/teams/widgets/settings.team.jsonc': old });
     const body = await getBody();
     expect(body.state).toBe('none');
     expect(body.defaultTs).toBe(DEFAULT_TS);
@@ -205,47 +201,34 @@ describe('GET /api/settings/code/:key', () => {
 
   it('a save the push has not published yet is what the editor shows, marked unpublished', async () => {
     world();
+    committed({});
     clonePair(VALID_TS);
     const body = await getBody();
     expect(body).toMatchObject({
-      state: 'none',
+      state: 'ok',
       ts: VALID_TS,
       unpublished: { ts: VALID_TS },
     });
   });
 
-  it('a removal the push has not published yet shows the default, marked unpublished', async () => {
+  it('a removal the push has not published yet shows what this Mac now runs, marked unpublished', async () => {
     world();
-    signedCopy({ [codeRel('ts')]: VALID_TS, [codeRel('js')]: jsFor(VALID_TS) });
-    const body = await getBody();
-    expect(body).toMatchObject({
-      state: 'ok',
-      ts: DEFAULT_TS,
-      unpublished: { ts: null },
+    const old = JSON.stringify({ 'board.readyActions': [{ kind: 'slack' }] });
+    committed({
+      [codeRel('ts')]: VALID_TS,
+      [codeRel('js')]: jsFor(VALID_TS),
+      'mattstack/teams/widgets/settings.team.jsonc': old,
     });
+    rmSync(codePath('ts'));
+    rmSync(codePath('js'));
+    const body = await getBody();
+    expect(body).toMatchObject({ state: 'none', unpublished: { ts: null } });
+    expect(body.ts).toContain('{ kind: "slack" }');
   });
 
-  it("a held team's clone code is never loaded into the editor as an edit", async () => {
+  it('a clone that holds the committed pair is not marked', async () => {
     world();
-    writeTrustRecord('acme', {
-      serve: {
-        org: { mode: 'tree', head: SHA_A },
-        'team:widgets': { mode: 'held' },
-      },
-    });
-    clonePair(VALID_TS);
-    const body = await getBody();
-    expect(body).toMatchObject({
-      state: 'held',
-      ts: DEFAULT_TS,
-      unpublished: null,
-    });
-  });
-
-  it('a clone that holds the signed pair is not marked', async () => {
-    world();
-    signedCopy({ [codeRel('ts')]: VALID_TS, [codeRel('js')]: jsFor(VALID_TS) });
-    clonePair(VALID_TS);
+    committed({ [codeRel('ts')]: VALID_TS, [codeRel('js')]: jsFor(VALID_TS) });
     const body = await getBody();
     expect(body).toMatchObject({
       state: 'ok',
@@ -258,7 +241,6 @@ describe('GET /api/settings/code/:key', () => {
     world();
     mkdirSync(dirname(codePath('ts')), { recursive: true });
     writeFileSync(codePath('ts'), TYPE_ERROR_TS);
-    signedCopy({ [codeRel('ts')]: TYPE_ERROR_TS });
     const res = await app().app.request(send('GET', `/${KEY}?team=widgets`));
     const body = (await res.json()) as {
       state: string;
@@ -271,22 +253,12 @@ describe('GET /api/settings/code/:key', () => {
   });
 
   it('says why a member cannot edit', async () => {
-    world(6, 'someone');
+    world('someone');
     const body = (await (
       await app().app.request(send('GET', `/${KEY}?team=widgets`))
     ).json()) as { canEdit: boolean; readOnlyReason: string };
     expect(body.canEdit).toBe(false);
     expect(body.readOnlyReason).toMatch(/dev2/);
-  });
-
-  it('on an unsigned org nobody can edit, and it says so', async () => {
-    world(5);
-    const body = (await (
-      await app().app.request(send('GET', `/${KEY}?team=widgets`))
-    ).json()) as { state: string; canEdit: boolean; readOnlyReason: string };
-    expect(body.state).toBe('unsigned');
-    expect(body.canEdit).toBe(false);
-    expect(body.readOnlyReason).toMatch(/signed org data/);
   });
 
   it('answers board-offline when the board does not answer', async () => {
@@ -348,18 +320,13 @@ describe('GET /api/settings/code', () => {
     expect(body.replaced).toEqual({});
   });
 
-  it('names the old keys a saved ready function replaces, once signed', async () => {
+  it('names the old keys a saved ready function replaces', async () => {
     world();
     const { app: a } = app();
     const saved = await a.request(
       send('PUT', `/${KEY}`, { ts: VALID_TS, team: 'widgets' })
     );
     expect(saved.status).toBe(200);
-    // Code runs only once signed: stand in for the push and acceptance.
-    signedCopy({
-      [codeRel('ts')]: readFileSync(codePath('ts'), 'utf8'),
-      [codeRel('js')]: readFileSync(codePath('js'), 'utf8'),
-    });
     const body = await list(a);
     expect(body.settings.find(s => s.key === KEY)?.state).toBe('ok');
     expect(body.replaced).toEqual({
@@ -476,20 +443,6 @@ describe('PUT /api/settings/code/:key', () => {
     expect(pushOrg).not.toHaveBeenCalled();
   });
 
-  it('refuses on an unsigned org, saying team code needs signed org data', async () => {
-    world(5);
-    const { app: a, pushOrg } = app();
-    const res = await a.request(
-      send('PUT', `/${KEY}`, { ts: VALID_TS, team: 'widgets' })
-    );
-    expect(res.status).toBe(409);
-    expect(((await res.json()) as { error: string }).error).toMatch(
-      /signed org data/
-    );
-    expect(existsSync(codePath('ts'))).toBe(false);
-    expect(pushOrg).not.toHaveBeenCalled();
-  });
-
   it('writes both files and pushes the org', async () => {
     world();
     const { app: a, pushOrg } = app();
@@ -518,7 +471,7 @@ describe('PUT /api/settings/code/:key', () => {
   });
 
   it("refuses a member's save with the role message", async () => {
-    world(6, 'someone');
+    world('someone');
     const { app: a, pushOrg } = app();
     const res = await a.request(
       send('PUT', `/${KEY}`, { ts: VALID_TS, team: 'widgets' })
@@ -567,7 +520,7 @@ describe('DELETE /api/settings/code/:key', () => {
   });
 
   it("refuses a member's removal with the role message", async () => {
-    world(6, 'someone');
+    world('someone');
     const res = await app().app.request(send('DELETE', `/${KEY}?team=widgets`));
     expect(res.status).toBe(403);
   });
@@ -627,7 +580,7 @@ describe('refusal order and edges', () => {
   });
 
   it("a member's save is refused for the role first, even with a type error or the board offline", async () => {
-    world(6, 'someone');
+    world('someone');
     const typeError = await app().app.request(
       send('PUT', `/${KEY}`, { ts: TYPE_ERROR_TS, team: 'widgets' })
     );

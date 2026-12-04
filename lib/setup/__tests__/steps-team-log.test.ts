@@ -13,7 +13,6 @@ import { outcomeFromJoinError, teamCreateStep } from "../steps/team.ts";
 import { teamLocalPath } from "../../team/team-local.ts";
 import { scaffoldFiles } from "../../team/create.ts";
 import { fakeProbes } from "./fakes.ts";
-import { UNSIGNED_LAYOUT } from "../../team/__tests__/layouts.ts";
 
 function cliLog(): string {
   const dir = logsDir();
@@ -43,7 +42,6 @@ const relay = {} as RelayClient;
 function createCtx(p: Probes, slug: string, remote: string): ApplyContext {
   return {
     p,
-    createLayout: UNSIGNED_LAYOUT,
     emit: () => {},
     log: () => {},
     intent: { v: 1, at: "", mode: "create", team: { slug, name: slug, remote, others: false } },

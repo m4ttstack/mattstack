@@ -1,21 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { execFileSync } from "child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
+import { mkdirSync, readFileSync, writeFileSync } from "fs";
 import { join } from "path";
 import { childEnv } from "../../subprocess.ts";
 import { inviteRecordsPath } from "../invite-records.ts";
 import { renameOrg, type ConvergeOutcome, type RenameSeams } from "../rename.ts";
-import { teamLocalPath, updateTeamLocal } from "../team-local.ts";
+import { teamLocalPath } from "../team-local.ts";
 import { cleanupOrgWorlds, orgWorld } from "./org-world.ts";
-import { HASH_1, HASH_2, writeTrustCopy, writeTrustRecord } from "../../../packages/rt-client/test/trust-fixture.ts";
-import { trustCopyDir, trustOrgDir, trustRecordPath } from "../../../packages/rt-client/src/settings/trust-paths.ts";
-import { orgDir } from "../../../packages/rt-client/src/settings/paths.ts";
-import { servedRoot } from "../../../packages/rt-client/src/settings/trust-serve.ts";
-import { loadTrustRecord } from "../signing/trust-store.ts";
-import { runOrgMove } from "../org-folder-move.ts";
-import { chainWorld } from "../signing/__tests__/chain-world.ts";
-import { walkToHead } from "../signing/__tests__/records.ts";
-import { commitInOrg } from "../signing/org-writes.ts";
 
 afterEach(cleanupOrgWorlds);
 
@@ -60,12 +51,6 @@ describe("renameOrg refusals", () => {
   test("a name with a leftover rt record is refused", async () => {
     const w = orgWorld();
     writeFileSync(teamLocalPath(w.home, "gadgets"), "{}\n");
-    await expect(renameOrg(w.p, "acme", "gadgets", seams())).rejects.toMatchObject({ code: "rename-name-taken", message: "This Mac still has a record of an org called gadgets", why: "Pick another name." });
-  });
-
-  test("a name with a leftover trust folder is refused", async () => {
-    const w = orgWorld();
-    mkdirSync(trustOrgDir("gadgets"), { recursive: true });
     await expect(renameOrg(w.p, "acme", "gadgets", seams())).rejects.toMatchObject({ code: "rename-name-taken", message: "This Mac still has a record of an org called gadgets", why: "Pick another name." });
   });
 
@@ -243,68 +228,4 @@ describe("renameOrg", () => {
     expect(text).toContain("// the org marker");
     expect(text).toContain(`"org": "gadgets"`);
   }, 15_000);
-});
-
-describe("a rename carries the trust folder", () => {
-  /** A signed acme: the org scope served from a copy of the clone's org store, widgets from the tree at HEAD. */
-  function signedWorld() {
-    const w = orgWorld();
-    const head = w.git("rev-parse", "HEAD").trim();
-    writeTrustCopy("acme", "org", HASH_1, { "mattstack/org/settings.org.jsonc": readFileSync(join(w.root, "mattstack/org/settings.org.jsonc"), "utf8") });
-    writeTrustCopy("acme", "team:widgets", HASH_2, { "mattstack/teams/widgets/settings.team.jsonc": "{}" });
-    writeTrustRecord("acme", {
-      serve: { org: { mode: "copy", manifestHash: HASH_1 }, "team:widgets": { mode: "tree", head } },
-      scopes: { org: { manifestHash: HASH_1, seq: 1, commit: head }, "team:widgets": { manifestHash: HASH_2, seq: 1, commit: head } },
-    });
-    return { w, head };
-  }
-
-  const move = (w: { p: ReturnType<typeof orgWorld>["p"] }) => (to: string) => runOrgMove(w.p, { from: orgDir("acme"), to: orgDir(to), locate: async () => ({ ok: true, moved: true }) });
-
-  test("after rt team rename the record loads under the new name and every scope still serves on the renaming Mac", async () => {
-    // A real signed chain: the rename commit is signed like any other org change.
-    const w = await chainWorld();
-    await walkToHead(w);
-    w.git_("push", "-q", "origin", "main");
-    updateTeamLocal(w.p, "acme", { forgeUsername: "owner1" });
-    const converge: RenameSeams["converge"] = async () => {
-      const r = await move(w)("gadgets");
-      return r.ok ? { state: "done", detail: "Moved acme" } : { state: "failed", detail: r.error ?? "" };
-    };
-    await renameOrg(w.p, "acme", "gadgets", { forgeToken: async () => null, converge, signing: { signer: async () => w.signers.owner1!, live: async () => w.live } });
-    expect(loadTrustRecord("gadgets", "main")).toMatchObject({ org: "gadgets", branch: "main" });
-    expect(execFileSync("git", ["-C", orgDir("gadgets"), "log", "-1", "--format=%s"], { env: childEnv(), encoding: "utf8" }).trim()).toBe("org: rename to gadgets");
-    for (const scope of ["org", "team:widgets"] as const) {
-      const root = servedRoot("gadgets", scope);
-      expect(root === orgDir("gadgets") || root?.startsWith(trustOrgDir("gadgets"))).toBe(true);
-    }
-    expect(existsSync(trustRecordPath("acme", "main"))).toBe(false);
-  }, 60_000);
-
-  test("a signed rename the origin refuses is undone with its local link, so the next org write is not held", async () => {
-    const w = await chainWorld();
-    await walkToHead(w);
-    w.git_("push", "-q", "origin", "main");
-    updateTeamLocal(w.p, "acme", { forgeUsername: "owner1" });
-    const before = loadTrustRecord("acme", "main")!;
-    writeFileSync(join(w.remote, "hooks", "pre-receive"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
-    const signing = { signer: async () => w.signers.owner1!, live: async () => w.live };
-    await expect(renameOrg(w.p, "acme", "gadgets", { forgeToken: async () => null, converge: async () => ({ state: "done", detail: "" }), signing })).rejects.toMatchObject({ code: "rename-push-refused" });
-    const after = loadTrustRecord("acme", "main")!;
-    expect(after.local).toEqual(before.local);
-    expect(after.serve.org).toEqual(before.serve.org);
-    writeFileSync(join(w.root, "mattstack/org/notes.md"), "next\n");
-    w.git_("add", "-A");
-    const next = await commitInOrg(w.p, "acme", { message: "next", signing });
-    expect(next.held).toEqual([]);
-  }, 90_000);
-
-  test("a second Mac whose folder converges through the same move still serves every scope", async () => {
-    const { w } = signedWorld();
-    const r = await move(w)("gadgets");
-    expect(r).toMatchObject({ ok: true, records: { trust: "copied" } });
-    expect(servedRoot("gadgets", "org")).toBe(trustCopyDir("gadgets", "main", "org", HASH_1));
-    expect(servedRoot("gadgets", "team:widgets")).toBe(orgDir("gadgets"));
-    expect(existsSync(trustOrgDir("acme"))).toBe(false);
-  });
 });

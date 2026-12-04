@@ -98,7 +98,6 @@ import { machineSettingsPath, orgDir, orgSettingsPath, orgsDir, teamSettingsPath
 import { getDef, isMigrated, isRetiredKey, type SettingDef, type SettingScope } from "./registry-machinery.ts";
 import { orgOwnersAsk, roleOf, writeRefusalFor, type OrgRole } from "./org-roles.ts";
 import { orgStoreChangeRefusal } from "./org-store-guard.ts";
-import { orgMarkerLayout } from "./trust-serve.ts";
 import { expandVariables, getSetting } from "./resolve.ts";
 import { currentOrg, forgetStoreReads, parseStoreText, readStore, TEAM_NAME_RE } from "./stores.ts";
 import { readForgeUsername } from "./team-local-read.ts";
@@ -489,7 +488,7 @@ function orgStoreCheck(org: string, storePath: string): StoreCheck | undefined {
   }
   const why = refusal?.why ?? orgOwnersAsk(readOrgRoles(org));
   return (nextText) => {
-    const message = orgStoreChangeRefusal(role, readStore(storePath), parseStoreText(storePath, nextText), orgMarkerLayout(org));
+    const message = orgStoreChangeRefusal(role, readStore(storePath), parseStoreText(storePath, nextText));
     if (message !== null) throw new SettingsOwnershipRefusal(role, { message: message.replace(/\.$/, ""), why });
   };
 }

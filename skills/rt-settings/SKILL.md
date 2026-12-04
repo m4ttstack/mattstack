@@ -170,15 +170,15 @@ one takes these parts:
    `api-text.generated.ts`, from `packages/code-settings/scripts/gen-texts.ts`;
    a new host adds its paths there), and answers `/code/types` with them so
    the console's editor can load and check code.
-4. **A host runner** that reads the pair with `readCode` (served data only),
+4. **A host runner** that reads the pair with `readCode`,
    runs the `.js` in `@mattstack/code-settings/sandbox`, checks the return
    value, and on any failure uses the host's own computation with a warning
    (the board's is `apps/board/src/code/runner.ts`).
 
 The files live in the team's folder, `mattstack/teams/<team>/code/<key>.ts`
-and `<key>.js`; `writeCode` writes the pair and `readCode` reads the copy
-signed org data serves, never the working tree (on an unsigned org
-it answers `unsigned`). `.claude/rules/code-settings.md` in the mattstack
+and `<key>.js`; `writeCode` and `readCode` both use the org clone, so a
+save runs on this Mac before its push lands, like a plain team setting.
+`.claude/rules/code-settings.md` in the mattstack
 checkout has the read and run rules.
 
 After a TypeScript bump (the catalog's `typescript`), and after changing a
@@ -216,7 +216,7 @@ flow below. The marker
 (`mattstack/mattstack.jsonc`) carries `layout`; `ORG_LAYOUT` in
 `lib/team/org-marker.ts` is the highest layout this rt reads, and it moves
 only with such a change, never with a release. A clone on a layout outside
-`READABLE_LAYOUTS` (3, 4, 5 and 6, which share every path) is
+`READABLE_LAYOUTS` (3, 4 and 5, which share every path) is
 `waiting`, not a failure: materialize writes nothing, the `rt skills`
 verbs refuse with the waiting sentence, the apps run as on a Mac with no
 org, and the `org.layout` row of `rt setup status` says why. The daemon
@@ -238,7 +238,7 @@ never merged into `main`, nor `main` into it. `rt team invite` reads
 the invite carries `dataBranch`, and a join clones that branch alone. An
 admin tries a change on a trial branch with `rt team branch use
 <name>` (org admins and owners): it switches the clone in place and
-records the trial so the daemon auto-commits there. On a layout 4, 5 or 6 clone it
+records the trial so the daemon auto-commits there. On a layout 4 or 5 clone it
 makes the branch from the data branch's published tip when origin has
 none. On a layout 3 clone it switches only to an existing branch, such as
 one the conversion script made, because there is no data branch yet to
@@ -247,13 +247,7 @@ holds while the clone has unsaved changes or unpublished commits. Whether
 a target is a trial is decided by origin `main`'s pointer: the data branch
 is the `dataBranch` it names, or `main` itself when it names none.
 `rt team branch use main` (layout 3) or `rt team branch use <data
-branch>` (layout 4, 5 or 6) switches back and clears the trial. On a signed
-org (layout 6) a new trial re-signs every scope for its own name, so it needs
-this Mac's trust record and signing key (else `trial-branch-unsigned`).
-
-From layout 6 every scope is signed, so every later conversion script
-(`scripts/move-*.ts`) signs as its last step through `commitSigned`, with
-the running admin's key.
+branch>` (layout 4 or 5) switches back and clears the trial.
 
 In this order:
 
@@ -264,21 +258,18 @@ In this order:
    `bun scripts/move-to-team-directory.ts <clone-dir> --admin <username>`
    layout 4's is
    `bun scripts/move-to-data-branch.ts <clone-dir> --admin <username>`
-   layout 5's (every pack in block form) is
+   and layout 5's (every pack in block form) is
    `bun scripts/move-to-block-packs.ts <clone-dir> --admin <username>`
-   and layout 6's (signed org data) is
-   `bun scripts/move-to-signed-data.ts <clone-dir> --admin <username>`
-   (each plans; `--write` acts; layout 6's shows the roles and every file
-   first and asks before it signs). A conversion to layout 3 or later
+   (each plans; `--write` acts). A conversion to layout 3 or later
    also writes `layout: <n>` in the marker. Every marker rt writes carries
    an explicit `layout` (`rt team create` writes `ORG_LAYOUT`, the layout 2
    script writes 2, the layout 3 script writes 3, the layout 4 script
    writes 4 with `dataBranch`, the layout 5 script writes 5 and keeps
-   `dataBranch`, the layout 6 script writes 6 and signs every scope), and a `role: "org"`
+   `dataBranch`), and a `role: "org"`
    marker with no field reads 2, a fixed default
    (`ORG_LAYOUT_ABSENT_DEFAULT`) that never follows the bump, so an
    unconverted clone never reads as ready.
-2. **Test it on the dev app** (not for layout 4, 5 or 6: see their paragraphs
+2. **Test it on the dev app** (not for layout 4 or 5: see their paragraphs
    below the steps). The dev app runs rt from the shared checkout (the one
    `rt dev setup` recorded, else
    `~/Documents/GitHub/mattstack`), which sits on main, so once the change
@@ -298,7 +289,7 @@ In this order:
    main. Use it until you are happy; to try again, reset the branch and
    rerun the script.
 3. **Merge the converted branch into the org repo's main** (not for layout
-   4, 5 or 6: their data lives on the data branch; see below), before or after
+   4 or 5: their data lives on the data branch; see below), before or after
    the release. Merge first: every member's daemon holds at the last
    old-layout commit and their row names the app update, so nothing on
    their Macs changes until they update. Release first: a member on the new
@@ -319,7 +310,7 @@ In this order:
    update the pack plugin and rewrite the bindings; a launch's `rt setup
    update` (`org.folder`, `org.pull`, migrations, then the update-safe
    steps) sees a ready org. Nobody but the admin runs the conversion.
-6. **Delete the branch** (not for layout 4, 5 or 6; see below) once main holds
+6. **Delete the branch** (not for layout 4 or 5; see below) once main holds
    the conversion and every member is on the layout release, and switch
    your clone back: `git switch main`.
 
@@ -373,28 +364,6 @@ includes 4, a member on the new app reads either layout and never sees a
 waiting row; a member on an app that reads only up to 4 holds its org pull
 until it updates, so a merge before the release would hold every member's
 pull.
-
-Layout 6's conversion signs the org's data, so steps 2, 3 and 6 above do
-not apply, and it never runs on a trial: every manifest names the branch it
-was signed for, and one signed on a trial reads as tampered on the data
-branch, so from layout 6 on a trial is never merged on the forge; what a
-trial proves comes back as fresh signed changes on the data branch. Convert
-after the release, since an app that reads only up to 5 holds its pull on a
-layout 6 tip. On the data branch itself: register your signing key
-(`rt team keys register`; the conversion refuses until the forge lists it);
-turn team sync off; run `bun scripts/move-to-signed-data.ts <clone-dir>
---admin <username>` and read the review (the roles block first, then every
-file and who last changed it; owners and admins with no key yet are
-listed); run it again with `--write`, which asks before it signs every scope
-in one commit, writes your own trust record, pushes, and on a GitLab
-project in a group pins the conversion commit in a CI/CD variable on the
-group; turn sync back on. Only an Owner of the group can write the pin, so
-if the script says GitLab refused it, a group Owner runs `rt team pin-root`.
-GitHub and a GitLab personal namespace keep no pin, so a recovery there needs
-a Mac that trusts the org.
-Each member's Mac accepts the conversion once, judged by its own roles from
-before the conversion; a Mac that cannot asks for an anchor, which an admin
-issues with `rt team anchor issue <username>`.
 
 The gate itself reached the old line as v2.21.1, a patch release tagged from
 `release/v2.21.x`, a branch cut from the v2.21.0 tag because main already

@@ -7,11 +7,7 @@ import { join } from "path";
 import { UserActionableError } from "../errors.ts";
 import { forgeTokenLookupReal, tokenLookupRemoteForHost, tokenOrNull } from "../team/forge-token.ts";
 import type { Probes } from "./probes.ts";
-import { orgsWithSharedData, servedOrgStoreFile } from "../team/served.ts";
-import { orgIsSigned } from "../../packages/rt-client/src/settings/trust-serve.ts";
-import { roleFor } from "../team/roles.ts";
-import { readIntent } from "./intent.ts";
-import { forgeRole, linkScopes, type ForgeRole } from "./token-create.ts";
+import { linkScopes } from "./token-create.ts";
 import { pidAlive } from "./update-lock.ts";
 
 export const GITHUB_OAUTH_CLIENT_ID: string = "Ov23liUj7JCOtfF42rGD";
@@ -61,40 +57,12 @@ function githubAnswered(cause: string | undefined, status: number): string {
   return status === 0 ? "rt couldn't reach GitHub" : `GitHub answered: HTTP ${status}`;
 }
 
-/**
- * The role this Mac signs in as: owner when a create is under way or any org
- * on this Mac names its recorded username as an owner or admin (team owners
- * included), so only they are asked for the signing-key scope.
- */
-export function signInRole(p: Pick<Probes, "readFile" | "readDir" | "exists" | "home">): ForgeRole {
-  const orgs = orgsWithSharedData(p);
-  const intent = readIntent(p);
-  const intentMode = intent?.mode ?? null;
-  if (orgs.length === 0) return forgeRole({ intentMode, role: null, hasTeam: false });
-  // A pending create or join speaks only for the org it names, so an org this Mac already administers keeps its owner scopes.
-  const intentTeam = intent?.team?.slug ?? intent?.join?.pointer.team ?? null;
-  const modeFor = (org: string) => (intentTeam === null || intentTeam === org ? intentMode : null);
-  // An org the intent names that is not on this Mac yet (a create under way) counts by the intent alone.
-  const pending = intentTeam !== null && !orgs.includes(intentTeam) ? [forgeRole({ intentMode, role: null, hasTeam: false })] : [];
-  // A role this Mac already holds wins over a pending join of the same org: a join never takes owner scopes away.
-  const roles = [...pending, ...orgs.map((org) => {
-    // Roles held back (a signed org whose scope this Mac has not accepted) cannot say who administers it. The scope a
-    // sign-in asks for is on the member's own token and opens none of the org's data, so it asks for owner scopes
-    // rather than leave a held admin no way to the signing-key scope.
-    if (orgIsSigned(org, p.home) && servedOrgStoreFile(p.home, org) === null) return "owner";
-    const role = roleFor(p, org).kind;
-    const held = forgeRole({ intentMode: null, role, hasTeam: true });
-    return held === "owner" ? held : forgeRole({ intentMode: modeFor(org), role, hasTeam: true });
-  })];
-  return roles.includes("owner") ? "owner" : "member";
-}
-
-export async function requestDeviceCode(p: Pick<Probes, "fetch" | "now" | "readFile" | "readDir" | "exists" | "home">, clientId: string = GITHUB_OAUTH_CLIENT_ID): Promise<DeviceCode> {
+export async function requestDeviceCode(p: Pick<Probes, "fetch" | "now">, clientId: string = GITHUB_OAUTH_CLIENT_ID): Promise<DeviceCode> {
   if (!clientId) throw new UserActionableError("github-signin-unavailable", "GitHub sign-in isn't set up in this build");
   const res = await p.fetch(DEVICE_CODE_URL, {
     method: "POST",
     headers: FORM_HEADERS,
-    body: form({ client_id: clientId, scope: linkScopes("github", signInRole(p)).join(" ") }),
+    body: form({ client_id: clientId, scope: linkScopes("github", "owner").join(" ") }),
     timeoutMs: TIMEOUT_MS,
   });
   const j = parseJson(res.body);
