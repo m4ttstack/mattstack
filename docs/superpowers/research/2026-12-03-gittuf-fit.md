@@ -242,7 +242,10 @@ Two more facts from the binary and its source:
    sides both descend from a Mac's walk mark, which holds as "can't bridge"
    unless the forge's push record answers. An RSL-style log, where every rt
    push appends a signed entry naming the new tip, would order pushes
-   without the forge.
+   without the forge. The log does not guard its own order against someone
+   who can rewind the ref: a Mac that kept the last entry it verified sees
+   the rewind, and a Mac with no record needs an anchor outside the log
+   (S9).
 2. **Pin the first root, walk forward.** gittuf's clone pins the first
    root's keys and walks root rotations forward (S7). That matches the
    signed-data-5 "pinned root" option and supports writing the root link to
