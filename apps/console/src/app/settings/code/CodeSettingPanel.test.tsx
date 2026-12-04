@@ -510,6 +510,24 @@ describe('CodeSettingPanel', () => {
     ).toBeVisible();
   });
 
+  it('a first save whose push fails is team code this Mac runs, so Reset removes it', async () => {
+    const a = api(
+      { state: 'none', ts: DEFAULT },
+      {
+        save: vi.fn<CodeSettingApi['save']>(async () => ({
+          kind: 'saved',
+          pushError: 'skipped: conflict',
+        })),
+      }
+    );
+    show(a);
+    fireEvent.change(await editor(), { target: { value: `${DEFAULT}\n` } });
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByRole('button', { name: 'Push again' });
+    await userEvent.click(screen.getByRole('button', { name: /Reset/ }));
+    expect(await screen.findByText("Remove the team's code?")).toBeVisible();
+  });
+
   it('a save whose push failed can be pushed again from the same button', async () => {
     const a = api(
       {},

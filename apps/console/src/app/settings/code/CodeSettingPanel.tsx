@@ -350,7 +350,12 @@ export function CodeSettingPanel({
           title: 'Saved on this Mac, not pushed',
           message: got.pushError,
         });
-        keep(by, { ...loaded, ts: draft, unpublished: { ts: draft } });
+        keep(by, {
+          ...loaded,
+          ts: draft,
+          state: 'ok',
+          unpublished: { ts: draft },
+        });
       },
       (err: Error) => {
         setSaving(false);
