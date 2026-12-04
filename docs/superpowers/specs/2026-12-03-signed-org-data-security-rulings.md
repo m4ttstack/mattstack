@@ -1504,3 +1504,49 @@ signed-data-v2-spec) and the threat model edits under it (06c4a3c52e).
 - **For Matt to know, not to decide:** the folder move in S8, and that only
   an org owner who stands alone can choose between histories (R52).
 - **TECHNICAL.**
+
+## Batch 16: review of the v2 design spec, round 3 (the last)
+
+Round 3 checked the three items of R53 against the revised spec and threat
+model (commit 7731887eda, branch signed-data-v2-spec), and nothing else.
+
+### R54. Is the v2 design spec approved? (round 3)
+
+- **Pick: yes. Approved at 7731887eda, as the design the plans are written
+  from.** No finding is open.
+- **The three items:**
+  - T1: 6.4 now replaces BD 8.5's lift in every flow. No Mac lifts a pause
+    or a block because a token was refused. Either is lifted only when the
+    person has confirmed the three places, on their own Mac or through the
+    person who acts for them. Plan 8 proves it in the admin's flow.
+  - T2: while the setting names a body that is not in the log, a Mac with
+    saved trust carries on, a Mac that starts from the root or upgrades
+    waits and uses up nothing, and a re-root that is given up puts the
+    earlier value back. Plan 7 tests the three.
+  - T3: the two limits are in 11.1, and 3.4 names the nine other
+    importers.
+  - The threat model's G37 carries R53's wording.
+- **What the approval covers:** the design. It approves no code and no
+  conversion. The spec's own gate stands: no org converts, and no new org
+  is signed on v2, until fixes 1 to 5 are proven, every row of its section
+  5.9 is proven, and the forge facts of its section 9 are proven on real
+  test accounts. I review those results before the switch.
+- **What it rests on that is not proven yet:** every forge fact. Where one
+  fails, the spec names the fallback, and two of them would end the design
+  as written: account ids that are not permanent (fix 5), and a product
+  sign-in that outlives its revocation (G37).
+- **Open with Matt:** the two questions of R52. The spec assumes yes on the
+  ten seconds. If Matt rules no, its section 3.2 changes and comes back to
+  me. It covers both answers on what a release creates before the switch.
+- **Limits accepted in this review**, all stated in the spec's section
+  11.1:
+  1. Only an org owner who stands alone, with their recovery code, can
+     choose between histories or change the format.
+  2. A new Mac that starts from the root can start on a history cut short
+     before its owner's code was last replaced.
+  3. Credentials on a lost Mac that the product never made are ended only
+     by the person, on their word.
+  4. Real work by a role holder sends a waiting re-root or reclaim back to
+     be built and vouched again.
+  5. AR-13 stays open as limit L13, and R21's remaining limit stands.
+- **TECHNICAL.**

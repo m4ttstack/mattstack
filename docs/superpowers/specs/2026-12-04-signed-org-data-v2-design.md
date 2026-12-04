@@ -1,8 +1,11 @@
 # Signed org data v2: design
 
-Status: revised 2026-12-04 after the security advisor's first and second
-reviews (R51 to R53). Step 6 of the whole-system review of mattstack's signed
-org data.
+Status: approved by the security advisor on 2026-12-04, after three review
+rounds (R51 to R54), as the design the plans are written from. Step 6 of the
+whole-system review of mattstack's signed org data.
+
+The approval covers the design. It approves no code and no conversion: the
+gate before any org converts stands (section 9, plan 9).
 
 This is the design the rebuild implements. It turns the review's findings
 into one design and a list of plans. It does not repeat its sources: where it
@@ -20,7 +23,7 @@ blind design outside its key area.
 | Short name | Document | What it gives |
 |---|---|---|
 | TM | `2026-12-03-signed-org-data-threat-model.md` | Guarantees G1 to G67, anchors T1 to T7, limits. Updated in this PR with the recovery key rulings and with the changes of R52 and R53. |
-| R | `2026-12-03-signed-org-data-security-rulings.md` | Rulings R1 to R53. Binding. R51 to R53 are the review of this document. |
+| R | `2026-12-03-signed-org-data-security-rulings.md` | Rulings R1 to R54. Binding. R51 to R54 are the review of this document. |
 | BD | `2026-12-03-signed-org-data-blind-design.md` | The design written from the threat model alone, revision 6. Approved outside the key area. Findings 44 to 49 are open in its section 11. |
 | CMP | `2026-12-03-signed-org-data-design-comparison.md` | The build against BD: a verdict per area, constraints J1 to J7, and 24 fixes with proofs. |
 | AR | `2026-12-03-signed-org-data-attack-review.md` | Findings AR-1 to AR-14, each with a test that fails today. The tests are under `lib/team/signing/__tests__/`. |
@@ -1375,7 +1378,11 @@ ruled on each in the first review.
    (section 8).
 
 The second review (R53) closed all thirteen findings of the first and left
-three, which 6.4, 5.4, 11.1 and 3.4 now carry.
+three, which 6.4, 5.4, 11.1 and 3.4 now carry. The third (R54) approved the
+design, with no finding open. Two things bring a section back to the
+advisor: Matt ruling no on call 8, and a forge fact that fails without a
+stated fallback. Account ids that are not permanent, or a product sign-in
+that outlives its revocation, would end the design as written.
 
 Open with Matt: call 8, and what a release creates before the switch
 (section 10).
