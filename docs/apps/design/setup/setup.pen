@@ -51253,11 +51253,24 @@
                       "height": 12
                     },
                     {
+                      "type": "frame",
+                      "id": "n2mlhR",
+                      "name": "Head mark",
+                      "width": 16,
+                      "height": 16,
+                      "fill": {
+                        "type": "image",
+                        "enabled": true,
+                        "url": "images/horsey-head-16.png",
+                        "mode": "contain"
+                      }
+                    },
+                    {
                       "type": "text",
                       "id": "i7m0p",
                       "name": "Window title",
                       "fill": "#9aa4b2",
-                      "content": "  horsey",
+                      "content": "horsey",
                       "fontFamily": "Inter",
                       "fontSize": 13,
                       "fontWeight": "600"
@@ -51727,11 +51740,24 @@
                       "height": 12
                     },
                     {
+                      "type": "frame",
+                      "id": "VRSaE",
+                      "name": "Head mark",
+                      "width": 16,
+                      "height": 16,
+                      "fill": {
+                        "type": "image",
+                        "enabled": true,
+                        "url": "images/horsey-head-16.png",
+                        "mode": "contain"
+                      }
+                    },
+                    {
                       "type": "text",
                       "id": "clGg5",
                       "name": "Window title",
                       "fill": "#9aa4b2",
-                      "content": "  horsey",
+                      "content": "horsey",
                       "fontFamily": "Inter",
                       "fontSize": 13,
                       "fontWeight": "600"
@@ -52185,11 +52211,24 @@
                       "height": 12
                     },
                     {
+                      "type": "frame",
+                      "id": "ZX3Uq",
+                      "name": "Head mark",
+                      "width": 16,
+                      "height": 16,
+                      "fill": {
+                        "type": "image",
+                        "enabled": true,
+                        "url": "images/horsey-head-16.png",
+                        "mode": "contain"
+                      }
+                    },
+                    {
                       "type": "text",
                       "id": "f8PMye",
                       "name": "Window title",
                       "fill": "#9aa4b2",
-                      "content": "  horsey",
+                      "content": "horsey",
                       "fontFamily": "Inter",
                       "fontSize": 13,
                       "fontWeight": "600"
@@ -52614,11 +52653,24 @@
                       "height": 12
                     },
                     {
+                      "type": "frame",
+                      "id": "SjXYM",
+                      "name": "Head mark",
+                      "width": 16,
+                      "height": 16,
+                      "fill": {
+                        "type": "image",
+                        "enabled": true,
+                        "url": "images/horsey-head-16.png",
+                        "mode": "contain"
+                      }
+                    },
+                    {
                       "type": "text",
                       "id": "aCZvM",
                       "name": "Window title",
                       "fill": "#9aa4b2",
-                      "content": "  horsey",
+                      "content": "horsey",
                       "fontFamily": "Inter",
                       "fontSize": 13,
                       "fontWeight": "600"
@@ -52659,28 +52711,16 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "XOcwn",
-                      "name": "Icon tile",
-                      "width": 56,
-                      "height": 56,
-                      "fill": "#21262d",
-                      "cornerRadius": 14,
-                      "stroke": "#3a424c",
-                      "strokeWidth": 1,
-                      "justifyContent": "center",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "icon",
-                          "id": "Ue0LD",
-                          "name": "Icon",
-                          "width": 26,
-                          "height": 26,
-                          "icon": "ticket",
-                          "library": "lucide",
-                          "fill": "#46d2e4"
-                        }
-                      ]
+                      "id": "mnsRF",
+                      "name": "Horse head",
+                      "width": 64,
+                      "height": 64,
+                      "fill": {
+                        "type": "image",
+                        "enabled": true,
+                        "url": "images/horsey-head-32.png",
+                        "mode": "contain"
+                      }
                     },
                     {
                       "type": "frame",
@@ -52950,11 +52990,24 @@
                       "height": 12
                     },
                     {
+                      "type": "frame",
+                      "id": "HjJsc",
+                      "name": "Head mark",
+                      "width": 16,
+                      "height": 16,
+                      "fill": {
+                        "type": "image",
+                        "enabled": true,
+                        "url": "images/horsey-head-16.png",
+                        "mode": "contain"
+                      }
+                    },
+                    {
                       "type": "text",
                       "id": "SaAYk",
                       "name": "Window title",
                       "fill": "#9aa4b2",
-                      "content": "  horsey",
+                      "content": "horsey",
                       "fontFamily": "Inter",
                       "fontSize": 13,
                       "fontWeight": "600"
@@ -53891,11 +53944,24 @@
                       "height": 12
                     },
                     {
+                      "type": "frame",
+                      "id": "fjIG4",
+                      "name": "Head mark",
+                      "width": 16,
+                      "height": 16,
+                      "fill": {
+                        "type": "image",
+                        "enabled": true,
+                        "url": "images/horsey-head-16.png",
+                        "mode": "contain"
+                      }
+                    },
+                    {
                       "type": "text",
                       "id": "r1GhW",
                       "name": "Window title",
                       "fill": "#9aa4b2",
-                      "content": "  horsey",
+                      "content": "horsey",
                       "fontFamily": "Inter",
                       "fontSize": 13,
                       "fontWeight": "600"
@@ -54040,6 +54106,21 @@
                                 ]
                               },
                               "cornerRadius": 5
+                            },
+                            {
+                              "type": "frame",
+                              "id": "DAxxM",
+                              "x": 340,
+                              "y": -15,
+                              "name": "Rider",
+                              "width": 32,
+                              "height": 32,
+                              "fill": {
+                                "type": "image",
+                                "enabled": true,
+                                "url": "images/horsey-head-16.png",
+                                "mode": "contain"
+                              }
                             }
                           ]
                         },
@@ -54213,11 +54294,24 @@
                       "height": 12
                     },
                     {
+                      "type": "frame",
+                      "id": "CF31I",
+                      "name": "Head mark",
+                      "width": 16,
+                      "height": 16,
+                      "fill": {
+                        "type": "image",
+                        "enabled": true,
+                        "url": "images/horsey-head-16.png",
+                        "mode": "contain"
+                      }
+                    },
+                    {
                       "type": "text",
                       "id": "UHvsE",
                       "name": "Window title",
                       "fill": "#9aa4b2",
-                      "content": "  horsey",
+                      "content": "horsey",
                       "fontFamily": "Inter",
                       "fontSize": 13,
                       "fontWeight": "600"
@@ -54546,11 +54640,24 @@
                       "height": 12
                     },
                     {
+                      "type": "frame",
+                      "id": "kmjaE",
+                      "name": "Head mark",
+                      "width": 16,
+                      "height": 16,
+                      "fill": {
+                        "type": "image",
+                        "enabled": true,
+                        "url": "images/horsey-head-16.png",
+                        "mode": "contain"
+                      }
+                    },
+                    {
                       "type": "text",
                       "id": "Jg9yi",
                       "name": "Window title",
                       "fill": "#9aa4b2",
-                      "content": "  horsey",
+                      "content": "horsey",
                       "fontFamily": "Inter",
                       "fontSize": 13,
                       "fontWeight": "600"
@@ -54591,28 +54698,16 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "tqlFx",
-                      "name": "Icon tile",
-                      "width": 56,
-                      "height": 56,
-                      "fill": "#21262d",
-                      "cornerRadius": 14,
-                      "stroke": "#3a424c",
-                      "strokeWidth": 1,
-                      "justifyContent": "center",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "icon",
-                          "id": "jlSqa",
-                          "name": "Icon",
-                          "width": 26,
-                          "height": 26,
-                          "icon": "check",
-                          "library": "lucide",
-                          "fill": "#4ade80"
-                        }
-                      ]
+                      "id": "R9Jwoy",
+                      "name": "Horse",
+                      "width": 168,
+                      "height": 140,
+                      "fill": {
+                        "type": "image",
+                        "enabled": true,
+                        "url": "images/horsey-full-body.png",
+                        "mode": "contain"
+                      }
                     },
                     {
                       "type": "text",
