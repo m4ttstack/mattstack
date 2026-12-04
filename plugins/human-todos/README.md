@@ -21,7 +21,7 @@ The buttons need the fullscreen renderer (`"tui": "fullscreen"` in settings, or 
 
 ## What Claude can add
 
-Claude adds steps with the `add` tool, reads them with `list` and removes one it no longer needs with `withdraw`. Each step has a kind, and the kind sets the buttons.
+Claude adds steps with the `add` tool, reads them with `list` and removes one it no longer needs with `withdraw`. To change a step, `replace` withdraws it and adds the new one in one call; if the new step is not valid, or the old one cannot be withdrawn, nothing changes. Each step has a kind, and the kind sets the buttons.
 
 | Kind | For | Buttons |
 |---|---|---|

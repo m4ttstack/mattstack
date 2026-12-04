@@ -11,7 +11,7 @@ test('the add description names every kind and forbids asking for "done"', () =>
 })
 
 test('neither text offers the pane as a way past a refused command', () => {
-  const guide = guidance({ add: 'add', list: 'list', withdraw: 'withdraw' })
+  const guide = guidance({ add: 'add', list: 'list', withdraw: 'withdraw', replace: 'replace' })
   expect(addDescription('Human Todos')).not.toContain('(denied')
   for (const text of [addDescription('Human Todos'), guide]) expect(text).toContain('Never use it to get a refused command run')
 })

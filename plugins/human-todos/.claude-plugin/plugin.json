@@ -1,6 +1,6 @@
 {
   "name": "human-todos",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "A pane of steps only you can do. Claude adds a step, you tick it, run it or dismiss it, and Claude hears back.",
   "author": {
     "name": "Matthew Goodwin"
