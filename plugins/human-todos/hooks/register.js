@@ -3406,8 +3406,9 @@ When you need the user to do something you cannot do yourself (a command that ne
   - \`image\`: images for the user to look at (screenshots, captures). Give \`paths\`, one absolute path per image; the pane offers Open, which opens them all in their default image app. Use it instead of running \`open\` yourself or wrapping \`open\` in a run script.
 - Give \`doneLabel\` when finishing the step has a natural name ("I've signed in", "Approved it"); it replaces the Done button's word. It does not apply to \`run\` items, whose Done always reads "Done without running".
 - When the user ticks or runs an item, or writes to you about it from the pane (optionally marking it done), you receive a message saying so. When they dismiss one, you hear it with the next message rather than right away. Do not ask them to type "done".
-- Use ${names.list} to see what is still open, and ${names.withdraw} when an item is no longer needed.
-- To change an item (new wording, a fixed script, a different kind), use ${names.replace}: it withdraws the old item and adds the new one in one call.`;
+- Use ${names.list} to see what is still open.
+- The pane holds only what the user still needs to act on. As soon as the work moves past an open item, withdraw it with ${names.withdraw}, without being asked: newer screenshots or a newer build stand in for the ones it shows, you did the step yourself, the user answered it in chat, or the plan changed so it no longer matters. Never leave a stale item for the user to dismiss.
+- When an item is still needed but out of date (new screenshots of the same thing, new wording, a fixed script, a different kind), use ${names.replace}: it withdraws the old item and adds the new one in one call.`;
 }
 function replaceDescription(paneTitle) {
   return `Replace an item in the user's "${paneTitle}" pane: withdraw the item named by id and add a new one in its place, in one call. Use it instead of withdraw followed by add when a step needs new wording, a fixed script or another kind. Takes the same fields as add. The new item gets a new id. If the new item is not valid, or the old one cannot be withdrawn, nothing changes.`;
@@ -3515,7 +3516,7 @@ function registerContract(on) {
     });
     const withdraw = await $.tool.register({
       name: "withdraw",
-      description: `Remove an item from the user's "${TITLE}" pane when it is no longer needed.`,
+      description: `Remove an item from the user's "${TITLE}" pane once the work has moved past it: you did it yourself, the user answered it in chat, newer screenshots or results stand in for it, or it no longer matters. Withdraw it unasked; the pane holds only what the user still needs to act on.`,
       isDeferred: false,
       inputSchema: {
         type: "object",

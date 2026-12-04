@@ -10,6 +10,12 @@ test('the add description names every kind and forbids asking for "done"', () =>
   expect(text).toContain('never ask them to type "done"')
 })
 
+test('the guidance has the agent clear items the work has moved past, unasked', () => {
+  const guide = guidance({ add: 'add', list: 'list', withdraw: 'withdraw', replace: 'replace' })
+  expect(guide).toContain('The pane holds only what the user still needs to act on')
+  expect(guide).toContain('without being asked')
+})
+
 test('neither text offers the pane as a way past a refused command', () => {
   const guide = guidance({ add: 'add', list: 'list', withdraw: 'withdraw', replace: 'replace' })
   expect(addDescription('Human Todos')).not.toContain('(denied')
