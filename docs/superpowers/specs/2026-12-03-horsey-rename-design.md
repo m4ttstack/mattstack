@@ -199,13 +199,17 @@ outer mane and sparkles fade in over about a second, then blinks every
   SVG does.
 - `WindowPreview.swift`'s splash shots are the check, in both flavors.
 
-Open, for Matt with a mock in front of him:
+Decided with the mock in front of Matt (2026-12-04; `Window splash ·
+horsey` in `brand/horsey/brand-mocks.pen`, animated copies in the
+session's scratch page):
 
-- How the dev flavor's horse differs from prod (today the mark turns
-  orange).
-- The splash background: today's near-black #16161e leaves the slate
-  mane faint; the brand beige #f4f2ee or brand-ink #0e1116 are the
-  candidates.
+- The background follows the Mac's appearance: beige #f4f2ee in light
+  mode, brand-ink #0e1116 in dark mode. The Can't reach deck panel
+  follows it, with dark text on beige and white on ink, and Retry takes
+  the brand cyan.
+- The dev flavor's horse turns amber: body #ffb347, far legs #c7802a,
+  streaks #ff9f43, sparkles #ffd166; mane, visor and eyes stay. The dev
+  pill in the menu bar takes the same amber.
 
 ### Setup window colors
 
