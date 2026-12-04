@@ -262,22 +262,17 @@ Two more surfaces move with it:
 ### flock becomes stable
 
 flock, the native Mac window onto herdr, is renamed **stable** and takes
-the robo-pony in place of the ram (Matt's decision). Its icon keeps
-flock's colors and recipe: `brand/horsey/exports/stable/` holds the icon
-set, rendered by a copy of flock's `scripts/make-icon.swift` with the
-pony swapped in.
+the horsey in place of the ram (Matt's decision). Its icon keeps flock's
+recipe, redrawn in pixels (Matt picked it from a mock, 2026-12-04): the
+32 px head without its streaks, with three solid copies stepping back
+3 px and up 1 px behind it in darkening cyans #1aa9bd, #148da0, #0f5f6b,
+on a dark tile (#1a1b26 to #0e0f18). The 32 and 16 px sizes use the
+16 px head. `brand/horsey/exports/stable/make-stable-icon.py` renders
+`AppIcon.appiconset` and `stable.icns` next to it.
 
 Done on this branch: the icon set, and the home site's section, which
-says stable (its download still points at `m4ttstack/flock` releases).
-
-To do (Matt, 2026-12-04): a new stable icon. The icon set above still
-carries the robo-pony, which the pixel horse has replaced, so stable
-needs an icon drawn from the pixel horse. Picked from a mock (Matt,
-2026-12-04): flock's recipe redrawn in pixels, the 32 px head (no
-streaks) with three solid copies stepping back 3 px and up 1 px behind
-it, in darkening cyans #1aa9bd, #148da0, #0f5f6b, on a dark tile
-(#1a1b26 to #0e0f18). The icon set and the flock repo's copy are still
-to be regenerated from it.
+says stable and shows the icon (its download still points at
+`m4ttstack/flock` releases).
 
 Left for the flock repo, on its own schedule:
 
