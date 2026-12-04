@@ -2,8 +2,8 @@
 
 Status: approved by the security advisor on 2026-12-04 at commit 7731887eda,
 after three review rounds (R51 to R54), as the design the plans are written
-from, with the changes of R55 that the pull request's review brought (4.1). Step 6 of the
-whole-system review of mattstack's signed org data.
+from, with the changes of R55 that the pull request's review brought (4.1).
+Step 6 of the whole-system review of mattstack's signed org data.
 
 The approval covers the design. It approves no code and no conversion: the
 gate before any org converts stands (section 9, plan 9).
