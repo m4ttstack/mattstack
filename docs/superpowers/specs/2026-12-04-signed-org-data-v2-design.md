@@ -1,7 +1,8 @@
 # Signed org data v2: design
 
-Status: approved by the security advisor on 2026-12-04, after three review
-rounds (R51 to R54), as the design the plans are written from. Step 6 of the
+Status: approved by the security advisor on 2026-12-04 at commit 7731887eda,
+after three review rounds (R51 to R54), as the design the plans are written
+from, with the changes of R55 that the pull request's review brought (4.1). Step 6 of the
 whole-system review of mattstack's signed org data.
 
 The approval covers the design. It approves no code and no conversion: the
@@ -23,7 +24,7 @@ blind design outside its key area.
 | Short name | Document | What it gives |
 |---|---|---|
 | TM | `2026-12-03-signed-org-data-threat-model.md` | Guarantees G1 to G67, anchors T1 to T7, limits. Updated in this PR with the recovery key rulings and with the changes of R52 and R53. |
-| R | `2026-12-03-signed-org-data-security-rulings.md` | Rulings R1 to R54. Binding. R51 to R54 are the review of this document. |
+| R | `2026-12-03-signed-org-data-security-rulings.md` | Rulings R1 to R55. Binding. R51 to R55 are the review of this document. |
 | BD | `2026-12-03-signed-org-data-blind-design.md` | The design written from the threat model alone, revision 6. Approved outside the key area. Findings 44 to 49 are open in its section 11. |
 | CMP | `2026-12-03-signed-org-data-design-comparison.md` | The build against BD: a verdict per area, constraints J1 to J7, and 24 fixes with proofs. |
 | AR | `2026-12-03-signed-org-data-attack-review.md` | Findings AR-1 to AR-14, each with a test that fails today. The tests are under `lib/team/signing/__tests__/`. |
@@ -130,7 +131,7 @@ Section 13 lists what I ask the advisor to look at first.
 | 8 | gitlab.com OAuth, the two-factor warning, the forge-first order for a lost Mac and the three places it names, ten more forge facts | 6 | Matt's rulings, R51 |
 | 9 | Orgs signed by the build | 10 | CMP section 1, last paragraph |
 | 10 | The recovery key guarantee is G67 in TM. BD calls it R38 | TM | BD was written before it had a number |
-| 11 | In a form A shape `signed_seen` is set by a vouched entry found in a log, not by a value alone. Undoing a voucher never overwrites another | 4.1 | Review of the pull request |
+| 11 | In a form A shape `signed_seen` is set by a vouched entry found in a log, not by a value alone, and a value once read is remembered. Undoing a voucher never overwrites another | 4.1 | Review of the pull request, R55 |
 
 ## 3. Architecture
 
@@ -290,21 +291,33 @@ means the behaviour and its tests stay.
   (CMP 1.5). The four human-only decisions share one ceremony (CMP 1.6).
 - **Changed against BD:** the voucher for a reclaim or a re-root binds the
   entry's body (5.4). Two more changes, both on the form A setting:
-  1. **A value alone is not "seen signed".** BD 8.7 sets `signed_seen` as
-     soon as the setting holds a value. A conversion writes the setting
-     before it publishes, and clears it when the publish fails (BD 8.6,
-     steps 9 and 10). A Mac that read the value in between would hold for
-     good, with no signed org to take an anchor for. So in a form A shape
-     `signed_seen` is set when the Mac finds the vouched entry in a tip's
-     log, or when the setting is unreadable, as before. While the setting
-     names an entry that no tip has shown, the Mac holds as BD 8.7 says: it
-     loads nothing new and uses up nothing. If the setting is then cleared,
-     the Mac reads the org as unsigned, as it was. That is not a
-     downgrade. The Mac never saw a signed log, and only a repo admin can
-     clear the setting (forge facts F1, F2). A Mac that found the vouched
-     entry keeps `signed_seen`, and a missing value never clears it: that
-     Mac never reads the org as unsigned again, whatever the setting holds
-     later.
+  1. **A value alone is not "seen signed", and a value once read is
+     remembered.** BD 8.7 sets `signed_seen` as soon as the setting holds a
+     value. A conversion writes the setting before it publishes, and clears
+     it when the publish fails (BD 8.6, steps 9 and 10). A Mac that read
+     the value in between would hold for good, with no signed org to take
+     an anchor for. So in a form A shape:
+     - `signed_seen` is set when the Mac finds the vouched entry in a tip's
+       log. BD's rule for a setting the account may not read is unchanged.
+     - A Mac that reads a value and does not find its entry saves that it
+       read one, with the repository id it was read from. The mark is kept
+       apart from saved trust, as `signed_seen` is. From then on the Mac
+       loads nothing new, and uses up nothing.
+     - That hold ends in two ways only. The Mac finds the vouched entry.
+       Or the forge answers, for that same repository id, that the setting
+       holds no value, and the Mac reads the org as unsigned, as it was.
+     - A sync where the setting is unreadable, or could not be checked,
+       keeps the hold. So a Mac that cannot reach the forge's API, while
+       git still fetches a branch that someone put back to its unsigned
+       state, loads nothing.
+     - A Mac that found the vouched entry keeps `signed_seen`, and a
+       missing value never clears it: that Mac never reads the org as
+       unsigned again, whatever the setting holds later.
+
+     Reading the org as unsigned again is not a downgrade. The Mac never
+     saw a signed log, and an account below repo admin can neither set the
+     value nor clear it (forge facts F1 and F2, proven for both in section
+     9).
   2. **Undoing never overwrites another voucher.** A Mac that withdraws a
      voucher it wrote, for a conversion, reclaim or re-root that did not
      land (BD 7.7), reads the setting first. It puts back the earlier
@@ -312,6 +325,10 @@ means the behaviour and its tests stay.
      value it wrote. If the setting holds anything else, someone has
      vouched since: the Mac leaves it alone and says so. The forge offers
      no compare-and-set, so the read is made directly before the write.
+     They are still two steps, and a second repo admin who vouches between
+     them is overwritten. So a Mac that vouched checks, once its entry has
+     landed, that the setting still covers the entry, and writes its value
+     again if it does not.
 
 ### 4.2 The signed chain and its records: rebuilt
 
@@ -1101,7 +1118,7 @@ project in a group. A gitlab.com project in a personal namespace.
 | Order | Facts | Pass | If it fails |
 |---|---|---|---|
 | 1 | K1 | A Guest and a Reporter can read the project member list with access levels | Every GitLab member needs an anchor from a person (O5), and a reclaim reaches members only through new anchors (L8) |
-| 2 | F1, F2, F3 | Write and maintain cannot set the custom property. Read access reads it | Form A is not an anchor. GitHub organization repositories use form B |
+| 2 | F1, F2, F3 | Write and maintain can neither set the custom property nor clear it. Read access reads it | Form A is not an anchor. GitHub organization repositories use form B |
 | 3 | F15, K10 | Recorded: whether revoking the authorization removes the keys the product listed | Nothing fails. 6.4 already lists the key again. The person is told before they revoke (BD 8.5) |
 | 4 | F8, K5 | An account id is permanent and resolves after a rename | Fix 5 has nothing to stand on, and v2 cannot ship |
 | 5 | F7, K3, F17 | Anyone can list an account's signing keys, with usage type and title | `listed` needs the person's own token, and fix 20 has no way to tell the product's keys |
@@ -1197,7 +1214,8 @@ BD section 10 holds, with these changes.
 | Credentials on a lost Mac that rt never made: SSH keys, other tools' sign-ins, tokens | Ended only by the person. rt names the three places, lists what it can read, and keeps the pause or block until all three are confirmed (6.4) |
 | Two histories that record different recovery keys for the person who chooses, because they replaced their code on one side of the fork | Macs on the other side cannot check the choice. They hold and need a new anchor (5.2, rule 4). That is the right outcome: those Macs cannot tell it from the attack the rule is for |
 | A settled key that keeps changing a file while a reclaim or re-root waits | Sends it back each time. It takes a lost Mac key and push access, which the repo admin ends at the forge first (5.4) |
-| L7, for a Mac that read a form A voucher whose conversion never landed | No longer held for good. It holds while the setting names the entry, and reads the org as unsigned again once the setting is cleared (4.1). Form B is unchanged |
+| L7, for a Mac that read a form A voucher whose conversion never landed | No longer held for good. It remembers that it read a value, holds until it finds the entry, and reads the org as unsigned again only when the forge answers that the setting holds no value (4.1). Form B is unchanged |
+| Two repo admins who vouch and undo within the same moment | One can overwrite the other's value, because the forge offers no compare-and-set. The Mac that vouched writes its value again once its entry has landed. Until then a Mac that had not accepted that entry takes it as not vouched (BD 6.2). If a publisher writes over it in that window, it is built and vouched again (4.1) |
 | L13, a Mac that may not read another person's push access | Kept. AR-13 is this limit: such a Mac checks only the key listing (section 8) |
 | An author's own edit | Reaches their own tools after capture, about ten seconds (3.2) |
 | A record with a Mac key and no recovery key | Unchanged in the log. Shorter in practice (5.7) |
@@ -1336,7 +1354,10 @@ v2 outside test accounts.
   leaves the setting alone when someone else has vouched since. A Mac that
   read a value whose entry never reached a tip, and then finds the setting
   cleared, reads the org as unsigned and is not held. A Mac that found the
-  vouched entry never does. Fix
+  vouched entry never does. Having read a value, with the forge out of
+  reach and the tip put back to its unsigned state, a Mac loads nothing. A
+  Mac whose landed entry the setting no longer covers writes its value
+  again. Fix
   9's first half and fix 15. The must-hold 47 on the vouching side. On test
   accounts: a write-role account cannot vouch in any shape, and a read-only
   member's Mac reads the voucher wherever section 9 says it can.
@@ -1413,6 +1434,11 @@ design, with no finding open. Two things bring a section back to the
 advisor: Matt ruling no on call 8, and a forge fact that fails without a
 stated fallback. Account ids that are not permanent, or a product sign-in
 that outlives its revocation, would end the design as written.
+
+The pull request's review then raised two points on the form A setting.
+4.1 carries both, as R55 ruled them: a value alone does not mark an org as
+seen signed and a value once read is remembered, and undoing a voucher
+never overwrites another.
 
 Open with Matt: call 8, and what a release creates before the switch
 (section 10).

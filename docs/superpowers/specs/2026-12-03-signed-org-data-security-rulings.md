@@ -1550,3 +1550,58 @@ model (commit 7731887eda, branch signed-data-v2-spec), and nothing else.
      be built and vouched again.
   5. AR-13 stays open as limit L13, and R21's remaining limit stands.
 - **TECHNICAL.**
+
+## Batch 17: two changes to the approved v2 design spec
+
+After R54 the pull request's own review raised two points on the form A
+setting, the forge value that only a repo admin can write. The designer
+changed approved text in its section 4.1 (commit 1ffe7f5730, not pushed)
+and asked for a ruling before pushing.
+
+### R55. Do the two changes keep the approval?
+
+- **Pick: the second, yes. The first, yes in principle, with one fix
+  before it is pushed.** The approval of R54 stays at 7731887eda until I
+  have seen that fix.
+- **Change 1: a value alone no longer marks the org as seen signed.** BD
+  8.7 set the mark as soon as the setting held a value. A conversion writes
+  the setting before it publishes and clears it when the publish fails. A
+  member's Mac that read the value in between was held for good, with no
+  signed org to get an anchor for. Now the mark is set when the Mac finds
+  the vouched entry in a log. Until then the Mac holds, and it reads the
+  org as unsigned again once the setting is cleared.
+  - **Why it is sound in principle:** push access cannot clear the
+    setting, so it cannot release the hold. A Mac that found the vouched
+    entry keeps the mark for good. It also matches BD 4.9, which says the
+    mark is set "by a verified voucher".
+- **U1, Medium: the hold is not remembered.** Under BD the mark was saved
+  the moment a value was read, so it also covered every later sync where
+  the forge could not be asked. Now nothing is saved until the entry is
+  found. So: the org converts, someone with push access puts the branch
+  back to its unsigned state with their own files, and a member's Mac reads
+  the value, misses the entry and holds. At a later sync that Mac cannot
+  reach the forge's API, or its sign-in has expired, while git still
+  fetches. BD's rule for "could not check" stops it only when the tip holds
+  a log. This tip holds none, so the Mac loads the unsigned files. That
+  could not happen before the change. **Fix:**
+  1. The Mac saves that it read a value, with the repository id it was read
+     from. From then on it loads nothing new until it finds the vouched
+     entry, or until the forge answers, for that same repository id, that
+     the setting holds no value.
+  2. A sync where the setting cannot be read, or cannot be checked, keeps
+     the hold.
+  3. Plan 7 tests it: having read a value, with the forge out of reach and
+     the tip put back to the unsigned state, the Mac loads nothing.
+  4. The proof on real accounts says that a write-role account can neither
+     set the value nor clear it, since "no value" now releases a Mac.
+- **Change 2: undoing a voucher never overwrites another one. Accepted.**
+  A Mac that withdraws a voucher it wrote reads the setting first, and
+  writes only while the setting still holds its own value. That is safer
+  than the write-back BD 7.7 had.
+- **U2, Minor: the read and the write are two steps.** A second repo admin
+  who vouches between them is overwritten, and Macs that had not yet
+  accepted that admin's entry would then take it as not vouched. It needs
+  two repo admins acting within the same moment. **Fix:** a Mac that
+  vouched checks, once its entry has landed, that the setting still covers
+  it, and writes the value again if not. State what is left under limits.
+- **TECHNICAL.**
