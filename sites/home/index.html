@@ -232,6 +232,41 @@
       }
 
       /* apps */
+      .quote {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 14px;
+        margin: 0;
+        padding: 0 48px 96px;
+        text-align: center;
+      }
+      .quote blockquote {
+        margin: 0;
+        max-width: 34ch;
+        color: var(--ink);
+        font-size: 24px;
+        font-weight: 500;
+        line-height: 1.45;
+        letter-spacing: -0.01em;
+      }
+      .quote blockquote::before {
+        content: "\201C";
+        display: block;
+        color: var(--signal);
+        font-size: 64px;
+        font-weight: 700;
+        line-height: 0.6;
+        margin-bottom: 14px;
+      }
+      .quote figcaption {
+        color: var(--mute);
+        font-family: var(--font-mono);
+        font-size: 13px;
+      }
+      .quote figcaption a {
+        color: inherit;
+      }
       .apps {
         padding: 88px 48px 92px;
         background: var(--surface);
@@ -591,6 +626,19 @@
           ><span>Apple silicon and Intel</span><span>macOS 14+</span>
         </p>
       </section>
+
+      <figure class="quote">
+        <blockquote>
+          It is a remarkable thing we might see a lot more of in the future, where there is a very skillful
+          jockey riding a really fast horse.
+        </blockquote>
+        <figcaption>
+          Steven Strogatz, in
+          <a href="https://www.nytimes.com/2026/11/20/science/anthropic-ai-math-riemann-hypothesis.html"
+            >The New York Times</a
+          >
+        </figcaption>
+      </figure>
 
       <section class="apps" id="apps">
         <div class="wrap">
