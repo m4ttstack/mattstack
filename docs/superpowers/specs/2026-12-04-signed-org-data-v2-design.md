@@ -1,8 +1,9 @@
 # Signed org data v2: design
 
-Status: approved by the security advisor on 2026-12-04 at commit 7731887eda,
-after three review rounds (R51 to R54), as the design the plans are written
-from, with the changes of R55 that the pull request's review brought (4.1).
+Status: approved by the security advisor on 2026-12-04, as the design the
+plans are written from. Three review rounds (R51 to R54) approved commit
+7731887eda. The pull request's review then brought the changes of R55
+(4.1), and the approval moved to commit e7bb296935 (R56).
 Step 6 of the whole-system review of mattstack's signed org data.
 
 The approval covers the design. It approves no code and no conversion: the
@@ -24,7 +25,7 @@ blind design outside its key area.
 | Short name | Document | What it gives |
 |---|---|---|
 | TM | `2026-12-03-signed-org-data-threat-model.md` | Guarantees G1 to G67, anchors T1 to T7, limits. Updated in this PR with the recovery key rulings and with the changes of R52 and R53. |
-| R | `2026-12-03-signed-org-data-security-rulings.md` | Rulings R1 to R55. Binding. R51 to R55 are the review of this document. |
+| R | `2026-12-03-signed-org-data-security-rulings.md` | Rulings R1 to R56. Binding. R51 to R56 are the review of this document. |
 | BD | `2026-12-03-signed-org-data-blind-design.md` | The design written from the threat model alone, revision 6. Approved outside the key area. Findings 44 to 49 are open in its section 11. |
 | CMP | `2026-12-03-signed-org-data-design-comparison.md` | The build against BD: a verdict per area, constraints J1 to J7, and 24 fixes with proofs. |
 | AR | `2026-12-03-signed-org-data-attack-review.md` | Findings AR-1 to AR-14, each with a test that fails today. The tests are under `lib/team/signing/__tests__/`. |
@@ -131,7 +132,7 @@ Section 13 lists what I ask the advisor to look at first.
 | 8 | gitlab.com OAuth, the two-factor warning, the forge-first order for a lost Mac and the three places it names, ten more forge facts | 6 | Matt's rulings, R51 |
 | 9 | Orgs signed by the build | 10 | CMP section 1, last paragraph |
 | 10 | The recovery key guarantee is G67 in TM. BD calls it R38 | TM | BD was written before it had a number |
-| 11 | In a form A shape `signed_seen` is set by a vouched entry found in a log, not by a value alone, and a value once read is remembered. Undoing a voucher never overwrites another | 4.1 | Review of the pull request, R55 |
+| 11 | In a form A shape `signed_seen` is set by a vouched entry found in a log, not by a value alone, and a value once read is remembered. Undoing a voucher never overwrites another | 4.1 | Review of the pull request, R55, R56 |
 
 ## 3. Architecture
 
@@ -1438,7 +1439,7 @@ that outlives its revocation, would end the design as written.
 The pull request's review then raised two points on the form A setting.
 4.1 carries both, as R55 ruled them: a value alone does not mark an org as
 seen signed and a value once read is remembered, and undoing a voucher
-never overwrites another.
+never overwrites another. R56 approved them.
 
 Open with Matt: call 8, and what a release creates before the switch
 (section 10).

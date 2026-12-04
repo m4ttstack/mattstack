@@ -1605,3 +1605,21 @@ and asked for a ruling before pushing.
   vouched checks, once its entry has landed, that the setting still covers
   it, and writes the value again if not. State what is left under limits.
 - **TECHNICAL.**
+
+### R56. Are R55's fixes in, and does the approval move to the new commit?
+
+- **Pick: yes. The v2 design spec is approved at e7bb296935.** No finding
+  is open. I checked the diff against 1ffe7f5730 and nothing else.
+- **U1:** a Mac that reads a value and does not find its entry saves that
+  it read one, with the repository id. It then loads nothing new until it
+  finds the vouched entry, or until the forge answers for that same
+  repository id that the setting holds no value. A sync where the setting
+  cannot be read or checked keeps the hold. Plan 7 tests the scene of R55.
+  The proof on real accounts now covers clearing the value as well as
+  setting it.
+- **U2:** a Mac that vouched checks, once its entry has landed, that the
+  setting still covers it, and writes its value again if not. What is left
+  is stated under limits: two repo admins acting within the same moment.
+- **Unchanged:** everything R54 says about what the approval covers, what
+  it rests on, and what is open with Matt.
+- **TECHNICAL.**
