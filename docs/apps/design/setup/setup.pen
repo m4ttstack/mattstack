@@ -54110,15 +54110,15 @@
                             {
                               "type": "frame",
                               "id": "DAxxM",
-                              "x": 340,
-                              "y": -15,
+                              "x": 322,
+                              "y": -7,
                               "name": "Rider",
-                              "width": 32,
-                              "height": 32,
+                              "width": 42.5,
+                              "height": 24,
                               "fill": {
                                 "type": "image",
                                 "enabled": true,
-                                "url": "images/horsey-head-32.png",
+                                "url": "images/horsey-logo.png",
                                 "mode": "contain"
                               }
                             }
@@ -54904,15 +54904,15 @@
                             {
                               "type": "frame",
                               "id": "q8STBE",
-                              "x": 340,
-                              "y": -15,
+                              "x": 322,
+                              "y": -7,
                               "name": "Rider",
-                              "width": 32,
-                              "height": 32,
+                              "width": 42.5,
+                              "height": 24,
                               "fill": {
                                 "type": "image",
                                 "enabled": true,
-                                "url": "images/horsey-head-32.png",
+                                "url": "images/horsey-logo.png",
                                 "mode": "contain"
                               }
                             }
@@ -55042,15 +55042,15 @@
                             {
                               "type": "frame",
                               "id": "e6l4O",
-                              "x": 340,
-                              "y": -15,
+                              "x": 322,
+                              "y": -7,
                               "name": "Rider",
-                              "width": 32,
-                              "height": 32,
+                              "width": 42.5,
+                              "height": 24,
                               "fill": {
                                 "type": "image",
                                 "enabled": true,
-                                "url": "images/horsey-head-32.png",
+                                "url": "images/horsey-logo.png",
                                 "mode": "contain"
                               }
                             }
@@ -55180,15 +55180,15 @@
                             {
                               "type": "frame",
                               "id": "KznIF",
-                              "x": 340,
-                              "y": -15,
+                              "x": 322,
+                              "y": -7,
                               "name": "Rider",
-                              "width": 32,
-                              "height": 32,
+                              "width": 42.5,
+                              "height": 24,
                               "fill": {
                                 "type": "image",
                                 "enabled": true,
-                                "url": "images/horsey-head-32.png",
+                                "url": "images/horsey-logo.png",
                                 "mode": "contain"
                               }
                             }
@@ -55318,15 +55318,15 @@
                             {
                               "type": "frame",
                               "id": "MQHA0",
-                              "x": 340,
-                              "y": -15,
+                              "x": 322,
+                              "y": -7,
                               "name": "Rider",
-                              "width": 32,
-                              "height": 32,
+                              "width": 42.5,
+                              "height": 24,
                               "fill": {
                                 "type": "image",
                                 "enabled": true,
-                                "url": "images/horsey-head-32.png",
+                                "url": "images/horsey-logo.png",
                                 "mode": "contain"
                               }
                             }
@@ -55350,6 +55350,294 @@
                       "name": "Caption",
                       "fill": "#9aa4b2",
                       "content": "D · slate (quiet bar, the horse carries the colour)",
+                      "fontFamily": "JetBrains Mono",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "b4ZyyT",
+              "name": "Rider options",
+              "gap": 40,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "Mc2kF",
+                  "name": "Rider · the 32 px head (now in the mock)",
+                  "width": 640,
+                  "fill": "#0e1116",
+                  "layout": "vertical",
+                  "gap": 8,
+                  "padding": 16,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "M0n3og",
+                      "name": "Progress block",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 12,
+                      "padding": [
+                        28,
+                        0,
+                        8,
+                        0
+                      ],
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "H0ac0",
+                          "name": "Message row",
+                          "width": "fill_container",
+                          "alignItems": "end",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "yn8Ml",
+                              "name": "Message",
+                              "fill": "#e6edf3",
+                              "content": "Cloning your repos",
+                              "fontFamily": "Inter",
+                              "fontSize": 15,
+                              "fontWeight": "600"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "Q3AxO",
+                              "name": "Spacer",
+                              "width": "fill_container",
+                              "height": 1
+                            },
+                            {
+                              "type": "text",
+                              "id": "lGiUD",
+                              "name": "Percent",
+                              "fill": "#9aa4b2",
+                              "content": "58%",
+                              "fontFamily": "JetBrains Mono",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "YBySn",
+                          "name": "Bar",
+                          "width": "fill_container",
+                          "height": 10,
+                          "fill": "#2a313b",
+                          "cornerRadius": 5,
+                          "layout": "none",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "p1Inu",
+                              "x": 0,
+                              "y": 0,
+                              "name": "Fill",
+                              "width": 362,
+                              "height": 10,
+                              "fill": {
+                                "type": "gradient",
+                                "gradientType": "linear",
+                                "enabled": true,
+                                "rotation": 90,
+                                "size": {
+                                  "height": 1
+                                },
+                                "colors": [
+                                  {
+                                    "color": "#7fe35e",
+                                    "position": 0
+                                  },
+                                  {
+                                    "color": "#38d394",
+                                    "position": 1
+                                  }
+                                ]
+                              },
+                              "cornerRadius": 5
+                            },
+                            {
+                              "type": "frame",
+                              "id": "b44Xua",
+                              "x": 340,
+                              "y": -15,
+                              "name": "Rider",
+                              "width": 32,
+                              "height": 32,
+                              "fill": {
+                                "type": "image",
+                                "enabled": true,
+                                "url": "images/horsey-head-32.png",
+                                "mode": "contain"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "H1nhX",
+                          "name": "Detail",
+                          "fill": "#768390",
+                          "content": "About 4 minutes left",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "KAyec",
+                      "name": "Caption",
+                      "fill": "#9aa4b2",
+                      "content": "Rider · the 32 px head (now in the mock)",
+                      "fontFamily": "JetBrains Mono",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "ZY2Ya",
+                  "name": "Rider · the full logo: head with the streaks trailing",
+                  "width": 640,
+                  "fill": "#0e1116",
+                  "layout": "vertical",
+                  "gap": 8,
+                  "padding": 16,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "d7ayB",
+                      "name": "Progress block",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 12,
+                      "padding": [
+                        28,
+                        0,
+                        8,
+                        0
+                      ],
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "gD85o",
+                          "name": "Message row",
+                          "width": "fill_container",
+                          "alignItems": "end",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "S6ZhJq",
+                              "name": "Message",
+                              "fill": "#e6edf3",
+                              "content": "Cloning your repos",
+                              "fontFamily": "Inter",
+                              "fontSize": 15,
+                              "fontWeight": "600"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "K7vTZi",
+                              "name": "Spacer",
+                              "width": "fill_container",
+                              "height": 1
+                            },
+                            {
+                              "type": "text",
+                              "id": "j0qwr",
+                              "name": "Percent",
+                              "fill": "#9aa4b2",
+                              "content": "58%",
+                              "fontFamily": "JetBrains Mono",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "fiDCl",
+                          "name": "Bar",
+                          "width": "fill_container",
+                          "height": 10,
+                          "fill": "#2a313b",
+                          "cornerRadius": 5,
+                          "layout": "none",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "bDeCe",
+                              "x": 0,
+                              "y": 0,
+                              "name": "Fill",
+                              "width": 362,
+                              "height": 10,
+                              "fill": {
+                                "type": "gradient",
+                                "gradientType": "linear",
+                                "enabled": true,
+                                "rotation": 90,
+                                "size": {
+                                  "height": 1
+                                },
+                                "colors": [
+                                  {
+                                    "color": "#7fe35e",
+                                    "position": 0
+                                  },
+                                  {
+                                    "color": "#38d394",
+                                    "position": 1
+                                  }
+                                ]
+                              },
+                              "cornerRadius": 5
+                            },
+                            {
+                              "type": "frame",
+                              "id": "C7Fn6",
+                              "x": 322,
+                              "y": -7,
+                              "name": "Rider",
+                              "width": 42.5,
+                              "height": 24,
+                              "fill": {
+                                "type": "image",
+                                "enabled": true,
+                                "url": "images/horsey-logo.png",
+                                "mode": "contain"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "t8U5eZ",
+                          "name": "Detail",
+                          "fill": "#768390",
+                          "content": "About 4 minutes left",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "s97VoA",
+                      "name": "Caption",
+                      "fill": "#9aa4b2",
+                      "content": "Rider · the full logo at 42.5 × 24 pt: one logo pixel per screen pixel on retina",
                       "fontFamily": "JetBrains Mono",
                       "fontSize": 12,
                       "fontWeight": "normal"

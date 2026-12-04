@@ -237,8 +237,9 @@ Release 1 moves it to the horsey tokens in `brand/horsey/tokens.json`.
   palette` in `docs/apps/design/setup/setup.pen`, 2026-12-04) and wants
   horseys in it: the Ready screen shows the full-body horse in place of
   the green check, under the heading "This Mac is ready to ride!" (Matt;
-today `ReadyScreen.swift` says "This Mac is ready"). The 32 px pixel head rides the leading edge
-  of the run screen's progress bar, and the bar's fill changes colour so
+today `ReadyScreen.swift` says "This Mac is ready"). The full logo (head with its streaks
+  trailing) rides the leading edge of the run screen's progress bar at
+  42.5 × 24 pt, one logo pixel per screen pixel on a retina display, and the bar's fill changes colour so
   the cyan horse stands out against it (options in the mock's `Progress
   bar colour options`). The 16 px head sits before "horsey" in every
   title bar, and the 32 px head replaces the hourglass tile on the
