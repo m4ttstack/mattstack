@@ -62,7 +62,8 @@ does not appear at all.
   route answers with the pack's own history or diff, as base scopes do now.
 - **Client.** `PackHistory.tsx` tags a commit `org` when any of its files is
   a `base:` or `org:` coordinate; the Changes tree groups those files under
-  an `org` heading. `layerLabel.ts` learns the `org:` prefix.
+  an `org` heading. (`layerLabel.ts` is untouched: a prop layer is never
+  an `org:` path.)
 - **Verb and file filters.** A history request filtered to a verb or to
   explicit files keeps today's narrowing; only the unfiltered pack view
   widens to `org/`.
