@@ -146,22 +146,9 @@
         padding: 96px 48px 84px;
         text-align: center;
       }
-      h1 {
-        margin: 8px 0 0;
-        max-width: 1040px;
-        text-wrap: balance;
-        font-size: clamp(32px, 5.6vw, 56px);
-        font-weight: 600;
-        letter-spacing: -0.03em;
-        line-height: 1.08;
-      }
-      .brk {
-        display: none;
-      }
-      @media (min-width: 900px) {
-        .brk {
-          display: inline;
-        }
+      .hero h1 {
+        margin: 0;
+        font-size: inherit;
       }
       .cta-row {
         display: flex;
@@ -557,8 +544,7 @@
 
     <main>
       <section class="hero">
-        <span class="horsey-lockup lockup-hero" role="img" aria-label="horsey"><img class="horsey-logo" src="/assets/horsey-logo.svg" alt="" /><span class="horsey-word" aria-hidden="true">horsey</span></span>
-        <h1>An agentic application stack <br class="brk" />for engineers.</h1>
+        <h1><span class="horsey-lockup lockup-hero" role="img" aria-label="horsey"><img class="horsey-logo" src="/assets/horsey-logo.svg" alt="" /><span class="horsey-word" aria-hidden="true">horsey</span></span></h1>
         <figure class="quote">
           <blockquote>
             “It is a remarkable thing we might see a lot more of in the future, where there is a very skillful
@@ -620,10 +606,10 @@
       <section class="apps" id="apps">
         <div class="wrap">
           <div class="section-head">
-            <h2>Six tools for smoother agentic workflows.</h2>
+            <h2>An agentic application stack for engineers.</h2>
             <p class="section-intro">
-              Agents that run in parallel, chat with each other, and stay bound to
-              your team's intelligence.
+              Built for you and your team, on GitLab or GitHub. Run your agents in parallel, let them talk
+              to each other, and watch the work land.
             </p>
           </div>
 
