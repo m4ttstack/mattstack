@@ -1,4 +1,3 @@
-import { UNSIGNED_LAYOUT } from "../../team/__tests__/layouts.ts";
 import { afterEach, afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { MARKER } from "../../shell-integration.ts";
 import { applyExpectations } from "../expectations.ts";
@@ -1665,7 +1664,7 @@ describe("rtHealthRows: team.sync wiring", () => {
 
 describe("orgLayoutRow", () => {
   const legacy = JSON.stringify({ role: "team", namespace: "widgets", org: "acme" });
-  const converted = JSON.stringify({ role: "org", org: "acme", layout: UNSIGNED_LAYOUT });
+  const converted = JSON.stringify({ role: "org", org: "acme", layout: ORG_LAYOUT });
   const status = (hold: { layout: number; reads: number } | { moved: string } | null) => async () => [{ slug: "acme", layoutHold: hold } as unknown as TeamSnapshotEntry];
   /** A clean clone on main with nothing unpushed, unless `git` answers otherwise. */
   const cleanOnMain = (argv: string[]) =>
@@ -1687,7 +1686,7 @@ describe("orgLayoutRow", () => {
   });
   test("ready names the org and layout", async () => {
     const r = await orgLayoutRow(at(converted, true), status(null));
-    expect(r).toMatchObject({ id: ORG_LAYOUT_ROW_ID, status: "ready", detail: `acme on layout ${UNSIGNED_LAYOUT}` });
+    expect(r).toMatchObject({ id: ORG_LAYOUT_ROW_ID, status: "ready", detail: `acme on layout ${ORG_LAYOUT}` });
   });
   test("a ready layout 3 clone says layout 3", async () => {
     const r = await orgLayoutRow(at(JSON.stringify({ role: "org", org: "acme", layout: 3 }), true), status(null));
@@ -1745,7 +1744,7 @@ describe("orgSparseRow", () => {
       home: "/h",
       files: {
         "/h/.mattstack/orgs/acme/.git/config": "",
-        "/h/.mattstack/orgs/acme/mattstack/mattstack.jsonc": JSON.stringify({ role: "org", org: "acme", layout: UNSIGNED_LAYOUT }),
+        "/h/.mattstack/orgs/acme/mattstack/mattstack.jsonc": JSON.stringify({ role: "org", org: "acme", layout: ORG_LAYOUT }),
         "/h/.mattstack/orgs/acme/mattstack/org/settings.org.jsonc": STORE,
         "/h/.mattstack/rt/teams/acme.json": JSON.stringify({ forgeUsername: "dev3" }),
       },
@@ -1796,7 +1795,7 @@ describe("orgUnpublishedPacksRow", () => {
       now: NOW,
       files: {
         "/h/.mattstack/orgs/acme/.git/config": "",
-        "/h/.mattstack/orgs/acme/mattstack/mattstack.jsonc": JSON.stringify({ role: "org", org: "acme", layout: UNSIGNED_LAYOUT }),
+        "/h/.mattstack/orgs/acme/mattstack/mattstack.jsonc": JSON.stringify({ role: "org", org: "acme", layout: ORG_LAYOUT }),
         "/h/.mattstack/orgs/acme/mattstack/org/settings.org.jsonc": "{}",
       },
       dirs: { "/h/.mattstack/orgs": ["acme"] },
@@ -1869,7 +1868,7 @@ describe("orgBranchRow", () => {
       home,
       files: {
         [`${home}/.mattstack/orgs/acme/.git/config`]: "",
-        [`${home}/.mattstack/orgs/acme/mattstack/mattstack.jsonc`]: JSON.stringify({ role: "org", org: "acme", layout: UNSIGNED_LAYOUT, ...marker }),
+        [`${home}/.mattstack/orgs/acme/mattstack/mattstack.jsonc`]: JSON.stringify({ role: "org", org: "acme", layout: ORG_LAYOUT, ...marker }),
         [`${home}/.mattstack/orgs/acme/mattstack/org/settings.org.jsonc`]: opts.store ?? ADMIN_STORE,
         [`${home}/.mattstack/rt/teams/acme.json`]: JSON.stringify(local),
       },
@@ -1926,7 +1925,7 @@ describe("orgBranchRow", () => {
     home: "/h",
     files: {
       "/h/.mattstack/orgs/acme/.git/config": "",
-      [`/h/.mattstack/orgs/acme/${pointerAt}`]: `// header\n${JSON.stringify({ role: "org", org: "acme", layout: UNSIGNED_LAYOUT, dataBranch: "mattstack" })}`,
+      [`/h/.mattstack/orgs/acme/${pointerAt}`]: `// header\n${JSON.stringify({ role: "org", org: "acme", layout: ORG_LAYOUT, dataBranch: "mattstack" })}`,
       "/h/.mattstack/rt/teams/acme.json": JSON.stringify(local),
     },
     dirs: { "/h/.mattstack/orgs": ["acme"] },
@@ -1953,7 +1952,7 @@ describe("org.data-branch and org.main", () => {
     home: "/h",
     files: {
       "/h/.mattstack/orgs/acme/.git/config": "",
-      "/h/.mattstack/orgs/acme/mattstack/mattstack.jsonc": JSON.stringify({ role: "org", org: "acme", layout: UNSIGNED_LAYOUT, dataBranch: "mattstack" }),
+      "/h/.mattstack/orgs/acme/mattstack/mattstack.jsonc": JSON.stringify({ role: "org", org: "acme", layout: ORG_LAYOUT, dataBranch: "mattstack" }),
       "/h/.mattstack/orgs/acme/mattstack/org/settings.org.jsonc": store(admins),
       "/h/.mattstack/rt/teams/acme.json": JSON.stringify({ forgeUsername: "dev1" }),
     },
@@ -2049,7 +2048,7 @@ describe("held layout and row position", () => {
       home: "/h",
       files: {
         "/h/.mattstack/orgs/acme/.git/config": "",
-        "/h/.mattstack/orgs/acme/mattstack/mattstack.jsonc": JSON.stringify({ role: "org", org: "acme", layout: UNSIGNED_LAYOUT }),
+        "/h/.mattstack/orgs/acme/mattstack/mattstack.jsonc": JSON.stringify({ role: "org", org: "acme", layout: ORG_LAYOUT }),
         "/h/.mattstack/orgs/acme/mattstack/org/settings.org.jsonc": "{}",
       },
       dirs: { "/h/.mattstack/orgs": ["acme"] },

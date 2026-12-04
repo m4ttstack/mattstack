@@ -148,7 +148,7 @@ describe("convergeMarketplace: the registration", () => {
     [join(clone(), "mattstack", "org", "settings.org.jsonc")]: "{}",
   });
 
-  for (const layout of [2, 7]) {
+  for (const layout of [2, 6]) {
     test(`a clone on layout ${layout}, which this rt does not read, leaves the registration and the generated folder as they are`, async () => {
       const claude = claudeFake({ registeredAt: clone(), plugins: [{ id: "widgets@acme", enabled: true }] });
       const p = probes(claude.exec, atLayout(layout));

@@ -27,8 +27,7 @@ const entries: FileEntry[] = [
 ];
 const sorted = [...entries].reverse();
 const snap = (over: Partial<ScopeSnapshot> = {}): ScopeSnapshot => ({ entries: sorted, manifestOid: "f".repeat(40), violations: [], ...over });
-const generation = "e".repeat(64);
-const base = () => ({ org, branch: "main", scope: "team:widgets" as const, entries, signer, generation });
+const base = () => ({ org, branch: "main", scope: "team:widgets" as const, entries, signer });
 
 describe("signScope", () => {
   test("a fresh scope signs at seq 1 with no prev, and the signature verifies", async () => {
@@ -48,15 +47,6 @@ describe("signScope", () => {
     const m2 = await signScope({ ...base(), prev: m1 });
     expect(m2.body).toMatchObject({ seq: 2, prev: manifestHash(m1) });
     expect(buildBody({ ...base(), prev: m2 })).toMatchObject({ seq: 3, prev: manifestHash(m2) });
-  });
-
-  test("a team's first link names its generation and every later link keeps it; an org link names none", async () => {
-    const m1 = await signScope({ ...base(), prev: null });
-    expect(m1.body.generation).toBe(generation);
-    expect((await signScope({ ...base(), generation: "f".repeat(64), prev: m1 })).body.generation).toBe(generation);
-    expect(() => buildBody({ ...base(), generation: undefined, prev: null })).toThrow(/generation/);
-    const orgEntries: FileEntry[] = [{ path: "mattstack/org/settings.org.jsonc", mode: "100644", sha256: "1".repeat(64) }];
-    expect(Object.hasOwn(buildBody({ ...base(), scope: "org", entries: orgEntries, prev: null }), "generation")).toBe(false);
   });
 
   test("buildBody does not reorder the caller's entries", () => {
@@ -97,10 +87,6 @@ describe("checkShape", () => {
     expect(checkShape({ ...ok(), manifest: m1, previous: null })).toBeNull();
     expect(checkShape({ ...ok(), manifest: m2, previous: null })).toBe("seq");
     expect(checkShape({ ...ok(), manifest: { ...m2, body: { ...m2.body, v: 2 as 1 } } })).toBe("identity");
-  });
-
-  test("a link naming another generation than the link before it fails generation", () => {
-    expect(checkShape({ ...ok(), manifest: { ...m2, body: { ...m2.body, generation: "f".repeat(64) } } })).toBe("generation");
   });
 
   test("a file swapped for a symlink with the same blob fails a manifest signed over the file", async () => {

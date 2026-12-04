@@ -117,7 +117,7 @@ describe("2026-11-02-team-packs-from-git", () => {
     expect(p.readFile(join(generated(), ".claude-plugin", "marketplace.json"))).toContain('"git-subdir"');
   });
 
-  for (const layout of [2, 7]) {
+  for (const layout of [2, 6]) {
     test(`a clone on layout ${layout}, which this rt does not read, writes nothing and stays unrecorded without failing`, async () => {
       const { ctx, calls, p } = harness({ layout, installed: { [defaultDir()]: [{ id: `widgets@${MARKET}`, enabled: true }] } });
 
@@ -134,16 +134,6 @@ describe("2026-11-02-team-packs-from-git", () => {
   test("a clone on a readable layout is reinstalled as usual", async () => {
     const { ctx } = harness({ layout: 5, installed: { [defaultDir()]: [{ id: `widgets@${MARKET}`, enabled: true }] } });
     expect(await teamPacksFromGitMigration.run(ctx)).toEqual({ state: "done", detail: `Reinstalled widgets@${MARKET} from the org repo.` });
-  });
-
-  test("an org whose signed data this Mac does not trust yet leaves the move unrecorded, to run once it does", async () => {
-    const { ctx } = harness({ layout: 5, installed: { [defaultDir()]: [{ id: `widgets@${MARKET}`, enabled: true }] } });
-    // Any trust record makes the org signed on this Mac; with none for its branch, the org scope is held.
-    mkdirSync(join(home, ".mattstack", "rt", "trust", "acme"), { recursive: true });
-    writeFileSync(join(home, ".mattstack", "rt", "trust", "acme", "trial.json"), "{}");
-    const outcome = await teamPacksFromGitMigration.run(ctx);
-    expect(outcome.state).toBe("partial");
-    expect(outcome.detail).toContain("acme");
   });
 
   test("re-points the marketplace, then uninstalls and reinstalls each pack keeping scope and enabled state", async () => {

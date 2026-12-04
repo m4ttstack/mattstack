@@ -68,8 +68,6 @@ export interface FakeForgeOpts {
   keyScopeMissing?: boolean;
   /** GitLab only: the caller's access through a group, beside any project membership. */
   callerGroupLevel?: number;
-  /** GitLab only: the project lives in the personal namespace of the user named by the repo path's owner (acme), not a group. */
-  personalNamespace?: boolean;
 }
 
 type Exec = (argv: string[], opts?: Parameters<Probes["exec"]>[1]) => ExecResult;
@@ -407,7 +405,7 @@ export function fakeGitLab(opts: FakeForgeOpts): FakeForge {
     if (route === project) {
       const m = members.get(caller.toLowerCase());
       const own = m && !m.pending ? (m.gitlabLevel ?? GITLAB_LEVEL[m.level]) : 0;
-      return okJson({ id: 42, namespace: opts.personalNamespace ? { id: 3, kind: "user", path: "acme", full_path: "acme" } : { id: 7, kind: "group", path: "acme", full_path: "acme" }, default_branch: defaultBranch, permissions: { project_access: own > 0 ? { access_level: own } : null, group_access: opts.callerGroupLevel ? { access_level: opts.callerGroupLevel } : null } });
+      return okJson({ default_branch: defaultBranch, permissions: { project_access: own > 0 ? { access_level: own } : null, group_access: opts.callerGroupLevel ? { access_level: opts.callerGroupLevel } : null } });
     }
     if (method === "GET" && route === `${project}/members/all`) return okJson([...members.values()].map(row));
     if (method === "GET" && route === `${project}/members`) return okJson([...members.values()].filter((m) => !m.inherited).map(row));

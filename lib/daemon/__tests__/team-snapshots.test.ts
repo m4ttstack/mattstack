@@ -511,7 +511,7 @@ describe("startTeamSnapshots", () => {
       expect(order).toEqual(["write", "converge"]);
     });
 
-    for (const layout of [2, 7]) {
+    for (const layout of [2, 6]) {
       test(`a clone on layout ${layout}, which this rt does not read, keeps its folder, registration and installed packs`, async () => {
         const { onPulled, calls, order } = harness({ changed: true, layout, registered: { "/h/.claude": [{ name: "acme", source: "directory", path: "/h/.mattstack/orgs/acme" }] } });
         await onPulled();

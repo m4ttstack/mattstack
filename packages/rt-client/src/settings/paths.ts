@@ -35,11 +35,7 @@ export function teamSettingsPath(org: string, team: string): string {
  * `teamSettingsPath` and `userSettingsPath` above).
  */
 export function teamLocalPath(org: string): string {
-  return teamLocalPathUnder(home(), org);
-}
-
-export function teamLocalPathUnder(homeDir: string, org: string): string {
-  return join(homeDir, ".mattstack", "rt", "teams", `${org}.json`);
+  return join(home(), ".mattstack", "rt", "teams", `${org}.json`);
 }
 
 /**
@@ -57,12 +53,7 @@ export function orgsDir(): string {
 
 /** ~/.mattstack/orgs/<org>: the org clone. */
 export function orgDir(org: string): string {
-  return orgDirUnder(home(), org);
-}
-
-/** For callers that carry their own home (setup probes), so they never read the ambient HOME. */
-export function orgDirUnder(homeDir: string, org: string): string {
-  return join(homeDir, ".mattstack", "orgs", org);
+  return join(orgsDir(), org);
 }
 
 /** ~/.mattstack/teams: where org clones lived before the orgs root. Only the org.folder converge step, the org.folder row and home init may name it. */
@@ -79,19 +70,6 @@ export const ORG_STORE_REL = "mattstack/org/settings.org.jsonc";
 
 export function orgSettingsPath(org: string): string {
   return join(orgDir(org), ORG_STORE_REL);
-}
-
-/** A team folder's path inside an org clone, as git names it; served readers join it onto the root that serves the team. */
-export function teamFolderRel(team: string): string {
-  return `mattstack/teams/${team}`;
-}
-
-export function teamSettingsRel(team: string): string {
-  return `${teamFolderRel(team)}/settings.team.jsonc`;
-}
-
-export function teamPackRel(team: string): string {
-  return `${teamFolderRel(team)}/plugin`;
 }
 
 export function orgSecretsDir(org: string): string {

@@ -56,11 +56,11 @@
 
 import { homedir } from "os";
 import { activeTeamFrom } from "./active-team.ts";
-import { machineSettingsPath, orgDir, userSettingsPath } from "./paths.ts";
+import { machineSettingsPath, orgDir, orgSettingsPath, teamSettingsPath, userSettingsPath } from "./paths.ts";
 import { currentStoreName, readSection, renamedHeir, storeNameStatus, worstLabel, type OlderLabel, type OlderNameRead, type SectionRead } from "./migrate.ts";
 import { allDefs, getDef, isMigrated, validateValue, type SettingDef, type SettingScope } from "./registry-machinery.ts";
 import { checkSchema, type SchemaIssue } from "./schema.ts";
-import { listOrgs, readServedOrgStore, readServedTeamStore, readStore, TEAM_NAME_RE, type StoreFile } from "./stores.ts";
+import { listOrgs, readStore, TEAM_NAME_RE, type StoreFile } from "./stores.ts";
 
 // ─── Public types ────────────────────────────────────────────────────────────
 
@@ -275,10 +275,10 @@ function readStores(view: { team?: string | null } = {}): StoreBundle {
   if (orgs.length > 1) warnMultipleOrgs(orgs);
   const org = orgs[0];
   if (org === undefined) return { user, machine, orgName: null, org: null, team: null };
-  const orgStore = readServedOrgStore(org);
+  const orgStore = readStore(orgSettingsPath(org));
   if (typeof view.team === "string") assertTeamName(view.team);
   const team = view.team !== undefined ? view.team : activeTeamFrom(org, orgStore, user).team;
-  return { user, machine, orgName: org, org: orgStore, team: team === null ? null : readServedTeamStore(org, team) };
+  return { user, machine, orgName: org, org: orgStore, team: team === null ? null : readStore(teamSettingsPath(org, team)) };
 }
 
 let multiOrgWarned: string | null = null;

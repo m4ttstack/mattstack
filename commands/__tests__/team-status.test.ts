@@ -191,7 +191,6 @@ describe("teamStatus", () => {
       unownedDirty: [],
       pullIntervalSec: 300,
       relayFailed: false,
-      signing: null,
     });
   });
 
@@ -462,7 +461,6 @@ describe("teamStatus", () => {
       layoutHold: false,
       unownedDirty: [],
       pullIntervalSec: 300,
-      signing: null,
     });
     expect(relayReads).toBe(0);
   });

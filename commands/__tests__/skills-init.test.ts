@@ -10,7 +10,7 @@ import { UserActionableError } from "../../lib/errors.ts";
 import { renderPlain } from "../../lib/ui/out-plain.ts";
 import * as ui from "../../lib/ui/out.ts";
 import { captureSkills } from "../../lib/skills/__tests__/helpers.ts";
-import { UNSIGNED_LAYOUT } from "../../lib/team/__tests__/layouts.ts";
+import { ORG_LAYOUT } from "../../lib/team/org-marker.ts";
 
 describe("parseInitArgs", () => {
   test("defaults: cwd repo, no zone, no team, human output", () => {
@@ -47,14 +47,6 @@ describe("init outcome", () => {
     tryNext: "/acme:work <ticket>",
     published: { pushed: true as const, remote: "https://gitlab.example.com/acme/org.git" },
   } satisfies InitOutcome;
-
-  test("awaits-acceptance prints the publish step, then every step after acceptance in order, and its files as written", () => {
-    const text = renderPlain(initRefusalBlocks({ ok: false, refused: true, code: "awaits-acceptance", detail: "The acme pack is written, but acme's data is signed", next: "rt team publish --team acme", then: ["rt skills materialize --dir /work/api", "rt setup update --force"], wrote: ["mattstack/teams/acme/plugin"] }));
-    expect(text).toContain("next: rt team publish --team acme");
-    expect(text).toContain("note: After that, run rt skills materialize --dir /work/api, then rt setup update --force");
-    expect(text).not.toContain("fill these in");
-    expect(initJsonError({ ok: false, refused: true, code: "awaits-acceptance", detail: "d", next: "n", then: ["a", "b"] }).extra).toMatchObject({ then: ["a", "b"] });
-  });
 
   test("success names the pack, where things are, and what to try next", () => {
     const text = renderPlain(initOutcomeBlocks(okOutcome));
@@ -399,7 +391,7 @@ describe("skillsInit", () => {
     const HOME = "/h";
     const fs = memFs({
       [`${HOME}/.mattstack/orgs/acme/.git/config`]: "",
-      [`${HOME}/.mattstack/orgs/acme/mattstack/mattstack.jsonc`]: `{ "role": "org", "org": "acme", "layout": ${UNSIGNED_LAYOUT} }`,
+      [`${HOME}/.mattstack/orgs/acme/mattstack/mattstack.jsonc`]: `{ "role": "org", "org": "acme", "layout": ${ORG_LAYOUT} }`,
       [`${HOME}/.mattstack/orgs/acme/mattstack/org/settings.org.jsonc`]: `{ "board.gitlabHost": "gitlab.com", "board.projects": ["acme/api"] }`,
       [`${HOME}/.mattstack/orgs/acme/mattstack/teams/acme/settings.team.jsonc`]: `{}`,
       [`${HOME}/.mattstack/orgs/acme/mattstack/teams/acme/plugin/pack/skills.jsonc`]: "{}",
@@ -431,7 +423,7 @@ describe("skillsInit", () => {
     const HOME = "/h";
     const org = (slug: string) => ({
       [`${HOME}/.mattstack/orgs/${slug}/.git/config`]: "",
-      [`${HOME}/.mattstack/orgs/${slug}/mattstack/mattstack.jsonc`]: `{ "role": "org", "org": "${slug}", "layout": ${UNSIGNED_LAYOUT} }`,
+      [`${HOME}/.mattstack/orgs/${slug}/mattstack/mattstack.jsonc`]: `{ "role": "org", "org": "${slug}", "layout": ${ORG_LAYOUT} }`,
       [`${HOME}/.mattstack/orgs/${slug}/mattstack/org/settings.org.jsonc`]: `{ "board.gitlabHost": "gitlab.com" }`,
       [`${HOME}/.mattstack/orgs/${slug}/mattstack/teams/widgets/settings.team.jsonc`]: `{}`,
     });
@@ -451,7 +443,7 @@ describe("skillsInit", () => {
     const HOME = "/h";
     const fs = memFs({
       [`${HOME}/.mattstack/orgs/acme/.git/config`]: "",
-      [`${HOME}/.mattstack/orgs/acme/mattstack/mattstack.jsonc`]: `{ "role": "org", "org": "acme", "layout": ${UNSIGNED_LAYOUT} }`,
+      [`${HOME}/.mattstack/orgs/acme/mattstack/mattstack.jsonc`]: `{ "role": "org", "org": "acme", "layout": ${ORG_LAYOUT} }`,
       [`${HOME}/.mattstack/orgs/acme/mattstack/org/settings.org.jsonc`]: `{ "board.gitlabHost": "gitlab.com" }`,
       [`${HOME}/.mattstack/orgs/acme/mattstack/teams/acme/settings.team.jsonc`]: `{}`,
     });
@@ -463,7 +455,7 @@ describe("skillsInit", () => {
     const HOME = "/h";
     const fs = memFs({
       [`${HOME}/.mattstack/orgs/acme/.git/config`]: "",
-      [`${HOME}/.mattstack/orgs/acme/mattstack/mattstack.jsonc`]: `{ "role": "org", "org": "acme", "layout": ${UNSIGNED_LAYOUT} }`,
+      [`${HOME}/.mattstack/orgs/acme/mattstack/mattstack.jsonc`]: `{ "role": "org", "org": "acme", "layout": ${ORG_LAYOUT} }`,
       [`${HOME}/.mattstack/orgs/acme/mattstack/org/settings.org.jsonc`]: `{}`,
       [`${HOME}/.mattstack/orgs/acme/mattstack/teams/acme/settings.team.jsonc`]: `{}`,
     });
@@ -481,7 +473,7 @@ describe("skillsInit", () => {
     const HOME = "/h";
     const fs = memFs({
       [`${HOME}/.mattstack/orgs/acme/.git/config`]: "",
-      [`${HOME}/.mattstack/orgs/acme/mattstack/mattstack.jsonc`]: `{ "role": "org", "org": "acme", "layout": ${UNSIGNED_LAYOUT} }`,
+      [`${HOME}/.mattstack/orgs/acme/mattstack/mattstack.jsonc`]: `{ "role": "org", "org": "acme", "layout": ${ORG_LAYOUT} }`,
       [`${HOME}/.mattstack/orgs/acme/mattstack/org/settings.org.jsonc`]: `{ "board.gitlabHost": "gitlab.com" }`,
       [`${HOME}/.mattstack/orgs/acme/mattstack/teams/acme/settings.team.jsonc`]: `{}`,
     });
@@ -549,7 +541,7 @@ describe("skillsInit", () => {
     const HOME = "/h";
     const fs = memFs({
       [`${HOME}/.mattstack/orgs/acme/.git/config`]: "",
-      [`${HOME}/.mattstack/orgs/acme/mattstack/mattstack.jsonc`]: `{ "role": "org", "org": "acme", "layout": ${UNSIGNED_LAYOUT} }`,
+      [`${HOME}/.mattstack/orgs/acme/mattstack/mattstack.jsonc`]: `{ "role": "org", "org": "acme", "layout": ${ORG_LAYOUT} }`,
       [`${HOME}/.mattstack/orgs/acme/mattstack/org/settings.org.jsonc`]: `{ "board.gitlabHost": "gitlab.com", "board.projects": [] }`,
       [`${HOME}/.mattstack/orgs/acme/mattstack/teams/acme/settings.team.jsonc`]: `{}`,
       [`${HOME}/.mattstack/orgs/acme/.claude-plugin/marketplace.json`]: `{ "name": "acme-market", "owner": { "name": "acme" }, "plugins": [] }`,
@@ -594,7 +586,7 @@ describe("skillsInit", () => {
     const HOME = "/h";
     const fs = memFs({
       [`${HOME}/.mattstack/orgs/acme/.git/config`]: "",
-      [`${HOME}/.mattstack/orgs/acme/mattstack/mattstack.jsonc`]: `{ "role": "org", "org": "acme", "layout": ${UNSIGNED_LAYOUT} }`,
+      [`${HOME}/.mattstack/orgs/acme/mattstack/mattstack.jsonc`]: `{ "role": "org", "org": "acme", "layout": ${ORG_LAYOUT} }`,
       [`${HOME}/.mattstack/orgs/acme/mattstack/org/settings.org.jsonc`]: `{ "board.gitlabHost": "gitlab.com", "board.projects": [] }`,
       [`${HOME}/.mattstack/orgs/acme/mattstack/teams/acme/settings.team.jsonc`]: `{}`,
       [`${HOME}/.mattstack/orgs/acme/.claude-plugin/marketplace.json`]: `{ "name": "acme-market", "owner": { "name": "acme" }, "plugins": [] }`,

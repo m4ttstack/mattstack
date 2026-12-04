@@ -27,10 +27,11 @@ refused unless this Mac's role owns the file
 `docs/superpowers/specs/2026-10-01-org-and-teams-design.md` for the layout,
 selection and ownership rules.
 
-From layout 6 the org's data is signed (`docs/superpowers/specs/2026-12-01-signed-org-data-design.md`; "Signed org data" in `docs/settings-architecture.md`).
 The org store is guarded by `orgStoreChangeRefusal`
 (`packages/rt-client/src/settings/org-store-guard.ts`) in `setSetting`,
-`publishTeam` and the daemon's auto-commit scope: below layout 6 a team owner may change only which of their own teams people are on (from 6, only org admins and owners move people), and only an org owner may change `owners`. A team owner may append or remove their own team on a member's
+`publishTeam` and the daemon's auto-commit scope: a team owner may change
+only which of their own teams people are on, and only an org owner may change
+`owners`. A team owner may append or remove their own team on a member's
 list but never reorder it, since the first team is the start team. For every
 role the guard refuses a pending change whose `mattstack.org` roles block is
 malformed (admins and owners must be lists of usernames, teams an object);
@@ -100,13 +101,13 @@ forge access, and refuses a copy behind `dataBranchTip`. The `org.main` row
 CI or other tooling on the host repo.
 `rt team branch use <name>` (`lib/team/trial-branch.ts`; org admins and
 owners) switches the clone in place to a trial branch and records it in
-the team-local record. On a layout 4, 5 or 6 clone a missing branch is made from
+the team-local record. On a layout 4 or 5 clone a missing branch is made from
 the data branch's published tip; on a layout 3 clone only an existing
 branch holding the org store is accepted (a script `--no-pointer` trial),
-since there is no data branch to start from; a new trial of a signed org re-signs every scope for its own name, so it needs this Mac's trust record and key (`trial-branch-unsigned`). A target is a trial unless it
+since there is no data branch to start from. A target is a trial unless it
 is the data branch origin `main`'s pointer names, or `main` itself when it
 names none, so `rt team branch use main` (layout 3) or `rt team branch use
-<dataBranch>` (layout 4, 5 or 6) returns and clears the trial, leaving unpushed
+<dataBranch>` (layout 4 or 5) returns and clears the trial, leaving unpushed
 trial commits on the local trial branch (`leave`), never carried; going back
 resumes them (`keepLocal`). `rt team status --json` carries `trial`. The trial flow is
 the script with `--data-branch <trial> --no-pointer --write`, then `rt team
@@ -142,9 +143,8 @@ marker rt writes carries an explicit `layout`: `rt team create` writes
 a pointer `main` refuses lands on `<data branch>-pointer`), and
 `scripts/move-to-block-packs.ts` writes 5 on the checked-out branch, keeping
 `dataBranch`, once every pack is in block form (no pointer on `main`).
-`scripts/move-to-signed-data.ts` writes 6 and signs every scope in the same
-commit. `ORG_LAYOUT` in `lib/team/org-marker.ts` is 6 (signed org data);
-layouts 3, 4, 5 and 6 (`READABLE_LAYOUTS`) share every path, so all four are readable. It moves only with a breaking change to the repo's shape or to the shared settings' shape, never with a
+`ORG_LAYOUT` in `lib/team/org-marker.ts` is 5 (block packs); layouts 3, 4
+and 5 (`READABLE_LAYOUTS`) share every path, so all three are readable. It moves only with a breaking change to the repo's shape or to the shared settings' shape, never with a
 release; the admin's runbook for such a change is the `rt-settings` skill
 (`skills/rt-settings/SKILL.md`, "Changing the org repo's layout"). `orgLayoutState` (`lib/team/org-layout.ts`) is the one classifier
 every reader uses, and it shares `pickOrgClone` with `readZonesFrom`: a clone
@@ -174,11 +174,11 @@ move, as does a local copy of the data branch holding commits origin lacks
 (the move never resets it). The `org.layout` row names the first three; a
 clash or such a branch shows only when the move tries (`moveBlocker` cannot
 see it), in `rt team pull`, the setup update and the daemon log. `team.sync` gives a held clone
-no remedy. After every pull that moves a clone, or a signed pull that changes
-where a scope serves from, the daemon converges (`createOnPulled` in
+no remedy. After every
+pull that moves a clone the daemon converges (`createOnPulled` in
 `lib/daemon/team-snapshots.ts`), then runs `composePullHooks` over the
 intercept hook, `createMaterializePullHook` and `createToolNoticePullHook`.
-Any other pull that finds nothing new runs only the tool-notice hook, through
+A pull that finds nothing new runs only the tool-notice hook, through
 `afterUpToDatePull`.
 The old `~/.mattstack/teams/` root is legacy: `lib/__tests__/no-legacy-teams-root.test.ts`
 keeps it out of source, and the `org.folder` step of `rt setup update` moves a

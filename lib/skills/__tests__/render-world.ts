@@ -2,7 +2,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { skillsCompile } from "../../../commands/skills.ts";
-import { UNSIGNED_LAYOUT } from "../../team/__tests__/layouts.ts";
+import { ORG_LAYOUT } from "../../team/org-marker.ts";
 import { captureSkills } from "./helpers.ts";
 import type { MaterializeFs } from "../materialize.ts";
 
@@ -40,7 +40,7 @@ export function renderWorld(made: string[], opts: { husks?: boolean } = {}) {
   const mattstackRoot = join(home, ".mattstack");
   const orgDir = join(mattstackRoot, "orgs", "acme");
   writeFile(join(orgDir, ".git", "config"), "");
-  writeFile(join(orgDir, "mattstack", "mattstack.jsonc"), JSON.stringify({ role: "org", org: "acme", layout: UNSIGNED_LAYOUT }));
+  writeFile(join(orgDir, "mattstack", "mattstack.jsonc"), JSON.stringify({ role: "org", org: "acme", layout: ORG_LAYOUT }));
   writeFile(join(orgDir, "mattstack", "org", "settings.org.jsonc"), JSON.stringify({ "board.gitlabHost": "https://gitlab.example.com", "board.projects": ["acme/widgets"] }));
   const teamDir = join(orgDir, "mattstack", "teams", "widgets");
   writeFile(join(teamDir, "settings.team.jsonc"), "{}");

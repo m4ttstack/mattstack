@@ -8,37 +8,6 @@ export type PendingEntry =
     }
   | { path: string; heldBack?: true };
 
-/** Why a signed org's scope is held, as `rt team status --json`'s `signing.held` names it. */
-export type SigningHeldReason =
-  | 'tampered'
-  | 'stale-signer'
-  | 'rewound'
-  | 'restore-stopped'
-  | 'waiting'
-  | 'cant-bridge'
-  | 'unverifiable';
-
-/** What clears a held scope: a review, an anchor, an adopt, a recover, waiting, or nothing the person runs. */
-export type SigningClears =
-  'review' | 'anchor' | 'adopt' | 'recover' | 'wait' | 'none';
-
-export interface SigningHeldScope {
-  scope: 'org' | `team:${string}`;
-  reason: SigningHeldReason;
-  since: string;
-  by: { name: string; verified: boolean } | null;
-  files: string[];
-  clears: SigningClears;
-}
-
-/** A signed org's state on this Mac; `null` on an unsigned org. */
-export interface SigningStatusJson {
-  anchored: boolean;
-  held: SigningHeldScope[];
-  /** Scopes whose saved changes wait because the signing step held them. */
-  pushWaitsOn: ('org' | `team:${string}`)[];
-}
-
 /** The fields of `rt team status --json` the sync pill reads. */
 export interface TeamStatusJson {
   branch: string | null;
@@ -55,8 +24,6 @@ export interface TeamStatusJson {
   layoutHold: boolean;
   unownedDirty: string[];
   pullIntervalSec: number;
-  /** Absent when rt could not read it (or is older than signed org data), `null` on an unsigned org. */
-  signing?: SigningStatusJson | null;
 }
 
 export type StuckReason =

@@ -17,7 +17,6 @@ function sampleManifest(): Manifest {
         { path: "mattstack/teams/widgets/settings.team.jsonc", mode: "100755", sha256: "c".repeat(64) },
       ],
       signer: { username: "dev2", fingerprint: "SHA256:abc" },
-      generation: "e".repeat(64),
     },
     sig: "-----BEGIN SSH SIGNATURE-----\nxyz\n-----END SSH SIGNATURE-----\n",
   };
@@ -100,20 +99,6 @@ describe("manifest", () => {
       expect(parseManifest(JSON.stringify(bad))).toBeNull();
     expect(parseManifest("{")).toBeNull();
     expect(parseManifest("null")).toBeNull();
-  });
-
-  test("a team manifest names the org link that added the team, and an org manifest names none", () => {
-    const { generation: _, ...noGeneration } = sampleManifest().body;
-    const org = { ...noGeneration, scope: "org" as const, files: [{ path: "mattstack/org/settings.org.jsonc", mode: "100644" as const, sha256: "b".repeat(64) }] };
-    expect(parseManifest(JSON.stringify({ ...sampleManifest(), body: org }))).not.toBeNull();
-    for (const bad of [
-      { ...sampleManifest(), body: noGeneration },
-      withBody({ generation: "E".repeat(64) }),
-      withBody({ generation: "" }),
-      withBody({ generation: null as unknown as string }),
-      { ...sampleManifest(), body: { ...org, generation: "e".repeat(64) } },
-    ])
-      expect(parseManifest(JSON.stringify(bad))).toBeNull();
   });
 
   test("accepts only the armor ssh-keygen writes, so one signature cannot hash as two links", () => {

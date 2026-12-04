@@ -1,5 +1,4 @@
 import { UserActionableError } from "../errors.ts";
-import { isAnchor, type Anchor } from "./signing/anchor.ts";
 import type { InvitePointer } from "../setup/intent.ts";
 import { validBranch } from "./org-marker.ts";
 
@@ -224,8 +223,7 @@ function assertInvitePointerShape(value: unknown): asserts value is InvitePointe
     typeof p.owner === "string" &&
     typeof p.forge === "string" &&
     typeof p.createdAt === "string" &&
-    (p.dataBranch === undefined || (typeof p.dataBranch === "string" && validBranch(p.dataBranch))) &&
-    (p.anchor === undefined || isAnchor(p.anchor));
+    (p.dataBranch === undefined || (typeof p.dataBranch === "string" && validBranch(p.dataBranch)));
   if (!ok) {
     throw new UserActionableError("invite-unreadable", "invite pointer payload is malformed");
   }
@@ -251,17 +249,6 @@ export async function seal(pointer: InvitePointer, key: Uint8Array, idHex: strin
 export async function open(ciphertextB64: string, key: Uint8Array, idHex: string): Promise<InvitePointer> {
   const parsed = await openJson(ciphertextB64, key, parseIdHex(idHex));
   assertInvitePointerShape(parsed);
-  return parsed;
-}
-
-/** An anchor rides the same fresh-key code as an invite, with no invite around it. */
-export async function sealAnchor(anchor: Anchor, key: Uint8Array, idHex: string): Promise<string> {
-  return sealJson(anchor, key, parseIdHex(idHex));
-}
-
-export async function openAnchor(ciphertextB64: string, key: Uint8Array, idHex: string): Promise<Anchor> {
-  const parsed = await openJson(ciphertextB64, key, parseIdHex(idHex));
-  if (!isAnchor(parsed)) throw new UserActionableError("anchor-unreadable", "That anchor could not be read", {}, { why: "Ask the admin who sent it for a fresh one." });
   return parsed;
 }
 

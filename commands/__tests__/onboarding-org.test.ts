@@ -25,7 +25,6 @@ import { updateTeamLocal } from "../../lib/team/team-local.ts";
 import type { InvitePointer } from "../../lib/setup/intent.ts";
 import { teamUse, type TeamDeps } from "../team.ts";
 import * as out from "../../lib/ui/out.ts";
-import { UNSIGNED_LAYOUT } from "../../lib/team/__tests__/layouts.ts";
 
 const REMOTE = "https://github.com/acme/org.git";
 const PENDING_MAIN = "a".repeat(40);
@@ -189,7 +188,7 @@ function relayServing(pointer: InvitePointer): RelayClient {
 const NO_RELAY = relayServing(POINTER);
 
 async function context(p: Probes, events: ApplyEvent[], opts: { relay?: RelayClient; update?: true } = {}): Promise<ApplyContext> {
-  const ctx = await createApplyContext({
+  return createApplyContext({
     probes: p,
     emit: (event) => { events.push(event); },
     secrets: SECRETS,
@@ -198,9 +197,6 @@ async function context(p: Probes, events: ApplyEvent[], opts: { relay?: RelayCli
     secretPresence: { has: async () => null },
     flags: { nonInteractive: true, teamOfOne: false, ci: false, ...(opts.update ? { update: true as const } : {}) },
   });
-  // An unsigned org: these tests drive onboarding's steps, not signing. Set on the context the steps update.
-  ctx.createLayout = UNSIGNED_LAYOUT;
-  return ctx;
 }
 
 function settled(events: ApplyEvent[], id: string): { state: string; detail?: string; remedy?: string } | undefined {
@@ -251,7 +247,7 @@ describe("onboarding in an org", () => {
   test("create: roles wait for the forge login, then the creator is admin, owner and on the roster with the first team active", async () => {
     const p = probes();
     login = null;
-    const first = await createTeam(p, { name: "Acme", remote: REMOTE, others: false }, SECRETS.ageKeySeam, { forgeLogin, forgeToken: async () => null, layout: UNSIGNED_LAYOUT });
+    const first = await createTeam(p, { name: "Acme", remote: REMOTE, others: false }, SECRETS.ageKeySeam, { forgeLogin, forgeToken: async () => null });
     expect(first.rolesDeferred).toBe(true);
     expect(readForgeUsername("acme")).toBeNull();
 

@@ -6,29 +6,9 @@ export const KEYS_REL = "mattstack/org/keys.json";
 
 const HEX64 = /^[0-9a-f]{64}$/;
 const MODES: readonly string[] = ["100644", "100755"];
-const BODY_KEYS = ["v", "org", "branch", "scope", "seq", "prev", "files", "signer"] as const;
 
 export function manifestPath(scope: ScopeId): string {
   return scope === "org" ? "mattstack/manifest.json" : `mattstack/teams/${scope.slice("team:".length)}/manifest.json`;
-}
-
-/** The scope whose manifest sits at `path`, or null for any other path. */
-export function scopeOfManifestPath(path: string): ScopeId | null {
-  if (path === manifestPath("org")) return "org";
-  const team = /^mattstack\/teams\/([^/]+)\/manifest\.json$/.exec(path)?.[1];
-  return team !== undefined && TEAM_NAME_RE.test(team) && manifestPath(`team:${team}`) === path ? `team:${team}` : null;
-}
-
-/** The paths whose mode or content differ between two file lists. */
-export function changedPaths(a: FileEntry[], b: FileEntry[]): string[] {
-  const key = (f: FileEntry) => `${f.mode} ${f.sha256}`;
-  const before = new Map(a.map((f) => [f.path, key(f)]));
-  const after = new Map(b.map((f) => [f.path, key(f)]));
-  return [...new Set([...before.keys(), ...after.keys()])].filter((p) => before.get(p) !== after.get(p)).sort();
-}
-
-export function sameFiles(a: FileEntry[], b: FileEntry[]): boolean {
-  return changedPaths(a, b).length === 0;
 }
 
 /** Byte order of the UTF-8 paths, the order git lists a tree in. */
@@ -94,10 +74,8 @@ export function parseManifest(text: string): Manifest | null {
   }
   if (!exactKeys(raw, ["body", "sig"]) || typeof raw.sig !== "string" || !canonicalArmor(raw.sig)) return null;
   const b = raw.body;
-  if (!isRecord(b) || !isScope(b.scope)) return null;
-  if (!exactKeys(b, b.scope === "org" ? BODY_KEYS : [...BODY_KEYS, "generation"])) return null;
-  if (b.scope !== "org" && (typeof b.generation !== "string" || !HEX64.test(b.generation))) return null;
-  if (b.v !== 1 || !nonEmpty(b.branch)) return null;
+  if (!exactKeys(b, ["v", "org", "branch", "scope", "seq", "prev", "files", "signer"])) return null;
+  if (b.v !== 1 || !nonEmpty(b.branch) || !isScope(b.scope)) return null;
   if (!exactKeys(b.org, ["host", "path"]) || !nonEmpty(b.org.host) || !nonEmpty(b.org.path)) return null;
   if (typeof b.seq !== "number" || !Number.isSafeInteger(b.seq) || b.seq < 1) return null;
   if (b.seq === 1 ? b.prev !== null : typeof b.prev !== "string" || !HEX64.test(b.prev)) return null;

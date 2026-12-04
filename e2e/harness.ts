@@ -83,8 +83,6 @@ export function rtEnv(home: string, extra: Record<string, string> = {}, skipSetu
     // Most e2e commands run with no daemon and expect it gone at once; without
     // this each would wait out the restart retry. A test of the retry sets its own.
     RT_DAEMON_RETRY_BUDGET_MS: "0",
-    // Marks the binary a test run, so its keychain seam refuses the login keychain, which no temp HOME isolates.
-    NODE_ENV: "test",
     ...extra,
   };
 

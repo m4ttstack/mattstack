@@ -9,10 +9,6 @@
  * a real "not a collaborator", which only a caller with push can see on
  * GitHub. GitLab shows the member list to every member, so there a 404 to
  * a Reporter or Guest is a real non-member.
- *
- * GitLab shows a personal namespace's owner as Maintainer (40) on projects
- * made before it showed them as Owner, though they hold Owner's rights, so
- * on a project in a personal namespace its owner reads as admin.
  */
 
 import type { Probes } from "../../setup/probes.ts";
@@ -61,20 +57,6 @@ function githubPermission(body: unknown): Known | null {
 }
 
 const callerLevels = new WeakMap<ForgeRef, Promise<RepoLevel>>();
-const namespaceOwners = new WeakMap<ForgeRef, Promise<string | null>>();
-
-/** The user whose personal namespace holds the GitLab project; null for a group's project or when GitLab does not say. */
-function personalNamespaceOwner(p: Probes, ref: ForgeRef): Promise<string | null> {
-  const cached = namespaceOwners.get(ref);
-  if (cached) return cached;
-  const asked = forgeCall(p, ref, { method: "GET", path: repoPath(ref) }).then((r) => {
-    const ns = r.code === 0 ? (parseJson(r.stdout) as { namespace?: { kind?: unknown; path?: unknown } } | null)?.namespace : undefined;
-    if (r.code !== 0) namespaceOwners.delete(ref);
-    return ns?.kind === "user" && typeof ns.path === "string" ? ns.path.toLowerCase() : null;
-  });
-  namespaceOwners.set(ref, asked);
-  return asked;
-}
 
 /** `keep`: the level came from the forge's own answer, so it holds for the life of the ref. A refusal or an outage is asked again next time. */
 async function readCallerLevel(p: Probes, ref: ForgeRef): Promise<{ level: RepoLevel; keep: boolean }> {
@@ -131,7 +113,6 @@ export async function repoLevel(p: Probes, ref: ForgeRef, username: string): Pro
   const body = parseJson(r.stdout) as { access_level?: unknown; membership_state?: unknown } | null;
   if (body === null || typeof body.access_level !== "number") return "unknown";
   if (body.membership_state !== undefined && body.membership_state !== "active") return "none";
-  if (body.access_level >= 40 && body.access_level < 50 && (await personalNamespaceOwner(p, ref)) === username.toLowerCase()) return "admin";
   return gitlabLevel(body.access_level);
 }
 

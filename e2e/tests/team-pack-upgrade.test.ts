@@ -27,8 +27,7 @@ import { convergePackCache } from "../../lib/setup/pack-cache.ts";
 import { readSetupState, updateSetupState } from "../../lib/setup/state.ts";
 import { setSetting, setSettingsNoticeSink } from "../../lib/settings/write.ts";
 import { PERSONAL_MARK } from "../../lib/skills/disable-model-invocation-line.ts";
-import { POINTER_REL, pointerText } from "../../lib/team/org-marker.ts";
-import { UNSIGNED_LAYOUT } from "../../lib/team/__tests__/layouts.ts";
+import { ORG_LAYOUT, POINTER_REL, pointerText } from "../../lib/team/org-marker.ts";
 import { orgLayoutState } from "../../lib/team/org-layout.ts";
 import { ORG_STORE_REL } from "../../packages/rt-client/src/settings/paths.ts";
 import { createOnPulled } from "../../lib/daemon/team-snapshots.ts";
@@ -193,13 +192,13 @@ describe.skipIf(!enabled)("team pack upgrade: directory-source member to the gen
     // The org clone as a member has it today: `main` holding only the pointer, the data branch checked out with the org store, layout 5, the team record naming the branch.
     mkdirSync(clone, { recursive: true });
     git(["init", "-q", "-b", "main"]);
-    writeFileSync(join(clone, POINTER_REL), pointerText(ORG, DATA_BRANCH, UNSIGNED_LAYOUT));
+    writeFileSync(join(clone, POINTER_REL), pointerText(ORG, DATA_BRANCH, ORG_LAYOUT));
     git(["add", "-A"]);
     git(["commit", "-qm", "pointer"]);
     git(["checkout", "-q", "--orphan", DATA_BRANCH]);
     git(["rm", "-q", "-r", "--cached", "."]);
     rmSync(join(clone, POINTER_REL));
-    writeJson(join(clone, "mattstack/mattstack.jsonc"), { role: "org", org: ORG, layout: UNSIGNED_LAYOUT, dataBranch: DATA_BRANCH });
+    writeJson(join(clone, "mattstack/mattstack.jsonc"), { role: "org", org: ORG, layout: ORG_LAYOUT, dataBranch: DATA_BRANCH });
     writeJson(join(clone, ORG_STORE_REL), {});
     writeJson(join(clone, ".claude-plugin/marketplace.json"), {
       name: ORG,
@@ -241,7 +240,7 @@ describe.skipIf(!enabled)("team pack upgrade: directory-source member to the gen
   });
 
   test("fixture: the org reads as a ready layout-5 org", () => {
-    expect(orgLayoutState(probes())).toEqual({ kind: "ready", slug: ORG, layout: UNSIGNED_LAYOUT });
+    expect(orgLayoutState(probes())).toEqual({ kind: "ready", slug: ORG, layout: ORG_LAYOUT });
   });
 
   test("fixture: the old directory-source install is what claude reports", () => {

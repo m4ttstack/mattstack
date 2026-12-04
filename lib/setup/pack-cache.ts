@@ -10,7 +10,7 @@ import { resolveTool } from "../deps/resolve.ts";
 import { stripJsonc } from "../jsonc.ts";
 import { activeTeamFor } from "../team/active-team.ts";
 import { FLOOR_REL, readFloor, runnableEngine } from "../engine-floor.ts";
-import { packRefs, readRef, refForPath } from "./generated-marketplace.ts";
+import { generatedMarketplaceRef } from "./generated-marketplace.ts";
 import { admit, installArgs, PACK_EXEC_TIMEOUT_MS, updateArgs, type Admitted } from "./plugin-calls.ts";
 import type { ExecResult, Probes } from "./probes.ts";
 import { claudeConfigDirs } from "./tools-install.ts";
@@ -116,10 +116,9 @@ async function showAt(p: Pick<Probes, "exec">, clone: string, ref: string, path:
  * manifest or floor git could not read). Callers must treat that as
  * "outside the converge", never as a version mismatch.
  *
- * The org file, each version and each floor are read at the ref Claude
- * installs from through the generated marketplace (packRefs: the data branch,
- * or on a signed org each scope's accepted pin): a working tree ahead of it
- * must not read as an update Claude can never land.
+ * The org file, each version and each floor are read at the org's data
+ * branch, the ref Claude installs from through the generated marketplace: a
+ * working tree ahead of it must not read as an update Claude can never land.
  *
  * `only` unset serves every entry; a name serves that pack alone; null serves
  * none, for a Mac on no team.
@@ -127,12 +126,8 @@ async function showAt(p: Pick<Probes, "exec">, clone: string, ref: string, path:
 export async function readServedPacks(p: Pick<Probes, "readFile" | "home" | "exec">, slug: string, opts: { only?: string | null } = {}): Promise<ServedPacks> {
   const clone = teamCloneDir(p.home, slug);
   const path = join(clone, ".claude-plugin", "marketplace.json");
-  // A signed org's packs are read where they install from: each scope's pin, never the tip.
-  const refs = packRefs(p, slug);
-  const ref = refs.marketplace;
-  if (ref === null) return { packs: [], error: null };
-  const pluginRef = refForPath(refs);
-  const shown = await showAt(p, clone, readRef(refs, ref), ".claude-plugin/marketplace.json");
+  const ref = generatedMarketplaceRef(p, clone);
+  const shown = await showAt(p, clone, ref, ".claude-plugin/marketplace.json");
   if (shown.kind === "missing") return { packs: [], error: null };
   if (shown.kind === "unreadable") return { packs: [], error: `git could not read ${path} on ${ref}` };
 
@@ -157,11 +152,9 @@ export async function readServedPacks(p: Pick<Probes, "readFile" | "home" | "exe
       const rel = typeof entry.source === "string" ? sourceRel(entry.source) : null;
       if (rel === null) return unknown;
       const at = (file: string): string => (rel === "" ? file : `${rel}/${file}`);
-      const packRef = pluginRef(rel);
-      if (packRef === null) return unknown;
-      const [manifest, floorShown] = await Promise.all([showAt(p, clone, readRef(refs, packRef), at(".claude-plugin/plugin.json")), showAt(p, clone, readRef(refs, packRef), at(FLOOR_REL))]);
+      const [manifest, floorShown] = await Promise.all([showAt(p, clone, ref, at(".claude-plugin/plugin.json")), showAt(p, clone, ref, at(FLOOR_REL))]);
       if (manifest.kind === "unreadable" || floorShown.kind === "unreadable") return unknown;
-      const floor = readFloor(() => (floorShown.kind === "text" ? floorShown.text : null), `${packRef}:${rel === "" ? "." : rel}`);
+      const floor = readFloor(() => (floorShown.kind === "text" ? floorShown.text : null), `${ref}:${rel === "" ? "." : rel}`);
       return { id, name: entry.name, servedVersion: parseVersion(manifest.kind === "text" ? manifest.text : null), floor };
     }),
   );

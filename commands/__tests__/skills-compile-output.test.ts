@@ -11,7 +11,7 @@ import { childEnv } from "../../lib/subprocess.ts";
 import { renderPlain } from "../../lib/ui/out-plain.ts";
 import * as out from "../../lib/ui/out.ts";
 import { originOfDir } from "../../lib/skills/origin.ts";
-import { UNSIGNED_LAYOUT } from "../../lib/team/__tests__/layouts.ts";
+import { ORG_LAYOUT } from "../../lib/team/org-marker.ts";
 import { compileBlocks, compileFailure, misplacedFailure, skillsCompile, staleEngineFailure } from "../skills.ts";
 
 const PIPELINE_FIX = join(import.meta.dir, "..", "..", "lib", "skills", "__tests__", "fixtures", "compile-native");
@@ -188,7 +188,7 @@ describe("the compiled lock", () => {
     put(join(mattstackDir, "plugins", "mattstack", ".claude-plugin", "plugin.json"), JSON.stringify({ version: "1.0.0" }));
     const orgRoot = join(mattstackDir, "orgs", "acme");
     put(join(orgRoot, ".git", "config"), "");
-    put(join(orgRoot, "mattstack", "mattstack.jsonc"), JSON.stringify({ role: "org", org: "acme", layout: UNSIGNED_LAYOUT }));
+    put(join(orgRoot, "mattstack", "mattstack.jsonc"), JSON.stringify({ role: "org", org: "acme", layout: ORG_LAYOUT }));
     const baseDir = join(orgRoot, "mattstack", "org", "packs", "acme-base");
     put(join(baseDir, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "acme-base", version: "0.1.0" }));
     put(join(baseDir, "pack", "skills.jsonc"), JSON.stringify({ base: true }));

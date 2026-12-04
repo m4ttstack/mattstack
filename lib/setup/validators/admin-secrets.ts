@@ -18,8 +18,9 @@ import { ADMIN_PATH_REGEX, parseSopsRules } from "../../secrets/team-store.ts";
 import { parseStoreText } from "../../settings/stores.ts";
 import { adminKeysIn } from "../../team/admin-secrets.ts";
 import { boardEnvValue } from "../../team/board-token.ts";
-import { servedOrgPath, servedOrgStoreFile } from "../../team/served.ts";
+import { orgStoreFile } from "../../team/org-store.ts";
 import { roleFor } from "../../team/roles.ts";
+import { orgDirUnder } from "../../rt-paths.ts";
 import { row, type Action, type Row } from "../contract.ts";
 import type { Probes } from "../probes.ts";
 import { discoverOrgs } from "../team-settings.ts";
@@ -69,9 +70,9 @@ function sameKeys(a: string[], b: string[]): boolean {
 
 export async function adminSecretsRow(p: Probes, org: string, secrets: SecretPresence): Promise<Row | null> {
   if (!isOrgAdmin(roleFor(p, org))) return null;
-  const file = servedOrgStoreFile(p.home, org);
-  const raw = file === null ? null : p.readFile(file);
-  const want = adminKeysIn(raw === null || file === null ? {} : parseStoreText(file, raw).global).keys;
+  const file = orgStoreFile(p.home, org);
+  const raw = p.readFile(file);
+  const want = adminKeysIn(raw === null ? {} : parseStoreText(file, raw).global).keys;
   const verdict = await lockVerdict(p, org, secrets, want);
   if (verdict?.status !== "needs-you") return verdict;
   const key = await secrets.ownAgeKey?.().catch(() => null);
@@ -91,8 +92,7 @@ async function ownTokens(p: Probes, secrets: SecretPresence): Promise<OwnToken[]
 }
 
 async function lockVerdict(p: Probes, org: string, secrets: SecretPresence, want: string[]): Promise<Row | null> {
-  const sopsPath = servedOrgPath(p.home, org, ".sops.yaml");
-  const sops = sopsPath === null ? null : p.readFile(sopsPath);
+  const sops = p.readFile(join(orgDirUnder(p.home, org), ".sops.yaml"));
   const locked = (sops === null ? null : parseSopsRules(sops))?.find((r) => r.pathRegex === ADMIN_PATH_REGEX)?.recipients ?? null;
   if (locked !== null && !sameKeys(want, locked)) {
     return row({ ...BASE, status: "needs-you", detail: "The org's owners and admins changed since its admin-only secrets were last locked to them", action: ADMIN_SECRETS_SYNC_STEPS });

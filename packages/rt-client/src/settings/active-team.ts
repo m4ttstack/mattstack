@@ -5,12 +5,12 @@
  */
 
 import { readFileSync } from "fs";
+import { join } from "path";
 import { parse, type ParseError } from "jsonc-parser";
 import { readSection } from "./migrate.ts";
-import { teamPackRel, userSettingsPath } from "./paths.ts";
+import { orgSettingsPath, teamPackDir, userSettingsPath } from "./paths.ts";
 import { getDef } from "./registry-machinery.ts";
-import { currentOrg, listServedTeamFolders, readServedOrgStore, readStore, TEAM_NAME_RE, type StoreFile } from "./stores.ts";
-import { servedTeamPath } from "./trust-serve.ts";
+import { currentOrg, listTeamFolders, readStore, TEAM_NAME_RE, type StoreFile } from "./stores.ts";
 import { readForgeUsername } from "./team-local-read.ts";
 
 export interface RosterEntry {
@@ -99,7 +99,7 @@ export function activeTeamFrom(org: string, orgStore: StoreFile, userStore: Stor
     username,
     roster: rosterFrom(orgStore),
     setting: typeof setting === "string" ? setting : undefined,
-    teamFolders: () => listServedTeamFolders(org),
+    teamFolders: () => listTeamFolders(org),
   });
   return { org, username, ...decision };
 }
@@ -112,22 +112,22 @@ export function activeTeam(): ActiveTeam {
 
 /** This Mac's team in a named org, chosen the way activeTeam chooses it in the current one. */
 export function activeTeamIn(org: string): ActiveTeam {
-  return activeTeamFrom(org, readServedOrgStore(org), readStore(userSettingsPath()));
+  return activeTeamFrom(org, readStore(orgSettingsPath(org)), readStore(userSettingsPath()));
 }
 
 export function readOrgRoster(org: string): RosterEntry[] {
-  return rosterFrom(readServedOrgStore(org));
+  return rosterFrom(readStore(orgSettingsPath(org)));
 }
 
 export function readOrgRoles(org: string): OrgRoles {
-  return rolesFrom(readServedOrgStore(org));
+  return rolesFrom(readStore(orgSettingsPath(org)));
 }
 
 /** The roster entries on the active team; everyone when this Mac has no active team. */
 export function activeTeamRoster(): RosterEntry[] {
   const org = currentOrg();
   if (org === null) return [];
-  const orgStore = readServedOrgStore(org);
+  const orgStore = readStore(orgSettingsPath(org));
   const { team } = activeTeamFrom(org, orgStore, readStore(userSettingsPath()));
   const roster = rosterFrom(orgStore);
   return team === null ? roster : roster.filter((e) => strings(e.teams).includes(team));
@@ -137,11 +137,9 @@ export function activeTeamRoster(): RosterEntry[] {
 export function activeTeamPack(): string | null {
   const { org, team } = activeTeam();
   if (org === null || team === null) return null;
-  const fragmentPath = servedTeamPath(org, team, `${teamPackRel(team)}/pack/skills.jsonc`);
-  if (fragmentPath === null) return null;
   try {
     const errors: ParseError[] = [];
-    const fragment: unknown = parse(readFileSync(fragmentPath, "utf8"), errors, { allowTrailingComma: true });
+    const fragment: unknown = parse(readFileSync(join(teamPackDir(org, team), "pack", "skills.jsonc"), "utf8"), errors, { allowTrailingComma: true });
     if (errors.length > 0 || fragment === null || typeof fragment !== "object" || Array.isArray(fragment)) return null;
     return (fragment as { base?: unknown }).base === true ? null : team;
   } catch {

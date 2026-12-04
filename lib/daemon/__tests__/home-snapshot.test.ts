@@ -3315,14 +3315,14 @@ describe("the layout gate", () => {
   };
 
   test("a hold: skipped with the update sentence, no merge, lastPullAt stamped, layoutHold set", async () => {
-    const { handle, execCalls, log } = start(async () => above(7), 1);
+    const { handle, execCalls, log } = start(async () => above(6), 1);
     await handle.ready;
     const result = await handle.pullNow();
-    expect(result).toEqual({ outcome: "skipped", detail: "Your org uses layout 7 and this app reads up to 6. Update the app.", hold: { layout: 7, reads: 6 } });
+    expect(result).toEqual({ outcome: "skipped", detail: "Your org uses layout 6 and this app reads up to 5. Update the app.", hold: { layout: 6, reads: 5 } });
     expect(execCalls.some((argv) => gitVerb(argv) === "merge")).toBe(false);
     const status = handle.status();
     expect(status.lastPullAt).toBe(1_000_000);
-    expect(status.layoutHold).toEqual({ layout: 7, reads: 6 });
+    expect(status.layoutHold).toEqual({ layout: 6, reads: 5 });
     expect(status.lastPullSkipped).toBe(result.detail);
     await handle.pullNow();
     expect(log.calls.filter((c) => c.level === "info" && JSON.stringify(c.args).includes("holding the pull")).length).toBe(1);
@@ -3330,11 +3330,11 @@ describe("the layout gate", () => {
   });
 
   test("a passing gate fast-forwards and clears an earlier hold", async () => {
-    let layout: number | null = 7;
+    let layout: number | null = 6;
     const { handle } = start(async () => (layout === null ? null : above(layout)), 1);
     await handle.ready;
     await handle.pullNow();
-    expect(handle.status().layoutHold).toEqual({ layout: 7, reads: 6 });
+    expect(handle.status().layoutHold).toEqual({ layout: 6, reads: 5 });
     layout = null;
     const result = await handle.pullNow();
     expect(result.outcome).toBe("fast-forwarded");
@@ -3355,16 +3355,16 @@ describe("the layout gate", () => {
     let mode: "hold" | "throw" | "pass" = "hold";
     const { handle, execCalls, log } = start(async () => {
       if (mode === "throw") throw new Error("object corrupt");
-      return mode === "hold" ? above(7) : null;
+      return mode === "hold" ? above(6) : null;
     }, 1);
     await handle.ready;
     await handle.pullNow();
     mode = "throw";
     const held = await handle.pullNow();
-    expect(held).toEqual({ outcome: "skipped", detail: "Your org uses layout 7 and this app reads up to 6. Update the app.", hold: { layout: 7, reads: 6 } });
+    expect(held).toEqual({ outcome: "skipped", detail: "Your org uses layout 6 and this app reads up to 5. Update the app.", hold: { layout: 6, reads: 5 } });
     await handle.pullNow();
     expect(execCalls.some((argv) => gitVerb(argv) === "merge")).toBe(false);
-    expect(handle.status().layoutHold).toEqual({ layout: 7, reads: 6 });
+    expect(handle.status().layoutHold).toEqual({ layout: 6, reads: 5 });
     expect(log.calls.filter((c) => c.level === "warn" && JSON.stringify(c.args).includes("layout gate")).length).toBe(1);
     mode = "pass";
     expect((await handle.pullNow()).outcome).toBe("fast-forwarded");
@@ -3667,7 +3667,7 @@ describe("the layout gate", () => {
 describe("layoutGate", () => {
   const exec = (res: { code: number; stdout: string; stderr: string }) => (async () => res) as unknown as Probes["exec"];
   test("reads the marker at the ref through git show", async () => {
-    expect(await layoutGate(exec({ code: 0, stdout: '{ "role": "org", "org": "acme", "layout": 7 }', stderr: "" }), "/clone", "refs/remotes/origin/main", "main")).toEqual({ kind: "above", layout: 7 });
+    expect(await layoutGate(exec({ code: 0, stdout: '{ "role": "org", "org": "acme", "layout": 6 }', stderr: "" }), "/clone", "refs/remotes/origin/main", "main")).toEqual({ kind: "above", layout: 6 });
   });
   test("a one-team marker, an org marker at ORG_LAYOUT or with no layout, or an unparsable one passes", async () => {
     const atOrgLayout = JSON.stringify({ role: "org", org: "acme", layout: ORG_LAYOUT });

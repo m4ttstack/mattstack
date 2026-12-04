@@ -195,15 +195,3 @@ describe("publicKeyOf", () => {
     expect(() => publicKeyOf(pem(encrypted))).toThrow(/encrypted/);
   });
 });
-
-describe("a test run never reaches the real keychain", () => {
-  test("the real keychain seam refuses the security binary when a test run calls it, and runs nothing", async () => {
-    const { createRealSigningKeySeam } = await import("../keychain-key.ts");
-    await expect(createRealSigningKeySeam().run(["security", "find-generic-password", "-a", "mattstack", "-s", "mattstack-signing-key", "-w"])).rejects.toThrow(/test run reached the real keychain/);
-  });
-
-  test("the refusal tells a person whose shell sets NODE_ENV=test what to unset", async () => {
-    const { createRealSigningKeySeam } = await import("../keychain-key.ts");
-    await expect(createRealSigningKeySeam().run(["security", "find-generic-password", "-w"])).rejects.toThrow(/unset NODE_ENV or VITEST to use the keychain/);
-  });
-});

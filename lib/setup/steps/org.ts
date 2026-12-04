@@ -1,5 +1,4 @@
 import { join } from "path";
-import type { AgeKeySeam } from "../../home/age-key.ts";
 import { claimPendingAdmin } from "../../team/create.ts";
 import { tokenLookupRemoteForHost } from "../../team/forge-token.ts";
 import { forgeLogin } from "../../team/forge.ts";
@@ -96,15 +95,14 @@ export async function recordForgeIdentity(
   forge: { provider: "github" | "gitlab"; host: string } | null,
   token: string | null,
   login: typeof forgeLogin = identitySeams.login,
-  /** `createLayout`: a test's unsigned org; the claim signs at ORG_LAYOUT otherwise, through `ageKeySeam`'s keychain. */
-  opts: { claim?: boolean; createLayout?: number; ageKeySeam?: AgeKeySeam } = {},
-): Promise<{ username: string | null; outcome: "already" | "recorded" | "unknown"; admin?: { claimed: boolean; published: boolean; detail?: string; keyUnregistered?: string } }> {
+  opts: { claim?: boolean } = {},
+): Promise<{ username: string | null; outcome: "already" | "recorded" | "unknown"; admin?: { claimed: boolean; published: boolean; detail?: string } }> {
   const stored = readTeamLocal(p, slug).forgeUsername;
   const username = stored ?? (forge ? await login(p, forge.provider, forge.host, token) : (p.env.USER ?? null));
   if (!username) return { username: null, outcome: "unknown" };
   if (!stored) updateTeamLocal(p, slug, { forgeUsername: username });
   if (opts.claim === false) return { username, outcome: stored ? "already" : "recorded" };
-  const admin = await claimPendingAdmin(p, slug, username, token, opts.createLayout === undefined ? {} : { layout: opts.createLayout }, opts.ageKeySeam);
+  const admin = await claimPendingAdmin(p, slug, username, token);
   return { username, outcome: stored ? "already" : "recorded", ...(admin.claimed ? { admin } : {}) };
 }
 
@@ -118,13 +116,10 @@ async function teamIdentityRun(ctx: ApplyContext): Promise<StepOutcome> {
   const wanted = declared !== null && (!record.forgeUsername || record.creatorPending !== undefined);
   const token = wanted ? await (ctx.identity?.token ?? storedTokenFor)(ctx, declared.host) : null;
   if (token) ctx.redact(token);
-  const result = await recordForgeIdentity(ctx.p, slug, declared, token, ctx.identity?.login, { ageKeySeam: ctx.secrets.ageKeySeam, ...(ctx.createLayout === undefined ? {} : { createLayout: ctx.createLayout }) });
+  const result = await recordForgeIdentity(ctx.p, slug, declared, token, ctx.identity?.login);
   if (result.username) ctx.reloadTeam?.();
   if (result.admin?.detail) ctx.log("team.identity", result.admin.detail);
   if (result.admin?.claimed) {
-    if (result.admin.published && result.admin.keyUnregistered !== undefined) {
-      return { state: "partial", detail: `You are ${result.username} and this org's admin now, but your signing key is not on your forge account yet: ${result.admin.keyUnregistered}`, remedy: "Run rt team keys register" };
-    }
     if (result.admin.published) return { state: "done", detail: `You are ${result.username}, and this org's admin now` };
     const pending = readTeamLocal(ctx.p, slug).creatorPending !== undefined;
     return {

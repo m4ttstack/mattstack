@@ -27,13 +27,10 @@ export function pointerText(org: string, dataBranch: string, layout: number = OR
 }
 
 /** The highest org layout this rt reads. Moves only with a breaking change to the org repo's shape or to the shared settings' shape, never with a release. */
-export const ORG_LAYOUT = 6;
+export const ORG_LAYOUT = 5;
 
-/**
- * Layouts this rt reads. 3, 4, 5 and 6 share every path; 4 adds the data branch, 5 says every pack is a block pack,
- * whose bindings an older rt cannot merge, and 6 signs every scope, which an older rt would overwrite unsigned.
- */
-export const READABLE_LAYOUTS: readonly number[] = [3, 4, 5, 6];
+/** Layouts this rt reads. 3, 4 and 5 share every path; 4 adds the data branch, and 5 says every pack is a block pack, whose bindings an older rt cannot merge. */
+export const READABLE_LAYOUTS: readonly number[] = [3, 4, 5];
 
 /** What a `role: "org"` marker without `layout` reads as. Fixed, never ORG_LAYOUT: a bump must not turn an unconverted repo ready. */
 export const ORG_LAYOUT_ABSENT_DEFAULT = 2;
@@ -77,19 +74,6 @@ export function parseMarker(raw: string | null): MarkerState {
     return { kind: "invalid", why: "its dataBranch is not a plain branch name" };
   }
   return { kind: "org", org, dataBranch: typeof dataBranch === "string" ? dataBranch : null, layout: typeof layout === "number" ? layout : role === "org" ? ORG_LAYOUT_ABSENT_DEFAULT : 1 };
-}
-
-/**
- * The highest layout either marker file in `dir` names, read through the probes; 0 when neither names one. Like
- * trust-serve's markerLayoutAt, a pointer and a folder marker that disagree err toward the newer rule.
- */
-export function orgLayoutOn(p: Pick<Probes, "readFile">, dir: string): number {
-  let best = 0;
-  for (const rel of [POINTER_REL, ORG_MARKER_REL]) {
-    const m = parseMarker(p.readFile(join(dir, rel)));
-    if (m.kind === "org" && m.layout > best) best = m.layout;
-  }
-  return best;
 }
 
 /** A copy on `main` may hold only the root pointer, a copy on the data branch only the folder marker. */

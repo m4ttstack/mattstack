@@ -1,6 +1,4 @@
 import { dirname, join, relative } from "path";
-import { orgIsSigned } from "../../packages/rt-client/src/settings/trust-serve.ts";
-import { servedOrgRoot, servedTeamDir, servedTeamNames } from "../team/served.ts";
 import { shellQuote } from "../nav-fs.ts";
 import { applyEdits, modify } from "jsonc-parser";
 import { logFailureDetail, UserActionableError } from "../errors.ts";
@@ -179,11 +177,7 @@ export function zoneTeamConfigReads(fs: InitFs, zoneDir: string): boolean {
  * projects in board.projects as that team resolves it (the team's own list,
  * else the org's), on board.gitlabHost, else the forge host.
  */
-/**
- * `served` is for readers (materialize): in a signed org under that home the org's and each team's files are read
- * from where they are served, and a held team has no zone. Writers leave it out and read the clone.
- */
-export function readZonesFrom(fs: InitFs, teams: string, served?: { home: string }): ZoneInfo[] {
+export function readZonesFrom(fs: InitFs, teams: string): ZoneInfo[] {
   const zones: ZoneInfo[] = [];
   const names = [...fs.readDir(teams)].sort().filter(isOrgSlug);
   const picked = pickOrgClone(
@@ -197,17 +191,14 @@ export function readZonesFrom(fs: InitFs, teams: string, served?: { home: string
   if (!picked) return zones;
   if (!pickedCloneReady(picked)) throw orgLayoutWaitingError({ kind: "waiting", slug: picked.slug, dir: join(teams, picked.slug), layout: picked.layout });
   const org = picked.slug;
-  const signed = served !== undefined && orgIsSigned(org, served.home);
-  const orgDir = signed ? servedOrgRoot(served.home, org) : join(teams, org);
-  if (orgDir === null) return zones;
+  const orgDir = join(teams, org);
   const orgSettings = storeGlobal(fs, join(orgDir, "mattstack", "org", "settings.org.jsonc"));
   const market = readJsonc(fs, join(orgDir, ".claude-plugin", "marketplace.json"));
   const marketplace = typeof market?.name === "string" ? market.name : null;
-  const teamsRoot = join(teams, org, "mattstack", "teams");
-  for (const team of signed ? servedTeamNames(served.home, org, fs.readDir(teamsRoot)) : [...fs.readDir(teamsRoot)].sort()) {
+  const teamsRoot = join(orgDir, "mattstack", "teams");
+  for (const team of [...fs.readDir(teamsRoot)].sort()) {
     if (!TEAM_NAME_RE.test(team)) continue;
-    const dir = signed ? servedTeamDir(served.home, org, team) : join(teamsRoot, team);
-    if (dir === null) continue;
+    const dir = join(teamsRoot, team);
     const teamSettings = storeGlobal(fs, join(dir, "settings.team.jsonc"));
     if (teamSettings === null) continue;
     const projects = [stored("board.projects", teamSettings), stored("board.projects", orgSettings)].find(isStringList) ?? [];
@@ -216,7 +207,7 @@ export function readZonesFrom(fs: InitFs, teams: string, served?: { home: string
       hostOnly(stored("board.gitlabHost", orgSettings)) ??
       hostOnly(forgeHost(teamSettings)) ??
       hostOnly(forgeHost(orgSettings));
-    if (isUnconvertedTeamPack(fs, dir, team)) throw unconvertedTeamPackError(join(teams, org), team);
+    if (isUnconvertedTeamPack(fs, dir, team)) throw unconvertedTeamPackError(orgDir, team);
     const packDir = zonePackDir({ dir });
     zones.push({ slug: `${org}/${team}`, org, team, orgDir, dir, host, projects, marketplace, hasPack: isPackDir(fs, packDir) && !isBasePack(fs, packDir), packCompiled: packIsCompiled(fs, packDir) });
   }
@@ -368,8 +359,6 @@ function marketplaceSourceOf(marketplaceJson: string, pack: string): unknown {
 export type RunResult = { code: number; stdout: string; stderr: string };
 
 export type InitDeps = {
-  /** Whether the org's shared data is signed; orgIsSigned under `home` when left out. */
-  orgSigned?: (org: string) => boolean;
   mayWrite(zone: ZoneInfo, relPath: string): { message: string; why: string } | null;
   fs: InitFs;
   home: string;
@@ -393,7 +382,7 @@ export type InitDeps = {
   /** `paths` are relative to the org clone. */
   sharePack(zone: ZoneInfo, paths: string[]): Promise<PackShare>;
   /** Rewrites this Mac's git-subdir copy of the org marketplace from the committed data branch; `skipped` when it could not. */
-  writeMarketplace(zone: ZoneInfo): Promise<{ path: string; skipped?: string; held?: true }>;
+  writeMarketplace(zone: ZoneInfo): Promise<{ path: string; skipped?: string }>;
   /** Remembers a share for `rt team publish` to finish if init stops before its own share. */
   rememberShare(zone: ZoneInfo, paths: string[]): void;
   /** The engine version this rt runs; null when it cannot tell. */
@@ -410,8 +399,7 @@ function sharePathsFor(zone: ZoneInfo, packDir: string, wrote: string[]): string
 export type InitRefusalCode =
   | "not-yours" | "other-org"
   | "not-a-repo" | "no-remote" | "zone-ambiguous" | "zone-missing" | "zone-mismatch" | "zone-no-host" | "base-missing"
-  | "pack-exists" | "mattstack-missing" | "claude-missing" | "team-marketplace-conflict" | "needs-newer-app" | "params-missing" | "extends-conflict" | "base-chained"
-  | "awaits-acceptance";
+  | "pack-exists" | "mattstack-missing" | "claude-missing" | "team-marketplace-conflict" | "needs-newer-app" | "params-missing" | "extends-conflict" | "base-chained";
 
 export type FailureCode = "write-failed" | "materialize-failed" | "compile-failed" | "check-drift" | "hand-skill-failed" | "pointer-failed" | "share-failed" | "install-failed";
 
@@ -428,18 +416,17 @@ export type InitOutcome =
       tryNext: string;
       published: Extract<PackShare, { pushed: true }>;
     }
-  | { ok: false; refused: true; code: InitRefusalCode; detail: string; next?: string; why?: string; wrote?: string[]; then?: string[] }
+  | { ok: false; refused: true; code: InitRefusalCode; detail: string; next?: string; why?: string; wrote?: string[] }
   | { ok: false; refused: false; code: FailureCode; detail: string; wrote: string[]; remedy?: InitRemedy; why?: string; next?: string };
 
 /** rt declining by rule, drawn as refused; every other refusal code is a missing prerequisite or a usage slip, drawn as a failure. */
 export const POLICY_REFUSALS: ReadonlySet<InitRefusalCode> = new Set(["not-yours", "other-org", "pack-exists", "zone-mismatch", "team-marketplace-conflict", "needs-newer-app", "extends-conflict", "base-chained"]);
 
 /** A missing setting only the user can supply: drawn as needs-you, never as a failure. */
-export const NEEDS_YOU_REFUSALS: ReadonlySet<InitRefusalCode> = new Set(["zone-no-host", "params-missing", "awaits-acceptance"]);
+export const NEEDS_YOU_REFUSALS: ReadonlySet<InitRefusalCode> = new Set(["zone-no-host", "params-missing"]);
 
-/** `then`: the commands to run after `next`, in order, when the refusal leaves more than one step. */
-function refuse(code: InitRefusalCode, detail: string, next?: string, why?: string, wrote?: string[], then?: string[]): InitOutcome {
-  return { ok: false, refused: true, code, detail, ...(next ? { next } : {}), ...(why ? { why } : {}), ...(wrote ? { wrote } : {}), ...(then ? { then } : {}) };
+function refuse(code: InitRefusalCode, detail: string, next?: string, why?: string, wrote?: string[]): InitOutcome {
+  return { ok: false, refused: true, code, detail, ...(next ? { next } : {}), ...(why ? { why } : {}), ...(wrote ? { wrote } : {}) };
 }
 
 function missingDetail(missing: MissingMarker[]): string {
@@ -709,18 +696,6 @@ export async function initPack(opts: { repoDir: string; repoFlag?: string | null
     return failed("write-failed", err instanceof Error ? err.message : String(err));
   }
 
-  // A signed org's readers see only what this Mac accepted, and the new project claim is not accepted until it is
-  // published and signed, so binding, compiling and installing wait for that.
-  if ((deps.orgSigned ?? ((org: string) => orgIsSigned(org, deps.home)))(zone.org)) {
-    return refuse(
-      "awaits-acceptance",
-      `The ${pack} pack is written, but ${zone.org}'s data is signed, so rt binds and installs it only once the change is accepted`,
-      share,
-      "Publish it. Once this Mac accepts the change, run the steps init stopped before, in order.",
-      wrote,
-      [`rt skills materialize --dir ${opts.repoDir}`, `rt skills compile --pack-dir ${packDir}`, `rt skills check --pack-dir ${packDir}`, ...installSteps()],
-    );
-  }
   const registered = await attempt("materialize-failed", () => deps.registerRepo(opts.repoDir));
   if ("outcome" in registered) return registered.outcome;
   const materializedAttempt = await attempt("materialize-failed", () => deps.materialize(registered.value, pack));
@@ -775,7 +750,6 @@ export async function initPack(opts: { repoDir: string; repoFlag?: string | null
 
   const generated = await attempt("install-failed", () => deps.writeMarketplace(zone));
   if ("outcome" in generated) return generated.outcome;
-  if (generated.value.held) return failed("install-failed", "The org's team packs are held until this Mac trusts the org's data");
   if (generated.value.skipped) {
     return failed("install-failed", `rt could not write this Mac's copy of the team marketplace: ${generated.value.skipped}`);
   }

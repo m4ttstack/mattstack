@@ -17,11 +17,6 @@ export type ManifestBody = {
   prev: string | null;
   files: FileEntry[];
   signer: { username: string; fingerprint: string };
-  /**
-   * A team manifest only: the hash of the org link that added (or re-added) the team. Every link of one team generation
-   * names the same one, so a retired generation's root can never root the re-created team.
-   */
-  generation?: string;
 };
 
 export type Manifest = { body: ManifestBody; sig: string };
@@ -44,9 +39,8 @@ export type LiveChecks = {
 export type AcceptedLink = { manifestHash: string; seq: number; commit: string };
 
 /**
- * `start` is where the walked history begins: the conversion or creating commit, or for an anchored Mac the anchor's
- * mark, moved back to where a held scope's anchored manifest first appears; it moves only on a relocation, where it
- * becomes the new mark. `foreign` lists commits on walked merges' foreign sides.
+ * `start` is the mark's first value (the anchored, conversion or creating commit); it moves only on a relocation,
+ * where it becomes the new mark. `foreign` lists commits on walked merges' foreign sides.
  */
 export type TrustState = {
   start: string;
@@ -60,8 +54,7 @@ export type TrustState = {
 export type Outcome =
   | { kind: "accepted"; link: AcceptedLink }
   | { kind: "unverifiable"; at: AcceptedLink | null }
-  /** `link`: the held link itself, the newest one whose signer lost access; absent from a record written before it existed. */
-  | { kind: "stale-signer"; at: AcceptedLink | null; tip: string; link?: AcceptedLink }
+  | { kind: "stale-signer"; at: AcceptedLink | null; tip: string }
   | { kind: "tampered"; at: AcceptedLink | null; reason: string }
   | { kind: "rewound" }
   | { kind: "cant-bridge"; at: AcceptedLink | null; reason: string }

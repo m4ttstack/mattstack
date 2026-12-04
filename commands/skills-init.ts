@@ -44,7 +44,7 @@ export type InitArgs = { repo: string; repoGiven: boolean; zone: string | null; 
 /** The --json error for a failed init. A post-write failure carries its remedy, so a skill knows whether the pack folder is the run's own to delete. */
 export function initJsonError(out: Extract<InitOutcome, { ok: false }>): UserActionableError {
   if (out.refused) {
-    return new UserActionableError(out.code, [out.detail, out.why, out.next ? `Run ${out.next}` : undefined].filter(Boolean).join(". "), { refused: true, ...(out.wrote ? { wrote: out.wrote } : {}), ...(out.then ? { then: out.then } : {}) });
+    return new UserActionableError(out.code, [out.detail, out.why, out.next ? `Run ${out.next}` : undefined].filter(Boolean).join(". "), { refused: true, ...(out.wrote ? { wrote: out.wrote } : {}) });
   }
   return new UserActionableError(out.code, out.detail, { refused: false, wrote: out.wrote, ...(out.remedy ? { remedy: out.remedy } : {}) });
 }
@@ -112,8 +112,7 @@ export function initRefusalBlocks(o: Extract<InitOutcome, { ok: false; refused: 
     ui.line(NEEDS_YOU_REFUSALS.has(o.code) ? "needs-you" : "refused", o.detail),
     ...(o.why ? [ui.callout("why", o.why)] : []),
     ...(o.next ? [ui.callout("next", ui.cmd(o.next))] : []),
-    ...(o.then && o.then.length > 0 ? [ui.callout("note", ["After that, run ", ...commandChain(o.then)])] : []),
-    ...(o.wrote && o.wrote.length > 0 ? [ui.verbatim(o.wrote, o.code === "params-missing" ? "fill these in" : "written")] : []),
+    ...(o.wrote && o.wrote.length > 0 ? [ui.verbatim(o.wrote, "fill these in")] : []),
   ];
 }
 

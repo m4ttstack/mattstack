@@ -47,14 +47,6 @@ import { validBranch } from "./org-marker.ts";
 import { decodeCode, open, sealReply } from "./invite-crypto.ts";
 import { AUTH_FAILURE_PATTERN } from "./publish.ts";
 import { scrub, withoutUrls } from "./redact.ts";
-import { acceptAnchor, orgIdentityOf, type Anchor } from "./signing/anchor.ts";
-import { forgetTrustRecord, loadTrustRecord, type TrustRecord } from "./signing/trust-store.ts";
-import { forgeRefOf } from "./signing/forge-call.ts";
-import { gitAt, type Git } from "./signing/git.ts";
-import type { OrgIdentity } from "./signing/types.ts";
-import { realLiveChecks } from "./signing/live-checks.ts";
-import { heldSentence, pullOrg } from "./signing/org-writes.ts";
-import type { CheckedPull } from "./signing/checked-pull.ts";
 import { assertNotRealStoreInTest } from "../../packages/rt-client/src/test-isolation.ts";
 import type { RelayClient } from "./relay-client.ts";
 import { warn as warnLine, type ShownWarning } from "../ui/warn.ts";
@@ -331,42 +323,6 @@ export interface JoinRedeemSeams {
   writeUserSetting: (key: string, value: unknown) => void;
   /** `message` is the log text; `shown` is what a person reads, and a warning without it shows its message. */
   warn: (message: string, shown?: ShownWarning) => void;
-  /** Starts trusting a signed org from the invite's anchor, in the fresh clone at `dir`; `acceptJoinAnchor` when left out. Resolves to the record it created, or null when it kept one this Mac already held. */
-  acceptAnchor?: (p: Probes, anchor: Anchor, pointer: InvitePointer, dir: string, token: string | null) => Promise<TrustRecord | null | void>;
-  /** The roster retry's pull; `pullOrg` when left out. */
-  rosterPull?: (p: Probes, org: string, o: { dir: string; fetch: () => Promise<void> }) => Promise<CheckedPull>;
-}
-
-/**
- * Accepts the invite's anchor for the org the invite's remote names. A Mac that already trusts a state of the same org
- * repo keeps it: join asks nobody, and replacing what a Mac trusts needs `rt team anchor accept`'s question. A record
- * for another repo under the org's name, or one that cannot be read, refuses the join rather than being kept.
- */
-export async function acceptJoinAnchor(p: Probes, anchor: Anchor, pointer: InvitePointer, dir: string, token: string | null, git: Git = gitAt(dir)): Promise<TrustRecord | null> {
-  const ref = forgeRefOf(pointer.remote, token);
-  const known = orgIdentityOf(pointer.remote);
-  if (ref === null || known === null) throw new Error(`rt cannot check signatures for ${withoutUrls(pointer.remote)}`);
-  if (keptRecordFits(pointer.team, anchor.branch, known)) return null;
-  try {
-    return await acceptAnchor({ org: pointer.team, anchor, git, live: realLiveChecks(p, ref, anchor.branch, git), knownIdentity: known, discardRecord: false });
-  } catch (err) {
-    // Another accept saved a record while this one checked: it is kept only when it names the same repo.
-    if (err instanceof UserActionableError && err.code === "anchor-record-exists" && keptRecordFits(pointer.team, anchor.branch, known)) return null;
-    throw err;
-  }
-}
-
-/** True when this Mac holds a record for the same repo, false when it holds none; a record for another repo, or one that cannot be read, throws. */
-function keptRecordFits(org: string, branch: string, known: OrgIdentity): boolean {
-  let kept: ReturnType<typeof loadTrustRecord>;
-  try {
-    kept = loadTrustRecord(org, branch);
-  } catch {
-    throw new Error(`this Mac's trust record for ${org} cannot be read; an org admin can re-anchor this Mac with rt team anchor accept`);
-  }
-  if (kept === null) return false;
-  if (kept.identity.host === known.host && kept.identity.path === known.path) return true;
-  throw new Error(`this Mac already trusts ${kept.identity.host}/${kept.identity.path} under the name ${org}, not ${known.host}/${known.path}`);
 }
 
 /** Degrades to `undefined` on a resolver-layer throw rather than taking the redeem down with it — mirrors invite.ts's own default reader. */
@@ -629,7 +585,6 @@ export async function joinRedeem(
   // `relay.redeem` succeeds.
   const priorIntent = p.readFile(intentPath(p.home));
   writeIntent(p, { v: 1, at: p.now().toISOString(), mode: "join", join: { id: idHex, keyB64: Buffer.from(key).toString("base64"), pointer } });
-  const ownIntent = p.readFile(intentPath(p.home));
 
   const dir = orgDirUnder(p.home, pointer.team);
 
@@ -698,7 +653,7 @@ export async function joinRedeem(
       updateTeamLocal(p, pointer.team, { joinedByRt: priorJoined });
       return gitAccessResult(pointer, lastGit ?? { code: 1, stdout: "", stderr: err.log ?? "" });
     }
-    const git = gitWithRtCredential(["clone", "--sparse", "--no-tags", ...(branch ? ["--single-branch", "--branch", branch] : []), pointer.remote, dir], Boolean(token), GIT_ENV, { remote: pointer.remote });
+    const git = gitWithRtCredential(["clone", "--sparse", ...(branch ? ["--single-branch", "--branch", branch] : []), pointer.remote, dir], Boolean(token), GIT_ENV, { remote: pointer.remote });
     const clone = await p.exec(git.argv, { env: git.env });
     if (clone.code !== 0) {
       updateTeamLocal(p, pointer.team, { joinedByRt: priorJoined });
@@ -737,38 +692,10 @@ export async function joinRedeem(
 
   const unchecked = alreadyCloned ? await followDataBranch(p, dir, token) : null;
 
-  await rememberDataBranch(p, dir, clonedBranch ?? undefined);
-
-  // Before the redeem, so an anchor this Mac refuses leaves the invite unused, and before the settings are read: a
-  // signed org's settings are read only from what this Mac accepted.
-  // A record this join created goes again if the join is refused before it ends, so a refused invite never changes
-  // trust; a record it only kept stays.
-  let created: TrustRecord | null = null;
-  const rollBack = async (): Promise<void> => {
-    if (created !== null) await forgetTrustRecord(pointer.team, created.branch, created);
-  };
-  if (pointer.anchor !== undefined) {
-    try {
-      created = (await (seams.acceptAnchor ?? acceptJoinAnchor)(p, pointer.anchor, pointer, dir, token)) ?? null;
-    } catch (err) {
-      throw new UserActionableError("invite-anchor-refused", "rt could not start trusting the org's signed data from this invite. The invite has not been used yet.", {}, {
-        why: `${(err instanceof Error ? err.message : String(err)).replace(/\.$/, "")}. Ask ${pointer.owner} for a fresh invite.`,
-        log: `the team is cloned at ${dir}`,
-      });
-    }
-  }
-
-  // After the anchor: on a signed org the roster pull is a checked pull, which needs the record the anchor makes.
   if (!rosterLists(p, pointer.team, pointer.username)) {
-    const fetch = gitWithRtCredential(["fetch", "-q", "origin"], Boolean(token), GIT_ENV, { remote: pointer.remote });
-    // Other failures stay quiet here: the roster check below says what is missing. A hold says its own reason.
-    const pulled = await (seams.rosterPull ?? pullOrg)(p, pointer.team, { dir, fetch: async () => void (await p.exec(fetch.argv, { cwd: dir, env: fetch.env })) }).catch(() => undefined);
+    const pull = gitWithRtCredential(["pull", "--ff-only"], Boolean(token), GIT_ENV, { remote: pointer.remote });
+    await p.exec(pull.argv, { cwd: dir, env: pull.env });
     if (!rosterLists(p, pointer.team, pointer.username)) {
-      if (pulled?.outcome === "held") {
-        throw new UserActionableError("roster-pull-held", heldSentence("pull", pulled.why ?? "rt could not check the org's changes"), {}, {
-          why: "rt could not see your roster entry, and the invite has not been used yet, so joining again works once that is sorted.",
-        });
-      }
       if (unchecked !== null) {
         throw new UserActionableError("org-copy-unchecked", "rt could not reach the org repo to check where its settings live now", {}, {
           why: "The invite has not been used yet, so joining again works once the repo answers.",
@@ -778,6 +705,7 @@ export async function joinRedeem(
       throw new UserActionableError("roster-not-ready", "Your admin's roster change has not reached the org repo yet; try again in a minute", {}, { log: `the org roster does not list ${pointer.username}` });
     }
   }
+  await rememberDataBranch(p, dir, clonedBranch ?? undefined);
 
   // Identity resolution runs BEFORE relay.redeem, deliberately: this is the
   // one precondition that can only be checked once the team is cloned
@@ -786,54 +714,43 @@ export async function joinRedeem(
   // An unresolvable forge login is refused while the code is still redeemable
   // (a genuine pre-flight failure, exit 2 per R-T18-d), never after — that
   // would be the exact half-state R-T18-b exists to prevent.
+  const snapshot = readTeamSnapshot(p, pointer.team, { read: seams.read, warn: seams.warn });
   const switchboard = switchboardUrl(p.env);
-  let handle: string;
-  try {
-    handle = await joinIdentity();
-  } catch (err) {
-    await rollBack();
-    throw err;
+  // A sealed board token is stored only in the personal secrets store, and
+  // once the redeem runs this code can never be fetched again: refuse while
+  // the store cannot take it.
+  const sealedToken = !!pointer.switchboard?.token && !namesOtherSwitchboard(pointer, switchboard);
+  if (sealedToken && !(await seams.localStoreReady())) {
+    throw new UserActionableError(
+      "secrets-store-not-ready",
+      "The team is on this Mac, but this Mac's secrets are not set up yet. Set them up, then join again; you do not need a new code.",
+      {},
+      { why: "Your board's switchboard token needs somewhere to go.", next: "rt home init" },
+    );
+  }
+  const forge = snapshot.integrations.forge ?? forgeFromRemote(pointer.remote) ?? undefined;
+  // The snapshot was just cloned from the inviter's repo, so its declared
+  // forge host is as untrusted as the pointer: it gets a token only if the
+  // gate would offer one in its own right, and then the FORGE host's own
+  // token — the clone credential belongs to pointer.remote's host and is
+  // never forwarded across hosts, even between two trusted ones.
+  const loginToken = forge && mayOfferTokenToHost(forge.host, confirmedHost)
+    ? await seams.forgeToken(p, tokenLookupRemoteForHost(forge.host))
+    : null;
+  const handle = forge ? await seams.forgeLogin(p, forge.provider, forge.host, loginToken) : null;
+  if (!handle) {
+    const cli = forge?.provider === "gitlab" ? "glab" : "gh";
+    throw new UserActionableError("forge-login-unknown", `rt could not tell who you are on ${cli === "glab" ? "GitLab" : "GitHub"}. The invite has not been used yet.`, {}, {
+      why: `rt reads your username from the ${cli} command line tool, which is not signed in. The invite still works once you are.`,
+      next: `${cli} auth login`,
+      log: `the team is cloned at ${dir}`,
+    });
   }
 
-  async function joinIdentity(): Promise<string> {
-    const snapshot = readTeamSnapshot(p, pointer.team, { read: seams.read, warn: seams.warn });
-    // A sealed board token is stored only in the personal secrets store, and
-    // once the redeem runs this code can never be fetched again: refuse while
-    // the store cannot take it.
-    const sealedToken = !!pointer.switchboard?.token && !namesOtherSwitchboard(pointer, switchboard);
-    if (sealedToken && !(await seams.localStoreReady())) {
-      throw new UserActionableError(
-        "secrets-store-not-ready",
-        "The team is on this Mac, but this Mac's secrets are not set up yet. Set them up, then join again; you do not need a new code.",
-        {},
-        { why: "Your board's switchboard token needs somewhere to go.", next: "rt home init" },
-      );
-    }
-    const forge = snapshot.integrations.forge ?? forgeFromRemote(pointer.remote) ?? undefined;
-    // The snapshot was just cloned from the inviter's repo, so its declared
-    // forge host is as untrusted as the pointer: it gets a token only if the
-    // gate would offer one in its own right, and then the FORGE host's own
-    // token: the clone credential belongs to pointer.remote's host and is
-    // never forwarded across hosts, even between two trusted ones.
-    const loginToken = forge && mayOfferTokenToHost(forge.host, confirmedHost)
-      ? await seams.forgeToken(p, tokenLookupRemoteForHost(forge.host))
-      : null;
-    const handle = forge ? await seams.forgeLogin(p, forge.provider, forge.host, loginToken) : null;
-    if (!handle) {
-      const cli = forge?.provider === "gitlab" ? "glab" : "gh";
-      throw new UserActionableError("forge-login-unknown", `rt could not tell who you are on ${cli === "glab" ? "GitLab" : "GitHub"}. The invite has not been used yet.`, {}, {
-        why: `rt reads your username from the ${cli} command line tool, which is not signed in. The invite still works once you are.`,
-        next: `${cli} auth login`,
-        log: `the team is cloned at ${dir}`,
-      });
-    }
-
-    if (!sameUser(handle, pointer.username)) {
-      throw new UserActionableError("invite-login-mismatch", `This invite is for ${pointer.username}; you're signed in as ${handle}.`, {}, {
-        why: `Ask for an invite for ${handle}, or connect ${pointer.username}'s token.`,
-      });
-    }
-    return handle;
+  if (!sameUser(handle, pointer.username)) {
+    throw new UserActionableError("invite-login-mismatch", `This invite is for ${pointer.username}; you're signed in as ${handle}.`, {}, {
+      why: `Ask for an invite for ${handle}, or connect ${pointer.username}'s token.`,
+    });
   }
 
   let redeemed: "redeemed" | "already";
@@ -854,21 +771,6 @@ export async function joinRedeem(
   // a prior attempt — "already" here is the crash-recovery signal, not a
   // real conflict, so only a FRESH clone treats it as one.
   if (redeemed === "already" && !alreadyCloned) {
-    await rollBack();
-    // The clone stays, so clone presence can no longer tell a later retry this run lost: nothing is left that resumes
-    // this invite (an earlier, different join's intent comes back), and a retry, with the code or without, is refused.
-    let prior: { join?: { id?: unknown } } | null = null;
-    try {
-      prior = priorIntent === null ? null : (JSON.parse(priorIntent) as { join?: { id?: unknown } });
-    } catch {
-      prior = null;
-    }
-    // Only the intent this run wrote: another run that wrote its own since (and may have won) keeps it.
-    if (p.readFile(intentPath(p.home)) === ownIntent) {
-      if (priorIntent !== null && prior?.join?.id !== idHex) p.writeFile(intentPath(p.home), priorIntent, 0o600);
-      else clearIntent(p);
-    }
-    updateTeamLocal(p, pointer.team, { joinedByRt: priorJoined });
     throw inviteUnknownError("That invite was already used", `Ask ${pointer.owner} for a new one.`);
   }
 

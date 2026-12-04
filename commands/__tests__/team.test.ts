@@ -13,7 +13,7 @@ import * as ui from "../../lib/ui/out.ts";
 import { renderPlain } from "../../lib/ui/out-plain.ts";
 import { captureOut } from "../../lib/ui/__tests__/capture-out.ts";
 import { setWarningLog, __test__ as warnTest } from "../../lib/ui/warn.ts";
-import { adminSecretsBlocks, keyNotOnForgeBlocks, realTeamDeps, teamAdd, teamAdminSecrets, teamAnnounce, teamCreate, teamInvite, manageMembershipBlocks, teamManageMembership, teamPeer, teamPublish, teamPull, teamPush, teamStatus, type TeamDeps } from "../team.ts";
+import { adminSecretsBlocks, realTeamDeps, teamAdd, teamAdminSecrets, teamAnnounce, teamCreate, teamInvite, manageMembershipBlocks, teamManageMembership, teamPeer, teamPublish, teamPull, teamPush, teamStatus, type TeamDeps } from "../team.ts";
 import { fakeProbes } from "../../lib/setup/__tests__/fakes.ts";
 import type { AgeExecResult, AgeKeySeam } from "../../lib/home/age-key.ts";
 import type { ExecScript } from "../../lib/setup/__tests__/fakes.ts";
@@ -27,7 +27,6 @@ import { orgToken } from "../../lib/team/__tests__/org-token-fixtures.ts";
 import { seamsWithKey } from "../../lib/secrets/__tests__/team-fakes.ts";
 import { adminSecretsFile, readAdminSecret, readTeamRecipients, teamSopsYamlPath, writeTeamRecipients } from "../../lib/secrets/team-store.ts";
 import { switchboardUrl } from "../../packages/rt-client/src/switchboard.ts";
-import { UNSIGNED_LAYOUT } from "../../lib/team/__tests__/layouts.ts";
 
 const FAKE_PUBLIC_KEY = "age1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq";
 const FAKE_PRIVATE_KEY = "AGE-SECRET-KEY-1QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ";
@@ -59,7 +58,6 @@ function baseDeps(overrides: Partial<TeamDeps> = {}): TeamDeps & { lines: string
       throw new Error("exit sentinel");
     },
     ageKeySeam: new FakeAgeKeySeam(),
-    createLayout: UNSIGNED_LAYOUT,
     readLocalSecret: async () => null,
     readAdminSecret: async () => null,
     lines,
@@ -89,12 +87,6 @@ async function runExpectingProcessExit(fn: () => Promise<void>): Promise<number 
 }
 
 describe("teamCreate", () => {
-  test("a create whose signing key the forge did not take says why and names rt team keys register", () => {
-    const text = renderPlain(keyNotOnForgeBlocks("this Mac's forge token can't add signing keys"));
-    expect(text).toContain("Your signing key is not on your forge account yet: this Mac's forge token can't add signing keys.");
-    expect(text).toContain("rt team keys register");
-  });
-
   test("--first-team names the team without becoming a name positional", async () => {
     const deps = baseDeps();
     await teamCreate(["--first-team", "widgets", "Acme", "--remote", "https://github.com/acme/repo.git", "--json"], {}, deps);
@@ -823,9 +815,7 @@ describe("teamInvite", () => {
       writeTeamLocal(probes, "acme", { createdByRt: false, joinedByRt: false, rtMayManageMembership: false, forgeUsername: "dev1", ...overrides.record });
     }
     const deps = baseDeps({ probes });
-    // The org clone here is a fake folder, so the checked pull, which reads real git, is stubbed.
-    const pullOrg = async () => ({ dataBranch: null });
-    return { ...deps, mintInviteSeams: { pullOrg, ...(overrides.adminToken === undefined ? {} : { readLocalSecret: async () => overrides.adminToken! }) } };
+    return overrides.adminToken === undefined ? deps : { ...deps, mintInviteSeams: { readLocalSecret: async () => overrides.adminToken! } };
   }
 
   test("--json prints the exact contract envelope shape", async () => {
@@ -1201,34 +1191,6 @@ describe("teamPull", () => {
     await teamPull(["--team", "acme", "--json"], {}, deps);
     const { at, ...body } = JSON.parse(deps.lines[0]!);
     expect(body).toEqual({ contract: 1, slug: "acme", outcome: "skipped", detail, hold });
-  });
-
-  test("a signed org's held scopes print in rt's words under the pull, and --json lists them", async () => {
-    const data = { outcome: "fast-forwarded", detail: null, scopesHeld: [{ scope: "team:widgets", kind: "tampered" }] };
-    const io = captureOut();
-    ui.__test__.setHuman(() => false);
-    try {
-      await teamPull(["--team", "acme"], {}, depsWithZone({ daemon: async () => ({ ok: true, data }) }));
-      expect(io.stdout()).toBe("[ok] Pulled the acme team\n[not yet] rt held the widgets team: it was changed outside mattstack, so rt keeps the last copy it checked until an owner's rt puts it back\n");
-    } finally {
-      io.restore();
-    }
-    const deps = depsWithZone({ daemon: async () => ({ ok: true, data }) });
-    await teamPull(["--team", "acme", "--json"], {}, deps);
-    const { at, ...body } = JSON.parse(deps.lines[0]!);
-    expect(body).toEqual({ contract: 1, slug: "acme", outcome: "fast-forwarded", detail: null, scopesHeld: [{ scope: "team:widgets", kind: "tampered" }] });
-  });
-
-  test("a signed org's check holding the whole pull reads needs you with rt's reason", async () => {
-    const detail = "rt held the pull: this Mac is not anchored to the org, so rt will not move its copy. Ask an org admin to re-anchor this Mac";
-    const io = captureOut();
-    ui.__test__.setHuman(() => false);
-    try {
-      await teamPull(["--team", "acme"], {}, depsWithZone({ daemon: async () => ({ ok: true, data: { outcome: "skipped", detail, signingHeld: true } }) }));
-      expect(io.stdout()).toBe(`[needs you] The acme team pull is waiting  ${detail}\n`);
-    } finally {
-      io.restore();
-    }
   });
 
   test("the pull carries a timeout that fits a real fetch and rebase, not the status default", async () => {

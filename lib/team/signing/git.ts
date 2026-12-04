@@ -4,8 +4,6 @@ import { childEnv, runCapture } from "../../subprocess.ts";
 export type Git = {
   run(args: string[]): Promise<{ code: number; stdout: string }>;
   bytes(args: string[], stdin?: string): Promise<{ code: number; stdout: Uint8Array }>;
-  /** The same repo with `indexFile` as its index, so staging into it never touches the live index. */
-  withIndex?(indexFile: string): Git;
 };
 
 export type CommitRow = { sha: string; parents: string[] };
@@ -16,19 +14,17 @@ const TIMEOUT_MS = 5_000;
 /** A cat-file batch reads every blob of a scope in one process, so it gets longer than a single command. */
 const BATCH_TIMEOUT_MS = 30_000;
 
-export function gitAt(repoDir: string, indexFile?: string): Git {
+export function gitAt(repoDir: string): Git {
   const prefix = ["git", "--no-replace-objects", "-C", repoDir, "-c", "core.hooksPath=/dev/null"] as const;
-  const env = () => (indexFile === undefined ? childEnv() : { ...childEnv(), GIT_INDEX_FILE: indexFile });
   return {
-    withIndex: (file) => gitAt(repoDir, file),
     async run(args) {
-      const r = await runCapture([...prefix, ...args], { timeoutMs: TIMEOUT_MS, env: env() });
+      const r = await runCapture([...prefix, ...args], { timeoutMs: TIMEOUT_MS, env: childEnv() });
       return { code: r.exitCode, stdout: r.stdout };
     },
     async bytes(args, stdin) {
       try {
         const proc = Bun.spawn([...prefix, ...args], {
-          env: env(),
+          env: childEnv(),
           stdin: stdin !== undefined ? new Blob([stdin]) : "ignore",
           stdout: "pipe",
           stderr: "ignore",
