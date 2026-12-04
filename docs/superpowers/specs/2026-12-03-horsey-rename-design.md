@@ -253,6 +253,10 @@ pony swapped in.
 Done on this branch: the icon set, and the home site's section, which
 says stable (its download still points at `m4ttstack/flock` releases).
 
+To do (Matt, 2026-12-04): a new stable icon. The icon set above still
+carries the robo-pony, which the pixel horse has replaced, so stable
+needs an icon drawn from the pixel horse, mocked for Matt first.
+
 Left for the flock repo, on its own schedule:
 
 - The app icon, from `brand/horsey/exports/stable/AppIcon.appiconset`.
