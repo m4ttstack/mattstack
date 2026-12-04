@@ -236,7 +236,8 @@ Release 1 moves it to the horsey tokens in `brand/horsey/tokens.json`.
 - Matt approved the colours in the mock (`Z · Fast setup in the horsey
   palette` in `docs/apps/design/setup/setup.pen`, 2026-12-04) and wants
   horseys in it: the Ready screen shows the full-body horse in place of
-  the green check (Matt). Also in the mock, for him to keep or drop: the
+  the green check, under the heading "This Mac is ready to ride!" (Matt;
+today `ReadyScreen.swift` says "This Mac is ready"). Also in the mock, for him to keep or drop: the
   16 px head before "horsey" in every title bar, the 32 px head on the
   waiting screen, and the head riding the end of the progress bar.
 - Built as UI work: mocked in pen.dev first, then built live with Matt,
