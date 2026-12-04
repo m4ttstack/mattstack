@@ -123,7 +123,7 @@ which the spike confirmed (`gittuf sync` exits 0 on a tampered tip, S2).
 | Convert an existing unsigned org | `trust init` on the existing repo; history before it is trusted | Fits; the review step stays ours | [get-started](https://github.com/gittuf/gittuf/blob/main/docs/get-started.md#create-a-git-repository) |
 | Recover a Mac with a trust record | The local RSL is the record; a rolled-back remote is caught and re-pushed | Fits | S9 |
 | Recover a Mac with no trust record | `gittuf clone --root-key` pins first-root keys only | No fit: a consistent rollback verifies green | S9 |
-| Merge picks (concurrent edits) | The RSL is linear and signed, so it orders pushes; a second writer's push is refused and must be re-recorded | Fits with work: `rsl remote reconcile` refuses changes to the same ref, which is always our case | S8 |
+| Merge picks (concurrent edits) | The RSL is linear and signed, so it orders pushes for a reader that kept the last entry it verified (a rewound log shows no order, S9); a second writer's push is refused and must be re-recorded | Fits with work: `rsl remote reconcile` refuses changes to the same ref, which is always our case | S8 |
 | Roll back a tamper | Skip annotation plus a tree-same revert | Fits with work: automation ours; an annotation from someone in no policy stalls `gittuf sync` | S4, S12 |
 | Team code settings | Files in the team folder under its `file:` rule | Fits; the sandbox stays ours | S10 |
 | Per-scope hold, serve accepted copy | `verify-ref` is pass or fail for the whole ref | No fit | S2 |
@@ -226,7 +226,7 @@ Two more facts from the binary and its source:
 
 | Gap | gittuf today | What we would build anyway |
 |---|---|---|
-| Merge picks | The RSL orders pushes, which would replace our "ask the forge's push record which side was the tip". `rsl remote reconcile` refuses two writers on one ref (S8) | Our strip, rebase and re-sign, rewritten as drop, rebase and re-record |
+| Merge picks | The RSL orders pushes, which would replace our "ask the forge's push record which side was the tip", but only for a Mac that kept the last entry it verified: someone who can rewind the ref can drop an entry (S9), so a Mac with no record still needs an anchor outside the log. `rsl remote reconcile` refuses two writers on one ref (S8) | Our strip, rebase and re-sign, rewritten as drop, rebase and re-record |
 | Team code settings | Just files under a team rule (S10) | The sandbox and the board wiring, unchanged |
 | Converting existing orgs | `trust init` blesses history as it stands ([get-started](https://github.com/gittuf/gittuf/blob/main/docs/get-started.md#create-a-git-repository)) | The admin review step and the existing-Mac bootstrap |
 | Offline Macs | `--local-only` on every write; local entries are lost on `sync --overwrite` (S8) | Kept-work handling and re-recording after reconnect |
