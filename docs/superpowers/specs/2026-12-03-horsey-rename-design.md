@@ -151,6 +151,15 @@ home site rebrand, and the horsey design system (logos, components,
 tokens, including each app's icon color from the viewer). The new
 `AppIcon.icns` and menu bar image reach users with release 1's build.
 
+The mark has since moved from the robo-pony to the pixel horse, and the
+icons follow it. The macOS app icon is the pixel horse on a beige
+#f4f2ee squircle (Matt, 2026-12-04), like the apple-touch icon.
+`scripts/gen-brand-assets.ts` and its test still draw the robo-pony from
+`brand/horsey/logos/`; they are rewritten for the pixel marks before
+anyone runs them again, since a run today overwrites the new favicons.
+The menu bar template image and the site's `og.png` are redrawn from the
+pixel mark too, each shown to Matt in a mock first.
+
 The home site went live on mattstack.dev on 2026-12-03, deployed from this
 branch ahead of release 1. Until this branch merges, a deploy from `main`
 (`bun run deploy` in `sites/home`) puts the old mattstack site back.
@@ -215,9 +224,14 @@ Release 1 moves it to the horsey tokens in `brand/horsey/tokens.json`.
   renders every screen for the check, and the setup snapshot baselines
   are re-recorded once Matt signs off on the look.
 
-Open, for Matt: whether the worktree panel's blue accent #2f6feb
-(`WorktreeTokens.swift`) and the dev app's orange menu bar badge move to
-the brand too, or stay as they are.
+Two more surfaces move with it:
+
+- The worktree panel's blue accent #2f6feb (`WorktreeTokens.swift`, light
+  and dark pairs) becomes the brand accent: brand-signal in dark, the
+  #0a7383 signal-text in light, as the site does.
+- The dev flavor's orange "dev" pill beside the menu bar mark
+  (`devMarkImage` in `AppDelegate.swift`) gets a horsey treatment, decided
+  with the splash's dev look so the two match.
 
 ### flock becomes stable
 
