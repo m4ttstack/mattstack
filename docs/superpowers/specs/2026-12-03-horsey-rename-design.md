@@ -153,7 +153,11 @@ tokens, including each app's icon color from the viewer). The new
 
 The mark has since moved from the robo-pony to the pixel horse, and the
 icons follow it. The macOS app icon is the pixel horse on a beige
-#f4f2ee squircle (Matt, 2026-12-04), like the apple-touch icon.
+#f4f2ee squircle (Matt, 2026-12-04), like the apple-touch icon. The
+full logo fills 83% of the tile width at the large sizes: 10x at 1024,
+5x at 512 and 2.5x at 256 (crisp edges keep 2.5x sharp; its pixels are
+2 or 3 px wide). The smaller sizes use the head marks: the 32 px mark
+at 3x for 128, the 16 px mark at 3x for 64 and at 1x for 32.
 `scripts/gen-brand-assets.ts` and its test still draw the robo-pony from
 `brand/horsey/logos/`; they are rewritten for the pixel marks before
 anyone runs them again, since a run today overwrites the new favicons.
