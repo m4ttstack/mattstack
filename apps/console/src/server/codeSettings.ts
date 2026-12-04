@@ -319,7 +319,7 @@ export function codeSettingsRoutes({
           : read.kind === 'none'
             ? (fromOldSettings(key, team) ?? defaultTs)
             : defaultTs;
-      const ts = unpublished ? (unpublished.ts ?? defaultTs) : storedTs;
+      const ts = storedTs;
       const readOnlyReason = readOnly
         ? FIXTURE_READ_ONLY
         : (codeWriteRefusal(key, team, { org })?.message ?? null);

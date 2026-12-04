@@ -416,6 +416,16 @@ describe("unpublishedCode", () => {
     expect(await unpublishedCode(KEY, "widgets")).toEqual({ ts: null });
   });
 
+  test("a change staged and then undone in the working tree is nothing unpublished", async () => {
+    world();
+    cloned(TS);
+    commitAll();
+    cloned(OTHER);
+    git("add", "-A");
+    cloned(TS);
+    expect(await unpublishedCode(KEY, "widgets")).toBeNull();
+  });
+
   test("a clone that is not a git repo reads nothing unpublished", async () => {
     world();
     cloned(OTHER);

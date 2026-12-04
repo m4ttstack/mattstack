@@ -188,22 +188,30 @@ export function codeReplacing(key: string, team: string | null): string[] {
   });
 }
 
+/** A file's text at HEAD in the clone; null when HEAD lacks it or git cannot read it. */
+function atHead(dir: string, rel: string): Promise<string | null> {
+  return new Promise((resolve) => {
+    execFile("git", ["-C", dir, "show", `HEAD:${rel}`], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } }, (err, stdout) => resolve(err === null ? stdout : null));
+  });
+}
+
 /**
  * The clone's pair when it differs from what HEAD holds: a save not committed yet (its push failed before the
- * daemon's round committed it), or `{ ts: null }` for such a removal. Null when the clone matches HEAD or git
- * cannot say (no repo).
+ * daemon's round committed it), or `{ ts: null }` for such a removal. Null when the clone matches HEAD or the clone
+ * is not a git repo.
  */
 export async function unpublishedCode(key: string, team: string, opts: CodeOrgOpts = {}): Promise<{ ts: string | null } | null> {
   assertTeam(team);
   assertCodeKey(key);
   const org = opts.org ?? currentOrg();
   if (org === null) return null;
-  const rels = [codeFileRel(team, key, "ts"), codeFileRel(team, key, "js")];
-  const changed = await new Promise<boolean>((resolve) => {
-    execFile("git", ["-C", orgDir(org), "status", "--porcelain", "--untracked-files=all", "--", ...rels], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } }, (err, stdout) => {
-      resolve(err === null && stdout.trim() !== "");
-    });
+  const dir = orgDir(org);
+  const isRepo = await new Promise<boolean>((resolve) => {
+    execFile("git", ["-C", dir, "rev-parse", "--verify", "-q", "HEAD"], { env: { ...process.env, LC_ALL: "C" } }, (err) => resolve(err === null));
   });
-  if (!changed) return null;
-  return { ts: readOrNull(clonePair(key, team, org).ts) };
+  if (!isRepo) return null;
+  const pair = clonePair(key, team, org);
+  const [headTs, headJs] = await Promise.all([atHead(dir, codeFileRel(team, key, "ts")), atHead(dir, codeFileRel(team, key, "js"))]);
+  const ts = readOrNull(pair.ts);
+  return ts === headTs && readOrNull(pair.js) === headJs ? null : { ts };
 }

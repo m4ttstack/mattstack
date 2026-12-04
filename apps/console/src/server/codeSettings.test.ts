@@ -211,17 +211,19 @@ describe('GET /api/settings/code/:key', () => {
     });
   });
 
-  it('a removal the push has not published yet shows the default, marked unpublished', async () => {
+  it('a removal the push has not published yet shows what this Mac now runs, marked unpublished', async () => {
     world();
-    committed({ [codeRel('ts')]: VALID_TS, [codeRel('js')]: jsFor(VALID_TS) });
+    const old = JSON.stringify({ 'board.readyActions': [{ kind: 'slack' }] });
+    committed({
+      [codeRel('ts')]: VALID_TS,
+      [codeRel('js')]: jsFor(VALID_TS),
+      'mattstack/teams/widgets/settings.team.jsonc': old,
+    });
     rmSync(codePath('ts'));
     rmSync(codePath('js'));
     const body = await getBody();
-    expect(body).toMatchObject({
-      state: 'none',
-      ts: DEFAULT_TS,
-      unpublished: { ts: null },
-    });
+    expect(body).toMatchObject({ state: 'none', unpublished: { ts: null } });
+    expect(body.ts).toContain('{ kind: "slack" }');
   });
 
   it('a clone that holds the committed pair is not marked', async () => {
