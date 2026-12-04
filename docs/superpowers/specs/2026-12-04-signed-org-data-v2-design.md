@@ -1,7 +1,8 @@
 # Signed org data v2: design
 
-Status: revised 2026-12-04 after the security advisor's first review (R51,
-R52). Step 6 of the whole-system review of mattstack's signed org data.
+Status: revised 2026-12-04 after the security advisor's first and second
+reviews (R51 to R53). Step 6 of the whole-system review of mattstack's signed
+org data.
 
 This is the design the rebuild implements. It turns the review's findings
 into one design and a list of plans. It does not repeat its sources: where it
@@ -18,8 +19,8 @@ blind design outside its key area.
 
 | Short name | Document | What it gives |
 |---|---|---|
-| TM | `2026-12-03-signed-org-data-threat-model.md` | Guarantees G1 to G67, anchors T1 to T7, limits. Updated in this PR with the recovery key rulings and with R52's four changes. |
-| R | `2026-12-03-signed-org-data-security-rulings.md` | Rulings R1 to R52. Binding. R51 and R52 are the review of this document. |
+| TM | `2026-12-03-signed-org-data-threat-model.md` | Guarantees G1 to G67, anchors T1 to T7, limits. Updated in this PR with the recovery key rulings and with the changes of R52 and R53. |
+| R | `2026-12-03-signed-org-data-security-rulings.md` | Rulings R1 to R53. Binding. R51 to R53 are the review of this document. |
 | BD | `2026-12-03-signed-org-data-blind-design.md` | The design written from the threat model alone, revision 6. Approved outside the key area. Findings 44 to 49 are open in its section 11. |
 | CMP | `2026-12-03-signed-org-data-design-comparison.md` | The build against BD: a verdict per area, constraints J1 to J7, and 24 fixes with proofs. |
 | AR | `2026-12-03-signed-org-data-attack-review.md` | Findings AR-1 to AR-14, each with a test that fails today. The tests are under `lib/team/signing/__tests__/`. |
@@ -253,6 +254,7 @@ units, and keeps its job.
 | `packages/rt-client/src/settings/trust-serve.ts` | The tree mode is removed. It serves the accepted store |
 | `packages/rt-client/src/settings/trust-paths.ts`, `signed-org.ts` | Kept, with v2's paths and names |
 | The callers the signing rule file names: `lib/team/create.ts`, `publish.ts`, `invite.ts`, `org-pull.ts` and `trial-branch.ts`, `lib/daemon/home-snapshot.ts`, `lib/skills/sync.ts`, the console's `settings-sync.ts` | Keep their jobs. On a signed org they reach the data only through the reader seam, intents, the publisher and the verifier |
+| The other files that import the signing folder today: `commands/team.ts`, `lib/setup/generated-marketplace.ts`, `lib/setup/intent.ts`, `lib/setup/validators/org-trust.ts`, and under `lib/team/`: `invite-crypto.ts`, `join.ts`, `members.ts`, `org-folder-move.ts`, `rename.ts` | The same. Plan 9's import test covers every importer, named here or not |
 
 Two rules over the code stay. One publisher and one verifier are the only
 doors to a signed org, with the test that nothing else commits to one. And
@@ -631,6 +633,23 @@ weakness. Together they replace choice 6 of R48 (R52).
    author. The root, and a voucher moved forward by hand (BD 8.14), keep
    `ms1.<pos>.<digest>`.
 
+**While the setting names a body that is not in the log.** In form A the
+setting holds `ms2.<body>` from the moment the repo admin vouches until the
+entry lands. BD 6.2's rule for `ms1`, that a tip without the vouched entry
+is not the genuine log, is not taken over for `ms2`. It would hold every
+Mac for that time, and for good if the re-root were given up.
+
+- A Mac with saved trust reads the setting only to judge a reclaim or
+  re-root that it meets. A body that is not in the log changes nothing for
+  it.
+- A Mac that starts from the root, or upgrades, waits. It says that a
+  re-root or reclaim is under way, and uses up nothing: its upgrade is
+  still unused (G56).
+- When a re-root or reclaim is given up, or its body changes, a repo
+  admin's Mac puts back the earlier value, which it kept in its journal
+  (BD 7.7). Status on both people's Macs names a voucher whose entry has
+  not landed, and offers to finish or withdraw.
+
 **Signing the same body again.** When the position is taken before the push
 lands, the author's Mac signs the same body at the next position, but never
 past a colleague it has not looked at. Before it signs again, it asks the
@@ -668,6 +687,10 @@ What is left:
 - A colleague whose new Mac registers a key the forge lists, while a
   re-root waits for its repo admin, sends it back once. That takes a role
   holder's forge account, not push access alone.
+- A settled key that keeps changing a file sends a reclaim or re-root back
+  each time. That takes a lost Mac key and push access. A repo admin is
+  part of every reclaim and re-root, and ends that push access at the
+  forge first.
 
 ### 5.5 What a re-root makes final is shown first
 
@@ -846,25 +869,36 @@ from may have been cut short, and names the ways on: an anchor from a role
 holder whose Mac has saved trust, the earlier code if the person still has
 it, or a reclaim.
 
-**The pause stays until all three places are confirmed.** The pause keeps
-colleagues' Macs from settling a key of that account with nobody asked
-(BD 4.6). It is lifted only when the person has confirmed each of the three
-places, one by one. rt can see little of it: from another Mac it sees its
-own earlier token refused, and on a new Mac nothing. So it is the person's
-word (R48, choice 7), and until then rt says at every run that the account
-is paused and why.
+**A pause or a block stays until all three places are confirmed.** The
+freeze keeps colleagues' Macs from settling a key of that account with
+nobody asked: a pause when the person's own key signed it, a block when
+someone else did (BD 4.6). This section replaces BD 8.5's lift in every
+flow, the one where an admin or org owner acts for the person included.
+
+- No Mac lifts a pause or a block because a token was refused. A refused
+  token shows that the product's sign-in is gone. It says nothing about
+  SSH keys or other tokens.
+- Either is lifted only when the person has confirmed each of the three
+  places, one by one: on their own Mac, or through the person who acts for
+  them, whose Mac shows the three places and records the person's answer
+  to each.
+- rt can see little of it: from another Mac it sees its own earlier token
+  refused, and on a new Mac nothing. So it is the person's word (R48,
+  choice 7). Until then rt says at every run that the account is paused or
+  blocked and why, on the person's Macs and on the Mac of whoever blocked
+  it.
 
 **Why the forge first is safe.** Nothing gets worse than publishing first.
 Each credential ended at the forge is ended sooner than it would have been.
-What the lost Mac can still do until the removal lands in the log is what
-it could do in the other order: push with whatever credential is still
-alive, register a key where a live token of the person can list one, and
-sign with a key that is delisted and still on the record. The first two are
-what the pause is for. The last at worst makes colleagues' Macs hold what
-that key signed last, as a departed author's work (G36), which is what the
-person wants. BD 7.7's rule "publish the removal of a key before deleting
-it from the forge" stays for a reset on the same Mac, where nothing is lost
-and a hold would only be noise.
+What the lost Mac can still do until the removal lands in the log is what it
+could do in the other order: push with whatever credential is still alive,
+register a key where a live token of the person can list one, and sign with a
+key that is delisted and still on the record. The first two are what the pause
+or block is for. The last at worst makes colleagues' Macs hold what that key
+signed last, as a departed author's work (G36), which is what the person
+wants. BD 7.7's rule "publish the removal of a key before deleting it from the
+forge" stays for a reset on the same Mac, where nothing is lost and a hold
+would only be noise.
 
 ### 6.5 No SMS, no mattstack server
 
@@ -1132,7 +1166,9 @@ BD section 10 holds, with these changes.
 | A registration waiting when a re-root or reclaim lands | Rejected, after the author was shown it. That Mac registers again by itself. One whose key the forge lists on a role holder's account is kept or shown first, and sends the re-root back once (5.4) |
 | A person whose recovery key someone else removed, and who set a new one | Cannot choose between histories or change the format until a re-root (5.2) |
 | A new Mac that starts from the root (O2) | Can start on a history cut short before its owner's code was last replaced. It takes the lost Mac key and push access. The Mac says so and names the ways on (5.2, 6.4) |
-| Credentials on a lost Mac that rt never made: SSH keys, other tools' sign-ins, tokens | Ended only by the person. rt names the three places, lists what it can read, and keeps the pause until all three are confirmed (6.4) |
+| Credentials on a lost Mac that rt never made: SSH keys, other tools' sign-ins, tokens | Ended only by the person. rt names the three places, lists what it can read, and keeps the pause or block until all three are confirmed (6.4) |
+| Two histories that record different recovery keys for the person who chooses, because they replaced their code on one side of the fork | Macs on the other side cannot check the choice. They hold and need a new anchor (5.2, rule 4). That is the right outcome: those Macs cannot tell it from the attack the rule is for |
+| A settled key that keeps changing a file while a reclaim or re-root waits | Sends it back each time. It takes a lost Mac key and push access, which the repo admin ends at the forge first (5.4) |
 | L13, a Mac that may not read another person's push access | Kept. AR-13 is this limit: such a Mac checks only the key listing (section 8) |
 | An author's own edit | Reaches their own tools after capture, about ten seconds (3.2) |
 | A record with a Mac key and no recovery key | Unchanged in the log. Shorter in practice (5.7) |
@@ -1264,7 +1300,10 @@ v2 outside test accounts.
   admin's Mac, in both forms and both value forms (its verdicts are in
   plans 2 and 3). Invitation anchors. From the root. The upgrade. The one
   ceremony. 5.5's list on the repo admin's Mac.
-- **Acceptance:** fixes 3, 11 and 14, with ports of AR-10 and AR-11. Fix
+- **Acceptance:** fixes 3, 11 and 14, with ports of AR-10 and AR-11. While
+  the setting names a body that has not landed, a Mac with saved trust
+  carries on, and a Mac that starts from the root waits and uses up
+  nothing. A re-root that is given up puts the earlier value back. Fix
   9's first half and fix 15. The must-hold 47 on the vouching side. On test
   accounts: a write-role account cannot vouch in any shape, and a read-only
   member's Mac reads the voucher wherever section 9 says it can.
@@ -1274,15 +1313,18 @@ v2 outside test accounts.
 - **Scope:** BD 8.1 to 8.14 on top of plans 2 to 7. Create. Convert, with
   5.3 and section 10. Join and invite. The revocation routine and R8.
   Handover and re-root. The recovery key at setup, 5.7's block, 5.6. The
-  three lost Mac flows of 6.4, with its three places and the pause.
+  three lost Mac flows of 6.4, with its three places and the pause or
+  block.
   Reclaim with R44.
 - **Acceptance:** fixes 8, 10, 13 and 20, with ports of AR-7 and AR-9. The
-  rest of fix 4: R36's and R37's scenarios end to end. The rows of 5.9
-  that name plan 8. A conversion and a reclaim that would leave no org
-  owner key are refused before the question. A removal with no answer signs
-  nothing again. The pause after a lost Mac is not lifted until all three
-  places are confirmed. A new Mac whose code is not the one on record says
-  the history may have been cut short, and names the ways on.
+  rest of fix 4: R36's and R37's scenarios end to end. The rows of 5.9 that
+  name plan 8. A conversion and a reclaim that would leave no org owner key
+  are refused before the question. A removal with no answer signs nothing
+  again. A pause or a block after a lost Mac is not lifted until all three
+  places are confirmed, and never because a token was refused. That is proven
+  in the admin's flow too: the admin acts first, the person revokes the
+  application only, and the block stays. A new Mac whose code is not the one
+  on record says the history may have been cut short, and names the ways on.
 
 ### Plan 9: switch over
 
@@ -1332,5 +1374,13 @@ ruled on each in the first review.
    anyone running the build they stay open until plan 9 switches over
    (section 8).
 
+The second review (R53) closed all thirteen findings of the first and left
+three, which 6.4, 5.4, 11.1 and 3.4 now carry.
+
 Open with Matt: call 8, and what a release creates before the switch
 (section 10).
+
+For Matt to know, not to decide (R53): the folder people edit gains one
+subfolder per unit, so team folders move out of the org's folder by one
+level (3.2). And only an org owner who stands alone can choose between
+histories (5.2).

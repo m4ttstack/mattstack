@@ -7,8 +7,8 @@ Updated 2026-12-04 with the rulings made after approval: Matt's decision on
 the recovery key (R38) and the security advisor's R44, R45, R47 and R48. They
 change C3, G37, G49 and G51 and add G67. G66 is unchanged.
 
-Updated again 2026-12-04 with R52, from the security advisor's review of the
-v2 design. It changes G37, G43, G54, G55, G67 and O2.
+Updated again 2026-12-04 with R52 and R53, from the security advisor's review
+of the v2 design. They change G37, G43, G54, G55, G67 and O2.
 
 This document says what must hold for mattstack's signed org data. It says
 nothing about how any implementation achieves it. It is written to be handed,
@@ -413,14 +413,15 @@ clock.
   no other Mac, from a new Mac with their recovery key (G67). Signing in to
   the forge alone does not end it. Ending it includes ending that Mac's forge
   sign-in, so it cannot register a key again. That sign-in means every
-  credential on that Mac that can push to the repository or list a key on
-  the account (R52). Where the software cannot end
-  the sign-in itself, it tells the person exactly how and keeps saying so
-  until the forge shows it gone. An admin or org owner can do all of this for
-  them within G7. A sole org owner is never locked out by losing a Mac while
-  they have their recovery key: signing power comes back with the code, and
-  trust comes back under T4. Without the code, the way back is a reclaim
-  (G49, G51). (Matt ruled, 2026-12-03, R38.)
+  credential on that Mac that can push to the repository or list a key on the
+  account (R52). Where the software cannot end the sign-in itself, it tells
+  the person exactly how and keeps saying so until the forge shows it gone or,
+  for a credential the software cannot see, until the person confirms it is
+  ended (R53). An admin or org owner can do all of this for them within G7. A
+  sole org owner is never locked out by losing a Mac while they have their
+  recovery key: signing power comes back with the code, and trust comes back
+  under T4. Without the code, the way back is a reclaim (G49, G51). (Matt
+  ruled, 2026-12-03, R38.)
 
 ### Unauthorized change, lost history and doubt
 
@@ -1152,5 +1153,5 @@ outcome it is listed in 7.4.
 | R8 to R14 | The security advisor's first review of this document (its 23 findings), 2026-12-03. R8 was a product call; Matt ruled it on 2026-12-03 as the advisor recommended (show and ask). |
 | R20, R21 | The security advisor's third and last review, 2026-12-03. They correct R19: a reclaim and the conversion are judged by their vouchers, and a false voucher for a key is bounded. |
 | R38, R44, R45, R47, R48 | Matt's decision on the recovery key (2026-12-03) and the security advisor's rulings that follow from it, made after this document was approved. Now C3, G37, G49, G51 and G67. |
-| R52 | The security advisor's review of the v2 design, 2026-12-04. Now part of G37, G43, G54, G55, G67 and O2. |
+| R52, R53 | The security advisor's review of the v2 design, 2026-12-04. Now part of G37, G43, G54, G55, G67 and O2. |
 | R15 to R19 | The security advisor's second review, 2026-12-03. R16 and R17 confirm two choices I made where its findings offered one: positions working together are in scope, and G9 is the general rule for added keys. |

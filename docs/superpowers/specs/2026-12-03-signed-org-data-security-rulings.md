@@ -1421,3 +1421,86 @@ Blind terms no longer apply. Two decisions of Matt's came with the request
      a release creates unsigned orgs, and signing with the build stays on
      dev builds only.
 - **TECHNICAL, except the two items marked for Matt.**
+
+## Batch 15: review of the v2 design spec, round 2
+
+Round 2 reviewed the revised spec (commit 184d8c64d5, branch
+signed-data-v2-spec) and the threat model edits under it (06c4a3c52e).
+
+### R53. Is the v2 design spec approved? (round 2)
+
+- **Pick: not yet. One Medium and two Minor are left.** All thirteen
+  findings of R51 are closed, and R52's four threat model changes are in as
+  worded. Round 3 is a check of these three items only.
+- **What I checked:**
+  - S1 to S13, each against the new text.
+  - S10 against the code: all 35 files under `lib/team/signing/` are in one
+    of the three tables, and every other file the section names exists.
+  - S2 again as an attacker. Sign-ups, entries signed by a waiting
+    sign-up's key or by a key added under one, and unattended repairs by
+    honest Macs no longer send a re-root back. An entry that confirms a
+    sign-up, pauses an account, or changes a role, a key or a file still
+    does, and each of those takes a role holder.
+  - S4 and S5 together. The code must be the person's in both folds, and
+    nothing waiting counts in either. A person's second Mac that only the
+    forge vouched for cannot sign a choice until their own key or code
+    confirms it. They have the code in hand at that moment.
+  - S8: the designer took the first option, one folder per unit in the
+    folder people edit. It is the safer of the two, because nothing has to
+    be refused by rule. Its cost is visible: team folders move out of the
+    org's folder by one level.
+- **T1, Medium: a block is still lifted with nobody asked (6.4, with BD
+  8.5).** The spec keeps the pause until the person has confirmed all three
+  places. A freeze set by someone else is a block, not a pause, and for
+  that flow the spec still points to BD 8.5. There the person's other Mac
+  lifts the block by itself as soon as its own old token is refused, and an
+  admin lifts it "once the person says the sign-in is ended". A refused
+  token shows that the product's sign-in is gone. It says nothing about SSH
+  keys or other tokens. So when an admin acted first, and the person has
+  revoked the application but not yet the rest, the block is lifted, the
+  lost Mac lists a key with a token it still holds, and a colleague's Mac
+  confirms it with nobody asked. This is S1 through the one flow the
+  revision did not reach. **Fix:** 6.4 says that it replaces BD 8.5's lift
+  in every flow. No Mac lifts a pause or a block because a token was
+  refused. Either is lifted only when the person has confirmed the three
+  places, on their own Mac or through the person who acts for them. Plan
+  8's acceptance says "pause or block" and proves it in the admin's flow.
+- **T2, Minor: what a Mac does while the voucher names a body that is not
+  in the log (5.4, point 3).** The setting holds `ms2.<body>` from the
+  moment the repo admin vouches until the entry lands. BD 6.2 says of
+  `ms1`: where the tip's log lacks the vouched entry, the tip is not the
+  genuine log, and the Mac holds and uses nothing there. Taken over as
+  written, every Mac that reads the setting holds for that time, and for
+  good if the re-root is given up. **Fix:**
+  1. A Mac with saved trust reads the setting only to judge a reclaim or
+     re-root that it meets. A body that is not in the log changes nothing
+     for it.
+  2. A Mac that starts from the root, or upgrades, waits. It says that a
+     re-root or reclaim is under way, and uses up nothing (G56).
+  3. When a re-root or reclaim is given up, or its body changes, the
+     earlier value is put back by a repo admin's Mac, which kept it in its
+     journal. Status on both people's Macs names a voucher whose entry has
+     not landed, and offers to finish or withdraw.
+- **T3, Minor: three things to state.**
+  1. Under limits: where the two histories record different recovery keys
+     for the person who chooses, because they replaced their code on one
+     side of the fork, Macs on the other side cannot check the choice. They
+     hold and need a new anchor (5.2, rule 4). That is the right outcome:
+     those Macs cannot tell it from the attack the rule is for.
+  2. Under "what is left" in 5.4: a settled key that keeps changing a
+     file sends a reclaim or re-root back each time. That takes a lost Mac
+     key and push access. A repo admin is part of every reclaim and
+     re-root, and ends that push access at the forge first.
+  3. In 3.4: nine more files import the signing folder than the callers it
+     names. They are `commands/team.ts`, `lib/setup/generated-marketplace.ts`,
+     `lib/setup/intent.ts`, `lib/setup/validators/org-trust.ts`, and under
+     `lib/team/`: `invite-crypto.ts`, `join.ts`, `members.ts`,
+     `org-folder-move.ts` and `rename.ts`. Plan 9's import test covers
+     them. Name them, or say "and every other importer".
+- **Change to the threat model:** G37's "keeps saying so until the forge
+  shows it gone" gains: or, for a credential the software cannot see, until
+  the person confirms it is ended. With R52's wider meaning of the sign-in,
+  the forge cannot show most of it to the product.
+- **For Matt to know, not to decide:** the folder move in S8, and that only
+  an org owner who stands alone can choose between histories (R52).
+- **TECHNICAL.**
