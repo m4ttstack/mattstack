@@ -189,6 +189,36 @@ Open, for Matt with a mock in front of him:
   mane faint; the brand beige #f4f2ee or brand-ink #0e1116 are the
   candidates.
 
+### Setup window colors
+
+The setup and onboarding window still wears mattstack's palette. Almost
+all of it lives in `FastTheme` (`rt-tray/Sources/Setup/Fast/FastTheme.swift`):
+the pink accent #E64980 and every wash, tile and glow made from it, the
+purple #BE96F0 that starts the run screen's progress bar, and violet-grey
+grounds and text (#0E0E14 window, #21212B cards, #9D9DA6 secondary text).
+Release 1 moves it to the horsey tokens in `brand/horsey/tokens.json`.
+
+- Accent: brand-signal #46d2e4, with its washes and glows rebuilt from it.
+  The progress bar runs teal #21cabc to cyan, the logo's own gradient.
+- Grounds, lines and text: the dark theme tokens (brand-ink #0e1116,
+  surface #161b22, line #2a313b, ink #e6edf3, mute #9aa4b2).
+- The primary button's text turns dark (brand-ink), because white on
+  cyan is about 1.8:1; the site's buttons do the same.
+- Success, warning and failure keep their meaning; each is checked against
+  the new grounds.
+- Stray uses outside `FastTheme` follow it: `StepsSheet`'s tint already
+  reads `FastTheme.accent`; `ChooseSheet` uses the system accent color,
+  which should become the brand accent too.
+- The window stays dark only, as `FastAppearance` has it today.
+- Built as UI work: mocked in pen.dev first, then built live with Matt,
+  never handed to a subagent loop. `rt-tray --render-fast-setup-snapshots`
+  renders every screen for the check, and the setup snapshot baselines
+  are re-recorded once Matt signs off on the look.
+
+Open, for Matt: whether the worktree panel's blue accent #2f6feb
+(`WorktreeTokens.swift`) and the dev app's orange menu bar badge move to
+the brand too, or stay as they are.
+
 ### flock becomes stable
 
 flock, the native Mac window onto herdr, is renamed **stable** and takes
