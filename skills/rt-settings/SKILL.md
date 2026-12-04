@@ -170,15 +170,15 @@ one takes these parts:
    `api-text.generated.ts`, from `packages/code-settings/scripts/gen-texts.ts`;
    a new host adds its paths there), and answers `/code/types` with them so
    the console's editor can load and check code.
-4. **A host runner** that reads the pair with `readCode` (served data only),
+4. **A host runner** that reads the pair with `readCode`,
    runs the `.js` in `@mattstack/code-settings/sandbox`, checks the return
    value, and on any failure uses the host's own computation with a warning
    (the board's is `apps/board/src/code/runner.ts`).
 
 The files live in the team's folder, `mattstack/teams/<team>/code/<key>.ts`
-and `<key>.js`; `writeCode` writes the pair and `readCode` reads the copy
-signed org data serves, never the working tree (on an unsigned org
-it answers `unsigned`). `.claude/rules/code-settings.md` in the mattstack
+and `<key>.js`; `writeCode` and `readCode` both use the org clone, so a
+save runs on this Mac before its push lands, like a plain team setting.
+`.claude/rules/code-settings.md` in the mattstack
 checkout has the read and run rules.
 
 After a TypeScript bump (the catalog's `typescript`), and after changing a
