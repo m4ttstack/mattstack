@@ -67,7 +67,8 @@ async function createOnRemote(p: Probes, dir: string, name: string, dataBranch: 
   const fetch = gitWithRtCredential(["fetch", "-q", "origin", `+refs/heads/${dataBranch}:${tracking}`], Boolean(token), ENV, { remote });
   const fetched = await p.exec(fetch.argv, { cwd: dir, env: fetch.env });
   if (fetched.code !== 0) throw new UserActionableError("trial-branch-failed", `rt could not read the ${dataBranch} branch to start ${name} from it`, {}, { log: withoutUrls(`${fetched.stdout}\n${fetched.stderr}`.trim()) });
-  const push = gitWithRtCredential(["push", "-q", "origin", `${tracking}:refs/heads/${name}`], Boolean(token), ENV, { remote });
+  // Only while the branch is still absent: another admin may have made it under this name since rt looked.
+  const push = gitWithRtCredential(["push", "-q", `--force-with-lease=refs/heads/${name}:`, "origin", `${tracking}:refs/heads/${name}`], Boolean(token), ENV, { remote });
   const pushed = await p.exec(push.argv, { cwd: dir, env: push.env });
   if (pushed.code !== 0) throw new UserActionableError("trial-branch-failed", `rt could not publish the ${name} branch`, {}, { why: "Check that you can push to the org repo.", log: withoutUrls(`${pushed.stdout}\n${pushed.stderr}`.trim()) });
 }

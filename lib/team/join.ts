@@ -585,6 +585,7 @@ export async function joinRedeem(
   // `relay.redeem` succeeds.
   const priorIntent = p.readFile(intentPath(p.home));
   writeIntent(p, { v: 1, at: p.now().toISOString(), mode: "join", join: { id: idHex, keyB64: Buffer.from(key).toString("base64"), pointer } });
+  const ownIntent = p.readFile(intentPath(p.home));
 
   const dir = orgDirUnder(p.home, pointer.team);
 
@@ -653,7 +654,7 @@ export async function joinRedeem(
       updateTeamLocal(p, pointer.team, { joinedByRt: priorJoined });
       return gitAccessResult(pointer, lastGit ?? { code: 1, stdout: "", stderr: err.log ?? "" });
     }
-    const git = gitWithRtCredential(["clone", "--sparse", ...(branch ? ["--single-branch", "--branch", branch] : []), pointer.remote, dir], Boolean(token), GIT_ENV, { remote: pointer.remote });
+    const git = gitWithRtCredential(["clone", "--sparse", "--no-tags", ...(branch ? ["--single-branch", "--branch", branch] : []), pointer.remote, dir], Boolean(token), GIT_ENV, { remote: pointer.remote });
     const clone = await p.exec(git.argv, { env: git.env });
     if (clone.code !== 0) {
       updateTeamLocal(p, pointer.team, { joinedByRt: priorJoined });
@@ -771,6 +772,18 @@ export async function joinRedeem(
   // a prior attempt — "already" here is the crash-recovery signal, not a
   // real conflict, so only a FRESH clone treats it as one.
   if (redeemed === "already" && !alreadyCloned) {
+    let prior: { join?: { id?: unknown } } | null = null;
+    try {
+      prior = priorIntent === null ? null : (JSON.parse(priorIntent) as { join?: { id?: unknown } });
+    } catch {
+      prior = null;
+    }
+    // Another run may have written its own intent meanwhile; only this run's is undone.
+    if (p.readFile(intentPath(p.home)) === ownIntent) {
+      if (priorIntent !== null && prior?.join?.id !== idHex) p.writeFile(intentPath(p.home), priorIntent, 0o600);
+      else clearIntent(p);
+    }
+    updateTeamLocal(p, pointer.team, { joinedByRt: priorJoined });
     throw inviteUnknownError("That invite was already used", `Ask ${pointer.owner} for a new one.`);
   }
 

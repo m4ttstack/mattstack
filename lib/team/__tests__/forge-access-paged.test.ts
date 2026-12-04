@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { pagedList } from "../forge-access.ts";
+import { fakeProbes } from "../../setup/__tests__/fakes.ts";
+import { forgeApi, pagedList } from "../forge-access.ts";
 
 const member = (id: number, username: string) => ({ id, username, access_level: 30 });
 
@@ -32,5 +33,16 @@ describe("pagedList", () => {
     expect(pagedList("HTTP 403 Forbidden", "glab")).toBeNull();
     expect(pagedList(`${JSON.stringify([member(1, "ada")])}{"message":"oops"}`, "glab")).toBeNull();
     expect(pagedList('[]"error"[]', "glab")).toBeNull();
+  });
+});
+
+describe("forgeApi", () => {
+  test("include asks the forge CLI for the status line and headers, so a caller can read Link", async () => {
+    const p = fakeProbes({ exec: () => ({ code: 0, stdout: "[]", stderr: "" }) });
+    await forgeApi(p, "gh", undefined, { method: "GET", path: "repos/o/r/activity", include: true });
+    await forgeApi(p, "gh", undefined, { method: "GET", path: "repos/o/r/activity" });
+    const apis = p.calls.exec.filter((argv) => argv.includes("api"));
+    expect(apis[0]).toContain("-i");
+    expect(apis[1]).not.toContain("-i");
   });
 });

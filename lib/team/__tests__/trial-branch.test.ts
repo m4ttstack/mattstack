@@ -34,6 +34,24 @@ describe("useBranch", () => {
     expect(readTeamLocal(w.p, "acme").trialBranch).toBe("mattstack-layout-5");
   }, 30_000);
 
+  test("a new trial never overwrites a branch another admin made under the same name meanwhile", async () => {
+    const w = dataBranchWorld();
+    // Their trial starts at an older data commit, so a plain push would fast-forward it to ours.
+    const theirs = w.git("rev-parse", "mattstack~1").trim();
+    const exec = w.p.exec;
+    let raced = false;
+    w.p.exec = async (argv, o) => {
+      const refspec = argv.find((a) => a.endsWith(":refs/heads/trial-1"));
+      if (!raced && argv.includes("push") && refspec !== undefined) {
+        raced = true;
+        w.git("push", "-q", "origin", `${theirs}:refs/heads/trial-1`);
+      }
+      return exec(argv, o);
+    };
+    await expect(useBranch(w.p, "acme", "trial-1", noToken)).rejects.toMatchObject({ code: "trial-branch-failed" });
+    expect(w.atOrigin("rev-parse", "refs/heads/trial-1").trim()).toBe(theirs);
+  }, 30_000);
+
   test("a record with no data branch gets the published one, so a trial naming itself stays a trial", async () => {
     const w = dataBranchWorld();
     w.pushUnrelated("mattstack-layout-5", { dataBranch: "mattstack-layout-5" });
