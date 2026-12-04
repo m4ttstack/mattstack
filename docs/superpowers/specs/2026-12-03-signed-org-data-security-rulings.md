@@ -1133,7 +1133,9 @@ records what is open.
      with a living sign-in can then re-root as it could already reclaim,
      and the cure is the same: end the sign-in.
   6. A re-root is valid only when no sign-up is waiting. It makes the state
-     the same on every Mac. Finding 46 is its cost.
+     the same on every Mac. Finding 46 is its cost. **Replaced by R52
+     (2026-12-04):** a re-root rejects the sign-ups that are waiting, under
+     the fixes S2 and S3 of R51.
   7. With no other Mac, the pause is lifted on the person's own statement,
      because a new Mac cannot see the old sign-in refused.
 - **When a change is final against a recovery key: accepted.** It is final
@@ -1146,3 +1148,276 @@ records what is open.
   over for good, because only their own Mac key signs the handover.
 - **TECHNICAL.**
 
+
+## Batch 14: review of the v2 design spec, round 1
+
+Round 1 reviewed the v2 design spec (commit 1b829dcdca, branch
+signed-data-v2-spec) against the code on main, the threat model with G67,
+the blind design, the design comparison, the attack review and this log.
+Blind terms no longer apply. Two decisions of Matt's came with the request
+(relayed by the shepherd, 2026-12-04) and are logged first.
+
+### R49. May a role holder sign before their recovery key is saved?
+
+- **Decided by Matt (2026-12-04): no.**
+- **The rule:** a Mac whose user holds a role, and whose key record holds no
+  recovery key, signs nothing under that role until one is saved. It may
+  sign only what gets it there: its own sign-up, and the entry that sets
+  the code. Reading and syncing go on.
+- **Why:** an empty slot can be filled by whoever holds a settled Mac key of
+  that person, a thief included, and the person then has no code to answer
+  with. The block shortens the time a record has an empty slot.
+- **What it is not (my note):** a rule other Macs check. No Mac refuses an
+  entry on this ground, because no Mac can tell whether another person
+  saved their code.
+- **Checked against the spec:** its section 5.7 matches, and covers the
+  Mac's unattended repair too.
+- **PRODUCT.**
+
+### R50. Which GitLab hosts get the OAuth sign-in and signed org data?
+
+- **Decided by Matt (2026-12-04): gitlab.com only.** Self-managed GitLab is
+  out of scope.
+- **What follows:** an org on any host but github.com and gitlab.com stays
+  unsigned. It is created unsigned, a conversion there is refused with the
+  reason, and its sign-in stays the pasted token.
+- **Checked against the spec:** its sections 6.1 and 11.2 match.
+- **PRODUCT.**
+
+### R51. Is the v2 design spec approved? (round 1)
+
+- **Pick: not yet. One High, seven Medium, five Minor. No Critical.**
+- **What holds:**
+  - The shape: one signed log, account ids, readers on the accepted store
+    only, a Mac that signs only its own intents. AR-1 and AR-2 close by
+    construction.
+  - Finding 44: a choice between histories needs the author's recovery
+    key, and an author whose standing nobody's code can withdraw. I tried
+    the lost key alone, a helper it named, a key it planted under a
+    colleague after having that colleague's code removed, and a code set
+    on the fork. None moves a Mac that had accepted the genuine history.
+  - Finding 45: a root, reclaim or re-root must leave an org owner with a
+    Mac key in good standing.
+  - Finding 48: a format change that fails its proof raises no format, so
+    no Mac stops at it.
+  - Finding 49, both halves.
+  - All 24 fixes and all 26 finding tests are mapped, and the test names
+    match the test files. The gate before any org converts is right.
+- **S1, High: ending the product's sign-in does not end the lost Mac's
+  other credentials (6.2, 6.4).** The spec says revoking the application
+  "is the one step that ends every sign-in a lost Mac could hold", and that
+  the lost Mac then "cannot push at all, and cannot register another key".
+  Neither is true. A lost Mac usually holds the person's SSH keys, often a
+  `gh` or `glab` sign-in, sometimes a pasted token. The build itself falls
+  back to the `gh` sign-in (`lib/team/stored-forge-token.ts`). Any of them
+  can push. On gitlab.com a token with the `api` scope, which `glab` and
+  today's pasted token both have, can list a signing key. So after the
+  person has done all the flow asks, the lost Mac can register a key on
+  their account, the pause is lifted on their word, and a colleague's Mac
+  then confirms that key with nobody asked. G37 fails. **Fix:**
+  1. Step 1 of every lost Mac flow names three places, with links:
+     authorized applications (the product, and any other tool signed in on
+     that Mac), personal access tokens, and SSH keys. rt lists what the
+     forge lets it read.
+  2. The pause is lifted only when the person confirms all three.
+  3. A role holder's Mac in a signed org uses only the application's token
+     for rt's own forge calls, never the `gh` sign-in. A pasted token that
+     the Mac held before is removed from its store, and the person is told
+     to revoke it on the forge.
+  4. The reason given for the forge-first order is rewritten: it is safe
+     because nothing gets worse than publishing first, not because the
+     lost Mac cannot push.
+  5. A forge fact is added and proven: which token scopes can list a
+     signing key, on each forge.
+- **S2, Medium: finding 46 is not closed (5.4, point 2).** An entry by a
+  settled key between `over` and the re-root makes it invalid. But honest
+  Macs answer a pushed fake sign-up with entries of their own, with nobody
+  asked: a rejection, and a restatement of the unit it held (BD 7.3). Those
+  are signed with settled keys, the author's own Mac included. So one
+  account with push access still sends every re-root back. The rule also
+  misses a key that a fake sign-up's key added under someone else, which is
+  neither in its set nor settled. **Fix:** judge by the state, not by the
+  key. A re-root or reclaim is valid at a later position when no entry
+  between `over` and it changes the state it carries, in the fold with
+  every sign-up still waiting there left out. An entry in between is then a
+  sign-up, or fails in that fold, or applies there without changing the
+  authority state or any unit state. Proof: the pusher test runs with two
+  other role holders' Macs repairing unattended.
+- **S3, Medium: a re-root or reclaim rejects, unseen, sign-ups that arrive
+  after it was built (5.4, point 1).** A re-root that waits for a repo
+  admin can wait hours. A colleague's new Mac that signs up meanwhile, and
+  whose key the forge lists, has its changes applied on other Macs. The
+  re-root then withdraws them on every Mac, and neither of the two people
+  saw that. BD 10.2 item 4 allows a rejection without a person only where
+  the rejecting Mac never applied what it rejects. **Fix:**
+  1. Before signing, the author is shown every sign-up the re-root will
+     reject and what rests on each.
+  2. Before the author's Mac signs the same body again at a later position,
+     it asks the forge about each sign-up waiting there by an account that
+     holds a role. Where the forge lists a key of one on that account, or
+     cannot be asked, the Mac does not sign again unasked: it confirms or
+     shows the sign-up and builds again. The fold's own rule stays a
+     function of the log. A role holder who signs up again and again to
+     hold a re-root back is blocked by someone who may edit their record.
+- **S4, Medium: the code that proves the choice is checked in the second
+  fold only (5.2).** That fold leaves out what other people's Mac keys
+  signed. So a recovery key that someone else removed, because it had been
+  seen, is still the author's key there. With the lost Mac key, the old
+  code then makes a valid proof. Rule 3 says the opposite ("the one its own
+  state records"), so the text disagrees with itself. **Fix:** the author's
+  role, the signing Mac key and the recovery key must each hold in the
+  ordinary fold and in the stand-alone fold. State the cost: a person whose
+  code someone else removed, and who set a new one, cannot choose between
+  histories or change the format until a re-root.
+- **S5, Medium: a choice or a format change that rests on a waiting
+  sign-up (5.2).** The spec does not say what happens. Under BD's rules it
+  would stay in the log, be applied by the Macs that saw the forge list the
+  key and wait on the others, and a later rejection would have to take back
+  an entry no Mac can take back. **Fix:** a `resolve` or `migrate` whose
+  author's role or keys rest on a waiting sign-up, in either fold, fails as
+  an entry and is stray, as a settlement does (BD 5.3, rule 2). The
+  stand-alone fold takes every waiting sign-up as left out. It costs
+  nothing: the person has the code at hand and adds the key under it.
+- **S6, Medium: the list of what a re-root makes final leaves out the
+  people who need it most (5.5).** It is built for each person "who has a
+  recovery key on record". A helper named by a stolen key can have that
+  person's code removed, or the person. The code still works, because a
+  disown is judged without those entries, yet nothing is listed under that
+  person's name. That is the case finding 47 is about. **Fix:** build the
+  list for every person whose Mac keys signed anything since the newest
+  root, reclaim or re-root, whatever the state now records for them, named
+  from the log. Show it at every reclaim, with or without saved trust, for
+  the unit states the reclaim keeps.
+- **S7, Medium: a person's own new Mac can start on a history that does not
+  know their code (5.2, 6.4).** The spec says a history cut short before a
+  code was replaced "takes the old code and the lost Mac key together".
+  For Macs that had accepted the genuine history, yes. A new Mac that
+  starts from the root has nothing to compare with. Whoever holds the lost
+  Mac key and can push cuts the history short before the code was last
+  replaced, which the product offers after every use. The owner's new Mac
+  follows it, and the code in their hand is not on record. With nobody
+  else who holds a role and saved trust, the owner is left with a reclaim.
+  This is O2, which was accepted, but G37 says such an owner is never
+  locked out while they have the code, and no flow says what they see.
+  **Fix:** state it under limits with what it takes. In the flow with no
+  other Mac, when the code entered is not the one on record, the Mac says
+  the history may have been cut short, and names the ways on: an anchor
+  from a role holder who has saved trust, the earlier code, or a reclaim.
+- **S8, Medium: where a unit's files sit in the folder people edit (3.2,
+  4.2).** BD gives each unit its own folder in the accepted store and in
+  the workspace, so only clashes inside one unit matter. The spec keeps
+  that for the accepted store and says the workspace "takes the path the
+  clone's working tree has today", where team folders sit inside the org's
+  folder. There, an org file at `teams/Widgets/x`, signed by an admin,
+  lands in team `widgets`' folder on a Mac whose disk folds case, and
+  another admin's Mac then signs it as its own user's change to the team.
+  That is AR-2 again, from an admin. **Fix:** say that each unit has its
+  own folder in the workspace too. Or, where today's layout is kept, the
+  fold refuses an org file under `teams/<x>/` when x equals a listed
+  team's name after case folding, and refuses a new team whose name
+  clashes with such a path. Add it to the three rules of 4.2, with a test.
+- **S9, Minor: the voucher's verdicts are in no plan before plan 7.** Plan
+  2 accepts roots, and plan 3 builds the re-root and proves finding 46
+  "with one ceremony". The voucher forms, the three verdicts and the
+  ceremony are in plan 7. **Fix:** move the fold's side of the voucher
+  (BD 4.7 and the verdicts of 6.2) into plan 2, with the body form in plan
+  3. Or say plans 2 to 6 take the voucher's answer as an injected check,
+  and name plan 7 beside plan 3 on that row.
+- **S10, Minor: the lists of code kept and removed are incomplete (3.4).**
+  Plan 9 accepts on "no file of the removed list is left". The lists do
+  not account for `check-org.ts`, `org-state.ts`, `org-writes.ts`,
+  `live-checks.ts`, `marker-lock.ts`, `canonical.ts`, `types.ts`, `git.ts`
+  and `git-run.ts` under `lib/team/signing/`, for `lib/daemon/team-signing.ts`,
+  or for the commands `team-adopt.ts`, `team-anchor.ts`, `team-keys.ts`,
+  `team-recover.ts` and `team-review.ts`. `recover.ts` and `adopt.ts` are
+  under `lib/team/`, not beside the rest. **Fix:** account for every file.
+  Plan 9 also accepts on: nothing imports a removed file, and on a signed
+  org no code reads roles, keys or the format from a file in the tree.
+- **S11, Minor: the attack tests.**
+  1. AR-13 is not closed. It is limit L13, kept. Say so in section 8 and
+     list it in 11.1.
+  2. The port of AR-6 also asserts that a change signed with the planted
+     key, left as the newest, is held on every Mac until someone else with
+     authority keeps it. That is what kept AR-6 at Medium (R42).
+  3. The ports of AR-1 and AR-2 run on a disk that folds case. Plan 9's
+     "all 26 pass" says so, so a skipped test does not count.
+  4. Fix 2's proof lost the comparison's "a clone whose tracking record
+     expired never signs a colleague's content". In v2 that is: with the
+     workspace's base record missing or damaged, nothing is captured until
+     it is rebuilt from accepted state.
+  5. The proof for finding 44 adds two cases: a key the lost key planted
+     under a colleague after having that colleague's code removed and set
+     anew, and a proof copied to another position.
+- **S12, Minor: what a Mac on the losing side says (5.2, rule 3).** Where
+  the proof fails by the Mac's own records, "needs a new anchor" is the
+  wrong first word: in the attack it is the genuine side that reads it.
+  **Fix:** the Mac holds, and says it carries on by itself once the history
+  it accepted is back with a choice it can check, and otherwise needs a new
+  anchor. Status names who can choose between histories. An org owner who
+  cannot is offered a re-root ahead of time, because a re-root is not
+  possible once histories compete.
+- **S13, Minor: the proof must be readable by every release (5.2, rule
+  2).** **Fix:** say that the `own` field, its namespace and the bytes it
+  signs are frozen with the envelope for these two kinds.
+- **TECHNICAL.**
+
+### R52. Are the spec's nine own calls right, and which are Matt's?
+
+- **Pick: eight are technical and accepted, three of them with the fixes in
+  R51. One is Matt's. I add one question for Matt.**
+  1. **The proof by the recovery key: accepted.** It gives the code no
+     power it lacked: whoever holds the code can already add a Mac key and
+     sign anything as that person. It asks for both where one sufficed.
+     With S4, S5 and S13.
+  2. **The stand-alone test: accepted.** Without it a helper named by the
+     lost key makes the choice with a code of their own. Its cost is real:
+     an org owner named since the newest root cannot choose between
+     histories, or change the format, until they re-root. With S12.
+  3. **A re-root and a reclaim reject waiting sign-ups: accepted in
+     principle, not as written.** S2 and S3. This replaces choice 6 of R48.
+  4. **The voucher binds the entry's body, not its position: accepted.**
+     The body names what the two people saw, and the entry stops being
+     valid once the state under it changes (S2).
+  5. **Three attack tests assert something else: accepted.** For AR-5's
+     first test and AR-6's, R17 states the limit and R21 what must hold in
+     its place. For AR-13, the threat model binds only a Mac that can read
+     the answer (G36, L13), and holding on "may not read" would hold every
+     member's Mac for good. With S11.
+  6. **A Mac that holds a signing key signs in through the application:
+     accepted, and required.** It is not enough by itself (S1).
+  7. **The forge first, for a lost Mac: the order is safe. The reason
+     given is wrong** (S1).
+  8. **An author's own edit reaches their own tools about ten seconds
+     later: Matt's.** See below.
+  9. **AR-1 and AR-2 close with the rebuild: the plan order is right.** One
+     correction: for anyone running the build they stay open until plan 9
+     switches over, not until plans 4 and 5.
+- **R48 amended:** choice 6 is replaced by call 3 above.
+- **Changes to the threat model:**
+  1. G67: the recovery key "signs nothing except changes to its own
+     person's keys" gains: and its confirmation that one entry, signed
+     with a Mac key of theirs at one position, is theirs. It is asked for a
+     choice between competing histories and for a format change, and
+     carries no operation and no content.
+  2. G43: "only an org owner can settle it" gains: one whose role and keys
+     no recovery key could withdraw, confirmed with their own recovery
+     key. The same is added where the format is raised (G54, G55).
+  3. O2: "can reach an older state, roles included" gains: and keys. Where
+     the person replaced their recovery key since, the older state does not
+     know the code they hold (S7).
+  4. G37: "that Mac's forge sign-in" means every credential on that Mac
+     that can push to the repository or list a key on the account (S1).
+- **PRODUCT, for Matt:**
+  1. **Call 8.** Today a file edited by hand in the org folder is read at
+     once. In v2 the person's own tools act on it about ten seconds after
+     they stop typing. Settings saved through the product are still
+     instant. The other choice is a second way to read a unit, which is
+     how AR-1 happened. My recommendation: accept the ten seconds.
+  2. **New: what a release creates before the switch.** `rt team create`
+     signs new orgs with the build today, and Matt holds no release for
+     AR-1 and AR-2. An org signed that way is no safer against push access
+     than an unsigned one, can be stopped by one pushed commit (AR-4,
+     AR-12), and must be converted later. My recommendation: until plan 9,
+     a release creates unsigned orgs, and signing with the build stays on
+     dev builds only.
+- **TECHNICAL, except the two items marked for Matt.**
