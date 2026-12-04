@@ -260,7 +260,12 @@ says stable (its download still points at `m4ttstack/flock` releases).
 
 To do (Matt, 2026-12-04): a new stable icon. The icon set above still
 carries the robo-pony, which the pixel horse has replaced, so stable
-needs an icon drawn from the pixel horse, mocked for Matt first.
+needs an icon drawn from the pixel horse. Picked from a mock (Matt,
+2026-12-04): flock's recipe redrawn in pixels, the 32 px head (no
+streaks) with three solid copies stepping back 3 px and up 1 px behind
+it, in darkening cyans #1aa9bd, #148da0, #0f5f6b, on a dark tile
+(#1a1b26 to #0e0f18). The icon set and the flock repo's copy are still
+to be regenerated from it.
 
 Left for the flock repo, on its own schedule:
 
