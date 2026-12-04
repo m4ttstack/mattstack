@@ -5,14 +5,14 @@
 :root {
   color-scheme: dark;
   --brand-ink: #0e1116;
-  --brand-signal: #20c3d8;
+  --brand-signal: #46d2e4;
   --brand-paper: #e6edf3;
   --bg: #0e1116;
   --surface: #161b22;
   --ink: #e6edf3;
   --mute: #9aa4b2;
-  --signal: #20c3d8;
-  --signal-text: #20c3d8;
+  --signal: #46d2e4;
+  --signal-text: #46d2e4;
   --on-signal: #0e1116;
   --hairline: #2a313b;
 

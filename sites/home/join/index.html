@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Inter:wght@400;600&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="/assets/horsey.css?v=3" />
+    <link rel="stylesheet" href="/assets/horsey.css?v=4" />
     <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -71,6 +71,15 @@
       .dl {
         background: var(--signal);
         color: var(--on-signal);
+      }
+      /* Cyan is 2.1:1 on white; a darker edge keeps the button's outline firm in light mode. */
+      :root[data-theme="light"] .dl {
+        box-shadow: inset 0 0 0 1px #1ebcd0;
+      }
+      @media (prefers-color-scheme: light) {
+        :root:not([data-theme="dark"]) .dl {
+          box-shadow: inset 0 0 0 1px #1ebcd0;
+        }
       }
       .primary {
         background: var(--surface);

@@ -60,13 +60,13 @@ html[data-theme] {
 }
 
 html[data-theme="dark"] {
-  --ifm-color-primary: #20c3d8;
-  --ifm-color-primary-dark: #1db0c2;
-  --ifm-color-primary-darker: #1ba6b8;
-  --ifm-color-primary-darkest: #168997;
-  --ifm-color-primary-light: #30cce0;
-  --ifm-color-primary-lighter: #3bcfe2;
-  --ifm-color-primary-lightest: #5cd7e7;
+  --ifm-color-primary: #46d2e4;
+  --ifm-color-primary-dark: #2ccce0;
+  --ifm-color-primary-darker: #20c8dd;
+  --ifm-color-primary-darkest: #1ba4b6;
+  --ifm-color-primary-light: #60d8e8;
+  --ifm-color-primary-lighter: #6ddbea;
+  --ifm-color-primary-lightest: #94e5ef;
 }
 
 body {
