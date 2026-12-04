@@ -110,18 +110,11 @@ h3 {
   color: var(--ms-fg);
 }
 
-/* The robo-pony alone: on a dark page the page is its ink; in the light theme
-   it carries its own ink tile, padded 0.18 of its size, corners 22.5%. */
 .horsey-mark {
   display: block;
-  width: 30px;
-  height: 30px;
-  border-radius: 22.5%;
-}
-/* On a light page the beige tile needs an edge, drawn like the home site's ghost button border. */
-[data-theme="light"] .horsey-mark {
-  outline: 1px solid #555a63;
-  outline-offset: -1px;
+  width: 24px;
+  height: 24px;
+  image-rendering: pixelated;
 }
 
 .brand-name {
