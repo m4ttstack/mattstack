@@ -13,7 +13,7 @@ import { cleanupOrgWorlds } from "../../__tests__/org-world.ts";
 import { manifestHash, manifestPath, parseManifest, sameFiles, serializeManifest, signedBytes } from "../manifest.ts";
 import { scopesAt, type ScopeSnapshot } from "../scopes.ts";
 import { checkShape } from "../sign-scope.ts";
-import { verifySig, type Signer } from "../sshsig.ts";
+import { SignatureCheckUnavailable, verifySig, type Signer } from "../sshsig.ts";
 import type { FileEntry, Manifest, ScopeId, TrustState } from "../types.ts";
 import type { WalkResult } from "../walk.ts";
 import { commitTree, commitWith, manifestAtCommit, plumb, seeded, signedCommit, TEAM_STORE, titleText, walkFrom } from "./attack-kit.ts";
@@ -132,7 +132,7 @@ function junkManifest(rnd: Rnd, real: Manifest): string {
     () => text.slice(0, at),
     () => `${text.slice(0, at)}${text[at] === "A" ? "B" : "A"}${text.slice(at + 1)}`,
     () => serializeManifest({ body: { ...real.body, seq: real.body.seq + 1, prev: manifestHash(real) }, sig: real.sig }),
-    () => serializeManifest({ body: { ...real.body, signer: { ...real.body.signer, username: "owner1" } }, sig: real.sig }),
+    () => serializeManifest({ body: { ...real.body, signer: { ...real.body.signer, username: real.body.signer.username === "owner1" ? "dev1" : "owner1" } }, sig: real.sig }),
     () => JSON.stringify({ ...JSON.parse(text), extra: true }),
   ])();
 }
@@ -388,7 +388,10 @@ describe("a manifest's shape, by random change", () => {
       const at = rnd.int(text.length);
       const edited = parseManifest(`${text.slice(0, at)}${text[at] === "1" ? "2" : "1"}${text.slice(at + 1)}`);
       if (edited === null || manifestHash(edited) === manifestHash(real)) return;
-      const verifies = await verifySig(signedBytes(edited.body), edited.sig, edited.body.signer.username, key).catch(() => false);
+      const verifies = await verifySig(signedBytes(edited.body), edited.sig, edited.body.signer.username, key).catch((err: unknown) => {
+        if (err instanceof SignatureCheckUnavailable) return false;
+        throw err;
+      });
       expect([at, verifies]).toEqual([at, false]);
     });
   });
