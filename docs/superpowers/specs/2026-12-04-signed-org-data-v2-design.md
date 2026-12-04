@@ -130,6 +130,7 @@ Section 13 lists what I ask the advisor to look at first.
 | 8 | gitlab.com OAuth, the two-factor warning, the forge-first order for a lost Mac and the three places it names, ten more forge facts | 6 | Matt's rulings, R51 |
 | 9 | Orgs signed by the build | 10 | CMP section 1, last paragraph |
 | 10 | The recovery key guarantee is G67 in TM. BD calls it R38 | TM | BD was written before it had a number |
+| 11 | In a form A shape `signed_seen` is set by a vouched entry found in a log, not by a value alone. Undoing a voucher never overwrites another | 4.1 | Review of the pull request |
 
 ## 3. Architecture
 
@@ -288,7 +289,29 @@ means the behaviour and its tests stay.
   terminal (CMP 1.4). Every forge shape has a voucher a member can read
   (CMP 1.5). The four human-only decisions share one ceremony (CMP 1.6).
 - **Changed against BD:** the voucher for a reclaim or a re-root binds the
-  entry's body (5.4).
+  entry's body (5.4). Two more changes, both on the form A setting:
+  1. **A value alone is not "seen signed".** BD 8.7 sets `signed_seen` as
+     soon as the setting holds a value. A conversion writes the setting
+     before it publishes, and clears it when the publish fails (BD 8.6,
+     steps 9 and 10). A Mac that read the value in between would hold for
+     good, with no signed org to take an anchor for. So in a form A shape
+     `signed_seen` is set when the Mac finds the vouched entry in a tip's
+     log, or when the setting is unreadable, as before. While the setting
+     names an entry that no tip has shown, the Mac holds as BD 8.7 says: it
+     loads nothing new and uses up nothing. If the setting is then cleared,
+     the Mac reads the org as unsigned, as it was. That is not a
+     downgrade. The Mac never saw a signed log, and only a repo admin can
+     clear the setting (forge facts F1, F2). A Mac that found the vouched
+     entry keeps `signed_seen`, and a missing value never clears it: that
+     Mac never reads the org as unsigned again, whatever the setting holds
+     later.
+  2. **Undoing never overwrites another voucher.** A Mac that withdraws a
+     voucher it wrote, for a conversion, reclaim or re-root that did not
+     land (BD 7.7), reads the setting first. It puts back the earlier
+     value, or clears the setting, only while the setting still holds the
+     value it wrote. If the setting holds anything else, someone has
+     vouched since: the Mac leaves it alone and says so. The forge offers
+     no compare-and-set, so the read is made directly before the write.
 
 ### 4.2 The signed chain and its records: rebuilt
 
@@ -650,8 +673,10 @@ Mac for that time, and for good if the re-root were given up.
   still unused (G56).
 - When a re-root or reclaim is given up, or its body changes, a repo
   admin's Mac puts back the earlier value, which it kept in its journal
-  (BD 7.7). Status on both people's Macs names a voucher whose entry has
-  not landed, and offers to finish or withdraw.
+  (BD 7.7), and only while the setting still holds the value it wrote for
+  that entry (4.1). A voucher that someone else has written since is left
+  alone. Status on both people's Macs names a voucher whose entry has not
+  landed, and offers to finish or withdraw.
 
 **Signing the same body again.** When the position is taken before the push
 lands, the author's Mac signs the same body at the next position, but never
@@ -1172,6 +1197,7 @@ BD section 10 holds, with these changes.
 | Credentials on a lost Mac that rt never made: SSH keys, other tools' sign-ins, tokens | Ended only by the person. rt names the three places, lists what it can read, and keeps the pause or block until all three are confirmed (6.4) |
 | Two histories that record different recovery keys for the person who chooses, because they replaced their code on one side of the fork | Macs on the other side cannot check the choice. They hold and need a new anchor (5.2, rule 4). That is the right outcome: those Macs cannot tell it from the attack the rule is for |
 | A settled key that keeps changing a file while a reclaim or re-root waits | Sends it back each time. It takes a lost Mac key and push access, which the repo admin ends at the forge first (5.4) |
+| L7, for a Mac that read a form A voucher whose conversion never landed | No longer held for good. It holds while the setting names the entry, and reads the org as unsigned again once the setting is cleared (4.1). Form B is unchanged |
 | L13, a Mac that may not read another person's push access | Kept. AR-13 is this limit: such a Mac checks only the key listing (section 8) |
 | An author's own edit | Reaches their own tools after capture, about ten seconds (3.2) |
 | A record with a Mac key and no recovery key | Unchanged in the log. Shorter in practice (5.7) |
@@ -1306,7 +1332,11 @@ v2 outside test accounts.
 - **Acceptance:** fixes 3, 11 and 14, with ports of AR-10 and AR-11. While
   the setting names a body that has not landed, a Mac with saved trust
   carries on, and a Mac that starts from the root waits and uses up
-  nothing. A re-root that is given up puts the earlier value back. Fix
+  nothing. A re-root that is given up puts the earlier value back, and
+  leaves the setting alone when someone else has vouched since. A Mac that
+  read a value whose entry never reached a tip, and then finds the setting
+  cleared, reads the org as unsigned and is not held. A Mac that found the
+  vouched entry never does. Fix
   9's first half and fix 15. The must-hold 47 on the vouching side. On test
   accounts: a write-role account cannot vouch in any shape, and a read-only
   member's Mac reads the voucher wherever section 9 says it can.
