@@ -161,6 +161,34 @@ is likelier: a release's publish leg runs `bun run docs:deploy` from
 `main`, so a release cut before this branch merges puts the mattstack
 docs back and drops `docs.horsey.dev` from the Worker.
 
+### Window splash
+
+The viewer window's splash (`rt-tray/Sources/Window/SplashView.swift`)
+still draws the mattstack "m" and layers glyph, whose layers spring in
+bottom-up. Release 1 replaces it with the horsey startup animation,
+`brand/horsey/animations/horsey-startup.svg`: the full-body horse, whose
+outer mane and sparkles fade in over about a second, then blinks every
+3 seconds.
+
+- SwiftUI cannot play an animated SVG, so the splash redraws the horse
+  from the same shapes: fixed paths, the staggered fade-ins at the SVG's
+  own delays, and the eyes squashed to a line for the blink. Colors come
+  from the `logo` group in `brand/horsey/tokens.json`.
+- Everything around the mark stays: the spinner while deck starts, the
+  Can't reach deck panel, and `SplashTuning`'s minimum visible time,
+  retuned to the new animation's length.
+- Reduced motion shows the finished horse with no fades or blink, as the
+  SVG does.
+- `WindowPreview.swift`'s splash shots are the check, in both flavors.
+
+Open, for Matt with a mock in front of him:
+
+- How the dev flavor's horse differs from prod (today the mark turns
+  orange).
+- The splash background: today's near-black #16161e leaves the slate
+  mane faint; the brand beige #f4f2ee or brand-ink #0e1116 are the
+  candidates.
+
 ### flock becomes stable
 
 flock, the native Mac window onto herdr, is renamed **stable** and takes
