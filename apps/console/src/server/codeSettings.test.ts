@@ -99,7 +99,15 @@ function committed(files: Record<string, string>): void {
   }
   git('init', '-q');
   git('add', '-A');
-  git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qm', 'seed');
+  git(
+    '-c',
+    'user.name=t',
+    '-c',
+    'user.email=t@example.com',
+    'commit',
+    '-qm',
+    'seed'
+  );
 }
 
 function board(over: Partial<CodeBoard> = {}): CodeBoard {

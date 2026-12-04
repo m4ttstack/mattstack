@@ -98,9 +98,7 @@ describe('CodeSettingPanel', () => {
     const a = api();
     show(a);
     expect(await editor()).toHaveValue(SAVED);
-    expect(
-      screen.getByText('Saves to team (web)')
-    ).toBeVisible();
+    expect(screen.getByText('Saves to team (web)')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     fireEvent.change(await editor(), { target: { value: DEFAULT } });
     expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();

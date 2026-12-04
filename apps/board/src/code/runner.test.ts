@@ -700,7 +700,13 @@ describe('runOne', () => {
 
   test('an incomplete key answers the legacy value, as the menu showed', async () => {
     const { run } = runner(
-      { 'board.code.ready': { kind: 'incomplete', ts: READY_ALWAYS, why: 'stale' } },
+      {
+        'board.code.ready': {
+          kind: 'incomplete',
+          ts: READY_ALWAYS,
+          why: 'stale',
+        },
+      },
       {},
       OLD_PLAN
     );
@@ -783,8 +789,16 @@ describe('the convert warning', () => {
     let reads = 0;
     const all = {
       'board.code.ready': team(READY_ALWAYS),
-      'board.code.authorTurn': { kind: 'incomplete', ts: READY_ALWAYS, why: 'stale' },
-      'board.code.reviewerTurn': { kind: 'incomplete', ts: READY_ALWAYS, why: 'stale' },
+      'board.code.authorTurn': {
+        kind: 'incomplete',
+        ts: READY_ALWAYS,
+        why: 'stale',
+      },
+      'board.code.reviewerTurn': {
+        kind: 'incomplete',
+        ts: READY_ALWAYS,
+        why: 'stale',
+      },
     } as const;
     const { run } = runner(all, {
       readTeamLegacy: () => {
@@ -836,8 +850,16 @@ describe('the convert warning', () => {
 
   test('an incomplete key is not a key without code', async () => {
     const incomplete = {
-      'board.code.ready': { kind: 'incomplete', ts: READY_ALWAYS, why: 'stale' },
-      'board.code.reviewerTurn': { kind: 'incomplete', ts: READY_ALWAYS, why: 'stale' },
+      'board.code.ready': {
+        kind: 'incomplete',
+        ts: READY_ALWAYS,
+        why: 'stale',
+      },
+      'board.code.reviewerTurn': {
+        kind: 'incomplete',
+        ts: READY_ALWAYS,
+        why: 'stale',
+      },
     } as const;
     const { run } = runner(incomplete, { readTeamLegacy: () => OLD });
     expect(converts((await run.evaluate(ROWS, CTX)).warnings)).toEqual([]);
