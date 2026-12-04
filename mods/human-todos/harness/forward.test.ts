@@ -5,6 +5,7 @@ import { SESSION, children, exits, mailbox, pid, press, startSession, world } fr
 const ADD = 'mcp__human-todos__add'
 const LIST = 'mcp__human-todos__list'
 const WITHDRAW = 'mcp__human-todos__withdraw'
+const REPLACE = 'mcp__human-todos__replace'
 const NOW = 1_000_000
 const SHEPHERD = 'sess-9'
 
@@ -93,6 +94,24 @@ test('withdraw on a stub removes it and sends withdraw', async ($, on) => {
   expect((await $.tool.call({ tool: WITHDRAW, id: '1' })).result).toBe('Withdrew #1.')
   expect(box.messages(SHEPHERD).at(-1)).toEqual({ kind: 'withdraw', from: SESSION, itemId: '1' })
   expect((await $.tool.call({ tool: LIST })).result).toBe('No to-dos.')
+})
+
+test('replace on a stub withdraws it from the shepherd and forwards the new step', async ($, on) => {
+  world(on)
+  const box = mailbox(on, { env: forwarding })
+  box.alive(SHEPHERD, NOW)
+  await startSession($)
+  await $.tool.call({ tool: ADD, kind: 'task', title: 'Look' })
+
+  const replaced = await $.tool.call({ tool: REPLACE, id: '1', kind: 'task', title: 'Look again' })
+  expect(replaced.result).toBe(
+    'Replaced #1 with #2 in the Human Todos pane of the session that started you (it shows there as "[board-79] Look again"). You will get a message when they act on it; carry on with other work meanwhile.',
+  )
+  expect(box.messages(SHEPHERD).slice(-2)).toEqual([
+    { kind: 'withdraw', from: SESSION, itemId: '1' },
+    { kind: 'add', from: SESSION, label: 'board-79', itemId: '2', input: { kind: 'task', title: 'Look again' } },
+  ])
+  expect((await $.tool.call({ tool: LIST })).result).toBe('#2 [open] "Look again" (in the shepherd\'s pane)')
 })
 
 const WORKER = 'sess-7'
@@ -636,6 +655,19 @@ test('a withdraw that cannot reach the shepherd keeps the stub to try again', as
   expect(stub()?.forwardedTo).toBe(SHEPHERD)
   box.fail.mv = false
   expect((await $.tool.call({ tool: WITHDRAW, id: '1' })).result).toBe('Withdrew #1.')
+})
+
+test('a replace whose withdraw cannot reach the shepherd adds nothing', async ($, on) => {
+  const w = world(on)
+  const box = mailbox(on, { env: forwarding })
+  const stub = await worker($, w, box)
+  box.fail.mv = true
+
+  expect((await $.tool.call({ tool: REPLACE, id: '1', kind: 'task', title: 'New' })).result).toBe(
+    'Could not withdraw #1 from the session that started you, so it is still there and nothing was added. Try again.',
+  )
+  expect(stub()?.forwardedTo).toBe(SHEPHERD)
+  expect((w.store.get(`list:${SESSION}`) as Saved).todos).toHaveLength(1)
 })
 
 test('one malformed message goes to bad/ and the rest of the inbox still flows', async ($, on) => {

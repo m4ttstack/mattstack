@@ -3406,12 +3406,89 @@ When you need the user to do something you cannot do yourself (a command that ne
   - \`image\`: images for the user to look at (screenshots, captures). Give \`paths\`, one absolute path per image; the pane offers Open, which opens them all in their default image app. Use it instead of running \`open\` yourself or wrapping \`open\` in a run script.
 - Give \`doneLabel\` when finishing the step has a natural name ("I've signed in", "Approved it"); it replaces the Done button's word. It does not apply to \`run\` items, whose Done always reads "Done without running".
 - When the user ticks or runs an item, or writes to you about it from the pane (optionally marking it done), you receive a message saying so. When they dismiss one, you hear it with the next message rather than right away. Do not ask them to type "done".
-- Use ${names.list} to see what is still open, and ${names.withdraw} when an item is no longer needed.`;
+- Use ${names.list} to see what is still open, and ${names.withdraw} when an item is no longer needed.
+- To change an item (new wording, a fixed script, a different kind), use ${names.replace}: it withdraws the old item and adds the new one in one call.`;
+}
+function replaceDescription(paneTitle) {
+  return `Replace an item in the user's "${paneTitle}" pane: withdraw the item named by id and add a new one in its place, in one call. Use it instead of withdraw followed by add when a step needs new wording, a fixed script or another kind. Takes the same fields as add. The new item gets a new id. If the new item is not valid, or the old one cannot be withdrawn, nothing changes.`;
 }
 var INPUT_KEYS = ["kind", "title", "detail", "script", "url", "paths", "cwd", "doneLabel"];
 function addInput(event) {
   return Object.fromEntries(INPUT_KEYS.filter((k) => event[k] !== undefined).map((k) => [k, event[k]]));
 }
+var ITEM_PROPERTIES = {
+  kind: {
+    type: "string",
+    enum: [...KINDS],
+    description: "task: done by hand. run: script the pane can Run (needs script). terminal: script that needs a TTY, offered as Copy (needs script). link: a web page step (needs url). image: images to look at, offered as Open (needs paths)."
+  },
+  title: { type: "string", description: 'Short imperative, e.g. "Sign in to gcloud"' },
+  detail: { type: "string", description: "Optional one or two lines of context" },
+  script: { type: "string", description: "The shell command, for kind run or terminal (run uses zsh -lc)" },
+  url: { type: "string", description: "The http(s) page, for kind link" },
+  paths: {
+    type: "array",
+    items: { type: "string" },
+    description: "For kind image: one absolute path per image file (png, jpg, gif, webp, heic, tiff, bmp); Open opens them all in the default image app"
+  },
+  cwd: { type: "string", description: "For kind run: absolute path of the directory to run in; defaults to the session cwd" },
+  doneLabel: {
+    type: "string",
+    description: `Optional words for the Done button, saying what finishing this step means, e.g. "I've signed in" or "Approved it". Two to four words; plain Done when left out. Ignored for kind run, whose Done always reads "Done without running".`
+  }
+};
+var AFTER = "You will get a message when they act on it; carry on with other work meanwhile.";
+async function prepare($, asked) {
+  const input = asked.kind === "run" && !asked.cwd?.trim() ? { ...asked, cwd: await $.session.cwd() } : asked;
+  const missing = checkKind(input);
+  return missing ? { deny: missing } : { input };
+}
+async function place($, input) {
+  const here = `the user's ${TITLE} pane`;
+  const setting = await forwardSetting($);
+  const target = setting && await isAlive($, setting) ? setting : null;
+  if (target) {
+    const label = await forwardLabel($);
+    noteAlive(target);
+    const stub = await addTodo($, input, { forwardedTo: target });
+    if (!await isListSaved($)) {
+      await patchTodo($, stub.id, { forwardedTo: undefined });
+      await openPane($);
+      return { id: stub.id, pane: here, why: "" };
+    }
+    try {
+      await send($, target, { kind: "add", from: await $.session.id(), label, itemId: stub.id, input: addInput(input) });
+      return { id: stub.id, pane: `the ${TITLE} pane of the session that started you (it shows there as ${JSON.stringify(`[${label}] ${stub.title}`)})`, why: "" };
+    } catch {
+      await patchTodo($, stub.id, { forwardedTo: undefined });
+      await openPane($);
+      return { id: stub.id, pane: here, why: " The session that started you could not take it, so it is in this pane." };
+    }
+  }
+  const todo = await addTodo($, input);
+  await openPane($);
+  return { id: todo.id, pane: here, why: setting ? " The session that started you is not running, so it is in this pane." : "" };
+}
+async function withdrawItem($, id) {
+  let gone = await removeTodos($, (t) => t.id === id && !t.forwardedTo);
+  if (gone.length === 0) {
+    const stub = (await listTodos($)).find((t) => t.id === id && t.forwardedTo);
+    if (!stub?.forwardedTo)
+      return "missing";
+    try {
+      await send($, stub.forwardedTo, { kind: "withdraw", from: await $.session.id(), itemId: stub.id });
+    } catch {
+      return "unsent";
+    }
+    gone = await removeTodos($, (t) => t.id === id);
+    if (gone.length === 0)
+      return "missing";
+  }
+  await clampScroll($);
+  await cleanup($, gone).catch(() => $.ui.toast(`Could not tidy up after #${id}`));
+  return "withdrew";
+}
+var idOf = (e) => String(e.id).replace(/^#/, "");
 async function stopForwardedRuns($, list) {
   const runs = list.filter((t) => t.from && t.status === "running");
   try {
@@ -3423,37 +3500,13 @@ async function stopForwardedRuns($, list) {
   }
 }
 function registerContract(on) {
-  let names = { add: `${PREFIX}add`, list: `${PREFIX}list`, withdraw: `${PREFIX}withdraw` };
+  let names = { add: `${PREFIX}add`, list: `${PREFIX}list`, withdraw: `${PREFIX}withdraw`, replace: `${PREFIX}replace` };
   on("session.start", async ($, e, next) => {
     const add = await $.tool.register({
       name: "add",
       description: addDescription(TITLE),
       isDeferred: false,
-      inputSchema: {
-        type: "object",
-        properties: {
-          kind: {
-            type: "string",
-            enum: [...KINDS],
-            description: "task: done by hand. run: script the pane can Run (needs script). terminal: script that needs a TTY, offered as Copy (needs script). link: a web page step (needs url). image: images to look at, offered as Open (needs paths)."
-          },
-          title: { type: "string", description: 'Short imperative, e.g. "Sign in to gcloud"' },
-          detail: { type: "string", description: "Optional one or two lines of context" },
-          script: { type: "string", description: "The shell command, for kind run or terminal (run uses zsh -lc)" },
-          url: { type: "string", description: "The http(s) page, for kind link" },
-          paths: {
-            type: "array",
-            items: { type: "string" },
-            description: "For kind image: one absolute path per image file (png, jpg, gif, webp, heic, tiff, bmp); Open opens them all in the default image app"
-          },
-          cwd: { type: "string", description: "For kind run: absolute path of the directory to run in; defaults to the session cwd" },
-          doneLabel: {
-            type: "string",
-            description: `Optional words for the Done button, saying what finishing this step means, e.g. "I've signed in" or "Approved it". Two to four words; plain Done when left out. Ignored for kind run, whose Done always reads "Done without running".`
-          }
-        },
-        required: ["kind", "title"]
-      }
+      inputSchema: { type: "object", properties: ITEM_PROPERTIES, required: ["kind", "title"] }
     });
     const list = await $.tool.register({
       name: "list",
@@ -3470,7 +3523,17 @@ function registerContract(on) {
         required: ["id"]
       }
     });
-    names = { add: add.tool, list: list.tool, withdraw: withdraw.tool };
+    const replace = await $.tool.register({
+      name: "replace",
+      description: replaceDescription(TITLE),
+      isDeferred: false,
+      inputSchema: {
+        type: "object",
+        properties: { id: { type: "string", description: 'The id of the item to replace, e.g. "3"' }, ...ITEM_PROPERTIES },
+        required: ["id", "kind", "title"]
+      }
+    });
+    names = { add: add.tool, list: list.tool, withdraw: withdraw.tool, replace: replace.tool };
     await $.command.register({ name: "todos", description: `Open the ${TITLE} pane` });
     await $.command.register({
       name: "todos-runner",
@@ -3515,66 +3578,51 @@ function registerContract(on) {
   on("tool.check", { tool: "mcp__human-todos__add" }, () => ({ decision: "allow" }));
   on("tool.check", { tool: "mcp__human-todos__list" }, () => ({ decision: "allow" }));
   on("tool.check", { tool: "mcp__human-todos__withdraw" }, () => ({ decision: "allow" }));
-  on("ui.render", { component: "ToolUse", props: { tool: "mcp__human-todos__add" } }, ($, e, next) => {
-    const { kind, title } = e.props.input ?? {};
-    if (e.props.isExpanded || typeof kind !== "string" || typeof title !== "string")
-      return next(e);
-    return next({ ...e, props: { ...e.props, input: { kind, title } } });
-  });
+  on("tool.check", { tool: "mcp__human-todos__replace" }, () => ({ decision: "allow" }));
+  for (const tool of ["mcp__human-todos__add", "mcp__human-todos__replace"]) {
+    on("ui.render", { component: "ToolUse", props: { tool } }, (_, e, next) => {
+      const { id, kind, title } = e.props.input ?? {};
+      if (e.props.isExpanded || typeof kind !== "string" || typeof title !== "string")
+        return next(e);
+      return next({ ...e, props: { ...e.props, input: { ...id !== undefined && { id }, kind, title } } });
+    });
+  }
   on("tool.call", { tool: "mcp__human-todos__add" }, async ($, e) => {
-    const asked = e;
-    const input = asked.kind === "run" && !asked.cwd?.trim() ? { ...asked, cwd: await $.session.cwd() } : asked;
-    const missing = checkKind(input);
-    if (missing)
-      return { deny: missing };
-    const after = "You will get a message when they act on it; carry on with other work meanwhile.";
-    const setting = await forwardSetting($);
-    const target = setting && await isAlive($, setting) ? setting : null;
-    if (target) {
-      const label = await forwardLabel($);
-      noteAlive(target);
-      const stub = await addTodo($, input, { forwardedTo: target });
-      if (!await isListSaved($)) {
-        await patchTodo($, stub.id, { forwardedTo: undefined });
-        await openPane($);
-        return { result: `Added #${stub.id} to the user's ${TITLE} pane. ${after}` };
-      }
-      try {
-        await send($, target, { kind: "add", from: await $.session.id(), label, itemId: stub.id, input: addInput(input) });
-        return { result: `Added #${stub.id} to the ${TITLE} pane of the session that started you (it shows there as ${JSON.stringify(`[${label}] ${stub.title}`)}). ${after}` };
-      } catch {
-        await patchTodo($, stub.id, { forwardedTo: undefined });
-        await openPane($);
-        return { result: `Added #${stub.id} to the user's ${TITLE} pane. The session that started you could not take it, so it is in this pane. ${after}` };
-      }
-    }
-    const todo = await addTodo($, input);
-    await openPane($);
-    const why = setting ? " The session that started you is not running, so it is in this pane." : "";
-    return { result: `Added #${todo.id} to the user's ${TITLE} pane.${why} ${after}` };
+    const prepared = await prepare($, e);
+    if ("deny" in prepared)
+      return prepared;
+    const { id, pane, why } = await place($, prepared.input);
+    return { result: `Added #${id} to ${pane}.${why} ${AFTER}` };
   });
   on("tool.call", { tool: "mcp__human-todos__list" }, async ($) => {
     return { result: describe(await listTodos($)) };
   });
   on("tool.call", { tool: "mcp__human-todos__withdraw" }, async ($, e) => {
-    const id = String(e.id).replace(/^#/, "");
-    let gone = await removeTodos($, (t) => t.id === id && !t.forwardedTo);
-    if (gone.length === 0) {
-      const stub = (await listTodos($)).find((t) => t.id === id && t.forwardedTo);
-      if (!stub?.forwardedTo)
+    const id = idOf(e);
+    switch (await withdrawItem($, id)) {
+      case "missing":
         return { result: `No to-do #${id}.` };
-      try {
-        await send($, stub.forwardedTo, { kind: "withdraw", from: await $.session.id(), itemId: stub.id });
-      } catch {
+      case "unsent":
         return { result: `Could not withdraw #${id} from the session that started you, so it is still there. Try again.` };
-      }
-      gone = await removeTodos($, (t) => t.id === id);
-      if (gone.length === 0)
-        return { result: `No to-do #${id}.` };
+      case "withdrew":
+        return { result: `Withdrew #${id}.` };
     }
-    await clampScroll($);
-    await cleanup($, gone).catch(() => $.ui.toast(`Could not tidy up after #${id}`));
-    return { result: `Withdrew #${id}.` };
+  });
+  on("tool.call", { tool: "mcp__human-todos__replace" }, async ($, e) => {
+    const old = idOf(e);
+    const prepared = await prepare($, addInput(e));
+    if ("deny" in prepared)
+      return prepared;
+    switch (await withdrawItem($, old)) {
+      case "missing":
+        return { result: `No to-do #${old}, so nothing was added. Use ${names.add} for a new step.` };
+      case "unsent":
+        return { result: `Could not withdraw #${old} from the session that started you, so it is still there and nothing was added. Try again.` };
+      case "withdrew": {
+        const { id, pane, why } = await place($, prepared.input);
+        return { result: `Replaced #${old} with #${id} in ${pane}.${why} ${AFTER}` };
+      }
+    }
   });
 }
 
