@@ -9,13 +9,6 @@ import { join } from 'path';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 
 import { compileCode } from '@mattstack/code-settings/check';
-import {
-  fakeHead,
-  HASH_1,
-  SHA_A,
-  writeTrustCopy,
-  writeTrustRecord,
-} from '../../../../packages/rt-client/test/trust-fixture.ts';
 import { bootBoardServer, type BoardServer } from './board-server.ts';
 
 const HOST = 'https://github.test';
@@ -90,44 +83,23 @@ interface Board {
 const READY_THROWS =
   "export default function (mr: CodeMR, ctx: CodeCtx): ReadyConfig {\n  throw new Error('no ready today');\n}\n";
 
-/** Signs the test org (layout 6, both scopes served from the tree) and puts a
-    ready function that throws in the web team's signed copy. */
-function signWithFailingReady(home: string, teamSettings: unknown): void {
-  const prior = process.env.HOME;
-  process.env.HOME = home;
-  try {
-    writeFileSync(
-      join(
-        home,
-        '.mattstack',
-        'orgs',
-        'testteam',
-        'mattstack',
-        'mattstack.jsonc'
-      ),
-      JSON.stringify({ role: 'org', org: 'testteam', layout: 6 })
-    );
-    fakeHead('testteam', SHA_A);
-    writeTrustRecord('testteam', {
-      serve: {
-        org: { mode: 'tree', head: SHA_A },
-        'team:web': { mode: 'tree', head: SHA_A },
-      },
-      scopes: {
-        org: { manifestHash: HASH_1, seq: 1, commit: SHA_A },
-        'team:web': { manifestHash: HASH_1, seq: 1, commit: SHA_A },
-      },
-    });
-    const compiled = compileCode(READY_THROWS);
-    if (!compiled.ok) throw new Error(JSON.stringify(compiled.diagnostics));
-    writeTrustCopy('testteam', 'team:web', HASH_1, {
-      'mattstack/teams/web/settings.team.jsonc': JSON.stringify(teamSettings),
-      'mattstack/teams/web/code/board.code.ready.ts': READY_THROWS,
-      'mattstack/teams/web/code/board.code.ready.js': compiled.js,
-    });
-  } finally {
-    process.env.HOME = prior;
-  }
+/** Puts a ready function that throws in the web team's code folder. */
+function writeFailingReady(home: string): void {
+  const compiled = compileCode(READY_THROWS);
+  if (!compiled.ok) throw new Error(JSON.stringify(compiled.diagnostics));
+  const codeDir = join(
+    home,
+    '.mattstack',
+    'orgs',
+    'testteam',
+    'mattstack',
+    'teams',
+    'web',
+    'code'
+  );
+  mkdirSync(codeDir, { recursive: true });
+  writeFileSync(join(codeDir, 'board.code.ready.ts'), READY_THROWS);
+  writeFileSync(join(codeDir, 'board.code.ready.js'), compiled.js);
 }
 
 function board(
@@ -178,7 +150,7 @@ function board(
     join(webTeamDir, 'settings.team.jsonc'),
     JSON.stringify(teamSettings)
   );
-  if (opts.failingReady) signWithFailingReady(home, teamSettings);
+  if (opts.failingReady) writeFailingReady(home);
   const userDir = join(home, '.mattstack', 'user');
   mkdirSync(userDir, { recursive: true });
   writeFileSync(

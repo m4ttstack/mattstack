@@ -6,11 +6,10 @@ const LABEL: Record<string, string> = {
   'board.code.reviewerTurn': 'reviewer turn',
 };
 
-/** Warnings that are not a failure: held or incomplete code is not
-    running and the old settings apply in full; code that no longer
-    type-checks still runs. */
+/** Warnings that are not a failure: incomplete code is not running and
+    the old settings apply in full; code that no longer type-checks still
+    runs. */
 const STATE: Partial<Record<CodeWarningKind, string>> = {
-  held: 'is not running',
   incomplete: 'is not running',
   types: 'has a type error',
 };
@@ -24,7 +23,7 @@ const sentence = (message: string) =>
     team's actions. */
 function detailAfter(w: CodeWarning): string {
   if (w.kind === 'types') return ' It still runs.';
-  if (w.kind === 'held' || w.kind === 'incomplete') return '';
+  if (w.kind === 'incomplete') return '';
   return w.key === 'board.code.ready'
     ? " Using the old settings for now. Set to ready skips the team's actions."
     : ' Using the old settings for now.';
