@@ -90,7 +90,8 @@
         color: var(--ink);
       }
       @media (prefers-reduced-motion: reduce) {
-        .brand {
+        .brand,
+        .nav-dl {
           transition: none;
         }
       }
@@ -124,6 +125,16 @@
         background: var(--surface);
         color: var(--ink) !important;
         font-weight: 600;
+        opacity: 0;
+        transform: translateY(-6px);
+        visibility: hidden;
+        transition: opacity 0.2s ease, transform 0.2s ease, visibility 0s 0.2s;
+      }
+      .nav.show-brand .nav-dl {
+        opacity: 1;
+        transform: none;
+        visibility: visible;
+        transition-delay: 0s;
       }
 
       /* hero */
@@ -796,7 +807,7 @@
     <script>
       new IntersectionObserver(([e]) => {
         document.querySelector(".nav").classList.toggle("show-brand", !e.isIntersecting);
-      }, { rootMargin: "-64px 0px 0px 0px" }).observe(document.querySelector(".lockup-hero"));
+      }, { rootMargin: "-64px 0px 0px 0px" }).observe(document.querySelector(".hero .cta-row"));
     </script>
     <script>
       // Releases attach versioned asset names, so every download button

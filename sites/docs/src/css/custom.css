@@ -164,6 +164,10 @@ h3 {
   display: none;
 }
 
+.navbar__items--right [class*="colorModeToggle"] {
+  margin-left: 12px;
+}
+
 .navbar__link.nav-dl {
   align-items: center;
   gap: 6px;
