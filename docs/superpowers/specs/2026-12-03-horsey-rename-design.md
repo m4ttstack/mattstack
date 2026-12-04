@@ -153,14 +153,16 @@ tokens, including each app's icon color from the viewer). The new
 
 The mark has since moved from the robo-pony to the pixel horse, and the
 icons follow it. The macOS app icon is the pixel horse on a beige
-#f4f2ee squircle (Matt, 2026-12-04), like the apple-touch icon. The
-full logo fills 83% of the tile width at the large sizes: 10x at 1024,
-5x at 512 and 2.5x at 256 (crisp edges keep 2.5x sharp; its pixels are
-2 or 3 px wide). The smaller sizes use the head marks: the 32 px mark
-at 3x for 128, the 16 px mark at 3x for 64 and at 1x for 32.
-`scripts/gen-brand-assets.ts` and its test still draw the robo-pony from
-`brand/horsey/logos/`; they are rewritten for the pixel marks before
-anyone runs them again, since a run today overwrites the new favicons.
+#f4f2ee squircle (Matt, 2026-12-04), like the apple-touch icon. The tile
+sits in the macOS icon margin (824 of 1024 px), and the full logo spans
+82.5% of the tile at the large sizes: 8x at 1024, 4x at 512 and 2x at 256
+(Matt picked the proportion in a mock). The small sizes use the head marks:
+the 32 px mark at 3x for 128, and the 16 px mark at 3x for 64 and at 1x for
+32 and 16; at 16 the tile fills the canvas. `scripts/gen-brand-assets.ts`
+renders `AppIcon.icns`, the menu bar images and `brand/horsey/exports/app-icon/`
+from the pixel masters in `brand/horsey/logos/` (rewritten 2026-12-04). The
+site's favicons and apple-touch icon are drawn by hand and the script
+leaves them alone.
 The menu bar template image is the pixel head mark in one colour, with
 the visor cut out and the eyes kept as dots inside it (option B, Matt,
 2026-12-04): the 16 px mark for 1x and the 32 px mark for 2x. The site's

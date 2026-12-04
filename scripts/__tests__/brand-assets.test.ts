@@ -1,90 +1,99 @@
 import { describe, expect, test } from 'bun:test';
-import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import {
-  detailFor,
-  GLINT_MIN,
-  HEAD_PATH,
-  ICON_FACE_MIN,
-  iconWithMargin,
+  ART,
+  type ArtName,
+  appIcon,
+  artOrigin,
+  ICON_SIZES,
   LOGOS,
-  MARK_FACE_MIN,
   master,
-  packIco,
+  menuBarTemplate,
+  NECK_CUTS,
   SITE,
+  tileBox,
   TRAY,
-  withoutFace,
 } from '../gen-brand-assets';
 
-// SHA-256 of each master as published in the horsey design system.
-const MASTERS: Record<string, string> = {
-  'horsey-app-icon.svg': '57edae76cc6c3fbacb413dfdcbd3c8c159fb6b68b0eb782f4c8ab949dee3535b',
-  'horsey-mark-ink.svg': '537a20877e3ab167393cf88f5af99c3b33010e3fcf72d081a92f9ba8ac002158',
-  'horsey-mark-signal.svg': 'd4feaf97d4292640dba8e8af16955a460982b7988df3dba457210b4e7c4a35d0',
-  'horsey-mark-solid.svg': 'd2f2d2766644cba7ae601325ee02365c0b209a57043aba2204606c21d77dfd87',
-};
+/** Painted cells of a mark drawn as one-row runs (M<x> <y>h<w>v1H…Z). */
+function paintedBox(svg: string): { x: number; y: number; w: number; h: number } {
+  const runs = [...svg.matchAll(/M(\d+) (\d+)h(\d+)/g)].map(
+    (m) => [Number(m[1]), Number(m[2]), Number(m[3])] as const,
+  );
+  const xs = runs.flatMap(([x, , w]) => [x, x + w]);
+  const ys = runs.flatMap(([, y]) => [y, y + 1]);
+  const x = Math.min(...xs);
+  const y = Math.min(...ys);
+  return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+}
 
-describe('horsey brand masters', () => {
-  for (const [name, sha] of Object.entries(MASTERS)) {
-    test(`${name} is byte for byte the design system's master`, () => {
-      const hash = createHash('sha256').update(readFileSync(join(LOGOS, name))).digest('hex');
-      expect(hash).toBe(sha);
-    });
-  }
-});
-
-describe('face rules', () => {
-  const signal = master('horsey-mark-signal.svg');
-
-  test('marks drop the face below 20 px and keep it from 20 px', () => {
-    expect(detailFor(signal, 16, MARK_FACE_MIN)).not.toContain('id="face"');
-    expect(detailFor(signal, MARK_FACE_MIN, MARK_FACE_MIN)).toContain('id="face"');
+describe('pixel masters', () => {
+  test.each([
+    ['horsey-logo.svg', 'horsey-logo.svg'],
+    ['horsey-mark-16.svg', 'horsey-mark.svg'],
+    ['horsey-mark-32.svg', 'horsey-mark-32.svg'],
+  ])('the site serves %s byte for byte', (masterFile, siteFile) => {
+    expect(readFileSync(join(SITE, 'assets', siteFile), 'utf8')).toBe(readFileSync(join(LOGOS, masterFile), 'utf8'));
   });
 
-  test('the app icon drops the face below 32 px', () => {
-    const icon = master('horsey-app-icon.svg');
-    expect(detailFor(icon, 16, ICON_FACE_MIN)).not.toContain('id="face"');
-    expect(detailFor(icon, 32, ICON_FACE_MIN)).toContain('id="face"');
-  });
-
-  test('the glint shows from 64 px only', () => {
-    expect(detailFor(signal, 32, MARK_FACE_MIN)).not.toContain('id="glint"');
-    expect(detailFor(signal, GLINT_MIN, MARK_FACE_MIN)).toContain('id="glint"');
-  });
-
-  test('the solid mark cuts the visor out, and fills it in below the face size', () => {
-    const solid = master('horsey-mark-solid.svg');
-    expect(solid).toContain('mask="url(#visor)"');
-    expect(solid).toContain('<g id="face">');
-    expect(detailFor(solid, 16, MARK_FACE_MIN)).not.toContain('<g id="face">');
-  });
-
-  test('removing the face leaves the head path untouched', () => {
-    expect(withoutFace(signal)).toContain(`d="${HEAD_PATH}"`);
-  });
-
-  test('the icon margin wraps the master without changing it', () => {
-    const icon = master('horsey-app-icon.svg');
-    const wrapped = iconWithMargin(icon);
-    expect(wrapped).toContain('translate(100 100) scale(0.8046875)');
-    expect(wrapped).toContain(`d="${HEAD_PATH}"`);
+  test.each(['mark16', 'mark32'] as const)('the painted area recorded for %s matches its pixels', (art) => {
+    const { x, y, w, h } = ART[art];
+    expect(paintedBox(master(art))).toEqual({ x, y, w, h });
   });
 });
 
-describe('packIco', () => {
-  test('writes an icon directory entry per PNG, pointing at its bytes', () => {
-    const a = new Uint8Array([1, 2, 3]);
-    const b = new Uint8Array([4, 5]);
-    const ico = packIco([{ px: 16, data: a }, { px: 32, data: b }]);
-    const v = new DataView(ico.buffer);
-    expect(v.getUint16(2, true)).toBe(1);
-    expect(v.getUint16(4, true)).toBe(2);
-    expect(v.getUint8(6)).toBe(16);
-    expect(v.getUint32(6 + 12, true)).toBe(38);
-    expect(Array.from(ico.slice(38, 41))).toEqual([1, 2, 3]);
-    expect(v.getUint32(22 + 12, true)).toBe(41);
+describe('app icon', () => {
+  test('the tile sits in the macOS margin, except at 16 px', () => {
+    expect(tileBox(1024)).toEqual({ offset: 100, size: 824 });
+    expect(tileBox(256)).toEqual({ offset: 25, size: 206 });
+    expect(tileBox(16)).toEqual({ offset: 0, size: 16 });
+  });
+
+  test.each(ICON_SIZES)('$px px: $art at $scale x lands on whole pixels inside the tile', ({ px, art, scale }) => {
+    expect(Number.isInteger(scale)).toBe(true);
+    const a = ART[art as ArtName];
+    const { x, y } = artOrigin(px, art, scale);
+    const left = x + a.x * scale;
+    const top = y + a.y * scale;
+    const { offset, size } = tileBox(px);
+    expect(Number.isInteger(left) && Number.isInteger(top)).toBe(true);
+    expect(left).toBeGreaterThanOrEqual(offset);
+    expect(top).toBeGreaterThanOrEqual(offset);
+    expect(left + a.w * scale).toBeLessThanOrEqual(offset + size);
+    expect(top + a.h * scale).toBeLessThanOrEqual(offset + size);
+  });
+
+  test('the full logo spans 82.5% of the tile at 1024, 512 and 256', () => {
+    for (const px of [1024, 512, 256]) {
+      const s = ICON_SIZES.find((i) => i.px === px)!;
+      expect(s.art).toBe('logo');
+      expect((ART.logo.w * s.scale) / tileBox(px).size).toBeCloseTo(0.825, 2);
+    }
+  });
+
+  test('the art keeps crisp edges and the tile is beige', () => {
+    const svg = appIcon(1024, 'logo', 8);
+    expect(svg).toContain('fill="#f4f2ee"');
+    expect(svg).toContain('translate(172 320) scale(8)" shape-rendering="crispEdges"');
+  });
+});
+
+describe('menu bar template', () => {
+  test.each([['mark16', 18], ['mark32', 36]] as const)('%s is black, with the visor as a hole', (art, canvas) => {
+    const svg = menuBarTemplate(art, canvas);
+    const fills = new Set([...svg.matchAll(/fill="([^"]+)"/g)].map((m) => m[1]));
+    expect([...fills].sort()).toEqual(['#000', '#fff', 'none']);
+    expect(svg).not.toContain('#3a424c');
+  });
+
+  test('the neck cuts are masked out of the mark', () => {
+    const svg = menuBarTemplate('mark32', 36);
+    for (const [row, c0, c1] of NECK_CUTS.mark32) {
+      expect(svg).toContain(`<rect x="${c0}" y="${row}" width="${c1 - c0 + 1}" height="1" fill="#000"/>`);
+    }
+    expect(svg).toContain('mask="url(#neck)"');
   });
 });
 

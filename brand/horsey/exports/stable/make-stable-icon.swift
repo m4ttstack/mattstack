@@ -14,7 +14,7 @@ let trail: [CGColor] = [
 let mark = NSColor(srgbRed: 0.847, green: 0.678, blue: 0.996, alpha: 1).cgColor
 
 
-// The robo-pony from brand/horsey/logos/horsey-mark-signal.svg, on its
+// The robo-pony from brand/horsey/explorations/robo-pony/horsey-mark-signal.svg, on its
 // 100x100 y-down grid, so it drops into the ram's slot unchanged.
 enum Pony {
     static let bodyPaths = [

@@ -1,19 +1,16 @@
 #!/usr/bin/env bun
 /**
- * Renders every horsey brand raster from the master SVGs in brand/horsey/logos.
- * The masters are copied verbatim from the horsey design system; this script
- * never redraws the robo-pony, it only removes face detail where the rules
- * drop it and wraps the app icon in macOS's icon margin.
+ * Renders the horsey app icon and menu bar image from the pixel masters in
+ * brand/horsey/logos. Pixel art stays sharp only at whole-number scales on
+ * whole-pixel offsets, so every size names its own art and scale.
  *
  *   bun scripts/gen-brand-assets.ts
  *
- * Needs rsvg-convert (brew install librsvg) and iconutil (macOS).
+ * Needs rsvg-convert (brew install librsvg) and iconutil (macOS). The site's
+ * favicons and apple-touch icon are drawn by hand and are not written here.
  */
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-
-export const HEAD_PATH =
-  'M55.73 6.47C58.04 6.64 59.49 8.92 60.47 10.79C62.67 15.01 63.32 19.03 62.97 23.74C66.94 26.6 70.25 30.42 72.18 34.98C76.71 45.69 78.6 58.23 78.89 69.8C78.96 72.39 79.08 76.06 78.18 78.41C76.55 82.64 72.04 85.51 68.12 87.27C60.33 90.74 51.86 91.99 43.39 92C39.25 92 34.78 92.18 32.84 87.51C30.72 82.41 34.32 79.36 37.21 75.85C38.45 74.35 39.58 72.3 40.32 70.43C40.85 69.03 41.09 67.98 41.21 66.52C47.94 66.56 52.95 66.94 58.66 62.43C60.07 61.33 62.41 59.18 62.63 57.3C62.74 56.26 62.27 55.61 61.64 54.84C56 64.62 49.95 63.99 39.96 63.99C33.06 64.38 22.6 65.08 16.32 63.13C9.2 60.9 7.81 53.22 9.76 47.78C11.57 43.17 16.18 41.5 18.41 39.69C18.73 37.59 19.04 35.46 19.33 33.31C19.84 29.69 20.05 26.5 22.77 23.76C24.11 22.42 25.79 21.48 27.64 21.01C29.73 20.5 34.12 20.67 36.46 20.67L48.65 20.67C48.96 16.62 50.87 7.27 55.73 6.47Z';
 
 const ROOT = resolve(import.meta.dir, '..');
 export const LOGOS = join(ROOT, 'brand/horsey/logos');
@@ -21,79 +18,109 @@ export const EXPORTS = join(ROOT, 'brand/horsey/exports');
 export const TRAY = join(ROOT, 'rt-tray');
 export const SITE = join(ROOT, 'sites/home');
 
-export const MARKS = ['signal', 'ink', 'solid'] as const;
-export const MARK_SIZES = [16, 32, 64, 128, 256, 512] as const;
-/** Marks keep the face (visor, nostril) at 20 px and up; the app icon at 32 px and up. */
-export const MARK_FACE_MIN = 20;
-export const ICON_FACE_MIN = 32;
-/** The visor's glint is under a pixel below 64 px. */
-export const GLINT_MIN = 64;
-/** macOS draws icons at full canvas; the art fills 824 of 1024 px so it matches other apps in the Dock. */
-const ICON_ART = 824;
+export const TILE = '#f4f2ee';
+const VISOR = '#3a424c';
 
-export function master(name: string): string {
-  const svg = readFileSync(join(LOGOS, name), 'utf8');
-  if (!svg.includes(`d="${HEAD_PATH}"`)) throw new Error(`${name}: head path is not the master path`);
-  return svg;
+/** The painted area of each master, in its own pixels; centring uses this, not the canvas. */
+export const ART = {
+  logo: { file: 'horsey-logo.svg', x: 0, y: 0, w: 85, h: 48 },
+  mark32: { file: 'horsey-mark-32.svg', x: 2, y: 4, w: 30, h: 23 },
+  mark16: { file: 'horsey-mark-16.svg', x: 1, y: 2, w: 15, h: 11 },
+} as const;
+export type ArtName = keyof typeof ART;
+
+/**
+ * The full logo spans 82.5% of the tile at the large sizes; the small sizes
+ * use the head marks.
+ */
+export const ICON_SIZES: { px: number; art: ArtName; scale: number }[] = [
+  { px: 1024, art: 'logo', scale: 8 },
+  { px: 512, art: 'logo', scale: 4 },
+  { px: 256, art: 'logo', scale: 2 },
+  { px: 128, art: 'mark32', scale: 3 },
+  { px: 64, art: 'mark16', scale: 3 },
+  { px: 32, art: 'mark16', scale: 1 },
+  { px: 16, art: 'mark16', scale: 1 },
+];
+
+/**
+ * Pixels the menu bar image drops so the bottom of the neck runs as one
+ * diagonal: [row, first column, last column].
+ */
+export const NECK_CUTS: Record<'mark16' | 'mark32', [number, number, number][]> = {
+  mark16: [[11, 2, 4]],
+  mark32: [[22, 5, 8], [23, 5, 10]],
+};
+
+export function master(art: ArtName): string {
+  return readFileSync(join(LOGOS, ART[art].file), 'utf8');
 }
 
-export function withoutFace(svg: string): string {
-  return svg.replace(/<g id="face">.*?<\/g>/, '');
+export function inner(svg: string): string {
+  return svg
+    .replace(/^[\s\S]*?<svg[^>]*>/, '')
+    .replace(/<\/svg>\s*$/, '')
+    .replace(/<title>[^<]*<\/title>/, '');
 }
 
-export function withoutGlint(svg: string): string {
-  return svg.replace(/<circle id="glint"[^>]*><\/circle>/, '');
+/**
+ * macOS draws the tile inside a margin: 824 of 1024 px, so the icon sits level
+ * with other apps in the Dock. At 16 px a margin leaves no room, so the tile
+ * fills the canvas.
+ */
+export function tileBox(px: number): { offset: number; size: number } {
+  if (px <= 16) return { offset: 0, size: px };
+  const offset = Math.round((px * 100) / 1024);
+  return { offset, size: px - 2 * offset };
 }
 
-export function detailFor(svg: string, px: number, faceMin: number): string {
-  if (px < faceMin) return withoutFace(svg);
-  return px < GLINT_MIN ? withoutGlint(svg) : svg;
+/** Where the art's painted area lands, centred in the tile and floored to whole pixels. */
+export function artOrigin(px: number, art: ArtName, scale: number): { x: number; y: number } {
+  const a = ART[art];
+  const { offset, size } = tileBox(px);
+  const x = offset + Math.floor((size - a.w * scale) / 2) - a.x * scale;
+  const y = offset + Math.floor((size - a.h * scale) / 2) - a.y * scale;
+  return { x, y };
 }
 
-/** The app icon master inside the standard macOS icon margin. */
-export function iconWithMargin(svg: string): string {
-  const inner = svg.replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '');
-  const inset = (1024 - ICON_ART) / 2;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024"><g transform="translate(${inset} ${inset}) scale(${ICON_ART / 1024})">${inner}</g></svg>`;
+export function appIcon(px: number, art: ArtName, scale: number): string {
+  const { offset, size } = tileBox(px);
+  const { x, y } = artOrigin(px, art, scale);
+  const rx = Math.round(size * 0.225);
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${px} ${px}" width="${px}" height="${px}">` +
+    `<rect x="${offset}" y="${offset}" width="${size}" height="${size}" rx="${rx}" fill="${TILE}"/>` +
+    `<g transform="translate(${x} ${y}) scale(${scale})" shape-rendering="crispEdges">${inner(master(art))}</g></svg>`
+  );
+}
+
+/**
+ * Menu bar template image: every colour but the visor turns black, so the
+ * visor is a hole with the eyes inside it, and the neck cuts are masked out.
+ * macOS reads only the alpha and tints it to match the bar.
+ */
+export function menuBarTemplate(art: 'mark16' | 'mark32', canvas: number): string {
+  const a = ART[art];
+  const x = Math.floor((canvas - a.w) / 2) - a.x;
+  const y = Math.floor((canvas - a.h) / 2) - a.y;
+  const ink = inner(master(art)).replace(/fill="(#[0-9a-f]{6})"/gi, (_, c: string) =>
+    c.toLowerCase() === VISOR ? 'fill="none"' : 'fill="#000"',
+  );
+  const cuts = NECK_CUTS[art]
+    .map(([row, c0, c1]) => `<rect x="${c0}" y="${row}" width="${c1 - c0 + 1}" height="1" fill="#000"/>`)
+    .join('');
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${canvas} ${canvas}" width="${canvas}" height="${canvas}" shape-rendering="crispEdges">` +
+    `<mask id="neck" maskUnits="userSpaceOnUse" x="0" y="0" width="${a.x + a.w}" height="${a.y + a.h}">` +
+    `<rect width="${a.x + a.w}" height="${a.y + a.h}" fill="#fff"/>${cuts}</mask>` +
+    `<g transform="translate(${x} ${y})"><g mask="url(#neck)">${ink}</g></g></svg>`
+  );
 }
 
 function render(svg: string, px: number, out: string): void {
   mkdirSync(dirname(out), { recursive: true });
   const r = Bun.spawnSync(['rsvg-convert', '-w', String(px), '-h', String(px), '-o', out], { stdin: Buffer.from(svg) });
   if (r.exitCode !== 0) throw new Error(`rsvg-convert ${out}: ${r.stderr.toString()}`);
-}
-
-/** An .ico holding PNG entries (supported by every current browser). */
-export function packIco(pngs: { px: number; data: Uint8Array }[]): Uint8Array {
-  const header = 6 + 16 * pngs.length;
-  const total = header + pngs.reduce((n, p) => n + p.data.length, 0);
-  const buf = new Uint8Array(total);
-  const v = new DataView(buf.buffer);
-  v.setUint16(2, 1, true);
-  v.setUint16(4, pngs.length, true);
-  let offset = header;
-  pngs.forEach((p, i) => {
-    const e = 6 + 16 * i;
-    v.setUint8(e, p.px >= 256 ? 0 : p.px);
-    v.setUint8(e + 1, p.px >= 256 ? 0 : p.px);
-    v.setUint16(e + 4, 1, true);
-    v.setUint16(e + 6, 32, true);
-    v.setUint32(e + 8, p.data.length, true);
-    v.setUint32(e + 12, offset, true);
-    buf.set(p.data, offset);
-    offset += p.data.length;
-  });
-  return buf;
-}
-
-function logoExports(): void {
-  for (const mark of MARKS) {
-    const svg = master(`horsey-mark-${mark}.svg`);
-    for (const px of MARK_SIZES) {
-      render(detailFor(svg, px, MARK_FACE_MIN), px, join(EXPORTS, 'marks', `horsey-mark-${mark}-${px}.png`));
-      render(detailFor(svg, px * 2, MARK_FACE_MIN), px * 2, join(EXPORTS, 'marks', `horsey-mark-${mark}-${px}@2x.png`));
-    }
-  }
 }
 
 /** Iconset slots macOS reads: icon_<pt>x<pt>[@2x].png. */
@@ -105,47 +132,31 @@ const ICONSET: [string, number][] = [
   ['icon_512x512.png', 512], ['icon_512x512@2x.png', 1024],
 ];
 
-function iconset(dir: string, icns: string): void {
-  const svg = iconWithMargin(master('horsey-app-icon.svg'));
-  rmSync(dir, { recursive: true, force: true });
-  for (const [name, px] of ICONSET) render(detailFor(svg, px, ICON_FACE_MIN), px, join(dir, name));
-  const r = Bun.spawnSync(['iconutil', '-c', 'icns', dir, '-o', icns]);
-  if (r.exitCode !== 0) throw new Error(`iconutil ${icns}: ${r.stderr.toString()}`);
+function iconFor(px: number): string {
+  const size = ICON_SIZES.find((s) => s.px === px);
+  if (!size) throw new Error(`no icon size for ${px} px`);
+  return appIcon(size.px, size.art, size.scale);
 }
 
 function appIcons(): void {
-  const svg = master('horsey-app-icon.svg');
-  for (const px of [16, 32, 64, 128, 256, 512, 1024]) {
-    render(detailFor(svg, px, ICON_FACE_MIN), px, join(EXPORTS, 'app-icon', `horsey-app-icon-${px}.png`));
-  }
-  iconset(join(TRAY, 'AppIcon.iconset'), join(TRAY, 'AppIcon.icns'));
+  const exportsDir = join(EXPORTS, 'app-icon');
+  rmSync(exportsDir, { recursive: true, force: true });
+  for (const { px } of ICON_SIZES) render(iconFor(px), px, join(exportsDir, `horsey-app-icon-${px}.png`));
+  const dir = join(TRAY, 'AppIcon.iconset');
+  rmSync(dir, { recursive: true, force: true });
+  for (const [name, px] of ICONSET) render(iconFor(px), px, join(dir, name));
+  const r = Bun.spawnSync(['iconutil', '-c', 'icns', dir, '-o', join(TRAY, 'AppIcon.icns')]);
+  if (r.exitCode !== 0) throw new Error(`iconutil: ${r.stderr.toString()}`);
 }
 
-/** 18 pt template image for the menu bar: black robo-pony with the visor cut out, tinted by macOS. */
+/** 18 pt menu bar image: the 16 px mark on an 18 px canvas, the 32 px mark on 36 px for @2x. */
 function menuBar(): void {
-  const svg = master('horsey-mark-solid.svg');
-  render(svg, 18, join(TRAY, 'Resources/horsey-menubar.png'));
-  render(svg, 36, join(TRAY, 'Resources/horsey-menubar@2x.png'));
-}
-
-function favicons(): void {
-  const svg = master('horsey-app-icon.svg');
-  const tmp = join(EXPORTS, 'favicon');
-  const entries = [16, 32, 48].map((px) => {
-    const out = join(tmp, `favicon-${px}.png`);
-    render(detailFor(svg, px, ICON_FACE_MIN), px, out);
-    return { px, data: new Uint8Array(readFileSync(out)) };
-  });
-  writeFileSync(join(SITE, 'favicon.ico'), packIco(entries));
-  // Tabs draw it at 16-32 px, too small for the face.
-  writeFileSync(join(SITE, 'favicon.svg'), withoutFace(svg));
-  render(svg, 180, join(SITE, 'apple-touch-icon.png'));
+  render(menuBarTemplate('mark16', 18), 18, join(TRAY, 'Resources/horsey-menubar.png'));
+  render(menuBarTemplate('mark32', 36), 36, join(TRAY, 'Resources/horsey-menubar@2x.png'));
 }
 
 if (import.meta.main) {
-  logoExports();
   appIcons();
   menuBar();
-  favicons();
   console.log('horsey brand assets written');
 }

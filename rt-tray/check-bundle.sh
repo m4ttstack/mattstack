@@ -285,7 +285,7 @@ check_core_framework "$PROD"
 
 # ─── Icons ──────────────────────────────────────────────────────────────────
 [ -f "$PROD/Contents/Resources/AppIcon.icns" ] && pass "prod ships AppIcon.icns" || fail "prod missing AppIcon.icns"
-[ -f "$PROD/Contents/Resources/horsey-menubar.png" ] && [ -f "$PROD/Contents/Resources/horsey-menubar@2x.png" ] && pass "prod ships the menu bar robo-pony" || fail "prod missing horsey-menubar.png / @2x"
+[ -f "$PROD/Contents/Resources/horsey-menubar.png" ] && [ -f "$PROD/Contents/Resources/horsey-menubar@2x.png" ] && pass "prod ships the menu bar horse" || fail "prod missing horsey-menubar.png / @2x"
 if [ -n "$DEV" ]; then
     [ -f "$DEV/Contents/Resources/AppIcon.icns" ] && pass "dev ships AppIcon.icns" || fail "dev missing AppIcon.icns"
     cmp -s "$PROD/Contents/Resources/AppIcon.icns" "$DEV/Contents/Resources/AppIcon.icns" && fail "prod/dev icons identical (dev tint missing)" || pass "prod/dev icons differ"
