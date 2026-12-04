@@ -163,13 +163,6 @@
           display: inline;
         }
       }
-      .subhead {
-        margin: 0;
-        max-width: 54ch;
-        color: var(--mute);
-        font-size: 17px;
-        line-height: 1.6;
-      }
       .cta-row {
         display: flex;
         flex-wrap: wrap;
@@ -236,33 +229,21 @@
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 14px;
+        gap: 8px;
         margin: 0;
-        padding: 0 48px 96px;
-        text-align: center;
       }
       .quote blockquote {
         margin: 0;
-        max-width: 34ch;
-        color: var(--ink);
-        font-size: 24px;
-        font-weight: 500;
-        line-height: 1.45;
-        letter-spacing: -0.01em;
-      }
-      .quote blockquote::before {
-        content: "\201C";
-        display: block;
-        color: var(--signal);
-        font-size: 64px;
-        font-weight: 700;
-        line-height: 0.6;
-        margin-bottom: 14px;
+        max-width: 54ch;
+        color: var(--mute);
+        font-size: 17px;
+        font-style: italic;
+        line-height: 1.6;
       }
       .quote figcaption {
         color: var(--mute);
         font-family: var(--font-mono);
-        font-size: 13px;
+        font-size: 12px;
       }
       .quote figcaption a {
         color: inherit;
@@ -578,10 +559,18 @@
       <section class="hero">
         <span class="horsey-lockup lockup-hero" role="img" aria-label="horsey"><img class="horsey-logo" src="/assets/horsey-logo.svg" alt="" /><span class="horsey-word" aria-hidden="true">horsey</span></span>
         <h1>An agentic application stack <br class="brk" />for engineers.</h1>
-        <p class="subhead">
-          Built for you and your team, on GitLab or GitHub. Run your agents in parallel, let them talk
-          to each other, and watch the work land.
-        </p>
+        <figure class="quote">
+          <blockquote>
+            “It is a remarkable thing we might see a lot more of in the future, where there is a very skillful
+            jockey riding a really fast horse.”
+          </blockquote>
+          <figcaption>
+            Steven Strogatz, in
+            <a href="https://www.nytimes.com/2026/11/20/science/anthropic-ai-math-riemann-hypothesis.html"
+              >The New York Times</a
+            >
+          </figcaption>
+        </figure>
         <div class="cta-row">
           <a
             class="btn btn-primary"
@@ -627,18 +616,6 @@
         </p>
       </section>
 
-      <figure class="quote">
-        <blockquote>
-          It is a remarkable thing we might see a lot more of in the future, where there is a very skillful
-          jockey riding a really fast horse.
-        </blockquote>
-        <figcaption>
-          Steven Strogatz, in
-          <a href="https://www.nytimes.com/2026/11/20/science/anthropic-ai-math-riemann-hypothesis.html"
-            >The New York Times</a
-          >
-        </figcaption>
-      </figure>
 
       <section class="apps" id="apps">
         <div class="wrap">
@@ -837,6 +814,7 @@
           </div>
         </div>
       </section>
+
     </main>
 
     <footer class="footer">
