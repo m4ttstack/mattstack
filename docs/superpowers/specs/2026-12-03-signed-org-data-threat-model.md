@@ -7,6 +7,9 @@ Updated 2026-12-04 with the rulings made after approval: Matt's decision on
 the recovery key (R38) and the security advisor's R44, R45, R47 and R48. They
 change C3, G37, G49 and G51 and add G67. G66 is unchanged.
 
+Updated again 2026-12-04 with R52, from the security advisor's review of the
+v2 design. It changes G37, G43, G54, G55, G67 and O2.
+
 This document says what must hold for mattstack's signed org data. It says
 nothing about how any implementation achieves it. It is written to be handed,
 alone, to a designer who has seen no code, so that they can design the system
@@ -409,7 +412,9 @@ clock.
   the lost Mac and without anyone else: from another Mac of theirs, or, with
   no other Mac, from a new Mac with their recovery key (G67). Signing in to
   the forge alone does not end it. Ending it includes ending that Mac's forge
-  sign-in, so it cannot register a key again. Where the software cannot end
+  sign-in, so it cannot register a key again. That sign-in means every
+  credential on that Mac that can push to the repository or list a key on
+  the account (R52). Where the software cannot end
   the sign-in itself, it tells the person exactly how and keeps saying so
   until the forge shows it gone. An admin or org owner can do all of this for
   them within G7. A sole org owner is never locked out by losing a Mac while
@@ -447,7 +452,9 @@ clock.
   on. Two such Macs holding different amounts of the lost history converge.
 - **G43.** When bringing lost history back would put a restored change in
   competition with a different valid change, the restore stops and the owners
-  are told. Only an org owner can settle it. They are shown both histories
+  are told. Only an org owner can settle it: one whose role and keys no
+  recovery key could withdraw, confirmed with their own recovery key (G67,
+  R52). They are shown both histories
   and every unit the choice replaces, and can choose only a history that is
   valid under these rules from a state their Mac had already accepted, and
   that still names them an org owner. How other Macs come to follow the
@@ -534,9 +541,12 @@ clock.
   (R9.)
 - **G54.** Software that predates signing, or that does not understand the
   org's current format, stops syncing rather than write changes that newer
-  Macs would treat as unauthorized.
+  Macs would treat as unauthorized. What the current format is follows G55:
+  a change that does not meet it raises no format, so no Mac stops at it
+  (R52).
 - **G55.** Every later migration of the shared data's format ends with the
-  result signed by the admin who ran it.
+  result signed by the admin who ran it: one whose role and keys no recovery
+  key could withdraw, confirmed with their own recovery key (G67, R52).
 - **G56.** Someone with push access cannot capture or block the upgrade (T5),
   even by changing roles before the conversion. Capture: a Mac never takes as
   its first trusted state a conversion other than the org's genuine one, even
@@ -639,7 +649,11 @@ clock.
   sign nothing, so they have none. (Matt ruled, 2026-12-03, R38.)
   - It outranks that person's Mac keys: it can remove any of them and confirm
     a new one. A Mac key can never remove, replace or reject it.
-  - It signs nothing except changes to its own person's keys.
+  - It signs nothing except changes to its own person's keys, and its
+    confirmation that one entry, signed with a Mac key of theirs at one
+    position, is theirs. That confirmation is asked for a choice between
+    competing histories (G43) and for a format change (G55). It carries no
+    operation and no content. (R52.)
   - It is added under G9 like any other key. Where a person's record has
     none, that person may add one. Once it has one, only the recovery key
     itself or someone G7 lets change that record may replace it, never that
@@ -654,7 +668,8 @@ clock.
     does. (R45, R48.)
   - That covers a choice between competing histories (G43): signed with a Mac
     key alone, it must be something that person's recovery key can undo, on
-    every Mac that followed it. (R47.)
+    every Mac that followed it. A design may instead ask for the recovery
+    key before such a choice is made. (R47.)
   - So a role holder's own step-down or handover that is signed only with a
     Mac key can be undone with the code until the code, or such a person,
     confirms it. Nothing in the history tells a real step-down from one a
@@ -1019,7 +1034,7 @@ should remove them where it can and say so where it cannot.
 | # | Limit | Cost |
 |---|---|---|
 | O1 | There is no hard stop on stale state. A Mac that cannot confirm it is current warns (G64) and keeps acting on its last accepted state. R1 ruled out expiry: with no server of the product's own, nobody could refresh a timestamp, and a hard stop would turn a forge outage into everyone losing shared data. | Whoever controls what a Mac fetches can hold back newer state, a removal included, for as long as they keep it up. The user is warned; the Mac is not stopped. |
-| O2 | A Mac that starts from the root cannot tell the newest valid state from an older valid one. Someone with push access can force the history back to an older state that was valid when signed. Nothing but another Mac's saved trust can prove how new a state is. | After a reclaim with no saved trust, content can be older than it was (roles and keys are not kept, G52). A Mac regaining trust from the root (T4) can reach an older state, roles included; the person is the only check, which is why they are shown the roles and dates (G44). The real fix is removing the other person's push access, as in L3. A design may also let a repo admin move the root anchor forward to a later state, which shortens how far back a rollback can reach. An upgrading Mac (T5) is in the same position with nobody asked: it can reach an older valid state until it sees the newer one. R15 accepted this as open. |
+| O2 | A Mac that starts from the root cannot tell the newest valid state from an older valid one. Someone with push access can force the history back to an older state that was valid when signed. Nothing but another Mac's saved trust can prove how new a state is. | After a reclaim with no saved trust, content can be older than it was (roles and keys are not kept, G52). A Mac regaining trust from the root (T4) can reach an older state, roles and keys included. Where the person replaced their recovery key since, the older state does not know the code they hold (R52). The person is the only check, which is why they are shown the roles and dates (G44). The real fix is removing the other person's push access, as in L3. A design may also let a repo admin move the root anchor forward to a later state, which shortens how far back a rollback can reach. An upgrading Mac (T5) is in the same position with nobody asked: it can reach an older valid state until it sees the newer one. R15 accepted this as open. |
 | O3 | G13 protects only a Mac that accepted the newer state. A Mac that was away can be shown one unit's older valid state beside other units' newer state. | That Mac acts on the older state of that unit until an authorized Mac puts it back. |
 | O4 | An agent that can drive an interactive terminal could answer a human-only question (G44). | G44 rests on agents not being given a terminal they can type into as the user. |
 | O5 | Where a forge or ownership shape offers nothing that can vouch for the upgrade to every Mac (G56), upgrading Macs there hold. | Each such Mac needs an anchor from a person. |
@@ -1137,4 +1152,5 @@ outcome it is listed in 7.4.
 | R8 to R14 | The security advisor's first review of this document (its 23 findings), 2026-12-03. R8 was a product call; Matt ruled it on 2026-12-03 as the advisor recommended (show and ask). |
 | R20, R21 | The security advisor's third and last review, 2026-12-03. They correct R19: a reclaim and the conversion are judged by their vouchers, and a false voucher for a key is bounded. |
 | R38, R44, R45, R47, R48 | Matt's decision on the recovery key (2026-12-03) and the security advisor's rulings that follow from it, made after this document was approved. Now C3, G37, G49, G51 and G67. |
+| R52 | The security advisor's review of the v2 design, 2026-12-04. Now part of G37, G43, G54, G55, G67 and O2. |
 | R15 to R19 | The security advisor's second review, 2026-12-03. R16 and R17 confirm two choices I made where its findings offered one: positions working together are in scope, and G9 is the general rule for added keys. |
