@@ -54,13 +54,11 @@ export interface ApiCall {
   fields?: string[];
   body?: unknown;
   paginate?: boolean;
-  /** Prints the status line and headers before the body (`-i`), for a caller that reads a header such as `Link`. */
-  include?: boolean;
 }
 
 /** A JSON body rides stdin (`--input -`), so arrays and objects reach the forge whole; `-f` fields stay scalars. */
 export async function forgeApi(p: Probes, cli: "gh" | "glab", env: Record<string, string> | undefined, call: ApiCall): Promise<ExecResult> {
-  const argv = [...forgeArgv(p, cli), "api", ...(call.include ? ["-i"] : []), "-X", call.method, call.path];
+  const argv = [...forgeArgv(p, cli), "api", "-X", call.method, call.path];
   if (call.paginate) argv.push(...(cli === "gh" ? ["--paginate", "--slurp"] : ["--paginate"]));
   for (const field of call.fields ?? []) argv.push("-f", field);
   if (call.body !== undefined) argv.push("-H", "Content-Type: application/json", "--input", "-");

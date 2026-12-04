@@ -31,13 +31,6 @@ export function hasMalformedOrgBlock(store: StoreFile): boolean {
   return !blocks.every(wellFormedOrgBlock);
 }
 
-/** The live owners, plus every versioned spelling of the roles block whole: a later store version reads those, so none may be planted or changed. */
-function ownersAndVersionedBlocks(store: StoreFile): Record<string, unknown> {
-  const out: Record<string, unknown> = { live: [...rolesFrom(store).owners].sort() };
-  for (const [key, value] of Object.entries(store.global)) if (/^mattstack\.org@[1-9]\d*$/.test(key)) out[key] = value;
-  return out;
-}
-
 /** The store with the roster key removed, in both the flat and the nested spelling. */
 function withoutKeys(store: StoreFile, keys: string[]): unknown {
   const global = structuredClone(store.global);
@@ -125,7 +118,7 @@ export function orgStoreChangeRefusal(role: OrgRole, before: StoreFile, after: S
   if (role.kind === "org-owner") return null;
   // Plain admin test on purpose: isOrgAdmin would include org owners, who returned above.
   if (role.kind === "admin") {
-    const changed = !isDeepStrictEqual(ownersAndVersionedBlocks(before), ownersAndVersionedBlocks(after));
+    const changed = !isDeepStrictEqual([...rolesFrom(before).owners].sort(), [...rolesFrom(after).owners].sort());
     return changed ? "Only an org owner can change who the org owners are." : null;
   }
   if (role.kind !== "owner") return isDeepStrictEqual(before.global, after.global) && isDeepStrictEqual(before.repos, after.repos) ? null : "The org's shared settings belong to its admins.";

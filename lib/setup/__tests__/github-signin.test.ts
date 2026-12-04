@@ -1,4 +1,3 @@
-import { teamLocalPath } from "../../team/team-local.ts";
 import { describe, expect, test } from "bun:test";
 import { UserActionableError } from "../../errors.ts";
 import {
@@ -16,7 +15,7 @@ import { fakeProbes } from "./fakes.ts";
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) => ({ status, body: JSON.stringify(body), headers });
 
 describe("requestDeviceCode", () => {
-  test("posts the client id with the member scopes on a Mac with no org and maps the reply", async () => {
+  test("posts the client id with the repo and read:org scopes and maps the reply", async () => {
     const p = fakeProbes({
       now: new Date("2026-01-01T00:00:00Z"),
       fetch: async () => json(200, { device_code: "dc", user_code: "ABCD-1234", verification_uri: "https://github.com/login/device", interval: 5, expires_in: 900 }),
@@ -236,36 +235,5 @@ describe("createGitHubRepo", () => {
     const err = await createGitHubRepo(p, "tok").catch((e) => e);
     expect(err).toBeInstanceOf(UserActionableError);
     expect(p.calls.fetchInits).toHaveLength(1);
-  });
-});
-
-describe("requestDeviceCode by role", () => {
-  const reply = async () => json(200, { device_code: "dc", user_code: "ABCD-1234", verification_uri: "https://github.com/login/device", interval: 5, expires_in: 900 });
-  test("an org owner's or admin's Mac also asks for the signing-key scope", async () => {
-    const p = fakeProbes({
-      home: "/home/x",
-      fetch: reply,
-      files: {
-        "/home/x/.mattstack/orgs/acme/mattstack/org/settings.org.jsonc": JSON.stringify({ "mattstack.org": { owners: ["owner1"], admins: ["dev1"], teams: {} } }),
-        [teamLocalPath("/home/x", "acme")]: JSON.stringify({ forgeUsername: "dev1" }),
-      },
-      dirs: { "/home/x/.mattstack/orgs": ["acme"] },
-    });
-    await requestDeviceCode(p, "acme-client");
-    expect(p.calls.fetchInits[0]!.init?.body).toBe("client_id=acme-client&scope=repo+read%3Aorg+workflow+admin%3Assh_signing_key");
-  });
-
-  test("a member's Mac does not", async () => {
-    const p = fakeProbes({
-      home: "/home/x",
-      fetch: reply,
-      files: {
-        "/home/x/.mattstack/orgs/acme/mattstack/org/settings.org.jsonc": JSON.stringify({ "mattstack.org": { owners: ["owner1"], admins: ["dev1"], teams: {} } }),
-        [teamLocalPath("/home/x", "acme")]: JSON.stringify({ forgeUsername: "dev3" }),
-      },
-      dirs: { "/home/x/.mattstack/orgs": ["acme"] },
-    });
-    await requestDeviceCode(p, "acme-client");
-    expect(p.calls.fetchInits[0]!.init?.body).toBe("client_id=acme-client&scope=repo+read%3Aorg+workflow");
   });
 });

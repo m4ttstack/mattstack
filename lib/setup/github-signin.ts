@@ -7,11 +7,7 @@ import { join } from "path";
 import { UserActionableError } from "../errors.ts";
 import { forgeTokenLookupReal, tokenLookupRemoteForHost, tokenOrNull } from "../team/forge-token.ts";
 import type { Probes } from "./probes.ts";
-import { orgsDirUnder } from "../rt-paths.ts";
-import { orgStoreFile } from "../team/org-store.ts";
-import { roleFor } from "../team/roles.ts";
-import { readIntent } from "./intent.ts";
-import { forgeRole, linkScopes, type ForgeRole } from "./token-create.ts";
+import { linkScopes } from "./token-create.ts";
 import { pidAlive } from "./update-lock.ts";
 
 export const GITHUB_OAUTH_CLIENT_ID: string = "Ov23liUj7JCOtfF42rGD";
@@ -61,24 +57,12 @@ function githubAnswered(cause: string | undefined, status: number): string {
   return status === 0 ? "rt couldn't reach GitHub" : `GitHub answered: HTTP ${status}`;
 }
 
-/**
- * The role this Mac signs in as: owner when a create is under way or any org
- * on this Mac names its recorded username as an owner or admin (team owners
- * included), so only they are asked for the signing-key scope.
- */
-export function signInRole(p: Pick<Probes, "readFile" | "readDir" | "exists" | "home">): ForgeRole {
-  const orgs = p.readDir(orgsDirUnder(p.home)).filter((name) => p.exists(orgStoreFile(p.home, name)));
-  const intentMode = readIntent(p)?.mode ?? null;
-  if (orgs.length === 0) return forgeRole({ intentMode, role: null, hasTeam: false });
-  return orgs.some((org) => forgeRole({ intentMode, role: roleFor(p, org).kind, hasTeam: true }) === "owner") ? "owner" : "member";
-}
-
-export async function requestDeviceCode(p: Pick<Probes, "fetch" | "now" | "readFile" | "readDir" | "exists" | "home">, clientId: string = GITHUB_OAUTH_CLIENT_ID): Promise<DeviceCode> {
+export async function requestDeviceCode(p: Pick<Probes, "fetch" | "now">, clientId: string = GITHUB_OAUTH_CLIENT_ID): Promise<DeviceCode> {
   if (!clientId) throw new UserActionableError("github-signin-unavailable", "GitHub sign-in isn't set up in this build");
   const res = await p.fetch(DEVICE_CODE_URL, {
     method: "POST",
     headers: FORM_HEADERS,
-    body: form({ client_id: clientId, scope: linkScopes("github", signInRole(p)).join(" ") }),
+    body: form({ client_id: clientId, scope: linkScopes("github", "owner").join(" ") }),
     timeoutMs: TIMEOUT_MS,
   });
   const j = parseJson(res.body);
