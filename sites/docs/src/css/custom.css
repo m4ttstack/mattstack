@@ -3,13 +3,13 @@
 /* html[data-theme] outranks Infima's own [data-theme="dark"] block. */
 :root,
 html[data-theme] {
-  --ifm-color-primary: #0b7a4d;
-  --ifm-color-primary-dark: #0a6e45;
-  --ifm-color-primary-darker: #096841;
-  --ifm-color-primary-darkest: #085536;
-  --ifm-color-primary-light: #0c8655;
-  --ifm-color-primary-lighter: #0d8c59;
-  --ifm-color-primary-lightest: #0f9f65;
+  --ifm-color-primary: #0a7383;
+  --ifm-color-primary-dark: #096876;
+  --ifm-color-primary-darker: #08626f;
+  --ifm-color-primary-darkest: #07515c;
+  --ifm-color-primary-light: #0b7f90;
+  --ifm-color-primary-lighter: #0b8497;
+  --ifm-color-primary-lightest: #0d96aa;
   --ifm-font-family-base: "Inter", system-ui, -apple-system, "Segoe UI", Helvetica, sans-serif;
   --ifm-heading-font-family: var(--ifm-font-family-base);
   --ifm-font-family-monospace: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -60,13 +60,13 @@ html[data-theme] {
 }
 
 html[data-theme="dark"] {
-  --ifm-color-primary: #3ddc97;
-  --ifm-color-primary-dark: #27d68a;
-  --ifm-color-primary-darker: #25ca83;
-  --ifm-color-primary-darkest: #1ea76c;
-  --ifm-color-primary-light: #53e0a4;
-  --ifm-color-primary-lighter: #5ee2a9;
-  --ifm-color-primary-lightest: #7fe8ba;
+  --ifm-color-primary: #20c3d8;
+  --ifm-color-primary-dark: #1db0c2;
+  --ifm-color-primary-darker: #1ba6b8;
+  --ifm-color-primary-darkest: #168997;
+  --ifm-color-primary-light: #30cce0;
+  --ifm-color-primary-lighter: #3bcfe2;
+  --ifm-color-primary-lightest: #5cd7e7;
 }
 
 body {

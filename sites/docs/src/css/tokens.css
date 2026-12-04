@@ -9,18 +9,18 @@
   --ms-muted: #555a63;
   /* 4.9:1 on #ffffff, so small dim text passes WCAG AA. */
   --ms-dim: #6b7079;
-  /* signal-text: the brand green #3ddc97 is 1.8:1 on white, so light-theme accents use this shade (5.6:1). */
-  --ms-accent: #0b7a4d;
-  --ms-accent-text: #0b7a4d;
-  --ms-accent-wash: rgba(11, 122, 77, 0.08);
-  --ms-accent-line: rgba(11, 122, 77, 0.24);
+  /* signal-text: the brand cyan #20c3d8 is 2.1:1 on white, so light-theme accents use this shade (5.5:1). */
+  --ms-accent: #0a7383;
+  --ms-accent-text: #0a7383;
+  --ms-accent-wash: rgba(10, 115, 131, 0.08);
+  --ms-accent-line: rgba(10, 115, 131, 0.24);
   --ms-nav-bg: rgba(255, 255, 255, 0.82);
   --ms-raised: #ffffff;
   --ms-raised-border: #8f8f9c;
   --ms-code-bg: var(--ms-bg-alt);
   --ms-code-border: var(--ms-border);
   --ms-brand-ink: #0e1116;
-  --ms-brand-signal: #3ddc97;
+  --ms-brand-signal: #20c3d8;
   /* Syntax colors from Prism's oneLight. */
   --ms-syntax-fg: hsl(230, 8%, 24%);
   --ms-syntax-comment: hsl(230, 4%, 64%);
@@ -42,10 +42,10 @@
   --ms-fg: #e6edf3;
   --ms-muted: #9aa4b2;
   --ms-dim: #7d8590;
-  --ms-accent: #3ddc97;
-  --ms-accent-text: #3ddc97;
-  --ms-accent-wash: rgba(61, 220, 151, 0.12);
-  --ms-accent-line: rgba(61, 220, 151, 0.28);
+  --ms-accent: #20c3d8;
+  --ms-accent-text: #20c3d8;
+  --ms-accent-wash: rgba(32, 195, 216, 0.12);
+  --ms-accent-line: rgba(32, 195, 216, 0.28);
   --ms-nav-bg: rgba(14, 17, 22, 0.78);
   --ms-raised: #1c222b;
   --ms-raised-border: rgba(255, 255, 255, 0.32);

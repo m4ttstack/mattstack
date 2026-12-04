@@ -5,14 +5,14 @@
 :root {
   color-scheme: dark;
   --brand-ink: #0e1116;
-  --brand-signal: #3ddc97;
+  --brand-signal: #20c3d8;
   --brand-paper: #e6edf3;
   --bg: #0e1116;
   --surface: #161b22;
   --ink: #e6edf3;
   --mute: #9aa4b2;
-  --signal: #3ddc97;
-  --signal-text: #3ddc97;
+  --signal: #20c3d8;
+  --signal-text: #20c3d8;
   --on-signal: #0e1116;
   --hairline: #2a313b;
 
@@ -49,7 +49,7 @@
     --surface: #f4f2ee;
     --ink: #0e1116;
     --mute: #555a63;
-    --signal-text: #0b7a4d;
+    --signal-text: #0a7383;
     --hairline: #e2e0db;
   }
 }
@@ -60,7 +60,7 @@
   --surface: #f4f2ee;
   --ink: #0e1116;
   --mute: #555a63;
-  --signal-text: #0b7a4d;
+  --signal-text: #0a7383;
   --hairline: #e2e0db;
 }
 
@@ -110,30 +110,4 @@
   letter-spacing: -0.03em;
   line-height: 1;
   color: var(--ink);
-}
-.horsey-cursor {
-  display: block;
-  flex: none;
-  width: round(calc(var(--s) * 0.475), 1px);
-  height: round(calc(var(--s) * 0.9), 1px);
-  background: var(--brand-signal);
-}
-
-@keyframes horsey-blink {
-  0%,
-  49% {
-    opacity: 1;
-  }
-  50%,
-  100% {
-    opacity: 0;
-  }
-}
-.horsey-cursor--blink {
-  animation: horsey-blink 1.1s steps(1) infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-  .horsey-cursor--blink {
-    animation: none;
-  }
 }
