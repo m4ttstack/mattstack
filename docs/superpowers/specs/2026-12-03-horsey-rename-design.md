@@ -208,8 +208,8 @@ session's scratch page):
   follows it, with dark text on beige and white on ink, and Retry takes
   the brand cyan.
 - The dev flavor's horse turns amber: body #ffb347, far legs #c7802a,
-  streaks #ff9f43, sparkles #ffd166; mane, visor and eyes stay. It also
-  carries an amber "dev" badge under it (Matt). The dev pill in the menu
+  streaks #ff9f43, sparkles #ffd166; mane, visor and eyes stay. An amber
+  "dev" badge sits in the window's top-right corner (Matt). The dev pill in the menu
   bar takes the same amber.
 
 ### Setup window colors
