@@ -26,8 +26,6 @@ const CodeSettingPanel = lazy(() =>
 function stateText(state: string | null): string {
   if (state === 'ok') return 'team code';
   if (state === 'incomplete') return 'team code, needs a save';
-  if (state === 'unsigned') return 'needs signed org data';
-  if (state === 'held') return 'held';
   return 'built-in';
 }
 
