@@ -385,40 +385,40 @@ describe("unpublishedCode", () => {
     cloneFile(codeFileRel("widgets", KEY, "js"), jsFor(ts));
   };
 
-  test("a clone pair that differs from HEAD's is the clone's .ts", () => {
+  test("a clone pair that differs from HEAD's is the clone's .ts", async () => {
     world();
     cloned(TS);
     commitAll();
     cloned(OTHER);
-    expect(unpublishedCode(KEY, "widgets")).toEqual({ ts: OTHER });
+    expect(await unpublishedCode(KEY, "widgets")).toEqual({ ts: OTHER });
   });
 
-  test("a pair HEAD does not hold yet is the clone's .ts", () => {
+  test("a pair HEAD does not hold yet is the clone's .ts", async () => {
     world();
     commitAll();
     cloned(TS);
-    expect(unpublishedCode(KEY, "widgets")).toEqual({ ts: TS });
+    expect(await unpublishedCode(KEY, "widgets")).toEqual({ ts: TS });
   });
 
-  test("a clone that holds HEAD's pair is nothing unpublished", () => {
+  test("a clone that holds HEAD's pair is nothing unpublished", async () => {
     world();
     cloned(TS);
     commitAll();
-    expect(unpublishedCode(KEY, "widgets")).toBeNull();
+    expect(await unpublishedCode(KEY, "widgets")).toBeNull();
   });
 
-  test("committed code the clone no longer holds is an unpublished removal", () => {
+  test("committed code the clone no longer holds is an unpublished removal", async () => {
     world();
     cloned(TS);
     commitAll();
     rmSync(join(orgDir("acme"), codeFileRel("widgets", KEY, "ts")));
     rmSync(join(orgDir("acme"), codeFileRel("widgets", KEY, "js")));
-    expect(unpublishedCode(KEY, "widgets")).toEqual({ ts: null });
+    expect(await unpublishedCode(KEY, "widgets")).toEqual({ ts: null });
   });
 
-  test("a clone that is not a git repo reads nothing unpublished", () => {
+  test("a clone that is not a git repo reads nothing unpublished", async () => {
     world();
     cloned(OTHER);
-    expect(unpublishedCode(KEY, "widgets")).toBeNull();
+    expect(await unpublishedCode(KEY, "widgets")).toBeNull();
   });
 });

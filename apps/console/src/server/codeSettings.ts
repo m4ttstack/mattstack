@@ -309,7 +309,7 @@ export function codeSettingsRoutes({
       const read = readCode(key, { team, org });
       // A save not committed yet (its push failed first) stays in the clone;
       // the editor marks it, so the next save builds on it.
-      const unpublished = unpublishedCode(key, team, { org });
+      const unpublished = await unpublishedCode(key, team, { org });
       const served = await board.types();
       if (!served) return c.json(BOARD_OFFLINE, 503);
       const defaultTs = served.defaults[key] ?? '';

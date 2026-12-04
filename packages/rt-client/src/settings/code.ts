@@ -1,7 +1,7 @@
 // Code settings: a team's function lives as a .ts and .js pair in its code
 // folder in the org clone. Readers and writers both use the clone; writers
 // leave the push to the caller.
-import { spawnSync } from "child_process";
+import { execFile } from "child_process";
 import { createHash, randomBytes } from "crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
@@ -193,16 +193,17 @@ export function codeReplacing(key: string, team: string | null): string[] {
  * daemon's round committed it), or `{ ts: null }` for such a removal. Null when the clone matches HEAD or git
  * cannot say (no repo).
  */
-export function unpublishedCode(key: string, team: string, opts: CodeOrgOpts = {}): { ts: string | null } | null {
+export async function unpublishedCode(key: string, team: string, opts: CodeOrgOpts = {}): Promise<{ ts: string | null } | null> {
   assertTeam(team);
   assertCodeKey(key);
   const org = opts.org ?? currentOrg();
   if (org === null) return null;
   const rels = [codeFileRel(team, key, "ts"), codeFileRel(team, key, "js")];
-  const status = spawnSync("git", ["-C", orgDir(org), "status", "--porcelain", "--untracked-files=all", "--", ...rels], {
-    encoding: "utf8",
-    env: { ...process.env, LC_ALL: "C" },
+  const changed = await new Promise<boolean>((resolve) => {
+    execFile("git", ["-C", orgDir(org), "status", "--porcelain", "--untracked-files=all", "--", ...rels], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } }, (err, stdout) => {
+      resolve(err === null && stdout.trim() !== "");
+    });
   });
-  if (status.status !== 0 || status.stdout.trim() === "") return null;
+  if (!changed) return null;
   return { ts: readOrNull(clonePair(key, team, org).ts) };
 }
