@@ -161,8 +161,11 @@ at 3x for 128, the 16 px mark at 3x for 64 and at 1x for 32.
 `scripts/gen-brand-assets.ts` and its test still draw the robo-pony from
 `brand/horsey/logos/`; they are rewritten for the pixel marks before
 anyone runs them again, since a run today overwrites the new favicons.
-The menu bar template image and the site's `og.png` are redrawn from the
-pixel mark too, each shown to Matt in a mock first.
+The menu bar template image is the pixel head mark in one colour, with
+the visor cut out and the eyes kept as dots inside it (option B, Matt,
+2026-12-04): the 16 px mark for 1x and the 32 px mark for 2x. The site's
+`og.png` is the logo lockup on beige with "an agentic application stack
+for engineers" (done 2026-12-04; source `brand/horsey/og.html`).
 
 The home site went live on mattstack.dev on 2026-12-03, deployed from this
 branch ahead of release 1. Until this branch merges, a deploy from `main`
