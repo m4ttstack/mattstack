@@ -72,6 +72,11 @@ export function orgSettingsPath(org: string): string {
   return join(orgDir(org), ORG_STORE_REL);
 }
 
+/** A team folder's path inside an org clone, as git names it. */
+export function teamFolderRel(team: string): string {
+  return `mattstack/teams/${team}`;
+}
+
 export function orgSecretsDir(org: string): string {
   return join(orgDir(org), "mattstack", "org", "secrets");
 }

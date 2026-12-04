@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createHash } from "crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { pushResultFrom, runPush, settingsCodeConvert, type ConvertDeps, type PushResult } from "../settings-code.ts";
@@ -14,7 +14,6 @@ import { closeStateDb } from "../../lib/state/index.ts";
 import * as out from "../../lib/ui/out.ts";
 import { captureOut } from "../../lib/ui/__tests__/capture-out.ts";
 import { seedOrg } from "../../packages/rt-client/test/org-fixture.ts";
-import { fakeHead, HASH_1, SHA_A, SHA_B, writeTrustCopy, writeTrustRecord } from "../../packages/rt-client/test/trust-fixture.ts";
 import { readCode } from "../../packages/rt-client/src/settings/code.ts";
 import { forgetStoreReads } from "../../packages/rt-client/src/settings/stores.ts";
 
@@ -40,45 +39,14 @@ let restoreSink: () => void;
 const codeDir = () => join(home, ".mattstack", "orgs", "acme", "mattstack", "teams", "widgets", "code");
 const teamStore = () => join(home, ".mattstack", "orgs", "acme", "mattstack", "teams", "widgets", "settings.team.jsonc");
 
-function world(o: { layout?: number; username?: string; team?: Record<string, unknown> } = {}): void {
-  const layout = o.layout ?? 6;
-  seedOrg({ org: "acme", layout, username: o.username ?? "dev2", roles: ROLES, roster: [{ username: o.username ?? "dev2", teams: ["widgets"] }], teams: { widgets: o.team ?? { ...OLD, ...OTHER } } });
-  fakeHead("acme", SHA_A);
-  if (layout < 6) return;
-  writeTrustRecord("acme", {
-    serve: { org: { mode: "tree", head: SHA_A }, "team:widgets": { mode: "tree", head: SHA_A } },
-    scopes: { org: { manifestHash: HASH_1, seq: 1, commit: SHA_A }, "team:widgets": { manifestHash: HASH_1, seq: 1, commit: SHA_A } },
-  });
-  signedCopy({});
-}
-
-/** A push signs what the clone holds, so the team's signed copy becomes the clone's code. */
-function publishClone(): void {
-  const code: Record<string, [string, string]> = {};
-  const dir = codeDir();
-  if (existsSync(dir))
-    for (const name of readdirSync(dir).filter((n) => n.endsWith(".ts"))) {
-      const key = name.slice(0, -3);
-      code[key] = [readFileSync(join(dir, name), "utf8"), readFileSync(join(dir, `${key}.js`), "utf8")];
-    }
-  signedCopy(code);
-}
-
-/** The team's signed copy, which a tree-served team's code is read from; `code` maps a key to its .ts and .js. */
-function signedCopy(code: Record<string, [string, string]>): void {
-  const files: Record<string, string> = { "mattstack/teams/widgets/settings.team.jsonc": "{}\n" };
-  for (const [key, [ts, js]] of Object.entries(code)) {
-    files[`mattstack/teams/widgets/code/${key}.ts`] = ts;
-    files[`mattstack/teams/widgets/code/${key}.js`] = js;
-  }
-  writeTrustCopy("acme", "team:widgets", HASH_1, files);
+function world(o: { username?: string; team?: Record<string, unknown> } = {}): void {
+  seedOrg({ org: "acme", layout: 5, username: o.username ?? "dev2", roles: ROLES, roster: [{ username: o.username ?? "dev2", teams: ["widgets"] }], teams: { widgets: o.team ?? { ...OLD, ...OTHER } } });
 }
 
 function deps(push: PushResult = { pushed: true, committed: true }): ConvertDeps {
   return {
     push: async (org) => {
       pushes.push(org);
-      if (push.pushed) publishClone();
       return push;
     },
     print: (s) => printed.push(s),
@@ -135,14 +103,6 @@ describe("rt settings code convert", () => {
     expect(pushes).toEqual([]);
   });
 
-  test("refuses on an unsigned org as a refusal, not a failure", async () => {
-    world({ layout: 5 });
-    await run([]);
-    expect(exits).toEqual([2]);
-    expect(cap.stderr()).toMatch(/^\[refused\] .*signed org data/);
-    expect(codeFiles()).toEqual([]);
-  });
-
   test("a --json role refusal prints one envelope through print, the same shape as every other envelope", async () => {
     world({ username: "dev1" });
     await run(["--json"]);
@@ -154,13 +114,6 @@ describe("rt settings code convert", () => {
     expect(body.error.message).toContain("dev2");
     expect("ok" in body).toBe(false);
     expect(cap.stdout()).toBe("");
-  });
-
-  test("a --json unsigned refusal prints the same shape", async () => {
-    world({ layout: 5 });
-    await run(["--json"]);
-    expect(exits).toEqual([2]);
-    expect(printed.map((p) => JSON.parse(p))).toMatchObject([{ contract: 1, error: { code: "refused-unsigned" } }]);
   });
 
   test("a bare --team is refused, not read as the active team", async () => {
@@ -200,32 +153,11 @@ describe("rt settings code convert", () => {
     mkdirSync(codeDir(), { recursive: true });
     writeFileSync(join(codeDir(), "board.code.ready.ts"), KEPT_TS);
     writeFileSync(join(codeDir(), "board.code.ready.js"), KEPT_JS);
-    signedCopy({ "board.code.ready": [KEPT_TS, KEPT_JS] });
     await run([]);
     expect(readFileSync(join(codeDir(), "board.code.ready.ts"), "utf8")).toBe(KEPT_TS);
     expect(readFileSync(join(codeDir(), "board.code.ready.js"), "utf8")).toBe(KEPT_JS);
     expect(existsSync(join(codeDir(), "board.code.reviewerTurn.ts"))).toBe(true);
     expect(cap.stdout()).toMatch(/board\.code\.ready\b.*already has team code/);
-  });
-
-  test("code on this Mac that is not pushed yet is skipped, never replaced", async () => {
-    world();
-    // HEAD moved past the tree grant, so the board reads the accepted copy,
-    // which has no code; the clone holds a saved pair that is not pushed.
-    writeTrustCopy("acme", "team:widgets", HASH_1, {});
-    writeTrustRecord("acme", {
-      serve: { org: { mode: "tree", head: SHA_A }, "team:widgets": { mode: "tree", head: SHA_B } },
-      scopes: { org: { manifestHash: HASH_1, seq: 1, commit: SHA_A }, "team:widgets": { manifestHash: HASH_1, seq: 1, commit: SHA_A } },
-    });
-    mkdirSync(codeDir(), { recursive: true });
-    writeFileSync(join(codeDir(), "board.code.ready.ts"), KEPT_TS);
-    writeFileSync(join(codeDir(), "board.code.ready.js"), KEPT_JS);
-    forgetStoreReads();
-    await run(["--json"]);
-    expect(readFileSync(join(codeDir(), "board.code.ready.ts"), "utf8")).toBe(KEPT_TS);
-    expect(readFileSync(join(codeDir(), "board.code.ready.js"), "utf8")).toBe(KEPT_JS);
-    const body = JSON.parse(printed[0]!);
-    expect(body.keys[0]).toEqual({ key: "board.code.ready", from: ["board.ready", "board.readyActions"], outcome: "skipped", state: "unpushed" });
   });
 
   test("ready with the default rule but non-default actions gets a file, from both old keys", async () => {
@@ -256,7 +188,6 @@ describe("rt settings code convert", () => {
     mkdirSync(codeDir(), { recursive: true });
     writeFileSync(join(codeDir(), "board.code.ready.ts"), KEPT_TS);
     writeFileSync(join(codeDir(), "board.code.ready.js"), KEPT_JS);
-    signedCopy({ "board.code.ready": [KEPT_TS, KEPT_JS] });
     await run(["--json", "--team", "widgets"]);
     expect(printed).toHaveLength(1);
     const body = JSON.parse(printed[0]!);

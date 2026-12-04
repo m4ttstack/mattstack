@@ -14,7 +14,7 @@ import * as out from "../lib/ui/out.ts";
 import type { Block } from "../lib/ui/protocol.ts";
 import { compileGenerated, CONVERSIONS } from "../packages/code-settings/src/convert.ts";
 import { activeTeam } from "../packages/rt-client/src/settings/active-team.ts";
-import { codeInClone, codeWriteRefusal, readCode, teamBoardSettings, writeCode, type CodeRead } from "../packages/rt-client/src/settings/code.ts";
+import { codeWriteRefusal, readCode, teamBoardSettings, writeCode, type CodeRead } from "../packages/rt-client/src/settings/code.ts";
 import { currentOrg, TEAM_NAME_RE } from "../packages/rt-client/src/settings/stores.ts";
 
 export type PushResult = { pushed: true; committed: boolean } | { pushed: false; code: string; error: string };
@@ -28,12 +28,11 @@ export interface ConvertDeps {
 
 type Outcome =
   | { key: string; from: string[]; outcome: "written" }
-  | { key: string; from: string[]; outcome: "skipped"; state: CodeRead["kind"] | "unpushed" }
+  | { key: string; from: string[]; outcome: "skipped"; state: CodeRead["kind"] }
   | { key: string; from: string[]; outcome: "default" };
 
 /** Past `rt team push`'s own 180 s daemon wait, so its answer comes first. */
 const PUSH_TIMEOUT_MS = 200_000;
-const UNSIGNED = "Team code needs signed org data, and this org is not signed yet";
 
 /** What `rt team push --json` answered: its envelope, or its error with the words and code it chose. */
 type PushEnvelope = { pushed?: unknown; committed?: unknown; error?: { code?: unknown; message?: unknown } | null };
@@ -105,8 +104,6 @@ function outcomeBlock(o: Outcome): Block {
   const from = o.from.join(" and ");
   if (o.outcome === "written") return out.line("done", `Wrote ${o.key}`, `from ${from}`);
   if (o.outcome === "default") return out.line("skipped", `${o.key} needs no code`, `${from} ${o.from.length > 1 ? "work" : "works"} as the built-in function`);
-  if (o.state === "held") return out.line("skipped", `${o.key} is held by signed org data, so rt left it alone`);
-  if (o.state === "unpushed") return out.line("skipped", `${o.key} has code on this Mac that is not pushed yet, so rt left it alone`);
   return out.line("skipped", `${o.key} already has team code, so rt left it alone`);
 }
 
@@ -122,12 +119,8 @@ export async function settingsCodeConvert(args: string[], _ctx: CommandContext =
     if (org === null) throw new UserActionableError("no-org", "This Mac has no org, so there is no team code to write", {}, { next: "rt team join" });
     const team = named ?? activeTeam().team;
     if (team === null) throw new UserActionableError("no-team", "Name the team to convert", {}, { next: "rt settings code convert --team <team>" });
-    // Both are refusals by policy, not failures: team code never runs on an
-    // unsigned org, and a role decides who writes it.
-    const refusal =
-      readCode(CONVERSIONS[0]!.key, { team }).kind === "unsigned"
-        ? { kind: "unsigned", message: UNSIGNED }
-        : codeWriteRefusal(CONVERSIONS[0]!.key, team, { org });
+    // A refusal by policy, not a failure: a role decides who writes team code.
+    const refusal = codeWriteRefusal(CONVERSIONS[0]!.key, team, { org });
     if (refusal) {
       if (json) print(JSON.stringify(envelope({ error: { code: `refused-${refusal.kind}`, message: refusal.message } })));
       else out.note(out.line("refused", refusal.message));
@@ -140,12 +133,6 @@ export async function settingsCodeConvert(args: string[], _ctx: CommandContext =
       const state = readCode(c.key, { team }).kind;
       if (state !== "none") {
         outcomes.push({ key: c.key, from: c.from, outcome: "skipped", state });
-        continue;
-      }
-      // The served copy can lag the clone: a pair saved here and not yet
-      // pushed is never replaced.
-      if (codeInClone(c.key, team, { org })) {
-        outcomes.push({ key: c.key, from: c.from, outcome: "skipped", state: "unpushed" });
         continue;
       }
       const ts = c.generate(values);

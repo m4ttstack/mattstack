@@ -260,10 +260,6 @@ function codeStateLine(read: CodeRead): string {
       return `team code from ${read.team}`;
     case "none":
       return "no team code: the board falls back to its old settings";
-    case "unsigned":
-      return "this org is not signed, so team code does not run";
-    case "held":
-      return "held: signed org data has not accepted this team's latest change, so the board falls back to its old settings";
     case "incomplete":
       return read.why === "no-js"
         ? "incomplete: the compiled file is missing, so the board falls back"
