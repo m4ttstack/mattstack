@@ -3,13 +3,17 @@
 Status: approved 2026-12-03, after three review rounds by the security
 advisor. Step 1 of the whole-system design review.
 
+Updated 2026-12-04 with the rulings made after approval: Matt's decision on
+the recovery key (R38) and the security advisor's R44, R45, R47 and R48. They
+change C3, G37, G49 and G51 and add G67. G66 is unchanged.
+
 This document says what must hold for mattstack's signed org data. It says
 nothing about how any implementation achieves it. It is written to be handed,
 alone, to a designer who has seen no code, so that they can design the system
 from it. Where a past decision was really a choice of mechanism, only the
 requirement behind it is kept here.
 
-How to read it: section 4 holds the guarantees, numbered G1 to G66, each
+How to read it: section 4 holds the guarantees, numbered G1 to G67, each
 phrased so that a test or an attack could prove it false. Section 5 holds the
 trust anchor requirements, numbered T1 to T7. The other sections give the
 ground those stand on. "Matt ruled" marks a decision by the product owner.
@@ -101,9 +105,10 @@ A design has to live within them.
   and a username. The username can be changed, and a username given up by a
   rename or a deleted account can be registered by anyone. A signing key
   speaks for a person because the forge lists it on that person's account,
-  which the person arranges by signing in. There are no codes to store
-  safely, no key ceremonies, and no teammate is ever asked to approve changed
-  keys. (Matt ruled.)
+  which the person arranges by signing in. A person who holds a role also
+  keeps one recovery key off their Mac (G67). There are no other codes to
+  store safely, no key ceremonies, and no teammate is ever asked to approve
+  changed keys. (Matt ruled; the recovery key on 2026-12-03, R38.)
 - C4. **Sync is unattended and reorders work.** Background sync publishes a
   role holder's changes without asking, and replays unpublished changes on top
   of a colleague's. Proof of who authorized a change must survive that replay.
@@ -178,7 +183,7 @@ section 3.
 | **Removed member** | Nothing. |
 | **A lost or compromised Mac** | Not a role. It acts as its user until that user's power on it is revoked. |
 | **Forge-side automation with push access** (deploy keys, access tokens, CI jobs, installed apps, bots) | Nothing. It holds no role and no person stands behind it. |
-| **Forge repo admin** | Produce the org's root anchor (T6); where the forge lets only a narrower set write what the anchor rests on, that narrower set. Reclaim an org when none of its recorded owners or admins still has push access (G51). Otherwise no authority over shared data: being repo admin is not a mattstack role. (Matt ruled: repo admins are the backstop.) |
+| **Forge repo admin** | Produce the org's root anchor (T6); where the forge lets only a narrower set write what the anchor rests on, that narrower set. Reclaim an org when none of its recorded owners or admins still has push access, or as a recorded owner or admin locked out of their own keys with nobody left who could repair them (G51). Otherwise no authority over shared data: being repo admin is not a mattstack role. (Matt ruled: repo admins are the backstop.) |
 | **The forge itself** | Vouch for which keys belong to which account, who has what permission, who pushed what, and the root anchor. It is trusted for those answers (section 8). |
 | **The relay's operator** | Carry sealed invitations between people. Nothing else (C1). |
 | **Whoever ends a Mac's encrypted connection to the forge** (an inspection proxy, a planted root certificate) | Nothing. |
@@ -402,13 +407,15 @@ clock.
   newest valid change even when unauthorized content sits on top of it.
 - **G37.** A role holder can end a lost Mac's signing power without touching
   the lost Mac and without anyone else: from another Mac of theirs, or, with
-  no other Mac, by signing in to the forge on a new one. Ending it includes
-  ending that Mac's forge sign-in, so it cannot register a key again. Where
-  the software cannot end the sign-in itself, it tells the person exactly how
-  and keeps saying so until the forge shows it gone. An admin or org owner
-  can do all of this for them within G7. A sole org owner is never locked out
-  by losing a Mac: signing power comes back by signing in, and trust comes
-  back under T4.
+  no other Mac, from a new Mac with their recovery key (G67). Signing in to
+  the forge alone does not end it. Ending it includes ending that Mac's forge
+  sign-in, so it cannot register a key again. Where the software cannot end
+  the sign-in itself, it tells the person exactly how and keeps saying so
+  until the forge shows it gone. An admin or org owner can do all of this for
+  them within G7. A sole org owner is never locked out by losing a Mac while
+  they have their recovery key: signing power comes back with the code, and
+  trust comes back under T4. Without the code, the way back is a reclaim
+  (G49, G51). (Matt ruled, 2026-12-03, R38.)
 
 ### Unauthorized change, lost history and doubt
 
@@ -480,11 +487,15 @@ clock.
 - **G48.** No teammate is ever asked to approve changed keys, and no Mac ever
   trusts what it fetches merely because it is the first thing it saw. The
   upgrade is no exception: it rests on a voucher, not on first sight (T5).
-- **G49.** An org can always get working owners back without a stored code,
-  and without another person where only one is left. A sole owner or admin
-  who lost their only trusted Mac gets signing power back by signing in (G37)
-  and trust back by verifying from the root (T4). An org with nobody left is
-  reclaimed (G50). (R12.)
+- **G49.** An org can always get working owners back, and without another
+  person where only one is left and that person kept their recovery key. The
+  recovery key (G67) is the only stored code. A sole owner or admin who lost
+  their only trusted Mac gets signing power back with it (G37) and trust back
+  by verifying from the root (T4). One who lost the code as well falls back
+  to a reclaim (G50, G51). A reclaim needs a repo admin to vouch, so for a
+  sole owner who is not a repo admin "without another person" does not hold
+  in that one case. An org with nobody left is reclaimed (G50). (R12; Matt
+  ruled, 2026-12-03, R38; R44.)
 - **G50.** A reclaim is accepted only if a repo admin vouches for it in the
   way T6 vouches for a root (T6, T7), and it is published only once that
   voucher is in place. The verdict does not turn on when a Mac looks: a Mac
@@ -497,9 +508,14 @@ clock.
   verifying the whole history from the root anchor forward under these rules
   (T6). It never judges the repository's latest content by itself. It refuses
   unless the forge confirms, at that time, that no owner or admin recorded in
-  that state still has push access; "could not check" is a refusal. This is
-  checked once, by the reclaiming Mac. Other Macs do not check it again.
-  (Matt ruled, 2026-12-03.)
+  that state still has push access; "could not check" is a refusal. When the
+  person reclaiming is on record in that state as an org owner or admin (the
+  same forge account id), the check counts only the other people who could
+  repair that person's keys under G7 without a reclaim: for an org owner,
+  another org owner; for an admin, an org owner or another admin. For anyone
+  else the check stays as written. This is checked once, by the reclaiming
+  Mac. Other Macs do not check it again. (Matt ruled, 2026-12-03; the
+  exception for a locked-out owner or admin is R44.)
 - **G52.** What a reclaim keeps depends on what its Mac could authenticate.
   From a Mac with saved trust it keeps each team's data, owners and keys as
   far as that Mac's accepted state vouches for them. From a Mac with no saved
@@ -615,6 +631,39 @@ clock.
   person's account gains no power when that person is later promoted, and is
   no longer accepted once the person who vouched for it is removed or demoted,
   or the key they vouched with is revoked. (R10, R19, R21.)
+
+### The recovery key
+
+- **G67.** Everyone who holds a role has a second key, the recovery key, made
+  at setup and kept off the Mac, on paper or in a password manager. Members
+  sign nothing, so they have none. (Matt ruled, 2026-12-03, R38.)
+  - It outranks that person's Mac keys: it can remove any of them and confirm
+    a new one. A Mac key can never remove, replace or reject it.
+  - It signs nothing except changes to its own person's keys.
+  - It is added under G9 like any other key. Where a person's record has
+    none, that person may add one. Once it has one, only the recovery key
+    itself or someone G7 lets change that record may replace it, never that
+    person's Mac keys.
+  - A Mac key cannot beat its own person's recovery key by acting first. With
+    the recovery key, a person can end a Mac key of theirs and be back in the
+    role they held, whatever that key, or anything that rests on what it
+    signed, did first. A change stands against this only once the recovery
+    key itself has signed it, or someone whose own standing rests on nothing
+    that Mac key signed has made or confirmed it. A repo admin's voucher over
+    a later state of the org counts as such a confirmation, as a reclaim
+    does. (R45, R48.)
+  - That covers a choice between competing histories (G43): signed with a Mac
+    key alone, it must be something that person's recovery key can undo, on
+    every Mac that followed it. (R47.)
+  - So a role holder's own step-down or handover that is signed only with a
+    Mac key can be undone with the code until the code, or such a person,
+    confirms it. Nothing in the history tells a real step-down from one a
+    thief signed with the same key.
+  - A dispute between one person's keys is settled by the history alone, so
+    every Mac reaches the same verdict whenever it looks. G19 and G66 hold as
+    written.
+  - A reclaim still sits above every key, the recovery key included, and
+    still rests on a repo admin's voucher (G50).
 
 ## 5. Trust anchors
 
@@ -797,7 +846,11 @@ Each flow is stated as its outcome. All of them run under section 4.
 - A reset on the same Mac: the old key leaves the forge account and the key
   record, a new one takes its place, and the person's own work stays valid
   under the new key, so no other Mac sees a departed author (G35).
-- A lost Mac: G37, the lost Mac's forge sign-in included.
+- A lost Mac: G37, the lost Mac's forge sign-in included. With no other Mac
+  it is done from a new Mac with the recovery key (G67).
+- The recovery key: each role holder gets one at setup and keeps it off the
+  Mac. It is replaced only with itself, or by someone G7 lets change that
+  person's key record (G67).
 - Removing every key the product registered for a person leaves keys that
   person added themselves untouched.
 - A sign-in as a different forge account than expected writes nothing.
@@ -826,9 +879,11 @@ Each flow is stated as its outcome. All of them run under section 4.
 - With saved trust: nothing to do. It refuses anchors (G45).
 - With none (a reinstall, a second Mac, a lost record): T4, from a person or
   from the root.
-- A sole owner or admin with no trusted Mac left: signs in for signing power
-  (G37), then regains trust from the root at a terminal, shown the roles and
-  dates of the state it reached (T4, G44). They need nobody else.
+- A sole owner or admin with no trusted Mac left: ends the lost Mac's
+  sign-in and key from a new Mac with their recovery key (G37, G67), then
+  regains trust from the root at a terminal, shown the roles and dates of the
+  state it reached (T4, G44). They need nobody else. Without the recovery
+  key they reclaim the org (G49, G51).
 - A Mac whose user means to move it to a different history: discard on
   purpose, then accept an anchor at a terminal.
 
@@ -938,7 +993,7 @@ These are requirements, so no design may list them as limits.
 | A reclaim completed by a script or an agent with nobody at a terminal. | Reclaim is a human-only decision. Matt, 2026-12-03, kept by R2. Now G44. |
 | A reclaim from a Mac with no saved trust keeping roles and keys from the history it read. | R11. Now G52. |
 | A lost Mac whose forge sign-in is still live registering a key again. | Ending a lost Mac's power includes its sign-in. Now G37. |
-| A sole owner or admin whose only trusted Mac is gone having no way back. | R12. Now G49 and T4. |
+| A sole owner or admin whose only trusted Mac is gone having no way back. | R12. Now G49 and T4: with the recovery key (R38), and by a reclaim without it (R44). |
 | A forge username that changed hands carrying a role or a key record with it. | R13. Now G65. |
 | An anchor trusted for who handed it over, with no proof of its issuer. | R14. Now T3. |
 | A removal, a demotion or a key replacement vouching again, unseen, for what the revoked person or key last signed. | Matt, 2026-12-03 (R8): show and ask. Now G35. |
@@ -1081,4 +1136,5 @@ outcome it is listed in 7.4.
 | R5 to R7 | The security advisor's rulings on the root anchor, 2026-12-03. |
 | R8 to R14 | The security advisor's first review of this document (its 23 findings), 2026-12-03. R8 was a product call; Matt ruled it on 2026-12-03 as the advisor recommended (show and ask). |
 | R20, R21 | The security advisor's third and last review, 2026-12-03. They correct R19: a reclaim and the conversion are judged by their vouchers, and a false voucher for a key is bounded. |
+| R38, R44, R45, R47, R48 | Matt's decision on the recovery key (2026-12-03) and the security advisor's rulings that follow from it, made after this document was approved. Now C3, G37, G49, G51 and G67. |
 | R15 to R19 | The security advisor's second review, 2026-12-03. R16 and R17 confirm two choices I made where its findings offered one: positions working together are in scope, and G9 is the general rule for added keys. |
