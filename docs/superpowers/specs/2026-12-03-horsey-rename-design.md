@@ -222,7 +222,7 @@ grounds and text (#0E0E14 window, #21212B cards, #9D9DA6 secondary text).
 Release 1 moves it to the horsey tokens in `brand/horsey/tokens.json`.
 
 - Accent: brand-signal #46d2e4, with its washes and glows rebuilt from it.
-  The progress bar runs teal #21cabc to cyan, the logo's own gradient.
+  The progress bar runs mint #38d394 to lime #7fe35e (see the horseys below).
 - Grounds, lines and text: the dark theme tokens (brand-ink #0e1116,
   surface #161b22, line #2a313b, ink #e6edf3, mute #9aa4b2).
 - The primary button's text turns dark (brand-ink), because white on
@@ -237,12 +237,13 @@ Release 1 moves it to the horsey tokens in `brand/horsey/tokens.json`.
   palette` in `docs/apps/design/setup/setup.pen`, 2026-12-04) and wants
   horseys in it: the Ready screen shows the full-body horse in place of
   the green check, under the heading "This Mac is ready to ride!" (Matt;
-today `ReadyScreen.swift` says "This Mac is ready"). The full logo (head with its streaks
-  trailing) rides the leading edge of the run screen's progress bar at
-  42.5 × 24 pt, one logo pixel per screen pixel on a retina display, and the bar's fill changes colour so
-  the cyan horse stands out against it (options in the mock's `Progress
-  bar colour options`). The 16 px head sits before "horsey" in every
-  title bar, and the 32 px head replaces the hourglass tile on the
+  today `ReadyScreen.swift` says "This Mac is ready"). The full logo
+  (head with its streaks trailing) rides the leading edge of the run
+  screen's progress bar at 42.5 × 24 pt, one logo pixel per screen pixel
+  on a retina display, and the bar's fill runs mint #38d394 to lime
+  #7fe35e, the logo's sparkle greens, so the cyan horse stands out
+  against it (Matt picked it in the mock's `Rider options`). The 16 px
+  head sits before "horsey" in every title bar, and the 32 px head replaces the hourglass tile on the
   waiting screen (all Matt).
 - Built as UI work: mocked in pen.dev first, then built live with Matt,
   never handed to a subagent loop. `rt-tray --render-fast-setup-snapshots`
