@@ -1,0 +1,1118 @@
+# Signed org data v2: design
+
+Status: draft for the security advisor's review, 2026-12-04. Step 6 of the
+whole-system review of mattstack's signed org data.
+
+This is the design the rebuild implements. It turns the review's findings
+into one design and a list of plans. It does not repeat its sources: where it
+says "as written", the cited section is the design, and a plan is written
+from it. Where it changes or completes a source, the change is spelled out
+here, and this document wins.
+
+Nothing in this document changes production code.
+
+## Inputs
+
+All six are in this pull request. The security advisor approved each, the
+blind design outside its key area.
+
+| Short name | Document | What it gives |
+|---|---|---|
+| TM | `2026-12-03-signed-org-data-threat-model.md` | Guarantees G1 to G67, anchors T1 to T7, limits. Updated in this PR with the recovery key rulings. |
+| R | `2026-12-03-signed-org-data-security-rulings.md` | Rulings R1 to R48. Binding. |
+| BD | `2026-12-03-signed-org-data-blind-design.md` | The design written from the threat model alone, revision 6. Approved outside the key area. Findings 44 to 49 are open in its section 11. |
+| CMP | `2026-12-03-signed-org-data-design-comparison.md` | The build against BD: a verdict per area, constraints J1 to J7, and 24 fixes with proofs. |
+| AR | `2026-12-03-signed-org-data-attack-review.md` | Findings AR-1 to AR-14, each with a test that fails today. The tests are under `lib/team/signing/__tests__/`. |
+| GF | `../research/2026-12-03-gittuf-fit.md` | Do not adopt gittuf. Borrow its signed linear log, and pin the first root and walk forward. |
+
+"The build" and "v1" mean the signing code on `main` at `a0e45dec4d` (PRs
+#1306, #1307, #1309, #1310, #1316 and #1317). It is in no release.
+
+## Decisions this design rests on
+
+Matt, 2026-12-04:
+
+- Spec first, then several plans run one after another (section 12).
+- AR-1 and AR-2 are live on `main`. They are fixed as part of the rebuild.
+  There is no separate hotfix and no release is held for them.
+- The review documents land in the same pull request as this spec.
+- R8: a removal shows the removed person's last changes and asks keep or put
+  back.
+- R38: every role holder keeps a printed recovery key. It outranks that
+  person's Mac keys and takes the forge out of the tie. Code and only Mac
+  both lost: a reclaim, under R44.
+- GitLab is first class. It gets an OAuth sign-in like GitHub's device flow.
+- Recovery always starts by ending the lost Mac's forge sign-in and key.
+- rt checks the person's own two-factor setting on the forge at sign-in and
+  warns.
+- No SMS and no mattstack server.
+
+From the shepherd's gate on 2026-12-04:
+
+- A role holder's Mac signs nothing else under their role until their
+  recovery key is saved (5.7).
+- GitLab means gitlab.com. Self-managed GitLab hosts are a non-goal, and
+  their pasted-token sign-in stays as it is (6.1, 11.2).
+- The attack tests keep their shared helper, `attack-kit.ts`.
+
+## How to read it
+
+Section 1 is the design on one page. Section 2 lists every place this
+document says something its sources do not. Section 3 is the architecture.
+Section 4 goes area by area: what is kept, refactored or rebuilt. Section 5
+is the key area, complete. Section 6 is sign-in and losing a Mac. Sections 7
+and 8 map every fix and every attack finding to what closes it and to its
+proof. Section 9 is the proofs on real forge accounts. Section 10 moves
+existing orgs. Section 11 is limits and non-goals. Section 12 is the plans.
+Section 13 lists what I ask the advisor to look at first.
+
+## 1. The design on one page
+
+1. **v2 is the blind design.** BD is adopted section by section (3.1). The
+   build's chain over git history is removed, not patched (CMP 3.2, 3.4,
+   3.6).
+2. **One signed log per line.** Order is position in one chain. Git
+   history, merge shapes, the forge's push record and usernames decide
+   nothing (BD 3.2, GF).
+3. **Readers take the accepted store and nothing else.** No reader ever
+   opens the clone. That closes AR-1 (3.2, 4.2).
+4. **A Mac signs intents, never a folder a fetch writes to.** That closes
+   AR-2 (4.8).
+5. **People are forge account ids.** A username is display only (BD 4.1).
+6. **Three things outside the repository vouch.** The forge's key listing,
+   a repo admin's voucher, and an invitation signed by an admin (BD 3.1).
+   The voucher has a form for every forge shape, and members can read it
+   (BD 6.2).
+7. **Verdicts come from the log.** A key that registers itself is the one
+   thing that needs a forge answer, and the first settlement in the log
+   decides it for every Mac (BD 5.3).
+8. **Every role holder keeps a recovery key off the Mac.** It can end any
+   of their Mac keys, and disown one from a point in the log (BD 4.6, 5.3).
+   This document closes what was open there (section 5):
+   - a choice between histories and a format change need the author's
+     recovery key, and an author whose standing nobody's code can withdraw;
+   - a root, reclaim or re-root must leave an org owner who can sign;
+   - push access alone cannot hold a re-root back;
+   - what a re-root makes final is shown before it is signed and before it
+     is vouched for.
+9. **Losing a Mac starts at the forge.** The lost Mac's sign-in and key are
+   ended there first, then in the log (6.4). gitlab.com signs in through
+   OAuth, as GitHub does (6.2).
+10. **No org converts, and no new org is signed, on v2** until fixes 1 to 5
+    are proven, the key area's must-holds are proven, and the forge facts
+    are proven on real test accounts (section 9, plan 9).
+11. **Orgs the build has signed convert like unsigned ones.** Nothing a v1
+    chain says is trusted (section 10).
+
+## 2. Where this document goes beyond its sources
+
+| # | What | Where | Why it is here |
+|---|---|---|---|
+| 1 | The `own` proof and the stand-alone test for `resolve` and `migrate` | 5.2 | Findings 44 and 48, R22 as R47 amended it |
+| 2 | A root, reclaim or re-root must record a usable Mac key for an org owner | 5.3 | Finding 45 |
+| 3 | A re-root and a reclaim reject waiting registrations, may land after entries they leave out, and their voucher binds the body, not the position | 5.4 | Finding 46 |
+| 4 | The list of what a re-root makes final | 5.5 | Finding 47 |
+| 5 | The disown list is dated by this Mac and the forge. A delisted recovery key is put back | 5.6 | Finding 49 |
+| 6 | No signing under a role before the recovery key is saved | 5.7 | Shepherd's gate |
+| 7 | The accepted store, a pin repository for packs, a generated authority view, a named merger | 3.2 | CMP constraints J1 to J7, which BD could not know |
+| 8 | gitlab.com OAuth, the two-factor warning, the forge-first order for a lost Mac, six more forge facts | 6 | Matt's rulings |
+| 9 | Orgs signed by the build | 10 | CMP section 1, last paragraph |
+| 10 | The recovery key guarantee is G67 in TM. BD calls it R38 | TM | BD was written before it had a number |
+
+## 3. Architecture
+
+### 3.1 The shape, adopted
+
+These sections of BD are the design, as written, except where sections 3.2
+to 6 of this document say otherwise.
+
+| BD | Subject |
+|---|---|
+| 3.1 to 3.3 | What a Mac trusts, a line's tree, the components on a Mac |
+| 4.1 | Account, key, home, org id, line, unit, entry digest |
+| 4.2 | The entry: three lines, RFC 8785 payload, sshsig, frozen envelope |
+| 4.3 | Entry kinds, the re-root (changed by 5.2 to 5.5 here) |
+| 4.4 | Authority state, typed operations, role tests |
+| 4.5 | Unit state, content digest, plain files only, partial clone |
+| 4.6 | Key records, bases, attest, remove and cascade, the recovery key, freeze |
+| 4.7 to 4.9 | Vouchers, invitation anchors, saved trust |
+| 4.10 | Bounds, the path grammar, the case-folding rule |
+| 5.1, 5.2 | Live checks, the fold |
+| 5.3 | Registrations, P1 to P3, rules 1 to 4, the disown (changed by 5.2 and 5.8 here) |
+| 5.4 to 5.8 | Holds, accepting content, lost history, staying current, format |
+| 6.1 to 6.3 | Routes to trust, the voucher by shape, rotation |
+| 6.4 | Forge facts (added to in 6.6 here) |
+| 7.1 to 7.9 | Intents, publish and replay, guardian, restore, competing histories, journal, notices, the ceremony |
+| 8.1 to 8.14 | Every flow, with its refusals |
+| 9, 10 | Traceability and limits |
+
+GF's two borrowings are both in that shape: the log is a signed linear
+record verified relative to the last verified state (BD 4.2, 5.2), and a
+Mac that starts from nothing pins a vouched root and walks forward (BD 8.7).
+GF's verdict stands: the tool itself is not adopted.
+
+### 3.2 Fitting the build's constraints
+
+BD was written blind. CMP section 4 lists seven things the build knows that
+it does not. Each is a constraint v2 keeps.
+
+| # | Constraint | In v2 |
+|---|---|---|
+| J1 | A pack installs from a git branch or tag name, never a bare commit, and a directory source is read live from its folder | The accepted store is plain folders, one per line and unit, swapped whole (BD 3.3). Beside it sits a **pin repository**: a local git repository that this Mac alone writes and nothing is ever fetched into. Each time a unit is accepted, the Mac commits that unit's accepted files there and moves the tag `mattstack/accepted/<unit>`. A pack source names that repository and tag. Nothing fetched can shadow the tag, because nothing is fetched there. Packs follow the live line only, never a trial. A directory source reads the unit's folder in the accepted store. |
+| J2 | Several processes write saved trust on one Mac | One lock across processes, and a fold whose starting state another writer replaced is thrown away and run again. The build's lock and durable write are kept (`withTrustLock`, `writeFileDurably`). |
+| J3 | Unconverted orgs share every reader | Readers of roles, roster and team list go through one seam. On an unsigned org it reads the org store in the clone, as today. On a signed org it reads a **generated view**: the same shape, written into the accepted store by the fold from the authority state. Authority is never read from a file in the tree (BD 4.4). |
+| J4, J4b | What "listed" and "has push access" mean on each forge | The build's reading is kept and becomes the live checks of BD 5.1, keyed by account id: GitLab usage types `signing` and `auth_and_signing`, expired keys dropped, GitHub's 404 read as "could not check" where the scope is missing, GitHub custom roles judged by permission flags, a GitLab member must be active, a personal namespace's owner is taken from the project object. |
+| J5 | An unsigned pointer on `main` names the data branch | Only a Mac with no saved trust reads the pointer, to find where to look. What it finds must then pass the voucher or an anchor. A Mac with saved trust keeps the ref of its line there and never follows the pointer (fix 12). |
+| J6 | Two people's edits to one text file merge by git | The merger BD 7.2 leaves unnamed is git's three-way file merge, run on the intent's base, the intent's bytes and the new accepted bytes. A conflict, or a file that is not text, stops that one intent and asks its author. |
+| J7 | The stash is shared | The workspace is not a git checkout (BD 7.1), so nothing is ever stashed or parked under a ref. Captured edits live in the outbox. Uncaptured edits stay in the workspace. |
+
+Two consequences a person would notice, stated plainly:
+
+- **The author's own edit reaches their own tools after capture.** Today a
+  file edited in the org clone is read at once. In v2 every consumer reads
+  the accepted store plus this Mac's own outbox, so an edit is acted on once
+  it is captured: after ten quiet seconds (BD 7.1). Capture runs from a file
+  watcher as well as on each sync, so the wait is about ten seconds, not a
+  sync interval.
+- **The folder people edit keeps its path.** The workspace takes the path
+  the clone's working tree has today. The transport clone moves somewhere
+  private. A unit the user has no authority over is not in the workspace and
+  is read through the reader seam.
+
+### 3.3 Signed and unsigned orgs side by side
+
+An unsigned org keeps today's model: a clone with a checkout, plain commits,
+and no verification. v2 changes nothing there. What decides which model a
+Mac uses for an org is saved trust and `signed_seen` (BD 4.9, 8.7), never
+the layout marker and never a file at the fetched tip.
+
+### 3.4 What stays and what goes in the code
+
+This follows CMP section 8, item 7. Behaviour marked "kept" keeps its tests.
+
+| Kept | Where |
+|---|---|
+| Who may sign what: the logic of `orgLinkRefusal` and `teamLinkRefusal` | Becomes the role tests of BD 4.4 |
+| Forge reading: `forge-keys.ts`, `forge-permission.ts`, `forge-call.ts` | The live checks, by account id |
+| `sshsig.ts`, `keychain-key.ts` | Signatures and the Mac's key |
+| Hold reporting and notices: `status.ts`, `notices.ts` | BD 5.4, 7.8 |
+| The conversion's review step in `signed-conversion.ts` | BD 8.6 steps 2, 3 and 7 |
+| The lock and durable write in `trust-store.ts`, the pin tag name | J1, J2 |
+| Team code readers | BD 8.11 |
+| The two choke points and the test that nothing else commits to a signed org | One publisher, one verifier |
+
+| Removed | Replaced by |
+|---|---|
+| `walk.ts`, `line.ts`, `generation.ts`, `manifest.ts`, `scopes.ts`, `sign-scope.ts`, `sign-all.ts` | The log and the fold |
+| `forge-push-record.ts` as a source of verdicts | It only names a publisher in a notice, and dates an entry in the disown list (5.6) |
+| `key-links.ts`, `keyChangeRefusal`, `classifyOrgLink` | Typed key operations (BD 4.4, 4.6) |
+| `anchor.ts`, `bootstrap.ts`, `root-pin.ts`, `lib/team/pin-root.ts`, `rt team pin-root` | Invitation anchors and the voucher |
+| `recover.ts`, `adopt.ts`, `restore.ts`, `revert.ts` | Reclaim, resolve, the guardian |
+| `checked-pull.ts`, `commit-signed.ts`, `resign-rebase.ts`, the tree mode in `trust-serve.ts` | The verifier, the publisher, the accepted store |
+
+The three behaviours CMP asked to keep in area 8 stay: lose the race, replay
+your own work, sign again; text files merge by git; never the stash. Their
+mechanism changes from a rebase of a checkout to a replay of intents,
+because fix 2 needs a Mac that signs only its own intents (CMP 3.8, row 8.5).
+
+## 4. Area by area
+
+The eleven areas are CMP's. "Rebuilt" means the build's code for the area is
+replaced. "Refactored" means its rules stay and move onto the log. "Kept"
+means the behaviour and its tests stay.
+
+### 4.1 Anchoring a fresh Mac: rebuilt
+
+- **Design:** BD 4.7, 4.8, 6.1 to 6.3, 7.9 and 8.7. Four routes: origin, a
+  signed invitation anchor, from the root by the voucher, and the one-time
+  upgrade by the same voucher.
+- **Kept:** a record that is there and cannot be read counts as present
+  (CMP 1.10). A Mac that has seen the org signed never reads it as unsigned
+  again (CMP 1.11). Sealed delivery of an invitation through the relay.
+- **Rebuilt:** the anchor names and proves its issuer and is checked against
+  the voucher (CMP 1.1, 1.2). The upgrade rests on the voucher alone
+  (CMP 1.3). A recorded owner or admin regains trust from the root at a
+  terminal (CMP 1.4). Every forge shape has a voucher a member can read
+  (CMP 1.5). The four human-only decisions share one ceremony (CMP 1.6).
+- **Changed against BD:** the voucher for a reclaim or a re-root binds the
+  entry's body (5.4).
+
+### 4.2 The signed chain and its records: rebuilt
+
+- **Design:** BD 3.2, 4.1 to 4.5, 4.9, 4.10, 5.2, 5.5, 5.6 and 5.8.
+- **Kept:** content is read from git objects and checked against what was
+  signed, never from a checkout (CMP 2.12). The pin tag for packs (J1). One
+  writer at a time for saved trust (J2).
+- **Rebuilt:** one log, account ids, an org id from a nonce and the
+  repository id, trial lines named by random ids, one accepted store, an
+  outbox apart from saved trust.
+- **Three rules a plan must not lose:**
+  1. No two listed teams have names equal after case folding, no two paths
+     of one unit are equal after case folding, and each unit is written to
+     its own folder in the accepted store (BD 4.4, 4.10). This is the
+     case-variant route of AR-1 and AR-2.
+  2. No reader, and no writer, opens the transport clone. Only the verifier
+     does (BD 3.3).
+  3. The format number comes from the authority state. The layout marker is
+     a plain file of the org unit, raised for old releases, and never read
+     for a verdict. The data branch comes from saved trust (J5).
+
+### 4.3 Roles and authority: refactored
+
+- **Design:** BD 4.4.
+- **Kept:** the three roles, "the admins are the org owners while none are
+  named", authority judged from the state before a change, only an org
+  owner changes the owners, team owners do not manage their team's members.
+- **Refactored:** a change states its typed operations, and each operation
+  has its own rule. Nothing is worked out by comparing two file states
+  (CMP 3.2, 3.3). Readers see roles through the generated view (J3).
+
+### 4.4 Keys and their confirmation: rebuilt
+
+Section 5 of this document. It is the one area BD left open.
+
+### 4.5 Conversion: the review kept, what vouches rebuilt
+
+- **Design:** BD 8.6.
+- **Kept:** the review of roles and files with who last changed each, the
+  question at a terminal with no flag that answers it, the refusal when the
+  tip moved during the review, and running only on the branch the pointer
+  names (CMP 5.1, 5.6).
+- **Rebuilt:** the voucher is in place before anything is published, and a
+  converter who cannot produce it is stopped and told who can (CMP 5.2).
+  Existing Macs accept exactly the entry the voucher covers (CMP 5.3). Only
+  keys the product made are recorded (CMP 5.4). One journal covers a stop
+  (CMP 5.5).
+- **Added:** the conversion is run by an org owner whose Mac key it records
+  (5.3), and that person's recovery key is made in the same ceremony.
+
+### 4.6 Recovery and reclaim: rebuilt
+
+- **Design:** BD 4.3 (`reclaim`), 6.2 (three verdicts), 8.8 with R44.
+- **Kept:** the reclaiming Mac checks once, before it signs, that nobody
+  who could still act has push access, and "could not check" refuses
+  (CMP 6.8).
+- **Rebuilt:** a reclaim is its own entry kind, judged by its voucher. A
+  Mac that relied on it keeps it, a Mac that cannot tell holds, and none
+  undoes it (CMP 6.1). With no saved trust it keeps the data and the list
+  of people, and no role or key but the new owners' (CMP 6.2). Nothing
+  answers the question but a person at a terminal (CMP 6.3). It is open in
+  every shape that has a voucher (CMP 6.4).
+- **Changed against BD:** 5.3 and 5.4 of this document apply to a reclaim.
+
+### 4.7 Rollback and repair: refactored
+
+- **Design:** BD 7.3 to 7.6 and 7.8.
+- **Kept:** repair is a commit on top, history is never reset, only a Mac
+  whose user holds the role repairs, and notices go to the people with
+  authority, once per event, rate limited (CMP 7.1, 7.2).
+- **Refactored:** lost history is the prefix rule and a byte-for-byte
+  restore (BD 5.6, 7.5). The owner's choice between histories is a
+  `resolve` entry that other Macs follow (BD 7.6), under 5.2 of this
+  document.
+
+### 4.8 Merging concurrent edits: refactored
+
+- **Design:** BD 7.1 and 7.2.
+- **Kept:** lose the race, replay your own work on the new tip, sign again,
+  and the earlier signature never leaves the Mac. Git's three-way merge for
+  text (J6). Never the stash (J7).
+- **Refactored:** a change is an intent. Background capture makes one
+  intent per unit from the workspace, which fetch never writes. A verb's
+  change is one intent and lands whole. Merge commits are no longer judged,
+  and the four guards against signing fetched content go, because there is
+  no checkout for a fetch to write into (CMP 8.4, 8.5).
+- **Added from R25:** a folder that cannot be read is never a deletion, and
+  a missing folder or the loss of more than half a unit waits for a yes.
+
+### 4.9 Holds: kept
+
+- **Design:** BD 5.4.
+- **Kept:** a held unit keeps serving its accepted content while other
+  units update, and status says why, since when, who, which files and what
+  clears it.
+- **Changed with the other areas:** "can't bridge" goes (fix 6).
+  `format-too-new` is raised only by an applied `migrate` (5.2). A reclaim
+  or re-root a Mac cannot judge is `reclaim-cannot-tell`. Three reasons are
+  new: an entry waiting on a registration, a unit a disown holds, and a
+  review hold after a removal.
+
+### 4.10 Team code settings: kept
+
+BD 8.11. Team code is an ordinary change to a team's unit and runs from the
+accepted store. It already refuses the tree mode. What it inherited from
+other areas closes with them: fixes 2, 5 and 7.
+
+### 4.11 Freshness: built new
+
+BD 5.7 as written. `last_confirmed` is set when a fetch succeeds, the fold
+reaches the tip and every live check it needed ran. Past 72 hours the Mac
+warns and says for how long. Nothing is held and nothing expires (R1).
+
+## 5. Keys
+
+### 5.1 What is adopted
+
+BD 4.6, 5.3, 8.4 and 8.5 are the design, with the seven choices R48
+accepted:
+
+- A key record says who added the key and on what basis: `root`,
+  `voucher(V, Kv)` or `live(set)`.
+- A removal by someone else cascades to every key added under the removed
+  one. The key that reports a loss is spared by its own cascade (R27, R29).
+- A registration is settled only in the log, by rules 1 to 4, and the first
+  settlement in log order decides for every Mac (P1 to P3, G66).
+- The recovery key can do to its person's record whatever a Mac key of
+  theirs can, and can disown a Mac key from a position. No Mac key touches
+  its own person's recovery key. No entry works against its own author.
+- A handover between org owners ends with the successor's re-root.
+- A freeze is a pause when the person's own key signs it and a block when
+  someone else does (R31, R35).
+
+**Every added key is checked against the forge, whoever signs (R17,
+R40).** The product checks `listed` on the named person's account before it
+signs any `key.add`, `key.attest` or `recovery.set`, before it records a key
+in a root, reclaim or re-root, and again on a repo admin's Mac before that
+Mac vouches. No Mac asks again later, because a verdict must not turn on
+when a Mac looks (G66). What bounds someone who signs without asking is R21:
+the key works only at the level of whoever vouched for it and only while
+they hold their role and their vouching key, it gains nothing when its named
+person is promoted, the log names who added it, and the named person's own
+Mac tells them about any key in their record that the forge does not list.
+
+### 5.2 Two entries need the code: `resolve` and `migrate`
+
+Findings 44 and 48. R22 as R47 amended it allows a design to ask for the
+recovery key before a choice between histories. v2 does, and asks the same
+for a format change, because these are the two entries Macs cannot take
+back.
+
+**The `own` proof.** A `resolve` or `migrate` entry is signed with a Mac
+key, like every entry that carries more than key changes. It also carries:
+
+```
+own = { key: <fingerprint of the author's recovery key>, signature }
+```
+
+`signature` is an sshsig by that recovery key, namespace
+`mattstack-org-own-v1`, over the RFC 8785 bytes of
+`{org, line, account, signer, pos, prev, body}`. `signer` is the fingerprint
+of the Mac key that signs the entry. `body` is the SHA-256 of the entry's
+payload without the `own` field. It says one thing: this entry, signed by
+this Mac key of mine at this position, is mine. It carries no operation and
+no unit state.
+
+**The stand-alone test.** The author of a `resolve` or `migrate` must hold
+their role and their keys on a standing nobody's recovery key can withdraw.
+The test is a second fold:
+
+- Start at the newest `root`, `reclaim` or `reroot` at or below the entry.
+- Leave out every `change` entry signed with a Mac key of anyone but the
+  author. Entries signed with a recovery key stay, and so do earlier
+  `resolve` and `migrate` entries.
+- An operation that cannot apply in that fold does nothing, as in the fold
+  a disown makes (BD 5.3).
+- In that fold the author must hold the role the entry needs, the signing
+  Mac key must be on their record in good standing, and `own.key` must be
+  their recovery key in good standing.
+
+In plain words: the author's role and keys date from the newest root,
+reclaim or re-root, or from what their own keys and other people's recovery
+keys signed since. An org owner or admin who was named after it re-roots
+first (BD 8.4), or asks someone who stands alone.
+
+**The rules.**
+
+1. A `resolve` or `migrate` entry is applied only if it carries a valid
+   `own` proof and passes the stand-alone test, on top of every rule BD
+   gives its kind. One that does not is not part of the log: it is stray,
+   and the next publisher writes over it (BD 5.2).
+2. A `migrate` that fails raises no format, so no Mac stops at it. The rule
+   is frozen with the envelope, as BD 4.2 freezes "a `migrate` needs an
+   admin": every release can judge a `migrate` it does not understand the
+   target of.
+3. A Mac on the discarded side of a `resolve` judges both the proof and
+   the test in **its own accepted state and history**, in addition to the
+   four checks of BD 7.6. The recovery key it checks is the one its own
+   state records for the author. Where its state records none, or the test
+   fails there, it holds and needs a new anchor, as BD 7.6 already says for
+   a resolver it does not know as an org owner.
+4. A `resolve` or `migrate` is never left out or withdrawn by a disown, as
+   in BD 5.3. That is now sound: the recovery key signed it, and nobody
+   else's code could have withdrawn the author's standing.
+
+**Why both parts.** The proof stops the lost Mac key itself: whoever holds
+it does not hold the code. The test stops the lost key acting through
+someone it named: a helper made an org owner by the lost key has a role
+that rests on that key's entry, which the second fold leaves out, so the
+helper's `resolve` or `migrate` fails on every Mac.
+
+**What it costs.** Choosing between histories and changing the format each
+ask one person for their recovery key, and only someone who stands alone
+can do either. Both are rare, and both are decisions a person already makes
+at a terminal. Who can make them is narrower than G43's "an org owner".
+
+**What it does not cover.** A record with a Mac key and no recovery key is
+still open to whoever sets one first (BD 10.2, item 13). A recovery key
+that was replaced after someone saw it still counts on a Mac that has not
+yet folded the replacement and is shown a history cut short before it. That
+takes the old code and the lost Mac key together, and it is the limit L3
+already states for a Mac that was away.
+
+### 5.3 A root must leave an org owner who can sign
+
+Finding 45. A `root`, `reclaim` or `reroot` entry is refused by the fold
+unless, in the state it carries, at least one person who passes the org
+owner test holds a Mac key in good standing at org owner level.
+
+What follows for the flows:
+
+- **Create.** The founder's key. Nothing changes.
+- **Convert.** The conversion is run by an org owner, and records that
+  person's Mac key. Where the org names no org owners, its admins are the
+  org owners, so an admin runs it. Where it names org owners, an admin's
+  conversion is refused before the review, and names who can run it.
+- **Reclaim.** At least one new owner must have a Mac key the forge lists:
+  the reclaimer names themselves, or names someone who has already run the
+  product. Otherwise the reclaim is refused before the question, and says
+  so.
+- **Re-root.** Its author is an org owner with a Mac key that takes `root`
+  basis, so it always passes.
+
+### 5.4 A re-root that push access cannot hold back
+
+Finding 46. BD made a re-root valid only where no registration is unsettled,
+and bound its voucher to one position. Any account with push access can
+publish a registration, so one pusher could send every re-root back. Three
+changes close it. They apply to a reclaim as well, which has the same
+weakness.
+
+1. **It rejects what is waiting.** A re-root settles, as rejected, every
+   registration that is unsettled at its position. Rules 1 to 3 of BD 5.3
+   apply to it as to any settlement: its author is an org owner, who may
+   edit every key record, and its own signing key must rest on nothing
+   unsettled. A reclaim carries the whole authority state and sits above
+   every key (BD 8.8), so a registration it does not carry is gone the same
+   way. The state either carries is the fold with those registrations left
+   out, after its own operations. That state is a function of the log, so
+   it is the same on every Mac, which is what BD's precondition was for.
+   A Mac whose registration is rejected this way registers again by itself.
+   Before building, the author's Mac keeps whatever its guardian may
+   already keep (BD 7.3), so an honest colleague's new Mac is not dropped
+   without need.
+2. **It may land after entries it leaves out.** The entry names `over`: the
+   position and digest of the last entry its author's Mac had folded when
+   it was built. It is valid at any later position, provided every entry
+   between `over` and itself is one it leaves out: a registration, or an
+   entry signed with a key of an unsettled registration. An entry by
+   anyone with a settled key in between makes it invalid, and it is built
+   again. That is right: such an entry is real work, and the re-root would
+   state the units without it.
+3. **Its voucher binds the body, not the position.** `body` is the SHA-256
+   of the payload without `pos`, `prev` and `vouch`. It covers `over`, the
+   operations, the whole state carried, every unit state and the keys
+   named. In form B the statement, or the countersignature, is over
+   `{org, home, body}`. In form A the setting holds `ms2.<body>`: 68
+   characters, inside the limit of forge fact F4. A Mac that reads `ms2`
+   looks in the tip's log for the newest `reclaim` or `reroot` whose body
+   has that digest and whose signature is by a key the body names for its
+   author. The root, and a voucher moved forward by hand (BD 8.14), keep
+   `ms1.<pos>.<digest>`.
+
+When the position is taken before the push lands, the author's Mac signs
+the same body again at the next position and pushes, with nobody asked: the
+person and the repo admin approved the body, and the body has not changed.
+When the body would change, it is built, shown and vouched again, as BD 7.7
+says.
+
+A voucher over a body is not a token that can be used later. The body names
+`over`, and the entry stops being valid at the first settled entry after
+it.
+
+What is left: someone who pushes without pause can make any publisher lose
+the race for the ref, a re-root like any other entry. That is push access
+stopping work for as long as it keeps pushing, which the forge's owner
+ends, and it is no longer a person's ceremony repeated each time.
+
+### 5.5 What a re-root makes final is shown first
+
+Finding 47. Everything at or before a re-root is final against every
+recovery key. So before a re-root is signed, and before it is vouched for,
+each of the two people is shown what that would close.
+
+For each person P who has a recovery key on record and whose Mac keys
+signed anything since the newest root, reclaim or re-root, the Mac folds
+again without what P's Mac keys signed since then, as BD 5.3's finality
+test does. Every role, key, roster row, team and unit state that differs
+between that fold and the state the re-root carries is listed under P's
+name: "after this, P's recovery key can no longer withdraw these".
+
+- The author's Mac shows the list before it asks for the typed code.
+- The repo admin's Mac builds the list itself, from the log, and never
+  takes it from the request. If it cannot fetch and verify the log from the
+  newest root, it refuses to vouch.
+- An empty list is shown as empty.
+- The same list is shown at a reclaim made from a Mac with saved trust.
+
+The people decide. Waiting costs nothing but time: a person who recognises
+what is listed under their name need do nothing, and one who does not can
+disown the key first.
+
+### 5.6 The disown list, and a recovery key the forge no longer lists
+
+Finding 49.
+
+**(a) The list.** The person picks `from` once: a key is disowned once, and
+the disown confirms what the key signed before it (R48, choice 3). So the
+list they pick from:
+
+- is in log order, never sorted by a date;
+- dates each entry by when this Mac first folded it, which saved trust
+  records per position, and by the forge's push record for the commit that
+  brought it, where the forge can say. A new Mac has only the second. Where
+  neither is known the date is blank and says so. The time an entry claims
+  is never shown as its date;
+- says, before the code is entered, that the choice cannot be moved earlier
+  afterwards.
+
+**(b) The listing.** A recovery key whose forge listing is gone can be
+neither attested nor named in a re-root. On every sync a Mac compares its
+user's recovery key with the forge's list. When the listing is missing it
+asks the person: put it back, which needs only the public half the record
+holds, or make a new code, which needs the old one or someone who may edit
+their record (BD 8.5). It does not put it back without asking, because a
+person may have taken a key off the forge on purpose.
+
+### 5.7 No signing under a role before the recovery key is saved
+
+A Mac whose user holds a role and whose record holds no recovery key signs
+nothing under that role until one is saved. It may sign only what gets it
+there: its own registration, and `recovery.set`. Reading and syncing go on.
+Nobody else's Mac is blocked, and the fold does not refuse anything on this
+ground: it is a rule of the honest product, and its purpose is to shorten
+the time a record has an empty slot (BD 10.2, item 13).
+
+This covers the guardian on that Mac too: it repairs and settles nothing
+until the code is saved, and status says why.
+
+### 5.8 When a change is final against a recovery key
+
+BD 5.3's table, with one row added.
+
+| Final when | Why |
+|---|---|
+| The entry is at or before the newest `root`, `reclaim` or `reroot` | A repo admin vouched for it, having been shown what it closes (5.5) |
+| Someone whose own role and key rest on nothing that Mac key signed made the change, or made it again | Their entry is not withdrawn |
+| The recovery key disowned the key from a later position | That confirmed what the key signed before it |
+| The entry is a `resolve` or `migrate` | It carries its author's `own` proof and passed the stand-alone test (5.2) |
+
+### 5.9 The must-holds, checked
+
+| Must hold | Met by | Proof (plan 3 unless named) |
+|---|---|---|
+| **44.** A Mac key alone cannot make a choice between histories its person's recovery key cannot undo. The person with the code is back in their role, code still on record, on every Mac that followed | 5.2: a Mac key alone cannot make the choice at all, and neither can a helper it named | A `resolve` signed with an org owner's Mac key and no `own` proof moves no Mac. So does one with an `own` proof by a recovery key set on the fork. So does one by a helper the lost key named, with the helper's own proof. In each, a fork from before the code was set, and one from before a removal, leave every Mac on the genuine history, where the owner's disown then lands |
+| **R22 as amended.** A choice signed with a Mac key alone must be undoable with the code, or the code is asked for first | 5.2 takes the second form | The same tests |
+| **45.** No root, reclaim or re-root is accepted unless it leaves an org owner with a Mac key in good standing | 5.3 | A root, a reclaim and a re-root that record no org owner Mac key are each refused by the fold. The conversion and the reclaim refuse before the question (plan 8) |
+| **46.** An account with push access alone cannot keep a re-root from landing | 5.4 | With a pusher that publishes a registration at every position, a re-root lands, with one ceremony. The same for a reclaim. An entry by a settled key in between sends it back |
+| **47.** Before a re-root is signed and before it is vouched for, each of the two people is shown every role, key and unit state in it that someone's recovery key could still withdraw | 5.5 | A helper named by one owner's Mac key yesterday is listed under that owner on the author's screen and on the repo admin's. The repo admin's Mac ignores a list in the request. It refuses when it cannot build one (plans 7, 8) |
+| **48.** An entry that only a lost key signed cannot keep every Mac from reading the disown of that key | 5.2 | A `migrate` to an unknown format signed with a lost Mac key, and one by a helper it named, are stray on every Mac. No Mac stops, and the disown after them is read |
+| **49a.** The list is in log order, dated by a Mac or the forge, and says the choice cannot be corrected | 5.6 | The list ignores an entry's own time. A new Mac shows the forge's date or none (plan 8) |
+| **49b.** A Mac of its person puts the listing back, or tells them to make a new code | 5.6 | With the listing removed, the next sync asks. Put back, it can be attested again (plan 8) |
+| **G67, change 4.** A Mac key cannot beat its own person's recovery key by acting first | BD 5.3, with 5.2 and 5.8 here | BD 5.3's table of known attacks, each as a test |
+
+## 6. Sign-in and losing a Mac
+
+### 6.1 Where signed org data is offered
+
+On github.com and gitlab.com. An org on any other host stays unsigned: it
+is created unsigned, a conversion there is refused with the reason, and its
+sign-in is today's pasted token. Self-managed hosts are a non-goal (11.2).
+
+### 6.2 Sign-in
+
+- **GitHub.** The device flow the build has (`lib/setup/github-signin.ts`).
+  It also asks for whatever scope forge fact F18 shows the two-factor check
+  needs.
+- **gitlab.com.** New: the OAuth device authorization grant (RFC 8628),
+  against an application mattstack registers once on gitlab.com. The
+  application is not confidential, so the product ships its id and holds no
+  secret. It asks for the `api` scope, as the pasted token does today. The
+  Mac keeps the access and refresh tokens in the keychain.
+- **A Mac that holds a signing key signs in through the application.** On
+  both forges, a role holder's Mac in a signed org uses the device flow. A
+  pasted token is still accepted for a member, who signs nothing, and for
+  unsigned orgs. The reason is 6.4: revoking the application is then the one
+  step that ends every sign-in a lost Mac could hold.
+- A sign-in as a different account than the Mac expects writes nothing
+  (BD 8.5).
+
+### 6.3 The two-factor check
+
+After each sign-in, and again in status, rt reads the signed-in account's
+own two-factor setting from the forge. When the forge says it is off, rt
+warns: the forge account is what a signing key speaks for, and anyone who
+can sign in to it can list a key. The warning blocks nothing. When the
+forge cannot say, rt says nothing at sign-in and shows "could not check" in
+status.
+
+### 6.4 Losing a Mac: the forge first
+
+Every flow for a lost Mac starts with the same two steps at the forge, and
+only then touches the log. This changes the order of BD 8.5's first flow,
+which published first.
+
+1. **End the sign-in.** The person revokes the product's authorization in
+   the forge's settings. rt opens the page and says exactly what to press.
+   That ends every token the application holds for them, the lost Mac's
+   included (forge facts F12, K7).
+2. **End the key.** The lost Mac's key is deleted from the forge account.
+   rt does it once it is signed in: by the key's fingerprint from another
+   Mac, and from a new Mac every key under the product's Mac title other
+   than its own. The recovery key's listing is left alone.
+
+Then the log, as BD 8.5 has it:
+
+| The person has | Then |
+|---|---|
+| Another Mac | That Mac signs in again, lists its own key again if the forge dropped it with the authorization (F15, K10), and publishes the report: the lost key removed with cascade, a pause, keep or put back for each unit the lost key last signed, and an attest for other people's keys it had vouched for. With the recovery key the person can also disown the lost key from the first entry they did not sign. |
+| No other Mac, and the recovery key | Sign in on a new Mac, regain trust (BD 8.7), pick the first entry they did not sign (5.6), enter the code. Entry 1, signed with the code: the disown, the new Mac's key, every other Mac key removed, a pause. Entry 2, signed with the new key: the rest of the report. |
+| No other Mac, and no recovery key | Someone who may edit their record acts for them (BD 8.5). A sole org owner or admin reclaims the org (BD 8.8, R44). |
+
+Why the forge first is safe. With the sign-in gone the lost Mac cannot push
+at all, and cannot register another key. Until the removal lands in the
+log, a key that is delisted and still on the record can at worst make
+colleagues' Macs hold what it signed last, as a departed author's work
+(G36), which is what the person wants. BD 7.7's rule "publish the removal
+of a key before deleting it from the forge" stays for a reset on the same
+Mac, where nothing is lost and a hold would only be noise.
+
+How rt knows the sign-in is gone: from another Mac, when its own earlier
+token is refused. On a new Mac nothing can show it, so the pause stays
+until the person says the authorization is revoked (R48, choice 7), and rt
+says at every run that the account is paused and why.
+
+### 6.5 No SMS, no mattstack server
+
+Sign-in talks to the forge and to nothing else. Signing, verifying and
+recovery need the forge, the Mac and, for recovery, the printed code. No
+code is ever sent to a phone or a mailbox, and no service that mattstack
+runs holds a secret, a key or a copy of the log. The relay that carries an
+invitation is transport only: a Mac trusts what the anchor's signature and
+the voucher prove, never where the anchor came from (T3).
+
+### 6.6 Forge facts this adds
+
+BD 6.4 lists F1 to F17 and K1 to K10. These join them and are proven in the
+same run (section 9).
+
+| # | Fact | Used for |
+|---|---|---|
+| K11 | gitlab.com serves the device authorization grant to an application that is not confidential, with the `api` scope | 6.2 |
+| K12 | A refresh token is refused once the person revokes the application, and how long an access token lives after that | 6.4, knowing the sign-in is gone |
+| K13 | `GET /user` gives the signed-in account's two-factor setting under that token | 6.3 |
+| K14 | A token from a new sign-in can delete a signing key that an earlier sign-in of the same application listed | 6.4, step 2 |
+| F18 | `GET /user` gives the signed-in account's two-factor setting, and under which scope | 6.3 |
+| F19 | The same as K14, on GitHub | 6.4, step 2 |
+
+## 7. The 24 fixes
+
+Numbers and wording are CMP section 7's. "Proof" is what CMP asks, plus
+what this design adds. Where a proof names an AR test, section 8 says which.
+
+### Critical
+
+| # | Fix | Closed by | Proof | Plan |
+|---|---|---|---|---|
+| 1 | Readers take the working tree | 3.2 (J1, J3), 4.2 rules 1 and 2 | AR-1's two tests pass, reader by reader: team settings, the pack skills list, the husk opt-in. With a file changed by hand in the workspace and in the clone, every reader returns the accepted content. A test over the code: no reader imports a path into the transport clone | 4 |
+| 2 | A Mac signs bytes its user never wrote | 4.8, BD 7.1 and 7.2 | AR-2's three tests pass. A fetch writes nothing into the workspace. The publisher signs only journaled intents. A unit folder that cannot be read, or that lost most of its files, is not signed | 5 |
+| 3 | The upgrade can be captured or blocked | 4.1, BD 6.1 and 8.7 | AR-11's three tests pass. On real accounts: a write-role account cannot produce or change the voucher, and a read-only member's Mac reads it | 7, 1 |
+| 4 | A self-registered key cannot be rejected, and nothing is settled | Section 5, BD 5.3 | CMP's three tests: both sides of P1, a settled rejection beats an unsettled acceptance, two keys only the forge vouches for cannot confirm each other. R36's scenario and R37's, end to end: with the recovery key the org is not lost, and without it the way back is a reclaim under R44. Two Macs that fold the same log a week apart, with a key delisted between, reach the same state. Every row of 5.9 | 3, 8 |
+
+### High
+
+| # | Fix | Closed by | Proof | Plan |
+|---|---|---|---|---|
+| 5 | Keys and roles follow usernames | BD 4.1, 5.1 | AR-8's test passes. On real accounts: rename a role holder, register the old name on a second account with a listed key, every Mac rejects an entry signed under it and the renamed person still signs. No forge call on the signing path takes a username as its key | 1, 2 |
+| 6 | A link with no authority over a unit changes its verdict | BD 5.2, 5.3 rule 1 | AR-4's three tests pass | 2, 3 |
+| 7 | A key enters a record with no forge answer and outlives its adder | 5.1, BD 4.6 | AR-5's tests and AR-6's test, in the form section 8 gives them. Removing the person who added a key ends it unless someone outside the chain attested it. A planted key gains nothing on promotion | 3 |
+| 8 | A reclaim is judged again by every Mac | 4.6, BD 6.2 | AR-9's two tests pass. On real accounts: after a reclaim, remove the reclaimer's admin role, and give a former owner push access again. A Mac that accepted it keeps it, a Mac that meets it later holds without undoing it, and a second repo admin's voucher clears the hold. A reclaim no repo admin vouched for is never accepted | 7, 8 |
+| 9 | A conversion publishes before it is vouched, and members have no root anchor | 4.5, BD 6.2 and 8.6 | A converter who cannot produce the voucher is stopped with nothing pushed, in each shape. Forge facts F1, F2, K1, K2 on real accounts | 7, 8, 1 |
+| 10 | A reclaim with no saved trust keeps team owners, keys and encryption keys | 4.6, BD 8.8 step 5 | Roll back to a state that lists a removed team owner, reclaim from a Mac with no record: no team owner, no key but the new owners', secrets encrypted to nobody who was brought back | 8 |
+| 11 | An anchor proves no issuer | 4.1, BD 4.8 | AR-10's test passes. An anchor from someone with no role in the state it fixes, one signed with a key the forge does not list, and one that disagrees with the voucher are each refused. The issuer is on screen before the question | 7 |
+| 12 | A pushed marker stops every pull | 4.2 rule 3, J5, BD 5.8 | AR-12's two tests pass. A Mac with saved trust never switches branch because of an unsigned file | 2, 4, 6 |
+
+### Medium
+
+| # | Fix | Closed by | Proof | Plan |
+|---|---|---|---|---|
+| 13 | A removal vouches unseen | BD 8.4, the revocation routine (R8) | AR-7's test passes. With no answer nothing is signed again. A person's own reset still carries their work over unasked | 8 |
+| 14 | A reclaim with no person present | BD 7.9 | No flag, environment variable or piped input answers any of the four decisions. Each needs a code typed back. None is in a tool list given to agents: a test over the command tree | 7 |
+| 15 | A sole owner or admin locked out | BD 8.7 from the root, 6.4 here | Such a person, with their recovery key, regains trust from the root at a terminal, is shown roles and dates, and needs nobody else. AR-5's only-owner test passes | 7, 8 |
+| 16 | No warning on stale state | 4.11 | With an injected clock, 72 hours of failed fetches warn and say for how long. A reachable network with a failing verification does not count as current. Nothing is held | 6 |
+| 17 | Verdicts depend on the push record and on what a sign-in may read | BD 3.2, 5.3 (the two doubts) | AR-14's test passes, and AR-13's in the form section 8 gives it. Two Macs given the same log and different forge answers reach the same state or hold. Neither accepts what the other rejects | 2 |
+| 18 | An owner's choice between histories reaches no other Mac | BD 7.6, 5.2 here | A Mac on the losing side follows a `resolve` that passes BD's four checks and 5.2, and tells its user. Where the chooser is not known to it as an org owner who stands alone, it holds | 6 |
+| 19 | Units mixed across times | BD 4.2: every entry chains over the whole line | A log that shows one unit's older state beside newer states of the others is refused by a Mac that never saw the newer state | 2 |
+
+### Low
+
+| # | Fix | Closed by | Proof | Plan |
+|---|---|---|---|---|
+| 20 | The conversion takes every signing key | BD 8.6 step 4 | Only keys under the product's title enter the root. Forge fact F17 on real accounts | 8, 1 |
+| 21 | The org and trial lines are named by reusable strings | BD 4.1 | A repository made again at the same path, and a trial made again under an old name, verify nothing signed for the earlier one | 2 |
+| 22 | An emptied folder is signed as a deletion | 4.8, BD 7.1 (R25) | An unreadable folder is never a deletion, and losing most of a unit waits for a yes | 5 |
+| 23 | Two verbs publish part of a change | BD 7.1: a verb's change is one intent | A member removal and a skills sync that meet a held unit publish nothing | 5 |
+| 24 | A pushed attributes file changes a checkout's bytes | 3.2: no checkout, and the pin repository holds one unit's own files | AR-3's test passes, for readers and for what a pack installs | 4 |
+
+Before any org converts: fixes 1 to 5, every row of 5.9, and section 9.
+
+## 8. The attack review's findings
+
+The AR tests drive the build's own functions, which the rebuild removes. So
+each is ported: it sets the same scene against v2's verifier, publisher or
+daemon round, and makes the same assertion, as a plain test with the
+`finding` wrapper gone. A port may change how the scene is built. It may
+not change what is asserted, with three exceptions that the rulings and
+the threat model force, marked below. A port lands in the first plan that
+can drive its scene. Until then each test stays as it is and goes on
+failing as expected.
+
+| Finding | Severity | Closed by | Tests that flip |
+|---|---|---|---|
+| AR-1 a case-variant folder read as a team's settings | Critical | Fix 1 | `attack-push-access`: "a member's Mac serves the team's signed settings, never bytes pushed beside them", and the reader-by-reader test |
+| AR-2 a role holder's rt signs pushed bytes, or signs a team's settings away | Critical | Fix 2 | `attack-push-access`: "a team owner's Mac never signs bytes an account with no role pushed". `attack-daemon-round`: the team owner's round and the admin's round |
+| AR-3 pushed checkout attributes | Low | Fix 24 | `attack-push-access`: "a .gitattributes pushed into the org unit never changes the bytes a Mac reads" |
+| AR-4 a team owner stops the org unit and every team | High | Fix 6 | `attack-role-holders`: the forged key change is put back by an owner's Mac, an org owner can still sign, another team's change is still accepted |
+| AR-5 an unlisted key in one's own record survives or blocks the reset | High | Fixes 7, 4, 15 | `attack-role-holders`: the planted key has no signing power after the report, a team owner ends a lost Mac's key with nobody else even when the lost Mac's change is the newest on the org unit, and an org's only owner with one Mac has a way to end it. The first test, "a role holder cannot add a key the forge does not list", changes: see below |
+| AR-6 an admin signs as a team owner | Medium | Fix 7 | `attack-role-holders`: "an admin cannot place a key under a team owner's name and sign as them" changes: see below |
+| AR-7 a removal vouches unseen | Medium | Fix 13 | `attack-role-holders`: "what a removed person last signed is not vouched for again with nobody looking" |
+| AR-8 a reused username | High | Fix 5 | `attack-role-holders`: "a username that now belongs to a different forge account holds no role and no key record" |
+| AR-9 a reclaim breaks later | High | Fix 8 | `attack-anchors-and-reclaim`: the same verdict after a former owner regained access, and the former owner's Mac never undoes it |
+| AR-10 an anchor proves no issuer | High | Fix 11 | `attack-anchors-and-reclaim`: "a Mac with no saved trust refuses an anchor that no role holder issued" |
+| AR-11 the upgrade captured or blocked | Critical, High | Fix 3 | `attack-anchors-and-reclaim`: the capture test and the two block tests |
+| AR-12 a pushed marker or pointer holds every pull | High | Fix 12 | `attack-daemon-round`: the marker test and the pointer test |
+| AR-13 a Mac that cannot read someone's access accepts what an owner's holds | Low | Fix 17 | `attack-role-holders`: "a member's Mac and an owner's Mac reach the same verdict" changes: see below |
+| AR-14 a pushed merge stops a Mac that cannot read the push record | Medium | Fix 17 | `attack-push-access`: "a Mac that cannot read the forge's push record reaches what an owner's Mac reaches" |
+
+**The three assertions that change.**
+
+The first AR-5 test and the AR-6 test build an entry by hand that adds a
+key the forge does not list, and assert that every Mac refuses it. No
+design that keeps G66 can do that: a Mac that folds the entry later would
+have to ask the forge, and its verdict would turn on when it asked. R17
+states this limit, and R21 states what must hold in its place. So the ports
+assert R21's four rules:
+
+- the product refuses to sign the add (5.1);
+- the entry made by hand is recorded with who added it. In AR-6 the key
+  works only at the admin's level and only while the admin holds the role
+  and the vouching key, and is gone when either ends. In AR-5 the key
+  chains through the key that added it and goes with it in the lost Mac
+  report;
+- it gains nothing when its named person is promoted;
+- the named person's Mac tells them their record holds a key the forge
+  does not list.
+
+What remains is R21's stated limit: while they hold their role, a person
+with authority over a colleague's key record can sign under that
+colleague's name, and gains the name only.
+
+The AR-13 test asserts that a Mac which may not read another person's push
+access holds a change exactly as an owner's Mac does. TM allows otherwise:
+G36 binds a Mac "that can read it", and L13 is an accepted limit that BD
+keeps. Holding on "may not read" would hold every member's Mac on every
+newest change, for good, wherever the forge refuses members that answer
+(forge fact F10). So the port asserts what G66 asks for: the two Macs
+differ only between accepted and held, never between accepted and
+rejected, the key listing is still checked on both, and the owner's keep or
+put-back brings both to one state.
+
+The tests that pass today stay as they are until their subject is rebuilt,
+and are then ported the same way. The seven properties in
+`property-chain.test.ts` are ported to the log in plan 2, with the same
+seeds and run counts.
+
+## 9. Proofs on real forge accounts
+
+R5 and TM 7.2 require every forge fact an anchor or a live check rests on to
+be proven on real accounts before any org converts, with a write-role
+account refused and a repo admin allowed. None has been run. They run in
+plan 1, and again through the built app in plan 9.
+
+**Accounts.** The forge test accounts Matt keeps for harness testing
+(`packages/glance/harness_credentials.json`, which git ignores). They are
+test accounts and test repositories only. No real org, no real person's
+account and no real keychain is used. Plan 1 first checks that the accounts
+cover every shape below with a repo admin, a write-role account and a
+read-only member, and names what is missing.
+
+**Shapes.** A GitHub repository owned by an organization, with the custom
+property and without it. A GitHub repository owned by a person. A gitlab.com
+project in a group. A gitlab.com project in a personal namespace.
+
+| Order | Facts | Pass | If it fails |
+|---|---|---|---|
+| 1 | K1 | A Guest and a Reporter can read the project member list with access levels | Every GitLab member needs an anchor from a person (O5), and a reclaim reaches members only through new anchors (L8) |
+| 2 | F1, F2, F3 | Write and maintain cannot set the custom property. Read access reads it | Form A is not an anchor. GitHub organization repositories use form B |
+| 3 | F15, K10 | Recorded: whether revoking the authorization removes the keys the product listed | Nothing fails. 6.4 already lists the key again. The person is told before they revoke (BD 8.5) |
+| 4 | F8, K5 | An account id is permanent and resolves after a rename | Fix 5 has nothing to stand on, and v2 cannot ship |
+| 5 | F7, K3, F17 | Anyone can list an account's signing keys, with usage type and title | `listed` needs the person's own token, and fix 20 has no way to tell the product's keys |
+| 6 | F10 | Recorded: whether a read-only member can read another account's permission | Only the GitHub shape without the property depends on it (BD 6.2) |
+| 7 | F13, K8, K9 | Repository ids and namespace kind are stable across a rename and a transfer. The personal namespace owner is read from the project object | The org id, and form B on GitLab |
+| 8 | F12, K7, K12 | Revoking the application ends its tokens, and a Mac sees its own token refused | 6.4 step 1 does not end the sign-in, and G37 fails |
+| 9 | F11, K6, F16 | Recorded: push record fields and reach. Both forges serve a partial clone | Notices name fewer publishers. The clone is full |
+| 10 | K11, K13, K14, F18, F19 | The gitlab.com device flow works. The two-factor setting is readable. A new sign-in can delete an old key | 6.2, 6.3 or 6.4 step 2 changes. A key that cannot be deleted by rt is deleted by the person, with instructions |
+| 11 | The flows | Through the built app, in each shape: create, convert, invite and join, a put-back, the upgrade, regain from the root, a reclaim with the two cases of fix 8, a re-root with a second repo admin vouching, a lost Mac in each of 6.4's three rows | Plan 9 does not pass |
+
+CMP's proof 10, whether a member's sign-in can read the push record, was for
+the build as it stands. In v2 the push record decides nothing, so it is
+recorded under row 9 and no fix depends on it.
+
+Each result is written into a results document under
+`docs/superpowers/research/`, with the date, the forge, the shape and the
+account role, and no token or account secret.
+
+## 10. Existing orgs
+
+**What exists.** No org has ever been converted. Orgs made by `rt team
+create` on `main` are signed by the build at layout 6, and exist on dev
+builds only. Every other org is unsigned.
+
+**One path for both.** An org the build signed converts exactly as an
+unsigned one does (BD 8.6, with 5.3 here). Nothing its v1 chain says is
+used: AR-1 and AR-2 mean a v1 signature cannot vouch for the bytes under
+it, and R18 already rules that an upgrade rests on the voucher alone. So
+there is no reader for v1 chains in v2, and no `migrate` from them.
+
+For an org the build signed, the conversion also:
+
+- reviews roles and files as for an unsigned org. The roles come from the
+  org store's roles block and the roster. `keys.json` and each
+  `manifest.json` are shown as files that will be removed, and decide
+  nothing;
+- removes those files, the roles block and the roster from the tree in the
+  conversion's commit, because the authority state replaces them (J3);
+- raises the layout marker to 7, so a dev build that knows only layout 6
+  stops reading the line, as every release from v2.22.0 does on a marker
+  it does not know;
+- records only keys under v2's title, `mattstack-org:`. v1's keys carry the
+  title `mattstack ` and are not recorded.
+
+**On each Mac.**
+
+- A Mac that holds a v1 trust record does not use it as an anchor. It
+  upgrades once, by the voucher, like any Mac that was in the org before it
+  converted (BD 8.7). Its `signed_seen` carries over, so it never reads the
+  org as unsigned in between.
+- It makes a new key under v2's title. Once that key is settled it removes
+  its own v1 key from the forge and the keychain, using its registry of
+  keys it listed.
+- Trial copies made under v1 are discarded. A trial belongs to the Mac that
+  made it.
+- A root pin in a GitLab group variable is removed by the converter's Mac
+  where its user may, and is otherwise named in the conversion's report.
+  Nothing in v2 reads it.
+
+**If a release ships before the rebuild lands.** Matt holds no release for
+AR-1 and AR-2. An org that such a release creates is signed by the build,
+carries both findings until it converts, and converts by the path above.
+
+**New orgs.** `rt team create` signs with v2 from plan 9 on, and not
+before: a new org is a `root` with origin `create`, and it rests on the same
+proofs as a conversion.
+
+## 11. Limits and non-goals
+
+### 11.1 Limits
+
+BD section 10 holds, with these changes.
+
+| Limit | Change |
+|---|---|
+| BD 10.2 item 13, "a format change or a choice between histories" | Removed by 5.2 |
+| BD 10.2 item 14, "a pusher who keeps publishing fake registrations can make its author settle them again" | Removed by 5.4 |
+| BD section 11 item 7, an org with no org owner key on record | Removed by 5.3 |
+| Who may choose between histories or change the format | Narrower: someone who stands alone, with their recovery key (5.2) |
+| A registration waiting when a re-root or reclaim lands | Rejected. That Mac registers again by itself (5.4) |
+| An author's own edit | Reaches their own tools after capture, about ten seconds (3.2) |
+| A record with a Mac key and no recovery key | Unchanged in the log. Shorter in practice (5.7) |
+| R21's remaining limit | Unchanged, and now stated against AR-6 (section 8) |
+
+Limits that stay as BD states them and matter most: until a lost Mac's
+sign-in is ended, a key it registers works where the forge lists it (item
+12). A repo admin's stolen sign-in can reclaim or re-root (item 13). Old
+software cannot be made to verify, and nothing enforces a minimum release
+(item 8, R34). A Mac that was away follows a consistent rewrite (L3).
+
+### 11.2 Non-goals
+
+- **Self-managed GitLab, and any host but github.com and gitlab.com.** Not
+  designed and not tested. Orgs there stay unsigned, with today's pasted
+  token.
+- **Adopting gittuf** (GF).
+- **A minimum release per org** (R34). **Signing keys in secure hardware**
+  (R28). **A flow for a deliberate history purge** (R4). **Expiry** (R1).
+- **Approval by more than one person.** One signature is enough (TM
+  section 8).
+- **Moving an org to another repository or forge** (BD section 11, item 5).
+- **A reader for v1 chains** (section 10).
+- **Recovery by SMS, email or a mattstack service** (6.5).
+
+## 12. Plans
+
+Nine plans, run one after another. Each lands on `main` green. Plans 2 to 8
+build v2 beside the build's code: reachable from tests, and from a dev-only
+switch for end-to-end runs on test accounts, and from nothing a person
+uses. Plan 9 switches over and removes v1. Plan 1's sign-in is the one
+thing people see before then.
+
+Every plan's acceptance includes: the tests it names pass, the AR tests it
+does not port still fail as expected, and no org is converted or created on
+v2 outside test accounts.
+
+### Plan 1: forge ground
+
+- **Scope:** the live checks of BD 5.1 by account id (`whoami`, `listed`,
+  `can_push`, `is_admin`, `repo`, `voucher` read and write), each answering
+  yes, no or could not check. The gitlab.com application and device
+  sign-in. The two-factor check and warning. The proof run of section 9,
+  rows 1 to 10, with its results document.
+- **Needs from Matt:** the gitlab.com application registered once, and any
+  test account or repository shape the harness lacks.
+- **Acceptance:** every fact in BD 6.4 and 6.6 has a recorded result on
+  real test accounts, in every shape it applies to. A write-role account is
+  refused wherever the design needs a refusal. Each failed fact is reported
+  with the fallback section 9 names, before plan 2 starts. A person signs
+  in to gitlab.com with no pasted token. No forge call on the new path
+  takes a username as its key. Fix 5's real-account proof passes at the
+  level of the checks.
+
+### Plan 2: the log and the fold
+
+- **Scope:** BD 4.1 to 4.5, 4.9, 4.10, 5.1, 5.2, 5.4 to 5.8. The entry and
+  its strict parsing. Kinds and typed operations. Unit digests, the path
+  grammar and case folding. The fold as a pure function. Holds. The prefix
+  rule. The format number from authority state. Saved trust with the lock
+  (J2). Keys in this plan are `root` and `voucher` basis only.
+- **Acceptance:** the seven properties of `property-chain.test.ts`, ported.
+  Ports of AR-4, AR-8, AR-13 and AR-14 pass. The format number is read
+  from the authority state and from nowhere else. Fixes 17, 19 and 21's
+  proofs pass. Hostile input never crashes or hangs the
+  fold (G60): random and mutated entries, deep nesting, oversize files.
+  The fold reads no clock and no network.
+
+### Plan 3: keys and settlement
+
+- **Scope:** BD 4.6 and 5.3, and section 5 of this document: `live` basis
+  and registrations, rules 1 to 4, the recovery key class, the disown, the
+  freeze, the re-root with 5.4, the `own` proof and the stand-alone test,
+  5.3's rule for roots, the finality test.
+- **Acceptance:** every row of 5.9 that names plan 3. Fix 4's three tests
+  and the G66 test. BD 5.3's table of known attacks, each as a test. Ports
+  of AR-5 and AR-6 as section 8 gives them. Property tests: P1 on both
+  sides, P2 and P3, over random logs with registrations, settlements and
+  disowns in every order.
+
+### Plan 4: the accepted store and its readers
+
+- **Scope:** the accepted store and its atomic swap per unit. The reader
+  seam, with every reader moved onto it. The pin repository and pack pins
+  (J1). The generated authority view (J3). The data branch from saved trust
+  (J5).
+- **Acceptance:** fix 1's proof, with ports of AR-1's two tests and AR-3's.
+  AR-12's pointer test. The test that no reader imports a path into the
+  transport clone. A pack installs from the pin repository, and a tag or
+  branch pushed under a pin's name changes nothing.
+
+### Plan 5: writing
+
+- **Scope:** BD 7.1, 7.2 and 7.7. The workspace, capture with its file
+  watcher, refresh, the two guards of R25, intents from product write
+  paths, the outbox, the publisher, replay with git's three-way merge
+  (J6), the one journal.
+- **Acceptance:** fix 2's proof, with ports of AR-2's three tests. Fixes 22
+  and 23. A lost race replays and signs again, and the earlier signature
+  never leaves the Mac. A crash at every journal step resumes to the same
+  bytes (G59). Two people's edits to one text file merge; a conflict stops
+  one intent and nobody else.
+
+### Plan 6: repair and reporting
+
+- **Scope:** BD 7.3 to 7.6 and 7.8, 5.7. The guardian, put-back, settlement
+  without a person, restore, `resolve` under 5.2, notices, status,
+  freshness.
+- **Acceptance:** fixes 16 and 18, and the port of AR-12's marker test.
+  Junk is put back with nobody asked, and two guardians do not undo each
+  other. A demoted person's entry put in place of a newer one is replaced
+  without a decision (BD 7.5). A unit held by a disown is shown to its
+  owner for keep or put back.
+
+### Plan 7: anchors, vouchers and the ceremony
+
+- **Scope:** BD 4.7, 4.8, 6.1 to 6.3, 7.9 and 8.7. Both voucher forms with
+  `ms1` and `ms2`. Invitation anchors. From the root. The upgrade. The one
+  ceremony. 5.5's list on the repo admin's Mac.
+- **Acceptance:** fixes 3, 11 and 14, with ports of AR-10 and AR-11. Fix
+  9's first half and fix 15. The must-hold 47 on the vouching side. On test
+  accounts: a write-role account cannot vouch in any shape, and a read-only
+  member's Mac reads the voucher wherever section 9 says it can.
+
+### Plan 8: the flows
+
+- **Scope:** BD 8.1 to 8.14 on top of plans 2 to 7. Create. Convert, with
+  5.3 and section 10. Join and invite. The revocation routine and R8.
+  Handover and re-root. The recovery key at setup, 5.7's block, 5.6. The
+  three lost Mac flows of 6.4. Reclaim with R44.
+- **Acceptance:** fixes 8, 10, 13 and 20, with ports of AR-7 and AR-9. The
+  rest of fix 4: R36's and R37's scenarios end to end. The rows of 5.9
+  that name plan 8. A conversion and a reclaim that would leave no org
+  owner key are refused before the question. A removal with no answer signs
+  nothing again.
+
+### Plan 9: switch over
+
+- **Scope:** section 9's row 11, through the built app on test accounts.
+  Then the switch: `rt team create`, setup, the daemon and the console use
+  v2. Dev orgs the build signed are converted (section 10). The build's
+  signing code and its tests are removed, with `rt team pin-root`. The
+  attack tests' `finding` wrappers are gone. `.claude/rules/signed-org-data.md`,
+  the docs and the as-built spec are brought in line.
+- **Acceptance:** the gate before any org converts: fixes 1 to 5 proven,
+  every row of 5.9 proven, every row of section 9 passed or its fallback in
+  place and stated. All 26 finding tests pass as plain tests, in the form
+  section 8 gives them. No file of the removed list in 3.4 is left. The
+  security advisor has reviewed the proof results.
+
+## 13. For the advisor
+
+The points where I made a call the sources did not make for me, most
+doubtful first.
+
+1. **The `own` proof (5.2).** G67 says the recovery key signs nothing but
+   changes to its own person's keys. I read a statement that one entry by
+   one of its person's Mac keys is theirs as inside that, on R47's word
+   that a design may ask for the recovery key before a choice between
+   histories. It carries no operation and no unit state.
+2. **The stand-alone test (5.2).** It is stricter than G43: an org owner
+   named since the newest root cannot choose between histories until they
+   re-root. Without it a helper the lost key named could make the choice
+   with a code of their own.
+3. **A re-root and a reclaim reject waiting registrations (5.4).** It
+   replaces choice 6 of R48, which that ruling accepted with finding 46 as
+   its cost.
+4. **The voucher binds a body (5.4).** A new value form, `ms2`, and a
+   statement over `{org, home, body}`. The body names `over`, which is what
+   keeps it from being used later.
+5. **Three AR tests change what they assert (section 8).** AR-5's first
+   test and AR-6's, which I think R17 and R21 force: if they do not, fix 7
+   needs something no log can give. And AR-13's, on G36 and L13: the other
+   reading holds every member's Mac wherever the forge will not show a
+   member someone else's access.
+6. **A Mac that holds a signing key signs in through the application
+   (6.2).** It follows from two of Matt's rulings and is not itself one.
+7. **The forge-first order for a lost Mac changes BD 8.5 (6.4).** Matt
+   ruled the order. The argument that it is safe is mine.
+8. **The author's own edits reach their tools after capture (3.2).** A
+   person would notice it. The other choice is a second way to serve a
+   unit, which is what AR-1 was.
+9. **No early patch for AR-1 and AR-2.** They close in plans 4 and 5, in
+   order of what they depend on, because Matt ruled out a hotfix.
