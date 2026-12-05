@@ -158,8 +158,9 @@ The pattern is Syrtis's (`Nanako0129/syrtis#395`), adapted:
   `urlForApplication == bundleURL` check in `AppDelegate.swift` see the
   new path, not the old one.
 - A quarantined first launch runs translocated, where the rename can't
-  happen; that launch skips it (the translocation rule above) and a later
-  one renames. Tested on a quarantined copy named `mattstack.app` carrying
+  happen; that launch skips it (the translocation rule above), and the
+  first launch after the user moves the app (a Finder drag ends
+  translocation) renames. Tested on a quarantined copy named `mattstack.app` carrying
   the new build (a downloaded new DMG already holds `horsey.app`).
 - When it can't rename (a `horsey.app` already there, authorization
   declined, a move that fails), the app runs as it is and tells the user

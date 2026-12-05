@@ -25,11 +25,12 @@
 
 ## Review Focus
 
-- A user who declines the admin prompt: the app runs in place as `mattstack.app`, says so once, and asks again only after the next update, not every launch. The same holds after a failed move.
+- A user who declines the admin prompt: the app runs in place as `mattstack.app`, says so once, and asks again only after the next update, not every launch. The same holds after a failed move or relaunch, with or without admin rights: no retry and no second alert at the same version.
 - The relaunch fails (`open -n` exits non-zero): the bundle moves back to `mattstack.app`, the record says `failed`, and this process carries on in place with its original origin.
 - A login-item launch of the prod app on a Mac the dev app owns: the renamed app comes back as a login-item launch and stands down, as the unrenamed one would have.
 - One repair step failing (lsregister missing, the Dock plist unreadable): the later repair steps still run, and the last-path record still moves to the new path.
-- A rename that lands on a later launch at the same version (the first launch was over ssh, translocated or blocked): the repairs still run, because they key on the path change, not on a version change.
+- The ordinary rename: the relaunched app has no recorded last path (the renaming process terminated before recording one), yet it repairs from the old path it was handed. A rename that lands on a later launch at the same version (the first launch was over ssh or blocked) repairs too, because repairs key on the path change, not on a version change.
+- A `mattstack://join/…` click that launches the old app and triggers the rename: the renamed app opens the invite.
 
 ---
 
@@ -105,17 +106,18 @@
 ### Task 5: Relaunch carries the launch origin and link
 
 **Files:**
-- Modify: `rt-tray/Sources/LaunchKind.swift` (`TrayLaunchOrigin`), `rt-tray/Sources/AppRelaunch.swift`, `rt-tray/Sources/main.swift` (the socket verdict after a rename); create `rt-tray/Sources-core/Launch/RenameRelaunchArgs.swift`
+- Modify: `rt-tray/Sources/LaunchKind.swift` (`TrayLaunchOrigin`), `rt-tray/Sources-core/Flavor/LaunchKind.swift` (raw type), `rt-tray/Sources/AppRelaunch.swift`, `rt-tray/Sources/AppDelegate.swift:863-` (`handleLaunchLink`); create `rt-tray/Sources-core/Launch/RenameRelaunchArgs.swift`
 - Test: create `rt-tray/Tests/MattstackCoreChecks/RelaunchArgsChecks.swift`
 
 **Interfaces:**
 - Produces:
-  - `public enum RenameRelaunchArgs { static func encode(origin: LaunchOrigin, url: URL?) -> [String]; static func decode(_ args: [String]) -> (origin: LaunchOrigin, url: URL?)? }`: `["--after-rename", "--launch-origin", <origin raw value>]` plus `["--launch-url", <url>]` when there is one.
+  - `LaunchOrigin` (`Sources-core/Flavor/LaunchKind.swift`) gains a `String` raw type.
+  - `public struct RenameRelaunch: Equatable { var origin: LaunchOrigin; var url: URL?; var renamedFrom: String }` and `public enum RenameRelaunchArgs { static func encode(_ r: RenameRelaunch) -> [String]; static func decode(_ args: [String]) -> RenameRelaunch? }`: `["--after-rename", "--renamed-from", <old bundle path>, "--launch-origin", <raw value>]` plus `["--launch-url", <url>]` when there is one.
   - `TrayLaunchOrigin.current(_:)` and `launchURL()` return the decoded values when `CommandLine.arguments` carries them, before reading the Apple Event.
   - `AppRelaunch.relaunch(at path: String, passthrough: [String]) -> Int32`: the existing empty-environment `open -n` with the appcast override, for a given path, returning `open`'s exit code instead of terminating; `relaunchInPlace` calls it with `Bundle.main.bundlePath` and then terminates as today.
-  - In `main.swift`: with `--after-rename`, `TrayServer.launchSocketVerdict()` is retried every 250 ms for up to 10 s while it answers `.exitDoubleLaunch` (the renaming process is still exiting), then behaves as today.
+  - `AppDelegate.handleLaunchLink(_ url: URL)`: the body of `handleGetURL` after it reads the URL (the hand-off forward, join, dev-login and open routing), which `handleGetURL` now calls. `continueLaunching` calls it with the decoded URL when the launch carries `--after-rename` and a URL, since the relaunched process never receives the Apple Event.
 
-- [ ] **Step 1: Write the failing checks**: encode then decode round-trips each `LaunchOrigin` case with and without a URL; decode of args without `--after-rename` is nil; a URL with a query survives.
+- [ ] **Step 1: Write the failing checks**: encode then decode round-trips each `LaunchOrigin` case with and without a URL, keeping `renamedFrom`; decode of args without `--after-rename` is nil; a URL with a query survives; a decoded `mattstack://join/ABCD-…` gives the same `JoinLink.code(from:)` as the original.
 - [ ] **Step 2: Run them to see them fail.** `cd rt-tray && swift run mattstack-checks RelaunchArgs`
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** `cd rt-tray && swift build && swift run mattstack-checks RelaunchArgs`
@@ -130,11 +132,11 @@
 
 **Interfaces:**
 - Consumes: `SelfRename.plan`, `SelfRenameRecord` (Task 4); `RenameRelaunchArgs`, `AppRelaunch.relaunch(at:passthrough:)` (Task 5); `AuthorizationServicesEscalator.runAsAdmin(executable:args:prompt:)` (async, `Sources/Services/PrivilegedInstaller.swift`).
-- Produces: `enum SelfRenamer { @MainActor static func run(origin: LaunchOrigin, url: URL?, then carryOn: @escaping () -> Void) }`. It calls `carryOn` on the main actor unless it relaunched, in which case it calls `NSApp.terminate(nil)`. `SelfRename.outcome(moved: Bool?, relaunchExit: Int32?) -> SelfRenameRecord.Outcome?` in core.
+- Produces: `enum SelfRenamer { @MainActor static func run(origin: LaunchOrigin, url: URL?, then carryOn: @escaping () -> Void) }`. It calls `carryOn` on the main actor unless it relaunched, in which case it calls `NSApp.terminate(nil)`. `continueLaunching(origin:url:)` uses the `url` passed in, never a later `TrayLaunchOrigin.launchURL()` read (after the admin prompt the Apple Event is gone). `SelfRename.outcome(moved: Bool?, relaunchExit: Int32?) -> SelfRenameRecord.Outcome?` in core.
 
 - [ ] **Step 1: Write the failing check** for `outcome`: declined (moved nil) → `declined`; move failed (false) → `failed`; relaunch non-zero → `failed`; relaunch 0 → nil (no record).
 - [ ] **Step 2: Run it to see it fail.** `cd rt-tray && swift run mattstack-checks SelfRename`
-- [ ] **Step 3: Implement `run`.** `.skip(.notOldName)` deletes any record (the app is horsey now) and carries on. `.skip(.targetExists)` writes `blocked` only when no `blocked` record for this version exists (keeping its `shownAt`), and carries on. Other skips carry on. `.rename(needsAdmin: false)`: `FileManager.moveItem`. `needsAdmin: true` and `shouldAsk`: `Task { await runAsAdmin(executable: "/bin/mv", args: [from, to], prompt: SelfRename.promptText) }`, then back on the main actor with the result (no blocking wait). After a move: `AppRelaunch.relaunch(at: to, passthrough: RenameRelaunchArgs.encode(origin:url:))`; exit 0 terminates; non-zero moves the bundle back by the same privilege path, writes `failed`, carries on. Declined or a failed move writes its record and carries on.
+- [ ] **Step 3: Implement `run`.** `.skip(.notOldName)` deletes any record (the app is horsey now) and carries on. `.skip(.targetExists)` writes `blocked` and carries on. Other skips carry on. A record is written only when its outcome or version differs from the stored one, so `shownAt` survives every rewrite. Both rename branches run only when `shouldAsk` is true; otherwise carry on. `.rename(needsAdmin: false)`: `FileManager.moveItem`. `needsAdmin: true`: `Task { await runAsAdmin(executable: "/bin/mv", args: [from, to], prompt: SelfRename.promptText) }`, then back on the main actor with the result (no blocking wait). After a move: `AppRelaunch.relaunch(at: to, passthrough: RenameRelaunchArgs.encode(RenameRelaunch(origin:url:renamedFrom: from)))`; exit 0 terminates; non-zero moves the bundle back by the same privilege path, writes `failed`, carries on. Declined or a failed move writes its record and carries on.
 - [ ] **Step 4: Run** `cd rt-tray && swift build && swift run mattstack-checks SelfRename`
 - [ ] **Step 5: Commit** `tray: rename mattstack.app to horsey.app at launch`
 
@@ -147,14 +149,14 @@
 
 **Interfaces:**
 - Produces, pure, in core:
-  - `RenameRepair.lastPathKey = "MSLastBundlePath"`; `static func pathChanged(last: String?, current: String) -> (from: String, to: String)?` (nil when `last` is nil or equal).
+  - `RenameRepair.lastPathKey = "MSLastBundlePath"`; `static func pathChanged(last: String?, renamedFrom: String?, current: String) -> (from: String, to: String)?`: `renamedFrom` (from the relaunch args) wins over `last`; nil when both are nil or the winner equals `current`.
   - `static func relinks(links: [(name: String, target: String)], from: String, to: String) -> [(name: String, newTarget: String)]`: every `~/.local/bin` symlink whose target is inside `from`, mapped to the same path inside `to`. Regular files (the dev wrapper) are not links and never appear.
   - `static func dockApps(_ persistentApps: [[String: Any]], from: String, to: String) -> [[String: Any]]?`: tiles whose `tile-data.file-data._CFURLString` names `from` (`file://` and plain forms, trailing slash kept) rewritten to `to`, `tile-data.file-label` set to the new name without `.app`, and the stale `book` bookmark removed so the Dock rebuilds it; nil when nothing matched.
   - `static func agentHashKeys(labels: [String]) -> [String]`: `MSAgentPlistHash.<label>` for each.
   - `static func runAll(_ steps: [(name: String, run: () throws -> Void)]) -> [String]`: runs every step, returns the names that threw.
-- Produces `RenameRepairRunner.runIfMoved(store:)`: reads `MSLastBundlePath` from the key-value store `ServicesRegistrar` hands `AgentPlistRefresh` (`ServicesRegistrar.swift:70-74,371`); when `pathChanged` answers, runs through `runAll`: re-point the `relinks`; `lsregister -f <to>` and `-u <from>`; clear the daemon's and deck's plist hashes for this flavor's labels; rewrite `com.apple.dock` `persistent-apps` through `CFPreferences` and restart the Dock only when `dockApps` is non-nil. Then it records `MSLastBundlePath = Bundle.main.bundlePath` whether or not steps failed, and logs failed step names. `recordAppPath()` already writes `mattstack.appPath` every launch; with the plist hashes cleared, `AgentPlistRefresh` re-registers both agents from the new bundle when services start.
+- Produces `RenameRepairRunner.runIfMoved(store:renamedFrom:)`: does nothing on a translocated or removable-volume launch (`LaunchGuard.isTranslocatedOrOnRemovableVolume`), so a random translocation path is never recorded. Otherwise it reads `MSLastBundlePath` from `UserDefaults.standard` (the store `AgentPlistRefresh` uses, `AppDelegate.swift:269`); when `pathChanged` answers, runs through `runAll`: re-point the `relinks`; `lsregister -f <to>` and `-u <from>`; clear the daemon's and deck's plist hashes for this flavor's labels; rewrite `com.apple.dock` `persistent-apps` through `CFPreferences` and restart the Dock only when `dockApps` is non-nil. Then it records `MSLastBundlePath = Bundle.main.bundlePath` whether or not steps failed, and logs failed step names. `recordAppPath()` already writes `mattstack.appPath` every launch; with the plist hashes cleared, `AgentPlistRefresh` re-registers both agents from the new bundle when services start.
 
-- [ ] **Step 1: Write the failing checks**: `pathChanged(nil, x)` and `(x, x)` nil, `(old, new)` the pair; `relinks` maps `deck` → `/Applications/mattstack-dev.app/Contents/Helpers/deck` to the horsey path and leaves a link into `~/Documents/GitHub/repo-tools/dist/rt` alone; `dockApps` rewrites `file:///Applications/mattstack.app/` and its label, drops `book`, leaves other tiles, nil for a Dock without the app; `agentHashKeys(["com.mattstack.daemon","com.mattstack.deck"])` both keys; `runAll` with the second of three steps throwing runs the third and returns the second's name.
+- [ ] **Step 1: Write the failing checks**: `pathChanged(last: nil, renamedFrom: nil, x)` and `(x, nil, x)` nil, `(old, nil, new)` the pair, `(nil, old, new)` the pair (the ordinary rename), `(stale, old, new)` gives `old`; `relinks` maps `deck` → `/Applications/mattstack-dev.app/Contents/Helpers/deck` to the horsey path and leaves a link into `~/Documents/GitHub/repo-tools/dist/rt` alone; `dockApps` rewrites `file:///Applications/mattstack.app/` and its label, drops `book`, leaves other tiles, nil for a Dock without the app; `agentHashKeys(["com.mattstack.daemon","com.mattstack.deck"])` both keys; `runAll` with the second of three steps throwing runs the third and returns the second's name.
 - [ ] **Step 2: Run them to see them fail.** `cd rt-tray && swift run mattstack-checks RenameRepair`
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** `cd rt-tray && swift build && swift run mattstack-checks RenameRepair`
@@ -189,7 +191,7 @@ Copy (follow `rt:ui-copy` for any change):
 
 - [ ] **Step 1: Write the failing tests**: `assert-installed.sh --expect-name horsey.app` fails when `/Applications/mattstack.app` still exists, when `/Applications/horsey.app` does not, and when a `~/.local/bin` symlink dangles; the helper fixtures read `horsey-*.zip`.
 - [ ] **Step 2: Run them to see them fail.** `bash rt-tray/vm/lib/__tests__/common.test.sh && bun test rt-tray/vm/run/helpers`
-- [ ] **Step 3: Implement.** The harness takes the app name from the DMG it is given and the volume from `hdiutil attach` output. `ax.sh` takes the process name from the installed bundle's `CFBundleName`. `walkthrough.sh --update-dir` installs an old `mattstack-<v>.dmg`, updates through a `horsey-<v>.zip` feed, runs `assert-installed.sh --expect-name horsey.app`, and prints the Dock's app tile (`defaults read com.apple.dock persistent-apps`) to the run's log. A `--quarantined-rename` mode copies the new build out as `mattstack.app` with a `com.apple.quarantine` attribute, opens it twice, and expects `mattstack.app` after the first (translocated) launch and `horsey.app` after the second.
+- [ ] **Step 3: Implement.** The harness takes the app name from the DMG it is given and the volume from `hdiutil attach` output. `ax.sh` takes the process name from the installed bundle's `CFBundleName`. `walkthrough.sh --update-dir` installs an old `mattstack-<v>.dmg`, updates through a `horsey-<v>.zip` feed, runs `assert-installed.sh --expect-name horsey.app`, and prints the Dock's app tile (`defaults read com.apple.dock persistent-apps`) to the run's log. A `--quarantined-rename` mode copies the new build out as `~/Downloads/mattstack.app` with a `com.apple.quarantine` attribute and opens it: it stays `mattstack.app` (translocated launch; dismiss the move-to-Applications alert through `ax.sh`). Then it moves the copy into `/Applications` the way `install-app.sh` simulates a Finder drag (quarantine cleared), opens it, and expects `/Applications/horsey.app`.
 - [ ] **Step 4: Run the tests and `rt-tray/vm/check-vm-scripts.sh`.**
 - [ ] **Step 5: Commit** `vm: install either name, prove the update leg renames`
 

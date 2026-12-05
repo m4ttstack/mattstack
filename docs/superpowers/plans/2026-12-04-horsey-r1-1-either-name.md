@@ -55,7 +55,7 @@
   - `~/Applications/horsey.app` is found when `/Applications` holds neither.
   - `legacyUserAppPath()` ends in `/Applications/mattstack.app`.
   - `uninstall.test.ts`: with both `/Applications/horsey.app` and `/Applications/mattstack.app` present, the other-flavor lookup names `horsey.app` and the uninstall plan deletes neither prod copy.
-- [ ] **Step 2: Run them to see them fail.** `bun test lib/__tests__/rt-paths.test.ts`
+- [ ] **Step 2: Run them to see them fail.** `bun test lib/__tests__/rt-paths.test.ts lib/setup/__tests__/uninstall.test.ts`
 - [ ] **Step 3: Implement** the interfaces above. Move the three callers to the flavor form: `appBundleRoot` passes `processFlavor()`, `uninstall`'s `otherFlavorApp` passes the other flavor, `trayAppHintPath` passes `"prod"`. `candidateBundleRoots` lists `appBundlePath(p)` plus `/Applications/<name>` for all four names.
 - [ ] **Step 4: Run the tests**, plus `bun test lib/__tests__/bundle-layout.test.ts lib/setup/__tests__/uninstall.test.ts lib/setup/__tests__/validators-rt-health.test.ts lib/deps/__tests__/resolve.test.ts`, then `bunx tsc --noEmit -p .`
 - [ ] **Step 5: Commit** `rt-paths: find the app as horsey.app or mattstack.app`
