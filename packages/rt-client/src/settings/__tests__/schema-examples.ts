@@ -420,49 +420,6 @@ export const EXAMPLES: Record<string, Example> = {
   },
   "board.peerAsksAlwaysAllow": { good: [[], ["rmarlow"]], bad: [{ value: [{ username: "rmarlow" }], path: [0] }] },
   "board.hiddenMembers": { good: [[], ["dev2"]], bad: [{ value: [{ username: "dev2" }], path: [0] }] },
-  "board.turn": {
-    good: [
-      {},
-      { author: [] },
-      { author: ["threads", "ciFailing"], reviewer: ["assigned", "repliedThreads"] },
-    ],
-    bad: [
-      { value: { author: ["ci"] }, path: ["author", 0] },
-      { value: { reviewer: "assigned" }, path: ["reviewer"] },
-    ],
-  },
-  "board.ready": {
-    good: [
-      {},
-      { signals: [] },
-      { signals: ["label", "slackPost"] },
-      { signals: ["notDraft"] },
-      { rule: "label" },
-      { rule: { and: ["notDraft", { or: ["label", "slackPost"] }] } },
-      { rule: { or: [{ and: [{ or: [{ and: ["label"] }] }] }] } },
-      { signals: ["slackPost"], rule: { or: [{ and: ["reviewers", "notDraft"] }, "label"] } },
-    ],
-    bad: [
-      { value: { signals: ["posted"] }, path: ["signals", 0] },
-      { value: { rule: "posted" }, path: ["rule"] },
-      { value: { rule: { and: ["notDraft", "posted"] } }, path: ["rule", "and", 1] },
-      { value: { rule: { not: "notDraft" } }, path: ["rule", "not"] },
-      { value: { rule: { and: ["notDraft"], or: ["label"] } }, path: ["rule", "or"] },
-      { value: { rule: { var: "label" } }, path: ["rule", "var"] },
-      { value: { rule: { and: [] } }, path: ["rule", "and"] },
-      { value: { rule: { or: [{ and: [] }] } }, path: ["rule", "or", 0, "and"] },
-      { value: { rule: { or: [{ and: [{ or: [{ and: [{ or: ["label"] }] }] }] }] } }, path: ["rule", "or", 0, "and", 0, "or", 0, "and", 0] },
-    ],
-  },
-  "board.readyActions": {
-    good: [[], [{ kind: "label", names: ["ready-for-review"] }, { kind: "slack" }]],
-    bad: [
-      { value: [{ kind: "label" }], path: [0, "names"] },
-      { value: [{ kind: "label", names: [] }], path: [0, "names"] },
-      { value: [{ kind: "label", names: ["ready, now"] }], path: [0, "names", 0] },
-      { value: [{ kind: "shout" }], path: [0, "kind"] },
-    ],
-  },
   "board.triage": {
     good: [
       {},

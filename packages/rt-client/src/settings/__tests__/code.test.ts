@@ -5,11 +5,12 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { tmpdir } from "os";
 import { dirname, join } from "path";
 import { seedOrg } from "../../../test/org-fixture.ts";
-import { codeFileRel, codeWriteRefusal, readCode, removeCode, teamBoardSettings, unpublishedCode, writeCode } from "../code.ts";
+import { codeFileRel, codeWriteRefusal, readCode, removeCode, unpublishedCode, writeCode } from "../code.ts";
 import { orgDir, teamLocalPath } from "../paths.ts";
 import { getDef } from "../registry-machinery.ts";
+import { getSetting, listUnregisteredSettings } from "../resolve.ts";
 import { forgetStoreReads } from "../stores.ts";
-import { refuseSharedWrites, setSetting, setSettingsNoticeSink, unsetSetting } from "../write.ts";
+import { refuseSharedWrites, setSetting, unsetSetting } from "../write.ts";
 
 const KEY = "board.code.ready";
 const ROLES = { owners: ["boss"], admins: [], teams: { widgets: { owners: ["dev2"] } } };
@@ -279,88 +280,13 @@ describe("the settings verbs refuse code keys", () => {
   });
 });
 
-describe("teamBoardSettings", () => {
-  test("reads the old board keys from the team's own store, not the user's or the default", () => {
-    seedOrg({ org: "acme", layout: 5, username: "dev2", roles: ROLES, roster: [{ username: "dev2", teams: ["widgets"] }], teams: { widgets: { "board.ready": { signals: ["label"] }, "board.turn": { reviewer: [] } } } });
-    setSetting("board.readyActions", [{ kind: "clearDraft" }], "user");
+describe("the retired board ready and turn keys", () => {
+  test("values a store still holds are skipped silently: no error, no unregistered row, other keys still read", () => {
+    seedOrg({ org: "acme", layout: 5, username: "dev2", roles: ROLES, roster: [{ username: "dev2", teams: ["widgets"] }], settings: { "board.readyActions": [{ kind: "slack" }] }, teams: { widgets: { "board.ready": { signals: ["label"] }, "board.turn": { reviewer: [] }, "board.doctorSkill": "acme:doctor" } } });
     forgetStoreReads();
-    expect(teamBoardSettings()).toEqual({ ready: { signals: ["label"] }, readyActions: undefined, turn: { reviewer: [] } });
-    expect(teamBoardSettings({ team: "widgets" })).toEqual(teamBoardSettings());
-  });
-
-  test("a Mac with no org reads every key as unset", () => {
-    expect(teamBoardSettings()).toEqual({ ready: undefined, readyActions: undefined, turn: undefined });
-  });
-});
-
-describe("teamBoardSettings with an org value", () => {
-  test("a key the team store does not hold reads the org store's value, and the team's wins over it", () => {
-    seedOrg({ org: "acme", layout: 5, username: "dev2", roles: ROLES, roster: [{ username: "dev2", teams: ["widgets"] }], settings: { "board.readyActions": [{ kind: "label", names: ["Ready"] }], "board.turn": { reviewer: [] } }, teams: { widgets: { "board.ready": { signals: ["label"] }, "board.turn": { author: ["threads"] } } } });
-    forgetStoreReads();
-    expect(teamBoardSettings()).toEqual({ ready: { signals: ["label"] }, readyActions: [{ kind: "label", names: ["Ready"] }], turn: { author: ["threads"] } });
-  });
-});
-
-describe("writing an old board key the team's code replaces", () => {
-  let notices: string[];
-  let restore: () => void;
-  beforeEach(() => {
-    notices = [];
-    const previous = setSettingsNoticeSink((line) => notices.push(line));
-    restore = () => void setSettingsNoticeSink(previous);
-  });
-  afterEach(() => restore());
-
-  function withCode(key: string): void {
-    world();
-    cloneFile(codeFileRel("widgets", key, "ts"), TS);
-    cloneFile(codeFileRel("widgets", key, "js"), jsFor(TS));
-    forgetStoreReads();
-  }
-
-  test("says the team's code replaces it, at team or user scope", () => {
-    withCode("board.code.ready");
-    setSetting("board.ready", { signals: ["label"] }, "team");
-    setSetting("board.ready", { signals: ["notDraft"] }, "user");
-    const said = notices.filter((n) => n.includes("board.code.ready"));
-    expect(said).toHaveLength(2);
-    expect(said[0]).toContain("board.ready");
-    expect(said[0]).toContain("widgets");
-  });
-
-  test("board.turn with code for one turn key names it, and says the other still uses the value", () => {
-    withCode("board.code.reviewerTurn");
-    setSetting("board.turn", { reviewer: [] }, "team");
-    const said = notices.filter((n) => n.includes("board.code.reviewerTurn"));
-    expect(said).toEqual([
-      "The widgets team's code for board.code.reviewerTurn replaces that part of board.turn; board.code.authorTurn still uses this value.",
-    ]);
-  });
-
-  test("board.turn with code for both turn keys changes nothing on the board", () => {
-    withCode("board.code.reviewerTurn");
-    cloneFile(codeFileRel("widgets", "board.code.authorTurn", "ts"), TS);
-    cloneFile(codeFileRel("widgets", "board.code.authorTurn", "js"), jsFor(TS));
-    forgetStoreReads();
-    setSetting("board.turn", { reviewer: [] }, "team");
-    expect(notices.filter((n) => n.includes("board.code"))).toEqual([
-      "The widgets team's code for board.code.authorTurn and board.code.reviewerTurn replaces board.turn, so this value changes nothing on the board. Change the team code instead.",
-    ]);
-  });
-
-  test("board.readyActions names the ready function that replaces it", () => {
-    withCode("board.code.ready");
-    setSetting("board.readyActions", [{ kind: "clearDraft" }], "team");
-    const said = notices.filter((n) => n.includes("board.code.ready"));
-    expect(said).toHaveLength(1);
-    expect(said[0]).toContain("board.readyActions");
-  });
-
-  test("says nothing when the matching key has no code", () => {
-    withCode("board.code.authorTurn");
-    setSetting("board.readyActions", [{ kind: "clearDraft" }], "team");
-    setSetting("board.ready", { signals: ["label"] }, "team");
-    expect(notices.some((n) => n.includes("board.code"))).toBe(false);
+    expect(getSetting<string>("board.doctorSkill").value).toBe("acme:doctor");
+    expect(listUnregisteredSettings()).toEqual([]);
+    for (const key of ["board.ready", "board.readyActions", "board.turn"]) expect(() => getSetting(key)).toThrow();
   });
 });
 
