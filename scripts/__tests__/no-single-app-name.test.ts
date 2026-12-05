@@ -31,9 +31,12 @@ const SEGMENT = /(?:^|[/"'`])mattstack(?:-dev)?\\?\.app(?=$|[/"'`])/;
 const APPLICATIONS = /\/Applications\/mattstack/;
 /** The name built from the executable's constant: `${TRAY_APP_NAME}.app`, TRAY_APP_NAME + ".app". */
 const BUILT = /TRAY_APP_NAME\}?\s*\+?\s*["'`]?\.app/;
-const GREP_TERMS = ["mattstack(-dev)?\\\\?\\.app", "/Applications/mattstack", "TRAY_APP_NAME"];
+/** The single-name constants: a lookup through one finds only that name. */
+const CONSTANT = /\b(?:DEV_)?TRAY_APP_BUNDLE\b(?!S)|\b(?:PROD|DEV)_APP_PATH\b/;
+const GREP_TERMS = ["mattstack(-dev)?\\\\?\\.app", "/Applications/mattstack", "TRAY_APP_NAME", "TRAY_APP_BUNDLE", "_APP_PATH"];
 
-const isLookup = (code: string) => SEGMENT.test(code) || APPLICATIONS.test(code) || BUILT.test(code);
+const isLookup = (code: string) => SEGMENT.test(code) || APPLICATIONS.test(code) || BUILT.test(code) || CONSTANT.test(code);
+const isImport = (code: string) => /^\s*(import|export)\s.*\bfrom\s/.test(code) || /^\s*import\s/.test(code);
 
 interface Allowed {
   path: string;
@@ -60,6 +63,13 @@ const ALLOWED: Allowed[] = [
   { path: "lib/release/dev-publish.ts", contains: '"rt-tray/mattstack-dev.app"', reason: WRITTEN },
   { path: "rt-tray/Sources-core/Flavor/FlavorLaunch.swift", contains: 'prodLinkSuffixes = ["/horsey.app/Contents/MacOS/rt", "/mattstack.app/Contents/MacOS/rt"]', reason: LISTS },
   { path: "rt-tray/Sources-core/Launch/StagedDevApp.swift", contains: 'names = ["horsey-dev.app", "mattstack-dev.app"]', reason: LISTS },
+  { path: "lib/rt-paths.ts", contains: 'installedTrayAppPath("prod", exists) ?? join("/Applications", TRAY_APP_BUNDLE)', reason: "trayAppPath: where a fresh install goes once the either-name lookup finds nothing" },
+  { path: "lib/rt-paths.ts", contains: 'installedTrayAppPath("dev", exists) ?? join("/Applications", DEV_TRAY_APP_BUNDLE)', reason: "devTrayAppPath: where a fresh install goes once the either-name lookup finds nothing" },
+  { path: "lib/release/app-swap.ts", contains: 'return flavor === "dev" ? DEV_APP_PATH : PROD_APP_PATH;', reason: "installedAppPath: the fallback once neither name is in /Applications" },
+  { path: "lib/release/app-swap.ts", contains: "destPath: string = DEV_APP_PATH", reason: "swapDevApp's default target; every caller passes the found path" },
+  { path: "lib/dev/dev-app.ts", contains: 'p.exec(["ditto", app, DEV_APP_PATH]', reason: `${WRITTEN}: a fresh install when no dev app is on disk` },
+  { path: "commands/flavor.ts", contains: "`${TRAY_APP_BUNDLE} is not installed, so there is no compiled rt", reason: COPY },
+  { path: "commands/flavor.ts", contains: "title: `${TRAY_APP_BUNDLE} is not installed`", reason: COPY },
   { path: "lib/flavor.ts", contains: 'const app = flavor === "dev" ? "mattstack-dev.app" : "mattstack.app"', reason: `${COPY}: the version banner` },
   { path: "rt-tray/Sources-core/Flavor/FlavorHandoff.swift", contains: 'flavor == "dev" ? "mattstack-dev.app" : "mattstack.app"', reason: `${COPY}: bundleName feeds only the handoff sentences` },
   { path: "lib/setup/validators/rt-health.ts", contains: 'title: "mattstack.app"', reason: `${COPY}: the app row's title` },
@@ -89,7 +99,7 @@ function hits(): Hit[] {
       const m = /^([^:]+):(\d+):(.*)$/.exec(raw)!;
       return { path: m[1]!, line: Number(m[2]), code: m[3]! };
     })
-    .filter((h) => !isComment(h.code) && isLookup(h.code));
+    .filter((h) => !isComment(h.code) && !isImport(h.code) && isLookup(h.code));
 }
 
 const allowedFor = (h: Hit) => ALLOWED.find((a) => a.path === h.path && h.code.includes(a.contains));
@@ -119,6 +129,11 @@ test("the pattern catches the shapes a lookup takes, and leaves prose and the se
   expect(caught('const app = TRAY_APP_NAME + ".app";')).toBe(true);
   expect(caught("const re = /\\/mattstack-dev\\.app/;")).toBe(true);
   expect(isComment('#appPath = "/Applications/mattstack.app";')).toBe(false);
+  expect(caught('existsSync(join("/Applications", TRAY_APP_BUNDLE))')).toBe(true);
+  expect(caught("await seams.exec([\"test\", \"-d\", DEV_APP_PATH])")).toBe(true);
+  expect(caught("open ${PROD_APP_PATH}")).toBe(true);
+  expect(caught("installedTrayAppPath(\"dev\") ?? join(\"/Applications\", DEV_TRAY_APP_BUNDLE)")).toBe(true);
+  expect(caught("for (const name of TRAY_APP_BUNDLES)")).toBe(false);
   expect(caught('detail: "mattstack.app is not running"')).toBe(false);
   expect(caught('remedy: "Open mattstack.app, then Retry"')).toBe(false);
   expect(caught('getSetting<string>("mattstack.appPath")')).toBe(false);
