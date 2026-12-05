@@ -2211,20 +2211,6 @@ export const TREE: Record<string, CommandNode> = {
           { name: "JSON", flag: "--json", type: "boolean", default: false, hint: "Machine-readable output" },
         ],
       },
-      code: {
-        description: "Move your team's board settings into team code",
-        subcommands: {
-          convert: {
-            description: "Write your team's board ready and turn settings as team code",
-            module: "./commands/settings-code.ts",
-            fn: "settingsCodeConvert",
-            args: [
-              { name: "Team", flag: "--team", type: "text", placeholder: "widgets", hint: "A team's name; your own team when left out" },
-              { name: "JSON", flag: "--json", type: "boolean", default: false, hint: "Print the outcome as JSON" },
-            ],
-          },
-        },
-      },
       "test-push": {
         description: "Send a test push notification via rt tray",
         module: "./commands/settings.ts",

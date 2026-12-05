@@ -1,10 +1,9 @@
-// Builds dist/ for the entries that exist, so the package builds at every
-// step of the plan that adds them (sandbox, then check, then convert).
+// Builds dist/ for the entries that exist.
 import { existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 const root = join(import.meta.dir, '..');
-const entries = ['sandbox', 'check', 'convert']
+const entries = ['sandbox', 'check']
   .map(name => join(root, 'src', `${name}.ts`))
   .filter(path => existsSync(path));
 

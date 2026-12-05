@@ -16,12 +16,6 @@
       "bun": "./src/check.ts",
       "import": "./dist/check.js",
       "default": "./dist/check.js"
-    },
-    "./convert": {
-      "types": "./dist/convert.d.ts",
-      "bun": "./src/convert.ts",
-      "import": "./dist/convert.js",
-      "default": "./dist/convert.js"
     }
   },
   "files": [
