@@ -22,13 +22,14 @@ const ROWS = [
   { name: "mine", managedBy: "user", displayName: "mine", enabled: true, requiresTeam: false },
 ];
 
-function deps(overrides: { patchStatus?: number; running?: boolean; listBody?: string; listStatus?: number } = {}): AppsDeps & { out: string[]; patches: string[] } {
+function deps(overrides: { patchStatus?: number; running?: boolean; listBody?: string; listStatus?: number; dirs?: Record<string, string[]> } = {}): AppsDeps & { out: string[]; patches: string[] } {
   const home = "/fake-home";
   const running = overrides.running ?? true;
   const out: string[] = [];
   const patches: string[] = [];
   const p = fakeProbes({
     home,
+    dirs: overrides.dirs,
     files: running ? { [join(home, ".mattstack", "deck", "api.json")]: JSON.stringify({ port: 4100 }) } : {},
     fetch: async (url, init) => {
       if (url.endsWith("/healthz")) return { status: 200, body: "ok", headers: {} };
@@ -68,6 +69,12 @@ describe("rt apps", () => {
     const d = deps({ running: false });
     await expect(appsList(["--json"], {}, d)).rejects.toThrow(/exit 2/);
     expect(JSON.parse(d.out[0]!).error.code).toBe("deck-not-running");
+  });
+
+  test("deck not running: the next step opens the app on disk", async () => {
+    await expect(appsList([], {}, deps({ running: false, dirs: { "/Applications/horsey.app": [] } }))).rejects.toThrow(/exit 2/);
+    expect(io.stderr()).toContain('open "/Applications/horsey.app"');
+    expect(io.stderr()).not.toContain("open -a mattstack");
   });
 
   test("a 404 from deck -> unknown-app; a 409 -> not-managed", async () => {

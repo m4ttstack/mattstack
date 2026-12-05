@@ -67,7 +67,7 @@ targetTemplates:
         NSUserNotificationAlertStyle: alert
         CFBundleURLTypes:
           - CFBundleURLName: "$(PRODUCT_BUNDLE_IDENTIFIER).join"
-            CFBundleURLSchemes: [mattstack]
+            CFBundleURLSchemes: [mattstack, horsey]
           - CFBundleURLName: "$(PRODUCT_BUNDLE_IDENTIFIER).web"
             CFBundleURLSchemes: [https, http]
         SUFeedURL: https://github.com/m4ttstack/mattstack/releases/latest/download/appcast.xml

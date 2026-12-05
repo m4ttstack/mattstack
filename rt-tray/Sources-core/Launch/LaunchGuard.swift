@@ -64,7 +64,7 @@ public enum SetupCompletion {
 
 public enum JoinLink {
     public static func code(from url: URL) -> String? {
-        guard url.scheme?.lowercased() == "mattstack", url.host?.lowercased() == "join" else { return nil }
+        guard AppURLScheme.isApp(url), url.host?.lowercased() == "join" else { return nil }
         let parts = url.pathComponents.filter { $0 != "/" }
         guard parts.count == 1 else { return nil }
         let code = parts[0].trimmingCharacters(in: .whitespacesAndNewlines)
@@ -77,8 +77,8 @@ public enum JoinLink {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
         var candidate = trimmed
-        if let url = URL(string: trimmed), let scheme = url.scheme?.lowercased() {
-            if scheme == "mattstack" {
+        if let url = URL(string: trimmed), url.scheme != nil {
+            if AppURLScheme.isApp(url) {
                 guard let code = code(from: url) else { return nil }
                 candidate = code
             } else if let fragment = url.fragment, !fragment.isEmpty {

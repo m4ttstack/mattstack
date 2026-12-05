@@ -4,14 +4,14 @@ import { flavorHintPath, flavorMismatchBlocks, stillShuttingDownBlock } from "..
 
 describe("flavor-aware daemon output", () => {
   test("hint path follows the flavor", () => {
-    expect(flavorHintPath("dev")).toContain("mattstack-dev.app");
-    expect(flavorHintPath("prod")).not.toContain("mattstack-dev.app");
+    expect(flavorHintPath("dev")).toMatch(/(horsey|mattstack)-dev\.app$/);
+    expect(flavorHintPath("prod")).not.toMatch(/-dev\.app$/);
   });
 
   test("stop's mismatch says the other daemon is still running and which app to open", () => {
     const text = renderPlain(flavorMismatchBlocks("stop", { flavor: "prod", pid: 42 }, "dev"));
     expect(text).toStartWith("[warning] A prod daemon is still running  pid 42; you stopped the dev one\n");
-    expect(text).toContain(`next: open ${flavorHintPath("dev")}`);
+    expect(text).toContain(`next: open "${flavorHintPath("dev")}"`);
     expect(text).toContain("note: Quit it first if it is running.");
   });
 

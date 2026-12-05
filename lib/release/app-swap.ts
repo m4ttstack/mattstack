@@ -3,6 +3,8 @@
  * `rt release update-machine` and `rt dev update`. Every external effect goes
  * through AppSwapSeams.
  */
+import type { TrayFlavor } from "../rt-paths.ts";
+import { trayAppCandidates, trayBundleNames } from "../rt-paths.ts";
 import type { RunResult } from "../subprocess.ts";
 
 export interface AppSwapSeams {
@@ -10,14 +12,37 @@ export interface AppSwapSeams {
   sleep(ms: number): Promise<void>;
 }
 
+/** Where an app goes on a Mac that has neither name installed. */
 export const PROD_APP_PATH = "/Applications/mattstack.app";
 export const DEV_APP_PATH = "/Applications/mattstack-dev.app";
-// open hands its caller's environment to the app it launches; a dev app
-// opened from an agent shell would carry NODE, npm_* and session vars.
-export const OPEN_DEV_APP: [string, ...string[]] = ["/usr/bin/env", "-i", "/usr/bin/open", DEV_APP_PATH];
-/** Anchored to the executable inside the bundle so pgrep never catches an unrelated
+
+/** open hands its caller's environment to the app it launches; a dev app
+ *  opened from an agent shell would carry NODE, npm_* and session vars. */
+export function openDevApp(path: string): [string, ...string[]] {
+  return ["/usr/bin/env", "-i", "/usr/bin/open", path];
+}
+
+/** An extended regex for `pgrep -f`, anchored to the executable inside either
+ *  dev bundle, wherever it is installed, so pgrep never catches an unrelated
  *  process that merely mentions the bundle path (a `tail -f` on its log, an editor). */
-export const DEV_APP_ANCHOR = `${DEV_APP_PATH}/Contents/MacOS/`;
+export const DEV_APP_ANCHOR = "/(horsey-dev|mattstack-dev)\\.app/Contents/MacOS/";
+
+/** The flavor's installed app, under either name; the default path when neither is on disk. */
+export async function installedAppPath(seams: Pick<AppSwapSeams, "exec">, flavor: TrayFlavor): Promise<string> {
+  for (const path of trayAppCandidates(flavor)) {
+    if ((await seams.exec(["test", "-d", path])).exitCode === 0) return path;
+  }
+  return flavor === "dev" ? DEV_APP_PATH : PROD_APP_PATH;
+}
+
+/** The flavor's app bundle in `dir` (a mounted DMG, a build folder) under either name, new first. */
+export async function bundleInDir(seams: Pick<AppSwapSeams, "exec">, dir: string, flavor: TrayFlavor): Promise<string | null> {
+  const ls = await seams.exec(["ls", "-1", dir]);
+  if (ls.exitCode !== 0) return null;
+  const listed = new Set(ls.stdout.split("\n").map((l) => l.trim()));
+  const name = trayBundleNames(flavor).find((n) => listed.has(n));
+  return name ? `${dir}/${name}` : null;
+}
 
 /** The tail of a failed command's output, for an error leg's detail. */
 export function execTail(r: RunResult): string {
@@ -105,8 +130,8 @@ export async function replaceApp(seams: AppSwapSeams, sourcePath: string, destPa
 
 export type DevSwapResult = { ok: true; wasRunning: boolean; pid: number | null } | { ok: false; error: string };
 
-/** Quits a running dev app, swaps `newApp` in, and reopens it only if it was running: opening it by hand takes the Mac over. */
-export async function swapDevApp(seams: AppSwapSeams, newApp: string): Promise<DevSwapResult> {
+/** Quits a running dev app, swaps `newApp` in at `destPath`, and reopens it only if it was running: opening it by hand takes the Mac over. */
+export async function swapDevApp(seams: AppSwapSeams, newApp: string, destPath: string = DEV_APP_PATH): Promise<DevSwapResult> {
   const runningBefore = await pgrepPids(seams, DEV_APP_ANCHOR);
   const wasRunning = runningBefore.length > 0;
   for (const pid of runningBefore) {
@@ -122,21 +147,21 @@ export async function swapDevApp(seams: AppSwapSeams, newApp: string): Promise<D
   }
 
   // Never rebuilds the blessed bundle in place; replaceApp swaps it wholesale.
-  const failure = await replaceApp(seams, newApp, DEV_APP_PATH);
+  const failure = await replaceApp(seams, newApp, destPath);
   if (failure) {
     // The running copy was already quit above, so a failed swap reopens the
     // app replaceApp left in place, unless what is there is not safe to launch.
-    if (failure.atDest === "unsafe") return { ok: false, error: `${failure.error}; not reopened, ${DEV_APP_PATH} is not safe to launch` };
+    if (failure.atDest === "unsafe") return { ok: false, error: `${failure.error}; not reopened, ${destPath} is not safe to launch` };
     if (!wasRunning) return { ok: false, error: `${failure.error}; not reopened, it was not running` };
     const which = failure.atDest === "previous" ? "reopened the previous app" : "opened the new app";
-    const reopen = await seams.exec(OPEN_DEV_APP);
+    const reopen = await seams.exec(openDevApp(destPath));
     const pids = reopen.exitCode === 0 ? await pollForPids(seams, DEV_APP_ANCHOR, 5, 500) : [];
-    const tail = pids.length > 0 ? `${which} (pid ${pids[0]})` : `opening ${DEV_APP_PATH} did not bring up a process${reopen.exitCode === 0 ? "" : `: ${execTail(reopen)}`}`;
+    const tail = pids.length > 0 ? `${which} (pid ${pids[0]})` : `opening ${destPath} did not bring up a process${reopen.exitCode === 0 ? "" : `: ${execTail(reopen)}`}`;
     return { ok: false, error: `${failure.error}; ${tail}` };
   }
 
   if (!wasRunning) return { ok: true, wasRunning: false, pid: null };
-  const open = await seams.exec(OPEN_DEV_APP);
+  const open = await seams.exec(openDevApp(destPath));
   if (open.exitCode !== 0) return { ok: false, error: `open failed: ${execTail(open)}` };
   const pids = await pollForPids(seams, DEV_APP_ANCHOR, 5, 500);
   if (pids.length === 0) return { ok: false, error: "dev app did not relaunch with a fresh pid" };

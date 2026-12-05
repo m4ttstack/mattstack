@@ -232,7 +232,7 @@ describe("rt flavor takeover", () => {
     expect(r.exitCode).toBeNull();
     expect(steps()).toEqual([
       "retire",
-      `osascript -e tell application "${TRAY_APP_NAME}" to quit`,
+      `osascript -e tell application id "com.mattstack.app" to quit`,
       `pkill -x ${TRAY_APP_NAME}`,
     ]);
     const wrapper = readFileSync(WRAPPER_PATH, "utf8");
@@ -257,7 +257,7 @@ describe("rt flavor takeover", () => {
     expect(r.exitCode).toBeNull();
     expect(steps()).toEqual([
       "retire",
-      `osascript -e tell application "${DEV_TRAY_APP_NAME}" to quit`,
+      `osascript -e tell application id "com.mattstack.app.dev" to quit`,
       `pkill -x ${DEV_TRAY_APP_NAME}`,
     ]);
     expect(lstatSync(WRAPPER_PATH).isSymbolicLink()).toBe(true);
@@ -291,7 +291,7 @@ describe("rt flavor takeover", () => {
 
     expect(r.exitCode).toBeNull();
     expect(steps()).not.toContain("retire");
-    expect(steps().some((l) => l.includes(`"${DEV_TRAY_APP_NAME}"`) || l === `pkill -x ${DEV_TRAY_APP_NAME}`)).toBe(false);
+    expect(steps().some((l) => l.includes(`"com.mattstack.app.dev"`) || l === `pkill -x ${DEV_TRAY_APP_NAME}`)).toBe(false);
   }, 15_000);
 
   test("a failed retire boots the other daemon out directly", async () => {

@@ -74,7 +74,7 @@ function codeFromUrl(input: string): string | null {
   } catch {
     return null;
   }
-  if (url.protocol === "mattstack:") {
+  if (url.protocol === "mattstack:" || url.protocol === "horsey:") {
     if (url.host.toLowerCase() !== "join") return null;
     const parts = url.pathname.split("/").filter(Boolean);
     return parts.length === 1 ? parts[0]! : null;

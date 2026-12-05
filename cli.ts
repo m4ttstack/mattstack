@@ -142,10 +142,11 @@ if (args[0] === "--version" || args[0] === "-V") {
   // The daemon inherits TCC grants from mattstack.app via SMAppService's
   // AssociatedBundleIdentifiers, so the grant goes on the tray app, not on rt.
   const { execSync } = await import("child_process");
+  const { basename } = await import("path");
   const out = await import("./lib/ui/out.ts");
   const trayPath = trayAppPath();
   out.print(
-    out.line("needs-you", "Grant Full Disk Access to mattstack.app", "System Settings is opening"),
+    out.line("needs-you", `Grant Full Disk Access to ${basename(trayPath)}`, "System Settings is opening"),
     out.callout("note", ["Click + under Full Disk Access and add ", out.strong(trayPath)], "The rt daemon takes the grant from the app."),
     out.callout("next", out.cmd("rt daemon restart")),
   );
@@ -175,10 +176,10 @@ if (args[0] === "--version" || args[0] === "-V") {
     !FIRST_RUN_HINT_SKIP.has((args[0] === "--all" ? args[1] : args[0]) ?? "")
   ) {
     const { existsSync } = await import("fs");
-    const { join } = await import("path");
+    const { basename, join } = await import("path");
     if (!existsSync(join(rtDir(), "daemon.json"))) {
       const out = await import("./lib/ui/out.ts");
-      out.note(out.line("needs-you", "rt is not set up yet"), out.callout("next", ["Open mattstack.app, or run ", out.cmd("rt setup install")]));
+      out.note(out.line("needs-you", "rt is not set up yet"), out.callout("next", [`Open ${basename(trayAppPath())}, or run `, out.cmd("rt setup install")]));
     }
   }
 

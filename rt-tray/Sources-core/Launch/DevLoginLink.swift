@@ -1,9 +1,10 @@
 import Foundation
 
 public enum DevLoginLink {
-    /// mattstack://dev-logins/add?origin=<origin>. No other parameter is ever read.
+    /// mattstack://dev-logins/add?origin=<origin>, or the same under horsey://.
+    /// No other parameter is ever read.
     public static func origin(from url: URL) -> String? {
-        guard url.scheme?.lowercased() == "mattstack", url.host?.lowercased() == "dev-logins",
+        guard AppURLScheme.isApp(url), url.host?.lowercased() == "dev-logins",
               let comps = URLComponents(url: url, resolvingAgainstBaseURL: false), comps.path == "/add" else { return nil }
         let values = (comps.queryItems ?? []).filter { $0.name == "origin" }.compactMap(\.value)
         guard values.count == 1, let origin = values.first, !origin.isEmpty else { return nil }

@@ -32,6 +32,7 @@ import { dirname, join } from "path";
 import { createRealUpdateMachineSeams } from "../commands/release.ts";
 import { UserActionableError } from "../lib/errors.ts";
 import { notify } from "../lib/notifier.ts";
+import { devTrayAppPath } from "../lib/rt-paths.ts";
 import { runCapture } from "../lib/subprocess.ts";
 import { devAppStagePaths, stageLocalDevApp } from "../lib/release/dev-app-stage.ts";
 import { rebuildGuard } from "../lib/release/signing-identity.ts";
@@ -87,7 +88,7 @@ if (parsed.local) {
     const result = await stageLocalDevApp(
       {
         home: homedir(),
-        runningApp: "/Applications/mattstack-dev.app",
+        runningApp: devTrayAppPath(),
         now: () => new Date(),
         scratchDir: () => scratch,
         pathExists: existsSync,
@@ -165,7 +166,7 @@ try {
 
 if (!parsed.yes) {
   console.log(
-    `would rebuild /Applications/mattstack-dev.app from m4ttstack/mattstack ${ref} in a scratch clone, kill and replace the running dev app, relaunch it, and restart the deck helper; pass --yes to do it`,
+    `would rebuild ${devTrayAppPath()} from m4ttstack/mattstack ${ref} in a scratch clone, kill and replace the running dev app, relaunch it, and restart the deck helper; pass --yes to do it`,
   );
   process.exit(0);
 }

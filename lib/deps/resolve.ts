@@ -18,7 +18,7 @@
 import { dirname, join } from "path";
 import { appBundleRoot, bundledExec, bundledHelperPath, RT_BUNDLE_PATH } from "../bundle-layout.ts";
 import { wellKnownBinDirs } from "../bundled-tool.ts";
-import { DEV_TRAY_APP_BUNDLE, TRAY_APP_BUNDLE } from "../rt-paths.ts";
+import { DEV_TRAY_APP_BUNDLES, TRAY_APP_BUNDLES } from "../rt-paths.ts";
 import type { Probes } from "../setup/probes.ts";
 
 /** The app bundle rt runs from, else the installed active flavor (mattstack.appPath, /Applications, ~/Applications). */
@@ -28,13 +28,14 @@ export function appBundlePath(p: Pick<Probes, "exists" | "home">): string | null
 
 /**
  * Every bundle root a tagged link is allowed to point into: the active
- * flavor's resolved root, plus the two canonical /Applications locations for
- * BOTH flavors — so a link written while running as prod is still
+ * flavor's resolved root, plus every name of BOTH flavors in /Applications
+ * and ~/Applications — so a link written while running as prod is still
  * recognized as ours after a switch to dev (or vice versa), not just the
  * flavor currently resolving. Deduped; nulls (no active bundle) dropped.
  */
 function candidateBundleRoots(p: Pick<Probes, "exists" | "home">): string[] {
-  const roots = [appBundlePath(p), join("/Applications", TRAY_APP_BUNDLE), join("/Applications", DEV_TRAY_APP_BUNDLE)];
+  const names = [...TRAY_APP_BUNDLES, ...DEV_TRAY_APP_BUNDLES];
+  const roots = [appBundlePath(p), ...["/Applications", join(p.home, "Applications")].flatMap((dir) => names.map((name) => join(dir, name)))];
   return [...new Set(roots.filter((r): r is string => r !== null))];
 }
 

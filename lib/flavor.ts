@@ -63,6 +63,11 @@ export function versionBanner(
   return `rt ${version}\n${flavor}  ${app} · ${path}`;
 }
 
+/** AppleScript addresses the app by this, since its file name changes in the horsey rename and its bundle id never does. */
+export function bundleIdFor(flavor: Flavor): string {
+  return flavor === "dev" ? "com.mattstack.app.dev" : "com.mattstack.app";
+}
+
 export function otherFlavor(flavor: Flavor): Flavor {
   return flavor === "dev" ? "prod" : "dev";
 }

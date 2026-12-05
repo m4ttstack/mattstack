@@ -14,6 +14,7 @@ import { usageFailure } from "../lib/ui/usage.ts";
 import type { CommandContext } from "../lib/command-tree.ts";
 import { flagValues } from "../lib/cli-args.ts";
 import { processFlavor } from "../lib/flavor.ts";
+import { trayAppPath } from "../lib/rt-paths.ts";
 import { envelope } from "../lib/setup/contract.ts";
 import { UserActionableError, exitUserError } from "../lib/errors.ts";
 import { servicePlists } from "../lib/setup/need.ts";
@@ -43,7 +44,7 @@ interface RegisterReply {
 }
 
 function appNotRunning(json: boolean, deps: ServicesDeps): never {
-  exitUserError(new UserActionableError("app-not-running", "mattstack.app is not open", {}, { why: "rt asks it to manage background services.", next: "open -a mattstack" }), json, deps.print);
+  exitUserError(new UserActionableError("app-not-running", "mattstack.app is not open", {}, { why: "rt asks it to manage background services.", next: `open "${trayAppPath(deps.probes.exists)}"` }), json, deps.print);
 }
 
 function exitWith(deps: ServicesDeps, code: number): never {

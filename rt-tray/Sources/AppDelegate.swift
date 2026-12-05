@@ -663,11 +663,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
         } else {
             if pendingJoinCode != nil {
                 pendingJoinCode = nil
-                TrayLog.warn("mattstack://join link received but rt could not be resolved; dropping")
+                TrayLog.warn("join link received but rt could not be resolved; dropping")
             }
             if pendingDevLoginOrigin != nil {
                 pendingDevLoginOrigin = nil
-                TrayLog.warn("mattstack://dev-logins link received but rt could not be resolved; dropping")
+                TrayLog.warn("dev-logins link received but rt could not be resolved; dropping")
             }
         }
         if let request = pendingOpen {

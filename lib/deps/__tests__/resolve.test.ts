@@ -267,6 +267,13 @@ describe("bundled-tool resolution", () => {
     expect(isOurLink(p, "gh")).toBe(true);
   });
 
+  test("isOurLink accepts a link into ~/Applications/mattstack-dev.app while another bundle resolves first", () => {
+    const path = linkPath(home, "deck");
+    const target = join(home, "Applications", "mattstack-dev.app", "Contents", "Helpers", "deck");
+    const p = { ...bundleProbe(), readlink: (candidate: string) => (candidate === path ? target : null) };
+    expect(isOurLink(p, "deck")).toBe(true);
+  });
+
   test("isOurLink's docblock claim matches behavior: any path under the bundle root counts, not only Contents/Helpers or Contents/MacOS", () => {
     const path = linkPath(home, "gh");
     const p = { ...bundleProbe(), readlink: (candidate: string) => (candidate === path ? join(appRoot, "Contents", "Resources", "gh") : null) };

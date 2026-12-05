@@ -57,12 +57,7 @@ import { loadRepoIndex } from "../lib/repo-index.ts";
 import { createProjectMRs } from "../lib/daemon/project-mrs-store.ts";
 import { getStateDb } from "../lib/state/index.ts";
 import { timeAgo } from "../lib/tui/utils/label.ts";
-import { trayAppPath, installedTrayAppPath, devTrayAppPath, TRAY_APP_NAME, TRAY_APP_BUNDLE, tmpDir } from "../lib/rt-paths.ts";
-
-/** Where to point an "open it" hint: the bundle's real install location if we can find one, else the conventional ~/Applications destination. */
-function trayAppHintPath(): string {
-  return installedTrayAppPath(TRAY_APP_BUNDLE) ?? trayAppPath();
-}
+import { trayAppPath, devTrayAppPath, TRAY_APP_NAME, tmpDir } from "../lib/rt-paths.ts";
 
 // ─── Flavor identity ─────────────────────────────────────────────────────────
 
@@ -93,7 +88,7 @@ export function formatFreshnessParts(
 
 /** Bundle to point an "open it" hint at for `flavor`. */
 export function flavorHintPath(flavor: Flavor): string {
-  return flavor === "dev" ? devTrayAppPath() : trayAppHintPath();
+  return flavor === "dev" ? devTrayAppPath() : trayAppPath();
 }
 
 export function flavorMismatchBlocks(
@@ -105,7 +100,7 @@ export function flavorMismatchBlocks(
   const line = op === "stop"
     ? out.line("warn", `A ${holder.flavor} daemon is still running`, [pid, `you stopped the ${flavor} one`].filter(Boolean).join("; "))
     : out.line("warn", `A ${holder.flavor} daemon answered instead of the ${flavor} one`, pid);
-  return [line, out.callout("next", out.cmd(`open ${flavorHintPath(flavor)}`)), out.callout("note", "Quit it first if it is running.")];
+  return [line, out.callout("next", out.cmd(`open "${flavorHintPath(flavor)}"`)), out.callout("note", "Quit it first if it is running.")];
 }
 
 export function stillShuttingDownBlock(holder: { pid: number | null }): Block {
@@ -161,7 +156,7 @@ export async function install(_args: string[] = []): Promise<void> {
   } else {
     out.print(
       out.line("needs-you", `${TRAY_APP_NAME} is not open`, "open it to finish"),
-      out.callout("next", out.cmd(`open ${flavorHintPath(flavor)}`)),
+      out.callout("next", out.cmd(`open "${flavorHintPath(flavor)}"`)),
     );
   }
 
@@ -275,7 +270,7 @@ export async function start(): Promise<void> {
     return;
   }
   if (!result) {
-    out.print(out.line("needs-you", `${TRAY_APP_NAME} is not open`), out.callout("next", out.cmd(`open ${flavorHintPath(flavor)}`)));
+    out.print(out.line("needs-you", `${TRAY_APP_NAME} is not open`), out.callout("next", out.cmd(`open "${flavorHintPath(flavor)}"`)));
     return;
   }
   const up = (await withTransientStep(`Starting the ${flavor} daemon`, pollForDaemonUp)) || (await withTransientStep("It has not answered yet; restarting it", async () => {
@@ -365,7 +360,7 @@ export async function restart(): Promise<void> {
   // the same TRAY_SOCK_PATH trayQuery itself gates on, so "no reply" and
   // "no tray" can never disagree about which socket they mean.
   if (!result && !existsSync(TRAY_SOCK_PATH)) {
-    out.print(out.line("needs-you", `${TRAY_APP_NAME} is not open`), out.callout("next", out.cmd(`open ${flavorHintPath(flavor)}`)));
+    out.print(out.line("needs-you", `${TRAY_APP_NAME} is not open`), out.callout("next", out.cmd(`open "${flavorHintPath(flavor)}"`)));
     return;
   }
   const polled = await withTransientStep(`Restarting the ${flavor} daemon`, async () => {
@@ -514,7 +509,7 @@ export function tupleWarningBlocks(t: FlavorTuple): Block[] {
   if (!t.daemon || t.daemon.flavor === t.cliFlavor) return [];
   return [
     out.line("warn", `A ${t.daemon.flavor} daemon is answering this ${t.cliFlavor} rt`, t.daemon.pid ? `pid ${t.daemon.pid}` : undefined),
-    out.callout("next", out.cmd(`open ${flavorHintPath(t.cliFlavor)}`)),
+    out.callout("next", out.cmd(`open "${flavorHintPath(t.cliFlavor)}"`)),
     out.callout("note", "Quit it first if it is running."),
   ];
 }

@@ -14,7 +14,8 @@ import type { CommandContext } from "../lib/command-tree.ts";
 import { buildFlavor, daemonLabelFor, deckLabelFor, otherFlavor, type Flavor } from "../lib/flavor.ts";
 import { bundleRootFromExec, RT_BUNDLE_PATH } from "../lib/bundle-layout.ts";
 import { rtBinaryPath } from "../lib/dev-mode.ts";
-import { DEV_TRAY_APP_NAME, TRAY_APP_BUNDLE, TRAY_APP_NAME, trayAppPath } from "../lib/rt-paths.ts";
+import { TRAY_APP_BUNDLE, trayAppPath } from "../lib/rt-paths.ts";
+import { pkillTrayApp, quitTrayApp, trayAppName as appName } from "../lib/tray-quit.ts";
 import { envelope } from "../lib/setup/contract.ts";
 import { installShellIntegration } from "../lib/shell-integration.ts";
 import * as out from "../lib/ui/out.ts";
@@ -44,10 +45,6 @@ function realSeams(): TakeoverSeams {
     print: out.print,
     exit: (code) => process.exit(code),
   };
-}
-
-function appName(flavor: Flavor): string {
-  return flavor === "dev" ? DEV_TRAY_APP_NAME : TRAY_APP_NAME;
 }
 
 /** The retiring tray unregisters every agent before it answers. */
@@ -166,12 +163,10 @@ export async function flavorTakeover(args: string[], _ctx: CommandContext = {}, 
       ? `${appName(other)} retired its daemon, agents and login item`
       : `${appName(other)} did not retire (${reply.json?.error ?? (reply.status === 0 ? "no reply" : `status ${reply.status}`)}); booting ${otherDaemon} out directly`);
     if (!retired) bootout(otherDaemon);
-    spawnSync("osascript", ["-e", `tell application "${appName(other)}" to quit`], { stdio: "pipe", timeout: 3_000, env: process.env });
+    quitTrayApp(other);
+  } else {
+    pkillTrayApp(other);
   }
-  // The retired tray keeps its listener until it exits, and with its window
-  // on screen it turns an AppleScript quit into a window close; pkill is the
-  // quit that always lands.
-  spawnSync("pkill", ["-x", appName(other)], { stdio: "pipe", env: process.env });
   if (holder?.flavor === other) {
     const gone = await waitUntilGone(TRAY_SOCK_PATH, otherDaemon);
     lines.push(gone ? `${appName(other)} quit` : `${appName(other)} did not fully quit in time`);

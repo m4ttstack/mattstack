@@ -15,9 +15,9 @@ import { UserActionableError } from "../errors.ts";
 import type { RunResult } from "../subprocess.ts";
 import {
   DEV_APP_ANCHOR,
-  DEV_APP_PATH,
-  PROD_APP_PATH,
+  bundleInDir,
   execTail,
+  installedAppPath,
   pgrepPids,
   replaceApp,
   swapDevApp,
@@ -78,8 +78,8 @@ export const CHAT_ROOM = "rt";
 const DEV_DECK_LABEL = "com.mattstack.deck.dev";
 
 /** The deck serving this Mac is the bundle's own; a `deck` on PATH can be a stale hand install. */
-function bundleDeck(devNotRunning: boolean): string {
-  return `${devNotRunning ? PROD_APP_PATH : DEV_APP_PATH}/Contents/Helpers/deck`;
+async function bundleDeck(seams: UpdateMachineSeams, devNotRunning: boolean): Promise<string> {
+  return `${await installedAppPath(seams, devNotRunning ? "prod" : "dev")}/Contents/Helpers/deck`;
 }
 
 const PROD_APP_LABEL = "prod app update";
@@ -438,10 +438,16 @@ async function runProdAppLeg(seams: UpdateMachineSeams, ctx: ReleaseContext): Pr
   try {
     if (!mountPoint) return errorLeg("prod-app", PROD_APP_LABEL, "hdiutil attach succeeded but its plist named no mount point");
 
-    const replaceFailure = await replaceApp(seams, `${mountPoint}/mattstack.app`, PROD_APP_PATH);
+    const newApp = await bundleInDir(seams, mountPoint, "prod");
+    if (!newApp) return errorLeg("prod-app", PROD_APP_LABEL, `no app in the disk image at ${mountPoint}`);
+
+    // Over whichever name is on disk, never beside it: two bundles with one
+    // bundle id confuse LaunchServices and the login items.
+    const dest = await installedAppPath(seams, "prod");
+    const replaceFailure = await replaceApp(seams, newApp, dest);
     if (replaceFailure) return errorLeg("prod-app", PROD_APP_LABEL, replaceFailure.error);
 
-    return okLeg("prod-app", PROD_APP_LABEL, `${PROD_APP_PATH} replaced with ${ctx.tag} (sha256 verified)`);
+    return okLeg("prod-app", PROD_APP_LABEL, `${dest} replaced with ${ctx.tag} (sha256 verified)`);
   } finally {
     if (detachTarget) await seams.exec(["hdiutil", "detach", detachTarget, "-quiet"]);
   }
@@ -492,12 +498,15 @@ async function runDevBundleLeg(
   const wasRunningBefore = (await pgrepPids(seams, DEV_APP_ANCHOR)).length > 0;
   if (!wasRunningBefore) onNotRunning();
 
-  const swap = await swapDevApp(seams, `${bundleDir}/rt-tray/mattstack-dev.app`);
+  const built = await bundleInDir(seams, `${bundleDir}/rt-tray`, "dev");
+  if (!built) return errorLeg("dev-bundle", DEV_BUNDLE_LABEL, `build.sh dev left no dev app in ${bundleDir}/rt-tray`);
+  const dest = await installedAppPath(seams, "dev");
+  const swap = await swapDevApp(seams, built, dest);
   if (!swap.ok) return errorLeg("dev-bundle", DEV_BUNDLE_LABEL, swap.error);
   if (!swap.wasRunning) {
-    return okLeg("dev-bundle", DEV_BUNDLE_LABEL, `${DEV_APP_PATH} rebuilt at ${ctx.sha.slice(0, 12)}; not relaunched, it was not running`);
+    return okLeg("dev-bundle", DEV_BUNDLE_LABEL, `${dest} rebuilt at ${ctx.sha.slice(0, 12)}; not relaunched, it was not running`);
   }
-  return okLeg("dev-bundle", DEV_BUNDLE_LABEL, `${DEV_APP_PATH} rebuilt at ${ctx.sha.slice(0, 12)} and relaunched (pid ${swap.pid})`);
+  return okLeg("dev-bundle", DEV_BUNDLE_LABEL, `${dest} rebuilt at ${ctx.sha.slice(0, 12)} and relaunched (pid ${swap.pid})`);
 }
 
 /** The ref lands in a gh api URL path, so anything shaped like a path
@@ -536,7 +545,7 @@ export async function runDevAppRebuild(seams: UpdateMachineSeams, ref: string): 
   // ~/Documents). Retry only while the restarted deck is not answering:
   // restart --managed also fails when one app fails, and retrying that would
   // re-kill every healthy app each time.
-  const deckCli = bundleDeck(false);
+  const deckCli = await bundleDeck(seams, false);
   for (let attempt = 0; attempt < 30; attempt++) {
     if ((await seams.exec([deckCli, "list"])).exitCode === 0) break;
     await seams.sleep(1000);
@@ -736,7 +745,7 @@ async function runVerifyLeg(
 ): Promise<LegResult> {
   const problems: string[] = [];
 
-  const plist = await seams.exec(["defaults", "read", `${PROD_APP_PATH}/Contents/Info.plist`, "CFBundleShortVersionString"]);
+  const plist = await seams.exec(["defaults", "read", `${await installedAppPath(seams, "prod")}/Contents/Info.plist`, "CFBundleShortVersionString"]);
   const prodVersion = plist.stdout.trim();
   if (plist.exitCode !== 0 || prodVersion !== ctx.ver) problems.push(`prod app is ${prodVersion || "unknown"}, expected ${ctx.ver}`);
 
@@ -755,7 +764,7 @@ async function runVerifyLeg(
     }
   }
 
-  const deck = bundleDeck(devNotRunning);
+  const deck = await bundleDeck(seams, devNotRunning);
   const deckVersion = (await seams.exec([deck, "--version"])).stdout.trim();
   try {
     const deckAtTag = await deckVersionAtTag(seams, ctx.tag);
@@ -919,7 +928,7 @@ export async function runUpdateMachine(seams: UpdateMachineSeams, options: Updat
   let witness: RestartWitness | null = null;
   await runGatedLeg("served-suite", SERVED_SUITE_LABEL, async () => {
     const checkoutSynced = legs.find((l) => l.id === "checkout-sync")?.status === "ok";
-    const { result, witness: w } = await runServedSuiteLeg(seams, bundleDeck(devNotRunning), checkoutSynced);
+    const { result, witness: w } = await runServedSuiteLeg(seams, await bundleDeck(seams, devNotRunning), checkoutSynced);
     witness = w;
     return result;
   });
