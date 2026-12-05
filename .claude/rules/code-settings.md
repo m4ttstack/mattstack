@@ -32,19 +32,19 @@ a first timeout. Any failure gives that key what the host computes with no
 team code, with a warning, for five minutes or until the `.js` changes;
 then the key runs again, so it retries at most once per five minutes.
 
-The board owns three: `board.code.ready`, `board.code.authorTurn` and
-`board.code.reviewerTurn`, team scope only. `board.code.ready` returns a
+The board owns two, team scope only. `board.code.ready` returns a
 `ReadyConfig`, `{ ready, actions }`: the Ready mark's reason (or null) and
 the actions Set to ready carries out; one action outside the menu makes the
-whole result the wrong shape. Until a team has code for one, the board
-computes it from the old keys (`board.ready` and `board.readyActions` for
-ready, `board.turn` for the two turns) as before. A failing ready function
-keeps the old settings' reason with no actions, and a Set to ready click
-while it fails still sets the MR ready, skips the team's actions and says
-why. `rt settings code convert` writes
-a team's old values as code (both ready keys as one function), skips a key
-that already has code, and leaves the old keys in the team store; a later
-release retires them.
+whole result the wrong shape. `board.code.turn` returns a `TurnConfig`,
+`{ author, reviewer }`: why the author moves next and why this board's user,
+as a reviewer, moves next, each a reason or null. Team code is the only way
+to configure ready and turn: until a team has code for a key, the board runs
+its built-in function (`src/code/defaults/`, run on the host by
+`code/builtin.ts`). A failing ready function keeps the built-in reason with
+no actions, and a Set to ready click while it fails still sets the MR ready,
+skips the team's actions and says why. The old plain keys (`board.ready`,
+`board.readyActions`, `board.turn`) are retired: a store that still holds
+them is skipped silently (`RETIRED_KEYS`).
 
 Warnings reach the board as `codeWarnings`; the server drops `ownersOnly`
 ones for anyone who cannot write the team's code (`code/viewer.ts`), and
