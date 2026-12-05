@@ -4,7 +4,6 @@ paths:
   - "apps/board/src/code/**"
   - "packages/rt-client/src/settings/code.ts"
   - "apps/console/src/server/codeSettings.ts"
-  - "commands/settings-code.ts"
 ---
 
 # Code settings

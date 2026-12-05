@@ -45,7 +45,14 @@ describe("recognize", () => {
   });
 
   test("a list of enum values is a leaf of options, with its labels and what unset means", () => {
-    const r = recognize(schemaOf("board.turn"));
+    const turn = ["threads", "changesRequested", "conflicts", "rebase", "ciFailing", "readyToMerge"];
+    const r = recognize({
+      type: "object",
+      properties: {
+        author: { type: "array", items: { type: "string", enum: turn }, labels: { threads: "Unanswered comments" }, default: turn },
+        reviewer: { type: "array", items: { type: "string", enum: ["assigned", "approvalReset", "repliedThreads"] } },
+      },
+    });
     expect(r.kind).toBe("leaves");
     if (r.kind !== "leaves") return;
     const author = r.fields.author;

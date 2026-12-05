@@ -74,6 +74,7 @@ const FAST_PATH_FILES = new Set(["RELEASE_NOTES.md"]);
  * graph and rt's own imports, so a new consumer outside the fast path fails CI.
  */
 export const SERVED_ONLY_PACKAGES: Readonly<Record<string, readonly (typeof SERVE_ONLY_APPS)[number][]>> = {
+  "code-settings": ["board", "console"],
   "gate-kit": ["board", "console"],
   tokyo: ["boxscore", "chat", "console"],
   ui: ["boxscore", "chat", "console"],
