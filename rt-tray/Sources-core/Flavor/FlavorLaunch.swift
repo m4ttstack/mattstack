@@ -135,8 +135,8 @@ public struct DevSourceConfig: Equatable, Sendable {
 /// Which app a takeover pointed ~/.local/bin/rt at, only when that is
 /// unmistakable: the dev takeover writes a script whose second line is the
 /// dev-mode marker (lib/dev-mode.ts DEV_MODE_TAG), the prod takeover links
-/// an absolute path to a `horsey.app` or `mattstack.app` bundle's compiled rt. Everything
-/// else, a legacy markerless wrapper included, is nobody's.
+/// an absolute path to a `horsey.app` or `mattstack.app` bundle's compiled
+/// rt. Everything else, a legacy markerless wrapper included, is nobody's.
 public enum RtLinkOwner {
     public static let devWrapperTag = "# mattstack-dev-mode"
 
