@@ -9,16 +9,10 @@ export type CodeRow = {
   state: string | null;
 };
 
-/** An old key's replacement: the code keys whose team code replaces it, and those that still use it. */
-export type Replacement = { by: string[]; still: string[] };
+/** GET /api/settings/code: the team's code settings. */
+export type CodeList = { settings: CodeRow[] };
 
-/** GET /api/settings/code: the code settings, and the old keys their code replaces. */
-export type CodeList = {
-  settings: CodeRow[];
-  replaced: Record<string, Replacement>;
-};
-
-// One read per team, shared by the Team code rows and the old keys' rows.
+// One read per team, shared by the Team code rows.
 // A failed read is dropped, so the next mount or a retry asks again.
 const reads = new Map<string, Promise<CodeList>>();
 const listeners = new Set<() => void>();
@@ -33,10 +27,7 @@ function read(team: string | null): Promise<CodeList> {
         if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
         return r.json() as Promise<Partial<CodeList>>;
       })
-      .then(body => ({
-        settings: body.settings ?? [],
-        replaced: body.replaced ?? {},
-      }));
+      .then(body => ({ settings: body.settings ?? [] }));
     mine.catch(() => {
       if (reads.get(slot) === mine) reads.delete(slot);
     });

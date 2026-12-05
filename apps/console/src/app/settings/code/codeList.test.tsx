@@ -28,7 +28,7 @@ describe('useCodeList', () => {
   it('a failed read is an error, not an empty list, and is read again on retry', async () => {
     answers = [
       () => new Response('{"error":"down"}', { status: 503 }),
-      () => new Response(JSON.stringify({ settings: [ROW], replaced: {} })),
+      () => new Response(JSON.stringify({ settings: [ROW] })),
     ];
     const { result } = renderHook(() => useCodeList('web'));
     await waitFor(() => expect(result.current.failed).toBe(true));
@@ -44,14 +44,14 @@ describe('useCodeList', () => {
       () => {
         throw new TypeError('network');
       },
-      () => new Response(JSON.stringify({ settings: [], replaced: {} })),
+      () => new Response(JSON.stringify({ settings: [] })),
     ];
     const first = renderHook(() => useCodeList('web'));
     await waitFor(() => expect(first.result.current.failed).toBe(true));
     first.unmount();
     const second = renderHook(() => useCodeList('web'));
     await waitFor(() =>
-      expect(second.result.current.list).toEqual({ settings: [], replaced: {} })
+      expect(second.result.current.list).toEqual({ settings: [] })
     );
     expect(second.result.current.failed).toBe(false);
   });
