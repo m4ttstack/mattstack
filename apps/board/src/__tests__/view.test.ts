@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { legacyRowCode } from '../code/legacy.ts';
+import { builtinRowCode } from '../code/builtin.ts';
 import type { RowCode } from '../code/types.ts';
 import type { TabConfig } from '../config.ts';
 import type { BoardMR, BoardSyncError } from '../data.ts';
@@ -60,13 +60,9 @@ function mr(overrides: Partial<BoardMR>): BoardMR {
   } as unknown as BoardMR;
 }
 
-/** A served row: the built-in results under default settings, unless a test names its own. */
+/** A served row: the built-in results, unless a test names its own. */
 function served<M extends BoardMR>(row: M, code: Partial<RowCode> = {}) {
-  const builtIn = legacyRowCode(
-    row as never,
-    { me: null, now: '2026-07-02T00:00:00Z', roster: [] },
-    { ready: undefined, readyActions: undefined, turn: undefined }
-  );
+  const builtIn = builtinRowCode(row as never, { me: null, now: '2026-07-02T00:00:00Z', roster: [] });
   return { ...row, code: { ...builtIn, ...code } };
 }
 

@@ -1,19 +1,9 @@
 /// <reference path="./api.d.ts" />
-// Wires the code runner into the board server: the settings it reads, the
+// Wires the code runner into the board server: the team code it reads, the
 // runner fixture mode uses, and the code attached to every served row.
 import { loadSandbox } from '@mattstack/code-settings/sandbox';
-import {
-  getSetting,
-  readCode,
-  teamBoardSettings,
-  type CodeRead,
-} from '@mattstack/rt-client';
-import {
-  legacyRowCode,
-  readyCanMatch,
-  resolveReadyRules,
-  type LegacyRaw,
-} from './legacy.ts';
+import { readCode, type CodeRead } from '@mattstack/rt-client';
+import { builtinRowCode } from './builtin.ts';
 import {
   createCodeRunner,
   rowKey,
@@ -23,70 +13,16 @@ import {
 import type { ServedRow } from './to-code-mr.ts';
 import { NO_CODE, type RowCode } from './types.ts';
 
-const LEGACY_KEYS = {
-  ready: 'board.ready',
-  readyActions: 'board.readyActions',
-  turn: 'board.turn',
-} as const;
-
 const warnedKeys = new Set<string>();
-
-/** Test-only: lets a test watch the once-per-key warning. */
-export function resetLegacyWarnings(): void {
-  warnedKeys.clear();
-}
 
 function warnOnce(key: string, err: unknown): void {
   if (warnedKeys.has(key)) return;
   warnedKeys.add(key);
-  console.warn(`board: ${key} unavailable, using its default`, err);
-}
-
-/** Read per request, never cached, so a `rt settings set` lands on the next
-    poll. A key that cannot be read reads as unset, which is its default. */
-export function readLegacySettings(
-  resolve: (key: string) => { value: unknown } = key =>
-    getSetting<unknown>(key),
-  warn: (key: string, err: unknown) => void = warnOnce
-): LegacyRaw {
-  const read = (key: string): unknown => {
-    try {
-      return resolve(key).value;
-    } catch (err) {
-      warn(key, err);
-      return undefined;
-    }
-  };
-  return {
-    ready: read(LEGACY_KEYS.ready),
-    readyActions: read(LEGACY_KEYS.readyActions),
-    turn: read(LEGACY_KEYS.turn),
-  };
-}
-
-const NOTHING_SET: LegacyRaw = {
-  ready: undefined,
-  readyActions: undefined,
-  turn: undefined,
-};
-
-/** The old settings as the active team's own store holds them: what
-    `rt settings code convert` reads. A store that cannot be read reads as
-    nothing set, which asks owners for nothing. */
-export function readTeamLegacySettings(
-  read: () => LegacyRaw = () => teamBoardSettings(),
-  warn: (key: string, err: unknown) => void = warnOnce
-): LegacyRaw {
-  try {
-    return read();
-  } catch (err) {
-    warn('board.code', err);
-    return NOTHING_SET;
-  }
+  console.warn(`board: ${key} unavailable, using the built-in function`, err);
 }
 
 /** Logs a broken read once and lets the runner see it: the runner runs the
-    old computation for that key and never reads it as a key without code. */
+    built-in function for that key. */
 function readCodeLogged(key: string): CodeRead {
   try {
     return readCode(key);
@@ -99,22 +35,14 @@ function readCodeLogged(key: string): CodeRead {
 export function createBoardCodeRunner(): CodeRunner {
   return createCodeRunner({
     readCode: readCodeLogged,
-    readLegacy: () => readLegacySettings(),
-    readTeamLegacy: () => readTeamLegacySettings(),
     sandbox: loadSandbox,
   });
 }
 
-/** Fixture mode reads no settings and runs no team code: every row gets the
-    built-in results under default settings. */
+/** Fixture mode runs no team code: every row gets the built-in results. */
 export function fixtureCodeRunner(): CodeRunner {
   return createCodeRunner({
     readCode: () => ({ kind: 'none' }),
-    readLegacy: () => ({
-      ready: undefined,
-      readyActions: undefined,
-      turn: undefined,
-    }),
     sandbox: () => Promise.reject(new Error('fixture mode runs no team code')),
   });
 }
@@ -133,12 +61,13 @@ export function codeCtx(o: {
 
 /** `readyCanMatch` says whether the Ready and Not ready chips can mean
     anything: team code cannot be inspected, so it is true when team code
-    answered ready; otherwise it is the old rule's answer on this board. */
+    answered ready; otherwise the built-in function, which reads a Slack
+    post, decides, so it is whether this board posts to Slack. */
 export async function attachCode<T extends ServedRow>(
   runner: CodeRunner,
   rows: T[],
   ctx: CodeCtx,
-  opts: { slackEnabled?: boolean; readLegacy?: () => LegacyRaw } = {}
+  opts: { slackEnabled?: boolean } = {}
 ): Promise<{
   mrs: (T & { code: RowCode })[];
   codeWarnings: CodeWarning[];
@@ -159,17 +88,13 @@ export async function attachCode<T extends ServedRow>(
         ownersOnly: false,
       },
     ];
-    // The old settings' results still stand; only when those cannot be read
-    // either does a row show nothing.
+    // The built-in results still stand; only when those fail too does a row
+    // show nothing.
     try {
-      const raw = (opts.readLegacy ?? (() => readLegacySettings()))();
       return {
-        mrs: rows.map(row => ({ ...row, code: legacyRowCode(row, ctx, raw) })),
+        mrs: rows.map(row => ({ ...row, code: builtinRowCode(row, ctx) })),
         codeWarnings,
-        readyCanMatch: readyCanMatch(
-          resolveReadyRules(raw.ready, raw.readyActions),
-          !!opts.slackEnabled
-        ),
+        readyCanMatch: !!opts.slackEnabled,
       };
     } catch {
       return {
@@ -179,19 +104,14 @@ export async function attachCode<T extends ServedRow>(
       };
     }
   }
-  const { byUrl, warnings, teamKeys, legacy } = evaluation;
+  const { byUrl, warnings, teamKeys } = evaluation;
   return {
     mrs: rows.map((row, i) => ({
       ...row,
       code: byUrl.get(rowKey(row, i)) ?? NO_CODE,
     })),
     codeWarnings: warnings,
-    readyCanMatch:
-      teamKeys.has('board.code.ready') ||
-      readyCanMatch(
-        resolveReadyRules(legacy.ready, legacy.readyActions),
-        !!opts.slackEnabled
-      ),
+    readyCanMatch: teamKeys.has('board.code.ready') || !!opts.slackEnabled,
   };
 }
 
@@ -200,7 +120,7 @@ export type ReadyPlanAnswer =
   | { ok: false; message: string };
 
 /** The plan Set to ready carries out for one served row: the actions of
-    the team's ready function, or the old settings' plan. While the team's
+    the team's ready function, or the built-in function's plan. While the team's
     ready code fails the plan is empty and `skipped` says why, so the click
     still sets the MR ready and runs none of the team's actions. */
 export async function readyPlanFor(

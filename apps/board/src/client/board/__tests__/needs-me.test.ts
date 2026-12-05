@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { legacyRowCode } from '../../../code/legacy.ts';
+import { builtinRowCode } from '../../../code/builtin.ts';
 import type { RowCode } from '../../../code/types.ts';
 import type { BoardMRWithReview } from '../../types.ts';
 import { needOf } from '../needs-me.ts';
@@ -29,11 +29,7 @@ function mr(over: Over = {}): BoardMRWithReview {
     ? row
     : {
         ...row,
-        code: legacyRowCode(
-          row,
-          { me: ME, now: new Date(NOW).toISOString(), roster: [] },
-          { ready: undefined, readyActions: undefined, turn: undefined }
-        ),
+        code: builtinRowCode(row, { me: ME, now: new Date(NOW).toISOString(), roster: [] }),
       };
 }
 const withCode = (m: BoardMRWithReview, code: Partial<RowCode>) =>
@@ -236,7 +232,7 @@ describe("needOf: someone else's MR", () => {
   });
 });
 
-describe('needOf: driven by board.turn', () => {
+describe('needOf: driven by the turn code', () => {
   test('unassigned reviewer whose thread the author answered: re-review', () => {
     expect(
       need(mr({ myThreads: { awaiting: 0, replied: 1, resolved: 2 } }))

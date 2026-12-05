@@ -3,26 +3,22 @@ import { describe, expect, spyOn, test } from 'bun:test';
 
 import { compileCode } from '@mattstack/code-settings/check';
 import { loadSandbox } from '@mattstack/code-settings/sandbox';
-import { getDef } from '@mattstack/rt-client';
 import type { ReadyPorts } from '../ready-actions.ts';
 import { runReadyActions } from '../ready-actions.ts';
-import { ALL_TURN } from '../turn.ts';
 import {
   attachCode,
   codeCtx,
   fixtureCodeRunner,
-  readLegacySettings,
-  readTeamLegacySettings,
   readyPlanFor,
-  resetLegacyWarnings,
 } from './attach.ts';
+import { builtinRowCode } from './builtin.ts';
 import { fixtureRow } from './fixtures.ts';
-import { legacyRowCode } from './legacy.ts';
 import {
   createCodeRunner,
   type CodeRunner,
   type CodeWarning,
 } from './runner.ts';
+import type { ServedRow } from './to-code-mr.ts';
 import { codeOf, NO_CODE, type RowCode } from './types.ts';
 
 const CTX: CodeCtx = {
@@ -49,12 +45,11 @@ function stubRunner(over: Partial<CodeRunner> = {}): CodeRunner {
       ),
       warnings: [WARNING],
       teamKeys: new Set(),
-      legacy: { ready: undefined, readyActions: undefined, turn: undefined },
     }),
     runOne: async () => ({
       ok: true,
       value: { ready: null, actions: [] },
-      source: 'legacy',
+      source: 'builtin',
     }),
     ...over,
   };
@@ -77,7 +72,6 @@ describe('attachCode', () => {
         byUrl: new Map(),
         warnings: [],
         teamKeys: new Set(),
-        legacy: { ready: undefined, readyActions: undefined, turn: undefined },
       }),
     });
     const { mrs } = await attachCode(runner, [fixtureRow()], CTX);
@@ -86,36 +80,15 @@ describe('attachCode', () => {
 });
 
 describe('readyCanMatch', () => {
-  const legacyOnly = (ready: unknown, readyActions: unknown = []) =>
-    stubRunner({
-      evaluate: async () => ({
-        byUrl: new Map(),
-        warnings: [],
-        teamKeys: new Set(),
-        legacy: { ready, readyActions, turn: undefined },
-      }),
-    });
-
   test('the built-in check is a Slack post, so it can match only with Slack on', async () => {
-    const off = await attachCode(legacyOnly(undefined), [], CTX, {
+    const off = await attachCode(stubRunner(), [], CTX, {
       slackEnabled: false,
     });
     expect(off.readyCanMatch).toBe(false);
-    const on = await attachCode(legacyOnly(undefined), [], CTX, {
+    const on = await attachCode(stubRunner(), [], CTX, {
       slackEnabled: true,
     });
     expect(on.readyCanMatch).toBe(true);
-  });
-
-  test('an old label rule can match without Slack once the team names labels', async () => {
-    const labels = [{ kind: 'label', names: ['ready-for-review'] }];
-    const r = await attachCode(
-      legacyOnly({ signals: ['label'] }, labels),
-      [],
-      CTX,
-      { slackEnabled: false }
-    );
-    expect(r.readyCanMatch).toBe(true);
   });
 
   test('when team code answered ready, the board cannot tell, so the chips show', async () => {
@@ -124,7 +97,6 @@ describe('readyCanMatch', () => {
         byUrl: new Map(),
         warnings: [],
         teamKeys: new Set(['board.code.ready' as const]),
-        legacy: { ready: undefined, readyActions: undefined, turn: undefined },
       }),
     });
     const r = await attachCode(runner, [], CTX, { slackEnabled: false });
@@ -161,7 +133,7 @@ describe('codeCtx', () => {
 });
 
 describe('fixtureCodeRunner', () => {
-  test('fixture rows get the built-in results from default settings', async () => {
+  test('fixture rows get the built-in results', async () => {
     const posted = { ...fixtureRow(), slack: { posted: true } } as never;
     const quiet = fixtureRow({
       threadSummary: { awaiting: 2, replied: 0, resolved: 0 },
@@ -178,91 +150,7 @@ describe('fixtureCodeRunner', () => {
   });
 });
 
-describe('readLegacySettings', () => {
-  test('reads board.ready, board.readyActions and board.turn', () => {
-    const seen: string[] = [];
-    const raw = readLegacySettings((key: string) => {
-      seen.push(key);
-      return { value: `${key}-value` } as never;
-    });
-    expect(raw).toEqual({
-      ready: 'board.ready-value',
-      readyActions: 'board.readyActions-value',
-      turn: 'board.turn-value',
-    });
-    expect(seen.sort()).toEqual([
-      'board.ready',
-      'board.readyActions',
-      'board.turn',
-    ]);
-  });
-
-  test('a key that cannot be read falls back to its default, and the others still read', () => {
-    const raw = readLegacySettings(
-      (key: string) => {
-        if (key === 'board.turn') throw new Error('malformed store');
-        return { value: [] } as never;
-      },
-      () => {}
-    );
-    expect(raw).toEqual({ ready: [], readyActions: [], turn: undefined });
-  });
-});
-
-describe('readTeamLegacySettings', () => {
-  test("passes the team store's values through", () => {
-    const team = {
-      ready: { signals: ['label'] },
-      readyActions: undefined,
-      turn: { reviewer: [] },
-    };
-    expect(readTeamLegacySettings(() => team)).toEqual(team);
-  });
-
-  test('a store that cannot be read reads as nothing set, and warns', () => {
-    const warned: string[] = [];
-    const raw = readTeamLegacySettings(
-      () => {
-        throw new Error('malformed store');
-      },
-      key => void warned.push(key)
-    );
-    expect(raw).toEqual({
-      ready: undefined,
-      readyActions: undefined,
-      turn: undefined,
-    });
-    expect(warned).toEqual(['board.code']);
-  });
-});
-
-describe('the old settings the built-in path reads', () => {
-  test("board.ready's registry default is a Slack post only", () => {
-    expect(getDef('board.ready')!.default).toEqual({ signals: ['slackPost'] });
-  });
-  test("board.turn's registry default is every signal", () => {
-    expect(getDef('board.turn')!.default).toEqual(ALL_TURN);
-  });
-  test('a key that cannot be read warns once, not on every poll', () => {
-    resetLegacyWarnings();
-    const warn = spyOn(console, 'warn').mockImplementation(() => {});
-    const throwing = (key: string) => {
-      if (key === 'board.readyActions') throw new Error('unknown key');
-      return { value: undefined };
-    };
-    readLegacySettings(throwing);
-    readLegacySettings(throwing);
-    expect(warn).toHaveBeenCalledTimes(1);
-    warn.mockRestore();
-  });
-});
-
 describe('attachCode when the runner itself fails', () => {
-  const NOTHING = {
-    ready: undefined,
-    readyActions: undefined,
-    turn: undefined,
-  };
   const throwing = stubRunner({
     evaluate: async () => {
       throw new Error('host side broke');
@@ -275,31 +163,26 @@ describe('attachCode when the runner itself fails', () => {
     ownersOnly: false,
   } as const;
 
-  test("every row gets the old settings' results and one warning says why", async () => {
+  test('every row gets the built-in results and one warning says why', async () => {
     const error = spyOn(console, 'error').mockImplementation(() => {});
     const rows = [
       { ...fixtureRow(), slack: { posted: true } } as never,
       fixtureRow(),
     ];
-    const r = await attachCode(throwing, rows, CTX, {
-      slackEnabled: true,
-      readLegacy: () => NOTHING,
-    });
+    const r = await attachCode(throwing, rows, CTX, { slackEnabled: true });
     expect(r.mrs.map(m => m.code)).toEqual(
-      rows.map(row => legacyRowCode(row, CTX, NOTHING))
+      rows.map(row => builtinRowCode(row, CTX))
     );
     expect(r.codeWarnings).toEqual([WARNED]);
     expect(r.readyCanMatch).toBe(true);
     error.mockRestore();
   });
 
-  test('when the old settings cannot be read either, rows read as NO_CODE and nothing can be ready', async () => {
+  test('when the built-in functions fail too, rows read as NO_CODE and nothing can be ready', async () => {
     const error = spyOn(console, 'error').mockImplementation(() => {});
-    const r = await attachCode(throwing, [fixtureRow()], CTX, {
+    // A row with none of its fields: the built-in functions cannot read it.
+    const r = await attachCode(throwing, [{} as ServedRow], CTX, {
       slackEnabled: true,
-      readLegacy: () => {
-        throw new Error('store unreadable');
-      },
     });
     expect(r.mrs.map(m => m.code)).toEqual([NO_CODE]);
     expect(r.codeWarnings).toEqual([WARNED]);
@@ -411,12 +294,6 @@ describe('readyPlanFor with a failing ready function', () => {
   const THROWS = compileCode(
     "export default function (): ReadyConfig {\n  throw new Error('no ready today');\n}\n"
   );
-  const OLD = {
-    ready: { signals: ['notDraft'] },
-    readyActions: [{ kind: 'label', names: ['Ready'] }, { kind: 'slack' }],
-    turn: undefined,
-  };
-
   test('a click while the ready code fails clears draft only and says why, also inside the window', async () => {
     if (!THROWS.ok) throw new Error('did not compile');
     const runner = createCodeRunner({
@@ -429,7 +306,6 @@ describe('readyPlanFor with a failing ready function', () => {
               team: 'widgets',
             }
           : { kind: 'none' },
-      readLegacy: () => OLD,
       sandbox: loadSandbox,
       log: () => {},
     });
@@ -470,14 +346,8 @@ describe('readyPlanFor with a failing ready function', () => {
 
 describe('rows with no url', () => {
   test('each keeps its own result', async () => {
-    const NOTHING = {
-      ready: undefined,
-      readyActions: undefined,
-      turn: undefined,
-    };
     const runner = createCodeRunner({
       readCode: () => ({ kind: 'none' }),
-      readLegacy: () => NOTHING,
       sandbox: loadSandbox,
     });
     const posted = {

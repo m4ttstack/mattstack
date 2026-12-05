@@ -53,7 +53,7 @@ test('a function that fell back gets a bad banner naming it, with the error unde
     '⚠ waiting on author code failed'
   );
   expect(banner!.querySelector('.tui-banner-detail')!.textContent).toBe(
-    'TypeError: boom. Using the old settings for now.'
+    'TypeError: boom. Using the built-in function for now.'
   );
 });
 
@@ -67,25 +67,7 @@ test('a failing ready function says Set to ready skips the team actions meanwhil
     },
   ]);
   expect(banner!.querySelector('.tui-banner-detail')!.textContent).toBe(
-    "Stopped after 50 ms. Using the old settings for now. Set to ready skips the team's actions."
-  );
-});
-
-test("the owners' note says the old settings can move to code, with the command", () => {
-  const [banner] = show([
-    {
-      key: 'board.code',
-      kind: 'convert',
-      message: 'can move',
-      ownersOnly: true,
-    },
-  ]);
-  expect(banner!.getAttribute('data-intent')).toBeNull();
-  expect(banner!.querySelector('.tui-banner-title')!.textContent).toBe(
-    'ready and turn settings can move to code'
-  );
-  expect(banner!.querySelector('code')!.textContent).toBe(
-    'rt settings code convert'
+    "Stopped after 50 ms. Using the built-in function for now. Set to ready skips the team's actions."
   );
 });
 
@@ -180,8 +162,8 @@ test('a runner message without a full stop gets one before the fallback line', (
   expect(
     banners.map(b => b.querySelector('.tui-banner-detail')!.textContent)
   ).toEqual([
-    "Stopped after 50 ms. Using the old settings for now. Set to ready skips the team's actions.",
-    'Is mr.threads loaded? Using the old settings for now.',
+    "Stopped after 50 ms. Using the built-in function for now. Set to ready skips the team's actions.",
+    'Is mr.threads loaded? Using the built-in function for now.',
   ]);
 });
 

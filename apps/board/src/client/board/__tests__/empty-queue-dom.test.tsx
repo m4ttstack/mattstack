@@ -530,7 +530,7 @@ test('Settings opens console at the top of the board group, and a save there rel
           data: {
             source: 'mattstack-settings-embed',
             type: 'saved',
-            key: 'board.turn',
+            key: 'board.staleAfterDays',
             group: 'board',
           },
           source: frame.contentWindow,

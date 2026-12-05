@@ -4,7 +4,7 @@ import { describe, expect, test } from 'bun:test';
 import { compileCode } from '@mattstack/code-settings/check';
 import { loadSandbox } from '@mattstack/code-settings/sandbox';
 import { FIXTURE_ROWS } from './fixtures.ts';
-import { legacyRowCode } from './legacy.ts';
+import { builtinRowCode } from './builtin.ts';
 import { codePreviewResponse, PREVIEW_BODY_MAX } from './preview.ts';
 import type { ServedRow } from './to-code-mr.ts';
 import type { RowCode } from './types.ts';
@@ -19,11 +19,7 @@ const CTX: CodeCtx = {
 const ROWS: (ServedRow & { code: RowCode })[] = FIXTURE_ROWS.slice(0, 6).map(
   row => ({
     ...row,
-    code: legacyRowCode(row, CTX, {
-      ready: undefined,
-      readyActions: undefined,
-      turn: undefined,
-    }),
+    code: builtinRowCode(row, CTX),
   })
 );
 
