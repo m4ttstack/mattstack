@@ -15,8 +15,14 @@ import { pluginRootOf, pluginSkillDirs } from '../shared/pluginRoot';
 import {
   basePathspec,
   baseScopesFor,
+  mapDiffPaths,
+  orgPathspec,
+  orgScopeFor,
   rewriteDiffPaths,
+  secretExcludes,
+  secretPathspecs,
   toBaseCoordinate,
+  toOrgCoordinate,
   type BaseScope,
 } from './baseScopes';
 import type { BlocksPayload } from './blocksPayload';
@@ -442,8 +448,8 @@ interface SkillsDiscardResponse {
 interface SkillsRuntimeFacts {
   /** Paths `git status` reported as changed within `scope`, relative to the
       REPOSITORY ROOT (the same frame `--name-only` uses), capped. A path in
-      an org base fill the verb binds is named `base:<name>/<path>`. Null
-      when status did not answer. */
+      an org base pack is named `base:<name>/<path>`, any other path in the
+      org folder `org:<path>`. Null when status did not answer. */
   dirtyFiles: string[] | null;
   /** True when `dirtyFiles` was cut to the cap. */
   moreDirtyFiles: boolean;
@@ -463,8 +469,9 @@ interface SkillsHistoryResponse {
   /** The pathspec the log was scoped to, relative to `packDir`; a block's
       files, space-separated, when the request named them. */
   scope: string;
-  /** The `:(top,literal)` pathspecs of the org base fill folders the verb binds,
-      added after `scope`. Absent when there are none. */
+  /** The `:(top,literal)` pathspecs added after `scope`: the org folder
+      beside the pack's `teams` folder for the whole-pack view, else the org
+      base fill folders the verb binds. Absent when there are none. */
   basePathspecs?: string[];
   verb: string | null;
   /** The bound actually applied, which is the requested one clamped. */
@@ -494,12 +501,17 @@ interface SkillsDiffResponse {
   truncated: boolean;
   /** Unified diff text, verbatim, with paths relative to `packDir`. */
   diff: string;
-  /** The same range over the org base fill folders the pack's verbs bind,
-      each path in the `base:<name>/<path inside the base pack>` coordinate.
-      Absent when no verb binds a base fill outside the pack. */
+  /** The same range outside the pack: for a pack in an org clone, the whole
+      org folder beside its `teams` folder, its secret folders left out;
+      otherwise the org base fill folders the pack's verbs bind. A base pack
+      path reads `base:<name>/<path inside the base pack>`, any other org
+      path `org:<path>`. Absent when there is nothing outside the pack. */
   baseDiff?: string;
-  /** The `:(top,literal)` pathspecs `baseDiff` was taken over; absent with it. */
+  /** The pathspecs `baseDiff` was taken over; absent with it. */
   basePathspecs?: string[];
+  /** Changed files in the org's secret folders, `org:<path>`, named and
+      never diffed. Absent when none changed. */
+  hiddenFiles?: string[];
 }
 
 const historyQuery = validator(
@@ -560,27 +572,49 @@ const MAX_UNTRACKED = 200;
 /** The pack's new files as diffs against nothing: `git diff` skips a file
     git does not track yet, and a sync adds it all the same. */
 async function untrackedDiff(runGit: RunGit, packDir: string): Promise<string> {
+  return newFileDiffs(
+    runGit,
+    packDir,
+    await untrackedPaths(runGit, packDir, ['.'])
+  );
+}
+
+/** Untracked files under `pathspecs`, relative to the cwd, or to the repo
+    top with `fullName`; none when git fails. */
+async function untrackedPaths(
+  runGit: RunGit,
+  cwd: string,
+  pathspecs: string[],
+  fullName = false
+): Promise<string[]> {
   const listed = await runGit([
     '-C',
-    packDir,
+    cwd,
     'ls-files',
     '--others',
     '--exclude-standard',
+    ...(fullName ? ['--full-name'] : []),
     '-z',
     '--',
-    '.',
+    ...pathspecs,
   ]);
-  if (listed.code !== 0) return '';
-  const paths = listed.stdout
-    .split('\0')
-    .filter(Boolean)
-    .slice(0, MAX_UNTRACKED);
+  if (listed.code !== 0) return [];
+  return listed.stdout.split('\0').filter(Boolean).slice(0, MAX_UNTRACKED);
+}
+
+async function newFileDiffs(
+  runGit: RunGit,
+  cwd: string,
+  paths: string[],
+  quotePathOff = false
+): Promise<string> {
   // One at a time, and no further once the diff is past what the page shows.
   let out = '';
   for (const path of paths) {
     const result = await runGit([
       '-C',
-      packDir,
+      cwd,
+      ...(quotePathOff ? ['-c', 'core.quotePath=false'] : []),
       'diff',
       '--no-color',
       '--no-index',
@@ -1477,19 +1511,27 @@ export function mountSkills(
         const repoRoot = root.stdout.trim();
         const scope =
           files.length > 0 ? files.join(' ') : verb ? `skills/${verb}` : '.';
+        // Only the whole-pack view widens to the org folder, which holds
+        // every base fill folder.
+        const org =
+          files.length === 0 && !verb
+            ? await orgScopeFor(packDir, repoRoot, realpath)
+            : null;
         // A block's files name exactly what to log; the verb's base folders
         // would widen it back to the whole skill.
         const baseScopes =
-          files.length > 0
+          files.length > 0 || org
             ? []
             : await baseScopesOf(pack, packDir, verb ?? null, repoRoot);
-        const basePathspecs = baseScopes.map(basePathspec);
+        const basePathspecs = org
+          ? [orgPathspec(org)]
+          : baseScopes.map(basePathspec);
         const pathspecs =
           files.length > 0
             ? files.map(file => `:(literal)${file}`)
             : [scope, ...basePathspecs];
         const toCoordinate = (path: string) =>
-          toBaseCoordinate(path, baseScopes, repoRoot);
+          toOrgCoordinate(toBaseCoordinate(path, baseScopes, repoRoot), org);
         // One over the bound, so "there is more history" is observed rather
         // than inferred from a full page.
         const log = await runGit([
@@ -1633,6 +1675,72 @@ export function mountSkills(
           truncated: bounded.truncated,
           diff: bounded.diff,
         };
+
+        const org = await orgScopeFor(packDir, repoRoot, realpath);
+        if (org) {
+          // No `--relative`: the org folder sits outside the pack dir. Secret
+          // folders never reach a content diff, only the name list below.
+          const orgSpecs = [orgPathspec(org), ...secretExcludes(org)];
+          const [orgDiff, secrets, newOrgFiles, newSecrets] = await Promise.all(
+            [
+              // Unquoted, so a non-ASCII org path still maps to its coordinate.
+              runGit([
+                '-C',
+                packDir,
+                '-c',
+                'core.quotePath=false',
+                'diff',
+                '--no-color',
+                ...revs,
+                '--',
+                ...orgSpecs,
+              ]),
+              runGit([
+                '-C',
+                packDir,
+                'diff',
+                '--name-only',
+                '-z',
+                ...revs,
+                '--',
+                ...secretPathspecs(org),
+              ]),
+              // `git diff` skips untracked files, and the daemon pushes them all
+              // the same.
+              working
+                ? untrackedPaths(runGit, packDir, orgSpecs, true)
+                : Promise.resolve([]),
+              working
+                ? untrackedPaths(runGit, packDir, secretPathspecs(org), true)
+                : Promise.resolve([]),
+            ]
+          );
+          if (orgDiff.code === 0) {
+            const added = await newFileDiffs(
+              runGit,
+              repoRoot,
+              newOrgFiles,
+              true
+            );
+            const boundedOrg = boundDiff(
+              mapDiffPaths(orgDiff.stdout + added, p =>
+                toOrgCoordinate(p, org)
+              ),
+              MAX_DIFF_BYTES - bounded.diff.length
+            );
+            response.baseDiff = boundedOrg.diff;
+            response.basePathspecs = orgSpecs;
+            response.truncated = bounded.truncated || boundedOrg.truncated;
+          }
+          const hidden = [
+            ...(secrets.code === 0
+              ? secrets.stdout.split('\0').filter(Boolean)
+              : []),
+            ...newSecrets,
+          ].map(p => toOrgCoordinate(p, org));
+          if (hidden.length > 0) response.hiddenFiles = hidden;
+          return c.json(response, 200);
+        }
 
         const baseScopes = await baseScopesOf(pack, packDir, null, repoRoot);
         const basePathspecs = baseScopes.map(basePathspec);

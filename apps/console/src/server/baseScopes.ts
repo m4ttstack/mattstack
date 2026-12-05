@@ -1,4 +1,4 @@
-import { dirname, isAbsolute, relative, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 
 import { pluginRootOf } from '../shared/pluginRoot';
 
@@ -89,24 +89,86 @@ export function toBaseCoordinate(
 }
 
 const FILE_PAIR = 'diff --git ';
-const PREFIXED_HEADER = /^(--- a\/|\+\+\+ b\/)(.*)$/;
+const PREFIXED_HEADER =
+  /^(--- |\+\+\+ |rename from |rename to |copy from |copy to )(.*)$/;
+
+const SIDE_PREFIX: Record<string, string> = { '--- ': 'a/', '+++ ': 'b/' };
+
+const C_ESCAPES: Record<string, string> = {
+  a: '\x07',
+  b: '\b',
+  t: '\t',
+  n: '\n',
+  v: '\v',
+  f: '\f',
+  r: '\r',
+  '"': '"',
+  '\\': '\\',
+};
+const C_ESCAPED = Object.fromEntries(
+  Object.entries(C_ESCAPES).map(([code, char]) => [char, code])
+);
+
+/** Git's C-style quoting: escapes, and octal for bytes it will not print. */
+function unquoteC(quoted: string): string {
+  const bytes: number[] = [];
+  const encoder = new TextEncoder();
+  for (let i = 1; i < quoted.length - 1; i++) {
+    const char = quoted[i]!;
+    if (char !== '\\') {
+      bytes.push(...encoder.encode(char));
+      continue;
+    }
+    const next = quoted[++i]!;
+    const octal = /^[0-7]{3}/.exec(quoted.slice(i));
+    if (octal) {
+      bytes.push(parseInt(octal[0], 8));
+      i += 2;
+    } else bytes.push(...encoder.encode(C_ESCAPES[next] ?? next));
+  }
+  return new TextDecoder().decode(new Uint8Array(bytes));
+}
+
+function quoteCIfNeeded(path: string): string {
+  const control = (char: string) => char < ' ' || char === '\x7f';
+  const chars = [...path];
+  if (!chars.some(char => control(char) || char === '"' || char === '\\'))
+    return path;
+  const body = chars
+    .map(char =>
+      C_ESCAPED[char] !== undefined
+        ? `\\${C_ESCAPED[char]}`
+        : control(char)
+          ? `\\${char.charCodeAt(0).toString(8).padStart(3, '0')}`
+          : char
+    )
+    .join('');
+  return `"${body}"`;
+}
+
+/** Where the quoted token that opens `text` ends, past its closing quote. */
+function quotedEnd(text: string): number {
+  for (let i = 1; i < text.length; i++) {
+    if (text[i] === '\\') i++;
+    else if (text[i] === '"') return i + 1;
+  }
+  return -1;
+}
 
 /** Rewrites the file headers of a repo-path diff (`diff --git`, `--- a/`,
-    `+++ b/`) into the base coordinate. Only lines between a `diff --git` and
-    its first `@@` are headers: a body line can carry the same text. */
-export function rewriteDiffPaths(
+    `+++ b/`, rename and copy lines) through `coordinate`. Only lines between a `diff --git` and its
+    first `@@` are headers: a body line can carry the same text. */
+export function mapDiffPaths(
   diff: string,
-  scopes: BaseScope[],
-  repoRoot: string
+  coordinate: (repoPath: string) => string
 ): string {
-  if (scopes.length === 0) return diff;
   let inHeader = false;
   return diff
     .split('\n')
     .map(line => {
       if (line.startsWith(FILE_PAIR)) {
         inHeader = true;
-        return FILE_PAIR + rewriteFilePair(line.slice(FILE_PAIR.length));
+        return FILE_PAIR + mapFilePair(line.slice(FILE_PAIR.length));
       }
       if (!inHeader) return line;
       if (line.startsWith('@@')) {
@@ -115,19 +177,105 @@ export function rewriteDiffPaths(
       }
       const header = PREFIXED_HEADER.exec(line);
       return header
-        ? header[1] + toBaseCoordinate(header[2], scopes, repoRoot)
+        ? header[1] + mapToken(header[2]!, SIDE_PREFIX[header[1]!] ?? '')
         : line;
     })
     .join('\n');
 
-  function rewriteFilePair(pair: string): string {
-    for (const scope of scopes) {
-      const from = relative(repoRoot, scope.root);
-      const to = `base:${scope.base}`;
-      if (pair.startsWith(`a/${from}/`))
-        pair = `a/${to}/${pair.slice(from.length + 3)}`;
-      pair = pair.replace(` b/${from}/`, ` b/${to}/`);
-    }
-    return pair;
+  /** One path as git wrote it, bare or quoted, behind `prefix`; anything
+      else, such as `/dev/null`, passes through. */
+  function mapToken(token: string, prefix: string): string {
+    const quoted = token.startsWith('"') && token.endsWith('"');
+    const path = quoted ? unquoteC(token) : token;
+    if (!path.startsWith(prefix)) return token;
+    return quoteCIfNeeded(prefix + coordinate(path.slice(prefix.length)));
   }
+
+  function mapFilePair(pair: string): string {
+    if (pair.startsWith('"')) {
+      const end = quotedEnd(pair);
+      if (end < 0 || pair[end] !== ' ') return pair;
+      return `${mapToken(pair.slice(0, end), 'a/')} ${mapToken(pair.slice(end + 1), 'b/')}`;
+    }
+    if (!pair.startsWith('a/')) return pair;
+    if (pair.endsWith('"')) {
+      const split = pair.indexOf(' "b/');
+      if (split < 0) return pair;
+      return `${mapToken(pair.slice(0, split), 'a/')} ${mapToken(pair.slice(split + 1), 'b/')}`;
+    }
+    const split = splitOf(pair);
+    if (split < 0) return pair;
+    return `a/${coordinate(pair.slice(2, split))} b/${coordinate(pair.slice(split + 3))}`;
+  }
+}
+
+/** Where ` b/` starts in `a/<from> b/<to>`. A path can itself hold ` b/`, so
+    the even split of an unrenamed file wins over the first match. */
+function splitOf(pair: string): number {
+  const half = (pair.length - 3) / 2 + 1;
+  if (
+    Number.isInteger(half) &&
+    pair.slice(half, half + 3) === ' b/' &&
+    pair.slice(2, half) === pair.slice(half + 3)
+  )
+    return half;
+  return pair.indexOf(' b/');
+}
+
+export function rewriteDiffPaths(
+  diff: string,
+  scopes: BaseScope[],
+  repoRoot: string
+): string {
+  if (scopes.length === 0) return diff;
+  return mapDiffPaths(diff, p => toBaseCoordinate(p, scopes, repoRoot));
+}
+
+/** An org clone's `org/` folder, beside its `teams/` folder. */
+export interface OrgScope {
+  /** Relative to the repo top, no trailing slash. */
+  top: string;
+}
+
+/** Never throws: a pack outside an org clone, or an org folder that does not
+    resolve inside the repo, has no org scope. */
+export async function orgScopeFor(
+  packDir: string,
+  repoRoot: string,
+  realpath: (path: string) => Promise<string>
+): Promise<OrgScope | null> {
+  const start = await realpath(packDir).catch(() => packDir);
+  // A team can be named `teams` and another `org`, so the org is the one
+  // beside the outermost `teams` folder, not the first found.
+  let found: string | null = null;
+  for (let dir = start; inside(dir, repoRoot) && dir !== repoRoot;) {
+    if (basename(dir) === 'teams') {
+      const org = await realpath(join(dirname(dir), 'org')).catch(() => null);
+      if (org) found = org;
+    }
+    dir = dirname(dir);
+  }
+  if (!found) return null;
+  const top = relative(repoRoot, found);
+  return outsideRepo(top) ? null : { top: top.split(sep).join('/') };
+}
+
+export const orgPathspec = (scope: OrgScope) => `:(top,literal)${scope.top}`;
+
+export const SECRET_DIRS = ['secrets', 'admin-secrets'] as const;
+
+export const secretPathspecs = (scope: OrgScope) =>
+  SECRET_DIRS.map(dir => `:(top,literal)${scope.top}/${dir}`);
+
+export const secretExcludes = (scope: OrgScope) =>
+  SECRET_DIRS.map(dir => `:(top,exclude,literal)${scope.top}/${dir}`);
+
+/** A repo-top-relative path under the org's `packs/<name>/` in the
+    `base:<name>/<path>` coordinate, any other org path as `org:<path>`, and
+    anything else unchanged. */
+export function toOrgCoordinate(path: string, scope: OrgScope | null): string {
+  if (!scope || !path.startsWith(`${scope.top}/`)) return path;
+  const rest = path.slice(scope.top.length + 1);
+  const pack = /^packs\/([^/]+)\/(.+)$/.exec(rest);
+  return pack ? `base:${pack[1]}/${pack[2]}` : `org:${rest}`;
 }

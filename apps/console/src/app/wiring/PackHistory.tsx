@@ -13,10 +13,11 @@ import { useSearch } from 'wouter';
 import { navigate } from 'wouter/use-browser-location';
 
 import { StepLoader, useStepLoading } from '../StepLoader';
-import { CommitDiff, filesOf } from './CommitDiff';
+import { CommitDiff, filesOf, type DiffFile } from './CommitDiff';
 import { useConfirmCompile } from './graph/confirmCompile';
-import { foldVersionOnly } from './graph/model/foldHistory';
+import { foldRuns, isSnapshot } from './graph/model/foldHistory';
 import { UnsyncedActions, useUnsyncedSummary } from './graph/UnsyncedBanner';
+import { isOrgPath } from './orgPaths';
 import classes from './PackHistory.module.css';
 import {
   useCompileDiff,
@@ -199,7 +200,9 @@ export function HistorySidebar({ pack }: { pack: string }) {
       if (unsynced > 0) write({ commits: [WORKING] });
       else {
         const opening =
-          commits.find(commit => !commit.versionOnly) ?? commits[0];
+          commits.find(
+            commit => !commit.versionOnly && !isSnapshot(commit.subject)
+          ) ?? commits[0];
         if (opening) write({ commits: [opening.sha] });
       }
     }
@@ -243,11 +246,17 @@ export function HistorySidebar({ pack }: { pack: string }) {
 
   // Only what a fold would hide folds: a commit kept in view is a row in its
   // own place and splits the run around it.
-  const rows = foldVersionOnly(
+  const rows = foldRuns(
     commits.map(commit => ({
       sha: commit.sha,
       commit,
-      versionOnly: commit.versionOnly && !inView.has(commit.sha),
+      fold: inView.has(commit.sha)
+        ? null
+        : isSnapshot(commit.subject)
+          ? ('snapshot' as const)
+          : commit.versionOnly
+            ? ('version' as const)
+            : null,
     }))
   );
 
@@ -270,6 +279,14 @@ export function HistorySidebar({ pack }: { pack: string }) {
         )}
         <span className={classes.meta}>
           <span className={classes.sha}>{commit.shortSha}</span>
+          {commit.files.some(isOrgPath) && (
+            <span
+              className={classes.org}
+              data-testid={`org-${commit.shortSha}`}
+            >
+              org
+            </span>
+          )}
           <span>{relativeTime(commit.authoredAt)}</span>
           {i === 0 && <span>newest</span>}
           {uncompiled.has(commit.sha) && (
@@ -422,7 +439,9 @@ export function HistorySidebar({ pack }: { pack: string }) {
                       size={14}
                     />
                     <span className={classes.foldLabel}>
-                      {folded.length} version-only commits
+                      {folded.length}{' '}
+                      {row.reason === 'snapshot' ? 'snapshot' : 'version-only'}{' '}
+                      commits
                     </span>
                     <span className={classes.foldToggle}>
                       {shown ? 'Hide' : 'Show'}
@@ -501,15 +520,27 @@ export function HistoryMain({
   );
   const compileDiff = useCompileDiff(pack, compiling);
   const diff = compiling ? compileDiff : commitDiff;
-  const files = useMemo(
+  const files = useMemo<DiffFile[]>(
     () =>
       diff.data
-        ? filesOf(
-            joinDiffs(
-              diff.data.diff,
-              'baseDiff' in diff.data ? diff.data.baseDiff : undefined
-            )
-          )
+        ? [
+            ...filesOf(
+              joinDiffs(
+                diff.data.diff,
+                'baseDiff' in diff.data ? diff.data.baseDiff : undefined
+              )
+            ),
+            ...('hiddenFiles' in diff.data
+              ? (diff.data.hiddenFiles ?? [])
+              : []
+            ).map(path => ({
+              path,
+              patch: '',
+              added: 0,
+              removed: 0,
+              hidden: true as const,
+            })),
+          ]
         : [],
     [diff.data]
   );
@@ -582,6 +613,11 @@ export function HistoryMain({
                   onStart={onCompile}
                 />
               ) : null
+            }
+            note={
+              range.to === WORKING && files.some(file => isOrgPath(file.path))
+                ? 'Org changes are pushed by the daemon, not by Publish.'
+                : null
             }
             files={files}
             file={openFile}
