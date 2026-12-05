@@ -1,5 +1,5 @@
 /// <reference path="./api.d.ts" />
-// Runs the three board functions over the served rows: team code in the
+// Runs the two board functions over the served rows: team code in the
 // sandbox where a team has code, the built-in functions everywhere else,
 // and the built-in functions again whenever team code fails.
 import { createHash } from 'node:crypto';
@@ -11,9 +11,9 @@ import {
   type Sandbox,
 } from '@mattstack/code-settings/sandbox';
 import type { CodeRead } from '@mattstack/rt-client';
+import type { ReadyAction } from '../ready.ts';
 import { AUTHOR_SIGNALS, REVIEWER_SIGNALS } from '../turn.ts';
 import { API_TEXT } from './api-text.generated.ts';
-import type { ReadyAction } from '../ready.ts';
 import { builtinRowCode } from './builtin.ts';
 import { toCodeMR, type ServedRow } from './to-code-mr.ts';
 import {
@@ -25,13 +25,7 @@ import {
 import { CODE_API_VERSION } from './version.ts';
 
 export type CodeWarningKind =
-  | 'threw'
-  | 'timeout'
-  | 'memory'
-  | 'load'
-  | 'shape'
-  | 'types'
-  | 'incomplete';
+  'threw' | 'timeout' | 'memory' | 'load' | 'shape' | 'types' | 'incomplete';
 
 export type CodeWarning = {
   key: string;
@@ -76,10 +70,10 @@ export function fill(key: CodeKey, value: unknown): Partial<RowCode> {
       const config = value as ReadyConfig;
       return { ready: config.ready, plan: config.actions };
     }
-    case 'board.code.authorTurn':
-      return { authorTurn: value as AuthorReason | null };
-    case 'board.code.reviewerTurn':
-      return { reviewerTurn: value as ReviewerReason | null };
+    case 'board.code.turn': {
+      const turn = value as TurnConfig;
+      return { authorTurn: turn.author, reviewerTurn: turn.reviewer };
+    }
   }
 }
 
@@ -88,10 +82,11 @@ export function read(key: CodeKey, code: RowCode): unknown {
   switch (key) {
     case 'board.code.ready':
       return { ready: code.ready, actions: code.plan } satisfies ReadyConfig;
-    case 'board.code.authorTurn':
-      return code.authorTurn;
-    case 'board.code.reviewerTurn':
-      return code.reviewerTurn;
+    case 'board.code.turn':
+      return {
+        author: code.authorTurn,
+        reviewer: code.reviewerTurn,
+      } satisfies TurnConfig;
   }
 }
 const MESSAGE_CAP = 300;
@@ -178,12 +173,8 @@ export function toAction(raw: unknown): ReadyAction | null {
 /** A failed check may say which part was wrong. */
 type Valid = { ok: true; value: unknown } | { ok: false; why?: string };
 
-const oneOf =
-  (list: readonly string[]) =>
-  (value: unknown): Valid =>
-    value === null || (typeof value === 'string' && list.includes(value))
-      ? { ok: true, value }
-      : { ok: false };
+const oneOf = (list: readonly string[], value: unknown): boolean =>
+  value === null || (typeof value === 'string' && list.includes(value));
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> => {
   if (typeof value !== 'object' || value === null) return false;
@@ -225,8 +216,25 @@ const VALIDATE: Record<CodeKey, (value: unknown) => Valid> = {
       } satisfies ReadyConfig,
     };
   },
-  'board.code.authorTurn': oneOf(AUTHOR_SIGNALS),
-  'board.code.reviewerTurn': oneOf(REVIEWER_SIGNALS),
+  'board.code.turn': value => {
+    if (!isPlainObject(value)) return { ok: false, why: 'it is not an object' };
+    const keys = Object.keys(value);
+    if (
+      keys.length !== 2 ||
+      !keys.includes('author') ||
+      !keys.includes('reviewer')
+    )
+      return { ok: false, why: 'it needs exactly author and reviewer' };
+    const { author, reviewer } = value;
+    if (!oneOf(AUTHOR_SIGNALS, author))
+      return { ok: false, why: 'author is not an author reason or null' };
+    if (!oneOf(REVIEWER_SIGNALS, reviewer))
+      return { ok: false, why: 'reviewer is not a reviewer reason or null' };
+    return {
+      ok: true,
+      value: { author, reviewer } as TurnConfig,
+    };
+  },
 };
 
 function describe(value: unknown): string {

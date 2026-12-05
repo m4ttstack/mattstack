@@ -2,8 +2,7 @@ import type { CodeWarning, CodeWarningKind } from '../../code/runner.ts';
 
 const LABEL: Record<string, string> = {
   'board.code.ready': 'ready',
-  'board.code.authorTurn': 'waiting on author',
-  'board.code.reviewerTurn': 'reviewer turn',
+  'board.code.turn': 'turn',
 };
 
 /** Warnings that are not a failure: incomplete code is not running and

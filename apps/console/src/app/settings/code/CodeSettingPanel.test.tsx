@@ -691,8 +691,15 @@ describe('answerText', () => {
     );
   });
 
-  it('reads turns', () => {
-    expect(answerText('board.code.authorTurn', null)).toBe('not their turn');
-    expect(answerText('board.code.authorTurn', 'threads')).toBe('threads');
+  it('reads turns, one side, both sides or neither', () => {
+    const turn = (author: string | null, reviewer: string | null) =>
+      answerText('board.code.turn', { author, reviewer });
+    expect(turn(null, null)).toBe("nobody's turn");
+    expect(turn('threads', null)).toBe('author: threads');
+    expect(turn(null, 'assigned')).toBe('reviewer: assigned');
+    expect(turn('ciFailing', 'approvalReset')).toBe(
+      'author: ciFailing; reviewer: approvalReset'
+    );
+    expect(answerText('board.code.turn', 'threads')).toBe('"threads"');
   });
 });

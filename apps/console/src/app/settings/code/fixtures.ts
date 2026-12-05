@@ -1,13 +1,7 @@
 import type { PreviewChange } from './codeApi';
 import { keyName } from './keyName';
 
-export type SpikeKey = 'ready' | 'authorTurn' | 'reviewerTurn';
-
-export const LABELS: Record<SpikeKey, string> = {
-  ready: 'Ready',
-  authorTurn: 'Waiting on author',
-  reviewerTurn: 'Reviewer turn',
-};
+export type SpikeKey = 'ready' | 'turn';
 
 export const DEFAULTS: Record<SpikeKey, string> = {
   ready: `// Ready once the MR has been posted in Slack. Return a short reason to show
@@ -20,8 +14,14 @@ export default function (mr: CodeMR, ctx: CodeCtx): ReadyConfig {
   return { ready: mr.slack.posted ? 'posted in Slack' : null, actions: [] };
 }
 `,
-  authorTurn: `// Why the author moves next, or null. The first reason that holds wins.
-export default function (mr: CodeMR, ctx: CodeCtx): AuthorReason | null {
+  turn: `// Whose move it is: why the author moves next, and why this board's user,
+// as a reviewer, moves next. Either side can be null, and both can hold.
+export default function (mr: CodeMR, ctx: CodeCtx): TurnConfig {
+  return { author: authorReason(mr), reviewer: reviewerReason(mr, ctx) };
+}
+
+// The first reason that holds wins.
+function authorReason(mr: CodeMR): AuthorReason | null {
   if (mr.merging) return null;
   if ((mr.threads?.awaiting ?? 0) > 0) return 'threads';
   if (mr.reviewers.some(r => r.state === 'REQUESTED_CHANGES'))
@@ -32,16 +32,17 @@ export default function (mr: CodeMR, ctx: CodeCtx): AuthorReason | null {
   if (mr.approved && !mr.blockers.any) return 'readyToMerge';
   return null;
 }
-`,
-  reviewerTurn: `// Why this board's user, as a reviewer, moves next, or null.
-export default function (mr: CodeMR, ctx: CodeCtx): ReviewerReason | null {
+
+function reviewerReason(mr: CodeMR, ctx: CodeCtx): ReviewerReason | null {
   if (ctx.me === null) return null;
   const me = mr.reviewers.find(r => r.username === ctx.me);
   const state = me?.state;
   if (state === 'APPROVED') return null;
+  // A reset approval outranks my own open thread: the reviewer owes a look.
   if (state === 'UNAPPROVED') return 'approvalReset';
   const mine = mr.myThreads;
   if (mine && mine.awaiting > 0) return null;
+  // Someone not assigned is on the hook only once the author has replied.
   const answered = me
     ? (mine?.replied ?? 0) + (mine?.resolved ?? 0) > 0
     : (mine?.replied ?? 0) > 0;
@@ -82,35 +83,31 @@ const READY_PREVIEW = [
   },
 ];
 
-const AUTHOR_PREVIEW = [
+const TURN_PREVIEW = [
   {
     url: 'https://forge.example/acme/web/-/merge_requests/412',
     title: 'Add retry backoff to the sync worker',
-    before: 'threads',
-    after: null,
+    before: { author: 'threads', reviewer: null },
+    after: { author: null, reviewer: null },
   },
   {
     url: 'https://forge.example/acme/web/-/merge_requests/397',
     title: 'Fix the flaky calendar test',
-    before: null,
-    after: 'ciFailing',
+    before: { author: null, reviewer: null },
+    after: { author: 'ciFailing', reviewer: null },
   },
-];
-
-const REVIEWER_PREVIEW = [
   {
     url: 'https://forge.example/acme/web/-/merge_requests/418',
     title: 'Split the invoice exporter into two jobs',
-    before: 'assigned',
-    after: null,
+    before: { author: null, reviewer: 'assigned' },
+    after: { author: 'threads', reviewer: 'assigned' },
   },
 ];
 
 /** Each key's invented preview rows, in that key's answer shape. */
 export const PREVIEWS: Record<SpikeKey, PreviewChange[]> = {
   ready: READY_PREVIEW,
-  authorTurn: AUTHOR_PREVIEW,
-  reviewerTurn: REVIEWER_PREVIEW,
+  turn: TURN_PREVIEW,
 };
 
 /** The fixture rows for a full setting key such as `board.code.ready`. */

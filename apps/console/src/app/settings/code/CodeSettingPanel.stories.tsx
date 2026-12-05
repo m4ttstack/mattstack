@@ -9,8 +9,7 @@ import { keyName } from './keyName';
 
 const SIGNATURES: Record<SpikeKey, string> = {
   ready: 'ReadyConfig',
-  authorTurn: 'AuthorReason | null',
-  reviewerTurn: 'ReviewerReason | null',
+  turn: 'TurnConfig',
 };
 
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
@@ -73,14 +72,14 @@ const base = (k: SpikeKey) => ({
 });
 
 export const OwnerEditing: Story = {
-  args: { ...base('authorTurn'), api: fakeApi() },
+  args: { ...base('turn'), api: fakeApi() },
 };
 
 export const WithAnError: Story = {
   args: {
-    ...base('authorTurn'),
+    ...base('turn'),
     api: fakeApi({
-      ts: DEFAULTS.authorTurn
+      ts: DEFAULTS.turn
         .replace("return 'conflicts';", "return 'conflict';")
         .replace(': AuthorReason | null {', ' {')
         .replace('mr.blockers.needsRebase', 'mr.blockers.needRebase'),
@@ -94,7 +93,7 @@ export const PreviewTab: Story = {
 
 export const MemberReadOnly: Story = {
   args: {
-    ...base('reviewerTurn'),
+    ...base('turn'),
     api: fakeApi({
       canEdit: false,
       readOnlyReason: "Only the web team's owners can change team code.",
@@ -103,7 +102,7 @@ export const MemberReadOnly: Story = {
 };
 
 export const BuiltIn: Story = {
-  args: { ...base('authorTurn'), api: fakeApi({ state: 'none' }) },
+  args: { ...base('turn'), api: fakeApi({ state: 'none' }) },
 };
 
 export const LoadFailed: Story = {

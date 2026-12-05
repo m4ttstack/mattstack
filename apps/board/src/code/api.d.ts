@@ -68,6 +68,15 @@ type AuthorReason =
 
 type ReviewerReason = 'assigned' | 'approvalReset' | 'repliedThreads';
 
+/** What the turn function returns. Either side can be null, and both can
+    hold at once. */
+type TurnConfig = {
+  /** Why the author moves next, or null. */
+  author: AuthorReason | null;
+  /** Why this board's user, as a reviewer, moves next, or null. */
+  reviewer: ReviewerReason | null;
+};
+
 type ReadyAction =
   | { kind: 'clearDraft' }
   | { kind: 'label'; names: string[] }

@@ -56,7 +56,7 @@ export const FellBack: Story = {
   args: {
     warnings: [
       warning(
-        'board.code.authorTurn',
+        'board.code.turn',
         'threw',
         "TypeError: cannot read properties of undefined (reading 'awaiting')"
       ),

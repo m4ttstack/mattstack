@@ -305,14 +305,13 @@ describe('GET /api/settings/code', () => {
   const list = async (a: ReturnType<typeof app>['app']) =>
     (await (await a.request(send('GET', '?team=widgets'))).json()) as List;
 
-  it('lists the three board code settings with their signatures and state', async () => {
+  it('lists the two board code settings with their signatures and state', async () => {
     world();
     const body = await list(app().app);
     expect(body.team).toBe('widgets');
     expect(body.settings.map(s => s.key)).toEqual([
       'board.code.ready',
-      'board.code.authorTurn',
-      'board.code.reviewerTurn',
+      'board.code.turn',
     ]);
     expect(body.settings[0]).toMatchObject({
       signature: { params: ['CodeMR', 'CodeCtx'], returns: 'ReadyConfig' },

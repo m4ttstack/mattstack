@@ -181,14 +181,12 @@ describe('evaluate', () => {
   });
 
   test('a wrong-shape value falls back for every row with a shape warning', async () => {
-    const ts = `export default function (): AuthorReason | null {\n  return 'sleeping' as AuthorReason;\n}\n`;
-    const { run } = runner({ 'board.code.authorTurn': team(ts) });
+    const ts = `export default function (): TurnConfig {\n  return { author: 'sleeping', reviewer: null } as unknown as TurnConfig;\n}\n`;
+    const { run } = runner({ 'board.code.turn': team(ts) });
     const { byUrl, warnings } = await run.evaluate(ROWS, CTX);
     for (const row of ROWS)
       expect(byUrl.get(row.webUrl!)).toEqual(builtin(row));
-    expect(warnings).toMatchObject([
-      { key: 'board.code.authorTurn', kind: 'shape' },
-    ]);
+    expect(warnings).toMatchObject([{ key: 'board.code.turn', kind: 'shape' }]);
   });
 
   test('a plan item outside the menu, or a label with a comma, is the wrong shape', async () => {
@@ -294,8 +292,8 @@ describe('evaluate', () => {
     const { run } = runner(
       {
         'board.code.ready': team(READY_ALWAYS),
-        'board.code.authorTurn': team(
-          "export default function (): AuthorReason | null {\n  return 'threads';\n}\n"
+        'board.code.turn': team(
+          "export default function (): TurnConfig {\n  return { author: 'threads', reviewer: null };\n}\n"
         ),
       },
       { sandbox: () => Promise.reject(new Error('wasm would not start')) }
@@ -324,6 +322,40 @@ describe('evaluate', () => {
         warnings: [{ key: 'board.code.ready', kind: 'shape' }],
       });
     }
+  });
+
+  test('a turn missing a side, with an extra field, a reason it does not know, or not a plain object is the wrong shape', async () => {
+    for (const value of [
+      `{ author: 'threads' }`,
+      `{ reviewer: null }`,
+      `{ author: null, reviewer: null, note: 'hi' }`,
+      `{ author: null, reviewer: 'threads' }`,
+      `{ author: 'assigned', reviewer: null }`,
+      `'threads'`,
+      `null`,
+    ]) {
+      const ts = `export default function (): TurnConfig {\n  return (${value}) as unknown as TurnConfig;\n}\n`;
+      const { run } = runner({ 'board.code.turn': team(ts) });
+      const { warnings } = await run.evaluate(ROWS.slice(0, 1), CTX);
+      expect({ value, warnings }).toMatchObject({
+        value,
+        warnings: [{ key: 'board.code.turn', kind: 'shape' }],
+      });
+    }
+  });
+
+  test('a turn function answers both sides on every row', async () => {
+    const ts = `export default function (mr: CodeMR): TurnConfig {\n  return { author: 'ciFailing', reviewer: mr.isDraft ? null : 'assigned' };\n}\n`;
+    const { run } = runner({ 'board.code.turn': team(ts) });
+    const { byUrl, warnings, teamKeys } = await run.evaluate(ROWS, CTX);
+    expect(warnings).toEqual([]);
+    expect([...teamKeys]).toEqual(['board.code.turn']);
+    for (const row of ROWS)
+      expect(byUrl.get(row.webUrl!)).toEqual({
+        ...builtin(row),
+        authorTurn: 'ciFailing',
+        reviewerTurn: row.isDraft ? null : 'assigned',
+      });
   });
 
   test('a blank reason with actions reads as not ready and keeps the actions', async () => {
@@ -375,8 +407,8 @@ describe('evaluate', () => {
   });
 
   test('a failing turn key keeps the built-in ready plan', async () => {
-    const ts = `export default function (): AuthorReason | null {\n  throw new Error('no turn');\n}\n`;
-    const { run } = runner({ 'board.code.authorTurn': team(ts) });
+    const ts = `export default function (): TurnConfig {\n  throw new Error('no turn');\n}\n`;
+    const { run } = runner({ 'board.code.turn': team(ts) });
     const { byUrl } = await run.evaluate(ROWS, CTX);
     for (const row of ROWS)
       expect(byUrl.get(row.webUrl!)).toEqual(builtin(row));
@@ -503,12 +535,12 @@ describe('evaluate', () => {
 });
 
 describe('evaluate: fix round', () => {
-  const AUTHOR_THREADS = `export default function (): AuthorReason | null {\n  return 'threads';\n}\n`;
+  const TURN_THREADS = `export default function (): TurnConfig {\n  return { author: 'threads', reviewer: null };\n}\n`;
 
   test("one key's failure leaves the other keys on team code", async () => {
     const { run } = runner({
       'board.code.ready': team(READY_THROWS),
-      'board.code.authorTurn': team(AUTHOR_THREADS),
+      'board.code.turn': team(TURN_THREADS),
     });
     const { byUrl, warnings } = await run.evaluate(ROWS, CTX);
     for (const row of ROWS) {
@@ -679,12 +711,15 @@ describe('runOne', () => {
     });
   });
 
-  test('a turn key answers its own field', async () => {
+  test('the turn key answers both sides', async () => {
     const { run } = runner({});
     const row = ROWS[0]!;
-    expect(await run.runOne('board.code.authorTurn', row, CTX)).toEqual({
+    expect(await run.runOne('board.code.turn', row, CTX)).toEqual({
       ok: true,
-      value: builtin(row).authorTurn,
+      value: {
+        author: builtin(row).authorTurn,
+        reviewer: builtin(row).reviewerTurn,
+      },
       source: 'builtin',
     });
   });
@@ -697,11 +732,9 @@ describe('a code read that throws', () => {
       {
         readCode: key => {
           if (key === 'board.code.ready') throw new Error('unreadable copy');
-          return key === 'board.code.authorTurn'
-            ? { kind: 'none' }
-            : team(
-                'export default function (): ReviewerReason | null {\n  return null;\n}\n'
-              );
+          return team(
+            'export default function (): TurnConfig {\n  return { author: null, reviewer: null };\n}\n'
+          );
         },
       }
     );
@@ -734,8 +767,8 @@ describe('a sandbox that throws on the host side', () => {
     const { run } = runner(
       {
         'board.code.ready': team(READY_ALWAYS),
-        'board.code.authorTurn': team(
-          "export default function (): AuthorReason | null {\n  return 'threads';\n}\n"
+        'board.code.turn': team(
+          "export default function (): TurnConfig {\n  return { author: 'threads', reviewer: null };\n}\n"
         ),
       },
       {

@@ -673,22 +673,13 @@ const ROWS: readonly SettingDef[] = [
     description: "Team code that decides when an open MR is ready for review and what Set to ready does for it. Returns a short reason for the Ready mark, or null, and the board's fixed actions to carry out, in order.",
   },
   {
-    key: "board.code.authorTurn",
+    key: "board.code.turn",
     type: "code",
     scopes: ["team"],
     merge: "replace",
-    code: { host: "board", params: ["CodeMR", "CodeCtx"], returns: "AuthorReason | null" },
+    code: { host: "board", params: ["CodeMR", "CodeCtx"], returns: "TurnConfig" },
     defaultNote: "The board's built-in function.",
-    description: "Team code that decides when it is the author's move on an MR, and why.",
-  },
-  {
-    key: "board.code.reviewerTurn",
-    type: "code",
-    scopes: ["team"],
-    merge: "replace",
-    code: { host: "board", params: ["CodeMR", "CodeCtx"], returns: "ReviewerReason | null" },
-    defaultNote: "The board's built-in function.",
-    description: "Team code that decides when it is this reviewer's move on an MR, and why.",
+    description: "Team code that decides whose move it is on an MR: why the author moves next, and why this board's user, as a reviewer, moves next. Either can be null, and both can hold at once.",
   },
 
   // --- board (user) ----------------------------------------------------------

@@ -3,8 +3,8 @@ import { describe, expect, test } from 'bun:test';
 
 import { compileCode } from '@mattstack/code-settings/check';
 import { loadSandbox } from '@mattstack/code-settings/sandbox';
-import { FIXTURE_ROWS } from './fixtures.ts';
 import { builtinRowCode } from './builtin.ts';
+import { FIXTURE_ROWS } from './fixtures.ts';
 import { codePreviewResponse, PREVIEW_BODY_MAX } from './preview.ts';
 import type { ServedRow } from './to-code-mr.ts';
 import type { RowCode } from './types.ts';
@@ -129,9 +129,9 @@ describe('POST /code/preview', () => {
   test('a candidate that returns the wrong shape answers ok: false', async () => {
     const res = await codePreviewResponse(
       post({
-        key: 'board.code.authorTurn',
+        key: 'board.code.turn',
         js: js(
-          `export default function (): AuthorReason | null {\n  return 'lunch' as AuthorReason;\n}\n`
+          `export default function (): TurnConfig {\n  return { author: 'lunch', reviewer: null } as unknown as TurnConfig;\n}\n`
         ),
       }),
       deps()

@@ -57,11 +57,10 @@ function commitAll(): void {
 }
 
 describe("the code setting type", () => {
-  test("the three board keys are team-only code entries with no default", () => {
+  test("the two board keys are team-only code entries with no default", () => {
     for (const [key, returns] of [
       ["board.code.ready", "ReadyConfig"],
-      ["board.code.authorTurn", "AuthorReason | null"],
-      ["board.code.reviewerTurn", "ReviewerReason | null"],
+      ["board.code.turn", "TurnConfig"],
     ] as const) {
       const def = getDef(key)!;
       expect(def).toMatchObject({ type: "code", scopes: ["team"], merge: "replace", code: { host: "board", params: ["CodeMR", "CodeCtx"], returns } });
