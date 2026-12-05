@@ -4,8 +4,8 @@ import { flavorHintPath, flavorMismatchBlocks, stillShuttingDownBlock } from "..
 
 describe("flavor-aware daemon output", () => {
   test("hint path follows the flavor", () => {
-    expect(flavorHintPath("dev")).toContain("mattstack-dev.app");
-    expect(flavorHintPath("prod")).not.toContain("mattstack-dev.app");
+    expect(flavorHintPath("dev")).toMatch(/(horsey|mattstack)-dev\.app$/);
+    expect(flavorHintPath("prod")).not.toMatch(/-dev\.app$/);
   });
 
   test("stop's mismatch says the other daemon is still running and which app to open", () => {
