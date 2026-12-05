@@ -1373,8 +1373,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
         NSApp.terminate(nil)
     }
 
-    /// Dark text on the dev orange (the splash's dev mark color): the pair
-    /// holds its contrast whatever the menu bar shows through.
     /// The robo-pony as a template image, so macOS tints it for light and dark menu bars.
     private static let menuBarMark: NSImage? = {
         guard let image = NSImage(named: "horsey-menubar") else { return nil }
@@ -1384,6 +1382,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
         return image
     }()
 
+    /// Dark text on the dev orange (the splash's dev mark color): the pair
+    /// holds its contrast whatever the menu bar shows through.
     private static let devMarkImage: NSImage = {
         let text = NSAttributedString(string: "dev", attributes: [
             .font: NSFont.monospacedSystemFont(ofSize: 9, weight: .bold),

@@ -1,9 +1,13 @@
 """brand2/stable.html: stable icon options from the pixel head, echoes stepping back like flock's icon."""
 import re
+import sys
 from pathlib import Path
 
-MARK = Path("/Users/matt/.mattstack/rt/worktrees/gh-m4ttstack-mattstack/elladan/brand/horsey/logos/horsey-mark-32.svg")
-OUT = Path("/private/tmp/claude-501/s/054598679811/scratchpad/favmock/brand2")
+if len(sys.argv) != 2:
+    sys.exit("usage: make-stable-options.py <output dir>")
+MARK = Path(__file__).resolve().parents[2] / "logos" / "horsey-mark-32.svg"
+OUT = Path(sys.argv[1])
+OUT.mkdir(parents=True, exist_ok=True)
 HEAD = {"#20c3d8", "#4a5460", "#3a424c", "#f4f1eb"}
 
 cells = {}
