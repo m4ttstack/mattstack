@@ -47,7 +47,7 @@ const config: Config = {
   ],
   themeConfig: {
     navbar: {
-      logo: { alt: "", src: "img/app-icon.png", width: 26, height: 26 },
+      logo: { alt: "", src: "img/horsey-logo.svg", width: 42.5, height: 24 },
       items: [
         { type: "docSidebar", sidebarId: "start", label: "Get started", position: "left" },
         { type: "docSidebar", sidebarId: "apps", label: "Apps", position: "left" },

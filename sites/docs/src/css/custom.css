@@ -110,18 +110,12 @@ h3 {
   color: var(--ms-fg);
 }
 
-.horsey-mark {
+/* 42.5 x 24 CSS px is one logo pixel per device pixel on a 2x screen. */
+.horsey-logo {
   display: block;
-  width: 32px;
-  height: 32px;
+  width: 42.5px;
+  height: 24px;
   image-rendering: pixelated;
-}
-
-.brand-name {
-  font-family: var(--ifm-font-family-monospace);
-  font-size: 16px;
-  font-weight: 700;
-  letter-spacing: -0.03em;
 }
 
 .navbar__link {

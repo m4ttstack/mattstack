@@ -40,6 +40,12 @@ describe('pixel masters', () => {
     expect(readFileSync(join(SITE, 'assets', siteFile), 'utf8')).toBe(readFileSync(join(LOGOS, masterFile), 'utf8'));
   });
 
+  test('the docs site serves horsey-logo.svg byte for byte', () => {
+    expect(readFileSync(join(SITE, '../docs/static/img/horsey-logo.svg'), 'utf8')).toBe(
+      readFileSync(join(LOGOS, 'horsey-logo.svg'), 'utf8'),
+    );
+  });
+
   test.each(['mark16', 'mark32'] as const)('the painted area recorded for %s matches its pixels', (art) => {
     const { x, y, w, h } = ART[art];
     expect(paintedBox(master(art))).toEqual({ x, y, w, h });
