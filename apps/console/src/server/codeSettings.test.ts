@@ -181,7 +181,7 @@ describe('GET /api/settings/code/:key', () => {
     });
   });
 
-  it("with no team code, the editor starts on the built-in function, whatever the retired ready keys still hold", async () => {
+  it('with no team code, the editor starts on the built-in function, whatever the retired ready keys still hold', async () => {
     world();
     const old = JSON.stringify({ 'board.readyActions': [{ kind: 'slack' }] });
     const store = join(

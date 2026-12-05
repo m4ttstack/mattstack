@@ -29,7 +29,11 @@ function mr(over: Over = {}): BoardMRWithReview {
     ? row
     : {
         ...row,
-        code: builtinRowCode(row, { me: ME, now: new Date(NOW).toISOString(), roster: [] }),
+        code: builtinRowCode(row, {
+          me: ME,
+          now: new Date(NOW).toISOString(),
+          roster: [],
+        }),
       };
 }
 const withCode = (m: BoardMRWithReview, code: Partial<RowCode>) =>

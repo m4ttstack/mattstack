@@ -62,7 +62,11 @@ function mr(overrides: Partial<BoardMR>): BoardMR {
 
 /** A served row: the built-in results, unless a test names its own. */
 function served<M extends BoardMR>(row: M, code: Partial<RowCode> = {}) {
-  const builtIn = builtinRowCode(row as never, { me: null, now: '2026-07-02T00:00:00Z', roster: [] });
+  const builtIn = builtinRowCode(row as never, {
+    me: null,
+    now: '2026-07-02T00:00:00Z',
+    roster: [],
+  });
   return { ...row, code: { ...builtIn, ...code } };
 }
 
