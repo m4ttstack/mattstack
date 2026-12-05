@@ -25,6 +25,9 @@ const PROBE_TIMEOUT_MS = 5000;
 const DOWNLOAD_TIMEOUT_MS = 5 * 60_000;
 const VERIFY_TIMEOUT_MS = 60_000;
 
+/** The app ships as Stable.app from the rename on; a copy installed before it is still Flock.app until it renames itself. */
+export const FLOCK_APP_NAMES = ["Stable.app", "Flock.app"] as const;
+
 export function flockAppDirs(home: string): string[] {
   return ["/Applications", join(home, "Applications")];
 }
@@ -123,12 +126,14 @@ async function plistValue(p: Probes, plist: string, key: string): Promise<string
 
 export async function installedFlock(p: Probes): Promise<InstalledFlock | null> {
   for (const dir of flockAppDirs(p.home)) {
-    const path = join(dir, "Flock.app");
-    const plist = join(path, "Contents", "Info.plist");
-    if (!p.exists(plist)) continue;
-    const [id, version] = await Promise.all([plistValue(p, plist, "CFBundleIdentifier"), plistValue(p, plist, "CFBundleShortVersionString")]);
-    if (id !== FLOCK_BUNDLE_ID) continue;
-    return { path, version: version || null };
+    for (const name of FLOCK_APP_NAMES) {
+      const path = join(dir, name);
+      const plist = join(path, "Contents", "Info.plist");
+      if (!p.exists(plist)) continue;
+      const [id, version] = await Promise.all([plistValue(p, plist, "CFBundleIdentifier"), plistValue(p, plist, "CFBundleShortVersionString")]);
+      if (id !== FLOCK_BUNDLE_ID) continue;
+      return { path, version: version || null };
+    }
   }
   return null;
 }
@@ -184,8 +189,9 @@ export async function installFlock(p: Probes): Promise<InstallResult> {
     const unzipped = await p.exec(["ditto", "-x", "-k", zip, unpacked], { timeoutMs: VERIFY_TIMEOUT_MS });
     if (unzipped.code === 124) return fail("Unpacking the Flock download did not finish in time");
     if (unzipped.code !== 0) return fail(`Unpacking the Flock download failed: ${firstLine(unzipped.stderr || unzipped.stdout)}`);
-    const app = join(unpacked, "Flock.app");
-    if (!p.exists(app)) return fail("The Flock download has no Flock.app in it, so nothing was installed");
+    const appName = FLOCK_APP_NAMES.find((name) => p.exists(join(unpacked, name)));
+    if (!appName) return fail(`The Flock download has no ${FLOCK_APP_NAMES.join(" or ")} in it, so nothing was installed`);
+    const app = join(unpacked, appName);
 
     const verdict = await verifyFlock(p, app);
     if (verdict === "timeout") return fail("Checking the Flock download's signature did not finish in time, so nothing was installed");
@@ -196,8 +202,10 @@ export async function installFlock(p: Probes): Promise<InstallResult> {
     if (target !== "/Applications") p.mkdirp(target);
     const appeared = await installedFlock(p);
     if (appeared) return already(appeared);
-    const dest = join(target, "Flock.app");
-    if (p.exists(dest)) return fail(`Something else is at ${targetShown}/Flock.app, so nothing was installed. Move it away and try again`);
+    // Either name taken by something that is not Flock blocks the install, so a folder never ends up holding the app beside an impostor.
+    const taken = FLOCK_APP_NAMES.find((name) => p.exists(join(target, name)));
+    if (taken) return fail(`Something else is at ${targetShown}/${taken}, so nothing was installed. Move it away and try again`);
+    const dest = join(target, appName);
 
     // A copy killed midway must never leave a half-written Flock.app that reads ready, so it lands under a staged name and is renamed whole.
     staged = join(target, `.Flock-${process.pid}.new`);
