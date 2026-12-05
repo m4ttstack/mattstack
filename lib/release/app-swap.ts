@@ -4,7 +4,7 @@
  * through AppSwapSeams.
  */
 import type { TrayFlavor } from "../rt-paths.ts";
-import { DEV_TRAY_APP_BUNDLES, TRAY_APP_BUNDLES, trayBundleNames } from "../rt-paths.ts";
+import { trayBundleNames } from "../rt-paths.ts";
 import type { RunResult } from "../subprocess.ts";
 
 export interface AppSwapSeams {
@@ -13,8 +13,6 @@ export interface AppSwapSeams {
 }
 
 /** Where each flavor's app may be installed during the horsey rename, new name first. */
-export const PROD_APP_PATHS = TRAY_APP_BUNDLES.map((name) => `/Applications/${name}`);
-export const DEV_APP_PATHS = DEV_TRAY_APP_BUNDLES.map((name) => `/Applications/${name}`);
 /** Where an app goes on a Mac that has neither name installed. */
 export const PROD_APP_PATH = "/Applications/mattstack.app";
 export const DEV_APP_PATH = "/Applications/mattstack-dev.app";
@@ -32,7 +30,8 @@ export const DEV_APP_ANCHOR = "/Applications/(horsey-dev|mattstack-dev)\\.app/Co
 
 /** The flavor's installed app, under either name; the default path when neither is on disk. */
 export async function installedAppPath(seams: Pick<AppSwapSeams, "exec">, flavor: TrayFlavor): Promise<string> {
-  for (const path of flavor === "dev" ? DEV_APP_PATHS : PROD_APP_PATHS) {
+  // Only /Applications: the updater installs there and never into a user's ~/Applications.
+  for (const path of trayBundleNames(flavor).map((name) => `/Applications/${name}`)) {
     if ((await seams.exec(["test", "-d", path])).exitCode === 0) return path;
   }
   return flavor === "dev" ? DEV_APP_PATH : PROD_APP_PATH;

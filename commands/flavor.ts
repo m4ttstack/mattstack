@@ -11,10 +11,11 @@ import { spawnSync } from "child_process";
 import { existsSync } from "fs";
 import { join } from "path";
 import type { CommandContext } from "../lib/command-tree.ts";
-import { buildFlavor, bundleIdFor, daemonLabelFor, deckLabelFor, otherFlavor, type Flavor } from "../lib/flavor.ts";
+import { buildFlavor, daemonLabelFor, deckLabelFor, otherFlavor, type Flavor } from "../lib/flavor.ts";
 import { bundleRootFromExec, RT_BUNDLE_PATH } from "../lib/bundle-layout.ts";
 import { rtBinaryPath } from "../lib/dev-mode.ts";
-import { DEV_TRAY_APP_NAME, TRAY_APP_BUNDLE, TRAY_APP_NAME, trayAppPath } from "../lib/rt-paths.ts";
+import { TRAY_APP_BUNDLE, trayAppPath } from "../lib/rt-paths.ts";
+import { pkillTrayApp, quitTrayApp, trayAppName as appName } from "../lib/tray-quit.ts";
 import { envelope } from "../lib/setup/contract.ts";
 import { installShellIntegration } from "../lib/shell-integration.ts";
 import * as out from "../lib/ui/out.ts";
@@ -46,23 +47,6 @@ function realSeams(): TakeoverSeams {
   };
 }
 
-function appName(flavor: Flavor): string {
-  return flavor === "dev" ? DEV_TRAY_APP_NAME : TRAY_APP_NAME;
-}
-
-/**
- * Asks the flavor's app to quit by bundle id, then pkills its executable: a
- * retired tray with its window on screen turns an AppleScript quit into a
- * window close, so pkill is the quit that always lands.
- */
-export function quitTrayApp(flavor: Flavor): void {
-  spawnSync("osascript", ["-e", `tell application id "${bundleIdFor(flavor)}" to quit`], { stdio: "pipe", timeout: 3_000, env: process.env });
-  pkillTrayApp(flavor);
-}
-
-function pkillTrayApp(flavor: Flavor): void {
-  spawnSync("pkill", ["-x", appName(flavor)], { stdio: "pipe", env: process.env });
-}
 
 /** The retiring tray unregisters every agent before it answers. */
 const RETIRE_TIMEOUT_MS = 15_000;

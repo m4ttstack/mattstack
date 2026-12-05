@@ -178,7 +178,7 @@ function stageRunner(json: boolean, endings: StageEnding[]): StageRunner {
   };
 }
 
-export function devSetupBlocks(r: DevSetupResult, prodApp: string = trayAppPath()): Block[] {
+export function devSetupBlocks(r: DevSetupResult, prodApp: () => string = () => trayAppPath()): Block[] {
   if (r.kind === "already") {
     return [out.line("skipped", "This Mac already runs mattstack from your clone", r.clone), out.callout("next", out.cmd("rt dev update"))];
   }
@@ -186,7 +186,7 @@ export function devSetupBlocks(r: DevSetupResult, prodApp: string = trayAppPath(
     out.blank(),
     out.line("done", "You're on the dev app, running your clone", r.clone),
     out.callout("tip", "The dev app's Rebuild menu is for tray changes and needs the maintainers' signing certificate."),
-    out.callout("next", ["Switch back any time: ", out.cmd(`open "${prodApp}"`)]),
+    out.callout("next", ["Switch back any time: ", out.cmd(`open "${prodApp()}"`)]),
   ];
 }
 

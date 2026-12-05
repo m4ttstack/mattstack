@@ -20,18 +20,18 @@ describe("rt dev", () => {
   });
 
   test("setup summary names the way back and the Rebuild limit", () => {
-    const text = renderPlain(devSetupBlocks({ kind: "done", clone: "/c/mattstack", stages: [{ status: "done", title: "Cloned mattstack" }] }, "/Applications/mattstack.app"));
+    const text = renderPlain(devSetupBlocks({ kind: "done", clone: "/c/mattstack", stages: [{ status: "done", title: "Cloned mattstack" }] }, () => "/Applications/mattstack.app"));
     expect(text).toContain('open "/Applications/mattstack.app"');
     expect(text).toContain("Rebuild");
   });
 
   test("the way back opens the prod app on disk", () => {
-    const text = renderPlain(devSetupBlocks({ kind: "done", clone: "/c/mattstack", stages: [] }, "/Applications/horsey.app"));
+    const text = renderPlain(devSetupBlocks({ kind: "done", clone: "/c/mattstack", stages: [] }, () => "/Applications/horsey.app"));
     expect(text).toContain('open "/Applications/horsey.app"');
   });
 
   test("already set up points at update", () => {
-    expect(renderPlain(devSetupBlocks({ kind: "already", clone: "/c/mattstack" }))).toContain("rt dev update");
+    expect(renderPlain(devSetupBlocks({ kind: "already", clone: "/c/mattstack" }, () => { throw new Error("already set up never looks for the prod app"); }))).toContain("rt dev update");
   });
 
   test("rt dev update takes --auto", () => {

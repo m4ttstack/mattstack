@@ -32,7 +32,7 @@ import { spawnSync } from "child_process";
 import { existsSync } from "fs";
 import { bundleRootFromExec } from "../lib/bundle-layout.ts";
 import { legacyTrayAppPaths, legacyUserAppPath } from "../lib/rt-paths.ts";
-import { quitTrayApp } from "./flavor.ts";
+import { quitTrayApp } from "../lib/tray-quit.ts";
 import { isTransientAppRoot } from "../lib/setup/steps/settings.ts";
 import { setupApply, type ApplyDeps } from "./setup.ts";
 import * as out from "../lib/ui/out.ts";

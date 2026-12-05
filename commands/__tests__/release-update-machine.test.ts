@@ -29,6 +29,11 @@ function fakeSeams(overrides: Partial<UpdateMachineSeams> = {}): UpdateMachineSe
       if (cmd.includes("commits/")) return ok(`${SHA}\n`);
       if (cmd.startsWith("shasum")) return ok("cafefeed  /work/mattstack-2.11.0.dmg\n");
       if (cmd.startsWith("hdiutil attach")) return ok(ATTACH_PLIST);
+      if (cmd === "ls -1 /Volumes/mattstack") return ok("mattstack.app\n");
+      if (cmd === "ls -1 /work/rt-dev-bundle/rt-tray") return ok("mattstack-dev.app\n");
+      if (argv[0] === "test" && argv[1] === "-d") {
+        return ["/Applications/mattstack.app", "/Applications/mattstack-dev.app"].includes(argv[2]!) ? ok("") : Promise.resolve({ stdout: "", stderr: "", exitCode: 1 });
+      }
       if (cmd.includes("Info.plist")) return ok("2.11.0\n");
       if (cmd === "rt daemon status --json") {
         return ok(JSON.stringify({ ok: true, state: "running", data: { identity: { flavor: "dev", version: "2.11.0", sourceRev: SHA.slice(0, 9) } } }));
