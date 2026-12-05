@@ -15,7 +15,9 @@ final class DevBuildWatcher {
     static let shared = DevBuildWatcher()
 
     private let root = NSHomeDirectory() + "/.mattstack/rt/dev-app"
-    private var stagedApp: String { root + "/staged/mattstack-dev.app" }
+    private var stagedApp: String {
+        StagedDevApp.path(root: root, exists: { FileManager.default.fileExists(atPath: $0) }) ?? root + "/staged/mattstack-dev.app"
+    }
     private var source: DispatchSourceFileSystemObject?
     private lazy var runningStamp = DevBuild.stamp(atBundle: Bundle.main.bundlePath, readFile: Self.read)
 

@@ -67,6 +67,14 @@ describe("readInstalledDevApp", () => {
   test("not installed is null", async () => {
     expect(await readInstalledDevApp(fakeProbes())).toBeNull();
   });
+  test("reads the dev app installed as horsey-dev.app", async () => {
+    const p = fakeProbes({
+      files: { "/Applications/horsey-dev.app/Contents/Info.plist": "" },
+      dirs: { "/Applications/horsey-dev.app": ["Contents"] },
+      exec: (argv) => (argv.includes("/Applications/horsey-dev.app/Contents/Info.plist") && argv.includes("CFBundleShortVersionString") ? { code: 0, stdout: "2.23.0\n", stderr: "" } : { code: 1, stdout: "", stderr: "" }),
+    });
+    expect(await readInstalledDevApp(p)).toEqual({ version: "2.23.0", releaseBuild: false });
+  });
 });
 
 describe("installDevAppFromRelease", () => {
@@ -126,6 +134,25 @@ describe("installDevAppFromRelease", () => {
     expect(await installDevAppFromRelease(s as never, chosen)).toEqual({ swapped: true, relaunchedPid: null });
     expect(p.calls.exec).not.toContainEqual(directCopy);
     expect(swaps).toContain("ditto /scratch/unpacked/mattstack-dev.app /Applications/mattstack-dev.app");
+  });
+  test("a zip holding horsey-dev.app goes to the default path when no dev app is installed", async () => {
+    const p = fakeProbes({ files: { "/scratch/unpacked/horsey-dev.app/Contents/Info.plist": "" }, exec: shaOk });
+    const { s } = swapSeams(p);
+    expect(await installDevAppFromRelease(s as never, chosen)).toEqual({ swapped: false, relaunchedPid: null });
+    expect(p.calls.exec).toContainEqual(["ditto", "/scratch/unpacked/horsey-dev.app", "/Applications/mattstack-dev.app"]);
+  });
+  test("a zip holding mattstack-dev.app is swapped over the horsey-dev.app on disk, never beside it", async () => {
+    const p = fakeProbes({ files: { "/scratch/unpacked/mattstack-dev.app/Contents/Info.plist": "" }, dirs: { "/Applications/horsey-dev.app": ["Contents"] }, exec: shaOk });
+    const { s, swaps } = swapSeams(p);
+    expect(await installDevAppFromRelease(s as never, chosen)).toEqual({ swapped: true, relaunchedPid: null });
+    expect(swaps).toContain("ditto /scratch/unpacked/mattstack-dev.app /Applications/horsey-dev.app");
+    expect(swaps.some((c) => c.endsWith(" /Applications/mattstack-dev.app"))).toBe(false);
+    expect(p.calls.exec.some((a) => a[0] === "ditto" && a[2] === "/Applications/mattstack-dev.app")).toBe(false);
+  });
+  test("a zip holding neither name is incomplete", async () => {
+    const p = fakeProbes({ files: { "/scratch/unpacked/other.app/Contents/Info.plist": "" }, exec: shaOk });
+    const { s } = swapSeams(p);
+    await expect(installDevAppFromRelease(s as never, chosen)).rejects.toMatchObject({ code: "dev-zip-unpack" });
   });
   test("a failed swap is dev-app-swap", async () => {
     const p = fakeProbes({ files: { "/scratch/unpacked/mattstack-dev.app/Contents/Info.plist": "" }, dirs: { "/Applications/mattstack-dev.app": ["Contents"] }, exec: shaOk });

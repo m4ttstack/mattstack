@@ -1,6 +1,7 @@
 import { join } from "path";
 import { UserActionableError } from "../errors.ts";
 import { DEV_APP_PATH, swapDevApp, type AppSwapSeams } from "../release/app-swap.ts";
+import { DEV_TRAY_APP_BUNDLES, installedTrayAppPath } from "../rt-paths.ts";
 import type { Probes } from "../setup/probes.ts";
 
 export const DEV_RELEASE_REPO = "m4ttstack/mattstack";
@@ -74,7 +75,12 @@ export interface InstalledDevApp {
   releaseBuild: boolean;
 }
 
-export async function readInstalledDevApp(p: Probes, appPath: string = DEV_APP_PATH): Promise<InstalledDevApp | null> {
+/** The installed dev app under either name, else where a fresh one goes. */
+function installedDevAppPath(p: Probes): string {
+  return installedTrayAppPath("dev", p.exists) ?? DEV_APP_PATH;
+}
+
+export async function readInstalledDevApp(p: Probes, appPath: string = installedDevAppPath(p)): Promise<InstalledDevApp | null> {
   const plist = join(appPath, "Contents", "Info.plist");
   if (!p.exists(plist)) return null;
   const read = (key: string) => p.exec(["plutil", "-extract", key, "raw", "-o", "-", plist], { timeoutMs: 5000 });
@@ -117,18 +123,20 @@ export async function installDevAppFromRelease(
   const unpacked = join(scratch, "unpacked");
   const unzip = await p.exec(["ditto", "-x", "-k", zip, unpacked], { timeoutMs: 120_000 });
   if (unzip.code !== 0) throw new UserActionableError("dev-zip-unpack", "rt could not unpack the dev app", {}, { log: unzip.stderr });
-  const app = join(unpacked, "mattstack-dev.app");
-  if (!p.exists(join(app, "Contents", "Info.plist"))) {
+  const app = DEV_TRAY_APP_BUNDLES.map((name) => join(unpacked, name)).find((path) => p.exists(join(path, "Contents", "Info.plist")));
+  if (!app) {
     throw new UserActionableError("dev-zip-unpack", "The downloaded dev app is incomplete", {}, { why: "rt did not install it. Tell the maintainers." });
   }
 
-  // ditto onto an existing bundle merges into it, so anything already there, readable or not, is swapped.
-  if (!p.exists(DEV_APP_PATH)) {
+  // ditto onto an existing bundle merges into it, so anything already there,
+  // readable or not, is swapped, over whichever name is on disk.
+  const dest = installedTrayAppPath("dev", p.exists);
+  if (!dest) {
     const copy = await p.exec(["ditto", app, DEV_APP_PATH], { timeoutMs: 120_000 });
     if (copy.code !== 0) throw new UserActionableError("dev-app-swap", "Copying the dev app into Applications failed", {}, { log: copy.stderr || copy.stdout });
     return { swapped: false, relaunchedPid: null };
   }
-  const swap = await swapDevApp(s.swap, app);
+  const swap = await swapDevApp(s.swap, app, dest);
   if (!swap.ok) throw new UserActionableError("dev-app-swap", "rt could not swap in the new dev app", {}, { log: swap.error });
   return { swapped: true, relaunchedPid: swap.pid };
 }
