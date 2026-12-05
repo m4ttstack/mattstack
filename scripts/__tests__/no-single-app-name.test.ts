@@ -27,8 +27,13 @@ const PATHSPECS = [
   ":!sites",
 ];
 
-const SEGMENT = /(?:^|[/"'`])mattstack(?:-dev)?\.app(?=$|[/"'`])/;
+const SEGMENT = /(?:^|[/"'`])mattstack(?:-dev)?\\?\.app(?=$|[/"'`])/;
 const APPLICATIONS = /\/Applications\/mattstack/;
+/** The name built from the executable's constant: `${TRAY_APP_NAME}.app`, TRAY_APP_NAME + ".app". */
+const BUILT = /TRAY_APP_NAME\}?\s*\+?\s*["'`]?\.app/;
+const GREP_TERMS = ["mattstack(-dev)?\\\\?\\.app", "/Applications/mattstack", "TRAY_APP_NAME"];
+
+const isLookup = (code: string) => SEGMENT.test(code) || APPLICATIONS.test(code) || BUILT.test(code);
 
 interface Allowed {
   path: string;
@@ -62,7 +67,7 @@ const ALLOWED: Allowed[] = [
 
 function isComment(code: string): boolean {
   const t = code.trimStart();
-  return t.startsWith("//") || t.startsWith("*") || t.startsWith("/*") || t.startsWith("#");
+  return t.startsWith("//") || t.startsWith("*") || t.startsWith("/*");
 }
 
 interface Hit {
@@ -72,7 +77,8 @@ interface Hit {
 }
 
 function hits(): Hit[] {
-  const r = Bun.spawnSync(["git", "grep", "-n", "-E", "mattstack(-dev)?\\.app", "--", ...PATHSPECS], { cwd: ROOT, env: childEnv() });
+  const terms = GREP_TERMS.flatMap((t) => ["-e", t]);
+  const r = Bun.spawnSync(["git", "grep", "-n", "-E", ...terms, "--", ...PATHSPECS], { cwd: ROOT, env: childEnv() });
   if (r.exitCode === 1) return [];
   if (r.exitCode !== 0) throw new Error(`git grep failed: ${r.stderr.toString()}`);
   return r.stdout
@@ -83,7 +89,7 @@ function hits(): Hit[] {
       const m = /^([^:]+):(\d+):(.*)$/.exec(raw)!;
       return { path: m[1]!, line: Number(m[2]), code: m[3]! };
     })
-    .filter((h) => !isComment(h.code) && (SEGMENT.test(h.code) || APPLICATIONS.test(h.code)));
+    .filter((h) => !isComment(h.code) && isLookup(h.code));
 }
 
 const allowedFor = (h: Hit) => ALLOWED.find((a) => a.path === h.path && h.code.includes(a.contains));
@@ -102,13 +108,19 @@ test("every allowlist entry still matches a line", () => {
 });
 
 test("the pattern catches the shapes a lookup takes, and leaves prose and the setting key alone", () => {
-  const caught = (code: string) => SEGMENT.test(code) || APPLICATIONS.test(code);
+  const caught = isLookup;
   expect(caught('const app = "mattstack.app";')).toBe(true);
   expect(caught("const p = `${bundleDir}/rt-tray/mattstack-dev.app`;")).toBe(true);
   expect(caught('join(dir, "mattstack-dev.app")')).toBe(true);
   expect(caught('open("/Applications/mattstack.app/Contents")')).toBe(true);
   expect(caught("runningApp: '/Applications/mattstack-dev.app',")).toBe(true);
+  expect(caught('const dir = "/Applications/mattstack" + suffix;')).toBe(true);
+  expect(caught("const app = `${DEV_TRAY_APP_NAME}.app`;")).toBe(true);
+  expect(caught('const app = TRAY_APP_NAME + ".app";')).toBe(true);
+  expect(caught("const re = /\\/mattstack-dev\\.app/;")).toBe(true);
+  expect(isComment('#appPath = "/Applications/mattstack.app";')).toBe(false);
   expect(caught('detail: "mattstack.app is not running"')).toBe(false);
   expect(caught('remedy: "Open mattstack.app, then Retry"')).toBe(false);
   expect(caught('getSetting<string>("mattstack.appPath")')).toBe(false);
+  expect(caught("pkill -x ${TRAY_APP_NAME}")).toBe(false);
 });
