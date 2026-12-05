@@ -25,7 +25,7 @@
 1. **Git pathspec magic.** `:(top,exclude,literal)<dir>` must be accepted by real git and actually drop the secret dirs: Task 3 pins it with a real-git test in a temp repo, since every route test fakes git.
 2. **Working-tree range** (`from=HEAD&to=working`): a dirty secret file must still come back by name only: Task 3 test.
 3. **A pack outside an org clone** (the mattstack pack; a `teams` folder with no `org` sibling): no org scope and unchanged git argv: Tasks 1 and 2 tests.
-4. **An org-only commit in a team that binds no base fill** (the `a880b73b` case): it must appear in the unfiltered history: Task 2 test.
+4. **An org-only commit in a team that binds no base fill** (an org-only commit): it must appear in the unfiltered history: Task 2 test.
 5. **Org diff failure**: a failing org diff or name-only call drops out and the pack diff still answers with no `hiddenFiles`: Task 3 test.
 
 ---
@@ -205,7 +205,7 @@ git commit -m "console: tag org commits and group org files in the Changes tab"
 **Files:** none (evidence only).
 
 - [ ] **Step 1: Put the console live on this worktree**: `deck live console on --worktree console-org-changes`, then `deck list` for its localhost URL (never the `.mattstack` URL).
-- [ ] **Step 2: Open the claimview pack's Changes tab with Fast Browser** at commit `a880b73b`: the row shows the `org` chip, the tree shows `org ∕ packs ∕ assured-base ∕ … ∕ review-common/SKILL.md`, and opening it shows the new "Review as the engineer…" paragraph. Screenshot light and dark.
+- [ ] **Step 2: Open the acme pack's Changes tab with Fast Browser** at an org-only commit: the row shows the `org` chip, the tree shows `org ∕ packs ∕ acme-base ∕ … ∕ review-common/SKILL.md`, and opening it shows the new "Review as the engineer…" paragraph. Screenshot light and dark.
 - [ ] **Step 3: Check a commit that touched `org/secrets`** (`git log --oneline -- mattstack/org/secrets` in the org clone): the file shows, opens to "Content hidden", and no secret text is on the page.
 - [ ] **Step 4: Say plainly what looks wrong**, fix it in the owning task's files, and recheck both schemes. Add one Human Todos `image` item with the light and dark screenshots for Matt.
 - [ ] **Step 5: `deck live console off`** once Matt has looked.

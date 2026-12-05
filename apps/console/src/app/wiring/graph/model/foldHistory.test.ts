@@ -78,7 +78,7 @@ describe('isSnapshot', () => {
   });
 
   it('leaves other subjects alone', () => {
-    expect(isSnapshot('assured-base: snapshot tests')).toBe(false);
+    expect(isSnapshot('acme-base: snapshot tests')).toBe(false);
     expect(isSnapshot('snapshots are now pushed')).toBe(false);
   });
 });

@@ -248,6 +248,20 @@ describe('orgScopeFor', () => {
     ).toEqual({ top: 'mattstack/org' });
   });
 
+  it('never takes a team named org, beside a team named teams, for the org', async () => {
+    expect(
+      await orgScopeFor(
+        '/o/acme/mattstack/teams/teams/plugin',
+        repoRoot,
+        resolves([
+          '/o/acme/mattstack/teams/teams/plugin',
+          '/o/acme/mattstack/teams/org',
+          '/o/acme/mattstack/org',
+        ])
+      )
+    ).toEqual({ top: 'mattstack/org' });
+  });
+
   it('is null when the org folder does not resolve', async () => {
     expect(await orgScopeFor(packDir, repoRoot, resolves([]))).toBeNull();
   });
@@ -349,6 +363,46 @@ describe('mapDiffPaths', () => {
         '+++ b/org:settings.org.jsonc',
         '@@ -1 +1 @@',
         '+x',
+        '',
+      ].join('\n')
+    );
+  });
+
+  it('maps the paths git quotes, keeping them quoted', () => {
+    const diff = [
+      'diff --git "a/mattstack/org/tab\\there.md" "b/mattstack/org/tab\\there.md"',
+      '--- "a/mattstack/org/tab\\there.md"',
+      '+++ "b/mattstack/org/tab\\there.md"',
+      '@@ -1 +1 @@',
+      '',
+    ].join('\n');
+
+    expect(mapDiffPaths(diff, p => toOrgCoordinate(p, scope))).toBe(
+      [
+        'diff --git "a/org:tab\\there.md" "b/org:tab\\there.md"',
+        '--- "a/org:tab\\there.md"',
+        '+++ "b/org:tab\\there.md"',
+        '@@ -1 +1 @@',
+        '',
+      ].join('\n')
+    );
+  });
+
+  it('maps a rename whose one side git quotes', () => {
+    const diff = [
+      'diff --git a/mattstack/org/plain.md "b/mattstack/org/say \\"hi\\".md"',
+      'similarity index 100%',
+      'rename from mattstack/org/plain.md',
+      'rename to "mattstack/org/say \\"hi\\".md"',
+      '',
+    ].join('\n');
+
+    expect(mapDiffPaths(diff, p => toOrgCoordinate(p, scope))).toBe(
+      [
+        'diff --git a/org:plain.md "b/org:say \\"hi\\".md"',
+        'similarity index 100%',
+        'rename from org:plain.md',
+        'rename to "org:say \\"hi\\".md"',
         '',
       ].join('\n')
     );

@@ -6,7 +6,7 @@ An org-level change (an org base pack, org settings, org scripts) affects
 every team, so anyone reading a team pack's Changes tab in the console must
 see it there. Today the tab shows an org change only when the team binds
 the edited base fill to a slot; an edit to a base attachment the team reads
-through `{{pack.path:...}}` (such as `assured-base/attachments/review-common`)
+through `{{pack.path:...}}` (such as `acme-base/attachments/review-common`)
 does not appear at all.
 
 ## Goals
