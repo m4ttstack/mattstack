@@ -6,6 +6,7 @@ import {
   ART,
   type ArtName,
   appIcon,
+  DEV_COLOURS,
   artOrigin,
   ICON_SIZES,
   LOGOS,
@@ -15,6 +16,7 @@ import {
   SITE,
   tileBox,
   TRAY,
+  toDev,
 } from '../gen-brand-assets';
 
 /** Painted cells of a mark drawn as one-row runs (M<x> <y>h<w>v1H…Z). */
@@ -80,6 +82,26 @@ describe('app icon', () => {
   });
 });
 
+describe('dev flavor', () => {
+  test('only the cyan family turns amber; mane, visor and eyes keep their colours', () => {
+    const svg = toDev(master('logo'));
+    for (const [prod, dev] of Object.entries(DEV_COLOURS)) {
+      expect(svg).not.toContain(prod);
+      if (master('logo').includes(prod)) expect(svg).toContain(dev);
+    }
+    for (const kept of ['#3a424c', '#4a5460', '#f4f1eb']) expect(svg).toContain(kept);
+  });
+
+  test.each(Object.values(ART))('$file has a committed amber copy that matches the master', ({ file }) => {
+    const dev = join(LOGOS, file.replace(/\.svg$/, '-dev.svg'));
+    expect(readFileSync(dev, 'utf8')).toBe(toDev(readFileSync(join(LOGOS, file), 'utf8')));
+  });
+
+  test('the dev app icon is the same tile and art in amber', () => {
+    expect(appIcon(1024, 'logo', 8, true)).toBe(toDev(appIcon(1024, 'logo', 8)));
+  });
+});
+
 describe('menu bar template', () => {
   test.each([['mark16', 18], ['mark32', 36]] as const)('%s is black, with the visor as a hole', (art, canvas) => {
     const svg = menuBarTemplate(art, canvas);
@@ -100,6 +122,7 @@ describe('menu bar template', () => {
 describe('generated files are committed', () => {
   test.each([
     join(TRAY, 'AppIcon.icns'),
+    join(TRAY, 'AppIcon-dev.icns'),
     join(TRAY, 'Resources/horsey-menubar.png'),
     join(TRAY, 'Resources/horsey-menubar@2x.png'),
     join(SITE, 'favicon.ico'),

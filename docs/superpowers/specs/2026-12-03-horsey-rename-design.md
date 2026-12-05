@@ -208,9 +208,15 @@ session's scratch page):
   follows it, with dark text on beige and white on ink, and Retry takes
   the brand cyan.
 - The dev flavor's horse turns amber: body #ffb347, far legs #c7802a,
-  streaks #ff9f43, sparkles #ffd166; mane, visor and eyes stay. An amber
-  "dev" badge sits in the window's top-right corner (Matt). The dev pill in the menu
-  bar takes the same amber.
+  streaks #ff9f43, sparkles golden #f2b632 (darker than the first pale
+  #ffd166, which vanished on beige; Matt, 2026-12-04); mane, visor and eyes
+  stay. An amber "dev" badge sits in the window's top-right corner (Matt).
+  The dev pill in the menu bar takes the same amber.
+- Every logo has a dev copy in the same map, and the dev app's Dock icon is
+  the horsey app icon in amber (Matt, 2026-12-04).
+  `scripts/gen-brand-assets.ts` writes them: `brand/horsey/logos/*-dev.svg`,
+  `brand/horsey/exports/app-icon-dev/` and `rt-tray/AppIcon-dev.icns`, which
+  replaces the old "m" icon `make-icon.swift` drew.
 
 ### Setup window colors
 

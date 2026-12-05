@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
- * Renders the horsey app icon and menu bar image from the pixel masters in
- * brand/horsey/logos. Pixel art stays sharp only at whole-number scales on
+ * Renders the horsey app icon, the dev flavor's amber logos and app icon, and
+ * the menu bar image from the pixel masters in brand/horsey/logos. Pixel art stays sharp only at whole-number scales on
  * whole-pixel offsets, so every size names its own art and scale.
  *
  *   bun scripts/gen-brand-assets.ts
@@ -9,7 +9,7 @@
  * Needs rsvg-convert (brew install librsvg) and iconutil (macOS). The site's
  * favicons and apple-touch icon are drawn by hand and are not written here.
  */
-import { mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
 const ROOT = resolve(import.meta.dir, '..');
@@ -20,6 +20,18 @@ export const SITE = join(ROOT, 'sites/home');
 
 export const TILE = '#f4f2ee';
 const VISOR = '#3a424c';
+
+/** The dev flavor turns the cyan family amber; the mane, visor and eyes keep their colours. */
+export const DEV_COLOURS: Record<string, string> = {
+  '#20c3d8': '#ffb347',
+  '#21cabc': '#ff9f43',
+  '#38d394': '#f2b632',
+  '#148da0': '#c7802a',
+};
+
+export function toDev(svg: string): string {
+  return svg.replace(/#[0-9a-f]{6}/gi, (c) => DEV_COLOURS[c.toLowerCase()] ?? c);
+}
 
 /** The painted area of each master, in its own pixels; centring uses this, not the canvas. */
 export const ART = {
@@ -83,14 +95,15 @@ export function artOrigin(px: number, art: ArtName, scale: number): { x: number;
   return { x, y };
 }
 
-export function appIcon(px: number, art: ArtName, scale: number): string {
+export function appIcon(px: number, art: ArtName, scale: number, dev = false): string {
   const { offset, size } = tileBox(px);
   const { x, y } = artOrigin(px, art, scale);
   const rx = Math.round(size * 0.225);
+  const svg = inner(master(art));
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${px} ${px}" width="${px}" height="${px}">` +
     `<rect x="${offset}" y="${offset}" width="${size}" height="${size}" rx="${rx}" fill="${TILE}"/>` +
-    `<g transform="translate(${x} ${y}) scale(${scale})" shape-rendering="crispEdges">${inner(master(art))}</g></svg>`
+    `<g transform="translate(${x} ${y}) scale(${scale})" shape-rendering="crispEdges">${dev ? toDev(svg) : svg}</g></svg>`
   );
 }
 
@@ -132,21 +145,29 @@ const ICONSET: [string, number][] = [
   ['icon_512x512.png', 512], ['icon_512x512@2x.png', 1024],
 ];
 
-function iconFor(px: number): string {
+function iconFor(px: number, dev: boolean): string {
   const size = ICON_SIZES.find((s) => s.px === px);
   if (!size) throw new Error(`no icon size for ${px} px`);
-  return appIcon(size.px, size.art, size.scale);
+  return appIcon(size.px, size.art, size.scale, dev);
 }
 
-function appIcons(): void {
-  const exportsDir = join(EXPORTS, 'app-icon');
+function appIcons(dev: boolean): void {
+  const suffix = dev ? '-dev' : '';
+  const exportsDir = join(EXPORTS, `app-icon${suffix}`);
   rmSync(exportsDir, { recursive: true, force: true });
-  for (const { px } of ICON_SIZES) render(iconFor(px), px, join(exportsDir, `horsey-app-icon-${px}.png`));
-  const dir = join(TRAY, 'AppIcon.iconset');
+  for (const { px } of ICON_SIZES) render(iconFor(px, dev), px, join(exportsDir, `horsey-app-icon${suffix}-${px}.png`));
+  const dir = join(TRAY, `AppIcon${suffix}.iconset`);
   rmSync(dir, { recursive: true, force: true });
-  for (const [name, px] of ICONSET) render(iconFor(px), px, join(dir, name));
-  const r = Bun.spawnSync(['iconutil', '-c', 'icns', dir, '-o', join(TRAY, 'AppIcon.icns')]);
+  for (const [name, px] of ICONSET) render(iconFor(px, dev), px, join(dir, name));
+  const r = Bun.spawnSync(['iconutil', '-c', 'icns', dir, '-o', join(TRAY, `AppIcon${suffix}.icns`)]);
   if (r.exitCode !== 0) throw new Error(`iconutil: ${r.stderr.toString()}`);
+}
+
+/** The amber copies of the masters, written beside them as horsey-*-dev.svg. */
+function devLogos(): void {
+  for (const { file } of Object.values(ART)) {
+    writeFileSync(join(LOGOS, file.replace(/\.svg$/, '-dev.svg')), toDev(readFileSync(join(LOGOS, file), 'utf8')));
+  }
 }
 
 /** 18 pt menu bar image: the 16 px mark on an 18 px canvas, the 32 px mark on 36 px for @2x. */
@@ -156,7 +177,9 @@ function menuBar(): void {
 }
 
 if (import.meta.main) {
-  appIcons();
+  appIcons(false);
+  appIcons(true);
+  devLogos();
   menuBar();
   console.log('horsey brand assets written');
 }
