@@ -47,7 +47,6 @@ function realSeams(): TakeoverSeams {
   };
 }
 
-
 /** The retiring tray unregisters every agent before it answers. */
 const RETIRE_TIMEOUT_MS = 15_000;
 const GONE_POLL_TIMEOUT_MS = 3_000;

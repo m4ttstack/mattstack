@@ -12,7 +12,6 @@ export interface AppSwapSeams {
   sleep(ms: number): Promise<void>;
 }
 
-/** Where each flavor's app may be installed during the horsey rename, new name first. */
 /** Where an app goes on a Mac that has neither name installed. */
 export const PROD_APP_PATH = "/Applications/mattstack.app";
 export const DEV_APP_PATH = "/Applications/mattstack-dev.app";
