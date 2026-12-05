@@ -572,27 +572,49 @@ const MAX_UNTRACKED = 200;
 /** The pack's new files as diffs against nothing: `git diff` skips a file
     git does not track yet, and a sync adds it all the same. */
 async function untrackedDiff(runGit: RunGit, packDir: string): Promise<string> {
+  return newFileDiffs(
+    runGit,
+    packDir,
+    await untrackedPaths(runGit, packDir, ['.'])
+  );
+}
+
+/** Untracked files under `pathspecs`, relative to the cwd, or to the repo
+    top with `fullName`; none when git fails. */
+async function untrackedPaths(
+  runGit: RunGit,
+  cwd: string,
+  pathspecs: string[],
+  fullName = false
+): Promise<string[]> {
   const listed = await runGit([
     '-C',
-    packDir,
+    cwd,
     'ls-files',
     '--others',
     '--exclude-standard',
+    ...(fullName ? ['--full-name'] : []),
     '-z',
     '--',
-    '.',
+    ...pathspecs,
   ]);
-  if (listed.code !== 0) return '';
-  const paths = listed.stdout
-    .split('\0')
-    .filter(Boolean)
-    .slice(0, MAX_UNTRACKED);
+  if (listed.code !== 0) return [];
+  return listed.stdout.split('\0').filter(Boolean).slice(0, MAX_UNTRACKED);
+}
+
+async function newFileDiffs(
+  runGit: RunGit,
+  cwd: string,
+  paths: string[],
+  quotePathOff = false
+): Promise<string> {
   // One at a time, and no further once the diff is past what the page shows.
   let out = '';
   for (const path of paths) {
     const result = await runGit([
       '-C',
-      packDir,
+      cwd,
+      ...(quotePathOff ? ['-c', 'core.quotePath=false'] : []),
       'diff',
       '--no-color',
       '--no-index',
@@ -1659,46 +1681,63 @@ export function mountSkills(
           // No `--relative`: the org folder sits outside the pack dir. Secret
           // folders never reach a content diff, only the name list below.
           const orgSpecs = [orgPathspec(org), ...secretExcludes(org)];
-          const [orgDiff, secrets] = await Promise.all([
-            // Unquoted, so a non-ASCII org path still maps to its coordinate.
-            runGit([
-              '-C',
-              packDir,
-              '-c',
-              'core.quotePath=false',
-              'diff',
-              '--no-color',
-              ...revs,
-              '--',
-              ...orgSpecs,
-            ]),
-            runGit([
-              '-C',
-              packDir,
-              'diff',
-              '--name-only',
-              '-z',
-              ...revs,
-              '--',
-              ...secretPathspecs(org),
-            ]),
-          ]);
+          const [orgDiff, secrets, newOrgFiles, newSecrets] = await Promise.all(
+            [
+              // Unquoted, so a non-ASCII org path still maps to its coordinate.
+              runGit([
+                '-C',
+                packDir,
+                '-c',
+                'core.quotePath=false',
+                'diff',
+                '--no-color',
+                ...revs,
+                '--',
+                ...orgSpecs,
+              ]),
+              runGit([
+                '-C',
+                packDir,
+                'diff',
+                '--name-only',
+                '-z',
+                ...revs,
+                '--',
+                ...secretPathspecs(org),
+              ]),
+              // `git diff` skips untracked files, and the daemon pushes them all
+              // the same.
+              working
+                ? untrackedPaths(runGit, packDir, orgSpecs, true)
+                : Promise.resolve([]),
+              working
+                ? untrackedPaths(runGit, packDir, secretPathspecs(org), true)
+                : Promise.resolve([]),
+            ]
+          );
           if (orgDiff.code === 0) {
+            const added = await newFileDiffs(
+              runGit,
+              repoRoot,
+              newOrgFiles,
+              true
+            );
             const boundedOrg = boundDiff(
-              mapDiffPaths(orgDiff.stdout, p => toOrgCoordinate(p, org)),
+              mapDiffPaths(orgDiff.stdout + added, p =>
+                toOrgCoordinate(p, org)
+              ),
               MAX_DIFF_BYTES - bounded.diff.length
             );
             response.baseDiff = boundedOrg.diff;
             response.basePathspecs = orgSpecs;
             response.truncated = bounded.truncated || boundedOrg.truncated;
           }
-          const hidden =
-            secrets.code === 0
-              ? secrets.stdout
-                  .split('\0')
-                  .filter(Boolean)
-                  .map(p => toOrgCoordinate(p, org))
-              : [];
+          const hidden = [
+            ...(secrets.code === 0
+              ? secrets.stdout.split('\0').filter(Boolean)
+              : []),
+            ...newSecrets,
+          ].map(p => toOrgCoordinate(p, org));
           if (hidden.length > 0) response.hiddenFiles = hidden;
           return c.json(response, 200);
         }

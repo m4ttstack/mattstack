@@ -116,6 +116,38 @@ describe('org pathspecs against a real checkout', () => {
     }
   });
 
+  it('lists new org files apart from new secrets, by repo path', () => {
+    write('mattstack/org/new.md', 'new\n');
+    write('mattstack/org/secrets/new.json', '{"s":1}\n');
+    write('mattstack/teams/acme/plugin/new.md', 'pack\n');
+    try {
+      const pack = join(repo, 'mattstack/teams/acme/plugin');
+      const untracked = (pathspecs: string[]) =>
+        gitAt(
+          pack,
+          'ls-files',
+          '--others',
+          '--exclude-standard',
+          '--full-name',
+          '-z',
+          '--',
+          ...pathspecs
+        )
+          .split('\0')
+          .filter(Boolean);
+      expect(untracked([orgPathspec(scope), ...secretExcludes(scope)])).toEqual(
+        ['mattstack/org/new.md']
+      );
+      expect(untracked(secretPathspecs(scope))).toEqual([
+        'mattstack/org/secrets/new.json',
+      ]);
+    } finally {
+      rmSync(join(repo, 'mattstack/org/new.md'));
+      rmSync(join(repo, 'mattstack/org/secrets/new.json'));
+      rmSync(join(repo, 'mattstack/teams/acme/plugin/new.md'));
+    }
+  });
+
   it('names only the secret folders', () => {
     expect(changed(secretPathspecs(scope))).toEqual([
       'mattstack/org/secrets/rt.json',

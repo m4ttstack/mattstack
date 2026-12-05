@@ -6,7 +6,7 @@ import { FileTree, useFileTree } from '@pierre/trees/react';
 
 import type { DiffFile } from './CommitDiff';
 import classes from './DiffFileTree.module.css';
-import { treePathOf } from './orgPaths';
+import { orgTreeRoot, treePathOf } from './orgPaths';
 
 /** The tree renders in a shadow root; console tokens reach it as inherited
     custom properties through its override slots. */
@@ -104,9 +104,10 @@ export function compactPaths(paths: string[]): Map<string, string> {
 }
 
 /** Each file's place in the tree, keyed to its own path: org files sit
-    under one `org` folder. */
+    under one org folder. */
 export function treePaths(paths: string[]): Map<string, string> {
-  return new Map(paths.map(path => [treePathOf(path), path]));
+  const root = orgTreeRoot(paths);
+  return new Map(paths.map(path => [treePathOf(path, root), path]));
 }
 
 /** The changed files of a range as a tree, each row carrying its +/- counts
@@ -140,7 +141,8 @@ export default function DiffFileTree({
     [shown, shared, original]
   );
   const local = (path: string) => {
-    const inTree = treePathOf(path).slice(shared.length);
+    const root = orgTreeRoot(files.map(f => f.path));
+    const inTree = treePathOf(path, root).slice(shared.length);
     return shown.get(inTree) ?? inTree;
   };
   const counts = useMemo(

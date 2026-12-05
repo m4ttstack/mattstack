@@ -130,12 +130,15 @@ function unquoteC(quoted: string): string {
 }
 
 function quoteCIfNeeded(path: string): string {
-  if (!/[\x00-\x1f"\\\x7f]/.test(path)) return path;
-  const body = [...path]
+  const control = (char: string) => char < ' ' || char === '\x7f';
+  const chars = [...path];
+  if (!chars.some(char => control(char) || char === '"' || char === '\\'))
+    return path;
+  const body = chars
     .map(char =>
       C_ESCAPED[char] !== undefined
         ? `\\${C_ESCAPED[char]}`
-        : char < ' ' || char === '\x7f'
+        : control(char)
           ? `\\${char.charCodeAt(0).toString(8).padStart(3, '0')}`
           : char
     )

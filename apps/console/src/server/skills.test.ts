@@ -1774,6 +1774,74 @@ describe('skills diff route: the org folder', () => {
     });
   });
 
+  it('adds new org files to the working range, and new secrets by name only', async () => {
+    const git = fakeGit(argv => {
+      if (argv.includes('rev-parse'))
+        return { code: 0, stdout: `${ACME_REPO}\n`, stderr: '' };
+      if (argv.includes('ls-files')) {
+        if (!argv.includes('--full-name'))
+          return { code: 0, stdout: '', stderr: '' };
+        return argv.includes(':(top,exclude,literal)mattstack/org/secrets')
+          ? { code: 0, stdout: 'mattstack/org/new.md\0', stderr: '' }
+          : { code: 0, stdout: 'mattstack/org/secrets/new.json\0', stderr: '' };
+      }
+      if (argv.includes('--no-index'))
+        return argv.at(-1) === 'mattstack/org/new.md'
+          ? {
+              code: 1,
+              stdout: [
+                'diff --git a/mattstack/org/new.md b/mattstack/org/new.md',
+                'new file mode 100644',
+                '--- /dev/null',
+                '+++ b/mattstack/org/new.md',
+                '@@ -0,0 +1 @@',
+                '+hello',
+                '',
+              ].join('\n'),
+              stderr: '',
+            }
+          : { code: 1, stdout: '+SECRET-VALUE\n', stderr: '' };
+      if (argv.includes('--relative'))
+        return { code: 0, stdout: ACME_PACK_DIFF, stderr: '' };
+      if (argv.includes('--name-only'))
+        return { code: 0, stdout: '', stderr: '' };
+      return { code: 0, stdout: '', stderr: '' };
+    });
+    const app = mountGit(acmeRt().run, git.run, noManifest, sameRealpath);
+
+    const res = await app.request(
+      '/api/skills/diff?pack=acme&from=HEAD&to=working'
+    );
+
+    const text = await res.text();
+    expect(text).not.toContain('SECRET-VALUE');
+    const body = JSON.parse(text) as Record<string, unknown>;
+    expect(body.baseDiff).toContain('+++ b/org:new.md');
+    expect(body.hiddenFiles).toEqual(['org:secrets/new.json']);
+    expect(
+      git.calls
+        .find(
+          argv =>
+            argv.includes('--no-index') &&
+            argv.at(-1) === 'mattstack/org/new.md'
+        )
+        ?.slice(0, 2)
+    ).toEqual(['-C', ACME_REPO]);
+  });
+
+  it('lists no untracked org files for a commit range', async () => {
+    const git = orgGit();
+    const app = mountGit(acmeRt().run, git.run, noManifest, sameRealpath);
+
+    await app.request(RANGE_URL);
+
+    expect(
+      git.calls.some(
+        argv => argv.includes('ls-files') && argv.includes('--full-name')
+      )
+    ).toBe(false);
+  });
+
   it('serves the pack diff alone when the org diff and the name list fail', async () => {
     const git = orgGit({ orgCode: 128, namesCode: 128 });
     const app = mountGit(acmeRt().run, git.run, noManifest, sameRealpath);

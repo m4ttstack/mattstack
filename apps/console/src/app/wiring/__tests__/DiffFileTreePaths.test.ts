@@ -40,4 +40,16 @@ describe('treePaths', () => {
     expect(tree.get('org/packs/acme-base/x.md')).toBe('base:acme-base/x.md');
     expect(tree.get('org/settings.org.jsonc')).toBe('org:settings.org.jsonc');
   });
+
+  it("keeps a pack's own org folder apart from the org's files", () => {
+    const tree = treePaths([
+      'org/settings.org.jsonc',
+      'org:settings.org.jsonc',
+    ]);
+    expect(tree.size).toBe(2);
+    expect(tree.get('org/settings.org.jsonc')).toBe('org/settings.org.jsonc');
+    expect(tree.get('org (shared)/settings.org.jsonc')).toBe(
+      'org:settings.org.jsonc'
+    );
+  });
 });
