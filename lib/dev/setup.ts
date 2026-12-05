@@ -1,7 +1,8 @@
 import { join } from "path";
 import { UserActionableError } from "../errors.ts";
 import { shellQuote } from "../herdr-launch.ts";
-import { DEV_APP_PATH, OPEN_DEV_APP, PROD_APP_PATH } from "../release/app-swap.ts";
+import { DEV_APP_PATH, openDevApp, PROD_APP_PATH } from "../release/app-swap.ts";
+import { installedTrayAppPath } from "../rt-paths.ts";
 import { REGISTERED_APPS } from "../release/update-machine.ts";
 import { expandHome } from "../setup/repo-root.ts";
 import type { ChosenDevRelease, DevSeams, StageEnding, StageRunner } from "./seams.ts";
@@ -11,9 +12,16 @@ import { readPins } from "./tools.ts";
 export type DevSetupResult = { kind: "already"; clone: string } | { kind: "done"; clone: string; stages: StageEnding[] };
 
 const CLONE_URL = "https://github.com/m4ttstack/mattstack.git";
-const DEV_DECK = `${DEV_APP_PATH}/Contents/Helpers/deck`;
 const SWITCH_WAIT_S = 90;
 const DECK_WAIT_S = 60;
+
+function devApp(s: DevSeams): string {
+  return installedTrayAppPath("dev", s.probes.exists) ?? DEV_APP_PATH;
+}
+
+function devDeck(s: DevSeams): string {
+  return `${devApp(s)}/Contents/Helpers/deck`;
+}
 
 function clonePath(s: DevSeams): string {
   const root = s.repoRoot();
@@ -141,7 +149,7 @@ export async function runDevSetup(s: DevSeams, stage: StageRunner): Promise<DevS
   stages.push(
     await stage("Switch to the dev app", async () => {
       if (s.devWrapperOwnsRt()) return { status: "skipped", title: "The dev app already runs this Mac" };
-      const open = await p.exec(OPEN_DEV_APP, { timeoutMs: 30_000 });
+      const open = await p.exec(openDevApp(devApp(s)), { timeoutMs: 30_000 });
       if (open.code !== 0) throw new UserActionableError("dev-switch-failed", "The dev app did not open", {}, { log: open.stderr || open.stdout, next: "rt dev setup" });
       for (let i = 0; i < SWITCH_WAIT_S; i++) {
         if (s.devWrapperOwnsRt()) return { status: "done", title: "Switched to the dev app" };
@@ -151,7 +159,7 @@ export async function runDevSetup(s: DevSeams, stage: StageRunner): Promise<DevS
         "dev-switch-timeout",
         "The dev app did not take over this Mac",
         {},
-        { why: "The regular mattstack app may still be running this Mac. Opening it switches you back.", next: `open ${PROD_APP_PATH}` },
+        { why: "The regular mattstack app may still be running this Mac. Opening it switches you back.", next: `open "${installedTrayAppPath("prod", p.exists) ?? PROD_APP_PATH}"` },
       );
     }),
   );
@@ -170,7 +178,7 @@ export async function runDevSetup(s: DevSeams, stage: StageRunner): Promise<DevS
 export async function registerApps(s: DevSeams, dir: string, io: { sub(text: string): void }): Promise<void> {
   let answered = false;
   for (let i = 0; i < DECK_WAIT_S && !answered; i++) {
-    answered = (await s.probes.exec([DEV_DECK, "list"], { timeoutMs: 10_000 })).code === 0;
+    answered = (await s.probes.exec([devDeck(s), "list"], { timeoutMs: 10_000 })).code === 0;
     if (!answered) await s.swap.sleep(1000);
   }
   if (!answered) throw new UserActionableError("dev-deck-silent", "The dev app's deck did not answer", {}, { next: "rt dev update" });
@@ -191,5 +199,5 @@ const REGISTER_TRIES = 4;
 const REGISTER_RETRY_PAUSE_MS = 2000;
 
 function registerOnce(s: DevSeams, dir: string, app: string) {
-  return s.probes.exec([DEV_DECK, "register", "--dir", `${dir}/apps/${app}`], { timeoutMs: 120_000 });
+  return s.probes.exec([devDeck(s), "register", "--dir", `${dir}/apps/${app}`], { timeoutMs: 120_000 });
 }

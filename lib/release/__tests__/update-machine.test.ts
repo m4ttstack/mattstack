@@ -26,6 +26,12 @@ function deckListTable(rtApps: string[]): string {
 
 interface Options {
   branch?: string;
+  /** What `ls -1` lists at the DMG's mount point. */
+  dmgApps?: string[];
+  /** The app bundles `test -d` finds on disk. */
+  installedApps?: string[];
+  /** What `ls -1` lists in the dev clone's rt-tray folder after build.sh. */
+  builtDevApps?: string[];
   /** The served app whose manifest build exits nonzero. */
   buildFails?: string;
   /** Each root-URL probe of an app takes the next status; the last one repeats. Omitted apps answer 200. */
@@ -183,13 +189,18 @@ function fakeSeams(opts: Options = {}): {
         return ok(attachPlistXml(opts.attachNoMountPoint ? null : "/Volumes/mattstack"));
       }
       if (cmd.startsWith("hdiutil detach")) return ok("");
+      if (cmd === "ls -1 /Volumes/mattstack") return ok(`${(opts.dmgApps ?? ["mattstack.app"]).join("\n")}\n`);
+      if (cmd === "ls -1 /work/rt-dev-bundle/rt-tray") return ok(`${(opts.builtDevApps ?? ["build.sh", "mattstack-dev.app"]).join("\n")}\n`);
+      if (argv[0] === "test" && argv[1] === "-d") {
+        return (opts.installedApps ?? ["/Applications/mattstack.app", "/Applications/mattstack-dev.app"]).includes(argv[2]!) ? ok("") : fail("", 1);
+      }
       if (cmd === "mv /Applications/mattstack.app /Applications/mattstack.app.update-machine-old") {
         return opts.prodMvExit ? fail("mv failed", opts.prodMvExit) : ok("");
       }
-      if (cmd.startsWith("ditto") && cmd.includes("/Applications/mattstack.app")) {
+      if (cmd.startsWith("ditto") && /\/Applications\/(horsey|mattstack)\.app$/.test(cmd)) {
         return opts.prodDittoExit ? fail("ditto failed", opts.prodDittoExit) : ok("");
       }
-      if (cmd.startsWith("ditto") && cmd.includes("/Applications/mattstack-dev.app")) {
+      if (cmd.startsWith("ditto") && /\/Applications\/(horsey-dev|mattstack-dev)\.app$/.test(cmd)) {
         return opts.devDittoExit ? fail("ditto failed", opts.devDittoExit) : ok("");
       }
       if (cmd.startsWith("mv") || cmd.startsWith("rm -rf")) return ok("");
@@ -484,6 +495,67 @@ describe("rt release update-machine", () => {
       expect(leg.detail).toContain("no mount point");
       expect(calls.some((c) => c === "hdiutil detach /dev/disk14 -quiet")).toBe(true);
       expect(calls.some((c) => c.startsWith("ditto"))).toBe(false);
+    });
+  });
+
+  describe("either app name", () => {
+    test("a DMG holding horsey.app installs over the mattstack.app on disk, never beside it", async () => {
+      const { seams, calls } = fakeSeams({ dmgApps: ["horsey.app"] });
+      const report = await runUpdateMachine(seams, { yes: true });
+      expect(report.legs.find((l) => l.id === "prod-app")!.status).toBe("ok");
+      expect(calls).toContain("ditto /Volumes/mattstack/horsey.app /Applications/mattstack.app");
+      expect(calls.some((c) => !c.startsWith("test -d") && c.includes("/Applications/horsey.app"))).toBe(false);
+    });
+
+    test("a DMG holding mattstack.app installs over the horsey.app on disk", async () => {
+      const { seams, calls } = fakeSeams({ installedApps: ["/Applications/horsey.app", "/Applications/mattstack-dev.app"] });
+      await runUpdateMachine(seams, { yes: true });
+      expect(calls).toContain("ditto /Volumes/mattstack/mattstack.app /Applications/horsey.app");
+      expect(calls.some((c) => c.startsWith("ditto") && c.endsWith(" /Applications/mattstack.app"))).toBe(false);
+    });
+
+    test("both names on disk: installs over horsey.app and never removes mattstack.app", async () => {
+      const { seams, calls } = fakeSeams({ dmgApps: ["horsey.app"], installedApps: ["/Applications/horsey.app", "/Applications/mattstack.app", "/Applications/mattstack-dev.app"] });
+      await runUpdateMachine(seams, { yes: true });
+      expect(calls).toContain("ditto /Volumes/mattstack/horsey.app /Applications/horsey.app");
+      expect(calls.some((c) => (c.startsWith("rm -rf") || c.startsWith("mv")) && / \/Applications\/mattstack\.app( |$)/.test(c))).toBe(false);
+    });
+
+    test("a DMG holding neither name fails the leg", async () => {
+      const { seams, calls } = fakeSeams({ dmgApps: ["Applications", ".background"] });
+      const report = await runUpdateMachine(seams, { yes: true });
+      const leg = report.legs.find((l) => l.id === "prod-app")!;
+      expect(leg.status).toBe("error");
+      expect(leg.detail).toContain("no app in the disk image");
+      expect(calls.some((c) => c.startsWith("ditto"))).toBe(false);
+      expect(calls.some((c) => c.startsWith("hdiutil detach"))).toBe(true);
+    });
+
+    test("the dev leg swaps in a build that emits horsey-dev.app, over the dev app on disk", async () => {
+      const { seams, calls } = fakeSeams({ builtDevApps: ["horsey-dev.app"], installedApps: ["/Applications/mattstack.app", "/Applications/horsey-dev.app"] });
+      await runUpdateMachine(seams, { yes: true });
+      expect(calls).toContain("ditto /work/rt-dev-bundle/rt-tray/horsey-dev.app /Applications/horsey-dev.app");
+      expect(calls).toContain("/usr/bin/env -i /usr/bin/open /Applications/horsey-dev.app");
+    });
+
+    test("the dev leg fails naming the folder when the build emits neither name", async () => {
+      const { seams } = fakeSeams({ builtDevApps: ["build.sh"] });
+      const report = await runUpdateMachine(seams, { yes: true });
+      const leg = report.legs.find((l) => l.id === "dev-bundle")!;
+      expect(leg.status).toBe("error");
+      expect(leg.detail).toContain("/work/rt-dev-bundle/rt-tray");
+    });
+
+    test("the verify leg reads the version of the prod app on disk", async () => {
+      const { seams, calls } = fakeSeams({ installedApps: ["/Applications/horsey.app", "/Applications/mattstack-dev.app"] });
+      await runUpdateMachine(seams, { yes: true });
+      expect(calls).toContain("defaults read /Applications/horsey.app/Contents/Info.plist CFBundleShortVersionString");
+    });
+
+    test("pgrep gets the anchor that matches either dev name", async () => {
+      const { seams } = fakeSeams();
+      await runUpdateMachine(seams, { yes: true });
+      expect(seams.calls).toContainEqual(["pgrep", "-f", "/Applications/(horsey-dev|mattstack-dev)\\.app/Contents/MacOS/"]);
     });
   });
 
