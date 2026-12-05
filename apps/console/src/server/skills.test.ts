@@ -1498,7 +1498,7 @@ index 1111111..2222222 100644
 describe('skills diff route: org base fills', () => {
   it('diffs the base fill dirs in a second call at repo paths, rewritten to the base coordinate', async () => {
     const git = acmeGit({ packDiff: ACME_PACK_DIFF, baseDiff: ACME_BASE_DIFF });
-    const app = mountGit(acmeRt().run, git.run, noManifest, sameRealpath);
+    const app = mountGit(acmeRt().run, git.run, noManifest, noOrgRealpath);
 
     const res = await app.request(
       '/api/skills/diff?pack=acme&from=17f8273&to=ed24bc4'
@@ -1536,7 +1536,7 @@ index 1111111..2222222 100644
         ? { code: 0, stdout: ACME_PACK_DIFF, stderr: '' }
         : { code: 128, stdout: '', stderr: 'fatal: bad object' };
     });
-    const app = mountGit(acmeRt().run, git.run, noManifest, sameRealpath);
+    const app = mountGit(acmeRt().run, git.run, noManifest, noOrgRealpath);
 
     const res = await app.request(
       '/api/skills/diff?pack=acme&from=17f8273&to=ed24bc4'
@@ -1551,7 +1551,7 @@ index 1111111..2222222 100644
 
   it('names the base pathspecs it diffed', async () => {
     const git = acmeGit({ packDiff: ACME_PACK_DIFF, baseDiff: ACME_BASE_DIFF });
-    const app = mountGit(acmeRt().run, git.run, noManifest, sameRealpath);
+    const app = mountGit(acmeRt().run, git.run, noManifest, noOrgRealpath);
 
     const res = await app.request(
       '/api/skills/diff?pack=acme&from=17f8273&to=ed24bc4'
@@ -1568,7 +1568,7 @@ index 1111111..2222222 100644
       acmeRt(acmeComposition([])).run,
       git.run,
       noManifest,
-      sameRealpath
+      noOrgRealpath
     );
 
     const res = await app.request(
@@ -1582,7 +1582,7 @@ index 1111111..2222222 100644
   it('shares the byte cap: the base diff gets what the pack diff left', async () => {
     const huge = `${'+padding line\n'.repeat(40_000)}`;
     const git = acmeGit({ packDiff: huge, baseDiff: ACME_BASE_DIFF });
-    const app = mountGit(acmeRt().run, git.run, noManifest, sameRealpath);
+    const app = mountGit(acmeRt().run, git.run, noManifest, noOrgRealpath);
 
     const res = await app.request(
       '/api/skills/diff?pack=acme&from=17f8273&to=ed24bc4'
@@ -1604,7 +1604,7 @@ index 1111111..2222222 100644
     const pack = `${'+p\n'.repeat(10)}`;
     const base = `${ACME_BASE_DIFF}${'+padding line\n'.repeat(40_000)}`;
     const git = acmeGit({ packDiff: pack, baseDiff: base });
-    const app = mountGit(acmeRt().run, git.run, noManifest, sameRealpath);
+    const app = mountGit(acmeRt().run, git.run, noManifest, noOrgRealpath);
 
     const res = await app.request(
       '/api/skills/diff?pack=acme&from=17f8273&to=ed24bc4'
@@ -1624,6 +1624,146 @@ index 1111111..2222222 100644
     expect(body.diff.length + body.baseDiff.length).toBeLessThanOrEqual(
       400_000
     );
+  });
+});
+
+const ORG_DIFF = `diff --git a/${REVIEW_COMMON} b/${REVIEW_COMMON}
+--- a/${REVIEW_COMMON}
++++ b/${REVIEW_COMMON}
+@@ -1 +1,2 @@
+ keep
++Review as the engineer who will own this code.
+`;
+
+/** The pack diff for `--relative`, secret names for `--name-only`, the org
+    diff otherwise. A git that ignored the secret excludes would leak
+    `SECRET-VALUE`, so the org diff carries it unless they were passed. */
+function orgGit(over: { orgCode?: number; namesCode?: number } = {}) {
+  return fakeGit(argv => {
+    if (argv.includes('rev-parse'))
+      return { code: 0, stdout: `${ACME_REPO}\n`, stderr: '' };
+    if (argv.includes('ls-files')) return { code: 0, stdout: '', stderr: '' };
+    if (argv.includes('--relative'))
+      return { code: 0, stdout: ACME_PACK_DIFF, stderr: '' };
+    if (argv.includes('--name-only'))
+      return over.namesCode
+        ? { code: over.namesCode, stdout: '', stderr: 'fatal' }
+        : { code: 0, stdout: 'mattstack/org/secrets/rt.json\n', stderr: '' };
+    if (over.orgCode) return { code: over.orgCode, stdout: '', stderr: 'fatal' };
+    const leak = argv.some(arg => arg.startsWith(':(top,exclude,literal)'))
+      ? ''
+      : '+SECRET-VALUE\n';
+    return { code: 0, stdout: ORG_DIFF + leak, stderr: '' };
+  });
+}
+
+const ORG_DIFF_SPECS = [
+  '--',
+  ACME_ORG_SPEC,
+  ':(top,exclude,literal)mattstack/org/secrets',
+  ':(top,exclude,literal)mattstack/org/admin-secrets',
+];
+const SECRET_SPECS = [
+  '--',
+  ':(top,literal)mattstack/org/secrets',
+  ':(top,literal)mattstack/org/admin-secrets',
+];
+
+describe('skills diff route: the org folder', () => {
+  const RANGE_URL = '/api/skills/diff?pack=acme&from=17f8273&to=ed24bc4';
+
+  it('diffs the org folder without its secrets, in the org coordinates', async () => {
+    const git = orgGit();
+    const app = mountGit(acmeRt().run, git.run, noManifest, sameRealpath);
+
+    const res = await app.request(RANGE_URL);
+
+    expect(res.status).toBe(200);
+    const org = git.calls.find(
+      argv =>
+        argv.includes('diff') &&
+        !argv.includes('--relative') &&
+        !argv.includes('--name-only')
+    );
+    expect(org?.slice(-4)).toEqual(ORG_DIFF_SPECS);
+    const text = await res.text();
+    expect(text).not.toContain('SECRET-VALUE');
+    const body = JSON.parse(text) as Record<string, unknown>;
+    expect(body.diff).toBe(ACME_PACK_DIFF);
+    expect(body.baseDiff).toContain(
+      `diff --git a/${REVIEW_COMMON_COORD} b/${REVIEW_COMMON_COORD}`
+    );
+    expect(body.basePathspecs).toEqual(ORG_DIFF_SPECS.slice(1));
+    expect(body.hiddenFiles).toEqual(['org:secrets/rt.json']);
+  });
+
+  it('lists changed secret files by name only', async () => {
+    const git = orgGit();
+    const app = mountGit(acmeRt().run, git.run, noManifest, sameRealpath);
+
+    await app.request(RANGE_URL);
+
+    expect(git.calls.find(argv => argv.includes('--name-only'))).toEqual([
+      '-C',
+      ACME_PACK_DIR,
+      'diff',
+      '--name-only',
+      '17f8273..ed24bc4',
+      ...SECRET_SPECS,
+    ]);
+  });
+
+  it('lists a dirty secret file by name only in the working range', async () => {
+    const git = orgGit();
+    const app = mountGit(acmeRt().run, git.run, noManifest, sameRealpath);
+
+    const res = await app.request(
+      '/api/skills/diff?pack=acme&from=HEAD&to=working'
+    );
+
+    expect(git.calls.find(argv => argv.includes('--name-only'))).toEqual([
+      '-C',
+      ACME_PACK_DIR,
+      'diff',
+      '--name-only',
+      'HEAD',
+      ...SECRET_SPECS,
+    ]);
+    const text = await res.text();
+    expect(text).not.toContain('SECRET-VALUE');
+    expect(JSON.parse(text)).toMatchObject({
+      hiddenFiles: ['org:secrets/rt.json'],
+    });
+  });
+
+  it('serves the pack diff alone when the org diff and the name list fail', async () => {
+    const git = orgGit({ orgCode: 128, namesCode: 128 });
+    const app = mountGit(acmeRt().run, git.run, noManifest, sameRealpath);
+
+    const res = await app.request(RANGE_URL);
+
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toMatchObject({ diff: ACME_PACK_DIFF, truncated: false });
+    expect(body).not.toHaveProperty('baseDiff');
+    expect(body).not.toHaveProperty('hiddenFiles');
+  });
+
+  it('carries no hiddenFiles key when no secret changed', async () => {
+    const git = fakeGit(argv => {
+      if (argv.includes('rev-parse'))
+        return { code: 0, stdout: `${ACME_REPO}\n`, stderr: '' };
+      if (argv.includes('--relative'))
+        return { code: 0, stdout: ACME_PACK_DIFF, stderr: '' };
+      if (argv.includes('--name-only'))
+        return { code: 0, stdout: '', stderr: '' };
+      return { code: 0, stdout: ORG_DIFF, stderr: '' };
+    });
+    const app = mountGit(acmeRt().run, git.run, noManifest, sameRealpath);
+
+    const res = await app.request(RANGE_URL);
+
+    expect(await res.json()).not.toHaveProperty('hiddenFiles');
   });
 });
 

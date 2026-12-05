@@ -15,9 +15,12 @@ import { pluginRootOf, pluginSkillDirs } from '../shared/pluginRoot';
 import {
   basePathspec,
   baseScopesFor,
+  mapDiffPaths,
   orgPathspec,
   orgScopeFor,
   rewriteDiffPaths,
+  secretExcludes,
+  secretPathspecs,
   toBaseCoordinate,
   toOrgCoordinate,
   type BaseScope,
@@ -498,12 +501,17 @@ interface SkillsDiffResponse {
   truncated: boolean;
   /** Unified diff text, verbatim, with paths relative to `packDir`. */
   diff: string;
-  /** The same range over the org base fill folders the pack's verbs bind,
-      each path in the `base:<name>/<path inside the base pack>` coordinate.
-      Absent when no verb binds a base fill outside the pack. */
+  /** The same range outside the pack: for a pack in an org clone, the whole
+      org folder beside its `teams` folder, its secret folders left out;
+      otherwise the org base fill folders the pack's verbs bind. A base pack
+      path reads `base:<name>/<path inside the base pack>`, any other org
+      path `org:<path>`. Absent when there is nothing outside the pack. */
   baseDiff?: string;
-  /** The `:(top,literal)` pathspecs `baseDiff` was taken over; absent with it. */
+  /** The pathspecs `baseDiff` was taken over; absent with it. */
   basePathspecs?: string[];
+  /** Changed files in the org's secret folders, `org:<path>`, named and
+      never diffed. Absent when none changed. */
+  hiddenFiles?: string[];
 }
 
 const historyQuery = validator(
@@ -1645,6 +1653,51 @@ export function mountSkills(
           truncated: bounded.truncated,
           diff: bounded.diff,
         };
+
+        const org = await orgScopeFor(packDir, repoRoot, realpath);
+        if (org) {
+          // No `--relative`: the org folder sits outside the pack dir. Secret
+          // folders never reach a content diff, only the name list below.
+          const orgSpecs = [orgPathspec(org), ...secretExcludes(org)];
+          const [orgDiff, secrets] = await Promise.all([
+            runGit([
+              '-C',
+              packDir,
+              'diff',
+              '--no-color',
+              ...revs,
+              '--',
+              ...orgSpecs,
+            ]),
+            runGit([
+              '-C',
+              packDir,
+              'diff',
+              '--name-only',
+              ...revs,
+              '--',
+              ...secretPathspecs(org),
+            ]),
+          ]);
+          if (orgDiff.code === 0) {
+            const boundedOrg = boundDiff(
+              mapDiffPaths(orgDiff.stdout, p => toOrgCoordinate(p, org)),
+              MAX_DIFF_BYTES - bounded.diff.length
+            );
+            response.baseDiff = boundedOrg.diff;
+            response.basePathspecs = orgSpecs;
+            response.truncated = bounded.truncated || boundedOrg.truncated;
+          }
+          const hidden =
+            secrets.code === 0
+              ? secrets.stdout
+                  .split('\n')
+                  .filter(Boolean)
+                  .map(p => toOrgCoordinate(p, org))
+              : [];
+          if (hidden.length > 0) response.hiddenFiles = hidden;
+          return c.json(response, 200);
+        }
 
         const baseScopes = await baseScopesOf(pack, packDir, null, repoRoot);
         const basePathspecs = baseScopes.map(basePathspec);
