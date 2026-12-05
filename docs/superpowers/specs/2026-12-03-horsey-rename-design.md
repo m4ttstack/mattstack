@@ -21,7 +21,7 @@ horsey; mattstack is the label on the box.
   keeps the `mattstack.app` filename after updating is a failure, not a
   leftover.
 - Nobody re-grants macOS permissions or re-adds login items.
-- Teammates on the claimview team (and any other installed team) move over
+- Teammates on the work team (and any other installed team) move over
   through normal updates, without hand steps.
 
 ## Non-goals
@@ -70,7 +70,7 @@ horsey; mattstack is the label on the box.
   Sparkle feed through GitHub's redirect from the old repo name, so neither
   `m4ttstack/mattstack` nor `m4ttstack/rt` may ever be recreated (extends
   the existing AGENTS.md rule).
-- The claimview pack lives in a repo the employer can see. Rewriting its
+- The work team's pack lives in a repo the employer can see. Rewriting its
   `mattstack:` references to `horsey:` is allowed (no mattstack ticket ids
   go in).
 - Team pack releases are decoupled from app releases; a pack only raises
@@ -477,13 +477,13 @@ name text in those repos can follow at their own pace. (The builder check
 could not search outside this repo; this is my call.)
 
 Audited 2026-12-04: nothing in herdr, herdr-core, herdr-ms, flock,
-fast-browser, superpowers, matt-skills or the assured org's team packs
+fast-browser, superpowers, matt-skills or the work org's team packs
 finds the app by name. fast-browser's launcher check matches any
 `*.app/Contents/Helpers/`, so `Contents/Helpers` keeps its name. Text that
 names the product: fast-browser's `doctor` ("belongs to mattstack.app",
 `lib/commands/doctor.mjs:731,732,755`, README and tests), and the fork
-labels, which stay (Matt, 2026-12-04). The claimview team's settings
-key `github.com/m4ttstack/mattstack` (`teams/claimview/settings.team.jsonc`)
+labels, which stay (Matt, 2026-12-04). The work team's settings
+key `github.com/m4ttstack/mattstack` (`teams/acme/settings.team.jsonc`)
 is covered under "Repo".
 
 fast-browser's icon turns from pink #ff84ad to the yellow #f5c26b the viewer
@@ -517,7 +517,7 @@ Chrome Web Store publish.
     repo fails the whole run.
   - Railway: confirm the switchboard service's connected repo after the
     rename and trigger a test deploy.
-  - The claimview team settings key `github.com/m4ttstack/mattstack`, and
+  - The work team settings key `github.com/m4ttstack/mattstack`, and
     any other `repos.<identity>` section, follows the identity decision
     below.
   - `package.json` `repository`/`homepage`/`bugs` in the published packages
@@ -566,7 +566,7 @@ deploy is `bunx wrangler pages deploy dist --project-name mattstack-dev
   `horsey@mattstack`.
 - **Order, so no Mac is left with neither prefix** (my call, from the
   builder check):
-  1. The horsey-built team packs (claimview and every other installed
+  1. The horsey-built team packs (the work team's and every other installed
      pack, recompiled with `horsey:` references, `minEngine` raised to the
      release-2 engine, the one real need for it) publish before the app
      release.
@@ -615,7 +615,7 @@ deploy is `bunx wrangler pages deploy dist --project-name mattstack-dev
   machine moves to the new key together. The daemon's rename detection
   then moves the stored state, as for any renamed repo (the migration
   itself never re-keys). A setup migration may not write the org or team stores,
-  so team `repos.<identity>` sections (the claimview key included) move when
+  so team `repos.<identity>` sections (the work team's key included) move when
   an admin runs `rt repos reidentify` in the rename sitting.
 - **The chat room** follows the identity and becomes `#horsey`.
 - **Fork labels** stay: "mattstack fork" and "the mattstack build" name
