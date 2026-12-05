@@ -1,0 +1,114 @@
+/**
+ * During the horsey rename an install may be named horsey.app or
+ * mattstack.app (and horsey-dev.app or mattstack-dev.app). Code that finds
+ * the app by one of those names breaks the moment an install renames itself,
+ * so every lookup goes through the either-name helpers in lib/rt-paths.ts
+ * and their Swift twins. This fails on a TS or Swift source line that names
+ * one app file as a path segment or a quoted name, or an /Applications/mattstack
+ * path, unless the allowlist below says why that line may. Named no-* so it
+ * runs on every PR.
+ */
+
+import { expect, test } from "bun:test";
+import { resolve } from "path";
+import { childEnv } from "../../lib/subprocess.ts";
+
+const ROOT = resolve(import.meta.dir, "..", "..");
+
+const PATHSPECS = [
+  "*.ts",
+  "*.tsx",
+  "*.swift",
+  ":!*__tests__*",
+  ":!*.test.ts",
+  ":!*.test.tsx",
+  ":!*Tests*",
+  ":!docs",
+  ":!sites",
+];
+
+const SEGMENT = /(?:^|[/"'`])mattstack(?:-dev)?\.app(?=$|[/"'`])/;
+const APPLICATIONS = /\/Applications\/mattstack/;
+
+interface Allowed {
+  path: string;
+  contains: string;
+  reason: string;
+}
+
+const LISTS = "the either-name lists, new name first";
+const WRITTEN = "the name a build or install writes, which stays mattstack until a later release";
+const COPY = "copy, plan 3";
+
+const ALLOWED: Allowed[] = [
+  { path: "lib/rt-paths.ts", contains: 'TRAY_APP_BUNDLE = "mattstack.app"', reason: WRITTEN },
+  { path: "lib/rt-paths.ts", contains: 'DEV_TRAY_APP_BUNDLE = "mattstack-dev.app"', reason: WRITTEN },
+  { path: "lib/rt-paths.ts", contains: 'TRAY_APP_BUNDLES: readonly string[] = ["horsey.app", "mattstack.app"]', reason: LISTS },
+  { path: "lib/rt-paths.ts", contains: 'DEV_TRAY_APP_BUNDLES: readonly string[] = ["horsey-dev.app", "mattstack-dev.app"]', reason: LISTS },
+  { path: "lib/rt-paths.ts", contains: 'join(home(), "Applications", "mattstack.app")', reason: "legacyUserAppPath: the phase-1 install location post-install sweeps" },
+  { path: "lib/release/app-swap.ts", contains: 'PROD_APP_PATH = "/Applications/mattstack.app"', reason: WRITTEN },
+  { path: "lib/release/app-swap.ts", contains: 'DEV_APP_PATH = "/Applications/mattstack-dev.app"', reason: WRITTEN },
+  { path: "lib/release/dev-app-stage.ts", contains: "`${scratch}/rt-tray/mattstack-dev.app`", reason: WRITTEN },
+  { path: "lib/release/dev-app-stage.ts", contains: "`${incoming}/mattstack-dev.app`", reason: WRITTEN },
+  { path: "lib/release/dev-app-stage.ts", contains: "`${paths.stagedDir}/mattstack-dev.app`", reason: WRITTEN },
+  { path: "lib/release/dev-publish.ts", contains: 'join(input.bundleDir, "rt-tray", "mattstack-dev.app")', reason: WRITTEN },
+  { path: "lib/release/dev-publish.ts", contains: '"rt-tray/mattstack-dev.app"', reason: WRITTEN },
+  { path: "rt-tray/Sources-core/Flavor/FlavorLaunch.swift", contains: 'prodLinkSuffixes = ["/horsey.app/Contents/MacOS/rt", "/mattstack.app/Contents/MacOS/rt"]', reason: LISTS },
+  { path: "rt-tray/Sources-core/Launch/StagedDevApp.swift", contains: 'names = ["horsey-dev.app", "mattstack-dev.app"]', reason: LISTS },
+  { path: "lib/flavor.ts", contains: 'const app = flavor === "dev" ? "mattstack-dev.app" : "mattstack.app"', reason: `${COPY}: the version banner` },
+  { path: "rt-tray/Sources-core/Flavor/FlavorHandoff.swift", contains: 'flavor == "dev" ? "mattstack-dev.app" : "mattstack.app"', reason: `${COPY}: bundleName feeds only the handoff sentences` },
+  { path: "lib/setup/validators/rt-health.ts", contains: 'title: "mattstack.app"', reason: `${COPY}: the app row's title` },
+];
+
+function isComment(code: string): boolean {
+  const t = code.trimStart();
+  return t.startsWith("//") || t.startsWith("*") || t.startsWith("/*") || t.startsWith("#");
+}
+
+interface Hit {
+  path: string;
+  line: number;
+  code: string;
+}
+
+function hits(): Hit[] {
+  const r = Bun.spawnSync(["git", "grep", "-n", "-E", "mattstack(-dev)?\\.app", "--", ...PATHSPECS], { cwd: ROOT, env: childEnv() });
+  if (r.exitCode === 1) return [];
+  if (r.exitCode !== 0) throw new Error(`git grep failed: ${r.stderr.toString()}`);
+  return r.stdout
+    .toString()
+    .split("\n")
+    .filter(Boolean)
+    .map((raw) => {
+      const m = /^([^:]+):(\d+):(.*)$/.exec(raw)!;
+      return { path: m[1]!, line: Number(m[2]), code: m[3]! };
+    })
+    .filter((h) => !isComment(h.code) && (SEGMENT.test(h.code) || APPLICATIONS.test(h.code)));
+}
+
+const allowedFor = (h: Hit) => ALLOWED.find((a) => a.path === h.path && h.code.includes(a.contains));
+
+test("no source finds the app by one name", () => {
+  const offenders = hits()
+    .filter((h) => !allowedFor(h))
+    .map((h) => `${h.path}:${h.line}: ${h.code.trim()}`);
+  expect(offenders).toEqual([]);
+});
+
+test("every allowlist entry still matches a line", () => {
+  const found = hits();
+  const stale = ALLOWED.filter((a) => !found.some((h) => h.path === a.path && h.code.includes(a.contains))).map((a) => `${a.path}: ${a.contains}`);
+  expect(stale).toEqual([]);
+});
+
+test("the pattern catches the shapes a lookup takes, and leaves prose and the setting key alone", () => {
+  const caught = (code: string) => SEGMENT.test(code) || APPLICATIONS.test(code);
+  expect(caught('const app = "mattstack.app";')).toBe(true);
+  expect(caught("const p = `${bundleDir}/rt-tray/mattstack-dev.app`;")).toBe(true);
+  expect(caught('join(dir, "mattstack-dev.app")')).toBe(true);
+  expect(caught('open("/Applications/mattstack.app/Contents")')).toBe(true);
+  expect(caught("runningApp: '/Applications/mattstack-dev.app',")).toBe(true);
+  expect(caught('detail: "mattstack.app is not running"')).toBe(false);
+  expect(caught('remedy: "Open mattstack.app, then Retry"')).toBe(false);
+  expect(caught('getSetting<string>("mattstack.appPath")')).toBe(false);
+});
