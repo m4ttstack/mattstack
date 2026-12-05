@@ -107,6 +107,12 @@ up as `horsey.app`. The self-rename on launch is the approach.
   and so on).
 - `SU_FEED_URL` points at `m4ttstack/horsey`. Old installs keep reaching
   the feed through the old URL's redirect.
+- Dev builds follow the same rename: the dev zip
+  (`mattstack-dev-<version>.zip`, `lib/dev/dev-app.ts`), its publishing
+  (`lib/release/dev-publish.ts`, `dev-app-stage.ts`, `dev-app-cache.ts`),
+  `DEV_RELEASE_REPO`, and the tray's `DevBuildWatcher`. A dev app installed
+  before the rename must still find and accept the next dev build (added
+  2026-12-04).
 
 ### Self-rename on first launch
 
@@ -134,14 +140,32 @@ The pattern is Syrtis's (`Nanako0129/syrtis#395`), adapted:
 
 ### Code that finds the app by path
 
-Every non-test, non-doc place that names `/Applications/mattstack.app` (or
-the dev bundle) resolves the bundle through one helper instead:
-`lib/rt-paths.ts`, `commands/post-install.ts`, `commands/dev.ts`,
-`lib/release/app-swap.ts`, `scripts/build-dev-app.ts`,
-`rt-tray/check-bundle.sh`, `scripts/ci/mac-runner/install.sh`, and the
-`rt-build-dev-app` / `rt-release` skills. The VM harness (`rt-tray/vm`) and
-tests move to the new name. During the transition the helper accepts
-either filename, so a not-yet-renamed install still works.
+Every non-test, non-doc place that finds the app by its bundle name
+resolves it through one helper instead (one in TypeScript, one in Swift,
+one for shell). During the transition the helper accepts either filename,
+so a not-yet-renamed install still works.
+
+There are about 70 such files, not the handful first listed (recount
+2026-12-04). The ones that break on the spot after a rename:
+
+- deck's bundle lookup (`apps/deck/src/services/bundle-layout.ts`,
+  `helper-owner.ts`, `apps/deck/src/api/*`).
+- Flavor exclusivity, which finds the other flavor's bundle by name
+  (`lib/flavor.ts`, `rt-tray/Sources-core/Flavor/FlavorHandoff.swift`,
+  `FlavorLaunch.swift`, `Launch/LaunchGuard.swift`).
+- The mattstack plugin's `hooks/load-skill.ts`.
+- rt's own paths and setup (`lib/rt-paths.ts`, `lib/bundle-layout.ts`,
+  `lib/bundled-tool.ts`, `lib/deps/*`, `lib/setup/**`, `commands/*`),
+  the notifier and the secrets store.
+- Release and CI (`release.yml`, `lib/release/*`, `scripts/build-dev-app.ts`,
+  `scripts/lib/app-identity.ts`, `rt-tray/check-bundle.sh`,
+  `scripts/ci/mac-runner/install.sh`, `scripts/e2e-cleanroom.sh`) and the
+  `rt-build-dev-app` / `rt-release` skills.
+
+The rest only print the name and belong to the text sweep. The VM harness
+(`rt-tray/vm`) and tests move to the new name. The full inventory, each
+file marked "finds the app" or "says the name", is
+`2026-12-04-horsey-rename-inventory.md` beside this spec.
 
 ### Brand
 
@@ -169,8 +193,17 @@ the visor cut out and the eyes kept as dots inside it (option B, Matt,
 `og.png` is the logo lockup on beige with "an agentic application stack
 for engineers" (done 2026-12-04; source `brand/horsey/og.html`).
 
+The docs header shows the full logo at 42.5 × 24 (2026-12-04), from
+`sites/docs/static/img/horsey-logo.svg`, which a test keeps identical to
+the master.
+
 The home site went live on mattstack.dev on 2026-12-03, deployed from this
-branch ahead of release 1. Until this branch merges, a deploy from `main`
+branch ahead of release 1. Its join page says "Open horsey" while every
+installed app is still `mattstack.app` and its deep link is still
+`mattstack://join/<code>`. The link works either way; only the words
+disagree. My call: leave the button as it is (the menu bar and about box
+are what a user checks, and they move in release 1) and have release 1's
+text sweep confirm the page and the app agree. Until this branch merges, a deploy from `main`
 (`bun run deploy` in `sites/home`) puts the old mattstack site back.
 The docs went live the same day, rebranded in look and prose (the app's
 file name, paths, packages, plugin names and on-screen labels stay
@@ -366,6 +399,22 @@ Chrome Web Store publish.
   recreate" rule names both old names.
 - Other `m4ttstack/*` repos (marketplace, herdr, gitq, fast-browser)
   keep their names. The flock repo is left to "flock becomes stable".
+
+### Release 1 order
+
+1. Merge `horsey-rename-spec` (PR #1324) into `main` before any release is
+   cut, so a release's docs deploy and a site deploy from `main` publish
+   the horsey site and docs, not the old ones.
+2. Ship the either-filename helper (and the other repos' fixes) in a
+   release of its own, ahead of the rename, so every install can find the
+   app under either name before any install renames itself.
+3. Then the release that renames the app, with the text sweep and the
+   repo rename.
+
+A footgun for every deploy in between: `bun run deploy` in `sites/home`
+from any branch but `main` makes only a Cloudflare preview; the production
+deploy is `bunx wrangler pages deploy dist --project-name mattstack-dev
+--branch main`.
 
 ## Release 2: the skill prefix
 
