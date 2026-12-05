@@ -512,6 +512,32 @@ interface SkillsDiffResponse {
   /** Changed files in the org's secret folders, `org:<path>`, named and
       never diffed. Absent when none changed. */
   hiddenFiles?: string[];
+  /** Each hidden file's change, by path. Apart from `hiddenFiles` so a page
+      loaded before either side changed still reads the paths. */
+  hiddenStatus?: Record<string, HiddenFile['status']>;
+}
+
+export interface HiddenFile {
+  path: string;
+  status: 'added' | 'deleted' | 'modified';
+}
+
+const HIDDEN_STATUS: Record<string, HiddenFile['status']> = {
+  A: 'added',
+  D: 'deleted',
+};
+
+/** `diff --name-status --no-renames -z` output: a status letter, then its
+    path, each NUL-ended. */
+function hiddenOfNameStatus(stdout: string): HiddenFile[] {
+  const fields = stdout.split('\0');
+  const files: HiddenFile[] = [];
+  for (let i = 0; i + 1 < fields.length; i += 2) {
+    const [code, path] = [fields[i]!, fields[i + 1]!];
+    if (!code || !path) continue;
+    files.push({ path, status: HIDDEN_STATUS[code[0]!] ?? 'modified' });
+  }
+  return files;
 }
 
 const historyQuery = validator(
@@ -1699,7 +1725,8 @@ export function mountSkills(
                 '-C',
                 packDir,
                 'diff',
-                '--name-only',
+                '--name-status',
+                '--no-renames',
                 '-z',
                 ...revs,
                 '--',
@@ -1732,13 +1759,16 @@ export function mountSkills(
             response.basePathspecs = orgSpecs;
             response.truncated = bounded.truncated || boundedOrg.truncated;
           }
-          const hidden = [
-            ...(secrets.code === 0
-              ? secrets.stdout.split('\0').filter(Boolean)
-              : []),
-            ...newSecrets,
-          ].map(p => toOrgCoordinate(p, org));
-          if (hidden.length > 0) response.hiddenFiles = hidden;
+          const hidden: HiddenFile[] = [
+            ...(secrets.code === 0 ? hiddenOfNameStatus(secrets.stdout) : []),
+            ...newSecrets.map(path => ({ path, status: 'added' as const })),
+          ].map(file => ({ ...file, path: toOrgCoordinate(file.path, org) }));
+          if (hidden.length > 0) {
+            response.hiddenFiles = hidden.map(file => file.path);
+            response.hiddenStatus = Object.fromEntries(
+              hidden.map(file => [file.path, file.status])
+            );
+          }
           return c.json(response, 200);
         }
 

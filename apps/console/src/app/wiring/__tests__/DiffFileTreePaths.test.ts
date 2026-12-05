@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { compactPaths, sharedFolder, treePaths } from '../DiffFileTree';
+import {
+  compactPaths,
+  sharedFolder,
+  statusOf,
+  treePaths,
+} from '../DiffFileTree';
 
 describe('sharedFolder', () => {
   it('is the folder every path sits under', () => {
@@ -51,5 +56,21 @@ describe('treePaths', () => {
     expect(tree.get('org (shared)/settings.org.jsonc')).toBe(
       'org:settings.org.jsonc'
     );
+  });
+});
+
+describe('statusOf', () => {
+  const file = (patch: string) => ({ path: 'x', patch, added: 0, removed: 0 });
+
+  it('reads a file status from its patch', () => {
+    expect(statusOf(file('new file mode 100644\n'))).toBe('added');
+    expect(statusOf(file('deleted file mode 100644\n'))).toBe('deleted');
+    expect(statusOf(file('@@ -1 +1 @@\n'))).toBe('modified');
+  });
+
+  it('takes a hidden file status as the server gave it', () => {
+    const secret = { ...file(''), hidden: true as const };
+    expect(statusOf({ ...secret, status: 'added' })).toBe('added');
+    expect(statusOf({ ...secret, status: 'deleted' })).toBe('deleted');
   });
 });

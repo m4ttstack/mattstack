@@ -535,6 +535,10 @@ export function HistoryMain({
               : []
             ).map(path => ({
               path,
+              status:
+                'hiddenStatus' in diff.data
+                  ? diff.data.hiddenStatus?.[path]
+                  : undefined,
               patch: '',
               added: 0,
               removed: 0,
@@ -549,7 +553,7 @@ export function HistoryMain({
   // The tree builds its model once, so a working diff that reloads with
   // other files or other lines must remount it.
   const rangeKey = range
-    ? `${range.from}..${range.to}:${files.map(file => `${file.path}\n${file.patch}`).join('\0')}`
+    ? `${range.from}..${range.to}:${files.map(file => `${file.path}\n${file.status ?? ''}\n${file.patch}`).join('\0')}`
     : null;
   const [treeWidth, setTreeWidth] = usePaneWidth(
     'console-history-tree-width',
