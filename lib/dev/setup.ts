@@ -1,8 +1,8 @@
 import { join } from "path";
 import { UserActionableError } from "../errors.ts";
 import { shellQuote } from "../herdr-launch.ts";
-import { DEV_APP_PATH, openDevApp, PROD_APP_PATH } from "../release/app-swap.ts";
-import { installedTrayAppPath } from "../rt-paths.ts";
+import { openDevApp } from "../release/app-swap.ts";
+import { devTrayAppPath, trayAppPath } from "../rt-paths.ts";
 import { REGISTERED_APPS } from "../release/update-machine.ts";
 import { expandHome } from "../setup/repo-root.ts";
 import type { ChosenDevRelease, DevSeams, StageEnding, StageRunner } from "./seams.ts";
@@ -16,7 +16,7 @@ const SWITCH_WAIT_S = 90;
 const DECK_WAIT_S = 60;
 
 function devApp(s: DevSeams): string {
-  return installedTrayAppPath("dev", s.probes.exists) ?? DEV_APP_PATH;
+  return devTrayAppPath(s.probes.exists);
 }
 
 function devDeck(s: DevSeams): string {
@@ -159,7 +159,7 @@ export async function runDevSetup(s: DevSeams, stage: StageRunner): Promise<DevS
         "dev-switch-timeout",
         "The dev app did not take over this Mac",
         {},
-        { why: "The regular mattstack app may still be running this Mac. Opening it switches you back.", next: `open "${installedTrayAppPath("prod", p.exists) ?? PROD_APP_PATH}"` },
+        { why: "The regular mattstack app may still be running this Mac. Opening it switches you back.", next: `open "${trayAppPath(p.exists)}"` },
       );
     }),
   );
