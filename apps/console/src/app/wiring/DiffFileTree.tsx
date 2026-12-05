@@ -6,6 +6,7 @@ import { FileTree, useFileTree } from '@pierre/trees/react';
 
 import type { DiffFile } from './CommitDiff';
 import classes from './DiffFileTree.module.css';
+import { treePathOf } from './orgPaths';
 
 /** The tree renders in a shadow root; console tokens reach it as inherited
     custom properties through its override slots. */
@@ -102,6 +103,12 @@ export function compactPaths(paths: string[]): Map<string, string> {
   return shown;
 }
 
+/** Each file's place in the tree, keyed to its own path: org files sit
+    under one `org` folder. */
+export function treePaths(paths: string[]): Map<string, string> {
+  return new Map(paths.map(path => [treePathOf(path), path]));
+}
+
 /** The changed files of a range as a tree, each row carrying its +/- counts
     and change status; picking a row opens its diff. */
 export default function DiffFileTree({
@@ -116,17 +123,26 @@ export default function DiffFileTree({
   const { computedColorScheme } = useColorScheme();
   // A deep shared folder reads as one path above the tree; the tree draws
   // only what lies under it, each folder on its own row.
-  const shared = useMemo(() => sharedFolder(files.map(f => f.path)), [files]);
+  const original = useMemo(() => treePaths(files.map(f => f.path)), [files]);
+  const shared = useMemo(() => sharedFolder([...original.keys()]), [original]);
   const shown = useMemo(
-    () => compactPaths(files.map(f => f.path.slice(shared.length))),
-    [files, shared]
+    () => compactPaths([...original.keys()].map(p => p.slice(shared.length))),
+    [original, shared]
   );
   const real = useMemo(
-    () => new Map([...shown].map(([path, label]) => [label, shared + path])),
-    [shown, shared]
+    () =>
+      new Map(
+        [...shown].map(([path, label]) => [
+          label,
+          original.get(shared + path) ?? shared + path,
+        ])
+      ),
+    [shown, shared, original]
   );
-  const local = (path: string) =>
-    shown.get(path.slice(shared.length)) ?? path.slice(shared.length);
+  const local = (path: string) => {
+    const inTree = treePathOf(path).slice(shared.length);
+    return shown.get(inTree) ?? inTree;
+  };
   const counts = useMemo(
     () => new Map(files.map(file => [file.path, file])),
     [files]
@@ -165,7 +181,9 @@ export default function DiffFileTree({
   });
 
   useEffect(() => {
-    const at = selected ? shown.get(selected.slice(shared.length)) : null;
+    const at = selected
+      ? shown.get(treePathOf(selected).slice(shared.length))
+      : null;
     if (at) model.scrollToPath(at, { focus: false });
   }, [model, selected, shared, shown]);
 

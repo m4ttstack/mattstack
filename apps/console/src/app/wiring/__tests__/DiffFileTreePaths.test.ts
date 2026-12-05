@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { compactPaths, sharedFolder } from '../DiffFileTree';
+import { compactPaths, sharedFolder, treePaths } from '../DiffFileTree';
 
 describe('sharedFolder', () => {
   it('is the folder every path sits under', () => {
@@ -22,5 +22,22 @@ describe('compactPaths', () => {
       shown.get('review/references/lore/rules/apps/src/Islands/.lore/a.lore')
     ).toBe('review/references ∕ … ∕ Islands ∕ .lore/a.lore');
     expect(shown.get('ship/notes/x.md')).toBe('ship ∕ notes/x.md');
+  });
+});
+
+describe('treePaths', () => {
+  it('draws org files under an org folder and maps each back', () => {
+    const tree = treePaths([
+      'skills/plan/SKILL.md',
+      'base:acme-base/x.md',
+      'org:settings.org.jsonc',
+    ]);
+    expect([...tree.keys()]).toEqual([
+      'skills/plan/SKILL.md',
+      'org/packs/acme-base/x.md',
+      'org/settings.org.jsonc',
+    ]);
+    expect(tree.get('org/packs/acme-base/x.md')).toBe('base:acme-base/x.md');
+    expect(tree.get('org/settings.org.jsonc')).toBe('org:settings.org.jsonc');
   });
 });

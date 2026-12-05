@@ -147,4 +147,24 @@ describe('CommitDiff', () => {
 
     expect(screen.getByTestId('compare-truncated')).toBeInTheDocument();
   });
+
+  it('says a hidden file is hidden, with no patch', () => {
+    const hidden = {
+      path: 'org:secrets/rt.json',
+      patch: '',
+      added: 0,
+      removed: 0,
+      hidden: true as const,
+    };
+    renderWithProviders(
+      <CommitDiff {...props} files={[hidden]} file={hidden} />
+    );
+
+    expect(screen.getByTestId('diff-hidden')).toHaveTextContent(
+      'Content hidden: org secrets never show here.'
+    );
+    expect(screen.getByTestId('diff-hidden')).toHaveTextContent(
+      'org:secrets/rt.json'
+    );
+  });
 });

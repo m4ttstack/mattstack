@@ -14,6 +14,8 @@ export interface DiffFile {
   patch: string;
   added: number;
   removed: number;
+  /** Changed, but its content is never sent: an org secret. */
+  hidden?: true;
 }
 
 const FILE_START = 'diff --git ';
@@ -123,13 +125,25 @@ export function CommitDiff({
               Nothing changed between these two commits.
             </Text>
           ) : (
-            file && (
+            file &&
+            (file.hidden ? (
+              <div
+                className={classes.hidden}
+                key={file.path}
+                data-testid="diff-hidden"
+              >
+                <span className={classes.hiddenPath}>{file.path}</span>
+                <Text size="sm" c="dimmed">
+                  Content hidden: org secrets never show here.
+                </Text>
+              </div>
+            ) : (
               <div className={classes.patch} key={file.path}>
                 <Suspense fallback={null}>
                   <PatchView patch={file.patch} path={file.path} />
                 </Suspense>
               </div>
-            )
+            ))
           )}
           {truncated && !held && (
             <Text size="xs" c="dimmed" data-testid="compare-truncated">

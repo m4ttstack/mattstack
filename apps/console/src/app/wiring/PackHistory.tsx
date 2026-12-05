@@ -13,10 +13,11 @@ import { useSearch } from 'wouter';
 import { navigate } from 'wouter/use-browser-location';
 
 import { StepLoader, useStepLoading } from '../StepLoader';
-import { CommitDiff, filesOf } from './CommitDiff';
+import { CommitDiff, filesOf, type DiffFile } from './CommitDiff';
 import { useConfirmCompile } from './graph/confirmCompile';
 import { foldVersionOnly } from './graph/model/foldHistory';
 import { UnsyncedActions, useUnsyncedSummary } from './graph/UnsyncedBanner';
+import { isOrgPath } from './orgPaths';
 import classes from './PackHistory.module.css';
 import {
   useCompileDiff,
@@ -270,6 +271,14 @@ export function HistorySidebar({ pack }: { pack: string }) {
         )}
         <span className={classes.meta}>
           <span className={classes.sha}>{commit.shortSha}</span>
+          {commit.files.some(isOrgPath) && (
+            <span
+              className={classes.org}
+              data-testid={`org-${commit.shortSha}`}
+            >
+              org
+            </span>
+          )}
           <span>{relativeTime(commit.authoredAt)}</span>
           {i === 0 && <span>newest</span>}
           {uncompiled.has(commit.sha) && (
@@ -501,15 +510,27 @@ export function HistoryMain({
   );
   const compileDiff = useCompileDiff(pack, compiling);
   const diff = compiling ? compileDiff : commitDiff;
-  const files = useMemo(
+  const files = useMemo<DiffFile[]>(
     () =>
       diff.data
-        ? filesOf(
-            joinDiffs(
-              diff.data.diff,
-              'baseDiff' in diff.data ? diff.data.baseDiff : undefined
-            )
-          )
+        ? [
+            ...filesOf(
+              joinDiffs(
+                diff.data.diff,
+                'baseDiff' in diff.data ? diff.data.baseDiff : undefined
+              )
+            ),
+            ...('hiddenFiles' in diff.data
+              ? (diff.data.hiddenFiles ?? [])
+              : []
+            ).map(path => ({
+              path,
+              patch: '',
+              added: 0,
+              removed: 0,
+              hidden: true as const,
+            })),
+          ]
         : [],
     [diff.data]
   );

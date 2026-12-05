@@ -55,3 +55,19 @@
   gap: 8px;
   margin-left: auto;
 }
+
+/* Framed like a patch, so a hidden file still reads as one of the files. */
+.hidden {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--tk-border-soft);
+  border-radius: 6px;
+}
+
+.hiddenPath {
+  font-family: var(--mantine-font-family-monospace);
+  font-size: 12px;
+  color: var(--tk-text-1);
+}

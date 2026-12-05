@@ -47,6 +47,9 @@ const diffCalls = vi.hoisted(() => [] as (string | null)[][]);
 const historyCommits = vi.hoisted(() => ({
   current: null as unknown[] | null,
 }));
+const hiddenFiles = vi.hoisted(() => ({
+  current: undefined as string[] | undefined,
+}));
 const changesRead = vi.hoisted(() => ({ pending: false }));
 const waiting = vi.hoisted(() => ({
   current: undefined as
@@ -68,7 +71,13 @@ vi.mock('../useWiring', () => ({
   useCompileDiff: () => ({ data: undefined, isPending: false, isError: false }),
   usePendingChanges: () => ({ isPending: changesRead.pending }),
   useSkillsHistory: () => ({
-    data: { commits: historyCommits.current ?? COMMITS, truncated: false },
+    data: {
+      commits: (historyCommits.current ?? COMMITS).map(commit => ({
+        files: [],
+        ...(commit as object),
+      })),
+      truncated: false,
+    },
     isPending: false,
     isError: false,
     error: null,
@@ -76,7 +85,16 @@ vi.mock('../useWiring', () => ({
   useSkillsDiff: (pack: string, from: string | null, to: string | null) => {
     diffCalls.push([pack, from, to]);
     return {
-      data: from && to ? { diff: DIFF, truncated: false } : undefined,
+      data:
+        from && to
+          ? {
+              diff: DIFF,
+              truncated: false,
+              ...(hiddenFiles.current
+                ? { hiddenFiles: hiddenFiles.current }
+                : {}),
+            }
+          : undefined,
       isPending: false,
       isError: false,
       error: null,
@@ -122,6 +140,7 @@ beforeEach(() => {
   changesRead.pending = false;
   waiting.current = undefined;
   historyCommits.current = null;
+  hiddenFiles.current = undefined;
   diffCalls.length = 0;
   at('?tab=history&pack=acme');
 });
@@ -498,5 +517,42 @@ describe('the Changes diff', () => {
     expect(screen.getByTestId('pack-history').style.gridTemplateColumns).toBe(
       '384px minmax(0, 1fr)'
     );
+  });
+});
+
+describe('the Changes tab: org changes', () => {
+  it('tags a commit that touched the org folder', () => {
+    historyCommits.current = [
+      {
+        ...NEWEST,
+        files: ['base:acme-base/attachments/review-common/SKILL.md'],
+      },
+      { ...MIDDLE, files: ['skills/ship/SKILL.md'] },
+      OLDEST,
+    ];
+    renderWithProviders(<HistorySidebar pack="acme" />);
+
+    expect(screen.getByTestId(`org-${NEWEST.shortSha}`)).toHaveTextContent(
+      'org'
+    );
+    expect(
+      screen.queryByTestId(`org-${MIDDLE.shortSha}`)
+    ).not.toBeInTheDocument();
+  });
+
+  it('lists a changed org secret by name and never its content', () => {
+    hiddenFiles.current = ['org:secrets/rt.json'];
+    at(
+      `?tab=history&pack=acme&commits=${NEWEST.sha}&file=${encodeURIComponent('org:secrets/rt.json')}`
+    );
+    renderWithProviders(<HistoryMain pack="acme" height="600px" />);
+
+    expect(screen.getByTestId('file-tree')).toHaveTextContent(
+      'org:secrets/rt.json'
+    );
+    expect(screen.getByTestId('commit-diff')).toHaveTextContent(
+      'Content hidden: org secrets never show here.'
+    );
+    expect(screen.queryByTestId('patch-view')).not.toBeInTheDocument();
   });
 });
