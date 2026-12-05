@@ -15,8 +15,11 @@ import { pluginRootOf, pluginSkillDirs } from '../shared/pluginRoot';
 import {
   basePathspec,
   baseScopesFor,
+  orgPathspec,
+  orgScopeFor,
   rewriteDiffPaths,
   toBaseCoordinate,
+  toOrgCoordinate,
   type BaseScope,
 } from './baseScopes';
 import type { BlocksPayload } from './blocksPayload';
@@ -442,8 +445,8 @@ interface SkillsDiscardResponse {
 interface SkillsRuntimeFacts {
   /** Paths `git status` reported as changed within `scope`, relative to the
       REPOSITORY ROOT (the same frame `--name-only` uses), capped. A path in
-      an org base fill the verb binds is named `base:<name>/<path>`. Null
-      when status did not answer. */
+      an org base pack is named `base:<name>/<path>`, any other path in the
+      org folder `org:<path>`. Null when status did not answer. */
   dirtyFiles: string[] | null;
   /** True when `dirtyFiles` was cut to the cap. */
   moreDirtyFiles: boolean;
@@ -463,8 +466,9 @@ interface SkillsHistoryResponse {
   /** The pathspec the log was scoped to, relative to `packDir`; a block's
       files, space-separated, when the request named them. */
   scope: string;
-  /** The `:(top,literal)` pathspecs of the org base fill folders the verb binds,
-      added after `scope`. Absent when there are none. */
+  /** The `:(top,literal)` pathspecs added after `scope`: the org folder
+      beside the pack's `teams` folder for the whole-pack view, else the org
+      base fill folders the verb binds. Absent when there are none. */
   basePathspecs?: string[];
   verb: string | null;
   /** The bound actually applied, which is the requested one clamped. */
@@ -1483,13 +1487,21 @@ export function mountSkills(
           files.length > 0
             ? []
             : await baseScopesOf(pack, packDir, verb ?? null, repoRoot);
-        const basePathspecs = baseScopes.map(basePathspec);
+        // Only the whole-pack view widens to the org folder, which holds
+        // every base fill folder above.
+        const org =
+          files.length === 0 && !verb
+            ? await orgScopeFor(packDir, repoRoot, realpath)
+            : null;
+        const basePathspecs = org
+          ? [orgPathspec(org)]
+          : baseScopes.map(basePathspec);
         const pathspecs =
           files.length > 0
             ? files.map(file => `:(literal)${file}`)
             : [scope, ...basePathspecs];
         const toCoordinate = (path: string) =>
-          toBaseCoordinate(path, baseScopes, repoRoot);
+          toOrgCoordinate(toBaseCoordinate(path, baseScopes, repoRoot), org);
         // One over the bound, so "there is more history" is observed rather
         // than inferred from a full page.
         const log = await runGit([

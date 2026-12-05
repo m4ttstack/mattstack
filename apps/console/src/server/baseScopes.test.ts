@@ -224,6 +224,17 @@ describe('orgScopeFor', () => {
     ).toEqual({ top: 'mattstack/org' });
   });
 
+  it('walks up from the real pack dir', async () => {
+    const resolve = async (p: string) => {
+      if (p === '/link/acme') return packDir;
+      if (p === '/o/acme/mattstack/org') return p;
+      throw new Error('ENOENT');
+    };
+    expect(await orgScopeFor('/link/acme', repoRoot, resolve)).toEqual({
+      top: 'mattstack/org',
+    });
+  });
+
   it('is null when the org folder does not resolve', async () => {
     expect(await orgScopeFor(packDir, repoRoot, resolves([]))).toBeNull();
   });

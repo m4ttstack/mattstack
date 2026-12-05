@@ -1387,6 +1387,97 @@ describe('skills history route: org base fills', () => {
   });
 });
 
+const ACME_ORG = `${ACME_REPO}/mattstack/org`;
+const ACME_ORG_SPEC = ':(top,literal)mattstack/org';
+const REVIEW_COMMON =
+  'mattstack/org/packs/acme-base/attachments/review-common/SKILL.md';
+const REVIEW_COMMON_COORD = 'base:acme-base/attachments/review-common/SKILL.md';
+
+/** Resolves every path except the org folder: a pack with no org beside it. */
+const noOrgRealpath = async (path: string) => {
+  if (path === ACME_ORG) throw new Error('ENOENT');
+  return path;
+};
+
+describe('skills history route: the org folder', () => {
+  it('widens the unfiltered pack view to the org folder', async () => {
+    const git = acmeGit();
+    const app = mountGit(acmeRt().run, git.run, noManifest, sameRealpath);
+
+    const res = await app.request('/api/skills/history?pack=acme');
+
+    expect(res.status).toBe(200);
+    const log = git.calls.find(argv => argv.includes('log'));
+    expect(log?.slice(-3)).toEqual(['--', '.', ACME_ORG_SPEC]);
+    await expect(res.json()).resolves.toMatchObject({
+      basePathspecs: [ACME_ORG_SPEC],
+    });
+  });
+
+  it('lists an org-only commit in a team that binds no base fill', async () => {
+    const git = acmeGit({
+      log: acmeLog([REVIEW_COMMON, 'mattstack/org/settings.org.jsonc']),
+    });
+    const app = mountGit(
+      acmeRt(acmeComposition([])).run,
+      git.run,
+      noManifest,
+      sameRealpath
+    );
+
+    const res = await app.request('/api/skills/history?pack=acme');
+
+    const body = (await res.json()) as { commits: { files: string[] }[] };
+    expect(body.commits[0].files).toEqual([
+      REVIEW_COMMON_COORD,
+      'org:settings.org.jsonc',
+    ]);
+  });
+
+  it('keeps a verb view narrow', async () => {
+    const git = acmeGit();
+    const app = mountGit(acmeRt().run, git.run, noManifest, sameRealpath);
+
+    await app.request('/api/skills/history?pack=acme&verb=plan');
+
+    const log = git.calls.find(argv => argv.includes('log'));
+    expect(log?.slice(-3)).toEqual([
+      '--',
+      'skills/plan',
+      `:(top,literal)${ACME_BASE_TOP}`,
+    ]);
+  });
+
+  it('adds nothing for a pack with no org folder beside it', async () => {
+    const git = acmeGit();
+    const app = mountGit(
+      acmeRt(acmeComposition([])).run,
+      git.run,
+      noManifest,
+      noOrgRealpath
+    );
+
+    const res = await app.request('/api/skills/history?pack=acme');
+
+    const log = git.calls.find(argv => argv.includes('log'));
+    expect(log?.slice(-2)).toEqual(['--', '.']);
+    expect(await res.json()).not.toHaveProperty('basePathspecs');
+  });
+
+  it('carries the org folder into git status and names a dirty org file', async () => {
+    const git = acmeGit({ status: ' M mattstack/org/settings.org.jsonc\n' });
+    const app = mountGit(acmeRt().run, git.run, noManifest, sameRealpath);
+
+    const res = await app.request('/api/skills/history?pack=acme');
+
+    const status = git.calls.find(argv => argv.includes('status'));
+    expect(status?.slice(-3)).toEqual(['--', '.', ACME_ORG_SPEC]);
+    await expect(res.json()).resolves.toMatchObject({
+      runtime: { dirtyFiles: ['org:settings.org.jsonc'] },
+    });
+  });
+});
+
 const ACME_PACK_DIFF = `diff --git a/skills/plan/SKILL.md b/skills/plan/SKILL.md
 --- a/skills/plan/SKILL.md
 +++ b/skills/plan/SKILL.md
