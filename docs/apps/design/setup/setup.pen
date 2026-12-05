@@ -1,5 +1,5 @@
 {
-  "version": "2.21",
+  "version": "2.25",
   "children": [
     {
       "type": "frame",
@@ -51142,6 +51142,4509 @@
               "fontFamily": "Inter",
               "fontSize": 11,
               "fontWeight": "normal"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "Mhlau",
+      "x": 0,
+      "y": 14367,
+      "name": "Z · Fast setup in the horsey palette",
+      "fill": "#0a0c10",
+      "layout": "vertical",
+      "gap": 32,
+      "padding": 48,
+      "children": [
+        {
+          "type": "text",
+          "id": "l2haY",
+          "name": "Heading",
+          "fill": "#e6edf3",
+          "content": "Fast setup in the horsey palette: cyan accent, brand-ink grounds, dark text on the primary button",
+          "fontFamily": "Inter",
+          "fontSize": 22,
+          "fontWeight": "700"
+        },
+        {
+          "type": "frame",
+          "id": "v09PG",
+          "name": "Row",
+          "gap": 40,
+          "children": [
+            {
+              "type": "frame",
+              "id": "OCHC3",
+              "name": "horsey · P1 · Permissions: macOS switches, then it moves on by itself",
+              "clip": true,
+              "width": 720,
+              "fill": [
+                "#0e1116",
+                {
+                  "type": "gradient",
+                  "gradientType": "radial",
+                  "enabled": true,
+                  "rotation": 0,
+                  "size": {
+                    "width": 1.3,
+                    "height": 0.9
+                  },
+                  "colors": [
+                    {
+                      "color": "#46d2e426",
+                      "position": 0
+                    },
+                    {
+                      "color": "#46d2e400",
+                      "position": 1
+                    }
+                  ],
+                  "center": {
+                    "y": 0
+                  }
+                }
+              ],
+              "cornerRadius": 12,
+              "stroke": "#3a424c",
+              "strokeWidth": 1,
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "JppOi",
+                  "name": "Title bar",
+                  "width": "fill_container",
+                  "fill": "#161b22",
+                  "stroke": "#2a313b",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "gap": 8,
+                  "padding": [
+                    10,
+                    14
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "ellipse",
+                      "id": "XnMns",
+                      "name": "Light",
+                      "fill": "#3a424c",
+                      "width": 12,
+                      "height": 12
+                    },
+                    {
+                      "type": "ellipse",
+                      "id": "a3xQn",
+                      "name": "Light",
+                      "fill": "#3a424c",
+                      "width": 12,
+                      "height": 12
+                    },
+                    {
+                      "type": "ellipse",
+                      "id": "GHEwG",
+                      "name": "Light",
+                      "fill": "#3a424c",
+                      "width": 12,
+                      "height": 12
+                    },
+                    {
+                      "type": "frame",
+                      "id": "n2mlhR",
+                      "name": "Head mark",
+                      "width": 16,
+                      "height": 16,
+                      "fill": {
+                        "type": "image",
+                        "enabled": true,
+                        "url": "images/horsey-head-16.png",
+                        "mode": "contain"
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "id": "i7m0p",
+                      "name": "Window title",
+                      "fill": "#9aa4b2",
+                      "content": "horsey",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "bT9pd",
+                      "name": "Spacer",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "zO41y",
+                      "name": "Step",
+                      "fill": "#768390",
+                      "content": "1 of 7",
+                      "fontFamily": "Inter",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "hNVig",
+                  "name": "Body",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 22,
+                  "padding": [
+                    40,
+                    48,
+                    32,
+                    48
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "MOK6a",
+                      "name": "Heading",
+                      "fill": "#e6edf3",
+                      "content": "Three things from macOS",
+                      "fontFamily": "Inter",
+                      "fontSize": 26,
+                      "fontWeight": "700",
+                      "letterSpacing": -0.8
+                    },
+                    {
+                      "type": "text",
+                      "id": "ZBJfE",
+                      "name": "Sub",
+                      "fill": "#9aa4b2",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "horsey can't do these itself. It notices the moment you do",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "JuIey",
+                      "name": "Card",
+                      "clip": true,
+                      "width": "fill_container",
+                      "fill": "#21262d",
+                      "cornerRadius": 12,
+                      "stroke": "#3a424c",
+                      "strokeWidth": 1,
+                      "layout": "vertical",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "T1TYaK",
+                          "name": "Full Disk Access",
+                          "width": "fill_container",
+                          "stroke": "#2a313b",
+                          "strokeWidth": {
+                            "bottom": 1
+                          },
+                          "gap": 14,
+                          "padding": [
+                            16,
+                            18
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "GEbE7",
+                              "name": "Icon tile",
+                              "width": 36,
+                              "height": 36,
+                              "fill": "#4ade801f",
+                              "cornerRadius": 9,
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "jUO6v",
+                                  "name": "Icon",
+                                  "width": 18,
+                                  "height": 18,
+                                  "icon": "hard-drive",
+                                  "library": "lucide",
+                                  "fill": "#4ade80"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "g0Znx0",
+                              "name": "Text",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 3,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "quGk6",
+                                  "name": "Label",
+                                  "fill": "#e6edf3",
+                                  "content": "Full Disk Access",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 14,
+                                  "fontWeight": "600"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "EpoYk",
+                                  "name": "Hint",
+                                  "fill": "#9aa4b2",
+                                  "content": "Reads your repos and Chrome's profile",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "TO6p3",
+                              "name": "On",
+                              "gap": 6,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "TYybH",
+                                  "name": "Check",
+                                  "width": 16,
+                                  "height": 16,
+                                  "icon": "check",
+                                  "library": "lucide",
+                                  "fill": "#4ade80"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "EVBVe",
+                                  "name": "On text",
+                                  "fill": "#4ade80",
+                                  "content": "On",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "600"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "kCMLZ",
+                          "name": "Notifications",
+                          "width": "fill_container",
+                          "stroke": "#2a313b",
+                          "strokeWidth": {
+                            "bottom": 1
+                          },
+                          "gap": 14,
+                          "padding": [
+                            16,
+                            18
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "A8CtS",
+                              "name": "Icon tile",
+                              "width": 36,
+                              "height": 36,
+                              "fill": "#46d2e424",
+                              "cornerRadius": 9,
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "PyxYK",
+                                  "name": "Icon",
+                                  "width": 18,
+                                  "height": 18,
+                                  "icon": "bell",
+                                  "library": "lucide",
+                                  "fill": "#46d2e4"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "zXHWJ",
+                              "name": "Text",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 3,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "A4Eqx",
+                                  "name": "Label",
+                                  "fill": "#e6edf3",
+                                  "content": "Notifications",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 14,
+                                  "fontWeight": "600"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "BKV8Y",
+                                  "name": "Hint",
+                                  "fill": "#9aa4b2",
+                                  "content": "Tells you when setup is done",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "VFVeV",
+                              "name": "Button",
+                              "fill": "#46d2e4",
+                              "cornerRadius": 8,
+                              "padding": [
+                                7,
+                                14
+                              ],
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "QtrGo",
+                                  "name": "Label",
+                                  "fill": "#0e1116",
+                                  "content": "Allow",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "600"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "DE3ca",
+                          "name": "Mac password",
+                          "width": "fill_container",
+                          "stroke": "#2a313b",
+                          "gap": 14,
+                          "padding": [
+                            16,
+                            18
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "wXULH",
+                              "name": "Icon tile",
+                              "width": 36,
+                              "height": 36,
+                              "fill": "#46d2e424",
+                              "cornerRadius": 9,
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "FMZoC",
+                                  "name": "Icon",
+                                  "width": 18,
+                                  "height": 18,
+                                  "icon": "globe",
+                                  "library": "lucide",
+                                  "fill": "#46d2e4"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "iSDF1",
+                              "name": "Text",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 3,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "j3P7i",
+                                  "name": "Label",
+                                  "fill": "#e6edf3",
+                                  "content": "Fancy URLs",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 14,
+                                  "fontWeight": "600"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "s9nT7j",
+                                  "name": "Hint",
+                                  "fill": "#9aa4b2",
+                                  "content": "Grant horsey apps permission to use .mattstack",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "wwyCM",
+                              "name": "Button",
+                              "fill": "#46d2e4",
+                              "cornerRadius": 8,
+                              "padding": [
+                                7,
+                                14
+                              ],
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "p25DeB",
+                                  "name": "Label",
+                                  "fill": "#0e1116",
+                                  "content": "Allow",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "600"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "nqIE5",
+                      "name": "State",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "ellipse",
+                          "id": "n0pfu",
+                          "name": "Dot",
+                          "fill": "#46d2e4",
+                          "width": 7,
+                          "height": 7
+                        },
+                        {
+                          "type": "text",
+                          "id": "fU5jM",
+                          "name": "State text",
+                          "fill": "#768390",
+                          "content": "horsey reopens itself after Full Disk Access, then carries on",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "qBXpZ",
+              "name": "horsey · P2 · How are you setting up? Three choices, no Continue",
+              "clip": true,
+              "width": 720,
+              "fill": [
+                "#0e1116",
+                {
+                  "type": "gradient",
+                  "gradientType": "radial",
+                  "enabled": true,
+                  "rotation": 0,
+                  "size": {
+                    "width": 1.3,
+                    "height": 0.9
+                  },
+                  "colors": [
+                    {
+                      "color": "#46d2e426",
+                      "position": 0
+                    },
+                    {
+                      "color": "#46d2e400",
+                      "position": 1
+                    }
+                  ],
+                  "center": {
+                    "y": 0
+                  }
+                }
+              ],
+              "cornerRadius": 12,
+              "stroke": "#3a424c",
+              "strokeWidth": 1,
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "x2iI30",
+                  "name": "Title bar",
+                  "width": "fill_container",
+                  "fill": "#161b22",
+                  "stroke": "#2a313b",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "gap": 8,
+                  "padding": [
+                    10,
+                    14
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "ellipse",
+                      "id": "Qq9jH",
+                      "name": "Light",
+                      "fill": "#3a424c",
+                      "width": 12,
+                      "height": 12
+                    },
+                    {
+                      "type": "ellipse",
+                      "id": "gBr0w",
+                      "name": "Light",
+                      "fill": "#3a424c",
+                      "width": 12,
+                      "height": 12
+                    },
+                    {
+                      "type": "ellipse",
+                      "id": "g15ziJ",
+                      "name": "Light",
+                      "fill": "#3a424c",
+                      "width": 12,
+                      "height": 12
+                    },
+                    {
+                      "type": "frame",
+                      "id": "VRSaE",
+                      "name": "Head mark",
+                      "width": 16,
+                      "height": 16,
+                      "fill": {
+                        "type": "image",
+                        "enabled": true,
+                        "url": "images/horsey-head-16.png",
+                        "mode": "contain"
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "id": "clGg5",
+                      "name": "Window title",
+                      "fill": "#9aa4b2",
+                      "content": "horsey",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "bP90w",
+                      "name": "Spacer",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "bXU6H",
+                      "name": "Step",
+                      "fill": "#768390",
+                      "content": "2 of 7",
+                      "fontFamily": "Inter",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "bJl0I",
+                  "name": "Body",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 20,
+                  "padding": [
+                    40,
+                    48
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "RKrcX",
+                      "name": "Heading",
+                      "fill": "#e6edf3",
+                      "content": "How are you setting up?",
+                      "fontFamily": "Inter",
+                      "fontSize": 26,
+                      "fontWeight": "700",
+                      "letterSpacing": -0.8
+                    },
+                    {
+                      "type": "frame",
+                      "id": "abbVg",
+                      "name": "Join a team",
+                      "width": "fill_container",
+                      "fill": "#46d2e41a",
+                      "cornerRadius": 12,
+                      "stroke": "#46d2e4",
+                      "strokeWidth": 1,
+                      "gap": 14,
+                      "padding": [
+                        16,
+                        18
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "kbSPK",
+                          "name": "Icon tile",
+                          "width": 36,
+                          "height": 36,
+                          "fill": "#46d2e424",
+                          "cornerRadius": 9,
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "ohPbp",
+                              "name": "Icon",
+                              "width": 18,
+                              "height": 18,
+                              "icon": "users",
+                              "library": "lucide",
+                              "fill": "#46d2e4"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "T6lZm",
+                          "name": "Text",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 3,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "Vbe9C",
+                              "name": "Label",
+                              "fill": "#e6edf3",
+                              "content": "Join a team",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "600"
+                            },
+                            {
+                              "type": "text",
+                              "id": "mRfnt",
+                              "name": "Hint",
+                              "fill": "#9aa4b2",
+                              "content": "You have an invite from your team admin",
+                              "fontFamily": "Inter",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "icon",
+                          "id": "GhfRB",
+                          "name": "Chevron",
+                          "width": 16,
+                          "height": 16,
+                          "icon": "chevron-right",
+                          "library": "lucide",
+                          "fill": "#46d2e4"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "wdmck",
+                      "name": "Create a team",
+                      "width": "fill_container",
+                      "fill": "#21262d",
+                      "cornerRadius": 12,
+                      "stroke": "#3a424c",
+                      "strokeWidth": 1,
+                      "gap": 14,
+                      "padding": [
+                        16,
+                        18
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "yrPIB",
+                          "name": "Icon tile",
+                          "width": 36,
+                          "height": 36,
+                          "fill": "#46d2e424",
+                          "cornerRadius": 9,
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "GwB1v",
+                              "name": "Icon",
+                              "width": 18,
+                              "height": 18,
+                              "icon": "plus",
+                              "library": "lucide",
+                              "fill": "#46d2e4"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "y5sha",
+                          "name": "Text",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 3,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "kpX8w",
+                              "name": "Label",
+                              "fill": "#e6edf3",
+                              "content": "Create a team",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "600"
+                            },
+                            {
+                              "type": "text",
+                              "id": "TmU45",
+                              "name": "Hint",
+                              "fill": "#9aa4b2",
+                              "content": "Invite people once it's ready",
+                              "fontFamily": "Inter",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "icon",
+                          "id": "u7I22P",
+                          "name": "Chevron",
+                          "width": 16,
+                          "height": 16,
+                          "icon": "chevron-right",
+                          "library": "lucide",
+                          "fill": "#768390"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "jYxqc",
+                      "name": "Just me",
+                      "width": "fill_container",
+                      "fill": "#21262d",
+                      "cornerRadius": 12,
+                      "stroke": "#3a424c",
+                      "strokeWidth": 1,
+                      "gap": 14,
+                      "padding": [
+                        16,
+                        18
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "VT9aG",
+                          "name": "Icon tile",
+                          "width": 36,
+                          "height": 36,
+                          "fill": "#46d2e424",
+                          "cornerRadius": 9,
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "sYsWb",
+                              "name": "Icon",
+                              "width": 18,
+                              "height": 18,
+                              "icon": "user",
+                              "library": "lucide",
+                              "fill": "#46d2e4"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "g1th7",
+                          "name": "Text",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 3,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "a6wleR",
+                              "name": "Label",
+                              "fill": "#e6edf3",
+                              "content": "Just me",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "600"
+                            },
+                            {
+                              "type": "text",
+                              "id": "qBsqp",
+                              "name": "Hint",
+                              "fill": "#9aa4b2",
+                              "content": "No team. Add one later in Settings",
+                              "fontFamily": "Inter",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "icon",
+                          "id": "LJntR",
+                          "name": "Chevron",
+                          "width": 16,
+                          "height": 16,
+                          "icon": "chevron-right",
+                          "library": "lucide",
+                          "fill": "#768390"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "a34pjk",
+                      "name": "Restore",
+                      "width": "fill_container",
+                      "fill": "#21262d",
+                      "cornerRadius": 12,
+                      "stroke": "#3a424c",
+                      "strokeWidth": 1,
+                      "gap": 14,
+                      "padding": [
+                        16,
+                        18
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "JBDjg",
+                          "name": "Icon tile",
+                          "width": 36,
+                          "height": 36,
+                          "fill": "#46d2e424",
+                          "cornerRadius": 9,
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "I3HAr2",
+                              "name": "Icon",
+                              "width": 18,
+                              "height": 18,
+                              "icon": "laptop",
+                              "library": "lucide",
+                              "fill": "#46d2e4"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "tR5R2",
+                          "name": "Text",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 3,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "IJb0A",
+                              "name": "Label",
+                              "fill": "#e6edf3",
+                              "content": "Move from another Mac",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "600"
+                            },
+                            {
+                              "type": "text",
+                              "id": "z210br",
+                              "name": "Hint",
+                              "fill": "#9aa4b2",
+                              "content": "Bring your setup over from your backup",
+                              "fontFamily": "Inter",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "icon",
+                          "id": "CeyTL",
+                          "name": "Chevron",
+                          "width": 16,
+                          "height": 16,
+                          "icon": "chevron-right",
+                          "library": "lucide",
+                          "fill": "#768390"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "qtklK",
+              "name": "horsey · P3 · Join a team: paste the invite, then straight to the wait",
+              "clip": true,
+              "width": 720,
+              "fill": [
+                "#0e1116",
+                {
+                  "type": "gradient",
+                  "gradientType": "radial",
+                  "enabled": true,
+                  "rotation": 0,
+                  "size": {
+                    "width": 1.3,
+                    "height": 0.9
+                  },
+                  "colors": [
+                    {
+                      "color": "#46d2e426",
+                      "position": 0
+                    },
+                    {
+                      "color": "#46d2e400",
+                      "position": 1
+                    }
+                  ],
+                  "center": {
+                    "y": 0
+                  }
+                }
+              ],
+              "cornerRadius": 12,
+              "stroke": "#3a424c",
+              "strokeWidth": 1,
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "xJlSo",
+                  "name": "Title bar",
+                  "width": "fill_container",
+                  "fill": "#161b22",
+                  "stroke": "#2a313b",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "gap": 8,
+                  "padding": [
+                    10,
+                    14
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "ellipse",
+                      "id": "Tri25",
+                      "name": "Light",
+                      "fill": "#3a424c",
+                      "width": 12,
+                      "height": 12
+                    },
+                    {
+                      "type": "ellipse",
+                      "id": "q7d9U",
+                      "name": "Light",
+                      "fill": "#3a424c",
+                      "width": 12,
+                      "height": 12
+                    },
+                    {
+                      "type": "ellipse",
+                      "id": "UFQVn",
+                      "name": "Light",
+                      "fill": "#3a424c",
+                      "width": 12,
+                      "height": 12
+                    },
+                    {
+                      "type": "frame",
+                      "id": "ZX3Uq",
+                      "name": "Head mark",
+                      "width": 16,
+                      "height": 16,
+                      "fill": {
+                        "type": "image",
+                        "enabled": true,
+                        "url": "images/horsey-head-16.png",
+                        "mode": "contain"
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "id": "f8PMye",
+                      "name": "Window title",
+                      "fill": "#9aa4b2",
+                      "content": "horsey",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "msIQU",
+                      "name": "Spacer",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "F7jOG",
+                      "name": "Step",
+                      "fill": "#768390",
+                      "content": "3 of 7",
+                      "fontFamily": "Inter",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "EcMGs",
+                  "name": "Body",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 16,
+                  "padding": [
+                    40,
+                    48
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "g5Nbs",
+                      "name": "Heading",
+                      "fill": "#e6edf3",
+                      "content": "Paste your invite",
+                      "fontFamily": "Inter",
+                      "fontSize": 26,
+                      "fontWeight": "700",
+                      "letterSpacing": -0.8
+                    },
+                    {
+                      "type": "text",
+                      "id": "mR8NU",
+                      "name": "Sub",
+                      "fill": "#9aa4b2",
+                      "content": "Your team admin sent it as a link or a code",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "eZ4Z5",
+                      "name": "Invite row",
+                      "width": "fill_container",
+                      "gap": 10,
+                      "padding": [
+                        8,
+                        0,
+                        0,
+                        0
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "hunLP",
+                          "name": "Field",
+                          "width": "fill_container",
+                          "fill": "#161b22",
+                          "cornerRadius": 10,
+                          "stroke": "#46d2e4",
+                          "strokeWidth": 1,
+                          "padding": [
+                            12,
+                            14
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "e3sYp",
+                              "name": "Value",
+                              "fill": "#e6edf3",
+                              "content": "ms-join-7KQ4-XW2P-9D",
+                              "fontFamily": "JetBrains Mono",
+                              "fontSize": 14,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "UBG6t",
+                          "name": "Join",
+                          "fill": "#46d2e4",
+                          "cornerRadius": 11,
+                          "effect": {
+                            "type": "shadow",
+                            "shadowType": "outer",
+                            "color": "#46d2e466",
+                            "offset": {
+                              "x": 0,
+                              "y": 8
+                            },
+                            "blur": 24
+                          },
+                          "padding": [
+                            12,
+                            22
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "medfG",
+                              "name": "Text",
+                              "fill": "#0e1116",
+                              "content": "Join",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "600"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "zAaBc",
+                      "name": "Found",
+                      "gap": 6,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "f3PLTN",
+                          "name": "Icon",
+                          "width": 13,
+                          "height": 13,
+                          "icon": "check",
+                          "library": "lucide",
+                          "fill": "#4ade80"
+                        },
+                        {
+                          "type": "text",
+                          "id": "PprV7",
+                          "name": "Text",
+                          "fill": "#4ade80",
+                          "content": "Mithrandir, invited by Jane Doe",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "U6cyTH",
+                      "name": "GitLab token block",
+                      "width": "fill_container",
+                      "fill": "#21262d",
+                      "cornerRadius": 12,
+                      "stroke": "#3a424c",
+                      "strokeWidth": 1,
+                      "gap": 16,
+                      "padding": [
+                        14,
+                        18
+                      ],
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "O5hZV",
+                          "name": "Label col",
+                          "width": 120,
+                          "padding": [
+                            6,
+                            0,
+                            0,
+                            0
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "M6l2J4",
+                              "name": "Label",
+                              "fill": "#e6edf3",
+                              "content": "GitLab",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "600"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "K6L87",
+                          "name": "Control",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 6,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "AUDYm",
+                              "name": "Token row",
+                              "width": "fill_container",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "tM32y",
+                                  "name": "Field",
+                                  "width": "fill_container",
+                                  "fill": "#161b22",
+                                  "cornerRadius": 8,
+                                  "stroke": "#3a424c",
+                                  "strokeWidth": 1,
+                                  "padding": [
+                                    8,
+                                    10
+                                  ],
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "oGS2u",
+                                      "name": "Placeholder",
+                                      "fill": "#768390",
+                                      "content": "Paste a GitLab token",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 12,
+                                      "fontWeight": "normal"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "O8Nn6",
+                                  "name": "Create token",
+                                  "cornerRadius": 8,
+                                  "stroke": "#3a424c",
+                                  "strokeWidth": 1,
+                                  "gap": 6,
+                                  "padding": [
+                                    7,
+                                    12
+                                  ],
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "P6Pld",
+                                      "name": "Text",
+                                      "fill": "#e6edf3",
+                                      "content": "Create token",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 12,
+                                      "fontWeight": "500"
+                                    },
+                                    {
+                                      "type": "icon",
+                                      "id": "p8HV4",
+                                      "name": "Icon",
+                                      "width": 12,
+                                      "height": 12,
+                                      "icon": "external-link",
+                                      "library": "lucide",
+                                      "fill": "#9aa4b2"
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "K4unV",
+                              "name": "Note",
+                              "gap": 6,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "Lisuj",
+                                  "name": "Icon",
+                                  "width": 13,
+                                  "height": 13,
+                                  "icon": "info",
+                                  "library": "lucide",
+                                  "fill": "#768390"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "HYqlR",
+                                  "name": "Text",
+                                  "fill": "#768390",
+                                  "content": "Lets horsey reach the team's repo and open MRs",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 11,
+                                  "fontWeight": "normal"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "jIcK1",
+                      "name": "Link note",
+                      "gap": 6,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "E20WV6",
+                          "name": "Icon",
+                          "width": 13,
+                          "height": 13,
+                          "icon": "link",
+                          "library": "lucide",
+                          "fill": "#768390"
+                        },
+                        {
+                          "type": "text",
+                          "id": "elilN",
+                          "name": "Text",
+                          "fill": "#768390",
+                          "content": "Opened horsey from the invite link? It's already filled in",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "NTs2W",
+              "name": "horsey · P4 · Waiting for your team admin",
+              "clip": true,
+              "width": 720,
+              "fill": [
+                "#0e1116",
+                {
+                  "type": "gradient",
+                  "gradientType": "radial",
+                  "enabled": true,
+                  "rotation": 0,
+                  "size": {
+                    "width": 1.3,
+                    "height": 0.9
+                  },
+                  "colors": [
+                    {
+                      "color": "#46d2e426",
+                      "position": 0
+                    },
+                    {
+                      "color": "#46d2e400",
+                      "position": 1
+                    }
+                  ],
+                  "center": {
+                    "y": 0
+                  }
+                }
+              ],
+              "cornerRadius": 12,
+              "stroke": "#3a424c",
+              "strokeWidth": 1,
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "Qa3YY",
+                  "name": "Title bar",
+                  "width": "fill_container",
+                  "fill": "#161b22",
+                  "stroke": "#2a313b",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "gap": 8,
+                  "padding": [
+                    10,
+                    14
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "ellipse",
+                      "id": "WUhKO",
+                      "name": "Light",
+                      "fill": "#3a424c",
+                      "width": 12,
+                      "height": 12
+                    },
+                    {
+                      "type": "ellipse",
+                      "id": "VEJ0D",
+                      "name": "Light",
+                      "fill": "#3a424c",
+                      "width": 12,
+                      "height": 12
+                    },
+                    {
+                      "type": "ellipse",
+                      "id": "N6bQP",
+                      "name": "Light",
+                      "fill": "#3a424c",
+                      "width": 12,
+                      "height": 12
+                    },
+                    {
+                      "type": "frame",
+                      "id": "SjXYM",
+                      "name": "Head mark",
+                      "width": 16,
+                      "height": 16,
+                      "fill": {
+                        "type": "image",
+                        "enabled": true,
+                        "url": "images/horsey-head-16.png",
+                        "mode": "contain"
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "id": "aCZvM",
+                      "name": "Window title",
+                      "fill": "#9aa4b2",
+                      "content": "horsey",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "Sc39q",
+                      "name": "Spacer",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "PPnhg",
+                      "name": "Step",
+                      "fill": "#768390",
+                      "content": "4 of 7",
+                      "fontFamily": "Inter",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "qhZMq",
+                  "name": "Body",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 18,
+                  "padding": [
+                    48,
+                    48,
+                    32,
+                    48
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "mnsRF",
+                      "name": "Horse head",
+                      "width": 64,
+                      "height": 64,
+                      "fill": {
+                        "type": "image",
+                        "enabled": true,
+                        "url": "images/horsey-head-32.png",
+                        "mode": "contain"
+                      }
+                    },
+                    {
+                      "type": "frame",
+                      "id": "stivb",
+                      "name": "Team label",
+                      "fill": "#21262d",
+                      "cornerRadius": 999,
+                      "stroke": "#3a424c",
+                      "strokeWidth": 1,
+                      "gap": 6,
+                      "padding": [
+                        5,
+                        12
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "Pjuew",
+                          "name": "Icon",
+                          "width": 12,
+                          "height": 12,
+                          "icon": "users",
+                          "library": "lucide",
+                          "fill": "#9aa4b2"
+                        },
+                        {
+                          "type": "text",
+                          "id": "bW7sL",
+                          "name": "Team",
+                          "fill": "#9aa4b2",
+                          "content": "MITHRANDIR",
+                          "fontFamily": "Inter",
+                          "fontSize": 11,
+                          "fontWeight": "600",
+                          "letterSpacing": 1.2
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "NkejU",
+                      "name": "Heading",
+                      "fill": "#e6edf3",
+                      "content": "Waiting for Jane Doe to confirm your membership",
+                      "lineHeight": 1.25,
+                      "textAlign": "center",
+                      "fontFamily": "Inter",
+                      "fontSize": 24,
+                      "fontWeight": "700",
+                      "letterSpacing": -0.7
+                    },
+                    {
+                      "type": "text",
+                      "id": "S9NO3",
+                      "name": "Sub",
+                      "fill": "#9aa4b2",
+                      "content": "Let them know you're waiting. Setup carries on the moment they approve",
+                      "lineHeight": 1.45,
+                      "textAlign": "center",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "hy2Do",
+                      "name": "Status",
+                      "width": "fill_container",
+                      "gap": 20,
+                      "justifyContent": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "XOWFC",
+                          "name": "Everything else is set up",
+                          "gap": 6,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "udbID",
+                              "name": "Icon",
+                              "width": 13,
+                              "height": 13,
+                              "icon": "list-checks",
+                              "library": "lucide",
+                              "fill": "#768390"
+                            },
+                            {
+                              "type": "text",
+                              "id": "LJSeG",
+                              "name": "Text",
+                              "fill": "#9aa4b2",
+                              "content": "Next: a few questions, then it runs by itself",
+                              "fontFamily": "Inter",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "Qgepb",
+                          "name": "We'll let you know when you're in",
+                          "gap": 6,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "RVNdL",
+                              "name": "Icon",
+                              "width": 13,
+                              "height": 13,
+                              "icon": "bell",
+                              "library": "lucide",
+                              "fill": "#768390"
+                            },
+                            {
+                              "type": "text",
+                              "id": "fbjT6",
+                              "name": "Text",
+                              "fill": "#9aa4b2",
+                              "content": "We'll let you know when you're in",
+                              "fontFamily": "Inter",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "VWuDw",
+                  "name": "Footer",
+                  "width": "fill_container",
+                  "padding": [
+                    8,
+                    48,
+                    22,
+                    48
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "ESc7U",
+                      "name": "Spacer",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "frame",
+                      "id": "ILcDh",
+                      "name": "Hide",
+                      "cornerRadius": 11,
+                      "stroke": "#3a424c",
+                      "strokeWidth": 1,
+                      "padding": [
+                        10,
+                        20
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "PxLo4",
+                          "name": "Text",
+                          "fill": "#e6edf3",
+                          "content": "Hide",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "nY8aR",
+          "name": "Row",
+          "gap": 40,
+          "children": [
+            {
+              "type": "frame",
+              "id": "gD9Va",
+              "name": "horsey · P5 · One form after approval: only what this team needs",
+              "clip": true,
+              "width": 720,
+              "fill": [
+                "#0e1116",
+                {
+                  "type": "gradient",
+                  "gradientType": "radial",
+                  "enabled": true,
+                  "rotation": 0,
+                  "size": {
+                    "width": 1.3,
+                    "height": 0.9
+                  },
+                  "colors": [
+                    {
+                      "color": "#46d2e426",
+                      "position": 0
+                    },
+                    {
+                      "color": "#46d2e400",
+                      "position": 1
+                    }
+                  ],
+                  "center": {
+                    "y": 0
+                  }
+                }
+              ],
+              "cornerRadius": 12,
+              "stroke": "#3a424c",
+              "strokeWidth": 1,
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "AEsox",
+                  "name": "Title bar",
+                  "width": "fill_container",
+                  "fill": "#161b22",
+                  "stroke": "#2a313b",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "gap": 8,
+                  "padding": [
+                    10,
+                    14
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "ellipse",
+                      "id": "uyBc5",
+                      "name": "Light",
+                      "fill": "#3a424c",
+                      "width": 12,
+                      "height": 12
+                    },
+                    {
+                      "type": "ellipse",
+                      "id": "REDHF",
+                      "name": "Light",
+                      "fill": "#3a424c",
+                      "width": 12,
+                      "height": 12
+                    },
+                    {
+                      "type": "ellipse",
+                      "id": "lDeDG",
+                      "name": "Light",
+                      "fill": "#3a424c",
+                      "width": 12,
+                      "height": 12
+                    },
+                    {
+                      "type": "frame",
+                      "id": "HjJsc",
+                      "name": "Head mark",
+                      "width": 16,
+                      "height": 16,
+                      "fill": {
+                        "type": "image",
+                        "enabled": true,
+                        "url": "images/horsey-head-16.png",
+                        "mode": "contain"
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "id": "SaAYk",
+                      "name": "Window title",
+                      "fill": "#9aa4b2",
+                      "content": "horsey",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "VDk84",
+                      "name": "Spacer",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "D6DHnx",
+                      "name": "Step",
+                      "fill": "#768390",
+                      "content": "5 of 7",
+                      "fontFamily": "Inter",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "i8PGa",
+                  "name": "Body",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 18,
+                  "padding": [
+                    32,
+                    48,
+                    24,
+                    48
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "G6OZF",
+                      "name": "Heading",
+                      "fill": "#e6edf3",
+                      "content": "You're in. Connect your accounts",
+                      "fontFamily": "Inter",
+                      "fontSize": 26,
+                      "fontWeight": "700",
+                      "letterSpacing": -0.8
+                    },
+                    {
+                      "type": "text",
+                      "id": "sciAu",
+                      "name": "Sub",
+                      "fill": "#9aa4b2",
+                      "content": "One click each. Most open in your browser",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "Kp01q",
+                      "name": "Card",
+                      "clip": true,
+                      "width": "fill_container",
+                      "fill": "#21262d",
+                      "cornerRadius": 12,
+                      "stroke": "#3a424c",
+                      "strokeWidth": 1,
+                      "layout": "vertical",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "PKmWT",
+                          "name": "GitLab",
+                          "width": "fill_container",
+                          "stroke": "#2a313b",
+                          "strokeWidth": {
+                            "bottom": 1
+                          },
+                          "gap": 16,
+                          "padding": [
+                            14,
+                            18
+                          ],
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "pRnSU",
+                              "name": "Label col",
+                              "width": 120,
+                              "padding": [
+                                6,
+                                0,
+                                0,
+                                0
+                              ],
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "KkZCI",
+                                  "name": "Label",
+                                  "fill": "#e6edf3",
+                                  "content": "GitLab",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "600"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "U8OkAN",
+                              "name": "Control",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 6,
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "tODOm",
+                                  "name": "Row",
+                                  "gap": 10,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "icon",
+                                      "id": "hjfKC",
+                                      "name": "Check",
+                                      "width": 13,
+                                      "height": 13,
+                                      "icon": "check",
+                                      "library": "lucide",
+                                      "fill": "#4ade80"
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "nfFBr",
+                                      "x": 0,
+                                      "y": 0,
+                                      "name": "Sign in",
+                                      "enabled": false,
+                                      "cornerRadius": 8,
+                                      "stroke": "#46d2e4",
+                                      "strokeWidth": 1,
+                                      "gap": 6,
+                                      "padding": [
+                                        7,
+                                        12
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "icon",
+                                          "id": "W0Lvt5",
+                                          "name": "Icon",
+                                          "width": 13,
+                                          "height": 13,
+                                          "icon": "log-in",
+                                          "library": "lucide",
+                                          "fill": "#46d2e4"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "N7Xcl",
+                                          "name": "Text",
+                                          "fill": "#46d2e4",
+                                          "content": "Sign in to Claude",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 12,
+                                          "fontWeight": "600"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "RPbSL",
+                                      "name": "Hint",
+                                      "fill": "#4ade80",
+                                      "content": "Connected as janedoe from your invite",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 11,
+                                      "fontWeight": "normal"
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "eQkTw",
+                          "name": "Slack",
+                          "width": "fill_container",
+                          "stroke": "#2a313b",
+                          "strokeWidth": {
+                            "bottom": 1
+                          },
+                          "gap": 16,
+                          "padding": [
+                            14,
+                            18
+                          ],
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "H2ORy",
+                              "name": "Label col",
+                              "width": 120,
+                              "padding": [
+                                6,
+                                0,
+                                0,
+                                0
+                              ],
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "Lt8hc",
+                                  "name": "Label",
+                                  "fill": "#e6edf3",
+                                  "content": "Slack",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "600"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "nknKF",
+                              "name": "Control",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 6,
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "U4v1s",
+                                  "name": "Row",
+                                  "gap": 10,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "rJqAt",
+                                      "name": "Connect Slack",
+                                      "cornerRadius": 8,
+                                      "stroke": "#46d2e4",
+                                      "strokeWidth": 1,
+                                      "gap": 6,
+                                      "padding": [
+                                        7,
+                                        12
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "icon",
+                                          "id": "uBCqq",
+                                          "name": "Icon",
+                                          "width": 13,
+                                          "height": 13,
+                                          "icon": "message-square",
+                                          "library": "lucide",
+                                          "fill": "#46d2e4"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "wbZC0",
+                                          "name": "Text",
+                                          "fill": "#46d2e4",
+                                          "content": "Connect Slack",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 12,
+                                          "fontWeight": "600"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "P0oBqS",
+                                      "name": "Hint",
+                                      "fill": "#768390",
+                                      "content": "Lets horsey track and post MRs in Slack",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 11,
+                                      "fontWeight": "normal"
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "O70TV",
+                          "name": "Claude",
+                          "width": "fill_container",
+                          "stroke": "#2a313b",
+                          "strokeWidth": {
+                            "bottom": 1
+                          },
+                          "gap": 16,
+                          "padding": [
+                            14,
+                            18
+                          ],
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "kF6Hn",
+                              "name": "Label col",
+                              "width": 120,
+                              "padding": [
+                                6,
+                                0,
+                                0,
+                                0
+                              ],
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "zyhQE",
+                                  "name": "Label",
+                                  "fill": "#e6edf3",
+                                  "content": "Claude",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "600"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "l9KCy",
+                              "name": "Control",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 6,
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "jslsD",
+                                  "name": "Row",
+                                  "gap": 10,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "xG2Ct",
+                                      "name": "Sign in",
+                                      "cornerRadius": 8,
+                                      "stroke": "#46d2e4",
+                                      "strokeWidth": 1,
+                                      "gap": 6,
+                                      "padding": [
+                                        7,
+                                        12
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "icon",
+                                          "id": "creGR",
+                                          "name": "Icon",
+                                          "width": 13,
+                                          "height": 13,
+                                          "icon": "log-in",
+                                          "library": "lucide",
+                                          "fill": "#46d2e4"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "x0AAj",
+                                          "name": "Text",
+                                          "fill": "#46d2e4",
+                                          "content": "Sign in to Claude",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 12,
+                                          "fontWeight": "600"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "l1elN",
+                                      "name": "Hint",
+                                      "fill": "#768390",
+                                      "content": "You know, to do agentic stuff.",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 11,
+                                      "fontWeight": "normal"
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "W5kVr",
+                          "name": "Doppler",
+                          "width": "fill_container",
+                          "stroke": "#2a313b",
+                          "strokeWidth": {
+                            "bottom": 1
+                          },
+                          "gap": 16,
+                          "padding": [
+                            14,
+                            18
+                          ],
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "OJp3a",
+                              "name": "Label col",
+                              "width": 120,
+                              "padding": [
+                                6,
+                                0,
+                                0,
+                                0
+                              ],
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "R8jch",
+                                  "name": "Label",
+                                  "fill": "#e6edf3",
+                                  "content": "Doppler",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "600"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "ueOsT",
+                              "name": "Control",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 6,
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "C2npc",
+                                  "name": "Row",
+                                  "gap": 10,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "emRgo",
+                                      "name": "Sign in",
+                                      "cornerRadius": 8,
+                                      "stroke": "#3a424c",
+                                      "strokeWidth": 1,
+                                      "gap": 6,
+                                      "padding": [
+                                        7,
+                                        12
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "icon",
+                                          "id": "A5Z48",
+                                          "name": "Icon",
+                                          "width": 13,
+                                          "height": 13,
+                                          "icon": "loader",
+                                          "library": "lucide",
+                                          "fill": "#9aa4b2"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "ShqHj",
+                                          "name": "Text",
+                                          "fill": "#9aa4b2",
+                                          "content": "Installing…",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 12,
+                                          "fontWeight": "600"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "Q6lWq",
+                                      "name": "Hint",
+                                      "fill": "#768390",
+                                      "content": "For running your dev servers",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 11,
+                                      "fontWeight": "normal"
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "hKQjJ",
+                          "name": "Linear",
+                          "width": "fill_container",
+                          "stroke": "#2a313b",
+                          "strokeWidth": {
+                            "bottom": 1
+                          },
+                          "gap": 16,
+                          "padding": [
+                            14,
+                            18
+                          ],
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "wGVsm",
+                              "name": "Label col",
+                              "width": 120,
+                              "padding": [
+                                6,
+                                0,
+                                0,
+                                0
+                              ],
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "YTJQ5",
+                                  "name": "Label",
+                                  "fill": "#e6edf3",
+                                  "content": "Linear",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "600"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "LmVmv",
+                              "name": "Control",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 6,
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "Nx4iB",
+                                  "name": "Token row",
+                                  "width": "fill_container",
+                                  "gap": 8,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "vqVOM",
+                                      "name": "Field",
+                                      "width": "fill_container",
+                                      "fill": "#161b22",
+                                      "cornerRadius": 8,
+                                      "stroke": "#3a424c",
+                                      "strokeWidth": 1,
+                                      "gap": 8,
+                                      "padding": [
+                                        8,
+                                        10
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "SImt9",
+                                          "name": "Value",
+                                          "fill": "#e6edf3",
+                                          "content": "lin_api_••••••••••••",
+                                          "fontFamily": "JetBrains Mono",
+                                          "fontSize": 12,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "PJx6X",
+                                      "name": "Create token",
+                                      "cornerRadius": 8,
+                                      "stroke": "#3a424c",
+                                      "strokeWidth": 1,
+                                      "padding": [
+                                        7,
+                                        12
+                                      ],
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "Y99GI",
+                                          "name": "Text",
+                                          "fill": "#e6edf3",
+                                          "content": "Create token",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 12,
+                                          "fontWeight": "500"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "yCdA5",
+                                  "name": "Note",
+                                  "gap": 6,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "icon",
+                                      "id": "JDfKB",
+                                      "name": "Icon",
+                                      "width": 13,
+                                      "height": 13,
+                                      "icon": "info",
+                                      "library": "lucide",
+                                      "fill": "#768390"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "li8mP",
+                                      "name": "Text",
+                                      "fill": "#768390",
+                                      "content": "So horsey can read and write Linear tickets",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 11,
+                                      "fontWeight": "normal"
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "awM2Y",
+                          "name": "Chrome",
+                          "width": "fill_container",
+                          "stroke": "#2a313b",
+                          "gap": 16,
+                          "padding": [
+                            14,
+                            18
+                          ],
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "OGDno",
+                              "name": "Label col",
+                              "width": 120,
+                              "padding": [
+                                6,
+                                0,
+                                0,
+                                0
+                              ],
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "s84LIe",
+                                  "name": "Label",
+                                  "fill": "#e6edf3",
+                                  "content": "Fast Browser",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "600"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "Jzjgm",
+                              "name": "Control",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 6,
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "Ojjyi",
+                                  "name": "Chrome row",
+                                  "gap": 10,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "MqOcg",
+                                      "name": "Add to Chrome",
+                                      "cornerRadius": 8,
+                                      "stroke": "#46d2e4",
+                                      "strokeWidth": 1,
+                                      "gap": 6,
+                                      "padding": [
+                                        7,
+                                        12
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "icon",
+                                          "id": "EVsDy",
+                                          "name": "Icon",
+                                          "width": 13,
+                                          "height": 13,
+                                          "icon": "puzzle",
+                                          "library": "lucide",
+                                          "fill": "#46d2e4"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "aRZmZ",
+                                          "name": "Text",
+                                          "fill": "#46d2e4",
+                                          "content": "Add to Chrome",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 12,
+                                          "fontWeight": "600"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "d98Jaz",
+                                      "name": "Hint",
+                                      "fill": "#768390",
+                                      "content": "Lets agents drive your real Chrome",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 11,
+                                      "fontWeight": "normal"
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "q9qoN7",
+                      "x": 48,
+                      "y": 491,
+                      "name": "Done for you",
+                      "enabled": false,
+                      "width": "fill_container(624)",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "bj2i1",
+                          "name": "Icon",
+                          "width": 13,
+                          "height": 13,
+                          "icon": "sparkles",
+                          "library": "lucide",
+                          "fill": "#768390"
+                        },
+                        {
+                          "type": "text",
+                          "id": "jw3dx",
+                          "name": "Text",
+                          "fill": "#768390",
+                          "content": "No questions for writing style (sparse), the board's folder or your editors",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "e5rL0W",
+                  "name": "Footer",
+                  "width": "fill_container",
+                  "gap": 12,
+                  "padding": [
+                    14,
+                    48,
+                    22,
+                    48
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "w5FTeN",
+                      "name": "Time",
+                      "fill": "#9aa4b2",
+                      "content": "Continue unlocks once each one is connected",
+                      "fontFamily": "Inter",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "d8JpI3",
+                      "name": "Spacer",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "frame",
+                      "id": "O32Ah",
+                      "name": "Set up this Mac",
+                      "fill": "#46d2e4",
+                      "cornerRadius": 11,
+                      "effect": {
+                        "type": "shadow",
+                        "shadowType": "outer",
+                        "color": "#46d2e466",
+                        "offset": {
+                          "x": 0,
+                          "y": 8
+                        },
+                        "blur": 24
+                      },
+                      "padding": [
+                        11,
+                        22
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "R66NF",
+                          "name": "Text",
+                          "fill": "#0e1116",
+                          "content": "Continue",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "Razl9",
+              "name": "horsey · P6 · One progress bar, nothing needs you",
+              "clip": true,
+              "width": 720,
+              "fill": [
+                "#0e1116",
+                {
+                  "type": "gradient",
+                  "gradientType": "radial",
+                  "enabled": true,
+                  "rotation": 0,
+                  "size": {
+                    "width": 1.3,
+                    "height": 0.9
+                  },
+                  "colors": [
+                    {
+                      "color": "#46d2e426",
+                      "position": 0
+                    },
+                    {
+                      "color": "#46d2e400",
+                      "position": 1
+                    }
+                  ],
+                  "center": {
+                    "y": 0
+                  }
+                }
+              ],
+              "cornerRadius": 12,
+              "stroke": "#3a424c",
+              "strokeWidth": 1,
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "D1ZnwM",
+                  "name": "Title bar",
+                  "width": "fill_container",
+                  "fill": "#161b22",
+                  "stroke": "#2a313b",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "gap": 8,
+                  "padding": [
+                    10,
+                    14
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "ellipse",
+                      "id": "uIGu4",
+                      "name": "Light",
+                      "fill": "#3a424c",
+                      "width": 12,
+                      "height": 12
+                    },
+                    {
+                      "type": "ellipse",
+                      "id": "I9aKt",
+                      "name": "Light",
+                      "fill": "#3a424c",
+                      "width": 12,
+                      "height": 12
+                    },
+                    {
+                      "type": "ellipse",
+                      "id": "WhGQv",
+                      "name": "Light",
+                      "fill": "#3a424c",
+                      "width": 12,
+                      "height": 12
+                    },
+                    {
+                      "type": "frame",
+                      "id": "fjIG4",
+                      "name": "Head mark",
+                      "width": 16,
+                      "height": 16,
+                      "fill": {
+                        "type": "image",
+                        "enabled": true,
+                        "url": "images/horsey-head-16.png",
+                        "mode": "contain"
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "id": "r1GhW",
+                      "name": "Window title",
+                      "fill": "#9aa4b2",
+                      "content": "horsey",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "i8vmG",
+                      "name": "Spacer",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "c8JR8W",
+                      "name": "Step",
+                      "fill": "#768390",
+                      "content": "7 of 7",
+                      "fontFamily": "Inter",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "iYQaa",
+                  "name": "Body",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 14,
+                  "padding": [
+                    40,
+                    48
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "UB7pv",
+                      "name": "Heading",
+                      "fill": "#e6edf3",
+                      "content": "Setting up this Mac",
+                      "fontFamily": "Inter",
+                      "fontSize": 26,
+                      "fontWeight": "700",
+                      "letterSpacing": -0.8
+                    },
+                    {
+                      "type": "text",
+                      "id": "Gpx7q",
+                      "name": "Sub",
+                      "fill": "#9aa4b2",
+                      "content": "Nothing needs you. Close the window if you like",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "yD4Vv",
+                      "name": "Progress block",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 12,
+                      "padding": [
+                        28,
+                        0,
+                        8,
+                        0
+                      ],
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "Ytd2N",
+                          "name": "Message row",
+                          "width": "fill_container",
+                          "alignItems": "end",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "A3ogO",
+                              "name": "Message",
+                              "fill": "#e6edf3",
+                              "content": "Cloning your repos",
+                              "fontFamily": "Inter",
+                              "fontSize": 15,
+                              "fontWeight": "600"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "uJc2t",
+                              "name": "Spacer",
+                              "width": "fill_container",
+                              "height": 1
+                            },
+                            {
+                              "type": "text",
+                              "id": "m5iKf",
+                              "name": "Percent",
+                              "fill": "#9aa4b2",
+                              "content": "58%",
+                              "fontFamily": "JetBrains Mono",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "bH3XR",
+                          "name": "Bar",
+                          "width": "fill_container",
+                          "height": 10,
+                          "fill": "#2a313b",
+                          "cornerRadius": 5,
+                          "layout": "none",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "qGxLC",
+                              "x": 0,
+                              "y": 0,
+                              "name": "Fill",
+                              "width": 362,
+                              "height": 10,
+                              "fill": {
+                                "type": "gradient",
+                                "gradientType": "linear",
+                                "enabled": true,
+                                "rotation": 90,
+                                "size": {
+                                  "height": 1
+                                },
+                                "colors": [
+                                  {
+                                    "color": "#46d2e4",
+                                    "position": 0
+                                  },
+                                  {
+                                    "color": "#21cabc",
+                                    "position": 1
+                                  }
+                                ]
+                              },
+                              "cornerRadius": 5
+                            },
+                            {
+                              "type": "frame",
+                              "id": "DAxxM",
+                              "x": 322,
+                              "y": -7,
+                              "name": "Rider",
+                              "width": 42.5,
+                              "height": 24,
+                              "fill": {
+                                "type": "image",
+                                "enabled": true,
+                                "url": "images/horsey-logo.png",
+                                "mode": "contain"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "tL5Mn",
+                          "name": "Detail",
+                          "fill": "#768390",
+                          "content": "About 4 minutes left",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "cj3ML",
+                      "name": "Notify",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "rmvWQ",
+                          "name": "Icon",
+                          "width": 13,
+                          "height": 13,
+                          "icon": "bell",
+                          "library": "lucide",
+                          "fill": "#768390"
+                        },
+                        {
+                          "type": "text",
+                          "id": "u8wk5K",
+                          "name": "Text",
+                          "fill": "#768390",
+                          "content": "You'll get a notification when it's done",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "ppb0Z",
+                  "name": "Footer",
+                  "width": "fill_container",
+                  "padding": [
+                    8,
+                    48,
+                    22,
+                    48
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "bEr4v",
+                      "name": "Spacer",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "frame",
+                      "id": "i1HyE",
+                      "name": "Hide",
+                      "cornerRadius": 11,
+                      "stroke": "#3a424c",
+                      "strokeWidth": 1,
+                      "padding": [
+                        10,
+                        20
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "PBxXG",
+                          "name": "Text",
+                          "fill": "#e6edf3",
+                          "content": "Hide",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "gIyZY",
+              "name": "horsey · P6b · Something failed: the bar stops, says what, one Retry",
+              "clip": true,
+              "width": 720,
+              "fill": [
+                "#0e1116",
+                {
+                  "type": "gradient",
+                  "gradientType": "radial",
+                  "enabled": true,
+                  "rotation": 0,
+                  "size": {
+                    "width": 1.3,
+                    "height": 0.9
+                  },
+                  "colors": [
+                    {
+                      "color": "#46d2e426",
+                      "position": 0
+                    },
+                    {
+                      "color": "#46d2e400",
+                      "position": 1
+                    }
+                  ],
+                  "center": {
+                    "y": 0
+                  }
+                }
+              ],
+              "cornerRadius": 12,
+              "stroke": "#3a424c",
+              "strokeWidth": 1,
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "euEJ8",
+                  "name": "Title bar",
+                  "width": "fill_container",
+                  "fill": "#161b22",
+                  "stroke": "#2a313b",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "gap": 8,
+                  "padding": [
+                    10,
+                    14
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "ellipse",
+                      "id": "FMrCH",
+                      "name": "Light",
+                      "fill": "#3a424c",
+                      "width": 12,
+                      "height": 12
+                    },
+                    {
+                      "type": "ellipse",
+                      "id": "hsw3e",
+                      "name": "Light",
+                      "fill": "#3a424c",
+                      "width": 12,
+                      "height": 12
+                    },
+                    {
+                      "type": "ellipse",
+                      "id": "qmcIF",
+                      "name": "Light",
+                      "fill": "#3a424c",
+                      "width": 12,
+                      "height": 12
+                    },
+                    {
+                      "type": "frame",
+                      "id": "CF31I",
+                      "name": "Head mark",
+                      "width": 16,
+                      "height": 16,
+                      "fill": {
+                        "type": "image",
+                        "enabled": true,
+                        "url": "images/horsey-head-16.png",
+                        "mode": "contain"
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "id": "UHvsE",
+                      "name": "Window title",
+                      "fill": "#9aa4b2",
+                      "content": "horsey",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "D65ht",
+                      "name": "Spacer",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "NeAm8",
+                      "name": "Step",
+                      "fill": "#768390",
+                      "content": "6 of 6",
+                      "fontFamily": "Inter",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "lGYqn",
+                  "name": "Body",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 14,
+                  "padding": [
+                    40,
+                    48
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "kLYPS",
+                      "name": "Heading",
+                      "fill": "#e6edf3",
+                      "content": "Setup paused",
+                      "fontFamily": "Inter",
+                      "fontSize": 26,
+                      "fontWeight": "700",
+                      "letterSpacing": -0.8
+                    },
+                    {
+                      "type": "text",
+                      "id": "iaGwE",
+                      "name": "Sub",
+                      "fill": "#9aa4b2",
+                      "content": "Everything before this step is done",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rg0Iv",
+                      "name": "Progress block",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 12,
+                      "padding": [
+                        28,
+                        0,
+                        8,
+                        0
+                      ],
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "NBHPR",
+                          "name": "Message row",
+                          "width": "fill_container",
+                          "alignItems": "end",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "P4kdH",
+                              "name": "Message",
+                              "fill": "#e6edf3",
+                              "content": "Couldn't clone acme-api",
+                              "fontFamily": "Inter",
+                              "fontSize": 15,
+                              "fontWeight": "600"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "DtFRO",
+                              "name": "Spacer",
+                              "width": "fill_container",
+                              "height": 1
+                            },
+                            {
+                              "type": "text",
+                              "id": "Dkp9Q",
+                              "name": "Percent",
+                              "fill": "#9aa4b2",
+                              "content": "64%",
+                              "fontFamily": "JetBrains Mono",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "R0xKV7",
+                          "name": "Bar",
+                          "width": "fill_container",
+                          "height": 10,
+                          "fill": "#2a313b",
+                          "cornerRadius": 5,
+                          "layout": "none",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "m1TJOE",
+                              "x": 0,
+                              "y": 0,
+                              "name": "Fill",
+                              "width": 400,
+                              "height": 10,
+                              "fill": "#f5a524",
+                              "cornerRadius": 5
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "fhllm",
+                          "name": "Detail",
+                          "fill": "#f5a524",
+                          "content": "GitLab says your token can't see acme/acme-api",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "ORUA5",
+                      "x": 48,
+                      "y": 233,
+                      "name": "Notify",
+                      "enabled": false,
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "rmdVJ",
+                          "name": "Icon",
+                          "width": 13,
+                          "height": 13,
+                          "icon": "bell",
+                          "library": "lucide",
+                          "fill": "#768390"
+                        },
+                        {
+                          "type": "text",
+                          "id": "L4aK7",
+                          "name": "Text",
+                          "fill": "#768390",
+                          "content": "You'll get a notification when it's done",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "qxK1W",
+                  "name": "Footer",
+                  "width": "fill_container",
+                  "gap": 10,
+                  "padding": [
+                    8,
+                    48,
+                    22,
+                    48
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "Smi9F",
+                      "name": "Spacer",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "frame",
+                      "id": "Z6dZD",
+                      "name": "Log",
+                      "cornerRadius": 11,
+                      "stroke": "#3a424c",
+                      "strokeWidth": 1,
+                      "padding": [
+                        10,
+                        18
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "N4ZekS",
+                          "name": "Text",
+                          "fill": "#e6edf3",
+                          "content": "Show log",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "ZOLsB",
+                      "name": "Hide",
+                      "fill": "#46d2e4",
+                      "cornerRadius": 11,
+                      "stroke": "#46d2e4",
+                      "strokeWidth": 1,
+                      "padding": [
+                        10,
+                        20
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "b64yP",
+                          "name": "Text",
+                          "fill": "#0e1116",
+                          "content": "Retry",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "S8HxFP",
+              "name": "horsey · P7 · Ready",
+              "clip": true,
+              "width": 720,
+              "fill": [
+                "#0e1116",
+                {
+                  "type": "gradient",
+                  "gradientType": "radial",
+                  "enabled": true,
+                  "rotation": 0,
+                  "size": {
+                    "width": 1.3,
+                    "height": 0.9
+                  },
+                  "colors": [
+                    {
+                      "color": "#46d2e426",
+                      "position": 0
+                    },
+                    {
+                      "color": "#46d2e400",
+                      "position": 1
+                    }
+                  ],
+                  "center": {
+                    "y": 0
+                  }
+                }
+              ],
+              "cornerRadius": 12,
+              "stroke": "#3a424c",
+              "strokeWidth": 1,
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "YkgBu",
+                  "name": "Title bar",
+                  "width": "fill_container",
+                  "fill": "#161b22",
+                  "stroke": "#2a313b",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "gap": 8,
+                  "padding": [
+                    10,
+                    14
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "ellipse",
+                      "id": "X9aWAd",
+                      "name": "Light",
+                      "fill": "#3a424c",
+                      "width": 12,
+                      "height": 12
+                    },
+                    {
+                      "type": "ellipse",
+                      "id": "FsMLW",
+                      "name": "Light",
+                      "fill": "#3a424c",
+                      "width": 12,
+                      "height": 12
+                    },
+                    {
+                      "type": "ellipse",
+                      "id": "h3OlI",
+                      "name": "Light",
+                      "fill": "#3a424c",
+                      "width": 12,
+                      "height": 12
+                    },
+                    {
+                      "type": "frame",
+                      "id": "kmjaE",
+                      "name": "Head mark",
+                      "width": 16,
+                      "height": 16,
+                      "fill": {
+                        "type": "image",
+                        "enabled": true,
+                        "url": "images/horsey-head-16.png",
+                        "mode": "contain"
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "id": "Jg9yi",
+                      "name": "Window title",
+                      "fill": "#9aa4b2",
+                      "content": "horsey",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "WqzwQ",
+                      "name": "Spacer",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "rJpdw",
+                      "name": "Step",
+                      "fill": "#768390",
+                      "content": "Done",
+                      "fontFamily": "Inter",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "a3euZo",
+                  "name": "Body",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 14,
+                  "padding": [
+                    56,
+                    48,
+                    48,
+                    48
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "R9Jwoy",
+                      "name": "Horse",
+                      "width": 168,
+                      "height": 140,
+                      "fill": {
+                        "type": "image",
+                        "enabled": true,
+                        "url": "images/horsey-full-body.png",
+                        "mode": "contain"
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "id": "gmoaH",
+                      "name": "Heading",
+                      "fill": "#e6edf3",
+                      "content": "This Mac is ready to ride!",
+                      "fontFamily": "Inter",
+                      "fontSize": 26,
+                      "fontWeight": "700",
+                      "letterSpacing": -0.8
+                    },
+                    {
+                      "type": "text",
+                      "id": "P7gVfI",
+                      "name": "Sub",
+                      "fill": "#9aa4b2",
+                      "content": "Go make something cool",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "tLzWB",
+                      "name": "Gap",
+                      "width": 1,
+                      "height": 6
+                    },
+                    {
+                      "type": "frame",
+                      "id": "j6SUu",
+                      "name": "Open the board",
+                      "fill": "#46d2e4",
+                      "cornerRadius": 11,
+                      "effect": {
+                        "type": "shadow",
+                        "shadowType": "outer",
+                        "color": "#46d2e466",
+                        "offset": {
+                          "x": 0,
+                          "y": 8
+                        },
+                        "blur": 24
+                      },
+                      "padding": [
+                        11,
+                        22
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "ANNpX",
+                          "name": "Text",
+                          "fill": "#0e1116",
+                          "content": "Open the board",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "OMhNp",
+          "name": "Progress bar colour options",
+          "fill": "#0e1116",
+          "cornerRadius": 12,
+          "stroke": "#2a313b",
+          "strokeWidth": 1,
+          "layout": "vertical",
+          "gap": 20,
+          "padding": 28,
+          "children": [
+            {
+              "type": "text",
+              "id": "Y8Dt3",
+              "name": "Title",
+              "fill": "#e6edf3",
+              "content": "Progress bar: a fill that stands apart from the cyan rider",
+              "fontFamily": "Inter",
+              "fontSize": 16,
+              "fontWeight": "700"
+            },
+            {
+              "type": "frame",
+              "id": "ELQBb",
+              "name": "Options",
+              "gap": 40,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "EG1Ix",
+                  "name": "A · mint to lime (the logo's sparkle greens)",
+                  "width": 640,
+                  "layout": "vertical",
+                  "gap": 8,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "zHEVD",
+                      "name": "Progress block",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 12,
+                      "padding": [
+                        28,
+                        0,
+                        8,
+                        0
+                      ],
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "eDmiz",
+                          "name": "Message row",
+                          "width": "fill_container",
+                          "alignItems": "end",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "LhUoZ",
+                              "name": "Message",
+                              "fill": "#e6edf3",
+                              "content": "Cloning your repos",
+                              "fontFamily": "Inter",
+                              "fontSize": 15,
+                              "fontWeight": "600"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "BTDiv",
+                              "name": "Spacer",
+                              "width": "fill_container",
+                              "height": 1
+                            },
+                            {
+                              "type": "text",
+                              "id": "YPdXN",
+                              "name": "Percent",
+                              "fill": "#9aa4b2",
+                              "content": "58%",
+                              "fontFamily": "JetBrains Mono",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "GMKKa",
+                          "name": "Bar",
+                          "width": "fill_container",
+                          "height": 10,
+                          "fill": "#2a313b",
+                          "cornerRadius": 5,
+                          "layout": "none",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "I2wJTn",
+                              "x": 0,
+                              "y": 0,
+                              "name": "Fill",
+                              "width": 362,
+                              "height": 10,
+                              "fill": {
+                                "type": "gradient",
+                                "gradientType": "linear",
+                                "enabled": true,
+                                "rotation": 90,
+                                "size": {
+                                  "height": 1
+                                },
+                                "colors": [
+                                  {
+                                    "color": "#7fe35e",
+                                    "position": 0
+                                  },
+                                  {
+                                    "color": "#38d394",
+                                    "position": 1
+                                  }
+                                ]
+                              },
+                              "cornerRadius": 5
+                            },
+                            {
+                              "type": "frame",
+                              "id": "q8STBE",
+                              "x": 322,
+                              "y": -7,
+                              "name": "Rider",
+                              "width": 42.5,
+                              "height": 24,
+                              "fill": {
+                                "type": "image",
+                                "enabled": true,
+                                "url": "images/horsey-logo.png",
+                                "mode": "contain"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "r5mN7i",
+                          "name": "Detail",
+                          "fill": "#768390",
+                          "content": "About 4 minutes left",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "v6rR9",
+                      "name": "Caption",
+                      "fill": "#9aa4b2",
+                      "content": "A · mint to lime (the logo's sparkle greens)",
+                      "fontFamily": "JetBrains Mono",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "HICvR",
+                  "name": "B · mint, one colour",
+                  "width": 640,
+                  "layout": "vertical",
+                  "gap": 8,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "j1hIzq",
+                      "name": "Progress block",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 12,
+                      "padding": [
+                        28,
+                        0,
+                        8,
+                        0
+                      ],
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "X5NwY",
+                          "name": "Message row",
+                          "width": "fill_container",
+                          "alignItems": "end",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "lqF14",
+                              "name": "Message",
+                              "fill": "#e6edf3",
+                              "content": "Cloning your repos",
+                              "fontFamily": "Inter",
+                              "fontSize": 15,
+                              "fontWeight": "600"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "ZKr8Z",
+                              "name": "Spacer",
+                              "width": "fill_container",
+                              "height": 1
+                            },
+                            {
+                              "type": "text",
+                              "id": "V50hxR",
+                              "name": "Percent",
+                              "fill": "#9aa4b2",
+                              "content": "58%",
+                              "fontFamily": "JetBrains Mono",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "bqN1s",
+                          "name": "Bar",
+                          "width": "fill_container",
+                          "height": 10,
+                          "fill": "#2a313b",
+                          "cornerRadius": 5,
+                          "layout": "none",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "T51Dae",
+                              "x": 0,
+                              "y": 0,
+                              "name": "Fill",
+                              "width": 362,
+                              "height": 10,
+                              "fill": {
+                                "type": "gradient",
+                                "gradientType": "linear",
+                                "enabled": true,
+                                "rotation": 90,
+                                "size": {
+                                  "height": 1
+                                },
+                                "colors": [
+                                  {
+                                    "color": "#38d394",
+                                    "position": 0
+                                  },
+                                  {
+                                    "color": "#38d394",
+                                    "position": 1
+                                  }
+                                ]
+                              },
+                              "cornerRadius": 5
+                            },
+                            {
+                              "type": "frame",
+                              "id": "e6l4O",
+                              "x": 322,
+                              "y": -7,
+                              "name": "Rider",
+                              "width": 42.5,
+                              "height": 24,
+                              "fill": {
+                                "type": "image",
+                                "enabled": true,
+                                "url": "images/horsey-logo.png",
+                                "mode": "contain"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "uPZ5f",
+                          "name": "Detail",
+                          "fill": "#768390",
+                          "content": "About 4 minutes left",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "fqdKO",
+                      "name": "Caption",
+                      "fill": "#9aa4b2",
+                      "content": "B · mint, one colour",
+                      "fontFamily": "JetBrains Mono",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "pOJvX",
+                  "name": "C · paper white",
+                  "width": 640,
+                  "layout": "vertical",
+                  "gap": 8,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "b8Co9V",
+                      "name": "Progress block",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 12,
+                      "padding": [
+                        28,
+                        0,
+                        8,
+                        0
+                      ],
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "Y6EMC",
+                          "name": "Message row",
+                          "width": "fill_container",
+                          "alignItems": "end",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "g9WtXE",
+                              "name": "Message",
+                              "fill": "#e6edf3",
+                              "content": "Cloning your repos",
+                              "fontFamily": "Inter",
+                              "fontSize": 15,
+                              "fontWeight": "600"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "GCZei",
+                              "name": "Spacer",
+                              "width": "fill_container",
+                              "height": 1
+                            },
+                            {
+                              "type": "text",
+                              "id": "lpQ2y",
+                              "name": "Percent",
+                              "fill": "#9aa4b2",
+                              "content": "58%",
+                              "fontFamily": "JetBrains Mono",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "jYIrs",
+                          "name": "Bar",
+                          "width": "fill_container",
+                          "height": 10,
+                          "fill": "#2a313b",
+                          "cornerRadius": 5,
+                          "layout": "none",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "H3ZiBB",
+                              "x": 0,
+                              "y": 0,
+                              "name": "Fill",
+                              "width": 362,
+                              "height": 10,
+                              "fill": {
+                                "type": "gradient",
+                                "gradientType": "linear",
+                                "enabled": true,
+                                "rotation": 90,
+                                "size": {
+                                  "height": 1
+                                },
+                                "colors": [
+                                  {
+                                    "color": "#e6edf3",
+                                    "position": 0
+                                  },
+                                  {
+                                    "color": "#c9d3dd",
+                                    "position": 1
+                                  }
+                                ]
+                              },
+                              "cornerRadius": 5
+                            },
+                            {
+                              "type": "frame",
+                              "id": "KznIF",
+                              "x": 322,
+                              "y": -7,
+                              "name": "Rider",
+                              "width": 42.5,
+                              "height": 24,
+                              "fill": {
+                                "type": "image",
+                                "enabled": true,
+                                "url": "images/horsey-logo.png",
+                                "mode": "contain"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "tKT19",
+                          "name": "Detail",
+                          "fill": "#768390",
+                          "content": "About 4 minutes left",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "K7cu8S",
+                      "name": "Caption",
+                      "fill": "#9aa4b2",
+                      "content": "C · paper white",
+                      "fontFamily": "JetBrains Mono",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "O37Bd",
+                  "name": "D · slate (quiet bar, the horse carries the colour)",
+                  "width": 640,
+                  "layout": "vertical",
+                  "gap": 8,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "omv6o",
+                      "name": "Progress block",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 12,
+                      "padding": [
+                        28,
+                        0,
+                        8,
+                        0
+                      ],
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "GrGnG",
+                          "name": "Message row",
+                          "width": "fill_container",
+                          "alignItems": "end",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "Jgnow",
+                              "name": "Message",
+                              "fill": "#e6edf3",
+                              "content": "Cloning your repos",
+                              "fontFamily": "Inter",
+                              "fontSize": 15,
+                              "fontWeight": "600"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "xw4E5",
+                              "name": "Spacer",
+                              "width": "fill_container",
+                              "height": 1
+                            },
+                            {
+                              "type": "text",
+                              "id": "uOuOJ",
+                              "name": "Percent",
+                              "fill": "#9aa4b2",
+                              "content": "58%",
+                              "fontFamily": "JetBrains Mono",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "pj9mA",
+                          "name": "Bar",
+                          "width": "fill_container",
+                          "height": 10,
+                          "fill": "#2a313b",
+                          "cornerRadius": 5,
+                          "layout": "none",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "VR7g5",
+                              "x": 0,
+                              "y": 0,
+                              "name": "Fill",
+                              "width": 362,
+                              "height": 10,
+                              "fill": {
+                                "type": "gradient",
+                                "gradientType": "linear",
+                                "enabled": true,
+                                "rotation": 90,
+                                "size": {
+                                  "height": 1
+                                },
+                                "colors": [
+                                  {
+                                    "color": "#6b7684",
+                                    "position": 0
+                                  },
+                                  {
+                                    "color": "#4a5460",
+                                    "position": 1
+                                  }
+                                ]
+                              },
+                              "cornerRadius": 5
+                            },
+                            {
+                              "type": "frame",
+                              "id": "MQHA0",
+                              "x": 322,
+                              "y": -7,
+                              "name": "Rider",
+                              "width": 42.5,
+                              "height": 24,
+                              "fill": {
+                                "type": "image",
+                                "enabled": true,
+                                "url": "images/horsey-logo.png",
+                                "mode": "contain"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "Vu6zw",
+                          "name": "Detail",
+                          "fill": "#768390",
+                          "content": "About 4 minutes left",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "vnQpl",
+                      "name": "Caption",
+                      "fill": "#9aa4b2",
+                      "content": "D · slate (quiet bar, the horse carries the colour)",
+                      "fontFamily": "JetBrains Mono",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "b4ZyyT",
+              "name": "Rider options",
+              "gap": 40,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "Mc2kF",
+                  "name": "Rider · the 32 px head (now in the mock)",
+                  "width": 640,
+                  "fill": "#0e1116",
+                  "layout": "vertical",
+                  "gap": 8,
+                  "padding": 16,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "M0n3og",
+                      "name": "Progress block",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 12,
+                      "padding": [
+                        28,
+                        0,
+                        8,
+                        0
+                      ],
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "H0ac0",
+                          "name": "Message row",
+                          "width": "fill_container",
+                          "alignItems": "end",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "yn8Ml",
+                              "name": "Message",
+                              "fill": "#e6edf3",
+                              "content": "Cloning your repos",
+                              "fontFamily": "Inter",
+                              "fontSize": 15,
+                              "fontWeight": "600"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "Q3AxO",
+                              "name": "Spacer",
+                              "width": "fill_container",
+                              "height": 1
+                            },
+                            {
+                              "type": "text",
+                              "id": "lGiUD",
+                              "name": "Percent",
+                              "fill": "#9aa4b2",
+                              "content": "58%",
+                              "fontFamily": "JetBrains Mono",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "YBySn",
+                          "name": "Bar",
+                          "width": "fill_container",
+                          "height": 10,
+                          "fill": "#2a313b",
+                          "cornerRadius": 5,
+                          "layout": "none",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "p1Inu",
+                              "x": 0,
+                              "y": 0,
+                              "name": "Fill",
+                              "width": 362,
+                              "height": 10,
+                              "fill": {
+                                "type": "gradient",
+                                "gradientType": "linear",
+                                "enabled": true,
+                                "rotation": 90,
+                                "size": {
+                                  "height": 1
+                                },
+                                "colors": [
+                                  {
+                                    "color": "#7fe35e",
+                                    "position": 0
+                                  },
+                                  {
+                                    "color": "#38d394",
+                                    "position": 1
+                                  }
+                                ]
+                              },
+                              "cornerRadius": 5
+                            },
+                            {
+                              "type": "frame",
+                              "id": "b44Xua",
+                              "x": 340,
+                              "y": -15,
+                              "name": "Rider",
+                              "width": 32,
+                              "height": 32,
+                              "fill": {
+                                "type": "image",
+                                "enabled": true,
+                                "url": "images/horsey-head-32.png",
+                                "mode": "contain"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "H1nhX",
+                          "name": "Detail",
+                          "fill": "#768390",
+                          "content": "About 4 minutes left",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "KAyec",
+                      "name": "Caption",
+                      "fill": "#9aa4b2",
+                      "content": "Rider · the 32 px head (now in the mock)",
+                      "fontFamily": "JetBrains Mono",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "ZY2Ya",
+                  "name": "Rider · the full logo: head with the streaks trailing",
+                  "width": 640,
+                  "fill": "#0e1116",
+                  "layout": "vertical",
+                  "gap": 8,
+                  "padding": 16,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "d7ayB",
+                      "name": "Progress block",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 12,
+                      "padding": [
+                        28,
+                        0,
+                        8,
+                        0
+                      ],
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "gD85o",
+                          "name": "Message row",
+                          "width": "fill_container",
+                          "alignItems": "end",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "S6ZhJq",
+                              "name": "Message",
+                              "fill": "#e6edf3",
+                              "content": "Cloning your repos",
+                              "fontFamily": "Inter",
+                              "fontSize": 15,
+                              "fontWeight": "600"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "K7vTZi",
+                              "name": "Spacer",
+                              "width": "fill_container",
+                              "height": 1
+                            },
+                            {
+                              "type": "text",
+                              "id": "j0qwr",
+                              "name": "Percent",
+                              "fill": "#9aa4b2",
+                              "content": "58%",
+                              "fontFamily": "JetBrains Mono",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "fiDCl",
+                          "name": "Bar",
+                          "width": "fill_container",
+                          "height": 10,
+                          "fill": "#2a313b",
+                          "cornerRadius": 5,
+                          "layout": "none",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "bDeCe",
+                              "x": 0,
+                              "y": 0,
+                              "name": "Fill",
+                              "width": 362,
+                              "height": 10,
+                              "fill": {
+                                "type": "gradient",
+                                "gradientType": "linear",
+                                "enabled": true,
+                                "rotation": 90,
+                                "size": {
+                                  "height": 1
+                                },
+                                "colors": [
+                                  {
+                                    "color": "#7fe35e",
+                                    "position": 0
+                                  },
+                                  {
+                                    "color": "#38d394",
+                                    "position": 1
+                                  }
+                                ]
+                              },
+                              "cornerRadius": 5
+                            },
+                            {
+                              "type": "frame",
+                              "id": "C7Fn6",
+                              "x": 322,
+                              "y": -7,
+                              "name": "Rider",
+                              "width": 42.5,
+                              "height": 24,
+                              "fill": {
+                                "type": "image",
+                                "enabled": true,
+                                "url": "images/horsey-logo.png",
+                                "mode": "contain"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "t8U5eZ",
+                          "name": "Detail",
+                          "fill": "#768390",
+                          "content": "About 4 minutes left",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "s97VoA",
+                      "name": "Caption",
+                      "fill": "#9aa4b2",
+                      "content": "Rider · the full logo at 42.5 × 24 pt: one logo pixel per screen pixel on retina",
+                      "fontFamily": "JetBrains Mono",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         }

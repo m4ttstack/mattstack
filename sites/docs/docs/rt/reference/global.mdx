@@ -20,7 +20,7 @@ Prints the installed version (`rt <version>`) and exits.
 rt --version --json
 ```
 
-Prints one JSON line instead: `rt` is the version, `engine` is the mattstack engine this rt runs (`null` when it cannot tell), and `flavor` is `prod` or `dev`. A team pack can need a newer engine than yours; see [Teams and invites](/start/teams#a-pack-that-needs-a-newer-app).
+Prints one JSON line instead: `rt` is the version, `engine` is the horsey engine this rt runs (`null` when it cannot tell), and `flavor` is `prod` or `dev`. A team pack can need a newer engine than yours; see [Teams and invites](/start/teams#a-pack-that-needs-a-newer-app).
 
 ## `--help` / `-h`
 
@@ -40,7 +40,7 @@ rt --all --help
 
 Lists every verb for this one run, including the ones `rt.picker.hidden` leaves out.
 
-`rt.picker.hidden` is the list of verbs left out of the picker, the usage listing and `--help`. By default it holds the verbs the mattstack apps, skills and daemon run for you (`rt state`, `rt skills`, `rt herd`, `rt gate` and similar). Hidden verbs always run when named directly (`rt state backup`).
+`rt.picker.hidden` is the list of verbs left out of the picker, the usage listing and `--help`. By default it holds the verbs the horsey apps, skills and daemon run for you (`rt state`, `rt skills`, `rt herd`, `rt gate` and similar). Hidden verbs always run when named directly (`rt state backup`).
 
 To change what's hidden, edit the list: the console's settings page shows the current list, starting from the default. Entries are verb paths: `"pane"` for a top-level verb, `"worktree provision"` for a nested one. `[]` lists everything. `rt settings explain rt.picker.hidden` shows the current list from the terminal.
 

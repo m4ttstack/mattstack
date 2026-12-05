@@ -9,7 +9,7 @@ rt ships a plugin MCP server that gives coding agents (Claude Code, and anything
 
 ## How it works
 
-`rt mcp serve` starts a stdio MCP server named "mattstack." Claude Code reaches it through the mattstack plugin, and its tools appear under the namespace `mcp__plugin_mattstack_mattstack__*`. You never run `rt mcp serve` yourself; the plugin spawns it automatically. `rt mcp tools --json` prints the full roster: every tool's name, description and input schema.
+`rt mcp serve` starts a stdio MCP server named "mattstack." Claude Code reaches it through the `mattstack` plugin, and its tools appear under the namespace `mcp__plugin_mattstack_mattstack__*`. You never run `rt mcp serve` yourself; the plugin spawns it automatically. `rt mcp tools --json` prints the full roster: every tool's name, description and input schema.
 
 The server's environment is fixed when the session starts: its working directory and session id do not follow `cd`, `EnterWorktree` or `/clear`. So every tool that depends on a directory, a tree or a run takes it as an argument (`tree`, `cwd`, `runDb`, `repoName`).
 
@@ -19,7 +19,7 @@ A shell command skips Claude Code's permission check only when it matches an all
 
 ## Setup
 
-Setup (mattstack.app's setup window, or `rt setup install`) installs the mattstack plugin and seeds the MCP server's namespace (`mcp__plugin_mattstack_mattstack`) into `permissions.allow` in every Claude Code config dir, so tool calls don't trigger per-call permission prompts. A new tool arrives with rt itself and needs no permission change. There is nothing to configure by hand.
+Setup (the horsey app's setup window, or `rt setup install`) installs the `mattstack` plugin and seeds the MCP server's namespace (`mcp__plugin_mattstack_mattstack`) into `permissions.allow` in every Claude Code config dir, so tool calls don't trigger per-call permission prompts. A new tool arrives with rt itself and needs no permission change. There is nothing to configure by hand.
 
 ## Tools
 
@@ -303,7 +303,7 @@ Forge payloads can carry live credentials: avatar URLs with a `private_token` qu
 
 ## Entering an rt worktree
 
-Claude Code asks before `EnterWorktree` moves a session into a tree outside the repo's `.claude/worktrees/`, and rt keeps its trees elsewhere. The mattstack plugin answers that ask for you when rt's worktree registry holds the tree. It works the same in a herdr pane, a herd worker and a plain terminal.
+Claude Code asks before `EnterWorktree` moves a session into a tree outside the repo's `.claude/worktrees/`, and rt keeps its trees elsewhere. The `mattstack` plugin answers that ask for you when rt's worktree registry holds the tree. It works the same in a herdr pane, a herd worker and a plain terminal.
 
 Any other path gets turned down without asking you, with a note that tells the agent what to do instead. A path that no longer exists, such as a tree removed after its PR merged, points the agent to `worktree_provision`. A folder that isn't an rt tree points it to `rt worktree list`. If rt can't be reached, Claude Code's own ask stands.
 

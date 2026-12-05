@@ -161,16 +161,24 @@ else
 fi
 mkdir -p "$CONTENTS/Resources" "$CONTENTS/Helpers" "$CONTENTS/Frameworks" "$CONTENTS/Library/LaunchAgents"
 
-# Icons (make-icon.swift emits both flavors; bundle-internal name is always AppIcon.icns).
-if [ ! -f "$SCRIPT_DIR/AppIcon.icns" ] || [ ! -f "$SCRIPT_DIR/AppIcon-dev.icns" ]; then
-    echo "  Generating AppIcon.icns + AppIcon-dev.icns..."; swift "$SCRIPT_DIR/make-icon.swift"
-fi
+# Icons (bundle-internal name is always AppIcon.icns). scripts/gen-brand-assets.ts
+# draws both: the horsey icon and the dev flavor's amber one.
+for icns in AppIcon.icns AppIcon-dev.icns; do
+    if [ ! -f "$SCRIPT_DIR/$icns" ]; then
+        echo "  ✗ $icns missing: run bun scripts/gen-brand-assets.ts" >&2; exit 1
+    fi
+done
 ICON_SRC="$SCRIPT_DIR/AppIcon.icns"; [ "$IS_DEV" = true ] && ICON_SRC="$SCRIPT_DIR/AppIcon-dev.icns"
 if [ -f "$ICON_SRC" ]; then
     cp "$ICON_SRC" "$CONTENTS/Resources/AppIcon.icns"; echo "  ✓ $(basename "$ICON_SRC") → AppIcon.icns"
 else
     echo "  ⚠ $(basename "$ICON_SRC") not found — notifications will show a default icon"
 fi
+
+# Menu bar robo-pony (template image; NSImage(named:) picks the @2x on Retina).
+for png in "$SCRIPT_DIR"/Resources/horsey-menubar*.png; do
+    cp "$png" "$CONTENTS/Resources/" && echo "  ✓ $(basename "$png")"
+done
 
 # Notification sounds (UNNotificationSound needs caf inside Resources).
 if [ -d "$REPO_DIR/sounds" ]; then

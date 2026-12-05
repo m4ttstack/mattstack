@@ -10,7 +10,7 @@ OUT=dist
 rm -rf "$OUT"
 mkdir -p "$OUT"
 
-cp index.html "$OUT/"
+cp index.html favicon.ico favicon.svg apple-touch-icon.png "$OUT/"
 for dir in assets join holding; do
   cp -R "$dir" "$OUT/"
 done

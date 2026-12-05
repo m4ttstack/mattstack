@@ -23,7 +23,7 @@ export const ICON_DIRS: Partial<Record<AppName, string>> = {
 
 /** mattstack.dev's own copy of each mark it shows. */
 export const SITE_ASSETS = 'sites/home/assets';
-export const SITE_APPS: AppName[] = ['chat', 'console', 'board', 'deck'];
+export const SITE_APPS: AppName[] = ['chat', 'console', 'boxscore', 'board', 'deck'];
 
 const PNG_SIZES: Record<string, number> = {
   'favicon-16.png': 16,

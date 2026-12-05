@@ -5,7 +5,7 @@ title: Settings
 
 # Settings
 
-Every mattstack app reads the same settings, so one change reaches rt, board, deck, console and the rest. They are stored under `~/.mattstack`.
+Every horsey app reads the same settings, so one change reaches rt, board, deck, console and the rest. They are stored under `~/.mattstack`.
 
 ## Where a setting can live
 
@@ -73,7 +73,7 @@ rt settings unset rt.ui.background --scope user
 
 ## Automatic updates
 
-`mattstack.autoUpdate` decides whether mattstack installs new releases on every Mac in the org by itself. It is on by default, only an org owner can change it, and it lives only at org scope:
+`mattstack.autoUpdate` decides whether horsey installs new releases on every Mac in the org by itself. It is on by default, only an org owner can change it, and it lives only at org scope:
 
 ```bash
 rt settings set mattstack.autoUpdate false --scope org
@@ -97,11 +97,11 @@ While it is on, the rt daemon sends one small report when it starts, about every
 - which setup steps have run
 - the names of any leftover legacy folders
 - your org names and layouts, and your team packs and their versions
-- how each org copy is doing: what its last pull did and when, how many commits it is behind or ahead, how many files changed and since when, whether a rebase or a pull is stopped, whether it can publish, and whether it's on the org's data branch
+- how each org copy is doing. It shows what its last pull did and when, and how many commits it is behind or ahead. It also shows how many files changed and since when. It says whether a rebase or a pull is stopped, whether it can publish, and whether it's on the org's data branch
 - how many of each pack's skills wait to be compiled
 - what the app's updater last did: when it checked, and any version it offered or held and why
 
-It never sends the names of your repos, hosts, files, paths, branches or commands. Test runs, CI and virtual machines never send it. The report goes to the mattstack switchboard relay, where only the mattstack admin can read it. A failed report is silent and is retried on the next 5-minute check.
+It never sends the names of your repos, hosts, files, paths, branches or commands. Test runs, CI and virtual machines never send it. The report goes to the horsey switchboard relay, where only the horsey admin can read it. A failed report is silent and is retried on the next 5-minute check.
 
 The admin reads it with `rt telemetry open`, which opens the page in your browser with the key from `rt secrets set rt switchboardTelemetryToken`.
 
