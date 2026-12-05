@@ -81,9 +81,11 @@ describe('app icon', () => {
     }
   });
 
-  test('the art keeps crisp edges and the tile is beige', () => {
+  test('the art keeps crisp edges and the tile runs cream to mist, top to bottom', () => {
     const svg = appIcon(1024, 'logo', 8);
-    expect(svg).toContain('fill="#f4f2ee"');
+    expect(svg).toContain('<linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">');
+    expect(svg).toContain('<stop offset="0" stop-color="#f6f4f0"/><stop offset="1" stop-color="#dde2e8"/>');
+    expect(svg).toContain('fill="url(#tile)"');
     expect(svg).toContain('translate(172 320) scale(8)" shape-rendering="crispEdges"');
   });
 });
