@@ -511,7 +511,10 @@ interface SkillsDiffResponse {
   basePathspecs?: string[];
   /** Changed files in the org's secret folders, `org:<path>`, named and
       never diffed. Absent when none changed. */
-  hiddenFiles?: HiddenFile[];
+  hiddenFiles?: string[];
+  /** Each hidden file's change, by path. Apart from `hiddenFiles` so a page
+      loaded before either side changed still reads the paths. */
+  hiddenStatus?: Record<string, HiddenFile['status']>;
 }
 
 export interface HiddenFile {
@@ -1760,7 +1763,12 @@ export function mountSkills(
             ...(secrets.code === 0 ? hiddenOfNameStatus(secrets.stdout) : []),
             ...newSecrets.map(path => ({ path, status: 'added' as const })),
           ].map(file => ({ ...file, path: toOrgCoordinate(file.path, org) }));
-          if (hidden.length > 0) response.hiddenFiles = hidden;
+          if (hidden.length > 0) {
+            response.hiddenFiles = hidden.map(file => file.path);
+            response.hiddenStatus = Object.fromEntries(
+              hidden.map(file => [file.path, file.status])
+            );
+          }
           return c.json(response, 200);
         }
 

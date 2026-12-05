@@ -1695,10 +1695,11 @@ const ORG_DIFF_SPECS = [
   ':(top,exclude,literal)mattstack/org/secrets',
   ':(top,exclude,literal)mattstack/org/admin-secrets',
 ];
-const SECRETS = [
-  { path: 'org:secrets/rt.json', status: 'modified' },
-  { path: 'org:admin-secrets/ré.json', status: 'added' },
-];
+const SECRETS = ['org:secrets/rt.json', 'org:admin-secrets/ré.json'];
+const SECRET_STATUS = {
+  'org:secrets/rt.json': 'modified',
+  'org:admin-secrets/ré.json': 'added',
+};
 const SECRET_SPECS = [
   '--',
   ':(top,literal)mattstack/org/secrets',
@@ -1732,6 +1733,7 @@ describe('skills diff route: the org folder', () => {
     );
     expect(body.basePathspecs).toEqual(ORG_DIFF_SPECS.slice(1));
     expect(body.hiddenFiles).toEqual(SECRETS);
+    expect(body.hiddenStatus).toEqual(SECRET_STATUS);
   });
 
   it('lists changed secret files by name only', async () => {
@@ -1820,9 +1822,8 @@ describe('skills diff route: the org folder', () => {
     expect(text).not.toContain('SECRET-VALUE');
     const body = JSON.parse(text) as Record<string, unknown>;
     expect(body.baseDiff).toContain('+++ b/org:new.md');
-    expect(body.hiddenFiles).toEqual([
-      { path: 'org:secrets/new.json', status: 'added' },
-    ]);
+    expect(body.hiddenFiles).toEqual(['org:secrets/new.json']);
+    expect(body.hiddenStatus).toEqual({ 'org:secrets/new.json': 'added' });
     expect(
       git.calls
         .find(
