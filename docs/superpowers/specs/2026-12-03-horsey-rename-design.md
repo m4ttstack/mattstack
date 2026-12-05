@@ -345,6 +345,13 @@ release 1, because a self-renamed install breaks it on the spot. Product
 name text in those repos can follow at their own pace. (The builder check
 could not search outside this repo; this is my call.)
 
+fast-browser's icon turns from pink #ff84ad to the yellow #f5c26b the viewer
+and site draw for it, the same squircle and bolt, edge to edge (Matt,
+2026-12-04): the app icon and store icon in m4ttstack/fast-browser#50, the
+Chrome extension's icons in m4ttheweric/playwright#7. The extension shows
+the new icon only after its next release, a `runtime-lock.json` pin and a
+Chrome Web Store publish.
+
 ### Repo
 
 - GitHub repo `m4ttstack/mattstack` renamed to `m4ttstack/horsey` in
