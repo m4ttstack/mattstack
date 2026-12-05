@@ -733,6 +733,18 @@ describe("rt uninstall", () => {
       expect(execCalls.flat().join(" ")).not.toContain("/Applications/mattstack.app");
     });
 
+    test("prod uninstall with both prod copies installed trashes horsey.app and leaves mattstack.app", async () => {
+      captureProcessFlavor({ MATTSTACK_FLAVOR: "prod" });
+      const execCalls: string[][] = [];
+      const p = bareProbes({ dirs: { "/Applications/horsey.app": [], "/Applications/mattstack.app": [] }, exec: async (argv) => { execCalls.push(argv); return ok(""); } });
+      const { ctx } = makeCtx(p);
+
+      await runUninstall(ctx, [{ id: "app.trash", title: "x", kind: "rt" }]);
+
+      const trashed = execCalls.filter((a) => a[0] === "osascript").map((a) => a[2]);
+      expect(trashed).toEqual(['tell application "Finder" to delete POSIX file "/Applications/horsey.app"']);
+    });
+
     test("the action's title names mattstack's apps, not two of them", () => {
       const actions = computeUninstallActions(bareProbes(pathTool("deck")), { keepData: true }, noEditorSeams);
       expect(actions.find((a) => a.id === "deck.managed-remove")?.title).toBe("Remove mattstack's apps from deck");
