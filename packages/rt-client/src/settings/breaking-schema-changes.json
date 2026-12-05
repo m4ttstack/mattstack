@@ -4,5 +4,8 @@
   "board.members": "Retired: the org roster (mattstack.roster) is the one member list.",
   "rt.sdmEnrichment": "Retired: sdm.resources replaced it, and the 2026-10-07-sdm-resources-key migration moved stored values.",
   "rt.runaway": "Retired: runaway-process detection was removed, so nothing reads its thresholds; RETIRED_KEYS skips stored copies.",
-  "gitq.board": "Retired: the gitq web UI was removed, so nothing reads it; RETIRED_KEYS skips stored copies."
+  "gitq.board": "Retired: the gitq web UI was removed, so nothing reads it; RETIRED_KEYS skips stored copies.",
+  "board.ready": "Retired: team code (board.code.ready) is the one way to set the Ready mark; RETIRED_KEYS skips stored copies.",
+  "board.readyActions": "Retired: team code (board.code.ready) returns the Set to ready actions; RETIRED_KEYS skips stored copies.",
+  "board.turn": "Retired: team code decides whose turn it is; RETIRED_KEYS skips stored copies."
 }

@@ -82,10 +82,23 @@ interface Board {
 
 const READY_THROWS =
   "export default function (mr: CodeMR, ctx: CodeCtx): ReadyConfig {\n  throw new Error('no ready today');\n}\n";
+/** The built-in ready check, plus the team's four actions. */
+const READY_WITH_PLAN = `export default function (mr: CodeMR, ctx: CodeCtx): ReadyConfig {
+  return {
+    ready: mr.slack.posted ? 'posted in Slack' : null,
+    actions: [
+      { kind: 'label', names: ['ready-for-review'] },
+      { kind: 'slack' },
+      { kind: 'reviewers', usernames: ['bob'] },
+      { kind: 'notifyPeers' },
+    ],
+  };
+}
+`;
 
-/** Puts a ready function that throws in the web team's code folder. */
-function writeFailingReady(home: string): void {
-  const compiled = compileCode(READY_THROWS);
+/** Puts a ready function in the web team's code folder. */
+function writeReady(home: string, ts: string): void {
+  const compiled = compileCode(ts);
   if (!compiled.ok) throw new Error(JSON.stringify(compiled.diagnostics));
   const codeDir = join(
     home,
@@ -98,7 +111,7 @@ function writeFailingReady(home: string): void {
     'code'
   );
   mkdirSync(codeDir, { recursive: true });
-  writeFileSync(join(codeDir, 'board.code.ready.ts'), READY_THROWS);
+  writeFileSync(join(codeDir, 'board.code.ready.ts'), ts);
   writeFileSync(join(codeDir, 'board.code.ready.js'), compiled.js);
 }
 
@@ -136,21 +149,7 @@ function board(
       },
     })
   );
-  const webTeamDir = join(teamDir, '..', 'teams', 'web');
-  mkdirSync(webTeamDir, { recursive: true });
-  const teamSettings = {
-    'board.readyActions': [
-      { kind: 'label', names: ['ready-for-review'] },
-      { kind: 'slack' },
-      { kind: 'reviewers', usernames: ['bob'] },
-      { kind: 'notifyPeers' },
-    ],
-  };
-  writeFileSync(
-    join(webTeamDir, 'settings.team.jsonc'),
-    JSON.stringify(teamSettings)
-  );
-  if (opts.failingReady) writeFailingReady(home);
+  writeReady(home, opts.failingReady ? READY_THROWS : READY_WITH_PLAN);
   const userDir = join(home, '.mattstack', 'user');
   mkdirSync(userDir, { recursive: true });
   writeFileSync(
@@ -295,7 +294,7 @@ describe('rows carry code', () => {
     { kind: 'reviewers', usernames: ['bob'] },
     { kind: 'notifyPeers' },
   ];
-  test('/data.json rows carry the built-in results, with codeWarnings and no turn or ready', async () => {
+  test('/data.json rows carry the team plan, with codeWarnings and no turn or ready', async () => {
     const data = (await (
       await fetch(`${withSlack.server.origin}/data.json`)
     ).json()) as Record<string, unknown> & {
@@ -308,7 +307,7 @@ describe('rows carry code', () => {
     expect('ready' in data).toBe(false);
   }, 20_000);
 
-  test('readyCanMatch follows Slack on the built-in check', async () => {
+  test('readyCanMatch is true once team code answers ready, Slack or not', async () => {
     const read = async (b: Board) =>
       (
         (await (await fetch(`${b.server.origin}/data.json`)).json()) as {
@@ -316,7 +315,7 @@ describe('rows carry code', () => {
         }
       ).readyCanMatch;
     expect(await read(withSlack)).toBe(true);
-    expect(await read(noSlack)).toBe(false);
+    expect(await read(noSlack)).toBe(true);
   }, 20_000);
 
   test('/member rows carry code too', async () => {

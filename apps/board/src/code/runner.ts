@@ -1,20 +1,20 @@
 /// <reference path="./api.d.ts" />
-// Runs the three board functions over the served rows: team code in the
-// sandbox where a team has code, the old settings' computation
-// everywhere else, and the old computation again whenever team code fails.
+// Runs the two board functions over the served rows: team code in the
+// sandbox where a team has code, the built-in functions everywhere else,
+// and the built-in functions again whenever team code fails.
 import { createHash } from 'node:crypto';
 
 import { checkCode, type Diagnostic } from '@mattstack/code-settings/check';
-import { CONVERSIONS } from '@mattstack/code-settings/convert';
 import {
   DEFAULT_LIMITS,
   type BatchResult,
   type Sandbox,
 } from '@mattstack/code-settings/sandbox';
 import type { CodeRead } from '@mattstack/rt-client';
+import type { ReadyAction } from '../ready.ts';
 import { AUTHOR_SIGNALS, REVIEWER_SIGNALS } from '../turn.ts';
 import { API_TEXT } from './api-text.generated.ts';
-import { legacyRowCode, toAction, type LegacyRaw } from './legacy.ts';
+import { builtinRowCode } from './builtin.ts';
 import { toCodeMR, type ServedRow } from './to-code-mr.ts';
 import {
   capReadyReason,
@@ -25,14 +25,7 @@ import {
 import { CODE_API_VERSION } from './version.ts';
 
 export type CodeWarningKind =
-  | 'threw'
-  | 'timeout'
-  | 'memory'
-  | 'load'
-  | 'shape'
-  | 'types'
-  | 'incomplete'
-  | 'convert';
+  'threw' | 'timeout' | 'memory' | 'load' | 'shape' | 'types' | 'incomplete';
 
 export type CodeWarning = {
   key: string;
@@ -43,12 +36,8 @@ export type CodeWarning = {
 };
 
 export type CodeRunnerDeps = {
-  /** A throw reads as no code for running, and is never a convert prompt. */
+  /** A throw reads as no code. */
   readCode: (key: string) => CodeRead;
-  readLegacy: () => LegacyRaw;
-  /** The old settings as the active team's own store holds them; drives the
-      owners' convert warning. */
-  readTeamLegacy?: () => LegacyRaw;
   sandbox: () => Promise<Sandbox>;
   /** Runs a saved file's type re-check off the request path. */
   schedule?: (fn: () => void) => void;
@@ -57,7 +46,7 @@ export type CodeRunnerDeps = {
 };
 
 export type RunOneAnswer =
-  | { ok: true; value: unknown; source: 'team' | 'legacy' }
+  | { ok: true; value: unknown; source: 'team' | 'builtin' }
   | { ok: false; warning: CodeWarning };
 
 export type Evaluation = {
@@ -65,8 +54,6 @@ export type Evaluation = {
   warnings: CodeWarning[];
   /** The keys whose results came from team code on this run. */
   teamKeys: Set<CodeKey>;
-  /** The old settings this run read, for what the board derives from them. */
-  legacy: LegacyRaw;
 };
 
 export type CodeRunner = {
@@ -83,10 +70,10 @@ export function fill(key: CodeKey, value: unknown): Partial<RowCode> {
       const config = value as ReadyConfig;
       return { ready: config.ready, plan: config.actions };
     }
-    case 'board.code.authorTurn':
-      return { authorTurn: value as AuthorReason | null };
-    case 'board.code.reviewerTurn':
-      return { reviewerTurn: value as ReviewerReason | null };
+    case 'board.code.turn': {
+      const turn = value as TurnConfig;
+      return { authorTurn: turn.author, reviewerTurn: turn.reviewer };
+    }
   }
 }
 
@@ -95,10 +82,11 @@ export function read(key: CodeKey, code: RowCode): unknown {
   switch (key) {
     case 'board.code.ready':
       return { ready: code.ready, actions: code.plan } satisfies ReadyConfig;
-    case 'board.code.authorTurn':
-      return code.authorTurn;
-    case 'board.code.reviewerTurn':
-      return code.reviewerTurn;
+    case 'board.code.turn':
+      return {
+        author: code.authorTurn,
+        reviewer: code.reviewerTurn,
+      } satisfies TurnConfig;
   }
 }
 const MESSAGE_CAP = 300;
@@ -106,11 +94,8 @@ const STALE_MS = 5 * 60_000;
 const OWNERS_ONLY: ReadonlySet<CodeWarningKind> = new Set([
   'types',
   'incomplete',
-  'convert',
 ]);
 const GLOBALS = { CODE_API_VERSION };
-const CONVERT_MESSAGE =
-  "This team's ready and turn settings can move to code: rt settings code convert";
 
 export const isCodeKey = (key: unknown): key is CodeKey =>
   typeof key === 'string' && (KEYS as string[]).includes(key);
@@ -150,15 +135,46 @@ const INCOMPLETE: Record<'no-js' | 'no-ts' | 'stale', string> = {
     "The compiled file does not match its source, so the board falls back. Save the code again on the console's settings page.",
 };
 
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+
+const nonEmptyStrings = (v: unknown): v is string[] =>
+  Array.isArray(v) &&
+  v.length > 0 &&
+  v.every(s => typeof s === 'string' && s.length > 0);
+
+/** One action from the board's menu with only its own fields, or null. */
+export function toAction(raw: unknown): ReadyAction | null {
+  if (!isRecord(raw)) return null;
+  switch (raw.kind) {
+    case 'clearDraft':
+    case 'slack':
+    case 'notifyPeers':
+      return { kind: raw.kind };
+    case 'label':
+      // GitLab takes labels as one comma-separated string, so a comma would split a name.
+      return nonEmptyStrings(raw.names) &&
+        raw.names.every(n => !n.includes(','))
+        ? { kind: 'label', names: raw.names }
+        : null;
+    case 'reviewers':
+      return nonEmptyStrings(raw.usernames)
+        ? { kind: 'reviewers', usernames: raw.usernames }
+        : null;
+    case 'githubTeam':
+      return typeof raw.slug === 'string' && raw.slug.length > 0
+        ? { kind: 'githubTeam', slug: raw.slug }
+        : null;
+    default:
+      return null;
+  }
+}
+
 /** A failed check may say which part was wrong. */
 type Valid = { ok: true; value: unknown } | { ok: false; why?: string };
 
-const oneOf =
-  (list: readonly string[]) =>
-  (value: unknown): Valid =>
-    value === null || (typeof value === 'string' && list.includes(value))
-      ? { ok: true, value }
-      : { ok: false };
+const oneOf = (list: readonly string[], value: unknown): boolean =>
+  value === null || (typeof value === 'string' && list.includes(value));
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> => {
   if (typeof value !== 'object' || value === null) return false;
@@ -200,8 +216,25 @@ const VALIDATE: Record<CodeKey, (value: unknown) => Valid> = {
       } satisfies ReadyConfig,
     };
   },
-  'board.code.authorTurn': oneOf(AUTHOR_SIGNALS),
-  'board.code.reviewerTurn': oneOf(REVIEWER_SIGNALS),
+  'board.code.turn': value => {
+    if (!isPlainObject(value)) return { ok: false, why: 'it is not an object' };
+    const keys = Object.keys(value);
+    if (
+      keys.length !== 2 ||
+      !keys.includes('author') ||
+      !keys.includes('reviewer')
+    )
+      return { ok: false, why: 'it needs exactly author and reviewer' };
+    const { author, reviewer } = value;
+    if (!oneOf(AUTHOR_SIGNALS, author))
+      return { ok: false, why: 'author is not an author reason or null' };
+    if (!oneOf(REVIEWER_SIGNALS, reviewer))
+      return { ok: false, why: 'reviewer is not a reviewer reason or null' };
+    return {
+      ok: true,
+      value: { author, reviewer } as TurnConfig,
+    };
+  },
 };
 
 function describe(value: unknown): string {
@@ -358,7 +391,7 @@ export function createCodeRunner(deps: CodeRunnerDeps): CodeRunner {
       state.failure = ran.warning;
       state.failedAt = Date.parse(ctx.now);
       log(
-        `board: ${key} falls back to the old settings: ${ran.warning.message}`
+        `board: ${key} falls back to the built-in function: ${ran.warning.message}`
       );
     }
     return ran;
@@ -374,10 +407,9 @@ export function createCodeRunner(deps: CodeRunnerDeps): CodeRunner {
 
   return {
     async evaluate(rows, ctx) {
-      const raw = deps.readLegacy();
       const byUrl = new Map<string, RowCode>();
       rows.forEach((row, i) =>
-        byUrl.set(rowKey(row, i), legacyRowCode(row, ctx, raw))
+        byUrl.set(rowKey(row, i), builtinRowCode(row, ctx))
       );
       const warnings: CodeWarning[] = [];
       const teamKeys = new Set<CodeKey>();
@@ -385,18 +417,16 @@ export function createCodeRunner(deps: CodeRunnerDeps): CodeRunner {
       const seat = `${ctx.me ?? ''}\0${ctx.roster.join(',')}`;
       let mrs: { url: string; mr: CodeMR; rowKey: string }[] | null = null;
       let sandbox: Sandbox | Error | null = null;
-      const kinds = new Map<CodeKey, CodeRead['kind'] | 'unreadable'>();
-      /** A failing ready function keeps the old reason and plans nothing,
-          so Set to ready never carries out a plan the team's code replaced. */
+      /** A failing ready function keeps the built-in reason and plans
+          nothing, so Set to ready never carries out a plan the team's code
+          replaced. */
       const failed = (key: CodeKey) => {
         if (key !== 'board.code.ready') return;
         for (const [url, code] of byUrl) byUrl.set(url, { ...code, plan: [] });
       };
 
       for (const key of KEYS) {
-        const got = readCodeOf(key);
-        const stored = got ?? { kind: 'none' as const };
-        kinds.set(key, got === null ? 'unreadable' : got.kind);
+        const stored = readCodeOf(key) ?? { kind: 'none' as const };
         if (stored.kind === 'none') continue;
         if (stored.kind === 'incomplete') {
           warnings.push(warning(key, 'incomplete', INCOMPLETE[stored.why]));
@@ -470,29 +500,21 @@ export function createCodeRunner(deps: CodeRunnerDeps): CodeRunner {
         state.cache = kept;
         teamKeys.add(key);
       }
-      // A key counts once its old value would convert to code and the team
-      // has none. A read that threw may hide code, so it never counts as none.
-      const without = CONVERSIONS.filter(c => kinds.get(c.key) === 'none');
-      if (without.length > 0 && deps.readTeamLegacy) {
-        const teamRaw = deps.readTeamLegacy();
-        if (without.some(c => c.generate(teamRaw) !== null))
-          warnings.push(warning('board.code', 'convert', CONVERT_MESSAGE));
-      }
-      return { byUrl, warnings, teamKeys, legacy: raw };
+      return { byUrl, warnings, teamKeys };
     },
 
     async runOne(key, row, ctx) {
-      const legacy = (): RunOneAnswer => ({
-        ok: true,
-        value: read(key, legacyRowCode(row, ctx, deps.readLegacy())),
-        source: 'legacy',
-      });
       const got = readCodeOf(key);
-      if (got?.kind !== 'ok') return legacy();
+      if (got?.kind !== 'ok')
+        return {
+          ok: true,
+          value: read(key, builtinRowCode(row, ctx)),
+          source: 'builtin',
+        };
       const state = stateFor(key, got.js);
       const now = Date.parse(ctx.now);
-      // Failing code runs nothing at click time: the old plan is what the
-      // team's code replaced, so the click says why instead.
+      // Failing code runs nothing at click time: the built-in plan is what
+      // the team's code replaced, so the click says why instead.
       if (failing(state, now)) return { ok: false, warning: state.failure! };
       const sandbox = await loadSandbox();
       if (failing(state, now)) return { ok: false, warning: state.failure! };

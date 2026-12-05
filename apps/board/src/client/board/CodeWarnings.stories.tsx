@@ -20,7 +20,7 @@ const warning = (
   key,
   kind,
   message,
-  ownersOnly: kind === 'types' || kind === 'incomplete' || kind === 'convert',
+  ownersOnly: kind === 'types' || kind === 'incomplete',
 });
 
 /** The board's team code banners: a function that fell back, and the owners' note. */
@@ -56,7 +56,7 @@ export const FellBack: Story = {
   args: {
     warnings: [
       warning(
-        'board.code.authorTurn',
+        'board.code.turn',
         'threw',
         "TypeError: cannot read properties of undefined (reading 'awaiting')"
       ),
@@ -64,30 +64,13 @@ export const FellBack: Story = {
   },
 };
 
-export const OwnersNote: Story = {
-  args: {
-    warnings: [
-      warning(
-        'board.code',
-        'convert',
-        "This team's ready and turn settings can move to code: rt settings code convert"
-      ),
-    ],
-  },
-};
-
-export const Both: Story = {
+export const TypeError: Story = {
   args: {
     warnings: [
       warning(
         'board.code.ready',
         'types',
         "The saved code no longer type-checks: line 4: Property 'posted' does not exist on type 'CodeSlack'."
-      ),
-      warning(
-        'board.code',
-        'convert',
-        "This team's ready and turn settings can move to code: rt settings code convert"
       ),
     ],
   },

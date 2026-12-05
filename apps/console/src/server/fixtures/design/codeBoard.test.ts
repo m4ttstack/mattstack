@@ -16,12 +16,13 @@ describe('the design fixture board previews each key in its own shape', () => {
       expect(v).toMatchObject({ actions: expect.any(Array) });
   });
 
-  it('turn answers are a reason or null', async () => {
-    for (const key of ['board.code.authorTurn', 'board.code.reviewerTurn']) {
-      const values = await answers(key);
-      expect(values.length).toBeGreaterThan(0);
-      for (const v of values)
-        expect(v === null || typeof v === 'string').toBe(true);
-    }
+  it('turn answers carry both sides, each a reason or null', async () => {
+    const values = await answers('board.code.turn');
+    expect(values.length).toBeGreaterThan(0);
+    for (const v of values)
+      expect(v).toEqual({
+        author: expect.toBeOneOf([null, expect.any(String)]),
+        reviewer: expect.toBeOneOf([null, expect.any(String)]),
+      });
   });
 });

@@ -590,10 +590,32 @@ describe('composite rows', () => {
   });
 
   it('a list of options draws one checkbox each, every box on while unset, and a click writes the explicit list', async () => {
-    const turn = def('board.turn', {
+    const options = [
+      'threads',
+      'changesRequested',
+      'conflicts',
+      'rebase',
+      'ciFailing',
+      'readyToMerge',
+    ];
+    const turn = def('example.turn', {
       type: 'object',
       scopes: ['team', 'user'],
       effective: { scope: null, file: null },
+      schema: {
+        $schema: 'https://json-schema.org/draft/2020-12/schema',
+        type: 'object',
+        properties: {
+          author: {
+            title: "Author's turn",
+            labels: { conflicts: 'Merge conflicts' },
+            default: [...options],
+            type: 'array',
+            items: { type: 'string', enum: [...options] },
+          },
+        },
+        additionalProperties: {},
+      },
     });
     vi.stubGlobal('fetch', async () => ({
       ok: true,
@@ -604,9 +626,9 @@ describe('composite rows', () => {
     renderWithProviders(
       <SettingRow def={turn} store={s} subhead={null} query="" />
     );
-    await openForm('board.turn');
+    await openForm('example.turn');
     const author = await screen.findByRole('group', {
-      name: 'board.turn.author',
+      name: 'example.turn.author',
     });
     const boxes = within(author).getAllByRole('checkbox');
     expect(boxes).toHaveLength(6);
@@ -617,7 +639,7 @@ describe('composite rows', () => {
     await waitFor(() => expect(conflicts).toBeEnabled());
     await userEvent.click(conflicts);
     await waitFor(() =>
-      expect(s.set).toHaveBeenCalledWith('board.turn', 'team', {
+      expect(s.set).toHaveBeenCalledWith('example.turn', 'team', {
         author: [
           'threads',
           'changesRequested',

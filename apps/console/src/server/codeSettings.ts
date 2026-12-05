@@ -11,13 +11,10 @@ import {
   compileCode,
   type Diagnostic,
 } from '@mattstack/code-settings/check';
-import { CONVERSIONS } from '@mattstack/code-settings/convert';
 import {
   activeTeam,
   allDefs,
   codeFileRel,
-  codeReplaceable,
-  codeReplacing,
   codeWriteRefusal,
   currentOrg,
   getDef,
@@ -26,7 +23,6 @@ import {
   SettingsOwnershipRefusal,
   SharedStoreWriteRefused,
   TEAM_NAME_RE,
-  teamBoardSettings,
   unpublishedCode,
   writeCode,
   type CodeMeta,
@@ -212,20 +208,6 @@ function diagnose(
 }
 
 /** The named team, or the active one; undefined for a name that is not a team's. */
-/** A team with no code for `key` starts editing from its old settings as
-    code, as `rt settings code convert` would write them, so a save does not
-    drop what they did (the ready actions, say); null when they work as the
-    built-in function or cannot be read. */
-function fromOldSettings(key: string, team: string): string | null {
-  const conversion = CONVERSIONS.find(c => c.key === key);
-  if (!conversion) return null;
-  try {
-    return conversion.generate(teamBoardSettings({ team }));
-  } catch {
-    return null;
-  }
-}
-
 function teamOf(named: unknown): string | null | undefined {
   if (named === undefined || named === null || named === '')
     return activeTeam().team;
@@ -280,23 +262,7 @@ export function codeSettingsRoutes({
           signature: { params: d.code!.params, returns: d.code!.returns },
           state: team === null ? null : readCode(d.key, { team }).kind,
         }));
-      // Old keys team code replaces, as a write of one warns: the code keys
-      // that replace it, and the ones with no running code that still use it.
-      const replaced =
-        team === null
-          ? {}
-          : Object.fromEntries(
-              allDefs()
-                .map(d => {
-                  const by = codeReplacing(d.key, team);
-                  const still = codeReplaceable(d.key).filter(
-                    k => !by.includes(k)
-                  );
-                  return [d.key, { by, still }] as const;
-                })
-                .filter(([, r]) => r.by.length > 0)
-            );
-      return c.json({ team, settings, replaced }, 200);
+      return c.json({ team, settings }, 200);
     })
     .get('/api/settings/code/:key', async c => {
       const key = c.req.param('key');
@@ -313,13 +279,10 @@ export function codeSettingsRoutes({
       const served = await board.types();
       if (!served) return c.json(BOARD_OFFLINE, 503);
       const defaultTs = served.defaults[key] ?? '';
-      const storedTs =
+      const ts =
         (read.kind === 'ok' || read.kind === 'incomplete') && read.ts !== null
           ? read.ts
-          : read.kind === 'none'
-            ? (fromOldSettings(key, team) ?? defaultTs)
-            : defaultTs;
-      const ts = storedTs;
+          : defaultTs;
       const readOnlyReason = readOnly
         ? FIXTURE_READ_ONLY
         : (codeWriteRefusal(key, team, { org })?.message ?? null);

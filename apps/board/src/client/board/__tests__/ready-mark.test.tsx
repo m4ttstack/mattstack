@@ -1,41 +1,15 @@
 import { expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import { readyMatches } from '../../../code/legacy.ts';
 import { NO_CODE } from '../../../code/types.ts';
-import type { ReadyRules } from '../../../ready.ts';
+import type { ReadyAction } from '../../../ready.ts';
 import { ReadyMark } from '../ReadyMark.tsx';
 import { readyActionOptions } from '../row-actions.ts';
 
-const cfg: ReadyRules = {
-  signals: ['label', 'slackPost', 'notDraft'],
-  labels: ['Ready For Review'],
-  actions: [{ kind: 'label', names: ['Ready For Review'] }, { kind: 'slack' }],
-};
-
-test('readyMatches names every signal the row shows, labels by name, in the team order', () => {
-  expect(
-    readyMatches(
-      {
-        isDraft: false,
-        labels: ['ready for review', 'backend'],
-        slack: { posted: true },
-      },
-      cfg
-    )
-  ).toEqual(['ready for review label', 'posted in Slack', 'out of draft']);
-});
-
-test('readyMatches under an and/or rule names only the leaves the row shows', () => {
-  const rule: ReadyRules = {
-    ...cfg,
-    signals: ['notDraft', 'label', 'slackPost'],
-    rule: { and: ['notDraft', { or: ['label', 'slackPost'] }] },
-  };
-  expect(
-    readyMatches({ isDraft: false, labels: [], slack: { posted: true } }, rule)
-  ).toEqual(['out of draft', 'posted in Slack']);
-});
+const ACTIONS: ReadyAction[] = [
+  { kind: 'label', names: ['Ready For Review'] },
+  { kind: 'slack' },
+];
 
 test("the ready flag renders as a header flag with the row's reason in its tip", () => {
   const html = renderToStaticMarkup(
@@ -69,19 +43,13 @@ test('no ready flag on a row from an older server with no code', () => {
 });
 
 test('the ready actions flyout: clear draft first on a draft, then each team action once with its hint', () => {
-  const twoLabels: ReadyRules = {
-    ...cfg,
-    actions: [
-      { kind: 'label', names: ['Ready For Review'] },
-      { kind: 'label', names: ['QA'] },
-      { kind: 'slack' },
-    ],
-  };
+  const twoLabels: ReadyAction[] = [
+    { kind: 'label', names: ['Ready For Review'] },
+    { kind: 'label', names: ['QA'] },
+    { kind: 'slack' },
+  ];
   expect(
-    readyActionOptions(
-      { isDraft: true, slackChannel: 'team-mrs' },
-      twoLabels.actions
-    )
+    readyActionOptions({ isDraft: true, slackChannel: 'team-mrs' }, twoLabels)
   ).toEqual([
     { value: 'clearDraft', label: 'clear draft', glyph: expect.anything() },
     {
@@ -98,24 +66,21 @@ test('the ready actions flyout: clear draft first on a draft, then each team act
     },
   ]);
   expect(
-    readyActionOptions({ isDraft: false, slackChannel: null }, cfg.actions).map(
+    readyActionOptions({ isDraft: false, slackChannel: null }, ACTIONS).map(
       o => o.value
     )
   ).toEqual(['label', 'slack']);
 });
 
 test('the flyout hints every reviewer and team across actions, and offers clear draft only on a draft', () => {
-  const many: ReadyRules = {
-    ...cfg,
-    actions: [
-      { kind: 'clearDraft' },
-      { kind: 'reviewers', usernames: ['ana'] },
-      { kind: 'reviewers', usernames: ['bo'] },
-      { kind: 'githubTeam', slug: 'web' },
-      { kind: 'githubTeam', slug: 'api' },
-    ],
-  };
-  const opts = readyActionOptions({ isDraft: false }, many.actions);
+  const many: ReadyAction[] = [
+    { kind: 'clearDraft' },
+    { kind: 'reviewers', usernames: ['ana'] },
+    { kind: 'reviewers', usernames: ['bo'] },
+    { kind: 'githubTeam', slug: 'web' },
+    { kind: 'githubTeam', slug: 'api' },
+  ];
+  const opts = readyActionOptions({ isDraft: false }, many);
   expect(opts.map(o => [o.value, o.hint])).toEqual([
     ['reviewers', 'ana, bo'],
     ['githubTeam', 'web, api'],

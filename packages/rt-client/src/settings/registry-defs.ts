@@ -659,30 +659,6 @@ const ROWS: readonly SettingDef[] = [
     storeVersion: 2,
     description: "Board tabs ({id, label, source, slackChannel?, reviewSkill?, pack?, dimEmpty?}), at least one, each id unique; pack picks which team pack's bindings a launch from that tab uses; dimEmpty fades roster members with nothing on that tab (absent: every tab but an authors one fades). source.kind 'authors' is the classic roster board; 'codeowners' (GitLab only) lists any author's open MRs carrying a CODE_OWNER rule for the section, until merge/close. With nothing set, one Team tab of the roster's MRs or PRs.",
   },
-  {
-    key: "board.turn",
-    type: "object",
-    scopes: ["team", "user"],
-    default: { author: ["threads", "changesRequested", "conflicts", "rebase", "ciFailing", "readyToMerge"], reviewer: ["assigned", "approvalReset", "repliedThreads"] },
-    merge: "replace",
-    description: "What makes an open MR or PR someone's turn. author: blockers that make it the author's move (the board's 'Waiting on author' Show item, Needs me respond/fix/merge). reviewer: what puts it in a reviewer's Needs me queue. An absent list means every signal (fallback lives in the board reader).",
-  },
-  {
-    key: "board.ready",
-    type: "object",
-    scopes: ["team", "user"],
-    default: { signals: ["slackPost"] },
-    merge: "replace",
-    description: "Which signals put an MR in the board's Ready filter. Any one of the signals counts. A rule combines them with and/or instead, such as {\"and\": [\"notDraft\", {\"or\": [\"label\", \"slackPost\"]}]}, and wins over the signals list when set. The label signal looks for the labels in the Add label ready actions. Unset means a post in the team's Slack channel, as before.",
-  },
-  {
-    key: "board.readyActions",
-    type: "array",
-    scopes: ["team", "user"],
-    default: [],
-    merge: "replace",
-    description: "What Set to ready does after clearing draft, in order. Each entry also shows in the row's Ready actions menu.",
-  },
 
   // --- board code (team) -----------------------------------------------------
   // Team code: a .ts and .js pair in mattstack/teams/<team>/code/, read only
@@ -697,22 +673,13 @@ const ROWS: readonly SettingDef[] = [
     description: "Team code that decides when an open MR is ready for review and what Set to ready does for it. Returns a short reason for the Ready mark, or null, and the board's fixed actions to carry out, in order.",
   },
   {
-    key: "board.code.authorTurn",
+    key: "board.code.turn",
     type: "code",
     scopes: ["team"],
     merge: "replace",
-    code: { host: "board", params: ["CodeMR", "CodeCtx"], returns: "AuthorReason | null" },
+    code: { host: "board", params: ["CodeMR", "CodeCtx"], returns: "TurnConfig" },
     defaultNote: "The board's built-in function.",
-    description: "Team code that decides when it is the author's move on an MR, and why.",
-  },
-  {
-    key: "board.code.reviewerTurn",
-    type: "code",
-    scopes: ["team"],
-    merge: "replace",
-    code: { host: "board", params: ["CodeMR", "CodeCtx"], returns: "ReviewerReason | null" },
-    defaultNote: "The board's built-in function.",
-    description: "Team code that decides when it is this reviewer's move on an MR, and why.",
+    description: "Team code that decides whose move it is on an MR: why the author moves next, and why this board's user, as a reviewer, moves next. Either can be null, and both can hold at once.",
   },
 
   // --- board (user) ----------------------------------------------------------

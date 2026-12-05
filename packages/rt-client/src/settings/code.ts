@@ -9,7 +9,6 @@ import { assertNotRealStoreInTest } from "../test-isolation.ts";
 import { activeTeamIn } from "./active-team.ts";
 import { orgDir, teamFolderRel } from "./paths.ts";
 import { getDef } from "./registry-machinery.ts";
-import { explainSetting } from "./resolve.ts";
 import { currentOrg, TEAM_NAME_RE } from "./stores.ts";
 import { assertSharedWriteAllowed, refuseUnlessOwned, SettingsOwnershipRefusal, SharedStoreWriteRefused } from "./write.ts";
 
@@ -148,44 +147,6 @@ export function removeCode(key: string, team: string, opts: CodeOrgOpts = {}): b
   rmSync(paths.js, { force: true });
   rmSync(paths.ts, { force: true });
   return present;
-}
-
-/** The old board settings a team converts to code, as the team's own store holds them: no user layer, no default. */
-export type TeamBoardSettings = { ready: unknown; readyActions: unknown; turn: unknown };
-
-/** What `rt settings code convert` reads: each old board key as the team resolves it without the user layer (the team's store, else the org's), undefined where neither holds one. */
-export function teamBoardSettings(opts: { team?: string } = {}): TeamBoardSettings {
-  const read = (key: string): unknown => {
-    const rows = explainSetting(key, { team: opts.team });
-    const row = rows.find((r) => r.scope === "team" && r.present) ?? rows.find((r) => r.scope === "org" && r.present);
-    return row?.value;
-  };
-  return { ready: read("board.ready"), readyActions: read("board.readyActions"), turn: read("board.turn") };
-}
-
-/** The board code keys that replace each old board key once a team has code for them. */
-const REPLACED_BY: Record<string, string[]> = {
-  "board.ready": ["board.code.ready"],
-  "board.readyActions": ["board.code.ready"],
-  "board.turn": ["board.code.authorTurn", "board.code.reviewerTurn"],
-};
-
-/** Every code key that can replace `key`, whatever code a team has; empty for a key no code replaces. */
-export function codeReplaceable(key: string): string[] {
-  return [...(REPLACED_BY[key] ?? [])];
-}
-
-/** The code keys whose team code replaces `key` for `team` (only running code counts); empty when none does or a read fails. */
-export function codeReplacing(key: string, team: string | null): string[] {
-  const replacedBy = REPLACED_BY[key];
-  if (!replacedBy || team === null || !TEAM_NAME_RE.test(team)) return [];
-  return replacedBy.filter((codeKey) => {
-    try {
-      return readCode(codeKey, { team }).kind === "ok";
-    } catch {
-      return false;
-    }
-  });
 }
 
 /** A file's text at HEAD in the clone; null when HEAD lacks it or git cannot read it. */

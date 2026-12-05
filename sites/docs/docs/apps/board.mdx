@@ -508,16 +508,16 @@ Starting a **review** or **follow-up review** on that MR asks first: "dev2 is al
 
 ## Waiting on author
 
-An MR is waiting on its author when the next move is theirs, not a reviewer's. The board checks six signals in this order and takes the first that is true and turned on:
+An MR is waiting on its author when the next move is theirs, not a reviewer's. By default the board checks six reasons in this order and takes the first that is true:
 
-| Signal | Label in settings | True when |
-| --- | --- | --- |
-| `threads` | Unanswered comments | A reviewer's thread waits for the author. |
-| `changesRequested` | Changes requested | A reviewer requested changes. |
-| `conflicts` | Merge conflicts | The branch conflicts with its target. |
-| `rebase` | Needs a rebase | The forge needs the branch rebased before it can merge. |
-| `ciFailing` | CI failing | The pipeline is failing. |
-| `readyToMerge` | Approved, ready to merge | The MR is approved and nothing blocks it, so merging is the author's move. |
+| Reason | True when |
+| --- | --- |
+| `threads` | A reviewer's thread waits for the author. |
+| `changesRequested` | A reviewer requested changes. |
+| `conflicts` | The branch conflicts with its target. |
+| `rebase` | The forge needs the branch rebased before it can merge. |
+| `ciFailing` | The pipeline is failing. |
+| `readyToMerge` | The MR is approved and nothing blocks it, so merging is the author's move. |
 
 An MR that is merging is never waiting on its author.
 
@@ -529,19 +529,13 @@ It shows in three places:
 
 ### The setting behind it
 
-One setting, `board.turn`, decides which signals count, at team or user scope. Its `author` list is the six signals above; leave it out and every signal counts, set it to an empty list and none do. Its `reviewer` list does the same for what puts an MR in a reviewer's Needs me queue: Assigned and haven't finished, A push reset my approval, The author answered my comment.
+Whose move it is comes from one team code setting, `board.code.turn`. It is a TypeScript function that returns `{ author, reviewer }`: why the author moves next, and why you, as a reviewer, move next. Each is one of the reasons the board knows, or null, and both can be set at once. The reviewer reasons put an MR in your Needs me queue: `assigned` (assigned and you haven't finished), `approvalReset` (a push reset your approval) and `repliedThreads` (the author answered your comment).
 
-Change it from the board's **Settings** button, or with rt:
-
-```bash
-rt settings set board.turn '{"author":["threads","ciFailing"]}' --scope team
-```
-
-The board reads it on its next refresh; nothing needs a restart. When no author signal is on, the chip's tooltip says that nothing counts as the author's move yet.
+With no team code, the board runs its built-in function, which works as described above. A team owner edits the function on console's settings page, in the Board group's team code rows. The board picks up a save on its next refresh; nothing needs a restart.
 
 ## Settings that matter
 
-These are registry keys, so you can read them with `rt settings get <key>`. The keys for asks are under [Settings for asks](#settings-for-asks), and `board.turn` under [The setting behind it](#the-setting-behind-it).
+These are registry keys, so you can read them with `rt settings get <key>`. The keys for asks are under [Settings for asks](#settings-for-asks), and whose move it is under [The setting behind it](#the-setting-behind-it).
 
 | Key | Meaning |
 | --- | --- |
@@ -564,6 +558,6 @@ An older board kept its team's fields, such as `gitlabHost`, `projects` and `mem
 ## Related
 
 - [`rt apps`](/rt/reference/apps) turns board on or off.
-- [`rt settings`](/rt/reference/settings) reads and writes the keys above, `board.turn`, `board.peerAsks` and the rest.
+- [`rt settings`](/rt/reference/settings) reads and writes the keys above, `board.peerAsks` and the rest.
 - [Gates](/skills/gates) explains the decisions board's agents pause on, which board shows for you to answer.
 - [Teams and invites](/start/teams) covers the team board expects, and joining the team that asks between boards need.

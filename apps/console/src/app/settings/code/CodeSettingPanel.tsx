@@ -63,7 +63,15 @@ export function answerText(key: string, v: unknown): string {
     const actions = v.actions.map(actionText);
     return actions.length === 0 ? head : `${head}; then ${actions.join(', ')}`;
   }
-  return v === null ? 'not their turn' : String(v);
+  // Anything but a TurnConfig is shown as it came, never as "nobody's turn".
+  const side = (s: unknown) => s === null || typeof s === 'string';
+  if (!isRecord(v) || !side(v.author) || !side(v.reviewer))
+    return JSON.stringify(v);
+  const parts = [
+    ...(v.author === null ? [] : [`author: ${v.author}`]),
+    ...(v.reviewer === null ? [] : [`reviewer: ${v.reviewer}`]),
+  ];
+  return parts.length === 0 ? "nobody's turn" : parts.join('; ');
 }
 
 /** The strip under the code, inside the editor's frame. */

@@ -181,7 +181,7 @@ describe('GET /api/settings/code/:key', () => {
     });
   });
 
-  it("with no team code, the editor starts on the team's old values as code, so a save keeps its ready actions", async () => {
+  it('with no team code, the editor starts on the built-in function, whatever the retired ready keys still hold', async () => {
     world();
     const old = JSON.stringify({ 'board.readyActions': [{ kind: 'slack' }] });
     const store = join(
@@ -195,8 +195,7 @@ describe('GET /api/settings/code/:key', () => {
     const body = await getBody();
     expect(body.state).toBe('none');
     expect(body.defaultTs).toBe(DEFAULT_TS);
-    expect(body.ts).toContain('board.ready and board.readyActions');
-    expect(body.ts).toContain('{ kind: "slack" }');
+    expect(body.ts).toBe(DEFAULT_TS);
   });
 
   it('a save the push has not published yet is what the editor shows, marked unpublished', async () => {
@@ -222,8 +221,11 @@ describe('GET /api/settings/code/:key', () => {
     rmSync(codePath('ts'));
     rmSync(codePath('js'));
     const body = await getBody();
-    expect(body).toMatchObject({ state: 'none', unpublished: { ts: null } });
-    expect(body.ts).toContain('{ kind: "slack" }');
+    expect(body).toMatchObject({
+      state: 'none',
+      ts: DEFAULT_TS,
+      unpublished: { ts: null },
+    });
   });
 
   it('a clone that holds the committed pair is not marked', async () => {
@@ -299,39 +301,21 @@ describe('GET /api/settings/code', () => {
   type List = {
     team: string | null;
     settings: { key: string; signature: unknown; state: string | null }[];
-    replaced: Record<string, { by: string[]; still: string[] }>;
   };
   const list = async (a: ReturnType<typeof app>['app']) =>
     (await (await a.request(send('GET', '?team=widgets'))).json()) as List;
 
-  it('lists the three board code settings with their signatures and state', async () => {
+  it('lists the two board code settings with their signatures and state', async () => {
     world();
     const body = await list(app().app);
     expect(body.team).toBe('widgets');
     expect(body.settings.map(s => s.key)).toEqual([
       'board.code.ready',
-      'board.code.authorTurn',
-      'board.code.reviewerTurn',
+      'board.code.turn',
     ]);
     expect(body.settings[0]).toMatchObject({
       signature: { params: ['CodeMR', 'CodeCtx'], returns: 'ReadyConfig' },
       state: 'none',
-    });
-    expect(body.replaced).toEqual({});
-  });
-
-  it('names the old keys a saved ready function replaces', async () => {
-    world();
-    const { app: a } = app();
-    const saved = await a.request(
-      send('PUT', `/${KEY}`, { ts: VALID_TS, team: 'widgets' })
-    );
-    expect(saved.status).toBe(200);
-    const body = await list(a);
-    expect(body.settings.find(s => s.key === KEY)?.state).toBe('ok');
-    expect(body.replaced).toEqual({
-      'board.ready': { by: [KEY], still: [] },
-      'board.readyActions': { by: [KEY], still: [] },
     });
   });
 

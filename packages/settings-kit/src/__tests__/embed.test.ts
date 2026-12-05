@@ -20,12 +20,12 @@ describe("consoleOrigin", () => {
 describe("embedSrc", () => {
   test("names the group, the scheme and the row to open", () => {
     const src = new URL(
-      embedSrc({ origin: "https://console.mattstack", group: "board", scheme: "dark", focusKey: "board.turn" }),
+      embedSrc({ origin: "https://console.mattstack", group: "board", scheme: "dark", focusKey: "board.slack" }),
     );
     expect(src.origin).toBe("https://console.mattstack");
     expect(src.pathname).toBe("/embed/settings/board");
     expect(src.searchParams.get("scheme")).toBe("dark");
-    expect(src.searchParams.get("explain")).toBe("board.turn");
+    expect(src.searchParams.get("explain")).toBe("board.slack");
   });
 
   test("omits explain when no row is asked for", () => {

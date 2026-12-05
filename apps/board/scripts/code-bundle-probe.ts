@@ -2,7 +2,7 @@
 // no node_modules: prints `ok` when the board's default sources and one
 // default function travel in the bundle.
 import { DEFAULT_SOURCES } from '../src/code/defaults-text.generated.ts';
-import authorTurn from '../src/code/defaults/authorTurn.ts';
+import turn from '../src/code/defaults/turn.ts';
 import { CODE_KEYS } from '../src/code/types.ts';
 
 const missing = Object.keys(CODE_KEYS).filter(
@@ -14,8 +14,8 @@ if (missing.length > 0) {
   );
   process.exit(1);
 }
-if (typeof authorTurn !== 'function') {
-  console.error('code bundle probe: the authorTurn default is not a function');
+if (typeof turn !== 'function') {
+  console.error('code bundle probe: the turn default is not a function');
   process.exit(1);
 }
 console.log('ok');

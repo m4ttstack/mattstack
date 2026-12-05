@@ -83,16 +83,16 @@ Team read on save. The design fixture draws one `org-owner` team with someone wa
 team whose access needs updating, and a third team whose read fails.
 
 Team code (`src/app/settings/code/`, `src/server/codeSettings.ts`): the settings list leaves out
-`type: "code"` keys, so the Board group draws them itself as a "Team code" run of three rows
-(`CodeSettingRows`: ready, authorTurn, reviewerTurn; a ready preview answer reads
-`Ready: <reason>; then <actions with their arguments>`), each opening `CodeSettingPanel` in place, flat in the list, with Code,
+`type: "code"` keys, so the Board group draws them itself as a "Team code" run of two rows
+(`CodeSettingRows`: ready and turn; a ready preview answer reads
+`Ready: <reason>; then <actions with their arguments>`, a turn answer `author: <reason>; reviewer: <reason>`
+or `nobody's turn`), each opening `CodeSettingPanel` in place, flat in the list, with Code,
 Preview and Where it's set. The editor is the kit's lazy `Monaco` (`@mattstack/app-kit/lazy`);
 the console adds the board's types, a hidden model that checks the default export against the
-setting's declared signature as the server does, and the problems strip. `GET
-/api/settings/code` lists the code settings with each one's state and, under `replaced`, the old
-keys whose value team code now replaces (`codeReplacing`), which `ReplacedNote` shows on those
-rows; the per-key routes load, check, preview, save and delete. The design fixture answers them
-from an invented board (`fixtures/design/codeBoard.ts`) and refuses writes.
+setting's declared signature as the server does, and the problems strip. A team with no code
+starts on the board's built-in function. `GET /api/settings/code` lists the code settings with
+each one's state; the per-key routes load, check, preview, save and delete. The design fixture
+answers them from an invented board (`fixtures/design/codeBoard.ts`) and refuses writes.
 
 Settings shows whether org and team changes have left this Mac (`src/server/settingsSync.ts`,
 `src/shared/settings-sync.ts`). `GET /api/settings/sync` reads `rt team status --json` per org

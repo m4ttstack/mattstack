@@ -40,7 +40,7 @@ function show(warnings: Warning[]) {
 test('a function that fell back gets a bad banner naming it, with the error under it', () => {
   const [banner, ...rest] = show([
     {
-      key: 'board.code.authorTurn',
+      key: 'board.code.turn',
       kind: 'threw',
       message: 'TypeError: boom.',
       ownersOnly: false,
@@ -50,10 +50,10 @@ test('a function that fell back gets a bad banner naming it, with the error unde
   expect(banner!.getAttribute('data-intent')).toBe('bad');
   expect(banner!.getAttribute('role')).toBe('alert');
   expect(banner!.querySelector('.tui-banner-title')!.textContent).toBe(
-    '⚠ waiting on author code failed'
+    '⚠ turn code failed'
   );
   expect(banner!.querySelector('.tui-banner-detail')!.textContent).toBe(
-    'TypeError: boom. Using the old settings for now.'
+    'TypeError: boom. Using the built-in function for now.'
   );
 });
 
@@ -67,25 +67,7 @@ test('a failing ready function says Set to ready skips the team actions meanwhil
     },
   ]);
   expect(banner!.querySelector('.tui-banner-detail')!.textContent).toBe(
-    "Stopped after 50 ms. Using the old settings for now. Set to ready skips the team's actions."
-  );
-});
-
-test("the owners' note says the old settings can move to code, with the command", () => {
-  const [banner] = show([
-    {
-      key: 'board.code',
-      kind: 'convert',
-      message: 'can move',
-      ownersOnly: true,
-    },
-  ]);
-  expect(banner!.getAttribute('data-intent')).toBeNull();
-  expect(banner!.querySelector('.tui-banner-title')!.textContent).toBe(
-    'ready and turn settings can move to code'
-  );
-  expect(banner!.querySelector('code')!.textContent).toBe(
-    'rt settings code convert'
+    "Stopped after 50 ms. Using the built-in function for now. Set to ready skips the team's actions."
   );
 });
 
@@ -104,14 +86,10 @@ test('each board code key gets its own name, and ready is one function', () => {
   );
   expect(
     banners.map(b => b.querySelector('.tui-banner-title')!.textContent)
-  ).toEqual([
-    '⚠ ready code failed',
-    '⚠ waiting on author code failed',
-    '⚠ reviewer turn code failed',
-  ]);
+  ).toEqual(['⚠ ready code failed', '⚠ turn code failed']);
 });
 
-test('incomplete ready code is not running: the old plan still runs, so no Set to ready line', () => {
+test('incomplete ready code is not running: the built-in plan still runs, so no Set to ready line', () => {
   const banners = show([
     {
       key: 'board.code.ready',
@@ -120,7 +98,7 @@ test('incomplete ready code is not running: the old plan still runs, so no Set t
       ownersOnly: false,
     },
     {
-      key: 'board.code.authorTurn',
+      key: 'board.code.turn',
       kind: 'incomplete',
       message:
         "The compiled file is missing, so the board falls back. Save the code again on the console's settings page.",
@@ -138,7 +116,7 @@ test('incomplete ready code is not running: the old plan still runs, so no Set t
       'The source file is missing, so the board falls back.',
     ],
     [
-      '⚠ waiting on author code is not running',
+      '⚠ turn code is not running',
       "The compiled file is missing, so the board falls back. Save the code again on the console's settings page.",
     ],
   ]);
@@ -171,7 +149,7 @@ test('a runner message without a full stop gets one before the fallback line', (
       ownersOnly: false,
     },
     {
-      key: 'board.code.authorTurn',
+      key: 'board.code.turn',
       kind: 'threw',
       message: 'Is mr.threads loaded?',
       ownersOnly: false,
@@ -180,8 +158,8 @@ test('a runner message without a full stop gets one before the fallback line', (
   expect(
     banners.map(b => b.querySelector('.tui-banner-detail')!.textContent)
   ).toEqual([
-    "Stopped after 50 ms. Using the old settings for now. Set to ready skips the team's actions.",
-    'Is mr.threads loaded? Using the old settings for now.',
+    "Stopped after 50 ms. Using the built-in function for now. Set to ready skips the team's actions.",
+    'Is mr.threads loaded? Using the built-in function for now.',
   ]);
 });
 

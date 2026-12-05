@@ -33,8 +33,8 @@ export const SHOW_ITEMS: readonly ShowItem[] = [
   'mine',
 ];
 
-/** Stored or linked Show picks in canonical order. `posted` is Ready's name
-    from before board.ready, so a chip someone hid stays hidden. */
+/** Stored or linked Show picks in canonical order. `posted` is the Ready
+    chip's older name, so a chip someone hid stays hidden. */
 export function canonShowItems(raw: readonly unknown[]): ShowItem[] {
   const items = raw.map(i => (i === 'posted' ? 'ready' : i));
   return SHOW_ITEMS.filter(i => items.includes(i));
