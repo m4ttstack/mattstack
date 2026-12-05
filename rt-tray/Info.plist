@@ -41,6 +41,7 @@
             <key>CFBundleURLSchemes</key>
             <array>
                 <string>mattstack</string>
+                <string>horsey</string>
             </array>
         </dict>
         <dict>

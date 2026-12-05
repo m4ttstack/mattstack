@@ -66,6 +66,19 @@ let launchChecks: [Check] = [
         c.expectEqual(JoinLink.code(from: URL(string: "mattstack://settings/team")!), nil)
         c.expectEqual(JoinLink.code(from: URL(string: "https://mattstack.dev/join#ABCD")!), nil)
     },
+    Check("JoinLink parses horsey://join/<code> as its mattstack:// twin") { c in
+        c.expectEqual(JoinLink.code(from: URL(string: "horsey://join/ABCD-EFGH-IJKL")!), "ABCD-EFGH-IJKL")
+        c.expectEqual(JoinLink.code(from: URL(string: "HORSEY://join/ABCD-EFGH-IJKL")!), "ABCD-EFGH-IJKL")
+        c.expectEqual(JoinLink.code(from: URL(string: "horsey://join/")!), nil)
+        c.expectEqual(JoinLink.code(from: URL(string: "horsey://settings/team")!), nil)
+        c.expectEqual(JoinLink.code(from: URL(string: "horsey-dev://join/ABCD")!), nil)
+    },
+    Check("AppURLScheme knows mattstack and horsey, in any case") { c in
+        c.expect(AppURLScheme.isApp(URL(string: "mattstack://open/x")!))
+        c.expect(AppURLScheme.isApp(URL(string: "Horsey://open/x")!))
+        c.expect(!AppURLScheme.isApp(URL(string: "https://horsey.dev")!))
+        c.expect(!AppURLScheme.isApp(URL(string: "horseys://open/x")!))
+    },
     Check("AppPathSetting writes a JSON string through rt settings set --scope machine") { c in
         c.expectEqual(AppPathSetting.arguments(bundlePath: "/Applications/mattstack.app"),
                       ["settings", "set", "mattstack.appPath", "\"/Applications/mattstack.app\"", "--scope", "machine"])

@@ -26,7 +26,7 @@ public struct DiscoveryApp: Codable, Equatable, Sendable {
 }
 
 public enum OpenLink {
-    /// mattstack://open/<app>[/<path...>][?query][#fragment]
+    /// mattstack://open/<app>[/<path...>][?query][#fragment], or the same under horsey://.
     ///
     /// Built on `URLComponents`' percent-encoded accessors, not `URL.path` /
     /// `.pathComponents` (which decode each component and so collapse an
@@ -35,7 +35,7 @@ public enum OpenLink {
     /// it). Only the isolated app-name segment gets decoded; the rest of the
     /// path, the query, and the fragment stay percent-encoded end to end.
     public static func request(from url: URL) -> OpenRequest? {
-        guard url.scheme?.lowercased() == "mattstack", url.host?.lowercased() == "open" else { return nil }
+        guard AppURLScheme.isApp(url), url.host?.lowercased() == "open" else { return nil }
         guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
         let segments = components.percentEncodedPath.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
         guard let encodedApp = segments.first, let app = encodedApp.removingPercentEncoding, !app.isEmpty else { return nil }

@@ -125,6 +125,7 @@ check_identity() { # app bundle-id exe label devbuild
     assert_eq "$exe LSMinimumSystemVersion" "14.0" "$(plist "$info" LSMinimumSystemVersion)"
     assert_eq "$exe LSUIElement" "true" "$(plist "$info" LSUIElement)"
     assert_eq "$exe URL scheme" "mattstack" "$(plist "$info" 'CFBundleURLTypes:0:CFBundleURLSchemes:0')"
+    assert_eq "$exe URL scheme 2" "horsey" "$(plist "$info" 'CFBundleURLTypes:0:CFBundleURLSchemes:1')"
     if plist "$info" LSFileQuarantineEnabled >/dev/null; then fail "$exe sets LSFileQuarantineEnabled (must be absent)"; else pass "$exe has no LSFileQuarantineEnabled"; fi
     local short build
     short="$(plist "$info" CFBundleShortVersionString)"; build="$(plist "$info" CFBundleVersion)"
