@@ -5,7 +5,7 @@ title: Install
 
 # Install
 
-rt ships inside **mattstack.app**, the mattstack menu bar app. Installing the app installs rt, the daemon, and everything else in the suite.
+rt ships inside the horsey app (**mattstack.app**), the menu bar app. Installing the app installs rt, the daemon, and everything else in the suite.
 
 ## Requirements
 
@@ -25,13 +25,13 @@ Nothing asks you for anything before the setup window: no notification prompt an
 
 The first screen is **Three things from macOS**. It moves on by itself once all three are done.
 
-| Row | What it lets mattstack do | What you do |
+| Row | What it lets horsey do | What you do |
 |---|---|---|
-| **Full Disk Access** | Reads your repos and Chrome's profile | Click **Open settings** and turn on mattstack. mattstack reopens itself once it's on. |
+| **Full Disk Access** | Reads your repos and Chrome's profile | Click **Open settings** and turn on mattstack. The app reopens itself once it's on. |
 | **Notifications** | Tells you when setup is done | Click **Allow**. |
 | **Fancy URLs** | Grant mattstack apps permission to use .mattstack | Click **Allow** and enter your password in the macOS dialog. |
 
-**Allow** on **Fancy URLs** installs the local proxy behind addresses like `board.mattstack`. The macOS admin dialog installs it. macOS then asks once more, in its own Certificate Trust Settings dialog, to trust the proxy's certificate. Both happen here, so the run never stops for a password. mattstack never stores the password. See [The local proxy](/rt/guides/proxy).
+**Allow** on **Fancy URLs** installs the local proxy behind addresses like `board.mattstack`. The macOS admin dialog installs it. macOS then asks once more, in its own Certificate Trust Settings dialog, to trust the proxy's certificate. Both happen here, so the run never stops for a password. horsey never stores the password. See [The local proxy](/rt/guides/proxy).
 
 While you're on this screen, the Command Line Tools start downloading in the background. A later screen shows a **Git tools** row while they install.
 
@@ -48,9 +48,9 @@ Pick one card:
 
 ## Paste your invite
 
-1. Paste the invite code. When you opened mattstack from the invite link, the code is already there. Once mattstack reads it, the screen names the team and who invited you, for example **Mithrandir, invited by Jane Doe**.
+1. Paste the invite code. When you opened horsey from the invite link, the code is already there. Once horsey reads it, the screen names the team and who invited you, for example **Mithrandir, invited by Jane Doe**.
 2. When your team's forge needs a token, paste one into the token row. Its subtext says what it's for: "Lets mattstack reach the team's repo and open MRs" (PRs on a GitHub team). GitLab always needs a token. GitHub needs one only when the `gh` CLI isn't signed in.
-3. Click **Join**. mattstack sends your request and moves to the wait.
+3. Click **Join**. The app sends your request and moves to the wait.
 
 **Create token** opens the forge's new-token page with the scopes rt needs already checked:
 
@@ -67,7 +67,7 @@ On GitLab, rt requires only `api`. The link also checks `read_api`, `read_user`,
 
 ### A self-hosted GitLab
 
-mattstack shows the GitLab host your team declares, but never sends a token to it until you confirm it. The token row then reads **Connect gitlab.example.com from the terminal first**. Confirm the host once from a terminal, then come back to the window:
+The app shows the GitLab host your team declares, but never sends a token to it until you confirm it. The token row then reads **Connect gitlab.example.com from the terminal first**. Confirm the host once from a terminal, then come back to the window:
 
 ```bash
 rt setup gitlab connect --host gitlab.example.com
@@ -75,9 +75,9 @@ rt setup gitlab connect --host gitlab.example.com
 
 ## Waiting for your team admin
 
-After **Join**, the screen shows your team's name and reads **Waiting for Jane Doe to confirm your membership**. Let them know you're waiting. Your admin approves from the notification mattstack shows them.
+After **Join**, the screen shows your team's name and reads **Waiting for Jane Doe to confirm your membership**. Let them know you're waiting. Your admin approves from the notification horsey shows them.
 
-The wait has no progress bar, because nothing installs for the team until your admin approves you. Click **Hide** to close the window; mattstack keeps checking in the background. When your admin approves, a **You're in** notification brings you back. Once they approve, mattstack starts installing Claude Code, herdr, Flock and what the next screen's sign-ins need, such as any team tool with a sign-in.
+The wait has no progress bar, because nothing installs for the team until your admin approves you. Click **Hide** to close the window; horsey keeps checking in the background. When your admin approves, a **You're in** notification brings you back. Once they approve, horsey starts installing Claude Code, herdr, Flock and what the next screen's sign-ins need, such as any team tool with a sign-in.
 
 A request nobody has approved yet keeps waiting.
 
@@ -85,7 +85,7 @@ A request nobody has approved yet keeps waiting.
 
 **You're in. Connect your accounts** lists what your team uses, one row each. Most rows open your browser. **Continue** unlocks once each one is connected.
 
-| Row | What it lets mattstack do |
+| Row | What it lets horsey do |
 |---|---|
 | Your forge (GitLab or GitHub) | Already done: **Connected as janedoe from your invite** |
 | **Slack** | Lets mattstack track and post MRs in Slack (PRs on a GitHub team) |
@@ -109,7 +109,7 @@ When your team declares another account that setup needs and the run can't set u
 
 **Your repos** has one row for each repo your team tracks, and each asks one question first: **Clone it fresh** or **Already on this Mac**. rt looks for an existing checkout in the usual places, up to two folders deep. `~/Developer`, `~/Projects` and `~/repos` are among them. When it finds one, **Already on this Mac** is picked for you and the row shows what rt found. Otherwise nothing is picked until you choose. **Choose its folder…** appears only when you say the repo is already on this Mac and rt didn't find it. A git worktree never counts as a checkout: rt refuses one and names the main checkout to pick instead. The board's repo says **The board starts here**: the board's agents start in that checkout.
 
-**Your settings**: mattstack keeps your settings in one folder, your home repo at `~/.mattstack/user`. Two tiles pick where it lives, and neither is picked until you choose:
+**Your settings**: the app keeps your settings in one folder, your home repo at `~/.mattstack/user`. Two tiles pick where it lives, and neither is picked until you choose:
 
 - **Store in a GitHub repo**: "Private. A new Mac restores from it."
 - **Store on your Mac**: "Your settings won't be backed up."
@@ -138,7 +138,7 @@ The run:
 - registers the rt daemon and deck (which serves the bundled apps) as background services and starts them
 - clones the repos set to **New checkout**
 - points the board at its repo, so the board's agents start in that checkout. The board's repo is the first repo in the team's board projects, else the first repo the team tracks
-- installs the mattstack Claude Code plugins, turns on your team's pack, and seeds Claude Code's permissions (see [Claude Code setup](#claude-code-setup))
+- installs the Claude Code plugins, turns on your team's pack, and seeds Claude Code's permissions (see [Claude Code setup](#claude-code-setup))
 - writes the **sparse** writing style on a new Mac where nothing chose one
 - installs [Flock](/apps/flock) into `/Applications`, or `~/Applications` when `/Applications` is not writable, unless it is already there. Flock needs macOS 15 or later, so an older macOS skips it
 - installs the `rt-context` and `skill-blocks` editor extensions into every VS Code-family editor it finds
@@ -149,21 +149,21 @@ The bar never opens a browser or raises a dialog. When a step would need you, th
 
 ### Setup paused
 
-When a step fails, the screen reads **Setup paused**. It says what failed and why, for example "Couldn't clone your repos" and "GitLab says your token can't see acme/acme-api". Everything before that step is done. Fix the cause, then click **Retry**. **Show log** shows what the step printed. When macOS holds mattstack's background item, the paused screen offers the button that approves it in Login Items.
+When a step fails, the screen reads **Setup paused**. It says what failed and why, for example "Couldn't clone your repos" and "GitLab says your token can't see acme/acme-api". Everything before that step is done. Fix the cause, then click **Retry**. **Show log** shows what the step printed. When macOS holds the app's background item, the paused screen offers the button that approves it in Login Items.
 
 ### When the app quits or relaunches
 
-Setup picks up by itself. mattstack saves each answer as you give it, so a relaunch mid-form loses nothing, and a run that was going resumes on its own. App updates wait while setup runs, with the window open or not.
+Setup picks up by itself. The app saves each answer as you give it, so a relaunch mid-form loses nothing, and a run that was going resumes on its own. App updates wait while setup runs, with the window open or not.
 
 ## This Mac is ready
 
 The last screen reads **This Mac is ready** and **Go make something cool**. **Open the board** finishes setup and opens the board (**Open the console** on a Just me Mac). Closing the window here finishes setup too.
 
-Finishing starts herdr, the terminal server your agents run in, and adds mattstack to your login items. If herdr cannot start, a notification says why and how to try again.
+Finishing starts herdr, the terminal server your agents run in, and adds the app to your login items. If herdr cannot start, a notification says why and how to try again.
 
 ## Create a team
 
-**Create a team** asks for the team's name, where its settings live (GitLab or GitHub), and the group (on GitHub, the owner) its repo goes in. mattstack creates the team's repo there with your token. On GitHub with the `gh` CLI signed in, no token is needed. Click **Create team**. No wait follows: you go straight to the account and this-Mac screens, plus a **Slack app** row, which one owner makes once so the team can connect Slack. See [Teams and invites](/start/teams#creating-an-org).
+**Create a team** asks for the team's name, where its settings live (GitLab or GitHub), and the group (on GitHub, the owner) its repo goes in. The app creates the team's repo there with your token. On GitHub with the `gh` CLI signed in, no token is needed. Click **Create team**. No wait follows: you go straight to the account and this-Mac screens, plus a **Slack app** row, which one owner makes once so the team can connect Slack. See [Teams and invites](/start/teams#creating-an-org).
 
 ## Move from another Mac
 
@@ -187,7 +187,7 @@ Your **writing style**, the voice agents use for what they post under your name,
 
 ## From a terminal
 
-To set up without the setup window (a VM, CI, or a scripted install), run the same steps from the CLI. mattstack.app still registers the background services and the proxy, so keep it running:
+To set up without the setup window (a VM, CI, or a scripted install), run the same steps from the CLI. The horsey app still registers the background services and the proxy, so keep it running:
 
 ```bash
 # run from /Applications, not the DMG
@@ -214,16 +214,16 @@ Until setup has run, other `rt` commands print a one-line hint pointing at matts
 
 Setup seeds a baseline `permissions.allow` list into every Claude Code config dir. Agents then don't stall on per-tool prompts for calls rt already trusts:
 
-- The mattstack MCP server and the Fast Browser plugin.
+- The `mattstack` MCP server and the Fast Browser plugin.
 - `EnterWorktree`.
 - `claude plugin update`.
 - The few rt commands skills still run in a shell (`rt gate` and `rt events wait`).
 
 Everything else a skill runs routinely is a tool on the [MCP server](/skills/mcp). Existing entries stay; rt adds only missing ones. A config dir with no `permissions.defaultMode` gets `auto`, and a mode you already chose stays. A config dir with no `tui` setting gets `"tui": "fullscreen"`, the Claude Code layout rt's pane tools expect. To change it back, remove the `tui` line from that dir's `settings.json`; an update does not put it back.
 
-It also links shared Claude rules into every Claude Code config dir, as `rules/mattstack`. The rules are mattstack's own plus your base packs' and your active team pack's, and they load in every session, in every repo. Each app update and each org pull refresh them. To opt out, put a real folder at `rules/mattstack` in that config dir; rt leaves a folder it did not make alone.
+It also links shared Claude rules into every Claude Code config dir, as `rules/mattstack`. The rules are horsey's own plus your base packs' and your active team pack's, and they load in every session, in every repo. Each app update and each org pull refresh them. To opt out, put a real folder at `rules/mattstack` in that config dir; rt leaves a folder it did not make alone.
 
-It installs the `mattstack`, `fast-browser`, `chat`, `superpowers`, `gate-form`, `human-todos` and `fresh-context` plugins from the mattstack marketplace, and each app update keeps them current. `fresh-context` lets a session clear or compact itself and pick up from a note it wrote, keeping its chat name: type `/fresh`, or let a skill call it. `superpowers` is mattstack's fork of obra/superpowers, which the mattstack skills and every team pack call; see [Superpowers](/skills#superpowers) for what changes on a machine that already has the stock copy.
+It installs the `mattstack`, `fast-browser`, `chat`, `superpowers`, `gate-form`, `human-todos` and `fresh-context` plugins from the `mattstack` marketplace, and each app update keeps them current. `fresh-context` lets a session clear or compact itself and pick up from a note it wrote, keeping its chat name: type `/fresh`, or let a skill call it. `superpowers` is the horsey fork of obra/superpowers, which the horsey skills and every team pack call; see [Superpowers](/skills#superpowers) for what changes on a machine that already has the stock copy.
 
 ## What gets installed
 
@@ -245,4 +245,4 @@ Helpers resolve by absolute path inside the app bundle. The ones meant to be typ
 
 ## Updates
 
-mattstack.app updates itself through Sparkle. **Check for Updates…** in the menu bar menu checks on demand. After an update, the app brings your setup forward on its own with `rt setup update`; see [Updates](/start/menu-bar-app#updates) in the menu bar app guide.
+The horsey app updates itself through Sparkle. **Check for Updates…** in the menu bar menu checks on demand. After an update, the app brings your setup forward on its own with `rt setup update`; see [Updates](/start/menu-bar-app#updates) in the menu bar app guide.

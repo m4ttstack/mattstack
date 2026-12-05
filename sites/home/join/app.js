@@ -12,7 +12,7 @@
       navigator.clipboard.writeText(state.clipboardText).then(
         function () {
           status.textContent =
-            "Copied your invite link. Install mattstack, open it, choose Join a team, and click Paste.";
+            "Copied your invite link. Install horsey, open it, choose Join a team, and click Paste.";
         },
         function () {
           status.textContent = "Copy this after installing: " + state.clipboardText;
@@ -24,9 +24,9 @@
   }
 
   if (state.hasCode) {
-    headline.textContent = "You've been invited to a mattstack team.";
+    headline.textContent = "You've been invited to a horsey team.";
     subtext.textContent =
-      "Open mattstack if it's already installed. Otherwise download it below. The invite is copied for you, so in setup choose Join a team and click Paste.";
+      "Open horsey if it's already installed. Otherwise download it below. The invite is copied for you, so in setup choose Join a team and click Paste.";
     openBtn.hidden = false;
     openBtn.addEventListener("click", function () {
       window.location.href = state.deepLink;
@@ -41,7 +41,7 @@
   } else {
     headline.textContent = "This invite link is missing its code.";
     subtext.textContent =
-      "Ask whoever sent it for a fresh link, or download mattstack directly below.";
+      "Ask whoever sent it for a fresh link, or download horsey directly below.";
   }
 
   fetch("https://api.github.com/repos/m4ttstack/mattstack/releases/latest")

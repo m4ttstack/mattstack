@@ -53,3 +53,5 @@ scripts/parity/*.js
 # Mod sources keep the mod style; the types snapshot is written by Claude Code
 /mods
 /packages/mod-kit
+# Xcode's asset catalog format (" : "), which Xcode rewrites on any edit
+brand/horsey/exports/stable/AppIcon.appiconset

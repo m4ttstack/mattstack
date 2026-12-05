@@ -12,4 +12,6 @@ monorepo.
   `mattstack-dev`).
 
 The app marks in `assets/` are written by `bun scripts/gen-app-icons.ts` from
-`@mattstack/app-icons`; never edit them by hand.
+`@mattstack/app-icons`; never edit them by hand. Two are not: `fast-browser.svg`
+(fast-browser lives in its own repo) and `stable.png`, copied from
+`brand/horsey/exports/stable/`.

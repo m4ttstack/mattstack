@@ -147,6 +147,15 @@ if [ "$RT_VERSION" != "dev" ]; then
     RT_BUILD="$(numeric_build "$RT_VERSION")" || { echo "  ✗ RT_VERSION '$RT_VERSION' is not semver (expected X.Y.Z)" >&2; exit 1; }
 fi
 
+# Brand assets are checked before the old bundle is removed, so a missing one
+# leaves the last good build in place. scripts/gen-brand-assets.ts draws them:
+# the horsey icon, the dev flavor's amber one and the menu bar robo-pony.
+for asset in AppIcon.icns AppIcon-dev.icns Resources/horsey-menubar.png Resources/horsey-menubar@2x.png; do
+    if [ ! -f "$SCRIPT_DIR/$asset" ]; then
+        echo "  ✗ $asset missing: run bun scripts/gen-brand-assets.ts" >&2; exit 1
+    fi
+done
+
 # ─── Assemble ────────────────────────────────────────────────────────────────
 echo "  Assembling $APP_NAME.app..."
 rm -rf "$APP_BUNDLE"
@@ -161,16 +170,18 @@ else
 fi
 mkdir -p "$CONTENTS/Resources" "$CONTENTS/Helpers" "$CONTENTS/Frameworks" "$CONTENTS/Library/LaunchAgents"
 
-# Icons (make-icon.swift emits both flavors; bundle-internal name is always AppIcon.icns).
-if [ ! -f "$SCRIPT_DIR/AppIcon.icns" ] || [ ! -f "$SCRIPT_DIR/AppIcon-dev.icns" ]; then
-    echo "  Generating AppIcon.icns + AppIcon-dev.icns..."; swift "$SCRIPT_DIR/make-icon.swift"
-fi
+# Icons (bundle-internal name is always AppIcon.icns).
 ICON_SRC="$SCRIPT_DIR/AppIcon.icns"; [ "$IS_DEV" = true ] && ICON_SRC="$SCRIPT_DIR/AppIcon-dev.icns"
 if [ -f "$ICON_SRC" ]; then
     cp "$ICON_SRC" "$CONTENTS/Resources/AppIcon.icns"; echo "  ✓ $(basename "$ICON_SRC") → AppIcon.icns"
 else
     echo "  ⚠ $(basename "$ICON_SRC") not found — notifications will show a default icon"
 fi
+
+# Menu bar robo-pony (template image; NSImage(named:) picks the @2x on Retina).
+for png in "$SCRIPT_DIR"/Resources/horsey-menubar*.png; do
+    cp "$png" "$CONTENTS/Resources/" && echo "  ✓ $(basename "$png")"
+done
 
 # Notification sounds (UNNotificationSound needs caf inside Resources).
 if [ -d "$REPO_DIR/sounds" ]; then

@@ -5,11 +5,11 @@ title: Local proxy
 
 # Local proxy
 
-Setup installs a local HTTPS proxy so `.mattstack` domains (used by Deck apps and the console) resolve to `localhost` over TLS without port numbers. The proxy is a root-owned LaunchDaemon on port 443, powered by portless, which ships inside mattstack.app.
+Setup installs a local HTTPS proxy so `.mattstack` domains (used by Deck apps and the console) resolve to `localhost` over TLS without port numbers. The proxy is a root-owned LaunchDaemon on port 443, powered by portless, which ships inside the horsey app.
 
 ## What gets installed
 
-The `proxy.install` step runs as part of setup (the **Fancy URLs** row on mattstack.app's first setup screen, `rt setup install`, or `rt --post-install`), or on its own with `rt setup apply --only proxy.install`. The step asks mattstack.app to run its bundled root helper, because rt can't do privileged work itself. The app has to be running. Then:
+The `proxy.install` step runs as part of setup (the **Fancy URLs** row on the horsey app's first setup screen, `rt setup install`, or `rt --post-install`), or on its own with `rt setup apply --only proxy.install`. The step asks the horsey app to run its bundled root helper, because rt can't do privileged work itself. The app has to be running. Then:
 
 1. A copy of portless is placed under `/Library/Application Support/mattstack/proxy/` (root-owned, so root never executes from the user-writable `/Applications` path).
 2. A LaunchDaemon plist (`sh.portless.proxy`) is bootstrapped to listen on port 443.
@@ -34,13 +34,13 @@ The CA trust step is non-fatal and runs last. If you decline it, the proxy still
 
 ## Updating the proxy
 
-When mattstack.app ships a newer portless version, setup detects the drift (comparing the installed `VERSION` file against the bundle) and shows an **Update proxy** action. The update stops the running proxy, replaces the files (stage then rename), and bootstraps the new version. One admin prompt. Until you press it, the proxy keeps serving on the version it already runs.
+When the horsey app ships a newer portless version, setup detects the drift (comparing the installed `VERSION` file against the bundle) and shows an **Update proxy** action. The update stops the running proxy, replaces the files (stage then rename), and bootstraps the new version. One admin prompt. Until you press it, the proxy keeps serving on the version it already runs.
 
-Pre-mattstack portless installs (an existing plist with no `VERSION` file) are adopted through the same update flow.
+Portless installs made outside horsey (an existing plist with no `VERSION` file) are adopted through the same update flow.
 
 ## Removing the proxy
 
-`rt uninstall` removes the proxy as part of its cleanup. Like the install, this runs through mattstack.app's root helper, so the app has to be running and macOS asks for an admin password:
+`rt uninstall` removes the proxy as part of its cleanup. Like the install, this runs through the horsey app's root helper, so the app has to be running and macOS asks for an admin password:
 
 1. Bootout the LaunchDaemon.
 2. Delete the plist.
