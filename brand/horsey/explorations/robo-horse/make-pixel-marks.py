@@ -4,7 +4,7 @@ usage: make-pixel-marks.py <horsey-pixel-grid.svg> <out dir> [mane widths for th
 
 Writes, per variant, a bare mark and one on the beige tile:
   full        the horse with its speed-line trail, for large uses
-  head-<m>    the head alone for small sizes: cyan, visor, and the black mane kept to <m>
+  head-<m>    the head alone for small sizes: cyan, eyes, visor, and the black mane kept to <m>
               half-cells behind the head's left edge in each row; the trail is dropped
 """
 import os
@@ -20,8 +20,9 @@ os.makedirs(out, exist_ok=True)
 
 TILE, CLEAR, RADIUS = "#f4f2ee", 0.11, 0.225
 COLORS = {(0x0f, 0x13, 0x17): "#0f1317", (0x20, 0xc3, 0xd8): "#20c3d8",
-          (0x21, 0xca, 0xbc): "#21cabc", (0x38, 0xd3, 0x94): "#38d394"}
-BLACK, CYAN = "#0f1317", "#20c3d8"
+          (0x21, 0xca, 0xbc): "#21cabc", (0x38, 0xd3, 0x94): "#38d394",
+          (0xf4, 0xf1, 0xeb): "#f4f1eb"}
+BLACK, CYAN, EYE = "#0f1317", "#20c3d8", "#f4f1eb"
 
 vb = open(src).read().split('viewBox="')[1].split('"')[0].split()
 W, H = int(vb[2]), int(vb[3])
@@ -48,7 +49,7 @@ def head(m):
     top = min(rows)
     keep = {}
     for (x, y), c in cells.items():
-        if c == CYAN:
+        if c in (CYAN, EYE):
             keep[(x, y)] = c
         elif c == BLACK:
             edge = rows.get(y, rows[top])

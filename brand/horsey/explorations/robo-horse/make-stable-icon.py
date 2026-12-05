@@ -37,14 +37,6 @@ with tempfile.TemporaryDirectory() as d:
     head = open(p).read()
 inner = re.sub(r"^<svg[^>]*>|</svg>\s*$", "", head.strip())
 
-# The head spans x 846..1670 and y 128..841; the echoes extend it up and back.
-x0, y0 = 846 + n * sx, 128 + n * sy
-x1, y1 = 1670, 841
-side = max(x1 - x0, y1 - y0) / (1 - 2 * 0.11)
-cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
-vx, vy = cx - side / 2, cy - side / 2
-rx = side * 0.225
-
 layers = []
 TRAIL = os.environ.get("TRAIL", "")
 if TRAIL:
@@ -76,6 +68,15 @@ for k in (range(n, 0, -1) if not TRAIL else []):
     g = (f'<g id="e{k}" transform="translate({k * sx},{k * sy})" fill="{col}">'
          f'<path d="{MANE}"/><path d="{TOP}"/></g>')
     layers.append((f"e{k}", g))
+
+# The head spans x 846..1670 and y 128..841; the echoes or trail extend it up and back.
+# Measured after the trail sets n, sx and sy, so its back column stays inside the tile.
+x0, y0 = 846 + n * sx, 128 + n * sy
+x1, y1 = 1670, 841
+side = max(x1 - x0, y1 - y0) / (1 - 2 * 0.11)
+cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+vx, vy = cx - side / 2, cy - side / 2
+rx = side * 0.225
 
 # The echo keeps only what shows of the leader's mane: its forelock stops at the ears.
 EARS = ("M1196,330 L1196,168 C1196,140 1236,128 1258,152 C1300,200 1330,245 1344,302 L1344,330 Z "
