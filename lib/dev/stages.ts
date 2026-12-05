@@ -5,7 +5,7 @@ import type { ChosenDevRelease, DevSeams, StageEnding, StageIO } from "./seams.t
 import { compareVersions, installCommandFor, probeDevTools, type DevPins, type DevToolStatus } from "./tools.ts";
 
 export function isMattstackRemote(url: string): boolean {
-  return /github\.com[:/]m4ttstack\/mattstack(\.git)?\/?$/.test(url.trim());
+  return /github\.com[:/]m4ttstack\/(horsey|mattstack)(\.git)?\/?$/.test(url.trim());
 }
 
 function label(t: DevToolStatus): string {

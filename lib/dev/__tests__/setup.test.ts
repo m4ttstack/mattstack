@@ -422,4 +422,12 @@ describe("isMattstackRemote", () => {
     expect(isMattstackRemote("https://github.com/m4ttstack/mattstack")).toBe(true);
     expect(isMattstackRemote("https://github.com/someone/mattstack.git")).toBe(false);
   });
+  test("the repo under its horsey name", () => {
+    expect(isMattstackRemote("https://github.com/m4ttstack/horsey.git")).toBe(true);
+    expect(isMattstackRemote("git@github.com:m4ttstack/horsey.git")).toBe(true);
+    expect(isMattstackRemote("https://github.com/m4ttstack/horsey")).toBe(true);
+    expect(isMattstackRemote("git@github.com:m4ttstack/horsey")).toBe(true);
+    expect(isMattstackRemote("https://github.com/someone/horsey.git")).toBe(false);
+    expect(isMattstackRemote("https://github.com/m4ttstack/horsey-dev.git")).toBe(false);
+  });
 });
