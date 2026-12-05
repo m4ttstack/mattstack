@@ -147,6 +147,15 @@ if [ "$RT_VERSION" != "dev" ]; then
     RT_BUILD="$(numeric_build "$RT_VERSION")" || { echo "  ✗ RT_VERSION '$RT_VERSION' is not semver (expected X.Y.Z)" >&2; exit 1; }
 fi
 
+# Brand assets are checked before the old bundle is removed, so a missing one
+# leaves the last good build in place. scripts/gen-brand-assets.ts draws them:
+# the horsey icon, the dev flavor's amber one and the menu bar robo-pony.
+for asset in AppIcon.icns AppIcon-dev.icns Resources/horsey-menubar.png Resources/horsey-menubar@2x.png; do
+    if [ ! -f "$SCRIPT_DIR/$asset" ]; then
+        echo "  ✗ $asset missing: run bun scripts/gen-brand-assets.ts" >&2; exit 1
+    fi
+done
+
 # ─── Assemble ────────────────────────────────────────────────────────────────
 echo "  Assembling $APP_NAME.app..."
 rm -rf "$APP_BUNDLE"
@@ -161,13 +170,7 @@ else
 fi
 mkdir -p "$CONTENTS/Resources" "$CONTENTS/Helpers" "$CONTENTS/Frameworks" "$CONTENTS/Library/LaunchAgents"
 
-# Icons (bundle-internal name is always AppIcon.icns). scripts/gen-brand-assets.ts
-# draws both: the horsey icon and the dev flavor's amber one.
-for icns in AppIcon.icns AppIcon-dev.icns; do
-    if [ ! -f "$SCRIPT_DIR/$icns" ]; then
-        echo "  ✗ $icns missing: run bun scripts/gen-brand-assets.ts" >&2; exit 1
-    fi
-done
+# Icons (bundle-internal name is always AppIcon.icns).
 ICON_SRC="$SCRIPT_DIR/AppIcon.icns"; [ "$IS_DEV" = true ] && ICON_SRC="$SCRIPT_DIR/AppIcon-dev.icns"
 if [ -f "$ICON_SRC" ]; then
     cp "$ICON_SRC" "$CONTENTS/Resources/AppIcon.icns"; echo "  ✓ $(basename "$ICON_SRC") → AppIcon.icns"
