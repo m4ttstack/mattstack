@@ -164,8 +164,9 @@ The pattern is Syrtis's (`Nanako0129/syrtis#395`), adapted:
 ### Code that finds the app by path
 
 Every non-test, non-doc place that finds the app by its bundle name
-resolves it through one helper instead (one in TypeScript, one in Swift,
-one for shell). During the transition the helper accepts either filename,
+resolves it through one helper instead (one in TypeScript, one in Swift;
+no script that runs on a user's Mac locates the app, so no shell helper:
+the build, CI and VM scripts move to the new name). During the transition the helper accepts either filename,
 so a not-yet-renamed install still works.
 
 There are about 70 such files, not the handful first listed (recount
@@ -433,8 +434,9 @@ itself, for example one shade per herd, pane or profile.
 - `horsey://` is registered alongside `mattstack://` in release 1 (no
   privilege needed), for every link kind: `open`, `join` and dev logins
   (`LaunchGuard.swift` `JoinLink`, `DevLoginLink.swift`, `OpenLink.swift`,
-  and the TS parsers). `horsey` joins `webviewNativeSchemes`, so a deck
-  page can hand the link to macOS.
+  and the TS parsers). A deck page already hands `horsey://` to macOS:
+  `webviewNativeSchemes` lists the schemes the webview loads itself, and
+  every other scheme opens externally (corrected 2026-12-04).
 - What rt, invites and the join page *print* stays `mattstack://` through
   release 1, because an install that hasn't updated yet can't open
   `horsey://`. Printing switches to `horsey://` a release later. (My call;
@@ -606,8 +608,9 @@ deploy is `bunx wrangler pages deploy dist --project-name mattstack-dev
 - **Repo identity after the rename**: setup rewrites each checkout's
   `origin` from `m4ttstack/mattstack` to `m4ttstack/horsey`, so every
   machine moves to the new key together. `rt repos reidentify` then moves
-  the stored state, and team `repos.<identity>` sections (the claimview key
-  included) move with the same release.
+  the stored state. A setup migration may not write the org or team stores,
+  so team `repos.<identity>` sections (the claimview key included) move when
+  an admin runs `rt repos reidentify` in the rename sitting.
 - **The chat room** follows the identity and becomes `#horsey`.
 - **Fork labels** stay: "mattstack fork" and "the mattstack build" name
   the publisher, like the `@mattstack` npm scope.

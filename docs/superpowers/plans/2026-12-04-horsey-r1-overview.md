@@ -1,0 +1,47 @@
+# horsey release 1: overview and order
+
+**Spec:** `docs/superpowers/specs/2026-12-03-horsey-rename-design.md` ("Release 1: brand and app"), with its inventory `docs/superpowers/specs/2026-12-04-horsey-rename-inventory.md`.
+
+Release 1 is two app releases. The first (release A) teaches every install to find the app under either filename and to open `horsey://` links. The second (release B) renames the app, sweeps the text and moves the repo. Four plans carry the code; the window and setup visuals are live sessions with Matt, never a plan.
+
+| Plan | File | Ships in |
+|---|---|---|
+| 1. Either name | `2026-12-04-horsey-r1-1-either-name.md` | release A |
+| 2. The app becomes horsey.app | `2026-12-04-horsey-r1-2-app-rename.md` | release B |
+| 3. The text sweep | `2026-12-04-horsey-r1-3-text-sweep.md` | release B |
+| 4. The repo becomes m4ttstack/horsey | `2026-12-04-horsey-r1-4-repo-rename.md` | release B |
+
+Each plan executes Native with reviews (`superpowers:executing-plans`, Native with reviews variant) in its own worktree off `main`, and lands as its own PR.
+
+## Order
+
+1. **Merge PR #1324** (`horsey-rename-spec`) into `main`. Until then a release's `docs:deploy` and a site deploy from `main` put the mattstack site and docs back. Matt confirms the merge.
+2. **Plan 1**, then cut **release A** with `rt:release`. Nothing renames in it: it only reads both names and registers `horsey://`.
+3. Wait until release A has reached the team (Matt's call; the teammates' Macs must have updated before any Mac renames itself, or a teammate's older rt fails to find a renamed app).
+4. **Plans 2 and 3** and the **live UI sessions** (below) merge in any order. `main` now builds `horsey.app`; the dev bridge (plan 2, Task 3) keeps old dev apps updating.
+5. **Plan 4**: its Task 1 (constants) merges, then the rename sitting (its Task 4) runs in one go: rename on GitHub, Mac runner, Renovate, Railway, team settings.
+6. **Pre-tag gates** for release B, all by hand, all must pass:
+   - The VM walkthrough's update leg from the last released `mattstack-<version>.zip` to the built `horsey-<version>.zip` (plan 2, Task 9) ends with `/Applications/horsey.app` and no `mattstack.app`.
+   - A quarantined install (downloaded DMG, first open) skips the rename on its translocated launch and renames on the next.
+   - `rt release preflight` passes its new horsey-site row (plan 2, Task 10).
+7. Cut **release B** with `rt:release`.
+
+## Live UI sessions (not plans)
+
+Built with Matt looking, mocked in pen.dev first, per the spec and `feedback_ui_tasks_light_ceremony`:
+
+- The window splash (spec, "Window splash"), both flavors, with the dev badge.
+- The setup window's colours, the Ready screen horse, the progress-bar rider and the title-bar heads (spec, "Setup window colors"). Snapshot baselines are re-recorded after Matt signs off.
+- The worktree panel accent and the dev pill (same section).
+
+They need nothing from plans 1 to 4 and can run any time before release B is tagged.
+
+## Done already, outside these plans
+
+- The other-repos audit (spec, "Other repos"): nothing outside this repo finds the app by name, so release A needs no fixes elsewhere. fast-browser's `doctor` text follows at its own pace.
+- The brand assets, the home site and docs rebrand, and stable's icon set, on PR #1324. The rest of flock becoming stable (its icon, name, menus and the ram) is the flock repo's, on its own schedule.
+
+## Carried to release 2
+
+- The dev bridge ends: dev builds publish as `horsey-dev-<version>.zip` holding `horsey-dev.app`, once every dev app has run a release B build.
+- Printing `horsey://` instead of `mattstack://` (spec, "Local URLs and URL scheme").
