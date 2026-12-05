@@ -11,6 +11,7 @@ import type { CommandContext } from "../lib/command-tree.ts";
 import { envelope } from "../lib/setup/contract.ts";
 import { UserActionableError, userErrorPayload, failureFor, logFailureDetail } from "../lib/errors.ts";
 import { createRealProbes, type Probes } from "../lib/setup/probes.ts";
+import { trayAppPath } from "../lib/rt-paths.ts";
 import { MATTSTACK_REGISTRAR, deckHealthyAt, readDeckApiPortFrom } from "../lib/setup/steps/deck.ts";
 
 export interface AppsDeps {
@@ -82,7 +83,7 @@ function printList(deps: AppsDeps, json: boolean, apps: AppRow[]): void {
 export async function appsList(args: string[], _ctx: CommandContext = {}, deps: AppsDeps = realAppsDeps()): Promise<void> {
   const json = args.includes("--json");
   const port = await deckPort(deps);
-  if (port === null) return fail(deps, json, new UserActionableError("deck-not-running", "deck is not running", {}, { why: "rt changes apps through deck, which mattstack.app runs.", next: "open -a mattstack" }));
+  if (port === null) return fail(deps, json, new UserActionableError("deck-not-running", "deck is not running", {}, { why: "rt changes apps through deck, which mattstack.app runs.", next: `open "${trayAppPath(deps.probes.exists)}"` }));
   try {
     printList(deps, json, await listRows(deps, port));
   } catch (err) {
@@ -96,7 +97,7 @@ async function setEnabled(args: string[], deps: AppsDeps, enabled: boolean): Pro
   const verb = enabled ? "apps enable" : "apps disable";
   const name = args.find((a) => !a.startsWith("--"));
   const port = await deckPort(deps);
-  if (port === null) return fail(deps, json, new UserActionableError("deck-not-running", "deck is not running", {}, { why: "rt changes apps through deck, which mattstack.app runs.", next: "open -a mattstack" }));
+  if (port === null) return fail(deps, json, new UserActionableError("deck-not-running", "deck is not running", {}, { why: "rt changes apps through deck, which mattstack.app runs.", next: `open "${trayAppPath(deps.probes.exists)}"` }));
   if (!name) {
     if (process.stdin.isTTY && !json && !process.env.RT_BATCH) {
       try {

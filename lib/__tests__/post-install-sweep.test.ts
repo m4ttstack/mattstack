@@ -215,7 +215,8 @@ describe("runPostInstall — legacy migration sweep", () => {
       `launchctl bootout gui/${process.getuid?.() ?? 0}/com.rt.daemon`,
       `launchctl bootout gui/${process.getuid?.() ?? 0}/com.mattstack.daemon`,
     ]);
-    expect(log.some((l) => l.includes('"mattstack"') && l.startsWith("osascript"))).toBe(true);
+    expect(log).toContain('osascript -e tell application id "com.mattstack.app" to quit');
+    expect(log.some((l) => l.includes('application "mattstack"'))).toBe(false);
     expect(log).toContain("pkill -x mattstack");
     const rmLine = log.find((l) => l.startsWith("rm "))!;
     expect(rmLine).toContain(STALE_MATTSTACK);
@@ -226,6 +227,25 @@ describe("runPostInstall — legacy migration sweep", () => {
     const mattstackBootoutIdx = log.findIndex((l) => l.includes("com.mattstack.daemon"));
     const rmIdx = log.findIndex((l) => l.startsWith("rm "));
     expect(mattstackBootoutIdx).toBeLessThan(rmIdx);
+  }, 20_000);
+
+  test("real install at ~/Applications/horsey.app: removes only the stale ~/Applications/mattstack.app", async () => {
+    const horsey = join(HOME, "Applications", "horsey.app");
+    mkdirSync(STALE_MATTSTACK, { recursive: true });
+    mkdirSync(horsey, { recursive: true });
+    setUpFakes();
+
+    try {
+      await runPostInstall([], { bundleRoot: horsey, applyDeps: fakeApplyDeps() });
+
+      const rms = readLog().filter((l) => l.startsWith("rm "));
+      expect(rms).toHaveLength(1);
+      expect(rms[0]).toContain(STALE_MATTSTACK);
+      expect(existsSync(STALE_MATTSTACK)).toBe(false);
+      expect(existsSync(horsey)).toBe(true);
+    } finally {
+      rmSync(horsey, { recursive: true, force: true });
+    }
   }, 20_000);
 
   test("root === the stale path itself: nothing stale to sweep, only the unconditional bootout fires", async () => {

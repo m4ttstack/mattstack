@@ -3,7 +3,7 @@ import { spawnSync } from "child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
-import { __resetCapturedFlavor, captureProcessFlavor, daemonLabelFor, deckLabelFor, otherFlavor, processFlavor, versionBanner, versionJson } from "../flavor.ts";
+import { __resetCapturedFlavor, bundleIdFor, captureProcessFlavor, daemonLabelFor, deckLabelFor, otherFlavor, processFlavor, versionBanner, versionJson } from "../flavor.ts";
 
 describe("versionBanner", () => {
   const where = { execPath: "/Applications/mattstack.app/Contents/Helpers/rt", sourceDir: "/src/mattstack" };
@@ -121,5 +121,12 @@ describe("versionJson", () => {
   test("carries rt, engine and flavor, in that order", () => {
     expect(versionJson("v2.24.0", "0.31.0", "prod")).toBe('{"rt":"v2.24.0","engine":"0.31.0","flavor":"prod"}');
     expect(versionJson("dev", null, "dev")).toBe('{"rt":"dev","engine":null,"flavor":"dev"}');
+  });
+});
+
+describe("bundleIdFor", () => {
+  test("names each flavor's bundle id, which the rename never changes", () => {
+    expect(bundleIdFor("prod")).toBe("com.mattstack.app");
+    expect(bundleIdFor("dev")).toBe("com.mattstack.app.dev");
   });
 });

@@ -18,7 +18,7 @@ import { isDevModeWrapperContent } from "../../dev-mode.ts";
 import { processFlavor } from "../../flavor.ts";
 import { appBundlePath, linkPath } from "../../deps/resolve.ts";
 import { interceptsOutOfDate, localBinDir, shimReport } from "../../endpoint/shim.ts";
-import { DEV_TRAY_APP_BUNDLE, legacyDirsPresent, legacyTrayAppPaths, orgDirUnder, orgsDirUnder, RT_DIR_LABEL, TRAY_APP_BUNDLE } from "../../rt-paths.ts";
+import { devTrayAppPath, legacyDirsPresent, legacyTrayAppPaths, orgDirUnder, orgsDirUnder, RT_DIR_LABEL, trayAppPath } from "../../rt-paths.ts";
 import { getSetting } from "../../settings/resolve.ts";
 import { detectShellFrom, END_MARKER, MARKER, repairLegacyBlock, shellRcPathFor } from "../../shell-integration.ts";
 import { readHomePushRecord, type HomePushRecord } from "../../home/push-record.ts";
@@ -478,7 +478,7 @@ async function flavorRow(p: Probes): Promise<Row> {
   if (daemonFlavor === cli) {
     return row({ ...base, status: "ready", detail: `${cli} CLI and daemon` });
   }
-  const app = cli === "dev" ? DEV_TRAY_APP_BUNDLE : TRAY_APP_BUNDLE;
+  const app = basename(cli === "dev" ? devTrayAppPath(p.exists) : trayAppPath(p.exists));
   return row({
     ...base,
     status: "invalid",

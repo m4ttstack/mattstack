@@ -24,6 +24,7 @@ import { devUpdateLock, underDevUpdateLock } from "../lib/dev/update-lock.ts";
 import { getKvValue, setKvValueCritical } from "../lib/state/kv-blob.ts";
 import { exitUserError, failureFor, logFailureDetail, UserActionableError } from "../lib/errors.ts";
 import { processFlavor } from "../lib/flavor.ts";
+import { trayAppPath } from "../lib/rt-paths.ts";
 import { getSetting } from "../lib/settings/resolve.ts";
 import { envelope } from "../lib/setup/contract.ts";
 import { createRealProbes } from "../lib/setup/probes.ts";
@@ -177,7 +178,7 @@ function stageRunner(json: boolean, endings: StageEnding[]): StageRunner {
   };
 }
 
-export function devSetupBlocks(r: DevSetupResult): Block[] {
+export function devSetupBlocks(r: DevSetupResult, prodApp: string = trayAppPath()): Block[] {
   if (r.kind === "already") {
     return [out.line("skipped", "This Mac already runs mattstack from your clone", r.clone), out.callout("next", out.cmd("rt dev update"))];
   }
@@ -185,7 +186,7 @@ export function devSetupBlocks(r: DevSetupResult): Block[] {
     out.blank(),
     out.line("done", "You're on the dev app, running your clone", r.clone),
     out.callout("tip", "The dev app's Rebuild menu is for tray changes and needs the maintainers' signing certificate."),
-    out.callout("next", ["Switch back any time: ", out.cmd("open /Applications/mattstack.app")]),
+    out.callout("next", ["Switch back any time: ", out.cmd(`open "${prodApp}"`)]),
   ];
 }
 
