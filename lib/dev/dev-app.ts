@@ -1,7 +1,7 @@
 import { join } from "path";
 import { UserActionableError } from "../errors.ts";
 import { DEV_APP_PATH, swapDevApp, type AppSwapSeams } from "../release/app-swap.ts";
-import { DEV_TRAY_APP_BUNDLES, installedTrayAppPath } from "../rt-paths.ts";
+import { DEV_TRAY_APP_BUNDLES, devTrayAppPath, installedTrayAppPath } from "../rt-paths.ts";
 import type { Probes } from "../setup/probes.ts";
 
 export const DEV_RELEASE_REPO = "m4ttstack/mattstack";
@@ -75,12 +75,7 @@ export interface InstalledDevApp {
   releaseBuild: boolean;
 }
 
-/** The installed dev app under either name, else where a fresh one goes. */
-function installedDevAppPath(p: Probes): string {
-  return installedTrayAppPath("dev", p.exists) ?? DEV_APP_PATH;
-}
-
-export async function readInstalledDevApp(p: Probes, appPath: string = installedDevAppPath(p)): Promise<InstalledDevApp | null> {
+export async function readInstalledDevApp(p: Probes, appPath: string = devTrayAppPath(p.exists)): Promise<InstalledDevApp | null> {
   const plist = join(appPath, "Contents", "Info.plist");
   if (!p.exists(plist)) return null;
   const read = (key: string) => p.exec(["plutil", "-extract", key, "raw", "-o", "-", plist], { timeoutMs: 5000 });

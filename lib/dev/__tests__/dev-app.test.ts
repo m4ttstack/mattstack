@@ -149,6 +149,12 @@ describe("installDevAppFromRelease", () => {
     expect(swaps.some((c) => c.endsWith(" /Applications/mattstack-dev.app"))).toBe(false);
     expect(p.calls.exec.some((a) => a[0] === "ditto" && a[2] === "/Applications/mattstack-dev.app")).toBe(false);
   });
+  test("a zip holding both names installs horsey-dev.app", async () => {
+    const p = fakeProbes({ files: { "/scratch/unpacked/horsey-dev.app/Contents/Info.plist": "", "/scratch/unpacked/mattstack-dev.app/Contents/Info.plist": "" }, exec: shaOk });
+    const { s } = swapSeams(p);
+    await installDevAppFromRelease(s as never, chosen);
+    expect(p.calls.exec).toContainEqual(["ditto", "/scratch/unpacked/horsey-dev.app", "/Applications/mattstack-dev.app"]);
+  });
   test("a zip holding neither name is incomplete", async () => {
     const p = fakeProbes({ files: { "/scratch/unpacked/other.app/Contents/Info.plist": "" }, exec: shaOk });
     const { s } = swapSeams(p);

@@ -8,4 +8,9 @@ public enum StagedDevApp {
     public static func path(root: String, exists: (String) -> Bool) -> String? {
         names.map { "\(root)/staged/\($0)" }.first(where: exists)
     }
+
+    /// Where `dev-app-stage.ts` stages a build today, under the old name.
+    public static func writtenPath(root: String) -> String {
+        "\(root)/staged/\(names[1])"
+    }
 }
