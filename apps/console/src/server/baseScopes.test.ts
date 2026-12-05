@@ -235,6 +235,19 @@ describe('orgScopeFor', () => {
     });
   });
 
+  it('walks past a team folder named teams', async () => {
+    expect(
+      await orgScopeFor(
+        '/o/acme/mattstack/teams/teams/plugin',
+        repoRoot,
+        resolves([
+          '/o/acme/mattstack/teams/teams/plugin',
+          '/o/acme/mattstack/org',
+        ])
+      )
+    ).toEqual({ top: 'mattstack/org' });
+  });
+
   it('is null when the org folder does not resolve', async () => {
     expect(await orgScopeFor(packDir, repoRoot, resolves([]))).toBeNull();
   });
@@ -348,5 +361,30 @@ describe('mapDiffPaths', () => {
         toOrgCoordinate(p, scope)
       )
     ).toBe('diff --git a/org:a b/c.md b/org:a b/c.md');
+  });
+
+  it('maps the rename lines of a moved file', () => {
+    const from = 'mattstack/org/notes/old.md';
+    const to = 'mattstack/org/notes/new.md';
+    expect(
+      mapDiffPaths(
+        [
+          `diff --git a/${from} b/${to}`,
+          'similarity index 100%',
+          `rename from ${from}`,
+          `rename to ${to}`,
+          '',
+        ].join('\n'),
+        p => toOrgCoordinate(p, scope)
+      )
+    ).toBe(
+      [
+        'diff --git a/org:notes/old.md b/org:notes/new.md',
+        'similarity index 100%',
+        'rename from org:notes/old.md',
+        'rename to org:notes/new.md',
+        '',
+      ].join('\n')
+    );
   });
 });

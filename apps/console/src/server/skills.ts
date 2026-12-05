@@ -1489,18 +1489,18 @@ export function mountSkills(
         const repoRoot = root.stdout.trim();
         const scope =
           files.length > 0 ? files.join(' ') : verb ? `skills/${verb}` : '.';
-        // A block's files name exactly what to log; the verb's base folders
-        // would widen it back to the whole skill.
-        const baseScopes =
-          files.length > 0
-            ? []
-            : await baseScopesOf(pack, packDir, verb ?? null, repoRoot);
         // Only the whole-pack view widens to the org folder, which holds
-        // every base fill folder above.
+        // every base fill folder.
         const org =
           files.length === 0 && !verb
             ? await orgScopeFor(packDir, repoRoot, realpath)
             : null;
+        // A block's files name exactly what to log; the verb's base folders
+        // would widen it back to the whole skill.
+        const baseScopes =
+          files.length > 0 || org
+            ? []
+            : await baseScopesOf(pack, packDir, verb ?? null, repoRoot);
         const basePathspecs = org
           ? [orgPathspec(org)]
           : baseScopes.map(basePathspec);

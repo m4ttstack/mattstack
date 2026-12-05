@@ -68,6 +68,54 @@ describe('org pathspecs against a real checkout', () => {
     ]);
   });
 
+  it('keeps secret content out of the content diff, quotePath off', () => {
+    const diff = gitAt(
+      join(repo, 'mattstack/teams/acme/plugin'),
+      '-c',
+      'core.quotePath=false',
+      'diff',
+      '--no-color',
+      'HEAD~1',
+      'HEAD',
+      '--',
+      orgPathspec(scope),
+      ...secretExcludes(scope)
+    );
+    expect(diff).toContain('+{"b":2}');
+    expect(diff).not.toContain('"a":');
+  });
+
+  it('names a dirty secret, and diffs none of it, in the working range', () => {
+    write('mattstack/org/secrets/rt.json', '{"a":3}\n');
+    try {
+      const pack = join(repo, 'mattstack/teams/acme/plugin');
+      const content = gitAt(
+        pack,
+        'diff',
+        '--no-color',
+        'HEAD',
+        '--',
+        orgPathspec(scope),
+        ...secretExcludes(scope)
+      );
+      const names = gitAt(
+        pack,
+        'diff',
+        '--name-only',
+        '-z',
+        'HEAD',
+        '--',
+        ...secretPathspecs(scope)
+      );
+      expect(content).toBe('');
+      expect(names.split('\0').filter(Boolean)).toEqual([
+        'mattstack/org/secrets/rt.json',
+      ]);
+    } finally {
+      git('checkout', '--', 'mattstack/org/secrets/rt.json');
+    }
+  });
+
   it('names only the secret folders', () => {
     expect(changed(secretPathspecs(scope))).toEqual([
       'mattstack/org/secrets/rt.json',

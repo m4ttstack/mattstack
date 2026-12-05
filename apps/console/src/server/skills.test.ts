@@ -1414,6 +1414,15 @@ describe('skills history route: the org folder', () => {
     });
   });
 
+  it('reads no composition when the org folder covers the base fills', async () => {
+    const rt = acmeRt();
+    const app = mountGit(rt.run, acmeGit().run, noManifest, sameRealpath);
+
+    await app.request('/api/skills/history?pack=acme');
+
+    expect(rt.calls.some(argv => argv.includes('composition'))).toBe(false);
+  });
+
   it('lists an org-only commit in a team that binds no base fill', async () => {
     const git = acmeGit({
       log: acmeLog([REVIEW_COMMON, 'mattstack/org/settings.org.jsonc']),

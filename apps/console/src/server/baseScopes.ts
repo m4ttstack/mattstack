@@ -89,10 +89,11 @@ export function toBaseCoordinate(
 }
 
 const FILE_PAIR = 'diff --git ';
-const PREFIXED_HEADER = /^(--- a\/|\+\+\+ b\/)(.*)$/;
+const PREFIXED_HEADER =
+  /^(--- a\/|\+\+\+ b\/|rename from |rename to |copy from |copy to )(.*)$/;
 
 /** Rewrites the file headers of a repo-path diff (`diff --git`, `--- a/`,
-    `+++ b/`) through `coordinate`. Only lines between a `diff --git` and its
+    `+++ b/`, rename and copy lines) through `coordinate`. Only lines between a `diff --git` and its
     first `@@` are headers: a body line can carry the same text. */
 export function mapDiffPaths(
   diff: string,
@@ -162,10 +163,12 @@ export async function orgScopeFor(
   const start = await realpath(packDir).catch(() => packDir);
   for (let dir = start; inside(dir, repoRoot) && dir !== repoRoot;) {
     if (basename(dir) === 'teams') {
+      // A team can itself be named `teams`, so a miss keeps walking up.
       const org = await realpath(join(dirname(dir), 'org')).catch(() => null);
-      if (!org) return null;
-      const top = relative(repoRoot, org);
-      return outsideRepo(top) ? null : { top: top.split(sep).join('/') };
+      if (org) {
+        const top = relative(repoRoot, org);
+        return outsideRepo(top) ? null : { top: top.split(sep).join('/') };
+      }
     }
     dir = dirname(dir);
   }
