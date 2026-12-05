@@ -355,13 +355,15 @@ Its icon is two rearing horses facing each other, one cyan and one amber
 that day). The art is Matt's PNG traced onto a 15px grid, one cell per
 block: 81 x 51 cells in the brand colours, solid visors, one-cell eyes,
 square sparkles, the amber horse's pale sparkles in the new gold #f2b632.
-It lives in `brand/horsey/explorations/stable-rearing/` (`stable-rearing.svg`,
-its cell grid, and the source PNG). The tile behind it is not picked yet:
-stable's dark tile (#1a1b26 to #0e0f18) or horsey's beige #f4f2ee. Once
-it is, `brand/horsey/exports/stable/make-stable-icon.py` renders
-`AppIcon.appiconset` and `stable.icns` from this art. From 256 px up the
-art scales by whole pixels; below that it is scaled smoothly and reads as
-two coloured shapes.
+Matt's later picks (same day): the manes and tails are cream #f4f1eb in
+place of slate, the hooves light slate #9aa3b0, and the tile slate blue
+(#34405a to #222b3f), all chosen from mocks. The traced source stays in
+`brand/horsey/explorations/stable-rearing/`; the final cell grid, colours
+baked in, is `brand/horsey/exports/stable/stable.grid`, and
+`make-stable-icon.py` beside it renders `AppIcon.appiconset` and
+`stable.icns` from it. From 128 px up the art scales by whole pixels;
+below that it is scaled smoothly. The home site's `assets/stable.png` is
+the 512 px render.
 
 Done on this branch: the icon set, and the home site's section, which
 says stable and shows the icon (its download still points at
