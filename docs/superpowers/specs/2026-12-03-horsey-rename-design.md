@@ -124,8 +124,8 @@ up as `horsey.app`. The self-rename on launch is the approach.
   fetched for deltas still count; `lib/release/verify.ts`; the DMG volume
   name in `make-dmg.sh`. The "assert release assets are complete" step
   stays, since the release globs don't fail on no match.
-- The executable inside the bundle (`CFBundleExecutable`, today
-  `mattstack` and `mattstack-dev`): see the open question at the end.
+- The executable inside the bundle (`CFBundleExecutable`) stays
+  `mattstack` and `mattstack-dev` (Matt, 2026-12-04).
 
 ### Self-rename on first launch
 
@@ -466,7 +466,7 @@ finds the app by name. fast-browser's launcher check matches any
 `*.app/Contents/Helpers/`, so `Contents/Helpers` keeps its name. Text that
 names the product: fast-browser's `doctor` ("belongs to mattstack.app",
 `lib/commands/doctor.mjs:731,732,755`, README and tests), and the fork
-labels (see the open question at the end). The claimview team's settings
+labels, which stay (Matt, 2026-12-04). The claimview team's settings
 key `github.com/m4ttstack/mattstack` (`teams/claimview/settings.team.jsonc`)
 is covered under "Repo".
 
@@ -510,8 +510,8 @@ Chrome Web Store publish.
   checkout's `origin` URL changes, and git keeps working through the
   redirect, so without help everyone stays on the old key while fresh
   clones start empty under the new one, and the chat room splits
-  (`#mattstack` and `#horsey`; the room comes from the identity). See the
-  open question at the end.
+  (`#mattstack` and `#horsey`; the room comes from the identity). Settled
+  under "Decided 2026-12-04" at the end.
 
 ### Release 1 order
 
@@ -589,23 +589,19 @@ deploy is `bunx wrangler pages deploy dist --project-name mattstack-dev
 - Cron to Notion Calendar: a shipped rename through auto-update, method
   unpublished.
 
-## Open questions (2026-12-04)
-
-These change what gets built and are Matt's:
+## Decided 2026-12-04 (Matt)
 
 - **The executable name** inside the bundle stays `mattstack` (and
-  `mattstack-dev`), or becomes `horsey`. It shows in `ps` and in some
-  system panels. Keeping it keeps `pkill -x`, `TRAY_APP_NAME` and the
-  bundle checks as they are.
+  `mattstack-dev`). `pkill -x`, `TRAY_APP_NAME` and the bundle checks keep
+  working as they are.
 - **Repo identity after the rename**: setup rewrites each checkout's
-  `origin` from `m4ttstack/mattstack` to `m4ttstack/horsey`, so everyone
-  re-keys together; or each checkout re-keys whenever its owner changes the
-  remote.
-- **The chat room** follows the identity and becomes `#horsey`, or stays
-  `#mattstack`.
-- **Fork labels**: "mattstack fork" (superpowers, herdr-ms READMEs) and
-  flock's "mattstack build" of herdr either stay, mattstack as the
-  publisher, or become horsey.
+  `origin` from `m4ttstack/mattstack` to `m4ttstack/horsey`, so every
+  machine moves to the new key together. `rt repos reidentify` then moves
+  the stored state, and team `repos.<identity>` sections (the claimview key
+  included) move with the same release.
+- **The chat room** follows the identity and becomes `#horsey`.
+- **Fork labels** stay: "mattstack fork" and "the mattstack build" name
+  the publisher, like the `@mattstack` npm scope.
 
 ## Left to the builder
 
