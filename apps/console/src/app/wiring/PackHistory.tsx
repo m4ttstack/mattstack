@@ -15,7 +15,7 @@ import { navigate } from 'wouter/use-browser-location';
 import { StepLoader, useStepLoading } from '../StepLoader';
 import { CommitDiff, filesOf, type DiffFile } from './CommitDiff';
 import { useConfirmCompile } from './graph/confirmCompile';
-import { foldVersionOnly } from './graph/model/foldHistory';
+import { foldRuns, isSnapshot } from './graph/model/foldHistory';
 import { UnsyncedActions, useUnsyncedSummary } from './graph/UnsyncedBanner';
 import { isOrgPath } from './orgPaths';
 import classes from './PackHistory.module.css';
@@ -200,7 +200,9 @@ export function HistorySidebar({ pack }: { pack: string }) {
       if (unsynced > 0) write({ commits: [WORKING] });
       else {
         const opening =
-          commits.find(commit => !commit.versionOnly) ?? commits[0];
+          commits.find(
+            commit => !commit.versionOnly && !isSnapshot(commit.subject)
+          ) ?? commits[0];
         if (opening) write({ commits: [opening.sha] });
       }
     }
@@ -244,11 +246,17 @@ export function HistorySidebar({ pack }: { pack: string }) {
 
   // Only what a fold would hide folds: a commit kept in view is a row in its
   // own place and splits the run around it.
-  const rows = foldVersionOnly(
+  const rows = foldRuns(
     commits.map(commit => ({
       sha: commit.sha,
       commit,
-      versionOnly: commit.versionOnly && !inView.has(commit.sha),
+      fold: inView.has(commit.sha)
+        ? null
+        : isSnapshot(commit.subject)
+          ? ('snapshot' as const)
+          : commit.versionOnly
+            ? ('version' as const)
+            : null,
     }))
   );
 
@@ -431,7 +439,9 @@ export function HistorySidebar({ pack }: { pack: string }) {
                       size={14}
                     />
                     <span className={classes.foldLabel}>
-                      {folded.length} version-only commits
+                      {folded.length}{' '}
+                      {row.reason === 'snapshot' ? 'snapshot' : 'version-only'}{' '}
+                      commits
                     </span>
                     <span className={classes.foldToggle}>
                       {shown ? 'Hide' : 'Show'}
@@ -603,6 +613,11 @@ export function HistoryMain({
                   onStart={onCompile}
                 />
               ) : null
+            }
+            note={
+              range.to === WORKING && files.some(file => isOrgPath(file.path))
+                ? 'Org changes are pushed by the daemon, not by Publish.'
+                : null
             }
             files={files}
             file={openFile}

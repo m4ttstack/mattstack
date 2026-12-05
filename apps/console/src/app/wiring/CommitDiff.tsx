@@ -65,6 +65,8 @@ export interface CommitDiffProps {
   title?: string;
   /** Controls at the head's end, for a range a person can act on. */
   actions?: ReactNode;
+  /** A line under the head about the range as a whole. */
+  note?: ReactNode;
   files: DiffFile[];
   /** The file the tree has open; null while the diff loads. */
   file: DiffFile | null;
@@ -80,6 +82,7 @@ export function CommitDiff({
   to,
   title,
   actions = null,
+  note = null,
   files,
   file,
   truncated,
@@ -99,6 +102,11 @@ export function CommitDiff({
         )}
         {actions && <span className={classes.actions}>{actions}</span>}
       </div>
+      {note && (
+        <div className={classes.note} data-testid="diff-note">
+          {note}
+        </div>
+      )}
       <ScrollArea
         className={classes.scroll}
         scrollbars="y"

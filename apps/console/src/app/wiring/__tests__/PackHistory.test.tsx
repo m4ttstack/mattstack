@@ -327,6 +327,13 @@ describe('the Changes sidebar: version-only commits', () => {
     versionOnly: false,
   });
   const [S1, S2, S3] = [stamp(4), stamp(3), stamp(2)];
+  const snap = (n: number, subject: string) => ({
+    sha: `e${n}`.padEnd(40, String(n)),
+    shortSha: `e${n}`.padEnd(7, String(n)),
+    subject,
+    authoredAt: `2026-10-2${n}T12:00:00Z`,
+    versionOnly: false,
+  });
 
   beforeEach(() => {
     historyCommits.current = [real(NEWEST), S1, S2, S3, real(OLDEST)];
@@ -337,6 +344,23 @@ describe('the Changes sidebar: version-only commits', () => {
       .getAllByTestId(/^(commit|fold)-/)
       .map(row => row.dataset.testid)
       .filter(id => id !== 'commit-working');
+
+  it("folds a run of the daemon's snapshots apart from version-only commits", () => {
+    const [P1, P2] = [
+      snap(6, 'snapshot: mattstack'),
+      snap(5, 'snapshot (manual): mattstack'),
+    ];
+    historyCommits.current = [real(NEWEST), P1, P2, S1, S2, real(OLDEST)];
+    at(`?tab=history&pack=acme&commits=${OLDEST.sha}`);
+    renderWithProviders(<HistorySidebar pack="acme" />);
+
+    expect(screen.getByTestId(`fold-${P1.shortSha}`)).toHaveTextContent(
+      '2 snapshot commits'
+    );
+    expect(screen.getByTestId(`fold-${S1.shortSha}`)).toHaveTextContent(
+      '2 version-only commits'
+    );
+  });
 
   it('keeps the from end of the diff as its own row, and folds only the rest of the run', async () => {
     at(`?tab=history&pack=acme&commits=${NEWEST.sha}`);
@@ -414,6 +438,18 @@ describe('the Changes sidebar: version-only commits', () => {
     expect(screen.getByTestId(`fold-${S2.shortSha}`)).toHaveTextContent(
       '2 version-only commits'
     );
+  });
+
+  it("opens past the daemon's snapshots on the newest real commit", async () => {
+    historyCommits.current = [
+      snap(6, 'snapshot: mattstack'),
+      snap(5, 'snapshot: mattstack'),
+      real(MIDDLE),
+      real(OLDEST),
+    ];
+    renderWithProviders(<HistorySidebar pack="acme" />);
+
+    await waitFor(() => expect(commitsInUrl()).toBe(MIDDLE.sha));
   });
 
   it('does not fold a single commit left hidden', () => {
@@ -554,5 +590,32 @@ describe('the Changes tab: org changes', () => {
       'Content hidden: org secrets never show here.'
     );
     expect(screen.queryByTestId('patch-view')).not.toBeInTheDocument();
+  });
+
+  it('says the daemon pushes org changes when the unsynced changes hold some', () => {
+    summary.current = { count: 1, trial: null };
+    hiddenFiles.current = ['org:secrets/rt.json'];
+    at(`?tab=history&pack=acme&commits=${WORKING}`);
+    renderWithProviders(<HistoryMain pack="acme" height="600px" />);
+
+    expect(screen.getByTestId('diff-note')).toHaveTextContent(
+      'Org changes are pushed by the daemon, not by Publish.'
+    );
+  });
+
+  it('leaves the note off unsynced changes with no org files', () => {
+    summary.current = { count: 1, trial: null };
+    at(`?tab=history&pack=acme&commits=${WORKING}`);
+    renderWithProviders(<HistoryMain pack="acme" height="600px" />);
+
+    expect(screen.queryByTestId('diff-note')).not.toBeInTheDocument();
+  });
+
+  it('leaves the note off a commit that holds org files', () => {
+    hiddenFiles.current = ['org:secrets/rt.json'];
+    at(`?tab=history&pack=acme&commits=${NEWEST.sha}`);
+    renderWithProviders(<HistoryMain pack="acme" height="600px" />);
+
+    expect(screen.queryByTestId('diff-note')).not.toBeInTheDocument();
   });
 });
