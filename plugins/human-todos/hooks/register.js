@@ -2054,7 +2054,7 @@ async function report($, todo, outcome) {
     $.ui.log(`could not send #${todo.id} to the agent`, { to: "debug" });
     $.ui.toast(`Could not tell the agent about #${todo.id}`);
   };
-  if (outcome.kind === "message") {
+  if (outcome.kind === "message" && !outcome.done) {
     const sent = await submit($, text).catch(() => ({ drop: "failed" }));
     if ("drop" in sent && sent.drop !== undefined) {
       warn();
@@ -2068,6 +2068,16 @@ async function report($, todo, outcome) {
   await syncSpinner($);
   if (outcome.kind === "skipped") {
     await addNotice($, `[${TITLE}] ${text}`);
+    return true;
+  }
+  if (outcome.kind === "message") {
+    tell($, text).then(async (isTold) => {
+      if (isTold)
+        return;
+      $.ui.log(`could not send #${todo.id} to the agent`, { to: "debug" });
+      await addNotice($, `[${TITLE}] ${text}`);
+      $.ui.toast(`Could not tell the agent about #${todo.id} yet; your message goes with the next prompt`);
+    }).catch(warn);
     return true;
   }
   submit($, text).then((sent) => {
