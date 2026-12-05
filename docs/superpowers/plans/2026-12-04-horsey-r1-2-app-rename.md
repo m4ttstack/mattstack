@@ -2,21 +2,22 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans (Native, or its Native with reviews variant) to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** The build ships `horsey.app` / `horsey-dev.app`, the release assets are `horsey-<version>.*`, and an installed `mattstack.app` renames itself to `horsey.app` on its first launch after updating, keeping its login item, agents, permissions, Dock tile and rt link.
+**Goal:** The build ships `horsey.app` / `horsey-dev.app`, the release assets are `horsey-<version>.*`, and an installed `mattstack.app` renames itself to `horsey.app` on its first launch after updating, keeping its login item, agents, permissions, Dock tile, `~/.local/bin` links and launch intent.
 
-**Architecture:** build.sh separates the bundle's file name (horsey) from its executable (mattstack). Release packaging moves to the new asset names in one task; dev builds keep publishing under the old names (the bridge) so old dev apps still find them. A pure Swift planner decides whether to rename; a small executor runs before `NSApplication`, moves the bundle (with admin authorization when the folder needs it), relaunches and leaves a marker file; the relaunched app reads the marker and repairs the setting, the rt link, LaunchServices, the agents and the Dock tile before anything reads them.
+**Architecture:** build.sh separates the bundle's file name (horsey) from its executable (mattstack). Release packaging and rt's updater move to the new asset names; dev builds keep publishing under the old names (the bridge). The rename runs first thing in `applicationDidFinishLaunching`, where the launch origin and link are readable: a pure planner decides, the executor moves the bundle (with admin authorization when the folder needs it) and relaunches it carrying the origin and link. Every launch compares its bundle path with the last one it recorded; a change (this rename, a Finder rename, a move) repairs the `~/.local/bin` links, LaunchServices, the agents and the Dock tile before the flavor plan reads them.
 
-**Tech Stack:** bash (`rt-tray/build.sh`, `check-bundle.sh`, `scripts/release/*`, `rt-tray/vm`), GitHub Actions, Bun + TypeScript, Swift (`Check` harness).
+**Tech Stack:** bash (`rt-tray/build.sh`, `check-bundle.sh`, `scripts/release/*`, `rt-tray/vm`), GitHub Actions, Bun + TypeScript, Swift (`Check` harness: `cd rt-tray && swift run mattstack-checks <filter>`).
 
-**Spec:** `docs/superpowers/specs/2026-12-03-horsey-rename-design.md` ("App identity", "Self-rename on first launch", "Release 1 order"). Plan 1 (`2026-12-04-horsey-r1-1-either-name.md`) must have shipped in release A.
+**Spec:** `docs/superpowers/specs/2026-12-03-horsey-rename-design.md` ("App identity", "Self-rename on first launch", "Release 1 order"). Plan 1 (`2026-12-04-horsey-r1-1-either-name.md`) shipped in release A.
 
 ## Global Constraints
 
 - Bundle file names: `horsey.app` (prod), `horsey-dev.app` (dev). `CFBundleName` and `CFBundleDisplayName`: `horsey`, `horsey-dev`. `CFBundleExecutable` stays `mattstack` / `mattstack-dev`. Bundle ids, daemon and deck labels, the notary profile and keychain names do not change.
 - Release assets: `horsey-<version>.dmg`, `horsey-<version>.zip`; DMG volume name `horsey`.
-- Dev bridge: dev builds publish as `mattstack-dev-<version>.zip` holding `mattstack-dev.app`, and stage as `~/.mattstack/rt/dev-app/staged/mattstack-dev.app`, until release 2.
-- The self-rename fires only when all hold: the running bundle's file name is exactly `mattstack.app` (prod) or `mattstack-dev.app` (dev); the launch is a user session (the process's security session has graphic access: `SessionGetInfo(callerSecuritySession, …)` reports `sessionHasGraphicAccess`; a login-item launch counts, an ssh or headless launch does not); the path is not translocated or on `/Volumes/` (`LaunchGuard.isTranslocatedOrOnRemovableVolume`); no `horsey.app` / `horsey-dev.app` sits beside it.
-- Never build, sign, install or launch an app bundle while implementing (AGENTS.md "Operating on this machine"). The Swift work is proven by checks and `swift build`; the bundle by CI and the VM gate.
+- Dev bridge: dev builds publish as `mattstack-dev-<version>.zip` holding `mattstack-dev.app`, and stage as `~/.mattstack/rt/dev-app/staged/mattstack-dev.app`, until release 2. Dev publishing needs an unlocked Mac (notary profile), so the `dev-publish` leg runs by hand on Matt's Mac for each release in the bridge.
+- The rename fires only when all hold: the bundle's file name is exactly `mattstack.app` (prod) or `mattstack-dev.app` (dev); the process's security session has graphic access (`SessionGetInfo(callerSecuritySession, nil, &attrs)` reports `sessionHasGraphicAccess`; a login-item launch counts, ssh or headless does not); the path is not translocated or under `/Volumes/` (`LaunchGuard.isTranslocatedOrOnRemovableVolume`); no `horsey.app` / `horsey-dev.app` sits beside it.
+- It runs at the top of `applicationDidFinishLaunching`, not before `NSApplication` as the spec first said: only there are the launch origin (`TrayLaunchOrigin.current`) and the launch link (`TrayLaunchOrigin.launchURL`) readable, and the relaunch must carry both, or a login-item launch would come back as a user launch and take the Mac from the other flavor (`FlavorLaunch.plan`). It runs before anything else there: before the translocation alert, `FlavorLaunch.plan`, services and `SMAppService.mainApp` registration.
+- Never build, sign, install or launch an app bundle while implementing (AGENTS.md "Operating on this machine"). Swift is proven by checks and `swift build`; the bundle by CI and the VM.
 - Swift check files must not contain `launchctl`, `pkill`, `tccutil`, `osascript`, `/usr/bin/open` or `SystemCommandRunner(`; new files go in `allChecks`.
 - `SUFeedURL` moves in plan 4 (it names the repo), not here.
 - Editing a skill (Task 10): load `superpowers:writing-skills` and `mattstack:editing-skills` first.
@@ -24,128 +25,149 @@
 
 ## Review Focus
 
-- A user who declines the admin prompt: the app runs in place as `mattstack.app`, says so once (Task 7), and asks again at the next launch of a newer version, not every launch.
-- The relaunch fails (the `open -n` exits non-zero, or the new path never starts): the bundle moves back to `mattstack.app`, the marker is removed, and the app carries on in place.
-- The first launch after a rename runs with no network and no deck: every repair (setting, link, lsregister, agents, Dock) still runs, and a later `rt setup update` failure does not undo them.
-- A Dock with no pinned tile for the app: the Dock plist is not written and the Dock is not restarted.
-- A launch with no GUI session (over ssh, or a headless CI runner): it skips without prompting, and the next launch in a user session renames.
+- A user who declines the admin prompt: the app runs in place as `mattstack.app`, says so once, and asks again only after the next update, not every launch. The same holds after a failed move.
+- The relaunch fails (`open -n` exits non-zero): the bundle moves back to `mattstack.app`, the record says `failed`, and this process carries on in place with its original origin.
+- A login-item launch of the prod app on a Mac the dev app owns: the renamed app comes back as a login-item launch and stands down, as the unrenamed one would have.
+- One repair step failing (lsregister missing, the Dock plist unreadable): the later repair steps still run, and the last-path record still moves to the new path.
+- A rename that lands on a later launch at the same version (the first launch was over ssh, translocated or blocked): the repairs still run, because they key on the path change, not on a version change.
 
 ---
 
 ### Task 1: build.sh ships horsey.app with the mattstack executable
 
 **Files:**
-- Modify: `rt-tray/build.sh:36-46,107-109,160,423-424,620-628`, `rt-tray/Info.plist:7-14`, `rt-tray/project.yml` (display and bundle names only), `rt-tray/check-bundle.sh:45-65,108-130,175-177,393,501`, `.gitignore:14-15`
+- Modify: `rt-tray/build.sh:36-46,107-109,160,423-424,620-628`, `rt-tray/Info.plist:7-14`, `rt-tray/project.yml` (display and bundle names only), `rt-tray/check-bundle.sh:45-65,108-130,175-177,393,501`, `.gitignore:14-15`, `scripts/ci/mac-runner/install.sh:29` (the bundled-bun fallback tries `/Applications/horsey.app` then `/Applications/mattstack.app`)
 - Modify: `lib/rt-paths.ts:364-368` (`TRAY_APP_BUNDLE`, `DEV_TRAY_APP_BUNDLE`), `lib/release/app-swap.ts` (`PROD_APP_PATH`, `DEV_APP_PATH` defaults)
 - Test: `lib/__tests__/rt-paths.test.ts:322-358`, `lib/release/__tests__/app-swap.test.ts`
 
 **Interfaces:**
-- Produces: build.sh variables `BUNDLE_NAME` (`horsey`, `horsey-dev`) for the `.app` file, `APP_NAME` (`mattstack`, `mattstack-dev`) for the executable, `DISPLAY_NAME` (`horsey`, `horsey-dev`). Info.plist: `CFBundleExecutable=@@APP_NAME@@`, `CFBundleName=@@DISPLAY_NAME@@`, `CFBundleDisplayName=@@DISPLAY_NAME@@`. `check_identity <app> <bundle id> <exe> <display name> <daemon label> <dev>`. `TRAY_APP_BUNDLE = "horsey.app"`, `DEV_TRAY_APP_BUNDLE = "horsey-dev.app"`; `PROD_APP_PATH = "/Applications/horsey.app"`, `DEV_APP_PATH = "/Applications/horsey-dev.app"`.
+- Produces: build.sh `BUNDLE_NAME` (`horsey`, `horsey-dev`) for the `.app` file, `APP_NAME` (`mattstack`, `mattstack-dev`) for the executable, `DISPLAY_NAME` (`horsey`, `horsey-dev`). Info.plist: `CFBundleExecutable=@@APP_NAME@@`, `CFBundleName=@@DISPLAY_NAME@@`, `CFBundleDisplayName=@@DISPLAY_NAME@@`. `check_identity <app> <bundle id> <exe> <display name> <daemon label> <dev>`. `TRAY_APP_BUNDLE = "horsey.app"`, `DEV_TRAY_APP_BUNDLE = "horsey-dev.app"`; `PROD_APP_PATH = "/Applications/horsey.app"`, `DEV_APP_PATH = "/Applications/horsey-dev.app"`.
 
-- [ ] **Step 1: Write the failing tests**: the rt-paths pins read the new shipped names (the lists from plan 1 stay); the app-swap defaults read the new paths.
+- [ ] **Step 1: Write the failing tests**: the rt-paths pins read the new shipped names (plan 1's lists stay); the app-swap defaults read the new paths.
 - [ ] **Step 2: Run them to see them fail.** `bun test lib/__tests__/rt-paths.test.ts lib/release/__tests__/app-swap.test.ts`
-- [ ] **Step 3: Implement.** `APP_BUNDLE="$SCRIPT_DIR/$BUNDLE_NAME.app"`. project.yml keeps `PRODUCT_NAME: mattstack` / `mattstack-dev` (it only compiles in CI; changing it renames the executable) and sets `CFBundleName` and `CFBundleDisplayName` to `horsey` / `horsey-dev`. Install mode: `pkill -f "\.app/Contents/MacOS/$APP_NAME\$"` and its pgrep wait; the destination is whichever of `$INSTALL_DIR/$BUNDLE_NAME.app` and `$INSTALL_DIR/<old name>.app` exists, else the new name (the same rule as plan 1's updater); then `open` it. `check-bundle.sh`'s `PROD=`/`DEV=` and `rm -rf` use the new names; the `$exe` comparisons at 393 and 501 keep the executable names; display-name assertions take the new 4th argument.
-- [ ] **Step 4: Run the tests**, `bunx tsc --noEmit -p .`, and `bash -n rt-tray/build.sh rt-tray/check-bundle.sh`. CI's bundle job runs `check-bundle.sh`.
+- [ ] **Step 3: Implement.** `APP_BUNDLE="$SCRIPT_DIR/$BUNDLE_NAME.app"`. project.yml keeps `PRODUCT_NAME: mattstack` / `mattstack-dev` (CI compile only; changing it renames the executable) and sets `CFBundleName` and `CFBundleDisplayName` to `horsey` / `horsey-dev`. Install mode: `pkill -f "\.app/Contents/MacOS/$APP_NAME\$"` and its pgrep wait; the destination is whichever of `$INSTALL_DIR/$BUNDLE_NAME.app` and the old name exists, else the new name (plan 1's updater rule). `check-bundle.sh`'s `PROD=`/`DEV=` and `rm -rf` use the new names; the `$exe` comparisons at 393 and 501 keep the executable names; display-name assertions take the new 4th argument.
+- [ ] **Step 4: Run the tests**, `bunx tsc --noEmit -p .`, and `bash -n rt-tray/build.sh rt-tray/check-bundle.sh scripts/ci/mac-runner/install.sh`. CI's bundle job runs `check-bundle.sh`.
 - [ ] **Step 5: Commit** `build: ship horsey.app with the mattstack executable`
 
-### Task 2: Release packaging uses the horsey asset names
+### Task 2: Release packaging and rt's updater use the horsey asset names
 
 **Files:**
 - Modify: `.github/workflows/release.yml:281-445` (step names, bundle paths, zip, dmg, cleanroom, notarize, checksums glob at 385, asserts at 419-420, release globs at 444-445)
-- Modify: `scripts/release/appcast.sh:34-36,118-124`, `scripts/release/make-dmg.sh:3,40`, `lib/release/verify.ts:68-71`, `scripts/e2e-cleanroom.sh:6-7,40-53`
-- Test: `scripts/__tests__/release-appcast.test.ts`, `lib/release/__tests__/verify.test.ts:33-47`
+- Modify: `scripts/release/appcast.sh:34-36,118-124`, `scripts/release/make-dmg.sh:3,40`, `lib/release/verify.ts:68-71`, `scripts/e2e-cleanroom.sh:6-7,40-53`, `lib/release/update-machine.ts:409-418` (the DMG name)
+- Test: `scripts/__tests__/release-appcast.test.ts`, `lib/release/__tests__/verify.test.ts:33-47`, `lib/release/__tests__/update-machine.test.ts`
 
 **Interfaces:**
-- Produces: `requiredAssetNames(tag)` returns `horsey-<v>.dmg`, `horsey-<v>.zip`, `appcast.xml`, `SHA256SUMS`. `appcast.sh` requires exactly one `horsey-*.zip`; `zip_build` strips `horsey-` or `mattstack-` (old enclosures fetched for deltas keep their build number).
+- Produces: `requiredAssetNames(tag)` returns `horsey-<v>.dmg`, `horsey-<v>.zip`, `appcast.xml`, `SHA256SUMS`. `appcast.sh` requires exactly one `horsey-*.zip`; `zip_build` strips `horsey-` or `mattstack-`. `runProdAppLeg` downloads `SHA256SUMS` first and takes the DMG name it lists (`horsey-<v>.dmg`, else `mattstack-<v>.dmg`), so it works for tags on both sides of release B.
 
-- [ ] **Step 1: Write the failing tests.** `verify.test.ts` fixtures use the horsey names, and a release missing `horsey-<v>.dmg` fails. `release-appcast.test.ts`: an archives dir with `horsey-2.12.0.zip` plus a previous `mattstack-2.11.0.zip` enclosure produces an appcast whose delta source build is 2.11.0's; an archives dir with only `mattstack-*.zip` fails "expected exactly one horsey-*.zip".
-- [ ] **Step 2: Run them to see them fail.** `bun test scripts/__tests__/release-appcast.test.ts lib/release/__tests__/verify.test.ts`
-- [ ] **Step 3: Implement.** release.yml: every `mattstack.app` bundle path becomes `horsey.app`, `out/mattstack-*` becomes `out/horsey-*`; the "assert release assets are complete" step stays and checks the horsey names (the globs pass silently on no match). `make-dmg.sh` volume `horsey`. `e2e-cleanroom.sh` downloads `-p 'horsey-*.zip' -p 'mattstack-*.zip'` and takes whichever `.app` the archive holds, so it still runs against an older tag.
+- [ ] **Step 1: Write the failing tests.** `verify.test.ts` fixtures use the horsey names; a release missing `horsey-<v>.dmg` fails. `release-appcast.test.ts`: archives with `horsey-2.12.0.zip` plus a previous `mattstack-2.11.0.zip` enclosure give an appcast whose delta source is 2.11.0's; archives with only `mattstack-*.zip` fail "expected exactly one horsey-*.zip". `update-machine.test.ts`: a `SHA256SUMS` listing `horsey-2.12.0.dmg` downloads that name; one listing `mattstack-2.11.0.dmg` downloads that; one listing neither fails the leg naming the tag.
+- [ ] **Step 2: Run them to see them fail.** `bun test scripts/__tests__/release-appcast.test.ts lib/release/__tests__/verify.test.ts lib/release/__tests__/update-machine.test.ts`
+- [ ] **Step 3: Implement.** release.yml: every `mattstack.app` bundle path becomes `horsey.app`, `out/mattstack-*` becomes `out/horsey-*`; the "assert release assets are complete" step stays and checks the horsey names. `make-dmg.sh` volume `horsey`. `e2e-cleanroom.sh` downloads `-p 'horsey-*.zip' -p 'mattstack-*.zip'` and takes whichever `.app` the archive holds.
 - [ ] **Step 4: Run the tests** and `actionlint .github/workflows/release.yml` if installed.
 - [ ] **Step 5: Commit** `release: horsey-<version> assets`
 
 ### Task 3: The dev bridge publishes under the old names
 
 **Files:**
-- Modify: `lib/release/dev-publish.ts:41-56`, `lib/release/dev-app-stage.ts:204,283`, `scripts/build-dev-app.ts:7-12,80-90,145-168` (strings and the running-app path)
+- Modify: `lib/release/dev-publish.ts:41-56`, `lib/release/dev-app-stage.ts:204,256,283`, `scripts/build-dev-app.ts:7-12,80-90,145-168` (strings and the running-app path)
 - Test: `lib/release/__tests__/dev-publish.test.ts`, `lib/release/__tests__/dev-app-stage.test.ts`, `lib/dev/__tests__/dev-app.test.ts`
 
 **Interfaces:**
-- Consumes: the build now produces `rt-tray/horsey-dev.app` (Task 1).
-- Produces: `publishDevApp` notarizes `rt-tray/horsey-dev.app`, copies it to `<scratch>/mattstack-dev.app` with `ditto`, and zips that (`ditto -c -k --keepParent`) as `mattstack-dev-<version>.zip`. `dev-app-stage` copies the built bundle to `staged/mattstack-dev.app`.
+- Consumes: the build produces `rt-tray/horsey-dev.app` (Task 1).
+- Produces: `publishDevApp` notarizes `rt-tray/horsey-dev.app`, copies it to `<scratch>/mattstack-dev.app` with `ditto`, and zips that (`ditto -c -k --keepParent`) as `mattstack-dev-<version>.zip`. `dev-app-stage` copies the built bundle (found with plan 1's `bundleInDir` in `<scratch>/rt-tray`) to `staged/mattstack-dev.app`.
 
-- [ ] **Step 1: Write the failing tests.** `dev-publish`: the uploaded asset is `mattstack-dev-<v>.zip`, its `ditto -c` source is a path ending `/mattstack-dev.app`, and notarize gets `rt-tray/horsey-dev.app`. A test named "an old dev app finds the new dev build" feeds the published asset list to the release-A `devReleaseCandidates`/`chooseDevRelease` and to a zip listing holding `mattstack-dev.app`, and asserts the old lookup picks it. `dev-app-stage` returns `…/staged/mattstack-dev.app` from a `horsey-dev.app` build.
+- [ ] **Step 1: Write the failing tests.** `dev-publish`: the uploaded asset is `mattstack-dev-<v>.zip`, its `ditto -c` source ends `/mattstack-dev.app`, notarize gets `rt-tray/horsey-dev.app`. "an old dev app finds the new dev build": feed the published asset list to `devReleaseCandidates`/`chooseDevRelease` and the zip listing (holding `mattstack-dev.app`) to the release-A unpack, and assert they pick it. `dev-app-stage` returns `…/staged/mattstack-dev.app` from a `horsey-dev.app` build.
 - [ ] **Step 2: Run them to see them fail.**
-- [ ] **Step 3: Implement.** Comment the bridge once, at `publishDevApp`, naming release 2 as its end.
+- [ ] **Step 3: Implement.** One comment at `publishDevApp` names the bridge and release 2 as its end.
 - [ ] **Step 4: Run the tests and `bunx tsc --noEmit -p .`**
 - [ ] **Step 5: Commit** `dev builds: publish under the old names for old dev apps`
 
-### Task 4: The rename planner
+### Task 4: The rename planner and its record
 
 **Files:**
 - Create: `rt-tray/Sources-core/Launch/SelfRename.swift`
 - Test: create `rt-tray/Tests/MattstackCoreChecks/SelfRenameChecks.swift`
 
 **Interfaces:**
-- Produces:
-  - `public enum SelfRenameSkip: String, Codable { case notOldName, notUserSession, translocated, targetExists }`
-  - `public enum SelfRenamePlan: Equatable { case skip(SelfRenameSkip); case rename(from: String, to: String, needsAdmin: Bool) }`
-  - `public static func plan(bundlePath: String, isUserSession: Bool, exists: (String) -> Bool, folderWritable: (String) -> Bool) -> SelfRenamePlan` on `public enum SelfRename`
-  - `public static func newName(for oldName: String) -> String?` (`mattstack.app` → `horsey.app`, `mattstack-dev.app` → `horsey-dev.app`, anything else nil)
-  - `public struct SelfRenameMarker: Codable, Equatable { var from: String; var to: String; var at: Date; var outcome: Outcome }` with `enum Outcome: String, Codable { case renamed, declined, failed, blocked }` and `var version: String` (the app version that wrote it); `static func path(home: String) -> String` = `<home>/.mattstack/rt/self-rename.json`
+- Produces, on `public enum SelfRename`:
+  - `enum Skip: String, Codable { case notOldName, notUserSession, translocated, targetExists }`
+  - `enum Plan: Equatable { case skip(Skip); case rename(from: String, to: String, needsAdmin: Bool) }`
+  - `static func plan(bundlePath: String, isUserSession: Bool, exists: (String) -> Bool, folderWritable: (String) -> Bool) -> Plan` (checks in order: name, session, translocation, sibling, writability)
+  - `static func newName(for oldName: String) -> String?` (`mattstack.app` → `horsey.app`, `mattstack-dev.app` → `horsey-dev.app`, else nil)
+  - `static let promptText = "horsey wants to rename mattstack.app to horsey.app."`
+- Produces `public struct SelfRenameRecord: Codable, Equatable { var outcome: Outcome; var version: String; var folder: String; var shownAt: Date? }`, `enum Outcome: String, Codable { case declined, failed, blocked }`, `static func path(home: String) -> String` = `<home>/.mattstack/rt/self-rename.json`, and `static func shouldAsk(_ record: SelfRenameRecord?, version: String) -> Bool`: false only for `declined` or `failed` at this same version.
 
-- [ ] **Step 1: Write the failing checks**: `/Applications/mattstack.app` writable, user session, no sibling → `.rename(…, needsAdmin: false)`; not writable → `needsAdmin: true`; `~/Desktop/stuff/mattstack.app` renames within `~/Desktop/stuff`; `/Applications/horsey.app` → `.skip(.notOldName)`; `/Applications/mattstack copy.app` → `.skip(.notOldName)`; a path under `/AppTranslocation/` or `/Volumes/` → `.skip(.translocated)`; `horsey.app` already beside it → `.skip(.targetExists)`; not a user session → `.skip(.notUserSession)`; the marker round-trips through JSON.
+- [ ] **Step 1: Write the failing checks**: `/Applications/mattstack.app` writable, user session, no sibling → `.rename(…, needsAdmin: false)`; not writable → `needsAdmin: true`; `~/Desktop/stuff/mattstack.app` renames within `~/Desktop/stuff`; `/Applications/horsey.app` and `/Applications/mattstack copy.app` → `.skip(.notOldName)`; `/AppTranslocation/` or `/Volumes/` paths → `.skip(.translocated)`; `horsey.app` beside it → `.skip(.targetExists)`; no GUI session → `.skip(.notUserSession)`; `shouldAsk`: nil → true, `declined` or `failed` at 2.12.0 running 2.12.0 → false, running 2.12.1 → true, `blocked` → true; the record round-trips through JSON with and without `shownAt`.
 - [ ] **Step 2: Run them to see them fail.** `cd rt-tray && swift run mattstack-checks SelfRename`
-- [ ] **Step 3: Implement** (order of checks as listed: name, session, translocation, sibling, writability).
+- [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run them to see them pass.**
 - [ ] **Step 5: Commit** `tray: self-rename planner`
 
-### Task 5: The rename runs before NSApplication
+### Task 5: Relaunch carries the launch origin and link
+
+**Files:**
+- Modify: `rt-tray/Sources/LaunchKind.swift` (`TrayLaunchOrigin`), `rt-tray/Sources/AppRelaunch.swift`, `rt-tray/Sources/main.swift` (the socket verdict after a rename); create `rt-tray/Sources-core/Launch/RenameRelaunchArgs.swift`
+- Test: create `rt-tray/Tests/MattstackCoreChecks/RelaunchArgsChecks.swift`
+
+**Interfaces:**
+- Produces:
+  - `public enum RenameRelaunchArgs { static func encode(origin: LaunchOrigin, url: URL?) -> [String]; static func decode(_ args: [String]) -> (origin: LaunchOrigin, url: URL?)? }`: `["--after-rename", "--launch-origin", <origin raw value>]` plus `["--launch-url", <url>]` when there is one.
+  - `TrayLaunchOrigin.current(_:)` and `launchURL()` return the decoded values when `CommandLine.arguments` carries them, before reading the Apple Event.
+  - `AppRelaunch.relaunch(at path: String, passthrough: [String]) -> Int32`: the existing empty-environment `open -n` with the appcast override, for a given path, returning `open`'s exit code instead of terminating; `relaunchInPlace` calls it with `Bundle.main.bundlePath` and then terminates as today.
+  - In `main.swift`: with `--after-rename`, `TrayServer.launchSocketVerdict()` is retried every 250 ms for up to 10 s while it answers `.exitDoubleLaunch` (the renaming process is still exiting), then behaves as today.
+
+- [ ] **Step 1: Write the failing checks**: encode then decode round-trips each `LaunchOrigin` case with and without a URL; decode of args without `--after-rename` is nil; a URL with a query survives.
+- [ ] **Step 2: Run them to see them fail.** `cd rt-tray && swift run mattstack-checks RelaunchArgs`
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Run** `cd rt-tray && swift build && swift run mattstack-checks RelaunchArgs`
+- [ ] **Step 5: Commit** `tray: a relaunch keeps its launch origin and link`
+
+### Task 6: The rename runs at the start of launch
 
 **Files:**
 - Create: `rt-tray/Sources/SelfRenamer.swift`
-- Modify: `rt-tray/Sources/main.swift` (call it after the DEBUG preview flags, before `installTrayCrashHandlers()`), `rt-tray/Sources-core/Needs/NeedModels.swift:23-29` (a `renamePromptText`)
-- Test: `SelfRenameChecks.swift` (the decline rule)
-
-**Interfaces:**
-- Consumes: `SelfRename.plan`, `SelfRenameMarker` (Task 4); `AuthorizationServicesEscalator.runAsAdmin(executable:args:prompt:)` (`Sources/Services/PrivilegedInstaller.swift`).
-- Produces: `enum SelfRenamer { static func runIfNeeded() }`: returns to carry on in place, or calls `exit(0)` after a successful relaunch. `SelfRename.shouldAsk(marker: SelfRenameMarker?, version: String) -> Bool` in core: false only when the marker says `declined` at this same version.
-
-- [ ] **Step 1: Write the failing checks** for `shouldAsk`: no marker → true; `declined` at 2.12.0 while running 2.12.0 → false; `declined` at 2.12.0 while running 2.12.1 → true.
-- [ ] **Step 2: Run them to see them fail.**
-- [ ] **Step 3: Implement `runIfNeeded`.** `isUserSession` is `SessionGetInfo(callerSecuritySession, nil, &attrs) == errSecSuccess && attrs.contains(.sessionHasGraphicAccess)`. On `.rename(needsAdmin: false)`: `FileManager.moveItem`. On `needsAdmin: true` and `shouldAsk`: `runAsAdmin(executable: "/bin/mv", args: [from, to], prompt: NeedModels.renamePromptText)`, waited on with a semaphore (no run loop yet). Then write the marker `renamed`, run `/usr/bin/open -n <to>` and wait for its exit; a non-zero exit moves the bundle back (same privilege path), writes `failed`, and returns. Declined or a failed move writes `declined` or `failed` and returns. `.skip(.targetExists)` writes `blocked`. Other skips write nothing. `renamePromptText`: "horsey wants to rename mattstack.app to horsey.app."
-- [ ] **Step 4: Run** `cd rt-tray && swift build && swift run mattstack-checks SelfRename`
-- [ ] **Step 5: Commit** `tray: rename mattstack.app to horsey.app before launch`
-
-### Task 6: The first launch after the rename repairs what points at the old path
-
-**Files:**
-- Create: `rt-tray/Sources-core/Launch/RenameRepair.swift`, `rt-tray/Sources/RenameRepairRunner.swift`
-- Modify: `rt-tray/Sources/AppDelegate.swift` (`applicationDidFinishLaunching`, before `FlavorLaunch.plan` and `recordAppPath()`), `rt-tray/Sources/Services/ServicesRegistrar.swift` (expose clearing the recorded plist hashes)
-- Test: create `rt-tray/Tests/MattstackCoreChecks/RenameRepairChecks.swift`
-
-**Interfaces:**
-- Consumes: `SelfRenameMarker` (`outcome == .renamed`, `to == Bundle.main.bundlePath`).
-- Produces, pure, in core:
-  - `RenameRepair.relink(linkTarget: String?, from: String, to: String) -> String?`: the new target when the `~/.local/bin/rt` link points inside `from`, else nil.
-  - `RenameRepair.dockApps(_ persistentApps: [[String: Any]], from: String, to: String) -> [[String: Any]]?`: the array with every tile whose `tile-data.file-data._CFURLString` names `from` rewritten to `to` (both `file://` URL and plain-path forms, trailing slash kept), or nil when nothing matched.
-  - `RenameRepair.agentHashKeys(labels: [String]) -> [String]`: the `MSAgentPlistHash.<label>` keys to clear.
-- Produces, in `RenameRepairRunner.run(marker:)`, in this order: write `mattstack.appPath` (`AppPathSetting.arguments`); re-point `~/.local/bin/rt` when `relink` says so; `lsregister -f <to>` (and `-u <from>`); clear the daemon and deck plist hashes so `AgentPlistRefresh` re-registers them from the new bundle; rewrite `com.apple.dock` `persistent-apps` through `CFPreferences` and restart the Dock only when `dockApps` returned non-nil; delete the marker. `runSetupUpdateAfterLaunch` then runs as on any launch. Each step logs and carries on when it fails.
-
-- [ ] **Step 1: Write the failing checks**: `relink` maps `/Applications/mattstack.app/Contents/MacOS/rt` to `/Applications/horsey.app/Contents/MacOS/rt`, and leaves a link into `~/Documents/GitHub/mattstack/dist/rt` (the dev wrapper) alone; `dockApps` rewrites `file:///Applications/mattstack.app/` to `file:///Applications/horsey.app/`, leaves other tiles untouched, and returns nil for a Dock without the app; `agentHashKeys(["com.mattstack.daemon", "com.mattstack.deck"])` gives both keys.
-- [ ] **Step 2: Run them to see them fail.** `cd rt-tray && swift run mattstack-checks RenameRepair`
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** `cd rt-tray && swift build && swift run mattstack-checks RenameRepair`
-- [ ] **Step 5: Commit** `tray: repair the setting, rt link, agents and Dock after the rename`
-
-### Task 7: Say once when the rename could not happen
-
-**Files:**
-- Modify: `rt-tray/Sources/RenameRepairRunner.swift` (or a sibling), `rt-tray/Sources-core/Launch/SelfRename.swift` (copy)
+- Modify: `rt-tray/Sources/AppDelegate.swift:156-170` (`applicationDidFinishLaunching` splits: read origin and URL, run the renamer, then the rest as `continueLaunching(origin:url:)`)
 - Test: `SelfRenameChecks.swift`
 
 **Interfaces:**
-- Produces: `SelfRename.notice(for marker: SelfRenameMarker, folder: String) -> (title: String, body: String)?`: nil for `renamed`; shown as one `NSAlert` after launch, then the marker records it was shown (`shownAt`) so it shows once per outcome and version.
+- Consumes: `SelfRename.plan`, `SelfRenameRecord` (Task 4); `RenameRelaunchArgs`, `AppRelaunch.relaunch(at:passthrough:)` (Task 5); `AuthorizationServicesEscalator.runAsAdmin(executable:args:prompt:)` (async, `Sources/Services/PrivilegedInstaller.swift`).
+- Produces: `enum SelfRenamer { @MainActor static func run(origin: LaunchOrigin, url: URL?, then carryOn: @escaping () -> Void) }`. It calls `carryOn` on the main actor unless it relaunched, in which case it calls `NSApp.terminate(nil)`. `SelfRename.outcome(moved: Bool?, relaunchExit: Int32?) -> SelfRenameRecord.Outcome?` in core.
+
+- [ ] **Step 1: Write the failing check** for `outcome`: declined (moved nil) → `declined`; move failed (false) → `failed`; relaunch non-zero → `failed`; relaunch 0 → nil (no record).
+- [ ] **Step 2: Run it to see it fail.** `cd rt-tray && swift run mattstack-checks SelfRename`
+- [ ] **Step 3: Implement `run`.** `.skip(.notOldName)` deletes any record (the app is horsey now) and carries on. `.skip(.targetExists)` writes `blocked` only when no `blocked` record for this version exists (keeping its `shownAt`), and carries on. Other skips carry on. `.rename(needsAdmin: false)`: `FileManager.moveItem`. `needsAdmin: true` and `shouldAsk`: `Task { await runAsAdmin(executable: "/bin/mv", args: [from, to], prompt: SelfRename.promptText) }`, then back on the main actor with the result (no blocking wait). After a move: `AppRelaunch.relaunch(at: to, passthrough: RenameRelaunchArgs.encode(origin:url:))`; exit 0 terminates; non-zero moves the bundle back by the same privilege path, writes `failed`, carries on. Declined or a failed move writes its record and carries on.
+- [ ] **Step 4: Run** `cd rt-tray && swift build && swift run mattstack-checks SelfRename`
+- [ ] **Step 5: Commit** `tray: rename mattstack.app to horsey.app at launch`
+
+### Task 7: A changed bundle path repairs what points at the old one
+
+**Files:**
+- Create: `rt-tray/Sources-core/Launch/RenameRepair.swift`, `rt-tray/Sources/RenameRepairRunner.swift`
+- Modify: `rt-tray/Sources/AppDelegate.swift` (`continueLaunching`, before the translocation check and `FlavorLaunch.plan`)
+- Test: create `rt-tray/Tests/MattstackCoreChecks/RenameRepairChecks.swift`
+
+**Interfaces:**
+- Produces, pure, in core:
+  - `RenameRepair.lastPathKey = "MSLastBundlePath"`; `static func pathChanged(last: String?, current: String) -> (from: String, to: String)?` (nil when `last` is nil or equal).
+  - `static func relinks(links: [(name: String, target: String)], from: String, to: String) -> [(name: String, newTarget: String)]`: every `~/.local/bin` symlink whose target is inside `from`, mapped to the same path inside `to`. Regular files (the dev wrapper) are not links and never appear.
+  - `static func dockApps(_ persistentApps: [[String: Any]], from: String, to: String) -> [[String: Any]]?`: tiles whose `tile-data.file-data._CFURLString` names `from` (`file://` and plain forms, trailing slash kept) rewritten to `to`, `tile-data.file-label` set to the new name without `.app`, and the stale `book` bookmark removed so the Dock rebuilds it; nil when nothing matched.
+  - `static func agentHashKeys(labels: [String]) -> [String]`: `MSAgentPlistHash.<label>` for each.
+  - `static func runAll(_ steps: [(name: String, run: () throws -> Void)]) -> [String]`: runs every step, returns the names that threw.
+- Produces `RenameRepairRunner.runIfMoved(store:)`: reads `MSLastBundlePath` from the key-value store `ServicesRegistrar` hands `AgentPlistRefresh` (`ServicesRegistrar.swift:70-74,371`); when `pathChanged` answers, runs through `runAll`: re-point the `relinks`; `lsregister -f <to>` and `-u <from>`; clear the daemon's and deck's plist hashes for this flavor's labels; rewrite `com.apple.dock` `persistent-apps` through `CFPreferences` and restart the Dock only when `dockApps` is non-nil. Then it records `MSLastBundlePath = Bundle.main.bundlePath` whether or not steps failed, and logs failed step names. `recordAppPath()` already writes `mattstack.appPath` every launch; with the plist hashes cleared, `AgentPlistRefresh` re-registers both agents from the new bundle when services start.
+
+- [ ] **Step 1: Write the failing checks**: `pathChanged(nil, x)` and `(x, x)` nil, `(old, new)` the pair; `relinks` maps `deck` → `/Applications/mattstack-dev.app/Contents/Helpers/deck` to the horsey path and leaves a link into `~/Documents/GitHub/repo-tools/dist/rt` alone; `dockApps` rewrites `file:///Applications/mattstack.app/` and its label, drops `book`, leaves other tiles, nil for a Dock without the app; `agentHashKeys(["com.mattstack.daemon","com.mattstack.deck"])` both keys; `runAll` with the second of three steps throwing runs the third and returns the second's name.
+- [ ] **Step 2: Run them to see them fail.** `cd rt-tray && swift run mattstack-checks RenameRepair`
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Run** `cd rt-tray && swift build && swift run mattstack-checks RenameRepair`
+- [ ] **Step 5: Commit** `tray: repair links, agents and the Dock after the bundle moves`
+
+### Task 8: Say once when the rename could not happen, and name the sibling as it is on disk
+
+**Files:**
+- Modify: `rt-tray/Sources/SelfRenamer.swift`, `rt-tray/Sources-core/Launch/SelfRename.swift` (copy), `rt-tray/Sources-core/Flavor/FlavorHandoff.swift:69-71` and its copy callers, `rt-tray/Sources/AppDelegate.swift:477-478`
+- Test: `SelfRenameChecks.swift`, `rt-tray/Tests/MattstackCoreChecks/FlavorHandoffChecks.swift`
+
+**Interfaces:**
+- Produces: `SelfRename.notice(for record: SelfRenameRecord) -> (title: String, body: String)?`: nil once `shownAt` is set; shown as one `NSAlert` after launch settles, then `shownAt` is written. `FlavorIdentity.bundleName(ofFlavor:installedAt:)`: the sibling's `lastPathComponent` from `urlForApplication(withBundleIdentifier:)` when installed, else `horsey-dev.app` / `horsey.app`.
 
 Copy (follow `rt:ui-copy` for any change):
 - Title, every case: "horsey couldn't rename itself"
@@ -153,36 +175,21 @@ Copy (follow `rt:ui-copy` for any change):
 - `declined`: "Renaming mattstack.app to horsey.app needs your password. It will ask again after the next update. Everything works under the old name meanwhile."
 - `failed`: "Rename mattstack.app to horsey.app in Finder, then open it again. Everything works under the old name meanwhile."
 
-- [ ] **Step 1: Write the failing checks** for each outcome's copy, nil for `renamed`, and nil once `shownAt` is set.
-- [ ] **Step 2: Run them to see them fail.**
+- [ ] **Step 1: Write the failing checks**: each outcome's copy with its folder; nil once `shownAt` is set; a sibling installed as `mattstack-dev.app` is named that in the stand-down copy, none installed names `horsey-dev.app`.
+- [ ] **Step 2: Run them to see them fail.** `cd rt-tray && swift run mattstack-checks SelfRename FlavorHandoff`
 - [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** `cd rt-tray && swift build && swift run mattstack-checks SelfRename`
+- [ ] **Step 4: Run** `cd rt-tray && swift build && swift run mattstack-checks`
 - [ ] **Step 5: Commit** `tray: tell the user once when the rename can't happen`
-
-### Task 8: Swift lookups of the sibling flavor
-
-**Files:**
-- Modify: `rt-tray/Sources-core/Flavor/FlavorHandoff.swift:69-71` and its copy callers, `rt-tray/Sources/AppDelegate.swift:477-478`
-- Test: `rt-tray/Tests/MattstackCoreChecks/FlavorHandoffChecks.swift`
-
-**Interfaces:**
-- Produces: `FlavorHandoff.bundleName(ofFlavor:installedAt:)` taking the sibling's URL from `urlForApplication(withBundleIdentifier:)` when there is one and returning its `lastPathComponent`, else `horsey-dev.app` / `horsey.app`.
-
-- [ ] **Step 1: Write the failing checks**: a sibling installed as `mattstack-dev.app` is named that in the stand-down copy; none installed names `horsey-dev.app`.
-- [ ] **Step 2: Run them to see them fail.** `cd rt-tray && swift run mattstack-checks FlavorHandoff`
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run them to see them pass.**
-- [ ] **Step 5: Commit** `tray: name the sibling app as it is on disk`
 
 ### Task 9: The VM harness and its update leg
 
 **Files:**
-- Modify: `rt-tray/vm/run/make-dmg.sh:2-8`, `run/make-appcast.sh:21-22,61-81`, `run/guest/install-app.sh:13,30-33`, `run/guest/trigger-update.sh:16`, `run/guest/assert-installed.sh`, `run/walkthrough.sh:143-305,553-566`, `lib/common.sh`, `check-vm-scripts.sh`, `rt-tray/vm/README.md`, and the `run/helpers/__tests__` fixtures
+- Modify: `rt-tray/vm/run/make-dmg.sh:2-8`, `run/make-appcast.sh:21-22,61-81`, `run/guest/install-app.sh:13,30-33`, `run/guest/trigger-update.sh:16`, `run/guest/assert-installed.sh`, `run/guest/ax.sh:16` (System Events process name), `run/walkthrough.sh:143-305,553-566`, `lib/common.sh`, `check-vm-scripts.sh`, `rt-tray/vm/README.md`, the `run/helpers/__tests__` fixtures
 - Test: `rt-tray/vm/lib/__tests__/common.test.sh`, `bun test rt-tray/vm/run/helpers`
 
-- [ ] **Step 1: Write the failing tests**: `assert-installed.sh` gains `--expect-name horsey.app` and fails when `/Applications/mattstack.app` still exists or `/Applications/horsey.app` does not; the helper fixtures read `horsey-*.zip`.
+- [ ] **Step 1: Write the failing tests**: `assert-installed.sh --expect-name horsey.app` fails when `/Applications/mattstack.app` still exists, when `/Applications/horsey.app` does not, and when a `~/.local/bin` symlink dangles; the helper fixtures read `horsey-*.zip`.
 - [ ] **Step 2: Run them to see them fail.** `bash rt-tray/vm/lib/__tests__/common.test.sh && bun test rt-tray/vm/run/helpers`
-- [ ] **Step 3: Implement.** The harness takes the app name from the DMG it is given (`horsey.app` or `mattstack.app`) instead of asserting one. The DMG volume is read from `hdiutil attach` output, not `/Volumes/mattstack`. `walkthrough.sh --update-dir` accepts an old `mattstack-<v>.dmg` as the install and a `horsey-<v>.zip` feed as the update, then runs `assert-installed.sh --expect-name horsey.app` after the relaunch.
+- [ ] **Step 3: Implement.** The harness takes the app name from the DMG it is given and the volume from `hdiutil attach` output. `ax.sh` takes the process name from the installed bundle's `CFBundleName`. `walkthrough.sh --update-dir` installs an old `mattstack-<v>.dmg`, updates through a `horsey-<v>.zip` feed, runs `assert-installed.sh --expect-name horsey.app`, and prints the Dock's app tile (`defaults read com.apple.dock persistent-apps`) to the run's log. A `--quarantined-rename` mode copies the new build out as `mattstack.app` with a `com.apple.quarantine` attribute, opens it twice, and expects `mattstack.app` after the first (translocated) launch and `horsey.app` after the second.
 - [ ] **Step 4: Run the tests and `rt-tray/vm/check-vm-scripts.sh`.**
 - [ ] **Step 5: Commit** `vm: install either name, prove the update leg renames`
 
@@ -193,10 +200,10 @@ Copy (follow `rt:ui-copy` for any change):
 - Test: `lib/release/__tests__/preflight.test.ts`
 
 **Interfaces:**
-- Produces: a preflight row `horsey-site` that reads `main`'s `sites/docs/wrangler.jsonc` and `sites/home/index.html` through `git show origin/main:<path>` and passes when the wrangler file routes both `docs.mattstack.dev` and `docs.horsey.dev` and the home page's `<title>` names horsey.
+- Produces: a preflight row `horsey-site` that reads `origin/main`'s `sites/docs/wrangler.jsonc` and `sites/home/index.html` (`git show`) and passes when the wrangler file routes both `docs.mattstack.dev` and `docs.horsey.dev` and the home page's `<title>` names horsey.
 
-- [ ] **Step 1: Write the failing tests**: the row fails on a `main` whose wrangler lacks `docs.horsey.dev`, and passes on one with both routes and a horsey title.
+- [ ] **Step 1: Write the failing tests**: the row fails on a `main` whose wrangler lacks `docs.horsey.dev`, passes on one with both routes and a horsey title.
 - [ ] **Step 2: Run them to see them fail.** `bun test lib/release/__tests__/preflight.test.ts`
-- [ ] **Step 3: Implement the row.** Then the skills (writing-skills first): asset names `horsey-<ver>.*`, `/Applications/horsey.app`, the update-leg walkthrough command from an old `mattstack-<ver>.dmg` to the new feed with `--expect-name horsey.app`, the quarantined-install check (download the DMG in a browser on the VM, open twice, `horsey.app` after the second), and the dev bridge's old asset name.
+- [ ] **Step 3: Implement the row.** Then the skills (writing-skills first): the `rt:release` "Preflight verdict?" step routes the `horsey-site` row to a fix-or-hold gate like the store rows; asset names `horsey-<ver>.*`; `/Applications/horsey.app`; the update-leg walkthrough from an old `mattstack-<ver>.dmg` to the new feed with `--expect-name horsey.app`, and `--quarantined-rename`; release B's `rt-tray/sparkle-minimum-update` set to release A's version (`docs/release-and-distribution.md`, "Requiring an intermediate update"); the dev bridge's old asset name and its by-hand `dev-publish`.
 - [ ] **Step 4: Run the tests and `rt skills check`.**
 - [ ] **Step 5: Commit** `release: preflight the horsey site; skills name horsey.app`

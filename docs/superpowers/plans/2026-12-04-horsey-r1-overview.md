@@ -11,20 +11,20 @@ Release 1 is two app releases. The first (release A) teaches every install to fi
 | 3. The text sweep | `2026-12-04-horsey-r1-3-text-sweep.md` | release B |
 | 4. The repo becomes m4ttstack/horsey | `2026-12-04-horsey-r1-4-repo-rename.md` | release B |
 
-Each plan executes Native with reviews (`superpowers:executing-plans`, Native with reviews variant) in its own worktree off `main`, and lands as its own PR.
+Each plan executes Native with reviews (`superpowers:executing-plans`, Native with reviews variant) in its own worktree off `main`, and lands as one PR. Plans 1 to 3 merge when ready; plan 4's PR merges only at the start of its rename sitting (step 5).
 
 ## Order
 
 1. **Merge PR #1324** (`horsey-rename-spec`) into `main`. Until then a release's `docs:deploy` and a site deploy from `main` put the mattstack site and docs back. Matt confirms the merge.
 2. **Plan 1**, then cut **release A** with `rt:release`. Nothing renames in it: it only reads both names and registers `horsey://`.
-3. Wait until release A has reached the team (Matt's call; the teammates' Macs must have updated before any Mac renames itself, or a teammate's older rt fails to find a renamed app).
+3. Release B sets `rt-tray/sparkle-minimum-update` to release A's version (`docs/release-and-distribution.md`, "Requiring an intermediate update"), so every Mac passes through release A before it can take B. Plans 2 to 4 can start as soon as release A is out.
 4. **Plans 2 and 3** and the **live UI sessions** (below) merge in any order. `main` now builds `horsey.app`; the dev bridge (plan 2, Task 3) keeps old dev apps updating.
-5. **Plan 4**: its Task 1 (constants) merges, then the rename sitting (its Task 4) runs in one go: rename on GitHub, Mac runner, Renovate, Railway, team settings.
+5. **Plan 4**: its PR (Tasks 1 to 3) merges at the start of the rename sitting (its Task 4), which runs in one go: merge, rename on GitHub, Mac runner, Renovate, Railway, this Mac's checkout and the team settings.
 6. **Pre-tag gates** for release B, all by hand, all must pass:
-   - The VM walkthrough's update leg from the last released `mattstack-<version>.zip` to the built `horsey-<version>.zip` (plan 2, Task 9) ends with `/Applications/horsey.app` and no `mattstack.app`.
-   - A quarantined install (downloaded DMG, first open) skips the rename on its translocated launch and renames on the next.
+   - The VM walkthrough's update leg from the last released `mattstack-<version>.dmg` to the built `horsey-<version>.zip` feed (plan 2, Task 9) ends with `/Applications/horsey.app`, no `mattstack.app`, and no dangling `~/.local/bin` link. Run it once on a rehearsal build as soon as plan 2 merges, too, so a failure surfaces early.
+   - In the same VM session, `--quarantined-rename`: the release B build copied out as a quarantined `mattstack.app` stays `mattstack.app` on its translocated first launch and becomes `horsey.app` on the next.
    - `rt release preflight` passes its new horsey-site row (plan 2, Task 10).
-7. Cut **release B** with `rt:release`.
+7. Cut **release B** with `rt:release`. Its dev build is published by hand (`dev-publish` needs an unlocked Mac) under the bridge's old names.
 
 ## Live UI sessions (not plans)
 

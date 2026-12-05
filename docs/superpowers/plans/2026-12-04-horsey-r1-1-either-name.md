@@ -54,9 +54,10 @@
   - `installedTrayAppPath("dev", exists)` mirrors these with the dev names; a prod name in the setting is ignored for `"dev"`.
   - `~/Applications/horsey.app` is found when `/Applications` holds neither.
   - `legacyUserAppPath()` ends in `/Applications/mattstack.app`.
+  - `uninstall.test.ts`: with both `/Applications/horsey.app` and `/Applications/mattstack.app` present, the other-flavor lookup names `horsey.app` and the uninstall plan deletes neither prod copy.
 - [ ] **Step 2: Run them to see them fail.** `bun test lib/__tests__/rt-paths.test.ts`
 - [ ] **Step 3: Implement** the interfaces above. Move the three callers to the flavor form: `appBundleRoot` passes `processFlavor()`, `uninstall`'s `otherFlavorApp` passes the other flavor, `trayAppHintPath` passes `"prod"`. `candidateBundleRoots` lists `appBundlePath(p)` plus `/Applications/<name>` for all four names.
-- [ ] **Step 4: Run the tests**, plus `bun test lib/__tests__/bundle-layout.test.ts lib/setup/__tests__/uninstall.test.ts lib/setup/__tests__/validators-rt-health.test.ts lib/__tests__/deps-resolve*.test.ts`, then `bunx tsc --noEmit -p .`
+- [ ] **Step 4: Run the tests**, plus `bun test lib/__tests__/bundle-layout.test.ts lib/setup/__tests__/uninstall.test.ts lib/setup/__tests__/validators-rt-health.test.ts lib/deps/__tests__/resolve.test.ts`, then `bunx tsc --noEmit -p .`
 - [ ] **Step 5: Commit** `rt-paths: find the app as horsey.app or mattstack.app`
 
 ### Task 2: Quit by bundle id, hints print the name on disk
@@ -64,12 +65,12 @@
 **Files:**
 - Modify: `commands/flavor.ts:50,123-126,169-174`, `commands/post-install.ts:51-52,84-88`, `commands/services.ts:46`, `commands/apps.ts:85,99`, `commands/dev.ts:188`, `cli.ts:146-148,181`, `lib/setup/validators/rt-health.ts:482`
 - Modify: `lib/flavor.ts` (bundle ids)
-- Test: `commands/__tests__/flavor-takeover.test.ts`, `commands/__tests__/post-install*.test.ts`, `lib/__tests__/flavor.test.ts`, `lib/setup/__tests__/validators-rt-health.test.ts`
+- Test: `commands/__tests__/flavor-takeover.test.ts`, `lib/__tests__/post-install-sweep.test.ts`, `lib/__tests__/flavor.test.ts`, `lib/setup/__tests__/validators-rt-health.test.ts`
 
 **Interfaces:**
 - Produces: `export function bundleIdFor(flavor: TrayFlavor): string` in `lib/flavor.ts` (`com.mattstack.app`, `com.mattstack.app.dev`); `quitTrayApp(flavor: TrayFlavor)` in `commands/flavor.ts` running `osascript -e 'tell application id "<id>" to quit'` (3 s timeout), then `pkill -x <executable>` as today.
 
-- [ ] **Step 1: Write the failing tests.** The flavor stand-down runs `tell application id "com.mattstack.app.dev" to quit` (no `tell application "mattstack-dev"`), then `pkill -x mattstack-dev`. `post-install`'s sweep quits by id. The services error's `next` is `open "/Applications/horsey.app"` when that is what `installedTrayAppPath("prod")` finds, and `open "/Applications/mattstack.app"` when that is. rt-health's "Open …" message names the found bundle's basename. The dev-mode callout prints `open "<found prod path>"`.
+- [ ] **Step 1: Write the failing tests.** The flavor stand-down runs `tell application id "com.mattstack.app.dev" to quit` (no `tell application "mattstack-dev"`), then `pkill -x mattstack-dev`. `post-install`'s sweep quits by id; with the real install at `~/Applications/horsey.app` and a stale `~/Applications/mattstack.app`, the sweep removes only the stale copy, and with the running bundle at `~/Applications/mattstack.app` it removes nothing. The services error's `next` is `open "/Applications/horsey.app"` when that is what `installedTrayAppPath("prod")` finds, and `open "/Applications/mattstack.app"` when that is. rt-health's "Open …" message names the found bundle's basename. The dev-mode callout prints `open "<found prod path>"`.
 - [ ] **Step 2: Run them to see them fail.**
 - [ ] **Step 3: Implement.** Hints that print a command build it from the found path, quoted, falling back to `trayAppPath()`. `commands/apps.ts` and `cli.ts` sentences that name the app take the found basename without `.app` only where they print a command; plain sentences wait for plan 3.
 - [ ] **Step 4: Run the tests and `bunx tsc --noEmit -p .`**
@@ -78,7 +79,7 @@
 ### Task 3: The updater installs over whichever name is on disk
 
 **Files:**
-- Modify: `lib/release/app-swap.ts:13-20,125`, `lib/release/update-machine.ts:82,408-448,490-495,739,746,831,884`
+- Modify: `lib/release/app-swap.ts:13-20,125`, `lib/release/update-machine.ts:82,408-448,490-495,739,746,831,884`, `lib/dev/setup.ts:4,14,144,154`
 - Test: `lib/release/__tests__/update-machine.test.ts` (`fakeSeams`, the assertions at 467 and 494-514), `lib/release/__tests__/app-swap.test.ts`
 
 **Interfaces:**
@@ -89,7 +90,7 @@
   - `DEV_APP_ANCHOR = "/Applications/(horsey-dev|mattstack-dev)\\.app/Contents/MacOS/"` (`pgrep -f` reads it as an extended regex).
   - `openDevApp(path: string): string[]` replaces `OPEN_DEV_APP`.
 
-- [ ] **Step 1: Write the failing tests.** With the DMG listing `horsey.app` and `/Applications/mattstack.app` on disk, `runProdAppLeg` runs `ditto /Volumes/mattstack/horsey.app /Applications/mattstack.app` (installs over the existing name, never beside it). With the DMG listing `mattstack.app` and `/Applications/horsey.app` on disk: `ditto …/mattstack.app /Applications/horsey.app`. A DMG listing neither fails the leg with "no app in the disk image". `runVerifyLeg` reads the Info.plist of the found path. `pgrepPids` receives the regex anchor and matches a process line under either dev name (assert the argv).
+- [ ] **Step 1: Write the failing tests.** With the DMG listing `horsey.app` and `/Applications/mattstack.app` on disk, `runProdAppLeg` runs `ditto /Volumes/mattstack/horsey.app /Applications/mattstack.app` (installs over the existing name, never beside it). With the DMG listing `mattstack.app` and `/Applications/horsey.app` on disk: `ditto …/mattstack.app /Applications/horsey.app`. With both `/Applications/horsey.app` and `/Applications/mattstack.app` on disk, the leg installs over `horsey.app` and never removes `mattstack.app`. A DMG listing neither fails the leg with "no app in the disk image". The dev-bundle leg hands `swapDevApp` whatever `bundleInDir(seams, "<bundleDir>/rt-tray", "dev")` finds (a build emitting `horsey-dev.app` or `mattstack-dev.app`), and fails naming the folder when it finds neither. `rt dev setup`'s deck path, its open command and its timeout hint use `installedAppPath` for the flavor. `runVerifyLeg` reads the Info.plist of the found path. `pgrepPids` receives the regex anchor and matches a process line under either dev name (assert the argv).
 - [ ] **Step 2: Run them to see them fail.** `bun test lib/release/__tests__/update-machine.test.ts lib/release/__tests__/app-swap.test.ts`
 - [ ] **Step 3: Implement.** `fakeSeams` answers `ls -1 /Volumes/mattstack` and `test -d /Applications/<name>` from its options.
 - [ ] **Step 4: Run the tests and `bunx tsc --noEmit -p .`**
@@ -98,18 +99,18 @@
 ### Task 4: The dev-app installer and stage read either name
 
 **Files:**
-- Modify: `lib/dev/dev-app.ts:77-127`, `lib/release/dev-app-stage.ts:256`
+- Modify: `lib/dev/dev-app.ts:77-127`
 - Modify: `rt-tray/Sources/DevBuildWatcher.swift:18`
-- Test: `lib/dev/__tests__/dev-app.test.ts`, `lib/release/__tests__/dev-app-stage.test.ts`, a new `rt-tray/Tests/MattstackCoreChecks/StagedDevAppChecks.swift`
+- Test: `lib/dev/__tests__/dev-app.test.ts`, a new `rt-tray/Tests/MattstackCoreChecks/StagedDevAppChecks.swift`
 
 **Interfaces:**
 - Consumes: `bundleInDir`, `installedAppPath` (Task 3).
 - Produces: `public enum StagedDevApp { static func path(root: String, exists: (String) -> Bool) -> String? }` in `rt-tray/Sources-core/Launch/StagedDevApp.swift`, returning `<root>/staged/horsey-dev.app` or `<root>/staged/mattstack-dev.app`, new first.
 
-- [ ] **Step 1: Write the failing tests.** `installDevAppFromRelease` unpacks a zip holding `horsey-dev.app` or `mattstack-dev.app` and installs it over whichever dev name is on disk, or to `DEV_APP_PATH` when none is. `stageLocalDevApp`'s incoming check accepts either name. `StagedDevApp.path` returns the existing one, `nil` for neither.
+- [ ] **Step 1: Write the failing tests.** `installDevAppFromRelease` unpacks a zip holding `horsey-dev.app` or `mattstack-dev.app` and installs it over whichever dev name is on disk, or to `DEV_APP_PATH` when none is. `StagedDevApp.path` returns the existing one, `nil` for neither.
 - [ ] **Step 2: Run them to see them fail.**
-- [ ] **Step 3: Implement**, with `DevBuildWatcher.stagedApp` reading `StagedDevApp.path`. What gets *written* keeps the old names (plan 2's bridge).
-- [ ] **Step 4: Run** `bun test lib/dev/__tests__/dev-app.test.ts lib/release/__tests__/dev-app-stage.test.ts` and `cd rt-tray && swift run mattstack-checks StagedDevApp`
+- [ ] **Step 3: Implement**, with `DevBuildWatcher.stagedApp` reading `StagedDevApp.path`. What gets *written*, including `dev-app-stage.ts`'s staged `mattstack-dev.app`, keeps the old names (plan 2's bridge).
+- [ ] **Step 4: Run** `bun test lib/dev/__tests__/dev-app.test.ts` and `cd rt-tray && swift run mattstack-checks StagedDevApp`
 - [ ] **Step 5: Commit** `dev app: install and stage under either name`
 
 ### Task 5: The tray reads either rt link
@@ -164,6 +165,6 @@
 **Files:**
 - Create: `scripts/__tests__/no-single-app-name.test.ts`
 
-- [ ] **Step 1: Write the test.** It runs the inventory's `git grep` (spec inventory, top) over non-test TS and Swift sources and fails on any line holding a quoted `"mattstack.app"`, `"mattstack-dev.app"`, `/Applications/mattstack` path, or `mattstack.app/` path segment outside an allowlist: `lib/rt-paths.ts` (the lists and `legacyUserAppPath`), `lib/release/app-swap.ts` (the lists), `rt-tray/Sources-core/Flavor/FlavorLaunch.swift` (the suffixes), comments, and the text files plan 3 owns (each listed by path with the reason "copy, plan 3").
+- [ ] **Step 1: Write the test.** It runs the inventory's `git grep` (spec inventory, top) over non-test TS and Swift sources and fails on any line holding `mattstack.app` or `mattstack-dev.app` as a path segment or quoted name (including inside template literals such as `` `${bundleDir}/rt-tray/mattstack-dev.app` ``), or an `/Applications/mattstack` path, outside an allowlist: `lib/rt-paths.ts` (the lists and `legacyUserAppPath`), `lib/release/app-swap.ts` (the lists), `rt-tray/Sources-core/Flavor/FlavorLaunch.swift` (the suffixes), `lib/release/dev-app-stage.ts` and `lib/release/dev-publish.ts` (written names, the bridge), comments, and the text files plan 3 owns (each listed by path with the reason "copy, plan 3").
 - [ ] **Step 2: Run it.** `bun test scripts/__tests__/no-single-app-name.test.ts`. Every hit outside the allowlist is a lookup this plan missed: fix it in the task that owns its area, not by widening the allowlist.
 - [ ] **Step 3: Commit** `guard: no lookup finds the app by one name`

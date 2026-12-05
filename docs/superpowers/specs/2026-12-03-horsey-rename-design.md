@@ -131,7 +131,10 @@ up as `horsey.app`. The self-rename on launch is the approach.
 
 The pattern is Syrtis's (`Nanako0129/syrtis#395`), adapted:
 
-- Runs in the tray before `NSApplication` starts.
+- Runs at the very start of `applicationDidFinishLaunching` (the plan's
+  correction: only there are the launch origin and launch link readable),
+  and the relaunch carries both, so a login-item launch comes back as one
+  and never takes the Mac from the other flavor.
 - Fires only when the running bundle's filename is exactly `mattstack.app`
   (prod) or `mattstack-dev.app` (dev), the launch is a user session, the
   path is not translocated, and no `horsey.app` / `horsey-dev.app` sits
@@ -156,7 +159,8 @@ The pattern is Syrtis's (`Nanako0129/syrtis#395`), adapted:
   new path, not the old one.
 - A quarantined first launch runs translocated, where the rename can't
   happen; that launch skips it (the translocation rule above) and a later
-  one renames. Tested on a quarantined install.
+  one renames. Tested on a quarantined copy named `mattstack.app` carrying
+  the new build (a downloaded new DMG already holds `horsey.app`).
 - When it can't rename (a `horsey.app` already there, authorization
   declined, a move that fails), the app runs as it is and tells the user
   once, in plain words, with the fix (see "Left to the builder").
@@ -607,8 +611,9 @@ deploy is `bunx wrangler pages deploy dist --project-name mattstack-dev
   working as they are.
 - **Repo identity after the rename**: setup rewrites each checkout's
   `origin` from `m4ttstack/mattstack` to `m4ttstack/horsey`, so every
-  machine moves to the new key together. `rt repos reidentify` then moves
-  the stored state. A setup migration may not write the org or team stores,
+  machine moves to the new key together. The daemon's rename detection
+  then moves the stored state, as for any renamed repo (the migration
+  itself never re-keys). A setup migration may not write the org or team stores,
   so team `repos.<identity>` sections (the claimview key included) move when
   an admin runs `rt repos reidentify` in the rename sitting.
 - **The chat room** follows the identity and becomes `#horsey`.

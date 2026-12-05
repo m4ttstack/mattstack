@@ -41,7 +41,7 @@
 - Test: create `scripts/__tests__/horsey-copy-candidates.test.ts`
 
 **Interfaces:**
-- Produces: `bun scripts/horsey-copy-candidates.ts [--area <name>] [--json]`. Areas: `tray` (`rt-tray/Sources*`), `setup` (`lib/setup/**`, `FastSetupSnapshot.swift`), `cli` (`cli.ts`, `commands/**`, `lib/**` minus setup, `lib/command-tree-def.ts`), `apps` (`apps/**`), `plugins` (`plugins/**`, `skills/**`), `docs` (`sites/docs/docs/**`, `README.md`, `**/README.md`). Exported `isCandidate(line: string): boolean` and `candidates(area): {file, line, text}[]`, skipping tests and `docs/superpowers/**`. Each area has an allowlist file `scripts/horsey-copy-allowlist/<area>.txt` of `path:line-text` entries for strings reviewed and kept.
+- Produces: `bun scripts/horsey-copy-candidates.ts [--area <name>] [--json]`. Areas: `tray` (`rt-tray/Sources*`), `setup` (`lib/setup/**`, `FastSetupSnapshot.swift`), `cli` (`cli.ts`, `commands/**`, `lib/**` minus setup, `lib/command-tree-def.ts`), `apps` (`apps/**`), `plugins` (`plugins/**`, `skills/**`, `mods/**`, `marketplace/**`, `extensions/**`), `docs` (`sites/docs/docs/**`, `README.md`, `**/README.md`). Exported `isCandidate(line: string): boolean` and `candidates(area): {file, line, text}[]`, skipping tests and `docs/superpowers/**`. Each area has an allowlist file `scripts/horsey-copy-allowlist/<area>.txt` of `path:line-text` entries for strings reviewed and kept.
 - `isCandidate` is true for a line with `mattstack` (any case) that is not only kept forms: it ignores `mattstack` followed by `/`, `.json`, `-age-key`, `-signing-key`, `-notary`, `-bg`, `:` (skill), `_` or `.appPath`/`.roster`; preceded by `@`, `.` (host), `~/.`, `m4ttstack/` (repo, plan 4), `com.`, `MATTSTACK_`; and ignores code identifiers (`mattstack` adjacent to `[A-Za-z0-9]` on either side, e.g. `isMattstackRemote`, `MattstackCore`).
 
 - [ ] **Step 1: Write the failing tests** for `isCandidate`: true for `"mattstack is not open"`, `title: "mattstack"`, `# What mattstack does`; false for `~/.mattstack/rt`, `https://board.mattstack`, `@mattstack/ui`, `/mattstack:work`, `com.mattstack.app`, `MATTSTACK_FLAVOR`, `mattstack-notary`, `MattstackCore`; true for `"Open .mattstack links in the mattstack window"` (one product word remains).
@@ -108,12 +108,12 @@
 ### Task 6: Plugin, marketplace and skill prose
 
 **Files:**
-- Modify: the `plugins` area list: plugin and marketplace `description` fields (`plugins/*/.claude-plugin/plugin.json`, the marketplace catalog source), skill and rule prose that names the product (`plugins/mattstack/**`, `skills/**`, team pack sources in this repo), `plugins/mattstack/attachments/parameterized-skills/scripts/merge-manifests.sh:13,17`, `plugins/mattstack/hooks/load-skill.ts:98`
+- Modify: the `plugins` area list: plugin and marketplace `description` fields (`plugins/*/.claude-plugin/plugin.json`, `marketplace/marketplace.json`, `marketplace/README.md`), the mods' user-read strings (`mods/gate-form/src/board-band.tsx:8`, `mods/gate-form/src/register.tsx:76`, the kit-gallery titles, the other mods' bands and toasts), the VS Code extensions' `displayName`/`description` and README prose (`extensions/vscode/*`), skill and rule prose that names the product (`plugins/mattstack/**`, `skills/**`, team pack sources in this repo), `plugins/mattstack/attachments/parameterized-skills/scripts/merge-manifests.sh:13,17`, `plugins/mattstack/hooks/load-skill.ts:98`
 - Recompile: `rt skills compile` for every compiled verb whose sources changed
 - Test: `rt skills check`, `claude plugin test plugins/mattstack`, `bun run mods:test`
 
 - [ ] **Step 1: Load writing-skills and editing-skills; list the candidates and decide each.** Skill names and `mattstack:` references stay.
-- [ ] **Step 2: Change the prose**; bump `plugin.json` versions per `mattstack:editing-skills`.
+- [ ] **Step 2: Change the prose**; bump `plugin.json` versions per `mattstack:editing-skills`. Right before the PR merges, re-merge `main` and set each bumped `plugin.json` one past `main`'s (the plugin version race).
 - [ ] **Step 3: Recompile and run the checks.**
 - [ ] **Step 4: Commit** `plugins: say horsey in descriptions and prose`
 
