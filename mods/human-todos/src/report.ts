@@ -217,8 +217,8 @@ export async function report($: EngineInterface, todo: Todo, outcome: Outcome): 
     $.ui.log(`could not send #${todo.id} to the agent`, { to: 'debug' })
     $.ui.toast(`Could not tell the agent about #${todo.id}`)
   }
-  // A message is the person's own words, so it settles the item only once the prompt entered.
-  if (outcome.kind === 'message') {
+  // A plain message leaves the item open, so it waits for the prompt to enter and a dropped one keeps its draft.
+  if (outcome.kind === 'message' && !outcome.done) {
     const sent = await submit($, text).catch(() => ({ drop: 'failed' }))
     if ('drop' in sent && sent.drop !== undefined) {
       warn()
@@ -232,6 +232,19 @@ export async function report($: EngineInterface, todo: Todo, outcome: Outcome): 
   await syncSpinner($)
   if (outcome.kind === 'skipped') {
     await addNotice($, `[${TITLE}] ${text}`)
+    return true
+  }
+  // A prompt can wait unentered for as long as the session holds it, so Send & Done settles the item first, like Done.
+  // A dropped one still carries the person's words: they ride the next prompt instead.
+  if (outcome.kind === 'message') {
+    void tell($, text)
+      .then(async isTold => {
+        if (isTold) return
+        $.ui.log(`could not send #${todo.id} to the agent`, { to: 'debug' })
+        await addNotice($, `[${TITLE}] ${text}`)
+        $.ui.toast(`Could not tell the agent about #${todo.id} yet; your message goes with the next prompt`)
+      })
+      .catch(warn)
     return true
   }
   void submit($, text)

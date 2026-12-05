@@ -747,23 +747,38 @@ test('a refused message to the agent is told to the person, not dropped', async 
   await pane.unmount()
 })
 
-test('a dropped Send & Done leaves the item open; once it gets through, the item is done', async ($, on) => {
+test('Send & Done settles the item while a busy turn still holds the message', async ($, on) => {
   const { store, sent, fail } = await seeded($, on, [todo({})])
   const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  const status = () => (store.get(`list:${SESSION}`) as { todos: Todo[] }).todos[0]?.status
+  const list = () => store.get(`list:${SESSION}`) as { todos: Todo[] }
+  let release = () => {}
+  fail.holdSubmit = new Promise<void>(resolve => (release = resolve))
+  await press(pane, '1', 'message')
+
+  await pane.post({ type: 'send', id: '1', text: 'here it is', done: true }, { in: 'human-todos-pane' })
+  for (let tick = 0; tick < 100 && list().todos[0]?.status !== 'done'; tick++) await new Promise(resolve => setTimeout(resolve, 0))
+
+  expect(list().todos[0]?.status).toBe('done')
+  release()
+  for (let tick = 0; tick < 100 && sent.length === 0; tick++) await new Promise(resolve => setTimeout(resolve, 0))
+  expect(sent).toEqual(['[Human Todos] #1 "T": the user marked it done and says: here it is'])
+  await pane.unmount()
+})
+
+test('a dropped Send & Done still settles the item, and its words go with the next prompt', async ($, on) => {
+  const { events, store, sent, fail } = await seeded($, on, [todo({})])
+  const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  const saved = () => (store.get(`list:${SESSION}`) as { todos: Todo[]; notices?: string[] })
   await press(pane, '1', 'message')
   fail.submit = true
 
   await pane.post({ type: 'send', id: '1', text: 'here it is', done: true }, { in: 'human-todos-pane' })
+  for (let tick = 0; tick < 100 && !saved().notices?.length; tick++) await new Promise(resolve => setTimeout(resolve, 0))
 
   expect(sent).toEqual([])
-  expect(status()).toBe('open')
-
-  fail.submit = false
-  await pane.post({ type: 'send', id: '1', text: 'here it is', done: true }, { in: 'human-todos-pane' })
-
-  expect(sent).toHaveLength(1)
-  expect(status()).toBe('done')
+  expect(saved().todos[0]?.status).toBe('done')
+  expect(saved().notices).toEqual(['[Human Todos] #1 "T": the user marked it done and says: here it is'])
+  expect(toasts(events)).toEqual(['Could not tell the agent about #1 yet; your message goes with the next prompt'])
   await pane.unmount()
 })
 
@@ -775,11 +790,11 @@ test('Send pressed again while a busy turn holds the first message sends it once
   fail.holdSubmit = new Promise<void>(resolve => (release = resolve))
   await press(pane, '1', 'message')
 
-  const first = pane.post({ type: 'send', id: '1', text: 'here it is', done: true }, { in: 'human-todos-pane' })
+  const first = pane.post({ type: 'send', id: '1', text: 'here it is', done: false }, { in: 'human-todos-pane' })
   // The hold is taken once the first Send's prompt is waiting, which is after it claimed the item; a slow machine can
   // need more than one tick to get there.
   for (let tick = 0; tick < 100 && fail.holdSubmit !== null; tick++) await new Promise(resolve => setTimeout(resolve, 0))
-  await pane.post({ type: 'send', id: '1', text: 'here it is', done: true }, { in: 'human-todos-pane' })
+  await pane.post({ type: 'send', id: '1', text: 'here it is', done: false }, { in: 'human-todos-pane' })
   await pane.post({ type: 'send', id: '1', text: 'here it is', done: false }, { in: 'human-todos-pane' })
 
   const waiting = '#1 is already on its way to the agent; it goes in when the current turn ends'
@@ -787,10 +802,10 @@ test('Send pressed again while a busy turn holds the first message sends it once
   release()
   await first
   // A post can return before the work it started has saved the item, so the test waits for the item itself.
-  for (let tick = 0; tick < 100 && status() !== 'done'; tick++) await new Promise(resolve => setTimeout(resolve, 0))
+  for (let tick = 0; tick < 100 && sent.length === 0; tick++) await new Promise(resolve => setTimeout(resolve, 0))
 
-  expect(sent).toEqual(['[Human Todos] #1 "T": the user marked it done and says: here it is'])
-  expect(status()).toBe('done')
+  expect(sent).toEqual(['[Human Todos] #1 "T": the user says: here it is'])
+  expect(status()).toBe('open')
   await pane.unmount()
 })
 
@@ -804,8 +819,8 @@ test('two Sends posted in the same tick send the message once', async ($, on) =>
   await press(pane, '1', 'message')
 
   const posts = [
-    pane.post({ type: 'send', id: '1', text: 'here it is', done: true }, { in: 'human-todos-pane' }),
-    other.post({ type: 'send', id: '1', text: 'here it is', done: true }, { in: 'human-todos-pane' }),
+    pane.post({ type: 'send', id: '1', text: 'here it is', done: false }, { in: 'human-todos-pane' }),
+    other.post({ type: 'send', id: '1', text: 'here it is', done: false }, { in: 'human-todos-pane' }),
   ]
   await new Promise(resolve => setTimeout(resolve, 0))
   release()
@@ -813,7 +828,7 @@ test('two Sends posted in the same tick send the message once', async ($, on) =>
   for (let tick = 0; tick < 50; tick++) await new Promise(resolve => setTimeout(resolve, 0))
 
   expect(toasts(events)).toEqual(['#1 is already on its way to the agent; it goes in when the current turn ends'])
-  expect(sent).toEqual(['[Human Todos] #1 "T": the user marked it done and says: here it is'])
+  expect(sent).toEqual(['[Human Todos] #1 "T": the user says: here it is'])
   await other.unmount()
   await pane.unmount()
 })
