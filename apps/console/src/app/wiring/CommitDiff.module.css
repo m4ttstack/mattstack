@@ -56,7 +56,6 @@
   margin-left: auto;
 }
 
-/* Framed like a patch, so a hidden file still reads as one of the files. */
 .hidden {
   display: flex;
   flex-direction: column;

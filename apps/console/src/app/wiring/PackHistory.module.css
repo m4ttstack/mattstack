@@ -200,7 +200,7 @@
 
 .uncompiled {
   font-weight: 500;
-  color: var(--tk-text-warn);
+  color: var(--tk-text-warn-small);
 }
 
 /* A run of commits that only moved version stamps, folded: quieter than a
@@ -229,5 +229,5 @@
 
 .org {
   font-weight: 500;
-  color: var(--tk-text-accent);
+  color: var(--tk-text-accent-small);
 }
