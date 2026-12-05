@@ -27,13 +27,13 @@ const PATHSPECS = [
   ":!sites",
 ];
 
-const SEGMENT = /(?:^|[/"'`])mattstack(?:-dev)?\\?\.app(?=$|[/"'`])/;
-const APPLICATIONS = /\/Applications\/mattstack/;
+const SEGMENT = /(?:^|[/"'`])(?:horsey|mattstack)(?:-dev)?\\?\.app(?=$|[/"'`])/;
+const APPLICATIONS = /\/Applications\/(?:horsey|mattstack)/;
 /** The name built from the executable's constant: `${TRAY_APP_NAME}.app`, TRAY_APP_NAME + ".app". */
 const BUILT = /TRAY_APP_NAME\}?\s*\+?\s*["'`]?\.app/;
 /** The single-name constants: a lookup through one finds only that name. */
 const CONSTANT = /\b(?:DEV_)?TRAY_APP_BUNDLE\b(?!S)|\b(?:PROD|DEV)_APP_PATH\b/;
-const GREP_TERMS = ["mattstack(-dev)?\\\\?\\.app", "/Applications/mattstack", "TRAY_APP_NAME", "TRAY_APP_BUNDLE", "_APP_PATH"];
+const GREP_TERMS = ["(horsey|mattstack)(-dev)?\\\\?\\.app", "/Applications/(horsey|mattstack)", "TRAY_APP_NAME", "TRAY_APP_BUNDLE", "_APP_PATH"];
 
 const isLookup = (code: string) => SEGMENT.test(code) || APPLICATIONS.test(code) || BUILT.test(code) || CONSTANT.test(code);
 const isImport = (code: string) => /^\s*(import|export)\s.*\bfrom\s/.test(code) || /^\s*import\s/.test(code);
@@ -134,6 +134,9 @@ test("the pattern catches the shapes a lookup takes, and leaves prose and the se
   expect(caught("open ${PROD_APP_PATH}")).toBe(true);
   expect(caught("installedTrayAppPath(\"dev\") ?? join(\"/Applications\", DEV_TRAY_APP_BUNDLE)")).toBe(true);
   expect(caught("for (const name of TRAY_APP_BUNDLES)")).toBe(false);
+  expect(caught('existsSync("/Applications/horsey.app")')).toBe(true);
+  expect(caught("const dev = 'horsey-dev.app';")).toBe(true);
+  expect(caught("The horsey.app name is what plan 2 writes")).toBe(false);
   expect(caught('detail: "mattstack.app is not running"')).toBe(false);
   expect(caught('remedy: "Open mattstack.app, then Retry"')).toBe(false);
   expect(caught('getSetting<string>("mattstack.appPath")')).toBe(false);
