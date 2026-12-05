@@ -2,8 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import {
   baseScopesFor,
+  mapDiffPaths,
+  orgScopeFor,
   rewriteDiffPaths,
+  secretExcludes,
+  secretPathspecs,
   toBaseCoordinate,
+  toOrgCoordinate,
 } from './baseScopes';
 
 const repoRoot = '/o/acme';
@@ -200,5 +205,136 @@ describe('rewriteDiffPaths', () => {
     expect(rewriteDiffPaths(diff, scopes, '/o/acme')).toContain(
       '--- /dev/null\n'
     );
+  });
+});
+
+const resolves =
+  (paths: string[]) =>
+  async (p: string): Promise<string> => {
+    if (paths.includes(p)) return p;
+    throw new Error('ENOENT');
+  };
+
+describe('orgScopeFor', () => {
+  const packDir = '/o/acme/mattstack/teams/acme/packs/acme';
+
+  it('finds the org folder beside the teams folder', async () => {
+    expect(
+      await orgScopeFor(packDir, repoRoot, resolves(['/o/acme/mattstack/org']))
+    ).toEqual({ top: 'mattstack/org' });
+  });
+
+  it('is null when the org folder does not resolve', async () => {
+    expect(await orgScopeFor(packDir, repoRoot, resolves([]))).toBeNull();
+  });
+
+  it('is null for a pack with no teams folder above it', async () => {
+    expect(
+      await orgScopeFor(
+        '/o/repo/plugins/mattstack',
+        '/o/repo',
+        resolves(['/o/repo/org', '/o/org'])
+      )
+    ).toBeNull();
+  });
+
+  it('is null when the org folder resolves outside the repo', async () => {
+    expect(
+      await orgScopeFor(packDir, repoRoot, async () => '/elsewhere/org')
+    ).toBeNull();
+  });
+});
+
+describe('toOrgCoordinate', () => {
+  const scope = { top: 'mattstack/org' };
+
+  it('names a base pack path in the base coordinate', () => {
+    expect(
+      toOrgCoordinate(
+        'mattstack/org/packs/acme-base/attachments/review-common/SKILL.md',
+        scope
+      )
+    ).toBe('base:acme-base/attachments/review-common/SKILL.md');
+  });
+
+  it('names any other org path in the org coordinate', () => {
+    expect(toOrgCoordinate('mattstack/org/settings.org.jsonc', scope)).toBe(
+      'org:settings.org.jsonc'
+    );
+  });
+
+  it('leaves a path outside the org folder alone', () => {
+    expect(
+      toOrgCoordinate('mattstack/teams/acme/packs/acme/x.md', scope)
+    ).toBe('mattstack/teams/acme/packs/acme/x.md');
+    expect(toOrgCoordinate('mattstack/organic/x.md', scope)).toBe(
+      'mattstack/organic/x.md'
+    );
+    expect(toOrgCoordinate('x', null)).toBe('x');
+  });
+});
+
+describe('secret pathspecs', () => {
+  const scope = { top: 'mattstack/org' };
+
+  it('excludes both secret folders', () => {
+    expect(secretExcludes(scope)).toEqual([
+      ':(top,exclude,literal)mattstack/org/secrets',
+      ':(top,exclude,literal)mattstack/org/admin-secrets',
+    ]);
+  });
+
+  it('names both secret folders', () => {
+    expect(secretPathspecs(scope)).toEqual([
+      ':(top,literal)mattstack/org/secrets',
+      ':(top,literal)mattstack/org/admin-secrets',
+    ]);
+  });
+});
+
+describe('mapDiffPaths', () => {
+  const scope = { top: 'mattstack/org' };
+  const base = 'mattstack/org/packs/acme-base/attachments/review-common/SKILL.md';
+  const settings = 'mattstack/org/settings.org.jsonc';
+
+  it('maps each file header and leaves the body alone', () => {
+    const diff = [
+      `diff --git a/${base} b/${base}`,
+      `--- a/${base}`,
+      `+++ b/${base}`,
+      '@@ -1 +1 @@',
+      `-- a/${settings}`,
+      `diff --git a/${settings} b/${settings}`,
+      `--- a/${settings}`,
+      `+++ b/${settings}`,
+      '@@ -1 +1 @@',
+      '+x',
+      '',
+    ].join('\n');
+
+    expect(mapDiffPaths(diff, p => toOrgCoordinate(p, scope))).toBe(
+      [
+        'diff --git a/base:acme-base/attachments/review-common/SKILL.md b/base:acme-base/attachments/review-common/SKILL.md',
+        '--- a/base:acme-base/attachments/review-common/SKILL.md',
+        '+++ b/base:acme-base/attachments/review-common/SKILL.md',
+        '@@ -1 +1 @@',
+        `-- a/${settings}`,
+        'diff --git a/org:settings.org.jsonc b/org:settings.org.jsonc',
+        '--- a/org:settings.org.jsonc',
+        '+++ b/org:settings.org.jsonc',
+        '@@ -1 +1 @@',
+        '+x',
+        '',
+      ].join('\n')
+    );
+  });
+
+  it('splits a file pair whose path holds " b/"', () => {
+    const odd = 'mattstack/org/a b/c.md';
+    expect(
+      mapDiffPaths(`diff --git a/${odd} b/${odd}`, p =>
+        toOrgCoordinate(p, scope)
+      )
+    ).toBe('diff --git a/org:a b/c.md b/org:a b/c.md');
   });
 });

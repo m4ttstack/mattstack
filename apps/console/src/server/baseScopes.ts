@@ -1,4 +1,4 @@
-import { dirname, isAbsolute, relative, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 
 import { pluginRootOf } from '../shared/pluginRoot';
 
@@ -92,21 +92,19 @@ const FILE_PAIR = 'diff --git ';
 const PREFIXED_HEADER = /^(--- a\/|\+\+\+ b\/)(.*)$/;
 
 /** Rewrites the file headers of a repo-path diff (`diff --git`, `--- a/`,
-    `+++ b/`) into the base coordinate. Only lines between a `diff --git` and
-    its first `@@` are headers: a body line can carry the same text. */
-export function rewriteDiffPaths(
+    `+++ b/`) through `coordinate`. Only lines between a `diff --git` and its
+    first `@@` are headers: a body line can carry the same text. */
+export function mapDiffPaths(
   diff: string,
-  scopes: BaseScope[],
-  repoRoot: string
+  coordinate: (repoPath: string) => string
 ): string {
-  if (scopes.length === 0) return diff;
   let inHeader = false;
   return diff
     .split('\n')
     .map(line => {
       if (line.startsWith(FILE_PAIR)) {
         inHeader = true;
-        return FILE_PAIR + rewriteFilePair(line.slice(FILE_PAIR.length));
+        return FILE_PAIR + mapFilePair(line.slice(FILE_PAIR.length));
       }
       if (!inHeader) return line;
       if (line.startsWith('@@')) {
@@ -114,20 +112,81 @@ export function rewriteDiffPaths(
         return line;
       }
       const header = PREFIXED_HEADER.exec(line);
-      return header
-        ? header[1] + toBaseCoordinate(header[2], scopes, repoRoot)
-        : line;
+      return header ? header[1] + coordinate(header[2]) : line;
     })
     .join('\n');
 
-  function rewriteFilePair(pair: string): string {
-    for (const scope of scopes) {
-      const from = relative(repoRoot, scope.root);
-      const to = `base:${scope.base}`;
-      if (pair.startsWith(`a/${from}/`))
-        pair = `a/${to}/${pair.slice(from.length + 3)}`;
-      pair = pair.replace(` b/${from}/`, ` b/${to}/`);
-    }
-    return pair;
+  function mapFilePair(pair: string): string {
+    if (!pair.startsWith('a/')) return pair;
+    const split = splitOf(pair);
+    if (split < 0) return pair;
+    return `a/${coordinate(pair.slice(2, split))} b/${coordinate(pair.slice(split + 3))}`;
   }
+}
+
+/** Where ` b/` starts in `a/<from> b/<to>`. A path can itself hold ` b/`, so
+    the even split of an unrenamed file wins over the first match. */
+function splitOf(pair: string): number {
+  const half = (pair.length - 3) / 2 + 1;
+  if (
+    Number.isInteger(half) &&
+    pair.slice(half, half + 3) === ' b/' &&
+    pair.slice(2, half) === pair.slice(half + 3)
+  )
+    return half;
+  return pair.indexOf(' b/');
+}
+
+export function rewriteDiffPaths(
+  diff: string,
+  scopes: BaseScope[],
+  repoRoot: string
+): string {
+  if (scopes.length === 0) return diff;
+  return mapDiffPaths(diff, p => toBaseCoordinate(p, scopes, repoRoot));
+}
+
+/** An org clone's `org/` folder, beside its `teams/` folder. */
+export interface OrgScope {
+  /** Relative to the repo top, no trailing slash. */
+  top: string;
+}
+
+/** Never throws: a pack outside an org clone, or an org folder that does not
+    resolve inside the repo, has no org scope. */
+export async function orgScopeFor(
+  packDir: string,
+  repoRoot: string,
+  realpath: (path: string) => Promise<string>
+): Promise<OrgScope | null> {
+  for (let dir = packDir; inside(dir, repoRoot) && dir !== repoRoot; ) {
+    if (basename(dir) === 'teams') {
+      const org = await realpath(join(dirname(dir), 'org')).catch(() => null);
+      if (!org) return null;
+      const top = relative(repoRoot, org);
+      return outsideRepo(top) ? null : { top: top.split(sep).join('/') };
+    }
+    dir = dirname(dir);
+  }
+  return null;
+}
+
+export const orgPathspec = (scope: OrgScope) => `:(top,literal)${scope.top}`;
+
+export const SECRET_DIRS = ['secrets', 'admin-secrets'] as const;
+
+export const secretPathspecs = (scope: OrgScope) =>
+  SECRET_DIRS.map(dir => `:(top,literal)${scope.top}/${dir}`);
+
+export const secretExcludes = (scope: OrgScope) =>
+  SECRET_DIRS.map(dir => `:(top,exclude,literal)${scope.top}/${dir}`);
+
+/** A repo-top-relative path under the org's `packs/<name>/` in the
+    `base:<name>/<path>` coordinate, any other org path as `org:<path>`, and
+    anything else unchanged. */
+export function toOrgCoordinate(path: string, scope: OrgScope | null): string {
+  if (!scope || !path.startsWith(`${scope.top}/`)) return path;
+  const rest = path.slice(scope.top.length + 1);
+  const pack = /^packs\/([^/]+)\/(.+)$/.exec(rest);
+  return pack ? `base:${pack[1]}/${pack[2]}` : `org:${rest}`;
 }
