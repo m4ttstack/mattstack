@@ -112,7 +112,20 @@ up as `horsey.app`. The self-rename on launch is the approach.
   (`lib/release/dev-publish.ts`, `dev-app-stage.ts`, `dev-app-cache.ts`),
   `DEV_RELEASE_REPO`, and the tray's `DevBuildWatcher`. A dev app installed
   before the rename must still find and accept the next dev build (added
-  2026-12-04).
+  2026-12-04). The old dev app's own rt and tray look for the old zip
+  name, the old `.app` name inside it and the old staged name, so for a
+  bridge period the dev build is published and staged under the old names
+  (`mattstack-dev-<version>.zip` holding `mattstack-dev.app`) and the
+  self-rename converts it on first launch. A test runs the old lookup
+  against the new publisher. (My call.)
+- Release packaging changes in one PR: `release.yml`'s bundle paths, asset
+  names, checksums and release globs; `appcast.sh`'s zip glob (new name
+  only) and `zip_build`, which strips either prefix so old enclosures
+  fetched for deltas still count; `lib/release/verify.ts`; the DMG volume
+  name in `make-dmg.sh`. The "assert release assets are complete" step
+  stays, since the release globs don't fail on no match.
+- The executable inside the bundle (`CFBundleExecutable`, today
+  `mattstack` and `mattstack-dev`): see the open question at the end.
 
 ### Self-rename on first launch
 
@@ -134,6 +147,16 @@ The pattern is Syrtis's (`Nanako0129/syrtis#395`), adapted:
 - The relaunched app repairs a pinned Dock tile, then re-registers the
   daemon and deck agents (the existing agent refresh, triggered by the path
   change if the plist hash alone wouldn't), and runs `rt setup update`.
+- In that same first launch, before anything reads them: it rewrites the
+  `mattstack.appPath` setting, re-points `~/.local/bin/rt` (a dangling link
+  reads as "not prod" in `FlavorLaunch.swift` and fails `rt-health`), and
+  registers the new path with LaunchServices (`lsregister -f`; nothing
+  calls it today), so `mattstack://` links and the
+  `urlForApplication == bundleURL` check in `AppDelegate.swift` see the
+  new path, not the old one.
+- A quarantined first launch runs translocated, where the rename can't
+  happen; that launch skips it (the translocation rule above) and a later
+  one renames. Tested on a quarantined install.
 - When it can't rename (a `horsey.app` already there, authorization
   declined, a move that fails), the app runs as it is and tells the user
   once, in plain words, with the fix (see "Left to the builder").
@@ -161,6 +184,30 @@ There are about 70 such files, not the handful first listed (recount
   `scripts/lib/app-identity.ts`, `rt-tray/check-bundle.sh`,
   `scripts/ci/mac-runner/install.sh`, `scripts/e2e-cleanroom.sh`) and the
   `rt-build-dev-app` / `rt-release` skills.
+
+Code that finds the app by name rather than path breaks the same way and
+goes through the helper too:
+
+- `tell application "mattstack" to quit` (`commands/flavor.ts:169`,
+  `commands/post-install.ts:51`): AppleScript finds the app by its file or
+  display name. It addresses the app by bundle id instead.
+- pgrep and pkill patterns built from the path: `DEV_APP_ANCHOR`
+  (`lib/release/app-swap.ts:20`, used by `update-machine.ts`, which would
+  decide the dev app isn't running and never relaunch it) and
+  `rt-tray/build.sh`'s install-mode `pkill -f`.
+- rt's own updater (`lib/release/update-machine.ts`): looks for
+  `mattstack.app` inside the DMG and installs to
+  `/Applications/mattstack.app`. It finds the app in the DMG under either
+  name and installs over whichever name is already on disk, never adding a
+  second copy beside `horsey.app` (two bundles with one bundle id confuse
+  LaunchServices and the login items).
+- Hints that print a command to copy: `open -a mattstack`
+  (`commands/services.ts:46`, `commands/apps.ts:85,99`),
+  `open /Applications/mattstack.app` (`commands/dev.ts:188`), and
+  "Grant Full Disk Access to mattstack.app" (`cli.ts:148`) print the name
+  on disk.
+- `isMattstackRemote` (`lib/dev/stages.ts:7-9`) accepts both repo names, so
+  `rt dev setup` keeps working in a checkout cloned before the repo rename.
 
 The rest only print the name and belong to the text sweep. The VM harness
 (`rt-tray/vm`) and tests move to the new name. The full inventory, each
@@ -338,8 +385,30 @@ itself, for example one shade per herd, pane or profile.
   publisher.
 - Skill and rule prose that names the product: horsey. (The skill
   *prefix* waits for release 2.)
+- Also user-visible, found 2026-12-04: the admin-password prompt reasons
+  (`rt-tray/Sources-core/Needs/NeedModels.swift`), the console's tab title
+  (`apps/console/index.html`, `mattstack-console`), deck's "mattstack"
+  board section and manager label (`apps/deck/core/board/logic.ts:223`,
+  `apps/deck/src/registry/lifecycle.ts:5`; its `key` stays), the DMG
+  volume name, and the plugin and marketplace descriptions in `/plugin`
+  (the plugin *names* wait for release 2).
+- Every setup sentence lives twice, in `lib/setup/form.ts` and
+  `rt-tray/Sources/Setup/Fast/FastSetupSnapshot.swift`; they change
+  together.
+- Sentences that mix the product name with a local host keep the host:
+  "Open .mattstack links in the horsey window", `https://board.mattstack`.
+  The sweep is by hand, not find-and-replace.
+- New things setup creates carry the new name (the Slack app,
+  `mattstack (<slug>)` today, and forge token names); existing ones keep
+  theirs. (My call.)
 - A rule for the sweep: a string changes when a user reads it; an
-  identifier, path, key, label or manifest name stays.
+  identifier, path, key, label or manifest name stays. Stays, named so the
+  sweep leaves them: keychain services (`mattstack-age-key`,
+  `mattstack-signing-key`, account `mattstack`; renaming orphans the keys),
+  the notary profile `mattstack-notary`, the home repo's commit identity
+  (`mattstack` / `home@mattstack.local`), the tray's `/health` reply
+  `"app":"mattstack"`, the MCP server name, CI cache keys, the herdr session
+  `mattstack-bg`, and the `@mattstack/*` npm scope.
 
 ### Local URLs and URL scheme
 
@@ -352,8 +421,15 @@ itself, for example one shade per herd, pane or profile.
   then on `https://<app>.horsey` is the form rt prints and opens, and
   `<app>.mattstack` keeps working (both suffixes in the proxy and
   `OpenLink`). Until then, URLs stay `<app>.mattstack`.
-- `horsey://open/...` is registered alongside `mattstack://open/...` in
-  release 1 (no privilege needed); rt prints the horsey form.
+- `horsey://` is registered alongside `mattstack://` in release 1 (no
+  privilege needed), for every link kind: `open`, `join` and dev logins
+  (`LaunchGuard.swift` `JoinLink`, `DevLoginLink.swift`, `OpenLink.swift`,
+  and the TS parsers). `horsey` joins `webviewNativeSchemes`, so a deck
+  page can hand the link to macOS.
+- What rt, invites and the join page *print* stays `mattstack://` through
+  release 1, because an install that hasn't updated yet can't open
+  `horsey://`. Printing switches to `horsey://` a release later. (My call;
+  this replaces "rt prints the horsey form".)
 
 ### Docs and domains
 
@@ -384,6 +460,16 @@ release 1, because a self-renamed install breaks it on the spot. Product
 name text in those repos can follow at their own pace. (The builder check
 could not search outside this repo; this is my call.)
 
+Audited 2026-12-04: nothing in herdr, herdr-core, herdr-ms, flock,
+fast-browser, superpowers, matt-skills or the assured org's team packs
+finds the app by name. fast-browser's launcher check matches any
+`*.app/Contents/Helpers/`, so `Contents/Helpers` keeps its name. Text that
+names the product: fast-browser's `doctor` ("belongs to mattstack.app",
+`lib/commands/doctor.mjs:731,732,755`, README and tests), and the fork
+labels (see the open question at the end). The claimview team's settings
+key `github.com/m4ttstack/mattstack` (`teams/claimview/settings.team.jsonc`)
+is covered under "Repo".
+
 fast-browser's icon turns from pink #ff84ad to the yellow #f5c26b the viewer
 and site draw for it, the same squircle and bolt, edge to edge (Matt,
 2026-12-04): the app icon and store icon in m4ttstack/fast-browser#50, the
@@ -399,6 +485,33 @@ Chrome Web Store publish.
   recreate" rule names both old names.
 - Other `m4ttstack/*` repos (marketplace, herdr, gitq, fast-browser)
   keep their names. The flock repo is left to "flock becomes stable".
+- Git reads and API GETs follow GitHub's redirect from the old name. Writes
+  may not: `lib/release/release-app.ts` POSTs trees and commits and PATCHes
+  `main` under `RT_REPO`, and a redirected POST can quietly turn into a
+  GET. So every repo-name constant (`RT_REPO`, `DEV_RELEASE_REPO`,
+  `scripts/gen-docs.ts`, `scripts/update-docs.ts`, `lib/team/invite.ts`,
+  `lib/dev/*`, the tests that pin them) merges first, the rename happens
+  next, and the release is cut after.
+- Done with the rename, by hand, in the same sitting:
+  - The Mac runner: `scripts/ci/macos-runner.ts`'s `REPO` and the
+    installer constants change, and `scripts/ci/mac-runner/install.sh`
+    re-runs on the Mac mini. The installed hook copy keeps the old name and
+    refuses every job until then. A throwaway PR proves it.
+  - Renovate: both entries in `.github/renovate-global.json5`; a missing
+    repo fails the whole run.
+  - Railway: confirm the switchboard service's connected repo after the
+    rename and trigger a test deploy.
+  - The claimview team settings key `github.com/m4ttstack/mattstack`, and
+    any other `repos.<identity>` section, follows the identity decision
+    below.
+  - `package.json` `repository`/`homepage`/`bugs` in the published packages
+    change at each package's next publish.
+- Stored state keyed by the repo's identity: nothing re-keys until a
+  checkout's `origin` URL changes, and git keeps working through the
+  redirect, so without help everyone stays on the old key while fresh
+  clones start empty under the new one, and the chat room splits
+  (`#mattstack` and `#horsey`; the room comes from the identity). See the
+  open question at the end.
 
 ### Release 1 order
 
@@ -409,7 +522,17 @@ Chrome Web Store publish.
    release of its own, ahead of the rename, so every install can find the
    app under either name before any install renames itself.
 3. Then the release that renames the app, with the text sweep and the
-   repo rename.
+   repo rename (constants merge, rename, then tag; see "Repo").
+
+Before the rename release is tagged:
+
+- The VM walkthrough's update leg runs from the last released
+  `mattstack-<version>.zip` to the built `horsey-<version>.zip` and checks
+  the name on disk after the self-rename. Nothing else proves Sparkle in an
+  old install accepts a zip holding `horsey.app` (same bundle id, key and
+  team), and `SUVerifyUpdateBeforeExtraction` makes a failure silent.
+- An `rt-release` preflight checks that `main` has the horsey site and both
+  docs routes in `sites/docs/wrangler.jsonc`.
 
 A footgun for every deploy in between: `bun run deploy` in `sites/home`
 from any branch but `main` makes only a Cloudflare preview; the production
@@ -465,6 +588,24 @@ deploy is `bunx wrangler pages deploy dist --project-name mattstack-dev
   from the second update.
 - Cron to Notion Calendar: a shipped rename through auto-update, method
   unpublished.
+
+## Open questions (2026-12-04)
+
+These change what gets built and are Matt's:
+
+- **The executable name** inside the bundle stays `mattstack` (and
+  `mattstack-dev`), or becomes `horsey`. It shows in `ps` and in some
+  system panels. Keeping it keeps `pkill -x`, `TRAY_APP_NAME` and the
+  bundle checks as they are.
+- **Repo identity after the rename**: setup rewrites each checkout's
+  `origin` from `m4ttstack/mattstack` to `m4ttstack/horsey`, so everyone
+  re-keys together; or each checkout re-keys whenever its owner changes the
+  remote.
+- **The chat room** follows the identity and becomes `#horsey`, or stays
+  `#mattstack`.
+- **Fork labels**: "mattstack fork" (superpowers, herdr-ms READMEs) and
+  flock's "mattstack build" of herdr either stay, mattstack as the
+  publisher, or become horsey.
 
 ## Left to the builder
 
