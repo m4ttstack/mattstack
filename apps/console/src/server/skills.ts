@@ -1660,9 +1660,12 @@ export function mountSkills(
           // folders never reach a content diff, only the name list below.
           const orgSpecs = [orgPathspec(org), ...secretExcludes(org)];
           const [orgDiff, secrets] = await Promise.all([
+            // Unquoted, so a non-ASCII org path still maps to its coordinate.
             runGit([
               '-C',
               packDir,
+              '-c',
+              'core.quotePath=false',
               'diff',
               '--no-color',
               ...revs,
@@ -1674,6 +1677,7 @@ export function mountSkills(
               packDir,
               'diff',
               '--name-only',
+              '-z',
               ...revs,
               '--',
               ...secretPathspecs(org),
@@ -1691,7 +1695,7 @@ export function mountSkills(
           const hidden =
             secrets.code === 0
               ? secrets.stdout
-                  .split('\n')
+                  .split('\0')
                   .filter(Boolean)
                   .map(p => toOrgCoordinate(p, org))
               : [];

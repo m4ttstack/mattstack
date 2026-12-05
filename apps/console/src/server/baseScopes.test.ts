@@ -275,9 +275,9 @@ describe('toOrgCoordinate', () => {
   });
 
   it('leaves a path outside the org folder alone', () => {
-    expect(
-      toOrgCoordinate('mattstack/teams/acme/packs/acme/x.md', scope)
-    ).toBe('mattstack/teams/acme/packs/acme/x.md');
+    expect(toOrgCoordinate('mattstack/teams/acme/packs/acme/x.md', scope)).toBe(
+      'mattstack/teams/acme/packs/acme/x.md'
+    );
     expect(toOrgCoordinate('mattstack/organic/x.md', scope)).toBe(
       'mattstack/organic/x.md'
     );
@@ -305,7 +305,8 @@ describe('secret pathspecs', () => {
 
 describe('mapDiffPaths', () => {
   const scope = { top: 'mattstack/org' };
-  const base = 'mattstack/org/packs/acme-base/attachments/review-common/SKILL.md';
+  const base =
+    'mattstack/org/packs/acme-base/attachments/review-common/SKILL.md';
   const settings = 'mattstack/org/settings.org.jsonc';
 
   it('maps each file header and leaves the body alone', () => {

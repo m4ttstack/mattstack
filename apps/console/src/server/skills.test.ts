@@ -1464,6 +1464,23 @@ describe('skills history route: the org folder', () => {
     expect(await res.json()).not.toHaveProperty('basePathspecs');
   });
 
+  it('keeps the bound base fill folders for a whole pack with no org folder', async () => {
+    const git = acmeGit();
+    const app = mountGit(acmeRt().run, git.run, noManifest, noOrgRealpath);
+
+    const res = await app.request('/api/skills/history?pack=acme');
+
+    const log = git.calls.find(argv => argv.includes('log'));
+    expect(log?.slice(-3)).toEqual([
+      '--',
+      '.',
+      `:(top,literal)${ACME_BASE_TOP}`,
+    ]);
+    await expect(res.json()).resolves.toMatchObject({
+      basePathspecs: [`:(top,literal)${ACME_BASE_TOP}`],
+    });
+  });
+
   it('carries the org folder into git status and names a dirty org file', async () => {
     const git = acmeGit({ status: ' M mattstack/org/settings.org.jsonc\n' });
     const app = mountGit(acmeRt().run, git.run, noManifest, sameRealpath);
@@ -1648,8 +1665,14 @@ function orgGit(over: { orgCode?: number; namesCode?: number } = {}) {
     if (argv.includes('--name-only'))
       return over.namesCode
         ? { code: over.namesCode, stdout: '', stderr: 'fatal' }
-        : { code: 0, stdout: 'mattstack/org/secrets/rt.json\n', stderr: '' };
-    if (over.orgCode) return { code: over.orgCode, stdout: '', stderr: 'fatal' };
+        : {
+            code: 0,
+            stdout:
+              'mattstack/org/secrets/rt.json\0mattstack/org/admin-secrets/ré.json\0',
+            stderr: '',
+          };
+    if (over.orgCode)
+      return { code: over.orgCode, stdout: '', stderr: 'fatal' };
     const leak = argv.some(arg => arg.startsWith(':(top,exclude,literal)'))
       ? ''
       : '+SECRET-VALUE\n';
@@ -1686,6 +1709,7 @@ describe('skills diff route: the org folder', () => {
         !argv.includes('--name-only')
     );
     expect(org?.slice(-4)).toEqual(ORG_DIFF_SPECS);
+    expect(org?.slice(2, 4)).toEqual(['-c', 'core.quotePath=false']);
     const text = await res.text();
     expect(text).not.toContain('SECRET-VALUE');
     const body = JSON.parse(text) as Record<string, unknown>;
@@ -1694,7 +1718,10 @@ describe('skills diff route: the org folder', () => {
       `diff --git a/${REVIEW_COMMON_COORD} b/${REVIEW_COMMON_COORD}`
     );
     expect(body.basePathspecs).toEqual(ORG_DIFF_SPECS.slice(1));
-    expect(body.hiddenFiles).toEqual(['org:secrets/rt.json']);
+    expect(body.hiddenFiles).toEqual([
+      'org:secrets/rt.json',
+      'org:admin-secrets/ré.json',
+    ]);
   });
 
   it('lists changed secret files by name only', async () => {
@@ -1708,6 +1735,7 @@ describe('skills diff route: the org folder', () => {
       ACME_PACK_DIR,
       'diff',
       '--name-only',
+      '-z',
       '17f8273..ed24bc4',
       ...SECRET_SPECS,
     ]);
@@ -1726,13 +1754,14 @@ describe('skills diff route: the org folder', () => {
       ACME_PACK_DIR,
       'diff',
       '--name-only',
+      '-z',
       'HEAD',
       ...SECRET_SPECS,
     ]);
     const text = await res.text();
     expect(text).not.toContain('SECRET-VALUE');
     expect(JSON.parse(text)).toMatchObject({
-      hiddenFiles: ['org:secrets/rt.json'],
+      hiddenFiles: ['org:secrets/rt.json', 'org:admin-secrets/ré.json'],
     });
   });
 
@@ -1746,6 +1775,28 @@ describe('skills diff route: the org folder', () => {
     const body = await res.json();
     expect(body).toMatchObject({ diff: ACME_PACK_DIFF, truncated: false });
     expect(body).not.toHaveProperty('baseDiff');
+    expect(body).not.toHaveProperty('hiddenFiles');
+  });
+
+  it('keeps the secret names when only the org diff fails', async () => {
+    const git = orgGit({ orgCode: 128 });
+    const app = mountGit(acmeRt().run, git.run, noManifest, sameRealpath);
+
+    const body = await (await app.request(RANGE_URL)).json();
+
+    expect(body).not.toHaveProperty('baseDiff');
+    expect(body).toMatchObject({
+      hiddenFiles: ['org:secrets/rt.json', 'org:admin-secrets/ré.json'],
+    });
+  });
+
+  it('keeps the org diff when only the name list fails', async () => {
+    const git = orgGit({ namesCode: 128 });
+    const app = mountGit(acmeRt().run, git.run, noManifest, sameRealpath);
+
+    const body = await (await app.request(RANGE_URL)).json();
+
+    expect(body.baseDiff).toContain(REVIEW_COMMON_COORD);
     expect(body).not.toHaveProperty('hiddenFiles');
   });
 

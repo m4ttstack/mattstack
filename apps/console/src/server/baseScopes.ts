@@ -160,7 +160,7 @@ export async function orgScopeFor(
   realpath: (path: string) => Promise<string>
 ): Promise<OrgScope | null> {
   const start = await realpath(packDir).catch(() => packDir);
-  for (let dir = start; inside(dir, repoRoot) && dir !== repoRoot; ) {
+  for (let dir = start; inside(dir, repoRoot) && dir !== repoRoot;) {
     if (basename(dir) === 'teams') {
       const org = await realpath(join(dirname(dir), 'org')).catch(() => null);
       if (!org) return null;

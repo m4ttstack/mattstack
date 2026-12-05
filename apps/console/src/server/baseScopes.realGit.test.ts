@@ -9,8 +9,8 @@ import { orgPathspec, secretExcludes, secretPathspecs } from './baseScopes';
 const scope = { top: 'mattstack/org' };
 let repo = '';
 
-const git = (...args: string[]) =>
-  execFileSync('git', ['-C', repo, ...args], {
+const gitAt = (dir: string, ...args: string[]) =>
+  execFileSync('git', ['-C', dir, ...args], {
     encoding: 'utf8',
     env: {
       ...process.env,
@@ -22,6 +22,7 @@ const git = (...args: string[]) =>
       GIT_COMMITTER_EMAIL: 't@t',
     },
   });
+const git = (...args: string[]) => gitAt(repo, ...args);
 
 const write = (path: string, body: string) => {
   mkdirSync(join(repo, path, '..'), { recursive: true });
@@ -33,24 +34,36 @@ beforeAll(() => {
   git('init', '-q');
   write('mattstack/org/settings.org.jsonc', '{}\n');
   write('mattstack/org/secrets/rt.json', '{"a":1}\n');
+  write('mattstack/org/secretsx/n.md', 'one\n');
   write('mattstack/teams/acme/plugin/x.md', 'x\n');
   git('add', '-A');
   git('commit', '-qm', 'one');
   write('mattstack/org/settings.org.jsonc', '{"b":2}\n');
   write('mattstack/org/secrets/rt.json', '{"a":2}\n');
+  write('mattstack/org/secretsx/n.md', 'two\n');
   git('commit', '-qam', 'two');
 });
 
 afterAll(() => rmSync(repo, { recursive: true, force: true }));
 
+/** From inside a team pack, as the routes run it. */
 const changed = (pathspecs: string[]) =>
-  git('diff', '--name-only', 'HEAD~1', 'HEAD', '--', ...pathspecs)
+  gitAt(
+    join(repo, 'mattstack/teams/acme/plugin'),
+    'diff',
+    '--name-only',
+    'HEAD~1',
+    'HEAD',
+    '--',
+    ...pathspecs
+  )
     .split('\n')
     .filter(Boolean);
 
 describe('org pathspecs against a real checkout', () => {
   it('drops the secret folders from the org diff', () => {
     expect(changed([orgPathspec(scope), ...secretExcludes(scope)])).toEqual([
+      'mattstack/org/secretsx/n.md',
       'mattstack/org/settings.org.jsonc',
     ]);
   });
