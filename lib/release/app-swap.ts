@@ -4,7 +4,7 @@
  * through AppSwapSeams.
  */
 import type { TrayFlavor } from "../rt-paths.ts";
-import { trayBundleNames } from "../rt-paths.ts";
+import { trayAppCandidates, trayBundleNames } from "../rt-paths.ts";
 import type { RunResult } from "../subprocess.ts";
 
 export interface AppSwapSeams {
@@ -23,14 +23,13 @@ export function openDevApp(path: string): [string, ...string[]] {
 }
 
 /** An extended regex for `pgrep -f`, anchored to the executable inside either
- *  dev bundle so pgrep never catches an unrelated process that merely mentions
- *  the bundle path (a `tail -f` on its log, an editor). */
-export const DEV_APP_ANCHOR = "/Applications/(horsey-dev|mattstack-dev)\\.app/Contents/MacOS/";
+ *  dev bundle, wherever it is installed, so pgrep never catches an unrelated
+ *  process that merely mentions the bundle path (a `tail -f` on its log, an editor). */
+export const DEV_APP_ANCHOR = "/(horsey-dev|mattstack-dev)\\.app/Contents/MacOS/";
 
 /** The flavor's installed app, under either name; the default path when neither is on disk. */
 export async function installedAppPath(seams: Pick<AppSwapSeams, "exec">, flavor: TrayFlavor): Promise<string> {
-  // Only /Applications: the updater installs there and never into a user's ~/Applications.
-  for (const path of trayBundleNames(flavor).map((name) => `/Applications/${name}`)) {
+  for (const path of trayAppCandidates(flavor)) {
     if ((await seams.exec(["test", "-d", path])).exitCode === 0) return path;
   }
   return flavor === "dev" ? DEV_APP_PATH : PROD_APP_PATH;

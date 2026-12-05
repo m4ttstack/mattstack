@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { join } from "path";
 import { bundleInDir, DEV_APP_ANCHOR, DEV_APP_PATH, installedAppPath, openDevApp, swapDevApp, type AppSwapSeams } from "../app-swap.ts";
 
 function seams(script: (cmd: string) => { exitCode: number; stdout?: string }) {
@@ -62,6 +63,12 @@ describe("either app name", () => {
     expect(await installedAppPath(seams(onDisk()).s, "dev")).toBe(DEV_APP_PATH);
   });
 
+  test("installedAppPath finds a bundle in ~/Applications, after /Applications, as rt's own lookup does", async () => {
+    const userDev = join(process.env.HOME!, "Applications", "horsey-dev.app");
+    expect(await installedAppPath(seams(onDisk(userDev)).s, "dev")).toBe(userDev);
+    expect(await installedAppPath(seams(onDisk(userDev, "/Applications/mattstack-dev.app")).s, "dev")).toBe("/Applications/mattstack-dev.app");
+  });
+
   test("bundleInDir finds either name in a listing, new first, and null for neither", async () => {
     const listing = (out: string) => seams((cmd) => (cmd === "ls -1 /Volumes/x" ? { exitCode: 0, stdout: out } : { exitCode: 1 })).s;
     expect(await bundleInDir(listing("Applications\nmattstack.app\n"), "/Volumes/x", "prod")).toBe("/Volumes/x/mattstack.app");
@@ -77,6 +84,9 @@ describe("either app name", () => {
     expect(re.test("/Applications/mattstack-dev.app/Contents/MacOS/mattstack-dev")).toBe(true);
     expect(re.test("tail -f /Applications/mattstack-dev.app/Contents/Resources/log")).toBe(false);
     expect(re.test("/Applications/horseyXdev.app/Contents/MacOS/x")).toBe(false);
+    expect(re.test("/opt/apps/horsey-dev.app/Contents/MacOS/mattstack-dev")).toBe(true);
+    expect(re.test("/Users/x/Applications/mattstack-dev.app/Contents/MacOS/mattstack-dev")).toBe(true);
+    expect(re.test("/opt/apps/notmattstack-dev.app/Contents/MacOS/x")).toBe(false);
   });
 
   test("openDevApp opens the given bundle with an empty environment", () => {

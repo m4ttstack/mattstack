@@ -555,7 +555,7 @@ describe("rt release update-machine", () => {
     test("pgrep gets the anchor that matches either dev name", async () => {
       const { seams } = fakeSeams();
       await runUpdateMachine(seams, { yes: true });
-      expect(seams.calls).toContainEqual(["pgrep", "-f", "/Applications/(horsey-dev|mattstack-dev)\\.app/Contents/MacOS/"]);
+      expect(seams.calls).toContainEqual(["pgrep", "-f", "/(horsey-dev|mattstack-dev)\\.app/Contents/MacOS/"]);
     });
   });
 

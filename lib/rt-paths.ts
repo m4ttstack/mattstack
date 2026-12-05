@@ -387,19 +387,18 @@ export function trayBundleNames(flavor: TrayFlavor): readonly string[] {
  * touch the real `/Applications`.
  */
 export function installedTrayAppPath(flavor: TrayFlavor, exists: (path: string) => boolean = existsSync): string | null {
+  return trayAppCandidates(flavor).find((candidate) => exists(candidate)) ?? null;
+}
+
+/** Where `installedTrayAppPath` looks, in order. The updater probes the same list, so both pick the same bundle. */
+export function trayAppCandidates(flavor: TrayFlavor): string[] {
   const names = trayBundleNames(flavor);
   const { value } = getSetting<string>("mattstack.appPath");
   // The setting names whichever flavor wrote it; a dev lookup must never be
   // handed the prod bundle just because it exists, or the reverse.
-  if (typeof value === "string" && value.length > 0 && names.includes(basename(value)) && exists(value)) return value;
-
-  for (const dir of ["/Applications", join(home(), "Applications")]) {
-    for (const name of names) {
-      const candidate = join(dir, name);
-      if (exists(candidate)) return candidate;
-    }
-  }
-  return null;
+  const fromSetting = typeof value === "string" && value.length > 0 && names.includes(basename(value)) ? [value] : [];
+  const fixed = ["/Applications", join(home(), "Applications")].flatMap((dir) => names.map((name) => join(dir, name)));
+  return [...new Set([...fromSetting, ...fixed])];
 }
 
 /**
