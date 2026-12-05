@@ -7,8 +7,8 @@
   --ms-border-soft: #ebe9e4;
   --ms-fg: #3a424c;
   --ms-muted: #555a63;
-  /* 4.9:1 on #ffffff, so small dim text passes WCAG AA. */
-  --ms-dim: #6b7079;
+  /* 5.05:1 on --ms-bg and 4.52:1 on --ms-bg-alt, so small dim text passes WCAG AA on both. */
+  --ms-dim: #6a6f78;
   /* signal-text: the brand cyan #46d2e4 is 1.8:1 on white, so light-theme accents use this shade (5.5:1). */
   --ms-accent: #0a7383;
   --ms-accent-text: #0a7383;
