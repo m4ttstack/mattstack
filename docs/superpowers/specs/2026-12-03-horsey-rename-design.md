@@ -348,13 +348,20 @@ Two more surfaces move with it:
 ### flock becomes stable
 
 flock, the native Mac window onto herdr, is renamed **stable** and takes
-the horsey in place of the ram (Matt's decision). Its icon keeps flock's
-recipe, redrawn in pixels (Matt picked it from a mock, 2026-12-04): the
-32 px head without its streaks, with three solid copies stepping back
-3 px and up 1 px behind it in darkening cyans #1aa9bd, #148da0, #0f5f6b,
-on a dark tile (#1a1b26 to #0e0f18). The 32 and 16 px sizes use the
-16 px head. `brand/horsey/exports/stable/make-stable-icon.py` renders
-`AppIcon.appiconset` and `stable.icns` next to it.
+the horsey in place of the ram (Matt's decision).
+
+Its icon is two rearing horses facing each other, one cyan and one amber
+(Matt, 2026-12-04; it replaces the head-with-echoes icon picked earlier
+that day). The art is Matt's PNG traced onto a 15px grid, one cell per
+block: 81 x 51 cells in the brand colours, solid visors, one-cell eyes,
+square sparkles, the amber horse's pale sparkles in the new gold #f2b632.
+It lives in `brand/horsey/explorations/stable-rearing/` (`stable-rearing.svg`,
+its cell grid, and the source PNG). The tile behind it is not picked yet:
+stable's dark tile (#1a1b26 to #0e0f18) or horsey's beige #f4f2ee. Once
+it is, `brand/horsey/exports/stable/make-stable-icon.py` renders
+`AppIcon.appiconset` and `stable.icns` from this art. From 256 px up the
+art scales by whole pixels; below that it is scaled smoothly and reads as
+two coloured shapes.
 
 Done on this branch: the icon set, and the home site's section, which
 says stable and shows the icon (its download still points at
