@@ -41,7 +41,10 @@ const TREE_STYLE = {
   '--trees-git-renamed-color-override': 'var(--tk-text-purple)',
 } as CSSProperties;
 
-function statusOf(patch: string) {
+/** A hidden file has no patch to read, so it carries the server's status. */
+export function statusOf(file: DiffFile) {
+  if (file.status) return file.status;
+  const { patch } = file;
   if (/^new file mode/m.test(patch)) return 'added' as const;
   if (/^deleted file mode/m.test(patch)) return 'deleted' as const;
   if (/^rename from/m.test(patch)) return 'renamed' as const;
@@ -171,7 +174,7 @@ export default function DiffFileTree({
     initialSelectedPaths: selected ? [local(selected)] : [],
     gitStatus: files.map(file => ({
       path: local(file.path),
-      status: statusOf(file.patch),
+      status: statusOf(file),
     })),
     renderRowDecoration: decorate,
     onSelectionChange: paths => {

@@ -163,18 +163,30 @@ export function mapDiffPaths(
   coordinate: (repoPath: string) => string
 ): string {
   let inHeader = false;
+  // The current file's two paths as git wrote them, and as mapped.
+  let sides: {
+    from: string;
+    to: string;
+    mappedFrom: string;
+    mappedTo: string;
+  } | null = null;
   return diff
     .split('\n')
     .map(line => {
       if (line.startsWith(FILE_PAIR)) {
         inHeader = true;
-        return FILE_PAIR + mapFilePair(line.slice(FILE_PAIR.length));
+        sides = splitFilePair(line.slice(FILE_PAIR.length));
+        return sides
+          ? `${FILE_PAIR}${sides.mappedFrom} ${sides.mappedTo}`
+          : line;
       }
       if (!inHeader) return line;
       if (line.startsWith('@@')) {
         inHeader = false;
         return line;
       }
+      if (sides && line.startsWith('Binary files '))
+        return mapBinary(line, sides);
       const header = PREFIXED_HEADER.exec(line);
       return header
         ? header[1] + mapToken(header[2]!, SIDE_PREFIX[header[1]!] ?? '')
@@ -191,23 +203,54 @@ export function mapDiffPaths(
     return quoteCIfNeeded(prefix + coordinate(path.slice(prefix.length)));
   }
 
-  function mapFilePair(pair: string): string {
+  /** `a/<from> b/<to>`, either side possibly quoted, split and mapped. */
+  function splitFilePair(pair: string) {
+    let from: string;
+    let to: string;
     if (pair.startsWith('"')) {
       const end = quotedEnd(pair);
-      if (end < 0 || pair[end] !== ' ') return pair;
-      return `${mapToken(pair.slice(0, end), 'a/')} ${mapToken(pair.slice(end + 1), 'b/')}`;
-    }
-    if (!pair.startsWith('a/')) return pair;
-    if (pair.endsWith('"')) {
+      if (end < 0 || pair[end] !== ' ') return null;
+      [from, to] = [pair.slice(0, end), pair.slice(end + 1)];
+    } else if (!pair.startsWith('a/')) return null;
+    else if (pair.endsWith('"')) {
       const split = pair.indexOf(' "b/');
-      if (split < 0) return pair;
-      return `${mapToken(pair.slice(0, split), 'a/')} ${mapToken(pair.slice(split + 1), 'b/')}`;
+      if (split < 0) return null;
+      [from, to] = [pair.slice(0, split), pair.slice(split + 1)];
+    } else {
+      const split = splitOf(pair);
+      if (split < 0) return null;
+      [from, to] = [pair.slice(0, split), pair.slice(split + 1)];
     }
-    const split = splitOf(pair);
-    if (split < 0) return pair;
-    return `a/${coordinate(pair.slice(2, split))} b/${coordinate(pair.slice(split + 3))}`;
+    return {
+      from,
+      to,
+      mappedFrom: mapToken(from, 'a/'),
+      mappedTo: mapToken(to, 'b/'),
+    };
+  }
+
+  /** `Binary files <from> and <to> differ`, where either side may be
+      `/dev/null`; matched against the file pair's own paths, since a path
+      can hold ` and `. */
+  function mapBinary(
+    line: string,
+    sides: { from: string; to: string; mappedFrom: string; mappedTo: string }
+  ): string {
+    for (const [from, mappedFrom] of [
+      [sides.from, sides.mappedFrom],
+      [NULL_SIDE, NULL_SIDE],
+    ] as const)
+      for (const [to, mappedTo] of [
+        [sides.to, sides.mappedTo],
+        [NULL_SIDE, NULL_SIDE],
+      ] as const)
+        if (line === `Binary files ${from} and ${to} differ`)
+          return `Binary files ${mappedFrom} and ${mappedTo} differ`;
+    return line;
   }
 }
+
+const NULL_SIDE = '/dev/null';
 
 /** Where ` b/` starts in `a/<from> b/<to>`. A path can itself hold ` b/`, so
     the even split of an unrenamed file wins over the first match. */

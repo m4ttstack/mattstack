@@ -1671,13 +1671,13 @@ function orgGit(over: { orgCode?: number; namesCode?: number } = {}) {
     if (argv.includes('ls-files')) return { code: 0, stdout: '', stderr: '' };
     if (argv.includes('--relative'))
       return { code: 0, stdout: ACME_PACK_DIFF, stderr: '' };
-    if (argv.includes('--name-only'))
+    if (argv.includes('--name-status'))
       return over.namesCode
         ? { code: over.namesCode, stdout: '', stderr: 'fatal' }
         : {
             code: 0,
             stdout:
-              'mattstack/org/secrets/rt.json\0mattstack/org/admin-secrets/ré.json\0',
+              'M\0mattstack/org/secrets/rt.json\0A\0mattstack/org/admin-secrets/ré.json\0',
             stderr: '',
           };
     if (over.orgCode)
@@ -1694,6 +1694,10 @@ const ORG_DIFF_SPECS = [
   ACME_ORG_SPEC,
   ':(top,exclude,literal)mattstack/org/secrets',
   ':(top,exclude,literal)mattstack/org/admin-secrets',
+];
+const SECRETS = [
+  { path: 'org:secrets/rt.json', status: 'modified' },
+  { path: 'org:admin-secrets/ré.json', status: 'added' },
 ];
 const SECRET_SPECS = [
   '--',
@@ -1715,7 +1719,7 @@ describe('skills diff route: the org folder', () => {
       argv =>
         argv.includes('diff') &&
         !argv.includes('--relative') &&
-        !argv.includes('--name-only')
+        !argv.includes('--name-status')
     );
     expect(org?.slice(-4)).toEqual(ORG_DIFF_SPECS);
     expect(org?.slice(2, 4)).toEqual(['-c', 'core.quotePath=false']);
@@ -1727,10 +1731,7 @@ describe('skills diff route: the org folder', () => {
       `diff --git a/${REVIEW_COMMON_COORD} b/${REVIEW_COMMON_COORD}`
     );
     expect(body.basePathspecs).toEqual(ORG_DIFF_SPECS.slice(1));
-    expect(body.hiddenFiles).toEqual([
-      'org:secrets/rt.json',
-      'org:admin-secrets/ré.json',
-    ]);
+    expect(body.hiddenFiles).toEqual(SECRETS);
   });
 
   it('lists changed secret files by name only', async () => {
@@ -1739,11 +1740,12 @@ describe('skills diff route: the org folder', () => {
 
     await app.request(RANGE_URL);
 
-    expect(git.calls.find(argv => argv.includes('--name-only'))).toEqual([
+    expect(git.calls.find(argv => argv.includes('--name-status'))).toEqual([
       '-C',
       ACME_PACK_DIR,
       'diff',
-      '--name-only',
+      '--name-status',
+      '--no-renames',
       '-z',
       '17f8273..ed24bc4',
       ...SECRET_SPECS,
@@ -1758,11 +1760,12 @@ describe('skills diff route: the org folder', () => {
       '/api/skills/diff?pack=acme&from=HEAD&to=working'
     );
 
-    expect(git.calls.find(argv => argv.includes('--name-only'))).toEqual([
+    expect(git.calls.find(argv => argv.includes('--name-status'))).toEqual([
       '-C',
       ACME_PACK_DIR,
       'diff',
-      '--name-only',
+      '--name-status',
+      '--no-renames',
       '-z',
       'HEAD',
       ...SECRET_SPECS,
@@ -1770,7 +1773,7 @@ describe('skills diff route: the org folder', () => {
     const text = await res.text();
     expect(text).not.toContain('SECRET-VALUE');
     expect(JSON.parse(text)).toMatchObject({
-      hiddenFiles: ['org:secrets/rt.json', 'org:admin-secrets/ré.json'],
+      hiddenFiles: SECRETS,
     });
   });
 
@@ -1803,7 +1806,7 @@ describe('skills diff route: the org folder', () => {
           : { code: 1, stdout: '+SECRET-VALUE\n', stderr: '' };
       if (argv.includes('--relative'))
         return { code: 0, stdout: ACME_PACK_DIFF, stderr: '' };
-      if (argv.includes('--name-only'))
+      if (argv.includes('--name-status'))
         return { code: 0, stdout: '', stderr: '' };
       return { code: 0, stdout: '', stderr: '' };
     });
@@ -1817,7 +1820,9 @@ describe('skills diff route: the org folder', () => {
     expect(text).not.toContain('SECRET-VALUE');
     const body = JSON.parse(text) as Record<string, unknown>;
     expect(body.baseDiff).toContain('+++ b/org:new.md');
-    expect(body.hiddenFiles).toEqual(['org:secrets/new.json']);
+    expect(body.hiddenFiles).toEqual([
+      { path: 'org:secrets/new.json', status: 'added' },
+    ]);
     expect(
       git.calls
         .find(
@@ -1863,7 +1868,7 @@ describe('skills diff route: the org folder', () => {
 
     expect(body).not.toHaveProperty('baseDiff');
     expect(body).toMatchObject({
-      hiddenFiles: ['org:secrets/rt.json', 'org:admin-secrets/ré.json'],
+      hiddenFiles: SECRETS,
     });
   });
 
@@ -1883,7 +1888,7 @@ describe('skills diff route: the org folder', () => {
         return { code: 0, stdout: `${ACME_REPO}\n`, stderr: '' };
       if (argv.includes('--relative'))
         return { code: 0, stdout: ACME_PACK_DIFF, stderr: '' };
-      if (argv.includes('--name-only'))
+      if (argv.includes('--name-status'))
         return { code: 0, stdout: '', stderr: '' };
       return { code: 0, stdout: ORG_DIFF, stderr: '' };
     });

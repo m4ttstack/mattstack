@@ -16,6 +16,8 @@ export interface DiffFile {
   removed: number;
   /** Changed, but its content is never sent: an org secret. */
   hidden?: true;
+  /** A hidden file's change, which its empty patch cannot show. */
+  status?: 'added' | 'deleted' | 'modified';
 }
 
 const FILE_START = 'diff --git ';

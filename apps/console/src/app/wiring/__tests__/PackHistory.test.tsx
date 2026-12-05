@@ -48,7 +48,7 @@ const historyCommits = vi.hoisted(() => ({
   current: null as unknown[] | null,
 }));
 const hiddenFiles = vi.hoisted(() => ({
-  current: undefined as string[] | undefined,
+  current: undefined as { path: string; status: string }[] | undefined,
 }));
 const changesRead = vi.hoisted(() => ({ pending: false }));
 const waiting = vi.hoisted(() => ({
@@ -577,7 +577,7 @@ describe('the Changes tab: org changes', () => {
   });
 
   it('lists a changed org secret by name and never its content', () => {
-    hiddenFiles.current = ['org:secrets/rt.json'];
+    hiddenFiles.current = [{ path: 'org:secrets/rt.json', status: 'modified' }];
     at(
       `?tab=history&pack=acme&commits=${NEWEST.sha}&file=${encodeURIComponent('org:secrets/rt.json')}`
     );
@@ -594,7 +594,7 @@ describe('the Changes tab: org changes', () => {
 
   it('says the daemon pushes org changes when the unsynced changes hold some', () => {
     summary.current = { count: 1, trial: null };
-    hiddenFiles.current = ['org:secrets/rt.json'];
+    hiddenFiles.current = [{ path: 'org:secrets/rt.json', status: 'modified' }];
     at(`?tab=history&pack=acme&commits=${WORKING}`);
     renderWithProviders(<HistoryMain pack="acme" height="600px" />);
 
@@ -612,7 +612,7 @@ describe('the Changes tab: org changes', () => {
   });
 
   it('leaves the note off a commit that holds org files', () => {
-    hiddenFiles.current = ['org:secrets/rt.json'];
+    hiddenFiles.current = [{ path: 'org:secrets/rt.json', status: 'modified' }];
     at(`?tab=history&pack=acme&commits=${NEWEST.sha}`);
     renderWithProviders(<HistoryMain pack="acme" height="600px" />);
 

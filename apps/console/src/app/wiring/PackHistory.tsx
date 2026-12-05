@@ -533,8 +533,9 @@ export function HistoryMain({
             ...('hiddenFiles' in diff.data
               ? (diff.data.hiddenFiles ?? [])
               : []
-            ).map(path => ({
+            ).map(({ path, status }) => ({
               path,
+              status,
               patch: '',
               added: 0,
               removed: 0,

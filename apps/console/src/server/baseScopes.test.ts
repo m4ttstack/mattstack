@@ -408,6 +408,32 @@ describe('mapDiffPaths', () => {
     );
   });
 
+  it('maps the paths on a Binary files line', () => {
+    const diff = [
+      'diff --git a/mattstack/org/logo and more.png b/mattstack/org/logo and more.png',
+      'new file mode 100644',
+      'index 0000000..e69de29',
+      'Binary files /dev/null and b/mattstack/org/logo and more.png differ',
+      'diff --git a/mattstack/org/old.png b/mattstack/org/old.png',
+      'index e69de29..1111111 100644',
+      'Binary files a/mattstack/org/old.png and b/mattstack/org/old.png differ',
+      '',
+    ].join('\n');
+
+    expect(mapDiffPaths(diff, p => toOrgCoordinate(p, scope))).toBe(
+      [
+        'diff --git a/org:logo and more.png b/org:logo and more.png',
+        'new file mode 100644',
+        'index 0000000..e69de29',
+        'Binary files /dev/null and b/org:logo and more.png differ',
+        'diff --git a/org:old.png b/org:old.png',
+        'index e69de29..1111111 100644',
+        'Binary files a/org:old.png and b/org:old.png differ',
+        '',
+      ].join('\n')
+    );
+  });
+
   it('splits a file pair whose path holds " b/"', () => {
     const odd = 'mattstack/org/a b/c.md';
     expect(
