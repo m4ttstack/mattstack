@@ -710,6 +710,29 @@ describe("rt uninstall", () => {
       });
     }
 
+    test("dev uninstall with both horsey.app and mattstack.app installed: names horsey.app and keeps deck's rows", async () => {
+      captureProcessFlavor({ MATTSTACK_FLAVOR: "dev" });
+      const { p, seen } = deckUp({ status: 200, body: JSON.stringify({ ok: true, removed: ["board"], failed: [] }) }, { "/Applications/horsey.app": [], "/Applications/mattstack.app": [] });
+      const { ctx, events } = makeCtx(p);
+
+      const result = await runUninstall(ctx, action);
+
+      expect(seen).toEqual([]);
+      expect(lastStep(events)).toMatchObject({ state: "skipped", detail: "Kept for horsey.app, which shares deck's app list" });
+    });
+
+    test("dev uninstall plan with both prod copies installed trashes neither", async () => {
+      captureProcessFlavor({ MATTSTACK_FLAVOR: "dev" });
+      const execCalls: string[][] = [];
+      const p = bareProbes({ dirs: { "/Applications/horsey.app": [], "/Applications/mattstack.app": [] }, exec: async (argv) => { execCalls.push(argv); return ok(""); } });
+      const { ctx } = makeCtx(p);
+
+      await runUninstall(ctx, [{ id: "app.trash", title: "x", kind: "rt" }]);
+
+      expect(execCalls.flat().join(" ")).not.toContain("/Applications/horsey.app");
+      expect(execCalls.flat().join(" ")).not.toContain("/Applications/mattstack.app");
+    });
+
     test("the action's title names mattstack's apps, not two of them", () => {
       const actions = computeUninstallActions(bareProbes(pathTool("deck")), { keepData: true }, noEditorSeams);
       expect(actions.find((a) => a.id === "deck.managed-remove")?.title).toBe("Remove mattstack's apps from deck");

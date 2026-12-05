@@ -19,7 +19,7 @@ import { otherFlavor, processFlavor } from "../flavor.ts";
 import { DEFAULT_EXPOSED, isOurLink, unlink } from "../deps/links.ts";
 import { appBundlePath, resolveTool } from "../deps/resolve.ts";
 import { detectEditors, type DetectedEditor } from "../editors.ts";
-import { DEV_TRAY_APP_BUNDLE, generatedMarketplaceDir, generatedMarketplacesRoot, installedTrayAppPath, isGeneratedMarketplaceFolder, TRAY_APP_BUNDLE } from "../rt-paths.ts";
+import { generatedMarketplaceDir, generatedMarketplacesRoot, installedTrayAppPath, isGeneratedMarketplaceFolder } from "../rt-paths.ts";
 import { detectShell, MARKER, removeShellIntegration, removeZshenvPrecedence, shellRcPath } from "../shell-integration.ts";
 import type { ApplyContext, StepOutcome } from "./apply.ts";
 import type { UninstallActionId, StepKind } from "./contract.ts";
@@ -158,7 +158,7 @@ function managedRemoveReply(body: string): { removed: string[]; failed: string[]
 
 /** Both flavors' decks read one registry, so while the other flavor's app is installed a managed remove would delete its rows and their dev links. */
 function otherFlavorApp(p: Pick<Probes, "exists">): string | null {
-  return installedTrayAppPath(otherFlavor(processFlavor()) === "dev" ? DEV_TRAY_APP_BUNDLE : TRAY_APP_BUNDLE, p.exists);
+  return installedTrayAppPath(otherFlavor(processFlavor()), p.exists);
 }
 
 async function deckManagedRemoveRun(ctx: ApplyContext): Promise<ActionResult> {

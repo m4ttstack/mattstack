@@ -18,7 +18,7 @@
 import { dirname, join } from "path";
 import { appBundleRoot, bundledExec, bundledHelperPath, RT_BUNDLE_PATH } from "../bundle-layout.ts";
 import { wellKnownBinDirs } from "../bundled-tool.ts";
-import { DEV_TRAY_APP_BUNDLE, TRAY_APP_BUNDLE } from "../rt-paths.ts";
+import { DEV_TRAY_APP_BUNDLES, TRAY_APP_BUNDLES } from "../rt-paths.ts";
 import type { Probes } from "../setup/probes.ts";
 
 /** The app bundle rt runs from, else the installed active flavor (mattstack.appPath, /Applications, ~/Applications). */
@@ -34,7 +34,7 @@ export function appBundlePath(p: Pick<Probes, "exists" | "home">): string | null
  * flavor currently resolving. Deduped; nulls (no active bundle) dropped.
  */
 function candidateBundleRoots(p: Pick<Probes, "exists" | "home">): string[] {
-  const roots = [appBundlePath(p), join("/Applications", TRAY_APP_BUNDLE), join("/Applications", DEV_TRAY_APP_BUNDLE)];
+  const roots = [appBundlePath(p), ...[...TRAY_APP_BUNDLES, ...DEV_TRAY_APP_BUNDLES].map((name) => join("/Applications", name))];
   return [...new Set(roots.filter((r): r is string => r !== null))];
 }
 

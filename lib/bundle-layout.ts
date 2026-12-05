@@ -7,7 +7,7 @@
 import { existsSync, readFileSync, realpathSync, statSync } from "fs";
 import { basename, dirname, isAbsolute, join } from "path";
 import { processFlavor } from "./flavor.ts";
-import { DEV_TRAY_APP_BUNDLE, TRAY_APP_BUNDLE, installedTrayAppPath } from "./rt-paths.ts";
+import { installedTrayAppPath } from "./rt-paths.ts";
 
 export type DepsLockArchive = "raw" | "tar.gz" | "tar.xz" | "zip" | "npm" | "go-src" | "make-src";
 export type DepsLockEntitlements = "none" | "jit";
@@ -286,8 +286,7 @@ export function appBundleRoot(exists: (p: string) => boolean = existsSync): stri
   if (fromExec) {
     value = fromExec;
   } else {
-    const bundle = processFlavor() === "dev" ? DEV_TRAY_APP_BUNDLE : TRAY_APP_BUNDLE;
-    value = installedTrayAppPath(bundle, exists);
+    value = installedTrayAppPath(processFlavor(), exists);
   }
   if (usingDefaultExists && value) appBundleRootMemo = value;
   return value;

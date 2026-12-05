@@ -57,11 +57,11 @@ import { loadRepoIndex } from "../lib/repo-index.ts";
 import { createProjectMRs } from "../lib/daemon/project-mrs-store.ts";
 import { getStateDb } from "../lib/state/index.ts";
 import { timeAgo } from "../lib/tui/utils/label.ts";
-import { trayAppPath, installedTrayAppPath, devTrayAppPath, TRAY_APP_NAME, TRAY_APP_BUNDLE, tmpDir } from "../lib/rt-paths.ts";
+import { trayAppPath, installedTrayAppPath, devTrayAppPath, TRAY_APP_NAME, tmpDir } from "../lib/rt-paths.ts";
 
 /** Where to point an "open it" hint: the bundle's real install location if we can find one, else the conventional ~/Applications destination. */
 function trayAppHintPath(): string {
-  return installedTrayAppPath(TRAY_APP_BUNDLE) ?? trayAppPath();
+  return installedTrayAppPath("prod") ?? trayAppPath();
 }
 
 // ─── Flavor identity ─────────────────────────────────────────────────────────

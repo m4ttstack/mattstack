@@ -364,30 +364,41 @@ export function isSafeMachineKeySegment(v: string): boolean {
 export const TRAY_APP_NAME = "mattstack";
 /** dev CFBundleExecutable — the flavor-aware quit needs it. */
 export const DEV_TRAY_APP_NAME = "mattstack-dev";
+/** The name this build ships under. */
 export const TRAY_APP_BUNDLE = "mattstack.app";
 export const DEV_TRAY_APP_BUNDLE = "mattstack-dev.app";
 
+export type TrayFlavor = "prod" | "dev";
+
+/** Every name an installed bundle may carry during the horsey rename, new first: a lookup that finds both returns the first. */
+export const TRAY_APP_BUNDLES: readonly string[] = ["horsey.app", "mattstack.app"];
+export const DEV_TRAY_APP_BUNDLES: readonly string[] = ["horsey-dev.app", "mattstack-dev.app"];
+
+export function trayBundleNames(flavor: TrayFlavor): readonly string[] {
+  return flavor === "dev" ? DEV_TRAY_APP_BUNDLES : TRAY_APP_BUNDLES;
+}
+
 /**
- * Where a bundle is ACTUALLY installed: the machine setting
- * (`mattstack.appPath`), `/Applications`, then `~/Applications`, strongest
- * signal first, verifying each candidate actually exists before trusting it
- * — a stale machine setting or a since-removed bundle must never be handed
- * back as fact. `exists` is injectable so tests never have to touch the real
- * `/Applications`.
+ * Where the flavor's bundle is ACTUALLY installed, under either name: the
+ * machine setting (`mattstack.appPath`), `/Applications`, then
+ * `~/Applications`, strongest signal first, verifying each candidate exists
+ * before trusting it, since a stale machine setting or a since-removed bundle
+ * must never be handed back as fact. `exists` is injectable so tests never
+ * touch the real `/Applications`.
  */
-export function installedTrayAppPath(bundle: string, exists: (path: string) => boolean = existsSync): string | null {
+export function installedTrayAppPath(flavor: TrayFlavor, exists: (path: string) => boolean = existsSync): string | null {
+  const names = trayBundleNames(flavor);
   const { value } = getSetting<string>("mattstack.appPath");
-  // `mattstack.appPath` names one specific bundle (whichever flavor wrote
-  // it); a dev-bundle lookup must never be handed the prod bundle's path
-  // just because IT happens to exist on disk, or vice versa.
-  if (typeof value === "string" && value.length > 0 && basename(value) === bundle && exists(value)) return value;
+  // The setting names whichever flavor wrote it; a dev lookup must never be
+  // handed the prod bundle just because it exists, or the reverse.
+  if (typeof value === "string" && value.length > 0 && names.includes(basename(value)) && exists(value)) return value;
 
-  const systemPath = join("/Applications", bundle);
-  if (exists(systemPath)) return systemPath;
-
-  const userPath = join(home(), "Applications", bundle);
-  if (exists(userPath)) return userPath;
-
+  for (const dir of ["/Applications", join(home(), "Applications")]) {
+    for (const name of names) {
+      const candidate = join(dir, name);
+      if (exists(candidate)) return candidate;
+    }
+  }
   return null;
 }
 
@@ -397,22 +408,22 @@ export function installedTrayAppPath(bundle: string, exists: (path: string) => b
  * those candidates exists.
  */
 export function trayAppPath(exists: (path: string) => boolean = existsSync): string {
-  return installedTrayAppPath(TRAY_APP_BUNDLE, exists) ?? join("/Applications", TRAY_APP_BUNDLE);
+  return installedTrayAppPath("prod", exists) ?? join("/Applications", TRAY_APP_BUNDLE);
 }
 
 /** Same resolution as `trayAppPath`, for the dev bundle. */
 export function devTrayAppPath(exists: (path: string) => boolean = existsSync): string {
-  return installedTrayAppPath(DEV_TRAY_APP_BUNDLE, exists) ?? join("/Applications", DEV_TRAY_APP_BUNDLE);
+  return installedTrayAppPath("dev", exists) ?? join("/Applications", DEV_TRAY_APP_BUNDLE);
 }
 
 /**
- * ~/Applications/mattstack.app — the phase-1 install location. Superseded by
- * `trayAppPath()`'s /Applications-first resolution; kept so callers that
- * still need to name the legacy location specifically (migration sweeps,
- * `rt verify` warnings) don't hardcode it.
+ * ~/Applications/mattstack.app — the phase-1 install location, which only
+ * ever held that name. Superseded by `trayAppPath()`'s /Applications-first
+ * resolution; kept so callers that still need to name the legacy location
+ * specifically (migration sweeps, `rt verify` warnings) don't hardcode it.
  */
 export function legacyUserAppPath(): string {
-  return join(home(), "Applications", TRAY_APP_BUNDLE);
+  return join(home(), "Applications", "mattstack.app");
 }
 
 /**
