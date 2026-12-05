@@ -59,7 +59,7 @@ let launchChecks: [Check] = [
     Check("SetupCompletion: Finish runs rt setup finish") { c in
         c.expectEqual(SetupCompletion.finishArguments, ["setup", "finish", "--json"])
     },
-    Check("JoinLink parses mattstack://join/<code> only") { c in
+    Check("JoinLink parses mattstack://join/<code>, and no other link") { c in
         c.expectEqual(JoinLink.code(from: URL(string: "mattstack://join/ABCD-EFGH-IJKL")!), "ABCD-EFGH-IJKL")
         c.expectEqual(JoinLink.code(from: URL(string: "mattstack://join/ABCD-EFGH-IJKL/")!), "ABCD-EFGH-IJKL")
         c.expectEqual(JoinLink.code(from: URL(string: "mattstack://join/")!), nil)

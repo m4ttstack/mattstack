@@ -430,4 +430,8 @@ describe("isMattstackRemote", () => {
     expect(isMattstackRemote("https://github.com/someone/horsey.git")).toBe(false);
     expect(isMattstackRemote("https://github.com/m4ttstack/horsey-dev.git")).toBe(false);
   });
+  test("owner and repo match in any case, as GitHub does", () => {
+    expect(isMattstackRemote("https://github.com/M4ttStack/Horsey.git")).toBe(true);
+    expect(isMattstackRemote("git@github.com:M4TTSTACK/MATTSTACK")).toBe(true);
+  });
 });
