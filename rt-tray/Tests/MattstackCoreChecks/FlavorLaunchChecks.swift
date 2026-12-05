@@ -37,6 +37,16 @@ let flavorLaunchChecks: [Check] = [
     Check("rt owner: a prod link whose target is gone is nobody's") { c in
         c.expect(RtLinkOwner.flavor(linkTarget: "/Applications/mattstack.app/Contents/MacOS/rt", linkTargetExists: false,
                                     prefix: nil) == nil)
+        c.expect(RtLinkOwner.flavor(linkTarget: "/Applications/horsey.app/Contents/MacOS/rt", linkTargetExists: false,
+                                    prefix: nil) == nil)
+    },
+    Check("rt owner: a link to a horsey.app bundle's compiled rt belongs to prod") { c in
+        c.expectEqual(RtLinkOwner.flavor(linkTarget: "/Applications/horsey.app/Contents/MacOS/rt", linkTargetExists: true, prefix: nil), "prod")
+        c.expectEqual(RtLinkOwner.flavor(linkTarget: "/Users/x/Applications/horsey.app/Contents/MacOS/rt", linkTargetExists: true, prefix: nil), "prod")
+        c.expect(RtLinkOwner.flavor(linkTarget: "/Applications/not-horsey.app/Contents/MacOS/rt", linkTargetExists: true, prefix: nil) == nil,
+                 "a bundle whose name only ends in horsey.app")
+        c.expect(RtLinkOwner.flavor(linkTarget: "/Applications/horsey-dev.app/Contents/MacOS/rt", linkTargetExists: true, prefix: nil) == nil,
+                 "the dev bundle's rt is its daemon shim, never a CLI link")
     },
     Check("plan: login item with rt pointing at itself serves") { c in
         c.expectEqual(FlavorLaunch.plan(myFlavor: "dev", origin: .loginItem, otherTrayAlive: nil, rtOwner: "dev", ownerInstalled: true), .serve)

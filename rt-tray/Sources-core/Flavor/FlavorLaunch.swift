@@ -135,21 +135,21 @@ public struct DevSourceConfig: Equatable, Sendable {
 /// Which app a takeover pointed ~/.local/bin/rt at, only when that is
 /// unmistakable: the dev takeover writes a script whose second line is the
 /// dev-mode marker (lib/dev-mode.ts DEV_MODE_TAG), the prod takeover links
-/// an absolute path to a `mattstack.app` bundle's compiled rt. Everything
+/// an absolute path to a `horsey.app` or `mattstack.app` bundle's compiled rt. Everything
 /// else, a legacy markerless wrapper included, is nobody's.
 public enum RtLinkOwner {
     public static let devWrapperTag = "# mattstack-dev-mode"
 
-    /// lib/dev-mode.test.ts pins this to the TS takeover's TRAY_APP_BUNDLE
+    /// lib/dev-mode.test.ts pins these to the TS takeover's TRAY_APP_BUNDLES
     /// and RT_BUNDLE_PATH.
-    public static let prodLinkSuffix = "/mattstack.app/Contents/MacOS/rt"
+    public static let prodLinkSuffixes = ["/horsey.app/Contents/MacOS/rt", "/mattstack.app/Contents/MacOS/rt"]
 
     /// `linkTarget` is the symlink's destination when the path is a link,
     /// with whether that destination exists; `prefix` is a bounded head of
     /// the file when it is not.
     public static func flavor(linkTarget: String?, linkTargetExists: Bool, prefix: String?) -> String? {
         if let linkTarget {
-            return linkTargetExists && linkTarget.hasPrefix("/") && linkTarget.hasSuffix(prodLinkSuffix) ? "prod" : nil
+            return linkTargetExists && linkTarget.hasPrefix("/") && prodLinkSuffixes.contains(where: linkTarget.hasSuffix) ? "prod" : nil
         }
         guard let prefix, prefix.hasPrefix("#!") else { return nil }
         let lines = prefix.split(separator: "\n", maxSplits: 2, omittingEmptySubsequences: false)
