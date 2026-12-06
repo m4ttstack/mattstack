@@ -152,7 +152,7 @@ Expected: PASS (4 tests).
 
 **Files:**
 - Create: `scripts/gen-brand.ts`, `rt-tray/Sources-core/Brand.swift` (generated), `brand/brand.schema.json` (generated)
-- Modify: `rt-tray/project.yml` (lines 70, 73, 106, 124 become generator-owned)
+- Modify: `rt-tray/project.yml` (lines 70, 73, 105, 106, 123, 124 become generator-owned)
 - Test: `scripts/__tests__/brand-generated.test.ts`
 
 **Interfaces:**
@@ -174,7 +174,7 @@ public enum Brand {
 }
 ```
 
-- `applyProjectYml` rewrites only `CFBundleURLSchemes:` (from `allNames`), `SUFeedURL:` (from `feedUrl`) and both targets' `CFBundleDisplayName:` (`displayName`, `devName`). `name:`, `PRODUCT_NAME:`, `bundleIdPrefix` and `PRODUCT_BUNDLE_IDENTIFIER` stay literal (identities).
+- `applyProjectYml` rewrites only `CFBundleURLSchemes:` (from `allNames`), `SUFeedURL:` (from `feedUrl`), and both targets' `CFBundleDisplayName:` and `CFBundleName:` (lines 105-106 and 123-124; `displayName`, `devName`). `CFBundleName` is what the About panel shows, not an identity (my call); `CFBundleExecutable` is the identity. `name:`, `PRODUCT_NAME:`, `bundleIdPrefix` and `PRODUCT_BUNDLE_IDENTIFIER` stay literal (identities).
 
 - [ ] **Step 1: Write the failing tests**: `Brand.swift` on disk equals `renderBrandSwift(brand)`; `project.yml` on disk equals `applyProjectYml(<it>, brand)`; `brand.schema.json` on disk equals `renderSchema()`; `renderBrandSwift(deriveBrand(FIXTURE))` contains `public static let allNames = ["later", "newname", "mattstack", "oldest"]`; `applyProjectYml(yml, deriveBrand(FIXTURE))` contains `CFBundleDisplayName: Newname` and still contains `name: mattstack` and `PRODUCT_NAME: mattstack`.
 - [ ] **Step 2: Run** `bun test scripts/__tests__/brand-generated.test.ts`. Expected: FAIL.
@@ -210,7 +210,7 @@ public enum Brand {
 **Interfaces:**
 - Consumes: `bun scripts/brand.ts get`.
 - Produces: `source rt-tray/brand-env.sh <prod|dev>` sets `BUNDLE_NAME` (`mattstack` / `mattstack-dev`, no `.app`), `DISPLAY_NAME` (`displayName`, or `devName` for dev), `URL_SCHEMES` (newline list from `allNames`), `SU_FEED_URL`. Exits 1 with `✗ brand: <reason>` when bun or a field is missing.
-- `APP_NAME` stays the literal executable name (`mattstack` / `mattstack-dev`), commented as an identity. The Xcode project stays `mattstack.xcodeproj` and its product stays `$APP_NAME.app`; build.sh copies that product to `APP_BUNDLE="$SCRIPT_DIR/$BUNDLE_NAME.app"`, and installs `$BUNDLE_NAME.app`. `Info.plist`'s scheme array becomes `@@URL_SCHEMES@@`, filled the way build.sh already fills `@@DISPLAY_NAME@@`, one `<string>` per scheme.
+- `APP_NAME` stays the literal executable name (`mattstack` / `mattstack-dev`), commented as an identity. The Xcode project stays `mattstack.xcodeproj` and its product stays `$APP_NAME.app`; build.sh copies that product to `APP_BUNDLE="$SCRIPT_DIR/$BUNDLE_NAME.app"`, and installs `$BUNDLE_NAME.app`. `Info.plist`'s scheme array becomes `@@URL_SCHEMES@@`, filled the way build.sh already fills `@@DISPLAY_NAME@@`, one `<string>` per scheme. `CFBundleName` in `Info.plist` switches from `@@APP_NAME@@` to `@@DISPLAY_NAME@@`; `CFBundleExecutable` stays `@@APP_NAME@@`. The install block's `pkill`/`pgrep` pattern (`:625-626`) becomes `$BUNDLE_NAME.app/Contents/MacOS/$APP_NAME`.
 
 - [ ] **Step 1: Write the failing test**: `bash -c 'source rt-tray/brand-env.sh dev && printf "%s|%s|%s" "$BUNDLE_NAME" "$DISPLAY_NAME" "$SU_FEED_URL"'` prints `mattstack-dev|mattstack-dev|https://github.com/m4ttstack/mattstack/releases/latest/download/appcast.xml`; prod `URL_SCHEMES` is `horsey\nmattstack`.
 - [ ] **Step 2:** Run `bun test scripts/__tests__/brand-env.test.ts`. Expected: FAIL.
@@ -244,14 +244,14 @@ public enum Brand {
 - Produces:
   - `EXCLUDED: readonly RegExp[]`: `~/.mattstack`; `.mattstack` hosts (a `.` before the name); `mattstack:` followed by a letter (skill and tool refs; `mattstack://` is NOT excluded); `@mattstack/`; `mattstack.dev` and subdomains; `MATTSTACK_`; `com.mattstack.`; `mattstack.deck.json`; `mattstack-marketplace`; `mattstack-checks`; `mattstack-bg`; `mattstack-age-key`; `mattstack-signing-key`; `mattstack-notary`; `mattstack-deps`; `mcp__plugin_mattstack_`; `mattstack fork`; `m4ttstack`; asset file names (anything under the asset folder, and `<asset-folder-name>(-[a-z0-9@-]+)?\.(css|svg|png|pen|json)`).
   - `nameHits(line: string, names: readonly string[], owner: string): { name: string; index: number }[]`: case-insensitive; a hit has no letter, digit or `_` on either side; `-` does not end a hit; hits inside an `EXCLUDED` match, or directly after `<owner>/`, are dropped.
-  - `repoHits(line: string, repos: readonly string[], owner: string): { repo: string; index: number }[]`: a repo name directly after `<owner>/`.
+  - `repoHits(line: string, repos: readonly string[], owner: string): { repo: string; index: number }[]`: a repo name directly after `<owner>/`, by the same token rule and `EXCLUDED` filter (`m4ttstack/mattstack-marketplace` is not a hit; `m4ttstack/mattstack.git` is).
   - `isGuardedLine(file: string, line: string): boolean`: port of `isCandidateLine` (in code files, comments are skipped, and a line with no quote counts only when it reads as prose).
   - `rewriteNames(text: string, from: string, to: string, owner: string): string` (replaces each name hit, keeping its case pattern: `mattstack` to `newname`, `Mattstack` to `Newname`, `MATTSTACK` to `NEWNAME`) and `rewriteRepo(text: string, from: string, to: string, owner: string): string` (replaces repo hits only).
 
 - [ ] **Step 1: Write the failing tests** (names `["horsey", "mattstack"]`, owner `m4ttstack`):
   - name hits: `"open mattstack"`, `"mattstack-dev.app"`, `"mattstack-1.2.0.zip"`, `"Mattstack is ready"`, `"horsey://open"`, `"mattstack://join"`
   - no name hits: `"~/.mattstack/rt"`, `"board.mattstack"`, `"mattstack:wrap-up"`, `"@mattstack/ui"`, `"docs.mattstack.dev"`, `"MATTSTACK_HOME"`, `"com.mattstack.app"`, `"mattstack-checks"`, `"mattstack-marketplace"`, `"mattstack-age-key"`, `"horsey-menubar.png"`, `"brand/horsey/logos"`, `"mattstackHome()"`, `"MattstackCore"`, `"github.com/m4ttstack/mattstack"`
-  - `repoHits("see github.com/m4ttstack/mattstack/releases", ["mattstack"], "m4ttstack")` has one hit
+  - `repoHits("see github.com/m4ttstack/mattstack/releases", ["mattstack"], "m4ttstack")` has one hit; so does `"git clone https://github.com/m4ttstack/mattstack.git"`; `"m4ttstack/mattstack-marketplace"` has none
   - mixed: `rewriteNames("run mattstack, state in ~/.mattstack", "mattstack", "newname", "m4ttstack")` is `"run newname, state in ~/.mattstack"`; `rewriteNames("clone m4ttstack/mattstack to run mattstack", ...)` is `"clone m4ttstack/mattstack to run newname"`; `rewriteRepo` of the same line to `newrepo` is `"clone m4ttstack/newrepo to run mattstack"`
   - `isGuardedLine("lib/x.ts", "// mattstack does X")` is false; `isGuardedLine("lib/x.ts", 'title: "mattstack"')` is true
 - [ ] **Step 2:** Run `bun test scripts/__tests__/brand-names.test.ts`. Expected: FAIL.
@@ -271,9 +271,9 @@ public enum Brand {
 **Interfaces:**
 - Consumes: `nameHits`, `repoHits`, `isGuardedLine`, `brand`.
 - Produces:
-  - `PLAIN_MARKDOWN`: every tracked `.md`/`.mdx` (READMEs, `docs/`, `AGENTS.md`, `CLAUDE.md`, `.claude/rules/`, `sites/docs/docs/`, plugin skills and rules) minus history: `docs/superpowers/**`, `.superpowers/**`, `CHANGELOG.md`, `RELEASE_NOTES.md`. The docs-mode guard and the rebrand both use exactly this set.
+  - `PLAIN_MARKDOWN`: every tracked `.md`/`.mdx` (READMEs, `docs/`, `AGENTS.md`, `CLAUDE.md`, `.claude/rules/`, `sites/docs/docs/`, plugin skills and rules) minus, at any depth: history (`**/docs/**/superpowers/**`, `**/.superpowers/**`, `**/CHANGELOG.md`, `**/RELEASE_NOTES.md`) and tests and fixtures (the copy guard's `SKIPPED` dirs plus `**/fixtures/**`). The docs-mode guard and the rebrand both use exactly this set, and only the `docs` area holds `.md`/`.mdx` (the other areas drop them).
   - `AREAS = ["tray", "setup", "cli", "apps", "packages", "plugins", "scripts", "sites", "docs"]`. Start from the copy guard's `AREA_PATHS`, then: `tray` adds `rt-tray/Info.plist`, `rt-tray/LaunchAgent.plist`, `rt-tray/Package.swift`, `rt-tray/project.yml`, `rt-tray/proxy-helper/**`; `scripts` = `scripts/`, `rt-tray/**/*.sh`, `.github/`, root `package.json`, `.storybook/`; `sites` = `sites/home/`, `sites/docs/` minus `sites/docs/docs/`, `docs/**/*.html`; `plugins` adds `mods/*/src` and skips `plugins/*/hooks/*.js`; `docs` = `PLAIN_MARKDOWN`. Skip `brand/`, `packages/brand/`, tests and fixtures, generated files.
-  - Two modes. Code (everything outside `PLAIN_MARKDOWN`): a line fails when `isGuardedLine` and `nameHits(line, brand.allNames, brand.repo.owner)` is non-empty. Docs: a line fails when it has a name hit for any name in `allNames` other than `brand.name`, or a repo hit for a name in `previousRepos`.
+  - Two modes. Code (everything outside `PLAIN_MARKDOWN`): a line fails when `isGuardedLine` and either `nameHits(line, brand.allNames, brand.repo.owner)` or `repoHits(line, brand.allRepoNames, brand.repo.owner)` is non-empty. Docs: a line fails when it has a name hit for any name in `allNames` other than `brand.name`, or a repo hit for a name in `previousRepos`.
   - `remaining(area): Candidate[]` (failing lines minus allowlist minus baseline), `staleBaseline(area)`, `staleAllowlist(area)`.
   - `bun scripts/brand-guard/areas.ts [--area <a>] [--json] [--write-baseline]`.
   - Allowlist line format: `path:trimmed line text`, `#` lines are reasons (the copy guard's format). Baseline format: the same, compared as a multiset, so a second identical line in a file is a new hit.
@@ -282,7 +282,7 @@ public enum Brand {
 
 - [ ] **Step 1:** Port the allowlists from `git show origin/horsey-r1-text-sweep:scripts/horsey-copy-allowlist/<area>.txt`, keeping only identity and history entries, each with its `#` reason. Add: `legacyUserAppPath` in `lib/rt-paths.ts` (history: the phase-1 install location), and `apps/gitq/package.json` `repository`/`homepage`/`bugs` (published npm metadata, cannot read the brand).
 - [ ] **Step 2:** Write the test and `areas.ts`; run `bun scripts/brand-guard/areas.ts --write-baseline`.
-- [ ] **Step 3:** Run `bun test scripts/__tests__/no-hardcoded-brand-name.test.ts`. Expected: PASS. Then prove it bites: add `const x = "mattstack.app";` to `lib/flavor.ts`, rerun, expect FAIL naming that line; revert.
+- [ ] **Step 3:** Run `bun test scripts/__tests__/no-hardcoded-brand-name.test.ts`. Expected: PASS. Then prove it bites: add `const x = "mattstack.app";` and `const REPO = "m4ttstack/mattstack";` to `lib/flavor.ts`, rerun, expect FAIL naming both lines; revert.
 - [ ] **Step 4:** Record each area's baseline count in the commit body (`wc -l scripts/brand-guard/baseline/*.txt`).
 - [ ] **Step 5: Commit** `git commit -m "add the brand name guard with its baseline; fold in the either-name guard"`
 
@@ -304,7 +304,7 @@ public enum Brand {
   - `planBrandEdit(LANDING, { name: "Newname" })` gives `name` `newname`, `displayName` `Newname`, `previousNames` `["mattstack"]`, `nextNames` `["horsey"]`.
   - `planBrandEdit(LANDING, { name: "horsey" })` removes `horsey` from `nextNames`.
   - `planBrandEdit(LANDING, { repo: "newrepo" })` gives `repo.name` `newrepo`, `previousRepos` `["mattstack"]`.
-  - In a temp git repo (`--root`, `--no-generate`) holding `brand/brand.json`, `README.md` with `Install mattstack to ~/.mattstack from github.com/m4ttstack/mattstack`, and `docs/superpowers/specs/x.md` with `mattstack`: `--dry-run` writes nothing; the real run makes the README `Install newname to ~/.mattstack from github.com/m4ttstack/mattstack` and leaves `docs/superpowers/specs/x.md` unchanged.
+  - In a temp git repo (`--root`, `--no-generate`) holding `brand/brand.json`, `README.md` with `Install mattstack to ~/.mattstack from github.com/m4ttstack/mattstack`, and `docs/superpowers/specs/x.md`, `docs/apps/superpowers/y.md` and `packages/p/CHANGELOG.md` each with `mattstack`: `--dry-run` writes nothing; the real run makes the README `Install newname to ~/.mattstack from github.com/m4ttstack/mattstack` and leaves the other three unchanged.
 - [ ] **Step 2:** Run `bun test scripts/__tests__/rebrand.test.ts`. Expected: FAIL.
 - [ ] **Step 3:** Implement.
 - [ ] **Step 4:** Run. Expected: PASS. Then `bun scripts/rebrand.ts Newname --dry-run` on the real tree; expect a change list and a clean `git status`.
