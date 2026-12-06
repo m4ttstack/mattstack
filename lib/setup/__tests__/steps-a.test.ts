@@ -1206,7 +1206,7 @@ describe("path.link / settings.seed / repos.clone / intercepts.install (real HOM
     expect(outcome.state).toBe("done");
     expect((outcome as { detail: string }).detail).toContain("linked: fast-browser, gitq, deck");
     expect((outcome as { detail: string }).detail).toContain("skipped: rt");
-    expect(logs.some((l) => l.line.includes("mattstack-dev.app's source wrapper"))).toBe(true);
+    expect(logs.some((l) => l.line.includes("horsey-dev.app's source wrapper"))).toBe(true);
 
     // real fs side effects
     expect(getSetting<string>("mattstack.appPath").value).toBe(appRoot); // untouched by this step
