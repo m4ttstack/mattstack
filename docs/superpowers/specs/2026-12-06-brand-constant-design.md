@@ -1,7 +1,8 @@
 # One brand file: the app's name and assets in one place
 
 Date: 2026-12-06. Status: draft for Matt's approval. A builder read it first; the calls that
-read settled it are marked "my call".
+read settled it are marked "my call". The horsey rebrand is paused; this
+lands on its own.
 
 ## Intent
 
@@ -14,11 +15,14 @@ This work puts the app's name and brand assets in one place that the app,
 CLI, served apps, build and docs all read. A future rename is then an edit to
 that one file plus one command, not another sweep.
 
-It is the first phase of the horsey release: it lands before the horsey
-release, and the release's four plans read the brand instead of hard-coding
-names: plan 1 (either name, already on main) is converted in this phase, and
-plans 2 (app rename), 3 (text sweep) and 4 (repo rename) are reworked on top
-of it.
+The horsey rebrand is paused (Matt, 2026-12-06) while the name and the
+visuals get more thought. This foundation lands first, independent of that
+decision: the brand file says "mattstack", and every existing name in code is
+converted to read it (Matt's pick over landing the file alone). Whatever name
+comes next, horsey or another, is then one brand edit plus one command.
+Release A (the behind-the-scenes release for the flock Stable app) is
+unaffected. Plans 2 to 4 of the horsey release stay parked on their branches
+until a name is chosen.
 
 ## Goals
 
@@ -206,31 +210,45 @@ literal "mattstack". It becomes one name guard:
 - The allowlist keeps its form (path, line text, a reason). Identities and
   history get entries; a stale entry fails the guard, as today.
 
+### Converting the existing code
+
+Today the code spells "mattstack" (and, since plan 1, "horsey") in a few
+hundred files. This work converts every one that names the product, the repo
+or the plugin into a brand read, in the tray, `lib/`, `commands/`, the daemon,
+`packages/*`, `apps/*`, `plugins/*` and the scripts. Identities stay literal
+and go on the allowlist.
+
+Plan 3's text sweep (PR #1332) already found and classified every site:
+product name, repo name, identity, history. Its candidate list and allowlists
+are the inventory for this conversion; the difference is that each product
+site becomes a brand read instead of the literal "horsey". User-visible copy
+stays exactly as it reads today ("mattstack"), so the conversion changes no
+behavior: the brand says mattstack.
+
 ### The guard at landing
 
-Main still holds the literal "mattstack" in the files plan 3 sweeps, so the
-guard lands with a baseline (my call): a committed list of today's hits per
-file. It fails on any hit not in the baseline, so nothing new creeps in, and
-on any baseline entry that no longer matches, so the baseline only shrinks.
-Plans 2 to 4 shrink it as they convert code; when it is empty it is deleted
-and the guard runs plain.
+The conversion runs in steps, so the guard lands with a baseline (my call): a
+committed list of the remaining hits per file. It fails on any hit not in the
+baseline, so nothing new creeps in, and on any baseline entry that no longer
+matches, so the baseline only shrinks. The conversion steps shrink it to
+empty within this work; then the baseline file is deleted and the guard runs
+plain.
 
 ### Order of work
 
-1. This phase lands on main: the brand file and schema test, the TS module,
+1. The foundation: the brand file and schema test, the TS module,
    `Brand.swift` and its generator, the asset generators reading
    `brand.assets`, `build.sh` reading the brand (`DISPLAY_NAME` and the URL
-   schemes on main today), plan 1's code converted to brand reads, the
-   rebrand command, and the guard with its baseline.
-2. Plan 2 (branch `horsey-r1-app-rename`, Matt's session owns it) rebases
-   onto it: its literals become brand reads, and its flip to horsey is
-   `rebrand horsey`.
-3. Plan 3 (PR #1332, chana) is reworked: copy reads the brand, its guard folds
-   into the name guard, and its allowlists become baseline or allowlist
-   entries.
-4. Plan 4 (repo rename) is reworked: repo constants read `brand.repo`, and its
-   flip is a `repo` edit through the rebrand command.
-5. The horsey release ships as planned, after Matt has seen the whole app.
+   schemes), the rebrand command, and the guard with its baseline.
+2. Plan 1's either-name code (on main) converted to `allNames` reads.
+3. The conversion, area by area (tray, CLI and daemon, packages and apps,
+   plugins, scripts and docs site), each shrinking the baseline, until it is
+   empty and removed.
+
+Later, when Matt picks a name: plans 2 to 4 are reworked onto the brand
+(their literals become brand reads, plan 2's flip is `rebrand <name>`, plan
+4's is a `repo` edit), or replaced outright by a rebrand run where the brand
+already covers what they did.
 
 Release A (the behind-the-scenes release from the branch before #1324) is
 unaffected.
