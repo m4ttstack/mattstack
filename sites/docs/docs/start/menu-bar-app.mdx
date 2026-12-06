@@ -5,7 +5,7 @@ title: The menu bar app
 
 # The menu bar app
 
-The horsey app (`mattstack.app`) is the macOS menu bar app that `rt` ships inside. It registers the daemon with launchd, shows its health at a glance, and delivers native notifications, so you don't need a terminal open to know something happened.
+The horsey app (`horsey.app`) is the macOS menu bar app that `rt` ships inside. It registers the daemon with launchd, shows its health at a glance, and delivers native notifications, so you don't need a terminal open to know something happened.
 
 ## The dot
 
@@ -22,14 +22,14 @@ The horsey app (`mattstack.app`) is the macOS menu bar app that `rt` ships insid
 
 From the menu bar menu you can:
 
-- open the mattstack window (Ctrl-Opt-Cmd-M)
+- open the horsey window (Ctrl-Opt-Cmd-M)
 - open **Processes…** or **Worktrees…**
 - ask for help with [**Ask Maude…**](/rt/guides/slack-support-chat#ask-for-help), when your org has support on
 - open **Settings…**, reopen the setup window with **Setup status…**, or pick up an unfinished setup with **Resume setup…**
 - under **Troubleshoot**, restart the daemon, view its logs, or open the crash log
 - toggle **Start at Login**
 - check for updates
-- uninstall mattstack
+- uninstall horsey
 - quit
 
 The daemon's status line sits near the top. When the daemon is degraded, that line names the cause, for example `Daemon: degraded (refresh: 1 enrich error)`. A crash loop, a failed boot or the last crash reason shows on its own line underneath. To stop the daemon, run `rt daemon stop`.
@@ -65,17 +65,17 @@ The app stays a regular Dock app for its entire run, so the Dock icon keeps its 
 
 The app catalog is fetched at launch rather than on first window open. This means the first handoff or browser click opens the window without a catalog-fetch delay. The window holds its splash until deck answers and the app list has loaded, up to 90 seconds; a spinner appears beside the logo if that takes longer than the animation. If deck still has not answered, the splash shows "Can't reach deck" with the reason and a Retry button. A tab whose app answers with a server error shows the same kind of failure overlay, with Retry.
 
-Cmd-F opens find in page inside the mattstack window.
+Cmd-F opens find in page inside the horsey window.
 
-While the window is in front, the **mattstack** app menu holds About mattstack, Check for Updates…, Settings… (Cmd-,), Setup status… and Quit mattstack (Cmd-Q). The **Help** menu opens these docs with mattstack Help, and has the same View Logs… and Open Crash Log items as the menu bar menu's Troubleshoot submenu.
+While the window is in front, the **horsey** app menu holds About horsey, Check for Updates…, Settings… (Cmd-,), Setup status… and Quit horsey (Cmd-Q). The **Help** menu opens these docs with horsey Help, and has the same View Logs… and Open Crash Log items as the menu bar menu's Troubleshoot submenu.
 
-Settings opens as a native tabbed window (General, Notifications, Permissions, Accounts, Fast Browser, Dev logins, Apps, Team, Uninstall); the titlebar names the active pane. The General tab's Developer section opens the other app (mattstack.app or mattstack-dev.app) after a confirmation; an app opened by hand takes the Mac over, so it retires and quits the current one.
+Settings opens as a native tabbed window (General, Notifications, Permissions, Accounts, Fast Browser, Dev logins, Apps, Team, Uninstall); the titlebar names the active pane. The General tab's Developer section opens the other app (horsey.app or horsey-dev.app) after a confirmation; an app opened by hand takes the Mac over, so it retires and quits the current one.
 
 The Notifications tab picks the sound for each kind of notification: **Neutral** (comments, rebases, mentions), **Positive** (passed, approved, merged) and **Warning** (failed, conflicts, errors). The **Preset** list sets all three at once: **Calm** (Sober 2, Sober 3 and Sosumi, the default) or **Lively** (each kind's built-in tone). It reads **Custom** when your picks match neither. Each list holds the Lively tone for that kind, the Sober Ringtones tones, the macOS sounds, **None**, and **Choose file…** to add a sound of your own. Picking a sound plays it, and the play button plays it again. The sounds stay off while macOS notification sounds are off.
 
 ## Updates
 
-The app updates itself through Sparkle, which verifies the release signature, stages the install, and relaunches the app. It checks every hour, so a new release reaches every Mac within about an hour, with no prompt. The app reopens the windows you had open: the mattstack window, Settings, the worktree panel and the process panel. They stay behind the app you are using unless horsey was in front.
+The app updates itself through Sparkle, which verifies the release signature, stages the install, and relaunches the app. It checks every hour, so a new release reaches every Mac within about an hour, with no prompt. The app reopens the windows you had open: the horsey window, Settings, the worktree panel and the process panel. They stay behind the app you are using unless horsey was in front.
 
 An update that cannot install by itself, such as one that needs an administrator password, opens Sparkle's update window so you can install it. An update waits while setup is running, or while the rt daemon is in the middle of something a restart would cut off (creating a worktree, installing a tree's dependencies, an MR action or upload). A notification says it is waiting, and the app tries again every minute. Choosing **Update Available: &lt;version&gt;** installs it right away unless one of those is still running. After the relaunch, a notification says which version you're on.
 
@@ -85,7 +85,7 @@ An org owner can turn automatic installs off for everyone in the org:
 rt settings set mattstack.autoUpdate false --scope org
 ```
 
-With it off, the app checks every 6 hours, a new release opens Sparkle's update window, and each person installs it. The update then waits until no mattstack window is open, minimized ones included, and setup isn't running.
+With it off, the app checks every 6 hours, a new release opens Sparkle's update window, and each person installs it. The update then waits until no horsey window is open, minimized ones included, and setup isn't running.
 
 An update never re-runs Install. Instead, the first launch on a new version runs [`rt setup update`](/rt/reference/setup/update) once setup has been finished on this Mac. That run does three things:
 
@@ -95,6 +95,6 @@ An update never re-runs Install. Instead, the first launch on a new version runs
 
 It never asks you anything and never replaces a value you chose. When the check finds something only you can fix, you get a notification that opens the Setup status window.
 
-**Check for Updates…** checks on demand. The dev build (mattstack-dev.app) runs from source and never updates through Sparkle: its daemon updates it, along with your clone (see [`rt dev update`](/rt/reference/dev/update)).
+**Check for Updates…** checks on demand. The dev build (horsey-dev.app) runs from source and never updates through Sparkle: its daemon updates it, along with your clone (see [`rt dev update`](/rt/reference/dev/update)).
 
 See also: the [daemon guide](/start/daemon) for what the daemon itself does, and [`rt daemon`](/rt/reference/daemon) in the command reference.

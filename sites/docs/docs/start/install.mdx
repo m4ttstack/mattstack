@@ -5,7 +5,7 @@ title: Install
 
 # Install
 
-rt ships inside the horsey app (**mattstack.app**), the menu bar app. Installing the app installs rt, the daemon, and everything else in the suite.
+rt ships inside the horsey app (**horsey.app**), the menu bar app. Installing the app installs rt, the daemon, and everything else in the suite.
 
 ## Requirements
 
@@ -16,7 +16,7 @@ rt ships inside the horsey app (**mattstack.app**), the menu bar app. Installing
 ## Install the app
 
 1. Download the `.dmg` from the [latest release](https://github.com/m4ttstack/mattstack/releases/latest).
-2. Drag **mattstack.app** to `/Applications` and open it.
+2. Drag **horsey.app** to `/Applications` and open it.
 3. The setup window opens.
 
 Nothing asks you for anything before the setup window: no notification prompt and no login item. You answer every question first, wait once if your team admin has to approve you, and then one progress bar sets up the Mac while you do something else.
@@ -27,9 +27,9 @@ The first screen is **Three things from macOS**. It moves on by itself once all 
 
 | Row | What it lets horsey do | What you do |
 |---|---|---|
-| **Full Disk Access** | Reads your repos and Chrome's profile | Click **Open settings** and turn on mattstack. The app reopens itself once it's on. |
+| **Full Disk Access** | Reads your repos and Chrome's profile | Click **Open settings** and turn on horsey. The app reopens itself once it's on. |
 | **Notifications** | Tells you when setup is done | Click **Allow**. |
-| **Fancy URLs** | Grant mattstack apps permission to use .mattstack | Click **Allow** and enter your password in the macOS dialog. |
+| **Fancy URLs** | Grant horsey apps permission to use .mattstack | Click **Allow** and enter your password in the macOS dialog. |
 
 **Allow** on **Fancy URLs** installs the local proxy behind addresses like `board.mattstack`. The macOS admin dialog installs it. macOS then asks once more, in its own Certificate Trust Settings dialog, to trust the proxy's certificate. Both happen here, so the run never stops for a password. horsey never stores the password. See [The local proxy](/rt/guides/proxy).
 
@@ -49,7 +49,7 @@ Pick one card:
 ## Paste your invite
 
 1. Paste the invite code. When you opened horsey from the invite link, the code is already there. Once horsey reads it, the screen names the team and who invited you, for example **Mithrandir, invited by Jane Doe**.
-2. When your team's forge needs a token, paste one into the token row. Its subtext says what it's for: "Lets mattstack reach the team's repo and open MRs" (PRs on a GitHub team). GitLab always needs a token. GitHub needs one only when the `gh` CLI isn't signed in.
+2. When your team's forge needs a token, paste one into the token row. Its subtext says what it's for: "Lets horsey reach the team's repo and open MRs" (PRs on a GitHub team). GitLab always needs a token. GitHub needs one only when the `gh` CLI isn't signed in.
 3. Click **Join**. The app sends your request and moves to the wait.
 
 **Create token** opens the forge's new-token page with the scopes rt needs already checked:
@@ -88,10 +88,10 @@ A request nobody has approved yet keeps waiting.
 | Row | What it lets horsey do |
 |---|---|
 | Your forge (GitLab or GitHub) | Already done: **Connected as janedoe from your invite** |
-| **Slack** | Lets mattstack track and post MRs in Slack (PRs on a GitHub team) |
+| **Slack** | Lets horsey track and post MRs in Slack (PRs on a GitHub team) |
 | **Claude** | Runs your agents. "You know, to do agentic stuff." |
 | A team tool with a sign-in, such as Doppler | For running your dev servers |
-| **Linear**, when your team uses it | So mattstack can read and write Linear tickets |
+| **Linear**, when your team uses it | So horsey can read and write Linear tickets |
 | **Fast Browser** | Lets agents drive your real Chrome |
 
 - **Connect Slack** opens Slack's Allow page in your own browser, where you're already signed in. The row ticks itself off when Slack hands back.
@@ -191,7 +191,7 @@ To set up without the setup window (a VM, CI, or a scripted install), run the sa
 
 ```bash
 # run from /Applications, not the DMG
-/Applications/mattstack.app/Contents/MacOS/rt --post-install
+/Applications/horsey.app/Contents/MacOS/rt --post-install
 rt setup status    # every setup row, as text
 rt verify          # read-only health report
 ```
@@ -208,7 +208,7 @@ rt home restore janedoe/mattstack-home --stdin   # move from another Mac; the re
 rt skills writing-style use <id>   # omit the id to pick
 ```
 
-Until setup has run, other `rt` commands print a one-line hint pointing at mattstack.app or `rt setup install`.
+Until setup has run, other `rt` commands print a one-line hint pointing at horsey.app or `rt setup install`.
 
 ## Claude Code setup
 
@@ -229,7 +229,7 @@ It installs the `mattstack`, `fast-browser`, `chat`, `superpowers`, `gate-form`,
 
 | Component | Description |
 |---|---|
-| `mattstack.app` | Menu bar app: setup, daemon health, notifications, updates. See [The menu bar app](/start/menu-bar-app) |
+| `horsey.app` | Menu bar app: setup, daemon health, notifications, updates. See [The menu bar app](/start/menu-bar-app) |
 | `rt` | Ships inside the app (`Contents/MacOS/rt`), linked at `~/.local/bin/rt` |
 | Background daemon | Caches branch, MR and PR data, scans ports, guards git hooks, snapshots the home repo. See [The daemon](/start/daemon) |
 | Bundled apps | board, console, chat, and boxscore, served locally through deck |

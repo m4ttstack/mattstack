@@ -7,7 +7,7 @@ for implementation; the spec is
 `docs/superpowers/specs/2026-10-08-deck-facelift-design.md`.
 
 Commit SHAs, pids and email addresses on the canvas are invented. Ports and
-app names are the real mattstack set.
+app names are the real horsey set.
 
 ## What lives here
 

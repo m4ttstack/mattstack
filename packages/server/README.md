@@ -1,6 +1,6 @@
 # @mattstack/app-server
 
-The Hono/Bun server frame for mattstack apps: health route, JSON error
+The Hono/Bun server frame for horsey apps: health route, JSON error
 floors, static/embedded asset serving, the rt-client relay, `Bun.serve`.
 Source-shipped, no build step. See the repo root `README.md` and
 `AGENTS.md` for the full contract; this file is the one-screen version for
@@ -18,7 +18,7 @@ top-level export is the one module that does.
 | `./relays`        | `startRelays(relays, publish)`: one rt-client `createRelay` per entry; returns a single stop function                                                                                                                                                                                                                                        | yes                     |
 | `./static`        | `mountStatic(app, { embedded? })`: in-memory disk or embedded-manifest serving with SPA fallback, host signal in the index html, returns `{ health }`; also `decideServingMode`, `loadEmbeddedManifest`, `isCompiledBinary`                                                                                                                  | yes                     |
 | `./event-bridge`  | `ensureEventBridgeRule(read, write, rule, opts?)`: identity-aware (`pattern` + `subjectPrefix`) merge-not-clobber upsert into an `rt.notify.eventBridges`-shaped list; `deckAppUrl(name, fallback, opts?)`: an app's local url from deck's `/api/v1/status`, falling back on any failure                                                     | yes                     |
-| `./shell-handoff` | `shellHandoff(req, deps?)`: hands a top-level `.mattstack` document request to the mattstack window; returns the stub `Response` when handled, `null` to serve the app normally (fails open on every miss)                                                                                                                                   | yes                     |
+| `./shell-handoff` | `shellHandoff(req, deps?)`: hands a top-level `.mattstack` document request to the horsey window; returns the stub `Response` when handled, `null` to serve the app normally (fails open on every miss)                                                                                                                                   | yes                     |
 | `.`               | `serveMattstackApp(opts)`: `createApp` + `mountStatic` + `/ws` upgrade + `Bun.serve({ hostname: '127.0.0.1' })` + SIGINT/SIGTERM shutdown                                                                                                                                                                                                    | no (`hono/bun`)         |
 
 `bin/mattstack-embed-assets` is the CLI for a compiled-binary build: walks

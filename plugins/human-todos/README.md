@@ -6,7 +6,7 @@ A pane of steps only you can do. Claude adds a step, you tick it, run it or dism
 
 ## Install
 
-Using mattstack? `human-todos` comes with the mattstack plugin. Nothing else to do.
+Using horsey? `human-todos` comes with the mattstack plugin. Nothing else to do.
 
 On its own:
 
@@ -57,11 +57,11 @@ The first key only shows where the selection is; the next one moves or presses. 
 
 A session started with `HUMAN_TODOS_FORWARD_TO=<session id>` adds its steps to that session's pane instead of its own, while that session is running. Each one is labelled with `HUMAN_TODOS_FORWARD_LABEL`, or the repo name when that is unset: `[board-79] Look at the screenshots`. Whatever you do with it there (Done, Dismiss, a run, a note) goes back to the session that added it, in the same words it would have heard from its own pane. If that other session is not running, the step stays in the adding session's own pane.
 
-When the other session's list is cleared, or it moves to another session, the steps still waiting come back to the sessions that added them. If it quits or crashes instead, each adding session takes its steps back once the other has been gone for a minute. mattstack's herds set both variables, so a worker's steps show in the shepherd's pane, labelled with the job.
+When the other session's list is cleared, or it moves to another session, the steps still waiting come back to the sessions that added them. If it quits or crashes instead, each adding session takes its steps back once the other has been gone for a minute. horsey's herds set both variables, so a worker's steps show in the shepherd's pane, labelled with the job.
 
 ## Where Run executes
 
-With [herdr](https://github.com/herdrdev/herdr) installed, Run opens a tab for the script on a herdr server you do not have on screen, so nothing appears in your own herdr. That is mattstack's background server, `mattstack-bg`, when it is running; otherwise the plugin's own `human-todos` server, which it starts when it needs it and never stops. The pane shows the run's last lines, and Show opens everything it has printed so far in your text editor. To watch a run live, attach to its server: `herdr session attach human-todos` (or `mattstack-bg`). On that server every session shares one workspace, named Human Todos, and each tab is named after the session's repo, then the step: `mattstack #3 Deploy`.
+With [herdr](https://github.com/herdrdev/herdr) installed, Run opens a tab for the script on a herdr server you do not have on screen, so nothing appears in your own herdr. That is horsey's background server, `mattstack-bg`, when it is running; otherwise the plugin's own `human-todos` server, which it starts when it needs it and never stops. The pane shows the run's last lines, and Show opens everything it has printed so far in your text editor. To watch a run live, attach to its server: `herdr session attach human-todos` (or `mattstack-bg`). On that server every session shares one workspace, named Human Todos, and each tab is named after the session's repo, then the step: `mattstack #3 Deploy`.
 
 Without herdr, or when its server will not start, the plugin runs the script itself and shows the last 15 lines, with an Open log button for the latest output. The report Claude gets names a log file with the whole run. herdr is optional.
 

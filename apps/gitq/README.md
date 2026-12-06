@@ -28,7 +28,7 @@ gitq turns a chain of dependent git branches into something you can operate on a
 - **Worktree-native.** Cascades run in a leased work worktree with a detached HEAD and move branch refs with compare-and-swap at the end, so your checkout is never switched out from under you.
 - **Agent skills.** Five bundled Claude skills drive the CLI: sync with judgment-based conflict resolution, publish behind a human gate, absorb, restructure, and track.
 
-gitq is part of the [mattstack](https://github.com/m4ttstack) estate: it talks to GitLab and GitHub through [glance](../../packages/glance) (in this same repo), can read its settings and grant-gated forge tokens from [rt](https://github.com/m4ttstack/mattstack), ships as a CLI inside the mattstack.app bundle (not registered with or served by [deck](../deck)). Only glance ships as a dependency; the CLI works with none of the others installed.
+gitq is part of the [horsey](https://github.com/m4ttstack) estate: it talks to GitLab and GitHub through [glance](../../packages/glance) (in this same repo), can read its settings and grant-gated forge tokens from [rt](https://github.com/m4ttstack/mattstack), ships as a CLI inside the horsey.app bundle (not registered with or served by [deck](../deck)). Only glance ships as a dependency; the CLI works with none of the others installed.
 
 ## Installation
 
@@ -270,7 +270,7 @@ Older gitq read `settings.json` from the app root; `rt setup update` copied its 
 
 ## Agent skills
 
-`skills/` holds five [Claude](https://claude.com/claude-code) skills that drive this CLI. They ship inside mattstack.app, next to the bundled `gitq` CLI, and its setup links them into `~/.claude/skills` (the "Link bundled skills" step). With the app installed there is nothing to run.
+`skills/` holds five [Claude](https://claude.com/claude-code) skills that drive this CLI. They ship inside horsey.app, next to the bundled `gitq` CLI, and its setup links them into `~/.claude/skills` (the "Link bundled skills" step). With the app installed there is nothing to run.
 
 Developing the skills in a checkout, link them to the checkout instead:
 
@@ -313,7 +313,7 @@ bun bin/gitq stacks
 - [docs/testing.md](docs/testing.md): running the unit and integration suites, and the two tests that write to a real forge.
 - [docs/releasing.md](docs/releasing.md): cutting a version and the release artifact contract.
 
-The full documentation (getting started, concepts, guides, and a reference page per command) is the gitq tab of the mattstack docs at [docs.mattstack.dev/gitq](https://docs.mattstack.dev/gitq). Its source lives in the monorepo's `sites/docs/docs/gitq/`.
+The full documentation (getting started, concepts, guides, and a reference page per command) is the gitq tab of the horsey docs at [docs.mattstack.dev/gitq](https://docs.mattstack.dev/gitq). Its source lives in the monorepo's `sites/docs/docs/gitq/`.
 
 ## Contributing
 

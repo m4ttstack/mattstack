@@ -1,24 +1,24 @@
-# mattstack
+# horsey
 
-mattstack is an agentic application stack for engineers, built for you and your
+horsey is an agentic application stack for engineers, built for you and your
 team. It runs your agents in parallel, lets them talk to each other, and shows
-the work landing. It ships as **mattstack.app** for Apple silicon and
+the work landing. It ships as **horsey.app** for Apple silicon and
 Intel Macs running macOS 14 or newer, and this repo is where most of it lives.
 
-![The mattstack docs site, showing the rt picker guide](docs/assets/docs-site.png)
+![The horsey docs site, showing the rt picker guide](docs/assets/docs-site.png)
 
 Read the docs at **[docs.mattstack.dev](https://docs.mattstack.dev)**, or see
 the project at **[mattstack.dev](https://mattstack.dev)**.
 
 ## What's inside
 
-mattstack.app runs the served apps (board, deck, console, chat and boxscore),
+horsey.app runs the served apps (board, deck, console, chat and boxscore),
 and they read one shared settings store. fast-browser and flock come from
 their own repos and keep their own settings.
 
 | Piece | What it is | Docs | Folder |
 |---|---|---|---|
-| mattstack.app | The menu bar app that installs, updates and supervises the whole suite | [Install](https://docs.mattstack.dev/start/install) | [`rt-tray/`](rt-tray) |
+| horsey.app | The menu bar app that installs, updates and supervises the whole suite | [Install](https://docs.mattstack.dev/start/install) | [`rt-tray/`](rt-tray) |
 | rt | The command line piece: worktrees, safer git, ports and the plumbing agents use to coordinate | [rt](https://docs.mattstack.dev/rt) | repo root |
 | board | Mission control for pull requests: review, get reviewed and respond to reviews in one place | [board](https://docs.mattstack.dev/apps/board) | [`apps/board`](apps/board) |
 | deck | Gives every local app a name, keeps it running and can share it on your own domain | [deck](https://docs.mattstack.dev/apps/deck) | [`apps/deck`](apps/deck) |
@@ -41,9 +41,9 @@ Requirements:
 - macOS 14 or newer.
 - Xcode Command Line Tools. The setup checklist offers to install them.
 
-1. Download `mattstack-<version>.dmg` from
+1. Download `horsey-<version>.dmg` from
    [GitHub Releases](https://github.com/m4ttstack/mattstack/releases).
-2. Drag **mattstack.app** to `/Applications` and open it.
+2. Drag **horsey.app** to `/Applications` and open it.
 3. Walk through setup, as [just you or as part of a team](https://docs.mattstack.dev/start/setup).
 
 `rt` is not a separate download: it ships inside the app and setup links it onto
@@ -51,7 +51,7 @@ your `PATH`. To drive the same install from a terminal, run it from
 `/Applications`, not from the mounted DMG:
 
 ```bash
-/Applications/mattstack.app/Contents/MacOS/rt --post-install
+/Applications/horsey.app/Contents/MacOS/rt --post-install
 rt verify
 ```
 

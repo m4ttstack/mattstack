@@ -175,14 +175,14 @@ dropped into a TUI run that would ignore them.
 
 ## Requirements
 
-herdr-chat is a client of the [mattstack](https://github.com/m4ttstack)
+herdr-chat is a client of the [horsey](https://github.com/m4ttstack)
 estate; it needs the pieces it touches:
 
 - **macOS** (it shells out to `open` and reads deck's local files)
 - **[herdr](https://github.com/herdrdev/herdr)** 0.8.0 or newer
 - **Rust toolchain**: `herdr plugin install` builds the plugin with
   `cargo build --release` on your machine
-- **`rt`** (the [mattstack](https://github.com/m4ttstack/mattstack) CLI)
+- **`rt`** (the [horsey](https://github.com/m4ttstack/mattstack) CLI)
   with its daemon running: the plugin drives `rt chat` and `rt pane`
 - **deck** (optional): resolves the viewer URL; without it, "open viewer"
   has nowhere to hand off to
