@@ -19,7 +19,9 @@ The horsey rebrand is paused (Matt, 2026-12-06) while the name and the
 visuals get more thought. This foundation lands first, independent of that
 decision: the brand file says "mattstack", and every existing name in code is
 converted to read it (Matt's pick over landing the file alone). Whatever name
-comes next, horsey or another, is then one brand edit plus one command.
+comes next, horsey or another, then needs no sweep: it is brand edits plus
+one command, plus, the first time only, plan 2's machinery that renames an
+installed bundle (below, "Old names").
 Release A (the behind-the-scenes release for the flock Stable app) is
 unaffected. Plans 2 to 4 of the horsey release stay parked on their branches
 until a name is chosen.
@@ -30,8 +32,10 @@ until a name is chosen.
 - Code never spells the product name: it reads it from the brand.
 - Docs read the brand where they have a build step, and are rewritten by one
   command where they do not.
-- Installed Macs follow a future rename with no new code: the machinery plan 2
-  builds for mattstack to horsey reads its names from the brand.
+- Installed Macs follow a rename through plan 2's machinery (the
+  self-renamer, the legacy bundle handling), which lands with the first
+  rename and reads its names from the brand, so every later rename needs no
+  new code.
 - CI fails when a hard-coded name creeps back in.
 
 ## Non-goals
@@ -60,6 +64,17 @@ until a name is chosen.
   folder, the executable name (`APP_NAME` in `build.sh`), the keychain and
   defaults domains, and the tray's `/health` reply. The guard allowlists them
   by name.
+- **Publisher and identifier names stay too**, as the rename spec's non-goals
+  keep them: the `@mattstack/*` npm scope, the `mattstack` marketplace and
+  `mattstack-marketplace` repo, the `m4ttstack` org, `MATTSTACK_*` env vars,
+  manifest and code identifiers (`mattstack.deck.json`, `MattstackCore`,
+  `mattstack-checks`, `mattstackHome()`), the `mattstack.dev`,
+  `docs.mattstack.dev`, `switchboard.mattstack.dev` and `deck.mattstack.dev`
+  domains, the "mattstack fork" labels, the mattstack plugin's name (the
+  `mattstack:` skill and MCP tool prefix) and the `.mattstack` local URL
+  suffix. None of these reads the brand. Renaming the plugin or the URL suffix
+  is its own project (the rename spec's release 2 and its portless bump), not
+  a brand edit.
 - The raw debug executable, `--window-preview` and the core checks run with no
   Info.plist, so Swift cannot get the name from the bundle at runtime.
 - Plain markdown (READMEs, `docs/`, `AGENTS.md`, `.claude/rules/`) is read
@@ -98,11 +113,8 @@ Shape, as it reads once the horsey release ships:
 ```json
 {
   "name": "horsey",
-  "devName": "horsey-dev",
   "displayName": "horsey",
   "repo": { "owner": "m4ttstack", "name": "horsey" },
-  "pluginName": "mattstack",
-  "localDomain": "mattstack",
   "assets": "brand/horsey",
   "previousNames": ["mattstack"],
   "previousRepos": ["mattstack"],
@@ -120,16 +132,14 @@ the overview has it.
 
 - `name` is the lowercase product name used in copy, bundle file names
   (`<name>.app`), release asset names (`<name>-<ver>.zip`) and URL schemes.
-- `devName` is the dev flavor's bundle and display name.
+  The dev flavor's name is always `<name>-dev`: an accessor derives it, it is
+  never stored.
 - `displayName` is what macOS shows (menu bar app name, About, Dock label).
+  It differs from `name` only in case, and the rebrand command sets both.
 - `repo` is the source repo. It drives every repo constant: `SUFeedURL`,
   `RT_REPO`, `RELEASE_REPO`, `GH_REPO`, `DEV_RELEASE_REPO`, the clone URLs
   and copy that names the repo. It is separate from `name` because the two
   need not change together.
-- `pluginName` and `localDomain` are the mattstack plugin's name (the
-  `mattstack:` skill and MCP tool prefix) and the `.mattstack` local URL
-  suffix. The rename spec renames both in release 2; they sit in the brand now
-  so release 2 is a brand edit too (my call).
 - `assets` is the folder holding the icon art, logo, tokens and animations
   (`tokens.json`, `animations/`, `exports/`).
 - `previousNames` and `previousRepos` list every earlier product and repo
@@ -146,18 +156,43 @@ A JSON schema sits beside it, and a test validates the file against it.
 - **TypeScript** (`lib/`, `commands/`, the daemon, `packages/*`, `apps/*`):
   one module, `packages/brand` (or `lib/brand.ts` re-exported to the apps;
   builder's call), imports `brand.json` and exports typed accessors:
-  `brand.name`, `brand.devName`, `brand.bundleName(flavor)`,
-  `brand.assetName(version)`, `brand.allNames` (current plus previous). Copy
+  `brand.name`, `brand.devName` (`<name>-dev`), `brand.bundleName(flavor)`,
+  `brand.assetName(version)`, `brand.allNames` and `brand.allDevNames`. Copy
   is built from them: `` `Open ${brand.displayName}` ``.
-- **`build.sh` and other shell scripts**: read fields with
-  `plutil -extract name raw brand/brand.json`. `BUNDLE_NAME`,
-  `LEGACY_BUNDLE_NAME` and `DISPLAY_NAME` come from it.
+
+  `allNames` is every name an installed Mac may carry, in lookup order: the
+  next names, then the current name, then the previous names newest first.
+  New comes first because plan 1's lookups return the first name they find
+  (`lib/rt-paths.ts`, `StagedDevApp.swift`). `allDevNames` is the same list
+  with `-dev` added. Both are the only definition: Swift, shell and the guard
+  use the same order.
+- **`build.sh` and other shell scripts**: read fields through a small helper,
+  `bun scripts/brand.ts get <field>` (it prints lists one per line, which
+  `plutil` does awkwardly). Today `APP_NAME` in `build.sh` is both the
+  executable name and the bundle file name (`APP_BUNDLE="$SCRIPT_DIR/$APP_NAME.app"`,
+  and the install path). This work splits them: a new `BUNDLE_NAME` comes from
+  the brand (`name`, or `devName` for the dev flavor) and names the bundle and
+  its install path, `DISPLAY_NAME` comes from `displayName`, and `APP_NAME`
+  stays the literal executable name (an identity). The URL schemes in
+  `Info.plist` are written from `allNames`.
+- **Workflows and YAML** (`.github/workflows/release.yml`, `checks.yml`,
+  `rt-tray/project.yml`): workflows read the brand through the same helper
+  into job env at the start of each job (`rt-tray/mattstack.app` paths become
+  `rt-tray/${BUNDLE_NAME}.app`). `project.yml` carries the product name, the
+  URL schemes and a `SUFeedURL`; `gen-brand.ts` rewrites those fields in it, or
+  it is generated from a template (builder's call), with the same staleness
+  test as `Brand.swift`.
 - **Swift**: `scripts/gen-brand.ts` writes `rt-tray/Sources-core/Brand.swift`
   (an `enum Brand` with the same fields and `allNames`). A staleness test
   fails when it differs from what the generator would write, the same
   pattern as `gen-splash-horse.ts`.
 - **Brand assets**: `gen-brand-assets.ts`, `gen-splash-horse.ts` and anything
   else reading `brand/horsey/` take the folder from `brand.assets`.
+- **Caches**: every app and package that imports `brand.json` lists it in its
+  turbo inputs, so a cached build cannot survive a rename.
+- **Not readers**: `packages/glance` publishes to npm with its source and
+  cannot depend on a private workspace package. Its mentions are all
+  publisher or identity names, so it reads nothing from the brand.
 - **The docs site** (`sites/docs`): `docusaurus.config.ts` imports the JSON
   for its title, and MDX pages use a small component or remark plugin for the
   name in prose.
@@ -171,15 +206,17 @@ either: the rt path lookup, the dev app install, the rt link owner, the
 the self-renamer (`SelfRenamer.swift`), `prodLinkSuffixes`, the URL scheme set
 in `AppURLScheme.swift`, release asset globs (`horsey-*.zip` or
 `mattstack-*.zip` in `e2e-cleanroom.sh`), `LEGACY_BUNDLE_NAME`, and the
-update-path checks. Each reads `allNames` (current, previous and next)
-instead; `Info.plist`'s URL schemes are written from it by `build.sh`.
+update-path checks. Plan 1's code is on main and is converted here: each of
+its lists reads `allNames` or `allDevNames`. Plan 2's pieces do not exist on
+main; this work does not build them. When plan 2 lands with the first rename,
+its code reads the same accessors.
 
-A future rename is two brand edits:
+A rename is then two brand edits:
 
 1. Add the new name to `nextNames` and ship. Installed Macs learn the name.
 2. Run the rebrand: the new name becomes `name`, the old one moves to
-   `previousNames`. An installed `horsey.app` (or `mattstack.app`) renames
-   itself on update with no new code.
+   `previousNames`. Once plan 2's machinery exists, an installed `horsey.app`
+   (or `mattstack.app`) renames itself on update with no new code.
 
 ### Plain markdown and the rebrand command
 
@@ -187,24 +224,46 @@ Plain markdown keeps the current name as literal text. `bun scripts/rebrand.ts`
 does a whole rename:
 
 1. Takes the new name as an argument and edits `brand.json`: the current name
-   moves to `previousNames`, the new one becomes `name` and leaves
-   `nextNames`. A repo rename does the same for `repo` and `previousRepos`.
+   moves to `previousNames`, the new one becomes `name` and `displayName` and
+   leaves `nextNames`. A repo rename (`--repo <name>`) does the same for
+   `repo` and `previousRepos`. No other field holds a name.
 2. Runs `gen-brand.ts` (Swift) and the brand asset generators.
-3. Rewrites the previous name to the new one in plain markdown, skipping
-   lines on the guard's allowlist (identities, history, rulings logs).
+3. Rewrites the previous name to the new one in plain markdown, by the
+   matching rule below, skipping lines on the guard's allowlist (history,
+   rulings logs).
 4. Prints what it changed and what it skipped, for review.
 
 Moving the asset folder (`brand/horsey/` to `brand/<new>/`) and drawing new art
 stay manual.
 
+### The matching rule
+
+Today the product name is the same string as many identities, so the guard
+and the rebrand match it the same way, by token, never by line or substring:
+
+- A hit is the name as a whole word (no letter, digit, `_` or `-` on either
+  side), case-insensitive.
+- A hit inside an excluded pattern is not a hit. The patterns are the
+  identities and publisher names in Constraints: `~/.mattstack`,
+  `.mattstack` hosts, `mattstack:` skill and tool refs, `@mattstack/`,
+  `mattstack.dev` and its subdomains, `MATTSTACK_`, `com.mattstack.`,
+  `mattstack.deck.json`, `mattstack-marketplace`, "mattstack fork", and
+  `m4ttstack`. They live in one list beside the guard, and the rebrand reads
+  that list.
+- A line that mixes an identity and the product name is rewritten in its
+  product-name hits only, so it never goes stale.
+
 ### The guard
 
-Plan 3's guard (`scripts/horsey-copy-candidates.ts`, the
-`no-mattstack-copy` test and `scripts/horsey-copy-allowlist/`) matches the
-literal "mattstack". It becomes one name guard:
+Two guards exist today. Plan 1's `scripts/__tests__/no-single-app-name.test.ts`
+is on main; its allowlist pins the literal bundle lists this work replaces.
+Plan 3's (`scripts/horsey-copy-candidates.ts`, the `no-mattstack-copy` test
+and `scripts/horsey-copy-allowlist/`) lives only on PR #1332's branch and
+matches the literal "mattstack". This work ports plan 3's from that branch,
+folds plan 1's into it and deletes plan 1's, leaving one name guard:
 
-- In code: fails on any current or previous product name (from `allNames`)
-  outside the brand files, except allowlisted lines.
+- In code (TS, Swift, shell, YAML, JSON): fails on any name in `allNames`,
+  by the matching rule, outside the brand files, except allowlisted lines.
 - In docs: fails on any previous name outside the allowlist, so a doc can't
   keep a name the rebrand missed. The current name is allowed in docs.
 - The allowlist keeps its form (path, line text, a reason). Identities and
