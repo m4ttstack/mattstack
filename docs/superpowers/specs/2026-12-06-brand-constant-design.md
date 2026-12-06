@@ -1,6 +1,7 @@
 # One brand file: the app's name and assets in one place
 
-Date: 2026-12-06. Status: draft for Matt's approval.
+Date: 2026-12-06. Status: draft for Matt's approval. A builder read it first; the calls that
+read settled it are marked "my call".
 
 ## Intent
 
@@ -14,8 +15,10 @@ CLI, served apps, build and docs all read. A future rename is then an edit to
 that one file plus one command, not another sweep.
 
 It is the first phase of the horsey release: it lands before the horsey
-release, and plans 2 (app rename) and 3 (text sweep) are reworked on top of it
-so they read the brand instead of hard-coding "horsey".
+release, and the release's four plans read the brand instead of hard-coding
+names: plan 1 (either name, already on main) is converted in this phase, and
+plans 2 (app rename), 3 (text sweep) and 4 (repo rename) are reworked on top
+of it.
 
 ## Goals
 
@@ -32,9 +35,9 @@ so they read the brand instead of hard-coding "horsey".
 - White labeling. There is one brand at a time, chosen by the brand file, not
   per build or per team.
 - Renaming identities (below). Those stay fixed across every rename.
-- Renaming the repo, packages or domains. Those are open questions in the
-  horsey rename spec; the brand file carries the repo name separately so that
-  decision stays independent.
+- Deciding any rename. The repo rename to `m4ttstack/horsey` is already
+  decided (rename spec, "Repo"; plan 4); this work only makes it, and every
+  later one, read from the brand.
 
 ## Anti-goals
 
@@ -50,14 +53,17 @@ so they read the brand instead of hard-coding "horsey".
   Macs, so they stay literal and outside the brand: the bundle ids
   (`com.mattstack.app`, `com.mattstack.app.dev`), launchd labels
   (`com.mattstack.daemon`, `com.mattstack.deck`), the `~/.mattstack` state
-  folder, the Sparkle feed and the repo URL `m4ttstack/mattstack` it is read
-  from, the executable name (`APP_NAME` in `build.sh`), the keychain and
+  folder, the executable name (`APP_NAME` in `build.sh`), the keychain and
   defaults domains, and the tray's `/health` reply. The guard allowlists them
   by name.
 - The raw debug executable, `--window-preview` and the core checks run with no
   Info.plist, so Swift cannot get the name from the bundle at runtime.
 - Plain markdown (READMEs, `docs/`, `AGENTS.md`, `.claude/rules/`) is read
   raw, with no build step.
+- A rename cannot ship in one release when installed builds must accept the
+  new name first (a URL scheme, a bundle name, a repo). Release 1 needed
+  release A for this. The brand supports that step (`nextNames`, below)
+  rather than pretending it away.
 - `bun build --compile` bundles a JSON import into the `rt` binary; Vite does
   the same for the served apps.
 
@@ -83,27 +89,51 @@ rebrand script. **Picked: literal names plus the rebrand script.**
 
 `brand/brand.json`:
 
+Shape, as it reads once the horsey release ships:
+
 ```json
 {
   "name": "horsey",
   "devName": "horsey-dev",
   "displayName": "horsey",
-  "repo": { "owner": "m4ttstack", "name": "mattstack" },
+  "repo": { "owner": "m4ttstack", "name": "horsey" },
+  "pluginName": "mattstack",
+  "localDomain": "mattstack",
   "assets": "brand/horsey",
-  "previousNames": ["mattstack"]
+  "previousNames": ["mattstack"],
+  "previousRepos": ["mattstack"],
+  "nextNames": []
 }
 ```
+
+**What it says when this phase lands** (my call): today's names, so main keeps
+building `mattstack.app`: `"name": "mattstack"`, `"repo"` `mattstack`, empty
+`previousNames` and `previousRepos`, `assets` `brand/horsey` (the horsey art is
+already on main), and `"nextNames": ["horsey"]`, which plan 1's either-name
+code already accepts. Plan 2's flip to horsey is then the first real run of
+the rebrand command, and the release freeze stays tied to plan 2's merge as
+the overview has it.
 
 - `name` is the lowercase product name used in copy, bundle file names
   (`<name>.app`), release asset names (`<name>-<ver>.zip`) and URL schemes.
 - `devName` is the dev flavor's bundle and display name.
 - `displayName` is what macOS shows (menu bar app name, About, Dock label).
-- `repo` is the source repo. It is separate because the repo may keep its name
-  through a product rename.
+- `repo` is the source repo. It drives every repo constant: `SUFeedURL`,
+  `RT_REPO`, `RELEASE_REPO`, `GH_REPO`, `DEV_RELEASE_REPO`, the clone URLs
+  and copy that names the repo. It is separate from `name` because the two
+  need not change together.
+- `pluginName` and `localDomain` are the mattstack plugin's name (the
+  `mattstack:` skill and MCP tool prefix) and the `.mattstack` local URL
+  suffix. The rename spec renames both in release 2; they sit in the brand now
+  so release 2 is a brand edit too (my call).
 - `assets` is the folder holding the icon art, logo, tokens and animations
   (`tokens.json`, `animations/`, `exports/`).
-- `previousNames` lists every earlier product name, oldest first. Each code
-  path that accepts an old name reads it from here (below).
+- `previousNames` and `previousRepos` list every earlier product and repo
+  name, oldest first. Each code path that accepts an old name reads them
+  (below).
+- `nextNames` lists names a coming rename will use. Builds accept them
+  before the rename ships (URL schemes, bundle lookups, remote checks), which
+  is the release A step done by a brand edit.
 
 A JSON schema sits beside it, and a test validates the file against it.
 
@@ -131,22 +161,30 @@ A JSON schema sits beside it, and a test validates the file against it.
 
 ### Old names
 
-Plan 2 hard-codes "mattstack" where the app must still accept its old name:
+Plan 1 (on main) and plan 2 hard-code both names where the app must accept
+either: the rt path lookup, the dev app install, the rt link owner, the
+`horsey://` scheme in `Info.plist`, `isMattstackRemote`, and in plan 2
 the self-renamer (`SelfRenamer.swift`), `prodLinkSuffixes`, the URL scheme set
 in `AppURLScheme.swift`, release asset globs (`horsey-*.zip` or
 `mattstack-*.zip` in `e2e-cleanroom.sh`), `LEGACY_BUNDLE_NAME`, and the
-update-path checks. Each of these reads `allNames` or `previousNames` instead.
-A future rename then adds `horsey` to `previousNames` and every old-name path
-picks it up: an installed `horsey.app` (or `mattstack.app`) renames itself to
-the new name on update.
+the update-path checks. Each reads `allNames` (current, previous and next)
+instead; `Info.plist`'s URL schemes are written from it by `build.sh`.
+
+A future rename is two brand edits:
+
+1. Add the new name to `nextNames` and ship. Installed Macs learn the name.
+2. Run the rebrand: the new name becomes `name`, the old one moves to
+   `previousNames`. An installed `horsey.app` (or `mattstack.app`) renames
+   itself on update with no new code.
 
 ### Plain markdown and the rebrand command
 
 Plain markdown keeps the current name as literal text. `bun scripts/rebrand.ts`
 does a whole rename:
 
-1. Reads `brand.json` (already edited to the new name, with the old one
-   appended to `previousNames`).
+1. Takes the new name as an argument and edits `brand.json`: the current name
+   moves to `previousNames`, the new one becomes `name` and leaves
+   `nextNames`. A repo rename does the same for `repo` and `previousRepos`.
 2. Runs `gen-brand.ts` (Swift) and the brand asset generators.
 3. Rewrites the previous name to the new one in plain markdown, skipping
    lines on the guard's allowlist (identities, history, rulings logs).
@@ -168,17 +206,31 @@ literal "mattstack". It becomes one name guard:
 - The allowlist keeps its form (path, line text, a reason). Identities and
   history get entries; a stale entry fails the guard, as today.
 
+### The guard at landing
+
+Main still holds the literal "mattstack" in the files plan 3 sweeps, so the
+guard lands with a baseline (my call): a committed list of today's hits per
+file. It fails on any hit not in the baseline, so nothing new creeps in, and
+on any baseline entry that no longer matches, so the baseline only shrinks.
+Plans 2 to 4 shrink it as they convert code; when it is empty it is deleted
+and the guard runs plain.
+
 ### Order of work
 
-1. This phase lands on main: the brand file, its schema test, the TS module,
-   `Brand.swift` with its generator, the asset generators reading
-   `brand.assets`, `build.sh` reading the brand, the rebrand script and the
-   guard.
-2. Plan 2 (branch `horsey-r1-app-rename`) rebases onto it and replaces its
-   literals with brand reads, old-name paths included.
-3. Plan 3 (PR #1332) is reworked: copy reads the brand, and its guard folds
-   into the name guard.
-4. The horsey release ships as planned, after Matt has seen the whole app.
+1. This phase lands on main: the brand file and schema test, the TS module,
+   `Brand.swift` and its generator, the asset generators reading
+   `brand.assets`, `build.sh` reading the brand (`DISPLAY_NAME` and the URL
+   schemes on main today), plan 1's code converted to brand reads, the
+   rebrand command, and the guard with its baseline.
+2. Plan 2 (branch `horsey-r1-app-rename`, Matt's session owns it) rebases
+   onto it: its literals become brand reads, and its flip to horsey is
+   `rebrand horsey`.
+3. Plan 3 (PR #1332, chana) is reworked: copy reads the brand, its guard folds
+   into the name guard, and its allowlists become baseline or allowlist
+   entries.
+4. Plan 4 (repo rename) is reworked: repo constants read `brand.repo`, and its
+   flip is a `repo` edit through the rebrand command.
+5. The horsey release ships as planned, after Matt has seen the whole app.
 
 Release A (the behind-the-scenes release from the branch before #1324) is
 unaffected.
