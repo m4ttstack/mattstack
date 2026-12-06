@@ -2683,27 +2683,27 @@ describe("apply steps C: plugins, git.identity, fast-browser, herdr, extension, 
     test("tray unreachable + nonInteractive -> skipped", async () => {
       const p = fakeProbes({ home }); // default tray: status 0
       const { ctx } = makeCtx(p, { nonInteractive: true });
-      expect(await servicesStartStep.run(ctx)).toEqual({ state: "skipped", detail: "mattstack.app is not running" });
+      expect(await servicesStartStep.run(ctx)).toEqual({ state: "skipped", detail: "horsey.app is not running" });
     });
 
     test("tray unreachable + interactive -> failed with remedy", async () => {
       const p = fakeProbes({ home });
       const { ctx } = makeCtx(p, { nonInteractive: false });
-      expect(await servicesStartStep.run(ctx)).toEqual({ state: "failed", detail: "mattstack.app is not running", remedy: "Open mattstack.app" });
+      expect(await servicesStartStep.run(ctx)).toEqual({ state: "failed", detail: "horsey.app is not running", remedy: "Open horsey.app" });
     });
 
     test("tray 500 (app running, refused the start) -> always failed, even nonInteractive — never buried as 'not running'", async () => {
       const p = fakeProbes({ home, tray: fakeTray({ "POST /daemon/start": () => ({ status: 500, json: null }) }) });
       const { ctx } = makeCtx(p, { nonInteractive: true });
       const outcome = await servicesStartStep.run(ctx);
-      expect(outcome).toEqual({ state: "failed", detail: "mattstack.app answered 500 when asked to start the daemon", remedy: "Open mattstack.app" });
+      expect(outcome).toEqual({ state: "failed", detail: "horsey.app answered 500 when asked to start the daemon", remedy: "Open horsey.app" });
     });
 
     test("tray 404 (stale/unrecognized route) -> failed naming the status, not 'not running'", async () => {
       const p = fakeProbes({ home, tray: fakeTray({ "POST /daemon/start": () => ({ status: 404, json: null }) }) });
       const { ctx } = makeCtx(p);
       const outcome = await servicesStartStep.run(ctx);
-      expect(outcome).toEqual({ state: "failed", detail: "mattstack.app answered 404 when asked to start the daemon", remedy: "Open mattstack.app" });
+      expect(outcome).toEqual({ state: "failed", detail: "horsey.app answered 404 when asked to start the daemon", remedy: "Open horsey.app" });
     });
 
     test("the daemon never answers -> gives up after about 20s of polling, not 3s", async () => {
@@ -3081,7 +3081,7 @@ describe("apply steps C: plugins, git.identity, fast-browser, herdr, extension, 
 
       test("a critical failure verify cannot settle is judged on the first read, even while team.sync waits for its first pull", async () => {
         const checks = [
-          { name: "tool.app", status: "fail" as const, detail: "mattstack.app not found", severity: "critical" as const },
+          { name: "tool.app", status: "fail" as const, detail: "horsey.app not found", severity: "critical" as const },
           await teamSyncWarn(["acme"], [clone({ lastPullAt: 0 })]),
         ];
         let reads = 0;
@@ -3117,7 +3117,7 @@ describe("apply steps C: plugins, git.identity, fast-browser, herdr, extension, 
         const { ctx } = makeCtx(p, { ci: true });
         const outcome = await verifyStep.run(ctx);
         expect(outcome.state).toBe("failed");
-        expect(detailOf(outcome)).toContain("mattstack.app");
+        expect(detailOf(outcome)).toContain("horsey.app");
         expect(detailOf(outcome)).not.toContain("tool.app");
         expect(remedyOf(outcome)).toBe("Run rt verify for details");
       });

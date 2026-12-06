@@ -24,7 +24,7 @@ const RC_FILE_DISPLAY = "~/.zshenv";
 const RECHECK_ACTION: Action = { type: "run", label: "Re-check", verb: ["setup", "status"] };
 
 async function macosVersionRow(p: Probes): Promise<Row> {
-  const base = { id: "tool.macos", kind: "tool" as const, title: "macOS version", why: "rt and mattstack.app require macOS 14 or newer.", required: true };
+  const base = { id: "tool.macos", kind: "tool" as const, title: "macOS version", why: "rt and horsey.app require macOS 14 or newer.", required: true };
   const macos = await readMacosVersion(p);
 
   // A failed/unreachable sw_vers means "couldn't determine", not "determined
@@ -68,7 +68,7 @@ async function archRow(p: Probes): Promise<Row> {
     id: "tool.arch",
     kind: "tool" as const,
     title: "Processor",
-    why: "mattstack runs on Apple silicon and Intel Macs.",
+    why: "horsey runs on Apple silicon and Intel Macs.",
     required: true,
   };
   const res = await p.exec(["uname", "-m"]);

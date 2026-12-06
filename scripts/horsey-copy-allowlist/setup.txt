@@ -1,1 +1,55 @@
 # Lines reviewed and kept on purpose: path:trimmed line text. A # line above an entry says why.
+# the MCP server's permission id
+lib/setup/base-permissions.ts:"mcp__plugin_mattstack_mattstack",
+# mattstack named as the publisher that signs the Flock download
+lib/setup/flock-install.ts:if (verdict === "bad") return fail("The Flock download is not signed and notarized by mattstack, so nothing was installed");
+# the home repo's default name, which existing installs already use
+lib/setup/form.ts:hint: "git@github.com:janedoe/mattstack-home.git",
+lib/setup/github-signin.ts:const REPO_BASE_NAME = "mattstack-home";
+lib/setup/home-remote.ts:const HOME_REMOTE_DEFAULT_NAME = "mattstack-home";
+lib/setup/validators/rt-health.ts:fields: [{ name: "url", label: "Remote URL", secret: false, hint: "An empty private repo you own, e.g. https://github.com/you/mattstack-home.git" }],
+rt-tray/Sources/Setup/Fast/FastSetupSnapshot.swift:let repo = "janedoe/mattstack-home"
+rt-tray/Sources/Setup/Fast/FastSetupSnapshot.swift:("restore-as-mock", page(repo: "gitlab.com/janedoe/mattstack-home", key: "AGE-SECRET-KEY-1PLACEHOLDERVALUE", rows: [])),
+rt-tray/Sources/Setup/Fast/FastSetupSnapshot.swift:failure: "That recovery key does not unlock janedoe/mattstack-home")),
+rt-tray/Sources/Setup/Fast/FastSetupSnapshot.swift:.absorbing(Container.section(FormSections(restore: []))).restoring("janedoe/mattstack-home").window()),
+rt-tray/Sources/Setup/Fast/FastSetupSnapshot.swift:ActionField(name: "url", label: "Repo URL", secret: false, hint: "git@github.com:janedoe/mattstack-home.git"),
+rt-tray/Sources/Setup/Fast/FastSetupSnapshot.swift:detail: "https://gitlab.example.com/janedoe/personal/backups/machines/laptop/mattstack-home-settings-backup.git")
+# the mattstack marketplace and plugin names, which wait for release 2
+lib/setup/mattstack-floor.ts:if (opts.refresh) await run(["plugin", "marketplace", "update", "mattstack"]);
+lib/setup/mattstack-floor.ts:const location = parseMarketplaceList(listed.stdout)?.find((m) => m.name === "mattstack")?.installLocation;
+lib/setup/mattstack-floor.ts:const entry = plugins.find((e): e is { source?: unknown } => typeof e === "object" && e !== null && (e as { name?: unknown }).name === "mattstack");
+lib/setup/migrations/superpowers-fork-swap.ts:return listed === null || listed.some((m) => m.name === "mattstack");
+lib/setup/skills-materialize.ts:return { skipped: true, reason: `${ENGINE_PACK_MISSING_CODE}: install the mattstack plugin first, then run this again`, repos: [] };
+lib/setup/steps/plugins.ts:return (await claudeMarketplaces(p))?.find((m) => m.name === "mattstack") ?? null;
+lib/setup/steps/plugins.ts:const existing = known?.find((m) => m.name === "mattstack");
+lib/setup/steps/plugins.ts:detail: `A mattstack marketplace from ${existing.source ?? "another source"} is already registered`,
+lib/setup/steps/plugins.ts:remedy: "Run claude plugin marketplace remove mattstack, then Retry.",
+lib/setup/steps/tools.ts:const registered = before?.find((m) => m.name === "mattstack") ?? null;
+lib/setup/uninstall.ts:actions.push({ id: "plugins.uninstall", title: "Uninstall the mattstack plugins from Claude Code", kind: "rt" });
+lib/setup/validators/skills-overrides.ts:why: "Old slot keys in your own overrides file stop the mattstack skills from compiling.",
+lib/setup/validators/tools.ts:if (msFloor !== null && !fits(msFloor, engine)) return row({ ...base, status: "needs-you", detail: heldCopy("mattstack", null, msFloor), action: null });
+# fork labels: the publisher's builds of superpowers and herdr
+lib/setup/migrations/superpowers-fork-swap.ts:title: "Switch to mattstack's superpowers",
+lib/setup/migrations/superpowers-fork-swap.ts:if (failures.length > 0) return { state: "failed", detail: `Could not switch every Claude config folder to mattstack's superpowers: ${failures.join("; ")}` };
+lib/setup/migrations/superpowers-fork-swap.ts:if (waiting.length > 0) return { state: "partial", detail: `Waiting for mattstack's superpowers to install before turning off the stock copy in ${waiting.join(", ")}` };
+lib/setup/migrations/superpowers-fork-swap.ts:const leftNote = leftOn.length > 0 ? `; left the stock copy on in ${leftOn.join(", ")}, where mattstack's superpowers is not on` : "";
+lib/setup/migrations/superpowers-fork-swap.ts:return { state: "done", detail: `Turned off ${disabled.map((d) => d.id).join(", ")}; mattstack's superpowers serves the superpowers skills now${leftNote}` };
+lib/setup/validators/tools.ts:detail: "Homebrew's herdr is still installed beside the mattstack build. Upgrade removes it",
+lib/setup/validators/tools.ts:if (brews.length > 0) return row({ ...base, status: "invalid", detail: "Homebrew's herdr would run instead of the mattstack build. Upgrade removes it", action: upgrade });
+lib/setup/validators/tools.ts:return row({ ...base, status: "invalid", detail: `${which} is not the mattstack build. Upgrade installs ${verdict.target}`, action: upgrade });
+lib/setup/validators/tools.ts:detail: `${shadow} would run instead of the mattstack build. rt did not make it, so rt left it alone`,
+lib/setup/validators/tools.ts:detail: `${named("herdr", version)} has a newer mattstack build, ${verdict.target}`,
+# folder names in the org clone, the rules link and a helper executable
+lib/setup/requirements.ts:const orgFile = join(orgDir, "mattstack", "org", REQUIREMENTS_FILE);
+lib/setup/requirements.ts:const teamFolder = join(orgDir, "mattstack", "teams", team);
+lib/setup/team-settings.ts:return p.readDir(dir).filter((name) => p.exists(join(dir, name, "mattstack", "org", "settings.org.jsonc"))).sort();
+lib/setup/team-settings.ts:const file = join(orgDirUnder(p.home, slug), "mattstack", "settings.team.jsonc");
+lib/setup/team-slack-secret.ts:const path = join(orgDirUnder(p.home, slug), "mattstack", "org", "secrets", "board.json");
+lib/setup/validators/support-key.ts:if (p.readFile(join(orgDirUnder(p.home, org), "mattstack", "org", "secrets", "support.json")) !== null) return null;
+lib/setup/uninstall.ts:const link = join(rules, "mattstack");
+lib/setup/steps/services.ts:return bundleRoot !== null && !p.exists(join(bundleRoot, HELPERS_DIR, "mattstack-proxy-install"));
+# module imports
+lib/setup/steps/plugins.ts:import { mattstackFloor } from "../mattstack-floor.ts";
+lib/setup/validators/tools.ts:import { mattstackFloor } from "../mattstack-floor.ts";
+# a marker line written into shell profiles and found again by its exact text
+lib/setup/validators/mac.ts:const PATH_PRECEDENCE_MARKER = "# mattstack — PATH precedence";

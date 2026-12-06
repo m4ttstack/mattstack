@@ -1087,7 +1087,7 @@ export async function homeRestore(args: string[], _ctx: CommandContext = {}, dep
     out.print(
       out.line("done", KEY_ENDING[result.key]),
       out.line("done", "Brought your settings over", result.homeRepo),
-      out.callout("next", "Open mattstack.app to finish setting up this Mac"),
+      out.callout("next", "Open horsey.app to finish setting up this Mac"),
     );
   } catch (err) {
     if (err instanceof UserActionableError) return exitWithUserError(err, json, { json: deps.json, exit: deps.exit, now: () => deps.probes.now() });

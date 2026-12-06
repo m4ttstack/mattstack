@@ -604,7 +604,7 @@ describe("rt uninstall", () => {
       expect(result.ok).toBe(false);
       expect(result.failed).toBe("services.unregister");
       const stepEvents = events.filter((e) => e.event === "step") as { state: string; remedy?: string }[];
-      expect(stepEvents.at(-1)?.remedy).toBe("Retry with mattstack.app running");
+      expect(stepEvents.at(-1)?.remedy).toBe("Retry with horsey.app running");
     });
   });
 
@@ -664,7 +664,7 @@ describe("rt uninstall", () => {
       const { p } = deckUp({ status: 200, body: JSON.stringify({ ok: true, removed: [], failed: [] }) });
       const { ctx, events } = makeCtx(p);
       expect((await runUninstall(ctx, action)).ok).toBe(true);
-      expect(lastStep(events)).toMatchObject({ state: "done", detail: "No mattstack apps in deck" });
+      expect(lastStep(events)).toMatchObject({ state: "done", detail: "No horsey apps in deck" });
     });
 
     test("partial teardown (ok:false) -> failed, names what was removed and what was kept, and where to look when Retry keeps failing", async () => {
@@ -692,7 +692,7 @@ describe("rt uninstall", () => {
         expect(result.ok).toBe(true);
         expect(seen).toEqual([]);
         expect(lastStep(events)).toMatchObject({ state: "skipped", detail: `Kept for ${basename(otherApp)}, which shares deck's app list` });
-        expect(result.stayed).toContain(`deck's mattstack apps (kept for ${basename(otherApp)})`);
+        expect(result.stayed).toContain(`deck's horsey apps (kept for ${basename(otherApp)})`);
       });
     }
 
@@ -747,7 +747,7 @@ describe("rt uninstall", () => {
 
     test("the action's title names mattstack's apps, not two of them", () => {
       const actions = computeUninstallActions(bareProbes(pathTool("deck")), { keepData: true }, noEditorSeams);
-      expect(actions.find((a) => a.id === "deck.managed-remove")?.title).toBe("Remove mattstack's apps from deck");
+      expect(actions.find((a) => a.id === "deck.managed-remove")?.title).toBe("Remove horsey's apps from deck");
     });
   });
 
@@ -1224,7 +1224,7 @@ describe("rt uninstall", () => {
       const result = await runUninstall(ctx, [{ id: "app.trash", title: "x", kind: "rt" }]);
       expect(result.ok).toBe(false);
       const stepEvents = events.filter((e) => e.event === "step") as { state: string; remedy?: string }[];
-      expect(stepEvents.at(-1)?.remedy).toBe("Drag mattstack.app to the Trash yourself");
+      expect(stepEvents.at(-1)?.remedy).toBe("Drag horsey.app to the Trash yourself");
     });
   });
 });

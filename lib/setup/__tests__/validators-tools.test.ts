@@ -392,7 +392,7 @@ describe("toolRows — tool.herdr against the fork's build list", () => {
     const r = await herdrRowOf(herdrProbes({ version: "0.9.4-ms.3" }));
     expect(r.status).toBe("invalid");
     expect(r.required).toBe(true);
-    expect(r.detail).toBe("herdr 0.9.4-ms.3 is older than 0.9.5-ms.1, which mattstack needs");
+    expect(r.detail).toBe("herdr 0.9.4-ms.3 is older than 0.9.5-ms.1, which horsey needs");
     expect(r.action).toEqual(UPGRADE);
   });
 
@@ -569,7 +569,7 @@ describe("toolRows — tool.claude", () => {
     const r = await pickRow(toolRows(p, [], { arch: "arm64", secrets: NO_SECRETS }, NOOP_SEAMS), "tool.claude");
     expect(r.status).toBe("needs-you");
     expect(r.required).toBe(true);
-    expect(r.detail).toBe("Claude Code needs to be installed where mattstack looks for it");
+    expect(r.detail).toBe("Claude Code needs to be installed where horsey looks for it");
     expect(r.action).toEqual({ type: "install", label: "Install", tool: "claude", via: "vendor" });
     expect(p.calls.exec).not.toContainEqual(["claude", "auth", "status"]);
   });
@@ -709,7 +709,7 @@ describe("toolRows — tool.fast-browser", () => {
     const r = await pickRow(toolRows(fakeProbes(), [], { arch: "arm64", secrets: NO_SECRETS }, NOOP_SEAMS), "tool.fast-browser");
     expect(r.status).toBe("missing");
     expect(r.required).toBe(true);
-    expect(r.action).toEqual({ type: "link-bundled", label: "Use mattstack's", tool: "fast-browser" });
+    expect(r.action).toEqual({ type: "link-bundled", label: "Use horsey's", tool: "fast-browser" });
   });
 
   function fastBrowserSeams(): ToolsSeams {
@@ -900,8 +900,8 @@ describe("toolRows - tool.fast-browser-extension", () => {
     const p = withChrome(doctorExec(withCheckStatus(REAL_DOCTOR, "extension-installed", "warn")));
     const r = await pickRow(toolRows(p, [], { arch: "arm64", secrets: NO_SECRETS }, fastBrowserSeams()), "tool.fast-browser-extension");
     expect(r.status).toBe("needs-you");
-    expect(r.detail).toBe("mattstack cannot read Chrome's profile. Turn on Full Disk Access for mattstack, then Re-check");
-    expect(r.action).toEqual({ type: "steps", label: "Show steps…", steps: ["Turn on Full Disk Access for mattstack in System Settings, then Re-check"] });
+    expect(r.detail).toBe("horsey cannot read Chrome's profile. Turn on Full Disk Access for horsey, then Re-check");
+    expect(r.action).toEqual({ type: "steps", label: "Show steps…", steps: ["Turn on Full Disk Access for horsey in System Settings, then Re-check"] });
     const steps = (r.action as { steps: string[] }).steps;
     for (const text of [r.detail ?? "", ...steps]) expect(text.toLowerCase()).not.toContain("skip");
     expect(steps.join(" ")).not.toContain("terminal");
@@ -1308,7 +1308,7 @@ describe("toolRows — tool.state-backup", () => {
   test("all three bundled -> ready, named as the app's", async () => {
     const r = await backupRow(all("bundled"));
     expect(r.status).toBe("ready");
-    expect(r.detail).toBe("age, zstd, git-lfs from mattstack.app");
+    expect(r.detail).toBe("age, zstd, git-lfs from horsey.app");
     expect(r.action).toBeNull();
   });
 
@@ -1323,7 +1323,7 @@ describe("toolRows — tool.state-backup", () => {
   test("mixed -> ready, each source named", async () => {
     const r = await backupRow({ age: "bundled", zstd: "bundled", "git-lfs": "path" });
     expect(r.status).toBe("ready");
-    expect(r.detail).toBe("age, zstd from mattstack.app; git-lfs from your own copy on your PATH");
+    expect(r.detail).toBe("age, zstd from horsey.app; git-lfs from your own copy on your PATH");
   });
 
   test("one unresolvable -> needs-you naming it, with the bundle remedy", async () => {
@@ -1334,7 +1334,7 @@ describe("toolRows — tool.state-backup", () => {
       type: "steps",
       label: "Show steps…",
       steps: [
-        "Update mattstack.app; it ships age, zstd and git-lfs",
+        "Update horsey.app; it ships age, zstd and git-lfs",
         "Then re-run rt setup status",
       ],
     });
@@ -2074,7 +2074,7 @@ describe("toolRows: tool.proxy", () => {
     const p = bundledProxyProbes({ files: { [PORTLESS_LAUNCHD_PLIST]: "<plist/>" } });
     const r = await pickRow(toolRows(p, [], { arch: "arm64", secrets: NO_SECRETS }, NOOP_SEAMS), "tool.proxy");
     expect(r.status).toBe("needs-you");
-    expect(r.detail).toBe("A portless install from before mattstack is present. Update proxy adopts it");
+    expect(r.detail).toBe("A portless install from before horsey is present. Update proxy adopts it");
     expect(r.action).toEqual({ type: "run", label: "Update proxy", verb: ["setup", "apply", "--only", "proxy.install"] });
   });
 

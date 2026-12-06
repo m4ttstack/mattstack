@@ -22,9 +22,9 @@ async function servicesRegisterRun(ctx: ApplyContext): Promise<StepOutcome> {
 
   const reply = await ctx.need("services.register", { type: "app-register-services", plists });
   const outcome = needOutcome(reply, ctx, {
-    noAppDetail: "mattstack.app is not running; open it to register services",
-    noAppRemedy: "Open mattstack.app, then Retry",
-    timeoutRemedy: "Retry with mattstack.app running",
+    noAppDetail: "horsey.app is not running; open it to register services",
+    noAppRemedy: "Open horsey.app, then Retry",
+    timeoutRemedy: "Retry with horsey.app running",
   });
 
   if (outcome.state === "done") markDaemonInstalled(ctx.p.home);
@@ -137,9 +137,9 @@ async function proxyTrustOnly(ctx: ApplyContext): Promise<StepOutcome> {
 
   const reply = await ctx.need("proxy.install", { type: "app-privileged", op: "proxy-trust" });
   return withTrustOutcome(needOutcome(reply, ctx, {
-    noAppDetail: "mattstack.app is not running; open it to trust the local proxy's certificate",
-    noAppRemedy: "Open mattstack.app, then Retry",
-    timeoutRemedy: "Retry with mattstack.app running",
+    noAppDetail: "horsey.app is not running; open it to trust the local proxy's certificate",
+    noAppRemedy: "Open horsey.app, then Retry",
+    timeoutRemedy: "Retry with horsey.app running",
   }));
 }
 
@@ -151,7 +151,7 @@ async function proxyInstallRun(ctx: ApplyContext): Promise<StepOutcome> {
   // on its own.
   if (ctx.p.exists(PORTLESS_LAUNCHD_PLIST)) {
     if (proxyPredatesMattstack(ctx.p)) {
-      ctx.log("proxy.install", "adopting: a portless proxy is installed here outside mattstack");
+      ctx.log("proxy.install", "adopting: a portless proxy is installed here outside horsey");
     } else {
       const deployed = deployedProxyVersion(ctx.p);
       // A version nobody can compare must not be prompted: this step cannot
@@ -177,9 +177,9 @@ async function proxyInstallRun(ctx: ApplyContext): Promise<StepOutcome> {
 
   const reply = await ctx.need("proxy.install", { type: "app-privileged", op: "proxy-install" });
   return withTrustOutcome(needOutcome(reply, ctx, {
-    noAppDetail: "mattstack.app is not running; open it to install the local proxy",
-    noAppRemedy: "Open mattstack.app, then Retry",
-    timeoutRemedy: "Retry with mattstack.app running",
+    noAppDetail: "horsey.app is not running; open it to install the local proxy",
+    noAppRemedy: "Open horsey.app, then Retry",
+    timeoutRemedy: "Retry with horsey.app running",
   }));
 }
 

@@ -72,7 +72,7 @@ describe("orgRows", () => {
       expect(row!.action).toMatchObject({ type: "connect", integration: "gitlab", fields: [{ name: "token", hint: "api" }] });
       const action = row!.action;
       if (action?.type !== "connect") throw new Error("expected connect");
-      if (confirmed === "gitlab.example.com") expect(action.create?.url).toBe("https://gitlab.example.com/-/user_settings/personal_access_tokens?name=mattstack&scopes=api%2Cread_api%2Cread_user%2Cread_repository%2Cwrite_repository%2Cai_features");
+      if (confirmed === "gitlab.example.com") expect(action.create?.url).toBe("https://gitlab.example.com/-/user_settings/personal_access_tokens?name=horsey&scopes=api%2Cread_api%2Cread_user%2Cread_repository%2Cwrite_repository%2Cai_features");
       else expect(action.create).toBeUndefined();
       expect(p.calls.fetch).toEqual([]);
       expect(p.calls.exec).toEqual([]);
@@ -114,7 +114,7 @@ describe("orgRows", () => {
     expect(row).toMatchObject({ id: "team.push-access", kind: "access", required: false, status: "needs-you" });
     expect(row!.why).toBe("An org admin grants write access on the forge, or lets rt manage it.");
     expect(row!.detail).toBe("Your changes to the widgets team are saved on this Mac, but the org repo refused the push. Ask an org admin (dev1) for write access");
-    expect(row!.action).toMatchObject({ type: "connect", integration: "github", create: { url: "https://github.com/settings/tokens/new?description=mattstack&scopes=repo%2Cread%3Aorg%2Cworkflow" } });
+    expect(row!.action).toMatchObject({ type: "connect", integration: "github", create: { url: "https://github.com/settings/tokens/new?description=horsey&scopes=repo%2Cread%3Aorg%2Cworkflow" } });
     expect(row!.finishGated).toBeUndefined();
   });
 

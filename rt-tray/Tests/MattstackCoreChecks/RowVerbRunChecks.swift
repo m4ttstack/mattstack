@@ -77,13 +77,13 @@ let rowVerbRunChecks: [Check] = [
         rt.streamLines = [
             proxyPlan,
             proxyNeed,
-            #"{"event":"step","id":"proxy.install","state":"failed","detail":"timed out waiting for mattstack.app","remedy":"Retry with mattstack.app running"}"#,
+            #"{"event":"step","id":"proxy.install","state":"failed","detail":"timed out waiting for mattstack.app","remedy":"Retry with horsey.app running"}"#,
             #"{"event":"done","ok":false,"failedStep":"proxy.install"}"#,
         ]
         let broker = NeedBroker(services: FakeServices(), privileged: StuckPrivileged())
         let started = Date()
         let failure = await RowVerbRun.apply(proxyOnly, rt: rt, needs: broker) { _ in }
-        c.expectEqual(failure, "timed out waiting for mattstack.app. Retry with mattstack.app running")
+        c.expectEqual(failure, "timed out waiting for mattstack.app. Retry with horsey.app running")
         c.expect(Date().timeIntervalSince(started) < 1.5, "a prompt still open when rt gives up must not hold the row past rt's done")
     },
     Check("an exit-2 envelope before any event fails the row with rt's message") { c in

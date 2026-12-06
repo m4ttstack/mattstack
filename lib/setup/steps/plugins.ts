@@ -247,7 +247,7 @@ export function computePlugins(ctx: ApplyContext, teamMarketplace: TeamMarketpla
   }
   const kept = named.filter((item) => {
     if (!isSuperseded(item.value)) return true;
-    ctx.log("plugins.install", `claude.plugins: skipped ${item.value}; mattstack installs ${SUPERSEDED_PLUGINS[item.value]} instead`);
+    ctx.log("plugins.install", `claude.plugins: skipped ${item.value}; horsey installs ${SUPERSEDED_PLUGINS[item.value]} instead`);
     return false;
   });
   const own = kept.filter((item) => !sharedOnly(item.sources)).map((item) => item.value);

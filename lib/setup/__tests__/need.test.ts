@@ -276,7 +276,7 @@ describe("askAppDirectly", () => {
 
     expect(await askAppDirectly(tray, { type: "app-privileged", op: "proxy-install" })).toEqual({
       ok: false,
-      detail: "mattstack.app answered /privileged/proxy-install with status 500",
+      detail: "horsey.app answered /privileged/proxy-install with status 500",
     });
   });
 });

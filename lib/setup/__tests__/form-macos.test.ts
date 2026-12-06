@@ -31,7 +31,7 @@ describe("macosRows", () => {
     expect(list.map((r) => [r.title, r.subtext])).toEqual([
       ["Full Disk Access", "Reads your repos and Chrome's profile"],
       ["Notifications", "Tells you when setup is done"],
-      ["Fancy URLs", "Grant mattstack apps permission to use .mattstack"],
+      ["Fancy URLs", "Grant horsey apps permission to use .mattstack"],
     ]);
   });
 

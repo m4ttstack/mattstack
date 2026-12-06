@@ -72,7 +72,7 @@ const ALLOWED: Allowed[] = [
   { path: "commands/flavor.ts", contains: "title: `${TRAY_APP_BUNDLE} is not installed`", reason: COPY },
   { path: "lib/flavor.ts", contains: 'const app = flavor === "dev" ? "mattstack-dev.app" : "mattstack.app"', reason: `${COPY}: the version banner` },
   { path: "rt-tray/Sources-core/Flavor/FlavorHandoff.swift", contains: 'flavor == "dev" ? "horsey-dev.app" : "horsey.app"', reason: "bundleName feeds only the handoff sentences, never a lookup" },
-  { path: "lib/setup/validators/rt-health.ts", contains: 'title: "mattstack.app"', reason: `${COPY}: the app row's title` },
+  { path: "lib/setup/validators/rt-health.ts", contains: 'title: "horsey.app"', reason: "the app row's title, never a lookup" },
 ];
 
 function isComment(code: string): boolean {

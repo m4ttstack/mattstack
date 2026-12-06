@@ -1301,8 +1301,8 @@ describe("path.link / settings.seed / repos.clone / intercepts.install (real HOM
     const before = getSetting<string>("mattstack.appPath").value;
     const outcome = await settingsSeedStep.run(ctx);
     expect(outcome.state).toBe("failed");
-    expect((outcome as { detail: string }).detail).toContain("Drag mattstack.app to /Applications");
-    expect((outcome as { remedy?: string }).remedy).toBe("Move mattstack.app to /Applications and relaunch it");
+    expect((outcome as { detail: string }).detail).toContain("Drag horsey.app to /Applications");
+    expect((outcome as { remedy?: string }).remedy).toBe("Move horsey.app to /Applications and relaunch it");
     expect(getSetting<string>("mattstack.appPath").value).toBe(before); // untouched
   });
 

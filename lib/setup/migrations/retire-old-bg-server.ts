@@ -39,7 +39,7 @@ export function retireOldBgServer(overrides: Partial<Deps> = {}): MigrationDef {
         return {
           state: "needs-you",
           detail: `The old background herdr server still has ${open} pane${open === 1 ? "" : "s"} open`,
-          remedy: `Finish or close the agents running there, then run \`herdr session stop ${OLD_BG_SESSION}\`. mattstack now runs its background panes in mattstack-bg.`,
+          remedy: `Finish or close the agents running there, then run \`herdr session stop ${OLD_BG_SESSION}\`. horsey now runs its background panes in mattstack-bg.`,
         };
       }
       const stopped = await ctx.p.exec([deps.herdrBin(), "session", "stop", OLD_BG_SESSION], {

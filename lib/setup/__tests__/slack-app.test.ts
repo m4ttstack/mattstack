@@ -7,15 +7,21 @@ import { orgSettingsPath } from "../../rt-paths.ts";
 import { getOrgSetting, getSetting } from "../../settings/resolve.ts";
 import { readStore } from "../../settings/stores.ts";
 import { setSetting } from "../../settings/write.ts";
-import { buildSlackManifest, DEFAULT_CALLBACK_PORT, DEFAULT_SCOPE_NEEDS, missingSlackUserScopes, SLACK_SUPPORT_SCOPES, slackUserScopeFix } from "../slack-app.ts";
+import { buildSlackManifest, DEFAULT_CALLBACK_PORT, slackAppName, DEFAULT_SCOPE_NEEDS, missingSlackUserScopes, SLACK_SUPPORT_SCOPES, slackUserScopeFix } from "../slack-app.ts";
 import { setupSlackCreateApp, type ConnectDeps, type SecretWriter, type TeamSecrets } from "../../../commands/setup.ts";
 import { fakeProbes } from "./fakes.ts";
 import type { SecretPresence } from "../validators/accounts.ts";
 import type { TeamSnapshot } from "../team-settings.ts";
 
+describe("slackAppName", () => {
+  test("a new Slack app is named for horsey and the team", () => {
+    expect(slackAppName("acme")).toBe("horsey (acme)");
+  });
+});
+
 describe("buildSlackManifest", () => {
   test("redirect url carries the port; both scope lists present", () => {
-    const manifest = buildSlackManifest({ name: "mattstack (acme)", callbackPort: 22222, scopes: DEFAULT_SCOPE_NEEDS }) as {
+    const manifest = buildSlackManifest({ name: "horsey (acme)", callbackPort: 22222, scopes: DEFAULT_SCOPE_NEEDS }) as {
       oauth_config: { redirect_urls: string[]; scopes: { bot: string[]; user: string[] } };
     };
 
