@@ -4,7 +4,7 @@ import { BRAND } from '../draw/theme'
 
 export type HideablePane = {
   id: string
-  // The band's lead-in, after the mark: "mattstack <label>".
+  // The band's lead-in, after the mark: "horsey <label>".
   label?: string
 }
 
