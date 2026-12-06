@@ -229,8 +229,12 @@ tokens, including each app's icon color from the viewer). The new
 `AppIcon.icns` and menu bar image reach users with release 1's build.
 
 The mark has since moved from the robo-pony to the pixel horse, and the
-icons follow it. The macOS app icon is the pixel horse on a beige
-#f4f2ee squircle (Matt, 2026-12-04), like the apple-touch icon. The tile
+icons follow it. The macOS app icon is the pixel horse on a squircle
+that runs from cream #f6f4f0 at the top to mist #dde2e8 at the bottom (Matt,
+2026-12-05, picked from mocks; it replaces the flat beige #f4f2ee of
+2026-12-04). A dark variant, when one ships, uses the slate tile
+(#34405a to #222b3f) with a cream #f4f1eb mane, as Stable's icon does
+(Matt, 2026-12-05). The tile
 sits in the macOS icon margin (824 of 1024 px), and the full logo spans
 82.5% of the tile at the large sizes: 8x at 1024, 4x at 512 and 2x at 256
 (Matt picked the proportion in a mock). The small sizes use the head marks:
