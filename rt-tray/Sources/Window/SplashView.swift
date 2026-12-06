@@ -93,15 +93,36 @@ struct SplashView: View {
     }
 }
 
-/// The startup horse: SplashHorse's layers in order, each fading in at its own
-/// delay, then the eyes blinking. Reduced motion shows the finished horse, still.
+/// Redraws only when a frame changes, so a splash left up (the Can't reach panel)
+/// costs a few redraws a second at most, never one per display frame.
+private struct StepSchedule: TimelineSchedule {
+    let start: Date
+    let next: (Double) -> Double
+
+    func entries(from startDate: Date, mode: TimelineScheduleMode) -> AnyIterator<Date> {
+        var t = max(0, startDate.timeIntervalSince(start))
+        var first = true
+        return AnyIterator {
+            if first { first = false; return start.addingTimeInterval(t) }
+            let edge = next(t)
+            guard edge.isFinite else { return nil }
+            t = edge + SplashTiming.frameNudge
+            return start.addingTimeInterval(t)
+        }
+    }
+}
+
+private let revealDelays = SplashHorse.layers.compactMap(\.reveal)
+
 private struct SplashHorseView: View {
     let dev: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var start = Date()
 
     var body: some View {
-        TimelineView(.animation(paused: reduceMotion)) { timeline in
+        TimelineView(StepSchedule(start: start, next: reduceMotion
+            ? { _ in .infinity }
+            : { SplashTiming.nextHorseChange(after: $0, revealDelays: revealDelays) })) { timeline in
             let elapsed = reduceMotion ? .infinity : timeline.date.timeIntervalSince(start)
             Canvas { context, size in
                 let scale = size.width / SplashHorse.canvas.width
@@ -129,14 +150,15 @@ private struct SplashHorseView: View {
     }
 }
 
-/// Three squares in the horse's own body, streak and sparkle colours, dimming in turn while deck starts.
 private struct WaitingPixels: View {
     let dev: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var start = Date()
 
     var body: some View {
-        TimelineView(.animation(paused: reduceMotion)) { timeline in
+        TimelineView(StepSchedule(start: start, next: reduceMotion
+            ? { _ in .infinity }
+            : SplashTiming.nextDotsChange(after:))) { timeline in
             let elapsed = timeline.date.timeIntervalSince(start)
             HStack(spacing: dotSpacing) {
                 ForEach(Array([SplashHorse.Role.body, .streak, .sparkle].enumerated()), id: \.offset) { index, role in

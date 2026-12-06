@@ -32,6 +32,24 @@ let splashTimingChecks: [Check] = [
         try c.requireEqual(SplashTiming.dotOpacity(elapsed: 0.5, index: 2), 0.25)
         try c.requireEqual(SplashTiming.dotOpacity(elapsed: 1.2 + 0.1, index: 0), 0.25)
     },
+    Check("during the reveal the horse next changes at a layer's next step") { c in
+        let step = 0.26 / 6
+        try c.requireEqual(SplashTiming.nextHorseChange(after: 0, revealDelays: [0.3, 0.5]), 0.3 + step)
+        try c.requireEqual(SplashTiming.nextHorseChange(after: 0.3 + step, revealDelays: [0.3, 0.5]), 0.3 + 2 * step)
+    },
+    Check("once settled the horse next changes at the blink") { c in
+        try c.requireEqual(SplashTiming.nextHorseChange(after: 2, revealDelays: [0.3]), 3 + 3 * 0.491667)
+        try c.requireEqual(SplashTiming.nextHorseChange(after: 3 + 3 * 0.491667, revealDelays: [0.3]), 3 + 3 * 0.506667)
+    },
+    Check("the waiting pixels next change where one dims or relights") { c in
+        try c.requireEqual(SplashTiming.nextDotsChange(after: 0), 0.2)
+        try c.requireEqual(SplashTiming.nextDotsChange(after: 0.2), 0.24)
+        try c.requireEqual(SplashTiming.nextDotsChange(after: 0.64), 1.2)
+    },
+    Check("a change time lands on the new frame") { c in
+        let t = SplashTiming.nextHorseChange(after: 0, revealDelays: [0.3])
+        try c.requireEqual(SplashTiming.revealOpacity(elapsed: t + SplashTiming.frameNudge, delay: 0.3), 1.0 / 6.0)
+    },
     Check("the animation settles when the last layer is full") { c in
         try c.requireEqual(SplashTiming.settle(lastRevealDelay: 0.845), 0.845 + 0.26)
     },
