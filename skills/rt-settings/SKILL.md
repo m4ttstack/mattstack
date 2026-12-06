@@ -1,11 +1,11 @@
 ---
 name: rt:settings
-description: Use when reading or writing any mattstack app setting (rt, deck, mr-board, gitq, console), adding or registering a settings key, choosing its scope (org/team/user/machine), reading or writing another team's value, porting an app's config file into ~/.mattstack, changing a setting from a script, writing a setup migration (MigrationDef) that would touch the org or team stores, or writing code that reads configuration from anywhere other than the settings resolver (a hand-edited settings jsonc, an invented config file or store path, an env var for something a human configures). Also use when a setting resolves undefined (or getSetting throws unknown-key) for a key that looks configured, and when the org repo's shape changes in a way an older rt cannot read (bumping ORG_LAYOUT, writing a conversion, trying a new org layout on the dev app, or an org.layout row that reads skipped or needs-you).
+description: Use when reading or writing any horsey app setting (rt, deck, mr-board, gitq, console), adding or registering a settings key, choosing its scope (org/team/user/machine), reading or writing another team's value, porting an app's config file into ~/.mattstack, changing a setting from a script, writing a setup migration (MigrationDef) that would touch the org or team stores, or writing code that reads configuration from anywhere other than the settings resolver (a hand-edited settings jsonc, an invented config file or store path, an env var for something a human configures). Also use when a setting resolves undefined (or getSetting throws unknown-key) for a key that looks configured, and when the org repo's shape changes in a way an older rt cannot read (bumping ORG_LAYOUT, writing a conversion, trying a new org layout on the dev app, or an org.layout row that reads skipped or needs-you).
 ---
 
 # The settings contract
 
-Every mattstack app setting is a declared key in the suite settings stores,
+Every horsey app setting is a declared key in the suite settings stores,
 resolved by one shared resolver. The instinct "just write a config file" —
 or "just sed the jsonc" — is the bug this contract exists to prevent.
 

@@ -1,6 +1,6 @@
 ---
 name: rt:repo-identity
-description: Use when writing or reviewing code in a mattstack app (rt, mr-board, console, gitq, deck) that stores anything per-repo, keys a cache/table/kv/dir by repo, sends a repo to an rt daemon verb or REST path, adds a repo-scoped settings key, or displays a repo name or chat handle — anywhere a git repo needs a string key or label. Also use when a repo-keyed daemon verb or REST call returns empty for a repo that exists.
+description: Use when writing or reviewing code in a horsey app (rt, mr-board, console, gitq, deck) that stores anything per-repo, keys a cache/table/kv/dir by repo, sends a repo to an rt daemon verb or REST path, adds a repo-scoped settings key, or displays a repo name or chat handle — anywhere a git repo needs a string key or label. Also use when a repo-keyed daemon verb or REST call returns empty for a repo that exists.
 ---
 
 # The repo identity contract

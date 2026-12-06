@@ -288,7 +288,7 @@ function isEngaged(e) {
   return e.data?.type === "engaged";
 }
 // packages/mod-kit/src/patterns/hideable-pane.tsx
-var DEFAULT_BAND_LABEL = "mattstack waiting";
+var DEFAULT_BAND_LABEL = "horsey waiting";
 async function showPane($, pane, title) {
   const opened = await $.ui.open({ id: pane.id, title, focus: true });
   $.ui.invalidate("ui.render");
@@ -1152,7 +1152,7 @@ var queued = [];
 var WAIT_MS = 5000;
 var TIMED_OUT = "No answer in time.";
 var CLOSED = "Closed without an answer.";
-var GATE_PANE = { id: PANE, label: "mattstack gate waiting" };
+var GATE_PANE = { id: PANE, label: "horsey gate waiting" };
 async function readForms($) {
   const forms = knownForms(await read($, formsAtom));
   return forms.length > 0 ? forms : fromLegacy(await read($, legacyAtom));

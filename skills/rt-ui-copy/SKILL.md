@@ -1,6 +1,6 @@
 ---
 name: rt:ui-copy
-description: Use when writing or reviewing short UI copy in a mattstack app or an rt surface - tooltips, help icons, button, switch and badge hints, aria-labels, one-line notes - or an rt command-tree description.
+description: Use when writing or reviewing short UI copy in a horsey app or an rt surface - tooltips, help icons, button, switch and badge hints, aria-labels, one-line notes - or an rt command-tree description.
 ---
 
 # Short UI copy

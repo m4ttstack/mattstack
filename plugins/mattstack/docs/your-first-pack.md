@@ -16,7 +16,7 @@ On the machine that runs it:
 | mattstack plugin | `claude plugin list --json` lists `mattstack@...` | `rt setup pack` |
 | superpowers plugin | `claude plugin list --json` lists `superpowers@...` | `rt setup pack` |
 | `gh`, on a GitHub repo | `which gh` | install it, then `gh auth login`; the app's copy is not on your PATH |
-| `glab`, on a GitLab repo | `which glab` | the mattstack app bundles it |
+| `glab`, on a GitLab repo | `which glab` | the horsey app bundles it |
 | a GitHub or GitLab remote | `git remote get-url origin` | the repo's origin |
 
 Your org must be on the machine too: `~/.mattstack/orgs/<org>/`, a clone

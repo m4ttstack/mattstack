@@ -2067,7 +2067,7 @@ The MR's discussion threads, fetched from its forge on every call. Name the targ
       "enum": [
         "unresolved-human"
       ],
-      "description": "unresolved-human keeps unresolved threads started by a person, drops system notes and mattstack re-review latch threads, and adds dropped counts."
+      "description": "unresolved-human keeps unresolved threads started by a person, drops system notes and horsey re-review latch threads, and adds dropped counts."
     }
   },
   "additionalProperties": false

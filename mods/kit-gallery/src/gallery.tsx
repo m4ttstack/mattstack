@@ -133,9 +133,9 @@ function barsPage(ui: Ui, width: number) {
   )
   return [
     ...heading('BrandBar'),
-    <BrandBar title="mattstack kit gallery" />,
+    <BrandBar title="horsey kit gallery" />,
     <Rail dim>No close button: the pane has nothing to put away.</Rail>,
-    <BrandBar title="mattstack kit gallery" onHide={ui.hide} />,
+    <BrandBar title="horsey kit gallery" onHide={ui.hide} />,
     <Rail dim>With the close button: it puts this pane away.</Rail>,
     ...heading('InputField: focused on the left, unfocused on the right'),
     field('', 'Name the function'),
@@ -215,7 +215,7 @@ function tabsPage(ui: Ui) {
     ...heading('TabStrip, scrolled: chips on both sides'),
     <TabStrip tabs={NAMED} {...liveTabs(ui, 'scrolled')} />,
     ...heading('Reopen band: what waits above the prompt once a pane is put away'),
-    <ReopenBand label="mattstack waiting" title="Kit gallery" onOpen={() => {}} />,
+    <ReopenBand label="horsey waiting" title="Kit gallery" onOpen={() => {}} />,
   ]
 }
 
@@ -227,7 +227,7 @@ function shellPage(ui: Ui) {
     <PageShell
       rows={16}
       padTo={8}
-      head={<BrandBar title="mattstack page shell" />}
+      head={<BrandBar title="horsey page shell" />}
       context={<Rail dim>The context sits under the head and is the first thing given up when rows run out.</Rail>}
       foot={
         <ButtonRow right={<Button tone="neutral">Chat</Button>}>

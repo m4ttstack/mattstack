@@ -95,7 +95,7 @@ async function loadSkill($: EngineInterface, input: { skill?: unknown; dir?: unk
   }
   const outcome = await render($, skill, dir)
   if (outcome.kind === 'no-rt') {
-    return { deny: `${skill} isn't loaded: rt isn't on PATH or at ~/.local/bin/rt. Open mattstack.app to install rt, then call load_skill again.` }
+    return { deny: `${skill} isn't loaded: rt isn't on PATH or at ~/.local/bin/rt. Open horsey.app to install rt, then call load_skill again.` }
   }
   if (outcome.kind === 'timeout') {
     return { deny: `${skill} isn't loaded: rendering it took longer than ${RENDER_TIMEOUT_MS / 1000} seconds. Run rt setup to render it, then call load_skill again.` }

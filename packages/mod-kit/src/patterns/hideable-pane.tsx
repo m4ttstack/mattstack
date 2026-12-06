@@ -8,7 +8,7 @@ export type HideablePane = {
   label?: string
 }
 
-const DEFAULT_BAND_LABEL = 'mattstack waiting'
+const DEFAULT_BAND_LABEL = 'horsey waiting'
 
 // What the pane is waiting on while it is closed, as the mod reads it from its own state.
 export type Waiting = { formId: string; title: string }

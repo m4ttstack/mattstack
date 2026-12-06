@@ -15,7 +15,7 @@ On its own:
 /plugin install human-todos@mattstack
 ```
 
-It is built and tested on Claude Code 2.1.322, and does not need the mattstack app, rt or herdr.
+It is built and tested on Claude Code 2.1.322, and does not need the horsey app, rt or herdr.
 
 The buttons need the fullscreen renderer (`"tui": "fullscreen"` in settings, or `/tui fullscreen` at the start of a session). In the inline renderer the pane draws inside the transcript and its buttons cannot be clicked.
 
