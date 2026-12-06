@@ -1,0 +1,1 @@
+# Lines reviewed and kept on purpose: path:trimmed line text. A # line above an entry says why.
