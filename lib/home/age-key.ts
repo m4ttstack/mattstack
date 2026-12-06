@@ -272,7 +272,7 @@ export class AgeKeyAbsentError extends Error {}
 
 const EXPORT_WARNING = [
   "############################################################",
-  "# rt home key export — mattstack age private key",
+  "# rt home key export — horsey age private key",
   "#",
   "# WARNING: this decrypts every secret in the home repo. It",
   "# lives only in the keychain and is never written to a file —",

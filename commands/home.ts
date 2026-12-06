@@ -611,7 +611,7 @@ async function runRefreshSteps(steps: MaterializeStep[], exec: MaterializeExecSe
  */
 export function claudePluginsPointerMessage(marketplacesSet: boolean, pluginsSet: boolean): string | null {
   if (!marketplacesSet && !pluginsSet) return null;
-  return "Your Claude plugin and marketplace settings are applied by the mattstack installer, not by rt home init. Run the installer again if this Mac needs them.";
+  return "Your Claude plugin and marketplace settings are applied by the horsey installer, not by rt home init. Run the installer again if this Mac needs them.";
 }
 
 function printClaudePluginsPointer(): void {

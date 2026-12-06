@@ -243,7 +243,7 @@ export const SCHEMAS = {
         }),
       )
       .optional()
-      .meta({ title: "Teams", description: "One entry per team, keyed by team name. A name matching a team folder is that mattstack team." }),
+      .meta({ title: "Teams", description: "One entry per team, keyed by team name. A name matching a team folder is that horsey team." }),
   }),
   "mattstack.org": z.looseObject({
     owners: z.array(z.string()).optional(),

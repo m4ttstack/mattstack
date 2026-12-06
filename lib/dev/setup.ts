@@ -26,7 +26,7 @@ function devDeck(s: DevSeams): string {
 function clonePath(s: DevSeams): string {
   const root = s.repoRoot();
   if (!root) {
-    throw new UserActionableError("dev-no-repo-root", "This Mac has no repo folder chosen yet", {}, { why: "rt clones mattstack into it.", next: "rt setup repo-root set <folder>" });
+    throw new UserActionableError("dev-no-repo-root", "This Mac has no repo folder chosen yet", {}, { why: "rt clones horsey into it.", next: "rt setup repo-root set <folder>" });
   }
   return join(expandHome(s.probes, root), "mattstack");
 }
@@ -46,7 +46,7 @@ async function cloneFolder(s: DevSeams, dir: string): Promise<CloneFolder> {
 function clonePathTaken(dir: string): UserActionableError {
   return new UserActionableError(
     "dev-clone-path-taken",
-    "Your repo folder already has a mattstack folder that is not a clone of mattstack",
+    "Your repo folder already has a mattstack folder that is not a clone of horsey",
     { path: dir },
     { why: "Move it aside, then run this again.", next: `mv ${shellQuote(dir)} ${shellQuote(`${dir}-old`)}` },
   );
@@ -82,7 +82,7 @@ export async function runDevSetup(s: DevSeams, stage: StageRunner): Promise<DevS
   }
 
   stages.push(
-    await stage("Check you can push to mattstack", async (io) => {
+    await stage("Check you can push to horsey", async (io) => {
       const gh = requireGh(s);
       let auth = await p.exec([...gh, "auth", "status"], { timeoutMs: 15_000 });
       if (auth.code !== 0 && s.interactive) {
@@ -99,12 +99,12 @@ export async function runDevSetup(s: DevSeams, stage: StageRunner): Promise<DevS
       const push = await p.exec([...gh, "api", "repos/m4ttstack/mattstack", "--jq", ".permissions.push"], { timeoutMs: 15_000 });
       const answer = push.stdout.trim();
       if (push.code === 0 && answer === "false") {
-        throw new UserActionableError("dev-no-push-access", "You can't push to mattstack yet", {}, { why: "Ask the mattstack maintainers to add you as a collaborator." });
+        throw new UserActionableError("dev-no-push-access", "You can't push to horsey yet", {}, { why: "Ask the horsey maintainers to add you as a collaborator." });
       }
       if (push.code !== 0 || answer !== "true") {
-        throw new UserActionableError("dev-access-unreadable", "rt could not check your access to mattstack", {}, { why: "GitHub did not answer.", log: push.stderr || push.stdout, next: "rt dev setup" });
+        throw new UserActionableError("dev-access-unreadable", "rt could not check your access to horsey", {}, { why: "GitHub did not answer.", log: push.stderr || push.stdout, next: "rt dev setup" });
       }
-      return { status: "done", title: "You can push to mattstack" };
+      return { status: "done", title: "You can push to horsey" };
     }),
   );
 
@@ -116,12 +116,12 @@ export async function runDevSetup(s: DevSeams, stage: StageRunner): Promise<DevS
   );
 
   stages.push(
-    await stage("Clone mattstack", async (io) => {
+    await stage("Clone horsey", async (io) => {
       if (folder === "ours") return { status: "skipped", title: "Using your clone", hint: dir };
       io.sub(`Cloning into ${dir}`);
       const r = await p.exec(["git", "clone", CLONE_URL, dir], { timeoutMs: 30 * 60_000 });
-      if (r.code !== 0) throw new UserActionableError("dev-clone-failed", "Cloning mattstack failed", {}, { log: r.stderr || r.stdout });
-      return { status: "done", title: "Cloned mattstack", hint: dir };
+      if (r.code !== 0) throw new UserActionableError("dev-clone-failed", "Cloning horsey failed", {}, { log: r.stderr || r.stdout });
+      return { status: "done", title: "Cloned horsey", hint: dir };
     }),
   );
 
@@ -159,7 +159,7 @@ export async function runDevSetup(s: DevSeams, stage: StageRunner): Promise<DevS
         "dev-switch-timeout",
         "The dev app did not take over this Mac",
         {},
-        { why: "The regular mattstack app may still be running this Mac. Opening it switches you back.", next: `open "${trayAppPath(p.exists)}"` },
+        { why: "The regular horsey app may still be running this Mac. Opening it switches you back.", next: `open "${trayAppPath(p.exists)}"` },
       );
     }),
   );

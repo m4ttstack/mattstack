@@ -970,7 +970,7 @@
       "properties": {
         "teams": {
           "title": "Teams",
-          "description": "One entry per team, keyed by team name. A name matching a team folder is that mattstack team.",
+          "description": "One entry per team, keyed by team name. A name matching a team folder is that horsey team.",
           "type": "object",
           "propertyNames": {
             "type": "string"

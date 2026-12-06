@@ -55,7 +55,7 @@ describe("rtHealthRows — tool.rt", () => {
   });
 
   test("rt --version's flavor line stays out of the detail", async () => {
-    const exec: ExecScript = (argv) => (argv[0] === "rt" ? ok("rt 1.2.3\nprod  mattstack.app · /x/rt\n") : ok());
+    const exec: ExecScript = (argv) => (argv[0] === "rt" ? ok("rt 1.2.3\nprod  horsey.app · /x/rt\n") : ok());
     const r = await pickRow(rtHealthRows(fakeProbes({ exec }), { ci: false }), "tool.rt");
     expect(r.detail).toBe("rt 1.2.3");
   });
@@ -85,7 +85,7 @@ describe("rtHealthRows — tool.rt", () => {
   });
 
   test("rt on PATH reads as its version line, or as rt alone when it printed nothing", async () => {
-    const versioned: ExecScript = (argv) => (argv[0] === "rt" ? ok("rt v2.8.1\nprod  mattstack.app · /x/rt\n") : ok());
+    const versioned: ExecScript = (argv) => (argv[0] === "rt" ? ok("rt v2.8.1\nprod  horsey.app · /x/rt\n") : ok());
     expect((await pickRow(rtHealthRows(fakeProbes({ exec: versioned }), { ci: false }), "tool.rt")).detail).toBe("rt v2.8.1");
     const silent: ExecScript = (argv) => (argv[0] === "rt" ? ok("") : ok());
     expect((await pickRow(rtHealthRows(fakeProbes({ exec: silent }), { ci: false }), "tool.rt")).detail).toBe("rt");
@@ -1020,7 +1020,7 @@ describe("oneTeamRow", () => {
     expect(r?.status).toBe("needs-you");
     expect(r?.required).toBe(false);
     expect(r?.detail).toBe(
-      "this machine has 2 team zones (acme, globex); mattstack supports one team per machine today. Remove the extra zone, or wait for multi-team support.",
+      "this machine has 2 team zones (acme, globex); horsey supports one team per machine today. Remove the extra zone, or wait for multi-team support.",
     );
     expect(r?.action?.type).toBe("steps");
   });

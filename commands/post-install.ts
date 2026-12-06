@@ -109,7 +109,7 @@ async function reportMigrationOutcome(): Promise<void> {
       out.callout("next", out.cmd("rt daemon status")),
     );
   }
-  out.note(out.line("needs-you", "Grant notifications and Full Disk Access to mattstack.app again", "the app's identity changed in this update"));
+  out.note(out.line("needs-you", "Grant notifications and Full Disk Access to horsey.app again", "the app's identity changed in this update"));
 }
 
 export async function runPostInstall(args: string[], opts: PostInstallOptions = {}): Promise<void> {
@@ -125,7 +125,7 @@ export async function runPostInstall(args: string[], opts: PostInstallOptions = 
     out.fail({
       title: "Run this from the installed app",
       why: "rt is running from a disk image or a moved copy, which can disappear mid-install.",
-      next: "Drag mattstack.app to Applications, then run rt --post-install again",
+      next: "Drag horsey.app to Applications, then run rt --post-install again",
     });
     return exit(2);
   }

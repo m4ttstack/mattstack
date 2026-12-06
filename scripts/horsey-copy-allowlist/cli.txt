@@ -1,1 +1,217 @@
 # Lines reviewed and kept on purpose: path:trimmed line text. A # line above an entry says why.
+# the keychain account, the home repo's commit identity and the MCP server name, which the spec keeps
+commands/mcp.ts:const server = new Server({ name: "mattstack", version }, { capabilities: { tools: {} } });
+commands/skills-audit.ts:"The mattstack MCP server publishes these tools:",
+lib/command-tree-def.ts:description: "stdio MCP server over the rt daemon (spawned by the mattstack plugin; not for interactive use)",
+lib/command-tree-def.ts:description: "Every tool the mattstack MCP server publishes: name, description, input schema (the source the docs and the skills reference are generated from)",
+lib/command-tree-def.ts:{ name: "Strict", flag: "--strict", type: "boolean", default: false, hint: "Fail the exit code on mcp lint hits (the plugin-mattstack CI job uses this; rt skills sync applies it to a pack whose plugin.json sets strictLint)" },
+lib/home/age-key.ts:const KEYCHAIN_ACCOUNT = "mattstack";
+lib/home/init-exec.ts:? ["-c", "user.name=mattstack", "-c", "user.email=home@mattstack.local"]
+# a flag, field or provenance token name
+commands/runs-write.ts:const dirty = flagValue(args, "--mattstack-dirty");
+commands/runs-write.ts:if (dirty !== undefined && dirty !== "0" && dirty !== "1") throw new Usage("--mattstack-dirty must be 0 or 1");
+commands/runs-write.ts:mattstackSha: flagValue(args, "--mattstack-sha"),
+commands/skills-expand.ts:"--mattstack-dir": usageFailure("Which mattstack folder?", "rt skills expand --mattstack-dir <dir>"),
+commands/skills-expand.ts:case "--mattstack-dir": flags.mattstackDir = requireFlagValue(a, args[++i]); break;
+commands/skills-expand.ts:`rt skills expand --src ${flags.src} --out ${flags.out}${flags.mattstackDir ? ` --mattstack-dir ${flags.mattstackDir}` : ""}`;
+commands/skills-render.ts:const VALUE_FLAGS = ["--dir", "--file", "--mattstack-dir", "--org"];
+commands/skills-render.ts:const mattstackDir = flag(args, "--mattstack-dir");
+commands/skills.ts:case "--mattstack-dir": mattstackDir = args[++i] ?? null; break;
+commands/skills.ts:const fromGitTree = mattstack !== undefined && resolved.mattstackSha !== "" && resolved.mattstackSha !== mattstack.version;
+commands/skills.ts:...parseFlags(["--pack-dir", opts.packDir, ...(opts.mattstackDir ? ["--mattstack-dir", opts.mattstackDir] : [])]),
+commands/skills.ts:if (opts.mattstackDir) args.push("--mattstack-dir", opts.mattstackDir);
+commands/skills.ts:if (flags.mattstackDir) args.push("--mattstack-dir", flags.mattstackDir);
+commands/skills.ts:const valued = new Set(["--pack", "--team", "--manifest", "--repo", "--pack-dir", "--mattstack-dir", "--pipeline"]);
+lib/claude-rules/paths.ts:const MATTSTACK_MARKETPLACE = "mattstack";
+lib/claude-rules/reconcile.ts:const MATTSTACK_ENTRY = "mattstack";
+lib/command-tree-def.ts:{ name: "mattstack sha", flag: "--mattstack-sha", type: "text", placeholder: "deadbee", hint: "Appended to pack_commits" },
+lib/command-tree-def.ts:{ name: "mattstack dirty", flag: "--mattstack-dirty", type: "text", placeholder: "0", hint: "1 forces pack_dirty" },
+lib/command-tree-def.ts:{ name: "Mattstack dir", flag: "--mattstack-dir", type: "text", placeholder: ".", hint: "Resolve plugins from <dir>/plugins/<name> instead of the installed set" },
+lib/mcp/run-tools.ts:const RUN_START_FLAGS = new Set(["--repo", "--work-type", "--pipeline", "--run-id", "--mattstack-sha", "--mattstack-dirty", "--pack-sha"]);
+lib/runs/installed-provenance.ts:return { token: mattstack ? `mattstack=${mattstack}` : null, dirty: 0, ...(rt ? { rtToken: `rt=${rt}` } : {}) };
+lib/runs/installed-provenance.ts:return { token: value ? `mattstack=${value}` : null, dirty: lock.mattstackDirty[target] === 1 ? 1 : 0 };
+lib/runs/provenance.ts:if (mattstackSha) parts.push(`mattstack=${mattstackSha}`);
+lib/skills/README.md:The rendering above is what the compiler resolves; it is not what it writes. After a target renders, `keyFiles` (`unit-maps.ts`) runs the `keyBody` pass (`pointers.ts`) over every `.md` the unit writes (its `SKILL.md`, `references/` copies, vendored `parts/` files and base copies), so each `${CLAUDE_SKILL_DIR}/<path>` into a unit becomes `@<unit>/<rest>`. A file-relative `./` or `../` path becomes one only when its target is a file the build writes (the unit's own files, every compiled verb's `SKILL.md`, a planned base copy's files: `writtenBeforeCompile`), so `./gradlew` in prose, which names the reader's repo, stays as written; every `{{verb.path}}` renders to a verb's `SKILL.md` and always keys. The unit's opening line (`openingLine`) goes one blank line under the compiler header, or opens the body, of a written `.md` that holds a key itself, and of the unit's own `SKILL.md` once its closed map holds a key (`withMapFile`); every other written `.md` gets none, so a template `herd_brief` copies whole carries no line. Read-only views (`--preview`, anatomy, blocks) close the one target's map the same way, from its neighbours' last `compiled.json`. Expand applies the same rule to the board skills. Frontmatter is never keyed, so `allowed-tools` keeps the token. A base reference skill a team lists public gets a door at `skills/<name>` (`doorFor` in `base-attachments.ts`) that points at its `attachments/` copy through `${CLAUDE_SKILL_DIR}`. Claude Code loads the door, so that token is real, the same reason hand-written skills keep it, and nothing reads a door by path. The door carries the copy's name, description, `disable-model-invocation`, and the `allowed-tools` rules that do not name the skill's folder (`allowed-tools.ts` reads a list, or a string split at spaces and commas outside a rule's parentheses and quotes, for compiled verbs too). The door names no argument placeholder, so Claude Code appends the arguments to it, and a `$1` in the copy's shell is never filled in. Once every target compiles, `closeUnits` gives each unit the keys of every unit it reads by path (`Used.verbPaths`, a planned unit a `{{pack.path}}` names, a base copy's verb paths) and `commands/skills.ts` writes the result as the unit's `compiled.json`: `{ id, dir, covers, keys }`, after a base copy's own `base` and `files`. An id is `<plugin>:<unit>`, with no version: `skills_resolve` takes the loaded skill's own folder as `dir` and resolves from that version folder, so a run stays on the version it loaded. The versions a compile built from live in `pack/compiled.lock.json` (`compiled-lock.ts`): `targets` maps each written target to the version of every plugin its seams name, `bases` holds the org base version, and `mattstackSha`/`mattstackDirty` keep a mattstack checkout's short sha and dirty bit beside a target. A compile merges its targets into the lock and rewrites it, so a version bump changes only the lock until a source changes; `check` does not compare the lock. `resolve()` reads the identity once (`readPackIdentity`), and `planUnits` in `commands/skills.ts` refuses any compile or check that writes or reads a unit when `plugin.json` is missing, unreadable, or has a name or version an id cannot carry; a pack with no unit needs none. Check fails a key its map lacks (`dangling-key`), an entry whose target is not a file (`missing-target`, at the body that uses it, or at the first `compiled.json` holding it when no body does) and a token left in a body (`leftover-token`). It reads both the bodies on disk (`pointerErrors`, which drift explains when only they have the row) and what this compile would write (`sourcePointerErrors`, with a target that has no folder yet compiled in memory too): only the second comes from the sources, so `checkFailures` hands only those to sync and init, which refuse on them for an owner and warn a member. A target that fails to compile leaves that scan empty. So does a pointer conflict, which is its own failure (`pointerConflicts`). Sync refuses on it and lists under it each target whose compile failed in that check (`targetCompileErrors`), which is what lends a stale map; with none, it names only the full compile. Init needs no gate of its own: a conflict always comes with drift there. A compile that writes raises `pack/requires.json` to at least `TEAM_MARKERS_MIN_ENGINE` when the pack's base text uses a team marker, and to at least `VERSIONLESS_IDS_MIN_ENGINE` (which sits above `POINTER_KEYS_MIN_ENGINE`) when it carries keys (`floorWrite` in `commands/skills.ts`).
+# repo, branch, folder and handle names used as examples or defaults
+commands/settings.ts:`${home}/GitHub/mattstack`,
+commands/settings.ts:`${home}/code/mattstack`,
+commands/settings.ts:`${home}/src/mattstack`,
+commands/settings.ts:`${home}/repos/mattstack`,
+lib/command-tree-def.ts:{ name: "Repo", flag: "--repo", type: "text", placeholder: "mattstack", hint: "Registered repo name (defaults to the current repo)" },
+lib/command-tree-def.ts:{ name: "Repo", flag: "--repo", type: "text", placeholder: "mattstack", hint: "Narrow to this registered repo" },
+lib/command-tree-def.ts:{ name: "Repo", type: "text", optional: true, placeholder: "mattstack", hint: "Repo whose team `ready` ladder to approve; omit to pick interactively" },
+lib/command-tree-def.ts:{ name: "Repo", flag: "--repo", type: "text", placeholder: "mattstack", hint: "Narrow to this registered repo (default: every registered repo)" },
+lib/command-tree-def.ts:{ name: "Repo", flag: "--repo", type: "text", placeholder: "mattstack", hint: "Registered repo name (required)" },
+lib/command-tree-def.ts:{ name: "As handle", flag: "--as", type: "text", placeholder: "mattstack-main", hint: "On sign-in: continue the identity it names (a name or an id); elsewhere: act as that handle for one call, refused while signed in" },
+lib/command-tree-def.ts:{ name: "Path", type: "text", optional: true, placeholder: "~/Documents/GitHub/mattstack", hint: "Omit to show the current checkout" },
+lib/command-tree-def.ts:{ name: "Repo", type: "text", placeholder: "janedoe/mattstack-home", hint: "Your settings repo: owner/repo on GitHub, host/owner/repo, or its clone address" },
+lib/command-tree-def.ts:{ name: "URL", type: "text", optional: true, placeholder: "https://github.com/you/mattstack-home.git", hint: "An empty repo you own; omit with --create, or pipe {\"url\"} on stdin" },
+lib/command-tree-def.ts:{ name: "Name", flag: "--name", type: "text", placeholder: "mattstack-home", hint: "Repo name for --create (default mattstack-home)" },
+lib/command-tree-def.ts:{ name: "Repo", flag: "--repo", type: "text", placeholder: "mattstack", hint: "Which indexed repo moved (identity, path, or name); omit to match by the new path's own identity" },
+lib/command-tree-def.ts:{ name: "Remote", flag: "--remote", type: "text", placeholder: "https://github.com/acme/mattstack-team-acme.git", hint: "An existing empty repo's URL" },
+lib/command-tree-def.ts:{ name: "Create repo", flag: "--create-repo", type: "text", placeholder: "acme", hint: "Owner (user or org) to create <owner>/mattstack-team-<slug> under via gh, instead of pasting --remote" },
+lib/command-tree-def.ts:{ name: "Group", flag: "--group", type: "text", placeholder: "acme", hint: "The group, org or account to create <group>/mattstack-team-<slug> under" },
+lib/command-tree-def.ts:{ name: "Remote", flag: "--remote", type: "text", placeholder: "https://github.com/acme/mattstack-team-acme.git", hint: "Set (or change) the remote before pushing" },
+lib/command-tree-def.ts:{ name: "Branch", type: "text", placeholder: "mattstack-layout-5", hint: "The branch to switch to; created from the org's data branch when it doesn't exist" },
+lib/team/create.ts:const teamRepoName = (slug: string) => `mattstack-team-${slug}`;
+# names the mattstack plugin, its engine, blocks, layers or render stamps, which keep the name until release 2
+commands/skills-render.ts:if (!engine) throw fail("render-no-mattstack", "The mattstack plugin isn't installed on this Mac.", { next: SETUP });
+commands/skills-render.ts:throw fail("render-engine-old", `${plugin} was built with mattstack ${result.builtWith}; this Mac has ${engine.version}.`, { next: SETUP, log: result.message });
+commands/skills-sync.ts:const mattstack = packs.find((p) => p.name === "mattstack");
+commands/skills-sync.ts:if (pack.name === "mattstack") return { engine: pack };
+commands/skills-sync.ts:const cached = entry ? packFromDir("mattstack", entry.installPath, entry.id.slice("mattstack@".length)) : null;
+commands/skills-sync.ts:error: `no "mattstack" engine found for "${pack.name}" (looked for a directory checkout registered via extraKnownMarketplaces in Claude's settings.json, then an installed mattstack plugin in claude plugin list); install the mattstack plugin and re-run`,
+commands/skills-sync.ts:const needsInstalled = !packs.some((p) => p.name === "mattstack") && pack!.name !== "mattstack";
+commands/skills-sync.ts:title: `rt could not find the mattstack plugin that ${pack!.name} is built on`,
+commands/skills-sync.ts:why: "Install the mattstack plugin, then run this again.",
+commands/skills-writing-style.ts:const mattstack = (stdout === null ? null : parsePluginEntries(stdout))?.find((p) => p.id.startsWith("mattstack@") && p.enabled && p.installPath);
+commands/skills-writing-style.ts:return refuse(new UserActionableError("no-plugin", "the mattstack plugin with the writing-style presets is not installed; run rt setup"), json, deps, { title: "The mattstack plugin with the writing-style presets is not installed", next: out.cmd("rt setup") });
+commands/skills-writing-style.ts:return refuse(new UserActionableError("no-plugin", `the installed preset ${presetId} is unreadable; reinstall the mattstack plugin (${msg})`), json, deps, { title: "The installed preset could not be read", why: msg, next: out.cmd("rt setup") });
+commands/skills-writing-style.ts:return refuse(new UserActionableError("no-plugin", `the installed preset ${presetId} is unreadable; reinstall the mattstack plugin`), json, deps, { title: "The installed preset could not be read", next: out.cmd("rt setup") });
+commands/skills.ts:title: "The installed mattstack plugin is older than this rt",
+commands/skills.ts:const teamShaped = parts.at(-1) === TEAM_PACK_FOLDER && parts.at(-3) === "teams" && parts.at(-4) === "mattstack";
+commands/skills.ts:if (mattstack === undefined) return { ok: false, errors: ["no mattstack plugin is installed to render with"] };
+commands/skills.ts:const ref = `mattstack:${verb.engine}`;
+commands/skills.ts:: ref.startsWith("mattstack:")
+commands/skills.ts:? new UserActionableError("stale-engine", "The installed mattstack plugin is older than this rt", {}, {
+lib/claude-rules/paths.ts:if (typeof loc !== "string" || loc === "") return { skipped: "the mattstack marketplace is not registered with Claude" };
+lib/claude-rules/paths.ts:if (!insideHome(loc, p.home)) return { skipped: "the mattstack marketplace is outside the home folder, where Claude does not load rules" };
+lib/claude-rules/paths.ts:if (!p.exists(rules)) return { skipped: "the mattstack marketplace has no rules yet" };
+lib/claude-rules/reconcile.ts:mattstack: "linked" | "ok" | { skipped: string };
+lib/claude-rules/reconcile.ts:function pointMattstack(p: Probes, dir: string, source: MattstackRulesSource): ClaudeRulesResult["mattstack"] {
+lib/claude-rules/reconcile.ts:const what = [...(typeof r.mattstack === "string" ? ["mattstack's rules"] : []), ...(packs > 0 ? [count(packs, "pack")] : [])];
+lib/claude-rules/reconcile.ts:if (typeof r.mattstack !== "string") parts.push(`left out mattstack's rules: ${r.mattstack.skipped}`);
+lib/command-tree-def.ts:omitBehavior: { exempt: "agent-facing; run by the mattstack plugin's EnterWorktree check, never interactively" },
+lib/command-tree-def.ts:omitBehavior: { exempt: "agent-facing; run by the mattstack plugin's worktree mod, never interactively" },
+lib/command-tree-def.ts:description: "Paste mattstack attachments into hand-written skills: each {{include:<name>}} line in <src>/<skill>/SKILL.md is replaced and the result written to <out>/<skill>/",
+lib/command-tree-def.ts:{ name: "Strict", flag: "--strict", type: "boolean", default: false, hint: "Fail on mcp-lint hits in the output (shell forms a mattstack tool covers)" },
+lib/engine-floor.ts:warn("engine-floor", "This rt cannot tell which mattstack engine it runs, so no pack is held on this Mac", {});
+lib/mcp/evidence-tools.ts:const STALE_SKILL_DESCRIPTION = "evidence_attach takes no description on a GitHub PR; this skill predates the installed rt, so update the mattstack plugin (claude plugin update mattstack@mattstack) and attach again";
+lib/runs/installed-provenance.ts:if (name && version && !(name === "mattstack" && mattstack.token)) {
+lib/skills/README.md:`rt skills compile` turns engine sources (mattstack block trees: a folder holding `index.block.md` typed `pipeline-step`) plus a manifest's bindings into committed `SKILL.md` files under a pack's `skills/` (surface-public) and `attachments/` (internal) directories. `commands/skills.ts` resolves the pack, roster, manifest and targets; `compileBlockSkill` in `compile-blocks.ts` resolves every block's props, renders the tree (`blocks/render.ts`) and lints the result with `compile.ts`; `placeholders.ts` renders the `{{...}}` markers.
+lib/skills/README.md:A render is the same compile with `renderInto` set: `renderPackInto` writes full units into a folder, with team-level bindings and no personal overrides. `render-cache.ts` keeps them at `~/.mattstack/rt/rendered/<org>/<plugin>/<pack version>/<mattstack version>/` (`renderRoot` in `render-paths.ts`): `ensureTree` renders into a temp folder and renames it into place, stamps it with `render.json` (rt build, mattstack version, input hash), re-renders a stale tree only while the org clone holds that pack version, and `pruneTrees` keeps the newest versions and never the installed pair. Three callers render: the daemon's pull hook (`createRenderPullHook`, `lib/daemon/render-pull-hook.ts`, which runs `rt skills render --husk-packs` in a child it awaits, so the compile and its synchronous git never run on the daemon's event loop), setup's `plugins.install` (`runRenderAfterInstall`, through `renderHuskPacks` in `render-packs.ts`), and `rt skills render` (`commands/skills-render.ts`), the hidden verb the `load_skill` mod tool (`plugins/mattstack/hooks/load-skill.ts`) runs on a miss. Its `--json` error carries `next` and `why`, since the tool builds its deny from the envelope alone.
+lib/skills/blocks/payload.ts:export type LayerColor = "mattstack" | "org" | "team";
+lib/skills/blocks/payload.ts:if (label === "default") return "mattstack";
+lib/skills/blocks/payload.ts:else if (text !== "") out.push({ layer: "default", color: "mattstack", prop: null, text });
+lib/skills/blocks/payload.ts:{ name: "mattstack", label: "default", color: "mattstack" },
+lib/skills/blocks/payload.ts:const color = o.source ? layerColor(o.source.layer) : "mattstack";
+lib/skills/compile-blocks.ts:if (label === "default") return "mattstack's defaults";
+lib/skills/compile.ts:const OWN_NAMESPACE = "mattstack";
+lib/skills/disable-model-invocation.ts:{ plugin: "mattstack", name: "model-tiering" },
+lib/skills/disable-model-invocation.ts:{ plugin: "mattstack", name: "writing-style-conversational" },
+lib/skills/init.ts:...(baseHasFeature ? {} : { pipelines: { feature: PIPELINE_STAGES.map((s) => `mattstack:${s}`) } }),
+lib/skills/init.ts:"// mattstack engine. Each description here is a placeholder seeded from the\n" +
+lib/skills/init.ts:`// ${pack} bindings fragment. rt skills materialize layers it under mattstack's\n` +
+lib/skills/init.ts:"verb, `work`, compiled from the mattstack engine with every domain prop",
+lib/skills/init.ts:| "pack-exists" | "mattstack-missing" | "claude-missing" | "team-marketplace-conflict" | "needs-newer-app" | "params-missing" | "extends-conflict" | "base-chained";
+lib/skills/init.ts:return refuse("mattstack-missing", "The mattstack plugin is not installed, so rt cannot read the work engine", "rt setup pack");
+lib/skills/lsp/rename.ts:? [`renaming a mattstack prop is a breaking change: add \`props-change: ${block.id}.${from}: renamed to ${to}\` to the PR body`]
+lib/skills/lsp/rename.ts:out.push(`renaming a mattstack block is a breaking change: add ${removed}${required} to the PR body${required ? ", each on its own line" : ""}`);
+lib/skills/old-slots.ts:const PREFIX = "mattstack:";
+lib/skills/render-cache.ts:return { ok: false, reason: "missing", message: `no rendered ${plugin} ${opts.installedVersion} for mattstack ${opts.mattstack}, and the org clone has moved past that version` };
+lib/skills/render-cache.ts:if (result.mattstack !== opts.mattstack) return failed(`rendered with mattstack ${result.mattstack}, but mattstack ${opts.mattstack} is installed`);
+lib/skills/render-packs.ts:if (!engine) return failAll("The mattstack plugin isn't installed on this Mac");
+lib/skills/render-packs.ts:else if (result.rendered) results.push({ pack: zone.team, ok: true, detail: `rendered ${manifest.name} ${manifest.version} for mattstack ${engine.version}` });
+lib/skills/render-paths.ts:return typeof rtBuild === "string" && typeof mattstack === "string" && typeof inputHash === "string" ? { rtBuild, mattstack, inputHash } : null;
+lib/skills/render-paths.ts:const [org, plugin, version, mattstack] = text.slice(root.length + 1).split("/");
+lib/skills/sources.ts:throw new Error(`loadStepSource: no "mattstack" plugin root registered`);
+lib/skills/sources.ts:plugin: "mattstack",
+lib/skills/sources.ts:if (!mattstack) throw new Error(`loadInclude: no "mattstack" plugin root registered`);
+lib/skills/sources.ts:binding: `mattstack:${name}`,
+lib/skills/types.ts:plugin: string; // e.g. "mattstack"
+lib/team/add.ts:throw new UserActionableError("mattstack-missing", "The mattstack plugin is not installed, so rt cannot write the team's pack", {}, { next: "rt setup pack" });
+packages/rt-client/src/settings/org-store-guard.ts:const nested = store.global["mattstack"];
+# the org clone's mattstack folder, data branch and paths under it
+commands/skills.ts:const path = join(org.root, "mattstack", "org", "packs", base, "attachments", relativePath(join(packDir, "attachments"), copyDir), "SKILL.md");
+commands/team.ts:const teamsDir = join(dir, "mattstack", "teams");
+commands/team.ts:teamFolders: () => deps.probes.readDir(join(orgDirUnder(deps.probes.home, before.org!), "mattstack", "teams")),
+lib/claude-rules/packs.ts:const names = atRef === null ? p.readDir(join(cloneDir, "mattstack", "org", "packs")) : atRef.filter((e) => e.type === "tree").map((e) => basename(e.path));
+lib/claude-rules/paths.ts:const rules = join(loc, "plugins", "mattstack", "rules");
+lib/claude-rules/paths.ts:const link = join(rulesDir, "mattstack");
+lib/claude-rules/reconcile.ts:for (const l of r.links.filter((x) => x.state === "foreign")) parts.push(`rt did not make ${join(l.configDir, "rules", "mattstack")}, so rt left it alone`);
+lib/daemon/home-snapshot.ts:const TEAM_SCOPE_ROOTS = ["mattstack", ".sops.yaml", ".claude-plugin"] as const;
+lib/daemon/home-snapshot.ts:const folders = readdirSync(join(repoDir, "mattstack", "teams"), { withFileTypes: true }).filter((entry) => entry.isDirectory());
+lib/daemon/home-snapshot.ts:const legacy = !existsSync(join(repoDir, "mattstack", "org")) || existsSync(join(repoDir, "mattstack", "packs")) ? ["mattstack/packs/"] : [];
+lib/dev/setup.ts:return join(expandHome(s.probes, root), "mattstack");
+lib/engine-floor.ts:const raw = deps.readFile(join(deps.sourceRoot, "plugins", "mattstack", ".claude-plugin", "plugin.json"));
+lib/rt-paths.ts:return join(orgDir(org), "mattstack", "mattstack.jsonc");
+lib/rt-paths.ts:return join(orgDir(org), "mattstack", "org", "settings.org.jsonc");
+lib/rt-paths.ts:return join(orgDir(org), "mattstack", "org", "secrets");
+lib/rt-paths.ts:return join(orgDir(org), "mattstack", "org", "admin-secrets");
+lib/rt-paths.ts:return join(orgDir(org), "mattstack", "org", "packs");
+lib/rt-paths.ts:return join(orgDir(org), "mattstack", "teams");
+lib/rt-paths.ts:return join(home(), "Applications", "mattstack.app");
+lib/secrets/team-store.ts:filenameOverride: join("mattstack", "org", "secrets", `${domain}.json`),
+lib/secrets/team-store.ts:filenameOverride: join("mattstack", "org", "admin-secrets", `${domain}.json`),
+lib/skills/base-attachments.ts:const dir = join(org.root, "mattstack", "org", "packs", name);
+lib/skills/init.ts:return [...fs.readDir(orgsRoot)].sort().filter((org) => isOrgSlug(org) && readJsonc(fs, join(orgsRoot, org, "mattstack", "mattstack.jsonc"))?.role === "org");
+lib/skills/init.ts:marker: parseMarker(fs.readFile(join(teams, org, "mattstack", "mattstack.jsonc"))),
+lib/skills/init.ts:hasStore: fs.exists(join(teams, org, "mattstack", "org", "settings.org.jsonc")),
+lib/skills/init.ts:const orgSettings = storeGlobal(fs, join(orgDir, "mattstack", "org", "settings.org.jsonc"));
+lib/skills/init.ts:const teamsRoot = join(orgDir, "mattstack", "teams");
+lib/skills/init.ts:const packsDir = join(zone.orgDir, "mattstack", "org", "packs");
+lib/skills/lsp/references.ts:return mattstack ? join(mattstack.dir, "attachments", name) : null;
+lib/skills/materialize.ts:const packsDir = join(zone.orgDir, "mattstack", "org", "packs");
+lib/skills/packs.ts:marker = readJsonc(join(orgDir, "mattstack", "mattstack.jsonc")) as { role?: unknown } | null;
+lib/skills/packs.ts:const basesDir = join(orgDir, "mattstack", "org", "packs");
+lib/skills/packs.ts:const teamsDir = join(orgDir, "mattstack", "teams");
+lib/skills/render-cache.ts:return fragment.extends === undefined ? null : join(zone.orgDir, "mattstack", "org", "packs", fragment.extends);
+lib/skills/render-paths.ts:const teams = join(orgs, org, "mattstack", "teams");
+lib/skills/sources.ts:const markerPath = join(dir, "mattstack", "mattstack.jsonc");
+lib/skills/sources.ts:if (readJsoncObject(join(orgRoot, "mattstack", "mattstack.jsonc"))?.role !== "org") return out;
+lib/skills/sources.ts:const packs = join(orgRoot, "mattstack", "org", "packs");
+lib/team/active-team.ts:teamFolders: () => p.readDir(join(orgDirUnder(p.home, org), "mattstack", "teams")).filter((name) => TEAM_NAME_RE.test(name)),
+lib/team/add.ts:const dir = join(root, "mattstack", "teams", team);
+lib/team/join.ts:const raw = p.readFile(join(dir, "mattstack", "mattstack.jsonc"));
+lib/team/main-pointer.ts:const listed = await p.exec(["git", "-C", scratch, "ls-tree", "-r", "--name-only", "FETCH_HEAD", "--", "mattstack"], { env, ...bound });
+lib/team/org-clone.ts:export const ORG_CLONE_FOLDERS: readonly string[] = [".claude-plugin", "mattstack"];
+lib/team/org-cone.ts:if (!wanted.includes("mattstack")) {
+lib/team/org-data-branch.ts:export const DEFAULT_DATA_BRANCH = "mattstack";
+lib/team/org-layout.ts:hasStore: p.exists(join(dir, "mattstack", "org", "settings.org.jsonc")),
+lib/team/org-marker.ts:export const ORG_MARKER_REL = join("mattstack", "mattstack.jsonc");
+lib/team/org-marker.ts:return `// mattstack: the org's data lives on the ${dataBranch} branch, not here.\n// ${DATA_BRANCH_WARNING.replace("This branch", `The ${dataBranch} branch`)}\n${JSON.stringify({ role: "org", org, layout, dataBranch }, null, 2)}\n`;
+lib/team/org-store.ts:return join(orgDirUnder(home, org), "mattstack", "org", "settings.org.jsonc");
+lib/team/team-names.ts:if (!p.exists(join(orgDirUnder(p.home, org), "mattstack", "teams", team, "settings.team.jsonc"))) {
+packages/rt-client/src/settings/org-roles.ts:export const ORG_MANAGED_ROOTS: readonly string[] = ["mattstack", ".sops.yaml", ".claude-plugin"];
+packages/rt-client/src/settings/org-roles.ts:return { message: "rt does not change that file", why: "rt only changes the org's mattstack folder, .sops.yaml and .claude-plugin." };
+packages/rt-client/src/settings/org-store-guard.ts:if (key === "mattstack.org" || /^mattstack\.org@[1-9]\d*$/.test(key)) blocks.push(value);
+packages/rt-client/src/settings/paths.ts:return join(orgDir(org), "mattstack", "mattstack.jsonc");
+packages/rt-client/src/settings/paths.ts:return join(orgDir(org), "mattstack", "org", "secrets");
+packages/rt-client/src/settings/paths.ts:return join(orgDir(org), "mattstack", "org", "packs");
+packages/rt-client/src/settings/paths.ts:return join(orgDir(org), "mattstack", "teams");
+# a marker written into a file and found again by its exact text
+lib/deps/resolve.ts:export const LINK_TAG = "# mattstack-link:";
+lib/dev-mode.ts:export const DEV_MODE_TAG = "# mattstack-dev-mode";
+lib/shell-integration.ts:export const ZSHENV_MARKER = "# mattstack — PATH precedence";
+lib/team/create.ts:const SCAFFOLD_MARKER = join("mattstack", "mattstack.jsonc");
+# a file name a build, release or install writes, which stays mattstack until a later release
+lib/dev/dev-app.ts:return `mattstack-dev-${version}.zip`;
+lib/release/app-swap.ts:export const PROD_APP_PATH = "/Applications/mattstack.app";
+lib/release/app-swap.ts:export const DEV_APP_PATH = "/Applications/mattstack-dev.app";
+lib/release/app-swap.ts:export const DEV_APP_ANCHOR = "/(horsey-dev|mattstack-dev)\\.app/Contents/MacOS/";
+lib/release/dev-app-stage.ts:seams.exec(["ditto", `${scratch}/rt-tray/mattstack-dev.app`, dest]),
+lib/release/dev-app-stage.ts:const dest = `${incoming}/mattstack-dev.app`;
+lib/release/dev-app-stage.ts:return `${paths.stagedDir}/mattstack-dev.app`;
+lib/release/dev-publish.ts:const app = join(input.bundleDir, "rt-tray", "mattstack-dev.app");
+lib/release/dev-publish.ts:const zipName = `mattstack-dev-${input.version}.zip`;
+lib/release/dev-publish.ts:const notarize = await seams.exec(["scripts/release/notarize.sh", "rt-tray/mattstack-dev.app"], {
+lib/release/shared-checkout.ts:export const SHARED_CHECKOUT_CANDIDATES = ["Documents/GitHub/mattstack", "Documents/GitHub/repo-tools"] as const;
+lib/release/update-machine.ts:const dmgName = `mattstack-${ctx.ver}.dmg`;
+lib/release/verify.ts:return [`mattstack-${ver}.dmg`, `mattstack-${ver}.zip`, "appcast.xml", "SHA256SUMS"];
+lib/release/verify.ts:return { id, label, status: "stale", detail: `missing assets: ${missing.join(", ")}. The rt:mattstack-release skill finishes them by hand.` };
+lib/rt-paths.ts:export const TRAY_APP_NAME = "mattstack";
+lib/rt-paths.ts:export const DEV_TRAY_APP_NAME = "mattstack-dev";
+lib/rt-paths.ts:export const TRAY_APP_BUNDLE = "mattstack.app";
+lib/rt-paths.ts:export const DEV_TRAY_APP_BUNDLE = "mattstack-dev.app";
+lib/rt-paths.ts:export const TRAY_APP_BUNDLES: readonly string[] = ["horsey.app", "mattstack.app"];
+lib/rt-paths.ts:export const DEV_TRAY_APP_BUNDLES: readonly string[] = ["horsey-dev.app", "mattstack-dev.app"];
+# developer notes on the skills compiler, not product copy
+lib/skills/README.md:A team pack whose own fragment sets `"husks": true` (`readHusks` in `commands/skills.ts`) commits husks instead of compiled units. A compile into the pack (`renderInto === null` in `performCompile`) writes each verb's, stage's and door's `SKILL.md` through `huskFiles`, which keeps only that file, reduced by `huskFor` (`husk.ts`) to the frontmatter, `mcp__mattstack__load_skill` appended to `allowed-tools`, and one line that loads the rendered text. Base copies, `references/`, `parts/`, `scripts/` and `compiled.json` are not written. The lock is `huskLockOf`: `bases` only, plus `sourcesHash` (`inputHash` in `render.ts`, without bindings) and `builtWith`, which moves only when that hash does, so a mattstack bump alone writes nothing. The floor (`floorWrite` with `husks`) is `HUSKS_MIN_ENGINE` (`team-params.ts`) raised by the pack's rule-based needs (team markers, pointer keys); it never copies the installed mattstack's floor.
+# the either-name lists and patterns
+lib/team/invite-crypto.ts:if (url.protocol === "mattstack:" || url.protocol === "horsey:") {
+# the clone folder rt dev setup makes, named mattstack until plan 4 decides
+lib/dev/setup.ts:"Your repo folder already has a mattstack folder that is not a clone of horsey",
+# a module import
+lib/skills/sync.ts:import { mattstackFloor } from "../setup/mattstack-floor.ts";
+# the org clone's mattstack folder
+lib/team/team-pack-path.ts:if (basename(teamsDir) !== "teams" || basename(dirname(teamsDir)) !== "mattstack") return null;

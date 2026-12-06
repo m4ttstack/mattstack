@@ -2,7 +2,7 @@ import { UserActionableError } from "../errors.ts";
 import type { Probes } from "../setup/probes.ts";
 import { discoverOrgs } from "../setup/team-settings.ts";
 
-export const ONE_TEAM_RULE = "mattstack supports one team per machine today";
+export const ONE_TEAM_RULE = "horsey supports one team per machine today";
 
 function otherTeamZones(p: Probes, slug: string): string[] {
   return discoverOrgs(p)

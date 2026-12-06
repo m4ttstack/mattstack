@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { candidates, isCandidate } from "../horsey-copy-candidates.ts";
+import { candidates, isCandidate, isCandidateLine } from "../horsey-copy-candidates.ts";
 
 describe("isCandidate", () => {
   test.each([
@@ -37,6 +37,23 @@ describe("isCandidate", () => {
     ["install.mattstack.dev"],
   ])("%s keeps only kept forms", (line) => {
     expect(isCandidate(line)).toBe(false);
+  });
+});
+
+describe("isCandidateLine", () => {
+  test("a code line with no string literal is code, not copy", () => {
+    expect(isCandidateLine("lib/x.ts", "if (!mattstack) return [];")).toBe(false);
+    expect(isCandidateLine("lib/x.ts", "const mattstack = lockedMattstack(dir);")).toBe(false);
+  });
+
+  test("a code line's string literal is copy", () => {
+    expect(isCandidateLine("lib/x.ts", 'fail("mattstack is not open");')).toBe(true);
+    expect(isCandidateLine("Sources/A.swift", "Text(\"Quit mattstack\")")).toBe(true);
+  });
+
+  test("a code comment is skipped, and a prose line counts without quotes", () => {
+    expect(isCandidateLine("lib/x.ts", "// mattstack is not open")).toBe(false);
+    expect(isCandidateLine("docs/x.md", "mattstack runs your agents")).toBe(true);
   });
 });
 

@@ -93,7 +93,7 @@ export async function skillsRender(args: string[], seams: RenderSeams = {}): Pro
   const zone: ZoneInfo | undefined = readZones(probes, home).find((z) => pluginName(zonePackDir(z)) === plugin);
   if (!zone) throw fail("render-no-pack", `No org clone on this Mac carries the ${plugin} pack.`, { next: SETUP });
   const engine = mattstackDir ? resolvePluginRootsFromDir(mattstackDir).byName.mattstack : activeMattstack(probes, home);
-  if (!engine) throw fail("render-no-mattstack", "mattstack isn't installed on this Mac.", { next: SETUP });
+  if (!engine) throw fail("render-no-mattstack", "The mattstack plugin isn't installed on this Mac.", { next: SETUP });
 
   const result = await ensureTree({
     home,

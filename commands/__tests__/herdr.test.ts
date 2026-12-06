@@ -37,7 +37,7 @@ describe("rt herdr start", () => {
   test("not installed throws a failure pointing at Setup", async () => {
     const err = await herdrStart([], {}, fake({ state: "not-installed", bin: "/opt/acme/herdr" })).catch((e) => e);
     expect(err).toBeInstanceOf(UserActionableError);
-    expect((err as UserActionableError).message).toBe("herdr isn't installed. Open mattstack Setup to install it");
+    expect((err as UserActionableError).message).toBe("herdr isn't installed. Open horsey Setup to install it");
     expect((err as UserActionableError).next).toBeUndefined();
   });
 

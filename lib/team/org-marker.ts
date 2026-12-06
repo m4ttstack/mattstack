@@ -18,7 +18,7 @@ export const DATA_README = `# Org data
 
 ${DATA_BRANCH_WARNING}
 
-It holds the org's mattstack data: the \`mattstack/\` folder, \`.sops.yaml\`, \`.claude-plugin/\` and \`.gitignore\`. It shares no history with \`main\`, where only the \`.mattstack.jsonc\` pointer lives.
+It holds the org's horsey data: the \`mattstack/\` folder, \`.sops.yaml\`, \`.claude-plugin/\` and \`.gitignore\`. It shares no history with \`main\`, where only the \`.mattstack.jsonc\` pointer lives.
 `;
 
 /** The pointer file's text: a header saying what the data branch is, then the marker. */

@@ -84,7 +84,7 @@ const PAGE = 100;
 const MAX_PAGES = 20;
 const REASON_MAX = 500;
 const PERSONA_MAX = 60;
-const UNREADABLE = "the host's mattstack could not read your request";
+const UNREADABLE = "the host's horsey could not read your request";
 const SIGHTINGS_MAX = 1000;
 /** The most one sighting counts for: a longer gap since the last one is time asleep. */
 const SIGHTING_MS = 60_000;

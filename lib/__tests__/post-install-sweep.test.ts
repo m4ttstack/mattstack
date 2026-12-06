@@ -180,7 +180,7 @@ describe("runPostInstall — legacy migration sweep", () => {
     const log = readLog();
     expect(log).toHaveLength(1);
     expect(log[0]).toBe(`launchctl bootout gui/${process.getuid?.() ?? 0}/com.rt.daemon`);
-    expect(io!.stderr()).not.toContain("Grant notifications and Full Disk Access to mattstack.app again");
+    expect(io!.stderr()).not.toContain("Grant notifications and Full Disk Access to horsey.app again");
     expect(deps.exitCodes).toEqual([]); // apply ran (a no-op with steps:[]), never refused
   }, 20_000);
 
@@ -200,7 +200,7 @@ describe("runPostInstall — legacy migration sweep", () => {
     expect(log[3]).toContain(LEGACY_RT_TRAY);
     expect(existsSync(LEGACY_RT_TRAY)).toBe(false); // the fake rm really deletes
 
-    expect(io!.stderr()).toContain("Grant notifications and Full Disk Access to mattstack.app again");
+    expect(io!.stderr()).toContain("Grant notifications and Full Disk Access to horsey.app again");
   }, 20_000);
 
   test("stale ~/Applications/mattstack.app, root elsewhere: quit -> bootout com.mattstack.daemon -> rm, no rt-tray leg", async () => {

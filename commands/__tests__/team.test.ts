@@ -203,7 +203,7 @@ describe("teamCreate", () => {
     expect(code).toBe(2);
     const body = JSON.parse(deps.lines[0]!);
     expect(body.error.code).toBe("team-already-set-up");
-    expect(body.error.message).toBe("This Mac is already set up for the globex team, and mattstack supports one team per machine today");
+    expect(body.error.message).toBe("This Mac is already set up for the globex team, and horsey supports one team per machine today");
   });
 
   test("missing name, --json: exits 2 with the usage envelope, not a plain-text line", async () => {
@@ -1072,7 +1072,7 @@ describe("teamManageMembership", () => {
   });
 
   test("human mode says who manages forge access, and how to change it", () => {
-    expect(renderPlain(manageMembershipBlocks("acme", true, true))).toContain("mattstack manages who can reach acme on the forge");
+    expect(renderPlain(manageMembershipBlocks("acme", true, true))).toContain("horsey manages who can reach acme on the forge");
     expect(renderPlain(manageMembershipBlocks("acme", true, true))).toContain("rt team forge-access --team acme");
     expect(renderPlain(manageMembershipBlocks("acme", false, true))).toContain("rt team manage-membership on --team acme");
     expect(renderPlain(manageMembershipBlocks("acme", false, false))).toContain("Only an org admin can turn this on");

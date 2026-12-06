@@ -55,7 +55,7 @@ test("a missing herdr binary is not-installed and nothing is spawned", async () 
   const r = await createHerdrStarter(seams, { socketPath: SOCK }).start();
   expect(r).toEqual({ state: "not-installed", bin: BIN });
   expect(spawned).toHaveLength(0);
-  expect(HERDR_NOT_INSTALLED).toBe("herdr isn't installed. Open mattstack Setup to install it");
+  expect(HERDR_NOT_INSTALLED).toBe("herdr isn't installed. Open horsey Setup to install it");
 });
 
 test("a server that never answers fails naming its log, and a retry inside the cooldown does not spawn again", async () => {

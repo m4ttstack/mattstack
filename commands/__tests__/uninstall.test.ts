@@ -217,7 +217,7 @@ describe("rt uninstall: takes no app name", () => {
     expect(payload.contract).toBe(1);
     expect(payload.error.code).toBe("unexpected-args");
     expect(payload.error.args).toEqual(["gitq", "extra"]);
-    expect(payload.error.message).toContain("run deck remove <name> (add --force for a mattstack app");
+    expect(payload.error.message).toContain("run deck remove <name> (add --force for a horsey app");
   });
 
   test("human mode: a failure block naming the argument, nothing on stdout", async () => {
@@ -245,7 +245,7 @@ describe("rt uninstall — stayed", () => {
   test("a human run draws each action as a step by title and ends in a summary", async () => {
     await runUninstallCommand(["--yes"], {}, baseDeps({ isTTY: () => false }));
     expect(quiet.stdout()).toContain("[ok] Stop and remove the rt daemon and deck services");
-    expect(quiet.stdout()).toContain("[ok] mattstack is uninstalled  1 done\n");
+    expect(quiet.stdout()).toContain("[ok] horsey is uninstalled  1 done\n");
   });
 
   test("--json mode: stayed is never printed as a bare stdout line — the NDJSON stream stays strictly one-object-per-line", async () => {

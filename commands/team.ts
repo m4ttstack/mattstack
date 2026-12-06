@@ -958,7 +958,7 @@ export async function teamInvite(args: string[], _ctx: CommandContext = {}, deps
     const gate = deps.interactive ?? (await import("../lib/ui/gate.ts")).interactive;
     if (!json && !local.rtMayManageMembership && gate()) {
       const ask = deps.confirm ?? (async (message: string) => (await import("../lib/ui/prompts.ts")).confirm({ message }));
-      if (await ask(`Let mattstack manage who can reach this org's repo on the forge? It gives ${handle} read access now and follows the org's roles from then on.`)) {
+      if (await ask(`Let horsey manage who can reach this org's repo on the forge? It gives ${handle} read access now and follows the org's roles from then on.`)) {
         updateTeamLocal(deps.probes, slug, { rtMayManageMembership: true });
       }
     }
@@ -1000,7 +1000,7 @@ export async function teamManageMembership(args: string[], _ctx: CommandContext 
     const runsOrg = isOrgAdmin(roleFor(deps.probes, slug));
     if (state === "on" && !runsOrg) {
       const admins = rolesFor(deps.probes, slug).admins;
-      throw new UserActionableError("team-pull-only", "Only an org admin can let mattstack manage forge access", {}, {
+      throw new UserActionableError("team-pull-only", "Only an org admin can let horsey manage forge access", {}, {
         why: admins.length > 0 ? `Ask ${admins.join(" or ")} to turn it on from their Mac.` : "This org names no admins yet.",
       });
     }
@@ -1020,7 +1020,7 @@ export async function teamManageMembership(args: string[], _ctx: CommandContext 
 export function manageMembershipBlocks(slug: string, on: boolean, runsOrg: boolean): Block[] {
   if (on) {
     return [
-      out.line("done", `mattstack manages who can reach ${slug} on the forge`, "membership management is on"),
+      out.line("done", `horsey manages who can reach ${slug} on the forge`, "membership management is on"),
       out.callout("note", "It follows the org's roles within a few minutes, and again at each app update."),
       out.callout("next", out.cmd(`rt team forge-access --team ${slug}`)),
     ];

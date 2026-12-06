@@ -78,7 +78,7 @@ export async function readPins(p: Probes, clone: string | null): Promise<DevPins
   if (!bun || !go) {
     throw new UserActionableError(
       "dev-pins-unreadable",
-      "rt could not read which bun and Go versions mattstack needs",
+      "rt could not read which bun and Go versions horsey needs",
       {},
       { why: clone ? "The clone's package.json or ui/go.mod is missing a version." : "GitHub did not answer. Check your internet connection." },
     );

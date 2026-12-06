@@ -87,14 +87,24 @@ export function candidates(area: Area): Candidate[] {
   for (const file of areaFiles(area)) {
     const path = join(ROOT, file);
     if (!existsSync(path)) continue;
-    const lines = readFileSync(path, "utf8").split("\n");
-    const comment = CODE_FILE.test(file) ? COMMENT : file.endsWith(".sh") ? SHELL_COMMENT : undefined;
-    lines.forEach((text, i) => {
-      if (comment?.test(text)) return;
-      if (isCandidate(text)) out.push({ file, line: i + 1, text: text.trim() });
-    });
+    readFileSync(path, "utf8")
+      .split("\n")
+      .forEach((text, i) => {
+        if (isCandidateLine(file, text)) out.push({ file, line: i + 1, text: text.trim() });
+      });
   }
   return out;
+}
+
+/**
+ * isCandidate for one line of a file. In code, only string literals reach a
+ * user, so a comment or a line with no quote is skipped; a string that spans
+ * lines without a quote on each line is missed.
+ */
+export function isCandidateLine(file: string, text: string): boolean {
+  if (CODE_FILE.test(file) && (COMMENT.test(text) || !/["'`]/.test(text))) return false;
+  if (file.endsWith(".sh") && SHELL_COMMENT.test(text)) return false;
+  return isCandidate(text);
 }
 
 /** The area's reviewed-and-kept entries, as `path:trimmed line text`; `#` lines are reasons. */

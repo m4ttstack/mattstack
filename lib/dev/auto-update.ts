@@ -158,7 +158,7 @@ type ReleaseLook = { pick: ChosenDevRelease | null } | { unreadable: string; sig
 async function newestRelease(s: DevSeams): Promise<ReleaseLook> {
   const gh = s.gh();
   if (!gh) {
-    return { unreadable: "rt could not ask GitHub for releases: this app does not include the GitHub command-line tool rt needs. Reinstall mattstack.", signedOut: true };
+    return { unreadable: "rt could not ask GitHub for releases: this app does not include the GitHub command-line tool rt needs. Reinstall horsey.", signedOut: true };
   }
   try {
     return { pick: await chooseDevRelease(s.probes, await listDevReleases(s.probes, gh)) };
@@ -207,7 +207,7 @@ export function createNotifyOnce(store: NotifyOnceStore): (version: string, hold
     const holds = storedVersion === version ? storedHolds.split(",").filter(Boolean) : [];
     if (holds.includes(hold)) return;
     store.write(`${version}:${[...holds, hold].join(",")}`);
-    store.notify({ title: "A mattstack update is waiting", message: `mattstack-dev ${version} is ready. ${detail}`, id: `dev_update:${version}:${hold}` });
+    store.notify({ title: "A horsey update is waiting", message: `horsey-dev ${version} is ready. ${detail}`, id: `dev_update:${version}:${hold}` });
   };
 }
 

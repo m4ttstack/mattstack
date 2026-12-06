@@ -72,7 +72,7 @@ export function readFloor(readFile: (path: string) => string | null, pluginDir: 
 }
 
 export function heldCopy(plugin: string, version: string | null, floor: string): string {
-  return `${plugin}${version ? ` ${version}` : ""} needs a newer mattstack app (engine ${floor} or later). Update the app when it's offered.`;
+  return `${plugin}${version ? ` ${version}` : ""} needs a newer horsey app (engine ${floor} or later). Update the app when it's offered.`;
 }
 
 export function refusalCopy(engine: string | null, what: string, floor: string): string {

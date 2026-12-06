@@ -58,7 +58,7 @@ export function versionBanner(
   built: Flavor,
   where: { execPath: string; sourceDir: string },
 ): string {
-  const app = flavor === "dev" ? "mattstack-dev.app" : "mattstack.app";
+  const app = flavor === "dev" ? "horsey-dev.app" : "horsey.app";
   const path = flavor === "dev" && built === "dev" ? where.sourceDir : where.execPath;
   return `rt ${version}\n${flavor}  ${app} · ${path}`;
 }
