@@ -253,7 +253,12 @@ and the rebrand match it the same way, by token, never by line or substring:
   `.mattstack` hosts, `mattstack:` skill and tool refs, `@mattstack/`,
   `mattstack.dev` and its subdomains, `MATTSTACK_`, `com.mattstack.`,
   `mattstack.deck.json`, `mattstack-marketplace`, `mattstack-checks`,
-  `mcp__plugin_mattstack_`, "mattstack fork", and `m4ttstack`. They live in one list beside the guard, and the rebrand reads
+  `mcp__plugin_mattstack_`, "mattstack fork", and `m4ttstack`. Two whole
+  categories are excluded too: asset file names, which keep their names
+  across a rename (`horsey-menubar.png`, `horsey-startup.svg`, `horsey.css`,
+  `horsey-logo.svg`, and the `brand/horsey/` folder where code does not read
+  it from `brand.assets`), and storage keys such as the `mattstack-deps`
+  cache key in `release.yml` and the `mattstack-age-key` keychain service. They live in one list beside the guard, and the rebrand reads
   that list.
 - A line that mixes an identity and the product name is rewritten in its
   product-name hits only, so it never goes stale.
