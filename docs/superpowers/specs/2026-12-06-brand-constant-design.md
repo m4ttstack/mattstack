@@ -183,7 +183,8 @@ A JSON schema sits beside it, and a test validates the file against it.
   it is generated from a template (builder's call), with the same staleness
   test as `Brand.swift`.
 - **Swift**: `scripts/gen-brand.ts` writes `rt-tray/Sources-core/Brand.swift`
-  (an `enum Brand` with the same fields and `allNames`). A staleness test
+  (an `enum Brand` with the same fields, `devName`, `allNames` and
+  `allDevNames`). A staleness test
   fails when it differs from what the generator would write, the same
   pattern as `gen-splash-horse.ts`.
 - **Brand assets**: `gen-brand-assets.ts`, `gen-splash-horse.ts` and anything
@@ -224,8 +225,9 @@ Plain markdown keeps the current name as literal text. `bun scripts/rebrand.ts`
 does a whole rename:
 
 1. Takes the new name as an argument and edits `brand.json`: the current name
-   moves to `previousNames`, the new one becomes `name` and `displayName` and
-   leaves `nextNames`. A repo rename (`--repo <name>`) does the same for
+   moves to `previousNames`, the new one leaves `nextNames` and becomes
+   `displayName` as given and `name` lowercased (`rebrand Horsey` sets
+   `displayName` "Horsey", `name` "horsey"). A repo rename (`--repo <name>`) does the same for
    `repo` and `previousRepos`. No other field holds a name.
 2. Runs `gen-brand.ts` (Swift) and the brand asset generators.
 3. Rewrites the previous name to the new one in plain markdown, by the
@@ -241,14 +243,17 @@ stay manual.
 Today the product name is the same string as many identities, so the guard
 and the rebrand match it the same way, by token, never by line or substring:
 
-- A hit is the name as a whole word (no letter, digit, `_` or `-` on either
-  side), case-insensitive.
+- A hit is the name with no letter, digit or `_` on either side,
+  case-insensitive. A `-` does not end a hit, so `mattstack-dev.app` and
+  `mattstack-1.2.0.zip` are hits; compounds that are identities
+  (`mattstack-checks`, `mattstack-marketplace`, `mattstack-bg` and the like)
+  sit in the excluded list instead.
 - A hit inside an excluded pattern is not a hit. The patterns are the
   identities and publisher names in Constraints: `~/.mattstack`,
   `.mattstack` hosts, `mattstack:` skill and tool refs, `@mattstack/`,
   `mattstack.dev` and its subdomains, `MATTSTACK_`, `com.mattstack.`,
-  `mattstack.deck.json`, `mattstack-marketplace`, "mattstack fork", and
-  `m4ttstack`. They live in one list beside the guard, and the rebrand reads
+  `mattstack.deck.json`, `mattstack-marketplace`, `mattstack-checks`,
+  `mcp__plugin_mattstack_`, "mattstack fork", and `m4ttstack`. They live in one list beside the guard, and the rebrand reads
   that list.
 - A line that mixes an identity and the product name is rewritten in its
   product-name hits only, so it never goes stale.
@@ -262,8 +267,11 @@ and `scripts/horsey-copy-allowlist/`) lives only on PR #1332's branch and
 matches the literal "mattstack". This work ports plan 3's from that branch,
 folds plan 1's into it and deletes plan 1's, leaving one name guard:
 
-- In code (TS, Swift, shell, YAML, JSON): fails on any name in `allNames`,
-  by the matching rule, outside the brand files, except allowlisted lines.
+- In code (TS, JS, Swift, shell, YAML, JSON, HTML, CSS; generated hook
+  bundles under `plugins/*/hooks/` skipped, their `mods/*/src` sources
+  scanned): fails on any name in `allNames`, by the matching rule, outside the
+  brand files, except allowlisted lines. Dev names need no separate list:
+  `<name>-dev` is a hit for `<name>`.
 - In docs: fails on any previous name outside the allowlist, so a doc can't
   keep a name the rebrand missed. The current name is allowed in docs.
 - The allowlist keeps its form (path, line text, a reason). Identities and
@@ -272,10 +280,14 @@ folds plan 1's into it and deletes plan 1's, leaving one name guard:
 ### Converting the existing code
 
 Today the code spells "mattstack" (and, since plan 1, "horsey") in a few
-hundred files. This work converts every one that names the product, the repo
-or the plugin into a brand read, in the tray, `lib/`, `commands/`, the daemon,
-`packages/*`, `apps/*`, `plugins/*` and the scripts. Identities stay literal
-and go on the allowlist.
+hundred files. This work converts every one that names the product or the
+repo into a brand read, in the tray, `lib/`, `commands/`, the daemon,
+`packages/*`, `apps/*`, `plugins/*`, `mods/*/src`, the scripts, the workflows
+and YAML, the docs site and `sites/home`. Identities and publisher names,
+the plugin name among them (`mattstack:`, `mcp__plugin_mattstack_*`), stay
+literal: the matching rule excludes them. Generated hook bundles
+(`plugins/*/hooks/*.js`, built from `mods/*/src`) change by rebuilding, never
+by hand.
 
 Plan 3's text sweep (PR #1332) already found and classified every site:
 product name, repo name, identity, history. Its candidate list and allowlists
@@ -317,12 +329,14 @@ plain.
 
 1. The foundation: the brand file and schema test, the TS module,
    `Brand.swift` and its generator, the asset generators reading
-   `brand.assets`, `build.sh` reading the brand (`DISPLAY_NAME` and the URL
-   schemes), the rebrand command, and the guard with its baseline.
+   `brand.assets`, `build.sh` reading the brand (`BUNDLE_NAME`,
+   `DISPLAY_NAME` and the URL schemes), `scripts/brand.ts get`, the workflow
+   and `project.yml` readers, the rebrand command, and the guard with its
+   baseline.
 2. Plan 1's either-name code (on main) converted to `allNames` reads.
 3. The conversion, area by area (tray, CLI and daemon, packages and apps,
-   plugins, scripts and docs site), each shrinking the baseline, until it is
-   empty and removed.
+   plugins and mods, scripts and workflows, the docs site and `sites/home`),
+   each shrinking the baseline, until it is empty and removed.
 
 Later, when Matt picks a name: plans 2 to 4 are reworked onto the brand
 (their literals become brand reads, plan 2's flip is `rebrand <name>`, plan
