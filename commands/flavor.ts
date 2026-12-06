@@ -14,7 +14,7 @@ import type { CommandContext } from "../lib/command-tree.ts";
 import { buildFlavor, daemonLabelFor, deckLabelFor, otherFlavor, type Flavor } from "../lib/flavor.ts";
 import { bundleRootFromExec, RT_BUNDLE_PATH } from "../lib/bundle-layout.ts";
 import { rtBinaryPath } from "../lib/dev-mode.ts";
-import { TRAY_APP_BUNDLE, trayAppPath } from "../lib/rt-paths.ts";
+import { trayAppPath } from "../lib/rt-paths.ts";
 import { pkillTrayApp, quitTrayApp, trayAppName as appName } from "../lib/tray-quit.ts";
 import { envelope } from "../lib/setup/contract.ts";
 import { installShellIntegration } from "../lib/shell-integration.ts";
@@ -119,8 +119,8 @@ export async function flavorTakeover(args: string[], _ctx: CommandContext = {}, 
   } else {
     prodBinary = join(seams.ownProdBundle() ?? trayAppPath(seams.exists), RT_BUNDLE_PATH);
     if (!seams.exists(prodBinary)) {
-      fail(seams, json, "no-prod-app", `${TRAY_APP_BUNDLE} is not installed, so there is no compiled rt to link at ${rtBinaryPath()}`, {
-        title: `${TRAY_APP_BUNDLE} is not installed`,
+      fail(seams, json, "no-prod-app", `horsey.app is not installed, so there is no compiled rt to link at ${rtBinaryPath()}`, {
+        title: "horsey.app is not installed",
         why: "The prod app carries the rt this Mac would run.",
       });
       return;

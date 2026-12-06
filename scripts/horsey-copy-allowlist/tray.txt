@@ -9,8 +9,6 @@ rt-tray/Sources-core/Launch/AppURLScheme.swift:public static let all: Set<String
 rt-tray/Sources-core/Launch/StagedDevApp.swift:public static let names = ["horsey-dev.app", "mattstack-dev.app"]
 # a helper executable's file name
 rt-tray/Sources-core/Needs/NeedModels.swift:public static let relativePath = "Contents/Helpers/mattstack-proxy-install"
-# a function name
-rt-tray/Sources-core/Window/AppHealth.swift:public static func mattstack(status: Int, body: Data) -> AppHealth? {
 # a notification identifier
 rt-tray/Sources/AppDelegate.swift:identifier: "mattstack-flavor-stand-down") {
 # a log line, never shown in the app

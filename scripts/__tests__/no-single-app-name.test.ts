@@ -46,7 +46,6 @@ interface Allowed {
 
 const LISTS = "the either-name lists, new name first";
 const WRITTEN = "the name a build or install writes, which stays mattstack until a later release";
-const COPY = "copy, plan 3";
 
 const ALLOWED: Allowed[] = [
   { path: "lib/rt-paths.ts", contains: 'TRAY_APP_BUNDLE = "mattstack.app"', reason: WRITTEN },
@@ -68,8 +67,6 @@ const ALLOWED: Allowed[] = [
   { path: "lib/release/app-swap.ts", contains: 'return flavor === "dev" ? DEV_APP_PATH : PROD_APP_PATH;', reason: "installedAppPath: the fallback once neither name is in /Applications" },
   { path: "lib/release/app-swap.ts", contains: "destPath: string = DEV_APP_PATH", reason: "swapDevApp's default target; every caller passes the found path" },
   { path: "lib/dev/dev-app.ts", contains: 'p.exec(["ditto", app, DEV_APP_PATH]', reason: `${WRITTEN}: a fresh install when no dev app is on disk` },
-  { path: "commands/flavor.ts", contains: "`${TRAY_APP_BUNDLE} is not installed, so there is no compiled rt", reason: COPY },
-  { path: "commands/flavor.ts", contains: "title: `${TRAY_APP_BUNDLE} is not installed`", reason: COPY },
   { path: "lib/flavor.ts", contains: 'const app = flavor === "dev" ? "horsey-dev.app" : "horsey.app"', reason: "the version banner's words, never a lookup" },
   { path: "rt-tray/Sources-core/Flavor/FlavorHandoff.swift", contains: 'flavor == "dev" ? "horsey-dev.app" : "horsey.app"', reason: "bundleName feeds only the handoff sentences, never a lookup" },
   { path: "lib/setup/validators/rt-health.ts", contains: 'title: "horsey.app"', reason: "the app row's title, never a lookup" },
