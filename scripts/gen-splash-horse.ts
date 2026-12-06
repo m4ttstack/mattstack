@@ -28,14 +28,18 @@ type Point = [number, number];
 
 /** The SVG's paths use only absolute M, L and Z: each M starts a new polygon. */
 export function polygons(d: string): Point[][] {
+  if (/[^MLZ\d\s.,-]/.test(d)) throw new Error(`unsupported path command in: ${d.slice(0, 60)}`);
   const out: Point[][] = [];
-  for (const m of d.matchAll(/([MLZ])\s*(-?[\d.]+)?\s*,?\s*(-?[\d.]+)?/gi)) {
-    const [, cmd, x, y] = m;
-    const c = cmd!.toUpperCase();
-    if (c === 'M') out.push([[Number(x), Number(y)]]);
-    else if (c === 'L') out.at(-1)!.push([Number(x), Number(y)]);
+  for (const [, cmd, args] of d.matchAll(/([MLZ])([^MLZ]*)/g)) {
+    const nums = (args!.match(/-?[\d.]+/g) ?? []).map(Number);
+    if (cmd === 'Z') continue;
+    if (nums.length % 2) throw new Error(`odd coordinate count after ${cmd} in: ${d.slice(0, 60)}`);
+    for (let i = 0; i < nums.length; i += 2) {
+      const point: Point = [nums[i]!, nums[i + 1]!];
+      if (cmd === 'M' && i === 0) out.push([point]);
+      else out.at(-1)!.push(point);
+    }
   }
-  if (/[^MLZ\d\s.,-]/i.test(d)) throw new Error(`unsupported path command in: ${d.slice(0, 60)}`);
   return out;
 }
 
