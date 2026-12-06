@@ -413,7 +413,7 @@ describe('WiringMap: the header row', () => {
 
     await waitFor(() =>
       expect(screen.getByTestId('no-packs')).toHaveTextContent(
-        'Skill packs come with a team. Add one in mattstack Settings > Team'
+        'Skill packs come with a team. Add one in horsey Settings > Team'
       )
     );
     vi.unstubAllGlobals();

@@ -735,7 +735,7 @@ async function restartManagedApps(seams: UpdateMachineSeams, deck: string): Prom
 }
 
 /** The dev app, its daemon and its source rev are this Mac's only when the dev app was running. */
-const DEV_NOT_RUNNING = "the dev app was not running, so this Mac runs mattstack.app";
+const DEV_NOT_RUNNING = "the dev app was not running, so this Mac runs horsey.app";
 
 async function runVerifyLeg(
   seams: UpdateMachineSeams,
@@ -920,7 +920,7 @@ export async function runUpdateMachine(seams: UpdateMachineSeams, options: Updat
   await runGatedLeg("checkout-sync", CHECKOUT_SYNC_LABEL, () => runCheckoutSyncLeg(seams));
   if (devNotRunning) {
     legs.push(skippedLeg("daemon", DAEMON_LABEL,
-      `not run: ${DEV_NOT_RUNNING}; mattstack.app keeps running the previous build until it is relaunched`));
+      `not run: ${DEV_NOT_RUNNING}; horsey.app keeps running the previous build until it is relaunched`));
   } else {
     await runGatedLeg("daemon", DAEMON_LABEL, () => runDaemonLeg(seams, ctx));
   }

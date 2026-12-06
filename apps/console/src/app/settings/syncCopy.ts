@@ -61,7 +61,7 @@ export const STUCK_COPY: Record<StuckReason, { why: string; fix: string }> = {
   },
   'layout-hold': {
     why: 'The org repo changed shape, and this Mac holds its changes until it can follow.',
-    fix: 'Update mattstack, then the next pull carries on.',
+    fix: 'Update horsey, then the next pull carries on.',
   },
 };
 

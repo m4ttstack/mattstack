@@ -126,7 +126,7 @@ export function liveRefusal(
   if (!devMode) return 'live mode only runs in the dev app';
   if (isPlatformManagedBy(record.managedBy))
     return 'deck itself cannot go live';
-  if (!isMattstackOwned(record)) return 'only mattstack apps can go live';
+  if (!isMattstackOwned(record)) return 'only horsey apps can go live';
   if (readLinkedManifest(record).state !== 'linked')
     return `${record.name} has no linked source`;
   return null;

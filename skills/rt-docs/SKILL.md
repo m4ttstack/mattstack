@@ -1,11 +1,11 @@
 ---
 name: rt:docs
-description: Use when updating the mattstack docs at docs.mattstack.dev (the Get started, Apps, rt CLI, gitq and Skills tabs) for a release, or after a change to rt's commands, a served app, gitq, a plugin, or setup, teams or settings.
+description: Use when updating the horsey docs at docs.mattstack.dev (the Get started, Apps, rt CLI, gitq and Skills tabs) for a release, or after a change to rt's commands, a served app, gitq, a plugin, or setup, teams or settings.
 ---
 
-# Updating the mattstack docs
+# Updating the horsey docs
 
-The mattstack docs site lives in `sites/docs/` (a Docusaurus site served at https://docs.mattstack.dev with base URL `/`). It has five tabs, one folder each under `sites/docs/docs/`: `start/` (Get started), `apps/` (Apps), `rt/` (rt CLI), `gitq/` (gitq) and `skills/` (Skills). Two kinds of content live side by side there, and mixing them up is the main way this goes wrong.
+The horsey docs site lives in `sites/docs/` (a Docusaurus site served at https://docs.mattstack.dev with base URL `/`). It has five tabs, one folder each under `sites/docs/docs/`: `start/` (Get started), `apps/` (Apps), `rt/` (rt CLI), `gitq/` (gitq) and `skills/` (Skills). Two kinds of content live side by side there, and mixing them up is the main way this goes wrong.
 
 ## Context
 

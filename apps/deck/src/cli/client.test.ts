@@ -7,7 +7,7 @@ const SMAPP_DEV = `gui/501/com.mattstack.deck.dev = {
 \tmanaged_by = com.apple.xpc.ServiceManagement
 }`;
 
-test('a helper-owned machine is pointed at the mattstack app, never deck setup', async () => {
+test('a helper-owned machine is pointed at the horsey app, never deck setup', async () => {
   const probe = async (argv: string[]) =>
     argv[2]!.endsWith('/com.mattstack.deck.dev')
       ? { code: 0, stdout: SMAPP_DEV }
@@ -16,7 +16,7 @@ test('a helper-owned machine is pointed at the mattstack app, never deck setup',
   const msg = await deckNotRunning(probe, null);
 
   expect(msg).toStartWith("Deck isn't running. ");
-  expect(msg).toContain('mattstack app');
+  expect(msg).toContain('horsey app');
   expect(msg).not.toContain('deck setup');
 });
 

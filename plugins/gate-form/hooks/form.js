@@ -1574,7 +1574,7 @@ function contextPage(form, s, view, head, ctx) {
   return { head, page: contextBox(form.context ?? "", view.width, ctx), foot };
 }
 function draw(form, s, view, ctx) {
-  const head = [brandBar(`mattstack · ${form.title}`, view.width, { type: "hide" }), BLANK];
+  const head = [brandBar(`horsey · ${form.title}`, view.width, { type: "hide" }), BLANK];
   if (s.phase !== "active" || form.status !== "open")
     return { head, page: closedPage(form, s, view), foot: [] };
   const gap = BLANK;

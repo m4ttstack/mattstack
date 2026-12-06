@@ -93,7 +93,7 @@ struct FastStackedRow<Control: View>: View {
 /// overlay hides the control, so a wait that outlives rt's read can be retried;
 /// only a verb still running holds its button.
 struct FormRowView: View {
-    static let needsNewerApp = "Needs a newer mattstack"
+    static let needsNewerApp = "Needs a newer horsey"
     let row: FormRow
     let waiting: String?
     let error: String?

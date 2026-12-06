@@ -5,7 +5,7 @@ import { MattstackMark } from './MattstackMark';
 
 test('renders an accessible svg with the plum canvas and pink mark', () => {
   const { getByRole, container } = render(<MattstackMark />);
-  const svg = getByRole('img', { name: 'mattstack' });
+  const svg = getByRole('img', { name: 'horsey' });
   expect(svg.tagName.toLowerCase()).toBe('svg');
   expect(container.querySelector('rect')).toHaveAttribute('fill', '#161224');
   expect(container.querySelector('text')).toHaveTextContent('m');
@@ -14,7 +14,7 @@ test('renders an accessible svg with the plum canvas and pink mark', () => {
 
 test('honors the size prop on the svg element', () => {
   const { getByRole } = render(<MattstackMark size={40} />);
-  const svg = getByRole('img', { name: 'mattstack' });
+  const svg = getByRole('img', { name: 'horsey' });
   expect(svg).toHaveAttribute('width', '40');
   expect(svg).toHaveAttribute('height', '40');
 });

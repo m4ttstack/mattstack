@@ -37,10 +37,10 @@ export function needOutcome(
   }
   const base = outcomeFromNeed(reply);
   if (reply === "app-unanswerable" && base.state === "failed") {
-    return { ...base, remedy: "Quit mattstack.app, then Retry" };
+    return { ...base, remedy: "Quit horsey.app, then Retry" };
   }
   if (reply === "needs-terminal" && base.state === "failed") {
-    return { ...base, remedy: "Run rt setup apply from a terminal, or use the row's button in mattstack.app" };
+    return { ...base, remedy: "Run rt setup apply from a terminal, or use the row's button in horsey.app" };
   }
   if (reply === "unattended" && base.state === "failed") {
     return { ...base, remedy: "Press Retry and answer the macOS prompt" };

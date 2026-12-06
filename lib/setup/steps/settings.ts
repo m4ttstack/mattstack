@@ -56,8 +56,8 @@ async function settingsSeedRun(ctx: ApplyContext): Promise<StepOutcome> {
     if (isTransientAppRoot(ctx.appPath)) {
       return {
         state: "failed",
-        detail: `Running from ${ctx.appPath}. Drag mattstack.app to /Applications, then Retry`,
-        remedy: "Move mattstack.app to /Applications and relaunch it",
+        detail: `Running from ${ctx.appPath}. Drag horsey.app to /Applications, then Retry`,
+        remedy: "Move horsey.app to /Applications and relaunch it",
       };
     }
     // Only when it actually changes — a same-valued write on every Retry is

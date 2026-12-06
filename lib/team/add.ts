@@ -26,7 +26,7 @@ export interface AddTeamResult {
   wrote: string[];
 }
 
-const SETTINGS_HEADER = "// mattstack team settings. Created by `rt team add`. JSONC: comments and trailing commas are fine.\n";
+const SETTINGS_HEADER = "// horsey team settings. Created by `rt team add`. JSONC: comments and trailing commas are fine.\n";
 
 function withTeam(p: Probes, org: string, team: string, owners: string[]): Record<string, unknown> {
   const stored = storedOrgValue(p, org);

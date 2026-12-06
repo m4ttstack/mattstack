@@ -73,7 +73,7 @@ const CLOSED = 'Closed without an answer.'
 type FormMessage = { type: 'answer'; formId: string; answers?: Record<string, unknown> } | { type: 'chat'; formId: string; draft?: Record<string, unknown> }
 type Next = (e: ToolCallInput) => Promise<ToolCallResult>
 
-const GATE_PANE: HideablePane = { id: PANE, label: 'mattstack gate waiting' }
+const GATE_PANE: HideablePane = { id: PANE, label: 'horsey gate waiting' }
 
 async function readForms($: EngineInterface): Promise<Form[]> {
   const forms = knownForms(await read($, formsAtom))

@@ -53,7 +53,7 @@ export function realUninstallDeps(): UninstallDeps {
   };
 }
 
-const UNINSTALL_LABELS: StepEmitterLabels = { done: "mattstack is uninstalled", needsYou: "Uninstall needs you", caveat: "mattstack is uninstalled, with a caveat", failed: "Uninstall stopped" };
+const UNINSTALL_LABELS: StepEmitterLabels = { done: "horsey is uninstalled", needsYou: "Uninstall needs you", caveat: "horsey is uninstalled, with a caveat", failed: "Uninstall stopped" };
 
 function removalList(title: string, actions: { title: string }[]): ReturnType<typeof out.section> {
   return out.section(title, undefined, out.changes(actions.map((a) => ({ op: "-" as const, name: a.title }))));
@@ -71,7 +71,7 @@ function rejectStrayArgs(args: string[]): void {
   const named = stray.map((a) => `"${a}"`).join(", ");
   throw new UserActionableError(
     "unexpected-args",
-    `Unexpected ${stray.length === 1 ? "argument" : "arguments"} ${named}. rt uninstall takes no app name and removes all of mattstack. To remove one app from deck, run deck remove <name> (add --force for a mattstack app; bundled apps return when deck restarts)`,
+    `Unexpected ${stray.length === 1 ? "argument" : "arguments"} ${named}. rt uninstall takes no app name and removes all of horsey. To remove one app from deck, run deck remove <name> (add --force for a horsey app; bundled apps return when deck restarts)`,
     { args: stray },
   );
 }

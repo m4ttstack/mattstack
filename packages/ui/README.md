@@ -1,6 +1,6 @@
 # @mattstack/app-kit
 
-The Mantine-based component kit for mattstack apps, plus the mattstack
+The Mantine-based component kit for horsey apps, plus the mattstack
 layer on top of it: app shell, boot, router helpers, icon registry, config
 presets. Tokyo theme (`@mattstack/mantine-tokyo`) pre-wired -- a consuming
 app never carries its own theme file. Source-shipped: `exports` point at

@@ -114,7 +114,7 @@ runs at that moment, for bringing the selection into view.
 export default kitClient<Props, { cursor: number } & PointerState>(
   (props, ui) => (
     <Panel width={ui.width}>
-      <BrandBar title="mattstack my mod" onHide={ui.hide} />
+      <BrandBar title="horsey my mod" onHide={ui.hide} />
       <SelectList choices={props.choices} cursor={ui.state.cursor} onPick={i => ui.setState({ ...ui.state, cursor: i })} />
     </Panel>
   ),
@@ -249,7 +249,7 @@ hooks.
 ### `HideablePane`
 
 `{ id: string, label?: string }`. The pane's id, and the band's lead-in after
-the mark ("mattstack <label>"). A mod declares one const and passes it to the
+the mark ("horsey <label>"). A mod declares one const and passes it to the
 functions below.
 
 ### `showPane`

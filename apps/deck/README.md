@@ -11,8 +11,8 @@ service with a stable HTTPS address (`myapp.localhost`), an always-on
 dashboard, a one-toggle dev-port override, and, when you're ready, a real
 public URL on your own domain with access control.
 
-Deck is part of [mattstack](https://github.com/m4ttstack), a set of
-local-first developer tools; see [Part of mattstack](#part-of-mattstack)
+Deck is part of [horsey](https://github.com/m4ttstack), a set of
+local-first developer tools; see [Part of horsey](#part-of-horsey)
 below for the rest. Nothing here requires any of them.
 
 ## Table of Contents
@@ -26,7 +26,7 @@ below for the rest. Nothing here requires any of them.
 - [How it works](#how-it-works)
 - [Migrating existing apps](#migrating-existing-apps)
 - [Uninstalling](#uninstalling)
-- [Part of mattstack](#part-of-mattstack)
+- [Part of horsey](#part-of-horsey)
 - [Development](#development)
 - [Contributing](#contributing)
 - [License](#license)
@@ -46,7 +46,7 @@ below for the rest. Nothing here requires any of them.
   own domain with per-app Google sign-in. Nothing is public until you say
   so.
 - **App launcher registry**: a managed app's display name, description,
-  and icon are discoverable by other mattstack surfaces over a small
+  and icon are discoverable by other horsey surfaces over a small
   CORS-enabled API.
 - **Adopt what's already running**: `deck migrate` brings existing
   LaunchAgents onto the board without touching them.
@@ -55,14 +55,14 @@ below for the rest. Nothing here requires any of them.
 
 ## Installation
 
-Deck ships inside the mattstack app as `Contents/Helpers/deck`, and the app
+Deck ships inside the horsey app as `Contents/Helpers/deck`, and the app
 supervises it through its bundle helper. Install the app from
 [mattstack.dev](https://mattstack.dev) and deck is running; there is no
 separate installer.
 
 Deck is macOS only; Linux support is designed for but not shipped yet.
 
-On a machine where the mattstack app is installed, `deck setup` refuses and
+On a machine where the horsey app is installed, `deck setup` refuses and
 changes nothing, and the helper boots out and archives any hand-installed
 `com.mattstack.deck` agent it finds, so two supervisors never fight over
 deck's ports and state.
@@ -148,7 +148,7 @@ usage:
   deck publish <name> on|off               public visibility
   deck password <name> [--clear]           password gate (prompts)
   deck access <name> off | emails a,b | domains c,d    google sign-in gate
-  deck adopt <name> [--as NEW] [--managed-by ID] [--json]   claim a user app as a mattstack product
+  deck adopt <name> [--as NEW] [--managed-by ID] [--json]   claim a user app as a horsey product
   deck domain                              show the bound domain, tunnel identity and edge health
   deck domain <domain> [--force]           bind your own domain (cloudflared wildcard tunnel + DNS)
   deck domain unbind [--force]             tear the edge down (tunnel, DNS record, launchd service)
@@ -174,7 +174,7 @@ password <name>`. It's served by Deck's own gateway; no accounts
   `rt secrets set deck cfZoneId` / `cfDnsToken` (Zone.DNS:Edit). Then
   per-app, layer on a password, a Google sign-in allowlist of people or
   domains, or both.
-  Publishing needs a connected domain, and mattstack's own apps are never
+  Publishing needs a connected domain, and horsey's own apps are never
   public.
 - **Serve it while your laptop is off**: `deck remote <name> on` redeploys
   the app to Railway and points its public hostname there instead of the
@@ -241,7 +241,7 @@ the full schema, including dev-only commands, named config overlays
 
 `displayName`, `description`, and `icon`, whether in the manifest above or
 in a standalone `mattstack.json` kept for apps that predate the unified
-manifest, let other mattstack surfaces discover a managed app:
+manifest, let other horsey surfaces discover a managed app:
 
 ```json
 { "displayName": "My App", "description": "What it does", "icon": "./icon.svg" }
@@ -255,7 +255,7 @@ description, url, icon) for managed products only: it's unversioned,
 GET-only, and CORS-enabled for mattstack-TLD origins, built for an app
 launcher to fetch across origins without touching the versioned `/api/v1`
 API. `GET /api/apps/:name/icon` serves the app's effective icon: a linked
-checkout's ingested icon, else the copy the mattstack app bundles for it
+checkout's ingested icon, else the copy the horsey app bundles for it
 (see "App launcher registry" in [`docs/manifest.md`](docs/manifest.md)).
 
 ## How it works
@@ -280,7 +280,7 @@ there for scripts.
 
 The registry and logs live under `~/.mattstack/deck` as plain JSON on
 your own disk. Settings, sign-in rules included, route through
-mattstack's own git-backed settings store instead, also just files, no
+horsey's own git-backed settings store instead, also just files, no
 server. Either
 way: no database, no account, nothing to sign into.
 
@@ -324,15 +324,15 @@ happens to be supervising down with it. Your app code, your own launchd
 agents, and anything else already on disk under `~/.mattstack/deck` are
 left in place.
 
-## Part of mattstack
+## Part of horsey
 
-Deck installs mattstack's own surfaces as managed apps via `rt install
-<app>`, but Deck needs none of that. If you've never heard of mattstack,
+Deck installs horsey's own surfaces as managed apps via `rt install
+<app>`, but Deck needs none of that. If you've never heard of horsey,
 nothing above required it and nothing above changes because of it.
 
 If you have: `rt install <app>` registers that app with Deck the same way
 `deck add` does, through the same registry and routing described above,
-so mattstack's own tools end up on your board alongside everything else
+so horsey's own tools end up on your board alongside everything else
 you run. The rest of the estate:
 
 - [rt](https://github.com/m4ttstack/mattstack): the CLI and daemon Deck's own

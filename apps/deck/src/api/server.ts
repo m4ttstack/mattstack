@@ -213,7 +213,7 @@ function ownCommand(
 
 const ICON_ROUTE = /^\/api\/apps\/([^/]+)\/icon$/;
 
-const NEVER_PUBLIC = 'mattstack apps cannot be public';
+const NEVER_PUBLIC = 'horsey apps cannot be public';
 
 function isOwnedApp(name: string): boolean {
   const record = getRecord(name);

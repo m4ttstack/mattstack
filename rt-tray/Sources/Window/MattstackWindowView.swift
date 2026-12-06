@@ -241,7 +241,7 @@ private struct NewBuildPill: View {
             }
         } else if let stamp = state.stagedBuildStamp {
             pill("arrow.clockwise", "New build · Restart", fill: tabAccentColor,
-                 help: "Quit and reopen mattstack-dev on the staged build (\(stamp))") {
+                 help: "Quit and reopen the dev app on the staged build (\(stamp))") {
                 NotificationCenter.default.post(name: .rtDevRestartIntoStaged, object: nil)
             }
             .accessibilityIdentifier(AXID.windowDevRestart)

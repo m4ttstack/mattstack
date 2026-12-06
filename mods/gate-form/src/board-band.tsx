@@ -5,7 +5,7 @@ import { NO_ADDRESS } from './gate/board'
 type BoardBandProps = { text: string; gateId: string; hasAddress: boolean }
 
 const GAP = '  '
-const LEAD = `${BRAND.glyph} mattstack`
+const LEAD = `${BRAND.glyph} horsey`
 
 // One row: the mark, what waits on the board, then the button, or in its place the note that the board can't be found.
 // The button or note stays whole however narrow the band. Short of room the mark goes first, then the words give way from the end.

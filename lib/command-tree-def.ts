@@ -1662,10 +1662,10 @@ export const TREE: Record<string, CommandNode> = {
   },
 
   dev: {
-    description: "Build mattstack from your own clone",
+    description: "Build horsey from your own clone",
     subcommands: {
       setup: {
-        description: "Set this Mac up to build mattstack from your own clone",
+        description: "Set this Mac up to build horsey from your own clone",
         module: "./commands/dev.ts",
         fn: "devSetup",
         args: [SETUP_JSON_ARG],
@@ -2297,7 +2297,7 @@ export const TREE: Record<string, CommandNode> = {
         ],
       },
       key: {
-        description: "The mattstack age key (keychain-custodied)",
+        description: "The horsey age key (keychain-custodied)",
         subcommands: {
           export: {
             description: "Print the age private key once, for your password manager",
@@ -2479,7 +2479,7 @@ export const TREE: Record<string, CommandNode> = {
         ],
       },
       "open-add": {
-        description: "Open mattstack to save a dev login for a site",
+        description: "Open horsey to save a dev login for a site",
         module: "./commands/logins.ts",
         fn: "loginsOpenAdd",
         agentSafe: true,
@@ -3042,7 +3042,7 @@ export const TREE: Record<string, CommandNode> = {
   },
 
   setup: {
-    description: "Set this Mac up for mattstack: readiness plan, install steps, account connections",
+    description: "Set this Mac up for horsey: readiness plan, install steps, account connections",
     subcommands: {
       install: {
         description: "Check what this Mac needs, then install it",
@@ -3259,7 +3259,7 @@ export const TREE: Record<string, CommandNode> = {
   },
 
   flavor: {
-    description: "Which app (mattstack.app or mattstack-dev.app) runs this Mac",
+    description: "Which app (horsey.app or horsey-dev.app) runs this Mac",
     hidden: true,
     subcommands: {
       takeover: {
@@ -3269,7 +3269,7 @@ export const TREE: Record<string, CommandNode> = {
         hidden: true,
         omitBehavior: { exempt: "called by the app with its own flavor; a person switches by opening the other app" },
         args: [
-          { name: "Flavor", type: "select", options: [{ value: "dev", label: "dev", hint: "mattstack-dev.app, rt from source" }, { value: "prod", label: "prod", hint: "mattstack.app, its compiled rt" }] },
+          { name: "Flavor", type: "select", options: [{ value: "dev", label: "dev", hint: "horsey-dev.app, rt from source" }, { value: "prod", label: "prod", hint: "horsey.app, its compiled rt" }] },
           SETUP_JSON_ARG,
         ],
       },
@@ -3277,16 +3277,16 @@ export const TREE: Record<string, CommandNode> = {
   },
 
   services: {
-    description: "App-registered services (daemon, deck) via mattstack.app",
+    description: "App-registered services (daemon, deck) via horsey.app",
     subcommands: {
       list: {
-        description: "List LaunchAgents mattstack.app has registered",
+        description: "List LaunchAgents horsey.app has registered",
         module: "./commands/services.ts",
         fn: "servicesList",
         args: [SETUP_JSON_ARG],
       },
       register: {
-        description: "Ask mattstack.app to register the daemon (and deck, when bundled) LaunchAgents",
+        description: "Ask horsey.app to register the daemon (and deck, when bundled) LaunchAgents",
         module: "./commands/services.ts",
         fn: "servicesRegister",
         args: [
@@ -3295,7 +3295,7 @@ export const TREE: Record<string, CommandNode> = {
         ],
       },
       restart: {
-        description: "Ask mattstack.app to restart a registered LaunchAgent",
+        description: "Ask horsey.app to restart a registered LaunchAgent",
         module: "./commands/services.ts",
         fn: "servicesRestart",
         omitBehavior: "picker",
@@ -3308,7 +3308,7 @@ export const TREE: Record<string, CommandNode> = {
   },
 
   apps: {
-    description: "The mattstack apps deck serves on this Mac (board, console, chat, boxscore)",
+    description: "The horsey apps deck serves on this Mac (board, console, chat, boxscore)",
     subcommands: {
       list: { description: "List the apps and whether each is on", module: "./commands/apps.ts", fn: "appsList", args: [SETUP_JSON_ARG] },
       enable: {
@@ -3374,7 +3374,7 @@ export const TREE: Record<string, CommandNode> = {
   },
 
   uninstall: {
-    description: "Uninstall all of mattstack (takes no app name): services, links, plugins, optionally ~/.mattstack",
+    description: "Uninstall all of horsey (takes no app name): services, links, plugins, optionally ~/.mattstack",
     module: "./commands/uninstall.ts",
     fn: "runUninstallCommand",
     args: [
@@ -3477,7 +3477,7 @@ export const TREE: Record<string, CommandNode> = {
         ],
       },
       "manage-membership": {
-        description: "Let mattstack manage who can reach your org's repo on the forge",
+        description: "Let horsey manage who can reach your org's repo on the forge",
         module: "./commands/team.ts",
         fn: "teamManageMembership",
         omitBehavior: "list",

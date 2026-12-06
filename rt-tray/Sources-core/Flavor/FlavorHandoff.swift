@@ -68,7 +68,7 @@ public enum FlavorIdentity {
     }
 
     public static func bundleName(ofFlavor flavor: String) -> String {
-        flavor == "dev" ? "mattstack-dev.app" : "mattstack.app"
+        flavor == "dev" ? "horsey-dev.app" : "horsey.app"
     }
 }
 
@@ -78,7 +78,7 @@ public enum FlavorStandDownCopy {
     public static let quitButton = "Quit"
 
     public static func notificationTitle(myFlavor: String) -> String {
-        "mattstack (\(myFlavor)) stood down"
+        "horsey (\(myFlavor)) stood down"
     }
 
     public static func notificationBody(myFlavor: String, other: String) -> String {
@@ -106,15 +106,15 @@ public enum FlavorStandDownCopy {
     public static let takeoverFailedTitle = "The switch didn't finish"
 
     public static let devTakeoverUnavailable =
-        "mattstack-dev.app can't find its rt checkout, so it can't switch this Mac to dev. "
+        "horsey-dev.app can't find its rt checkout, so it can't switch this Mac to dev. "
             + "From your rt checkout, run: bun run cli.ts flavor takeover dev"
 
     public static func stuckHolderTitle(holderFlavor: String) -> String {
-        "A \(holderFlavor) mattstack is still holding the tray socket"
+        "A \(holderFlavor) horsey is still holding the tray socket"
     }
 
     public static func peerHolderBody(holderFlavor: String, myFlavor: String) -> String {
-        "Another mattstack (\(holderFlavor)) is holding the tray socket, so the \(myFlavor) app stopped instead of fighting it for the socket. "
+        "Another horsey (\(holderFlavor)) is holding the tray socket, so the \(myFlavor) app stopped instead of fighting it for the socket. "
             + "Quit that one from its menu bar, then open this app again."
     }
 
@@ -128,13 +128,13 @@ public enum FlavorStandDownCopy {
 /// itself because it was opened by hand.
 public enum FlavorSwitchCopy {
     public static func buttonTitle(isDevBuild: Bool) -> String {
-        isDevBuild ? "Switch to mattstack.app" : "Switch to the dev app"
+        isDevBuild ? "Switch to horsey.app" : "Switch to the dev app"
     }
 
     public static func caption(isDevBuild: Bool) -> String {
         isDevBuild
-            ? "This is the dev app (mattstack-dev.app), running rt from source."
-            : "This is the installed app (mattstack.app)."
+            ? "This is the dev app (horsey-dev.app), running rt from source."
+            : "This is the installed app (horsey.app)."
     }
 
     public static func confirmTitle(isDevBuild: Bool) -> String {

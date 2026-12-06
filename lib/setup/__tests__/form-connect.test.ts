@@ -177,12 +177,12 @@ describe("connectRows", () => {
   });
 
   test("a doctor remedy other than the store install keeps its own action and no waiting line", () => {
-    const steps: Action = { type: "steps", label: "Show steps…", steps: ["Turn on Full Disk Access for mattstack in System Settings, then Re-check"] };
-    const ext = r("tool.fast-browser-extension", "needs-you", "mattstack cannot read Chrome's profile", { required: false, finishGated: true, action: steps });
+    const steps: Action = { type: "steps", label: "Show steps…", steps: ["Turn on Full Disk Access for horsey in System Settings, then Re-check"] };
+    const ext = r("tool.fast-browser-extension", "needs-you", "horsey cannot read Chrome's profile", { required: false, finishGated: true, action: steps });
     const fb = pick(connectRows(inputs({ plan: plan(swap(joinerRows(), ext)) })), "fast-browser");
     expect(fb.state).toBe("todo");
     expect(fb.action).toEqual(steps);
-    expect(fb.detail).toBe("mattstack cannot read Chrome's profile");
+    expect(fb.detail).toBe("horsey cannot read Chrome's profile");
     expect(fb.waiting).toBeNull();
   });
 
@@ -228,12 +228,12 @@ describe("connectRows", () => {
 
   test("Slack follows the forge: MRs on GitLab, PRs on GitHub", () => {
     const gitlab = pick(connectRows(inputs()), "slack");
-    expect(gitlab.subtext).toBe("Lets mattstack track and post MRs in Slack");
+    expect(gitlab.subtext).toBe("Lets horsey track and post MRs in Slack");
     expect(gitlab.action).toEqual(SLACK_OAUTH);
     expect(gitlab.waiting).toBe("Waiting for Slack…");
     expect(gitlab.watch).toBe(true);
     const github = pick(connectRows(inputs({ forge: { provider: "github", host: "github.com" } })), "slack");
-    expect(github.subtext).toBe("Lets mattstack track and post PRs in Slack");
+    expect(github.subtext).toBe("Lets horsey track and post PRs in Slack");
 
     const connected = pick(connectRows(inputs({ plan: plan(swap(joinerRows(), r("account.slack", "ready", "Connected to Acme"))) })), "slack");
     expect([connected.state, connected.detail, connected.action]).toEqual(["done", "Connected", null]);
@@ -255,10 +255,10 @@ describe("connectRows", () => {
   test("a Claude outside ~/.local/bin offers the vendor install, not the sign-in", () => {
     const elsewhere = swap(
       joinerRows(),
-      r("tool.claude", "needs-you", "Claude Code needs to be installed where mattstack looks for it", { action: { type: "install", label: "Install", tool: "claude", via: "vendor" } }),
+      r("tool.claude", "needs-you", "Claude Code needs to be installed where horsey looks for it", { action: { type: "install", label: "Install", tool: "claude", via: "vendor" } }),
     );
     const todo = pick(connectRows(inputs({ plan: plan(elsewhere), logins: { claude: session("claude", { prompt: true }) } })), "claude");
-    expect([todo.state, todo.detail, todo.action]).toEqual(["todo", "Claude Code needs to be installed where mattstack looks for it", { type: "install", label: "Install", tool: "claude", via: "vendor" }]);
+    expect([todo.state, todo.detail, todo.action]).toEqual(["todo", "Claude Code needs to be installed where horsey looks for it", { type: "install", label: "Install", tool: "claude", via: "vendor" }]);
     expect(todo.waiting).toBe("Installing…");
     // An open connect row lands a finished Mac on connect, which is what opens Setup status after an update.
     expect(allAnswered([todo])).toBe(false);
@@ -324,7 +324,7 @@ describe("connectRows", () => {
 
   test("Linear shows only when the team uses it", () => {
     const linear = pick(connectRows(inputs()), "linear");
-    expect(linear.subtext).toBe("So mattstack can read and write Linear tickets");
+    expect(linear.subtext).toBe("So horsey can read and write Linear tickets");
     expect(linear.action).toEqual({ ...LINEAR_CONNECT, create: { label: "Create token", url: "https://linear.app/settings/account/security" } });
     expect(connectRows(inputs({ plan: plan(without(joinerRows(), "account.linear")) })).map((x) => x.id)).not.toContain("linear");
   });
@@ -413,12 +413,12 @@ describe("connectRows", () => {
     expect(list.map((x) => x.id)).toEqual(["forge", "forge.gitlab", "claude", "fast-browser"]);
     const forge = pick(list, "forge");
     expect(forge.title).toBe("GitHub");
-    expect(forge.subtext).toBe("Optional. Lets mattstack open PRs");
+    expect(forge.subtext).toBe("Optional. Lets horsey open PRs");
     expect(forge.state).toBe("todo");
     expect(forge.optional).toBe(true);
     const gitlab = pick(list, "forge.gitlab");
     expect(gitlab.title).toBe("GitLab");
-    expect(gitlab.subtext).toBe("Optional. Lets mattstack open MRs");
+    expect(gitlab.subtext).toBe("Optional. Lets horsey open MRs");
     expect(gitlab.state).toBe("todo");
     expect(gitlab.optional).toBe(true);
     expect(gitlab.detail).toBe(GITLAB_HINT);

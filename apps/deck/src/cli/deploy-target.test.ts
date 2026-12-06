@@ -53,6 +53,6 @@ test('refuses on a machine the mattstack app owns: its helper runs the bundle, n
     command: ['/Users/someone/.local/bin/deck', 'serve'],
     workingDirectory: '/Users/someone/.mattstack/deck',
   });
-  expect(() => deployTarget(true)).toThrow(/mattstack app owns deck/);
+  expect(() => deployTarget(true)).toThrow(/horsey app owns deck/);
   expect(() => deployTarget(true)).not.toThrow(/deck setup/);
 });

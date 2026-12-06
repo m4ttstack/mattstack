@@ -1,6 +1,6 @@
 # app-kit
 
-app-kit ships three source-shipped packages that let a mattstack web app be
+app-kit ships three source-shipped packages that let a horsey web app be
 only its product code: a Mantine-based UI kit, a Hono/Bun server frame, and
 the shared brand tokens they both theme from. No `dist`, no build step:
 `exports` in each package.json point straight at `src/*.ts(x)` and `.css`,
@@ -9,7 +9,7 @@ without running one.
 
 app-kit lives in the `rt` monorepo; see the root README for what `rt` is
 and how this workspace fits into it. Internally, app-kit is the shared UI
-and server layer mattstack's own apps build on, including chat, console,
+and server layer horsey's own apps build on, including chat, console,
 and boxscore, the three Mantine-based apps that live in this repo under
 `apps/`.
 
@@ -60,7 +60,7 @@ See `AGENTS.md` for the contract anyone editing `packages/ui/src` or
   generator that keeps `tokyo` and `tui-kit`'s colour/font values in sync)
   and `packages/gate-kit` (the private gate sheet primitives `console` and
   `board` share).
-- `apps/` -- the five mattstack apps that consume these packages as
+- `apps/` -- the five horsey apps that consume these packages as
   workspace members: `chat`, `console`, `boxscore` (Mantine-based, on
   `@mattstack/app-kit`), and `board`, `deck` (terminal-flavoured, on
   `@mattstack/tui-kit`). Each has its own root scripts

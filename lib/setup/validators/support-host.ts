@@ -19,7 +19,7 @@ const BASE = {
   id: SUPPORT_HOST_ROW_ID,
   kind: "access" as const,
   title: "Support host",
-  why: "Lets your org's teammates ask your agent for help from mattstack.",
+  why: "Lets your org's teammates ask your agent for help from horsey.",
   required: false,
   optionalNote: "Only your org's support host sees this.",
   recheck: "on-activate" as const,

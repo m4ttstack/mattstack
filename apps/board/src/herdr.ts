@@ -51,7 +51,7 @@ export async function ensureHerdr(
   if (res.data.state === 'not-installed' || res.data.state === 'failed')
     throw new Error(
       res.data.detail ??
-        "herdr isn't installed. Open mattstack Setup to install it"
+        "herdr isn't installed. Open horsey Setup to install it"
     );
 }
 const HERDR_SOCKET_PATH =

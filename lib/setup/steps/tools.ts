@@ -276,11 +276,11 @@ export async function servicesStartRun(ctx: ApplyContext, sleep?: (ms: number) =
   // never silently downgrade to a "not running" skip in a CI run.
   if (res.status === 0) {
     return ctx.nonInteractive
-      ? { state: "skipped", detail: "mattstack.app is not running" }
-      : { state: "failed", detail: "mattstack.app is not running", remedy: "Open mattstack.app" };
+      ? { state: "skipped", detail: "horsey.app is not running" }
+      : { state: "failed", detail: "horsey.app is not running", remedy: "Open horsey.app" };
   }
   if (res.status !== 200) {
-    return { state: "failed", detail: `mattstack.app answered ${res.status} when asked to start the daemon`, remedy: "Open mattstack.app" };
+    return { state: "failed", detail: `horsey.app answered ${res.status} when asked to start the daemon`, remedy: "Open horsey.app" };
   }
 
   if (await waitForDaemonUp(ctx.p, { sleep })) return { state: "done", detail: "The daemon is running" };

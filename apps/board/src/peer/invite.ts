@@ -20,7 +20,7 @@ export function parseInvite(
   if (!sameOrigin(url, relayUrl))
     return {
       ok: false,
-      message: `that invite is for another switchboard; mattstack only uses ${relayUrl.replace(/\/+$/, '')}`,
+      message: `that invite is for another switchboard; horsey only uses ${relayUrl.replace(/\/+$/, '')}`,
     };
   return { ok: true, url, code: m[2]!.toLowerCase() };
 }

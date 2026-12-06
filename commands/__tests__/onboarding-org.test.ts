@@ -363,7 +363,7 @@ describe("onboarding in an org", () => {
     const old = { ...POINTER, v: 1 } as unknown as InvitePointer;
     await expect(joinDryRun(p, relayServing(old), CODE)).rejects.toMatchObject({
       code: "invite-outdated",
-      message: "That invite was made by an older mattstack. Ask for a new invite.",
+      message: "That invite was made by an older horsey. Ask for a new invite.",
     });
     expect(readIntent(p)).toBeNull();
     expect(existsSync(join(home, ".mattstack", "orgs", "acme"))).toBe(false);

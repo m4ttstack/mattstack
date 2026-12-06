@@ -416,7 +416,7 @@ describe("createTeam", () => {
       createTeam(p, { name: "Acme", remote: "https://github.com/acme/repo.git", others: false }, new FakeAgeKeySeam(), seams),
     ).rejects.toMatchObject({
       code: "team-already-set-up",
-      message: "This Mac is already set up for the globex team, and mattstack supports one team per machine today",
+      message: "This Mac is already set up for the globex team, and horsey supports one team per machine today",
     });
 
     expect(p.exists(join("/home/x", ".mattstack", "orgs", "acme"))).toBe(false);

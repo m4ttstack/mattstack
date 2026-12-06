@@ -94,9 +94,9 @@ export async function deckStartHint(
 ): Promise<string> {
   const label = await helperLabel(probe, userId);
   if (label) {
-    return `Open the mattstack app, or restart its deck helper with \`launchctl kickstart -k gui/${userId}/${label}\`.`;
+    return `Open the horsey app, or restart its deck helper with \`launchctl kickstart -k gui/${userId}/${label}\`.`;
   }
-  if (bundleRoot) return 'Open or restart the mattstack app; it owns deck.';
+  if (bundleRoot) return 'Open or restart the horsey app; it owns deck.';
   return 'Start it with `deck serve` or install it with `deck setup`.';
 }
 

@@ -22,7 +22,7 @@
     {
       "name": "gate-form",
       "source": "./plugins/gate-form",
-      "description": "Mattstack gates as a form in the pane: pick answers there instead of typing them."
+      "description": "horsey gates as a form in the pane: pick answers there instead of typing them."
     },
     {
       "name": "human-todos",
@@ -37,7 +37,7 @@
     {
       "name": "mattstack",
       "source": "./plugins/mattstack",
-      "description": "The mattstack skills pack: the work orchestrator and pipeline stages, orchestration skills, the review cluster, the GitLab CI forge adapter, and the parameterized-skill primitive with its authoring skill."
+      "description": "The horsey skills pack: the work orchestrator and pipeline stages, orchestration skills, the review cluster, the GitLab CI forge adapter, and the parameterized-skill primitive with its authoring skill."
     },
     {
       "name": "superpowers",

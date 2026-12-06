@@ -173,7 +173,7 @@ describe("setupFinish", () => {
     const d = deps();
     const a = after(undefined, async () => ({ state: "not-installed", bin: "/bin/herdr" }));
     await setupFinish([], {}, d, a);
-    const expected = "herdr did not start: herdr isn't installed. Open mattstack Setup to install it";
+    const expected = "herdr did not start: herdr isn't installed. Open horsey Setup to install it";
     expect(a.warnings).toEqual([expected]);
     expect(a.notified).toEqual([expected]);
   });

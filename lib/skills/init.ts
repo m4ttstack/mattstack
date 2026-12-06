@@ -265,7 +265,7 @@ export const PIPELINE_STAGES = [
 const FORMAT = { formattingOptions: { insertSpaces: true, tabSize: 2 } };
 
 export function packDescription(pack: string): string {
-  return `The ${pack} team pack for mattstack pipelines: the team's verb roster and bindings fragment, plus the domain fills bound to the generic stages.`;
+  return `The ${pack} team pack for horsey pipelines: the team's verb roster and bindings fragment, plus the domain fills bound to the generic stages.`;
 }
 
 const SEED_BINDINGS: Record<string, Record<string, string>> = {

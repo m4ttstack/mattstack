@@ -699,9 +699,9 @@ list; one the user adds anyway reaches this box.
   `deck uninstall` in their own terminal, which refuses while other records
   exist and so comes only after this teardown finishes. The agent never
   runs it.
-- A row whose managed-by column (the fourth) in `deck status` is `rt`: a mattstack app deck
-  manages for the mattstack install, not an app the user registered. Say
-  that the row stays because the mattstack install owns it, and that a
+- A row whose managed-by column (the fourth) in `deck status` is `rt`: a horsey app deck
+  manages for the horsey install, not an app the user registered. Say
+  that the row stays because the horsey install owns it, and that a
   bundled app's row comes back on deck's next start anyway.
 
 ### Relay the 409 message verbatim (deck)
@@ -757,7 +757,7 @@ app's row on the board. Never report it as visibility set.
 - `deck config init` and a bare `deck register` act on the current
   directory, so run `deck config init` from the app directory. This skill
   always passes `--dir <appDir>` to register, so it works from anywhere.
-- Apps are private by default, and mattstack's own apps are never public.
+- Apps are private by default, and horsey's own apps are never public.
   Publish controls visibility only at the
   bound public domain; `<name>.localhost` and `<name>.mattstack` are always
   local to this machine, so a teammate on another machine reaches an app

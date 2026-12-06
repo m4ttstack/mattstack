@@ -42,7 +42,7 @@ test('only a linked mattstack app in dev mode can go live', () => {
   expect(liveRefusal(rec, false)).toBe('live mode only runs in the dev app');
   expect(
     liveRefusal({ ...(rec as object), managedBy: 'user' } as never, true)
-  ).toBe('only mattstack apps can go live');
+  ).toBe('only horsey apps can go live');
   expect(
     liveRefusal({ ...(rec as object), managedBy: 'deck' } as never, true)
   ).toBe('deck itself cannot go live');

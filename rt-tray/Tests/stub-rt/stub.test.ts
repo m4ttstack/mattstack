@@ -619,8 +619,8 @@ test("the solo connect screen draws GitHub and GitLab, both optional, then Claud
   const connect = async () => (await form(dir, "connect", "solo")).sections.connect!;
   const rows = await connect();
   expect(rows.map((r) => [r.id, r.title, r.subtext, r.optional])).toEqual([
-    ["forge", "GitHub", "Optional. Lets mattstack open PRs", true],
-    ["forge.gitlab", "GitLab", "Optional. Lets mattstack open MRs", true],
+    ["forge", "GitHub", "Optional. Lets horsey open PRs", true],
+    ["forge.gitlab", "GitLab", "Optional. Lets horsey open MRs", true],
     ["claude", "Claude", "You know, to do agentic stuff.", false],
     ["fast-browser", "Fast Browser", "Optional. Lets agents drive your real Chrome", true],
   ]);

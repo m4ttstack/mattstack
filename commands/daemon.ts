@@ -1139,7 +1139,7 @@ export async function runWebViewer(
 ): Promise<void> {
   const bin = seams.findLogdy();
   if (!bin) {
-    seams.fail({ title: "rt could not find logdy", why: "It ships with the app, and it was not there or on your PATH.", next: [out.cmd("rt daemon logs --terminal"), " for now, and reinstall mattstack.app"] });
+    seams.fail({ title: "rt could not find logdy", why: "It ships with the app, and it was not there or on your PATH.", next: [out.cmd("rt daemon logs --terminal"), " for now, and reinstall horsey.app"] });
     return seams.exit(1);
   }
 

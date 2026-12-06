@@ -290,7 +290,7 @@ test('header: name, ownership badge, and a new-tab URL only while healthy', asyn
       await dlg.locator('[data-part="modal-title"]').textContent()
     ).toContain('atlas');
     expect(
-      await dlg.getByText('mattstack', { exact: true }).count()
+      await dlg.getByText('horsey', { exact: true }).count()
     ).toBeGreaterThan(0);
     expect(await dlg.getByText('your app', { exact: true }).count()).toBe(0);
     expect(
@@ -300,7 +300,7 @@ test('header: name, ownership badge, and a new-tab URL only while healthy', asyn
 
     dlg = await openSettings(page, 'orbit');
     expect(await dlg.getByText('your app', { exact: true }).count()).toBe(1);
-    expect(await dlg.getByText('mattstack', { exact: true }).count()).toBe(0);
+    expect(await dlg.getByText('horsey', { exact: true }).count()).toBe(0);
     await closeSettings(page, 'orbit');
 
     dlg = await openSettings(page, 'ledger');

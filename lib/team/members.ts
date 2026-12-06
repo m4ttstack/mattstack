@@ -505,7 +505,7 @@ export async function membersRemove(
           manualSteps:
             remote === null
               ? ([] as string[])
-              : [`${handle} can still see the org's repo. Remove them there too, or let mattstack manage access: rt team manage-membership on --team ${slug}`],
+              : [`${handle} can still see the org's repo. Remove them there too, or let horsey manage access: rt team manage-membership on --team ${slug}`],
         };
 
   // A removed member's board must not keep receiving the org's peer traffic.

@@ -54,7 +54,7 @@ test('the roster exercises the states that break layout', () => {
 
   // A real pane title, so the doing() title path renders somewhere.
   expect(byHandle('edie').paneTitle).toBe('Pipeline iteration loop');
-  expect(byHandle('jay').paneTitle).toBe('Boxscore mattstack integration');
+  expect(byHandle('jay').paneTitle).toBe('Boxscore horsey integration');
   // max's title equals its own handle, the deliberate case that exercises
   // doing()'s fallback past a title that merely repeats the handle.
   expect(byHandle('max').paneTitle).toBe('max');

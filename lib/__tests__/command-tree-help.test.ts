@@ -226,6 +226,11 @@ describe("the dispatcher's plain output", () => {
     expect(io.stderr()).toBe("");
   });
 
+  test("root help opens with the horsey wordmark line, and the command stays rt", async () => {
+    await expect(dispatch(fruit(), ["--help"])).rejects.toThrow("exit sentinel");
+    expect(stdout()).toBe("horsey: an agentic application stack for engineers\n\nusage: rt <command>\n\nCommands\nfruit  Work with fruit\n");
+  });
+
   test("a bare branch off a terminal prints the same help on stdout and exits 0", async () => {
     await expect(dispatch(fruit(), ["fruit"])).rejects.toThrow("exit sentinel");
     expect(exitSpy.mock.calls.at(-1)?.[0]).toBe(0);

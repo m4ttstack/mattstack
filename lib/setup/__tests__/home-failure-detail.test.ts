@@ -74,8 +74,8 @@ describe("homeInitRemedy: missing executable", () => {
   // was "Check the error above, then Retry" — true, and unactionable.
   test("names the missing tool and sends the member to reinstall the app that ships it", () => {
     const remedy = homeInitRemedy('error: Executable not found in $PATH: "age-keygen"');
-    expect(remedy).toBe("age-keygen is missing. Reinstall mattstack.app, then Retry");
-    expect(homeInitRemedy('error: Executable not found in $PATH: "sops"')).toBe("sops is missing. Reinstall mattstack.app, then Retry");
+    expect(remedy).toBe("age-keygen is missing. Reinstall horsey.app, then Retry");
+    expect(homeInitRemedy('error: Executable not found in $PATH: "sops"')).toBe("sops is missing. Reinstall horsey.app, then Retry");
   });
 
   // The missing-binary check runs first precisely because this stderr would

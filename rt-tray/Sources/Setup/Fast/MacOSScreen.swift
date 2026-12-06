@@ -10,8 +10,8 @@ struct MacOSScreenBody: View {
     let onAction: FormRowPerform
 
     /// rt sends neither line, so the screen carries P1's own copy.
-    static let subtitle = "mattstack can't do these itself. It notices the moment you do"
-    static let reopenNote = "mattstack reopens itself after Full Disk Access, then carries on"
+    static let subtitle = "horsey can't do these itself. It notices the moment you do"
+    static let reopenNote = "horsey reopens itself after Full Disk Access, then carries on"
 
     var body: some View {
         FastScreen {

@@ -31,7 +31,7 @@ export function deployMode(
   return {
     kind: 'refuse',
     message:
-      "the mattstack app owns deck here and its helper runs the bundle's pinned release, so `bun run deploy` has nothing to replace (in the dev app, the last `deck-dev-shim:` line in ~/.mattstack/deck/logs/deck.err.log says why source is not running; an older pinned release records no runMode, so this can also mean the shim fell back to the pin)",
+      "the horsey app owns deck here and its helper runs the bundle's pinned release, so `bun run deploy` has nothing to replace (in the dev app, the last `deck-dev-shim:` line in ~/.mattstack/deck/logs/deck.err.log says why source is not running; an older pinned release records no runMode, so this can also mean the shim fell back to the pin)",
   };
 }
 

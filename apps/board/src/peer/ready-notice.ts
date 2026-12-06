@@ -156,7 +156,7 @@ export function sendReadyNotice(
     enrolled: deps.enrolled,
   });
   if (recipients.length === 0)
-    return { ok: true, note: 'no teammates on mattstack' };
+    return { ok: true, note: 'no teammates on horsey' };
   const now = deps.now ?? Date.now();
   for (const d of readyNoticeEnvelopes(
     recipients,

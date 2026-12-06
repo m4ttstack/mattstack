@@ -89,11 +89,11 @@ export function link(p: Probes, tool: string, opts: { force?: boolean } = {}, se
   const path = linkPath(p.home, tool);
 
   if (tool === "rt" && isDevModeWrapper(p, path)) {
-    return { ok: false, reason: "dev-mode-owns-rt", detail: `The dev app runs rt for now: ${path} is mattstack-dev.app's source wrapper. Open mattstack.app to switch back.` };
+    return { ok: false, reason: "dev-mode-owns-rt", detail: `The dev app runs rt for now: ${path} is horsey-dev.app's source wrapper. Open horsey.app to switch back.` };
   }
 
   const exec = bundledToolExec(p, tool);
-  if (!exec) return { ok: false, reason: "no-bundle", detail: `mattstack.app does not ship a tool called ${tool}` };
+  if (!exec) return { ok: false, reason: "no-bundle", detail: `horsey.app does not ship a tool called ${tool}` };
 
   const present = isPresent(p, path);
   const ours = present && isOurLink(p, tool);

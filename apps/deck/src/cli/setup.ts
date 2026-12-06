@@ -172,7 +172,7 @@ export async function setup(
 ): Promise<number> {
   if (await bundleHelperOwnsDeck(checkExec, bundleRoot)) {
     io.err(
-      'The mattstack app owns deck through its bundle helper; `deck setup` would install a second supervisor. Nothing was changed.'
+      'The horsey app owns deck through its bundle helper; `deck setup` would install a second supervisor. Nothing was changed.'
     );
     return 1;
   }

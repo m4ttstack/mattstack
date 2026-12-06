@@ -12,10 +12,10 @@ struct UninstallPane: View {
 
     var body: some View {
         Form {
-            Section("Uninstall mattstack") {
+            Section("Uninstall horsey") {
                 Text("Reverses everything the installer did: services, the proxy, ~/.local/bin links and the shell rc block, the editor extension, the Claude Code plugins we added; then moves the app to the Trash.")
                     .font(.callout)
-                Button("Uninstall mattstack…") { Task { await armConfirmation() } }
+                Button("Uninstall horsey…") { Task { await armConfirmation() } }
                     .disabled(running)
                     .accessibilityIdentifier(AXID.settingsUninstall)
                 if let e = model.error { Text(e).font(.caption).foregroundStyle(.red) }
@@ -71,10 +71,10 @@ struct UninstallPane: View {
                         // The model's NeedBroker performs it as the line goes
                         // past; rt turns the recorded outcome into this id's
                         // next step event, which is what reports the result.
-                        progress.append("\(titles[id] ?? id): mattstack is doing this part…")
+                        progress.append("\(titles[id] ?? id): horsey is doing this part…")
                     case .done(let ok, let failedStep):
                         if ok {
-                            progress.append("done — mattstack will quit now")
+                            progress.append("done: horsey will quit now")
                             env.onQuitForUninstall()
                         } else {
                             let id = failedStep ?? ""

@@ -16,7 +16,7 @@ struct SetupHost {
     var openHome: @MainActor (URL) -> Void
     var pasteboard: PasteboardReading
     var joinPollInterval: TimeInterval = 15
-    var windowTitle = "mattstack Setup"
+    var windowTitle = "horsey Setup"
     /// Extra height for what `decorate` adds above the screens.
     var chromeHeight: CGFloat = 0
     var decorate: @MainActor (AnyView) -> AnyView = { $0 }

@@ -1,10 +1,10 @@
 # Gate Form
 
-Gate Form draws mattstack pipeline gates as a form in the pane. You pick answers there instead of typing them.
+Gate Form draws horsey pipeline gates as a form in the pane. You pick answers there instead of typing them.
 
 ## Install
 
-Using mattstack? `gate-form` comes with the mattstack plugin. Nothing else to do.
+Using horsey? `gate-form` comes with the mattstack plugin. Nothing else to do.
 
 On its own:
 

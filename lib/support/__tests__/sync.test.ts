@@ -354,7 +354,7 @@ describe("pulling requests", () => {
     expect(pendingStatuses(db)).toHaveLength(bad.length);
     const told = pendingStatuses(db)[0]!;
     expect(told).toMatchObject({ id: "r0:failed", to: "ada" });
-    expect(JSON.parse(told.body)).toEqual({ requestId: "r0", state: "failed", at: clock, reason: "the host's mattstack could not read your request" });
+    expect(JSON.parse(told.body)).toEqual({ requestId: "r0", state: "failed", at: clock, reason: "the host's horsey could not read your request" });
   });
 
   test("a request that was never sealed is answered failed", async () => {
@@ -362,7 +362,7 @@ describe("pulling requests", () => {
     await sync().pull("request");
     expect(acked).toHaveLength(5);
     expect(listRequests("in", undefined, db)).toEqual([]);
-    expect(JSON.parse(pendingStatuses(db)[2]!.body)).toMatchObject({ requestId: "r2", state: "failed", reason: "the host's mattstack could not read your request" });
+    expect(JSON.parse(pendingStatuses(db)[2]!.body)).toMatchObject({ requestId: "r2", state: "failed", reason: "the host's horsey could not read your request" });
     expect(world.state.opened).toBe(0);
   });
 

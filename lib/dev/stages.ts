@@ -16,7 +16,7 @@ export async function ensureTools(s: DevSeams, pins: DevPins, io: StageIO): Prom
   let tools = await probeDevTools(s.probes, pins);
   for (const t of tools.filter((x) => x.need === "required" && x.state !== "ready")) {
     const command = installCommandFor(t.name, t.wanted);
-    const what = t.state === "too-old" ? `${t.name} ${t.version} is older than the ${t.wanted} mattstack needs` : `${t.name} is not installed`;
+    const what = t.state === "too-old" ? `${t.name} ${t.version} is older than the ${t.wanted} horsey needs` : `${t.name} is not installed`;
     if (t.name === "git" || t.name === "node" || !s.interactive) {
       throw new UserActionableError("dev-tool-missing", what, {}, { next: command });
     }
@@ -38,7 +38,7 @@ export async function ensureTools(s: DevSeams, pins: DevPins, io: StageIO): Prom
       {
         why:
           stillMissing.state === "too-old"
-            ? `The ${stillMissing.name} installed is ${stillMissing.version}, older than the ${stillMissing.wanted} mattstack needs.`
+            ? `The ${stillMissing.name} installed is ${stillMissing.version}, older than the ${stillMissing.wanted} horsey needs.`
             : "Open a new terminal so it can find the new install, then run this again.",
         next: installCommandFor(stillMissing.name, stillMissing.wanted),
       },
@@ -74,7 +74,7 @@ export async function buildRtUi(s: DevSeams, clone: string, tools: DevToolPaths)
 export function requireGh(s: DevSeams): string[] {
   const gh = s.gh();
   if (!gh) {
-    throw new UserActionableError("dev-no-gh", "This app does not include the GitHub command-line tool rt needs", {}, { why: "Reinstall mattstack, then run this again." });
+    throw new UserActionableError("dev-no-gh", "This app does not include the GitHub command-line tool rt needs", {}, { why: "Reinstall horsey, then run this again." });
   }
   return gh;
 }
@@ -84,7 +84,7 @@ export async function findDevRelease(s: DevSeams): Promise<ChosenDevRelease> {
   if (!chosen) {
     throw new UserActionableError(
       "dev-no-dev-zip",
-      "rt could not find a mattstack release with a dev app",
+      "rt could not find a horsey release with a dev app",
       {},
       { why: "Check your internet connection. If you're online, the maintainers have not published one yet." },
     );

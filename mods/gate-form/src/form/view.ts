@@ -326,7 +326,7 @@ function contextPage(form: Form, s: State, view: View, head: L[], ctx: CtxView):
 
 function draw(form: Form, s: State, view: View, ctx?: CtxView): Drawn<Action> {
   // The title rides in the brand bar, so the context and the form get its rows.
-  const head: L[] = [brandBar<Action>(`mattstack · ${form.title}`, view.width, { type: 'hide' }), BLANK]
+  const head: L[] = [brandBar<Action>(`horsey · ${form.title}`, view.width, { type: 'hide' }), BLANK]
   if (s.phase !== 'active' || form.status !== 'open') return { head, page: closedPage(form, s, view), foot: [] }
   const gap = BLANK
   if (isContextPage(s) && form.context && !isConfirm(form)) return contextPage(form, s, view, head, ctx ?? { cap: Number.MAX_SAFE_INTEGER, top: 0 })

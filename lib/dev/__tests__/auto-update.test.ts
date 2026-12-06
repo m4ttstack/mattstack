@@ -328,8 +328,8 @@ describe("createNotifyOnce", () => {
     notifyOnce("2.23.0", "dirtyTree", "Your clone has uncommitted changes.");
     notifyOnce("2.23.0", "dirtyTree", "Your clone has uncommitted changes.");
     expect(sent).toEqual([{
-      title: "A mattstack update is waiting",
-      message: "mattstack-dev 2.23.0 is ready. Your clone has uncommitted changes.",
+      title: "A horsey update is waiting",
+      message: "horsey-dev 2.23.0 is ready. Your clone has uncommitted changes.",
       id: "dev_update:2.23.0:dirtyTree",
     }]);
   });

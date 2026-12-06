@@ -645,7 +645,7 @@ function buttonRow(left, right, width, indent) {
   return line;
 }
 // packages/mod-kit/src/patterns/hideable-pane.tsx
-var DEFAULT_BAND_LABEL = "mattstack waiting";
+var DEFAULT_BAND_LABEL = "horsey waiting";
 async function showPane($, pane, title) {
   const opened = await $.ui.open({ id: pane.id, title, focus: true });
   $.ui.invalidate("ui.render");

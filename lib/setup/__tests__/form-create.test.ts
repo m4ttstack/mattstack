@@ -37,7 +37,7 @@ describe("createRows", () => {
   test("the create section asks for an owner-scoped token with Create token", () => {
     const token = pick(createRows(inputs()), "forge.token");
     expect(token.title).toBe("GitLab");
-    expect(token.subtext).toBe("Lets mattstack reach the team's repo and open MRs");
+    expect(token.subtext).toBe("Lets horsey reach the team's repo and open MRs");
     expect(token.state).toBe("todo");
     expect(token.action).toEqual({
       type: "connect",
@@ -49,7 +49,7 @@ describe("createRows", () => {
     });
 
     const github = pick(createRows(inputs({ forge: GITHUB, rows: new Map([["account.github", accountRow("account.github", "missing", "No GitHub account connected yet")]]) })), "forge.token");
-    expect(github.subtext).toBe("Lets mattstack reach the team's repo and open PRs");
+    expect(github.subtext).toBe("Lets horsey reach the team's repo and open PRs");
     expect(github.action).toMatchObject({ fields: [tokenField("github", "owner")], create: { label: "Create token", url: tokenCreateLink("github", "owner", "github.com").url } });
     expect(github.action && "verb" in github.action).toBe(false);
   });

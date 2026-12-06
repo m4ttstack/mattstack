@@ -69,7 +69,7 @@ private func connectJSON(_ integration: String, _ status: String, _ detail: Stri
     #"{"contract":1,"integration":"\#(integration)","status":"\#(status)","detail":"\#(detail)"}"#
 }
 
-private let slackRow = FormRow(id: "account.slack", title: "Connect Slack", subtext: "Lets mattstack track and post PRs in Slack",
+private let slackRow = FormRow(id: "account.slack", title: "Connect Slack", subtext: "Lets horsey track and post PRs in Slack",
                                state: .todo, detail: "",
                                action: RowAction(type: .oauth, label: "Connect Slack", integration: "slack", verb: ["setup", "slack", "connect"]),
                                waiting: "Finish connecting in your browser")
@@ -101,7 +101,7 @@ let formActionRunnerChecks: [Check] = [
         ]
         let log = EventLog()
         let (runner, _) = await makeRunner(rt, log: log)
-        let row = FormRow(id: "mac.proxy", title: "Fancy URLs", subtext: "Grant mattstack apps permission to use .mattstack",
+        let row = FormRow(id: "mac.proxy", title: "Fancy URLs", subtext: "Grant horsey apps permission to use .mattstack",
                           state: .todo, detail: "", action: RowAction(type: .run, label: "Allow", verb: ["setup", "apply", "--only", "proxy.install"]))
         await runner.perform(row)
         c.expectEqual(rt.calls.map(\.args), [proxyOnly], "streamed once, never run buffered")

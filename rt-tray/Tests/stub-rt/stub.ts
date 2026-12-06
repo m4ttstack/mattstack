@@ -236,7 +236,7 @@ function plan(): unknown {
         { type: "connect", label: "Connect", integration: "gitlab",
           fields: [{ name: "token", label: "Personal access token", secret: true, hint: "api" }],
           alternatives: [],
-          create: { label: "Create a token on GitLab…", url: "https://gitlab.example.com/-/user_settings/personal_access_tokens?name=mattstack&scopes=api" } }),
+          create: { label: "Create a token on GitLab…", url: "https://gitlab.example.com/-/user_settings/personal_access_tokens?name=horsey&scopes=api" } }),
   ];
   if (scenario === "solo") {
     const soloForge = (forge: "github" | "gitlab", note: string) =>
@@ -316,7 +316,7 @@ const STEPS = [
 // so the app's confirmation sheet and its progress list can never disagree.
 function uninstallActions(): { id: string; title: string; kind: "rt" | "app" | "privileged" }[] {
   return [
-    { id: "deck.managed-remove", title: "Remove mattstack's apps from deck", kind: "rt" },
+    { id: "deck.managed-remove", title: "Remove horsey's apps from deck", kind: "rt" },
     { id: "services.unregister", title: "Stop and remove the rt daemon and deck services", kind: "app" },
     { id: "proxy.remove", title: "Remove the local HTTPS proxy (admin prompt)", kind: "privileged" },
     { id: "path.unlink", title: "Remove ~/.local/bin links", kind: "rt" },
@@ -324,7 +324,7 @@ function uninstallActions(): { id: string; title: string; kind: "rt" | "app" | "
     { id: "extension.uninstall", title: "Uninstall rt's editor extensions", kind: "rt" },
     { id: "plugins.uninstall", title: "Uninstall the mattstack plugins from Claude Code", kind: "rt" },
     ...(args.includes("--delete-data") ? [{ id: "data", title: "Delete ~/.mattstack (settings, state, logs)", kind: "rt" as const }] : []),
-    { id: "app.trash", title: "Move mattstack.app to the Trash", kind: "rt" },
+    { id: "app.trash", title: "Move horsey.app to the Trash", kind: "rt" },
   ];
 }
 
@@ -931,7 +931,7 @@ else if (a0 === "apps" && a1 === "list") emit({ apps: [
 ] });
 else if (a0 === "apps" && (a1 === "enable" || a1 === "disable")) emit({ name: a2, enabled: a1 === "enable" });
 else if (a0 === "team" && a1 === "invite") emit({ code: "ABCD-EFGH-IJKL-MNOP-QRST-UVWX-YZ23-4567", expiresAt: "2026-08-28T00:00:00Z",
-  pasteBlock: "Install mattstack from https://github.com/m4ttstack/mattstack/releases, then open mattstack://join/ABCD-EFGH-IJKL-MNOP-QRST-UVWX-YZ23-4567 or paste the code into Setup → Join a team.",
+  pasteBlock: "Install horsey from https://github.com/m4ttstack/mattstack/releases, then open mattstack://join/ABCD-EFGH-IJKL-MNOP-QRST-UVWX-YZ23-4567 or paste the code into Setup → Join a team.",
   forgeAccess: "granted", manualSteps: [], link: "https://mattstack.dev/join#ABCD-EFGH-IJKL-MNOP-QRST-UVWX-YZ23-4567" });
 else if (a0 === "uninstall" && args.includes("--dry-run")) emit({ actions: uninstallActions() });
 else if (a0 === "uninstall") {

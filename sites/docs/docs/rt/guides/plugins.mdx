@@ -156,7 +156,7 @@ If your editor shows red squiggles in a plugin folder, run `bun install` in that
 
 ## Letting an agent build your plugin
 
-The horsey app ships an agent skill, `rt:create-plugin`, that teaches a coding agent the full authoring loop (scaffold, manifest, handlers, validate, run). Setup links it into `~/.claude/skills/` for Claude Code. For another harness, symlink or copy the skill folder (`/Applications/mattstack.app/Contents/Helpers/skills/rt/rt-create-plugin/`, or `skills/rt-create-plugin/` in the rt repo) into wherever it discovers skills, e.g. `~/.cursor/skills/` for Cursor. Then ask your agent for the command you want, e.g. "create an rt plugin that adds a `standup` command".
+The horsey app ships an agent skill, `rt:create-plugin`, that teaches a coding agent the full authoring loop (scaffold, manifest, handlers, validate, run). Setup links it into `~/.claude/skills/` for Claude Code. For another harness, symlink or copy the skill folder (`/Applications/horsey.app/Contents/Helpers/skills/rt/rt-create-plugin/`, or `skills/rt-create-plugin/` in the rt repo) into wherever it discovers skills, e.g. `~/.cursor/skills/` for Cursor. Then ask your agent for the command you want, e.g. "create an rt plugin that adds a `standup` command".
 
 ## Trust model
 

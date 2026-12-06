@@ -212,7 +212,7 @@ test("sections: mattstack-managed apps get their own titled section above 'your 
   const out = sections(makeData({ apps: [mine, product] }));
   expect(out[0]).toEqual({
     key: 'mattstack',
-    title: 'mattstack',
+    title: 'horsey',
     rows: [product],
   });
   expect(out[1]).toEqual({ key: 'apps', title: 'your apps', rows: [mine] });
@@ -479,10 +479,10 @@ test('removeFailure: a refusal carries the API message verbatim, escape hatch in
     removeFailure('board', 409, {
       error: 'managed',
       message:
-        'Managed by mattstack: remove it anyway with `deck remove board --force`',
+        'Managed by horsey: remove it anyway with `deck remove board --force`',
     })
   ).toBe(
-    'Managed by mattstack: remove it anyway with `deck remove board --force`'
+    'Managed by horsey: remove it anyway with `deck remove board --force`'
   );
   expect(removeFailure('ghost', 404, { error: 'unknown app' })).toBe(
     'unknown app'

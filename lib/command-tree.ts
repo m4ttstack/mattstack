@@ -581,10 +581,13 @@ function listing(visible: [string, CommandNode][]): Block {
   return out.table(visible.map(([name, sub]) => [out.strong(name), out.dim(sub.description)]));
 }
 
+const ROOT_TAGLINE = "an agentic application stack for engineers";
+
 async function branchHelp(tree: Record<string, CommandNode>, breadcrumb: string[], root: Record<string, CommandNode>): Promise<Block[]> {
   const node = nodeAtPath(root, breadcrumb.slice(1));
   const visible = await visibleEntries(tree, breadcrumb);
   return [
+    ...(breadcrumb.length === 1 ? [out.kv("horsey", ROOT_TAGLINE), out.blank()] : []),
     out.kv("usage", `${breadcrumb.join(" ")} <command>`),
     ...(node?.description ? [out.paragraph(node.description)] : []),
     ...(visible.length ? [out.section("Commands", undefined, listing(visible))] : []),

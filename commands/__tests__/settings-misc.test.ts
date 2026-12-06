@@ -25,7 +25,7 @@ afterEach(() => {
 
 test("test-push with no app running is an off line, not a failure", async () => {
   await sendTestPushNotification();
-  expect(cap.stdout()).toBe("[off] The mattstack app is not running  open it, then try again\n");
+  expect(cap.stdout()).toBe("[off] The horsey app is not running  open it, then try again\n");
   expect(cap.stderr()).toBe("");
   expect(process.exitCode ?? 0).toBe(0);
 });

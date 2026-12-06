@@ -44,7 +44,7 @@ struct DevLoginSheet: View {
             Text(DevLoginSheetCopy.title(replacing: replacing)).font(.headline)
             if let fixedOrigin {
                 if case .invalid(let why) = validated {
-                    Text("mattstack can't save a login for \(fixedOrigin). \(why)")
+                    Text("horsey can't save a login for \(fixedOrigin). \(why)")
                         .foregroundStyle(.red)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier(AXID.devLoginSheetInvalid)

@@ -14,17 +14,17 @@ describe("versionBanner", () => {
 
   test("a prod rt names mattstack.app and its binary", () => {
     expect(versionBanner("2.14.0", "prod", "prod", where)).toBe(
-      "rt 2.14.0\nprod  mattstack.app · /Applications/mattstack.app/Contents/Helpers/rt",
+      "rt 2.14.0\nprod  horsey.app · /Applications/mattstack.app/Contents/Helpers/rt",
     );
   });
 
   test("a dev rt run from source names mattstack-dev.app and the checkout", () => {
-    expect(versionBanner("dev", "dev", "dev", where)).toBe("rt dev\ndev  mattstack-dev.app · /src/mattstack");
+    expect(versionBanner("dev", "dev", "dev", where)).toBe("rt dev\ndev  horsey-dev.app · /src/mattstack");
   });
 
   test("a compiled rt launched as dev names its binary, not a checkout", () => {
     expect(versionBanner("2.14.0", "dev", "prod", where)).toBe(
-      "rt 2.14.0\ndev  mattstack-dev.app · /Applications/mattstack.app/Contents/Helpers/rt",
+      "rt 2.14.0\ndev  horsey-dev.app · /Applications/mattstack.app/Contents/Helpers/rt",
     );
   });
 });
