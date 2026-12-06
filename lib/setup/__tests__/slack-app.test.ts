@@ -175,6 +175,22 @@ function createAppDeps(opts: CreateAppDepsOpts = {}): ConnectDeps & { lines: str
 }
 
 describe("setupSlackCreateApp", () => {
+  test("names the new Slack app horsey (<slug>)", async () => {
+    let posted = "";
+    const deps = createAppDeps({
+      fetch: async (url, init) => {
+        if (url !== "https://slack.com/api/apps.manifest.create") return { status: 0, body: "", headers: {} };
+        posted = init?.body ?? "";
+        return MANIFEST_CREATE_OK;
+      },
+      writeSetting: () => {},
+    });
+
+    await setupSlackCreateApp(["--json"], {}, deps);
+
+    expect(JSON.parse(posted).manifest.display_information.name).toBe("horsey (acme)");
+  });
+
   test("posts the manifest, MERGES mattstack.integrations.slack (forge/linear survive), and writes both team secrets before the settings write", async () => {
     const callOrder: string[] = [];
     const teamSecretWrites: unknown[][] = [];

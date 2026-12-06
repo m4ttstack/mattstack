@@ -1595,7 +1595,7 @@ describe("createApplyContext: a terminal run asks the app's routes directly", ()
     expect(events.some((e) => e.event === "need")).toBe(false);
   });
 
-  test("with no app running it answers no-app at once, which the step turns into open mattstack.app and retry", async () => {
+  test("with no app running it answers no-app at once, which the step turns into open horsey.app and retry", async () => {
     const noTray: ReturnType<typeof fakeTray> = async () => ({ status: 0, json: null });
     const { ctx, events } = await terminalCtx(noTray);
 

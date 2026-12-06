@@ -127,9 +127,9 @@ export function unreviewed(area: Area): Candidate[] {
 if (import.meta.main) {
   const args = process.argv.slice(2);
   const areaIdx = args.indexOf("--area");
-  const picked = areaIdx >= 0 ? args[areaIdx + 1] : undefined;
-  if (picked && !AREAS.includes(picked as Area)) {
-    console.error(`unknown area ${picked}; areas: ${AREAS.join(", ")}`);
+  const picked = areaIdx >= 0 ? (args[areaIdx + 1] ?? "") : undefined;
+  if (picked !== undefined && !AREAS.includes(picked as Area)) {
+    console.error(`${picked ? `unknown area ${picked}` : "--area needs a value"}; areas: ${AREAS.join(", ")}`);
     process.exit(2);
   }
   const areas = picked ? [picked as Area] : [...AREAS];

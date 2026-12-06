@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { childEnv } from "../../lib/subprocess.ts";
 import { candidates, isCandidate, isCandidateLine } from "../horsey-copy-candidates.ts";
 
 describe("isCandidate", () => {
@@ -54,6 +55,14 @@ describe("isCandidateLine", () => {
   test("a code comment is skipped, and a prose line counts without quotes", () => {
     expect(isCandidateLine("lib/x.ts", "// mattstack is not open")).toBe(false);
     expect(isCandidateLine("docs/x.md", "mattstack runs your agents")).toBe(true);
+  });
+});
+
+describe("cli", () => {
+  test("a bare --area exits 2 like an unknown area", () => {
+    const r = Bun.spawnSync(["bun", "scripts/horsey-copy-candidates.ts", "--area"], { env: childEnv() });
+    expect(r.exitCode).toBe(2);
+    expect(r.stderr.toString()).toContain("areas: tray, setup, cli, apps, plugins, docs");
   });
 });
 
