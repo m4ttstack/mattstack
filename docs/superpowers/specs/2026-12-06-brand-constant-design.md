@@ -280,14 +280,29 @@ and go on the allowlist.
 Plan 3's text sweep (PR #1332) already found and classified every site:
 product name, repo name, identity, history. Its candidate list and allowlists
 are the inventory for this conversion; the difference is that each product
-site becomes a brand read instead of the literal "horsey". On that branch,
+site becomes a brand read instead of the literal "horsey". On plan 3's branch,
 `bun scripts/horsey-copy-candidates.ts --area <tray|setup|cli|apps|packages|plugins|docs>`
 prints every line naming mattstack that is not allowlisted, the allowlists
 (`scripts/horsey-copy-allowlist/*.txt`) group the kept lines under reasons
 (plugin name, repo name, file names, keys, hosts, fork labels), and main's
-copy of a swept line is `git show c339d42:<path>`. User-visible copy
-stays exactly as it reads today ("mattstack"), so the conversion changes no
-behavior: the brand says mattstack.
+copy of a swept line is `git show c339d42:<path>`.
+
+User-visible copy that says mattstack today stays exactly as it reads, so for
+it the conversion changes no behavior. The one visible change is the horsey
+copy below, which goes back to mattstack.
+
+**Copy that already says horsey on main.** The site redesign (#1324) put
+"horsey" in the docs site (`sites/docs/docusaurus.config.ts` title and about
+33 pages), the home site (`sites/home`: `index.html`, `join/`, `holding/`,
+`horsey.css`), and the tray's menu bar icon label
+(`rt-tray/Sources/AppDelegate.swift`, `accessibilityDescription`). Neither site
+is deployed until the next release. These read the brand too (Matt,
+2026-12-06), so they say "mattstack" until a name is picked: the docs site
+through the brand import and its MDX component, `sites/home` through its build
+step (`sites/home/build.sh`) or, where a page has none, as plain text the
+rebrand rewrites. The horse artwork stays; only the name text changes. File
+names such as `horsey.css` and asset paths under `brand/horsey/` keep their
+names, as asset paths do.
 
 ### The guard at landing
 
