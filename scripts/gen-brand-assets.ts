@@ -18,7 +18,8 @@ export const EXPORTS = join(ROOT, 'brand/horsey/exports');
 export const TRAY = join(ROOT, 'rt-tray');
 export const SITE = join(ROOT, 'sites/home');
 
-export const TILE = '#f4f2ee';
+/** The tile's vertical gradient, top to bottom: warm cream into a cool mist. */
+export const TILE = { top: '#f6f4f0', bottom: '#dde2e8' };
 const VISOR = '#3a424c';
 
 /** The dev flavor turns the cyan family amber; the mane, visor and eyes keep their colours. */
@@ -102,7 +103,9 @@ export function appIcon(px: number, art: ArtName, scale: number, dev = false): s
   const svg = inner(master(art));
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${px} ${px}" width="${px}" height="${px}">` +
-    `<rect x="${offset}" y="${offset}" width="${size}" height="${size}" rx="${rx}" fill="${TILE}"/>` +
+    `<defs><linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">` +
+    `<stop offset="0" stop-color="${TILE.top}"/><stop offset="1" stop-color="${TILE.bottom}"/></linearGradient></defs>` +
+    `<rect x="${offset}" y="${offset}" width="${size}" height="${size}" rx="${rx}" fill="url(#tile)"/>` +
     `<g transform="translate(${x} ${y}) scale(${scale})" shape-rendering="crispEdges">${dev ? toDev(svg) : svg}</g></svg>`
   );
 }
