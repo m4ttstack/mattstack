@@ -206,7 +206,7 @@ lib/skills/sync.ts:import { mattstackFloor } from "../setup/mattstack-floor.ts";
 lib/team/team-pack-path.ts:if (basename(teamsDir) !== "teams" || basename(dirname(teamsDir)) !== "mattstack") return null;
 # the clone folder rt dev setup makes, named mattstack until plan 4 decides
 lib/dev/setup.ts:return join(expandHome(s.probes, root), "mattstack");
-lib/dev/setup.ts:"Your repo folder already has a mattstack folder that is not a horsey clone",
+lib/dev/setup.ts:"Your repo folder already has a mattstack folder that is not a clone of the mattstack repo",
 # names the mattstack plugin, by role
 lib/engine-floor.ts:return plugin === "mattstack" ? "The mattstack plugin" : plugin;
 
@@ -214,3 +214,13 @@ lib/engine-floor.ts:return plugin === "mattstack" ? "The mattstack plugin" : plu
 lib/release/verify.ts:return { id, label, status: "stale", detail: `missing assets: ${missing.join(", ")}. The rt:mattstack-release skill finishes them by hand.` };
 # names a CI job (plugin-mattstack)
 lib/command-tree-def.ts:{ name: "Strict", flag: "--strict", type: "boolean", default: false, hint: "Fail the exit code on mcp lint hits (the plugin-mattstack CI job uses this; rt skills sync applies it to a pack whose plugin.json sets strictLint)" },
+# names the source repo (m4ttstack/mattstack), which keeps its name for now
+lib/dev/setup.ts:throw new UserActionableError("dev-no-repo-root", "This Mac has no repo folder chosen yet", {}, { why: "rt clones the mattstack repo into it.", next: "rt setup repo-root set <folder>" });
+lib/dev/setup.ts:await stage("Check you can push to the mattstack repo", async (io) => {
+lib/dev/setup.ts:throw new UserActionableError("dev-no-push-access", "You can't push to the mattstack repo yet", {}, { why: "Ask the mattstack repo's maintainers to add you as a collaborator." });
+lib/dev/setup.ts:throw new UserActionableError("dev-access-unreadable", "rt could not check your access to the mattstack repo", {}, { why: "GitHub did not answer.", log: push.stderr || push.stdout, next: "rt dev setup" });
+lib/dev/setup.ts:return { status: "done", title: "You can push to the mattstack repo" };
+lib/dev/setup.ts:await stage("Clone the mattstack repo", async (io) => {
+lib/dev/setup.ts:if (r.code !== 0) throw new UserActionableError("dev-clone-failed", "Cloning the mattstack repo failed", {}, { log: r.stderr || r.stdout });
+lib/dev/setup.ts:return { status: "done", title: "Cloned the mattstack repo", hint: dir };
+lib/dev/update.ts:"Your mattstack repo clone is gone",

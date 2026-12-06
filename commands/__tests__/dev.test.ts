@@ -20,7 +20,7 @@ describe("rt dev", () => {
   });
 
   test("setup summary names the way back and the Rebuild limit", () => {
-    const text = renderPlain(devSetupBlocks({ kind: "done", clone: "/c/mattstack", stages: [{ status: "done", title: "Cloned horsey" }] }, () => "/Applications/mattstack.app"));
+    const text = renderPlain(devSetupBlocks({ kind: "done", clone: "/c/mattstack", stages: [{ status: "done", title: "Cloned the mattstack repo" }] }, () => "/Applications/mattstack.app"));
     expect(text).toContain('open "/Applications/mattstack.app"');
     expect(text).toContain("Rebuild");
   });
@@ -73,11 +73,11 @@ describe("rt dev", () => {
 
   test("a policy refusal is a refused note with its next command", () => {
     const f = failureBlocks(
-      new UserActionableError("dev-no-push-access", "You can't push to horsey yet", {}, { why: "Ask the horsey maintainers to add you as a collaborator.", next: "rt dev setup" }),
+      new UserActionableError("dev-no-push-access", "You can't push to the mattstack repo yet", {}, { why: "Ask the mattstack repo's maintainers to add you as a collaborator.", next: "rt dev setup" }),
     );
     if (!f.note || f.status !== "refused") throw new Error("expected a refusal");
     const text = renderPlain(f.blocks);
-    expect(text).toContain("You can't push to horsey yet");
+    expect(text).toContain("You can't push to the mattstack repo yet");
     expect(text).toContain("rt dev setup");
   });
 
@@ -98,7 +98,7 @@ describe("rt dev", () => {
   test.each([
     ["dev-no-repo-root", "This Mac has no repo folder chosen yet", "rt setup repo-root set <folder>"],
     ["dev-tool-missing", "go is not installed", "open https://go.dev/dl/"],
-    ["dev-clone-missing", "Your horsey clone is gone", "rt dev setup"],
+    ["dev-clone-missing", "Your mattstack repo clone is gone", "rt dev setup"],
   ])("%s is a needs-you note with its next command, not a failure", (code, message, next) => {
     const f = failureBlocks(new UserActionableError(code, message, {}, { next }));
     if (!f.note || f.status !== "needs-you") throw new Error("expected a needs-you note");
@@ -114,9 +114,9 @@ describe("rt dev", () => {
 
   test("a failure shows the last lines of the child's output, with urls stripped", () => {
     const log = ["line 1", "line 2", "line 3", "line 4", "line 5", "fatal: could not read from https://user:tok@github.com/x.git", "line 7"].join("\n");
-    const f = failureBlocks(new UserActionableError("dev-clone-failed", "Cloning horsey failed", {}, { log }));
+    const f = failureBlocks(new UserActionableError("dev-clone-failed", "Cloning the mattstack repo failed", {}, { log }));
     if (f.note) throw new Error("expected a failure, not a note");
-    expect(f.failure.title).toBe("Cloning horsey failed");
+    expect(f.failure.title).toBe("Cloning the mattstack repo failed");
     const text = renderPlain(f.after);
     expect(text).toContain("line 7");
     expect(text).not.toContain("line 1");

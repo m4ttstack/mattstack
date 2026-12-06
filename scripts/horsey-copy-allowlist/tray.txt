@@ -24,3 +24,5 @@ rt-tray/Sources/Setup/Fast/RestoreScreen.swift:FastField("janedoe/mattstack-home
 rt-tray/Sources/Setup/TestDrive/TestDriveController.swift:private static let rootPrefix = "mattstack-test-drive-"
 rt-tray/Sources/Window/MattstackWindowController.swift:private let frameAutosaveName = "mattstack-window"
 rt-tray/Sources/Window/WebViewStore.swift:return "mattstack-shell/\(version)"
+# names the source repo (m4ttstack/mattstack), which keeps its name for now
+rt-tray/Sources-core/Setup/TestDrive.swift:public static let noStub = "Needs a clone of the mattstack repo and bun on this Mac"

@@ -196,9 +196,9 @@ describe("runDevSetup", () => {
     await runDevSetup(seams, order);
     expect(titles).toEqual([
       "Check your tools",
-      "Check you can push to horsey",
+      "Check you can push to the mattstack repo",
       "Find the dev app",
-      "Clone horsey",
+      "Clone the mattstack repo",
       "Build your clone",
       "Point rt at your clone",
       "Install the dev app",
@@ -240,7 +240,7 @@ describe("runDevSetup", () => {
 
   test("a folder holding something else is a refusal", async () => {
     const { seams, probes } = world({ clone: "other" });
-    await expect(runDevSetup(seams, runner)).rejects.toMatchObject({ code: "dev-clone-path-taken", message: "Your repo folder already has a mattstack folder that is not a horsey clone" });
+    await expect(runDevSetup(seams, runner)).rejects.toMatchObject({ code: "dev-clone-path-taken", message: "Your repo folder already has a mattstack folder that is not a clone of the mattstack repo" });
     expect(cloned(probes)).toBe(false);
   });
 
@@ -302,7 +302,7 @@ describe("runDevSetup", () => {
     const { seams, probes } = world({ ghLoggedIn: false });
     const { runner: r, paused } = recordingRunner();
     await expect(runDevSetup(seams, r)).rejects.toMatchObject({ code: "dev-gh-login" });
-    expect(paused).toContain("Check you can push to horsey");
+    expect(paused).toContain("Check you can push to the mattstack repo");
     expect(cmds(probes)).toContain(`${GH[0]} auth login --git-protocol https --web`);
   });
 
@@ -383,7 +383,7 @@ describe("runDevSetup resumes a partial setup", () => {
     const { r, endings } = recording();
     await runDevSetup(seams, r);
     expect(cloned(probes)).toBe(false);
-    expect(endings["Clone horsey"]).toBe("skipped");
+    expect(endings["Clone the mattstack repo"]).toBe("skipped");
   });
 
   test("a stored source path that is the clone skips pointing rt at it", async () => {
