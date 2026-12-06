@@ -43,14 +43,14 @@ export const ART = {
 export type ArtName = keyof typeof ART;
 
 /**
- * The full logo spans 82.5% of the tile at the large sizes; the small sizes
- * use the head marks.
+ * The full logo spans about 82.5% of the tile from 128 up (128 is the Dock's
+ * size); below that it cannot land on whole pixels, so the head marks take over.
  */
 export const ICON_SIZES: { px: number; art: ArtName; scale: number }[] = [
   { px: 1024, art: 'logo', scale: 8 },
   { px: 512, art: 'logo', scale: 4 },
   { px: 256, art: 'logo', scale: 2 },
-  { px: 128, art: 'mark32', scale: 3 },
+  { px: 128, art: 'logo', scale: 1 },
   { px: 64, art: 'mark16', scale: 3 },
   { px: 32, art: 'mark16', scale: 1 },
   { px: 16, art: 'mark16', scale: 1 },

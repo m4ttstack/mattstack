@@ -236,10 +236,10 @@ that runs from cream #f6f4f0 at the top to mist #dde2e8 at the bottom (Matt,
 (#34405a to #222b3f) with a cream #f4f1eb mane, as Stable's icon does
 (Matt, 2026-12-05). The tile
 sits in the macOS icon margin (824 of 1024 px), and the full logo spans
-82.5% of the tile at the large sizes: 8x at 1024, 4x at 512 and 2x at 256
-(Matt picked the proportion in a mock). The small sizes use the head marks:
-the 32 px mark at 3x for 128, and the 16 px mark at 3x for 64 and at 1x for
-32 and 16; at 16 the tile fills the canvas. `scripts/gen-brand-assets.ts`
+82.5% of the tile at the large sizes: 8x at 1024, 4x at 512, 2x at 256 and
+1x at 128, the size the Dock draws (Matt picked the proportion in a mock, and
+the full horse at 128 on 2026-12-05). The small sizes use the head mark: the
+16 px mark at 3x for 64 and at 1x for 32 and 16; at 16 the tile fills the canvas. `scripts/gen-brand-assets.ts`
 renders `AppIcon.icns`, the menu bar images and `brand/horsey/exports/app-icon/`
 from the pixel masters in `brand/horsey/logos/` (rewritten 2026-12-04). The
 site's favicons and apple-touch icon are drawn by hand and the script

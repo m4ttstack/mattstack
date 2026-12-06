@@ -1,91 +1,45 @@
 import MattstackCore
 import SwiftUI
 
-/// Every animation knob in one place: a follow-up tweak-by-eye pass is a
-/// one-line edit here, never a hunt through the view body.
 enum SplashTuning {
-    // Assembly order is bottom-up (like objects landing in a pile): the
-    // bottom layer starts falling first and settles first, the top layer
-    // (the diamond) starts last and lands last, completing the stack.
-    static let bottomLayerDelay: Double = 0
-    static let middleLayerDelay: Double = 0.12
-    static let topLayerDelay: Double = 0.24
-
-    // Higher resting position -> greater start offset, so every layer falls
-    // the same "distance per unit time" feel despite the staggered start.
-    static let bottomLayerStartOffset: CGFloat = -60
-    static let middleLayerStartOffset: CGFloat = -90
-    static let topLayerStartOffset: CGFloat = -120
-
-    // response ~0.45 / damping ~0.72 with the delays above settles the last
-    // (top) layer around 1s: tight enough for "no lazy float" but no longer
-    // the snappier <500ms feel of an earlier pass.
-    static let springResponse: Double = 0.45
-    static let springDamping: Double = 0.72
-
+    static let horseWidth: CGFloat = 240
     static let dismissFadeDuration: Double = 0.25
-
-    // The shortest time the splash is on screen: the animation's own length.
-    // WindowModel holds it past this until deck is ready.
-    // animationSettleDuration is a best-visual-estimate of when the drop-in
-    // finishes, not something derived from the spring math -- if a future
-    // eye-check says the animation actually settles earlier or later, this
-    // is the one number to move.
-    static let animationSettleDuration: Double = 1.0
-    // Long enough that the settled mark registers as a finished thing rather
-    // than something cut off mid-drop; a full second of it read as a stall.
+    static let animationSettleDuration = SplashTiming.settle(lastRevealDelay: SplashHorse.layers.compactMap(\.reveal).max() ?? 0)
+    // Long enough that the finished horse registers before the window takes over.
     static let postSettleHold: Double = 0.3
     static var minimumVisibleDuration: Double { animationSettleDuration + postSettleHold }
 }
 
-private let splashBackground = Color(red: 0x16 / 255.0, green: 0x16 / 255.0, blue: 0x1e / 255.0)
-
-// make-icon.swift's own per-flavor accent (prodPalette.fg / devPalette.fg):
-// one color per flavor, used for both the "m" and the layers glyph there,
-// so the splash mark matches the real app icon exactly rather than an
-// approximation.
-private let prodMarkColor = Color(red: 0xff / 255.0, green: 0x6b / 255.0, blue: 0x9d / 255.0)
-private let devMarkColor = Color(red: 0xff / 255.0, green: 0xb3 / 255.0, blue: 0x47 / 255.0)
-
-// Proportions lifted from make-icon.swift's renderSlot (fontSize = size *
-// 0.40, glyphSide = size * 0.30, gap = size * 0.06 -> same 0.40:0.30:0.06
-// ratio here, scaled up for a hero-sized splash mark instead of a favicon).
-private let markFontSize: CGFloat = 56
-private let glyphSide: CGFloat = 42
-private let markGap: CGFloat = 8
-private let glyphStrokeWidth: CGFloat = glyphSide * 2 / 24
-private let spinnerGap: CGFloat = 18
-// A regular-size spinner's own side, so the overlay can push it clear of the glyph.
-private let spinnerSide: CGFloat = 32
-private let unreachableGap: CGFloat = 28
-private let unreachableWidth: CGFloat = 420
-
-/// The Lucide "layers" glyph make-icon.swift strokes beside the "m": a
-/// closed diamond (the top layer) over two open chevrons (the layers
-/// beneath it peeking out), all in the same 24x24 box, round caps/joins.
-/// Point coordinates copied verbatim from `drawLayersGlyph` in
-/// make-icon.swift; SwiftUI's Path is already y-down like the source SVG,
-/// so (unlike that CoreGraphics version) no y-flip is needed here.
-private enum LayersGlyph {
-    static let diamond: [(CGFloat, CGFloat)] = [(12, 2.5), (21.8, 7.0), (12, 11.5), (2.2, 7.0)]
-    static let midChevron: [(CGFloat, CGFloat)] = [(2.2, 12.3), (12, 16.8), (21.8, 12.3)]
-    static let bottomChevron: [(CGFloat, CGFloat)] = [(2.2, 17.3), (12, 21.8), (21.8, 17.3)]
+private func hex(_ v: UInt32) -> Color {
+    Color(red: Double((v >> 16) & 0xff) / 255, green: Double((v >> 8) & 0xff) / 255, blue: Double(v & 0xff) / 255)
 }
 
-private struct GlyphPolyline: Shape {
-    let points: [(CGFloat, CGFloat)]
-    let closed: Bool
+/// brand/horsey/tokens.json: the logo group, the beige page and brand-ink.
+private enum SplashColors {
+    static let lightGround = hex(0xf4f2ee)
+    static let darkGround = hex(0x0e1116)
+    static let lightInk = hex(0x3a424c)
+    static let signal = hex(0x46d2e4)
+    static let devAmber = hex(0xffb347)
 
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        let mapped = points.map { CGPoint(x: $0.0 / 24 * rect.width, y: $0.1 / 24 * rect.height) }
-        guard let first = mapped.first else { return path }
-        path.move(to: first)
-        for point in mapped.dropFirst() { path.addLine(to: point) }
-        if closed { path.closeSubpath() }
-        return path
+    static func fill(_ role: SplashHorse.Role, dev: Bool) -> Color {
+        switch role {
+        case .mane: return hex(0x4a5460)
+        case .visor: return hex(0x3a424c)
+        case .eye: return hex(0xf4f1eb)
+        case .body: return hex(dev ? 0xffb347 : 0x20c3d8)
+        case .bodyShade: return hex(dev ? 0xc7802a : 0x148da0)
+        case .streak: return hex(dev ? 0xff9f43 : 0x21cabc)
+        case .sparkle: return hex(dev ? 0xf2b632 : 0x38d394)
+        }
     }
 }
+
+private let dotSide: CGFloat = 9
+private let dotSpacing: CGFloat = 8
+private let dotsGap: CGFloat = 22
+private let unreachableGap: CGFloat = 28
+private let unreachableWidth: CGFloat = 420
 
 /// The mark's own center, so the splash can hold the mark at the window's
 /// center while the Can't-reach panel stacks below it.
@@ -100,75 +54,135 @@ struct SplashView: View {
     let content: SplashContent
     let retry: () -> Void
     let restartDeck: (() -> Void)?
-    @State private var play = false
+    @Environment(\.colorScheme) private var scheme
 
-    private var markColor: Color { BundleFlavor.isDevBuild ? devMarkColor : prodMarkColor }
-    private var strokeStyle: StrokeStyle { StrokeStyle(lineWidth: glyphStrokeWidth, lineCap: .round, lineJoin: .round) }
+    private var dev: Bool { BundleFlavor.isDevBuild }
 
     var body: some View {
         ZStack(alignment: Alignment(horizontal: .center, vertical: .markCenter)) {
-            splashBackground.ignoresSafeArea()
+            (scheme == .dark ? SplashColors.darkGround : SplashColors.lightGround).ignoresSafeArea()
             VStack(spacing: unreachableGap) {
                 mark
                     .alignmentGuide(.markCenter) { $0[VerticalAlignment.center] }
                 if case .unreachable(let reason) = content {
-                    UnreachablePanel(reason: reason, retry: retry, restartDeck: restartDeck)
+                    UnreachablePanel(reason: reason, retry: retry, restartDeck: restartDeck,
+                                     ink: scheme == .dark ? .white : SplashColors.lightInk)
                         .frame(width: unreachableWidth)
                         .transition(.opacity)
                 }
             }
             .animation(.easeOut(duration: 0.2), value: content)
         }
-        // The background is the same dark in both appearances, so the
-        // spinner and the Retry button need their dark variants.
-        .environment(\.colorScheme, .dark)
-        .onAppear { play = true }
+        .overlay(alignment: .topTrailing) {
+            if dev { DevBadge().padding(.top, 14).padding(.trailing, 16) }
+        }
     }
 
-    /// The spinner rides in an overlay so its arrival never moves the mark.
+    /// The waiting pixels ride in an overlay so their arrival never moves the horse.
     private var mark: some View {
-        HStack(spacing: markGap) {
-            // make-icon.swift draws "m" in a monospace font (SF
-            // Mono / Menlo fallback), not the system UI font.
-            Text("m")
-                .font(.system(size: markFontSize, weight: .regular, design: .monospaced))
-                .foregroundColor(markColor)
-            layersGlyph
+        SplashHorseView(dev: dev)
+            .frame(width: SplashTuning.horseWidth,
+                   height: SplashTuning.horseWidth * SplashHorse.canvas.height / SplashHorse.canvas.width)
+            .overlay(alignment: .bottom) {
+                if content == .markWithSpinner {
+                    WaitingPixels(dev: dev)
+                        .offset(y: dotsGap + dotSide)
+                        .transition(.opacity)
+                }
+            }
+    }
+}
+
+/// Redraws only when a frame changes, so a splash left up (the Can't reach panel)
+/// costs a few redraws a second at most, never one per display frame.
+private struct StepSchedule: TimelineSchedule {
+    let start: Date
+    let next: (Double) -> Double
+
+    func entries(from startDate: Date, mode: TimelineScheduleMode) -> AnyIterator<Date> {
+        var t = max(0, startDate.timeIntervalSince(start))
+        var first = true
+        return AnyIterator {
+            if first { first = false; return start.addingTimeInterval(t) }
+            let edge = next(t)
+            guard edge.isFinite else { return nil }
+            t = edge + SplashTiming.frameNudge
+            return start.addingTimeInterval(t)
         }
-        .overlay(alignment: .trailing) {
-            if content == .markWithSpinner {
-                ProgressView()
-                    .controlSize(.regular)
-                    .frame(width: spinnerSide, height: spinnerSide)
-                    .offset(x: spinnerSide + spinnerGap)
-                    .transition(.opacity)
+    }
+}
+
+private let revealDelays = SplashHorse.layers.compactMap(\.reveal)
+
+private struct SplashHorseView: View {
+    let dev: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var start = Date()
+
+    var body: some View {
+        TimelineView(StepSchedule(start: start, next: reduceMotion
+            ? { _ in .infinity }
+            : { SplashTiming.nextHorseChange(after: $0, revealDelays: revealDelays) })) { timeline in
+            let elapsed = reduceMotion ? .infinity : timeline.date.timeIntervalSince(start)
+            Canvas { context, size in
+                let scale = size.width / SplashHorse.canvas.width
+                context.scaleBy(x: scale, y: scale)
+                for layer in SplashHorse.layers {
+                    let opacity = layer.reveal.map { SplashTiming.revealOpacity(elapsed: elapsed, delay: $0) } ?? 1
+                    guard opacity > 0 else { continue }
+                    var path = Path()
+                    for polygon in layer.polygons { path.addLines(polygon); path.closeSubpath() }
+                    var ctx = context
+                    ctx.opacity = opacity
+                    ctx.fill(path, with: .color(SplashColors.fill(layer.role, dev: dev)), style: FillStyle(eoFill: true))
+                }
+                let openness = reduceMotion ? 1 : SplashTiming.eyeOpenness(elapsed: elapsed)
+                for eye in SplashHorse.eyes {
+                    context.fill(Path(eye), with: .color(SplashColors.fill(.visor, dev: dev)))
+                    let h = max(1, eye.height * openness)
+                    context.fill(Path(CGRect(x: eye.minX, y: eye.midY - h / 2, width: eye.width, height: h)),
+                                 with: .color(SplashColors.fill(.eye, dev: dev)))
+                }
             }
         }
+        .onAppear { start = Date() }
+        .accessibilityHidden(true)
     }
+}
 
-    /// The glyph's own "m"-then-stack order and right-of-m placement mirror
-    /// make-icon.swift exactly (it draws "m" at startX, then the layers
-    /// glyph at startX + lineWidth + gap -- to the right).
-    private var layersGlyph: some View {
-        ZStack {
-            layer(GlyphPolyline(points: LayersGlyph.bottomChevron, closed: false),
-                  delay: SplashTuning.bottomLayerDelay, startOffset: SplashTuning.bottomLayerStartOffset)
-            layer(GlyphPolyline(points: LayersGlyph.midChevron, closed: false),
-                  delay: SplashTuning.middleLayerDelay, startOffset: SplashTuning.middleLayerStartOffset)
-            layer(GlyphPolyline(points: LayersGlyph.diamond, closed: true),
-                  delay: SplashTuning.topLayerDelay, startOffset: SplashTuning.topLayerStartOffset)
+private struct WaitingPixels: View {
+    let dev: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var start = Date()
+
+    var body: some View {
+        TimelineView(StepSchedule(start: start, next: reduceMotion
+            ? { _ in .infinity }
+            : SplashTiming.nextDotsChange(after:))) { timeline in
+            let elapsed = timeline.date.timeIntervalSince(start)
+            HStack(spacing: dotSpacing) {
+                ForEach(Array([SplashHorse.Role.body, .streak, .sparkle].enumerated()), id: \.offset) { index, role in
+                    Rectangle()
+                        .fill(SplashColors.fill(role, dev: dev))
+                        .frame(width: dotSide, height: dotSide)
+                        .opacity(reduceMotion ? 1 : SplashTiming.dotOpacity(elapsed: elapsed, index: index))
+                }
+            }
         }
-        .frame(width: glyphSide, height: glyphSide)
+        .onAppear { start = Date() }
+        .accessibilityElement()
+        .accessibilityLabel("Starting deck")
     }
+}
 
-    private func layer(_ shape: GlyphPolyline, delay: Double, startOffset: CGFloat) -> some View {
-        shape
-            .stroke(markColor, style: strokeStyle)
-            .frame(width: glyphSide, height: glyphSide)
-            .offset(y: play ? 0 : startOffset)
-            .opacity(play ? 1 : 0)
-            .animation(.spring(response: SplashTuning.springResponse, dampingFraction: SplashTuning.springDamping)
-                .delay(delay), value: play)
+private struct DevBadge: View {
+    var body: some View {
+        Text("dev")
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundColor(SplashColors.darkGround)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(Capsule().fill(SplashColors.devAmber))
     }
 }
 
@@ -176,21 +190,24 @@ private struct UnreachablePanel: View {
     let reason: String
     let retry: () -> Void
     let restartDeck: (() -> Void)?
+    let ink: Color
 
     var body: some View {
         VStack(spacing: 10) {
             Text("Can't reach deck")
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundColor(.white)
+                .foregroundColor(ink)
             Text(reason)
                 .font(.system(size: 12))
-                .foregroundColor(.white.opacity(0.7))
+                .foregroundColor(ink.opacity(0.7))
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
             HStack(spacing: 8) {
-                Button("Retry", action: retry)
+                Button(action: retry) { Text("Retry").foregroundColor(SplashColors.darkGround) }
                     .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.borderedProminent)
+                    .tint(SplashColors.signal)
                 if let restartDeck {
                     Button("Restart Deck", action: restartDeck)
                 }

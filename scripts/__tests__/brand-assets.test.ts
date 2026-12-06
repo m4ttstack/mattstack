@@ -81,6 +81,10 @@ describe('app icon', () => {
     }
   });
 
+  test('the Dock size (128) shows the full horse at 1x, like the large sizes', () => {
+    expect(ICON_SIZES.find((i) => i.px === 128)).toEqual({ px: 128, art: 'logo', scale: 1 });
+  });
+
   test('the art keeps crisp edges and the tile runs cream to mist, top to bottom', () => {
     const svg = appIcon(1024, 'logo', 8);
     expect(svg).toContain('<linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">');
