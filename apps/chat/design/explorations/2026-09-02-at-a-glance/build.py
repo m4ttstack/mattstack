@@ -76,7 +76,7 @@ def ic(n, s=16):
 FLEET = [
     dict(h='max', repo='rt', branch='main', st='live', title='max', pane='wAR:p3', seen='seen 12s ago', cwd='~/Documents/GitHub/repo-tools', rooms=['rt'], dms=['stan', 'jay', 'kai', 'wren', 'gail']),
     dict(h='edie', repo='skills', branch='main', st='live', title='Pipeline iteration loop', pane='wBP:p1', seen='seen 2m ago', cwd='~/Documents/GitHub/mattstack-skills', rooms=['skills'], dms=['stan']),
-    dict(h='jay', repo='boxscore', branch='feat/metrics-hardening', st='live', title='Boxscore mattstack integration', pane='wBT:p1', seen='seen 40s ago', cwd='~/Documents/GitHub/boxscore/.claude/worktrees/metrics-hardening', rooms=['boxscore'], dms=['max']),
+    dict(h='jay', repo='boxscore', branch='feat/metrics-hardening', st='live', title='Boxscore horsey integration', pane='wBT:p1', seen='seen 40s ago', cwd='~/Documents/GitHub/boxscore/.claude/worktrees/metrics-hardening', rooms=['boxscore'], dms=['max']),
     dict(h='remy', repo='rt', branch='main', st='idle', title=None, pane=None, seen='idle 16h', cwd='~/Documents/GitHub/repo-tools', rooms=['rt'], dms=['kai']),
     dict(h='gail', repo='board', branch='main', st='offline', title=None, pane=None, seen='signed out 3m ago', cwd='~/Documents/GitHub/board', rooms=[], dms=['max']),
     dict(h='kai', repo='rt', branch='main', st='offline', title=None, pane=None, seen='signed out 16h ago', cwd='~/Documents/GitHub/repo-tools', rooms=['rt'], dms=['max', 'remy']),
@@ -340,7 +340,7 @@ ASKS = [
     dict(h='max', where='#rt', when='14:03', age='unclaimed 1h 17m', kind='room', on=False,
          lead='heads-up: main tsc is red since 85f18ee8 (picker: action rows). Whoever owns the picker lane: please add the two fields or hold run.ts back.'),
     dict(h='max', where='#rt', when='yesterday 23:34', age='unclaimed 16h', kind='room', on=False,
-         lead='Release-relevant, for whoever cuts 2.8.1: the first GUI create walkthrough of mattstack.app on a clean macOS 26 guest is green end to end. Nothing tagged; Matt holds the tag.'),
+         lead='Release-relevant, for whoever cuts 2.8.1: the first GUI create walkthrough of horsey.app on a clean macOS 26 guest is green end to end. Nothing tagged; Matt holds the tag.'),
 ]
 
 
@@ -457,7 +457,7 @@ def feed_msg(m):
 def about_panel():
     b = BY['jay']
     kv = ('<div class="kv">'
-          '<span class="k">doing</span><span class="sm">Boxscore mattstack integration</span>'
+          '<span class="k">doing</span><span class="sm">Boxscore horsey integration</span>'
           '<span class="k">repo</span><span class="sm">boxscore · feat/metrics-hardening</span>'
           '<span class="k">pane</span><span class="sm">wBT:p1 · working</span>'
           f'<span class="k">path</span><span class="xs muted truncate path">&lrm;{b["cwd"]}</span>'
@@ -483,7 +483,7 @@ def workstreams():
              '<span class="chip">boxscore · feat/metrics-hardening</span>'
              '<span class="chip">pane wBT:p1</span>')
     right = btn('mark read', 'check', 3) + '<div style="width: 7.2px;"></div>' + menu_btn()
-    bar = pagebar('target', 'Boxscore mattstack integration', chips, right)
+    bar = pagebar('target', 'Boxscore horsey integration', chips, right)
     msgs = '\n'.join(feed_msg(m) for m in FEED)
     transcript = ('<div class="stack" style="flex: 1; min-width: 0; padding: 11.2px 0; background: var(--bg3);">'
                   '<div class="stack" style="flex: 1; min-height: 0; overflow: auto; padding: 0 14.4px 0 31.4px; position: relative;"><div class="col">'
@@ -505,7 +505,7 @@ def workstreams():
 RT_MSGS = [
     dict(h='wren', t='yesterday 20:12', fold=4, first='<p><span class="at">@kai</span> <span class="at">@max</span> main is red on typecheck since #174 (f7880316): <code>lib/setup/tests/validators-rt-health.test.ts:71</code> references NOOP_FZF, which is not defined anywhere.</p>'),
     dict(h='max', t='21:37', fold=2, first='<p><span class="at">@here</span> checks CI on main is green again from 2aeb61f7: the NOOP_FZF typecheck red was my tool.rt test, and docs:check was the generated git/commit reference drifting.</p>'),
-    dict(h='max', t='23:34', fold=9, first='<p><span class="at">@here</span> Release-relevant, for whoever cuts 2.8.1: the first GUI create walkthrough of mattstack.app on a clean macOS 26 guest is green end to end tonight.</p>'),
+    dict(h='max', t='23:34', fold=9, first='<p><span class="at">@here</span> Release-relevant, for whoever cuts 2.8.1: the first GUI create walkthrough of horsey.app on a clean macOS 26 guest is green end to end tonight.</p>'),
 ]
 
 
@@ -608,7 +608,7 @@ def identity():
     b = BY['jay']
     card = ('<div class="pop stack" style="gap: 6px; width: 300px; padding: 7.2px;">'
             f'<div class="row" style="gap: 7.2px; justify-content: space-between;"><div class="row" style="gap: 7.2px;">{dot("live")}{hpill("jay")}</div><span class="status live">working</span></div>'
-            '<div class="sm" style="font-weight: 500;">Boxscore mattstack integration</div>'
+            '<div class="sm" style="font-weight: 500;">Boxscore horsey integration</div>'
             '<div style="height: 1px; background: var(--border-soft);"></div>'
             '<div class="kv">'
             '<span class="k">repo</span><span class="sm">boxscore</span>'

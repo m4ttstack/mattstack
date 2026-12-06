@@ -340,7 +340,7 @@ test('a DM lists each end and its task in the member roster', async () => {
         {
           handle: 'jay',
           status: 'live',
-          paneTitle: 'Boxscore mattstack integration',
+          paneTitle: 'Boxscore horsey integration',
         },
         { handle: 'max', status: 'idle', cwd: '/x/repo-tools', branch: 'main' },
         { handle: 'kai', status: 'offline', signedOutAt: now - 60_000 },
@@ -349,7 +349,7 @@ test('a DM lists each end and its task in the member roster', async () => {
   );
   await userEvent.click(screen.getByTestId('members-chip'));
   expect(await screen.findByTestId('members-row-jay')).toHaveTextContent(
-    'Boxscore mattstack integration'
+    'Boxscore horsey integration'
   );
   expect(screen.getByTestId('members-row-max')).toHaveTextContent(
     'repo-tools · main'

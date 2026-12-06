@@ -74,7 +74,7 @@ test('a helper-owned deck with no shim refuses and points at the shim log', () =
   const mode = deployMode(true, {}, null);
   expect(mode.kind).toBe('refuse');
   expect(mode.kind === 'refuse' && mode.message).toContain(
-    'mattstack app owns deck'
+    'horsey app owns deck'
   );
   expect(mode.kind === 'refuse' && mode.message).toContain('deck.err.log');
 });

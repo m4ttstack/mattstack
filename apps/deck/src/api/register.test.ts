@@ -275,7 +275,7 @@ test('unregister: registrar-owned, 409 with escape hatch, force overrides', asyn
   const denied = await unregisterApp('myapp', 'user', false, drivers);
   expect(denied.status).toBe(409);
   expect((denied.body as any).message).toBe(
-    'Managed by mattstack: remove it anyway with `deck remove myapp --force`'
+    'Managed by horsey: remove it anyway with `deck remove myapp --force`'
   );
   const forced = await unregisterApp('myapp', 'user', true, drivers);
   expect(forced.status).toBe(200);
@@ -2325,7 +2325,7 @@ test('editApp: enabled alone flips the record and re-sweeps; mixed with other fi
   const user = await editApp('mine', { enabled: false }, 'user', true, drivers);
   expect(user).toEqual({
     status: 409,
-    body: { error: 'enabled applies to mattstack apps only' },
+    body: { error: 'enabled applies to horsey apps only' },
   });
   expect(getRecord('mine')?.enabled).toBeUndefined();
 });
@@ -2615,7 +2615,7 @@ test('prod catalog: a catalog port held by another row, or a route-only row with
     {
       name: 'chat',
       error:
-        'chat is a route-only app; `deck remove chat` lets mattstack serve it',
+        'chat is a route-only app; `deck remove chat` lets horsey serve it',
     },
   ]);
   expect(getRecord('board')).toBeUndefined();

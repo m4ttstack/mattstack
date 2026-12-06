@@ -14,7 +14,7 @@ import { getRecord } from '../registry/records.ts';
 export function deployTarget(helperOwned = false): string {
   if (helperOwned) {
     throw new Error(
-      "the mattstack app owns deck here and its helper runs the bundle's pinned release, so `bun run deploy` has nothing to replace"
+      "the horsey app owns deck here and its helper runs the bundle's pinned release, so `bun run deploy` has nothing to replace"
     );
   }
   const self = getRecord('deck');

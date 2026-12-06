@@ -151,7 +151,7 @@ test('the form shows who answers and what goes with it, and sends only what is l
   await React.act(async () => help!.askAbout(MR));
   await settle();
   expect(text()).toContain("Alex's Mac answers in Slack");
-  expect(text()).toContain("Goes through mattstack's relay");
+  expect(text()).toContain("Goes through horsey's relay");
   expect(server.asked.find(a => a.path === '/support/context')!.body).toEqual({
     mr: { url: MR.url, state: MR.state },
   });

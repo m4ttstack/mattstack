@@ -415,7 +415,7 @@ test('fixtures mode bakes paneTitle directly, no pane:list call: jay carries a r
     buddies: Array<{ handle: string; paneTitle?: string }>;
   };
   expect(body.buddies.find(b => b.handle === 'jay')?.paneTitle).toBe(
-    'Boxscore mattstack integration'
+    'Boxscore horsey integration'
   );
   expect(body.buddies.find(b => b.handle === 'max')?.paneTitle).toBe('max');
   expect(rt.paneList).not.toHaveBeenCalled();

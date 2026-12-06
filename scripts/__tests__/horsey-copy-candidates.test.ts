@@ -73,6 +73,12 @@ describe("candidates", () => {
     expect(candidates("tray").some((c) => c.file === snapshot)).toBe(false);
   });
 
+  test("apps skips build output and recorded fixtures, and leaves READMEs to docs", () => {
+    const apps = candidates("apps").map((c) => c.file);
+    expect(apps.filter((f) => /\/generated\/|^apps\/console\/(src\/server|scripts)\/fixtures\/|README\.md$/.test(f))).toEqual([]);
+    expect(candidates("docs").some((c) => c.file === "apps/deck/README.md")).toBe(true);
+  });
+
   test("skips tests and superpowers docs", () => {
     const all = (["tray", "setup", "cli", "apps", "plugins", "docs"] as const).flatMap((a) => candidates(a));
     expect(all.filter((c) => /__tests__|\.test\.|docs\/superpowers\//.test(c.file))).toEqual([]);

@@ -513,7 +513,7 @@ test('with no self record on a machine the mattstack app owns, the refusal never
   });
   const error = String((r.body as { error?: unknown }).error);
   expect(r.status).toBe(400);
-  expect(error).toContain('mattstack app');
+  expect(error).toContain('horsey app');
   expect(error).not.toContain('run deck setup');
   expect(getRecord('deck')).toBeUndefined();
 });

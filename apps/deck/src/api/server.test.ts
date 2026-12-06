@@ -609,7 +609,7 @@ test('publish on is refused for a mattstack app, and off still works', async () 
     });
   const on = await put(true);
   expect(on.status).toBe(409);
-  expect(await on.json()).toEqual({ error: 'mattstack apps cannot be public' });
+  expect(await on.json()).toEqual({ error: 'horsey apps cannot be public' });
   expect((await put(false)).status).toBe(200);
 });
 

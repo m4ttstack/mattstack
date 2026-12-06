@@ -63,9 +63,9 @@ async function sectionRowNames(page: Page, title: string): Promise<string[]> {
   return names.map(n => n.trim());
 }
 
-test('renders one row per fixture app, mattstack apps (deck first) above your apps; site cell links name + suffix', async () => {
+test('renders one row per fixture app, horsey apps (deck first) above your apps; site cell links name + suffix', async () => {
   await withBoard(async page => {
-    expect(await sectionRowNames(page, 'mattstack')).toEqual([
+    expect(await sectionRowNames(page, 'horsey')).toEqual([
       'forecast',
       'atlas',
       'ledger',

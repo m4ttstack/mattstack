@@ -207,7 +207,7 @@ test('turning remote on is refused for a mattstack app', async () => {
   const res = await post('/api/v1/apps/owned-remote/remote', { enabled: true });
   expect(res.status).toBe(409);
   expect(await res.json()).toEqual({
-    error: 'mattstack apps cannot be public',
+    error: 'horsey apps cannot be public',
   });
   expect(getRecord('owned-remote')?.remote).toBeUndefined();
 });

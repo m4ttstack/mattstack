@@ -236,7 +236,7 @@ test('setup refuses and changes nothing when a bundle helper owns deck', async (
   const code = await setup({ manager, edge }, o, helperExec);
 
   expect(code).toBe(1);
-  expect(o.lines.join('\n')).toContain('mattstack app');
+  expect(o.lines.join('\n')).toContain('horsey app');
   expect(manager.installed.size).toBe(0);
   expect(getRecord('deck')).toBeUndefined();
   expect(asked).not.toContain('portless');

@@ -147,7 +147,7 @@ describe('sendReadyNotice', () => {
     const { db, sent, deps } = setup({ enrolled: [] });
     expect(sendReadyNotice(MR, deps)).toEqual({
       ok: true,
-      note: 'no teammates on mattstack',
+      note: 'no teammates on horsey',
     });
     expect(sent).toHaveLength(0);
     expect(readSentReadyNotice(MR.webUrl, db)).toBeNull();
