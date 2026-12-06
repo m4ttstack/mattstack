@@ -22,7 +22,7 @@ extension EnvironmentValues {
     }
 }
 
-/// The mock's title bar: "mattstack" after the traffic lights' space, the step counter at the right.
+/// The mock's title bar: "horsey" after the traffic lights' space, the step counter at the right.
 struct FastTitleBar: View {
     let step: String?
     @Environment(\.fastDrawsLights) private var drawsLights
@@ -39,7 +39,7 @@ struct FastTitleBar: View {
                 .padding(.trailing, 16)
                 .accessibilityHidden(true)
             }
-            Text("mattstack").font(.system(size: 13, weight: .semibold)).foregroundColor(FastTheme.textSecondary)
+            Text("horsey").font(.system(size: 13, weight: .semibold)).foregroundColor(FastTheme.textSecondary)
             Spacer(minLength: 8)
             if let step {
                 Text(step).font(.system(size: 11)).foregroundColor(FastTheme.textTertiary)

@@ -71,7 +71,7 @@ const ALLOWED: Allowed[] = [
   { path: "commands/flavor.ts", contains: "`${TRAY_APP_BUNDLE} is not installed, so there is no compiled rt", reason: COPY },
   { path: "commands/flavor.ts", contains: "title: `${TRAY_APP_BUNDLE} is not installed`", reason: COPY },
   { path: "lib/flavor.ts", contains: 'const app = flavor === "dev" ? "mattstack-dev.app" : "mattstack.app"', reason: `${COPY}: the version banner` },
-  { path: "rt-tray/Sources-core/Flavor/FlavorHandoff.swift", contains: 'flavor == "dev" ? "mattstack-dev.app" : "mattstack.app"', reason: `${COPY}: bundleName feeds only the handoff sentences` },
+  { path: "rt-tray/Sources-core/Flavor/FlavorHandoff.swift", contains: 'flavor == "dev" ? "horsey-dev.app" : "horsey.app"', reason: "bundleName feeds only the handoff sentences, never a lookup" },
   { path: "lib/setup/validators/rt-health.ts", contains: 'title: "mattstack.app"', reason: `${COPY}: the app row's title` },
 ];
 

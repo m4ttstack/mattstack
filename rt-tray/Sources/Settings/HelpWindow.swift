@@ -149,7 +149,7 @@ struct HelpForm: View {
             Text("Your request will wait up to 7 days").font(.system(size: 12)).foregroundStyle(.secondary)
         }
         HStack(spacing: 8) {
-            Text("Goes through mattstack's relay").font(.system(size: 12)).foregroundStyle(.secondary)
+            Text("Goes through horsey's relay").font(.system(size: 12)).foregroundStyle(.secondary)
             Spacer(minLength: 8)
             if isSending { ProgressView().controlSize(.small) }
             Button("Cancel", role: .cancel, action: actions.close).keyboardShortcut(.cancelAction)

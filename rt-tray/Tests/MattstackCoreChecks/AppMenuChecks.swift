@@ -11,14 +11,14 @@ private func installMainMenuBody() throws -> String {
 }
 
 let appMenuChecks: [Check] = [
-    Check("mattstack Help opens the mattstack docs site") { c in
+    Check("horsey Help opens the docs site") { c in
         c.expectEqual(DocsSite.home.absoluteString, "https://docs.mattstack.dev/")
     },
     Check("the app menu lists About, updates, Settings, Setup status, the hide items and Quit, in that order") { c in
         let body = try installMainMenuBody()
         try c.require(!body.isEmpty, "installMainMenu not found in AppDelegate.swift")
-        let titles = ["\"About mattstack\"", "\"Check for Updates…\"", "\"Settings…\"", "\"Setup status…\"",
-                      "\"Hide mattstack\"", "\"Hide Others\"", "\"Show All\"", "\"Quit mattstack\""]
+        let titles = ["\"About horsey\"", "\"Check for Updates…\"", "\"Settings…\"", "\"Setup status…\"",
+                      "\"Hide horsey\"", "\"Hide Others\"", "\"Show All\"", "\"Quit horsey\""]
         let positions = titles.compactMap { body.range(of: $0)?.lowerBound }
         try c.requireEqual(positions.count, titles.count)
         c.expect(positions == positions.sorted(), "app menu items are out of order")
@@ -49,7 +49,7 @@ let appMenuChecks: [Check] = [
     Check("Ask Maude… sits first in the Help menu, and only the menu bar's own menu is rebuilt when one opens") { c in
         let body = try installMainMenuBody()
         let ask = try c.requireSome(body.range(of: "#selector(showHelpRequest)"), "the Help menu does not offer Ask Maude…")
-        let docs = try c.requireSome(body.range(of: "\"mattstack Help\""))
+        let docs = try c.requireSome(body.range(of: "\"horsey Help\""))
         c.expect(ask.lowerBound < docs.lowerBound, "Ask Maude… is not first")
         let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .appendingPathComponent("../../Sources").standardized

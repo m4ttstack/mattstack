@@ -149,7 +149,7 @@ let updatePolicyChecks: [Check] = [
     },
     Check("UpdateNotice copy for a busy daemon") { c in
         c.expectEqual(UpdateNotice.waiting(version: "2.37.0", hold: .daemonBusy),
-                      UpdateNotice.Copy(title: "mattstack 2.37.0 is ready", body: "Installs when the daemon finishes what it is doing"))
+                      UpdateNotice.Copy(title: "horsey 2.37.0 is ready", body: "Installs when the daemon finishes what it is doing"))
     },
     Check("UpdatePolicy.windowHoldsUpdate: a minimized window still holds the install; the status bar does not") { c in
         c.expectEqual(UpdatePolicy.windowHoldsUpdate(isVisible: true, isMiniaturized: false, canBecomeKey: true), true)
@@ -164,11 +164,11 @@ let updatePolicyChecks: [Check] = [
     },
     Check("UpdateNotice copy names the version and what the install waits on") { c in
         c.expectEqual(UpdateNotice.installed(version: "2.28.0"),
-                      UpdateNotice.Copy(title: "mattstack updated to 2.28.0", body: "Restarted on the new version"))
+                      UpdateNotice.Copy(title: "horsey updated to 2.28.0", body: "Restarted on the new version"))
         c.expectEqual(UpdateNotice.waiting(version: "2.28.0", hold: .windowsOpen),
-                      UpdateNotice.Copy(title: "mattstack 2.28.0 is ready", body: "Installs when you close mattstack's windows"))
+                      UpdateNotice.Copy(title: "horsey 2.28.0 is ready", body: "Installs when you close horsey's windows"))
         c.expectEqual(UpdateNotice.waiting(version: "2.28.0", hold: .setupRunning),
-                      UpdateNotice.Copy(title: "mattstack 2.28.0 is ready", body: "Installs once setup finishes and mattstack's windows close"))
+                      UpdateNotice.Copy(title: "horsey 2.28.0 is ready", body: "Installs once setup finishes and horsey's windows close"))
     },
     Check("UpdatePolicy.settingReading: only a decoded value counts as answered") { c in
         c.expectEqual(UpdatePolicy.settingReading(.some(.some(false)), lastSilent: true), UpdatePolicy.SettingReading(silent: false, answered: true))

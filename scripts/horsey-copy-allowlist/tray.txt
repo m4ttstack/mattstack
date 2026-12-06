@@ -1,1 +1,28 @@
 # Lines reviewed and kept on purpose: path:trimmed line text. A # line above an entry says why.
+# the tray's /health reply, which the spec keeps
+rt-tray/Sources-core/Flavor/FlavorHandoff.swift:"{\"ok\":true,\"app\":\"mattstack\",\"flavor\":\"\(FlavorIdentity.flavorName(isDevBuild: isDevBuild))\"}"
+# a marker line rt writes into the dev wrapper and greps for
+rt-tray/Sources-core/Flavor/FlavorLaunch.swift:public static let devWrapperTag = "# mattstack-dev-mode"
+# the either-name lists
+rt-tray/Sources-core/Flavor/FlavorLaunch.swift:public static let prodLinkSuffixes = ["/horsey.app/Contents/MacOS/rt", "/mattstack.app/Contents/MacOS/rt"]
+rt-tray/Sources-core/Launch/AppURLScheme.swift:public static let all: Set<String> = ["mattstack", "horsey"]
+rt-tray/Sources-core/Launch/StagedDevApp.swift:public static let names = ["horsey-dev.app", "mattstack-dev.app"]
+# a helper executable's file name
+rt-tray/Sources-core/Needs/NeedModels.swift:public static let relativePath = "Contents/Helpers/mattstack-proxy-install"
+# a function name
+rt-tray/Sources-core/Window/AppHealth.swift:public static func mattstack(status: Int, body: Data) -> AppHealth? {
+# a notification identifier
+rt-tray/Sources/AppDelegate.swift:identifier: "mattstack-flavor-stand-down") {
+# a log line, never shown in the app
+rt-tray/Sources/AppDelegate.swift:TrayLog.warn("dropped https URL that would route back to mattstack", ["scheme": url.scheme ?? "", "host": url.host ?? ""])
+# names the mattstack plugin, whose name waits for release 2
+rt-tray/Sources/Settings/SettingsExtrasSnapshot.swift:why: "Old slot keys in your own overrides file stop the mattstack skills from compiling.", required: false,
+rt-tray/Sources/Setup/ChecklistRowSnapshot.swift:why: "Old slot keys in your own overrides file stop the mattstack skills from compiling.", required: false,
+rt-tray/Sources/Setup/ChecklistRowSnapshot.swift:why: "The mattstack plugin and your team's packs.", required: false, status: .missing, detail: "not installed",
+# repo names setup creates or restores (mattstack-team-<slug>, <you>/mattstack-home), which stay
+rt-tray/Sources/Setup/Fast/CreateTeamScreen.swift:return "Creates \(host)/\(owner)/mattstack-team-\(slug.isEmpty ? "<team>" : slug)"
+rt-tray/Sources/Setup/Fast/RestoreScreen.swift:FastField("janedoe/mattstack-home", text: repo, size: .large, monospaced: true, id: AXID.fastRestoreRepo,
+# temp folder prefix, window autosave name, webview user agent: identifiers
+rt-tray/Sources/Setup/TestDrive/TestDriveController.swift:private static let rootPrefix = "mattstack-test-drive-"
+rt-tray/Sources/Window/MattstackWindowController.swift:private let frameAutosaveName = "mattstack-window"
+rt-tray/Sources/Window/WebViewStore.swift:return "mattstack-shell/\(version)"
