@@ -24,6 +24,14 @@ let splashTimingChecks: [Check] = [
         try c.requireEqual(SplashTiming.eyeOpenness(elapsed: 1.58), 0.5)
         try c.requireEqual(SplashTiming.eyeOpenness(elapsed: 6 + 1.54), 0)
     },
+    Check("each waiting pixel dims for 0.24 s of a 1.2 s cycle, 0.2 s after the one before") { c in
+        try c.requireEqual(SplashTiming.dotOpacity(elapsed: 0.1, index: 0), 0.25)
+        try c.requireEqual(SplashTiming.dotOpacity(elapsed: 0.3, index: 0), 1)
+        try c.requireEqual(SplashTiming.dotOpacity(elapsed: 0.1, index: 1), 1)
+        try c.requireEqual(SplashTiming.dotOpacity(elapsed: 0.3, index: 1), 0.25)
+        try c.requireEqual(SplashTiming.dotOpacity(elapsed: 0.5, index: 2), 0.25)
+        try c.requireEqual(SplashTiming.dotOpacity(elapsed: 1.2 + 0.1, index: 0), 0.25)
+    },
     Check("the animation settles when the last layer is full") { c in
         try c.requireEqual(SplashTiming.settle(lastRevealDelay: 0.845), 0.845 + 0.26)
     },

@@ -35,8 +35,9 @@ private enum SplashColors {
     }
 }
 
-private let spinnerGap: CGFloat = 18
-private let spinnerSide: CGFloat = 32
+private let dotSide: CGFloat = 9
+private let dotSpacing: CGFloat = 8
+private let dotsGap: CGFloat = 22
 private let unreachableGap: CGFloat = 28
 private let unreachableWidth: CGFloat = 420
 
@@ -77,17 +78,15 @@ struct SplashView: View {
         }
     }
 
-    /// The spinner rides in an overlay so its arrival never moves the mark.
+    /// The waiting pixels ride in an overlay so their arrival never moves the horse.
     private var mark: some View {
         SplashHorseView(dev: dev)
             .frame(width: SplashTuning.horseWidth,
                    height: SplashTuning.horseWidth * SplashHorse.canvas.height / SplashHorse.canvas.width)
-            .overlay(alignment: .trailing) {
+            .overlay(alignment: .bottom) {
                 if content == .markWithSpinner {
-                    ProgressView()
-                        .controlSize(.regular)
-                        .frame(width: spinnerSide, height: spinnerSide)
-                        .offset(x: spinnerSide + spinnerGap)
+                    WaitingPixels(dev: dev)
+                        .offset(y: dotsGap + dotSide)
                         .transition(.opacity)
                 }
             }
@@ -127,6 +126,30 @@ private struct SplashHorseView: View {
         }
         .onAppear { start = Date() }
         .accessibilityHidden(true)
+    }
+}
+
+/// Three squares in the horse's own body, streak and sparkle colours, dimming in turn while deck starts.
+private struct WaitingPixels: View {
+    let dev: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var start = Date()
+
+    var body: some View {
+        TimelineView(.animation(paused: reduceMotion)) { timeline in
+            let elapsed = timeline.date.timeIntervalSince(start)
+            HStack(spacing: dotSpacing) {
+                ForEach(Array([SplashHorse.Role.body, .streak, .sparkle].enumerated()), id: \.offset) { index, role in
+                    Rectangle()
+                        .fill(SplashColors.fill(role, dev: dev))
+                        .frame(width: dotSide, height: dotSide)
+                        .opacity(reduceMotion ? 1 : SplashTiming.dotOpacity(elapsed: elapsed, index: index))
+                }
+            }
+        }
+        .onAppear { start = Date() }
+        .accessibilityElement()
+        .accessibilityLabel("Starting deck")
     }
 }
 

@@ -26,5 +26,13 @@ public enum SplashTiming {
         }
     }
 
+    /// The three waiting pixels under the horse: each dims once per 1.2 s cycle,
+    /// 0.2 s after the one before it.
+    public static func dotOpacity(elapsed: Double, index: Int) -> Double {
+        let local = elapsed - Double(index) * 0.2
+        guard local >= 0 else { return 1 }
+        return local.truncatingRemainder(dividingBy: 1.2) < 0.24 ? 0.25 : 1
+    }
+
     public static func settle(lastRevealDelay: Double) -> Double { lastRevealDelay + revealFull }
 }
