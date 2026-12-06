@@ -128,6 +128,11 @@ describe("toolRows — tool.flock", () => {
     expect(r.action).toBeNull();
   });
 
+  test("the app renamed to Stable.app reads ready too", async () => {
+    const r = await flockRowOf(fakeProbes({ files: { "/Applications/Stable.app/Contents/Info.plist": "plist" }, exec: plutil("dev.mattstack.Flock", "0.13.0") }));
+    expect(r).toMatchObject({ status: "ready", detail: "Flock 0.13.0" });
+  });
+
   test("flock row reads missing with Install", async () => {
     const r = await flockRowOf(fakeProbes());
     expect(r.status).toBe("missing");

@@ -10,10 +10,12 @@ const WORK = join(TMP, `rt-flock-install-${process.pid}`);
 const ZIP = join(WORK, "Flock.zip");
 const UNPACKED = join(WORK, "unpacked");
 const APP = join(UNPACKED, "Flock.app");
+const STABLE_APP = join(UNPACKED, "Stable.app");
 const URL_0_12_2 = "https://github.com/m4ttstack/flock/releases/download/v0.12.2/Flock-0.12.2.zip";
 const URL_0_12_1 = "https://github.com/m4ttstack/flock/releases/download/v0.12.1/Flock-0.12.1.zip";
 const SYSTEM = "/Applications/Flock.app";
 const USER = join(HOME, "Applications", "Flock.app");
+const STABLE_SYSTEM = "/Applications/Stable.app";
 const stagedIn = (dir: string) => join(dir, `.Flock-${process.pid}.new`);
 
 const item = (build: number, version: string, url: string, minimum?: string) => `
@@ -47,7 +49,7 @@ interface Script {
 }
 
 function flockExec(script: Script) {
-  const ids = { [APP]: FLOCK_BUNDLE_ID, ...(script.ids ?? {}) };
+  const ids = { [APP]: FLOCK_BUNDLE_ID, [STABLE_APP]: FLOCK_BUNDLE_ID, ...(script.ids ?? {}) };
   return (argv: string[]): ExecResult => {
     if (argv[0] === "/usr/bin/plutil") {
       const app = argv[6]!.replace(/\/Contents\/Info\.plist$/, "");
@@ -77,7 +79,7 @@ function setup(script: Script = {}, extra: FakeProbesOpts = {}, opts: { fetchSta
     env: { TMPDIR: TMP },
     exec: (argv) => {
       const res = answer(argv);
-      if (argv[0] === "ditto" && argv[1] === APP && res.code === 0) {
+      if (argv[0] === "ditto" && (argv[1] === APP || argv[1] === STABLE_APP) && res.code === 0) {
         p.mkdirp(`${argv[2]}/Contents`);
         p.writeFile(plistOf(argv[2]!), "plist");
       }
@@ -197,6 +199,18 @@ describe("installedFlock", () => {
     expect(await installedFlock(dev)).toBeNull();
   });
 
+  test("finds the app as Stable.app, and takes Stable.app when a folder holds both names", async () => {
+    const stable = setup({ ids: { [STABLE_SYSTEM]: FLOCK_BUNDLE_ID } }, { files: { [plistOf(STABLE_SYSTEM)]: "plist" } });
+    expect(await installedFlock(stable)).toEqual({ path: STABLE_SYSTEM, version: "0.12.2" });
+    const both = setup({ ids: { [STABLE_SYSTEM]: FLOCK_BUNDLE_ID, [SYSTEM]: FLOCK_BUNDLE_ID } }, { files: { [plistOf(STABLE_SYSTEM)]: "plist", [plistOf(SYSTEM)]: "plist" } });
+    expect((await installedFlock(both))?.path).toBe(STABLE_SYSTEM);
+  });
+
+  test("a Stable.app with another bundle id does not count, and a Flock.app beside it still does", async () => {
+    const p = setup({ ids: { [STABLE_SYSTEM]: "com.example.Stable", [SYSTEM]: FLOCK_BUNDLE_ID } }, { files: { [plistOf(STABLE_SYSTEM)]: "plist", [plistOf(SYSTEM)]: "plist" } });
+    expect((await installedFlock(p))?.path).toBe(SYSTEM);
+  });
+
   test("flockAppDirs lists the system folder, then the user's", () => {
     expect(flockAppDirs(HOME)).toEqual(["/Applications", "/fake-home/Applications"]);
   });
@@ -256,10 +270,18 @@ describe("installFlock", () => {
     expect((await installFlock(p)).detail).toBe("Unpacking the Flock download failed: bad zip");
   });
 
-  test("refuses a zip without Flock.app", async () => {
+  test("installs a download that holds Stable.app under that name", async () => {
+    const p = setup({}, { dirs: { [STABLE_APP]: [] }, files: { [plistOf(STABLE_APP)]: "plist" } });
+    const result = await installFlock(p);
+    expect(p.calls.exec).toContainEqual(["ditto", STABLE_APP, stagedIn("/Applications")]);
+    expect(p.calls.renames).toEqual([[stagedIn("/Applications"), STABLE_SYSTEM]]);
+    expect(result).toEqual({ via: "download", ok: true, placed: true, detail: "Installed Flock 0.12.2 in /Applications" });
+  });
+
+  test("refuses a zip with neither Stable.app nor Flock.app", async () => {
     const p = setup({}, { dirs: {}, files: {} });
     const result = await installFlock(p);
-    expect(result).toEqual({ via: "download", ok: false, detail: "The Flock download has no Flock.app in it, so nothing was installed" });
+    expect(result).toEqual({ via: "download", ok: false, detail: "The Flock download has no Stable.app or Flock.app in it, so nothing was installed" });
     expect(copies(p)).toEqual([]);
     expect(p.calls.removed).toContain(WORK);
   });
@@ -318,6 +340,15 @@ describe("installFlock", () => {
     expect(result).toEqual({ via: "download", ok: false, detail: "Something else is at /Applications/Flock.app, so nothing was installed. Move it away and try again" });
     expect(copies(p)).toEqual([]);
     expect(p.calls.removed).not.toContain(SYSTEM);
+  });
+
+  test("does not install Stable.app beside something else named Flock.app, or the other way round", async () => {
+    const oldName = setup({ ids: { [SYSTEM]: "com.example.NotFlock" } }, { dirs: { [STABLE_APP]: [], [SYSTEM]: [] }, files: { [plistOf(STABLE_APP)]: "plist", [plistOf(SYSTEM)]: "plist" } });
+    expect((await installFlock(oldName)).detail).toBe("Something else is at /Applications/Flock.app, so nothing was installed. Move it away and try again");
+    expect(copies(oldName)).toEqual([]);
+    const newName = setup({ ids: { [STABLE_SYSTEM]: "com.example.Stable" } }, { dirs: { [APP]: [], [STABLE_SYSTEM]: [] }, files: { [plistOf(APP)]: "plist", [plistOf(STABLE_SYSTEM)]: "plist" } });
+    expect((await installFlock(newName)).detail).toBe("Something else is at /Applications/Stable.app, so nothing was installed. Move it away and try again");
+    expect(copies(newName)).toEqual([]);
   });
 
   test("a failed copy removes only the staged copy", async () => {
