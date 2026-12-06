@@ -45,7 +45,6 @@ plugins/gate-form/hooks/register.js:var TOOL_DESCRIPTION = "Ask the person quest
 plugins/mattstack/attachments/mcp-tools/SKILL.md:description: "Reference: every tool on the mattstack MCP server, generated from rt. Read when writing a skill or fill that would otherwise tell an agent to run rt, glab or a git write in Bash."
 plugins/mattstack/attachments/mcp-tools/SKILL.md:# mattstack MCP tools
 plugins/mattstack/attachments/mcp-tools/reference.md:# mattstack MCP tools
-plugins/mattstack/attachments/mcp-tools/reference.md:Every tool below is on the mattstack MCP server, which is allowed whole in every mattstack install. Before a skill tells an agent to run a shell command, check whether a tool here covers it.
 plugins/mattstack/attachments/orchestration/shepherdr/index.block.md:`accounts` always has a fill: the pack's own, else mattstack's cswap
 plugins/mattstack/attachments/parameterized-skills/references/convention.md:Status: v1 convention. Ships with the mattstack plugin (plugins/mattstack in the mattstack monorepo). The
 plugins/mattstack/attachments/parameterized-skills/references/convention.md:The existing mattstack skills already follow this shape.
@@ -101,7 +100,6 @@ plugins/mattstack/plugin/skills/process-digraphs/SKILL.md:`check-dot.py --short-
 plugins/mattstack/plugin/skills/process-digraphs/SKILL.md:A mattstack engine or include is a block tree (an `index.block.md` root and
 plugins/mattstack/rules/editing-skills.md:- Editing a mattstack skill (the mattstack plugin, a team pack, or a
 plugins/mattstack/scripts/gen-mcp-tools.ts:"# mattstack MCP tools",
-plugins/mattstack/scripts/gen-mcp-tools.ts:"Every tool below is on the mattstack MCP server, which is allowed whole in every mattstack install. Before a skill tells an agent to run a shell command, check whether a tool here covers it.",
 plugins/mattstack/skills/shepherdr/SKILL.md:`accounts` always has a fill: the pack's own, else mattstack's cswap
 plugins/mattstack/skills/writing-style-conversational/SKILL.md:description: "Use only when the mattstack writing-style lookup names mattstack:writing-style-conversational, or falls back to it because the lookup failed or the skill it named will not load. The voice for review comments, replies, PR descriptions and commit messages posted under the operator's name: short, friendly sentences in sentence case, like talking to a teammate."
 plugins/mattstack/skills/writing-style-sparse/SKILL.md:description: "Use only when the mattstack writing-style lookup names mattstack:writing-style-sparse. The voice for review comments, replies, PR descriptions and commit messages posted under the operator's name: terse, lowercase technical prose, one tight paragraph per point."
@@ -110,7 +108,6 @@ skills/rt-chat/SKILL.md:Every chat verb here is a tool on the mattstack MCP serv
 skills/rt-chat/SKILL.md:only the gist. The viewer (`apps/chat` in the mattstack repo, served at
 skills/rt-create-plugin/SKILL.md:2. The full plugin guide (manifest reference, exec env vars, troubleshooting): <https://docs.mattstack.dev/rt/guides/plugins>, which is `sites/docs/docs/rt/guides/plugins.mdx` in the mattstack checkout when it is checked out locally.
 skills/rt-docs/SKILL.md:The deploy is not this skill's: rt:release's publish leg runs `bun run docs:deploy` (the `mattstack-docs` Cloudflare Worker at docs.mattstack.dev) and `bun run docs:smoke` after the tag. This skill ends with the pages staged.
-skills/rt-repo-identity/SKILL.md:Every per-repo key in the mattstack estate is a stable serialized repo
 skills/rt-repo-identity/SKILL.md:calls, URL surgery, or basename. Inside the mattstack repo itself, import
 skills/rt-repo-identity/SKILL.md:| Full contract: derivation rules, verb families, legacy re-key/heal/prune, footguns | `docs/repo-identity.md` in the mattstack checkout (on a dev Mac the one `rt dev setup` recorded, else `~/Documents/GitHub/mattstack`) |
 skills/rt-settings/SKILL.md:`lib/settings/write.ts` inside the mattstack repo, and `rt settings
@@ -210,3 +207,6 @@ plugins/mattstack/plugin/skills/editing-skills/SKILL.md:mattstack attachment doe
 plugins/mattstack/plugin/skills/editing-skills/SKILL.md:`rt skills expand --src <app>/skills-src --out <app>/skills --mattstack-dir <monorepo root>` <!-- mcp-lint: allow -->
 plugins/mattstack/plugin/skills/getting-current-time/SKILL.md:The machine clock is pushed into context automatically by the mattstack
 skills/rt-settings/SKILL.md:From layout 4 the org's data lives on its own branch (`mattstack` by
+# names the MCP server
+plugins/mattstack/attachments/mcp-tools/reference.md:Every tool below is on the mattstack MCP server, which is allowed whole in every horsey install. Before a skill tells an agent to run a shell command, check whether a tool here covers it.
+plugins/mattstack/scripts/gen-mcp-tools.ts:"Every tool below is on the mattstack MCP server, which is allowed whole in every horsey install. Before a skill tells an agent to run a shell command, check whether a tool here covers it.",

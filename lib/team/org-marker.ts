@@ -23,7 +23,7 @@ It holds the org's horsey data: the \`mattstack/\` folder, \`.sops.yaml\`, \`.cl
 
 /** The pointer file's text: a header saying what the data branch is, then the marker. */
 export function pointerText(org: string, dataBranch: string, layout: number = ORG_LAYOUT): string {
-  return `// mattstack: the org's data lives on the ${dataBranch} branch, not here.\n// ${DATA_BRANCH_WARNING.replace("This branch", `The ${dataBranch} branch`)}\n${JSON.stringify({ role: "org", org, layout, dataBranch }, null, 2)}\n`;
+  return `// horsey: the org's data lives on the ${dataBranch} branch, not here.\n// ${DATA_BRANCH_WARNING.replace("This branch", `The ${dataBranch} branch`)}\n${JSON.stringify({ role: "org", org, layout, dataBranch }, null, 2)}\n`;
 }
 
 /** The highest org layout this rt reads. Moves only with a breaking change to the org repo's shape or to the shared settings' shape, never with a release. */

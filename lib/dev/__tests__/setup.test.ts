@@ -240,7 +240,7 @@ describe("runDevSetup", () => {
 
   test("a folder holding something else is a refusal", async () => {
     const { seams, probes } = world({ clone: "other" });
-    await expect(runDevSetup(seams, runner)).rejects.toMatchObject({ code: "dev-clone-path-taken" });
+    await expect(runDevSetup(seams, runner)).rejects.toMatchObject({ code: "dev-clone-path-taken", message: "Your repo folder already has a folder there that is not a clone of horsey" });
     expect(cloned(probes)).toBe(false);
   });
 

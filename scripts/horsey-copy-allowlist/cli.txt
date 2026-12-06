@@ -169,7 +169,6 @@ lib/team/org-cone.ts:if (!wanted.includes("mattstack")) {
 lib/team/org-data-branch.ts:export const DEFAULT_DATA_BRANCH = "mattstack";
 lib/team/org-layout.ts:hasStore: p.exists(join(dir, "mattstack", "org", "settings.org.jsonc")),
 lib/team/org-marker.ts:export const ORG_MARKER_REL = join("mattstack", "mattstack.jsonc");
-lib/team/org-marker.ts:return `// mattstack: the org's data lives on the ${dataBranch} branch, not here.\n// ${DATA_BRANCH_WARNING.replace("This branch", `The ${dataBranch} branch`)}\n${JSON.stringify({ role: "org", org, layout, dataBranch }, null, 2)}\n`;
 lib/team/org-store.ts:return join(orgDirUnder(home, org), "mattstack", "org", "settings.org.jsonc");
 lib/team/team-names.ts:if (!p.exists(join(orgDirUnder(p.home, org), "mattstack", "teams", team, "settings.team.jsonc"))) {
 packages/rt-client/src/settings/org-roles.ts:export const ORG_MANAGED_ROOTS: readonly string[] = ["mattstack", ".sops.yaml", ".claude-plugin"];
@@ -210,7 +209,6 @@ lib/skills/README.md:A team pack whose own fragment sets `"husks": true` (`readH
 # the either-name lists and patterns
 lib/team/invite-crypto.ts:if (url.protocol === "mattstack:" || url.protocol === "horsey:") {
 # the clone folder rt dev setup makes, named mattstack until plan 4 decides
-lib/dev/setup.ts:"Your repo folder already has a mattstack folder that is not a clone of horsey",
 # a module import
 lib/skills/sync.ts:import { mattstackFloor } from "../setup/mattstack-floor.ts";
 # the org clone's mattstack folder

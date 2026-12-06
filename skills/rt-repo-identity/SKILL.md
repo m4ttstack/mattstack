@@ -5,7 +5,7 @@ description: Use when writing or reviewing code in a horsey app (rt, mr-board, c
 
 # The repo identity contract
 
-Every per-repo key in the mattstack estate is a stable serialized repo
+Every per-repo key in the horsey estate is a stable serialized repo
 identity, not a name. The instinct "key on something stable" is right; the
 codec is not yours to write.
 

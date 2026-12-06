@@ -46,7 +46,7 @@ async function cloneFolder(s: DevSeams, dir: string): Promise<CloneFolder> {
 function clonePathTaken(dir: string): UserActionableError {
   return new UserActionableError(
     "dev-clone-path-taken",
-    "Your repo folder already has a mattstack folder that is not a clone of horsey",
+    "Your repo folder already has a folder there that is not a clone of horsey",
     { path: dir },
     { why: "Move it aside, then run this again.", next: `mv ${shellQuote(dir)} ${shellQuote(`${dir}-old`)}` },
   );
