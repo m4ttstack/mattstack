@@ -1623,3 +1623,63 @@ and asked for a ruling before pushing.
 - **Unchanged:** everything R54 says about what the approval covers, what
   it rests on, and what is open with Matt.
 - **TECHNICAL.**
+
+## Batch 18: Matt's answers to the two questions of R52
+
+Relayed by the shepherd on 2026-12-04, after the v2 design spec merged at
+the commit R56 covers.
+
+### R57. May an author's own hand edit reach their own tools about ten seconds later than today?
+
+- **Decided by Matt (2026-12-04): yes.**
+- **What follows:** the spec's section 3.2 stands as approved. Every tool
+  reads the accepted store plus this Mac's own captured edits, and there is
+  no second way to read a unit. Settings saved through the product are
+  still instant.
+- **My recommendation was the same** (R52).
+- **PRODUCT.**
+
+### R58. What does a release create before v2 switches on?
+
+- **Decided by Matt (2026-12-04): unsigned orgs.** Until the switch in plan
+  9, a release build's `rt team create` makes an unsigned org. Signing with
+  the current build stays on dev builds only.
+- **Why:** an org signed by the current build is no safer against push
+  access than an unsigned one (AR-1, AR-2), can be stopped by one pushed
+  commit (AR-4, AR-12), and would have to be converted later.
+- **What follows:**
+  1. The first branch of the spec's section 10 applies. Orgs that releases
+     create convert later as unsigned ones.
+  2. The check that decides is the build's flavor, read where the org is
+     created. No setting, flag or file in a repository turns signing on for
+     a release build.
+  3. Nothing changes for an org that already exists, signed or not.
+- **My recommendation was the same** (R52).
+- **PRODUCT.**
+
+## Batch 19: the review is over
+
+### R59. What happens to the signed org data work?
+
+- **Decided by Matt (2026-12-04): it is reverted.** The v2 design stays on
+  main as a spec. The shepherd relayed it through the milestone gate, with
+  the instruction to log it as the final entry.
+- **What I was told:** the two sentences above, and no more. I do not know
+  which commits the revert covers, or when v2 is built.
+- **What it means for this log:**
+  1. The rulings stay as the record. The approval of R56 stands for the
+     design as a spec. It still approves no code and no conversion, and the
+     conditions of R54 apply whenever it is built.
+  2. As I read the decision, the build's signing code is taken out. Every
+     org is then unsigned. What a Mac loads from an org's repository is
+     whatever an account with push access put there, as before this work
+     began. Nothing in the product claims more until v2 is built.
+  3. The attack review's findings AR-1 to AR-14 describe the code that is
+     taken out. They are not fixed. Their tests are the acceptance tests of
+     a later build (the spec's section 8).
+  4. R58 is met by the revert: no build signs a new org.
+- **One thing for the revert to check:** orgs that dev builds already
+  signed carry layout marker 6 and a signed chain. A build that does not
+  know that marker stops syncing them. The revert needs a stated way back
+  for those orgs, or a statement that none is worth keeping.
+- **PRODUCT.**
