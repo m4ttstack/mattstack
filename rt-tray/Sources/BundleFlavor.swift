@@ -27,8 +27,16 @@ enum BundleFlavor {
         return label
     }
 
+    #if DEBUG
+    /// `--window-preview --flavor dev`: the raw executable has no Info.plist to say so.
+    nonisolated(unsafe) static var previewDev = false
+    #endif
+
     static var isDevBuild: Bool {
-        Bundle.main.object(forInfoDictionaryKey: "MSDevBuild") as? Bool ?? false
+        #if DEBUG
+        if previewDev { return true }
+        #endif
+        return Bundle.main.object(forInfoDictionaryKey: "MSDevBuild") as? Bool ?? false
     }
 
     /// True only in a DEBUG build launched with both `RT_STUB_SCENARIO` and

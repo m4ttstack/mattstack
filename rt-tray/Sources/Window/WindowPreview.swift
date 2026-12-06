@@ -6,7 +6,7 @@ import SwiftUI
 private let crashedDeckPrint = "\tstate = not running\n\tlast exit code = 78: EX_CONFIG\n"
 
 /// `rt-tray --window-preview <waiting|ready|tab-5xx|stale> --port <n>
-/// [--appearance dark|light] [--deadline <seconds>] [--capture-dir <dir>]`
+/// [--appearance dark|light] [--flavor prod|dev] [--deadline <seconds>] [--capture-dir <dir>]`
 ///
 /// The real window view and model against a scripted deck, for looking at
 /// the splash states and the tab failure overlay. A scratch build of the app
@@ -23,6 +23,7 @@ enum WindowPreview {
     private struct Options {
         var scenario = "waiting"
         var appearance = "dark"
+        var flavor = "prod"
         var port = 18777
         var deadline: TimeInterval = 20
         var captureDir: String?
@@ -34,6 +35,7 @@ enum WindowPreview {
             }
             scenario = value("--window-preview") ?? scenario
             appearance = value("--appearance") ?? appearance
+            flavor = value("--flavor") ?? flavor
             port = value("--port").flatMap { Int($0) } ?? port
             deadline = value("--deadline").flatMap { TimeInterval($0) } ?? deadline
             captureDir = value("--capture-dir")
@@ -63,6 +65,7 @@ enum WindowPreview {
             exit(2)
         }
         let options = Options(arguments)
+        BundleFlavor.previewDev = options.flavor == "dev"
         let app = NSApplication.shared
         app.setActivationPolicy(.regular)
         app.appearance = NSAppearance(named: options.appearance == "light" ? .aqua : .darkAqua)
@@ -137,7 +140,7 @@ enum WindowPreview {
     private static func capture(_ options: Options) async -> Bool {
         guard let dir = options.captureDir else { return false }
         func shoot(_ state: String) {
-            let path = "\(dir)/\(options.scenario)-\(state)-\(options.appearance).png"
+            let path = "\(dir)/\(options.scenario)-\(state)-\(options.appearance)\(options.flavor == "dev" ? "-dev" : "").png"
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
             process.arguments = ["-x", "-o", "-l", String(window.windowNumber), path]
