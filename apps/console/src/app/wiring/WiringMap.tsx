@@ -270,7 +270,7 @@ export function WiringMap() {
                     maw={480}
                     data-testid="no-packs"
                   >
-                    Skill packs come with a team. Add one in mattstack Settings
+                    Skill packs come with a team. Add one in horsey Settings
                     &gt; Team
                   </Alert>
                 </Center>

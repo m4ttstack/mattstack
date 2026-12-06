@@ -267,7 +267,7 @@ export function NewSlackChatDialog({
       <Stack gap="xxl">
         <Text size="md" className={classes.lede}>
           Let {name} chat with a teammate to provide support or gather info on
-          bugs or feature requests for mattstack. Messages are sent under your
+          bugs or feature requests for horsey. Messages are sent under your
           Slack account with a prefix.
         </Text>
         <Stack gap={6} className={classes.search}>

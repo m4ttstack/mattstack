@@ -49,6 +49,9 @@ const AREA_PATHS: Record<Area, { include: string[]; exclude?: (file: string) => 
 const CODE_FILE = /\.(ts|tsx|js|mjs|cjs|swift|go)$/;
 const COMMENT = /^\s*(\/\/|\/\*|\*)/;
 const SHELL_COMMENT = /^\s*#/;
+// JSX text and multi-line template lines carry no quote; read as prose when a word precedes the name and no code punctuation is on the line.
+const UNQUOTED_PROSE = /[A-Za-z,] mattstack\b/i;
+const CODE_PUNCTUATION = /[=;{}()]/;
 
 const TEXT_FILE = /\.(ts|tsx|js|mjs|cjs|swift|go|md|mdx|json|jsonc|html|sh|plist|strings|txt|yml|yaml)$/;
 const SKIPPED = /(^|\/)(__tests__|Tests|tests|test|e2e|node_modules)\/|\.(test|spec)\.|_test\.go$|(^|\/)docs\/superpowers\/|^apps\/[^/]+\/docs\/|(^|\/)(AGENTS|CLAUDE)\.md$|(^|\/)(bun\.lock|package-lock\.json|CHANGELOG\.md)$/;
@@ -105,7 +108,8 @@ export function candidates(area: Area): Candidate[] {
  * lines without a quote on each line is missed.
  */
 export function isCandidateLine(file: string, text: string): boolean {
-  if (CODE_FILE.test(file) && (COMMENT.test(text) || !/["'`]/.test(text))) return false;
+  if (CODE_FILE.test(file) && COMMENT.test(text)) return false;
+  if (CODE_FILE.test(file) && !/["'`]/.test(text) && (!UNQUOTED_PROSE.test(text) || CODE_PUNCTUATION.test(text))) return false;
   if (file.endsWith(".sh") && SHELL_COMMENT.test(text)) return false;
   return isCandidate(text);
 }

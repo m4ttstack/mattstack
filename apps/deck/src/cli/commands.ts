@@ -37,7 +37,7 @@ usage:
   deck publish <name> on|off               public visibility
   deck password <name> [--clear]           password gate (prompts)
   deck access <name> off | emails a,b | domains c,d    google sign-in gate
-  deck adopt <name> [--as NEW] [--managed-by ID] [--json]   claim a user app as a mattstack product
+  deck adopt <name> [--as NEW] [--managed-by ID] [--json]   claim a user app as a horsey product
   deck domain                              show the bound domain, tunnel identity and edge health
   deck domain <domain> [--force]           bind your own domain (cloudflared wildcard tunnel + DNS)
   deck domain unbind [--force]             tear the edge down (tunnel, DNS record, launchd service)

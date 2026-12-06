@@ -45,6 +45,13 @@ describe("isCandidateLine", () => {
   test("a code line with no string literal is code, not copy", () => {
     expect(isCandidateLine("lib/x.ts", "if (!mattstack) return [];")).toBe(false);
     expect(isCandidateLine("lib/x.ts", "const mattstack = lockedMattstack(dir);")).toBe(false);
+    expect(isCandidateLine("lib/x.ts", "for (const mattstack of settledDirs(dir)) {")).toBe(false);
+    expect(isCandidateLine("lib/x.ts", "mattstack: engine.version,")).toBe(false);
+  });
+
+  test("a prose line inside JSX text or a multi-line template is copy", () => {
+    expect(isCandidateLine("apps/chat/src/A.tsx", "bugs or feature requests for mattstack. Messages are sent")).toBe(true);
+    expect(isCandidateLine("apps/deck/src/cli/commands.ts", "deck adopt <name> [--json]   claim a user app as a mattstack product")).toBe(true);
   });
 
   test("a code line's string literal is copy", () => {
