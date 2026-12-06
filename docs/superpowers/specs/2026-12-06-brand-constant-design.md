@@ -6,8 +6,8 @@ lands on its own.
 
 ## Intent
 
-Matt is renaming the app from mattstack to horsey, and is not sure horsey is
-the final name. He wants one brand, but a future change of mind must be
+Matt planned to rename the app from mattstack to horsey, and is not sure
+horsey is the final name. He wants one brand, but a future change of mind must be
 straightforward. Today a rename is a sweep: plan 3 of the horsey rename
 (PR #1332) rewrites literal names in about 276 source files, plus docs.
 
@@ -171,7 +171,7 @@ either: the rt path lookup, the dev app install, the rt link owner, the
 the self-renamer (`SelfRenamer.swift`), `prodLinkSuffixes`, the URL scheme set
 in `AppURLScheme.swift`, release asset globs (`horsey-*.zip` or
 `mattstack-*.zip` in `e2e-cleanroom.sh`), `LEGACY_BUNDLE_NAME`, and the
-the update-path checks. Each reads `allNames` (current, previous and next)
+update-path checks. Each reads `allNames` (current, previous and next)
 instead; `Info.plist`'s URL schemes are written from it by `build.sh`.
 
 A future rename is two brand edits:
@@ -221,7 +221,12 @@ and go on the allowlist.
 Plan 3's text sweep (PR #1332) already found and classified every site:
 product name, repo name, identity, history. Its candidate list and allowlists
 are the inventory for this conversion; the difference is that each product
-site becomes a brand read instead of the literal "horsey". User-visible copy
+site becomes a brand read instead of the literal "horsey". On that branch,
+`bun scripts/horsey-copy-candidates.ts --area <tray|setup|cli|apps|packages|plugins|docs>`
+prints every line naming mattstack that is not allowlisted, the allowlists
+(`scripts/horsey-copy-allowlist/*.txt`) group the kept lines under reasons
+(plugin name, repo name, file names, keys, hosts, fork labels), and main's
+copy of a swept line is `git show c339d42:<path>`. User-visible copy
 stays exactly as it reads today ("mattstack"), so the conversion changes no
 behavior: the brand says mattstack.
 
