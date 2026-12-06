@@ -26,7 +26,7 @@ describe('shellHandoff', () => {
     const d = deps(true);
     const res = await shellHandoff(docReq(), d);
     expect(res?.status).toBe(200);
-    expect(await res!.text()).toContain('opened in mattstack');
+    expect(await res!.text()).toContain('opened in horsey');
     expect(d.post).toHaveBeenCalledWith(
       SOCK,
       'https://chat.mattstack/room/9?x=1',

@@ -518,7 +518,7 @@ describe("apply steps C: plugins, git.identity, fast-browser, herdr, extension, 
 
         expect(outcome.state).toBe("done");
         expect(execCalls.filter((a) => a.includes("mattstack@mattstack"))).toEqual([]);
-        expect(detailOf(outcome)).toContain("mattstack needs a newer horsey app (engine 0.31.0 or later)");
+        expect(detailOf(outcome)).toContain("The mattstack plugin needs a newer horsey app (engine 0.31.0 or later)");
       });
 
       test("a dev marketplace's git-subdir catalog entry holds nothing", async () => {

@@ -19,7 +19,7 @@ export interface MattstackMarkProps {
  */
 export function MattstackMark({
   size = 28,
-  title = 'mattstack',
+  title = 'horsey',
   decorative = false,
 }: MattstackMarkProps) {
   return (

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { childEnv } from "../../lib/subprocess.ts";
-import { candidates, isCandidate, isCandidateLine } from "../horsey-copy-candidates.ts";
+import { AREAS, candidates, isCandidate, isCandidateLine } from "../horsey-copy-candidates.ts";
 
 describe("isCandidate", () => {
   test.each([
@@ -69,7 +69,7 @@ describe("cli", () => {
   test("a bare --area exits 2 like an unknown area", () => {
     const r = Bun.spawnSync(["bun", "scripts/horsey-copy-candidates.ts", "--area"], { env: childEnv() });
     expect(r.exitCode).toBe(2);
-    expect(r.stderr.toString()).toContain("areas: tray, setup, cli, apps, plugins, docs");
+    expect(r.stderr.toString()).toContain("areas: tray, setup, cli, apps, packages, plugins, docs");
   });
 });
 
@@ -86,8 +86,18 @@ describe("candidates", () => {
     expect(candidates("docs").some((c) => c.file === "apps/deck/README.md")).toBe(true);
   });
 
+  test("packages covers the shared kits and app server, not rt-client, and leaves READMEs to docs", () => {
+    const files = candidates("packages").map((c) => c.file);
+    expect(files).toContain("packages/server/src/shell-handoff.ts");
+    expect(files.filter((f) => f.startsWith("packages/rt-client/") || f.endsWith("README.md"))).toEqual([]);
+  });
+
+  test("cli leaves READMEs to docs", () => {
+    expect(candidates("cli").filter((c) => c.file.endsWith("README.md"))).toEqual([]);
+  });
+
   test("skips tests and superpowers docs", () => {
-    const all = (["tray", "setup", "cli", "apps", "plugins", "docs"] as const).flatMap((a) => candidates(a));
+    const all = AREAS.flatMap((a) => candidates(a));
     expect(all.filter((c) => /__tests__|\.test\.|docs\/superpowers\//.test(c.file))).toEqual([]);
   });
 });

@@ -199,7 +199,7 @@ public enum TestDriveCopy {
     /// The stub would not take what the pretend person did, so the row it feeds would wait for good.
     public static func stubRefused(_ verb: String, _ why: String) -> String { "The stub rt refused \(verb): \(why)" }
 
-    public static let noStub = "Needs the horsey source checkout and bun on this Mac"
+    public static let noStub = "Needs a horsey clone and bun on this Mac"
     public static let stubWontRun = "Bun couldn't run the checkout's stub rt"
     public static let stubTooOld = "The checkout's stub rt is too old for a test drive"
     public static let checking = "Checking the stub rt…"

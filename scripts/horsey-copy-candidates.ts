@@ -16,7 +16,7 @@ import { childEnv } from "../lib/subprocess.ts";
 const ROOT = resolve(import.meta.dir, "..");
 const ALLOWLIST_DIR = join(ROOT, "scripts", "horsey-copy-allowlist");
 
-export const AREAS = ["tray", "setup", "cli", "apps", "plugins", "docs"] as const;
+export const AREAS = ["tray", "setup", "cli", "apps", "packages", "plugins", "docs"] as const;
 export type Area = (typeof AREAS)[number];
 
 export interface Candidate {
@@ -33,11 +33,15 @@ const AREA_PATHS: Record<Area, { include: string[]; exclude?: (file: string) => 
   setup: { include: ["lib/setup/", SNAPSHOT] },
   cli: {
     include: ["cli.ts", "commands/", "lib/", "packages/rt-client/src/", "ui/"],
-    exclude: (f) => f.startsWith("lib/setup/"),
+    exclude: (f) => f.startsWith("lib/setup/") || isReadme(f),
   },
   apps: {
     include: ["apps/"],
     exclude: (f) => isReadme(f) || /\/generated\/|^apps\/console\/(src\/server|scripts)\/fixtures\//.test(f),
+  },
+  packages: {
+    include: ["packages/"],
+    exclude: (f) => isReadme(f) || f.startsWith("packages/rt-client/") || /\/(dist|generated|workshop)\//.test(f),
   },
   plugins: { include: PLUGIN_DIRS, exclude: (f) => isReadme(f) && !f.startsWith("marketplace/") && !f.startsWith("extensions/") },
   docs: {

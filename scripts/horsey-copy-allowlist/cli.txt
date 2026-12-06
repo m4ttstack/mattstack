@@ -4,7 +4,6 @@ commands/mcp.ts:const server = new Server({ name: "mattstack", version }, { capa
 commands/skills-audit.ts:"The mattstack MCP server publishes these tools:",
 lib/command-tree-def.ts:description: "stdio MCP server over the rt daemon (spawned by the mattstack plugin; not for interactive use)",
 lib/command-tree-def.ts:description: "Every tool the mattstack MCP server publishes: name, description, input schema (the source the docs and the skills reference are generated from)",
-lib/command-tree-def.ts:{ name: "Strict", flag: "--strict", type: "boolean", default: false, hint: "Fail the exit code on mcp lint hits (the plugin-mattstack CI job uses this; rt skills sync applies it to a pack whose plugin.json sets strictLint)" },
 lib/home/age-key.ts:const KEYCHAIN_ACCOUNT = "mattstack";
 lib/home/init-exec.ts:? ["-c", "user.name=mattstack", "-c", "user.email=home@mattstack.local"]
 # a flag, field or provenance token name
@@ -31,7 +30,6 @@ lib/mcp/run-tools.ts:const RUN_START_FLAGS = new Set(["--repo", "--work-type", "
 lib/runs/installed-provenance.ts:return { token: mattstack ? `mattstack=${mattstack}` : null, dirty: 0, ...(rt ? { rtToken: `rt=${rt}` } : {}) };
 lib/runs/installed-provenance.ts:return { token: value ? `mattstack=${value}` : null, dirty: lock.mattstackDirty[target] === 1 ? 1 : 0 };
 lib/runs/provenance.ts:if (mattstackSha) parts.push(`mattstack=${mattstackSha}`);
-lib/skills/README.md:The rendering above is what the compiler resolves; it is not what it writes. After a target renders, `keyFiles` (`unit-maps.ts`) runs the `keyBody` pass (`pointers.ts`) over every `.md` the unit writes (its `SKILL.md`, `references/` copies, vendored `parts/` files and base copies), so each `${CLAUDE_SKILL_DIR}/<path>` into a unit becomes `@<unit>/<rest>`. A file-relative `./` or `../` path becomes one only when its target is a file the build writes (the unit's own files, every compiled verb's `SKILL.md`, a planned base copy's files: `writtenBeforeCompile`), so `./gradlew` in prose, which names the reader's repo, stays as written; every `{{verb.path}}` renders to a verb's `SKILL.md` and always keys. The unit's opening line (`openingLine`) goes one blank line under the compiler header, or opens the body, of a written `.md` that holds a key itself, and of the unit's own `SKILL.md` once its closed map holds a key (`withMapFile`); every other written `.md` gets none, so a template `herd_brief` copies whole carries no line. Read-only views (`--preview`, anatomy, blocks) close the one target's map the same way, from its neighbours' last `compiled.json`. Expand applies the same rule to the board skills. Frontmatter is never keyed, so `allowed-tools` keeps the token. A base reference skill a team lists public gets a door at `skills/<name>` (`doorFor` in `base-attachments.ts`) that points at its `attachments/` copy through `${CLAUDE_SKILL_DIR}`. Claude Code loads the door, so that token is real, the same reason hand-written skills keep it, and nothing reads a door by path. The door carries the copy's name, description, `disable-model-invocation`, and the `allowed-tools` rules that do not name the skill's folder (`allowed-tools.ts` reads a list, or a string split at spaces and commas outside a rule's parentheses and quotes, for compiled verbs too). The door names no argument placeholder, so Claude Code appends the arguments to it, and a `$1` in the copy's shell is never filled in. Once every target compiles, `closeUnits` gives each unit the keys of every unit it reads by path (`Used.verbPaths`, a planned unit a `{{pack.path}}` names, a base copy's verb paths) and `commands/skills.ts` writes the result as the unit's `compiled.json`: `{ id, dir, covers, keys }`, after a base copy's own `base` and `files`. An id is `<plugin>:<unit>`, with no version: `skills_resolve` takes the loaded skill's own folder as `dir` and resolves from that version folder, so a run stays on the version it loaded. The versions a compile built from live in `pack/compiled.lock.json` (`compiled-lock.ts`): `targets` maps each written target to the version of every plugin its seams name, `bases` holds the org base version, and `mattstackSha`/`mattstackDirty` keep a mattstack checkout's short sha and dirty bit beside a target. A compile merges its targets into the lock and rewrites it, so a version bump changes only the lock until a source changes; `check` does not compare the lock. `resolve()` reads the identity once (`readPackIdentity`), and `planUnits` in `commands/skills.ts` refuses any compile or check that writes or reads a unit when `plugin.json` is missing, unreadable, or has a name or version an id cannot carry; a pack with no unit needs none. Check fails a key its map lacks (`dangling-key`), an entry whose target is not a file (`missing-target`, at the body that uses it, or at the first `compiled.json` holding it when no body does) and a token left in a body (`leftover-token`). It reads both the bodies on disk (`pointerErrors`, which drift explains when only they have the row) and what this compile would write (`sourcePointerErrors`, with a target that has no folder yet compiled in memory too): only the second comes from the sources, so `checkFailures` hands only those to sync and init, which refuse on them for an owner and warn a member. A target that fails to compile leaves that scan empty. So does a pointer conflict, which is its own failure (`pointerConflicts`). Sync refuses on it and lists under it each target whose compile failed in that check (`targetCompileErrors`), which is what lends a stale map; with none, it names only the full compile. Init needs no gate of its own: a conflict always comes with drift there. A compile that writes raises `pack/requires.json` to at least `TEAM_MARKERS_MIN_ENGINE` when the pack's base text uses a team marker, and to at least `VERSIONLESS_IDS_MIN_ENGINE` (which sits above `POINTER_KEYS_MIN_ENGINE`) when it carries keys (`floorWrite` in `commands/skills.ts`).
 # repo, branch, folder and handle names used as examples or defaults
 commands/settings.ts:`${home}/GitHub/mattstack`,
 commands/settings.ts:`${home}/code/mattstack`,
@@ -88,8 +86,6 @@ lib/command-tree-def.ts:{ name: "Strict", flag: "--strict", type: "boolean", def
 lib/engine-floor.ts:warn("engine-floor", "This rt cannot tell which mattstack engine it runs, so no pack is held on this Mac", {});
 lib/mcp/evidence-tools.ts:const STALE_SKILL_DESCRIPTION = "evidence_attach takes no description on a GitHub PR; this skill predates the installed rt, so update the mattstack plugin (claude plugin update mattstack@mattstack) and attach again";
 lib/runs/installed-provenance.ts:if (name && version && !(name === "mattstack" && mattstack.token)) {
-lib/skills/README.md:`rt skills compile` turns engine sources (mattstack block trees: a folder holding `index.block.md` typed `pipeline-step`) plus a manifest's bindings into committed `SKILL.md` files under a pack's `skills/` (surface-public) and `attachments/` (internal) directories. `commands/skills.ts` resolves the pack, roster, manifest and targets; `compileBlockSkill` in `compile-blocks.ts` resolves every block's props, renders the tree (`blocks/render.ts`) and lints the result with `compile.ts`; `placeholders.ts` renders the `{{...}}` markers.
-lib/skills/README.md:A render is the same compile with `renderInto` set: `renderPackInto` writes full units into a folder, with team-level bindings and no personal overrides. `render-cache.ts` keeps them at `~/.mattstack/rt/rendered/<org>/<plugin>/<pack version>/<mattstack version>/` (`renderRoot` in `render-paths.ts`): `ensureTree` renders into a temp folder and renames it into place, stamps it with `render.json` (rt build, mattstack version, input hash), re-renders a stale tree only while the org clone holds that pack version, and `pruneTrees` keeps the newest versions and never the installed pair. Three callers render: the daemon's pull hook (`createRenderPullHook`, `lib/daemon/render-pull-hook.ts`, which runs `rt skills render --husk-packs` in a child it awaits, so the compile and its synchronous git never run on the daemon's event loop), setup's `plugins.install` (`runRenderAfterInstall`, through `renderHuskPacks` in `render-packs.ts`), and `rt skills render` (`commands/skills-render.ts`), the hidden verb the `load_skill` mod tool (`plugins/mattstack/hooks/load-skill.ts`) runs on a miss. Its `--json` error carries `next` and `why`, since the tool builds its deny from the envelope alone.
 lib/skills/blocks/payload.ts:export type LayerColor = "mattstack" | "org" | "team";
 lib/skills/blocks/payload.ts:if (label === "default") return "mattstack";
 lib/skills/blocks/payload.ts:else if (text !== "") out.push({ layer: "default", color: "mattstack", prop: null, text });
@@ -132,7 +128,6 @@ lib/claude-rules/reconcile.ts:for (const l of r.links.filter((x) => x.state === 
 lib/daemon/home-snapshot.ts:const TEAM_SCOPE_ROOTS = ["mattstack", ".sops.yaml", ".claude-plugin"] as const;
 lib/daemon/home-snapshot.ts:const folders = readdirSync(join(repoDir, "mattstack", "teams"), { withFileTypes: true }).filter((entry) => entry.isDirectory());
 lib/daemon/home-snapshot.ts:const legacy = !existsSync(join(repoDir, "mattstack", "org")) || existsSync(join(repoDir, "mattstack", "packs")) ? ["mattstack/packs/"] : [];
-lib/dev/setup.ts:return join(expandHome(s.probes, root), "mattstack");
 lib/engine-floor.ts:const raw = deps.readFile(join(deps.sourceRoot, "plugins", "mattstack", ".claude-plugin", "plugin.json"));
 lib/rt-paths.ts:return join(orgDir(org), "mattstack", "mattstack.jsonc");
 lib/rt-paths.ts:return join(orgDir(org), "mattstack", "org", "settings.org.jsonc");
@@ -140,7 +135,6 @@ lib/rt-paths.ts:return join(orgDir(org), "mattstack", "org", "secrets");
 lib/rt-paths.ts:return join(orgDir(org), "mattstack", "org", "admin-secrets");
 lib/rt-paths.ts:return join(orgDir(org), "mattstack", "org", "packs");
 lib/rt-paths.ts:return join(orgDir(org), "mattstack", "teams");
-lib/rt-paths.ts:return join(home(), "Applications", "mattstack.app");
 lib/secrets/team-store.ts:filenameOverride: join("mattstack", "org", "secrets", `${domain}.json`),
 lib/secrets/team-store.ts:filenameOverride: join("mattstack", "org", "admin-secrets", `${domain}.json`),
 lib/skills/base-attachments.ts:const dir = join(org.root, "mattstack", "org", "packs", name);
@@ -184,6 +178,7 @@ lib/dev-mode.ts:export const DEV_MODE_TAG = "# mattstack-dev-mode";
 lib/shell-integration.ts:export const ZSHENV_MARKER = "# mattstack — PATH precedence";
 lib/team/create.ts:const SCAFFOLD_MARKER = join("mattstack", "mattstack.jsonc");
 # a file name a build, release or install writes, which stays mattstack until a later release
+lib/rt-paths.ts:return join(home(), "Applications", "mattstack.app");
 lib/dev/dev-app.ts:return `mattstack-dev-${version}.zip`;
 lib/release/app-swap.ts:export const PROD_APP_PATH = "/Applications/mattstack.app";
 lib/release/app-swap.ts:export const DEV_APP_PATH = "/Applications/mattstack-dev.app";
@@ -197,19 +192,25 @@ lib/release/dev-publish.ts:const notarize = await seams.exec(["scripts/release/n
 lib/release/shared-checkout.ts:export const SHARED_CHECKOUT_CANDIDATES = ["Documents/GitHub/mattstack", "Documents/GitHub/repo-tools"] as const;
 lib/release/update-machine.ts:const dmgName = `mattstack-${ctx.ver}.dmg`;
 lib/release/verify.ts:return [`mattstack-${ver}.dmg`, `mattstack-${ver}.zip`, "appcast.xml", "SHA256SUMS"];
-lib/release/verify.ts:return { id, label, status: "stale", detail: `missing assets: ${missing.join(", ")}. The rt:mattstack-release skill finishes them by hand.` };
 lib/rt-paths.ts:export const TRAY_APP_NAME = "mattstack";
 lib/rt-paths.ts:export const DEV_TRAY_APP_NAME = "mattstack-dev";
 lib/rt-paths.ts:export const TRAY_APP_BUNDLE = "mattstack.app";
 lib/rt-paths.ts:export const DEV_TRAY_APP_BUNDLE = "mattstack-dev.app";
 lib/rt-paths.ts:export const TRAY_APP_BUNDLES: readonly string[] = ["horsey.app", "mattstack.app"];
 lib/rt-paths.ts:export const DEV_TRAY_APP_BUNDLES: readonly string[] = ["horsey-dev.app", "mattstack-dev.app"];
-# developer notes on the skills compiler, not product copy
-lib/skills/README.md:A team pack whose own fragment sets `"husks": true` (`readHusks` in `commands/skills.ts`) commits husks instead of compiled units. A compile into the pack (`renderInto === null` in `performCompile`) writes each verb's, stage's and door's `SKILL.md` through `huskFiles`, which keeps only that file, reduced by `huskFor` (`husk.ts`) to the frontmatter, `mcp__mattstack__load_skill` appended to `allowed-tools`, and one line that loads the rendered text. Base copies, `references/`, `parts/`, `scripts/` and `compiled.json` are not written. The lock is `huskLockOf`: `bases` only, plus `sourcesHash` (`inputHash` in `render.ts`, without bindings) and `builtWith`, which moves only when that hash does, so a mattstack bump alone writes nothing. The floor (`floorWrite` with `husks`) is `HUSKS_MIN_ENGINE` (`team-params.ts`) raised by the pack's rule-based needs (team markers, pointer keys); it never copies the installed mattstack's floor.
 # the either-name lists and patterns
 lib/team/invite-crypto.ts:if (url.protocol === "mattstack:" || url.protocol === "horsey:") {
-# the clone folder rt dev setup makes, named mattstack until plan 4 decides
 # a module import
 lib/skills/sync.ts:import { mattstackFloor } from "../setup/mattstack-floor.ts";
 # the org clone's mattstack folder
 lib/team/team-pack-path.ts:if (basename(teamsDir) !== "teams" || basename(dirname(teamsDir)) !== "mattstack") return null;
+# the clone folder rt dev setup makes, named mattstack until plan 4 decides
+lib/dev/setup.ts:return join(expandHome(s.probes, root), "mattstack");
+lib/dev/setup.ts:"Your repo folder already has a mattstack folder that is not a horsey clone",
+# names the mattstack plugin, by role
+lib/engine-floor.ts:return plugin === "mattstack" ? "The mattstack plugin" : plugin;
+
+# names a skill (rt:mattstack-release), whose prefix and name keep mattstack until release 2
+lib/release/verify.ts:return { id, label, status: "stale", detail: `missing assets: ${missing.join(", ")}. The rt:mattstack-release skill finishes them by hand.` };
+# names a CI job (plugin-mattstack)
+lib/command-tree-def.ts:{ name: "Strict", flag: "--strict", type: "boolean", default: false, hint: "Fail the exit code on mcp lint hits (the plugin-mattstack CI job uses this; rt skills sync applies it to a pack whose plugin.json sets strictLint)" },

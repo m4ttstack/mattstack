@@ -2274,7 +2274,7 @@ test("tool.plugins is held with no action when the mattstack catalog floor is ab
   const rows = await toolRowsFor({ mattstackFloor: "0.31.0", pluginList: JSON.parse(REAL_PLUGIN_LIST_JSON) });
   const row = rows.find((r) => r.id === "tool.plugins")!;
   expect(row.status).toBe("needs-you");
-  expect(row.detail).toBe(heldCopy("mattstack", null, "0.31.0"));
+  expect(row.detail).toBe(heldCopy("The mattstack plugin", null, "0.31.0"));
   expect(row.action).toBeNull();
 });
 

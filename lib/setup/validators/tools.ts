@@ -31,7 +31,7 @@ import { activeTeamFor } from "../../team/active-team.ts";
 import type { ExecResult, Probes } from "../probes.ts";
 import type { HostArch, PackRequirements, ToolRequirement } from "../requirements.ts";
 import { atLeast } from "../semver.ts";
-import { fits, heldCopy, runnableEngine, type Floor } from "../../engine-floor.ts";
+import { fits, heldCopy, heldPluginLabel, runnableEngine, type Floor } from "../../engine-floor.ts";
 import { chromeInstalled } from "../chrome.ts";
 import { mattstackFloor } from "../mattstack-floor.ts";
 import { deployedProxyVersion, pinnedPortlessVersion, PORTLESS_LAUNCHD_PLIST, PROXY_INSTALLER_MISSING, PROXY_VERSION_PATH, proxyCaIsTrusted, proxyInstallerMissing, proxyPredatesMattstack } from "../steps/services.ts";
@@ -752,7 +752,7 @@ function pluginsRow(pluginList: ExecResult, msFloor: Floor, engine: string | nul
 
   const byId = new Map(entries.map((e) => [e.id, e]));
   const expected = BASE_PLUGINS.map((id) => resolveBasePlugin(id, (candidate) => byId.has(candidate)));
-  if (msFloor !== null && !fits(msFloor, engine)) return row({ ...base, status: "needs-you", detail: heldCopy("mattstack", null, msFloor), action: null });
+  if (msFloor !== null && !fits(msFloor, engine)) return row({ ...base, status: "needs-you", detail: heldCopy(heldPluginLabel("mattstack"), null, msFloor), action: null });
   const absent = expected.filter((id) => !byId.has(id));
   if (absent.length > 0) return row({ ...base, status: "missing", detail: `Not installed: ${absent.join(", ")}`, action: INSTALL_PLUGINS_ACTION });
 

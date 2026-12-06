@@ -27,7 +27,6 @@ lib/setup/steps/plugins.ts:remedy: "Run claude plugin marketplace remove mattsta
 lib/setup/steps/tools.ts:const registered = before?.find((m) => m.name === "mattstack") ?? null;
 lib/setup/uninstall.ts:actions.push({ id: "plugins.uninstall", title: "Uninstall the mattstack plugins from Claude Code", kind: "rt" });
 lib/setup/validators/skills-overrides.ts:why: "Old slot keys in your own overrides file stop the mattstack skills from compiling.",
-lib/setup/validators/tools.ts:if (msFloor !== null && !fits(msFloor, engine)) return row({ ...base, status: "needs-you", detail: heldCopy("mattstack", null, msFloor), action: null });
 # fork labels: the publisher's builds of superpowers and herdr
 lib/setup/migrations/superpowers-fork-swap.ts:title: "Switch to mattstack's superpowers",
 lib/setup/migrations/superpowers-fork-swap.ts:if (failures.length > 0) return { state: "failed", detail: `Could not switch every Claude config folder to mattstack's superpowers: ${failures.join("; ")}` };
@@ -53,3 +52,5 @@ lib/setup/steps/plugins.ts:import { mattstackFloor } from "../mattstack-floor.ts
 lib/setup/validators/tools.ts:import { mattstackFloor } from "../mattstack-floor.ts";
 # a marker line written into shell profiles and found again by its exact text
 lib/setup/validators/mac.ts:const PATH_PRECEDENCE_MARKER = "# mattstack — PATH precedence";
+# names the mattstack plugin, by role
+lib/setup/validators/tools.ts:if (msFloor !== null && !fits(msFloor, engine)) return row({ ...base, status: "needs-you", detail: heldCopy(heldPluginLabel("mattstack"), null, msFloor), action: null });
