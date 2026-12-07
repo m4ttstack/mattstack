@@ -30,14 +30,14 @@ export interface Candidate {
 
 const SNAPSHOT = "rt-tray/Sources/Setup/Fast/FastSetupSnapshot.swift";
 const MARKDOWN = /\.mdx?$/;
-const CODE_TEXT = /\.(ts|tsx|js|mjs|cjs|swift|go|json|jsonc|html|css|sh|bash|plist|strings|txt|yml|yaml)$/;
+const CODE_TEXT = /\.(ts|tsx|js|mjs|cjs|swift|go|json|jsonc|json5|html|css|sh|bash|plist|strings|txt|yml|yaml)$/;
 
 /** Records of what was: never scanned, never rewritten, whatever the file type. */
-// Design artboards, dated explorations and parity captures hold invented or frozen mock content, like history.
-const HISTORY = /(^|\/)docs\/(.*\/)?superpowers\/|(^|\/)\.superpowers\/|(^|\/)(CHANGELOG|RELEASE_NOTES)\.md$|^apps\/[^/]+\/design\/(artboards|explorations)\/|^docs\/apps\/design\/[^/]+\/parity\//;
+// Design artboards, dated explorations, parity captures and dated docs hold invented or frozen content, like history.
+const HISTORY = /(^|\/)\d{4}-\d{2}-\d{2}-[^/]+\.mdx?$|(^|\/)docs\/(.*\/)?superpowers\/|(^|\/)\.superpowers\/|(^|\/)(CHANGELOG|RELEASE_NOTES)\.md$|^apps\/[^/]+\/design\/(artboards|explorations)\/|^docs\/apps\/design\/[^/]+\/parity\//;
 const TESTS = /(^|\/)(__tests__|Tests|tests|test|e2e|node_modules|fixtures)\/|\.(test|spec)\.|_test\.go$|^rt-tray\/vm\/check-vm-scripts\.sh$/;
 const NOT_SCANNED =
-  /^brand\/|^packages\/brand\/|^scripts\/brand-guard\/[^/]+\/|(^|\/)(dist|generated)\/|^plugins\/[^/]+\/hooks\/[^/]+\.js$|(^|\/)(bun\.lock|package-lock\.json)$|^rt-tray\/Sources-core\/Brand\.swift$|^plugins\/mattstack\/hooks\/brand\.ts$|^plugins\/[^/]+\/pack\/compiled\.lock\.json$/;
+  /^brand\/|^packages\/brand\/|^scripts\/brand-guard\/[^/]+\/|(^|\/)(dist|generated)\/|^plugins\/[^/]+\/hooks\/[^/]+\.js$|(^|\/)(bun\.lock|package-lock\.json)$|^rt-tray\/Sources-core\/Brand\.swift$|^plugins\/mattstack\/hooks\/brand\.ts$|^plugins\/[^/]+\/pack\/compiled\.lock\.json$|^packages\/rt-client\/src\/settings\/schema\.lock\.json$|^plugins\/mattstack\/attachments\/mcp-tools\/reference\.md$/;
 
 /** Every tracked .md/.mdx a person or agent reads raw, minus history, tests and fixtures. */
 export function isPlainMarkdown(file: string): boolean {

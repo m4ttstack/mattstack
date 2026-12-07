@@ -2,7 +2,9 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { check } from "prettier";
 import { childEnv } from "../../lib/subprocess.ts";
+import { rewrittenByRebrand } from "../brand-guard/areas.ts";
 import { GENERATORS, planBrandEdit } from "../rebrand.ts";
 
 const LANDING = {
@@ -21,6 +23,15 @@ test("the rebrand regenerates the settings schema lock, whose descriptions read 
 
 test("the rebrand rebuilds the plugins' hook bundles, which carry the brand", () => {
   expect(GENERATORS).toContainEqual(["scripts/mods/build.ts", "build", "--no-validate"]);
+});
+
+test("the rebrand regenerates the MCP tools reference and deck's board bundle, which carry the brand", () => {
+  expect(GENERATORS).toContainEqual(["scripts/gen-mcp-reference.ts"]);
+  expect(GENERATORS).toContainEqual(["run", "--cwd", "apps/deck", "build:board"]);
+});
+
+test("a generated file is regenerated, never also rewritten as text", () => {
+  expect(rewrittenByRebrand("plugins/mattstack/attachments/mcp-tools/reference.md", () => "")).toBe(false);
 });
 
 describe("planBrandEdit", () => {
@@ -110,6 +121,12 @@ describe("bun scripts/rebrand.ts", () => {
     const brand = JSON.parse(read("brand/brand.json"));
     expect(brand.name).toBe("newname");
     expect(brand.previousNames).toEqual(["mattstack"]);
+  });
+
+  test("the brand file it writes passes the format check", async () => {
+    fixture();
+    expect(rebrand("Newname").code).toBe(0);
+    expect(await check(read("brand/brand.json"), { filepath: join(root, "brand/brand.json") })).toBe(true);
   });
 
   test("--repo with no value is refused", () => {

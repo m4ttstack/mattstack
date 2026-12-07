@@ -3,20 +3,11 @@
 apps/chat/ARCHITECTURE.md:- The human is `chat.humanHandle` from the mattstack settings store, a fixed
 # a plugin, marketplace, MCP server or rules folder name
 apps/deck/README.md:- [skills](../../plugins/mattstack): the mattstack skill
-sites/docs/docs/apps/console.mdx:the team menu also lists the `mattstack` plugin's own pack.
 sites/docs/docs/rt/guides/slack-support-chat.mdx:3. Update the `mattstack` Claude plugin, which adds the `/slack-support` command:
-sites/docs/docs/skills/gitq-skills.mdx:They are separate from the `mattstack` plugin on this tab. See [Drive gitq with agents](/gitq/guides/agent-skills) for what each skill owns and how to install it.
-sites/docs/docs/skills/index.mdx:They install as the `mattstack` plugin, so every skill carries the `mattstack:` prefix.
-sites/docs/docs/skills/index.mdx:[Setup](/start/setup) installs the plugin from the `mattstack` marketplace. By hand:
 sites/docs/docs/skills/mcp.mdx:`rt mcp serve` starts a stdio MCP server named "mattstack." Claude Code reaches it through the `mattstack` plugin, and its tools appear under the namespace `mcp__plugin_mattstack_mattstack__*`. You never run `rt mcp serve` yourself; the plugin spawns it automatically. `rt mcp tools --json` prints the full roster: every tool's name, description and input schema.
-sites/docs/docs/skills/mcp.mdx:installs the `mattstack` plugin and seeds the MCP server's namespace (`mcp__plugin_mattstack_mattstack`) into `permissions.allow` in every Claude Code config dir, so tool calls don't trigger per-call permission prompts. A new tool arrives with rt itself and needs no permission change. There is nothing to configure by hand.
-sites/docs/docs/skills/mcp.mdx:Claude Code asks before `EnterWorktree` moves a session into a tree outside the repo's `.claude/worktrees/`, and rt keeps its trees elsewhere. The `mattstack` plugin answers that ask for you when rt's worktree registry holds the tree. It works the same in a herdr pane, a herd worker and a plain terminal.
 sites/docs/docs/skills/packs.mdx:On the machine that runs it you need the rt daemon, the `mattstack` and `superpowers` plugins, `gh` or `glab` to match your forge, and a GitHub or GitLab remote on the repo. Your org must be on the machine too: `~/.mattstack/orgs/<org>/`, with one folder per team. With no org yet, `rt team create` makes one; see [Teams and invites](/start/teams). An org admin gives another team its folder with `rt team add`.
 sites/docs/docs/skills/packs.mdx:> we want the mattstack work pipeline on this repo, our team is widgets
-sites/docs/docs/skills/writing-styles.mdx:Every review or reply an agent drafts for you is written in one writing style. Three presets ship in the `mattstack` plugin:
-sites/docs/docs/start/install.mdx:- The `mattstack` MCP server and the Fast Browser plugin.
 sites/docs/docs/start/install.mdx:It installs the `mattstack`, `fast-browser`, `chat`, `superpowers`, `gate-form`, `human-todos` and `fresh-context` plugins from the `mattstack` marketplace, and each app update keeps them current.
-sites/docs/docs/start/teams.mdx:The `mattstack` plugin is held the same way. The pack's row in `rt setup status` (the **Claude plugins** row, for the `mattstack` plugin) says so:
 # a repo, package, binary, host, file or session name
 README.md:cd mattstack
 apps/board/README.md:cd mattstack                  # the workspace root, not this app's own dir
@@ -43,11 +34,9 @@ plugins/mattstack/README.md:by `rt skills compile --pack mattstack`), and a team
 plugins/mattstack/README.md:debugging why a change isn't live in any mattstack-connected skill
 plugins/mattstack/README.md:`board:*` bindings. The mattstack engines are compile-native block trees
 plugins/mattstack/README.md:This plugin is part of the mattstack monorepo; install it from the
-plugins/mattstack/README.md:`mattstack` marketplace (`rt setup` adds it in its plugins.install step) or,
 plugins/mattstack/README.md:for development, point a local marketplace's `mattstack` entry at the
 plugins/mattstack/README.md:`pack/skills.jsonc` via `rt skills compile --pack mattstack`). The other
 plugins/mattstack/README.md:`"mattstack:<block id>": { "<prop>": "<fill>" }` into `pack/skills.jsonc`.
-plugins/mattstack/README.md:plugin name supplies the `mattstack:` namespace.
 plugins/mattstack/README.md:> we want the mattstack work pipeline on this repo, our team is widgets
 # generated from the command tree: flag names, repo-name defaults and plugin names
 sites/docs/docs/rt/reference/skills/expand.mdx:Paste mattstack attachments into hand-written skills: each &#123;&#123;include:&lt;name&gt;&#125;&#125; line in &lt;src&gt;/&lt;skill&gt;/SKILL.md is replaced and the result written to &lt;out&gt;/&lt;skill&gt;/
@@ -155,9 +144,5 @@ plugins/mattstack/CERTIFICATION.md:refuses on hits for the mattstack pack; a tea
 plugins/mattstack/CERTIFICATION.md:| 2026-09-26 | mattstack:work-next | pure | pass | n/a (not rostered on the mattstack side) | digraph twin of work; GREEN deviations 0 vs RED 5 over 15 describe-only runs |
 plugins/mattstack/CERTIFICATION.md:| 2026-09-26 | mattstack:work-next-gate | pure | pass | n/a (not rostered on the mattstack side) | compact run-gate include for the work-next stages; replaces gate-protocol and wrap-up-form there |
 plugins/mattstack/CERTIFICATION.md:| 2026-09-27 | mattstack:work | pure | pass | n/a (not rostered on the mattstack side) | promoted from the work-next digraph twin; prose engine retired; includes gate-protocol and wrap-up-form; records Hold on the failure and close hold edges; runs record work type work; certify exit 0 |
-plugins/mattstack/docs/pre-release/2026-08-31-bundle-night.md:Ledger of the overnight push toward a working mattstack.app bundle. Matt
-plugins/mattstack/docs/pre-release/2026-08-31-dependency-audit.md:# mattstack estate dependency audit and normalization ledger
-plugins/mattstack/docs/pre-release/2026-08-31-dependency-audit.md:token. Both live in Bitwarden item "mattstack secrets" (fields
-plugins/mattstack/docs/pre-release/2026-08-31-dependency-audit.md:"npm mattstack read/write token", "npm mattstack read only token").
 # the Mac runners' registered names, which the installer and uninstaller match
 docs/ci.md:Each Mac names its runners after itself, `mattstack-<LocalHostName>-<n>`

@@ -8,6 +8,7 @@
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { format, resolveConfig } from "prettier";
 import { childEnv } from "../lib/subprocess.ts";
 import { type BrandFile, validateBrandFile } from "../packages/brand/src/index.ts";
 import { allowlistAll, rewrittenByRebrand } from "./brand-guard/areas.ts";
@@ -21,6 +22,8 @@ export const GENERATORS: readonly string[][] = [
   ["scripts/gen-splash-horse.ts"],
   ["cli.ts", "settings", "schema", "lock"],
   ["scripts/mods/build.ts", "build", "--no-validate"],
+  ["scripts/gen-mcp-reference.ts"],
+  ["run", "--cwd", "apps/deck", "build:board"],
 ];
 
 /** The brand file after a rename: the new name or repo becomes current, the old one moves to the previous list. */
@@ -70,7 +73,7 @@ function parseArgs(argv: string[]) {
   return opts;
 }
 
-function main(): void {
+async function main(): Promise<void> {
   const opts = parseArgs(process.argv.slice(2));
   const brandPath = join(opts.root, "brand", "brand.json");
   const raw = JSON.parse(readFileSync(brandPath, "utf8")) as Record<string, unknown>;
@@ -107,7 +110,9 @@ function main(): void {
 
   if (!opts.dryRun) {
     const $schema = typeof raw.$schema === "string" ? { $schema: raw.$schema } : {};
-    writeFileSync(brandPath, `${JSON.stringify({ ...$schema, ...after }, null, 2)}\n`);
+    // CI's format check covers brand.json, and JSON.stringify expands what prettier keeps on one line.
+    const json = JSON.stringify({ ...$schema, ...after }, null, 2);
+    writeFileSync(brandPath, await format(json, { ...(await resolveConfig(brandPath)), filepath: brandPath }));
     if (opts.generate) {
       for (const gen of GENERATORS) {
         const r = Bun.spawnSync(["bun", ...gen], { cwd: opts.root, env: childEnv(), stdout: "inherit", stderr: "inherit" });
@@ -125,10 +130,8 @@ function main(): void {
 }
 
 if (import.meta.main) {
-  try {
-    main();
-  } catch (err) {
+  main().catch((err) => {
     process.stderr.write(`rebrand: ${err instanceof Error ? err.message : String(err)}\n`);
     process.exit(2);
-  }
+  });
 }

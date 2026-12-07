@@ -132,6 +132,13 @@ describe("no hard-coded brand name", () => {
     expect(areaOf("sites/docs/docusaurus.config.ts")).toBe("sites");
     expect(areaOf("lib/setup/x.ts")).toBe("setup");
     expect(areaOf("scripts/brand-guard/allowlist/cli.txt")).toBeUndefined();
+    // Generated, with its own freshness check.
+    expect(areaOf("packages/rt-client/src/settings/schema.lock.json")).toBeUndefined();
+    // Dated docs are records of what was, wherever they sit.
+    expect(areaOf("docs/2026-11-01-org-tokens.md")).toBeUndefined();
+    expect(areaOf("plugins/mattstack/docs/pre-release/2026-10-02-notes.md")).toBeUndefined();
+    expect(areaOf("docs/apps/design/console/2026-10-10-layout.md")).toBeUndefined();
+    expect(areaOf(".github/renovate-global.json5")).toBe("scripts");
   });
 });
 

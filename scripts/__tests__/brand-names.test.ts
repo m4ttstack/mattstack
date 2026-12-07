@@ -63,6 +63,8 @@ describe("nameHits", () => {
     "the plugin-mattstack job",
     "# mattstack-dev-mode",
     "clone to ~/Documents/GitHub/mattstack",
+    "the `mattstack` plugin and its `mattstack:` prefix",
+    "the 'mattstack' plugin",
   ]) {
     test(`no hit: ${line}`, () => expect(nameHits(line, NAMES, OWNER)).toEqual([]));
   }

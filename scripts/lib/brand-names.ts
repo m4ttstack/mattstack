@@ -15,7 +15,7 @@ const assetName = escape(basename(brand.assets));
 /** Identities, publisher names, storage keys and asset file names: never the product name. */
 export const EXCLUDED: readonly RegExp[] = Object.freeze([
   /\.mattstack/gi,
-  /mattstack:(?=[A-Za-z])/gi,
+  /mattstack:(?=[A-Za-z`])/gi,
   /@mattstack\//gi,
   /(?:[a-z0-9-]+\.)*mattstack\.dev(?![A-Za-z0-9_])/gi,
   /MATTSTACK_/g,
@@ -34,7 +34,7 @@ export const EXCLUDED: readonly RegExp[] = Object.freeze([
   /mattstack@mattstack|mattstack(?=@)|@mattstack(?![A-Za-z0-9_])/gi,
   /mcp__plugin_mattstack_/gi,
   /mattstack fork/gi,
-  /mattstack (?:skills )?(?:plugin|marketplace|mcp|engine)(?![A-Za-z0-9_])/gi,
+  /mattstack[`'"]? (?:skills )?(?:plugin|marketplace|mcp|engine)(?![A-Za-z0-9_])/gi,
   /m4ttstack/gi,
   new RegExp(`${assets}(?:/[^\\s"'\`)]*)?`, "g"),
   new RegExp(`${assetName}(?:-[a-z0-9@-]+)?\\.(?:css|svg|png|pen|json)`, "gi"),
