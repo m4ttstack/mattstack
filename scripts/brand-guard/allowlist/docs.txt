@@ -146,3 +146,23 @@ plugins/mattstack/CERTIFICATION.md:| 2026-09-26 | mattstack:work-next-gate | pur
 plugins/mattstack/CERTIFICATION.md:| 2026-09-27 | mattstack:work | pure | pass | n/a (not rostered on the mattstack side) | promoted from the work-next digraph twin; prose engine retired; includes gate-protocol and wrap-up-form; records Hold on the failure and close hold edges; runs record work type work; certify exit 0 |
 # the Mac runners' registered names, which the installer and uninstaller match
 docs/ci.md:Each Mac names its runners after itself, `mattstack-<LocalHostName>-<n>`
+# the keychain account the code keeps (KEYCHAIN_ACCOUNT)
+docs/switchboard-org-tokens.md:SOPS_AGE_KEY="$(security find-generic-password -a mattstack -s mattstack-age-key -w)" sops secrets/rt.json
+docs/switchboard-org-tokens.md:SOPS_AGE_KEY="$(security find-generic-password -a mattstack -s mattstack-age-key -w)" sops mattstack/org/secrets/rt.json
+# the org repo's default data branch, which DEFAULT_DATA_BRANCH keeps
+.claude/rules/settings.md:data branch is the marker's `dataBranch` (`mattstack` by default;
+.claude/rules/settings.md:no branch reads the pointer, then tries `mattstack`, then refuses with
+.claude/rules/settings.md:org owners and admins hold `.claude-plugin` and `mattstack`, everyone else
+# the tray's Xcode scheme, named for the executable, which keeps its name
+docs/ci.md:| checks | `tray-compile` | macOS | `rt-tray/`, `scripts/ci/tray-compile.sh`, `checks.yml`, the scope script. Compiles the tray app's `mattstack` scheme unsigned, Release and Debug, with no bundling |
+# the npm org and Linear workspace, named outside this repo
+apps/board/docs/tui-kit-devloop.md:the `mattstack` org, so installing it needs an npm token with read access to
+apps/board/docs/tui-kit-devloop.md://registry.npmjs.org/:_authToken=<npm token with read on the mattstack org>
+docs/architecture.md:any one repo. They live in Linear, in the `mattstack` workspace.
+docs/architecture.md:- **[mattstack org migration](https://linear.app/mattstack/document/mattstack-org-migration-2302dc030afc)**
+docs/release-and-distribution.md:MAT-386 (Linear, mattstack workspace) is the historical record of how each
+# the rules folder link, the superpowers fork branch and the mattstack plugin in a list, all named mattstack
+.claude/rules/claude-rules.md:`~/.mattstack/claude/rules/`: a `mattstack` link into the mattstack
+.claude/rules/claude-rules.md:keeps the `mattstack` link.
+skills/rt-release/SKILL.md:`mattstack`) have no upstream and never drift; each bumps its own
+skills/rt-release/SKILL.md:m4ttstack/superpowers' `mattstack` branch, so the Plugin catalog row's refresh is its cut. That

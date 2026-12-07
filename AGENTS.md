@@ -86,6 +86,14 @@ moves the old name to `previousNames`, regenerates, and rewrites markdown and
 static text.
 Hyphenated app identities the guard does not flag, such as console's
 `<title>mattstack-console</title>`, keep the old name, so check them by hand.
+After the rename, also:
+
+- Run the guard. The new name can collide with an identifier (`newName`
+  matches `Newname`); allowlist each collision under a reason.
+- Read the rewritten prose. It keeps each hit's case, so with a capitalized
+  display name, a lowercase "the mattstack app" becomes "the newname app".
+- Update the test fixtures. Tests are never scanned, and many still pin the
+  current name in paths and copy.
 
 ## Monorepo layout
 
