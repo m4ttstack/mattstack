@@ -63,8 +63,9 @@ test("the built pages name the brand, and no other name outside asset paths", ()
       const text = readFileSync(join(out, page), "utf8");
       assert.ok(text.includes(slot), `${page} has ${slot}`);
       assert.doesNotMatch(text, /@@[A-Z_]+@@/, `${page} has an unfilled placeholder`);
-      // Domains and asset paths are identities a rebrand keeps.
-      const prose = text.replace(/https?:\/\/[^\s"'`)]+/g, "").replace(/\/(assets|img)\/[\w.-]+/g, "");
+      // Domains, repo slugs and asset paths are identities a rebrand keeps.
+      let prose = text.replace(/https?:\/\/[^\s"'`)]+/g, "").replace(/\/(assets|img)\/[\w.-]+/g, "");
+      for (const repo of [brand.repo.name, ...(brand.previousRepos ?? [])]) prose = prose.replaceAll(`${brand.repo.owner}/${repo}`, "");
       for (const name of others) assert.doesNotMatch(prose, new RegExp(name, "i"), `${page} names ${name}`);
     }
   } finally {

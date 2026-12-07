@@ -65,8 +65,8 @@ the two string forms, where each applies, and the identity-only verb guards.
 reads them from `@mattstack/brand` (or `@mattstack/brand/names` in a bundle
 that must not pull in zod), Swift from the generated `Brand`, and a shell
 script from `bun scripts/brand.ts get <field>`. After editing the brand file,
-run the generators `GENERATORS` in `scripts/rebrand.ts` lists, and bump the
-version of every plugin they change.
+run each generator listed in `GENERATORS` in `scripts/rebrand.ts`, and bump
+the version of every plugin they change.
 
 An identity stays literal: the executable, bundle ids, Xcode schemes,
 `~/.mattstack`, the `mattstack` plugin and its `mattstack:` prefix, settings
