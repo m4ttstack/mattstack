@@ -18,6 +18,15 @@ import {
   TRAY,
   toDev,
 } from '../gen-brand-assets';
+import { brandAssetsDir } from '../../packages/brand/src/node.ts';
+
+test('the masters are read from the brand asset folder', () => {
+  expect(LOGOS.startsWith(brandAssetsDir())).toBe(true);
+  for (const gen of ['gen-brand-assets.ts', 'gen-splash-horse.ts']) {
+    const code = readFileSync(join(import.meta.dir, '..', gen), 'utf8').replace(/^\s*(\*|\/\/).*$/gm, '');
+    expect({ gen, hardCoded: code.includes("'brand/horsey") }).toEqual({ gen, hardCoded: false });
+  }
+});
 
 /** Painted cells of a mark drawn as one-row runs (M<x> <y>h<w>v1H…Z). */
 function paintedBox(svg: string): { x: number; y: number; w: number; h: number } {
