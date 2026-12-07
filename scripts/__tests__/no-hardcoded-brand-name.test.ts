@@ -13,7 +13,7 @@ import { AREAS, areaFiles, areaOf, failing, fails, leftOver, remaining, rewritte
 import { rewriteNames, rewriteRepo } from "../lib/brand-names.ts";
 import { brand } from "../../packages/brand/src/index.ts";
 
-const IDENTITY_KEYS = ["name", "bin", "exports", "main", "dependencies", "devDependencies", "peerDependencies", "scripts", "publisher"] as const;
+const IDENTITY_KEYS = ["name", "bin", "exports", "main", "module", "types", "files", "dependencies", "devDependencies", "peerDependencies", "optionalDependencies", "scripts", "publisher"] as const;
 
 /** The identity keys of a package.json that a rebrand to newname/newrepo would change, rewriting line by line as scripts/rebrand.ts does. */
 function identityKeysTheRebrandChanges(text: string): string[] {
