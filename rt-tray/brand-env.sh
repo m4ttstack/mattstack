@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034  # the scripts that source this file read its variables
 # Sourced by build.sh and check-bundle.sh: the brand's names for one flavor.
 #   source rt-tray/brand-env.sh <prod|dev>
 # Sets BUNDLE_NAME (no .app), DISPLAY_NAME, URL_SCHEMES (one per line) and
@@ -11,21 +12,18 @@ case "${1:-}" in
 esac
 command -v bun >/dev/null 2>&1 || { echo "✗ brand: bun is not on PATH, and the build reads its names through it" >&2; exit 1; }
 
-_brand_get() {
-    local value
-    value="$(bun "$_brand_root/scripts/brand.ts" get "$1")" && [ -n "$value" ] \
-        || { echo "✗ brand: cannot read $1 from brand/brand.json" >&2; return 1; }
-    printf '%s' "$value"
-}
-
-if [ "$1" = dev ]; then
-    BUNDLE_NAME="$(_brand_get devName)" || exit 1
-    DISPLAY_NAME="$BUNDLE_NAME"
-else
-    BUNDLE_NAME="$(_brand_get name)" || exit 1
-    DISPLAY_NAME="$(_brand_get displayName)" || exit 1
-fi
-URL_SCHEMES="$(_brand_get allNames)" || exit 1
-SU_FEED_URL="$(_brand_get feedUrl)" || exit 1
-unset -f _brand_get
-unset _brand_root
+_brand_env="$(bun "$_brand_root/scripts/brand.ts" env "$1")" \
+    || { echo "✗ brand: cannot read the $1 names from brand/brand.json" >&2; exit 1; }
+BUNDLE_NAME="" DISPLAY_NAME="" URL_SCHEMES="" SU_FEED_URL=""
+while IFS='=' read -r _brand_key _brand_value; do
+    case "$_brand_key" in
+        BUNDLE_NAME) BUNDLE_NAME="$_brand_value" ;;
+        DISPLAY_NAME) DISPLAY_NAME="$_brand_value" ;;
+        URL_SCHEMES) URL_SCHEMES="${_brand_value// /$'\n'}" ;;
+        SU_FEED_URL) SU_FEED_URL="$_brand_value" ;;
+    esac
+done <<< "$_brand_env"
+for _brand_key in BUNDLE_NAME DISPLAY_NAME URL_SCHEMES SU_FEED_URL; do
+    [ -n "${!_brand_key}" ] || { echo "✗ brand: cannot read $_brand_key from brand/brand.json" >&2; exit 1; }
+done
+unset _brand_root _brand_env _brand_key _brand_value

@@ -90,13 +90,16 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
-      # The bundle and release asset names come from brand/brand.json.
-      - name: Read the brand
-        run: echo "BUNDLE_NAME=$(bun scripts/brand.ts get name)" >> "$GITHUB_ENV"
       - name: Install dependencies
         run: |
           bun install --frozen-lockfile --ignore-scripts
           bun run postinstall
+      # The bundle and release asset names come from brand/brand.json.
+      - name: Read the brand
+        run: |
+          name="$(bun scripts/brand.ts get name)"
+          [ -n "$name" ] || { echo "::error::cannot read the brand name from brand/brand.json"; exit 1; }
+          echo "BUNDLE_NAME=$name" >> "$GITHUB_ENV"
 
       # Validation stays first so a broken catalog costs seconds instead of the
       # twenty minutes it takes to reach notarization. The publish itself runs

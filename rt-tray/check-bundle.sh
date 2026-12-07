@@ -1,5 +1,5 @@
 #!/bin/bash
-# rt-tray/check-bundle.sh — asserts the mattstack.app bundle contract for BOTH
+# rt-tray/check-bundle.sh — asserts the app bundle contract for BOTH
 # flavors. Builds them via build.sh (no notarization; that is CI-only), then
 # checks identity, layout, signing, Helpers (deps.lock), Sparkle, and the dev
 # shim's exit codes. Exit 0 only when every assertion passes.
@@ -8,7 +8,7 @@
 #   RT_DAEMON_BIN=../dist/rt ./check-bundle.sh     # embed a compiled rt (a
 #                                                  # dev-mode machine's `rt`
 #                                                  # on PATH is a script)
-#   ./check-bundle.sh --app /Applications/mattstack.app   # assert an INSTALLED
+#   ./check-bundle.sh --app /Applications/<name>.app      # assert an INSTALLED
 #                                                         # prod bundle, no build.
 #                                                         # A relative --app path
 #                                                         # resolves against the
@@ -43,8 +43,10 @@ cleanup() { local p; for p in "${CLEANUP[@]:-}"; do [ -n "$p" ] && rm -rf "$p"; 
 trap cleanup EXIT
 
 # The bundle and display names, URL schemes and feed come from the brand.
+# shellcheck source=brand-env.sh
 source "$SCRIPT_DIR/brand-env.sh" dev
 DEV_BUNDLE_NAME="$BUNDLE_NAME"; DEV_DISPLAY_NAME="$DISPLAY_NAME"
+# shellcheck source=brand-env.sh
 source "$SCRIPT_DIR/brand-env.sh" prod
 PROD_BUNDLE_NAME="$BUNDLE_NAME"; PROD_DISPLAY_NAME="$DISPLAY_NAME"
 PROD="$SCRIPT_DIR/$PROD_BUNDLE_NAME.app"

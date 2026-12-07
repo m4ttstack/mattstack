@@ -1,8 +1,10 @@
 // lib/__tests__/release-workflow.test.ts
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "fs";
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "fs";
+import { tmpdir } from "os";
 import { join } from "path";
 import { parse } from "yaml";
+import { childEnv } from "../subprocess.ts";
 
 const wf = parse(readFileSync(join(import.meta.dir, "..", "..", ".github", "workflows", "release.yml"), "utf8"));
 // A step with neither name nor uses (a bare run: step) carries nothing to
@@ -134,14 +136,27 @@ describe("release.yml", () => {
     expect(step.with.files).toContain("out/appcast.xml");
     expect(step.with.files).toContain("out/*.delta");
   });
-  test("the bundle and asset names come from the brand, read right after bun is set up", () => {
+  test("the bundle and asset names come from the brand, read right after dependencies install", () => {
     const steps = wf.jobs.release.steps;
     const read = steps.findIndex((s: any) => s.name === "Read the brand");
-    expect(read).toBe(steps.findIndex((s: any) => String(s.uses ?? "").startsWith("oven-sh/setup-bun")) + 1);
-    expect(steps[read].run).toContain('echo "BUNDLE_NAME=$(bun scripts/brand.ts get name)" >> "$GITHUB_ENV"');
+    expect(read).toBe(steps.findIndex((s: any) => s.name === "Install dependencies") + 1);
+    expect(steps[read].run).toContain("bun scripts/brand.ts get name");
     const text = readFileSync(join(import.meta.dir, "..", "..", ".github", "workflows", "release.yml"), "utf8");
     expect(text).not.toContain("rt-tray/mattstack.app");
     expect(text).not.toContain("out/mattstack-");
+  });
+  test("the brand read fails the step, and writes nothing, when the name cannot be read", () => {
+    const step = wf.jobs.release.steps.find((s: any) => s.name === "Read the brand");
+    const dir = mkdtempSync(join(tmpdir(), "brand-read-"));
+    writeFileSync(join(dir, "bun"), "#!/bin/bash\nexit 1\n");
+    chmodSync(join(dir, "bun"), 0o755);
+    const envFile = join(dir, "github-env");
+    writeFileSync(envFile, "");
+    const r = Bun.spawnSync(["bash", "-e", "-c", step.run], {
+      env: { ...childEnv(), PATH: `${dir}:/usr/bin:/bin`, GITHUB_ENV: envFile },
+    });
+    expect(r.exitCode).not.toBe(0);
+    expect(readFileSync(envFile, "utf8")).toBe("");
   });
   test("the decoded p12 is cleaned up via trap, not a trailing rm that -e can skip", () => {
     const step = wf.jobs.release.steps.find((s: any) => s.name === "Import Developer ID certificate");

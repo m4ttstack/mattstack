@@ -4,8 +4,8 @@ set -euo pipefail
 # ─── the app bundle build ─────────────────────────────────────────────────────
 # Usage:
 #   ./build.sh            debug: swift build only, no bundle
-#   ./build.sh release    mattstack.app (prod)
-#   ./build.sh dev        mattstack-dev.app (dev; Contents/MacOS/rt is the source-runner shim)
+#   ./build.sh release    the prod bundle, named by the brand
+#   ./build.sh dev        the dev bundle (Contents/MacOS/rt is the source-runner shim)
 #   ./build.sh install    release + copy to /Applications + launch
 #
 # Env: RT_DAEMON_BIN RT_VSIX RT_SKILL_BLOCKS_VSIX RT_VERSION RT_REQUIRE_DEPS SPARKLE_PUBLIC_ED_KEY RT_BUILD_TOOL
@@ -628,6 +628,8 @@ codesign --verify --strict "$APP_BUNDLE" 2>/dev/null && echo "  ✓ Signature ve
 # ─── Install ─────────────────────────────────────────────────────────────────
 if [ "$MODE" = "install" ]; then
     INSTALL_DIR="/Applications"
+    # Quits and replaces only the current name: a bundle installed under a
+    # previous name keeps running beside this one, with the same bundle id.
     if pkill -f "$BUNDLE_NAME.app/Contents/MacOS/$APP_NAME" 2>/dev/null; then
         for _ in $(seq 1 20); do pgrep -f "$BUNDLE_NAME.app/Contents/MacOS/$APP_NAME" >/dev/null 2>&1 || break; sleep 0.1; done
     fi
