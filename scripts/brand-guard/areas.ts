@@ -1,16 +1,16 @@
 #!/usr/bin/env bun
 /**
  * The brand name guard's areas: which tracked files each covers, which lines
- * fail, and the allowlist and baseline beside them.
+ * fail, and the allowlist beside them.
  *
  * Code (everything outside PLAIN_MARKDOWN): a guarded line fails when it
  * names any of brand.allNames or repo slugs by the matching rule. Docs
  * (PLAIN_MARKDOWN): a line fails only when it names a name other than the
  * current one, or a previous repo, since the rebrand rewrites the rest.
  *
- *   bun scripts/brand-guard/areas.ts [--area <a>] [--json] [--write-baseline]
+ *   bun scripts/brand-guard/areas.ts [--area <a>] [--json]
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { childEnv } from "../../lib/subprocess.ts";
 import { brand, deriveBrand } from "../../packages/brand/src/index.ts";
@@ -18,7 +18,6 @@ import { applyProjectYml } from "../gen-brand.ts";
 import { isGuardedLine, nameHits, repoHits } from "../lib/brand-names.ts";
 
 export const ROOT = resolve(import.meta.dir, "..", "..");
-const GUARD_DIR = join(ROOT, "scripts", "brand-guard");
 
 export const AREAS = ["tray", "setup", "cli", "apps", "packages", "plugins", "scripts", "sites", "docs"] as const;
 export type Area = (typeof AREAS)[number];
@@ -106,7 +105,7 @@ export function rewrittenByRebrand(file: string, content: () => string): boolean
   return areaOf(file) === "sites" && file.startsWith("sites/home/") && file.endsWith(".html") && !content().includes("@@BRAND_NAME@@");
 }
 
-/** Whether a line fails the guard, before the allowlist and baseline. Docs mode fails only on a non-current name or a previous repo. */
+/** Whether a line fails the guard, before the allowlist. Docs mode fails only on a non-current name or a previous repo. */
 export function fails(file: string, text: string, docs = MARKDOWN.test(file)): boolean {
   if (docs) {
     const others = brand.allNames.filter((n) => n !== brand.name);
@@ -161,7 +160,7 @@ export function candidates(area: Area): Candidate[] {
   return scan(area, "candidates", namesBrand);
 }
 
-/** Lines that fail the guard in an area, before the allowlist and baseline. */
+/** Lines that fail the guard in an area, before the allowlist. */
 export function failing(area: Area): Candidate[] {
   return scan(area, "failing", fails);
 }
@@ -200,29 +199,9 @@ export function leftOver(lines: Candidate[], ...lists: string[][]): Candidate[] 
   return rest;
 }
 
-export function baseline(area: Area): string[] {
-  return entries("baseline", area);
-}
-
-function notAllowed(area: Area): Candidate[] {
-  return leftOver(failing(area), allowlist(area));
-}
-
-/** Failing lines not covered by the allowlist or the baseline. */
+/** Failing lines the allowlist does not cover. */
 export function remaining(area: Area): Candidate[] {
-  return leftOver(notAllowed(area), baseline(area));
-}
-
-/** Baseline entries no failing line uses any more. */
-export function staleBaseline(area: Area): string[] {
-  const live = new Map<string, number>();
-  for (const c of notAllowed(area)) live.set(key(c), (live.get(key(c)) ?? 0) + 1);
-  return baseline(area).filter((b) => {
-    const n = live.get(b) ?? 0;
-    if (n === 0) return true;
-    live.set(b, n - 1);
-    return false;
-  });
+  return leftOver(failing(area), allowlist(area));
 }
 
 /** Allowlist entries with no line naming the brand left to match (one line per entry). */
@@ -237,13 +216,6 @@ export function staleAllowlist(area: Area): string[] {
   });
 }
 
-export function writeBaseline(area: Area): number {
-  const lines = notAllowed(area).map(key).sort();
-  mkdirSync(join(GUARD_DIR, "baseline"), { recursive: true });
-  writeFileSync(join(GUARD_DIR, "baseline", `${area}.txt`), lines.length ? `${lines.join("\n")}\n` : "");
-  return lines.length;
-}
-
 if (import.meta.main) {
   const args = process.argv.slice(2);
   const areaIdx = args.indexOf("--area");
@@ -253,18 +225,14 @@ if (import.meta.main) {
     process.exit(2);
   }
   const areas = picked ? [picked as Area] : [...AREAS];
-  if (args.includes("--write-baseline")) {
-    for (const a of areas) process.stdout.write(`${a}: ${writeBaseline(a)} baseline lines\n`);
+  // One area lists its failing lines; all areas print counts.
+  const result = Object.fromEntries(areas.map((a) => [a, remaining(a)]));
+  if (args.includes("--json")) {
+    process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
   } else {
-    // One area lists its whole work list (baseline included); all areas print counts.
-    const result = Object.fromEntries(areas.map((a) => [a, picked ? notAllowed(a) : remaining(a)]));
-    if (args.includes("--json")) {
-      process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
-    } else {
-      for (const a of areas) {
-        process.stdout.write(`${a}: ${result[a]!.length}${picked ? "" : ` new, ${baseline(a).length} in the baseline`}\n`);
-        if (picked) for (const c of result[a]!) process.stdout.write(`  ${c.file}:${c.line}: ${c.text}\n`);
-      }
+    for (const a of areas) {
+      process.stdout.write(`${a}: ${result[a]!.length}\n`);
+      if (picked) for (const c of result[a]!) process.stdout.write(`  ${c.file}:${c.line}: ${c.text}\n`);
     }
   }
 }

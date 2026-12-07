@@ -9,7 +9,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { childEnv } from "../../lib/subprocess.ts";
-import { AREAS, areaFiles, areaOf, failing, fails, leftOver, remaining, rewrittenByRebrand, ROOT, staleAllowlist, staleBaseline } from "../brand-guard/areas.ts";
+import { AREAS, areaFiles, areaOf, failing, fails, leftOver, remaining, rewrittenByRebrand, ROOT, staleAllowlist } from "../brand-guard/areas.ts";
 import { rewriteNames, rewriteRepo } from "../lib/brand-names.ts";
 import { brand } from "../../packages/brand/src/index.ts";
 
@@ -54,12 +54,8 @@ describe("no hard-coded brand name", () => {
   });
 
   for (const area of AREAS) {
-    test(`${area}: no line names the product or repo outside the allowlist and baseline`, () => {
+    test(`${area}: no line names the product or repo outside the allowlist`, () => {
       expect(remaining(area).map(key)).toEqual([]);
-    });
-
-    test(`${area}: every baseline entry still matches a line`, () => {
-      expect(staleBaseline(area)).toEqual([]);
     });
 
     test(`${area}: every allowlist entry still matches a line, under a reason`, () => {
@@ -135,7 +131,6 @@ describe("no hard-coded brand name", () => {
     expect(areaOf("rt-tray/project.yml")).toBe("tray");
     expect(areaOf("sites/docs/docusaurus.config.ts")).toBe("sites");
     expect(areaOf("lib/setup/x.ts")).toBe("setup");
-    expect(areaOf("scripts/brand-guard/baseline/cli.txt")).toBeUndefined();
     expect(areaOf("scripts/brand-guard/allowlist/cli.txt")).toBeUndefined();
   });
 });

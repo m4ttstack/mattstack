@@ -59,6 +59,30 @@ expects. Before keying anything by repo, read `docs/repo-identity.md` and the
 `rt-repo-identity` skill (`skills/rt-repo-identity/SKILL.md`), which carry
 the two string forms, where each applies, and the identity-only verb guards.
 
+## Brand
+
+`brand/brand.json` is the only place the product and repo names live. Code
+reads them from `@mattstack/brand` (or `@mattstack/brand/names` in a bundle
+that must not pull in zod), Swift from the generated `Brand`, and a shell
+script from `bun scripts/brand.ts get <field>`. After editing the brand file,
+run `bun scripts/gen-brand.ts` to refresh the files it writes.
+
+An identity stays literal: the executable, bundle ids, Xcode schemes,
+`~/.mattstack`, the `mattstack` plugin and its `mattstack:` prefix, settings
+keys, the org's data paths. Each one goes on
+`scripts/brand-guard/allowlist/<area>.txt` under a `#` reason.
+`scripts/__tests__/no-hardcoded-brand-name.test.ts` fails on any other line
+that names the brand (`bun scripts/brand-guard/areas.ts --area <a>` lists
+them). Markdown is checked only for names other than the current one,
+because the rebrand rewrites it.
+
+A rename ships in two releases. The first adds the new name to `nextNames`,
+so installed apps learn it. The second is `bun scripts/rebrand.ts <NewName>`
+(`--dry-run` lists the change first): it moves the old name to
+`previousNames`, regenerates, and rewrites markdown and static text.
+Hyphenated app identities the guard does not flag, such as console's
+`<title>mattstack-console</title>`, keep the old name, so check them by hand.
+
 ## Monorepo layout
 
 rt is the root package. `apps/*` (board, boxscore, chat, console, deck) and
