@@ -116,7 +116,7 @@ if [ -n "$MIN_BUILD" ]; then
     echo "→ new item requires bundle version $MIN_BUILD before it is offered"
 fi
 
-# Bundle version of a mattstack-X.Y.Z.zip, or nothing for any other name.
+# Bundle version of a <name>-X.Y.Z.zip under any of the brand's names, or nothing for any other name.
 zip_build() {
     local v
     v="$(basename "$1" .zip)"

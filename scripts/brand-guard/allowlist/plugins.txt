@@ -8,7 +8,6 @@ marketplace/marketplace.json:"description": "The mattstack skills pack: the work
 mods/gate-form/mod.json:"description": "Draws mattstack gate questions as a form in a pane, with no question or option caps.",
 plugins/gate-form/.claude-plugin/plugin.json:"description": "Draws mattstack gate questions as a form in a pane, with no question or option caps.",
 plugins/mattstack/.claude-plugin/plugin.json:"description": "The mattstack skills pack: public doors subagent-review-loop, model-tiering, editing-skills, creating-a-pack, extending-a-pack, getting-current-time, process-digraphs, pr-usher, work-progress, wrap-up, the pack's own compiled shepherdr verb (domain-unbound), and the three writing-style presets (sparse, conversational, structured), plus the compile-native engines (work orchestrator, pipeline stages, review verbs, forge adapters, shepherdr) and attachments (execution strategies, account pool, review include bodies, review-posting, parameterized-skill primitive) that rt skills compile inlines into team verbs at compile time -- reached by name, not by slash menu. Also ships an mcp tools reference read by path, not inlined.",
-plugins/mattstack/scripts/gen-mcp-tools.ts:"Every tool below is on the mattstack MCP server, which is allowed whole in every mattstack install. Before a skill tells an agent to run a shell command, check whether a tool here covers it.",
 # a plugin, marketplace, server or token name, or a temp-file stamp
 marketplace/marketplace.json:"name": "mattstack",
 marketplace/marketplace.json:"ref": "mattstack",

@@ -13,6 +13,8 @@ say() {
 # BRAND_NAME, BRAND_DISPLAY, BRAND_APP and APP_EXE, staged beside the guest scripts by the host (vm_brand_env in lib/common.sh).
 if [ -f "$(cd "$(dirname "$0")" && pwd)/brand.env" ]; then . "$(cd "$(dirname "$0")" && pwd)/brand.env"; fi
 APP="/Applications/${BRAND_APP:?brand.env is missing beside install-app.sh}"
+# The process name inside an AppleScript string literal.
+BRAND_PROC_AS="${BRAND_DISPLAY//\\/\\\\}"; BRAND_PROC_AS="${BRAND_PROC_AS//\"/\\\"}"
 
 cmd="${1:-}"; shift || true
 case "$cmd" in
@@ -28,13 +30,14 @@ case "$cmd" in
       xattr -d com.apple.quarantine "$DMG" 2>/dev/null || true
       say "quarantine NOT set (unnotarised build mode)"
     fi
-    hdiutil detach /Volumes/mattstack -quiet 2>/dev/null || true
-    hdiutil attach "$DMG" -nobrowse -quiet -mountpoint /Volumes/mattstack
-    [ -d "/Volumes/$BRAND_DISPLAY/$BRAND_APP" ] || { say "dmg has no $BRAND_APP"; hdiutil detach "/Volumes/$BRAND_DISPLAY" -quiet; exit 1; }
+    MNT="/Volumes/$BRAND_DISPLAY"
+    hdiutil detach "$MNT" -quiet 2>/dev/null || true
+    hdiutil attach "$DMG" -nobrowse -quiet -mountpoint "$MNT"
+    [ -d "$MNT/$BRAND_APP" ] || { say "dmg has no $BRAND_APP"; hdiutil detach "$MNT" -quiet; exit 1; }
     sudo rm -rf "$APP"
-    sudo ditto "/Volumes/$BRAND_DISPLAY/$BRAND_APP" "$APP"   # preserves xattrs incl. quarantine, like Finder
+    sudo ditto "$MNT/$BRAND_APP" "$APP"   # preserves xattrs incl. quarantine, like Finder
     sudo chown -R root:admin "$APP"
-    hdiutil detach /Volumes/mattstack -quiet
+    hdiutil detach "$MNT" -quiet
     say "copied to $APP ($(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist"))"
     codesign --verify --deep --strict "$APP" 2>>"$LOG" && say "codesign verifies" || say "codesign does NOT verify (ad-hoc/dev build?)"
     spctl --assess --type execute "$APP" 2>>"$LOG" && say "spctl: accepted" || say "spctl: rejected (expect a Gatekeeper dialog if quarantined)"
@@ -75,7 +78,7 @@ case "$cmd" in
     pgrep -x "$APP_EXE" >/dev/null || { say "$BRAND_DISPLAY never started"; exit 1; }
     # Menu bar extra = the app's own status item; give it a few seconds to appear.
     for i in $(seq 1 20); do
-      mb_rc=0; mb_out=$(osascript -e "tell application \"System Events\" to tell process \"$BRAND_DISPLAY\" to count menu bar items of menu bar 2" 2>>"$LOG") || mb_rc=$?
+      mb_rc=0; mb_out=$(osascript -e "tell application \"System Events\" to tell process \"$BRAND_PROC_AS\" to count menu bar items of menu bar 2" 2>>"$LOG") || mb_rc=$?
       if [ "$mb_rc" -ne 0 ]; then
         say "osascript probe unavailable (TCC?)"
       elif printf '%s' "$mb_out" | grep -qE '^[1-9]'; then

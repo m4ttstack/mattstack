@@ -14,6 +14,7 @@
 # fails it with "not allowed to push code to protected branches".
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"; source "$HERE/../../lib/common.sh"
+vm_need_brand
 OWNER="${1:?owner vm}"; JOINER="${2:?joiner vm}"; shift 2
 SLUG=vmtest; TEAM_NAME=""; RT_BIN="$VM_ROOT/../../dist/rt"; LOGS="$PWD"
 while [ $# -gt 0 ]; do case "$1" in
@@ -38,7 +39,7 @@ guest() {
   local log="$LOGS/rebase-$tag.log" rc
   vm_log "$tag"
   set +e
-  vm_ssh_try "$VM_TESTER_USER" "$vm" "$envs bash -s" 2>&1 | tee "$log"
+  vm_ssh_try "$VM_TESTER_USER" "$vm" "BRAND_APP='$BRAND_APP' $envs bash -s" 2>&1 | tee "$log"
   rc=${PIPESTATUS[0]}
   set -e
   if [ "$rc" -ne 0 ]; then

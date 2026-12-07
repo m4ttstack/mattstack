@@ -68,6 +68,8 @@ EOF
     sudo install -d -o "$U" -m 700 "$HOME2/mattstack-smoke"
     sudo install -o "$U" -m 600 "$ART" "$HOME2/mattstack-smoke/$(basename "$ART")"
     sudo install -o "$U" -m 700 "$VM_ROOT/../../scripts/e2e-cleanroom.sh" "$HOME2/mattstack-smoke/e2e-cleanroom.sh"
+    brand_env="$(mktemp)"; vm_brand_env > "$brand_env"
+    sudo install -o "$U" -m 600 "$brand_env" "$HOME2/mattstack-smoke/brand.env"; rm -f "$brand_env"
     sudo install -o "$U" -m 700 -d "$HOME2/mattstack-smoke/artifacts"
     # sudo -iu gives the user's login env; the user is (ideally) logged in so `open`/SMAppService land in gui/<uid>.
     if sudo -iu "$U" bash -lc "cd ~/mattstack-smoke && ./e2e-cleanroom.sh --artifact ~/mattstack-smoke/$(basename "$ART") --home \$HOME --artifacts-dir ~/mattstack-smoke/artifacts --allow-existing-install" > "$VM_RUN_DIR/logs/second-user.log" 2>&1; then

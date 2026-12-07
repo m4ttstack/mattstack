@@ -101,10 +101,10 @@ screen_row_fda() {
   ax_click setup.fast.row.perm.fda.action
   ax_toggle_in_system_settings "$BRAND_DISPLAY" "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles" || ax_fail "could not toggle Full Disk Access in System Settings"
   screen_shot 01b-fda-toggled
-  ax_osa "tell application \"$BRAND_DISPLAY\" to activate" >/dev/null 2>&1 || true
+  ax_osa "tell application \"$AX_APP\" to activate" >/dev/null 2>&1 || true
   screen_wait_macos_row perm.fda 20 && return 0
   ax_log "perm.fda still open after the toggle; quitting and reopening $BRAND_DISPLAY so it reads the grant"
-  ax_osa "tell application \"$BRAND_DISPLAY\" to quit" >/dev/null 2>&1 || true
+  ax_osa "tell application \"$AX_APP\" to quit" >/dev/null 2>&1 || true
   sleep 3
   relaunch_app || ax_fail "app did not come back after the Full Disk Access relaunch"
   ax_wait_window "$BRAND_DISPLAY" 60 || ax_fail "app did not come back after the Full Disk Access relaunch"
@@ -277,7 +277,7 @@ screen_row_fast_browser() {
     fi
     ax_osa 'tell application "Finder" to activate' >/dev/null 2>&1 || true
     sleep 2
-    ax_osa "tell application \"$BRAND_DISPLAY\" to activate" >/dev/null 2>&1 || true
+    ax_osa "tell application \"$AX_APP\" to activate" >/dev/null 2>&1 || true
     sleep 13
   done
   ax_log "Fast Browser added"

@@ -3,8 +3,8 @@
 set -uo pipefail
 source "$(cd "$(dirname "$0")/.." && pwd)/lib/common.sh"
 
-usage() { sed -n '2p' "$0"; cat <<'EOF'
-usage: walkthrough.sh --ver <14|15|26> (--dmg <path> | --app <app bundle>)
+usage() { sed -n '2p' "$0"; cat <<EOF
+usage: walkthrough.sh --ver <14|15|26> (--dmg <path> | --app <$BRAND_APP>)
          [--scenario create|join|headless|solo] [--team-slug vmtest] [--pat-env MATTSTACK_VMTEST_PAT]
          [--invite-code-file <p>] [--team-remote <url> (solo scenario: runs the team-upgrade phase)] [--forge github|gitlab] [--update-dir <dir>] [--update-version <v>]
          [--fresh-team-repo] [--mint-rt <rt>] [--decline-trust] [--no-quarantine] [--no-graphics] [--keep] [--dry-run] [--verify-golden]
@@ -415,6 +415,7 @@ if [ -n "$START_REF" ]; then
     && tar -xf "$VM_RUN_DIR/in/start-src.tar" -C "$VM_RUN_DIR/in/start-src" && rm -f "$VM_RUN_DIR/in/start-src.tar"; } \
     || { vm_phase_end preflight fail "could not read the guest scripts at $START_REF"; exit 1; }
   mv "$VM_RUN_DIR/in/start-src/rt-tray/vm/run/guest" "$VM_RUN_DIR/in/guest/start"; rm -rf "$VM_RUN_DIR/in/start-src"
+  vm_brand_env > "$VM_RUN_DIR/in/guest/start/brand.env"
   START_BIN="$GUEST_BIN/start"
 fi
 # The headless recipe's check-bundle step parses deps.lock with bun; CI gets

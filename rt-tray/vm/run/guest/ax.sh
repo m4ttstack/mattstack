@@ -15,7 +15,7 @@ ax_esc() { local v="$1"; v="${v//\\/\\\\}"; v="${v//\"/\\\"}"; printf '%s' "$v";
 AX_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # BRAND_NAME, BRAND_DISPLAY, BRAND_APP and APP_EXE, staged beside the guest scripts by the host (vm_brand_env in lib/common.sh).
 if [ -f "$AX_HERE/brand.env" ]; then . "$AX_HERE/brand.env"; fi
-AX_PROC="${AX_APP:-${BRAND_DISPLAY:-}}"; AX_APP="$(ax_esc "$AX_PROC")"
+AX_PROC="${AX_APP:-${BRAND_DISPLAY:?brand.env is missing beside the guest scripts (the host stages it)}}"; AX_APP="$(ax_esc "$AX_PROC")"
 : "${VM_ADMIN_USER:=admin}"; : "${VM_ADMIN_PASS:=admin}"
 AX_LOG="$GUEST_RUN/logs/drive.log"; mkdir -p "$(dirname "$AX_LOG")" 2>/dev/null || true
 

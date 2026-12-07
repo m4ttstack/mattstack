@@ -43,6 +43,7 @@ scripts/release/marketplace.sh:-c user.name="mattstack release" \
 # finds a bun before anything can read the brand, falling back to the installed app's own
 scripts/ci/mac-runner/install.sh:BUN=$(command -v bun || echo /Applications/mattstack.app/Contents/Helpers/bun)
 scripts/ci/mac-runner/install.sh:"$BUN" --version >/dev/null 2>&1 || { echo "No bun that runs here: install bun or the mattstack app." >&2; exit 1; }
+scripts/ci/mac-runner/uninstall.sh:BUN=$(command -v bun || echo /Applications/mattstack.app/Contents/Helpers/bun)
 # the org repo's data folder and data branch
 scripts/lib/block-packs-move.ts:const entries = execFileSync("git", ["-C", clone, "ls-tree", "-r", "-t", "-z", "--full-tree", "HEAD", "--", "mattstack"], { encoding: "utf8", env: childEnv(), stdio: "pipe", maxBuffer: LS_TREE_MAX_BUFFER })
 scripts/move-to-data-branch.ts:const DEFAULT_DATA_BRANCH = "mattstack";

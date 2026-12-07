@@ -7,8 +7,9 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 if [ -f "$HERE/brand.env" ]; then
   . "$HERE/brand.env"
 else
-  BRAND_NAME="$(bun "$HERE/brand.ts" get name)"; BRAND_DISPLAY="$(bun "$HERE/brand.ts" get displayName)"; BRAND_APP="$(bun "$HERE/brand.ts" get bundleName:prod)"
+  BRAND_NAME="$(bun "$HERE/brand.ts" get name 2>/dev/null)"; BRAND_DISPLAY="$(bun "$HERE/brand.ts" get displayName 2>/dev/null)"; BRAND_APP="$(bun "$HERE/brand.ts" get bundleName:prod 2>/dev/null)"
 fi
+[ -n "${BRAND_APP:-}" ] || { echo "e2e-cleanroom.sh: no brand names; run it from the repo, or with brand.env beside it" >&2; exit 2; }
 BRAND_REPO="$(bun "$HERE/brand.ts" get repoSlug 2>/dev/null || true)"
 usage() { cat <<EOF
 usage: e2e-cleanroom.sh [<$BRAND_NAME-*.zip|.dmg|$BRAND_APP>]

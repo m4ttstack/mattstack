@@ -20,6 +20,7 @@ export const GENERATORS: readonly string[][] = [
   ["scripts/gen-brand-assets.ts"],
   ["scripts/gen-splash-horse.ts"],
   ["cli.ts", "settings", "schema", "lock"],
+  ["scripts/mods/build.ts", "build"],
 ];
 
 /** The brand file after a rename: the new name or repo becomes current, the old one moves to the previous list. */
@@ -119,6 +120,8 @@ function main(): void {
   for (const f of changedFiles) process.stdout.write(`  ${f}\n`);
   for (const s of skipped) process.stdout.write(`skipped ${s}\n`);
   process.stdout.write(`${opts.dryRun ? "dry run: " : ""}changed ${lines} lines in ${changedFiles.length} files\n`);
+  // The rebuilt hook bundles and plugins/mattstack/hooks/brand.ts change those plugins, and CI fails a changed plugin with an unchanged version.
+  if (!opts.dryRun) process.stdout.write("bump the version of every plugin under plugins/ that changed\n");
 }
 
 if (import.meta.main) {

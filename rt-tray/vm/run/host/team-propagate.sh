@@ -6,6 +6,7 @@
 # Usage: team-propagate.sh <owner-vm> <joiner-vm> <expect.json> [--slug vmtest] [--rt <dist/rt>] [--logs <dir>]
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"; source "$HERE/../../lib/common.sh"
+vm_need_brand
 OWNER="${1:?owner vm}"; JOINER="${2:?joiner vm}"; EXPECT="${3:?expect.json}"; shift 3
 SLUG=vmtest; RT_BIN="$VM_ROOT/../../dist/rt"; LOGS="$PWD"
 while [ $# -gt 0 ]; do case "$1" in

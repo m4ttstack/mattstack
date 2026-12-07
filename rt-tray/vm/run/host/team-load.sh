@@ -9,6 +9,7 @@
 # code-<handle>.txt and are never echoed.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"; source "$HERE/../../lib/common.sh"
+vm_need_brand
 VM="${1:?owner vm}"; FIX="${2:?fixture dir}"; shift 2
 SLUG=vmtest; HANDLES=""; OUT="$PWD"; RT_BIN="$VM_ROOT/../../dist/rt"
 while [ $# -gt 0 ]; do case "$1" in

@@ -31,6 +31,7 @@ SOCK="$HOME/.mattstack/rt/tray.sock"
 # block below uses to read `rt setup status --json`.
 # BRAND_NAME, BRAND_DISPLAY, BRAND_APP and APP_EXE, staged beside the guest scripts by the host (vm_brand_env in lib/common.sh).
 if [ -f "$(cd "$(dirname "$0")" && pwd)/brand.env" ]; then . "$(cd "$(dirname "$0")" && pwd)/brand.env"; fi
+: "${BRAND_APP:?brand.env is missing beside the guest scripts (the host stages it)}"
 JQ=/Applications/$BRAND_APP/Contents/Helpers/jq
 source "$(cd "$(dirname "$0")" && pwd)/served-apps.sh" || { echo "assert-installed.sh: cannot load served-apps.sh" >&2; exit 2; }
 

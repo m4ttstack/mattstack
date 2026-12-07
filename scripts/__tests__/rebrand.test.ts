@@ -19,6 +19,10 @@ test("the rebrand regenerates the settings schema lock, whose descriptions read 
   expect(GENERATORS).toContainEqual(["cli.ts", "settings", "schema", "lock"]);
 });
 
+test("the rebrand rebuilds the plugins' hook bundles, which carry the brand", () => {
+  expect(GENERATORS).toContainEqual(["scripts/mods/build.ts", "build"]);
+});
+
 describe("planBrandEdit", () => {
   test("a new name becomes current and the old one moves to previousNames", () => {
     const next = planBrandEdit(LANDING, { name: "Newname" });
