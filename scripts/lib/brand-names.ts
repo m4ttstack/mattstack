@@ -22,8 +22,8 @@ export const EXCLUDED: readonly RegExp[] = Object.freeze([
   /com\.mattstack\./gi,
   /mattstack\.deck\.json/gi,
   /mattstack-(?:marketplace|checks|bg|age-key|signing-key|notary|deps|host-signal|embed-assets)(?![A-Za-z0-9_])/gi,
-  // A path segment or dotted key (`plugins/mattstack/**`, `mattstack.activeTeam`), never the repo slug or a bundle or disk image.
-  /(?<!m4ttstack\/)mattstack(?=\/|\.(?!(?:app|dmg)\b)[A-Za-z*])/gi,
+  // A path segment or dotted key (`plugins/mattstack/**`, `mattstack.activeTeam`, or escaped in a regex), never the repo slug or a bundle or disk image.
+  /(?<!m4ttstack\/)mattstack(?=\\?\/|\\?\.(?!(?:app|dmg)\b)[A-Za-z*])/gi,
   // A hyphen compound names a repo, job, image, header or skill (`mattstack-home`, `rt:mattstack-release`),
   // except the dev name (`mattstack-dev`, `mattstack-dev-1.2.zip`) and the prose adjectives below.
   /mattstack-(?!dev(?![A-Za-z]|-[A-Za-z])|(?:owned|tld|managed|connected|shipped|only|installed|hosted|gated)(?![A-Za-z]))(?=[A-Za-z])/gi,

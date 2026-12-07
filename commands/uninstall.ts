@@ -20,6 +20,7 @@ import { createRelayClient, type RelayClient } from "../lib/team/relay-client.ts
 import { switchboardUrl } from "../packages/rt-client/src/switchboard.ts";
 import * as out from "../lib/ui/out.ts";
 import type { SecretPresence } from "../lib/setup/validators/accounts.ts";
+import { brand } from "../packages/brand/src/index.ts";
 
 export interface UninstallDeps {
   probes: Probes;
@@ -53,7 +54,7 @@ export function realUninstallDeps(): UninstallDeps {
   };
 }
 
-const UNINSTALL_LABELS: StepEmitterLabels = { done: "mattstack is uninstalled", needsYou: "Uninstall needs you", caveat: "mattstack is uninstalled, with a caveat", failed: "Uninstall stopped" };
+const UNINSTALL_LABELS: StepEmitterLabels = { done: `${brand.displayName} is uninstalled`, needsYou: "Uninstall needs you", caveat: `${brand.displayName} is uninstalled, with a caveat`, failed: "Uninstall stopped" };
 
 function removalList(title: string, actions: { title: string }[]): ReturnType<typeof out.section> {
   return out.section(title, undefined, out.changes(actions.map((a) => ({ op: "-" as const, name: a.title }))));
@@ -71,7 +72,7 @@ function rejectStrayArgs(args: string[]): void {
   const named = stray.map((a) => `"${a}"`).join(", ");
   throw new UserActionableError(
     "unexpected-args",
-    `Unexpected ${stray.length === 1 ? "argument" : "arguments"} ${named}. rt uninstall takes no app name and removes all of mattstack. To remove one app from deck, run deck remove <name> (add --force for a mattstack app; bundled apps return when deck restarts)`,
+    `Unexpected ${stray.length === 1 ? "argument" : "arguments"} ${named}. rt uninstall takes no app name and removes all of ${brand.displayName}. To remove one app from deck, run deck remove <name> (add --force for a ${brand.displayName} app; bundled apps return when deck restarts)`,
     { args: stray },
   );
 }

@@ -9,6 +9,7 @@
  */
 import type { RunResult } from "../subprocess.ts";
 import type { RowStatus as PreflightRowStatus } from "./preflight.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
 export type VerifyRowStatus = PreflightRowStatus | "pending";
 
@@ -53,7 +54,7 @@ export interface ReleaseData {
   publishedAt: string | null;
 }
 
-const GH_REPO = "m4ttstack/mattstack";
+const GH_REPO = brand.repoSlug;
 const RELEASE_WORKFLOW = "release.yml";
 // A real release.yml run (macOS build, notarize, clean room) takes 25-50
 // minutes; a budget shorter than that would report "pending" on nearly
@@ -66,7 +67,7 @@ const LATEST_PROPAGATION_WINDOW_MS = 20 * 60 * 1000;
 
 export function requiredAssetNames(tag: string): string[] {
   const ver = tag.replace(/^v/, "");
-  return [`mattstack-${ver}.dmg`, `mattstack-${ver}.zip`, "appcast.xml", "SHA256SUMS"];
+  return [`${brand.name}-${ver}.dmg`, brand.assetName(ver), "appcast.xml", "SHA256SUMS"];
 }
 
 async function ghApi(seams: VerifySeams, path: string, jq?: string): Promise<string> {

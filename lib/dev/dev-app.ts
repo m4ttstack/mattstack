@@ -66,7 +66,7 @@ export async function chooseDevRelease(p: Probes, candidates: DevRelease[]): Pro
 export async function listDevReleases(p: Probes, gh: string[]): Promise<DevRelease[]> {
   const r = await p.exec([...gh, "api", `repos/${DEV_RELEASE_REPO}/releases?per_page=20`], { timeoutMs: 30_000 });
   if (r.code !== 0) {
-    throw new UserActionableError("dev-releases-unreadable", "rt could not list mattstack's releases", {}, { why: "GitHub did not answer.", log: r.stderr || r.stdout });
+    throw new UserActionableError("dev-releases-unreadable", `rt could not list ${brand.displayName}'s releases`, {}, { why: "GitHub did not answer.", log: r.stderr || r.stdout });
   }
   return devReleaseCandidates(r.stdout);
 }

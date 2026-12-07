@@ -52,6 +52,7 @@ import { openReply } from "./invite-crypto.ts";
 import { readInviteRecords, removeInviteRecord } from "./invite-records.ts";
 import type { RelayClient } from "./relay-client.ts";
 import { warn as warnLine, type ShownWarning } from "../ui/warn.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
 const BECH32_CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
 const AGE_HRP = "age";
@@ -505,7 +506,7 @@ export async function membersRemove(
           manualSteps:
             remote === null
               ? ([] as string[])
-              : [`${handle} can still see the org's repo. Remove them there too, or let mattstack manage access: rt team manage-membership on --team ${slug}`],
+              : [`${handle} can still see the org's repo. Remove them there too, or let ${brand.displayName} manage access: rt team manage-membership on --team ${slug}`],
         };
 
   // A removed member's board must not keep receiving the org's peer traffic.

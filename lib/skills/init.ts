@@ -18,6 +18,7 @@ import { admit, installArgs } from "../setup/plugin-calls.ts";
 import { parseMarker } from "../team/org-marker.ts";
 import { orgLayoutWaitingError, pickedCloneReady, pickOrgClone } from "../team/org-layout.ts";
 import { TEAM_PACK_FOLDER, isUnconvertedTeamPack, teamPackSource, unconvertedTeamPackError } from "../team/team-pack-path.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
 /** Strips only the userinfo (scheme://user:pass@) so the rest of a rejected remote URL stays in the message; withoutUrls's full-URL redaction would leave nothing readable here. */
 function withoutCredentials(message: string): string {
@@ -265,7 +266,7 @@ export const PIPELINE_STAGES = [
 const FORMAT = { formattingOptions: { insertSpaces: true, tabSize: 2 } };
 
 export function packDescription(pack: string): string {
-  return `The ${pack} team pack for mattstack pipelines: the team's verb roster and bindings fragment, plus the domain fills bound to the generic stages.`;
+  return `The ${pack} team pack for ${brand.displayName} pipelines: the team's verb roster and bindings fragment, plus the domain fills bound to the generic stages.`;
 }
 
 const SEED_BINDINGS: Record<string, Record<string, string>> = {

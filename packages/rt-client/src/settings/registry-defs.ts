@@ -11,6 +11,7 @@
 
 import type { SettingDef, SettingScope } from "./registry-machinery.ts";
 import { NOTIFICATION_DEFAULTS } from "./notification-events.ts";
+import { brand } from "@mattstack/brand";
 
 const ALL_SCOPES: SettingScope[] = ["user", "team", "machine"];
 
@@ -141,7 +142,7 @@ const ROWS: readonly SettingDef[] = [
     scopes: ["machine"],
     default: { neutral: "sober/102", positive: "sober/103", warning: "macos/Sosumi" },
     merge: "deep",
-    description: "Which sound the mattstack app plays on this Mac for each kind of notification: neutral, positive (passed, approved, merged) and warning (failed, conflicts). Each is a sound id: original (that tier's own tone), sober/101 to sober/104, macos/<name> for a sound in /System/Library/Sounds, custom/<file> for a file added in Settings > Notifications, or none for silence. The default is the Calm preset; the Lively preset is original for all three. Set it from the app's Notifications tab.",
+    description: `Which sound the ${brand.displayName} app plays on this Mac for each kind of notification: neutral, positive (passed, approved, merged) and warning (failed, conflicts). Each is a sound id: original (that tier's own tone), sober/101 to sober/104, macos/<name> for a sound in /System/Library/Sounds, custom/<file> for a file added in Settings > Notifications, or none for silence. The default is the Calm preset; the Lively preset is original for all three. Set it from the app's Notifications tab.`,
   },
   {
     key: "rt.cron",
@@ -406,7 +407,7 @@ const ROWS: readonly SettingDef[] = [
     scopes: ["user", "machine"],
     default: [],
     merge: "replace",
-    description: "Browser Origins (scheme://host:port, exact string match) trusted to read the :9401 daemon API and subscribe to /ws without presenting the local api-token -- e.g. a locally-hosted console or chat-viewer dev server. Empty by default: every current mattstack consumer (the CLI, the Swift tray, rt-client from Bun/Node processes, the VS Code extension) is a non-browser client (sends no Origin header at all) and is unaffected either way.",
+    description: `Browser Origins (scheme://host:port, exact string match) trusted to read the :9401 daemon API and subscribe to /ws without presenting the local api-token -- e.g. a locally-hosted console or chat-viewer dev server. Empty by default: every current ${brand.displayName} consumer (the CLI, the Swift tray, rt-client from Bun/Node processes, the VS Code extension) is a non-browser client (sends no Origin header at all) and is unaffected either way.`,
   },
   {
     key: "rt.mcp.uploadRoots",
@@ -425,7 +426,7 @@ const ROWS: readonly SettingDef[] = [
       "settings source-path", "settings schema", "settings test-push", "settings extension",
     ],
     merge: "replace",
-    description: "Verbs left out of rt's pickers, usage and --help, by path (\"pane\", or \"worktree provision\" for a nested verb). The default hides the verbs the mattstack apps, skills and daemon run; edit it to show one of those or hide any other verb, and [] lists everything. Hidden verbs still run by name, and `rt --all` lists everything once.",
+    description: `Verbs left out of rt's pickers, usage and --help, by path ("pane", or "worktree provision" for a nested verb). The default hides the verbs the ${brand.displayName} apps, skills and daemon run; edit it to show one of those or hide any other verb, and [] lists everything. Hidden verbs still run by name, and \`rt --all\` lists everything once.`,
   },
   {
     key: "rt.ui.background",
@@ -459,7 +460,7 @@ const ROWS: readonly SettingDef[] = [
     scopes: ["machine"],
     defaultNote: "Found in Applications or your home Applications folder.",
     merge: "replace",
-    description: "Absolute path to the installed mattstack.app bundle, written by the app at launch so rt stops hardcoding ~/Applications.",
+    description: `Absolute path to the installed ${brand.bundleName("prod")} bundle, written by the app at launch so rt stops hardcoding ~/Applications.`,
   },
   {
     key: "mattstack.colorScheme",
@@ -467,7 +468,7 @@ const ROWS: readonly SettingDef[] = [
     scopes: ["machine"],
     default: "auto",
     merge: "replace",
-    description: "Light, dark or auto (follow the Mac) for every mattstack app on this Mac: board, boxscore, chat and console. Changing it in one app's scheme control changes it in all of them.",
+    description: `Light, dark or auto (follow the Mac) for every ${brand.displayName} app on this Mac: board, boxscore, chat and console. Changing it in one app's scheme control changes it in all of them.`,
   },
   {
     key: "setup.waived",
@@ -514,7 +515,7 @@ const ROWS: readonly SettingDef[] = [
     default: {},
     merge: "replace",
     description:
-      "Every team the apps should know about, on mattstack or not: each team's Linear key and Slack channels (the channel other teams ask it in for code owner review, plus channels by kind). Keyed by team name; a name matching a team folder is that mattstack team.",
+      `Every team the apps should know about, on ${brand.displayName} or not: each team's Linear key and Slack channels (the channel other teams ask it in for code owner review, plus channels by kind). Keyed by team name; a name matching a team folder is that ${brand.displayName} team.`,
   },
   {
     key: "mattstack.autoUpdate",
@@ -522,7 +523,7 @@ const ROWS: readonly SettingDef[] = [
     scopes: ["org"],
     default: true,
     merge: "replace",
-    description: "Install mattstack updates on every Mac in this org as soon as they are ready, with no prompt. When off, each person installs updates themselves.",
+    description: `Install ${brand.displayName} updates on every Mac in this org as soon as they are ready, with no prompt. When off, each person installs updates themselves.`,
   },
   {
     key: "mattstack.activeTeam",
@@ -933,7 +934,7 @@ const ROWS: readonly SettingDef[] = [
     scopes: ["user"],
     merge: "replace",
     default: "https://chat.mattstack",
-    description: "Base URL of the chat viewer, no trailing slash; rt chat post and the tail's wake lines end with a link to the room or message. Defaults to the viewer deck serves on the mattstack TLD.",
+    description: `Base URL of the chat viewer, no trailing slash; rt chat post and the tail's wake lines end with a link to the room or message. Defaults to the viewer deck serves on the ${brand.displayName} TLD.`,
   },
   {
     key: "chat.herdrWorkspace",
@@ -996,7 +997,7 @@ const ROWS: readonly SettingDef[] = [
     default: false,
     merge: "replace",
     description:
-      "Let everyone in the org ask the support host's agent for help from mattstack.",
+      `Let everyone in the org ask the support host's agent for help from ${brand.displayName}.`,
   },
   {
     key: "support.host",
@@ -1082,7 +1083,7 @@ const ROWS: readonly SettingDef[] = [
     scopes: ["user"],
     default: true,
     merge: "replace",
-    description: "Send this Mac's mattstack versions to the mattstack switchboard about every 50 minutes, so the mattstack admin can see who is on which version.",
+    description: `Send this Mac's ${brand.displayName} versions to the ${brand.displayName} switchboard about every 50 minutes, so the ${brand.displayName} admin can see who is on which version.`,
   },
   {
     key: "agent.codex.model",

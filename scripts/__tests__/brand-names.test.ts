@@ -26,6 +26,8 @@ describe("nameHits", () => {
 
   for (const line of [
     "~/.mattstack/rt",
+    String.raw`const RE = /^mattstack\/teams\/([^/]+)$/;`,
+    String.raw`if (/^mattstack\.org@[1-9]\d*$/.test(key))`,
     "board.mattstack",
     "mattstack:wrap-up",
     "@mattstack/ui",

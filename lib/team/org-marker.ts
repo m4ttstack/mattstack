@@ -2,6 +2,7 @@ import { join } from "path";
 import { stripJsonc } from "../jsonc.ts";
 import { validateSlug } from "../secrets/store.ts";
 import type { Probes } from "../setup/probes.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
 export const ORG_MARKER_REL = join("mattstack", "mattstack.jsonc");
 
@@ -18,12 +19,12 @@ export const DATA_README = `# Org data
 
 ${DATA_BRANCH_WARNING}
 
-It holds the org's mattstack data: the \`mattstack/\` folder, \`.sops.yaml\`, \`.claude-plugin/\` and \`.gitignore\`. It shares no history with \`main\`, where only the \`.mattstack.jsonc\` pointer lives.
+It holds the org's ${brand.displayName} data: the \`mattstack/\` folder, \`.sops.yaml\`, \`.claude-plugin/\` and \`.gitignore\`. It shares no history with \`main\`, where only the \`.mattstack.jsonc\` pointer lives.
 `;
 
 /** The pointer file's text: a header saying what the data branch is, then the marker. */
 export function pointerText(org: string, dataBranch: string, layout: number = ORG_LAYOUT): string {
-  return `// mattstack: the org's data lives on the ${dataBranch} branch, not here.\n// ${DATA_BRANCH_WARNING.replace("This branch", `The ${dataBranch} branch`)}\n${JSON.stringify({ role: "org", org, layout, dataBranch }, null, 2)}\n`;
+  return `// ${brand.displayName}: the org's data lives on the ${dataBranch} branch, not here.\n// ${DATA_BRANCH_WARNING.replace("This branch", `The ${dataBranch} branch`)}\n${JSON.stringify({ role: "org", org, layout, dataBranch }, null, 2)}\n`;
 }
 
 /** The highest org layout this rt reads. Moves only with a breaking change to the org repo's shape or to the shared settings' shape, never with a release. */

@@ -13,6 +13,18 @@
       "dependsOn": ["^build"],
       "outputs": ["dist/**"]
     },
+    "@mattstack/rt-client#build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/brand/brand.json",
+        "!$TURBO_ROOT$/**/node_modules/**",
+        "!$TURBO_ROOT$/**/.turbo/**",
+        "!$TURBO_ROOT$/**/dist/**",
+        "!$TURBO_ROOT$/**/dist-bin/**"
+      ]
+    },
     "build:bundle": {
       "dependsOn": ["build"],
       "outputs": [

@@ -77,6 +77,7 @@ import type { Plan, Row } from "../lib/setup/contract.ts";
 import { createRelayClient, type RelayClient } from "../lib/team/relay-client.ts";
 import { switchboardUrl } from "../packages/rt-client/src/switchboard.ts";
 import { parseGhScopes, type SecretPresence } from "../lib/setup/validators/accounts.ts";
+import { brand } from "../packages/brand/src/index.ts";
 
 export interface SetupDeps {
   probes: Probes;
@@ -1998,7 +1999,7 @@ export async function setupSlackCreateApp(args: string[], _ctx: CommandContext =
     if (!snapshot.slug) throw new UserActionableError("unknown-team", "No team to create a Slack app for. Set up your team first");
 
     const callbackPort = snapshot.integrations.slack?.callbackPort ?? DEFAULT_CALLBACK_PORT;
-    const manifest = buildSlackManifest({ name: `mattstack (${snapshot.slug})`, callbackPort, scopes: DEFAULT_SCOPE_NEEDS });
+    const manifest = buildSlackManifest({ name: `${brand.displayName} (${snapshot.slug})`, callbackPort, scopes: DEFAULT_SCOPE_NEEDS });
 
     const res = await deps.probes.fetch("https://slack.com/api/apps.manifest.create", {
       method: "POST",

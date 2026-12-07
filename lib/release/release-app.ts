@@ -16,8 +16,9 @@ import { createHash } from "crypto";
 import type { RunResult } from "../subprocess.ts";
 import { SERVE_ONLY_APPS, appPaths, checkGate, compareVersions, movedServedApps } from "./preflight.ts";
 import { runVerify, type VerifyReport, type VerifySeams } from "./verify.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
-export const RT_REPO = "m4ttstack/mattstack";
+export const RT_REPO = brand.repoSlug;
 
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)$/;
 

@@ -1,4 +1,5 @@
 import type { SealBinding } from "./sealed-text.ts";
+import { brand } from "@mattstack/brand";
 
 export const ANNOUNCEMENT_TYPE = "announcement";
 export const ANNOUNCEMENT_TITLE_MAX = 80;
@@ -12,7 +13,7 @@ export interface AnnouncementPayload {
 }
 
 /** What a sealed announcement says in the clear, so a board too old to open one still parses it. */
-export const ANNOUNCEMENT_PLACEHOLDER = { title: "Announcement", message: "Update mattstack to read this." } as const;
+export const ANNOUNCEMENT_PLACEHOLDER = { title: "Announcement", message: `Update ${brand.displayName} to read this.` } as const;
 
 export function announcementBinding(id: string, from: string): SealBinding {
   return { type: ANNOUNCEMENT_TYPE, from, subject: id };

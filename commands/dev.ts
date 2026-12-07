@@ -38,6 +38,7 @@ import { confirm } from "../lib/ui/prompts.ts";
 import type { Block } from "../lib/ui/protocol.ts";
 import { openStep, settleBackground, type StepHandle } from "../lib/ui/spawn.ts";
 import { readDevModeConfig, saveSourcePath } from "./settings.ts";
+import { brand } from "../packages/brand/src/index.ts";
 
 const OUTPUT_CAPTION = "what it said";
 const OUTPUT_TAIL_LINES = 5;
@@ -111,7 +112,7 @@ function realAutoDeps(): DevAutoDeps {
       if (readAppUpdateHold(RT_DIR) === null) writeAppUpdate({ offeredVersion: null, heldVersion: null, hold: "releasesUnreadable" });
       if (!signedOut || getKvValue<string | null>("dev-auto-update", "unchecked", null) === detail) return;
       setKvValueCritical("dev-auto-update", "unchecked", detail);
-      notify("mattstack-dev can't check for updates", detail, undefined, "setup_update", undefined, "dev_update:unchecked");
+      notify(`${brand.devName} can't check for updates`, detail, undefined, "setup_update", undefined, "dev_update:unchecked");
     },
     notifyOnce: createNotifyOnce({
       read: () => getKvValue<string | null>("dev-auto-update", "announced", null),
@@ -180,7 +181,7 @@ function stageRunner(json: boolean, endings: StageEnding[]): StageRunner {
 
 export function devSetupBlocks(r: DevSetupResult, prodApp: () => string = () => trayAppPath()): Block[] {
   if (r.kind === "already") {
-    return [out.line("skipped", "This Mac already runs mattstack from your clone", r.clone), out.callout("next", out.cmd("rt dev update"))];
+    return [out.line("skipped", `This Mac already runs ${brand.displayName} from your clone`, r.clone), out.callout("next", out.cmd("rt dev update"))];
   }
   return [
     out.blank(),
@@ -195,11 +196,11 @@ export function devAutoBlocks(r: DevAutoOutcome | "locked"): Block[] {
   if (r.kind === "current") return [out.line("done", "Your dev setup is up to date")];
   if (r.kind === "unchecked") return [out.line("pending", "rt could not check for a new dev app", r.detail)];
   if (r.kind === "updated") {
-    const done = out.line("done", `Updated to mattstack-dev ${r.version}`);
+    const done = out.line("done", `Updated to ${brand.devName} ${r.version}`);
     if (r.daemonRestarted) return [done];
-    return [done, out.line("pending", "The daemon still runs the code from before the update", "mattstack-dev did not answer"), out.callout("next", out.cmd("rt daemon restart"))];
+    return [done, out.line("pending", "The daemon still runs the code from before the update", `${brand.devName} did not answer`), out.callout("next", out.cmd("rt daemon restart"))];
   }
-  return [out.line("pending", `An update to mattstack-dev ${r.version} is waiting`, r.detail)];
+  return [out.line("pending", `An update to ${brand.devName} ${r.version} is waiting`, r.detail)];
 }
 
 export function devUpdateBlocks(r: DevUpdateResult): Block[] {

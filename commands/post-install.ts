@@ -36,6 +36,7 @@ import { quitTrayApp } from "../lib/tray-quit.ts";
 import { isTransientAppRoot } from "../lib/setup/steps/settings.ts";
 import { setupApply, type ApplyDeps } from "./setup.ts";
 import * as out from "../lib/ui/out.ts";
+import { brand } from "../packages/brand/src/index.ts";
 
 export interface PostInstallOptions {
   /** Test override for `bundleRootFromExec()`; production passes nothing. */
@@ -109,7 +110,7 @@ async function reportMigrationOutcome(): Promise<void> {
       out.callout("next", out.cmd("rt daemon status")),
     );
   }
-  out.note(out.line("needs-you", "Grant notifications and Full Disk Access to mattstack.app again", "the app's identity changed in this update"));
+  out.note(out.line("needs-you", `Grant notifications and Full Disk Access to ${brand.bundleName("prod")} again`, "the app's identity changed in this update"));
 }
 
 export async function runPostInstall(args: string[], opts: PostInstallOptions = {}): Promise<void> {
@@ -125,7 +126,7 @@ export async function runPostInstall(args: string[], opts: PostInstallOptions = 
     out.fail({
       title: "Run this from the installed app",
       why: "rt is running from a disk image or a moved copy, which can disappear mid-install.",
-      next: "Drag mattstack.app to Applications, then run rt --post-install again",
+      next: `Drag ${brand.bundleName("prod")} to Applications, then run rt --post-install again`,
     });
     return exit(2);
   }

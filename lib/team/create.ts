@@ -38,6 +38,7 @@ import { assertNotRealStoreInTest } from "../../packages/rt-client/src/test-isol
 import { assertTeamName } from "./team-names.ts";
 import { slugify } from "./slug.ts";
 import { orgDirUnder } from "../rt-paths.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
 export interface CreateTeamOpts {
   name: string;
@@ -165,8 +166,8 @@ export async function claimPendingAdmin(p: Probes, slug: string, username: strin
 
 /** The marker in HEAD proves that the scoped scaffold commit completed. */
 const SCAFFOLD_MARKER = join("mattstack", "mattstack.jsonc");
-const ORG_SETTINGS_HEADER = "// mattstack org settings, shared by every team. Created by `rt team create`. JSONC: comments and trailing commas are fine.\n";
-const TEAM_SETTINGS_HEADER = "// mattstack team settings. Created by `rt team create`. JSONC: comments and trailing commas are fine.\n";
+const ORG_SETTINGS_HEADER = `// ${brand.displayName} org settings, shared by every team. Created by \`rt team create\`. JSONC: comments and trailing commas are fine.\n`;
+const TEAM_SETTINGS_HEADER = `// ${brand.displayName} team settings. Created by \`rt team create\`. JSONC: comments and trailing commas are fine.\n`;
 
 /** The first team is named after the org unless that is not a folder name a team may have. */
 export function defaultTeamName(orgSlug: string): string {

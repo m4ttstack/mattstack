@@ -46,6 +46,7 @@ import { evidenceUploadRefusal, RECORD_REMEDY, ticketCopyRefusal, type RunEviden
 import { redactionUploadRefusal } from "../redaction-record-check.ts";
 import { checkUploadPath, claudeTempRoots, UPLOAD_EXTENSIONS, workRoot } from "../upload-guard.ts";
 import type { CommandResult, HandlerContext, HandlerMap } from "./types.ts";
+import { brand } from "../../../packages/brand/src/index.ts";
 
 /** Inside the client's 120s so the daemon, not the socket, reports a stalled GitLab. */
 const UPLOAD_FETCH_TIMEOUT_MS = 100_000;
@@ -103,7 +104,7 @@ export const GH_ATTACH_UPLOAD_TIMEOUT_MS = 60_000;
 const MAX_ATTACH_UPLOADS = 10;
 const ATTACH_IMAGE_EXTENSIONS = [".png", ".jpg", ".jpeg", ".gif", ".webp"];
 const ATTACH_GITHUB_ONLY = "unsupported: mr:attach-upload needs a GitHub repo";
-const HOLDER_LINE = "Uploading images for a review thread. mattstack deletes this comment once they are up.";
+const HOLDER_LINE = `Uploading images for a review thread. ${brand.displayName} deletes this comment once they are up.`;
 const HOSTED_PREFIX = "https://github.com/user-attachments/";
 
 type AttachPayload = { iid: number; files: DescribeAttachment[] };

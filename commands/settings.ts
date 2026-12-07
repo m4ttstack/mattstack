@@ -20,6 +20,7 @@ import {
   importLegacyJsonFile,
   setKvValue,
 } from "../lib/state/index.ts";
+import { brand } from "../packages/brand/src/index.ts";
 
 // ─── StrongDM email ──────────────────────────────────────────────────────────
 
@@ -69,7 +70,7 @@ export async function sendTestPushNotification(): Promise<void> {
   const { TRAY_SOCK_PATH } = await import("../lib/daemon-config.ts");
 
   if (!existsSync(TRAY_SOCK_PATH)) {
-    out.print(out.line("off", "The mattstack app is not running", "open it, then try again"));
+    out.print(out.line("off", `The ${brand.displayName} app is not running`, "open it, then try again"));
     return;
   }
 
@@ -96,7 +97,7 @@ export async function sendTestPushNotification(): Promise<void> {
       out.fail({ title: "The app did not accept the test notification", hint: `HTTP ${response.status}` });
     }
   } catch (e) {
-    out.fail({ title: "Could not reach the mattstack app", why: (e as Error).message });
+    out.fail({ title: `Could not reach the ${brand.displayName} app`, why: (e as Error).message });
   }
 }
 

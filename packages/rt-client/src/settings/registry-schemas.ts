@@ -7,6 +7,7 @@
 
 import { z } from "zod";
 import { NOTIFICATION_EVENT_KEYS } from "./notification-events.ts";
+import { brand } from "@mattstack/brand";
 
 const snapshot = { enabled: z.boolean(), debounceSec: z.number(), pushDelaySec: z.number(), janitorThresholdHours: z.number(), janitorIntervalMin: z.number() };
 
@@ -243,7 +244,7 @@ export const SCHEMAS = {
         }),
       )
       .optional()
-      .meta({ title: "Teams", description: "One entry per team, keyed by team name. A name matching a team folder is that mattstack team." }),
+      .meta({ title: "Teams", description: `One entry per team, keyed by team name. A name matching a team folder is that ${brand.displayName} team.` }),
   }),
   "mattstack.org": z.looseObject({
     owners: z.array(z.string()).optional(),

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { renderPlain } from "../../lib/ui/out-plain.ts";
 import * as out from "../../lib/ui/out.ts";
-import { flavorInfoBlocks, statusBlocks, tupleWarningBlocks } from "../daemon.ts";
+import { flavorHintPath, flavorInfoBlocks, statusBlocks, tupleWarningBlocks } from "../daemon.ts";
 
 const plain = (v: unknown, now = 0) => {
   const r = statusBlocks(v as never, now);
@@ -55,7 +55,7 @@ test("another flavor answering is a warning that names the app to open", () => {
   const text = renderPlain(tupleWarningBlocks({ cliFlavor: "dev", daemon: { flavor: "prod", pid: 99 } }));
   expect(text).toStartWith("[warning] A prod daemon is answering this dev rt  pid 99\n");
   expect(text).toContain("next: open ");
-  expect(text).toContain("mattstack-dev.app");
+  expect(text).toContain(`open "${flavorHintPath("dev")}"`);
   expect(text).toContain("note: Quit it first if it is running.");
   expect(tupleWarningBlocks({ cliFlavor: "dev", daemon: { flavor: "dev", pid: 1 } })).toEqual([]);
   expect(tupleWarningBlocks({ cliFlavor: "dev", daemon: null })).toEqual([]);

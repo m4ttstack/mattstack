@@ -33,6 +33,7 @@ import { onRoster, type SupportConfig } from "./config.ts";
 import { usableKeys, type SupportKeys } from "./org-key.ts";
 import { supportBinding, supportMac, verifySupportMac } from "./proof.ts";
 import type { SupportRelay } from "./relay.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
 /** The parts of a status that leave sealed. */
 const STATUS_TEXTS = ["reason", "persona", "dmLink"] as const;
@@ -84,7 +85,7 @@ const PAGE = 100;
 const MAX_PAGES = 20;
 const REASON_MAX = 500;
 const PERSONA_MAX = 60;
-const UNREADABLE = "the host's mattstack could not read your request";
+const UNREADABLE = `the host's ${brand.displayName} could not read your request`;
 const SIGHTINGS_MAX = 1000;
 /** The most one sighting counts for: a longer gap since the last one is time asleep. */
 const SIGHTING_MS = 60_000;

@@ -11,6 +11,7 @@ import { readZones, zonePackDir } from "./init.ts";
 import { ensureTree, renderRoot, withEngine } from "./render-cache.ts";
 import { activeMattstack, isHuskPack } from "./render-paths.ts";
 import { resolvePluginRootsAsync, type PluginRoots } from "./sources.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
 export type HuskRender = { pack: string; ok: boolean; detail: string };
 
@@ -42,7 +43,7 @@ export async function renderHuskPacks(p: Probes, opts: { org?: string; roots?: (
   const failAll = (detail: string) => zones.map((z) => ({ pack: z.team, ok: false, detail }));
 
   const engine = activeMattstack(p, p.home);
-  if (!engine) return failAll("mattstack isn't installed on this Mac");
+  if (!engine) return failAll(`${brand.displayName} isn't installed on this Mac`);
   let pluginRoots: PluginRoots;
   try {
     pluginRoots = withEngine(await (opts.roots ?? (() => resolvePluginRootsAsync({ timeoutMs: PLUGIN_LIST_TIMEOUT_MS })))(), engine);

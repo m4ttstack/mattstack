@@ -136,6 +136,7 @@ import {
 import { approvedBranches, currentBranchSync } from "../lib/team/approved-branch.ts";
 import { shellQuote } from "../lib/herdr-launch.ts";
 import type { AttachmentSource, CompiledFile, CompileResult, PlannedAttachments, Side, StageEntry, StepSource, VerbDef } from "../lib/skills/types.ts";
+import { brand } from "../packages/brand/src/index.ts";
 
 export const NO_PACKS_WHY = "A pack is a folder with a surface file: a plugin from a directory marketplace, or a team's or the org's pack folder in your org repo.";
 
@@ -157,7 +158,7 @@ export class SkillsUsageError extends Error {
 
 export class SkillsRefusal extends SkillsUsageError {}
 
-const STALE_ENGINE_UPDATE = "Update the plugin, or update the mattstack app, which updates it.";
+const STALE_ENGINE_UPDATE = `Update the plugin, or update the ${brand.displayName} app, which updates it.`;
 const STALE_ENGINE_NEXT = "claude plugin update mattstack@mattstack";
 const STALE_ENGINE_WHY = `Its skills are single SKILL.md files, and this rt compiles only block trees. ${STALE_ENGINE_UPDATE}`;
 

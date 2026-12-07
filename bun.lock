@@ -535,6 +535,7 @@
         "@dicebear/core": "9.4.2",
         "@dicebear/personas": "9.4.2",
         "@hono/zod-openapi": "catalog:",
+        "@mattstack/brand": "workspace:*",
         "hono": "catalog:",
         "jsonc-parser": "^3.3.1",
         "zod": "catalog:",

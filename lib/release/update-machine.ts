@@ -25,6 +25,7 @@ import {
 } from "./app-swap.ts";
 import { publishDevApp } from "./dev-publish.ts";
 import { packageEditorExtensions } from "./editor-extensions.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
 export type LegId = "prod-app" | "dev-bundle" | "dev-publish" | "checkout-sync" | "daemon" | "served-suite" | "verify";
 export type LegStatus = "ok" | "skipped" | "aborted" | "error" | "planned";
@@ -73,7 +74,7 @@ export interface UpdateMachineSeams extends AppSwapSeams {
   clock(): Date;
 }
 
-export const RELEASE_REPO = "m4ttstack/mattstack";
+export const RELEASE_REPO = brand.repoSlug;
 export const CHAT_ROOM = "rt";
 const DEV_DECK_LABEL = "com.mattstack.deck.dev";
 
@@ -406,7 +407,7 @@ async function waitForFreshApps(seams: UpdateMachineSeams, apps: string[], witne
 }
 
 async function runProdAppLeg(seams: UpdateMachineSeams, ctx: ReleaseContext): Promise<LegResult> {
-  const dmgName = `mattstack-${ctx.ver}.dmg`;
+  const dmgName = `${brand.name}-${ctx.ver}.dmg`;
   const dmgPath = `${seams.workDir}/${dmgName}`;
   const sumsPath = `${seams.workDir}/SHA256SUMS`;
 
@@ -735,7 +736,7 @@ async function restartManagedApps(seams: UpdateMachineSeams, deck: string): Prom
 }
 
 /** The dev app, its daemon and its source rev are this Mac's only when the dev app was running. */
-const DEV_NOT_RUNNING = "the dev app was not running, so this Mac runs mattstack.app";
+const DEV_NOT_RUNNING = `the dev app was not running, so this Mac runs ${brand.bundleName("prod")}`;
 
 async function runVerifyLeg(
   seams: UpdateMachineSeams,
@@ -920,7 +921,7 @@ export async function runUpdateMachine(seams: UpdateMachineSeams, options: Updat
   await runGatedLeg("checkout-sync", CHECKOUT_SYNC_LABEL, () => runCheckoutSyncLeg(seams));
   if (devNotRunning) {
     legs.push(skippedLeg("daemon", DAEMON_LABEL,
-      `not run: ${DEV_NOT_RUNNING}; mattstack.app keeps running the previous build until it is relaunched`));
+      `not run: ${DEV_NOT_RUNNING}; ${brand.bundleName("prod")} keeps running the previous build until it is relaunched`));
   } else {
     await runGatedLeg("daemon", DAEMON_LABEL, () => runDaemonLeg(seams, ctx));
   }

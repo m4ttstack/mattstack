@@ -18,6 +18,7 @@ import { readStdinJson } from "../lib/setup/probes.ts";
 import { userFailure } from "../lib/setup/user-failure.ts";
 import * as out from "../lib/ui/out.ts";
 import type { Segment } from "../lib/ui/protocol.ts";
+import { brand } from "../packages/brand/src/index.ts";
 
 export interface LoginsDeps {
   backend: () => LoginsBackend;
@@ -54,7 +55,7 @@ function positionals(args: string[]): string[] {
 }
 
 export function devLoginAddUrl(origin: string): string {
-  return `mattstack://dev-logins/add?origin=${encodeURIComponent(origin)}`;
+  return `${brand.name}://dev-logins/add?origin=${encodeURIComponent(origin)}`;
 }
 
 const USAGE_HUMAN: Record<string, { title: string; next: Segment }> = {
@@ -134,9 +135,9 @@ export async function loginsOpenAdd(args: string[], _ctx: CommandContext = {}, o
   try {
     const origin = await originArg("open-add", args, json, d);
     const url = devLoginAddUrl(origin);
-    if (!d.openUrl(url)) throw new UserActionableError("open-failed", "Could not open mattstack. Is the app installed?");
+    if (!d.openUrl(url)) throw new UserActionableError("open-failed", `Could not open ${brand.displayName}. Is the app installed?`);
     if (json) d.json({ ok: true, url });
-    else out.print(out.line("done", `Opened mattstack to save a dev login for ${origin}`));
+    else out.print(out.line("done", `Opened ${brand.displayName} to save a dev login for ${origin}`));
   } catch (err) {
     fail(json, d, err);
   }
