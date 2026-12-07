@@ -42,6 +42,23 @@ test("validation refuses a misspelled field rather than dropping it", () => {
   expect(() => validateBrandFile({ ...FILE, repo: { ...FILE.repo, nmae: "x" } })).toThrow(/nmae/);
 });
 
+test("validation refuses a name listed twice", () => {
+  expect(() => validateBrandFile({ ...FILE, nextNames: ["later", "later"] })).toThrow(/nextNames/);
+  expect(() => validateBrandFile({ ...FILE, previousNames: ["oldest", "oldest"] })).toThrow(/previousNames/);
+  expect(() => validateBrandFile({ ...FILE, previousRepos: ["old", "old"] })).toThrow(/previousRepos/);
+});
+
+test("the editor's $schema key is not part of the brand", () => {
+  expect("$schema" in validateBrandFile({ ...FILE, $schema: "./brand.schema.json" })).toBe(false);
+  expect("$schema" in brand).toBe(false);
+});
+
+test("the derived lists cannot be changed at runtime", () => {
+  expect(Object.isFrozen(brand.allNames)).toBe(true);
+  expect(Object.isFrozen(brand.nextNames)).toBe(true);
+  expect(Object.isFrozen(brand)).toBe(true);
+});
+
 test("the real brand file is valid and says mattstack", () => {
   expect(brand.name).toBe("mattstack");
   expect(brand.allNames).toEqual(["horsey", "mattstack"]);

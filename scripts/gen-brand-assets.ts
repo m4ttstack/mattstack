@@ -1,8 +1,9 @@
 #!/usr/bin/env bun
 /**
  * Renders the horsey app icon, the dev flavor's amber logos and app icon, and
- * the menu bar image from the pixel masters in the brand asset folder's logos/. Pixel art stays sharp only at whole-number scales on
- * whole-pixel offsets, so every size names its own art and scale.
+ * the menu bar image from the pixel masters in the brand asset folder's logos/.
+ * Pixel art stays sharp only at whole-number scales on whole-pixel offsets, so
+ * every size names its own art and scale.
  *
  *   bun scripts/gen-brand-assets.ts
  *

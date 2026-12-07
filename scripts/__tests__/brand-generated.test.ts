@@ -27,6 +27,10 @@ describe("files generated from brand/brand.json by scripts/gen-brand.ts", () => 
     expect(readFileSync(SCHEMA, "utf8")).toBe(renderSchema());
   });
 
+  test("project.yml marks the lines the generator owns", () => {
+    expect(readFileSync(PROJECT_YML, "utf8").match(/# generated from brand\/brand\.json by scripts\/gen-brand\.ts/g)?.length).toBe(4);
+  });
+
   test("Swift lists every name in lookup order", () => {
     expect(renderBrandSwift(deriveBrand(FIXTURE))).toContain(
       'public static let allNames = ["later", "newname", "mattstack", "oldest"]'

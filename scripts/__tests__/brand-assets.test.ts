@@ -7,6 +7,7 @@ import {
   type ArtName,
   appIcon,
   DEV_COLOURS,
+  EXPORTS,
   artOrigin,
   ICON_SIZES,
   LOGOS,
@@ -19,12 +20,13 @@ import {
   toDev,
 } from '../gen-brand-assets';
 import { brandAssetsDir } from '../../packages/brand/src/node.ts';
+import { SVG } from '../gen-splash-horse';
 
 test('the masters are read from the brand asset folder', () => {
-  expect(LOGOS.startsWith(brandAssetsDir())).toBe(true);
+  for (const dir of [LOGOS, EXPORTS, SVG]) expect(dir.startsWith(brandAssetsDir())).toBe(true);
   for (const gen of ['gen-brand-assets.ts', 'gen-splash-horse.ts']) {
     const code = readFileSync(join(import.meta.dir, '..', gen), 'utf8').replace(/^\s*(\*|\/\/).*$/gm, '');
-    expect({ gen, hardCoded: code.includes("'brand/horsey") }).toEqual({ gen, hardCoded: false });
+    expect({ gen, hardCoded: /["'`]brand\/horsey/.test(code) }).toEqual({ gen, hardCoded: false });
   }
 });
 

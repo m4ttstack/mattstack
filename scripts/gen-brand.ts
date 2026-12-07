@@ -44,7 +44,7 @@ function targetNames(yml: string, plist: string, name: string): string {
   const escaped = plist.replace(/[.]/g, "\\.");
   return replaceOnce(
     yml,
-    new RegExp(`(path: ${escaped}\\n\\s+properties:\\n\\s+CFBundleName: )[^\\n]*(\\n\\s+CFBundleDisplayName: )[^\\n]*`),
+    new RegExp(`(path: ${escaped}\\n\\s+properties:\\n\\s+# generated [^\\n]*\\n\\s+CFBundleName: )[^\\n]*(\\n\\s+CFBundleDisplayName: )[^\\n]*`),
     (a, b) => `${a}${name}${b}${name}`
   );
 }
