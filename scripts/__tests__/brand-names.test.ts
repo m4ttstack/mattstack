@@ -49,6 +49,7 @@ describe("nameHits", () => {
     "mattstack/teams/<team>/plugin/",
     "mattstack.roster",
     "mattstack.activeTeam",
+    "Prefixes: `mattstack.*`",
     "claude plugin install mattstack@mattstack",
     "npm i @mattstack",
     "mattstack-host-signal",
