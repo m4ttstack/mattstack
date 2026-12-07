@@ -223,7 +223,6 @@
         "packages/git-core/src/**",
         "packages/git-core/test-support/**",
         "packages/brand/src/**",
-        "brand/brand.json",
         "rt-tray/Tests/stub-rt/**",
         "rt-tray/vm/run/helpers/**",
         "!**/node_modules/**",
@@ -238,7 +237,6 @@
         "scripts/**",
         "sites/docs/docs/**",
         "packages/brand/src/**",
-        "brand/brand.json",
         "!**/node_modules/**"
       ]
     },

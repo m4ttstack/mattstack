@@ -41,10 +41,6 @@ apps/deck/src/registry/bootstrap.ts:if (!opts.tlds.includes('mattstack'))
 # a block comment line, not copy
 apps/deck/core/board/logic.ts:as opposed to a user-added app. These get the mattstack section and icons. */
 apps/deck/core/localhost-redirect.ts:<name>.mattstack that app-server gives every supervised mattstack app. */
-# published npm metadata for @mattstack/gitq, which cannot read the brand
-apps/gitq/package.json:"url": "git+https://github.com/m4ttstack/mattstack.git",
-apps/gitq/package.json:"homepage": "https://github.com/m4ttstack/mattstack/tree/main/apps/gitq#readme",
-apps/gitq/package.json:"url": "https://github.com/m4ttstack/mattstack/issues"
 # invented mock content for the chat demo server
 apps/chat/src/server/fixtures.ts:title: 'Boxscore mattstack integration',
 apps/chat/src/server/fixtures.ts:body: '@here Release-relevant, for whoever cuts 2.8.1: the first GUI create walkthrough of mattstack.app on a clean macOS 26 guest is green end to end tonight. Nothing tagged; Matt holds the tag.',

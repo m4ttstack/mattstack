@@ -91,15 +91,15 @@ function namesBrand(file: string, text: string): boolean {
   return nameHits(text, brand.allNames, brand.repo.owner).length > 0 || repoHits(text, brand.allRepoNames, brand.repo.owner).length > 0;
 }
 
-/**
- * Files the rebrand rewrites, which the guard checks in docs mode: plain
- * markdown, and sites/home pages with no build step to fill the name.
- */
 // An app's manifests and vite index.html, a workspace or extension package.json, and the plugin's
 // legacy merge wrapper (it runs from an installed plugin, with no repo or bun): static text no code fills in.
 const STATIC_TEXT =
   /^apps\/[^/]+\/(?:mattstack\.json|mattstack\.deck\.json|index\.html)$|^(?:apps|packages|mods|extensions\/vscode)\/[^/]+\/package\.json$|^plugins\/mattstack\/attachments\/parameterized-skills\/scripts\/merge-manifests\.sh$/;
 
+/**
+ * Files the rebrand rewrites, which the guard checks in docs mode: plain
+ * markdown, STATIC_TEXT, and sites/home pages with no build step to fill the name.
+ */
 export function rewrittenByRebrand(file: string, content: () => string): boolean {
   if (areaOf(file) === "docs") return true;
   if (STATIC_TEXT.test(file)) return true;

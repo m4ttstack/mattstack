@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 /**
  * A whole rename in one command: edits brand/brand.json, regenerates what is
- * generated from it, and rewrites the old name in plain markdown (and the
- * sites/home pages with no build step), skipping allowlisted lines.
+ * generated from it, and rewrites the old name in the files no code fills in
+ * (rewrittenByRebrand in scripts/brand-guard/areas.ts), skipping allowlisted lines.
  *
  *   bun scripts/rebrand.ts [<NewName>] [--repo <name>] [--dry-run] [--no-generate] [--root <dir>]
  */
@@ -40,7 +40,7 @@ export function planBrandEdit(file: BrandFile, args: { name?: string; repo?: str
   return validateBrandFile(next);
 }
 
-/** Files the rebrand rewrites: plain markdown, and sites/home pages that do not fill the name at build time. */
+/** Files the rebrand rewrites: the tracked files rewrittenByRebrand accepts. */
 function rewritable(root: string): string[] {
   const r = Bun.spawnSync(["git", "ls-files"], { cwd: root, env: childEnv() });
   if (r.exitCode !== 0) throw new Error(`git ls-files failed in ${root}: ${r.stderr.toString()}`);

@@ -9,7 +9,23 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { childEnv } from "../../lib/subprocess.ts";
-import { AREAS, areaOf, failing, fails, leftOver, remaining, rewrittenByRebrand, ROOT, staleAllowlist, staleBaseline } from "../brand-guard/areas.ts";
+import { AREAS, areaFiles, areaOf, failing, fails, leftOver, remaining, rewrittenByRebrand, ROOT, staleAllowlist, staleBaseline } from "../brand-guard/areas.ts";
+import { rewriteNames, rewriteRepo } from "../lib/brand-names.ts";
+import { brand } from "../../packages/brand/src/index.ts";
+
+const IDENTITY_KEYS = ["name", "bin", "exports", "main", "dependencies", "devDependencies", "peerDependencies", "scripts", "publisher"] as const;
+
+/** The identity keys of a package.json that a rebrand to newname/newrepo would change, rewriting line by line as scripts/rebrand.ts does. */
+function identityKeysTheRebrandChanges(text: string): string[] {
+  const owner = brand.repo.owner;
+  const after = text
+    .split("\n")
+    .map((line) => rewriteRepo(rewriteNames(line, brand.name, "newname", owner), brand.repo.name, "newrepo", owner))
+    .join("\n");
+  const a = JSON.parse(text) as Record<string, unknown>;
+  const b = JSON.parse(after) as Record<string, unknown>;
+  return IDENTITY_KEYS.filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
+}
 
 const key = (c: { file: string; line: number; text: string }) => `${c.file}:${c.line}: ${c.text}`;
 
@@ -26,6 +42,17 @@ function entriesWithoutReason(lines: string[]): string[] {
 }
 
 describe("no hard-coded brand name", () => {
+  test("a rebrand would rewrite a package.json bin or script named for the product", () => {
+    expect(identityKeysTheRebrandChanges(JSON.stringify({ name: "x", bin: { mattstack: "./x.ts" } }, null, 2))).toEqual(["bin"]);
+  });
+
+  test("a rebrand leaves every rewritten package.json's names, bins, exports, dependencies and scripts alone", () => {
+    const files = AREAS.flatMap((a) => areaFiles(a)).filter((f) => f.endsWith("package.json") && rewrittenByRebrand(f, () => ""));
+    expect(files.length).toBeGreaterThan(10);
+    const changed = files.flatMap((f) => identityKeysTheRebrandChanges(readFileSync(join(ROOT, f), "utf8")).map((k) => `${f}: ${k}`));
+    expect(changed).toEqual([]);
+  });
+
   for (const area of AREAS) {
     test(`${area}: no line names the product or repo outside the allowlist and baseline`, () => {
       expect(remaining(area).map(key)).toEqual([]);

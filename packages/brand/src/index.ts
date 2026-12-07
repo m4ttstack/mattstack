@@ -77,12 +77,13 @@ export const BrandFileSchema = z
 
 export type { Brand, BrandFile, Flavor } from './derive.ts';
 
-// The schema and the hand-written BrandFile must agree.
+// The schema and the hand-written BrandFile must agree exactly, optional fields included.
 type SchemaFile = Omit<z.infer<typeof BrandFileSchema>, '$schema'>;
-const _agrees: [
-  SchemaFile extends BrandFile ? true : never,
-  BrandFile extends SchemaFile ? true : never,
-] = [true, true];
+type Equals<A, B> =
+  (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2
+    ? true
+    : false;
+const _agrees: Equals<SchemaFile, BrandFile> = true;
 void _agrees;
 
 export function validateBrandFile(input: unknown): BrandFile {
