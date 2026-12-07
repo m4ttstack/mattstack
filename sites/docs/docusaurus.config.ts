@@ -1,9 +1,15 @@
 import type { Config } from "@docusaurus/types";
 import type * as Preset from "@docusaurus/preset-classic";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { derive, type BrandFile } from "../../packages/brand/src/derive";
 import { prismTheme } from "./src/prism-theme";
 
+const brand = derive(JSON.parse(readFileSync(join(__dirname, "../../brand/brand.json"), "utf8")) as BrandFile);
+const repoUrl = `https://github.com/${brand.repoSlug}`;
+
 const config: Config = {
-  title: "horsey",
+  title: brand.displayName,
   tagline: "An agentic application stack for engineers.",
   favicon: "img/favicon.svg",
   headTags: [
@@ -19,8 +25,8 @@ const config: Config = {
   ],
   url: "https://docs.mattstack.dev",
   baseUrl: "/",
-  organizationName: "m4ttstack",
-  projectName: "mattstack",
+  organizationName: brand.repo.owner,
+  projectName: brand.repo.name,
   onBrokenLinks: "throw",
   onBrokenAnchors: "throw",
   markdown: {
@@ -38,7 +44,7 @@ const config: Config = {
         docs: {
           routeBasePath: "/",
           sidebarPath: "./sidebars.ts",
-          editUrl: "https://github.com/m4ttstack/mattstack/tree/main/sites/docs/",
+          editUrl: `${repoUrl}/tree/main/sites/docs/`,
         },
         blog: false,
         theme: { customCss: "./src/css/custom.css" },
@@ -54,19 +60,19 @@ const config: Config = {
         { type: "docSidebar", sidebarId: "rt", label: "rt CLI", position: "left" },
         { type: "docSidebar", sidebarId: "gitq", label: "gitq", position: "left" },
         { type: "docSidebar", sidebarId: "skills", label: "Skills", position: "left" },
-        { href: "https://github.com/m4ttstack/mattstack", label: "GitHub", position: "right" },
-        { href: "https://github.com/m4ttstack/mattstack/releases", label: "Releases", position: "right" },
-        { href: "https://github.com/m4ttstack/mattstack/releases/latest", label: "Download", position: "right", className: "nav-dl" },
+        { href: repoUrl, label: "GitHub", position: "right" },
+        { href: `${repoUrl}/releases`, label: "Releases", position: "right" },
+        { href: `${repoUrl}/releases/latest`, label: "Download", position: "right", className: "nav-dl" },
       ],
     },
     footer: {
       style: "light",
       links: [
-        { label: "horsey", href: "https://mattstack.dev" },
-        { label: "GitHub", href: "https://github.com/m4ttstack/mattstack" },
-        { label: "Releases", href: "https://github.com/m4ttstack/mattstack/releases" },
+        { label: brand.displayName, href: "https://mattstack.dev" },
+        { label: "GitHub", href: repoUrl },
+        { label: "Releases", href: `${repoUrl}/releases` },
       ],
-      copyright: "horsey, made by mattstack",
+      copyright: brand.displayName,
     },
     prism: {
       theme: prismTheme,

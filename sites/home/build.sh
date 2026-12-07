@@ -6,7 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-OUT=dist
+OUT="${1:-dist}"
 rm -rf "$OUT"
 mkdir -p "$OUT"
 
@@ -15,3 +15,7 @@ for dir in assets join holding; do
   cp -R "$dir" "$OUT/"
 done
 find "$OUT" -name '*.test.js' -delete
+
+# The pages carry @@BRAND_NAME@@ and @@BRAND_REPO@@ for the brand's display name and repo.
+BRAND_NAME="$(bun ../../scripts/brand.ts get displayName)" BRAND_REPO="$(bun ../../scripts/brand.ts get repoSlug)" \
+  find "$OUT" \( -name '*.html' -o -name '*.js' \) -exec perl -pi -e 's/\@\@BRAND_NAME\@\@/$ENV{BRAND_NAME}/g; s/\@\@BRAND_REPO\@\@/$ENV{BRAND_REPO}/g' {} +

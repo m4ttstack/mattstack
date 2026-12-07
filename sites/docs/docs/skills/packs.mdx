@@ -154,7 +154,7 @@ If you wrote your own `~/.mattstack/user/skills/overrides.jsonc`, the same keys 
 
 ## When a pack needs a newer app
 
-`rt skills compile` writes the floor of the horsey engine it compiled against into the pack's `pack/requires.json`, or a higher one when the pack uses [team values](#which-app-it-needs). The floor is the oldest horsey app that can run the pack. A teammate whose app is older keeps the pack version they have, or gets none yet, until they update the app; see [Teams and invites](/start/teams#a-pack-that-needs-a-newer-app). `rt skills check` reports a missing or stale `pack/requires.json` as drift. `rt skills init` stops when your own app is older than the floor, and tells you to update the app first.
+`rt skills compile` writes the floor of the mattstack engine it compiled against into the pack's `pack/requires.json`, or a higher one when the pack uses [team values](#which-app-it-needs). The floor is the oldest mattstack app that can run the pack. A teammate whose app is older keeps the pack version they have, or gets none yet, until they update the app; see [Teams and invites](/start/teams#a-pack-that-needs-a-newer-app). `rt skills check` reports a missing or stale `pack/requires.json` as drift. `rt skills init` stops when your own app is older than the floor, and tells you to update the app first.
 
 ## Paths into another skill
 
@@ -184,7 +184,7 @@ Pack sources keep the forms above: `${CLAUDE_SKILL_DIR}/<file>` for a file in th
 ## What not to do
 
 - Do not edit `skills/work/`, `attachments/stage-*/` (stage copies like `attachments/stage-evidence--accessibility/` included), `pack/requires.json`, `pack/compiled.lock.json` or an attachment folder holding `compiled.json`: compiled output, overwritten on the next compile.
-- Do not edit the horsey engine in the plugin cache: every team compiles from it, and the next update erases the edit.
+- Do not edit the mattstack engine in the plugin cache: every team compiles from it, and the next update erases the edit.
 - Do not edit a repo's generated `skills.jsonc` under `~/.mattstack/repos/`: `rt skills materialize` regenerates it, and `pack/skills.jsonc` is the source.
 - Do not edit a pack in a git worktree or another copy of the org repo. Make every pack edit, with its commit and push, in the org clone, on the branch it has checked out. Materialize reads a pack's fragment only from the org clone. `rt skills sync` refuses a `.worktrees/` or `.claude/worktrees/` folder under the pack.
 - Do not copy another team's pack: its fills carry that team's rules.
@@ -278,7 +278,7 @@ When the base adds a required marker, every team that extends it stops at its ne
 
 ### Which app it needs
 
-Once a pack's base text uses any marker, `rt skills compile` raises that pack's floor to the first horsey app that fills markers in. Packs that use no markers keep their floor. Start using markers in a base once every member's app has that release.
+Once a pack's base text uses any marker, `rt skills compile` raises that pack's floor to the first mattstack app that fills markers in. Packs that use no markers keep their floor. Start using markers in a base once every member's app has that release.
 
 ## Where things live
 

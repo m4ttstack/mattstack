@@ -25,7 +25,6 @@ rt-tray/vm/run/xcuitest.sh:if vm_ssh_try "$VM_TESTER_USER" "$RUN_VM" "cd ~/src/r
 scripts/ci/tray-compile.sh:COMMON=(-project "$TRAY/mattstack.xcodeproj" -scheme mattstack
 # the horsey asset set's file names, which the tray loads by name (brand.assets names the set)
 rt-tray/build.sh:for png in "$SCRIPT_DIR"/Resources/horsey-menubar*.png; do
-scripts/deploy-docs.sh:REQUIRED_DOMAINS="docs.mattstack.dev docs.horsey.dev"
 scripts/gen-brand-assets.ts:for (const { px } of ICON_SIZES) render(iconFor(px, dev), px, join(exportsDir, `horsey-app-icon${suffix}-${px}.png`));
 scripts/gen-brand-assets.ts:console.log('horsey brand assets written');
 # labels for throwaway test and CI accounts, runners, repos and the release commit
@@ -60,3 +59,5 @@ scripts/lib/brand-names.ts:/(?<=\/)(?<!m4ttstack\/)mattstack(?=$|[\s"'`)\]},;:*#
 scripts/lib/brand-names.ts:/mattstack@mattstack|mattstack(?=@)|@mattstack(?![A-Za-z0-9_])/gi,
 # installed alone as the Mac runner's job hook (install.sh), so it cannot import the brand; a renamed repo fails it closed
 scripts/ci/macos-runner.ts:export const REPO = "m4ttstack/mattstack";
+# the docs site's domains
+scripts/deploy-docs.sh:REQUIRED_DOMAINS="docs.mattstack.dev docs.horsey.dev"

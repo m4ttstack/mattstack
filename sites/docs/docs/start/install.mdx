@@ -5,7 +5,7 @@ title: Install
 
 # Install
 
-rt ships inside the horsey app (**mattstack.app**), the menu bar app. Installing the app installs rt, the daemon, and everything else in the suite.
+rt ships inside the mattstack app (**mattstack.app**), the menu bar app. Installing the app installs rt, the daemon, and everything else in the suite.
 
 ## Requirements
 
@@ -25,13 +25,13 @@ Nothing asks you for anything before the setup window: no notification prompt an
 
 The first screen is **Three things from macOS**. It moves on by itself once all three are done.
 
-| Row | What it lets horsey do | What you do |
+| Row | What it lets mattstack do | What you do |
 |---|---|---|
 | **Full Disk Access** | Reads your repos and Chrome's profile | Click **Open settings** and turn on mattstack. The app reopens itself once it's on. |
 | **Notifications** | Tells you when setup is done | Click **Allow**. |
 | **Fancy URLs** | Grant mattstack apps permission to use .mattstack | Click **Allow** and enter your password in the macOS dialog. |
 
-**Allow** on **Fancy URLs** installs the local proxy behind addresses like `board.mattstack`. The macOS admin dialog installs it. macOS then asks once more, in its own Certificate Trust Settings dialog, to trust the proxy's certificate. Both happen here, so the run never stops for a password. horsey never stores the password. See [The local proxy](/rt/guides/proxy).
+**Allow** on **Fancy URLs** installs the local proxy behind addresses like `board.mattstack`. The macOS admin dialog installs it. macOS then asks once more, in its own Certificate Trust Settings dialog, to trust the proxy's certificate. Both happen here, so the run never stops for a password. mattstack never stores the password. See [The local proxy](/rt/guides/proxy).
 
 While you're on this screen, the Command Line Tools start downloading in the background. A later screen shows a **Git tools** row while they install.
 
@@ -48,7 +48,7 @@ Pick one card:
 
 ## Paste your invite
 
-1. Paste the invite code. When you opened horsey from the invite link, the code is already there. Once horsey reads it, the screen names the team and who invited you, for example **Mithrandir, invited by Jane Doe**.
+1. Paste the invite code. When you opened mattstack from the invite link, the code is already there. Once mattstack reads it, the screen names the team and who invited you, for example **Mithrandir, invited by Jane Doe**.
 2. When your team's forge needs a token, paste one into the token row. Its subtext says what it's for: "Lets mattstack reach the team's repo and open MRs" (PRs on a GitHub team). GitLab always needs a token. GitHub needs one only when the `gh` CLI isn't signed in.
 3. Click **Join**. The app sends your request and moves to the wait.
 
@@ -75,9 +75,9 @@ rt setup gitlab connect --host gitlab.example.com
 
 ## Waiting for your team admin
 
-After **Join**, the screen shows your team's name and reads **Waiting for Jane Doe to confirm your membership**. Let them know you're waiting. Your admin approves from the notification horsey shows them.
+After **Join**, the screen shows your team's name and reads **Waiting for Jane Doe to confirm your membership**. Let them know you're waiting. Your admin approves from the notification mattstack shows them.
 
-The wait has no progress bar, because nothing installs for the team until your admin approves you. Click **Hide** to close the window; horsey keeps checking in the background. When your admin approves, a **You're in** notification brings you back. Once they approve, horsey starts installing Claude Code, herdr, Flock and what the next screen's sign-ins need, such as any team tool with a sign-in.
+The wait has no progress bar, because nothing installs for the team until your admin approves you. Click **Hide** to close the window; mattstack keeps checking in the background. When your admin approves, a **You're in** notification brings you back. Once they approve, mattstack starts installing Claude Code, herdr, Flock and what the next screen's sign-ins need, such as any team tool with a sign-in.
 
 A request nobody has approved yet keeps waiting.
 
@@ -85,7 +85,7 @@ A request nobody has approved yet keeps waiting.
 
 **You're in. Connect your accounts** lists what your team uses, one row each. Most rows open your browser. **Continue** unlocks once each one is connected.
 
-| Row | What it lets horsey do |
+| Row | What it lets mattstack do |
 |---|---|
 | Your forge (GitLab or GitHub) | Already done: **Connected as janedoe from your invite** |
 | **Slack** | Lets mattstack track and post MRs in Slack (PRs on a GitHub team) |
@@ -187,7 +187,7 @@ Your **writing style**, the voice agents use for what they post under your name,
 
 ## From a terminal
 
-To set up without the setup window (a VM, CI, or a scripted install), run the same steps from the CLI. The horsey app still registers the background services and the proxy, so keep it running:
+To set up without the setup window (a VM, CI, or a scripted install), run the same steps from the CLI. The mattstack app still registers the background services and the proxy, so keep it running:
 
 ```bash
 # run from /Applications, not the DMG
@@ -221,9 +221,13 @@ Setup seeds a baseline `permissions.allow` list into every Claude Code config di
 
 Everything else a skill runs routinely is a tool on the [MCP server](/skills/mcp). Existing entries stay; rt adds only missing ones. A config dir with no `permissions.defaultMode` gets `auto`, and a mode you already chose stays. A config dir with no `tui` setting gets `"tui": "fullscreen"`, the Claude Code layout rt's pane tools expect. To change it back, remove the `tui` line from that dir's `settings.json`; an update does not put it back.
 
-It also links shared Claude rules into every Claude Code config dir, as `rules/mattstack`. The rules are horsey's own plus your base packs' and your active team pack's, and they load in every session, in every repo. Each app update and each org pull refresh them. To opt out, put a real folder at `rules/mattstack` in that config dir; rt leaves a folder it did not make alone.
+It also links shared Claude rules into every Claude Code config dir, as `rules/mattstack`.
+The rules are mattstack's own plus your base packs' and your active team pack's, and they load in every session, in every repo. Each app update and each org pull refresh them.
+To opt out, put a real folder at `rules/mattstack` in that config dir; rt leaves a folder it did not make alone.
 
-It installs the `mattstack`, `fast-browser`, `chat`, `superpowers`, `gate-form`, `human-todos` and `fresh-context` plugins from the `mattstack` marketplace, and each app update keeps them current. `fresh-context` lets a session clear or compact itself and pick up from a note it wrote, keeping its chat name: type `/fresh`, or let a skill call it. `superpowers` is the horsey fork of obra/superpowers, which the horsey skills and every team pack call; see [Superpowers](/skills#superpowers) for what changes on a machine that already has the stock copy.
+It installs the `mattstack`, `fast-browser`, `chat`, `superpowers`, `gate-form`, `human-todos` and `fresh-context` plugins from the `mattstack` marketplace, and each app update keeps them current.
+`fresh-context` lets a session clear or compact itself and pick up from a note it wrote, keeping its chat name: type `/fresh`, or let a skill call it.
+`superpowers` is the mattstack fork of obra/superpowers, which the mattstack skills and every team pack call; see [Superpowers](/skills#superpowers) for what changes on a machine that already has the stock copy.
 
 ## What gets installed
 
@@ -245,4 +249,4 @@ Helpers resolve by absolute path inside the app bundle. The ones meant to be typ
 
 ## Updates
 
-The horsey app updates itself through Sparkle. **Check for Updates…** in the menu bar menu checks on demand. After an update, the app brings your setup forward on its own with `rt setup update`; see [Updates](/start/menu-bar-app#updates) in the menu bar app guide.
+The mattstack app updates itself through Sparkle. **Check for Updates…** in the menu bar menu checks on demand. After an update, the app brings your setup forward on its own with `rt setup update`; see [Updates](/start/menu-bar-app#updates) in the menu bar app guide.

@@ -111,7 +111,7 @@ h3 {
 }
 
 /* 42.5 x 24 CSS px is one logo pixel per device pixel on a 2x screen. */
-.horsey-logo {
+.site-logo {
   display: block;
   width: 42.5px;
   height: 24px;

@@ -34,8 +34,8 @@ const MARKDOWN = /\.mdx?$/;
 const CODE_TEXT = /\.(ts|tsx|js|mjs|cjs|swift|go|json|jsonc|html|css|sh|bash|plist|strings|txt|yml|yaml)$/;
 
 /** Records of what was: never scanned, never rewritten, whatever the file type. */
-// Design artboards and dated explorations hold invented mock content, like history.
-const HISTORY = /(^|\/)docs\/(.*\/)?superpowers\/|(^|\/)\.superpowers\/|(^|\/)(CHANGELOG|RELEASE_NOTES)\.md$|^apps\/[^/]+\/design\/(artboards|explorations)\//;
+// Design artboards, dated explorations and parity captures hold invented or frozen mock content, like history.
+const HISTORY = /(^|\/)docs\/(.*\/)?superpowers\/|(^|\/)\.superpowers\/|(^|\/)(CHANGELOG|RELEASE_NOTES)\.md$|^apps\/[^/]+\/design\/(artboards|explorations)\/|^docs\/apps\/design\/[^/]+\/parity\//;
 const TESTS = /(^|\/)(__tests__|Tests|tests|test|e2e|node_modules|fixtures)\/|\.(test|spec)\.|_test\.go$|^rt-tray\/vm\/check-vm-scripts\.sh$/;
 const NOT_SCANNED =
   /^brand\/|^packages\/brand\/|^scripts\/brand-guard\/[^/]+\/|(^|\/)(dist|generated)\/|^plugins\/[^/]+\/hooks\/[^/]+\.js$|(^|\/)(bun\.lock|package-lock\.json)$|^rt-tray\/Sources-core\/Brand\.swift$|^plugins\/mattstack\/hooks\/brand\.ts$|^plugins\/[^/]+\/pack\/compiled\.lock\.json$/;
