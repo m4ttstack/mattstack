@@ -9,7 +9,7 @@
     <key>CFBundleIdentifier</key>
     <string>@@BUNDLE_ID@@</string>
     <key>CFBundleName</key>
-    <string>@@APP_NAME@@</string>
+    <string>@@DISPLAY_NAME@@</string>
     <key>CFBundleDisplayName</key>
     <string>@@DISPLAY_NAME@@</string>
     <key>CFBundleVersion</key>
@@ -40,8 +40,7 @@
             <string>@@BUNDLE_ID@@.join</string>
             <key>CFBundleURLSchemes</key>
             <array>
-                <string>mattstack</string>
-                <string>horsey</string>
+                @@URL_SCHEMES@@
             </array>
         </dict>
         <dict>
@@ -55,7 +54,7 @@
         </dict>
     </array>
     <key>SUFeedURL</key>
-    <string>https://github.com/m4ttstack/mattstack/releases/latest/download/appcast.xml</string>
+    <string>@@SU_FEED_URL@@</string>
     <key>SUPublicEDKey</key>
     <string>REPLACE_WITH_RELEASE_PUBLIC_ED_KEY</string>
     <key>SUEnableAutomaticChecks</key>

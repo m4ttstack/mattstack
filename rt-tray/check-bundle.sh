@@ -42,8 +42,13 @@ CLEANUP=()
 cleanup() { local p; for p in "${CLEANUP[@]:-}"; do [ -n "$p" ] && rm -rf "$p"; done; }
 trap cleanup EXIT
 
-PROD="$SCRIPT_DIR/mattstack.app"
-DEV="$SCRIPT_DIR/mattstack-dev.app"
+# The bundle and display names, URL schemes and feed come from the brand.
+source "$SCRIPT_DIR/brand-env.sh" dev
+DEV_BUNDLE_NAME="$BUNDLE_NAME"; DEV_DISPLAY_NAME="$DISPLAY_NAME"
+source "$SCRIPT_DIR/brand-env.sh" prod
+PROD_BUNDLE_NAME="$BUNDLE_NAME"; PROD_DISPLAY_NAME="$DISPLAY_NAME"
+PROD="$SCRIPT_DIR/$PROD_BUNDLE_NAME.app"
+DEV="$SCRIPT_DIR/$DEV_BUNDLE_NAME.app"
 INSTALLED_ONLY=false
 # Opt-in, and deliberately not inferred from "is a ticket stapled?": a build
 # that silently lost its notarization would then simply stop being checked,
@@ -62,7 +67,7 @@ if [ "${1:-}" = "--app" ]; then
 else
     # A stale bundle from a previous run must never survive a failed rebuild —
     # otherwise a broken build can still show a full pass count below.
-    rm -rf "$SCRIPT_DIR/mattstack.app" "$SCRIPT_DIR/mattstack-dev.app"
+    rm -rf "$PROD" "$DEV"
     echo "== Building prod flavor (release) =="; ./build.sh release || fail "build.sh release failed"; echo ""
     echo "== Building dev flavor (dev) ==";      ./build.sh dev     || fail "build.sh dev failed";     echo ""
 fi
@@ -113,19 +118,24 @@ check_gatekeeper() { # app label
 check_gatekeeper "$PROD" "$(basename "$PROD")"
 
 # ─── Identity ────────────────────────────────────────────────────────────────
-check_identity() { # app bundle-id exe label devbuild
-    local app="$1" bid="$2" exe="$3" label="$4" devbuild="$5" info="$1/Contents/Info.plist"
+check_identity() { # app bundle-id exe label devbuild display-name
+    local app="$1" bid="$2" exe="$3" label="$4" devbuild="$5" display="$6" info="$1/Contents/Info.plist"
     if [ ! -d "$app" ]; then fail "$exe bundle not found at $app"; return; fi
     if [ ! -f "$info" ]; then fail "$exe Info.plist missing at $info"; return; fi
     assert_eq "$exe CFBundleIdentifier" "$bid" "$(plist "$info" CFBundleIdentifier)"
     assert_eq "$exe CFBundleExecutable" "$exe" "$(plist "$info" CFBundleExecutable)"
-    assert_eq "$exe CFBundleDisplayName" "$exe" "$(plist "$info" CFBundleDisplayName)"
+    assert_eq "$exe CFBundleDisplayName" "$display" "$(plist "$info" CFBundleDisplayName)"
+    assert_eq "$exe CFBundleName" "$display" "$(plist "$info" CFBundleName)"
     assert_eq "$exe MSDaemonLabel" "$label" "$(plist "$info" MSDaemonLabel)"
     assert_eq "$exe MSDevBuild" "$devbuild" "$(plist "$info" MSDevBuild)"
     assert_eq "$exe LSMinimumSystemVersion" "14.0" "$(plist "$info" LSMinimumSystemVersion)"
     assert_eq "$exe LSUIElement" "true" "$(plist "$info" LSUIElement)"
-    assert_eq "$exe URL scheme" "mattstack" "$(plist "$info" 'CFBundleURLTypes:0:CFBundleURLSchemes:0')"
-    assert_eq "$exe URL scheme 2" "horsey" "$(plist "$info" 'CFBundleURLTypes:0:CFBundleURLSchemes:1')"
+    local i=0 scheme
+    for scheme in $URL_SCHEMES; do
+        assert_eq "$exe URL scheme $i" "$scheme" "$(plist "$info" "CFBundleURLTypes:0:CFBundleURLSchemes:$i")"
+        i=$((i + 1))
+    done
+    if plist "$info" "CFBundleURLTypes:0:CFBundleURLSchemes:$i" >/dev/null; then fail "$exe has a URL scheme the brand does not list"; fi
     if plist "$info" LSFileQuarantineEnabled >/dev/null; then fail "$exe sets LSFileQuarantineEnabled (must be absent)"; else pass "$exe has no LSFileQuarantineEnabled"; fi
     local short build
     short="$(plist "$info" CFBundleShortVersionString)"; build="$(plist "$info" CFBundleVersion)"
@@ -173,9 +183,9 @@ check_identity() { # app bundle-id exe label devbuild
         assert_eq "$exe $(basename "$a") EnvironmentVariables.MATTSTACK_FLAVOR" "$([ "$devbuild" = true ] && echo dev || echo prod)" "$(plist "$a" 'EnvironmentVariables:MATTSTACK_FLAVOR')"
     done
 }
-check_identity "$PROD" "com.mattstack.app" "mattstack" "com.mattstack.daemon" "false"
+check_identity "$PROD" "com.mattstack.app" "mattstack" "com.mattstack.daemon" "false" "$PROD_DISPLAY_NAME"
 [ -e "$PROD/Contents/Helpers/deck-pinned" ] && fail "prod bundle carries Helpers/deck-pinned; prod ships the pin as deck"
-[ -n "$DEV" ] && check_identity "$DEV" "com.mattstack.app.dev" "mattstack-dev" "com.mattstack.daemon.dev" "true"
+[ -n "$DEV" ] && check_identity "$DEV" "com.mattstack.app.dev" "mattstack-dev" "com.mattstack.daemon.dev" "true" "$DEV_DISPLAY_NAME"
 
 if [ -n "$DEV" ]; then
     # Dev flavor swaps Contents/Helpers/deck for the shim and keeps the pin
@@ -576,7 +586,7 @@ check_sparkle() { # app
     if [ "$(plist "$info" MSDevBuild)" = "true" ]; then
         assert_eq "$exe SUEnableAutomaticChecks (dev)" "false" "$(plist "$info" SUEnableAutomaticChecks)"
     else
-        assert_eq "$exe SUFeedURL" "https://github.com/m4ttstack/mattstack/releases/latest/download/appcast.xml" "$(plist "$info" SUFeedURL)"
+        assert_eq "$exe SUFeedURL" "$SU_FEED_URL" "$(plist "$info" SUFeedURL)"
         assert_eq "$exe SUEnableAutomaticChecks" "true" "$(plist "$info" SUEnableAutomaticChecks)"
         assert_eq "$exe SUScheduledCheckInterval" "3600" "$(plist "$info" SUScheduledCheckInterval)"
         assert_eq "$exe SUAutomaticallyUpdate" "false" "$(plist "$info" SUAutomaticallyUpdate)"
