@@ -87,6 +87,9 @@ describe("repoHits", () => {
     expect(repoHits('"remote:github.com%2Fm4ttstack%2Fmattstack"', ["mattstack"], OWNER).length).toBe(1);
     expect(nameHits('"remote:github.com%2Fm4ttstack%2Fmattstack"', ["mattstack"], OWNER)).toEqual([]);
   });
+  test("a JSON-escaped slug is a hit", () => {
+    expect(repoHits(String.raw`"https:\/\/github.com\/m4ttstack\/mattstack\/releases"`, ["mattstack"], OWNER).length).toBe(1);
+  });
   test("a repo slug followed by a path or .git is still a hit", () => {
     expect(repoHits("github.com/m4ttstack/mattstack/tree/main", ["mattstack"], OWNER).length).toBe(1);
     expect(repoHits("m4ttstack/mattstack.git", ["mattstack"], OWNER).length).toBe(1);

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { childEnv } from "../../lib/subprocess.ts";
-import { planBrandEdit } from "../rebrand.ts";
+import { GENERATORS, planBrandEdit } from "../rebrand.ts";
 
 const LANDING = {
   name: "mattstack",
@@ -14,6 +14,10 @@ const LANDING = {
   previousRepos: [],
   nextNames: ["horsey"],
 };
+
+test("the rebrand regenerates the settings schema lock, whose descriptions read the brand", () => {
+  expect(GENERATORS).toContainEqual(["cli.ts", "settings", "schema", "lock"]);
+});
 
 describe("planBrandEdit", () => {
   test("a new name becomes current and the old one moves to previousNames", () => {

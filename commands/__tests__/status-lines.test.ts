@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { basename } from "node:path";
+import { brand } from "../../packages/brand/src/index.ts";
 import { renderPlain } from "../../lib/ui/out-plain.ts";
 import * as out from "../../lib/ui/out.ts";
 import { flavorHintPath, flavorInfoBlocks, statusBlocks, tupleWarningBlocks } from "../daemon.ts";
@@ -56,6 +58,7 @@ test("another flavor answering is a warning that names the app to open", () => {
   expect(text).toStartWith("[warning] A prod daemon is answering this dev rt  pid 99\n");
   expect(text).toContain("next: open ");
   expect(text).toContain(`open "${flavorHintPath("dev")}"`);
+  expect(brand.allBundleNames("dev")).toContain(basename(flavorHintPath("dev")));
   expect(text).toContain("note: Quit it first if it is running.");
   expect(tupleWarningBlocks({ cliFlavor: "dev", daemon: { flavor: "dev", pid: 1 } })).toEqual([]);
   expect(tupleWarningBlocks({ cliFlavor: "dev", daemon: null })).toEqual([]);

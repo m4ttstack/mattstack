@@ -47,7 +47,7 @@ async function cloneFolder(s: DevSeams, dir: string): Promise<CloneFolder> {
 function clonePathTaken(dir: string): UserActionableError {
   return new UserActionableError(
     "dev-clone-path-taken",
-    `Your repo folder already has a ${brand.repo.name} folder that is not a clone of ${brand.repoSlug}`,
+    `Your repo folder already has a ${brand.repo.name} folder that is not a clone of ${brand.repo.name}`,
     { path: dir },
     { why: "Move it aside, then run this again.", next: `mv ${shellQuote(dir)} ${shellQuote(`${dir}-old`)}` },
   );

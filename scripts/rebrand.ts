@@ -14,7 +14,13 @@ import { allowlistAll, rewrittenByRebrand } from "./brand-guard/areas.ts";
 import { rewriteNames, rewriteRepo } from "./lib/brand-names.ts";
 
 const REPO_ROOT = resolve(import.meta.dir, "..");
-const GENERATORS = ["scripts/gen-brand.ts", "scripts/gen-brand-assets.ts", "scripts/gen-splash-horse.ts"];
+/** What `bun <argv>` regenerates from the brand file, in order. */
+export const GENERATORS: readonly string[][] = [
+  ["scripts/gen-brand.ts"],
+  ["scripts/gen-brand-assets.ts"],
+  ["scripts/gen-splash-horse.ts"],
+  ["cli.ts", "settings", "schema", "lock"],
+];
 
 /** The brand file after a rename: the new name or repo becomes current, the old one moves to the previous list. */
 export function planBrandEdit(file: BrandFile, args: { name?: string; repo?: string }): BrandFile {
@@ -103,8 +109,8 @@ function main(): void {
     writeFileSync(brandPath, `${JSON.stringify({ ...$schema, ...after }, null, 2)}\n`);
     if (opts.generate) {
       for (const gen of GENERATORS) {
-        const r = Bun.spawnSync(["bun", gen], { cwd: opts.root, env: childEnv(), stdout: "inherit", stderr: "inherit" });
-        if (r.exitCode !== 0) throw new Error(`${gen} failed (exit ${r.exitCode}); brand/brand.json is already written`);
+        const r = Bun.spawnSync(["bun", ...gen], { cwd: opts.root, env: childEnv(), stdout: "inherit", stderr: "inherit" });
+        if (r.exitCode !== 0) throw new Error(`bun ${gen.join(" ")} failed (exit ${r.exitCode}); brand/brand.json is already written`);
       }
     }
   }

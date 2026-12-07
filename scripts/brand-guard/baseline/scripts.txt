@@ -154,7 +154,7 @@ scripts/gen-docs.ts:"https://github.com/m4ttstack/mattstack/blob/main/",
 scripts/lib/block-packs-move.ts:const entries = execFileSync("git", ["-C", clone, "ls-tree", "-r", "-t", "-z", "--full-tree", "HEAD", "--", "mattstack"], { encoding: "utf8", env: childEnv(), stdio: "pipe", maxBuffer: LS_TREE_MAX_BUFFER })
 scripts/lib/block-packs-move.ts:if (marker.kind === "invalid") throw new BlockPacksRefusal("This is not a mattstack org repo", `mattstack/mattstack.jsonc cannot be read: ${marker.why}.`);
 scripts/lib/block-packs-move.ts:throw new BlockPacksRefusal("This is not a mattstack org repo", "mattstack/mattstack.jsonc does not say role: org.");
-scripts/lib/brand-names.ts:/(?<!m4ttstack\/)mattstack(?=\\?\/|\\?\.(?!(?:app|dmg)\b)[A-Za-z*])/gi,
+scripts/lib/brand-names.ts:/(?<!m4ttstack\\?\/)mattstack(?=\\?\/|\\?\.(?!(?:app|dmg)\b)[A-Za-z*])/gi,
 scripts/lib/brand-names.ts:/(?<=\/)(?<!m4ttstack\/)mattstack(?=$|[\s"'`)\]},;:*#])/gi,
 scripts/lib/brand-names.ts:/mattstack-(?!dev(?![A-Za-z]|-[A-Za-z])|(?:owned|tld|managed|connected|shipped|only|installed|hosted|gated)(?![A-Za-z]))(?=[A-Za-z])/gi,
 scripts/lib/brand-names.ts:/mattstack-(?:marketplace|checks|bg|age-key|signing-key|notary|deps|host-signal|embed-assets)(?![A-Za-z0-9_])/gi,
