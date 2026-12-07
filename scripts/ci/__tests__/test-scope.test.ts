@@ -242,6 +242,11 @@ describe("decide", () => {
     expect(decide(prInput(["packages/glance/src/index.ts"])).mode).toBe("full");
   });
 
+  test("a brand package or brand file change runs rt's unit suite, since rt reads them through a bare or JSON import", () => {
+    expect(decide(prInput(["packages/brand/src/index.ts"])).mode).toBe("full");
+    expect(decide(prInput(["brand/brand.json"])).mode).toBe("full");
+  });
+
   test("glance-react and typescript-config are apps trees", () => {
     expect(
       decide(

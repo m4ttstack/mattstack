@@ -1,0 +1,21 @@
+{
+  "name": "@mattstack/brand",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The brand file's names, validated and derived",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./node": "./src/node.ts"
+  },
+  "scripts": {
+    "check-types": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "bun-types": "^1.4.2"
+  }
+}

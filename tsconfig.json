@@ -27,8 +27,8 @@
   },
   // The apps and their platform packages type-check under turbo with their
   // own tsconfigs, and plugins/ keep their own toolchain; the root project
-  // checks the rt CLI, daemon and rt's own three packages (rt-client,
-  // settings-kit, git-core) only.
+  // checks the rt CLI, daemon and rt's own four packages (rt-client,
+  // settings-kit, git-core, brand) only.
   "exclude": [
     "apps",
     "extensions",
