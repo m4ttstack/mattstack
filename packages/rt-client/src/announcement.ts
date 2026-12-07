@@ -1,5 +1,5 @@
 import type { SealBinding } from "./sealed-text.ts";
-import { brand } from "@mattstack/brand";
+import { brand } from "@mattstack/brand/names";
 
 export const ANNOUNCEMENT_TYPE = "announcement";
 export const ANNOUNCEMENT_TITLE_MAX = 80;

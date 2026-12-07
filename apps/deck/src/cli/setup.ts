@@ -2,6 +2,7 @@
 import { readFileSync, rmSync } from 'fs';
 import { basename, join } from 'path';
 
+import { brand } from '@mattstack/brand/names';
 import { updatePlatformSettings } from '../api/platform-settings.ts';
 import type { Drivers } from '../api/register.ts';
 import { logsDir, stateDir } from '../api/state.ts';
@@ -16,7 +17,6 @@ import {
   LEGACY_PLATFORM_NAME,
   PLATFORM_NAME,
 } from '../services/manager.ts';
-import { brand } from "@mattstack/brand";
 
 export interface Io {
   out(s: string): void;

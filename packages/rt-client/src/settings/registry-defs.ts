@@ -11,7 +11,7 @@
 
 import type { SettingDef, SettingScope } from "./registry-machinery.ts";
 import { NOTIFICATION_DEFAULTS } from "./notification-events.ts";
-import { brand } from "@mattstack/brand";
+import { brand } from "@mattstack/brand/names";
 
 const ALL_SCOPES: SettingScope[] = ["user", "team", "machine"];
 

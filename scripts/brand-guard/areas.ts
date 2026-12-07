@@ -95,12 +95,12 @@ function namesBrand(file: string, text: string): boolean {
  * Files the rebrand rewrites, which the guard checks in docs mode: plain
  * markdown, and sites/home pages with no build step to fill the name.
  */
-// An app's manifests and its vite index.html: static text no code fills in.
-const APP_STATIC = /^apps\/[^/]+\/(?:mattstack\.json|mattstack\.deck\.json|index\.html)$/;
+// An app's manifests and vite index.html, and a workspace package.json: static text no code fills in.
+const STATIC_TEXT = /^apps\/[^/]+\/(?:mattstack\.json|mattstack\.deck\.json|index\.html)$|^(?:apps|packages|mods)\/[^/]+\/package\.json$/;
 
 export function rewrittenByRebrand(file: string, content: () => string): boolean {
   if (areaOf(file) === "docs") return true;
-  if (APP_STATIC.test(file)) return true;
+  if (STATIC_TEXT.test(file)) return true;
   return areaOf(file) === "sites" && file.startsWith("sites/home/") && file.endsWith(".html") && !content().includes("@@BRAND_NAME@@");
 }
 

@@ -1,4 +1,5 @@
-import { brand } from "@mattstack/brand";
+import { brand } from '@mattstack/brand/names';
+
 /** One shared redemption code path for both onboarding entry points (setup and
     the board UI join), so the relay-side identity guard covers both. */
 const INVITE_RE =

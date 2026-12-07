@@ -1,10 +1,10 @@
 import type { Ref } from 'react';
 import { X } from 'lucide-react';
 
+import { brand } from '@mattstack/brand/names';
 import { Button, Tooltip } from '@mattstack/tui-kit';
 import { partLabel, TEXT_MAX, whoAnswers } from './support-model.ts';
 import type { Help } from './use-support.ts';
-import { brand } from "@mattstack/brand";
 
 /** What you need, what goes with it, and who answers. */
 export function HelpForm({

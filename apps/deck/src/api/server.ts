@@ -5,6 +5,7 @@ import {
   hasLocalOrigin,
   isLocalRequest,
 } from '@mattstack/app-server/local-request';
+import { brand } from '@mattstack/brand/names';
 import { boardCss, boardHtml, boardJs } from '../../core/board-assets.ts';
 import { CANARY_PATH } from '../../core/canary.ts';
 import { DECK_ICON_SVG } from '../../core/deck-icon.ts';
@@ -104,7 +105,6 @@ import {
 } from './register.ts';
 import { logsDir, runModeFromEnv } from './state.ts';
 import { buildStatus, rowFor, safeRecord, type StatusRow } from './status.ts';
-import { brand } from "@mattstack/brand";
 
 export interface ApiDeps extends Drivers {
   port: number;

@@ -8,6 +8,7 @@ import {
   ThemeIcon,
 } from '@mattstack/app-kit/core';
 import { Icon } from '@mattstack/app-kit/icons';
+import { brand } from '@mattstack/brand/names';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSearch } from 'wouter';
 
@@ -25,7 +26,6 @@ import { readApiError } from '../runs/useRuns';
 import { clockTime } from '../usage/format';
 import classes from './SlackGates.module.css';
 import { SLACK_GATES_KEY, useSlackGates } from './useSlackGates';
-import { brand } from "@mattstack/brand";
 
 type Decision = 'approve' | 'decline';
 

@@ -1,6 +1,7 @@
 import { existsSync, readdirSync } from 'fs';
 import { join } from 'path';
 
+import { brand } from '@mattstack/brand/names';
 import {
   MATTSTACK_TLD,
   readRoutes,
@@ -56,7 +57,6 @@ import {
   sharedRootFor,
   type SourcesDeps,
 } from './sources.ts';
-import { brand } from "@mattstack/brand";
 
 export interface LiveDeps {
   devMode?: () => boolean;
@@ -127,7 +127,8 @@ export function liveRefusal(
   if (!devMode) return 'live mode only runs in the dev app';
   if (isPlatformManagedBy(record.managedBy))
     return 'deck itself cannot go live';
-  if (!isMattstackOwned(record)) return `only ${brand.displayName} apps can go live`;
+  if (!isMattstackOwned(record))
+    return `only ${brand.displayName} apps can go live`;
   if (readLinkedManifest(record).state !== 'linked')
     return `${record.name} has no linked source`;
   return null;

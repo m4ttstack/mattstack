@@ -1,5 +1,6 @@
 import { Database } from 'bun:sqlite';
 
+import { brand } from '@mattstack/brand/names';
 import type { StepOutcome } from '../ready-actions.ts';
 import { getStateDb, persistOrWarn, runCriticalWrite } from '../state/index.ts';
 import {
@@ -17,7 +18,6 @@ import {
   type DraftEnvelope,
   type ReadyNoticePayload,
 } from './envelope.ts';
-import { brand } from "@mattstack/brand";
 
 const SENT_NS = 'ready-notice-sent';
 const RECEIVED_NS = 'ready-notice';

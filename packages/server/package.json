@@ -34,6 +34,9 @@
     "test": "vitest run",
     "test:watch": "vitest"
   },
+  "dependencies": {
+    "@mattstack/brand": "workspace:*"
+  },
   "peerDependencies": {
     "@mattstack/rt-client": "workspace:*",
     "@mattstack/glance": "workspace:*",

@@ -1,10 +1,10 @@
+import { brand } from '@mattstack/brand/names';
 import { Alert, Badge, Button, Icon, ICONS, Spinner } from '@mattstack/tui-kit';
 import { OFF_TIP, SiteMark } from '../AppsTable.tsx';
 import { CIRCLE_ALERT } from '../icons.ts';
 import { isMattstack, statusPill, type Row } from '../logic.ts';
 import { Tooltip } from '../Tooltip.tsx';
 import type { BlockProps } from './block.ts';
-import { brand } from "@mattstack/brand";
 
 function ownerBadge(row: Row): string | null {
   if (row.isTunnel || row.managedBy == null) return null;

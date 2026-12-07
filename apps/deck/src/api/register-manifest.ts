@@ -1,6 +1,7 @@
 import { statSync } from 'fs';
 import { isAbsolute } from 'path';
 
+import { brand } from '@mattstack/brand/names';
 import {
   readDeckManifest,
   resolveServeShape,
@@ -20,7 +21,6 @@ import {
   type Drivers,
   type FlowResult,
 } from './register.ts';
-import { brand } from "@mattstack/brand";
 
 /**
  * The platform's own record: bootstrapSelf owns its serve shape (the installed

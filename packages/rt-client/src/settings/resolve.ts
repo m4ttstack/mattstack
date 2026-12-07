@@ -61,7 +61,7 @@ import { currentStoreName, readSection, renamedHeir, storeNameStatus, worstLabel
 import { allDefs, getDef, isMigrated, validateValue, type SettingDef, type SettingScope } from "./registry-machinery.ts";
 import { checkSchema, type SchemaIssue } from "./schema.ts";
 import { listOrgs, readStore, TEAM_NAME_RE, type StoreFile } from "./stores.ts";
-import { brand } from "@mattstack/brand";
+import { brand } from "@mattstack/brand/names";
 
 // ─── Public types ────────────────────────────────────────────────────────────
 

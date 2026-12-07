@@ -1,10 +1,11 @@
+import { brand } from '@mattstack/brand/names';
+
 import type {
   OrgSync,
   PendingEntry,
   StuckReason,
   SyncState,
 } from '../../shared/settings-sync';
-import { brand } from "@mattstack/brand";
 
 export function pillLabel(state: SyncState): string {
   switch (state.kind) {

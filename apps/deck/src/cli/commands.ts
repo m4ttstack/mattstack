@@ -2,10 +2,10 @@
 import { realpathSync } from 'fs';
 import { resolve } from 'path';
 
+import { brand } from '@mattstack/brand/names';
 import pkg from '../../package.json';
 import { apiJson, deckNotRunning } from './client.ts';
 import { configInit } from './config-init.ts';
-import { brand } from "@mattstack/brand";
 
 export const VERSION = pkg.version;
 

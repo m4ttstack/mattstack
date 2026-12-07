@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync } from 'fs';
 import { join } from 'path';
 
+import { brand } from '@mattstack/brand/names';
 import {
   bareName,
   MATTSTACK_TLD,
@@ -79,7 +80,6 @@ import { getPlatformSettings } from './platform-settings.ts';
 import { logsDir } from './state.ts';
 import { safeRecord } from './status.ts';
 import { reconcileMattstackTld } from './tld-reconcile.ts';
-import { brand } from "@mattstack/brand";
 
 export interface Drivers {
   manager: ServiceManager;

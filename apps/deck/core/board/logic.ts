@@ -1,4 +1,5 @@
-import { brand } from "@mattstack/brand";
+import { brand } from '@mattstack/brand/names';
+
 // Pure port of the Alpine `board` component (core/board.js): same strings,
 // same branch order, `Date.now()` replaced by an explicit `now` parameter so
 // every function here is deterministic and side-effect free.

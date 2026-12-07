@@ -1,5 +1,5 @@
+import { brand } from '@mattstack/brand/names';
 import { getRecord } from '../registry/records.ts';
-import { brand } from "@mattstack/brand";
 
 /**
  * Where a deploy must write deck's new binary: the path the platform's own

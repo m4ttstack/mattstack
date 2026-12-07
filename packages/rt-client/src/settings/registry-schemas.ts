@@ -7,7 +7,7 @@
 
 import { z } from "zod";
 import { NOTIFICATION_EVENT_KEYS } from "./notification-events.ts";
-import { brand } from "@mattstack/brand";
+import { brand } from "@mattstack/brand/names";
 
 const snapshot = { enabled: z.boolean(), debounceSec: z.number(), pushDelaySec: z.number(), janitorThresholdHours: z.number(), janitorIntervalMin: z.number() };
 

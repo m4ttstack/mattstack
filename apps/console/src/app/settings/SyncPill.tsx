@@ -12,6 +12,7 @@ import {
   Text,
 } from '@mattstack/app-kit/core';
 import { Icon, type IconName } from '@mattstack/app-kit/icons';
+import { brand } from '@mattstack/brand/names';
 
 import type { OrgSync, SyncState } from '../../shared/settings-sync';
 import { useOpenRow } from './explainParam';
@@ -25,7 +26,6 @@ import {
   STUCK_COPY,
   waitingTitle,
 } from './syncCopy';
-import { brand } from "@mattstack/brand";
 
 const PILL: Record<
   SyncState['kind'],

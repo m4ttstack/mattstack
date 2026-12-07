@@ -1,8 +1,12 @@
-import { z } from "zod";
-import raw from "../../../brand/brand.json" with { type: "json" };
+import { z } from 'zod';
+
+import raw from '../../../brand/brand.json' with { type: 'json' };
+import { derive, type Brand, type BrandFile } from './derive.ts';
 
 const NAME = /^[a-z][a-z0-9]*$/;
-const name = z.string().regex(NAME, "lowercase letters and digits, starting with a letter");
+const name = z
+  .string()
+  .regex(NAME, 'lowercase letters and digits, starting with a letter');
 
 export const BrandFileSchema = z
   .strictObject({
@@ -17,48 +21,69 @@ export const BrandFileSchema = z
   })
   .superRefine((f, ctx) => {
     if (f.displayName.toLowerCase() !== f.name) {
-      ctx.addIssue({ code: "custom", path: ["displayName"], message: `must be "${f.name}" in some case` });
+      ctx.addIssue({
+        code: 'custom',
+        path: ['displayName'],
+        message: `must be "${f.name}" in some case`,
+      });
     }
     for (const n of f.nextNames) {
-      if (n === f.name) ctx.addIssue({ code: "custom", path: ["nextNames"], message: `"${n}" is the current name` });
+      if (n === f.name)
+        ctx.addIssue({
+          code: 'custom',
+          path: ['nextNames'],
+          message: `"${n}" is the current name`,
+        });
     }
     for (const n of f.previousNames) {
-      if (n === f.name) ctx.addIssue({ code: "custom", path: ["previousNames"], message: `"${n}" is the current name` });
+      if (n === f.name)
+        ctx.addIssue({
+          code: 'custom',
+          path: ['previousNames'],
+          message: `"${n}" is the current name`,
+        });
       if (f.nextNames.includes(n)) {
-        ctx.addIssue({ code: "custom", path: ["previousNames"], message: `"${n}" is also in nextNames` });
+        ctx.addIssue({
+          code: 'custom',
+          path: ['previousNames'],
+          message: `"${n}" is also in nextNames`,
+        });
       }
     }
-    for (const key of ["nextNames", "previousNames", "previousRepos"] as const) {
+    for (const key of [
+      'nextNames',
+      'previousNames',
+      'previousRepos',
+    ] as const) {
       const seen = new Set<string>();
       for (const n of f[key]) {
-        if (seen.has(n)) ctx.addIssue({ code: "custom", path: [key], message: `"${n}" is listed twice` });
+        if (seen.has(n))
+          ctx.addIssue({
+            code: 'custom',
+            path: [key],
+            message: `"${n}" is listed twice`,
+          });
         seen.add(n);
       }
     }
     if (f.previousRepos.includes(f.repo.name)) {
-      ctx.addIssue({ code: "custom", path: ["previousRepos"], message: `"${f.repo.name}" is the current repo` });
+      ctx.addIssue({
+        code: 'custom',
+        path: ['previousRepos'],
+        message: `"${f.repo.name}" is the current repo`,
+      });
     }
   });
 
-export type BrandFile = Omit<z.infer<typeof BrandFileSchema>, "$schema">;
-export type Flavor = "prod" | "dev";
+export type { Brand, BrandFile, Flavor } from './derive.ts';
 
-export interface Brand extends Omit<BrandFile, "repo" | "previousNames" | "previousRepos" | "nextNames"> {
-  repo: Readonly<BrandFile["repo"]>;
-  previousNames: readonly string[];
-  previousRepos: readonly string[];
-  nextNames: readonly string[];
-  devName: string;
-  repoSlug: string;
-  feedUrl: string;
-  allNames: readonly string[];
-  allDevNames: readonly string[];
-  allRepoNames: readonly string[];
-  acceptedRepoNames: readonly string[];
-  bundleName(f: Flavor): string;
-  allBundleNames(f: Flavor): readonly string[];
-  assetName(version: string): string;
-}
+// The schema and the hand-written BrandFile must agree.
+type SchemaFile = Omit<z.infer<typeof BrandFileSchema>, '$schema'>;
+const _agrees: [
+  SchemaFile extends BrandFile ? true : never,
+  BrandFile extends SchemaFile ? true : never,
+] = [true, true];
+void _agrees;
 
 export function validateBrandFile(input: unknown): BrandFile {
   const result = BrandFileSchema.safeParse(input);
@@ -66,36 +91,14 @@ export function validateBrandFile(input: unknown): BrandFile {
     const { $schema: _editorOnly, ...file } = result.data;
     return file;
   }
-  const issues = result.error.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`);
-  throw new Error(`brand/brand.json is invalid: ${issues.join("; ")}`);
+  const issues = result.error.issues.map(
+    i => `${i.path.join('.') || '(root)'}: ${i.message}`
+  );
+  throw new Error(`brand/brand.json is invalid: ${issues.join('; ')}`);
 }
 
 export function deriveBrand(input: BrandFile): Brand {
-  const file = validateBrandFile(input);
-  const list = <T>(items: T[]): readonly T[] => Object.freeze(items);
-  const devName = `${file.name}-dev`;
-  const repoSlug = `${file.repo.owner}/${file.repo.name}`;
-  const allNames = list([...file.nextNames, file.name, ...[...file.previousNames].reverse()]);
-  const allDevNames = list(allNames.map((n) => `${n}-dev`));
-  const allRepoNames = list([file.repo.name, ...[...file.previousRepos].reverse()]);
-  const acceptedRepoNames = list([...new Set([...allRepoNames, ...allNames])]);
-  return Object.freeze({
-    ...file,
-    repo: Object.freeze({ ...file.repo }),
-    previousNames: list([...file.previousNames]),
-    previousRepos: list([...file.previousRepos]),
-    nextNames: list([...file.nextNames]),
-    devName,
-    repoSlug,
-    feedUrl: `https://github.com/${repoSlug}/releases/latest/download/appcast.xml`,
-    allNames,
-    allDevNames,
-    allRepoNames,
-    acceptedRepoNames,
-    bundleName: (f: Flavor) => `${f === "dev" ? devName : file.name}.app`,
-    allBundleNames: (f: Flavor) => list((f === "dev" ? allDevNames : allNames).map((n) => `${n}.app`)),
-    assetName: (version: string) => `${file.name}-${version}.zip`,
-  } satisfies Brand);
+  return derive(validateBrandFile(input));
 }
 
 export const brand: Brand = deriveBrand(raw as BrandFile);

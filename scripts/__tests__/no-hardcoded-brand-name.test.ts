@@ -70,6 +70,8 @@ describe("no hard-coded brand name", () => {
     expect(rewrittenByRebrand("apps/chat/mattstack.json", page)).toBe(true);
     expect(rewrittenByRebrand("apps/chat/index.html", page)).toBe(true);
     expect(rewrittenByRebrand("apps/chat/src/x.html", page)).toBe(false);
+    expect(rewrittenByRebrand("packages/glance/package.json", page)).toBe(true);
+    expect(rewrittenByRebrand("apps/chat/package.json", page)).toBe(true);
     expect(fails("sites/home/index.html", "<h1>mattstack</h1>", true)).toBe(false);
     expect(fails("sites/home/index.html", "<h1>horsey</h1>", true)).toBe(true);
   });

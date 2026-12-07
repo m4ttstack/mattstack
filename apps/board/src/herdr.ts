@@ -3,6 +3,7 @@ import { existsSync } from 'fs';
 import { homedir } from 'os';
 import { join } from 'path';
 
+import { brand } from '@mattstack/brand/names';
 import { herdrStart } from '@mattstack/rt-client';
 import {
   startAgentPane,
@@ -18,7 +19,6 @@ import {
   SkillBindError,
   type SkillPathResolution,
 } from './skill-path.ts';
-import { brand } from "@mattstack/brand";
 
 export type HerdrRunner = (args: string[]) => Promise<string>;
 
