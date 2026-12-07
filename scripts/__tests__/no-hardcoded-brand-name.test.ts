@@ -66,6 +66,10 @@ describe("no hard-coded brand name", () => {
     expect(rewrittenByRebrand("sites/home/index.html", () => "<h1>@@BRAND_NAME@@</h1>")).toBe(false);
     expect(rewrittenByRebrand("README.md", page)).toBe(true);
     expect(rewrittenByRebrand("lib/x.ts", page)).toBe(false);
+    expect(rewrittenByRebrand("apps/chat/mattstack.deck.json", page)).toBe(true);
+    expect(rewrittenByRebrand("apps/chat/mattstack.json", page)).toBe(true);
+    expect(rewrittenByRebrand("apps/chat/index.html", page)).toBe(true);
+    expect(rewrittenByRebrand("apps/chat/src/x.html", page)).toBe(false);
     expect(fails("sites/home/index.html", "<h1>mattstack</h1>", true)).toBe(false);
     expect(fails("sites/home/index.html", "<h1>horsey</h1>", true)).toBe(true);
   });
@@ -78,6 +82,9 @@ describe("no hard-coded brand name", () => {
   test("areas: plain markdown is docs, history and tests are not scanned", () => {
     expect(areaOf("apps/boxscore/docs/superpowers/design/x/Settings.dc.html")).toBeUndefined();
     expect(areaOf("apps/boxscore/docs/superpowers/design/x/build.mjs")).toBeUndefined();
+    expect(areaOf("apps/chat/design/artboards/Main.dc.html")).toBeUndefined();
+    expect(areaOf("apps/chat/design/explorations/2026-09-02-at-a-glance/Main.dc.html")).toBeUndefined();
+    expect(areaOf("apps/chat/src/app/App.tsx")).toBe("apps");
     expect(areaOf("packages/brand/README.md")).toBeUndefined();
     expect(areaOf("README.md")).toBe("docs");
     expect(areaOf("plugins/mattstack/plugin/skills/x/SKILL.md")).toBe("docs");

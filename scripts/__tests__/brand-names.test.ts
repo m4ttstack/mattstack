@@ -127,6 +127,11 @@ describe("isGuardedLine", () => {
   test("a shell comment is not guarded", () => {
     expect(isGuardedLine("rt-tray/build.sh", "# builds mattstack.app")).toBe(false);
   });
+  test("a CSS comment is not guarded, a CSS string is", () => {
+    expect(isGuardedLine("a/board.css", "/* the mattstack section */")).toBe(false);
+    expect(isGuardedLine("a/board.css", " * mattstack panel head")).toBe(false);
+    expect(isGuardedLine("a/board.css", ".x[data-fill='mattstack'],")).toBe(true);
+  });
   test("a regex literal in code is guarded", () => {
     expect(isGuardedLine("lib/x.ts", "const re = /\\/mattstack-dev\\.app/;")).toBe(true);
   });

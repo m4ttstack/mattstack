@@ -24,6 +24,7 @@ import classes from './new-slack-chat.module.css';
 import type { RosterBuddy } from './roster-types';
 import { supportChatLabel } from './slack-chats-context';
 import { StateDot } from './StateDot';
+import { brand } from "@mattstack/brand";
 
 /** What `/api/chat/slack-people` lists: the Slack user id, and the id and
     version `/api/chat/slack-avatar` takes when the person has a picture. */
@@ -267,7 +268,7 @@ export function NewSlackChatDialog({
       <Stack gap="xxl">
         <Text size="md" className={classes.lede}>
           Let {name} chat with a teammate to provide support or gather info on
-          bugs or feature requests for mattstack. Messages are sent under your
+          bugs or feature requests for {brand.displayName}. Messages are sent under your
           Slack account with a prefix.
         </Text>
         <Stack gap={6} className={classes.search}>

@@ -1,4 +1,5 @@
 import { getRecord } from '../registry/records.ts';
+import { brand } from "@mattstack/brand";
 
 /**
  * Where a deploy must write deck's new binary: the path the platform's own
@@ -14,7 +15,7 @@ import { getRecord } from '../registry/records.ts';
 export function deployTarget(helperOwned = false): string {
   if (helperOwned) {
     throw new Error(
-      "the mattstack app owns deck here and its helper runs the bundle's pinned release, so `bun run deploy` has nothing to replace"
+      `the ${brand.displayName} app owns deck here and its helper runs the bundle's pinned release, so \`bun run deploy\` has nothing to replace`
     );
   }
   const self = getRecord('deck');

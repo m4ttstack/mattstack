@@ -103,7 +103,6 @@ sites/docs/docusaurus.config.ts:{ label: "GitHub", href: "https://github.com/m4t
 sites/docs/docusaurus.config.ts:{ label: "Releases", href: "https://github.com/m4ttstack/mattstack/releases" },
 sites/docs/docusaurus.config.ts:{ label: "horsey", href: "https://mattstack.dev" },
 sites/docs/src/css/custom.css:.horsey-logo {
-sites/docs/src/css/tokens.css:/* horsey's palette (brand/horsey/tokens.json), prefixed --ms-* so they never collide with Infima. */
 sites/docs/src/theme/Navbar/Logo/index.tsx:<Link to="/" className="navbar__brand ms-brand" aria-label="horsey docs">
 sites/docs/src/theme/Navbar/Logo/index.tsx:<img className="horsey-logo" src={useBaseUrl("/img/horsey-logo.svg")} alt="" />
 sites/docs/wrangler.jsonc:"pattern": "docs.horsey.dev",
@@ -114,7 +113,6 @@ sites/home/assets/horsey.css:.horsey-mark,
 sites/home/assets/horsey.css:.horsey-mark-alone .horsey-mark {
 sites/home/assets/horsey.css:.horsey-mark-alone {
 sites/home/assets/horsey.css:.horsey-word {
-sites/home/assets/horsey.css:/* horsey design tokens (brand/horsey/tokens.json) and logo primitives.
 sites/home/holding/index.html:.horsey-lockup { --s: 48px; }
 sites/home/holding/index.html:<span class="horsey-lockup" role="img" aria-label="horsey"><img class="horsey-logo" src="/assets/horsey-logo.svg" alt="" /><span class="horsey-word" aria-hidden="true">horsey</span></span>
 sites/home/holding/index.html:<title>horsey</title>

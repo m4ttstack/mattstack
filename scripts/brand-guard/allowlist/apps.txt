@@ -45,3 +45,15 @@ apps/deck/core/localhost-redirect.ts:<name>.mattstack that app-server gives ever
 apps/gitq/package.json:"url": "git+https://github.com/m4ttstack/mattstack.git",
 apps/gitq/package.json:"homepage": "https://github.com/m4ttstack/mattstack/tree/main/apps/gitq#readme",
 apps/gitq/package.json:"url": "https://github.com/m4ttstack/mattstack/issues"
+# invented mock content for the chat demo server
+apps/chat/src/server/fixtures.ts:title: 'Boxscore mattstack integration',
+apps/chat/src/server/fixtures.ts:body: '@here Release-relevant, for whoever cuts 2.8.1: the first GUI create walkthrough of mattstack.app on a clean macOS 26 guest is green end to end tonight. Nothing tagged; Matt holds the tag.',
+# settings key prefixes (mattstack.*)
+apps/console/src/app/settings/groups.ts:(/^(mattstack|setup|claude|skills|superpowers|telemetry)\./.test(key) &&
+# the wiring map's layer key, matched against data attributes
+apps/console/src/app/wiring/blocks/blocks.module.css:.swatch[data-fill='mattstack'],
+apps/console/src/app/wiring/blocks/blocks.module.css:.segment[data-layer='mattstack'],
+apps/console/src/app/wiring/blocks/blocks.module.css:.square[data-fill='mattstack'],
+apps/console/src/app/wiring/blocks/blocks.module.css:.stripBar[data-layer='mattstack'] {
+# the mattstack section's key; its title reads the brand
+apps/deck/core/board/logic.ts:out.push({ key: 'mattstack', title: brand.displayName, rows: mattstack });

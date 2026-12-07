@@ -21,6 +21,7 @@
     "serve-check": "bash scripts/serve-check.sh"
   },
   "dependencies": {
+    "@mattstack/brand": "workspace:*",
     "@mantine/code-highlight": "catalog:",
     "@mantine/core": "catalog:",
     "@mantine/dates": "catalog:",

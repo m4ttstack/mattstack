@@ -25,6 +25,7 @@ import {
   STUCK_COPY,
   waitingTitle,
 } from './syncCopy';
+import { brand } from "@mattstack/brand";
 
 const PILL: Record<
   SyncState['kind'],
@@ -229,7 +230,7 @@ function Header({ sync, now }: { sync: OrgSync; now: number }) {
         'cloudOff',
         'var(--tk-text-3)',
         `Can't tell what has reached ${org}`,
-        "rt didn't report this org's sync state. An older mattstack daemon doesn't; it does after an update."
+        `rt didn't report this org's sync state. An older ${brand.displayName} daemon doesn't; it does after an update.`
       );
   }
 }

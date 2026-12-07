@@ -4,6 +4,7 @@ import type {
   StuckReason,
   SyncState,
 } from '../../shared/settings-sync';
+import { brand } from "@mattstack/brand";
 
 export function pillLabel(state: SyncState): string {
   switch (state.kind) {
@@ -61,7 +62,7 @@ export const STUCK_COPY: Record<StuckReason, { why: string; fix: string }> = {
   },
   'layout-hold': {
     why: 'The org repo changed shape, and this Mac holds its changes until it can follow.',
-    fix: 'Update mattstack, then the next pull carries on.',
+    fix: `Update ${brand.displayName}, then the next pull carries on.`,
   },
 };
 

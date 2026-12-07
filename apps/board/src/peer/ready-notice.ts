@@ -17,6 +17,7 @@ import {
   type DraftEnvelope,
   type ReadyNoticePayload,
 } from './envelope.ts';
+import { brand } from "@mattstack/brand";
 
 const SENT_NS = 'ready-notice-sent';
 const RECEIVED_NS = 'ready-notice';
@@ -156,7 +157,7 @@ export function sendReadyNotice(
     enrolled: deps.enrolled,
   });
   if (recipients.length === 0)
-    return { ok: true, note: 'no teammates on mattstack' };
+    return { ok: true, note: `no teammates on ${brand.displayName}` };
   const now = deps.now ?? Date.now();
   for (const d of readyNoticeEnvelopes(
     recipients,

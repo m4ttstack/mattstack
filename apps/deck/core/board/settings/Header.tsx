@@ -4,10 +4,11 @@ import { CIRCLE_ALERT } from '../icons.ts';
 import { isMattstack, statusPill, type Row } from '../logic.ts';
 import { Tooltip } from '../Tooltip.tsx';
 import type { BlockProps } from './block.ts';
+import { brand } from "@mattstack/brand";
 
 function ownerBadge(row: Row): string | null {
   if (row.isTunnel || row.managedBy == null) return null;
-  return isMattstack(row) ? 'mattstack' : 'your app';
+  return isMattstack(row) ? brand.displayName : 'your app';
 }
 
 function SiteUrl({ row }: { row: Row }) {

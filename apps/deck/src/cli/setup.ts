@@ -16,6 +16,7 @@ import {
   LEGACY_PLATFORM_NAME,
   PLATFORM_NAME,
 } from '../services/manager.ts';
+import { brand } from "@mattstack/brand";
 
 export interface Io {
   out(s: string): void;
@@ -172,7 +173,7 @@ export async function setup(
 ): Promise<number> {
   if (await bundleHelperOwnsDeck(checkExec, bundleRoot)) {
     io.err(
-      'The mattstack app owns deck through its bundle helper; `deck setup` would install a second supervisor. Nothing was changed.'
+      `The ${brand.displayName} app owns deck through its bundle helper; \`deck setup\` would install a second supervisor. Nothing was changed.`
     );
     return 1;
   }

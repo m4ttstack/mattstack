@@ -104,6 +104,7 @@ import {
 } from './register.ts';
 import { logsDir, runModeFromEnv } from './state.ts';
 import { buildStatus, rowFor, safeRecord, type StatusRow } from './status.ts';
+import { brand } from "@mattstack/brand";
 
 export interface ApiDeps extends Drivers {
   port: number;
@@ -213,7 +214,7 @@ function ownCommand(
 
 const ICON_ROUTE = /^\/api\/apps\/([^/]+)\/icon$/;
 
-const NEVER_PUBLIC = 'mattstack apps cannot be public';
+const NEVER_PUBLIC = `${brand.displayName} apps cannot be public`;
 
 function isOwnedApp(name: string): boolean {
   const record = getRecord(name);

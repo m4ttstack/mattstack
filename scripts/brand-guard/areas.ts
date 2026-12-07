@@ -34,7 +34,8 @@ const MARKDOWN = /\.mdx?$/;
 const CODE_TEXT = /\.(ts|tsx|js|mjs|cjs|swift|go|json|jsonc|html|css|sh|bash|plist|strings|txt|yml|yaml)$/;
 
 /** Records of what was: never scanned, never rewritten, whatever the file type. */
-const HISTORY = /(^|\/)docs\/(.*\/)?superpowers\/|(^|\/)\.superpowers\/|(^|\/)(CHANGELOG|RELEASE_NOTES)\.md$/;
+// Design artboards and dated explorations hold invented mock content, like history.
+const HISTORY = /(^|\/)docs\/(.*\/)?superpowers\/|(^|\/)\.superpowers\/|(^|\/)(CHANGELOG|RELEASE_NOTES)\.md$|^apps\/[^/]+\/design\/(artboards|explorations)\//;
 const TESTS = /(^|\/)(__tests__|Tests|tests|test|e2e|node_modules|fixtures)\/|\.(test|spec)\.|_test\.go$/;
 const NOT_SCANNED =
   /^brand\/|^packages\/brand\/|^scripts\/brand-guard\/[^/]+\/|(^|\/)(dist|generated)\/|^plugins\/[^/]+\/hooks\/[^/]+\.js$|(^|\/)(bun\.lock|package-lock\.json)$|^rt-tray\/Sources-core\/Brand\.swift$/;
@@ -94,8 +95,12 @@ function namesBrand(file: string, text: string): boolean {
  * Files the rebrand rewrites, which the guard checks in docs mode: plain
  * markdown, and sites/home pages with no build step to fill the name.
  */
+// An app's manifests and its vite index.html: static text no code fills in.
+const APP_STATIC = /^apps\/[^/]+\/(?:mattstack\.json|mattstack\.deck\.json|index\.html)$/;
+
 export function rewrittenByRebrand(file: string, content: () => string): boolean {
   if (areaOf(file) === "docs") return true;
+  if (APP_STATIC.test(file)) return true;
   return areaOf(file) === "sites" && file.startsWith("sites/home/") && file.endsWith(".html") && !content().includes("@@BRAND_NAME@@");
 }
 

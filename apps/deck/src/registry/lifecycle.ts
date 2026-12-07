@@ -1,8 +1,9 @@
 import { isPlatformManagedBy } from '../services/manager.ts';
 import type { AppRecord } from './records.ts';
+import { brand } from "@mattstack/brand";
 
 /** Manager ids are generic; display names make the 409 read like the product. */
-export const MANAGER_DISPLAY: Record<string, string> = { rt: 'mattstack' };
+export const MANAGER_DISPLAY: Record<string, string> = { rt: brand.displayName };
 
 export const PLATFORM_REFUSAL = 'This is Deck itself: `deck uninstall`';
 

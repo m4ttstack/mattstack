@@ -4,6 +4,7 @@ import { X } from 'lucide-react';
 import { Button, Tooltip } from '@mattstack/tui-kit';
 import { partLabel, TEXT_MAX, whoAnswers } from './support-model.ts';
 import type { Help } from './use-support.ts';
+import { brand } from "@mattstack/brand";
 
 /** What you need, what goes with it, and who answers. */
 export function HelpForm({
@@ -107,7 +108,7 @@ export function HelpForm({
         <p className="tui-help-away">Your request will wait up to 7 days</p>
       )}
       <div className="tui-help-foot">
-        <span>Goes through mattstack's relay</span>
+        <span>Goes through {brand.displayName}'s relay</span>
         <Button
           type="submit"
           variant="filled"

@@ -92,6 +92,7 @@ export function repoHits(line: string, repos: readonly string[], owner: string):
 
 const CODE_FILE = /\.(ts|tsx|js|mjs|cjs|swift|go)$/;
 const COMMENT = /^\s*(\/\/|\/\*|\*)/;
+const CSS_FILE = /\.css$/;
 const HASH_COMMENT_FILE = /\.(sh|bash|ya?ml)$/;
 const HASH_COMMENT = /^\s*#/;
 // JSX text and multi-line template lines carry no quote; read as prose when a word precedes the name and no code punctuation is on the line.
@@ -102,7 +103,7 @@ const QUOTE = /["'`]|(?:^|[=(,:!&|?{}[;\s])\/(?![/*\s])/;
 
 /** Whether a line can reach a person: in code, comments and quote-less non-prose lines cannot. */
 export function isGuardedLine(file: string, line: string): boolean {
-  if (CODE_FILE.test(file) && COMMENT.test(line)) return false;
+  if ((CODE_FILE.test(file) || CSS_FILE.test(file)) && COMMENT.test(line)) return false;
   if (CODE_FILE.test(file) && !QUOTE.test(line) && (!UNQUOTED_PROSE.test(line) || CODE_PUNCTUATION.test(line))) return false;
   if (HASH_COMMENT_FILE.test(file) && HASH_COMMENT.test(line)) return false;
   return true;
