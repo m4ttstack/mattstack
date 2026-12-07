@@ -136,6 +136,8 @@ function makeReleaseRoot(workdir: string, declaration?: string): string {
   for (const f of readdirSync(RELEASE_SCRIPTS)) {
     if (f.endsWith(".sh")) copyFileSync(join(RELEASE_SCRIPTS, f), join(root, "scripts", "release", f));
   }
+  // appcast.sh names the zips and the repo from the brand.
+  symlinkSync(join(ROOT, "scripts", "brand.ts"), join(root, "scripts", "brand.ts"));
   mkdirSync(join(root, "rt-tray"));
   if (existsSync(join(ROOT, "rt-tray", "deps"))) symlinkSync(join(ROOT, "rt-tray", "deps"), join(root, "rt-tray", "deps"));
   if (declaration !== undefined) writeFileSync(join(root, "rt-tray", "sparkle-minimum-update"), declaration);

@@ -11,7 +11,6 @@ case "$(uname -m)" in
   x86_64) RUNNER_ARCH=x64; SHA256=109fff505a34014a7e8d1acb850c33d404811102f572b8fb9788e2fff013cc49 ;;
   *) echo "No runner build for $(uname -m)." >&2; exit 1 ;;
 esac
-REPO=m4ttstack/mattstack
 CI_USER=mattstack-ci
 CI_HOME=/Users/$CI_USER
 HOOK_DIR=/usr/local/mattstack-ci
@@ -28,6 +27,7 @@ gh auth status --hostname github.com >/dev/null
 # The mattstack app ships a universal bun, for a Mac with none on PATH.
 BUN=$(command -v bun || echo /Applications/mattstack.app/Contents/Helpers/bun)
 "$BUN" --version >/dev/null 2>&1 || { echo "No bun that runs here: install bun or the mattstack app." >&2; exit 1; }
+REPO=$("$BUN" scripts/brand.ts get repoSlug)
 # A version manager's shim runs for you but not as the runner user.
 case "$(file -b "$BUN")" in
   *Mach-O*) ;;

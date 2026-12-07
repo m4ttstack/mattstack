@@ -2,9 +2,17 @@
 # Layer (a) of the clean-room matrix, locally: the release workflow's clean-room recipe.
 # See .github/workflows/release.yml, step "Clean-room install + verify" — keep the two in step.
 set -uo pipefail
-usage() { cat <<'EOF'
-usage: e2e-cleanroom.sh [<mattstack-*.zip|.dmg|mattstack.app>]
-         (--artifact <mattstack-*.zip|.dmg> | --tag <vX.Y.Z> | --app <mattstack.app>)
+# The brand's names: staged beside this script in a VM guest (no repo there), else read from brand/brand.json.
+HERE="$(cd "$(dirname "$0")" && pwd)"
+if [ -f "$HERE/brand.env" ]; then
+  . "$HERE/brand.env"
+else
+  BRAND_NAME="$(bun "$HERE/brand.ts" get name)"; BRAND_DISPLAY="$(bun "$HERE/brand.ts" get displayName)"; BRAND_APP="$(bun "$HERE/brand.ts" get bundleName:prod)"
+fi
+BRAND_REPO="$(bun "$HERE/brand.ts" get repoSlug 2>/dev/null || true)"
+usage() { cat <<EOF
+usage: e2e-cleanroom.sh [<$BRAND_NAME-*.zip|.dmg|$BRAND_APP>]
+         (--artifact <$BRAND_NAME-*.zip|.dmg> | --tag <vX.Y.Z> | --app <$BRAND_APP>)
          [--home <dir>] [--artifacts-dir <dir>] [--allow-existing-install] [--post-install-args "<args>"]
 EOF
 exit 2; }
@@ -21,7 +29,7 @@ while [ $# -gt 0 ]; do case "$1" in
 REAL_HOME="$HOME"
 if [ "$ALLOW" = 0 ]; then
   if launchctl print "gui/$(id -u)/com.mattstack.daemon" >/dev/null 2>&1 || [ -f "$REAL_HOME/.mattstack/rt/daemon.json" ]; then
-    echo "  ✗ this user already has mattstack installed/registered; rt --post-install would launch a second com.mattstack.app." >&2
+    echo "  ✗ this user already has $BRAND_DISPLAY installed/registered; rt --post-install would launch a second com.mattstack.app." >&2
     echo "    Run inside the VM (rt-tray/vm/run/walkthrough.sh --scenario headless), as the smoke user (rt-tray/vm/run/second-user.sh), or pass --allow-existing-install." >&2
     exit 3
   fi
@@ -37,8 +45,9 @@ run()  { "$@" 2>&1 | tee -a "$LOG"; return "${PIPESTATUS[0]}"; }
 WORK=$(mktemp -d)
 if [ -n "$TAG" ]; then
   step "gh release download $TAG"
-  run gh release download "$TAG" -R m4ttstack/mattstack -p 'mattstack-*.zip' -D "$WORK" || exit 1
-  ART=$(ls "$WORK"/mattstack-*.zip | head -1)
+  [ -n "$BRAND_REPO" ] || { echo "--tag needs bun and the repo to name the release repo" >&2; exit 1; }
+  run gh release download "$TAG" -R "$BRAND_REPO" -p "$BRAND_NAME-*.zip" -D "$WORK" || exit 1
+  ART=$(ls "$WORK"/"$BRAND_NAME"-*.zip | head -1)
 fi
 if [ -n "$ART" ]; then
   step "extract $(basename "$ART")"
@@ -46,11 +55,11 @@ if [ -n "$ART" ]; then
   case "$ART" in
     *.zip) run ditto -x -k "$ART" "$WORK/release" || exit 1 ;;
     *.dmg) MNT=$(mktemp -d); run hdiutil attach "$ART" -nobrowse -quiet -mountpoint "$MNT" || exit 1
-           run ditto "$MNT/mattstack.app" "$WORK/release/mattstack.app"; hdiutil detach "$MNT" -quiet ;;
-    *) echo "unknown artifact type: $ART (expected mattstack-<ver>.zip or .dmg)" >&2; exit 1 ;;
+           run ditto "$MNT/$BRAND_APP" "$WORK/release/$BRAND_APP"; hdiutil detach "$MNT" -quiet ;;
+    *) echo "unknown artifact type: $ART (expected $BRAND_NAME-<ver>.zip or .dmg)" >&2; exit 1 ;;
   esac
   run ls -la "$WORK/release"
-  APP="$WORK/release/mattstack.app"
+  APP="$WORK/release/$BRAND_APP"
 
   # Stamp the quarantine attribute the way a browser download does. Extracting
   # an artifact in a shell does NOT set it, so without this the clean-room

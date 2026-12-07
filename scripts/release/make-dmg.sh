@@ -37,7 +37,7 @@ ln -s /Applications "$STAGE/Applications"
 
 rm -f "$OUT"
 mkdir -p "$(dirname "$OUT")"
-hdiutil create -volname "mattstack" -srcfolder "$STAGE" -ov -fs APFS -format ULFO -quiet "$OUT"
+hdiutil create -volname "$(bun "$(cd "$(dirname "$0")/.." && pwd)/brand.ts" get displayName)" -srcfolder "$STAGE" -ov -fs APFS -format ULFO -quiet "$OUT"
 
 hdiutil attach "$OUT" -quiet -nobrowse -mountpoint "$MOUNTPOINT"
 [ -L "$MOUNTPOINT/Applications" ] || { echo "✗ built DMG missing Applications symlink" >&2; exit 1; }

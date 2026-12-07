@@ -1,0 +1,62 @@
+# Lines kept on purpose: path:trimmed line text. A # line above an entry says why.
+# the mattstack plugin's CI job, folder, skill prefix and version: the plugin keeps its name
+.github/workflows/checks.yml:MATTSTACK: ${{ needs.plugin-mattstack.result }}
+.github/workflows/checks.yml:echo "scope=$SCOPE static=$STATIC go=$GO deck=$DECK deck-dom=$DECK_DOM tray-compile=$TRAY unit=$UNIT unit-macos=$UNIT_MACOS guards=$GUARDS herdr-chat=$HERDR_CHAT mattstack=$MATTSTACK human-todos=$HUMAN_TODOS fresh-context=$FRESH_CONTEXT gate-form=$GATE_FORM kit-gallery=$KIT_GALLERY website=$WEBSITE mode=$MODE"
+.github/workflows/checks.yml:[ "$MATTSTACK" = success ] || [ "$MATTSTACK" = skipped ] || { echo "plugin-mattstack did not succeed"; exit 1; }
+scripts/blocks/convert-skill.ts:const SKILLS_JSONC = join(import.meta.dir, "..", "..", "plugins", "mattstack", "pack", "skills.jsonc");
+scripts/blocks/convert-skill.ts:result = splitSkill(raw, { engine, slots, bindings: bindings[`mattstack:${engine}`] ?? {} });
+scripts/release/marketplace.sh:echo "✗ mattstack $STAGED_VER is older than the published $PUBLISHED_VER, refusing to publish it" >&2
+scripts/release/marketplace.sh:echo "✗ cannot order mattstack $STAGED_VER against the published $PUBLISHED_VER, refusing to publish it" >&2
+scripts/release/marketplace.sh:echo "! could not read the mattstack version on both sides (staged '${STAGED_VER}', published '${PUBLISHED_VER}'), so the check against a lower mattstack version was skipped" >&2
+scripts/release/marketplace.sh:echo "! could not read the published catalog, so the check against a lower mattstack version was skipped" >&2
+scripts/repo-purity.sh:plugins/mattstack${TAB}$P1|$P2|$P3
+# the app's executable, Xcode project and scheme, bundle ids and launchd labels, which a rebrand keeps
+rt-tray/build.sh:APP_NAME="mattstack-dev"
+rt-tray/build.sh:SCHEME="mattstack-dev"
+rt-tray/build.sh:APP_NAME="mattstack"
+rt-tray/build.sh:SCHEME="mattstack"
+rt-tray/check-bundle.sh:check_identity "$PROD" "com.mattstack.app" "mattstack" "com.mattstack.daemon" "false" "$PROD_DISPLAY_NAME"
+rt-tray/check-bundle.sh:[ -n "$DEV" ] && check_identity "$DEV" "com.mattstack.app.dev" "mattstack-dev" "com.mattstack.daemon.dev" "true" "$DEV_DISPLAY_NAME"
+rt-tray/check-bundle.sh:if [ "$exe" = mattstack-dev ] && [ "$name" = deck ]; then
+rt-tray/check-bundle.sh:if [ "$exe" = mattstack ]; then
+rt-tray/vm/lib/common.sh:APP_EXE=mattstack
+rt-tray/vm/run/walkthrough.sh:vm_ssh_try "$VM_TESTER_USER" "$RUN_VM" 'launchctl print gui/$(id -u) 2>/dev/null | grep -iE "mattstack|com\.rt\." ' > "$VM_RUN_DIR/logs/guest-launchctl-grep.txt" 2>/dev/null || true
+rt-tray/vm/run/xcuitest.sh:if vm_ssh_try "$VM_TESTER_USER" "$RUN_VM" "cd ~/src/rt-tray && xcodebuild test -project mattstack.xcodeproj -scheme mattstack -destination 'platform=macOS' -only-testing:mattstackUITests -resultBundlePath '$GUEST_RUN/logs/xcuitest.xcresult' CODE_SIGN_IDENTITY=\"-\" CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=\"\" ENABLE_HARDENED_RUNTIME=NO" >"$VM_RUN_DIR/logs/xcodebuild.log" 2>&1; then
+scripts/ci/tray-compile.sh:COMMON=(-project "$TRAY/mattstack.xcodeproj" -scheme mattstack
+# the horsey asset set's file names, which the tray loads by name (brand.assets names the set)
+rt-tray/build.sh:for png in "$SCRIPT_DIR"/Resources/horsey-menubar*.png; do
+scripts/deploy-docs.sh:REQUIRED_DOMAINS="docs.mattstack.dev docs.horsey.dev"
+scripts/gen-brand-assets.ts:for (const { px } of ICON_SIZES) render(iconFor(px, dev), px, join(exportsDir, `horsey-app-icon${suffix}-${px}.png`));
+scripts/gen-brand-assets.ts:console.log('horsey brand assets written');
+# labels for throwaway test and CI accounts, runners, repos and the release commit
+rt-tray/vm/golden/provision-guest.sh:sudo sysadminctl -addUser "$TESTER" -fullName "mattstack tester" -password "$TESTER_PASS" 2>/dev/null
+rt-tray/vm/lib/common.sh:GIT_CONFIG_KEY_2=user.name GIT_CONFIG_VALUE_2="mattstack vmtest owner" \
+rt-tray/vm/run/host/approve-join.sh:mint_git() { ( cd "$MINT_HOME/.mattstack/orgs/$SLUG" && env -i HOME="$MINT_HOME" PATH=/usr/bin:/bin GIT_CONFIG_NOSYSTEM=1 git -c user.name="mattstack vmtest owner" -c user.email=vmtest-owner@mattstack.invalid "$@" ); }
+rt-tray/vm/run/host/mint-invite.sh:git -c user.name="mattstack vmtest owner" -c user.email=vmtest-owner@mattstack.invalid add -A \
+rt-tray/vm/run/host/mint-invite.sh:git -c user.name="mattstack vmtest owner" -c user.email=vmtest-owner@mattstack.invalid commit -q -m "team: track $TRACK" ) >>"$LOG" 2>&1 \
+rt-tray/vm/run/second-user.sh:sudo sysadminctl -addUser $U -fullName "mattstack smoke" -password -
+rt-tray/vm/run/team-setup.sh:ghp repo create "$ORG/$HOME_REPO" --private --description "mattstack VM test home repo (throwaway)" >/dev/null && vm_log "created $ORG/$HOME_REPO"
+rt-tray/vm/run/team-setup.sh:ghp repo create "$ORG/$TEAM_REPO" --private --description "mattstack VM test team repo (throwaway)" >/dev/null && vm_log "created $ORG/$TEAM_REPO"
+scripts/ci/mac-runner/install.sh:sudo sysadminctl -addUser "$CI_USER" -fullName "mattstack CI" -home "$CI_HOME" -password "$(openssl rand -base64 24)"
+scripts/ci/mac-runner/install.sh:name=mattstack-$HOST-$i
+scripts/ci/mac-runner/uninstall.sh:for dir in $(sudo find "$CI_HOME" -maxdepth 1 -name 'mattstack-*' 2>/dev/null); do
+scripts/release/marketplace.sh:-c user.name="mattstack release" \
+# finds a bun before anything can read the brand, falling back to the installed app's own
+scripts/ci/mac-runner/install.sh:BUN=$(command -v bun || echo /Applications/mattstack.app/Contents/Helpers/bun)
+scripts/ci/mac-runner/install.sh:"$BUN" --version >/dev/null 2>&1 || { echo "No bun that runs here: install bun or the mattstack app." >&2; exit 1; }
+# the org repo's data folder and data branch
+scripts/lib/block-packs-move.ts:const entries = execFileSync("git", ["-C", clone, "ls-tree", "-r", "-t", "-z", "--full-tree", "HEAD", "--", "mattstack"], { encoding: "utf8", env: childEnv(), stdio: "pipe", maxBuffer: LS_TREE_MAX_BUFFER })
+scripts/move-to-data-branch.ts:const DEFAULT_DATA_BRANCH = "mattstack";
+scripts/move-to-data-branch.ts:const DATA_PATHS = ["mattstack", ".sops.yaml", ".claude-plugin", ".gitignore"];
+scripts/move-to-data-branch.ts:const WATCHED_PATHS = ["mattstack", ".sops.yaml", ".claude-plugin"];
+scripts/move-to-data-branch.ts:mkdirSync(join(dir, "mattstack"), { recursive: true });
+scripts/move-to-data-branch.ts:mkdirSync(join(dir, "mattstack"), { recursive: true });
+scripts/move-to-team-directory.ts:git("add", "-A", "--", "mattstack");
+# the matching rule's own patterns
+scripts/lib/brand-names.ts:/mattstack-(?:marketplace|checks|bg|age-key|signing-key|notary|deps|host-signal|embed-assets)(?![A-Za-z0-9_])/gi,
+scripts/lib/brand-names.ts:/(?<!m4ttstack\\?\/)mattstack(?=\\?\/|\\?\.(?!(?:app|dmg)\b)[A-Za-z*])/gi,
+scripts/lib/brand-names.ts:/mattstack-(?!dev(?![A-Za-z]|-[A-Za-z])|(?:owned|tld|managed|connected|shipped|only|installed|hosted|gated)(?![A-Za-z]))(?=[A-Za-z])/gi,
+scripts/lib/brand-names.ts:/(?<=\/)(?<!m4ttstack\/)mattstack(?=$|[\s"'`)\]},;:*#])/gi,
+scripts/lib/brand-names.ts:/mattstack@mattstack|mattstack(?=@)|@mattstack(?![A-Za-z0-9_])/gi,
+# installed alone as the Mac runner's job hook (install.sh), so it cannot import the brand; a renamed repo fails it closed
+scripts/ci/macos-runner.ts:export const REPO = "m4ttstack/mattstack";

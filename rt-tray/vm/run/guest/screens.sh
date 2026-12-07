@@ -60,7 +60,7 @@ screen_remote_group() {  # <remote url>
 # three are done, which screen_path's wait asserts.
 screen_macos() {
   local deadline=$((SECONDS + 90)) now
-  ax_wait_window "mattstack" 60 || ax_fail "setup window never appeared"
+  ax_wait_window "$BRAND_DISPLAY" 60 || ax_fail "setup window never appeared"
   # The window opens on loading until rt's first read lands, and a Mac whose
   # three rows are already done goes straight on to the cards.
   while :; do
@@ -99,15 +99,15 @@ screen_wait_macos_row() {  # <rowId> <timeout-s>
 screen_row_fda() {
   screen_macos_row_done perm.fda && { ax_log "perm.fda already done"; return 0; }
   ax_click setup.fast.row.perm.fda.action
-  ax_toggle_in_system_settings mattstack "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles" || ax_fail "could not toggle Full Disk Access in System Settings"
+  ax_toggle_in_system_settings "$BRAND_DISPLAY" "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles" || ax_fail "could not toggle Full Disk Access in System Settings"
   screen_shot 01b-fda-toggled
-  ax_osa 'tell application "mattstack" to activate' >/dev/null 2>&1 || true
+  ax_osa "tell application \"$BRAND_DISPLAY\" to activate" >/dev/null 2>&1 || true
   screen_wait_macos_row perm.fda 20 && return 0
-  ax_log "perm.fda still open after the toggle; quitting and reopening mattstack so it reads the grant"
-  ax_osa 'tell application "mattstack" to quit' >/dev/null 2>&1 || true
+  ax_log "perm.fda still open after the toggle; quitting and reopening $BRAND_DISPLAY so it reads the grant"
+  ax_osa "tell application \"$BRAND_DISPLAY\" to quit" >/dev/null 2>&1 || true
   sleep 3
   relaunch_app || ax_fail "app did not come back after the Full Disk Access relaunch"
-  ax_wait_window "mattstack" 60 || ax_fail "app did not come back after the Full Disk Access relaunch"
+  ax_wait_window "$BRAND_DISPLAY" 60 || ax_fail "app did not come back after the Full Disk Access relaunch"
   ax_wait_screen macos 90 || ax_wait_screen path 1 || ax_fail "setup.fast.macos did not come back after the Full Disk Access relaunch (on screen: $(ax_screen_now || echo no setup screen))"
   screen_shot 01c-fda-relaunched
   screen_wait_macos_row perm.fda 60 || ax_fail "Full Disk Access still reads off after a quit and reopen"
@@ -277,7 +277,7 @@ screen_row_fast_browser() {
     fi
     ax_osa 'tell application "Finder" to activate' >/dev/null 2>&1 || true
     sleep 2
-    ax_osa 'tell application "mattstack" to activate' >/dev/null 2>&1 || true
+    ax_osa "tell application \"$BRAND_DISPLAY\" to activate" >/dev/null 2>&1 || true
     sleep 13
   done
   ax_log "Fast Browser added"

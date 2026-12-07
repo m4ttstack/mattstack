@@ -25,15 +25,18 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 GEN="$ROOT/rt-tray/deps/tools/sparkle/bin/generate_appcast"
 [ -x "$GEN" ] || { echo "✗ $GEN missing — run scripts/fetch-deps.sh" >&2; exit 1; }
 
-REPO="${GITHUB_REPOSITORY:-m4ttstack/mattstack}"
+REPO="${GITHUB_REPOSITORY:-$(bun "$ROOT/scripts/brand.ts" get repoSlug)}"
+NAME="$(bun "$ROOT/scripts/brand.ts" get name)"
+# Every name the app has shipped under, so an older release's zip still reads.
+ALL_NAMES="$(bun "$ROOT/scripts/brand.ts" get allNames)"
 PREFIX="https://github.com/$REPO/releases/download/$TAG/"
 
 # Empty unless rt-tray/sparkle-minimum-update declares one for this release.
 MIN_BUILD="$("$ROOT/scripts/release/minimum-update.sh" "$TAG")"
 
-MATCH_COUNT="$(ls "$ARCHIVES"/mattstack-*.zip 2>/dev/null | wc -l | tr -d ' ')" || true
-[ "$MATCH_COUNT" = "1" ] || { echo "✗ expected exactly one mattstack-*.zip in $ARCHIVES, found $MATCH_COUNT" >&2; exit 1; }
-NEW_ZIP="$(ls "$ARCHIVES"/mattstack-*.zip)"
+MATCH_COUNT="$(ls "$ARCHIVES"/"$NAME"-*.zip 2>/dev/null | wc -l | tr -d ' ')" || true
+[ "$MATCH_COUNT" = "1" ] || { echo "✗ expected exactly one $NAME-*.zip in $ARCHIVES, found $MATCH_COUNT" >&2; exit 1; }
+NEW_ZIP="$(ls "$ARCHIVES"/"$NAME"-*.zip)"
 
 # Literal (non-regex) substring replace: URLs carry regex metacharacters
 # that would corrupt a sed/awk-gsub pattern match.
@@ -116,7 +119,8 @@ fi
 # Bundle version of a mattstack-X.Y.Z.zip, or nothing for any other name.
 zip_build() {
     local v
-    v="$(basename "$1" .zip)"; v="${v#mattstack-}"
+    v="$(basename "$1" .zip)"
+    for n in $ALL_NAMES; do v="${v#"$n"-}"; done
     if [[ "$v" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
         echo $(( BASH_REMATCH[1] * 1000000 + BASH_REMATCH[2] * 1000 + BASH_REMATCH[3] ))
     fi

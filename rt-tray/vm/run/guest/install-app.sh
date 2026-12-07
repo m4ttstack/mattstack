@@ -10,7 +10,9 @@ say() {
   printf '%s\n' "$line" >&2
   printf '%s\n' "$line" >>"$LOG" 2>/dev/null || true
 }
-APP=/Applications/mattstack.app
+# BRAND_NAME, BRAND_DISPLAY, BRAND_APP and APP_EXE, staged beside the guest scripts by the host (vm_brand_env in lib/common.sh).
+if [ -f "$(cd "$(dirname "$0")" && pwd)/brand.env" ]; then . "$(cd "$(dirname "$0")" && pwd)/brand.env"; fi
+APP="/Applications/${BRAND_APP:?brand.env is missing beside install-app.sh}"
 
 cmd="${1:-}"; shift || true
 case "$cmd" in
@@ -28,9 +30,9 @@ case "$cmd" in
     fi
     hdiutil detach /Volumes/mattstack -quiet 2>/dev/null || true
     hdiutil attach "$DMG" -nobrowse -quiet -mountpoint /Volumes/mattstack
-    [ -d /Volumes/mattstack/mattstack.app ] || { say "dmg has no mattstack.app"; hdiutil detach /Volumes/mattstack -quiet; exit 1; }
+    [ -d "/Volumes/$BRAND_DISPLAY/$BRAND_APP" ] || { say "dmg has no $BRAND_APP"; hdiutil detach "/Volumes/$BRAND_DISPLAY" -quiet; exit 1; }
     sudo rm -rf "$APP"
-    sudo ditto /Volumes/mattstack/mattstack.app "$APP"   # preserves xattrs incl. quarantine, like Finder
+    sudo ditto "/Volumes/$BRAND_DISPLAY/$BRAND_APP" "$APP"   # preserves xattrs incl. quarantine, like Finder
     sudo chown -R root:admin "$APP"
     hdiutil detach /Volumes/mattstack -quiet
     say "copied to $APP ($(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist"))"
@@ -61,7 +63,7 @@ case "$cmd" in
     else open ${ENVS[@]+"${ENVS[@]}"} "$APP"; fi
     for i in $(seq 1 30); do
       sleep 1
-      if pgrep -x mattstack >/dev/null; then say "process up after ${i}s"; break; fi
+      if pgrep -x "$APP_EXE" >/dev/null; then say "process up after ${i}s"; break; fi
       # Gatekeeper refusal shows a CoreServicesUIAgent alert; detect and report, don't dismiss.
       gk_rc=0; gk_out=$(osascript -e 'tell application "System Events" to exists (window 1 of process "CoreServicesUIAgent")' 2>>"$LOG") || gk_rc=$?
       if [ "$gk_rc" -ne 0 ]; then
@@ -70,10 +72,10 @@ case "$cmd" in
         say "Gatekeeper dialog present — app blocked"; exit 2
       fi
     done
-    pgrep -x mattstack >/dev/null || { say "mattstack never started"; exit 1; }
+    pgrep -x "$APP_EXE" >/dev/null || { say "$BRAND_DISPLAY never started"; exit 1; }
     # Menu bar extra = the app's own status item; give it a few seconds to appear.
     for i in $(seq 1 20); do
-      mb_rc=0; mb_out=$(osascript -e 'tell application "System Events" to tell process "mattstack" to count menu bar items of menu bar 2' 2>>"$LOG") || mb_rc=$?
+      mb_rc=0; mb_out=$(osascript -e "tell application \"System Events\" to tell process \"$BRAND_DISPLAY\" to count menu bar items of menu bar 2" 2>>"$LOG") || mb_rc=$?
       if [ "$mb_rc" -ne 0 ]; then
         say "osascript probe unavailable (TCC?)"
       elif printf '%s' "$mb_out" | grep -qE '^[1-9]'; then

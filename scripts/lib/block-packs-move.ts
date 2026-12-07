@@ -10,6 +10,7 @@ import { shellQuote } from "../../lib/team/org-branch.ts";
 import { teamPackRel } from "../../lib/team/team-pack-path.ts";
 import { markerWithLayout } from "./move-team-packs.ts";
 import { ConversionRefusal, DATA_LAYOUT, assertNoLink, cloneRoot, linkRefusal } from "./org-conversion.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
 export const BLOCK_PACKS_LAYOUT = 5;
 const ORG_PACKS_REL = "mattstack/org/packs";
@@ -63,10 +64,10 @@ function checkMarker(clone: string, markerPath: string, admin: string | undefine
   }
   const text = existsSync(markerPath) ? readFileSync(markerPath, "utf8") : null;
   const marker = parseMarker(text);
-  if (marker.kind === "invalid") throw new BlockPacksRefusal("This is not a mattstack org repo", `mattstack/mattstack.jsonc cannot be read: ${marker.why}.`);
+  if (marker.kind === "invalid") throw new BlockPacksRefusal(`This is not a ${brand.displayName} org repo`, `mattstack/mattstack.jsonc cannot be read: ${marker.why}.`);
   // parseMarker also reads an old role: "team" marker as an org; only role: "org" converts.
   if (marker.kind !== "org" || (JSON.parse(stripJsonc(text!)) as { role?: unknown }).role !== "org") {
-    throw new BlockPacksRefusal("This is not a mattstack org repo", "mattstack/mattstack.jsonc does not say role: org.");
+    throw new BlockPacksRefusal(`This is not a ${brand.displayName} org repo`, "mattstack/mattstack.jsonc does not say role: org.");
   }
   if (marker.layout > BLOCK_PACKS_LAYOUT) throw new BlockPacksRefusal("This org is already on block packs");
   if (marker.layout < DATA_LAYOUT) {

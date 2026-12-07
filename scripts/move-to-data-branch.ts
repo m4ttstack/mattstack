@@ -15,6 +15,7 @@ import { isOrgAdmin, roleOf } from "../packages/rt-client/src/settings/org-roles
 import { ORG_STORE_REL } from "../packages/rt-client/src/settings/paths.ts";
 import { parseStoreText } from "../packages/rt-client/src/settings/stores.ts";
 import { ConversionRefusal, DATA_LAYOUT, cloneRoot } from "./lib/org-conversion.ts";
+import { brand } from "../packages/brand/src/index.ts";
 
 const USAGE = "bun scripts/move-to-data-branch.ts <clone-dir> --admin <username> [--data-branch <name>] [--no-pointer] [--write]";
 const SOURCE_LAYOUT = 3;
@@ -27,7 +28,7 @@ const MAX_ATTEMPTS = 5;
 
 const README = `# Org data
 
-This branch holds the org's mattstack data: the \`mattstack/\` folder, \`.sops.yaml\`, \`.claude-plugin/\` and \`.gitignore\`.
+This branch holds the org's ${brand.displayName} data: the \`mattstack/\` folder, \`.sops.yaml\`, \`.claude-plugin/\` and \`.gitignore\`.
 
 It shares no history with \`main\`. It is never merged into \`main\`, and \`main\` is never merged into it.
 `;
@@ -146,8 +147,8 @@ function check(opts: Options): Checked {
   }
   const markerText = show(clone, mainSha, ORG_MARKER_REL);
   const marker = parseMarker(markerText);
-  if (marker.kind === "invalid") refuse("This is not a mattstack org repo", `mattstack/mattstack.jsonc cannot be read: ${marker.why}.`);
-  if (marker.kind !== "org" || (JSON.parse(stripJsonc(markerText!)) as { role?: unknown }).role !== "org") refuse("This is not a mattstack org repo", "mattstack/mattstack.jsonc does not say role: org.");
+  if (marker.kind === "invalid") refuse(`This is not a ${brand.displayName} org repo`, `mattstack/mattstack.jsonc cannot be read: ${marker.why}.`);
+  if (marker.kind !== "org" || (JSON.parse(stripJsonc(markerText!)) as { role?: unknown }).role !== "org") refuse(`This is not a ${brand.displayName} org repo`, "mattstack/mattstack.jsonc does not say role: org.");
   if (marker.layout !== SOURCE_LAYOUT || marker.dataBranch !== null) {
     refuse(`This org is not on layout ${SOURCE_LAYOUT}`, marker.dataBranch !== null ? `Its data already lives on the ${marker.dataBranch} branch.` : `It is on layout ${marker.layout}.`);
   }
@@ -230,7 +231,7 @@ function commitPointer(dir: string, org: string, dataBranch: string): void {
   mkdirSync(join(dir, "mattstack"), { recursive: true });
   writeFileSync(join(dir, ORG_MARKER_REL), pointerMarker(org, dataBranch));
   wholeTree(dir, "add", "--", ORG_MARKER_REL);
-  wholeTree(dir, "commit", "-q", "-m", `mattstack: org data lives on the ${dataBranch} branch`);
+  wholeTree(dir, "commit", "-q", "-m", `${brand.name}: org data lives on the ${dataBranch} branch`);
 }
 
 type PointerOutcome = { kind: "main" } | { kind: "branch"; branch: string; why: string };

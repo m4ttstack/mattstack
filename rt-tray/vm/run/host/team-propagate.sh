@@ -16,9 +16,9 @@ mkdir -p "$LOGS"
 
 vm_log "owner: members sync, then wait for the daemon's push"
 vm_scp "$VM_TESTER_USER" "$OWNER" "$RT_BIN" /tmp/rt-new
-vm_ssh "$VM_TESTER_USER" "$OWNER" "SLUG='$SLUG' VM_TESTER_PASS='$VM_TESTER_PASS' bash -s" <<'GUEST' | tee "$LOGS/propagate-owner.log"
+vm_ssh "$VM_TESTER_USER" "$OWNER" "SLUG='$SLUG' VM_TESTER_PASS='$VM_TESTER_PASS' BRAND_APP='$BRAND_APP' bash -s" <<'GUEST' | tee "$LOGS/propagate-owner.log"
 set -euo pipefail
-export PATH="$HOME/.local/bin:/Applications/mattstack.app/Contents/Helpers:/usr/bin:/bin:/usr/sbin:/sbin"
+export PATH="$HOME/.local/bin:/Applications/$BRAND_APP/Contents/Helpers:/usr/bin:/bin:/usr/sbin:/sbin"
 RT=/tmp/rt-new; chmod +x "$RT"
 security unlock-keychain -p "$VM_TESTER_PASS" "$HOME/Library/Keychains/login.keychain-db"
 SYNC_JSON=$("$RT" team members sync --team "$SLUG" --json 2>/dev/null | tail -1)
@@ -64,9 +64,9 @@ else
   jq 'del(.linearMcp)' "$EXPECT" > "$LOGS/team-expect.keyless.json"
   EXPECT="$LOGS/team-expect.keyless.json"
 fi
-vm_ssh "$VM_TESTER_USER" "$JOINER" "SLUG='$SLUG' VM_TESTER_PASS='$VM_TESTER_PASS' bash -s" <<'GUEST' | tee "$LOGS/propagate-joiner.log"
+vm_ssh "$VM_TESTER_USER" "$JOINER" "SLUG='$SLUG' VM_TESTER_PASS='$VM_TESTER_PASS' BRAND_APP='$BRAND_APP' bash -s" <<'GUEST' | tee "$LOGS/propagate-joiner.log"
 set -euo pipefail
-export PATH="$HOME/.local/bin:/Applications/mattstack.app/Contents/Helpers:/usr/bin:/bin:/usr/sbin:/sbin"
+export PATH="$HOME/.local/bin:/Applications/$BRAND_APP/Contents/Helpers:/usr/bin:/bin:/usr/sbin:/sbin"
 RT=/tmp/rt-new; chmod +x "$RT" /tmp/assert-team.sh
 # The staged key must not survive this session on any exit path, success or not.
 trap 'rm -rf "$HOME/.vmtest-key"' EXIT

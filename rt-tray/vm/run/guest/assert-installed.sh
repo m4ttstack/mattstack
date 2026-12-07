@@ -29,13 +29,15 @@ SOCK="$HOME/.mattstack/rt/tray.sock"
 # jq is not on this PATH: only DEFAULT_EXPOSED (rt, deck, gitq, fast-browser)
 # is linked into ~/.local/bin, so the bundle's own copy is the one every
 # block below uses to read `rt setup status --json`.
-JQ=/Applications/mattstack.app/Contents/Helpers/jq
+# BRAND_NAME, BRAND_DISPLAY, BRAND_APP and APP_EXE, staged beside the guest scripts by the host (vm_brand_env in lib/common.sh).
+if [ -f "$(cd "$(dirname "$0")" && pwd)/brand.env" ]; then . "$(cd "$(dirname "$0")" && pwd)/brand.env"; fi
+JQ=/Applications/$BRAND_APP/Contents/Helpers/jq
 source "$(cd "$(dirname "$0")" && pwd)/served-apps.sh" || { echo "assert-installed.sh: cannot load served-apps.sh" >&2; exit 2; }
 
 # rt on PATH, symlink into the bundle
 if [ -L "$HOME/.local/bin/rt" ]; then
   tgt=$(readlink "$HOME/.local/bin/rt")
-  case "$tgt" in /Applications/mattstack.app/*|"$HOME"/Applications/mattstack.app/*) ok "rt symlink → $tgt";; *) bad "rt symlink points outside the bundle: $tgt";; esac
+  case "$tgt" in /Applications/"$BRAND_APP"/*|"$HOME"/Applications/"$BRAND_APP"/*) ok "rt symlink → $tgt";; *) bad "rt symlink points outside the bundle: $tgt";; esac
 elif [ -x "$HOME/.local/bin/rt" ]; then
   ok "rt installed as a binary (pre-L4 layout)"
 else
@@ -100,7 +102,7 @@ if [ -S "$SOCK" ]; then
   curl -sf --max-time 5 --unix-socket "$SOCK" http://localhost/services > "$LOGS/tray-services.json" 2>/dev/null
   if grep -q '"com.mattstack.daemon' "$LOGS/tray-services.json" 2>/dev/null; then
     ok "tray.sock /services lists the daemon ($(tr -d '\n ' < "$LOGS/tray-services.json" | cut -c1-160))"
-    if [ -x /Applications/mattstack.app/Contents/Helpers/deck ]; then
+    if [ -x "/Applications/$BRAND_APP/Contents/Helpers/deck" ]; then
       grep -q '"com.mattstack.deck' "$LOGS/tray-services.json" && ok "tray.sock /services lists deck" || bad "deck is bundled but /services does not list com.mattstack.deck"
     else
       ok "deck not bundled — not expected in /services"
@@ -155,15 +157,15 @@ fi
 # mattstack.appPath (V3): the app records where it runs from. --json is the only stable, undecorated form of `rt settings get`.
 AP=$(rt settings get mattstack.appPath --json 2>/dev/null)
 case "$AP" in
-  *'"value":"/Applications/mattstack.app"'*) ok "mattstack.appPath = /Applications/mattstack.app";;
-  *"\"value\":\"$HOME/Applications/mattstack.app\""*) ok "mattstack.appPath = $HOME/Applications/mattstack.app";;
-  *) bad "mattstack.appPath is not the canonical path (wanted /Applications/mattstack.app): $AP";;
+  *"\"value\":\"/Applications/$BRAND_APP\""*) ok "mattstack.appPath = /Applications/$BRAND_APP";;
+  *"\"value\":\"$HOME/Applications/$BRAND_APP\""*) ok "mattstack.appPath = $HOME/Applications/$BRAND_APP";;
+  *) bad "mattstack.appPath is not the canonical path (wanted /Applications/$BRAND_APP): $AP";;
 esac
 
 # repos.place:<identity>: one row per repo the team tracks, so none in
 # headless and no-team runs; absence is a stated pass, not a failure. After
 # Install every one must be in place (cloned or found).
-JQ_ROOT=/Applications/mattstack.app/Contents/Helpers/jq
+JQ_ROOT=/Applications/$BRAND_APP/Contents/Helpers/jq
 REPO_ROWS=$([ -x "$JQ_ROOT" ] && rt setup status --json 2>/dev/null | tail -1 | "$JQ_ROOT" -r '.groups[].rows[]|select(.id|startswith("repos.place:"))|"\(.id) \(.status)"' 2>/dev/null)
 REPO_ROWS_WAITING=$(printf '%s\n' "$REPO_ROWS" | grep -v ' ready$')
 if [ -z "$REPO_ROWS" ]; then
@@ -200,8 +202,8 @@ case "$FB_ROW" in
   "")      bad "no tool.fast-browser row in rt setup status --json (see logs/setup-status-fastbrowser.json)";;
   *)       bad "tool.fast-browser not ready: $FB_ROW";;
 esac
-FASTBROWSER_NODE=/Applications/mattstack.app/Contents/Helpers/node/bin/node
-FASTBROWSER_MJS=/Applications/mattstack.app/Contents/Helpers/fast-browser/bin/fast-browser.mjs
+FASTBROWSER_NODE=/Applications/$BRAND_APP/Contents/Helpers/node/bin/node
+FASTBROWSER_MJS=/Applications/$BRAND_APP/Contents/Helpers/fast-browser/bin/fast-browser.mjs
 if [ -x "$FASTBROWSER_NODE" ] && [ -f "$FASTBROWSER_MJS" ]; then
   t0=$(date +%s)
   "$FASTBROWSER_NODE" "$FASTBROWSER_MJS" doctor --json > "$LOGS/fastbrowser-doctor.json" 2>"$LOGS/fastbrowser-doctor.stderr"
@@ -261,7 +263,7 @@ if [ "$HEADLESS" = 0 ]; then
   # absolute path into the bundle, rewritten by init and by every sweep.
   LFS_FILTER=$(git -C "$HOME/.mattstack/user" config --local --get filter.lfs.process 2>/dev/null)
   case "$LFS_FILTER" in
-    *mattstack.app/Contents/Helpers/git-lfs*) ok "LFS filter points at the bundled git-lfs";;
+    *"$BRAND_APP/Contents/Helpers/git-lfs"*) ok "LFS filter points at the bundled git-lfs";;
     "")                                       bad "no filter.lfs.process in the home repo after backup init";;
     *)                                        bad "filter.lfs.process does not name the bundled git-lfs: $LFS_FILTER";;
   esac
@@ -278,7 +280,7 @@ if [ "$HEADLESS" = 0 ]; then
   # the minimal PATH LaunchAgent.plist declares, and the three tools the sweep
   # shells out to (age, zstd, git-lfs) are the bundled copies that PATH alone,
   # minimal or not, would never need to supply.
-  DAEMON_PLIST="/Applications/mattstack.app/Contents/Library/LaunchAgents/com.mattstack.daemon.plist"
+  DAEMON_PLIST="/Applications/$BRAND_APP/Contents/Library/LaunchAgents/com.mattstack.daemon.plist"
   DAEMON_PATH=$(/usr/libexec/PlistBuddy -c "Print :EnvironmentVariables:PATH" "$DAEMON_PLIST" 2>/dev/null)
   case "$DAEMON_PATH" in
     /usr/bin:/bin:/usr/sbin:/sbin) ok "daemon plist PATH is launchd's minimal PATH ($DAEMON_PATH)";;
@@ -286,7 +288,7 @@ if [ "$HEADLESS" = 0 ]; then
     *)  bad "daemon plist PATH is not minimal, so a real PATH-fallback bug could hide behind it: $DAEMON_PATH";;
   esac
   for tool in age zstd git-lfs; do
-    tool_path="/Applications/mattstack.app/Contents/Helpers/$tool"
+    tool_path="/Applications/$BRAND_APP/Contents/Helpers/$tool"
     if [ -x "$tool_path" ]; then
       ok "$tool resolves bundle-first under the daemon's own PATH ($tool_path)"
     else

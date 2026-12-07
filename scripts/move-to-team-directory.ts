@@ -14,6 +14,7 @@ import { currentOrg, readStore } from "../packages/rt-client/src/settings/stores
 import { ORG_STORE_REL, markerWithLayout, teamStoreRel } from "./lib/move-team-packs.ts";
 import { ConversionRefusal, assertNoLink, cloneRoot, preflight } from "./lib/org-conversion.ts";
 import { DirectoryRefusal, apply, planDirectoryMove } from "./lib/team-directory-move.ts";
+import { brand } from "../packages/brand/src/index.ts";
 
 const USAGE = "bun scripts/move-to-team-directory.ts <clone-dir> --admin <username> [--write]";
 const DIRECTORY_LAYOUT = 3;
@@ -66,10 +67,10 @@ function main(): void {
   const markerPath = join(clone, ORG_MARKER_REL);
   const markerText = existsSync(markerPath) ? readFileSync(markerPath, "utf8") : null;
   const marker = parseMarker(markerText);
-  if (marker.kind === "invalid") refuse("This is not a mattstack org repo", `mattstack/mattstack.jsonc cannot be read: ${marker.why}.`);
+  if (marker.kind === "invalid") refuse(`This is not a ${brand.displayName} org repo`, `mattstack/mattstack.jsonc cannot be read: ${marker.why}.`);
   // parseMarker also reads an old role: "team" marker as an org; only role: "org" converts.
   if (marker.kind !== "org" || (JSON.parse(stripJsonc(markerText!)) as { role?: unknown }).role !== "org") {
-    refuse("This is not a mattstack org repo", "mattstack/mattstack.jsonc does not say role: org.");
+    refuse(`This is not a ${brand.displayName} org repo`, "mattstack/mattstack.jsonc does not say role: org.");
   }
   if (marker.layout >= DIRECTORY_LAYOUT) refuse("This org is already on the team directory layout");
   if (marker.layout < 2) refuse(`This org is on layout ${marker.layout}`, "Convert it to layout 2 first.");

@@ -4,7 +4,7 @@
 # are gone, unless another Mac's runners already took over.
 set -euo pipefail
 
-REPO=m4ttstack/mattstack
+REPO=$(bun "$(cd "$(dirname "$0")/../.." && pwd)/brand.ts" get repoSlug)
 CI_USER=mattstack-ci
 CI_HOME=/Users/$CI_USER
 HOOK_DIR=/usr/local/mattstack-ci

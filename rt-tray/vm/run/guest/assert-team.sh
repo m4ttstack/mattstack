@@ -6,7 +6,8 @@
 # Usage: assert-team.sh <slug> <expect.json>
 set -uo pipefail
 SLUG="${1:?slug}"; EXPECT="${2:?expect.json}"
-export PATH="$HOME/.local/bin:/Applications/mattstack.app/Contents/Helpers:/usr/bin:/bin:/usr/sbin:/sbin"
+# BRAND_APP comes from the environment of the host heredoc that runs this.
+export PATH="$HOME/.local/bin:/Applications/${BRAND_APP:?the host passes BRAND_APP}/Contents/Helpers:/usr/bin:/bin:/usr/sbin:/sbin"
 RT="${RT:-/tmp/rt-new}"; [ -x "$RT" ] || RT=rt
 fails=0
 ok()  { echo "TEAM ok   $1"; }

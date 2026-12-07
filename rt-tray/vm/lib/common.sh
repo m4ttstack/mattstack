@@ -5,6 +5,19 @@
 VM_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 : "${VM_ARTIFACTS:=$VM_ROOT/artifacts}"
 : "${VM_CACHE:=$VM_ROOT/.cache}"
+# The brand's names, read once from brand/brand.json; vm_brand_env hands them to guest scripts.
+VM_REPO="$(cd "$VM_ROOT/../.." && pwd)"
+VM_BUN="$(command -v bun || echo "$HOME/.bun/bin/bun")"
+BRAND_NAME=""; BRAND_DISPLAY=""; BRAND_APP=""
+if [ -x "$VM_BUN" ]; then
+  BRAND_NAME="$("$VM_BUN" "$VM_REPO/scripts/brand.ts" get name)"
+  BRAND_DISPLAY="$("$VM_BUN" "$VM_REPO/scripts/brand.ts" get displayName)"
+  BRAND_APP="$("$VM_BUN" "$VM_REPO/scripts/brand.ts" get bundleName:prod)"
+fi
+# The app's executable and process name (PRODUCT_NAME), which a rebrand keeps.
+APP_EXE=mattstack
+vm_need_brand() { [ -n "$BRAND_APP" ] || vm_die "reading brand/brand.json needs bun, on PATH or in ~/.bun/bin"; }
+vm_brand_env() { vm_need_brand; printf 'BRAND_NAME=%q\nBRAND_DISPLAY=%q\nBRAND_APP=%q\nAPP_EXE=%q\n' "$BRAND_NAME" "$BRAND_DISPLAY" "$BRAND_APP" "$APP_EXE"; }
 : "${VM_SSH_KEY:=$VM_CACHE/id_ed25519}"
 : "${VM_ADMIN_USER:=admin}"
 : "${VM_ADMIN_PASS:=admin}"
@@ -325,8 +338,8 @@ vm_mint_rt() {
 vm_rt_from_zip() {  # <zip> <dest dir> → prints the rt path
   local zip="$1" dest="$2"
   mkdir -p "$dest" && ditto -x -k "$zip" "$dest" 2>/dev/null || return 1
-  [ -x "$dest/mattstack.app/Contents/MacOS/rt" ] || return 1
-  printf '%s\n' "$dest/mattstack.app/Contents/MacOS/rt"
+  [ -x "$dest/$BRAND_APP/Contents/MacOS/rt" ] || return 1
+  printf '%s\n' "$dest/$BRAND_APP/Contents/MacOS/rt"
 }
 
 # vm_ssh/vm_scp/vm_ssh_pw exit the whole script on failure — preconditions only.

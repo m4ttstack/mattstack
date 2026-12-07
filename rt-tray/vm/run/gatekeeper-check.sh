@@ -163,7 +163,7 @@ vm_dismiss_setup_assistant "$RUN_VM"
 "$VM_ROOT/run/host/capture.sh" "$RUN_VM" "$VM_RUN_DIR/screenshots/00-booted.png" || true
 
 vm_phase_begin stage
-cp -R "$VM_ROOT/run/guest" "$VM_RUN_DIR/in/guest"
+cp -R "$VM_ROOT/run/guest" "$VM_RUN_DIR/in/guest"; vm_brand_env > "$VM_RUN_DIR/in/guest/brand.env"
 chmod -R a+rX "$VM_RUN_DIR/in/guest"
 vm_ssh "$VM_TESTER_USER" "$RUN_VM" "rm -rf '$STAGE' && mkdir -p '$STAGE'"
 if [ -n "$DMG" ]; then

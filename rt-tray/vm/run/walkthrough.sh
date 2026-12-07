@@ -4,7 +4,7 @@ set -uo pipefail
 source "$(cd "$(dirname "$0")/.." && pwd)/lib/common.sh"
 
 usage() { sed -n '2p' "$0"; cat <<'EOF'
-usage: walkthrough.sh --ver <14|15|26> (--dmg <path> | --app <mattstack.app>)
+usage: walkthrough.sh --ver <14|15|26> (--dmg <path> | --app <app bundle>)
          [--scenario create|join|headless|solo] [--team-slug vmtest] [--pat-env MATTSTACK_VMTEST_PAT]
          [--invite-code-file <p>] [--team-remote <url> (solo scenario: runs the team-upgrade phase)] [--forge github|gitlab] [--update-dir <dir>] [--update-version <v>]
          [--fresh-team-repo] [--mint-rt <rt>] [--decline-trust] [--no-quarantine] [--no-graphics] [--keep] [--dry-run] [--verify-golden]
@@ -155,7 +155,7 @@ mint_resolve_rt() {
   MINT_MOUNT=$(mktemp -d "${TMPDIR:-/tmp}/vm-mint-dmg.XXXXXX")
   hdiutil attach "$DMG" -nobrowse -quiet -readonly -mountpoint "$MINT_MOUNT" >/dev/null 2>&1 \
     || { rmdir "$MINT_MOUNT"; MINT_MOUNT=""; MINT_REFUSAL="could not attach $DMG to read its rt; pass --mint-rt"; return 1; }
-  RT_FOR_MINT="$MINT_MOUNT/mattstack.app/Contents/MacOS/rt"
+  RT_FOR_MINT="$MINT_MOUNT/$BRAND_APP/Contents/MacOS/rt"
 }
 mint_detach() {
   case "$MINT_ZIP_DIR" in */vm-mint-zip.*) rm -rf "$MINT_ZIP_DIR";; esac
@@ -218,7 +218,7 @@ collect_logs() {
   vm_ssh_try "$VM_TESTER_USER" "$RUN_VM" 'lsof -nP -iTCP -sTCP:LISTEN 2>/dev/null' > "$VM_RUN_DIR/logs/guest-listeners.txt" 2>/dev/null || true
   vm_ssh_try "$VM_TESTER_USER" "$RUN_VM" 'ps auxww 2>/dev/null' > "$VM_RUN_DIR/logs/guest-ps.txt" 2>/dev/null || true
   vm_ssh_try "$VM_TESTER_USER" "$RUN_VM" 'tar -C "$HOME" -czf - .mattstack/rt/logs .mattstack/deck/logs Library/Logs/mattstack 2>/dev/null' > "$VM_RUN_DIR/logs/guest-home-logs.tgz" 2>/dev/null || true
-  vm_ssh_try "$VM_TESTER_USER" "$RUN_VM" 'log show --last 45m --predicate '"'"'process == "mattstack" OR process == "rt" OR subsystem CONTAINS "com.mattstack" OR process == "smd" OR process == "backgroundtaskmanagementd"'"'"' --style compact 2>/dev/null | tail -5000' > "$VM_RUN_DIR/logs/guest-unified.log" 2>/dev/null || true
+  vm_ssh_try "$VM_TESTER_USER" "$RUN_VM" "log show --last 45m --predicate 'process == \"$APP_EXE\" OR process == \"rt\" OR subsystem CONTAINS \"com.mattstack\" OR process == \"smd\" OR process == \"backgroundtaskmanagementd\"' --style compact 2>/dev/null | tail -5000" > "$VM_RUN_DIR/logs/guest-unified.log" 2>/dev/null || true
   vm_ssh_try "$VM_TESTER_USER" "$RUN_VM" 'launchctl print gui/$(id -u) 2>/dev/null | grep -iE "mattstack|com\.rt\." ' > "$VM_RUN_DIR/logs/guest-launchctl-grep.txt" 2>/dev/null || true
   # A dropped session shows the host nothing but silence; sshd's side of it is
   # only in the guest's log, and it may predate the last 45 minutes.
@@ -250,7 +250,7 @@ approve_watcher() {
     echo "no mint HOME (not a --fresh-team-repo join): the team's owner must approve it by hand on their Mac: rt team members sync, then rt team publish" >> "$VM_RUN_DIR/logs/approve.log"
     : > "$VM_RUN_DIR/in/join-approve.manual"; return
   fi
-  key=$(vm_ssh_try "$VM_TESTER_USER" "$RUN_VM" "/Applications/mattstack.app/Contents/Helpers/jq -r '.agePublicKey // empty' \$HOME/.mattstack/rt/teams/$SLUG.json" 2>>"$VM_RUN_DIR/logs/approve.log")
+  key=$(vm_ssh_try "$VM_TESTER_USER" "$RUN_VM" "/Applications/$BRAND_APP/Contents/Helpers/jq -r '.agePublicKey // empty' \$HOME/.mattstack/rt/teams/$SLUG.json" 2>>"$VM_RUN_DIR/logs/approve.log")
   if VM_MINT_TOKEN="${!PAT_ENV:-}" bash "$VM_ROOT/run/host/approve-join.sh" --rt "$RT_FOR_MINT" --home "$MINT_HOME" --slug "$SLUG" \
       ${FORGE:+--forge "$FORGE"} ${key:+--key "$key"} >>"$VM_RUN_DIR/logs/approve.log" 2>&1; then
     : > "$VM_RUN_DIR/in/join-approve.done"
@@ -290,19 +290,19 @@ if [ "$DRY" = 0 ]; then
   [ -f "$VM_SSH_KEY" ] || { vm_phase_end preflight fail "no ssh key at $VM_SSH_KEY (built by build-golden.sh)"; exit 1; }
 fi
 if [ -z "$DMG" ]; then
-  DMG="$VM_RUN_DIR/in/mattstack.dmg"
+  DMG="$VM_RUN_DIR/in/$BRAND_NAME.dmg"
   [ "$DRY" = 1 ] || "$VM_ROOT/run/make-dmg.sh" "$APP" "$DMG" || { vm_phase_end preflight fail "make-dmg failed"; exit 1; }
 fi
 [ "$DRY" = 1 ] || [ -f "$DMG" ] || { vm_phase_end preflight fail "no dmg at $DMG"; exit 1; }
 if [ "$DRY" = 0 ]; then
-  cp "$DMG" "$VM_RUN_DIR/in/mattstack.dmg" 2>/dev/null || true
-  T=$(mktemp -d); hdiutil attach "$DMG" -nobrowse -quiet -mountpoint "$T/m" && APP_VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$T/m/mattstack.app/Contents/Info.plist" 2>/dev/null); hdiutil detach "$T/m" -quiet 2>/dev/null; rm -rf "$T"
+  cp "$DMG" "$VM_RUN_DIR/in/$BRAND_NAME.dmg" 2>/dev/null || true
+  T=$(mktemp -d); hdiutil attach "$DMG" -nobrowse -quiet -mountpoint "$T/m" && APP_VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$T/m/$BRAND_APP/Contents/Info.plist" 2>/dev/null); hdiutil detach "$T/m" -quiet 2>/dev/null; rm -rf "$T"
 fi
 if [ -n "$UPD" ]; then
-  if [ ! -f "$UPD/appcast.xml" ] || ! ls "$UPD"/mattstack-*.zip >/dev/null 2>&1 || [ -z "$UPDV" ]; then
-    vm_phase_end preflight fail "--update-dir needs appcast.xml + mattstack-<v>.zip and --update-version"; exit 1; fi
+  if [ ! -f "$UPD/appcast.xml" ] || ! ls "$UPD"/"$BRAND_NAME"-*.zip >/dev/null 2>&1 || [ -z "$UPDV" ]; then
+    vm_phase_end preflight fail "--update-dir needs appcast.xml + $BRAND_NAME-<v>.zip and --update-version"; exit 1; fi
   if [ "$DRY" = 0 ]; then
-    mkdir -p "$VM_RUN_DIR/in/update"; cp "$UPD"/appcast.xml "$UPD"/mattstack-*.zip "$VM_RUN_DIR/in/update/"
+    mkdir -p "$VM_RUN_DIR/in/update"; cp "$UPD"/appcast.xml "$UPD"/"$BRAND_NAME"-*.zip "$VM_RUN_DIR/in/update/"
     bun build --compile "$VM_ROOT/run/helpers/appcast-server.ts" --outfile "$VM_RUN_DIR/in/update/appcast-server" >/dev/null 2>&1 || { vm_phase_end preflight fail "bun build --compile appcast-server failed"; exit 1; }
   fi
 fi
@@ -405,7 +405,7 @@ if [ "$FRESH_REPO" = 1 ] && [ "$DRY" = 0 ]; then
 fi
 if [ "$SCENARIO" != headless ] && [ -z "${!PAT_ENV:-}" ]; then vm_warn "\$$PAT_ENV empty — the forge account row cannot be connected; the screens phase will fail there if the app shows it"; fi
 if [ "$SCENARIO" = solo ] && [ -n "$TEAM_REMOTE" ] && [ -z "${!PAT_ENV:-}" ]; then vm_warn "\$$PAT_ENV empty; the team-upgrade phase needs the token to connect the forge row"; fi
-cp -R "$VM_ROOT/run/guest" "$VM_RUN_DIR/in/guest"; cp "$VM_ROOT/../../scripts/e2e-cleanroom.sh" "$VM_RUN_DIR/in/guest/" 2>/dev/null || true
+cp -R "$VM_ROOT/run/guest" "$VM_RUN_DIR/in/guest"; vm_brand_env > "$VM_RUN_DIR/in/guest/brand.env"; cp "$VM_ROOT/../../scripts/e2e-cleanroom.sh" "$VM_RUN_DIR/in/guest/" 2>/dev/null || true
 START_BIN="$GUEST_BIN"
 if [ -n "$START_REF" ]; then
   mkdir -p "$VM_RUN_DIR/in/start-src"
@@ -477,7 +477,7 @@ else vm_phase_end boot fail "ssh as tester never came up$([ "$TRUSTED" = 0 ] && 
 
 # ── stage ────────────────────────────────────────────────────────────────────
 vm_phase_begin stage
-vm_ssh_try "$VM_TESTER_USER" "$RUN_VM" "mkdir -p $GUEST_BIN && cp -R '$GUEST_RUN/in/guest/.' $GUEST_BIN/ && chmod +x $GUEST_BIN/*.sh && if [ -f $GUEST_BIN/bun ]; then mkdir -p \$HOME/.bun/bin && mv $GUEST_BIN/bun \$HOME/.bun/bin/bun && chmod +x \$HOME/.bun/bin/bun; fi && test -f '$GUEST_RUN/in/mattstack.dmg' && touch '$GUEST_RUN/logs/.write-probe' && rm -f '$GUEST_RUN/logs/.write-probe'"
+vm_ssh_try "$VM_TESTER_USER" "$RUN_VM" "mkdir -p $GUEST_BIN && cp -R '$GUEST_RUN/in/guest/.' $GUEST_BIN/ && chmod +x $GUEST_BIN/*.sh && if [ -f $GUEST_BIN/bun ]; then mkdir -p \$HOME/.bun/bin && mv $GUEST_BIN/bun \$HOME/.bun/bin/bun && chmod +x \$HOME/.bun/bin/bun; fi && test -f '$GUEST_RUN/in/$BRAND_NAME.dmg' && touch '$GUEST_RUN/logs/.write-probe' && rm -f '$GUEST_RUN/logs/.write-probe'"
 rc=$?
 if [ "$rc" -eq 0 ]; then vm_phase_end stage pass
 else vm_phase_end stage fail "$(vm_fail_reason "$rc" "" "virtiofs share not readable/writable by tester in guest")"; exit 1; fi
@@ -485,7 +485,7 @@ else vm_phase_end stage fail "$(vm_fail_reason "$rc" "" "virtiofs share not read
 # ── install (admin copies) + launch (tester) ─────────────────────────────────
 vm_phase_begin install
 QFLAG=--quarantine; [ "$QUAR" = 0 ] && QFLAG=--no-quarantine
-vm_ssh_try "$VM_ADMIN_USER" "$RUN_VM" "GUEST_RUN='$GUEST_RUN' bash '$GUEST_RUN/in/guest/install-app.sh' copy '$GUEST_RUN/in/mattstack.dmg' $QFLAG" >>"$VM_RUN_DIR/logs/install.log" 2>&1
+vm_ssh_try "$VM_ADMIN_USER" "$RUN_VM" "GUEST_RUN='$GUEST_RUN' bash '$GUEST_RUN/in/guest/install-app.sh' copy '$GUEST_RUN/in/$BRAND_NAME.dmg' $QFLAG" >>"$VM_RUN_DIR/logs/install.log" 2>&1
 rc=$?
 if [ "$rc" -eq 0 ]; then vm_phase_end install pass
 else vm_phase_end install fail "$(vm_fail_reason "$rc" "$VM_RUN_DIR/logs/install.log" "copy failed (logs/install.log)")"; exit 1; fi
@@ -552,7 +552,7 @@ if [ "$SCENARIO" = headless ]; then
   # The golden is gitless by design, so post-install blocks on tool.clt.
   # Drive the headless CLT install first, as admin — softwareupdate needs
   # an admin user; ~2 min, idempotent when CLT is already present.
-  vm_ssh_try "$VM_ADMIN_USER" "$RUN_VM" "/Applications/mattstack.app/Contents/MacOS/rt tools install apple-clt" >>"$VM_RUN_DIR/logs/clt.log" 2>&1
+  vm_ssh_try "$VM_ADMIN_USER" "$RUN_VM" "/Applications/$BRAND_APP/Contents/MacOS/rt tools install apple-clt" >>"$VM_RUN_DIR/logs/clt.log" 2>&1
   rc=$?
   [ "$rc" -eq 0 ] || { vm_phase_end screens fail "$(vm_fail_reason "$rc" "$VM_RUN_DIR/logs/clt.log" "headless CLT install failed (logs/clt.log)")"; exit 1; }
   # Quit the app for the recipe: app-needs ride the app's own stdout pipe
@@ -560,15 +560,15 @@ if [ "$SCENARIO" = headless ]; then
   # on services.register until it times out — with the app absent the step
   # degrades and `rt daemon install` covers registration (CI's proven path).
   # Relaunched below before the assert phase, which expects the tray up.
-  vm_ssh_try "$VM_TESTER_USER" "$RUN_VM" "osascript -e 'tell application \"mattstack\" to quit' 2>/dev/null; sleep 2; pkill -x mattstack 2>/dev/null; true" >>"$VM_RUN_DIR/logs/screens.log" 2>&1
+  vm_ssh_try "$VM_TESTER_USER" "$RUN_VM" "osascript -e 'tell application \"$BRAND_DISPLAY\" to quit' 2>/dev/null; sleep 2; pkill -x $APP_EXE 2>/dev/null; true" >>"$VM_RUN_DIR/logs/screens.log" 2>&1
   # An ssh session's login keychain is locked, unlike the GUI session a real
   # install runs in — home.init's age-key store needs it open.
-  vm_ssh_try "$VM_TESTER_USER" "$RUN_VM" "security unlock-keychain -p '$VM_TESTER_PASS' ~/Library/Keychains/login.keychain-db && GUEST_RUN='$GUEST_RUN' bash $GUEST_BIN/e2e-cleanroom.sh --app /Applications/mattstack.app --allow-existing-install --artifacts-dir '$GUEST_RUN/logs/cleanroom'" >>"$VM_RUN_DIR/logs/screens.log" 2>&1
+  vm_ssh_try "$VM_TESTER_USER" "$RUN_VM" "security unlock-keychain -p '$VM_TESTER_PASS' ~/Library/Keychains/login.keychain-db && GUEST_RUN='$GUEST_RUN' bash $GUEST_BIN/e2e-cleanroom.sh --app /Applications/$BRAND_APP --allow-existing-install --artifacts-dir '$GUEST_RUN/logs/cleanroom'" >>"$VM_RUN_DIR/logs/screens.log" 2>&1
   rc=$?
   if [ "$rc" -eq 0 ]; then vm_phase_end screens pass "headless: scripts/e2e-cleanroom.sh in guest"
   else vm_phase_end screens fail "$(vm_fail_reason "$rc" "$VM_RUN_DIR/logs/screens.log" "headless recipe failed (logs/screens.log)")"; fi
   # The assert phase expects the tray up; relaunch what the recipe quit.
-  vm_ssh_try "$VM_TESTER_USER" "$RUN_VM" "open -a /Applications/mattstack.app; sleep 8" >>"$VM_RUN_DIR/logs/screens.log" 2>&1 || true
+  vm_ssh_try "$VM_TESTER_USER" "$RUN_VM" "open -a /Applications/$BRAND_APP; sleep 8" >>"$VM_RUN_DIR/logs/screens.log" 2>&1 || true
 else
   CODE_ARG=""; [ -n "$CODE_FILE" ] && { cp "$CODE_FILE" "$VM_RUN_DIR/in/invite-code.txt"; CODE_ARG="--invite-code-file '$GUEST_RUN/in/invite-code.txt'"; }
   # Job control hands a background job the walkthrough's stdin, a terminal

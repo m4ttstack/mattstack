@@ -160,3 +160,5 @@ plugins/mattstack/docs/pre-release/2026-08-31-bundle-night.md:Ledger of the over
 plugins/mattstack/docs/pre-release/2026-08-31-dependency-audit.md:# mattstack estate dependency audit and normalization ledger
 plugins/mattstack/docs/pre-release/2026-08-31-dependency-audit.md:token. Both live in Bitwarden item "mattstack secrets" (fields
 plugins/mattstack/docs/pre-release/2026-08-31-dependency-audit.md:"npm mattstack read/write token", "npm mattstack read only token").
+# the Mac runners' registered names, which the installer and uninstaller match
+docs/ci.md:Each Mac names its runners after itself, `mattstack-<LocalHostName>-<n>`
