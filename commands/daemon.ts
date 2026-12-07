@@ -57,7 +57,7 @@ import { loadRepoIndex } from "../lib/repo-index.ts";
 import { createProjectMRs } from "../lib/daemon/project-mrs-store.ts";
 import { getStateDb } from "../lib/state/index.ts";
 import { timeAgo } from "../lib/tui/utils/label.ts";
-import { trayAppPath, devTrayAppPath, TRAY_APP_NAME, tmpDir } from "../lib/rt-paths.ts";
+import { trayAppPath, devTrayAppPath, tmpDir } from "../lib/rt-paths.ts";
 import { brand } from "../packages/brand/src/index.ts";
 
 // ─── Flavor identity ─────────────────────────────────────────────────────────
@@ -153,10 +153,10 @@ export async function install(_args: string[] = []): Promise<void> {
 
   const trayResult = await trayQuery("/daemon/start", "POST");
   if (trayResult?.ok) {
-    out.print(out.line("done", `${TRAY_APP_NAME} is starting the daemon`));
+    out.print(out.line("done", `${brand.displayName} is starting the daemon`));
   } else {
     out.print(
-      out.line("needs-you", `${TRAY_APP_NAME} is not open`, "open it to finish"),
+      out.line("needs-you", `${brand.displayName} is not open`, "open it to finish"),
       out.callout("next", out.cmd(`open "${flavorHintPath(flavor)}"`)),
     );
   }
@@ -170,7 +170,7 @@ export async function install(_args: string[] = []): Promise<void> {
   });
 
   if (connected) {
-    out.print(out.line("done", "Installed the daemon", `${TRAY_APP_NAME} keeps it running`));
+    out.print(out.line("done", "Installed the daemon", `${brand.displayName} keeps it running`));
   } else {
     const trayStatus = await trayQuery("/daemon/status", "GET");
     const smStatus = trayStatus?.ok ? (trayStatus as any).status : "unknown";
@@ -179,13 +179,13 @@ export async function install(_args: string[] = []): Promise<void> {
 
     if (smStatus === "requiresApproval") {
       out.print(
-        out.line("needs-you", "macOS needs your approval to run it in the background", `System Settings is open at Login Items: allow ${TRAY_APP_NAME}`),
+        out.line("needs-you", "macOS needs your approval to run it in the background", `System Settings is open at Login Items: allow ${brand.displayName}`),
         out.callout("next", out.cmd("rt daemon start")),
       );
       try { execSync("open 'x-apple.systempreferences:com.apple.LoginItems-Settings.extension'", { stdio: "pipe" }); } catch { /* */ }
     } else if (smStatus === "notFound") {
       out.fail({
-        title: `The daemon is missing from ${TRAY_APP_NAME}`,
+        title: `The daemon is missing from ${brand.displayName}`,
         why: "The app install looks incomplete.",
         next: out.cmd("rt --post-install"),
       });
@@ -203,10 +203,10 @@ export async function uninstall(): Promise<void> {
   // 1. Ask tray to unregister the SMAppService agent (stops launchd supervision).
   const result = await trayQuery("/daemon/stop", "POST");
   if (result?.ok) {
-    out.print(out.line("done", `Turned the daemon off in ${TRAY_APP_NAME}`));
+    out.print(out.line("done", `Turned the daemon off in ${brand.displayName}`));
     await Bun.sleep(500);
   } else {
-    out.print(out.line("warn", `${TRAY_APP_NAME} is not open`, "the daemon may still be turned on"));
+    out.print(out.line("warn", `${brand.displayName} is not open`, "the daemon may still be turned on"));
   }
 
   // 2. Remove any legacy launchd plist.
@@ -267,11 +267,11 @@ export async function start(): Promise<void> {
   }
   const result = await trayQuery("/daemon/start", "POST");
   if (result && !result.ok) {
-    out.fail({ title: `${TRAY_APP_NAME} could not start the daemon`, next: out.cmd("rt daemon logs") });
+    out.fail({ title: `${brand.displayName} could not start the daemon`, next: out.cmd("rt daemon logs") });
     return;
   }
   if (!result) {
-    out.print(out.line("needs-you", `${TRAY_APP_NAME} is not open`), out.callout("next", out.cmd(`open "${flavorHintPath(flavor)}"`)));
+    out.print(out.line("needs-you", `${brand.displayName} is not open`), out.callout("next", out.cmd(`open "${flavorHintPath(flavor)}"`)));
     return;
   }
   const up = (await withTransientStep(`Starting the ${flavor} daemon`, pollForDaemonUp)) || (await withTransientStep("It has not answered yet; restarting it", async () => {
@@ -314,7 +314,7 @@ export async function stop(): Promise<void> {
   const flavor = processFlavor();
   const result = await trayQuery("/daemon/stop", "POST");
   if (result && !result.ok) {
-    out.fail({ title: `${TRAY_APP_NAME} could not stop the daemon`, why: "It may still be turned on.", next: out.cmd("rt daemon logs") });
+    out.fail({ title: `${brand.displayName} could not stop the daemon`, why: "It may still be turned on.", next: out.cmd("rt daemon logs") });
     return;
   }
   if (result?.ok) {
@@ -329,7 +329,7 @@ export async function stop(): Promise<void> {
     out.print(out.line("done", `Stopped the ${flavor} daemon`));
     return;
   }
-  out.print(out.line("skipped", `${TRAY_APP_NAME} is not open, so nothing is running to stop`));
+  out.print(out.line("skipped", `${brand.displayName} is not open, so nothing is running to stop`));
 }
 
 /** Test seam: the poll cadence for restart's pid-turnover wait. */
@@ -352,7 +352,7 @@ export async function restart(): Promise<void> {
   const baselineUnknown = sockPresent && !before?.pid;
   const result = await trayQuery("/daemon/restart", "POST");
   if (result && !result.ok) {
-    out.fail({ title: `${TRAY_APP_NAME} could not restart the daemon`, next: out.cmd("rt daemon logs") });
+    out.fail({ title: `${brand.displayName} could not restart the daemon`, next: out.cmd("rt daemon logs") });
     return;
   }
   // The tray replies after the op completes, so a slow op can outlive the
@@ -361,7 +361,7 @@ export async function restart(): Promise<void> {
   // the same TRAY_SOCK_PATH trayQuery itself gates on, so "no reply" and
   // "no tray" can never disagree about which socket they mean.
   if (!result && !existsSync(TRAY_SOCK_PATH)) {
-    out.print(out.line("needs-you", `${TRAY_APP_NAME} is not open`), out.callout("next", out.cmd(`open "${flavorHintPath(flavor)}"`)));
+    out.print(out.line("needs-you", `${brand.displayName} is not open`), out.callout("next", out.cmd(`open "${flavorHintPath(flavor)}"`)));
     return;
   }
   const polled = await withTransientStep(`Restarting the ${flavor} daemon`, async () => {

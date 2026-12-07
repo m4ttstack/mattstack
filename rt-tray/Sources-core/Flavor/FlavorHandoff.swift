@@ -106,7 +106,7 @@ public enum FlavorStandDownCopy {
     public static let takeoverFailedTitle = "The switch didn't finish"
 
     public static let devTakeoverUnavailable =
-        "\(Brand.devName).app can't find its rt checkout, so it can't switch this Mac to dev. "
+        "\(FlavorIdentity.bundleName(ofFlavor: "dev")) can't find its rt checkout, so it can't switch this Mac to dev. "
             + "From your rt checkout, run: bun run cli.ts flavor takeover dev"
 
     public static func stuckHolderTitle(holderFlavor: String) -> String {
@@ -128,13 +128,13 @@ public enum FlavorStandDownCopy {
 /// itself because it was opened by hand.
 public enum FlavorSwitchCopy {
     public static func buttonTitle(isDevBuild: Bool) -> String {
-        isDevBuild ? "Switch to \(Brand.name).app" : "Switch to the dev app"
+        isDevBuild ? "Switch to \(FlavorIdentity.bundleName(ofFlavor: "prod"))" : "Switch to the dev app"
     }
 
     public static func caption(isDevBuild: Bool) -> String {
         isDevBuild
-            ? "This is the dev app (\(Brand.devName).app), running rt from source."
-            : "This is the installed app (\(Brand.name).app)."
+            ? "This is the dev app (\(FlavorIdentity.bundleName(ofFlavor: "dev"))), running rt from source."
+            : "This is the installed app (\(FlavorIdentity.bundleName(ofFlavor: "prod")))."
     }
 
     public static func confirmTitle(isDevBuild: Bool) -> String {

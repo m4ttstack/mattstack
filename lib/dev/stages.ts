@@ -5,8 +5,9 @@ import type { ChosenDevRelease, DevSeams, StageEnding, StageIO } from "./seams.t
 import { compareVersions, installCommandFor, probeDevTools, type DevPins, type DevToolStatus } from "./tools.ts";
 import { brand } from "../../packages/brand/src/index.ts";
 
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const SOURCE_REMOTE = new RegExp(
-  `github\\.com[:/]${brand.repo.owner}\\/(${brand.acceptedRepoNames.join("|")})(\\.git)?\\/?$`,
+  `github\\.com[:/]${escapeRegExp(brand.repo.owner)}\\/(${brand.acceptedRepoNames.map(escapeRegExp).join("|")})(\\.git)?\\/?$`,
   "i"
 );
 

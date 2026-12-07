@@ -106,6 +106,8 @@ const BUILT = /TRAY_APP_NAME\}?\s*\+?\s*["'`]?\.app/;
 /** The single-name constants: a lookup through one finds only that name. */
 const CONSTANT = /\b(?:DEV_)?TRAY_APP_BUNDLE\b(?!S)|\b(?:PROD|DEV)_APP_PATH\b/;
 const isLookup = (code: string) => BUILT.test(code) || CONSTANT.test(code);
+/** The executable's name interpolated into a sentence, not built into a bundle name. */
+const SAYS_EXECUTABLE = /\$\{(?:DEV_)?TRAY_APP_NAME\}(?!\s*\.app)/;
 const isImport = (code: string) => /^\s*(import|export)\s.*\bfrom\s/.test(code) || /^\s*import\s/.test(code);
 const isComment = (code: string) => /^\s*(\/\/|\*|\/\*)/.test(code);
 
@@ -139,12 +141,13 @@ function lookups(): { path: string; line: number; code: string }[] {
       const m = /^([^:]+):(\d+):(.*)$/.exec(raw)!;
       return { path: m[1]!, line: Number(m[2]), code: m[3]! };
     })
-    .filter((h) => !isComment(h.code) && !isImport(h.code) && isLookup(h.code));
+    .filter((h) => !isComment(h.code) && !isImport(h.code) && (isLookup(h.code) || SAYS_EXECUTABLE.test(h.code)));
 }
 
 describe("installed apps are found by every name", () => {
   test("no source finds the app through a single-name constant", () => {
     const offenders = lookups()
+      .filter((h) => isLookup(h.code))
       .filter((h) => !LOOKUPS_ALLOWED.some((a) => a.path === h.path && h.code.includes(a.contains)))
       .map((h) => `${h.path}:${h.line}: ${h.code.trim()}`);
     expect(offenders).toEqual([]);
@@ -153,6 +156,13 @@ describe("installed apps are found by every name", () => {
   test("every lookup allowlist entry still matches a line", () => {
     const found = lookups();
     expect(LOOKUPS_ALLOWED.filter((a) => !found.some((h) => h.path === a.path && h.code.includes(a.contains))).map((a) => a.contains)).toEqual([]);
+  });
+
+  test("no copy says the executable's name, which a rename keeps: copy reads brand.displayName", () => {
+    const offenders = lookups()
+      .filter((h) => SAYS_EXECUTABLE.test(h.code))
+      .map((h) => `${h.path}:${h.line}: ${h.code.trim()}`);
+    expect(offenders).toEqual([]);
   });
 
   test("the lookup rule catches the constant shapes and leaves the every-name lists alone", () => {

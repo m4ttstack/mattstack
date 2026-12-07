@@ -74,7 +74,7 @@ struct UninstallPane: View {
                         progress.append("\(titles[id] ?? id): \(Brand.displayName) is doing this part…")
                     case .done(let ok, let failedStep):
                         if ok {
-                            progress.append("done — \(Brand.displayName) will quit now")
+                            progress.append("done. \(Brand.displayName) will quit now")
                             env.onQuitForUninstall()
                         } else {
                             let id = failedStep ?? ""

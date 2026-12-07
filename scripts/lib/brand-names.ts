@@ -54,13 +54,16 @@ const inside = (spans: Span[], start: number, end: number) => spans.some(([a, b]
 
 function tokens(line: string, word: string): number[] {
   const out: number[] = [];
-  const re = new RegExp(`(?<![A-Za-z0-9_])${escape(word)}(?![A-Za-z0-9_])`, "gi");
+  // `%2F` is an encoded `/`, so a token may follow it.
+  const re = new RegExp(`(?:(?<![A-Za-z0-9_])|(?<=%2F))${escape(word)}(?![A-Za-z0-9_])`, "gi");
   for (const m of line.matchAll(re)) out.push(m.index);
   return out;
 }
 
+/** Right after `<owner>/`, or `<owner>%2F` in a URL-encoded repo identity. */
 function afterOwner(line: string, index: number, owner: string): boolean {
-  return line.slice(0, index).toLowerCase().endsWith(`${owner.toLowerCase()}/`);
+  const before = line.slice(0, index).toLowerCase();
+  return before.endsWith(`${owner.toLowerCase()}/`) || before.endsWith(`${owner.toLowerCase()}%2f`);
 }
 
 export function nameHits(line: string, names: readonly string[], owner: string): { name: string; index: number }[] {

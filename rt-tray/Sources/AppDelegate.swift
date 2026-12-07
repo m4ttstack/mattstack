@@ -854,7 +854,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
     private func showMoveToApplicationsAlert() {
         let alert = NSAlert()
         alert.messageText = "Move \(Brand.displayName) to Applications"
-        alert.informativeText = "\(Brand.displayName) is running from a disk image or a temporary location, so it can't register its background services. Drag \(Brand.name).app to /Applications (or ~/Applications) and open it from there."
+        alert.informativeText = "\(Brand.displayName) is running from a disk image or a temporary location, so it can't register its background services. Drag \(FlavorIdentity.bundleName(ofFlavor: "prod")) to /Applications (or ~/Applications) and open it from there."
         alert.addButton(withTitle: "Quit")
         alert.runModal()
         NSApp.terminate(nil)
