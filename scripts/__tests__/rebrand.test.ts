@@ -20,7 +20,7 @@ test("the rebrand regenerates the settings schema lock, whose descriptions read 
 });
 
 test("the rebrand rebuilds the plugins' hook bundles, which carry the brand", () => {
-  expect(GENERATORS).toContainEqual(["scripts/mods/build.ts", "build"]);
+  expect(GENERATORS).toContainEqual(["scripts/mods/build.ts", "build", "--no-validate"]);
 });
 
 describe("planBrandEdit", () => {

@@ -20,7 +20,7 @@ export const GENERATORS: readonly string[][] = [
   ["scripts/gen-brand-assets.ts"],
   ["scripts/gen-splash-horse.ts"],
   ["cli.ts", "settings", "schema", "lock"],
-  ["scripts/mods/build.ts", "build"],
+  ["scripts/mods/build.ts", "build", "--no-validate"],
 ];
 
 /** The brand file after a rename: the new name or repo becomes current, the old one moves to the previous list. */
