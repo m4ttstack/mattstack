@@ -1,31 +1,7 @@
-apps/board/scripts/setup.ts:'mattstack.integrations'
 apps/board/src/client/board/support/HelpForm.tsx:<span>Goes through mattstack's relay</span>
-apps/board/src/config.ts:'mattstack.roster',
-apps/board/src/config.ts:: "the team's forge host in mattstack.integrations";
-apps/board/src/config.ts:const all = boardSetting<StoredMember[]>('mattstack.roster', resolve);
-apps/board/src/config.ts:const directory = read<TeamDirectory>('mattstack.directory');
-apps/board/src/config.ts:const full = boardSetting<RosterEntry[]>('mattstack.roster', resolve);
-apps/board/src/config.ts:for (const m of boardSetting<StoredMember[]>('mattstack.roster', resolve)) {
-apps/board/src/config.ts:forge: read<{ forge?: unknown }>('mattstack.integrations')?.forge,
-apps/board/src/config.ts:return boardSetting<StoredMember[]>('mattstack.roster', resolve).flatMap(m =>
 apps/board/src/herdr.ts:"herdr isn't installed. Open mattstack Setup to install it"
 apps/board/src/peer/invite.ts:message: `that invite is for another switchboard; mattstack only uses ${relayUrl.replace(/\/+$/, '')}`,
 apps/board/src/peer/ready-notice.ts:return { ok: true, note: 'no teammates on mattstack' };
-apps/board/src/server.ts:scheme: getSetting<string>('mattstack.colorScheme').value,
-apps/board/src/server.ts:setSetting('mattstack.colorScheme', scheme, 'machine');
-apps/boxscore/docs/superpowers/design/boxscore-ui/Settings.dc.html:<div style="min-width: 0"><div style="font-size: 11.2px; color: var(--tk-muted-text); margin-bottom: 3px">The people every mattstack app scores, lists, and routes to. Shared with the board.</div><div class="num" style="font-size: 11.2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">7 members</div><div class="paper" style="margin-top: 7.2px; overflow: hidden">
-apps/boxscore/docs/superpowers/design/boxscore-ui/Settings.dc.html:<div><div style="font-size: 12.16px; font-weight: 600">GitLab host</div><div style="font-size: 10.56px; color: var(--tk-muted)">mattstack.integrations · forge.host</div></div>
-apps/boxscore/docs/superpowers/design/boxscore-ui/Settings.dc.html:<div><div style="font-size: 12.16px; font-weight: 600">Linear team</div><div style="font-size: 10.56px; color: var(--tk-muted)">mattstack.integrations · linear.teamKey</div></div>
-apps/boxscore/docs/superpowers/design/boxscore-ui/Settings.dc.html:<div><div style="font-size: 12.16px; font-weight: 600">Roster</div><div style="font-size: 10.56px; color: var(--tk-muted)">mattstack.roster</div></div>
-apps/boxscore/docs/superpowers/design/boxscore-ui/build.mjs:row("GitLab host", "mattstack.integrations · forge.host", "Where merge requests are fetched from.", "https://gitlab.com", scope("team", "team store"), "", false) +
-apps/boxscore/docs/superpowers/design/boxscore-ui/build.mjs:row("Linear team", "mattstack.integrations · linear.teamKey", "Only tickets with this prefix count toward delivery.", "ACME", scope("team", "team store"), "", false) +
-apps/boxscore/docs/superpowers/design/boxscore-ui/build.mjs:row("Roster", "mattstack.roster", "The people every mattstack app scores, lists, and routes to. Shared with the board.", "7 members", scope("team", "team store"), rosterPanel) +
-apps/boxscore/scripts/import-legacy-settings.ts:getOrgSetting<Integrations>('mattstack.integrations') ?? {};
-apps/boxscore/scripts/import-legacy-settings.ts:getSetting<RosterEntry[] | undefined>('mattstack.roster').value ?? [];
-apps/boxscore/scripts/import-legacy-settings.ts:key: 'mattstack.integrations',
-apps/boxscore/scripts/import-legacy-settings.ts:key: 'mattstack.roster',
-apps/boxscore/src/server/config/index.ts:const integrations = read<Integrations>('mattstack.integrations') ?? {};
-apps/boxscore/src/server/config/index.ts:orgRoster: rosterEntries(read<unknown>('mattstack.roster')),
 apps/chat/design/artboards/Close.dc.html:<div class="dm2 hover"><div class="row" style="gap: 4px;"><span class="pair" style="flex: 1;"><span class="truncate sm" style="font-weight: 600;">jay</span><span class="arrows">↔</span><span class="truncate sm" style="font-weight: 600;">max</span></span><span class="unread" aria-label="3 unread">3</span><button class="close" aria-label="Close jay ↔ max"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div><span class="doing">Boxscore mattstack integration ↔ rt</span></div>
 apps/chat/design/artboards/Close.dc.html:<div class="dm2"><div class="row" style="gap: 4px;"><span class="pair" style="flex: 1;"><span class="truncate sm" style="font-weight: 600;">jay</span><span class="arrows">↔</span><span class="truncate sm" style="font-weight: 600;">max</span></span><span class="unread" aria-label="3 unread">3</span></div><span class="doing">Boxscore mattstack integration ↔ rt</span></div>
 apps/chat/design/artboards/DaemonDown.dc.html:<div class="card2"><div class="row" style="gap: 7.2px;"><span class="h hpill" style="color: var(--cyan); background: color-mix(in srgb, var(--cyan) var(--wash), transparent); font-size: 12.16px; font-weight: 600;"><svg class="sprite" viewBox="0 0 10 10" fill="var(--cyan)" aria-hidden="true"><rect x="0" y="0" width="2" height="2"/><rect x="8" y="0" width="2" height="2"/><rect x="0" y="2" width="2" height="2"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="2" width="2" height="2"/><rect x="6" y="2" width="2" height="2"/><rect x="4" y="4" width="2" height="2"/><rect x="0" y="6" width="2" height="2"/><rect x="8" y="6" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="6" y="8" width="2" height="2"/><rect x="4" y="8" width="2" height="2"/></svg><span>max</span></span><span class="xs muted truncate" style="flex: none;"><span style="font-size: 12px; margin: 0 3px;">•</span>rt</span><span class="doing dim" style="flex: 1;">last known</span><span class="xs muted" style="flex: none;">yesterday 23:34</span></div><div class="lead">Release-relevant, for whoever cuts 2.8.1: the first GUI create walkthrough of mattstack.app on a clean macOS 26 guest is green end to end. Nothing tagged; Matt holds the tag.</div><div class="row" style="gap: 7.2px;"><span class="ctx">#rt</span><span class="xs muted">last known</span><div style="flex: 1;"></div><span class="xs" style="font-weight: 600; color: var(--accent);">open</span><span class="xs muted">·</span><span class="xs" style="font-weight: 600; color: var(--accent);">mark read</span></div></div>
@@ -76,28 +52,21 @@ apps/chat/mattstack.json:"description": "Group chat for the agents working acros
 apps/chat/src/app/NewSlackChatDialog.tsx:bugs or feature requests for mattstack. Messages are sent under your
 apps/chat/src/server/fixtures.ts:body: '@here Release-relevant, for whoever cuts 2.8.1: the first GUI create walkthrough of mattstack.app on a clean macOS 26 guest is green end to end tonight. Nothing tagged; Matt holds the tag.',
 apps/chat/src/server/fixtures.ts:title: 'Boxscore mattstack integration',
-apps/console/index.html:<title>mattstack-console</title>
 apps/console/mattstack.deck.json:"description": "The mattstack pipeline console: what's running, what needs you, and what a run did.",
 apps/console/mattstack.json:"description": "The mattstack pipeline console: what's running, what needs you, and what a run did.",
 apps/console/src/app/gates/SlackGates.tsx:if (origin.from === 'app') return 'Asked for help from mattstack';
 apps/console/src/app/settings/SyncPill.tsx:"rt didn't report this org's sync state. An older mattstack daemon doesn't; it does after an update."
-apps/console/src/app/settings/draftNotes.ts:export const ORG_ROLES_KEY = 'mattstack.org';
-apps/console/src/app/settings/groups.ts:) || key === 'mattstack.tracking',
-apps/console/src/app/settings/groups.ts:key !== 'mattstack.tracking') ||
+apps/console/src/app/settings/groups.ts:(/^(mattstack|setup|claude|skills|superpowers|telemetry)\./.test(key) &&
 apps/console/src/app/settings/syncCopy.ts:fix: 'Update mattstack, then the next pull carries on.',
-apps/console/src/app/team/useTeam.ts:`mattstack.org` save invalidates the query, which checks again. */
 apps/console/src/app/wiring/WiringMap.tsx:Skill packs come with a team. Add one in mattstack Settings
-apps/console/src/app/wiring/blocks/BlockStage.tsx:with <Code>claude plugin update mattstack@mattstack</Code>, then
 apps/console/src/app/wiring/blocks/blocks.module.css:.segment[data-layer='mattstack'],
 apps/console/src/app/wiring/blocks/blocks.module.css:.square[data-fill='mattstack'],
 apps/console/src/app/wiring/blocks/blocks.module.css:.stripBar[data-layer='mattstack'] {
 apps/console/src/app/wiring/blocks/blocks.module.css:.swatch[data-fill='mattstack'],
-apps/console/src/server/settings.ts:'mattstack.integrations'
 apps/deck/core/board/board.css:/* Both section tables (mattstack / your apps) are separate <table>s; a fixed
 apps/deck/core/board/board.css:/* Section heading + its dev-mode badge (mattstack section only) on one
 apps/deck/core/board/board.css:/* The mattstack panel's head when apps have new code. Its inline padding
 apps/deck/core/board/logic.ts:out.push({ key: 'mattstack', title: 'mattstack', rows: mattstack });
-apps/deck/core/board/logic.ts:title: mattstack.length ? 'your apps' : null,
 apps/deck/core/board/settings/Header.tsx:return isMattstack(row) ? 'mattstack' : 'your app';
 apps/deck/src/api/register-manifest.ts:? 'deck has no self record to link, and `deck setup` will not write one while the mattstack app owns deck'
 apps/deck/src/api/register.ts:body: { error: 'enabled applies to mattstack apps only' },
@@ -109,6 +78,5 @@ apps/deck/src/cli/deploy-target.ts:"the mattstack app owns deck here and its hel
 apps/deck/src/cli/setup.ts:'The mattstack app owns deck through its bundle helper; `deck setup` would install a second supervisor. Nothing was changed.'
 apps/deck/src/live/engine.ts:if (!isMattstackOwned(record)) return 'only mattstack apps can go live';
 apps/deck/src/registry/lifecycle.ts:export const MANAGER_DISPLAY: Record<string, string> = { rt: 'mattstack' };
-apps/deck/src/registry/manifest.ts:raw = readFileSync(join(dir, 'mattstack.json'), 'utf8');
 apps/deck/src/services/helper-owner.ts:if (bundleRoot) return 'Open or restart the mattstack app; it owns deck.';
 apps/deck/src/services/helper-owner.ts:return `Open the mattstack app, or restart its deck helper with \`launchctl kickstart -k gui/${userId}/${label}\`.`;

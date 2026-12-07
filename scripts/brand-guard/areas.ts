@@ -33,6 +33,7 @@ const SNAPSHOT = "rt-tray/Sources/Setup/Fast/FastSetupSnapshot.swift";
 const MARKDOWN = /\.mdx?$/;
 const CODE_TEXT = /\.(ts|tsx|js|mjs|cjs|swift|go|json|jsonc|html|css|sh|bash|plist|strings|txt|yml|yaml)$/;
 
+/** Records of what was: never scanned, never rewritten, whatever the file type. */
 const HISTORY = /(^|\/)docs\/(.*\/)?superpowers\/|(^|\/)\.superpowers\/|(^|\/)(CHANGELOG|RELEASE_NOTES)\.md$/;
 const TESTS = /(^|\/)(__tests__|Tests|tests|test|e2e|node_modules|fixtures)\/|\.(test|spec)\.|_test\.go$/;
 const NOT_SCANNED =
@@ -63,7 +64,7 @@ const AREA_OF: Record<Exclude<Area, "docs">, (f: string) => boolean> = {
 };
 
 export function areaOf(file: string): Area | undefined {
-  if (NOT_SCANNED.test(file) || TESTS.test(file)) return undefined;
+  if (NOT_SCANNED.test(file) || TESTS.test(file) || HISTORY.test(file)) return undefined;
   if (MARKDOWN.test(file)) return isPlainMarkdown(file) ? "docs" : undefined;
   if (!CODE_TEXT.test(file)) return undefined;
   for (const area of AREAS) if (area !== "docs" && AREA_OF[area](file)) return area;
@@ -89,9 +90,18 @@ function namesBrand(file: string, text: string): boolean {
   return nameHits(text, brand.allNames, brand.repo.owner).length > 0 || repoHits(text, brand.allRepoNames, brand.repo.owner).length > 0;
 }
 
-/** Whether a line fails the guard, before the allowlist and baseline. */
-export function fails(file: string, text: string): boolean {
-  if (MARKDOWN.test(file)) {
+/**
+ * Files the rebrand rewrites, which the guard checks in docs mode: plain
+ * markdown, and sites/home pages with no build step to fill the name.
+ */
+export function rewrittenByRebrand(file: string, content: () => string): boolean {
+  if (areaOf(file) === "docs") return true;
+  return areaOf(file) === "sites" && file.startsWith("sites/home/") && file.endsWith(".html") && !content().includes("@@BRAND_NAME@@");
+}
+
+/** Whether a line fails the guard, before the allowlist and baseline. Docs mode fails only on a non-current name or a previous repo. */
+export function fails(file: string, text: string, docs = MARKDOWN.test(file)): boolean {
+  if (docs) {
     const others = brand.allNames.filter((n) => n !== brand.name);
     return nameHits(text, others, brand.repo.owner).length > 0 || repoHits(text, brand.previousRepos, brand.repo.owner).length > 0;
   }
@@ -116,17 +126,24 @@ function generatedLines(yml: string): Set<number> {
   return new Set(ours.flatMap((line, i) => (line === theirs[i] ? [] : [i])));
 }
 
-function scan(area: Area, keep: (file: string, text: string) => boolean): Candidate[] {
+const scans = new Map<string, Candidate[]>();
+
+function scan(area: Area, mode: "candidates" | "failing", keep: (file: string, text: string, docs: boolean) => boolean): Candidate[] {
+  const cacheKey = `${area}:${mode}`;
+  const cached = scans.get(cacheKey);
+  if (cached) return cached;
   const out: Candidate[] = [];
   for (const file of areaFiles(area)) {
     const path = join(ROOT, file);
     if (!existsSync(path)) continue;
     const content = readFileSync(path, "utf8");
     const generated = file === PROJECT_YML ? generatedLines(content) : new Set<number>();
+    const docs = rewrittenByRebrand(file, () => content);
     content.split("\n").forEach((text, i) => {
-      if (!generated.has(i) && keep(file, text)) out.push({ file, line: i + 1, text: text.trim() });
+      if (!generated.has(i) && keep(file, text, docs)) out.push({ file, line: i + 1, text: text.trim() });
     });
   }
+  scans.set(cacheKey, out);
   return out;
 }
 
@@ -134,30 +151,46 @@ export const key = (c: { file: string; text: string }) => `${c.file}:${c.text.tr
 
 /** Lines that name the brand in an area: what an allowlist entry must still match. */
 export function candidates(area: Area): Candidate[] {
-  return scan(area, namesBrand);
+  return scan(area, "candidates", namesBrand);
 }
 
 /** Lines that fail the guard in an area, before the allowlist and baseline. */
 export function failing(area: Area): Candidate[] {
-  return scan(area, fails);
+  return scan(area, "failing", fails);
 }
 
-function entries(dir: string, area: Area): string[] {
-  const path = join(GUARD_DIR, dir, `${area}.txt`);
+function entries(dir: string, area: Area, root = ROOT): string[] {
+  const path = join(root, "scripts", "brand-guard", dir, `${area}.txt`);
   if (!existsSync(path)) return [];
   return readFileSync(path, "utf8")
     .split("\n")
     .filter((l) => l.trim() && !l.startsWith("#"));
 }
 
-/** Lines kept on purpose, as `path:trimmed line text`; a `#` line above says why. */
-export function allowlist(area: Area): Set<string> {
-  return new Set(entries("allowlist", area));
+/** Lines kept on purpose, as `path:trimmed line text`, one entry per copy of the line; a `#` line above says why. */
+export function allowlist(area: Area, root = ROOT): string[] {
+  return entries("allowlist", area, root);
 }
 
-/** Allowlist entries for every area, for the rebrand to skip. */
-export function allowlistAll(): Set<string> {
-  return new Set(AREAS.flatMap((a) => [...allowlist(a)]));
+/** Allowlist entries for every area of the checkout at `root`, for the rebrand to skip. */
+export function allowlistAll(root = ROOT): Set<string> {
+  return new Set(AREAS.flatMap((a) => allowlist(a, root)));
+}
+
+/** `lines` less one line per entry of each list in turn: both are multisets, so a second copy of a kept line still counts. */
+export function leftOver(lines: Candidate[], ...lists: string[][]): Candidate[] {
+  let rest = lines;
+  for (const list of lists) {
+    const left = new Map<string, number>();
+    for (const e of list) left.set(e, (left.get(e) ?? 0) + 1);
+    rest = rest.filter((c) => {
+      const n = left.get(key(c)) ?? 0;
+      if (n === 0) return true;
+      left.set(key(c), n - 1);
+      return false;
+    });
+  }
+  return rest;
 }
 
 export function baseline(area: Area): string[] {
@@ -165,20 +198,12 @@ export function baseline(area: Area): string[] {
 }
 
 function notAllowed(area: Area): Candidate[] {
-  const kept = allowlist(area);
-  return failing(area).filter((c) => !kept.has(key(c)));
+  return leftOver(failing(area), allowlist(area));
 }
 
-/** Failing lines not covered by the allowlist or the baseline (a multiset). */
+/** Failing lines not covered by the allowlist or the baseline. */
 export function remaining(area: Area): Candidate[] {
-  const left = new Map<string, number>();
-  for (const b of baseline(area)) left.set(b, (left.get(b) ?? 0) + 1);
-  return notAllowed(area).filter((c) => {
-    const n = left.get(key(c)) ?? 0;
-    if (n === 0) return true;
-    left.set(key(c), n - 1);
-    return false;
-  });
+  return leftOver(notAllowed(area), baseline(area));
 }
 
 /** Baseline entries no failing line uses any more. */
@@ -193,10 +218,16 @@ export function staleBaseline(area: Area): string[] {
   });
 }
 
-/** Allowlist entries that no longer match a line naming the brand. */
+/** Allowlist entries with no line naming the brand left to match (one line per entry). */
 export function staleAllowlist(area: Area): string[] {
-  const live = new Set(candidates(area).map(key));
-  return [...allowlist(area)].filter((e) => !live.has(e));
+  const live = new Map<string, number>();
+  for (const c of candidates(area)) live.set(key(c), (live.get(key(c)) ?? 0) + 1);
+  return allowlist(area).filter((e) => {
+    const n = live.get(e) ?? 0;
+    if (n === 0) return true;
+    live.set(e, n - 1);
+    return false;
+  });
 }
 
 export function writeBaseline(area: Area): number {

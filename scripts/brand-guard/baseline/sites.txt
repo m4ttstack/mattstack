@@ -92,7 +92,6 @@ docs/apps/design/console/parity/unsynced-confirm.light.html:144 lines · mattsta
 docs/apps/design/console/parity/unsynced-confirm.light.html:partial · mattstack · 149 lines
 docs/apps/design/console/parity/unsynced-confirm.light.html:partial · mattstack · 28 lines
 docs/apps/design/console/parity/unsynced-confirm.light.html:partial · mattstack · 450 lines
-docs/design/picker/Scrolling.dc.html:<div class="ln"><span> </span><span> </span><span class="lbl"><span class="s">mattstack-skills</span></span><span class="dr">~/Documents/GitHub/mattstack-skills</span></div>
 sites/docs/docusaurus.config.ts:copyright: "horsey, made by mattstack",
 sites/docs/docusaurus.config.ts:editUrl: "https://github.com/m4ttstack/mattstack/tree/main/sites/docs/",
 sites/docs/docusaurus.config.ts:projectName: "mattstack",
@@ -103,12 +102,10 @@ sites/docs/docusaurus.config.ts:{ href: "https://github.com/m4ttstack/mattstack/
 sites/docs/docusaurus.config.ts:{ label: "GitHub", href: "https://github.com/m4ttstack/mattstack" },
 sites/docs/docusaurus.config.ts:{ label: "Releases", href: "https://github.com/m4ttstack/mattstack/releases" },
 sites/docs/docusaurus.config.ts:{ label: "horsey", href: "https://mattstack.dev" },
-sites/docs/package.json:"name": "mattstack-docs",
 sites/docs/src/css/custom.css:.horsey-logo {
 sites/docs/src/css/tokens.css:/* horsey's palette (brand/horsey/tokens.json), prefixed --ms-* so they never collide with Infima. */
 sites/docs/src/theme/Navbar/Logo/index.tsx:<Link to="/" className="navbar__brand ms-brand" aria-label="horsey docs">
 sites/docs/src/theme/Navbar/Logo/index.tsx:<img className="horsey-logo" src={useBaseUrl("/img/horsey-logo.svg")} alt="" />
-sites/docs/wrangler.jsonc:"name": "mattstack-docs",
 sites/docs/wrangler.jsonc:"pattern": "docs.horsey.dev",
 sites/home/assets/horsey.css:.horsey-lockup .horsey-logo {
 sites/home/assets/horsey.css:.horsey-lockup {
@@ -121,22 +118,14 @@ sites/home/assets/horsey.css:/* horsey design tokens (brand/horsey/tokens.json) 
 sites/home/holding/index.html:.horsey-lockup { --s: 48px; }
 sites/home/holding/index.html:<span class="horsey-lockup" role="img" aria-label="horsey"><img class="horsey-logo" src="/assets/horsey-logo.svg" alt="" /><span class="horsey-word" aria-hidden="true">horsey</span></span>
 sites/home/holding/index.html:<title>horsey</title>
-sites/home/index.html:<a class="only-wide" href="https://github.com/m4ttstack/mattstack/releases">Releases</a>
-sites/home/index.html:<a href="https://github.com/m4ttstack/mattstack/releases">All releases</a>
 sites/home/index.html:<h1><span class="horsey-lockup lockup-hero" role="img" aria-label="horsey"><img class="horsey-logo" src="/assets/horsey-logo.svg" alt="" /><span class="horsey-word" aria-hidden="true">horsey</span></span></h1>
 sites/home/index.html:<li><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" /> <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" /> <path d="M2 12h20" /></svg><span>Apps from horsey run alongside yours at their own local URLs</span></li>
 sites/home/index.html:<li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 22V7a1 1 0 0 0-1-1H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5a1 1 0 0 0-1-1H2" /> <rect x="14" y="2" width="8" height="8" rx="1" /></svg><span>Integrated with the rest of horsey: board and chat today, more to come</span></li>
 sites/home/index.html:<meta property="og:title" content="horsey" />
 sites/home/index.html:<span class="horsey-mark-alone footer-mark" role="img" aria-label="horsey"><img class="horsey-mark" src="/assets/horsey-mark.svg" alt="" /></span>
 sites/home/index.html:<span class="horsey-mark-alone nav-mark" role="img" aria-label="horsey"><img class="horsey-mark" src="/assets/horsey-mark-32.svg" alt="" /></span><span class="brand-word" aria-hidden="true">horsey</span>
-sites/home/index.html:<span data-meta="mattstack">checking latest version…</span
 sites/home/index.html:<title>horsey</title>
 sites/home/index.html:Engineers need tools, agents need skills. horsey provides both.
-sites/home/index.html:data-dl="mattstack"
-sites/home/index.html:data-dl="mattstack"
-sites/home/index.html:href="https://github.com/m4ttstack/mattstack/releases/latest"
-sites/home/index.html:href="https://github.com/m4ttstack/mattstack/releases/latest"
-sites/home/index.html:resolveLatest("m4ttstack/mattstack", "mattstack");
 sites/home/join/app.js:"Ask whoever sent it for a fresh link, or download horsey directly below.";
 sites/home/join/app.js:"Copied your invite link. Install horsey, open it, choose Join a team, and click Paste.";
 sites/home/join/app.js:"Open horsey if it's already installed. Otherwise download it below. The invite is copied for you, so in setup choose Join a team and click Paste.";
@@ -147,7 +136,5 @@ sites/home/join/index.html:<button class="primary" id="open" hidden>Open horsey<
 sites/home/join/index.html:<meta name="description" content="Accept your horsey team invite." />
 sites/home/join/index.html:<span class="horsey-lockup lockup-join" role="img" aria-label="horsey"><img class="horsey-logo" src="/assets/horsey-logo.svg" alt="" /><span class="horsey-word" aria-hidden="true">horsey</span></span>
 sites/home/join/index.html:<title>Join horsey</title>
-sites/home/join/index.html:href="https://github.com/m4ttstack/mattstack/releases/latest"
 sites/home/join/join.js:return "mattstack://join/" + code;
 sites/home/package.json:"deploy": "bash build.sh && wrangler pages deploy dist --project-name mattstack-dev"
-sites/home/package.json:"name": "mattstack-home",

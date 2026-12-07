@@ -21,7 +21,17 @@ export const EXCLUDED: readonly RegExp[] = Object.freeze([
   /MATTSTACK_/g,
   /com\.mattstack\./gi,
   /mattstack\.deck\.json/gi,
-  /mattstack-(?:marketplace|checks|bg|age-key|signing-key|notary|deps)(?![A-Za-z0-9_])/gi,
+  /mattstack-(?:marketplace|checks|bg|age-key|signing-key|notary|deps|host-signal|embed-assets)(?![A-Za-z0-9_])/gi,
+  // A path segment or dotted key (`plugins/mattstack/**`, `mattstack.activeTeam`), never the repo slug or a bundle or disk image.
+  /(?<!m4ttstack\/)mattstack(?=\/|\.(?!(?:app|dmg)\b)[A-Za-z])/gi,
+  // A hyphen compound names a repo, job, image, header or skill (`mattstack-home`, `rt:mattstack-release`),
+  // except the dev name (`mattstack-dev`, `mattstack-dev-1.2.zip`) and the prose adjectives below.
+  /mattstack-(?!dev(?![A-Za-z]|-[A-Za-z])|(?:owned|tld|managed|connected|shipped|only|installed|hosted|gated)(?![A-Za-z]))(?=[A-Za-z])/gi,
+  /plugin-mattstack(?![A-Za-z0-9_])/gi,
+  // The last segment of a path (`~/Documents/GitHub/mattstack`), never the repo slug or a bundle.
+  /(?<=\/)(?<!m4ttstack\/)mattstack(?=$|[\s"'`)\]},;:*#])/gi,
+  // A plugin install spec or package scope (`mattstack@mattstack`, `@mattstack`).
+  /mattstack@mattstack|mattstack(?=@)|@mattstack(?![A-Za-z0-9_])/gi,
   /mcp__plugin_mattstack_/gi,
   /mattstack fork/gi,
   /mattstack (?:skills )?(?:plugin|marketplace|mcp|engine)(?![A-Za-z0-9_])/gi,
@@ -70,7 +80,7 @@ export function repoHits(line: string, repos: readonly string[], owner: string):
   const hits: { repo: string; index: number }[] = [];
   for (const repo of repos) {
     for (const index of tokens(line, repo)) {
-      if (!afterOwner(line, index, owner) || inside(spans, index, index + repo.length)) continue;
+      if (!afterOwner(line, index, owner) || line[index + repo.length] === "-" || inside(spans, index, index + repo.length)) continue;
       hits.push({ repo, index });
     }
   }
@@ -84,11 +94,13 @@ const HASH_COMMENT = /^\s*#/;
 // JSX text and multi-line template lines carry no quote; read as prose when a word precedes the name and no code punctuation is on the line.
 const UNQUOTED_PROSE = new RegExp(`[A-Za-z,] (?:${brand.allNames.map(escape).join("|")})\\b`, "i");
 const CODE_PUNCTUATION = /[=;{}()]/;
+// A regex literal opens after an operator or bracket and is not followed by a space (which would be division).
+const QUOTE = /["'`]|(?:^|[=(,:!&|?{}[;\s])\/(?![/*\s])/;
 
 /** Whether a line can reach a person: in code, comments and quote-less non-prose lines cannot. */
 export function isGuardedLine(file: string, line: string): boolean {
   if (CODE_FILE.test(file) && COMMENT.test(line)) return false;
-  if (CODE_FILE.test(file) && !/["'`]/.test(line) && (!UNQUOTED_PROSE.test(line) || CODE_PUNCTUATION.test(line))) return false;
+  if (CODE_FILE.test(file) && !QUOTE.test(line) && (!UNQUOTED_PROSE.test(line) || CODE_PUNCTUATION.test(line))) return false;
   if (HASH_COMMENT_FILE.test(file) && HASH_COMMENT.test(line)) return false;
   return true;
 }

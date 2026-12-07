@@ -9,9 +9,21 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { childEnv } from "../../lib/subprocess.ts";
-import { AREAS, areaOf, failing, remaining, ROOT, staleAllowlist, staleBaseline } from "../brand-guard/areas.ts";
+import { AREAS, areaOf, failing, fails, leftOver, remaining, rewrittenByRebrand, ROOT, staleAllowlist, staleBaseline } from "../brand-guard/areas.ts";
 
 const key = (c: { file: string; line: number; text: string }) => `${c.file}:${c.line}: ${c.text}`;
+
+/** Allowlist entries with no `#` reason above them; the file's first line is its header, not a reason. */
+function entriesWithoutReason(lines: string[]): string[] {
+  let reason = false;
+  const bare: string[] = [];
+  lines.forEach((line, i) => {
+    if (!line.trim()) return;
+    if (line.startsWith("#")) reason = reason || i > 0;
+    else if (!reason) bare.push(line);
+  });
+  return bare;
+}
 
 describe("no hard-coded brand name", () => {
   for (const area of AREAS) {
@@ -32,14 +44,7 @@ describe("no hard-coded brand name", () => {
       } catch {
         return;
       }
-      let reason = false;
-      const bare: string[] = [];
-      for (const line of lines) {
-        if (!line.trim()) continue;
-        if (line.startsWith("#")) reason = true;
-        else if (!reason) bare.push(line);
-      }
-      expect(bare).toEqual([]);
+      expect(entriesWithoutReason(lines)).toEqual([]);
     });
   }
 
@@ -49,7 +54,31 @@ describe("no hard-coded brand name", () => {
     expect(yml).toContain("PRODUCT_NAME: mattstack");
   });
 
+  test("the allowlist is a multiset: a second copy of a kept line still fails", () => {
+    const line = { file: "a.ts", line: 1, text: 'x = "mattstack"' };
+    const copy = { ...line, line: 2 };
+    expect(leftOver([line, copy], ['a.ts:x = "mattstack"']).map((c) => c.line)).toEqual([2]);
+  });
+
+  test("the pages the rebrand rewrites are checked in docs mode, so a rebrand leaves the guard green", () => {
+    const page = () => "<h1>mattstack</h1>";
+    expect(rewrittenByRebrand("sites/home/index.html", page)).toBe(true);
+    expect(rewrittenByRebrand("sites/home/index.html", () => "<h1>@@BRAND_NAME@@</h1>")).toBe(false);
+    expect(rewrittenByRebrand("README.md", page)).toBe(true);
+    expect(rewrittenByRebrand("lib/x.ts", page)).toBe(false);
+    expect(fails("sites/home/index.html", "<h1>mattstack</h1>", true)).toBe(false);
+    expect(fails("sites/home/index.html", "<h1>horsey</h1>", true)).toBe(true);
+  });
+
+  test("an entry above the first reason, under only the file's header, has no reason", () => {
+    expect(entriesWithoutReason(["# Lines kept on purpose", "a.ts:x"])).toEqual(["a.ts:x"]);
+    expect(entriesWithoutReason(["# Lines kept on purpose", "# why", "a.ts:x"])).toEqual([]);
+  });
+
   test("areas: plain markdown is docs, history and tests are not scanned", () => {
+    expect(areaOf("apps/boxscore/docs/superpowers/design/x/Settings.dc.html")).toBeUndefined();
+    expect(areaOf("apps/boxscore/docs/superpowers/design/x/build.mjs")).toBeUndefined();
+    expect(areaOf("packages/brand/README.md")).toBeUndefined();
     expect(areaOf("README.md")).toBe("docs");
     expect(areaOf("plugins/mattstack/plugin/skills/x/SKILL.md")).toBe("docs");
     expect(areaOf("docs/superpowers/specs/x.md")).toBeUndefined();

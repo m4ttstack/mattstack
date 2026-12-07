@@ -10,7 +10,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { childEnv } from "../lib/subprocess.ts";
 import { type BrandFile, validateBrandFile } from "../packages/brand/src/index.ts";
-import { allowlistAll, isPlainMarkdown } from "./brand-guard/areas.ts";
+import { allowlistAll, rewrittenByRebrand } from "./brand-guard/areas.ts";
 import { rewriteNames, rewriteRepo } from "./lib/brand-names.ts";
 
 const REPO_ROOT = resolve(import.meta.dir, "..");
@@ -41,11 +41,7 @@ function rewritable(root: string): string[] {
   return r.stdout
     .toString()
     .split("\n")
-    .filter((f) => {
-      if (isPlainMarkdown(f)) return true;
-      if (!f.startsWith("sites/home/") || !f.endsWith(".html")) return false;
-      return !readFileSync(join(root, f), "utf8").includes("@@BRAND_NAME@@");
-    });
+    .filter((f) => existsSync(join(root, f)) && rewrittenByRebrand(f, () => readFileSync(join(root, f), "utf8")));
 }
 
 function parseArgs(argv: string[]) {
@@ -54,7 +50,11 @@ function parseArgs(argv: string[]) {
     const a = argv[i]!;
     if (a === "--dry-run") opts.dryRun = true;
     else if (a === "--no-generate") opts.generate = false;
-    else if (a === "--repo") opts.repo = argv[++i];
+    else if (a === "--repo") {
+      const value = argv[++i];
+      if (!value || value.startsWith("--")) throw new Error("--repo needs a value");
+      opts.repo = value;
+    }
     else if (a === "--root") opts.root = resolve(argv[++i] ?? "");
     else if (a.startsWith("--")) throw new Error(`unknown flag ${a}`);
     else opts.name = a;
@@ -71,7 +71,7 @@ function main(): void {
   const after = planBrandEdit(before, { name: opts.name, repo: opts.repo });
   const owner = before.repo.owner;
 
-  const kept = allowlistAll();
+  const kept = allowlistAll(opts.root);
   let lines = 0;
   const changedFiles: string[] = [];
   const skipped: string[] = [];

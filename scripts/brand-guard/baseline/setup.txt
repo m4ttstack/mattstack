@@ -1,11 +1,4 @@
 lib/setup/apply.ts:if (prompts) emit({ event: "log", id, line: "Approve the admin prompt mattstack.app shows" });
-lib/setup/base-plugins.ts:"chat@mattstack",
-lib/setup/base-plugins.ts:"fast-browser@mattstack",
-lib/setup/base-plugins.ts:"fresh-context@mattstack",
-lib/setup/base-plugins.ts:"gate-form@mattstack",
-lib/setup/base-plugins.ts:"human-todos@mattstack",
-lib/setup/base-plugins.ts:"mattstack@mattstack",
-lib/setup/base-plugins.ts:export const SUPERPOWERS_FORK = "superpowers@mattstack";
 lib/setup/emit.ts:const WAITING_FOR_APP = "Waiting for mattstack.app to finish this step";
 lib/setup/form.ts:fancyUrls: { title: "Fancy URLs", subtext: "Grant mattstack apps permission to use .mattstack" },
 lib/setup/form.ts:linear: { title: "Linear", label: "Create token", subtext: "So mattstack can read and write Linear tickets" },
@@ -15,7 +8,6 @@ lib/setup/form.ts:soloGitlab: "Optional. Lets mattstack open MRs",
 lib/setup/form.ts:subtext: "mattstack keeps your settings in one folder. A private remote copy lets you restore them on a new Mac",
 lib/setup/form.ts:tokenSubtext: (forge: Forge) => `Lets mattstack reach the team's repo and open ${reviews(forge)}`,
 lib/setup/form.ts:trayDown: "Not checked: mattstack.app is not running",
-lib/setup/migrations/import-app-settings.ts:if (copy.key.startsWith("board.") || copy.key === "mattstack.roster") t.boardCopied = true;
 lib/setup/migrations/retire-old-bg-server.ts:remedy: `Finish or close the agents running there, then run \`herdr session stop ${OLD_BG_SESSION}\`. mattstack now runs its background panes in mattstack-bg.`,
 lib/setup/need.ts:detail: "mattstack.app is running but cannot answer setup requests from this terminal. Quit it and Retry, or finish setup in the app",
 lib/setup/need.ts:if (reply === "app-gone") return { state: "failed", detail: "mattstack.app stopped answering" };
@@ -33,10 +25,8 @@ lib/setup/run-phases.ts:"services.register": { weight: 1, paused: "Couldn't star
 lib/setup/run-phases.ts:"services.start": { weight: 2, paused: "Couldn't start mattstack" },
 lib/setup/steps/deck.ts:return { state: "skipped", detail: "Deck is not running and mattstack.app is not there to start it. Open the app, then Retry" };
 lib/setup/steps/home.ts:return `${tool} is missing. Reinstall mattstack.app, then Retry`;
-lib/setup/steps/plugins.ts:const floor: Floor = plugin === "mattstack@mattstack" ? msFloor : (servedById.get(plugin)?.floor ?? null);
 lib/setup/steps/plugins.ts:ctx.log("plugins.install", `claude.plugins: skipped ${item.value}; mattstack installs ${SUPERSEDED_PLUGINS[item.value]} instead`);
 lib/setup/steps/services.ts:ctx.log("proxy.install", "adopting: a portless proxy is installed here outside mattstack");
-lib/setup/steps/services.ts:export const PROXY_VERSION_PATH = "/Library/Application Support/mattstack/proxy/VERSION";
 lib/setup/steps/services.ts:noAppDetail: "mattstack.app is not running; open it to install the local proxy",
 lib/setup/steps/services.ts:noAppDetail: "mattstack.app is not running; open it to register services",
 lib/setup/steps/services.ts:noAppDetail: "mattstack.app is not running; open it to trust the local proxy's certificate",
@@ -47,19 +37,12 @@ lib/setup/steps/services.ts:timeoutRemedy: "Retry with mattstack.app running",
 lib/setup/steps/services.ts:timeoutRemedy: "Retry with mattstack.app running",
 lib/setup/steps/services.ts:timeoutRemedy: "Retry with mattstack.app running",
 lib/setup/steps/settings.ts:detail: `Running from ${ctx.appPath}. Drag mattstack.app to /Applications, then Retry`,
-lib/setup/steps/settings.ts:if (getSetting<string>("mattstack.appPath").value !== ctx.appPath) {
 lib/setup/steps/settings.ts:remedy: "Move mattstack.app to /Applications and relaunch it",
-lib/setup/steps/settings.ts:setSetting("mattstack.appPath", ctx.appPath, "machine");
-lib/setup/steps/settings.ts:written.push("mattstack.appPath");
 lib/setup/steps/step-utils.ts:return { ...base, remedy: "Quit mattstack.app, then Retry" };
 lib/setup/steps/step-utils.ts:return { ...base, remedy: "Run rt setup apply from a terminal, or use the row's button in mattstack.app" };
 lib/setup/steps/tools.ts:: { state: "failed", detail: "mattstack.app is not running", remedy: "Open mattstack.app" };
 lib/setup/steps/tools.ts:? { state: "skipped", detail: "mattstack.app is not running" }
 lib/setup/steps/tools.ts:return { state: "failed", detail: `mattstack.app answered ${res.status} when asked to start the daemon`, remedy: "Open mattstack.app" };
-lib/setup/team-settings.ts:const integrations = parseStoreText(file, raw).global["mattstack.integrations"] as { forge?: unknown } | undefined;
-lib/setup/team-settings.ts:const linearTeam = directoryEntry(read<TeamDirectory>("mattstack.directory"), team)?.linear?.team;
-lib/setup/team-settings.ts:const tracking = read<{ repos?: Record<string, unknown> }>("mattstack.tracking");
-lib/setup/team-settings.ts:const { linear: _retired, forge: declaredForge, ...rest } = read<TeamIntegrations>("mattstack.integrations") ?? {};
 lib/setup/token-create.ts:const TOKEN_NAME = "mattstack";
 lib/setup/uninstall.ts:actions.push({ id: "app.trash", title: "Move mattstack.app to the Trash", kind: "rt" });
 lib/setup/uninstall.ts:actions.push({ id: "deck.managed-remove", title: "Remove mattstack's apps from deck", kind: "rt" });
@@ -72,11 +55,9 @@ lib/setup/uninstall.ts:return { outcome: { state: "failed", detail: `Could not m
 lib/setup/uninstall.ts:return { outcome: { state: "skipped", detail: `Kept for ${name}, which shares deck's app list` }, stayed: [`deck's mattstack apps (kept for ${name})`] };
 lib/setup/uninstall.ts:timeoutRemedy: "Retry with mattstack.app running",
 lib/setup/uninstall.ts:timeoutRemedy: "Retry with mattstack.app running",
-lib/setup/validators/board-team-fields.ts:const ROSTER_KEY = "mattstack.roster";
 lib/setup/validators/mac.ts:const base = { id: "tool.macos", kind: "tool" as const, title: "macOS version", why: "rt and mattstack.app require macOS 14 or newer.", required: true };
 lib/setup/validators/mac.ts:why: "mattstack runs on Apple silicon and Intel Macs.",
 lib/setup/validators/support-host.ts:why: "Lets your org's teammates ask your agent for help from mattstack.",
-lib/setup/validators/support-key.ts:const roster = store["mattstack.roster"];
 lib/setup/validators/tools.ts:"Update mattstack.app; it ships age, zstd and git-lfs",
 lib/setup/validators/tools.ts:if (!probe.resolvable) return row({ ...base, status: "missing", detail: "Fast Browser is not installed", action: { type: "link-bundled", label: "Use mattstack's", tool: "fast-browser" } });
 lib/setup/validators/tools.ts:if (installed.status === "warn") return row({ ...base, status: "needs-you", detail: "mattstack cannot read Chrome's profile. Turn on Full Disk Access for mattstack, then Re-check", action: FAST_BROWSER_PROFILE_ACCESS_STEPS });

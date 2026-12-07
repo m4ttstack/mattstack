@@ -1,6 +1,5 @@
 # Lines kept on purpose: path:trimmed line text. A # line above an entry says why.
 # the mattstack plugin and its binding prefix
-apps/board/scripts/sync-resolvers.sh:canonical_repo="${MATTSTACK_SKILLS_REPO:-$monorepo_root/plugins/mattstack}"
 apps/board/scripts/sync-resolvers.sh:echo "synced $target from mattstack $version"
 apps/board/skills-src/doctor/scripts/resolve-args.sh:BINDINGS_JSON=$(printf '%s' "$MANIFEST_JSON" | jq -c --arg s "$WRAPPER_NAME" '.bindings[$s] // .bindings["mattstack:" + $s] // {}')
 apps/board/skills-src/respond/scripts/resolve-args.sh:BINDINGS_JSON=$(printf '%s' "$MANIFEST_JSON" | jq -c --arg s "$WRAPPER_NAME" '.bindings[$s] // .bindings["mattstack:" + $s] // {}')
@@ -8,19 +7,6 @@ apps/board/skills-src/review/scripts/resolve-args.sh:BINDINGS_JSON=$(printf '%s'
 apps/board/skills/doctor/scripts/resolve-args.sh:BINDINGS_JSON=$(printf '%s' "$MANIFEST_JSON" | jq -c --arg s "$WRAPPER_NAME" '.bindings[$s] // .bindings["mattstack:" + $s] // {}')
 apps/board/skills/respond/scripts/resolve-args.sh:BINDINGS_JSON=$(printf '%s' "$MANIFEST_JSON" | jq -c --arg s "$WRAPPER_NAME" '.bindings[$s] // .bindings["mattstack:" + $s] // {}')
 apps/board/skills/review/scripts/resolve-args.sh:BINDINGS_JSON=$(printf '%s' "$MANIFEST_JSON" | jq -c --arg s "$WRAPPER_NAME" '.bindings[$s] // .bindings["mattstack:" + $s] // {}')
-# a repo path used as fixture data
-apps/board/src/client/board/support/support.fixtures.ts:org: 'git.example.com/acme/mattstack',
-apps/chat/src/server/fixtures.ts:cwd: '/Users/matt/Documents/GitHub/mattstack-skills',
-# a meta tag, bin or package name
-apps/board/src/server.ts:<meta name="mattstack-host-signal">
-apps/boxscore/index.html:<meta name="mattstack-host-signal" />
-apps/boxscore/package.json:"build:bundle": "vite build && mattstack-embed-assets && rm -rf dist-bin/app && bun build --target bun --define MATTSTACK_HELPER_BUNDLE=true --entry-naming 'main.[ext]' --outdir dist-bin/app src/server/index.ts",
-apps/chat/index.html:<meta name="mattstack-host-signal" />
-apps/chat/package.json:"build:bundle": "vite build && mattstack-embed-assets && rm -rf dist-bin/app && bun build --target bun --define MATTSTACK_HELPER_BUNDLE=true --entry-naming 'main.[ext]' --outdir dist-bin/app src/server/index.ts",
-apps/console/index.html:<meta name="mattstack-host-signal" />
-apps/console/package.json:"name": "mattstack-console",
-apps/console/package.json:"description": "mattstack-console, scaffolded with create-mantine-kit.",
-apps/console/package.json:"build:bundle": "vite build && mattstack-embed-assets && rm -rf dist-bin/app && bun build --target bun --define MATTSTACK_HELPER_BUNDLE=true --entry-naming 'main.[ext]' --outdir dist-bin/app src/server/index.ts",
 # a skill layer that names the mattstack plugin's defaults
 apps/console/src/app/wiring/blocks/BuiltFromTable.tsx:mattstack: 'gray',
 apps/console/src/app/wiring/blocks/PropBox.tsx:segment.color === 'mattstack' ? 'mattstack' : segment.layer,

@@ -13,6 +13,13 @@ describe("nameHits", () => {
     "horsey://open",
     "mattstack://join",
     "open mattstack, then the plugin",
+    "mattstack.app",
+    "mattstack.dmg",
+    "Mattstack.",
+    "every mattstack-owned unit",
+    "mattstack-<version>.dmg",
+    "mattstack-dev-1.2.0.zip",
+    "/Applications/mattstack.app",
   ]) {
     test(`hit: ${line}`, () => expect(nameHits(line, NAMES, OWNER).length).toBeGreaterThan(0));
   }
@@ -38,6 +45,21 @@ describe("nameHits", () => {
     "the mattstack marketplace",
     "the mattstack MCP server",
     "the mattstack engine",
+    '- "plugins/mattstack/**"',
+    "mattstack/teams/<team>/plugin/",
+    "mattstack.roster",
+    "mattstack.activeTeam",
+    "claude plugin install mattstack@mattstack",
+    "npm i @mattstack",
+    "mattstack-host-signal",
+    "mattstack-embed-assets",
+    "rt:mattstack-release",
+    "mattstack-home",
+    "mattstack-team-acme",
+    "x-mattstack-edge",
+    "the plugin-mattstack job",
+    "# mattstack-dev-mode",
+    "clone to ~/Documents/GitHub/mattstack",
   ]) {
     test(`no hit: ${line}`, () => expect(nameHits(line, NAMES, OWNER)).toEqual([]));
   }
@@ -56,6 +78,11 @@ describe("repoHits", () => {
   });
   test("another repo that starts with the name", () => {
     expect(repoHits("m4ttstack/mattstack-marketplace", ["mattstack"], OWNER)).toEqual([]);
+    expect(repoHits("m4ttstack/mattstack-skills", ["mattstack"], OWNER)).toEqual([]);
+  });
+  test("a repo slug followed by a path or .git is still a hit", () => {
+    expect(repoHits("github.com/m4ttstack/mattstack/tree/main", ["mattstack"], OWNER).length).toBe(1);
+    expect(repoHits("m4ttstack/mattstack.git", ["mattstack"], OWNER).length).toBe(1);
   });
 });
 
@@ -92,6 +119,12 @@ describe("isGuardedLine", () => {
   });
   test("a shell comment is not guarded", () => {
     expect(isGuardedLine("rt-tray/build.sh", "# builds mattstack.app")).toBe(false);
+  });
+  test("a regex literal in code is guarded", () => {
+    expect(isGuardedLine("lib/x.ts", "const re = /\\/mattstack-dev\\.app/;")).toBe(true);
+  });
+  test("division in code is not a regex literal", () => {
+    expect(isGuardedLine("lib/x.ts", "const half = mattstack / 2;")).toBe(false);
   });
   test("JSX prose with no quote is guarded", () => {
     expect(isGuardedLine("apps/x/src/A.tsx", "Open mattstack to continue")).toBe(true);

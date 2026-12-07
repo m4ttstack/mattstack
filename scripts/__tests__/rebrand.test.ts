@@ -41,6 +41,13 @@ describe("planBrandEdit", () => {
 
 const SCRIPT = join(import.meta.dir, "..", "rebrand.ts");
 const README = "Install mattstack to ~/.mattstack from github.com/m4ttstack/mattstack\n";
+const IDENTITIES = [
+  '- "plugins/mattstack/**"',
+  "Set mattstack.activeTeam in mattstack/mattstack.jsonc",
+  "claude plugin install mattstack@mattstack",
+  "",
+].join("\n");
+const KEPT = "Open mattstack, a line kept on purpose\n";
 const HISTORY = ["docs/superpowers/specs/x.md", "docs/apps/superpowers/y.md", "packages/p/CHANGELOG.md"];
 let root = "";
 
@@ -49,6 +56,9 @@ function fixture(): string {
   const files: Record<string, string> = {
     "brand/brand.json": `${JSON.stringify(LANDING, null, 2)}\n`,
     "README.md": README,
+    ".claude/rules/x.md": IDENTITIES,
+    "docs/kept.md": KEPT,
+    "scripts/brand-guard/allowlist/docs.txt": "# Lines kept on purpose\n# a test reason\ndocs/kept.md:Open mattstack, a line kept on purpose\n",
     ...Object.fromEntries(HISTORY.map((f) => [f, "mattstack\n"])),
   };
   for (const [f, body] of Object.entries(files)) {
@@ -86,9 +96,19 @@ describe("bun scripts/rebrand.ts", () => {
     expect(r.code).toBe(0);
     expect(read("README.md")).toBe("Install newname to ~/.mattstack from github.com/m4ttstack/mattstack\n");
     for (const f of HISTORY) expect(read(f)).toBe("mattstack\n");
+    expect(read(".claude/rules/x.md")).toBe(IDENTITIES);
+    expect(read("docs/kept.md")).toBe(KEPT);
+    expect(r.out).toContain("skipped docs/kept.md:1: Open mattstack, a line kept on purpose");
     const brand = JSON.parse(read("brand/brand.json"));
     expect(brand.name).toBe("newname");
     expect(brand.previousNames).toEqual(["mattstack"]);
+  });
+
+  test("--repo with no value is refused", () => {
+    fixture();
+    const r = rebrand("Newname", "--repo");
+    expect(r.code).toBe(2);
+    expect(r.err).toContain("--repo needs a value");
   });
 
   test("--repo rewrites the repo slug too", () => {
