@@ -67,6 +67,31 @@
         "!$TURBO_ROOT$/**/dist-bin/**"
       ]
     },
+    "mattstack-home#build": {
+      "outputs": ["dist/**"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/brand/**",
+        "$TURBO_ROOT$/scripts/brand.ts",
+        "$TURBO_ROOT$/packages/brand/src/**",
+        "!$TURBO_ROOT$/**/node_modules/**",
+        "!$TURBO_ROOT$/**/.turbo/**",
+        "!$TURBO_ROOT$/**/dist/**",
+        "!$TURBO_ROOT$/**/dist-bin/**"
+      ]
+    },
+    "mattstack-home#test": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/brand/**",
+        "$TURBO_ROOT$/scripts/brand.ts",
+        "$TURBO_ROOT$/packages/brand/src/**",
+        "!$TURBO_ROOT$/**/node_modules/**",
+        "!$TURBO_ROOT$/**/.turbo/**",
+        "!$TURBO_ROOT$/**/dist/**",
+        "!$TURBO_ROOT$/**/dist-bin/**"
+      ]
+    },
     "@mattstack/tui-kit#test:oracles": {
       "dependsOn": ["^build", "browsers"],
       "cache": false

@@ -7,7 +7,10 @@ monorepo.
 
 - `bun run build` assembles `dist/` from an allowlist, so repo internals
   (`docs/`, the `.pen` design source, tests) are never served.
-- `bun run test` runs the join page's tests.
+- `bun run test` runs the join page's tests and builds the site to check the
+  brand's names were filled in.
+- The pages carry `@@BRAND_NAME@@` and `@@BRAND_REPO@@`, which `build.sh`
+  fills from `brand/brand.json`; serve `dist/`, never the folder itself.
 - `bun run deploy` builds and deploys to Cloudflare Pages (project
   `mattstack-dev`).
 

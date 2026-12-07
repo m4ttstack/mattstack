@@ -17,5 +17,8 @@ done
 find "$OUT" -name '*.test.js' -delete
 
 # The pages carry @@BRAND_NAME@@ and @@BRAND_REPO@@ for the brand's display name and repo.
-BRAND_NAME="$(bun ../../scripts/brand.ts get displayName)" BRAND_REPO="$(bun ../../scripts/brand.ts get repoSlug)" \
-  find "$OUT" \( -name '*.html' -o -name '*.js' \) -exec perl -pi -e 's/\@\@BRAND_NAME\@\@/$ENV{BRAND_NAME}/g; s/\@\@BRAND_REPO\@\@/$ENV{BRAND_REPO}/g' {} +
+BRAND_NAME="$(bun ../../scripts/brand.ts get displayName)"
+BRAND_REPO="$(bun ../../scripts/brand.ts get repoSlug)"
+[ -n "$BRAND_NAME" ] && [ -n "$BRAND_REPO" ] || { echo "build.sh: could not read the brand's names" >&2; exit 1; }
+export BRAND_NAME BRAND_REPO
+find "$OUT" \( -name '*.html' -o -name '*.js' \) -exec perl -pi -e 's/\@\@BRAND_NAME\@\@/$ENV{BRAND_NAME}/g; s/\@\@BRAND_REPO\@\@/$ENV{BRAND_REPO}/g' {} +

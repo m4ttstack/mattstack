@@ -53,12 +53,19 @@ test("the built pages name the brand, and no other name outside asset paths", ()
   const out = mkdtempSync(join(tmpdir(), "home-build-"));
   try {
     execFileSync("bash", [join(__dirname, "build.sh"), out], { stdio: "pipe" });
-    for (const page of ["index.html", "join/index.html", "holding/index.html", "join/app.js"]) {
+    const filled = {
+      "index.html": `<title>${brand.displayName}</title>`,
+      "join/index.html": `<title>Join ${brand.displayName}</title>`,
+      "holding/index.html": `<title>${brand.displayName}</title>`,
+      "join/app.js": `Install ${brand.displayName}, open it`,
+    };
+    for (const [page, slot] of Object.entries(filled)) {
       const text = readFileSync(join(out, page), "utf8");
-      assert.ok(text.includes(brand.displayName), `${page} names ${brand.displayName}`);
+      assert.ok(text.includes(slot), `${page} has ${slot}`);
       assert.doesNotMatch(text, /@@[A-Z_]+@@/, `${page} has an unfilled placeholder`);
-      const outsideAssets = text.replace(/\/(assets|img)\/[\w.-]+/g, "");
-      for (const name of others) assert.doesNotMatch(outsideAssets, new RegExp(name, "i"), `${page} names ${name}`);
+      // Domains and asset paths are identities a rebrand keeps.
+      const prose = text.replace(/https?:\/\/[^\s"'`)]+/g, "").replace(/\/(assets|img)\/[\w.-]+/g, "");
+      for (const name of others) assert.doesNotMatch(prose, new RegExp(name, "i"), `${page} names ${name}`);
     }
   } finally {
     rmSync(out, { recursive: true, force: true });
