@@ -5,11 +5,11 @@ const NAME = /^[a-z][a-z0-9]*$/;
 const name = z.string().regex(NAME, "lowercase letters and digits, starting with a letter");
 
 export const BrandFileSchema = z
-  .object({
+  .strictObject({
     $schema: z.string().optional(),
     name,
     displayName: z.string().min(1),
-    repo: z.object({ owner: z.string().min(1), name: z.string().min(1) }),
+    repo: z.strictObject({ owner: z.string().min(1), name: z.string().min(1) }),
     assets: z.string().min(1),
     previousNames: z.array(name),
     previousRepos: z.array(z.string().min(1)),

@@ -37,6 +37,11 @@ test("validation refuses bad shapes", () => {
   expect(() => validateBrandFile({ ...FILE, previousNames: ["later"] })).toThrow(/previousNames/);
 });
 
+test("validation refuses a misspelled field rather than dropping it", () => {
+  expect(() => validateBrandFile({ ...FILE, nextName: ["later"] })).toThrow(/nextName/);
+  expect(() => validateBrandFile({ ...FILE, repo: { ...FILE.repo, nmae: "x" } })).toThrow(/nmae/);
+});
+
 test("the real brand file is valid and says mattstack", () => {
   expect(brand.name).toBe("mattstack");
   expect(brand.allNames).toEqual(["horsey", "mattstack"]);
