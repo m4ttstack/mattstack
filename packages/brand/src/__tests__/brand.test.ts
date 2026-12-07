@@ -59,6 +59,14 @@ test("the derived lists cannot be changed at runtime", () => {
   expect(Object.isFrozen(brand)).toBe(true);
 });
 
+// Checked by tsc, never run: the frozen fields are readonly in the type too.
+export const readonlyFields = () => {
+  // @ts-expect-error nextNames is readonly
+  brand.nextNames.push("x");
+  // @ts-expect-error repo is readonly
+  brand.repo.name = "x";
+};
+
 test("the real brand file is valid and says mattstack", () => {
   expect(brand.name).toBe("mattstack");
   expect(brand.allNames).toEqual(["horsey", "mattstack"]);

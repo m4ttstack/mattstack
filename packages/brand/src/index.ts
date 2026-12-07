@@ -43,7 +43,11 @@ export const BrandFileSchema = z
 export type BrandFile = Omit<z.infer<typeof BrandFileSchema>, "$schema">;
 export type Flavor = "prod" | "dev";
 
-export interface Brand extends BrandFile {
+export interface Brand extends Omit<BrandFile, "repo" | "previousNames" | "previousRepos" | "nextNames"> {
+  repo: Readonly<BrandFile["repo"]>;
+  previousNames: readonly string[];
+  previousRepos: readonly string[];
+  nextNames: readonly string[];
   devName: string;
   repoSlug: string;
   feedUrl: string;
@@ -91,7 +95,7 @@ export function deriveBrand(input: BrandFile): Brand {
     bundleName: (f: Flavor) => `${f === "dev" ? devName : file.name}.app`,
     allBundleNames: (f: Flavor) => list((f === "dev" ? allDevNames : allNames).map((n) => `${n}.app`)),
     assetName: (version: string) => `${file.name}-${version}.zip`,
-  }) as Brand;
+  } satisfies Brand);
 }
 
 export const brand: Brand = deriveBrand(raw as BrandFile);
