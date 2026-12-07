@@ -8,6 +8,7 @@
 
 import type { ApplyContext, StepOutcome } from "../apply.ts";
 import { outcomeFromNeed, type NeedReply } from "../need.ts";
+import { brand } from "../../../packages/brand/src/index.ts";
 
 export function toFailedOutcome(err: unknown): StepOutcome {
   const detail = err instanceof Error ? err.message : String(err);
@@ -37,10 +38,10 @@ export function needOutcome(
   }
   const base = outcomeFromNeed(reply);
   if (reply === "app-unanswerable" && base.state === "failed") {
-    return { ...base, remedy: "Quit mattstack.app, then Retry" };
+    return { ...base, remedy: `Quit ${brand.bundleName("prod")}, then Retry` };
   }
   if (reply === "needs-terminal" && base.state === "failed") {
-    return { ...base, remedy: "Run rt setup apply from a terminal, or use the row's button in mattstack.app" };
+    return { ...base, remedy: `Run rt setup apply from a terminal, or use the row's button in ${brand.bundleName("prod")}` };
   }
   if (reply === "unattended" && base.state === "failed") {
     return { ...base, remedy: "Press Retry and answer the macOS prompt" };

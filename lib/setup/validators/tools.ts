@@ -43,6 +43,7 @@ import { VENDOR_INSTALLERS, vendorBinPath } from "../tools-install.ts";
 import type { SecretPresence } from "./accounts.ts";
 import { writingStyleRowFor } from "./writing-style.ts";
 import { skillsOverridesRowFor } from "./skills-overrides.ts";
+import { brand } from "../../../packages/brand/src/index.ts";
 
 /** Every exec in this module is bounded: a hung team-declared `--version`, or a wedged herdr/claude subprocess, must surface as "error" (124), never hang `rt setup plan` forever. This is the bound for a quick `--version`/status probe; `fast-browser doctor` is slow by design and uses DOCTOR_TIMEOUT_MS instead. */
 const PROBE_TIMEOUT_MS = 5000;
@@ -186,7 +187,7 @@ async function herdrRow(p: Probes, seams: ToolsSeams): Promise<Row> {
   }
 
   if (verdict.kind === "outdated" && verdict.belowMinimum) {
-    return row({ ...base, status: "invalid", detail: `${named("herdr", version)} is older than ${HERDR_MIN_BUILD}, which mattstack needs`, action: upgrade });
+    return row({ ...base, status: "invalid", detail: `${named("herdr", version)} is older than ${HERDR_MIN_BUILD}, which ${brand.displayName} needs`, action: upgrade });
   }
   if (verdict.kind === "outdated") {
     return row({
@@ -238,7 +239,7 @@ async function claudeRow(p: Probes): Promise<Row> {
   const versionRes = await exec(p, ["claude", "--version"]);
   if (versionRes.code === 127) return row({ ...base, status: "missing", detail: "Claude Code is not installed", action: provisionedInstallAction("claude") });
   if (!p.exists(vendorBinPath(p.home, "claude"))) {
-    return row({ ...base, status: "needs-you", detail: "Claude Code needs to be installed where mattstack looks for it", action: provisionedInstallAction("claude") });
+    return row({ ...base, status: "needs-you", detail: `Claude Code needs to be installed where ${brand.displayName} looks for it`, action: provisionedInstallAction("claude") });
   }
   if (versionRes.code === 124) return row({ ...base, status: "error", detail: "Claude Code did not answer in time" });
   if (versionRes.code !== 0) return row({ ...base, status: "error", detail: `Could not run Claude Code (exit ${versionRes.code})` });
@@ -376,7 +377,7 @@ const FASTBROWSER_SOLO_NOTE = "Works without this; only the browser skills need 
 function fastBrowserRow(probe: FastBrowserProbe, solo: boolean): Row {
   const soloNote = solo ? { optionalNote: FASTBROWSER_SOLO_NOTE } : {};
   const base = { id: "tool.fast-browser", kind: "tool" as const, title: "Fast Browser", why: "Backs rt's macro-first browser automation.", required: !solo, recheck: "on-activate" as const, ...soloNote };
-  if (!probe.resolvable) return row({ ...base, status: "missing", detail: "Fast Browser is not installed", action: { type: "link-bundled", label: "Use mattstack's", tool: "fast-browser" } });
+  if (!probe.resolvable) return row({ ...base, status: "missing", detail: "Fast Browser is not installed", action: { type: "link-bundled", label: `Use ${brand.displayName}'s`, tool: "fast-browser" } });
 
   const pending = { required: false, optionalNote: FASTBROWSER_SETUP_NOTE, ...soloNote };
   if (probe.failure) return row({ ...base, ...pending, status: "error", detail: probe.failure });
@@ -416,7 +417,7 @@ const FAST_BROWSER_PAIR_STEPS: Action = { type: "steps", label: "Show steps…",
 const FAST_BROWSER_PROFILE_ACCESS_STEPS: Action = {
   type: "steps",
   label: "Show steps…",
-  steps: ["Turn on Full Disk Access for mattstack in System Settings, then Re-check"],
+  steps: [`Turn on Full Disk Access for ${brand.displayName} in System Settings, then Re-check`],
 };
 /** A doctor report this build cannot read blocks Finish like any other non-ready state, so the row carries its own way out rather than leaving Skip for now as the only affordance. */
 const FAST_BROWSER_RECHECK: Action = { type: "run", label: "Re-check", verb: ["setup", "status"] };
@@ -463,7 +464,7 @@ function fastBrowserExtensionRow(p: Probes, probe: FastBrowserProbe, solo: boole
   // doctor tells a missing extension from a store copy on another version;
   // a store copy keeps doctor's own remedy, and a missing one gets the Web
   // Store install rather than an unpacked load that never auto-updates.
-  if (installed.status === "warn") return row({ ...base, status: "needs-you", detail: "mattstack cannot read Chrome's profile. Turn on Full Disk Access for mattstack, then Re-check", action: FAST_BROWSER_PROFILE_ACCESS_STEPS });
+  if (installed.status === "warn") return row({ ...base, status: "needs-you", detail: `${brand.displayName} cannot read Chrome's profile. Turn on Full Disk Access for ${brand.displayName}, then Re-check`, action: FAST_BROWSER_PROFILE_ACCESS_STEPS });
   if (installed.status !== "pass") return row({ ...base, status: "needs-you", detail: doctorText(installed.message) ?? "Not installed in Chrome", action: doctorRemedy(installed) });
 
   const extension = checkState(probe.doctor, "extension-loaded");
@@ -805,7 +806,7 @@ async function proxyRow(p: Probes): Promise<Row> {
   // produces (`portless service install`), not a broken install: the same
   // remedy adopts it, because the helper replaces whatever daemon is running.
   if (proxyPredatesMattstack(p)) {
-    return row({ ...base, status: "needs-you", detail: "A portless install from before mattstack is present. Update proxy adopts it", action: reRunProxyInstallAction("Update proxy") });
+    return row({ ...base, status: "needs-you", detail: `A portless install from before ${brand.displayName} is present. Update proxy adopts it`, action: reRunProxyInstallAction("Update proxy") });
   }
 
   const deployedVersion = deployedProxyVersion(p);
@@ -858,7 +859,7 @@ function stateBackupRow(p: Probes, seams: ToolsSeams): Row {
         type: "steps",
         label: "Show steps…",
         steps: [
-          "Update mattstack.app; it ships age, zstd and git-lfs",
+          `Update ${brand.bundleName("prod")}; it ships age, zstd and git-lfs`,
           "Then re-run rt setup status",
         ],
       },
@@ -867,12 +868,12 @@ function stateBackupRow(p: Probes, seams: ToolsSeams): Row {
 
   const bundled = resolutions.filter((r) => r.bundled).map((r) => r.tool);
   const onPath = resolutions.filter((r) => !r.bundled).map((r) => r.tool);
-  if (onPath.length === 0) return row({ ...base, status: "ready", detail: `${bundled.join(", ")} from mattstack.app` });
+  if (onPath.length === 0) return row({ ...base, status: "ready", detail: `${bundled.join(", ")} from ${brand.bundleName("prod")}` });
   if (bundled.length === 0) {
     return row({ ...base, status: "ready", detail: `${onPath.join(", ")} from your own copies on your PATH` });
   }
   const copies = onPath.length === 1 ? "copy" : "copies";
-  return row({ ...base, status: "ready", detail: `${bundled.join(", ")} from mattstack.app; ${onPath.join(", ")} from your own ${copies} on your PATH` });
+  return row({ ...base, status: "ready", detail: `${bundled.join(", ")} from ${brand.bundleName("prod")}; ${onPath.join(", ")} from your own ${copies} on your PATH` });
 }
 
 // ─── tool.linear-mcp ────────────────────────────────────────────────────────

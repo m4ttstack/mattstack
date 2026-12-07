@@ -35,6 +35,7 @@ import { claudeMessage, marketplaceSourceKey } from "./steps/plugins.ts";
 import { claudeConfigDirs } from "./tools-install.ts";
 import type { Probes } from "./probes.ts";
 import { isSetupFinished, readSetupState, updateSetupState } from "./state.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
 export interface UninstallAction {
   id: UninstallActionId;
@@ -80,7 +81,7 @@ export function computeUninstallActions(p: Probes, opts: { keepData: boolean }, 
   // Before services.unregister: that action unregisters deck's own agent, and
   // the managed remove needs a live deck to tear its apps down.
   if (resolveTool(p, "deck").chosen !== null) {
-    actions.push({ id: "deck.managed-remove", title: "Remove mattstack's apps from deck", kind: "rt" });
+    actions.push({ id: "deck.managed-remove", title: `Remove ${brand.displayName}'s apps from deck`, kind: "rt" });
   }
 
   actions.push({ id: "services.unregister", title: "Stop and remove the rt daemon and deck services", kind: "app" });
@@ -112,7 +113,7 @@ export function computeUninstallActions(p: Probes, opts: { keepData: boolean }, 
   }
 
   if (appBundlePath(p) !== null) {
-    actions.push({ id: "app.trash", title: "Move mattstack.app to the Trash", kind: "rt" });
+    actions.push({ id: "app.trash", title: `Move ${brand.bundleName("prod")} to the Trash`, kind: "rt" });
   }
 
   return actions;
@@ -132,9 +133,9 @@ async function servicesUnregisterRun(ctx: ApplyContext): Promise<ActionResult> {
 
   const reply = await ctx.need("services.unregister", { type: "app-unregister-services", plists });
   const outcome = needOutcome(reply, ctx, {
-    noAppDetail: "mattstack.app is not running; open it to remove background services",
-    noAppRemedy: "Open mattstack.app, then Retry",
-    timeoutRemedy: "Retry with mattstack.app running",
+    noAppDetail: `${brand.bundleName("prod")} is not running; open it to remove background services`,
+    noAppRemedy: `Open ${brand.bundleName("prod")}, then Retry`,
+    timeoutRemedy: `Retry with ${brand.bundleName("prod")} running`,
   });
   if (outcome.state === "done") markDaemonUninstalled();
   return { outcome };
@@ -165,7 +166,7 @@ async function deckManagedRemoveRun(ctx: ApplyContext): Promise<ActionResult> {
   const otherApp = otherFlavorApp(ctx.p);
   if (otherApp !== null) {
     const name = basename(otherApp);
-    return { outcome: { state: "skipped", detail: `Kept for ${name}, which shares deck's app list` }, stayed: [`deck's mattstack apps (kept for ${name})`] };
+    return { outcome: { state: "skipped", detail: `Kept for ${name}, which shares deck's app list` }, stayed: [`deck's ${brand.displayName} apps (kept for ${name})`] };
   }
 
   const port = readDeckApiPort(ctx);
@@ -179,7 +180,7 @@ async function deckManagedRemoveRun(ctx: ApplyContext): Promise<ActionResult> {
     return { outcome: { state: "failed", detail, remedy: "Retry" } };
   }
 
-  const removed = reply.removed.length > 0 ? `Removed ${reply.removed.join(", ")}` : "No mattstack apps in deck";
+  const removed = reply.removed.length > 0 ? `Removed ${reply.removed.join(", ")}` : `No ${brand.displayName} apps in deck`;
   if (reply.failed.length > 0) {
     const kept = reply.failed.join(", ");
     return { outcome: { state: "failed", detail: `${removed}. Could not remove ${kept}`, remedy: `Retry. If ${kept} stays, deck's own page shows what to fix first` } };
@@ -192,9 +193,9 @@ async function proxyRemoveRun(ctx: ApplyContext): Promise<ActionResult> {
 
   const reply = await ctx.need("proxy.remove", { type: "app-privileged", op: "proxy-remove" });
   const outcome = needOutcome(reply, ctx, {
-    noAppDetail: "mattstack.app is not running; open it to remove the local proxy",
-    noAppRemedy: "Open mattstack.app, then Retry",
-    timeoutRemedy: "Retry with mattstack.app running",
+    noAppDetail: `${brand.bundleName("prod")} is not running; open it to remove the local proxy`,
+    noAppRemedy: `Open ${brand.bundleName("prod")}, then Retry`,
+    timeoutRemedy: `Retry with ${brand.bundleName("prod")} running`,
   });
   return { outcome };
 }
@@ -465,7 +466,7 @@ async function appTrashRun(ctx: ApplyContext): Promise<ActionResult> {
   const script = `tell application "Finder" to delete POSIX file "${appPath.replace(/"/g, '\\"')}"`;
   const res = await ctx.p.exec(["osascript", "-e", script]);
   if (res.code !== 0) {
-    return { outcome: { state: "failed", detail: `Could not move the app to the Trash (exit ${res.code}): ${(res.stderr || res.stdout).trim()}`, remedy: "Drag mattstack.app to the Trash yourself" } };
+    return { outcome: { state: "failed", detail: `Could not move the app to the Trash (exit ${res.code}): ${(res.stderr || res.stdout).trim()}`, remedy: `Drag ${brand.bundleName("prod")} to the Trash yourself` } };
   }
   return { outcome: { state: "done", detail: `Moved ${appPath} to the Trash` } };
 }

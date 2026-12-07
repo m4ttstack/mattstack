@@ -51,6 +51,7 @@ import { disableModelInvocationConfigDirs, readDisableModelInvocationChoices, re
 import { toFailedOutcome } from "./step-utils.ts";
 import { orgDirUnder } from "../../rt-paths.ts";
 import { writeGeneratedMarketplace } from "../generated-marketplace.ts";
+import { brand } from "../../../packages/brand/src/index.ts";
 
 export const MATTSTACK_MARKETPLACE_SOURCE = "https://github.com/m4ttstack/mattstack-marketplace.git";
 /** The source plugins.install adds the mattstack marketplace from on this machine. */
@@ -247,7 +248,7 @@ export function computePlugins(ctx: ApplyContext, teamMarketplace: TeamMarketpla
   }
   const kept = named.filter((item) => {
     if (!isSuperseded(item.value)) return true;
-    ctx.log("plugins.install", `claude.plugins: skipped ${item.value}; mattstack installs ${SUPERSEDED_PLUGINS[item.value]} instead`);
+    ctx.log("plugins.install", `claude.plugins: skipped ${item.value}; ${brand.displayName} installs ${SUPERSEDED_PLUGINS[item.value]} instead`);
     return false;
   });
   const own = kept.filter((item) => !sharedOnly(item.sources)).map((item) => item.value);

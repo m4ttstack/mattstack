@@ -15,6 +15,7 @@ import type { StepDef, StepOutcome } from "../apply.ts";
 import { servicePlists } from "../need.ts";
 import type { Probes } from "../probes.ts";
 import { needOutcome, toFailedOutcome } from "./step-utils.ts";
+import { brand } from "../../../packages/brand/src/index.ts";
 
 async function servicesRegisterRun(ctx: ApplyContext): Promise<StepOutcome> {
   const { plists, deckOmitted } = servicePlists(processFlavor(), ctx.p);
@@ -22,9 +23,9 @@ async function servicesRegisterRun(ctx: ApplyContext): Promise<StepOutcome> {
 
   const reply = await ctx.need("services.register", { type: "app-register-services", plists });
   const outcome = needOutcome(reply, ctx, {
-    noAppDetail: "mattstack.app is not running; open it to register services",
-    noAppRemedy: "Open mattstack.app, then Retry",
-    timeoutRemedy: "Retry with mattstack.app running",
+    noAppDetail: `${brand.bundleName("prod")} is not running; open it to register services`,
+    noAppRemedy: `Open ${brand.bundleName("prod")}, then Retry`,
+    timeoutRemedy: `Retry with ${brand.bundleName("prod")} running`,
   });
 
   if (outcome.state === "done") markDaemonInstalled(ctx.p.home);
@@ -137,9 +138,9 @@ async function proxyTrustOnly(ctx: ApplyContext): Promise<StepOutcome> {
 
   const reply = await ctx.need("proxy.install", { type: "app-privileged", op: "proxy-trust" });
   return withTrustOutcome(needOutcome(reply, ctx, {
-    noAppDetail: "mattstack.app is not running; open it to trust the local proxy's certificate",
-    noAppRemedy: "Open mattstack.app, then Retry",
-    timeoutRemedy: "Retry with mattstack.app running",
+    noAppDetail: `${brand.bundleName("prod")} is not running; open it to trust the local proxy's certificate`,
+    noAppRemedy: `Open ${brand.bundleName("prod")}, then Retry`,
+    timeoutRemedy: `Retry with ${brand.bundleName("prod")} running`,
   }));
 }
 
@@ -151,7 +152,7 @@ async function proxyInstallRun(ctx: ApplyContext): Promise<StepOutcome> {
   // on its own.
   if (ctx.p.exists(PORTLESS_LAUNCHD_PLIST)) {
     if (proxyPredatesMattstack(ctx.p)) {
-      ctx.log("proxy.install", "adopting: a portless proxy is installed here outside mattstack");
+      ctx.log("proxy.install", `adopting: a portless proxy is installed here outside ${brand.displayName}`);
     } else {
       const deployed = deployedProxyVersion(ctx.p);
       // A version nobody can compare must not be prompted: this step cannot
@@ -177,9 +178,9 @@ async function proxyInstallRun(ctx: ApplyContext): Promise<StepOutcome> {
 
   const reply = await ctx.need("proxy.install", { type: "app-privileged", op: "proxy-install" });
   return withTrustOutcome(needOutcome(reply, ctx, {
-    noAppDetail: "mattstack.app is not running; open it to install the local proxy",
-    noAppRemedy: "Open mattstack.app, then Retry",
-    timeoutRemedy: "Retry with mattstack.app running",
+    noAppDetail: `${brand.bundleName("prod")} is not running; open it to install the local proxy`,
+    noAppRemedy: `Open ${brand.bundleName("prod")}, then Retry`,
+    timeoutRemedy: `Retry with ${brand.bundleName("prod")} running`,
   }));
 }
 

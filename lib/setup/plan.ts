@@ -42,6 +42,7 @@ import { readTeamSnapshotStatus, rtHealthRows } from "./validators/rt-health.ts"
 import { hostArch } from "./tools-install.ts";
 import { INSTALLED_BY_INSTALL_NOTE, toolRows } from "./validators/tools.ts";
 import { WRITING_STYLE_ROW_ID } from "./validators/writing-style.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
 export interface PlanInputs {
   p: Probes;
@@ -140,10 +141,10 @@ export const AFTER_INSTALL_ROW = row({
   id: "accounts.after-install",
   kind: "info",
   title: "Your team's accounts and repos",
-  why: "Install joins your team first, then mattstack can see what your team uses.",
+  why: `Install joins your team first, then ${brand.displayName} can see what your team uses.`,
   required: false,
   status: "skipped",
-  detail: "mattstack asks for these after Install, before you finish",
+  detail: `${brand.displayName} asks for these after Install, before you finish`,
 });
 
 const INSTALL_SATISFIED_IDS = new Set(["perm.login-items", "tool.daemon", "tool.plugins"]);

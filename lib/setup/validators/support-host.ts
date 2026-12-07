@@ -11,6 +11,7 @@ import { orgStoreFile } from "../../team/org-store.ts";
 import { readTeamLocal } from "../../team/team-local.ts";
 import { row, type Action, type Row } from "../contract.ts";
 import type { Probes } from "../probes.ts";
+import { brand } from "../../../packages/brand/src/index.ts";
 
 export const SUPPORT_HOST_ROW_ID = "org.support-host";
 const DAEMON_TIMEOUT_MS = 20_000;
@@ -19,7 +20,7 @@ const BASE = {
   id: SUPPORT_HOST_ROW_ID,
   kind: "access" as const,
   title: "Support host",
-  why: "Lets your org's teammates ask your agent for help from mattstack.",
+  why: `Lets your org's teammates ask your agent for help from ${brand.displayName}.`,
   required: false,
   optionalNote: "Only your org's support host sees this.",
   recheck: "on-activate" as const,

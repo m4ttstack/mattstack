@@ -87,7 +87,7 @@ enum FastSetupSnapshot {
 
     private static func themePages() -> [(String, AnyView)] {
         let kit = VStack(alignment: .leading, spacing: 18) {
-            FastScreenHeader(title: "Three things from macOS", subtitle: "mattstack can't do these itself. It notices the moment you do")
+            FastScreenHeader(title: "Three things from macOS", subtitle: "\(Brand.displayName) can't do these itself. It notices the moment you do")
             HStack(spacing: 10) {
                 Button("Allow") {}.buttonStyle(FastPrimaryButtonStyle(size: .small))
                 Button("Continue") {}.buttonStyle(FastPrimaryButtonStyle())
@@ -123,7 +123,7 @@ enum FastSetupSnapshot {
                 FastIconTile(symbol: "bell")
                 FastIconTile(symbol: "globe")
                 VStack(alignment: .leading, spacing: 6) {
-                    FastHint("So mattstack can read and write Linear tickets")
+                    FastHint("So \(Brand.displayName) can read and write Linear tickets")
                     FastDoneLine("Connected as janedoe from your invite")
                     FastDoneLine("On", size: 13, weight: .semibold, iconSize: 16)
                 }
@@ -481,7 +481,7 @@ enum FastSetupSnapshot {
             ("run-mid", page(cloning)),
             ("run-late", page(RunBar(fraction: 0.93, message: "Installing Claude plugins", secondsLeft: 40))),
             ("paused", page(cloning, paused: RunPaused.clone)),
-            ("paused-login-items", page(RunBar(fraction: 0.97, message: "Starting mattstack", secondsLeft: nil), paused: RunPaused.loginItems)),
+            ("paused-login-items", page(RunBar(fraction: 0.97, message: "Starting \(Brand.displayName)", secondsLeft: nil), paused: RunPaused.loginItems)),
             ("paused-after-relaunch", page(nil, paused: RunPaused.clone)),
             ("paused-after-progress", page(RunPaused.heldBar(), paused: RunPaused.clone)),
             ("run-as-mock", page(RunBar(fraction: 0.58, message: "Cloning your repos", secondsLeft: 240))),
@@ -689,7 +689,7 @@ enum FastSetupSnapshot {
         /// P6b's own words, for the parity page.
         static let mockClone = FormPaused(step: "repos.clone", title: "Couldn't clone acme-api",
                                           detail: "GitLab says your token can't see acme/acme-api")
-        static let loginItems = FormPaused(step: "services.start", title: "Couldn't start mattstack",
+        static let loginItems = FormPaused(step: "services.start", title: "Couldn't start \(Brand.displayName)",
                                            detail: "The daemon is waiting for approval in Login Items",
                                            remedy: "Approve the background item in Login Items, then Retry",
                                            action: RowAction(type: .openSettings, label: "Open Login Items…", target: "login-items"))
@@ -714,7 +714,7 @@ enum FastSetupSnapshot {
     enum ThisMacRows {
         /// rt sends absolute paths and the screen shortens them under HOME, so the render reads `~/code/acme-api` like the mock.
         static let home = NSHomeDirectory()
-        private static let settingsSubtext = "mattstack keeps your settings in one folder. A private remote copy lets you restore them on a new Mac"
+        private static let settingsSubtext = "\(Brand.displayName) keeps your settings in one folder. A private remote copy lets you restore them on a new Mac"
         private static func backupAction(_ selected: String) -> RowAction {
             RowAction(type: .choose, label: "Change", verb: ["setup", "home-backup"], options: [
                 ChooseOption(id: "local", label: "Keep on this Mac", detail: ""),
@@ -837,18 +837,18 @@ enum FastSetupSnapshot {
 
     /// What `connectRows` in lib/setup/form.ts emits for a GitLab team with Doppler, StrongDM and Linear, and for Just me.
     enum ConnectRows {
-        static let forge = FormRow(id: "forge", title: "GitLab", subtext: "Lets mattstack reach the team's repo and open MRs",
+        static let forge = FormRow(id: "forge", title: "GitLab", subtext: "Lets \(Brand.displayName) reach the team's repo and open MRs",
                                    state: .done, detail: "Connected as janedoe from your invite")
-        static let soloForge = FormRow(id: "forge", title: "GitHub", subtext: "Optional. Lets mattstack open PRs",
+        static let soloForge = FormRow(id: "forge", title: "GitHub", subtext: "Optional. Lets \(Brand.displayName) open PRs",
                                        state: .todo, detail: "No GitHub account connected yet", action: Rows.githubToken.action, optional: true)
-        static let soloGitlab = FormRow(id: "forge.gitlab", title: "GitLab", subtext: "Optional. Lets mattstack open MRs", state: .todo,
+        static let soloGitlab = FormRow(id: "forge.gitlab", title: "GitLab", subtext: "Optional. Lets \(Brand.displayName) open MRs", state: .todo,
                                         detail: "On your own GitLab server? Connect from a terminal with rt setup gitlab connect --host <host>",
                                         action: Rows.gitlabToken.action, optional: true)
-        static let slack = FormRow(id: "slack", title: "Slack", subtext: "Lets mattstack track and post MRs in Slack", state: .todo,
+        static let slack = FormRow(id: "slack", title: "Slack", subtext: "Lets \(Brand.displayName) track and post MRs in Slack", state: .todo,
                                    detail: "No Slack account connected yet. If Slack rejects the redirect, add http://localhost:11234/callback in the app's OAuth settings",
                                    action: RowAction(type: .oauth, label: "Connect Slack", integration: "slack", verb: ["setup", "slack", "connect"]),
                                    waiting: "Waiting for Slack…", watch: true)
-        static let slackDone = FormRow(id: "slack", title: "Slack", subtext: "Lets mattstack track and post MRs in Slack", state: .done,
+        static let slackDone = FormRow(id: "slack", title: "Slack", subtext: "Lets \(Brand.displayName) track and post MRs in Slack", state: .done,
                                        detail: "Connected", waiting: "Waiting for Slack…", watch: true)
         static let claudeInstalling = FormRow(id: "claude", title: "Claude", subtext: "You know, to do agentic stuff.", state: .busy,
                                               detail: "Installing…", watch: true)
@@ -879,12 +879,12 @@ enum FastSetupSnapshot {
                                  action: RowAction(type: .connect, label: "Connect", integration: "sdm", fields: [
                                      ActionField(name: "email", label: "StrongDM email", secret: false),
                                  ]), watch: true)
-        static let linear = FormRow(id: "linear", title: "Linear", subtext: "So mattstack can read and write Linear tickets", state: .todo,
+        static let linear = FormRow(id: "linear", title: "Linear", subtext: "So \(Brand.displayName) can read and write Linear tickets", state: .todo,
                                     detail: "No Linear account connected yet",
                                     action: RowAction(type: .connect, label: "Connect", integration: "linear", fields: [
                                         ActionField(name: "apiKey", label: "Linear API key", secret: true, hint: "lin_api_…"),
                                     ], create: ActionLink(label: "Create token", url: "https://linear.app/settings/account/security")))
-        static let linearDone = FormRow(id: "linear", title: "Linear", subtext: "So mattstack can read and write Linear tickets", state: .done,
+        static let linearDone = FormRow(id: "linear", title: "Linear", subtext: "So \(Brand.displayName) can read and write Linear tickets", state: .done,
                                         detail: "Connected")
         private static let addToChrome = RowAction(type: .openURL, label: "Add to Chrome",
                                                    url: "https://chromewebstore.google.com/detail/fnfikoifhimpdedpdepehibjjkcfbacm",
@@ -903,7 +903,7 @@ enum FastSetupSnapshot {
         static let fastBrowserSteps = FormRow(id: "fast-browser", title: "Fast Browser", subtext: "Lets agents drive your real Chrome", state: .todo,
                                               detail: "Installed, but Fast Browser can't read Chrome's profile yet",
                                               action: RowAction(type: .steps, label: "Show steps…", steps: [
-                                                  "Turn on Full Disk Access for mattstack in System Settings, then Re-check",
+                                                  "Turn on Full Disk Access for \(Brand.displayName) in System Settings, then Re-check",
                                               ]), watch: true)
         /// An action type from an rt newer than this app.
         static let newerAction = FormRow(id: "tool.team.acme-cli", title: "acme-cli", subtext: "Runs acme's dev servers", state: .todo,
@@ -918,24 +918,24 @@ enum FastSetupSnapshot {
         static let waitingLong = FormRow(id: "signin.doppler", title: "Doppler", subtext: "For running your dev servers", state: .waiting,
                                          detail: "Your code is WXYZ-1234. Confirm it in your browser, then come back here and this row turns green",
                                          action: RowAction(type: .openURL, label: "Sign in", url: "https://example.com/login", again: "Open again"))
-        static let gitlab = FormRow(id: "forge", title: "GitLab", subtext: "Lets mattstack reach the team's repo and open MRs", state: .done,
+        static let gitlab = FormRow(id: "forge", title: "GitLab", subtext: "Lets \(Brand.displayName) reach the team's repo and open MRs", state: .done,
                                     detail: "Connected as janedoe from your invite")
-        static let github = FormRow(id: "forge", title: "GitHub", subtext: "Optional. Lets mattstack open PRs and MRs", state: .done,
+        static let github = FormRow(id: "forge", title: "GitHub", subtext: "Optional. Lets \(Brand.displayName) open PRs and MRs", state: .done,
                                     detail: "Using your gh sign-in. Optional", optional: true)
-        static let slack = FormRow(id: "slack", title: "Slack", subtext: "Lets mattstack track and post MRs in Slack", state: .todo, detail: "",
+        static let slack = FormRow(id: "slack", title: "Slack", subtext: "Lets \(Brand.displayName) track and post MRs in Slack", state: .todo, detail: "",
                                    action: RowAction(type: .oauth, label: "Connect Slack", integration: "slack", verb: ["setup", "slack", "connect"]))
         static let claude = FormRow(id: "claude", title: "Claude", subtext: "You know, to do agentic stuff.", state: .todo, detail: "",
                                     action: RowAction(type: .run, label: "Sign in to Claude", verb: ["setup", "claude", "connect"]))
         static let doppler = FormRow(id: "signin.doppler", title: "Doppler", subtext: "For running your dev servers", state: .busy,
                                      detail: "Installing…")
-        static let linear = FormRow(id: "linear", title: "Linear", subtext: "So mattstack can read and write Linear tickets", state: .todo,
+        static let linear = FormRow(id: "linear", title: "Linear", subtext: "So \(Brand.displayName) can read and write Linear tickets", state: .todo,
                                     detail: "", action: RowAction(type: .connect, label: "Connect", integration: "linear", fields: [
                                         ActionField(name: "apiKey", label: "Linear API key", secret: true, hint: "lin_api_…",
                                                     value: "lin_api_placeholders"),
                                     ], create: ActionLink(label: "Create token", url: "https://example.com/settings/api")))
         static let fastBrowser = FormRow(id: "fast-browser", title: "Fast Browser", subtext: "Lets agents drive your real Chrome", state: .todo,
                                          detail: "", action: RowAction(type: .openURL, label: "Add to Chrome", url: "https://example.com/store"))
-        static let repoRoot = FormRow(id: "repos.root", title: "Repos go in", subtext: "Where mattstack keeps the repos you add", state: .done,
+        static let repoRoot = FormRow(id: "repos.root", title: "Repos go in", subtext: "Where \(Brand.displayName) keeps the repos you add", state: .done,
                                       detail: "~/code", action: RowAction(type: .chooseFolder, label: "Change", startAt: "~/code"))
         static let backup = FormRow(id: "settings.backup", title: "Back up home", subtext: "Keeps your settings safe if this Mac is lost",
                                     state: .done, detail: "Private GitHub repo",
@@ -961,29 +961,29 @@ enum FastSetupSnapshot {
         static let restoreGitHubDone = FormRow(id: "restore.github", title: "GitHub", subtext: "Only for a private backup on GitHub",
                                                state: .done, detail: "Signed in",
                                                action: RowAction(type: .run, label: "Sign in again", verb: ["setup", "github", "sign-in"]), optional: true)
-        static let gitlabToken = FormRow(id: "forge.token", title: "GitLab", subtext: "Lets mattstack reach the team's repo and open MRs",
+        static let gitlabToken = FormRow(id: "forge.token", title: "GitLab", subtext: "Lets \(Brand.displayName) reach the team's repo and open MRs",
                                          state: .todo, detail: "No GitLab account connected yet",
                                          action: RowAction(type: .connect, label: "Connect", integration: "gitlab", fields: [
                                              ActionField(name: "token", label: "GitLab token", secret: true, hint: "api"),
                                          ], create: ActionLink(label: "Create token",
-                                                               url: "https://gitlab.com/-/user_settings/personal_access_tokens?name=mattstack&scopes=api%2Cread_api%2Cread_user%2Cread_repository%2Cwrite_repository%2Cai_features")))
-        static let gitlabTokenConnected = FormRow(id: "forge.token", title: "GitLab", subtext: "Lets mattstack reach the team's repo and open MRs",
+                                                               url: "https://gitlab.com/-/user_settings/personal_access_tokens?name=\(Brand.name)&scopes=api%2Cread_api%2Cread_user%2Cread_repository%2Cwrite_repository%2Cai_features")))
+        static let gitlabTokenConnected = FormRow(id: "forge.token", title: "GitLab", subtext: "Lets \(Brand.displayName) reach the team's repo and open MRs",
                                                   state: .done, detail: "Connected as janedoe")
         /// A self-hosted invite host this Mac has not confirmed: `forgeAccountRow` in lib/setup/form.ts.
-        static let gitlabTokenUnconfirmed = FormRow(id: "forge.token", title: "GitLab", subtext: "Lets mattstack reach the team's repo and open MRs",
+        static let gitlabTokenUnconfirmed = FormRow(id: "forge.token", title: "GitLab", subtext: "Lets \(Brand.displayName) reach the team's repo and open MRs",
                                                     state: .todo, detail: "Connect gitlab.example.com from the terminal first",
                                                     action: RowAction(type: .steps, label: "Show steps…", steps: [
                                                         "Run: rt setup gitlab connect --host gitlab.example.com",
                                                         "This confirms the host yourself before rt talks to it",
                                                     ]))
-        static let gitlabTokenCreated = FormRow(id: "forge.token", title: "GitLab", subtext: "Lets mattstack reach the team's repo and open MRs",
+        static let gitlabTokenCreated = FormRow(id: "forge.token", title: "GitLab", subtext: "Lets \(Brand.displayName) reach the team's repo and open MRs",
                                                 state: .done, detail: "Connected")
-        static let githubToken = FormRow(id: "forge.token", title: "GitHub", subtext: "Lets mattstack reach the team's repo and open PRs",
+        static let githubToken = FormRow(id: "forge.token", title: "GitHub", subtext: "Lets \(Brand.displayName) reach the team's repo and open PRs",
                                          state: .todo, detail: "No GitHub account connected yet",
                                          action: RowAction(type: .connect, label: "Connect", integration: "github", fields: [
                                              ActionField(name: "token", label: "GitHub token", secret: true, hint: "repo, read:org"),
                                          ], create: ActionLink(label: "Create token",
-                                                               url: "https://github.com/settings/tokens/new?description=mattstack&scopes=repo%2Cread%3Aorg")))
+                                                               url: "https://github.com/settings/tokens/new?description=\(Brand.name)&scopes=repo%2Cread%3Aorg")))
 
         static let fda = FormRow(id: "perm.fda", title: "Full Disk Access", subtext: "Reads your repos and Chrome's profile",
                                  state: .todo, detail: "Not granted",
@@ -998,22 +998,22 @@ enum FastSetupSnapshot {
         static let notificationsOff = FormRow(id: "perm.notifications", title: "Notifications", subtext: "Tells you when setup is done",
                                               state: .done, tone: .off, detail: "Turned off",
                                               action: RowAction(type: .openSettings, label: "Open settings", target: "notifications"))
-        static let fancyUrls = FormRow(id: "mac.fancy-urls", title: "Fancy URLs", subtext: "Grant mattstack apps permission to use .mattstack",
+        static let fancyUrls = FormRow(id: "mac.fancy-urls", title: "Fancy URLs", subtext: "Grant \(Brand.displayName) apps permission to use .mattstack",
                                        state: .todo, detail: "Not set up yet",
                                        action: RowAction(type: .run, label: "Allow", verb: ["setup", "apply", "--only", "proxy.install"]),
                                        waiting: "Waiting for your admin password in the macOS dialog…", watch: true)
         static let fancyUrlsNoInstaller = FormRow(id: "mac.fancy-urls", title: "Fancy URLs",
-                                                  subtext: "Grant mattstack apps permission to use .mattstack", state: .done,
+                                                  subtext: "Grant \(Brand.displayName) apps permission to use .mattstack", state: .done,
                                                   detail: "This build has no local proxy installer, so apps serve on their own ports",
                                                   waiting: "Waiting for your admin password in the macOS dialog…", watch: true)
         static let fancyUrlsAllowed = FormRow(id: "mac.fancy-urls", title: "Fancy URLs",
-                                              subtext: "Grant mattstack apps permission to use .mattstack", state: .done, detail: "Allowed",
+                                              subtext: "Grant \(Brand.displayName) apps permission to use .mattstack", state: .done, detail: "Allowed",
                                               waiting: "Waiting for your admin password in the macOS dialog…", watch: true)
 
         static let notifications = FormRow(id: "notifications", title: "Notifications", subtext: "Tells you when setup is done",
                                            state: .todo, detail: "Not asked yet",
                                            action: RowAction(type: .requestPermission, label: "Allow", which: "notifications", primary: true))
-        static let slack = FormRow(id: "slack", title: "Slack", subtext: "Lets mattstack track and post MRs in Slack", state: .todo, detail: "",
+        static let slack = FormRow(id: "slack", title: "Slack", subtext: "Lets \(Brand.displayName) track and post MRs in Slack", state: .todo, detail: "",
                                    action: RowAction(type: .oauth, label: "Connect Slack", integration: "slack", verb: ["setup", "slack", "connect"]),
                                    waiting: "Waiting for Slack…", watch: true)
         static let claudeInstalling = FormRow(id: "claude", title: "Claude", subtext: "You know, to do agentic stuff.", state: .busy,
@@ -1026,19 +1026,19 @@ enum FastSetupSnapshot {
         static let doppler = FormRow(id: "signin.doppler", title: "Doppler", subtext: "For running your dev servers", state: .waiting,
                                      detail: "Your code is WXYZ-1234. Confirm it in your browser",
                                      action: RowAction(type: .openURL, label: "Open again", url: "https://example.com/login"), watch: true)
-        static let gitlab = FormRow(id: "forge", title: "GitLab", subtext: "Lets mattstack reach the team's repo and open MRs", state: .done,
+        static let gitlab = FormRow(id: "forge", title: "GitLab", subtext: "Lets \(Brand.displayName) reach the team's repo and open MRs", state: .done,
                                     detail: "Connected as janedoe from your invite")
         static let fastBrowser = FormRow(id: "fast-browser", title: "Fast Browser", subtext: "Lets agents drive your real Chrome", state: .todo,
                                          detail: "", action: RowAction(type: .openURL, label: "Add to Chrome", url: "https://example.com/store"),
                                          waiting: "Waiting for Chrome…", watch: true)
         static let fastBrowserAdded = FormRow(id: "fast-browser", title: "Fast Browser", subtext: "Lets agents drive your real Chrome",
                                               state: .done, detail: "Added")
-        static let linear = FormRow(id: "linear", title: "Linear", subtext: "So mattstack can read and write Linear tickets", state: .todo,
+        static let linear = FormRow(id: "linear", title: "Linear", subtext: "So \(Brand.displayName) can read and write Linear tickets", state: .todo,
                                     detail: "", action: RowAction(type: .connect, label: "Connect", integration: "linear", fields: [
                                         ActionField(name: "apiKey", label: "API key", secret: true),
                                     ], create: ActionLink(label: "Create token", url: "https://example.com/settings/api")))
         static let backup = FormRow(id: "settings.backup", title: "Your settings",
-                                    subtext: "mattstack keeps your settings in one folder. A private remote copy lets you restore them on a new Mac",
+                                    subtext: "\(Brand.displayName) keeps your settings in one folder. A private remote copy lets you restore them on a new Mac",
                                     state: .done, detail: "Keep on this Mac",
                                     action: RowAction(type: .choose, label: "Change", verb: ["setup", "home-backup"], options: [
                                         ChooseOption(id: "local", label: "Keep on this Mac", detail: ""),
@@ -1055,7 +1055,7 @@ enum FastSetupSnapshot {
                                       detail: "~/Documents/GitHub",
                                       action: RowAction(type: .chooseFolder, label: "Choose…", startAt: "~/Documents/GitHub"))
         static let repoRootLong = FormRow(id: "repos.root", title: "Repos go in",
-                                          subtext: "Where new clones go. Every repo mattstack clones for you lands in this folder, and you can move it later",
+                                          subtext: "Where new clones go. Every repo \(Brand.displayName) clones for you lands in this folder, and you can move it later",
                                           state: .done, detail: "~/Documents/GitHub",
                                           action: RowAction(type: .chooseFolder, label: "Choose…", startAt: "~/Documents/GitHub"))
     }

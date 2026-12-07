@@ -33,3 +33,5 @@ lib/setup/validators/support-key.ts:if (p.readFile(join(orgDirUnder(p.home, org)
 lib/setup/uninstall.ts:const link = join(rules, "mattstack");
 # a marker line written into shell profiles and found again by its exact text
 lib/setup/validators/mac.ts:const PATH_PRECEDENCE_MARKER = "# mattstack — PATH precedence";
+# the mattstack plugin, held below its engine floor: a plugin name
+lib/setup/validators/tools.ts:if (msFloor !== null && !fits(msFloor, engine)) return row({ ...base, status: "needs-you", detail: heldCopy("mattstack", null, msFloor), action: null });

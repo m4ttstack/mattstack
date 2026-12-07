@@ -2,6 +2,7 @@ import { join } from "path";
 import { resolveHerdrBin } from "../../agent-herdr.ts";
 import { herdrRequest, type HerdrResult } from "../../herdr/client.ts";
 import type { MigrationDef } from "./index.ts";
+import { brand } from "../../../packages/brand/src/index.ts";
 
 /** The background server's name before it became `mattstack-bg`. */
 export const OLD_BG_SESSION = "bg";
@@ -39,7 +40,7 @@ export function retireOldBgServer(overrides: Partial<Deps> = {}): MigrationDef {
         return {
           state: "needs-you",
           detail: `The old background herdr server still has ${open} pane${open === 1 ? "" : "s"} open`,
-          remedy: `Finish or close the agents running there, then run \`herdr session stop ${OLD_BG_SESSION}\`. mattstack now runs its background panes in mattstack-bg.`,
+          remedy: `Finish or close the agents running there, then run \`herdr session stop ${OLD_BG_SESSION}\`. ${brand.displayName} now runs its background panes in mattstack-bg.`,
         };
       }
       const stopped = await ctx.p.exec([deps.herdrBin(), "session", "stop", OLD_BG_SESSION], {

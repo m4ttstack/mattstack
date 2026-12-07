@@ -41,6 +41,7 @@ import { CLT_REINSTALL_STEPS } from "./git-floor.ts";
 import { macRows } from "./validators/mac.ts";
 import { PLACE_REPO_LABELS } from "./validators/repos.ts";
 import { CLAUDE_SIGNIN_ACTION, FAST_BROWSER_ADD_ACTION, dedupeTeamTools, teamToolManualSteps } from "./validators/tools.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
 export type FormSection = "macos" | "invite" | "restore" | "connect" | "this-mac" | "tools" | "create";
 /** A whole read's sections. The create section needs a forge picked first, and a whole read adds tools only on its own stage. */
@@ -118,7 +119,7 @@ export const FORM_COPY = {
     title: "Three things from macOS",
     fda: { title: "Full Disk Access", subtext: "Reads your repos and Chrome's profile" },
     notifications: { title: "Notifications", subtext: "Tells you when setup is done" },
-    fancyUrls: { title: "Fancy URLs", subtext: "Grant mattstack apps permission to use .mattstack" },
+    fancyUrls: { title: "Fancy URLs", subtext: `Grant ${brand.displayName} apps permission to use .mattstack` },
     openSettings: "Open settings",
     allow: "Allow",
     adminWaiting: "Waiting for your admin password in the macOS dialog…",
@@ -127,7 +128,7 @@ export const FORM_COPY = {
     turnedOff: "Turned off",
     notAsked: "Not asked yet",
     notGranted: "Not granted",
-    trayDown: "Not checked: mattstack.app is not running",
+    trayDown: `Not checked: ${brand.bundleName("prod")} is not running`,
   },
   clt: {
     title: "Git tools",
@@ -142,7 +143,7 @@ export const FORM_COPY = {
     title: "Paste your invite",
     invitedBy: (team: string, admin: string) => `${team}, invited by ${admin}`,
     createToken: "Create token",
-    tokenSubtext: (forge: Forge) => `Lets mattstack reach the team's repo and open ${reviews(forge)}`,
+    tokenSubtext: (forge: Forge) => `Lets ${brand.displayName} reach the team's repo and open ${reviews(forge)}`,
     connect: "Connect",
     connectedAs: (login: string) => `Connected as ${login}`,
     connected: "Connected",
@@ -153,16 +154,16 @@ export const FORM_COPY = {
     title: "You're in. Connect your accounts",
     subtitle: "One click each. Most open in your browser",
     connectedFromInvite: (login: string) => `Connected as ${login} from your invite`,
-    soloForge: "Optional. Lets mattstack open PRs",
-    soloGitlab: "Optional. Lets mattstack open MRs",
+    soloForge: `Optional. Lets ${brand.displayName} open PRs`,
+    soloGitlab: `Optional. Lets ${brand.displayName} open MRs`,
     soloFastBrowser: "Optional. Lets agents drive your real Chrome",
     soloGitlabHint: "On your own GitLab server? Connect from a terminal with rt setup gitlab connect --host <host>",
     slackApp: { title: "Slack app", subtext: "Lets your team connect Slack. One owner makes it once" },
-    slack: { title: "Slack", label: "Connect Slack", subtext: (forge: Forge) => `Lets mattstack track and post ${reviews(forge)} in Slack`, waiting: "Waiting for Slack…" },
+    slack: { title: "Slack", label: "Connect Slack", subtext: (forge: Forge) => `Lets ${brand.displayName} track and post ${reviews(forge)} in Slack`, waiting: "Waiting for Slack…" },
     connected: "Connected",
     claude: { title: "Claude", label: "Sign in to Claude", subtext: "You know, to do agentic stuff.", pasteCode: "Sign in", codeField: "Paste the code from your browser" },
     teamTool: { label: "Sign in", subtext: "For running your dev servers", code: (code: string) => `Your code is ${code}. Confirm it in your browser`, openAgain: "Open again" },
-    linear: { title: "Linear", label: "Create token", subtext: "So mattstack can read and write Linear tickets" },
+    linear: { title: "Linear", label: "Create token", subtext: `So ${brand.displayName} can read and write Linear tickets` },
     fastBrowser: { title: "Fast Browser", label: "Add to Chrome", subtext: "Lets agents drive your real Chrome", waiting: "Waiting for Chrome…", done: "Added", getChrome: "Get Chrome" },
     footer: "Continue unlocks once each one is connected",
     soloFooter: "Anything marked Optional can wait",
@@ -192,7 +193,7 @@ export const FORM_COPY = {
       remote: "Store in a GitHub repo",
       localDetail: "Your settings won't be backed up",
       remoteDetail: "Private. A new Mac restores from it",
-      subtext: "mattstack keeps your settings in one folder. A private remote copy lets you restore them on a new Mac",
+      subtext: `${brand.displayName} keeps your settings in one folder. A private remote copy lets you restore them on a new Mac`,
       change: "Change",
     },
     remote: {
