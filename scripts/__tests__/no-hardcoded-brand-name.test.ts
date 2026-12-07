@@ -43,7 +43,7 @@ function entriesWithoutReason(lines: string[]): string[] {
 
 describe("no hard-coded brand name", () => {
   test("a rebrand would rewrite a package.json bin or script named for the product", () => {
-    expect(identityKeysTheRebrandChanges(JSON.stringify({ name: "x", bin: { mattstack: "./x.ts" } }, null, 2))).toEqual(["bin"]);
+    expect(identityKeysTheRebrandChanges(JSON.stringify({ name: "x", bin: { [brand.name]: "./x.ts" } }, null, 2))).toEqual(["bin"]);
   });
 
   test("a rebrand leaves every rewritten package.json's names, bins, exports, dependencies and scripts alone", () => {
@@ -84,7 +84,7 @@ describe("no hard-coded brand name", () => {
   });
 
   test("the pages the rebrand rewrites are checked in docs mode, so a rebrand leaves the guard green", () => {
-    const page = () => "<h1>mattstack</h1>";
+    const page = () => `<h1>${brand.name}</h1>`;
     expect(rewrittenByRebrand("sites/home/index.html", page)).toBe(true);
     expect(rewrittenByRebrand("sites/home/index.html", () => "<h1>@@BRAND_NAME@@</h1>")).toBe(false);
     expect(rewrittenByRebrand("README.md", page)).toBe(true);
@@ -98,8 +98,9 @@ describe("no hard-coded brand name", () => {
     expect(rewrittenByRebrand("extensions/vscode/rt-context/package.json", page)).toBe(true);
     expect(rewrittenByRebrand("plugins/mattstack/attachments/parameterized-skills/scripts/merge-manifests.sh", page)).toBe(true);
     expect(rewrittenByRebrand("plugins/mattstack/attachments/parameterized-skills/scripts/resolve-args.sh", page)).toBe(false);
-    expect(fails("sites/home/index.html", "<h1>mattstack</h1>", true)).toBe(false);
-    expect(fails("sites/home/index.html", "<h1>horsey</h1>", true)).toBe(true);
+    const other = brand.allNames.find((n) => n !== brand.name);
+    expect(fails("sites/home/index.html", `<h1>${brand.name}</h1>`, true)).toBe(false);
+    expect(fails("sites/home/index.html", `<h1>${other}</h1>`, true)).toBe(true);
   });
 
   test("an entry above the first reason, under only the file's header, has no reason", () => {
