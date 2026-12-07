@@ -17,10 +17,8 @@ lib/setup/mattstack-floor.ts:if (opts.refresh) await run(["plugin", "marketplace
 lib/setup/mattstack-floor.ts:const location = parseMarketplaceList(listed.stdout)?.find((m) => m.name === "mattstack")?.installLocation;
 lib/setup/mattstack-floor.ts:const entry = plugins.find((e): e is { source?: unknown } => typeof e === "object" && e !== null && (e as { name?: unknown }).name === "mattstack");
 lib/setup/migrations/superpowers-fork-swap.ts:return listed === null || listed.some((m) => m.name === "mattstack");
-lib/setup/skills-materialize.ts:return { skipped: true, reason: `${ENGINE_PACK_MISSING_CODE}: install the mattstack plugin first, then run this again`, repos: [] };
 lib/setup/steps/plugins.ts:return (await claudeMarketplaces(p))?.find((m) => m.name === "mattstack") ?? null;
 lib/setup/steps/plugins.ts:const existing = known?.find((m) => m.name === "mattstack");
-lib/setup/steps/plugins.ts:detail: `A mattstack marketplace from ${existing.source ?? "another source"} is already registered`,
 lib/setup/steps/plugins.ts:remedy: "Run claude plugin marketplace remove mattstack, then Retry.",
 lib/setup/steps/tools.ts:const registered = before?.find((m) => m.name === "mattstack") ?? null;
 lib/setup/uninstall.ts:actions.push({ id: "plugins.uninstall", title: "Uninstall the mattstack plugins from Claude Code", kind: "rt" });

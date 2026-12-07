@@ -64,6 +64,8 @@ describe("no hard-coded brand name", () => {
     expect(areaOf("rt-tray/project.yml")).toBe("tray");
     expect(areaOf("sites/docs/docusaurus.config.ts")).toBe("sites");
     expect(areaOf("lib/setup/x.ts")).toBe("setup");
+    expect(areaOf("scripts/brand-guard/baseline/cli.txt")).toBeUndefined();
+    expect(areaOf("scripts/brand-guard/allowlist/cli.txt")).toBeUndefined();
   });
 });
 

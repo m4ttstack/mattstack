@@ -24,6 +24,7 @@ export const EXCLUDED: readonly RegExp[] = Object.freeze([
   /mattstack-(?:marketplace|checks|bg|age-key|signing-key|notary|deps)(?![A-Za-z0-9_])/gi,
   /mcp__plugin_mattstack_/gi,
   /mattstack fork/gi,
+  /mattstack (?:skills )?(?:plugin|marketplace|mcp|engine)(?![A-Za-z0-9_])/gi,
   /m4ttstack/gi,
   new RegExp(`${assets}(?:/[^\\s"'\`)]*)?`, "g"),
   new RegExp(`${assetName}(?:-[a-z0-9@-]+)?\\.(?:css|svg|png|pen|json)`, "gi"),

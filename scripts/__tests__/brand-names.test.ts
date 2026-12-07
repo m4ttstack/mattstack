@@ -12,6 +12,7 @@ describe("nameHits", () => {
     "Mattstack is ready",
     "horsey://open",
     "mattstack://join",
+    "open mattstack, then the plugin",
   ]) {
     test(`hit: ${line}`, () => expect(nameHits(line, NAMES, OWNER).length).toBeGreaterThan(0));
   }
@@ -32,6 +33,11 @@ describe("nameHits", () => {
     "mattstackHome()",
     "MattstackCore",
     "github.com/m4ttstack/mattstack",
+    "the mattstack plugin",
+    "the Mattstack skills plugin",
+    "the mattstack marketplace",
+    "the mattstack MCP server",
+    "the mattstack engine",
   ]) {
     test(`no hit: ${line}`, () => expect(nameHits(line, NAMES, OWNER)).toEqual([]));
   }

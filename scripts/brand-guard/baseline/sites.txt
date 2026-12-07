@@ -30,7 +30,6 @@ docs/apps/design/console/parity/drawer-include-row.light.html:partial · mattsta
 docs/apps/design/console/parity/drawer-include-row.light.html:partial · mattstack · 450 lines
 docs/apps/design/console/parity/drawer-input-card.dark.html:144 lines · mattstack 0.28.10
 docs/apps/design/console/parity/drawer-input-card.dark.html:A mattstack partial. 14 skills in this pack paste it in.
-docs/apps/design/console/parity/drawer-input-card.dark.html:Edit it in the mattstack plugin. Every skill above picks up the change on its next
 docs/apps/design/console/parity/drawer-input-card.dark.html:in sync with installed mattstack 0.30.4
 docs/apps/design/console/parity/drawer-input-card.dark.html:mattstack 0.30.4 · installed copy, read only · 452 lines
 docs/apps/design/console/parity/drawer-input-card.dark.html:partial · mattstack · 149 lines
@@ -38,7 +37,6 @@ docs/apps/design/console/parity/drawer-input-card.dark.html:partial · mattstack
 docs/apps/design/console/parity/drawer-input-card.dark.html:partial · mattstack · 450 lines
 docs/apps/design/console/parity/drawer-input-card.light.html:144 lines · mattstack 0.28.10
 docs/apps/design/console/parity/drawer-input-card.light.html:A mattstack partial. 14 skills in this pack paste it in.
-docs/apps/design/console/parity/drawer-input-card.light.html:Edit it in the mattstack plugin. Every skill above picks up the change on its next
 docs/apps/design/console/parity/drawer-input-card.light.html:in sync with installed mattstack 0.30.4
 docs/apps/design/console/parity/drawer-input-card.light.html:mattstack 0.30.4 · installed copy, read only · 452 lines
 docs/apps/design/console/parity/drawer-input-card.light.html:partial · mattstack · 149 lines

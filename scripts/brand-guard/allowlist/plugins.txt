@@ -24,4 +24,3 @@ plugins/mattstack/pack/stubs.jsonc:"description": "Use only when the mattstack w
 plugins/mattstack/pack/stubs.jsonc:"description": "Use only when the mattstack writing-style lookup names mattstack:writing-style-structured. The voice for review comments, replies, PR descriptions and commit messages posted under the operator's name: labelled lines and short bullets for teams that prefer formal write-ups."
 plugins/mattstack/plugin/schemas/org-marker.schema.json:"title": "mattstack org marker (mattstack/mattstack.jsonc)",
 plugins/mattstack/plugin/schemas/skills-manifest.schema.json:"title": "mattstack bindings manifest (pack/skills.jsonc fragment or generated packs/<pack>/skills.jsonc)",
-plugins/mattstack/scripts/gen-mcp-tools.ts:"# mattstack MCP tools",

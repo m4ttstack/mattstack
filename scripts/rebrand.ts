@@ -1,0 +1,125 @@
+#!/usr/bin/env bun
+/**
+ * A whole rename in one command: edits brand/brand.json, regenerates what is
+ * generated from it, and rewrites the old name in plain markdown (and the
+ * sites/home pages with no build step), skipping allowlisted lines.
+ *
+ *   bun scripts/rebrand.ts [<NewName>] [--repo <name>] [--dry-run] [--no-generate] [--root <dir>]
+ */
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { childEnv } from "../lib/subprocess.ts";
+import { type BrandFile, validateBrandFile } from "../packages/brand/src/index.ts";
+import { allowlistAll, isPlainMarkdown } from "./brand-guard/areas.ts";
+import { rewriteNames, rewriteRepo } from "./lib/brand-names.ts";
+
+const REPO_ROOT = resolve(import.meta.dir, "..");
+const GENERATORS = ["scripts/gen-brand.ts", "scripts/gen-brand-assets.ts", "scripts/gen-splash-horse.ts"];
+
+/** The brand file after a rename: the new name or repo becomes current, the old one moves to the previous list. */
+export function planBrandEdit(file: BrandFile, args: { name?: string; repo?: string }): BrandFile {
+  let next: BrandFile = { ...file, repo: { ...file.repo } };
+  if (args.name) {
+    const name = args.name.toLowerCase();
+    const moved = name === file.name ? file.previousNames : [...file.previousNames.filter((n) => n !== name), file.name];
+    next = { ...next, name, displayName: args.name, previousNames: moved, nextNames: file.nextNames.filter((n) => n !== name) };
+  }
+  if (args.repo && args.repo !== file.repo.name) {
+    next = {
+      ...next,
+      repo: { ...next.repo, name: args.repo },
+      previousRepos: [...file.previousRepos.filter((r) => r !== args.repo), file.repo.name],
+    };
+  }
+  return validateBrandFile(next);
+}
+
+/** Files the rebrand rewrites: plain markdown, and sites/home pages that do not fill the name at build time. */
+function rewritable(root: string): string[] {
+  const r = Bun.spawnSync(["git", "ls-files"], { cwd: root, env: childEnv() });
+  if (r.exitCode !== 0) throw new Error(`git ls-files failed in ${root}: ${r.stderr.toString()}`);
+  return r.stdout
+    .toString()
+    .split("\n")
+    .filter((f) => {
+      if (isPlainMarkdown(f)) return true;
+      if (!f.startsWith("sites/home/") || !f.endsWith(".html")) return false;
+      return !readFileSync(join(root, f), "utf8").includes("@@BRAND_NAME@@");
+    });
+}
+
+function parseArgs(argv: string[]) {
+  const opts = { name: undefined as string | undefined, repo: undefined as string | undefined, dryRun: false, generate: true, root: REPO_ROOT };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]!;
+    if (a === "--dry-run") opts.dryRun = true;
+    else if (a === "--no-generate") opts.generate = false;
+    else if (a === "--repo") opts.repo = argv[++i];
+    else if (a === "--root") opts.root = resolve(argv[++i] ?? "");
+    else if (a.startsWith("--")) throw new Error(`unknown flag ${a}`);
+    else opts.name = a;
+  }
+  if (!opts.name && !opts.repo) throw new Error("usage: bun scripts/rebrand.ts [<NewName>] [--repo <name>] [--dry-run] [--no-generate] [--root <dir>]");
+  return opts;
+}
+
+function main(): void {
+  const opts = parseArgs(process.argv.slice(2));
+  const brandPath = join(opts.root, "brand", "brand.json");
+  const raw = JSON.parse(readFileSync(brandPath, "utf8")) as Record<string, unknown>;
+  const before = validateBrandFile(raw);
+  const after = planBrandEdit(before, { name: opts.name, repo: opts.repo });
+  const owner = before.repo.owner;
+
+  const kept = allowlistAll();
+  let lines = 0;
+  const changedFiles: string[] = [];
+  const skipped: string[] = [];
+  for (const file of rewritable(opts.root)) {
+    const path = join(opts.root, file);
+    if (!existsSync(path)) continue;
+    const text = readFileSync(path, "utf8");
+    let changed = 0;
+    const out = text.split("\n").map((line, i) => {
+      let next = line;
+      if (after.name !== before.name) next = rewriteNames(next, before.name, after.name, owner);
+      if (after.repo.name !== before.repo.name) next = rewriteRepo(next, before.repo.name, after.repo.name, owner);
+      if (next === line) return line;
+      if (kept.has(`${file}:${line.trim()}`)) {
+        skipped.push(`${file}:${i + 1}: ${line.trim()}`);
+        return line;
+      }
+      changed++;
+      return next;
+    });
+    if (!changed) continue;
+    lines += changed;
+    changedFiles.push(file);
+    if (!opts.dryRun) writeFileSync(path, out.join("\n"));
+  }
+
+  if (!opts.dryRun) {
+    const $schema = typeof raw.$schema === "string" ? { $schema: raw.$schema } : {};
+    writeFileSync(brandPath, `${JSON.stringify({ ...$schema, ...after }, null, 2)}\n`);
+    if (opts.generate) {
+      for (const gen of GENERATORS) {
+        const r = Bun.spawnSync(["bun", gen], { cwd: opts.root, env: childEnv(), stdout: "inherit", stderr: "inherit" });
+        if (r.exitCode !== 0) throw new Error(`${gen} failed (exit ${r.exitCode}); brand/brand.json is already written`);
+      }
+    }
+  }
+
+  process.stdout.write(`brand/brand.json: ${before.name} (${before.repo.name}) -> ${after.name} (${after.repo.name})\n`);
+  for (const f of changedFiles) process.stdout.write(`  ${f}\n`);
+  for (const s of skipped) process.stdout.write(`skipped ${s}\n`);
+  process.stdout.write(`${opts.dryRun ? "dry run: " : ""}changed ${lines} lines in ${changedFiles.length} files\n`);
+}
+
+if (import.meta.main) {
+  try {
+    main();
+  } catch (err) {
+    process.stderr.write(`rebrand: ${err instanceof Error ? err.message : String(err)}\n`);
+    process.exit(2);
+  }
+}

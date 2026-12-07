@@ -1,9 +1,6 @@
 # Lines kept on purpose: path:trimmed line text. A # line above an entry says why.
 # the keychain account, the home repo's commit identity and the MCP server name, which the spec keeps
 commands/mcp.ts:const server = new Server({ name: "mattstack", version }, { capabilities: { tools: {} } });
-commands/skills-audit.ts:"The mattstack MCP server publishes these tools:",
-lib/command-tree-def.ts:description: "stdio MCP server over the rt daemon (spawned by the mattstack plugin; not for interactive use)",
-lib/command-tree-def.ts:description: "Every tool the mattstack MCP server publishes: name, description, input schema (the source the docs and the skills reference are generated from)",
 lib/home/age-key.ts:const KEYCHAIN_ACCOUNT = "mattstack";
 lib/home/init-exec.ts:? ["-c", "user.name=mattstack", "-c", "user.email=home@mattstack.local"]
 # a flag, field or provenance token name
@@ -59,30 +56,17 @@ commands/skills-sync.ts:if (pack.name === "mattstack") return { engine: pack };
 commands/skills-sync.ts:const cached = entry ? packFromDir("mattstack", entry.installPath, entry.id.slice("mattstack@".length)) : null;
 commands/skills-sync.ts:error: `no "mattstack" engine found for "${pack.name}" (looked for a directory checkout registered via extraKnownMarketplaces in Claude's settings.json, then an installed mattstack plugin in claude plugin list); install the mattstack plugin and re-run`,
 commands/skills-sync.ts:const needsInstalled = !packs.some((p) => p.name === "mattstack") && pack!.name !== "mattstack";
-commands/skills-sync.ts:title: `rt could not find the mattstack plugin that ${pack!.name} is built on`,
-commands/skills-sync.ts:why: "Install the mattstack plugin, then run this again.",
 commands/skills-writing-style.ts:const mattstack = (stdout === null ? null : parsePluginEntries(stdout))?.find((p) => p.id.startsWith("mattstack@") && p.enabled && p.installPath);
-commands/skills-writing-style.ts:return refuse(new UserActionableError("no-plugin", "the mattstack plugin with the writing-style presets is not installed; run rt setup"), json, deps, { title: "The mattstack plugin with the writing-style presets is not installed", next: out.cmd("rt setup") });
-commands/skills-writing-style.ts:return refuse(new UserActionableError("no-plugin", `the installed preset ${presetId} is unreadable; reinstall the mattstack plugin (${msg})`), json, deps, { title: "The installed preset could not be read", why: msg, next: out.cmd("rt setup") });
-commands/skills-writing-style.ts:return refuse(new UserActionableError("no-plugin", `the installed preset ${presetId} is unreadable; reinstall the mattstack plugin`), json, deps, { title: "The installed preset could not be read", next: out.cmd("rt setup") });
-commands/skills.ts:title: "The installed mattstack plugin is older than this rt",
 commands/skills.ts:const teamShaped = parts.at(-1) === TEAM_PACK_FOLDER && parts.at(-3) === "teams" && parts.at(-4) === "mattstack";
 commands/skills.ts:if (mattstack === undefined) return { ok: false, errors: ["no mattstack plugin is installed to render with"] };
 commands/skills.ts:const ref = `mattstack:${verb.engine}`;
 commands/skills.ts:: ref.startsWith("mattstack:")
-commands/skills.ts:? new UserActionableError("stale-engine", "The installed mattstack plugin is older than this rt", {}, {
-lib/claude-rules/paths.ts:if (typeof loc !== "string" || loc === "") return { skipped: "the mattstack marketplace is not registered with Claude" };
-lib/claude-rules/paths.ts:if (!insideHome(loc, p.home)) return { skipped: "the mattstack marketplace is outside the home folder, where Claude does not load rules" };
-lib/claude-rules/paths.ts:if (!p.exists(rules)) return { skipped: "the mattstack marketplace has no rules yet" };
 lib/claude-rules/reconcile.ts:mattstack: "linked" | "ok" | { skipped: string };
 lib/claude-rules/reconcile.ts:function pointMattstack(p: Probes, dir: string, source: MattstackRulesSource): ClaudeRulesResult["mattstack"] {
 lib/claude-rules/reconcile.ts:const what = [...(typeof r.mattstack === "string" ? ["mattstack's rules"] : []), ...(packs > 0 ? [count(packs, "pack")] : [])];
 lib/claude-rules/reconcile.ts:if (typeof r.mattstack !== "string") parts.push(`left out mattstack's rules: ${r.mattstack.skipped}`);
-lib/command-tree-def.ts:omitBehavior: { exempt: "agent-facing; run by the mattstack plugin's EnterWorktree check, never interactively" },
-lib/command-tree-def.ts:omitBehavior: { exempt: "agent-facing; run by the mattstack plugin's worktree mod, never interactively" },
 lib/command-tree-def.ts:description: "Paste mattstack attachments into hand-written skills: each {{include:<name>}} line in <src>/<skill>/SKILL.md is replaced and the result written to <out>/<skill>/",
 lib/command-tree-def.ts:{ name: "Strict", flag: "--strict", type: "boolean", default: false, hint: "Fail on mcp-lint hits in the output (shell forms a mattstack tool covers)" },
-lib/engine-floor.ts:warn("engine-floor", "This rt cannot tell which mattstack engine it runs, so no pack is held on this Mac", {});
 lib/mcp/evidence-tools.ts:const STALE_SKILL_DESCRIPTION = "evidence_attach takes no description on a GitHub PR; this skill predates the installed rt, so update the mattstack plugin (claude plugin update mattstack@mattstack) and attach again";
 lib/runs/installed-provenance.ts:if (name && version && !(name === "mattstack" && mattstack.token)) {
 lib/skills/blocks/payload.ts:export type LayerColor = "mattstack" | "org" | "team";
@@ -95,9 +79,7 @@ lib/skills/compile.ts:const OWN_NAMESPACE = "mattstack";
 lib/skills/disable-model-invocation.ts:{ plugin: "mattstack", name: "model-tiering" },
 lib/skills/disable-model-invocation.ts:{ plugin: "mattstack", name: "writing-style-conversational" },
 lib/skills/init.ts:...(baseHasFeature ? {} : { pipelines: { feature: PIPELINE_STAGES.map((s) => `mattstack:${s}`) } }),
-lib/skills/init.ts:"// mattstack engine. Each description here is a placeholder seeded from the\n" +
 lib/skills/init.ts:`// ${pack} bindings fragment. rt skills materialize layers it under mattstack's\n` +
-lib/skills/init.ts:"verb, `work`, compiled from the mattstack engine with every domain prop",
 lib/skills/init.ts:| "pack-exists" | "mattstack-missing" | "claude-missing" | "team-marketplace-conflict" | "needs-newer-app" | "params-missing" | "extends-conflict" | "base-chained";
 lib/skills/init.ts:return refuse("mattstack-missing", "The mattstack plugin is not installed, so rt cannot read the work engine", "rt setup pack");
 lib/skills/lsp/rename.ts:? [`renaming a mattstack prop is a breaking change: add \`props-change: ${block.id}.${from}: renamed to ${to}\` to the PR body`]

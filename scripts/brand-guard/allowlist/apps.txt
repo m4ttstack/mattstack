@@ -22,7 +22,6 @@ apps/console/package.json:"name": "mattstack-console",
 apps/console/package.json:"description": "mattstack-console, scaffolded with create-mantine-kit.",
 apps/console/package.json:"build:bundle": "vite build && mattstack-embed-assets && rm -rf dist-bin/app && bun build --target bun --define MATTSTACK_HELPER_BUNDLE=true --entry-naming 'main.[ext]' --outdir dist-bin/app src/server/index.ts",
 # a skill layer that names the mattstack plugin's defaults
-apps/console/src/app/wiring/blocks/BlockStage.tsx:title="Update the mattstack plugin"
 apps/console/src/app/wiring/blocks/BuiltFromTable.tsx:mattstack: 'gray',
 apps/console/src/app/wiring/blocks/PropBox.tsx:segment.color === 'mattstack' ? 'mattstack' : segment.layer,
 apps/console/src/app/wiring/blocks/PropBox.tsx:if (segment.color === 'mattstack')
@@ -53,8 +52,6 @@ apps/deck/src/api/tld-reconcile.ts:but "user") are mattstack products and get a 
 apps/deck/src/live/test-kit.ts:tlds: () => ['localhost', 'mattstack'],
 apps/deck/src/main.ts:console.error('mattstack-tld reconcile failed:', err);
 apps/deck/src/registry/bootstrap.ts:if (!opts.tlds.includes('mattstack'))
-# names the mattstack plugin
-apps/console/src/app/wiring/blocks/BlockStage.tsx:The installed mattstack plugin is older than this app. Update it
 # a block comment line, not copy
 apps/deck/core/board/logic.ts:as opposed to a user-added app. These get the mattstack section and icons. */
 apps/deck/core/localhost-redirect.ts:<name>.mattstack that app-server gives every supervised mattstack app. */
