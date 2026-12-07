@@ -45,7 +45,7 @@ struct GeneralPane: View {
                 SettingsExtraSection(title: "Skill overrides", row: row, isChecking: readiness.checkingRowIds.contains(row.id)) { perform(row) }
             }
             Section("Startup") {
-                Toggle("Start mattstack at login", isOn: Binding(
+                Toggle("Start \(Brand.displayName) at login", isOn: Binding(
                     get: { startAtLogin },
                     set: { on in
                         startAtLogin = on
@@ -55,8 +55,8 @@ struct GeneralPane: View {
                     .disabled(!loginLoaded || loginChanging)
                     .accessibilityIdentifier(AXID.settingsGeneralStartAtLogin)
             }
-            Section("mattstack window") {
-                Toggle("Open .mattstack links in the mattstack window",
+            Section("\(Brand.displayName) window") {
+                Toggle("Open .mattstack links in the \(Brand.displayName) window",
                        isOn: Binding(
                            get: { UserDefaults.standard.object(forKey: "MSShellHandoff") == nil
                                   || UserDefaults.standard.bool(forKey: "MSShellHandoff") },
@@ -72,7 +72,7 @@ struct GeneralPane: View {
                 }
             }
             Section("Privacy") {
-                Toggle("Share version info with the mattstack admin",
+                Toggle("Share version info with the \(Brand.displayName) admin",
                        isOn: Binding(get: { telemetry.enabled }, set: { on in Task { await telemetry.setEnabled(on) } }))
                     .toggleStyle(.switch).controlSize(.mini)
                     .disabled(telemetry.inFlight)

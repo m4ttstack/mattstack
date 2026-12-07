@@ -8,7 +8,7 @@ struct TeamPane: View {
     init(env: SettingsEnvironment) { self.env = env; self.model = env.team; self.support = env.support }
 
     private static func openConsole(_ path: String) {
-        if let url = URL(string: "mattstack://open/console/\(path)") { NSWorkspace.shared.open(url) }
+        if let url = URL(string: "\(Brand.name)://open/console/\(path)") { NSWorkspace.shared.open(url) }
     }
 
     var body: some View {

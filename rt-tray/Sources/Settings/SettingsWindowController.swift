@@ -56,7 +56,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
         let window = NSWindow(contentViewController: tabs)
         window.styleMask = [.titled, .closable]
-        window.title = "mattstack Settings"
+        window.title = "\(Brand.displayName) Settings"
         window.isReleasedWhenClosed = false
         super.init(window: window)
         window.delegate = self

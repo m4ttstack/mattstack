@@ -113,7 +113,7 @@ enum ChecklistRowSnapshot {
 
     private static let mac: [PlanRow] = [
         PlanRow(id: "perm.login-items", kind: .permission, title: "Login Items",
-                why: "Lets mattstack.app start automatically and stay running in the background.",
+                why: "Lets \(Brand.name).app start automatically and stay running in the background.",
                 required: true, status: .ready, detail: "Enabled", recheck: .onActivate),
         PlanRow(id: "perm.disk", kind: .permission, title: "Full Disk Access",
                 why: "Reads your repositories' git state.", required: true, status: .ready, detail: "Granted",

@@ -5,8 +5,8 @@ public extension NeedRequest {
     var waitingCopy: String {
         switch type {
         case "app-privileged": return "Waiting for your admin password in the macOS dialog…"
-        case "app-register-services", "app-unregister-services": return "Waiting for macOS to update mattstack's background items…"
-        default: return "Waiting for mattstack to finish this step…"
+        case "app-register-services", "app-unregister-services": return "Waiting for macOS to update \(Brand.displayName)'s background items…"
+        default: return "Waiting for \(Brand.displayName) to finish this step…"
         }
     }
 }
