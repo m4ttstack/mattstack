@@ -3,11 +3,12 @@ import { UserActionableError } from "../errors.ts";
 import { DEV_APP_PATH, swapDevApp, type AppSwapSeams } from "../release/app-swap.ts";
 import { DEV_TRAY_APP_BUNDLES, devTrayAppPath, installedTrayAppPath } from "../rt-paths.ts";
 import type { Probes } from "../setup/probes.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
-export const DEV_RELEASE_REPO = "m4ttstack/mattstack";
+export const DEV_RELEASE_REPO = brand.repoSlug;
 
 export function devZipName(version: string): string {
-  return `mattstack-dev-${version}.zip`;
+  return `${brand.devName}-${version}.zip`;
 }
 
 export interface DevRelease {

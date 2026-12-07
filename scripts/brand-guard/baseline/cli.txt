@@ -3,7 +3,6 @@ commands/apps.ts:if (apps.length === 0) return [out.line("skipped", "No mattstac
 commands/apps.ts:if (port === null) return fail(deps, json, new UserActionableError("deck-not-running", "deck is not running", {}, { why: "rt changes apps through deck, which mattstack.app runs.", next: `open "${trayAppPath(deps.probes.exists)}"` }));
 commands/apps.ts:if (port === null) return fail(deps, json, new UserActionableError("deck-not-running", "deck is not running", {}, { why: "rt changes apps through deck, which mattstack.app runs.", next: `open "${trayAppPath(deps.probes.exists)}"` }));
 commands/apps.ts:return fail(deps, json, new UserActionableError("not-managed", `${name} is not one of the apps mattstack ships`), name);
-commands/daemon.ts:seams.fail({ title: "rt could not find logdy", why: "It ships with the app, and it was not there or on your PATH.", next: [out.cmd("rt daemon logs --terminal"), " for now, and reinstall mattstack.app"] });
 commands/dev.ts:const done = out.line("done", `Updated to mattstack-dev ${r.version}`);
 commands/dev.ts:notify("mattstack-dev can't check for updates", detail, undefined, "setup_update", undefined, "dev_update:unchecked");
 commands/dev.ts:return [done, out.line("pending", "The daemon still runs the code from before the update", "mattstack-dev did not answer"), out.callout("next", out.cmd("rt daemon restart"))];
@@ -71,8 +70,6 @@ lib/deps/links.ts:if (!exec) return { ok: false, reason: "no-bundle", detail: `m
 lib/deps/links.ts:return { ok: false, reason: "dev-mode-owns-rt", detail: `The dev app runs rt for now: ${path} is mattstack-dev.app's source wrapper. Open mattstack.app to switch back.` };
 lib/dev/auto-update.ts:return { unreadable: "rt could not ask GitHub for releases: this app does not include the GitHub command-line tool rt needs. Reinstall mattstack.", signedOut: true };
 lib/dev/auto-update.ts:store.notify({ title: "A mattstack update is waiting", message: `mattstack-dev ${version} is ready. ${detail}`, id: `dev_update:${version}:${hold}` });
-lib/dev/dev-app.ts:export const DEV_RELEASE_REPO = "m4ttstack/mattstack";
-lib/dev/dev-app.ts:return `mattstack-dev-${version}.zip`;
 lib/dev/dev-app.ts:throw new UserActionableError("dev-releases-unreadable", "rt could not list mattstack's releases", {}, { why: "GitHub did not answer.", log: r.stderr || r.stdout });
 lib/dev/notice.ts:return { id: `dev_app:${newest}`, version: newest, title: "A newer dev app is ready", message: `mattstack-dev ${newest} is out. Run rt dev update to install it.` };
 lib/dev/setup.ts:"Your repo folder already has a mattstack folder that is not a clone of mattstack",
@@ -88,16 +85,11 @@ lib/dev/setup.ts:throw new UserActionableError("dev-access-unreadable", "rt coul
 lib/dev/setup.ts:throw new UserActionableError("dev-no-push-access", "You can't push to mattstack yet", {}, { why: "Ask the mattstack maintainers to add you as a collaborator." });
 lib/dev/setup.ts:throw new UserActionableError("dev-no-repo-root", "This Mac has no repo folder chosen yet", {}, { why: "rt clones mattstack into it.", next: "rt setup repo-root set <folder>" });
 lib/dev/setup.ts:{ why: "The regular mattstack app may still be running this Mac. Opening it switches you back.", next: `open "${trayAppPath(p.exists)}"` },
-lib/dev/stages.ts:"rt could not find a mattstack release with a dev app",
-lib/dev/stages.ts:? `The ${stillMissing.name} installed is ${stillMissing.version}, older than the ${stillMissing.wanted} mattstack needs.`
-lib/dev/stages.ts:const what = t.state === "too-old" ? `${t.name} ${t.version} is older than the ${t.wanted} mattstack needs` : `${t.name} is not installed`;
-lib/dev/stages.ts:throw new UserActionableError("dev-no-gh", "This app does not include the GitHub command-line tool rt needs", {}, { why: "Reinstall mattstack, then run this again." });
 lib/dev/tools.ts:"rt could not read which bun and Go versions mattstack needs",
 lib/dev/tools.ts:export const PINS_URL_BASE = "https://raw.githubusercontent.com/m4ttstack/mattstack/main";
 lib/dev/update.ts:"Your mattstack clone is gone",
 lib/dev/update.ts:throw new UserActionableError("dev-not-set-up", "This Mac isn't set up to run mattstack from a clone", {}, { next: "rt dev setup" });
 lib/engine-floor.ts:return `${plugin}${version ? ` ${version}` : ""} needs a newer mattstack app (engine ${floor} or later). Update the app when it's offered.`;
-lib/flavor.ts:const app = flavor === "dev" ? "mattstack-dev.app" : "mattstack.app";
 lib/herdr/start.ts:export const HERDR_NOT_INSTALLED = "herdr isn't installed. Open mattstack Setup to install it";
 lib/home/age-key.ts:"# rt home key export — mattstack age private key",
 lib/linear/org-ids.ts:const directory = read<{ teams?: Record<string, { linear?: { team?: string } } | null> }>("mattstack.directory").value;
@@ -105,16 +97,6 @@ lib/linear/org-ids.ts:const integrations = read<{ forge?: { host?: string } | nu
 lib/linear/org-ids.ts:return { ok: false, hit: "", reason: "mattstack.directory has no team keys, so work org ticket ids cannot be checked" };
 lib/linear/org-ids.ts:return { ok: false, hit: "", reason: "mattstack.integrations has no forge host, so work org references cannot be checked" };
 lib/mcp/mr-read-tools.ts:inputSchema: { type: "object", properties: { ...MR_TARGET_PROPS, refresh: { type: "boolean", description: "Accepted and ignored; every read is live." }, filter: { type: "string", enum: ["unresolved-human"], description: "unresolved-human keeps unresolved threads started by a person, drops system notes and mattstack re-review latch threads, and adds dropped counts." } }, additionalProperties: false },
-lib/release/app-swap.ts:export const DEV_APP_ANCHOR = "/(horsey-dev|mattstack-dev)\\.app/Contents/MacOS/";
-lib/release/app-swap.ts:export const DEV_APP_PATH = "/Applications/mattstack-dev.app";
-lib/release/app-swap.ts:export const PROD_APP_PATH = "/Applications/mattstack.app";
-lib/release/dev-app-stage.ts:const dest = `${incoming}/mattstack-dev.app`;
-lib/release/dev-app-stage.ts:return `${paths.stagedDir}/mattstack-dev.app`;
-lib/release/dev-app-stage.ts:seams.exec(["ditto", `${scratch}/rt-tray/mattstack-dev.app`, dest]),
-lib/release/dev-publish.ts:const REPO = "m4ttstack/mattstack";
-lib/release/dev-publish.ts:const app = join(input.bundleDir, "rt-tray", "mattstack-dev.app");
-lib/release/dev-publish.ts:const notarize = await seams.exec(["scripts/release/notarize.sh", "rt-tray/mattstack-dev.app"], {
-lib/release/dev-publish.ts:const zipName = `mattstack-dev-${input.version}.zip`;
 lib/release/release-app.ts:export const RT_REPO = "m4ttstack/mattstack";
 lib/release/shared-checkout.ts:export const SHARED_CHECKOUT_CANDIDATES = ["Documents/GitHub/mattstack", "Documents/GitHub/repo-tools"] as const;
 lib/release/update-machine.ts:`not run: ${DEV_NOT_RUNNING}; mattstack.app keeps running the previous build until it is relaunched`));
@@ -125,13 +107,6 @@ lib/release/verify.ts:const GH_REPO = "m4ttstack/mattstack";
 lib/release/verify.ts:return [`mattstack-${ver}.dmg`, `mattstack-${ver}.zip`, "appcast.xml", "SHA256SUMS"];
 lib/repo-tracking.ts:const message = `mattstack.tracking could not be resolved (${err instanceof Error ? err.message : err}), team tracking intent contributes nothing`;
 lib/repo-tracking.ts:raw = getSetting<unknown>("mattstack.tracking").value;
-lib/rt-paths.ts:const { value } = getSetting<string>("mattstack.appPath");
-lib/rt-paths.ts:export const DEV_TRAY_APP_BUNDLE = "mattstack-dev.app";
-lib/rt-paths.ts:export const DEV_TRAY_APP_BUNDLES: readonly string[] = ["horsey-dev.app", "mattstack-dev.app"];
-lib/rt-paths.ts:export const DEV_TRAY_APP_NAME = "mattstack-dev";
-lib/rt-paths.ts:export const TRAY_APP_BUNDLE = "mattstack.app";
-lib/rt-paths.ts:export const TRAY_APP_BUNDLES: readonly string[] = ["horsey.app", "mattstack.app"];
-lib/rt-paths.ts:export const TRAY_APP_NAME = "mattstack";
 lib/runs/start.ts:commits: mattstack.token ? [...checkouts.commits, mattstack.token] : checkouts.commits,
 lib/secrets/team-store.ts:`"mattstack/org/secrets/.*" and "mattstack/org/admin-secrets/.*" rules; edit recipients by hand instead of through rt.`,
 lib/secrets/team-store.ts:export const ADMIN_PATH_REGEX = "mattstack/org/admin-secrets/.*";
@@ -164,7 +139,6 @@ lib/team/create.ts:const teamStoreRelative = (team: string) => `mattstack/teams/
 lib/team/create.ts:const withRoles = applyEdits(storeText, modify(storeText, ["mattstack.org"], roles, JSONC_EDIT));
 lib/team/create.ts:return applyEdits(withRoles, modify(withRoles, ["mattstack.roster"], [entry], JSONC_EDIT));
 lib/team/forge-token.ts:return `https://${host}/mattstack/identity`;
-lib/team/invite-crypto.ts:if (url.protocol === "mattstack:" || url.protocol === "horsey:") {
 lib/team/invite.ts:"That page installs mattstack and hands the invite to the app.",
 lib/team/invite.ts:`Already have mattstack? Open mattstack://join/${code}, or paste this code`,
 lib/team/invite.ts:`You have been invited to the ${opts.teamName} mattstack team.`,

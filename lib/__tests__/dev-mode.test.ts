@@ -2,6 +2,7 @@
  * lib/dev-mode.ts: recognizing the dev app's source wrapper at
  * ~/.local/bin/rt, and installing the prod app's rt over whatever is there.
  */
+import { brand } from "../../packages/brand/src/index.ts";
 import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
@@ -75,8 +76,9 @@ describe("isDevModeWrapperContent", () => {
   });
   test("the tray's login-item check reads the link shape the prod takeover writes", () => {
     const swift = readFileSync(join(import.meta.dir, "..", "..", "rt-tray", "Sources-core", "Flavor", "FlavorLaunch.swift"), "utf8");
-    const suffixes = TRAY_APP_BUNDLES.map((name) => `"/${name}/${RT_BUNDLE_PATH}"`).join(", ");
-    expect(swift).toContain(`prodLinkSuffixes = [${suffixes}]`);
+    // Both sides read the brand's names: the TS list through brand.allBundleNames, the Swift one through Brand.allNames.
+    expect(TRAY_APP_BUNDLES).toEqual(brand.allBundleNames("prod"));
+    expect(swift).toContain(`prodLinkSuffixes = Brand.allNames.map { "/\\($0).app/${RT_BUNDLE_PATH}" }`);
   });
 });
 

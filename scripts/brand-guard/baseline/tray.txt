@@ -1,15 +1,4 @@
-rt-tray/Sources-core/Flavor/FlavorHandoff.swift:"A \(holderFlavor) mattstack is still holding the tray socket"
-rt-tray/Sources-core/Flavor/FlavorHandoff.swift:"Another mattstack (\(holderFlavor)) is holding the tray socket, so the \(myFlavor) app stopped instead of fighting it for the socket. "
-rt-tray/Sources-core/Flavor/FlavorHandoff.swift:"mattstack (\(myFlavor)) stood down"
-rt-tray/Sources-core/Flavor/FlavorHandoff.swift:"mattstack-dev.app can't find its rt checkout, so it can't switch this Mac to dev. "
-rt-tray/Sources-core/Flavor/FlavorHandoff.swift:: "This is the installed app (mattstack.app)."
-rt-tray/Sources-core/Flavor/FlavorHandoff.swift:? "This is the dev app (mattstack-dev.app), running rt from source."
-rt-tray/Sources-core/Flavor/FlavorHandoff.swift:flavor == "dev" ? "mattstack-dev.app" : "mattstack.app"
-rt-tray/Sources-core/Flavor/FlavorHandoff.swift:isDevBuild ? "Switch to mattstack.app" : "Switch to the dev app"
-rt-tray/Sources-core/Flavor/FlavorLaunch.swift:public static let prodLinkSuffixes = ["/horsey.app/Contents/MacOS/rt", "/mattstack.app/Contents/MacOS/rt"]
-rt-tray/Sources-core/Launch/AppURLScheme.swift:public static let all: Set<String> = ["mattstack", "horsey"]
 rt-tray/Sources-core/Launch/LaunchGuard.swift:return ["settings", "set", "mattstack.appPath", String(decoding: data, as: UTF8.self), "--scope", "machine"]
-rt-tray/Sources-core/Launch/StagedDevApp.swift:public static let names = ["horsey-dev.app", "mattstack-dev.app"]
 rt-tray/Sources-core/Needs/NeedModels.swift:public static let promptText = "mattstack needs administrator access to install the local HTTPS proxy (portless) for the board and deck. macOS will ask twice: once for this install, then again to trust the proxy's local certificate."
 rt-tray/Sources-core/Needs/NeedModels.swift:public static let removePromptText = "mattstack needs administrator access to remove the local HTTPS proxy (portless)."}
 rt-tray/Sources-core/Needs/NeedModels.swift:public static let trustPromptText = "mattstack needs administrator access to trust the local proxy's certificate, so browsers stop warning about the board and deck."

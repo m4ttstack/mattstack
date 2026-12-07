@@ -75,17 +75,6 @@ lib/setup/uninstall.ts:timeoutRemedy: "Retry with mattstack.app running",
 lib/setup/validators/board-team-fields.ts:const ROSTER_KEY = "mattstack.roster";
 lib/setup/validators/mac.ts:const base = { id: "tool.macos", kind: "tool" as const, title: "macOS version", why: "rt and mattstack.app require macOS 14 or newer.", required: true };
 lib/setup/validators/mac.ts:why: "mattstack runs on Apple silicon and Intel Macs.",
-lib/setup/validators/rt-health.ts:const LINK_BUNDLED_RT: Action = { type: "link-bundled", label: "Use mattstack's", tool: "rt" };
-lib/setup/validators/rt-health.ts:const UPDATE_APP_ACTION: Action = { type: "steps", label: "Show steps…", steps: ["Update mattstack from its menu bar icon, then reopen Setup status"] };
-lib/setup/validators/rt-health.ts:if (!root) return row({ ...base, status: "missing", detail: "mattstack.app is not in /Applications or ~/Applications" });
-lib/setup/validators/rt-health.ts:if (!root) return row({ ...base, status: "skipped", detail: "mattstack.app not found" });
-lib/setup/validators/rt-health.ts:if (!root) return row({ ...base, status: "skipped", detail: "mattstack.app not found, so there is nothing to link into" });
-lib/setup/validators/rt-health.ts:if (actual === expected) return row({ ...base, status: "ready", detail: "Linked into mattstack.app" });
-lib/setup/validators/rt-health.ts:optionalNote: "Cosmetic: without this, `rt` may resolve to a different copy on PATH than the one inside mattstack.app.",
-lib/setup/validators/rt-health.ts:return row({ ...base, status: "needs-you", detail: "Not a link into mattstack.app. Run rt deps link rt", action: LINK_BUNDLED_RT });
-lib/setup/validators/rt-health.ts:title: "mattstack.app",
-lib/setup/validators/rt-health.ts:why: "Prod mode's ~/.local/bin/rt must point at the rt inside mattstack.app.",
-lib/setup/validators/rt-health.ts:why: "mattstack.app can carry rt's editor extensions, rt-context and skill-blocks, pre-bundled.",
 lib/setup/validators/support-host.ts:why: "Lets your org's teammates ask your agent for help from mattstack.",
 lib/setup/validators/support-key.ts:const roster = store["mattstack.roster"];
 lib/setup/validators/tools.ts:"Update mattstack.app; it ships age, zstd and git-lfs",

@@ -7,6 +7,7 @@
  * them.
  */
 
+import { trayAppName } from "../tray-quit.ts";
 import { describe, test, expect, afterEach, mock } from "bun:test";
 import {
   existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync,
@@ -324,6 +325,9 @@ describe("rt-paths", () => {
   test("tray app constants match the spec verbatim", () => {
     expect(TRAY_APP_NAME).toBe("mattstack");
     expect(DEV_TRAY_APP_NAME).toBe("mattstack-dev");
+    // The process name lib/tray-quit.ts hands pkill -x: the executable, which no rename touches.
+    expect(trayAppName("prod")).toBe("mattstack");
+    expect(trayAppName("dev")).toBe("mattstack-dev");
     expect(TRAY_APP_BUNDLE).toBe("mattstack.app");
     expect(DEV_TRAY_APP_BUNDLE).toBe("mattstack-dev.app");
   });

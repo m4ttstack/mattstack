@@ -73,6 +73,9 @@ let launchChecks: [Check] = [
         c.expectEqual(JoinLink.code(from: URL(string: "horsey://settings/team")!), nil)
         c.expectEqual(JoinLink.code(from: URL(string: "horsey-dev://join/ABCD")!), nil)
     },
+    Check("AppURLScheme's schemes, next name first") { c in
+        c.expectEqual(AppURLScheme.all, ["horsey", "mattstack"])
+    },
     Check("AppURLScheme knows mattstack and horsey, in any case") { c in
         c.expect(AppURLScheme.isApp(URL(string: "mattstack://open/x")!))
         c.expect(AppURLScheme.isApp(URL(string: "Horsey://open/x")!))

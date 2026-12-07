@@ -135,14 +135,14 @@ public struct DevSourceConfig: Equatable, Sendable {
 /// Which app a takeover pointed ~/.local/bin/rt at, only when that is
 /// unmistakable: the dev takeover writes a script whose second line is the
 /// dev-mode marker (lib/dev-mode.ts DEV_MODE_TAG), the prod takeover links
-/// an absolute path to a `horsey.app` or `mattstack.app` bundle's compiled
-/// rt. Everything else, a legacy markerless wrapper included, is nobody's.
+/// an absolute path to the compiled rt inside a bundle under any of the
+/// brand's names. Everything else, a legacy markerless wrapper included, is nobody's.
 public enum RtLinkOwner {
     public static let devWrapperTag = "# mattstack-dev-mode"
 
     /// lib/dev-mode.test.ts pins these to the TS takeover's TRAY_APP_BUNDLES
     /// and RT_BUNDLE_PATH.
-    public static let prodLinkSuffixes = ["/horsey.app/Contents/MacOS/rt", "/mattstack.app/Contents/MacOS/rt"]
+    public static let prodLinkSuffixes = Brand.allNames.map { "/\($0).app/Contents/MacOS/rt" }
 
     /// `linkTarget` is the symlink's destination when the path is a link,
     /// with whether that destination exists; `prefix` is a bounded head of

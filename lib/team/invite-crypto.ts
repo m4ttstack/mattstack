@@ -1,6 +1,7 @@
 import { UserActionableError } from "../errors.ts";
 import type { InvitePointer } from "../setup/intent.ts";
 import { validBranch } from "./org-marker.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
 export const INVITE_ID_BYTES = 16;
 const KEY_BYTES = 32;
@@ -74,7 +75,7 @@ function codeFromUrl(input: string): string | null {
   } catch {
     return null;
   }
-  if (url.protocol === "mattstack:" || url.protocol === "horsey:") {
+  if (brand.allNames.some((name) => url.protocol === `${name}:`)) {
     if (url.host.toLowerCase() !== "join") return null;
     const parts = url.pathname.split("/").filter(Boolean);
     return parts.length === 1 ? parts[0]! : null;

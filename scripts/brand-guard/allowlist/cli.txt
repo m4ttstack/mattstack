@@ -167,3 +167,8 @@ lib/release/verify.ts:return { id, label, status: "stale", detail: `missing asse
 lib/command-tree-def.ts:{ name: "Strict", flag: "--strict", type: "boolean", default: false, hint: "Fail the exit code on mcp lint hits (the plugin-mattstack CI job uses this; rt skills sync applies it to a pack whose plugin.json sets strictLint)" },
 # history: legacyUserAppPath, the phase-1 install location post-install sweeps
 lib/rt-paths.ts:return join(home(), "Applications", "mattstack.app");
+# the executable and process name (CFBundleExecutable, pkill -x): an identity that keeps its name on a rename
+lib/rt-paths.ts:export const TRAY_APP_NAME = "mattstack";
+lib/rt-paths.ts:export const DEV_TRAY_APP_NAME = "mattstack-dev";
+# a settings key
+lib/rt-paths.ts:const { value } = getSetting<string>("mattstack.appPath");

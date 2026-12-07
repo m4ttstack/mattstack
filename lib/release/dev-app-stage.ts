@@ -15,6 +15,7 @@ import {
   snapshotTree,
   type CacheSeams,
 } from "./dev-app-cache.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
 export interface StageSeams extends CacheSeams {
   home: string;
@@ -201,7 +202,7 @@ export async function stageLocalDevApp(seams: StageSeams, cwd: string): Promise<
   if (build.exitCode !== 0) throw new UserActionableError("dev-app-build-failed", `build.sh dev failed: ${tail(build)}`);
 
   const stagedPath = await installStaged(seams, paths, (dest) =>
-    seams.exec(["ditto", `${scratch}/rt-tray/mattstack-dev.app`, dest]),
+    seams.exec(["ditto", `${scratch}/rt-tray/${brand.bundleName("dev")}`, dest]),
   );
   seams.writeFile(paths.lastSourceFile, source);
   return { outcome: "built", stamp, stagedPath };
@@ -253,7 +254,7 @@ async function installStaged(
   const tag = Date.now();
   const incoming = `${paths.root}/.incoming-${tag}`;
   const retired = `${paths.root}/.retired-${tag}`;
-  const dest = `${incoming}/mattstack-dev.app`;
+  const dest = `${incoming}/${brand.bundleName("dev")}`;
   for (const [label, step] of [
     [`mkdir -p ${incoming}`, () => seams.exec(["mkdir", "-p", incoming])],
     [`copying the bundle into ${incoming}`, () => copyInto(dest)],
@@ -280,5 +281,5 @@ async function installStaged(
   const install = await seams.exec(["mv", incoming, paths.stagedDir]);
   if (install.exitCode !== 0) throw new UserActionableError("dev-app-stage-failed", `staging failed: ${tail(install)}`);
   await seams.exec(["rm", "-rf", retired]);
-  return `${paths.stagedDir}/mattstack-dev.app`;
+  return `${paths.stagedDir}/${brand.bundleName("dev")}`;
 }

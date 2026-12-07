@@ -58,6 +58,7 @@ import { createProjectMRs } from "../lib/daemon/project-mrs-store.ts";
 import { getStateDb } from "../lib/state/index.ts";
 import { timeAgo } from "../lib/tui/utils/label.ts";
 import { trayAppPath, devTrayAppPath, TRAY_APP_NAME, tmpDir } from "../lib/rt-paths.ts";
+import { brand } from "../packages/brand/src/index.ts";
 
 // ─── Flavor identity ─────────────────────────────────────────────────────────
 
@@ -1139,7 +1140,7 @@ export async function runWebViewer(
 ): Promise<void> {
   const bin = seams.findLogdy();
   if (!bin) {
-    seams.fail({ title: "rt could not find logdy", why: "It ships with the app, and it was not there or on your PATH.", next: [out.cmd("rt daemon logs --terminal"), " for now, and reinstall mattstack.app"] });
+    seams.fail({ title: "rt could not find logdy", why: "It ships with the app, and it was not there or on your PATH.", next: [out.cmd("rt daemon logs --terminal"), ` for now, and reinstall ${brand.bundleName("prod")}`] });
     return seams.exit(1);
   }
 

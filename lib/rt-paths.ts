@@ -27,6 +27,7 @@ import { homedir, hostname } from "os";
 import { basename, isAbsolute, join, relative } from "path";
 import { parseIdentity } from "../packages/rt-client/src/settings/identity-codec.ts";
 import { getSetting } from "./settings/resolve.ts";
+import { brand } from "../packages/brand/src/index.ts";
 
 function home(): string {
   return process.env.HOME ?? homedir();
@@ -365,14 +366,14 @@ export const TRAY_APP_NAME = "mattstack";
 /** dev CFBundleExecutable — the flavor-aware quit needs it. */
 export const DEV_TRAY_APP_NAME = "mattstack-dev";
 /** The name this build ships under. */
-export const TRAY_APP_BUNDLE = "mattstack.app";
-export const DEV_TRAY_APP_BUNDLE = "mattstack-dev.app";
+export const TRAY_APP_BUNDLE = brand.bundleName("prod");
+export const DEV_TRAY_APP_BUNDLE = brand.bundleName("dev");
 
 export type TrayFlavor = "prod" | "dev";
 
-/** Every name an installed bundle may carry during the horsey rename, new first: a lookup that finds both returns the first. */
-export const TRAY_APP_BUNDLES: readonly string[] = ["horsey.app", "mattstack.app"];
-export const DEV_TRAY_APP_BUNDLES: readonly string[] = ["horsey-dev.app", "mattstack-dev.app"];
+/** Every name an installed bundle may carry (the brand's next, current and previous names), next first: a lookup that finds two returns the first. */
+export const TRAY_APP_BUNDLES: readonly string[] = brand.allBundleNames("prod");
+export const DEV_TRAY_APP_BUNDLES: readonly string[] = brand.allBundleNames("dev");
 
 export function trayBundleNames(flavor: TrayFlavor): readonly string[] {
   return flavor === "dev" ? DEV_TRAY_APP_BUNDLES : TRAY_APP_BUNDLES;
