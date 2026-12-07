@@ -15,6 +15,7 @@ import { RT_TIMEOUT_MS, rtError, runRt, settingIsOn } from './gate/rt'
 import { Overran } from './gate/run'
 import { INPUT_SCHEMA, TOOL_DESCRIPTION } from './gate/schema'
 import { endNote, isSelf, rowEnd, waitFor, type GateEnd } from './gate/watch'
+import { brand } from '@mattstack/brand/names'
 
 const PANE = 'gate-form'
 const TOOL = 'ask'
@@ -73,7 +74,7 @@ const CLOSED = 'Closed without an answer.'
 type FormMessage = { type: 'answer'; formId: string; answers?: Record<string, unknown> } | { type: 'chat'; formId: string; draft?: Record<string, unknown> }
 type Next = (e: ToolCallInput) => Promise<ToolCallResult>
 
-const GATE_PANE: HideablePane = { id: PANE, label: 'mattstack gate waiting' }
+const GATE_PANE: HideablePane = { id: PANE, label: `${brand.displayName} gate waiting` }
 
 async function readForms($: EngineInterface): Promise<Form[]> {
   const forms = knownForms(await read($, formsAtom))

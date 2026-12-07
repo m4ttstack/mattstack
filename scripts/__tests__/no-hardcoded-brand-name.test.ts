@@ -72,6 +72,9 @@ describe("no hard-coded brand name", () => {
     expect(rewrittenByRebrand("apps/chat/src/x.html", page)).toBe(false);
     expect(rewrittenByRebrand("packages/glance/package.json", page)).toBe(true);
     expect(rewrittenByRebrand("apps/chat/package.json", page)).toBe(true);
+    expect(rewrittenByRebrand("extensions/vscode/rt-context/package.json", page)).toBe(true);
+    expect(rewrittenByRebrand("plugins/mattstack/attachments/parameterized-skills/scripts/merge-manifests.sh", page)).toBe(true);
+    expect(rewrittenByRebrand("plugins/mattstack/attachments/parameterized-skills/scripts/resolve-args.sh", page)).toBe(false);
     expect(fails("sites/home/index.html", "<h1>mattstack</h1>", true)).toBe(false);
     expect(fails("sites/home/index.html", "<h1>horsey</h1>", true)).toBe(true);
   });
@@ -87,6 +90,9 @@ describe("no hard-coded brand name", () => {
     expect(areaOf("apps/chat/design/artboards/Main.dc.html")).toBeUndefined();
     expect(areaOf("apps/chat/design/explorations/2026-09-02-at-a-glance/Main.dc.html")).toBeUndefined();
     expect(areaOf("apps/chat/src/app/App.tsx")).toBe("apps");
+    expect(areaOf("plugins/mattstack/pack/compiled.lock.json")).toBeUndefined();
+    expect(areaOf("plugins/mattstack/hooks/brand.ts")).toBeUndefined();
+    expect(areaOf("plugins/mattstack/hooks/load-skill.ts")).toBe("plugins");
     expect(areaOf("packages/brand/README.md")).toBeUndefined();
     expect(areaOf("README.md")).toBe("docs");
     expect(areaOf("plugins/mattstack/plugin/skills/x/SKILL.md")).toBe("docs");

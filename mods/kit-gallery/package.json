@@ -4,6 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "dependencies": {
+    "@mattstack/brand": "workspace:*",
     "@mattstack/mod-kit": "workspace:*"
   },
   "devDependencies": {

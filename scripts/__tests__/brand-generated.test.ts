@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { brand, deriveBrand } from "../../packages/brand/src/index.ts";
-import { applyProjectYml, PROJECT_YML, renderBrandSwift, renderSchema, SCHEMA, SWIFT } from "../gen-brand.ts";
+import { applyProjectYml, PLUGIN_BRAND, PROJECT_YML, renderBrandSwift, renderPluginBrand, renderSchema, SCHEMA, SWIFT } from "../gen-brand.ts";
 
 const FIXTURE = {
   name: "newname",
@@ -21,6 +21,16 @@ describe("files generated from brand/brand.json by scripts/gen-brand.ts", () => 
   test("project.yml's brand fields are current", () => {
     const yml = readFileSync(PROJECT_YML, "utf8");
     expect(yml).toBe(applyProjectYml(yml, brand));
+  });
+
+  test("the mattstack plugin's hook brand module is current", () => {
+    expect(readFileSync(PLUGIN_BRAND, "utf8")).toBe(renderPluginBrand(brand));
+  });
+
+  test("the hook brand module carries the display name and the app's bundle", () => {
+    const out = renderPluginBrand(deriveBrand(FIXTURE));
+    expect(out).toContain('displayName: "Newname"');
+    expect(out).toContain('app: "newname.app"');
   });
 
   test("brand.schema.json is current", () => {

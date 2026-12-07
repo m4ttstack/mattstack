@@ -263,6 +263,56 @@ function muted(span) {
     return { ...span, color: MUTED[span.color] ?? span.color, dim: false };
   return { ...span, color: span.dim ? "#808080" : "#b8b8b8", dim: false };
 }
+// brand/brand.json
+var brand_default = {
+  $schema: "./brand.schema.json",
+  name: "mattstack",
+  displayName: "mattstack",
+  repo: { owner: "m4ttstack", name: "mattstack" },
+  assets: "brand/horsey",
+  previousNames: [],
+  previousRepos: [],
+  nextNames: ["horsey"]
+};
+
+// packages/brand/src/derive.ts
+function derive(input) {
+  const { $schema: _editorOnly, ...file } = input;
+  const list = (items) => Object.freeze(items);
+  const devName = `${file.name}-dev`;
+  const repoSlug = `${file.repo.owner}/${file.repo.name}`;
+  const allNames = list([
+    ...file.nextNames,
+    file.name,
+    ...[...file.previousNames].reverse()
+  ]);
+  const allDevNames = list(allNames.map((n) => `${n}-dev`));
+  const allRepoNames = list([
+    file.repo.name,
+    ...[...file.previousRepos].reverse()
+  ]);
+  const acceptedRepoNames = list([...new Set([...allRepoNames, ...allNames])]);
+  return Object.freeze({
+    ...file,
+    repo: Object.freeze({ ...file.repo }),
+    previousNames: list([...file.previousNames]),
+    previousRepos: list([...file.previousRepos]),
+    nextNames: list([...file.nextNames]),
+    devName,
+    repoSlug,
+    feedUrl: `https://github.com/${repoSlug}/releases/latest/download/appcast.xml`,
+    allNames,
+    allDevNames,
+    allRepoNames,
+    acceptedRepoNames,
+    bundleName: (f) => `${f === "dev" ? devName : file.name}.app`,
+    allBundleNames: (f) => list((f === "dev" ? allDevNames : allNames).map((n) => `${n}.app`)),
+    assetName: (version) => `${file.name}-${version}.zip`
+  });
+}
+
+// packages/brand/src/names.ts
+var brand = derive(brand_default);
 // packages/mod-kit/src/interact/pointer.ts
 function lookOf(state, focused) {
   const hover = state?.hover;
@@ -920,13 +970,13 @@ function barsPage(ui, width) {
   return [
     ...heading("BrandBar"),
     /* @__PURE__ */ h(BrandBar, {
-      title: "mattstack kit gallery"
+      title: `${brand.displayName} kit gallery`
     }),
     /* @__PURE__ */ h(Rail, {
       dim: true
     }, "No close button: the pane has nothing to put away."),
     /* @__PURE__ */ h(BrandBar, {
-      title: "mattstack kit gallery",
+      title: `${brand.displayName} kit gallery`,
       onHide: ui.hide
     }),
     /* @__PURE__ */ h(Rail, {
@@ -1060,7 +1110,7 @@ function tabsPage(ui) {
     }),
     ...heading("Reopen band: what waits above the prompt once a pane is put away"),
     /* @__PURE__ */ h(ReopenBand, {
-      label: "mattstack waiting",
+      label: `${brand.displayName} waiting`,
       title: "Kit gallery",
       onOpen: () => {}
     })
@@ -1075,7 +1125,7 @@ function shellPage(ui) {
       rows: 16,
       padTo: 8,
       head: /* @__PURE__ */ h(BrandBar, {
-        title: "mattstack page shell"
+        title: `${brand.displayName} page shell`
       }),
       context: /* @__PURE__ */ h(Rail, {
         dim: true

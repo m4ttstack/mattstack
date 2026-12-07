@@ -354,6 +354,7 @@
       "name": "@mattstack/mod-gate-form",
       "version": "0.0.0",
       "dependencies": {
+        "@mattstack/brand": "workspace:*",
         "@mattstack/mod-kit": "workspace:*",
       },
       "devDependencies": {
@@ -376,6 +377,7 @@
       "name": "@mattstack/mod-kit-gallery",
       "version": "0.0.0",
       "dependencies": {
+        "@mattstack/brand": "workspace:*",
         "@mattstack/mod-kit": "workspace:*",
       },
       "devDependencies": {
@@ -526,6 +528,9 @@
     "packages/mod-kit": {
       "name": "@mattstack/mod-kit",
       "version": "0.0.0",
+      "dependencies": {
+        "@mattstack/brand": "workspace:*",
+      },
       "devDependencies": {
         "@types/bun": "^1.3.14",
         "typescript": "catalog:",

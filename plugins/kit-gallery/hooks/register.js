@@ -1,4 +1,56 @@
+// brand/brand.json
+var brand_default = {
+  $schema: "./brand.schema.json",
+  name: "mattstack",
+  displayName: "mattstack",
+  repo: { owner: "m4ttstack", name: "mattstack" },
+  assets: "brand/horsey",
+  previousNames: [],
+  previousRepos: [],
+  nextNames: ["horsey"]
+};
+
+// packages/brand/src/derive.ts
+function derive(input) {
+  const { $schema: _editorOnly, ...file } = input;
+  const list = (items) => Object.freeze(items);
+  const devName = `${file.name}-dev`;
+  const repoSlug = `${file.repo.owner}/${file.repo.name}`;
+  const allNames = list([
+    ...file.nextNames,
+    file.name,
+    ...[...file.previousNames].reverse()
+  ]);
+  const allDevNames = list(allNames.map((n) => `${n}-dev`));
+  const allRepoNames = list([
+    file.repo.name,
+    ...[...file.previousRepos].reverse()
+  ]);
+  const acceptedRepoNames = list([...new Set([...allRepoNames, ...allNames])]);
+  return Object.freeze({
+    ...file,
+    repo: Object.freeze({ ...file.repo }),
+    previousNames: list([...file.previousNames]),
+    previousRepos: list([...file.previousRepos]),
+    nextNames: list([...file.nextNames]),
+    devName,
+    repoSlug,
+    feedUrl: `https://github.com/${repoSlug}/releases/latest/download/appcast.xml`,
+    allNames,
+    allDevNames,
+    allRepoNames,
+    acceptedRepoNames,
+    bundleName: (f) => `${f === "dev" ? devName : file.name}.app`,
+    allBundleNames: (f) => list((f === "dev" ? allDevNames : allNames).map((n) => `${n}.app`)),
+    assetName: (version) => `${file.name}-${version}.zip`
+  });
+}
+
+// packages/brand/src/names.ts
+var brand = derive(brand_default);
+
 // packages/mod-kit/src/patterns/hideable-pane.tsx
+var DEFAULT_BAND_LABEL = `${brand.displayName} waiting`;
 async function showPane($, pane, title) {
   const opened = await $.ui.open({ id: pane.id, title, focus: true });
   $.ui.invalidate("ui.render");

@@ -1,4 +1,5 @@
 import type { EngineInterface, Register, ToolCallResult } from 'claude-code'
+import { brand } from './brand.ts'
 
 // A team pack commits husks: a skill's frontmatter and one line telling the
 // agent to call this tool. It runs rt skills render, which renders the pack
@@ -95,7 +96,7 @@ async function loadSkill($: EngineInterface, input: { skill?: unknown; dir?: unk
   }
   const outcome = await render($, skill, dir)
   if (outcome.kind === 'no-rt') {
-    return { deny: `${skill} isn't loaded: rt isn't on PATH or at ~/.local/bin/rt. Open mattstack.app to install rt, then call load_skill again.` }
+    return { deny: `${skill} isn't loaded: rt isn't on PATH or at ~/.local/bin/rt. Open ${brand.app} to install rt, then call load_skill again.` }
   }
   if (outcome.kind === 'timeout') {
     return { deny: `${skill} isn't loaded: rendering it took longer than ${RENDER_TIMEOUT_MS / 1000} seconds. Run rt setup to render it, then call load_skill again.` }

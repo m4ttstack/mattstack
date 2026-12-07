@@ -38,7 +38,7 @@ const CODE_TEXT = /\.(ts|tsx|js|mjs|cjs|swift|go|json|jsonc|html|css|sh|bash|pli
 const HISTORY = /(^|\/)docs\/(.*\/)?superpowers\/|(^|\/)\.superpowers\/|(^|\/)(CHANGELOG|RELEASE_NOTES)\.md$|^apps\/[^/]+\/design\/(artboards|explorations)\//;
 const TESTS = /(^|\/)(__tests__|Tests|tests|test|e2e|node_modules|fixtures)\/|\.(test|spec)\.|_test\.go$/;
 const NOT_SCANNED =
-  /^brand\/|^packages\/brand\/|^scripts\/brand-guard\/[^/]+\/|(^|\/)(dist|generated)\/|^plugins\/[^/]+\/hooks\/[^/]+\.js$|(^|\/)(bun\.lock|package-lock\.json)$|^rt-tray\/Sources-core\/Brand\.swift$/;
+  /^brand\/|^packages\/brand\/|^scripts\/brand-guard\/[^/]+\/|(^|\/)(dist|generated)\/|^plugins\/[^/]+\/hooks\/[^/]+\.js$|(^|\/)(bun\.lock|package-lock\.json)$|^rt-tray\/Sources-core\/Brand\.swift$|^plugins\/mattstack\/hooks\/brand\.ts$|^plugins\/[^/]+\/pack\/compiled\.lock\.json$/;
 
 /** Every tracked .md/.mdx a person or agent reads raw, minus history, tests and fixtures. */
 export function isPlainMarkdown(file: string): boolean {
@@ -95,8 +95,10 @@ function namesBrand(file: string, text: string): boolean {
  * Files the rebrand rewrites, which the guard checks in docs mode: plain
  * markdown, and sites/home pages with no build step to fill the name.
  */
-// An app's manifests and vite index.html, and a workspace package.json: static text no code fills in.
-const STATIC_TEXT = /^apps\/[^/]+\/(?:mattstack\.json|mattstack\.deck\.json|index\.html)$|^(?:apps|packages|mods)\/[^/]+\/package\.json$/;
+// An app's manifests and vite index.html, a workspace or extension package.json, and the plugin's
+// legacy merge wrapper (it runs from an installed plugin, with no repo or bun): static text no code fills in.
+const STATIC_TEXT =
+  /^apps\/[^/]+\/(?:mattstack\.json|mattstack\.deck\.json|index\.html)$|^(?:apps|packages|mods|extensions\/vscode)\/[^/]+\/package\.json$|^plugins\/mattstack\/attachments\/parameterized-skills\/scripts\/merge-manifests\.sh$/;
 
 export function rewrittenByRebrand(file: string, content: () => string): boolean {
   if (areaOf(file) === "docs") return true;

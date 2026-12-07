@@ -1,1 +1,0 @@
-packages/mod-kit/src/patterns/hideable-pane.tsx:const DEFAULT_BAND_LABEL = 'mattstack waiting'
