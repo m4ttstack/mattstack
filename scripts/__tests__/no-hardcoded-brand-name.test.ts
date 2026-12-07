@@ -1,0 +1,135 @@
+/**
+ * The brand name guard: code never spells the product or repo name, it reads
+ * brand/brand.json (scripts/brand-guard/areas.ts has the rule per area). Plus
+ * the either-name lookup rule: code finds an installed app through the
+ * every-name helpers in lib/rt-paths.ts, never through a single-name constant.
+ * Named no-* so it runs on every PR.
+ */
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { childEnv } from "../../lib/subprocess.ts";
+import { AREAS, areaOf, failing, remaining, ROOT, staleAllowlist, staleBaseline } from "../brand-guard/areas.ts";
+
+const key = (c: { file: string; line: number; text: string }) => `${c.file}:${c.line}: ${c.text}`;
+
+describe("no hard-coded brand name", () => {
+  for (const area of AREAS) {
+    test(`${area}: no line names the product or repo outside the allowlist and baseline`, () => {
+      expect(remaining(area).map(key)).toEqual([]);
+    });
+
+    test(`${area}: every baseline entry still matches a line`, () => {
+      expect(staleBaseline(area)).toEqual([]);
+    });
+
+    test(`${area}: every allowlist entry still matches a line, under a reason`, () => {
+      expect(staleAllowlist(area)).toEqual([]);
+      const path = join(ROOT, "scripts", "brand-guard", "allowlist", `${area}.txt`);
+      let lines: string[] = [];
+      try {
+        lines = readFileSync(path, "utf8").split("\n");
+      } catch {
+        return;
+      }
+      let reason = false;
+      const bare: string[] = [];
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        if (line.startsWith("#")) reason = true;
+        else if (!reason) bare.push(line);
+      }
+      expect(bare).toEqual([]);
+    });
+  }
+
+  test("tray: the project.yml lines scripts/gen-brand.ts writes are not scanned, its identities are", () => {
+    const yml = failing("tray").filter((c) => c.file === "rt-tray/project.yml").map((c) => c.text);
+    expect(yml.filter((t) => /^(CFBundleName|CFBundleDisplayName|CFBundleURLSchemes|SUFeedURL):/.test(t))).toEqual([]);
+    expect(yml).toContain("PRODUCT_NAME: mattstack");
+  });
+
+  test("areas: plain markdown is docs, history and tests are not scanned", () => {
+    expect(areaOf("README.md")).toBe("docs");
+    expect(areaOf("plugins/mattstack/plugin/skills/x/SKILL.md")).toBe("docs");
+    expect(areaOf("docs/superpowers/specs/x.md")).toBeUndefined();
+    expect(areaOf("docs/apps/superpowers/y.md")).toBeUndefined();
+    expect(areaOf("packages/p/CHANGELOG.md")).toBeUndefined();
+    expect(areaOf("lib/__tests__/x.test.ts")).toBeUndefined();
+    expect(areaOf("brand/brand.json")).toBeUndefined();
+    expect(areaOf("rt-tray/Sources-core/Brand.swift")).toBeUndefined();
+    expect(areaOf("plugins/gate-form/hooks/band.js")).toBeUndefined();
+    expect(areaOf("mods/gate-form/src/band.ts")).toBe("plugins");
+    expect(areaOf("rt-tray/build.sh")).toBe("scripts");
+    expect(areaOf("rt-tray/project.yml")).toBe("tray");
+    expect(areaOf("sites/docs/docusaurus.config.ts")).toBe("sites");
+    expect(areaOf("lib/setup/x.ts")).toBe("setup");
+  });
+});
+
+// ── The either-name lookup rule (folded in from no-single-app-name) ──────────
+
+const PATHSPECS = ["*.ts", "*.tsx", "*.swift", ":!*__tests__*", ":!*.test.ts", ":!*.test.tsx", ":!*Tests*", ":!docs", ":!sites"];
+/** The name built from the executable's constant: `${TRAY_APP_NAME}.app`, TRAY_APP_NAME + ".app". */
+const BUILT = /TRAY_APP_NAME\}?\s*\+?\s*["'`]?\.app/;
+/** The single-name constants: a lookup through one finds only that name. */
+const CONSTANT = /\b(?:DEV_)?TRAY_APP_BUNDLE\b(?!S)|\b(?:PROD|DEV)_APP_PATH\b/;
+const isLookup = (code: string) => BUILT.test(code) || CONSTANT.test(code);
+const isImport = (code: string) => /^\s*(import|export)\s.*\bfrom\s/.test(code) || /^\s*import\s/.test(code);
+const isComment = (code: string) => /^\s*(\/\/|\*|\/\*)/.test(code);
+
+const WRITTEN = "the name a build or install writes";
+const LOOKUPS_ALLOWED: { path: string; contains: string; reason: string }[] = [
+  { path: "lib/rt-paths.ts", contains: "export const TRAY_APP_BUNDLE =", reason: WRITTEN },
+  { path: "lib/rt-paths.ts", contains: "export const DEV_TRAY_APP_BUNDLE =", reason: WRITTEN },
+  { path: "lib/rt-paths.ts", contains: 'installedTrayAppPath("prod", exists) ?? join("/Applications", TRAY_APP_BUNDLE)', reason: "trayAppPath: where a fresh install goes once the every-name lookup finds nothing" },
+  { path: "lib/rt-paths.ts", contains: 'installedTrayAppPath("dev", exists) ?? join("/Applications", DEV_TRAY_APP_BUNDLE)', reason: "devTrayAppPath: where a fresh install goes once the every-name lookup finds nothing" },
+  { path: "lib/release/app-swap.ts", contains: "export const PROD_APP_PATH =", reason: WRITTEN },
+  { path: "lib/release/app-swap.ts", contains: "export const DEV_APP_PATH =", reason: WRITTEN },
+  { path: "lib/release/app-swap.ts", contains: 'return flavor === "dev" ? DEV_APP_PATH : PROD_APP_PATH;', reason: "installedAppPath: the fallback once no name is in /Applications" },
+  { path: "lib/release/app-swap.ts", contains: "destPath: string = DEV_APP_PATH", reason: "swapDevApp's default target; every caller passes the found path" },
+  { path: "lib/dev/dev-app.ts", contains: 'p.exec(["ditto", app, DEV_APP_PATH]', reason: `${WRITTEN}: a fresh install when no dev app is on disk` },
+  { path: "commands/flavor.ts", contains: "`${TRAY_APP_BUNDLE} is not installed, so there is no compiled rt", reason: "copy naming the bundle" },
+  { path: "commands/flavor.ts", contains: "title: `${TRAY_APP_BUNDLE} is not installed`", reason: "copy naming the bundle" },
+];
+
+function lookups(): { path: string; line: number; code: string }[] {
+  const r = Bun.spawnSync(
+    ["git", "grep", "-n", "-E", "-e", "TRAY_APP_NAME", "-e", "TRAY_APP_BUNDLE", "-e", "_APP_PATH", "--", ...PATHSPECS],
+    { cwd: ROOT, env: childEnv() }
+  );
+  if (r.exitCode === 1) return [];
+  if (r.exitCode !== 0) throw new Error(`git grep failed: ${r.stderr.toString()}`);
+  return r.stdout
+    .toString()
+    .split("\n")
+    .filter(Boolean)
+    .map((raw) => {
+      const m = /^([^:]+):(\d+):(.*)$/.exec(raw)!;
+      return { path: m[1]!, line: Number(m[2]), code: m[3]! };
+    })
+    .filter((h) => !isComment(h.code) && !isImport(h.code) && isLookup(h.code));
+}
+
+describe("installed apps are found by every name", () => {
+  test("no source finds the app through a single-name constant", () => {
+    const offenders = lookups()
+      .filter((h) => !LOOKUPS_ALLOWED.some((a) => a.path === h.path && h.code.includes(a.contains)))
+      .map((h) => `${h.path}:${h.line}: ${h.code.trim()}`);
+    expect(offenders).toEqual([]);
+  });
+
+  test("every lookup allowlist entry still matches a line", () => {
+    const found = lookups();
+    expect(LOOKUPS_ALLOWED.filter((a) => !found.some((h) => h.path === a.path && h.code.includes(a.contains))).map((a) => a.contains)).toEqual([]);
+  });
+
+  test("the lookup rule catches the constant shapes and leaves the every-name lists alone", () => {
+    expect(isLookup("const app = `${DEV_TRAY_APP_NAME}.app`;")).toBe(true);
+    expect(isLookup('const app = TRAY_APP_NAME + ".app";')).toBe(true);
+    expect(isLookup('existsSync(join("/Applications", TRAY_APP_BUNDLE))')).toBe(true);
+    expect(isLookup('await seams.exec(["test", "-d", DEV_APP_PATH])')).toBe(true);
+    expect(isLookup("for (const name of TRAY_APP_BUNDLES)")).toBe(false);
+    expect(isLookup("pkill -x ${TRAY_APP_NAME}")).toBe(false);
+  });
+});

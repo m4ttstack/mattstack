@@ -1,0 +1,19 @@
+packages/app-icons/package.json:"description": "Every mattstack app's mark in one place: its glyph and colour, as an SVG string for icon files and as a React mark for the apps.",
+packages/glance-react/package.json:"homepage": "https://github.com/m4ttstack/mattstack/tree/main/packages/glance-react",
+packages/glance-react/package.json:"url": "git+https://github.com/m4ttstack/mattstack.git",
+packages/glance-react/package.json:"url": "https://github.com/m4ttstack/mattstack/issues"
+packages/glance/package.json:"homepage": "https://github.com/m4ttstack/mattstack/tree/main/packages/glance",
+packages/glance/package.json:"url": "git+https://github.com/m4ttstack/mattstack.git",
+packages/glance/package.json:"url": "https://github.com/m4ttstack/mattstack/issues"
+packages/mod-kit/src/patterns/hideable-pane.tsx:const DEFAULT_BAND_LABEL = 'mattstack waiting'
+packages/server/package.json:"description": "The Hono/Bun server frame for mattstack apps: health, JSON floors, static or embedded assets, the rt-client relay, Bun.serve.",
+packages/server/package.json:"url": "git+https://github.com/m4ttstack/mattstack.git",
+packages/server/src/app.ts:`mattstack.colorScheme`, so the browser's own scheme stands. */
+packages/server/src/app.ts:const SCHEME_KEY = 'mattstack.colorScheme';
+packages/server/src/shell-handoff.ts:<meta charset="utf-8"><title>mattstack</title>
+packages/server/src/shell-handoff.ts:<p style="color:#7e86ad;margin:0 0 14px">this page is showing in the mattstack window</p>
+packages/server/src/shell-handoff.ts:<p style="font-size:17px;margin:0 0 6px">opened in mattstack</p>
+packages/settings-kit/package.json:"description": "Embeddable mattstack settings surface: a framework-neutral server handler over @mattstack/rt-client plus headless React hooks (callers bring their own UI).",
+packages/tokyo/package.json:"url": "git+https://github.com/m4ttstack/mattstack.git",
+packages/ui/package.json:"url": "git+https://github.com/m4ttstack/mattstack.git",
+packages/ui/src/app/MattstackMark.tsx:title = 'mattstack',

@@ -1,0 +1,28 @@
+extensions/vscode/rt-context/package.json:"url": "https://github.com/m4ttstack/mattstack"
+extensions/vscode/skill-blocks/package.json:"url": "https://github.com/m4ttstack/mattstack"
+marketplace/marketplace.json:"description": "Mattstack gates as a form in the pane: pick answers there instead of typing them."
+marketplace/marketplace.json:"description": "The mattstack skills pack: the work orchestrator and pipeline stages, orchestration skills, the review cluster, the GitLab CI forge adapter, and the parameterized-skill primitive with its authoring skill."
+mods/gate-form/mod.json:"description": "Draws mattstack gate questions as a form in a pane, with no question or option caps.",
+mods/gate-form/src/board-band.tsx:const LEAD = `${BRAND.glyph} mattstack`
+mods/gate-form/src/form/view.ts:const head: L[] = [brandBar<Action>(`mattstack · ${form.title}`, view.width, { type: 'hide' }), BLANK]
+mods/gate-form/src/register.tsx:const GATE_PANE: HideablePane = { id: PANE, label: 'mattstack gate waiting' }
+mods/kit-gallery/src/gallery.tsx:<BrandBar title="mattstack kit gallery" />,
+mods/kit-gallery/src/gallery.tsx:<BrandBar title="mattstack kit gallery" onHide={ui.hide} />,
+mods/kit-gallery/src/gallery.tsx:<ReopenBand label="mattstack waiting" title="Kit gallery" onOpen={() => {}} />,
+mods/kit-gallery/src/gallery.tsx:head={<BrandBar title="mattstack page shell" />}
+plugins/gate-form/.claude-plugin/plugin.json:"description": "Draws mattstack gate questions as a form in a pane, with no question or option caps.",
+plugins/mattstack/.claude-plugin/plugin.json:"description": "The mattstack skills pack: public doors subagent-review-loop, model-tiering, editing-skills, creating-a-pack, extending-a-pack, getting-current-time, process-digraphs, pr-usher, work-progress, wrap-up, the pack's own compiled shepherdr verb (domain-unbound), and the three writing-style presets (sparse, conversational, structured), plus the compile-native engines (work orchestrator, pipeline stages, review verbs, forge adapters, shepherdr) and attachments (execution strategies, account pool, review include bodies, review-posting, parameterized-skill primitive) that rt skills compile inlines into team verbs at compile time -- reached by name, not by slash menu. Also ships an mcp tools reference read by path, not inlined.",
+plugins/mattstack/attachments/parameterized-skills/scripts/merge-manifests.sh:command -v rt > /dev/null 2>&1 || { echo "merge-manifests: rt is not on PATH; install mattstack.app" >&2; exit 1; }
+plugins/mattstack/attachments/parameterized-skills/scripts/merge-manifests.sh:echo "merge-manifests: rt on PATH is older than this plugin and re-entered the wrapper; update mattstack.app" >&2
+plugins/mattstack/hooks/load-skill.ts:return { deny: `${skill} isn't loaded: rt isn't on PATH or at ~/.local/bin/rt. Open mattstack.app to install rt, then call load_skill again.` }
+plugins/mattstack/hooks/slack-support.ts:const SHELL_REFUSAL = 'Only a person can open a Slack chat, by typing /slack-support at the prompt, or ask for, accept or stop support, in mattstack. The mod runs the rest.'
+plugins/mattstack/hooks/superpowers-execution-note.sh:FORK = "superpowers@mattstack"
+plugins/mattstack/pack/compiled.lock.json:"mattstack": "0.32.104"
+plugins/mattstack/pack/compiled.lock.json:"mattstack": "0.32.104"
+plugins/mattstack/pack/compiled.lock.json:"mattstack": "0.32.104"
+plugins/mattstack/pack/compiled.lock.json:"mattstack": "0.32.104"
+plugins/mattstack/pack/compiled.lock.json:"mattstack": "0.32.104"
+plugins/mattstack/plugin/schemas/org-marker.schema.json:"description": "Marks an org clone at mattstack/mattstack.jsonc. Team folders sit under mattstack/teams/<team>/, each holding at most one pack, at plugin/, named after the team.",
+plugins/mattstack/plugin/schemas/skills-manifest.schema.json:"description": "Fragment only: the org base pack whose fragment layers under this one, as a bare folder name under the org's mattstack/org/packs/ (for example acme-base). One level; a base pack cannot extend. Never present in a generated file."
+plugins/mattstack/scripts/gen-mcp-tools.ts:"Every tool below is on the mattstack MCP server, which is allowed whole in every mattstack install. Before a skill tells an agent to run a shell command, check whether a tool here covers it.",
+plugins/mattstack/scripts/gen-mcp-tools.ts:"`bun cli.ts mcp tools --json | bun plugins/mattstack/scripts/gen-mcp-tools.ts > plugins/mattstack/attachments/mcp-tools/reference.md`",

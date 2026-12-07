@@ -1,0 +1,27 @@
+# Lines kept on purpose: path:trimmed line text. A # line above an entry says why.
+# fork labels keep mattstack as publisher
+marketplace/marketplace.json:"description": "Superpowers with task groups and Native with reviews: mattstack's fork of obra/superpowers."
+# a plugin, marketplace, server or token name, or a temp-file stamp
+marketplace/marketplace.json:"name": "mattstack",
+marketplace/marketplace.json:"source": "./plugins/mattstack",
+marketplace/marketplace.json:"ref": "mattstack",
+mods/fresh-context/harness/test-world.ts:{ name: 'mattstack:pr-usher', description: '', source: 'plugin' as const, plugin: 'mattstack' },
+plugins/fresh-context/hooks/test-world.ts:{ name: 'mattstack:pr-usher', description: '', source: 'plugin' as const, plugin: 'mattstack' },
+plugins/mattstack/.claude-plugin/plugin.json:"name": "mattstack",
+plugins/mattstack/.mcp.json:"mattstack": {
+plugins/mattstack/attachments/parameterized-skills/scripts/resolve-args.sh:BINDINGS_JSON=$(printf '%s' "$MANIFEST_JSON" | jq -c --arg s "$WRAPPER_NAME" '.bindings[$s] // .bindings["mattstack:" + $s] // {}')
+plugins/mattstack/hooks/account-record.sh:STAMP="${TMPDIR:-/tmp}/mattstack-account-record-${SESSION}"
+plugins/mattstack/hooks/account-record.sh:FAILSTAMP="${TMPDIR:-/tmp}/mattstack-account-fail-${SESSION}"
+plugins/mattstack/hooks/load-skill.ts:result: `Loaded ${String(env.id)} (pack ${String(env.packVersion)}, mattstack ${String(env.mattstack)}): ${body.length} characters in ${pieces.length} parts${stale}. Its full text follows as context: follow it as the skill. Where it says this skill's directory, use ${dir}.`,
+plugins/mattstack/hooks/progress-record.sh:STAMP="${TMPDIR:-/tmp}/mattstack-progress-record-${SESSION:-global}"
+plugins/mattstack/hooks/slack-delivery-row.tsx:const PLUGIN = 'mattstack'
+plugins/mattstack/hooks/worktree-leave.ts:const WATCH = { plugin: 'mattstack', key: 'worktreeLeaveWatch' } as const
+# names the mattstack plugin, its engine, skills or tools, or the mattstack repo and its data branch
+mods/gate-form/src/gate/schema.ts:"Ask the person questions in a form pane and wait for their answers. No limit on how many questions or options. Takes questions in mattstack gate_ask shape ({id, label, multi, writeIn, context, options}); give every option a description, one short line on what picking it means. Returns at once; the person's answers arrive as your next input, keyed by question id in gate_answer's shape: a value for a single pick, an array for multi, text for a question with no options, {writeIn} or {value, note} for typed Other text."
+plugins/mattstack/pack/stubs.jsonc:// Verb roster for the mattstack pack itself: the doors it compiles from its
+plugins/mattstack/pack/stubs.jsonc:"description": "Use only when the mattstack writing-style lookup names mattstack:writing-style-sparse. The voice for review comments, replies, PR descriptions and commit messages posted under the operator's name: terse, lowercase technical prose, one tight paragraph per point."
+plugins/mattstack/pack/stubs.jsonc:"description": "Use only when the mattstack writing-style lookup names mattstack:writing-style-conversational, or falls back to it because the lookup failed or the skill it named will not load. The voice for review comments, replies, PR descriptions and commit messages posted under the operator's name: short, friendly sentences in sentence case, like talking to a teammate."
+plugins/mattstack/pack/stubs.jsonc:"description": "Use only when the mattstack writing-style lookup names mattstack:writing-style-structured. The voice for review comments, replies, PR descriptions and commit messages posted under the operator's name: labelled lines and short bullets for teams that prefer formal write-ups."
+plugins/mattstack/plugin/schemas/org-marker.schema.json:"title": "mattstack org marker (mattstack/mattstack.jsonc)",
+plugins/mattstack/plugin/schemas/skills-manifest.schema.json:"title": "mattstack bindings manifest (pack/skills.jsonc fragment or generated packs/<pack>/skills.jsonc)",
+plugins/mattstack/scripts/gen-mcp-tools.ts:"# mattstack MCP tools",
