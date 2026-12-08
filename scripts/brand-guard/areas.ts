@@ -16,6 +16,7 @@ import { childEnv } from "../../lib/subprocess.ts";
 import { brand, deriveBrand } from "../../packages/brand/src/index.ts";
 import { applyProjectYml } from "../gen-brand.ts";
 import { isGuardedLine, nameHits, repoHits } from "../lib/brand-names.ts";
+import { HAND_WRITTEN_REFERENCE, REFERENCE_ROOT } from "../lib/docs-hand.ts";
 
 export const ROOT = resolve(import.meta.dir, "..", "..");
 
@@ -38,6 +39,12 @@ const HISTORY = /(^|\/)\d{4}-\d{2}-\d{2}-[^/]+\.mdx?$|(^|\/)docs\/(.*\/)?superpo
 const TESTS = /(^|\/)(__tests__|Tests|tests|test|e2e|node_modules|fixtures)\/|\.(test|spec)\.|_test\.go$|^rt-tray\/vm\/check-vm-scripts\.sh$/;
 const NOT_SCANNED =
   /^brand\/|^packages\/brand\/|^scripts\/brand-guard\/[^/]+\/|(^|\/)(dist|generated)\/|^plugins\/[^/]+\/hooks\/[^/]+\.js$|(^|\/)(bun\.lock|package-lock\.json)$|^rt-tray\/Sources-core\/Brand\.swift$|^plugins\/mattstack\/hooks\/brand\.ts$|^plugins\/[^/]+\/pack\/compiled\.lock\.json$|^packages\/rt-client\/src\/settings\/schema\.lock\.json$|^plugins\/mattstack\/attachments\/mcp-tools\/reference\.md$/;
+
+/** The rt command reference scripts/gen-docs.ts writes from the command tree, which is scanned in its place. */
+function isGeneratedReference(file: string): boolean {
+  if (!file.startsWith(`${REFERENCE_ROOT}/`)) return false;
+  return !HAND_WRITTEN_REFERENCE.includes(file.slice(REFERENCE_ROOT.length + 1).split("/")[0]!);
+}
 
 /** Every tracked .md/.mdx a person or agent reads raw, minus history, tests and fixtures. */
 export function isPlainMarkdown(file: string): boolean {
@@ -64,7 +71,7 @@ const AREA_OF: Record<Exclude<Area, "docs">, (f: string) => boolean> = {
 };
 
 export function areaOf(file: string): Area | undefined {
-  if (NOT_SCANNED.test(file) || TESTS.test(file) || HISTORY.test(file)) return undefined;
+  if (NOT_SCANNED.test(file) || isGeneratedReference(file) || TESTS.test(file) || HISTORY.test(file)) return undefined;
   if (MARKDOWN.test(file)) return isPlainMarkdown(file) ? "docs" : undefined;
   if (!CODE_TEXT.test(file)) return undefined;
   for (const area of AREAS) if (area !== "docs" && AREA_OF[area](file)) return area;

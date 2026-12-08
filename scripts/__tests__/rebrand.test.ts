@@ -34,6 +34,13 @@ test("a generated file is regenerated, never also rewritten as text", () => {
   expect(rewrittenByRebrand("plugins/mattstack/attachments/mcp-tools/reference.md", () => "")).toBe(false);
 });
 
+test("the rebrand regenerates the rt command reference and rewrites only its hand-written pages", () => {
+  expect(GENERATORS).toContainEqual(["scripts/gen-docs.ts"]);
+  expect(rewrittenByRebrand("sites/docs/docs/rt/reference/dev/index.mdx", () => "")).toBe(false);
+  expect(rewrittenByRebrand("sites/docs/docs/rt/reference/global.mdx", () => "")).toBe(true);
+  expect(rewrittenByRebrand("sites/docs/docs/rt/reference/_partials/agent.mdx", () => "")).toBe(true);
+});
+
 describe("planBrandEdit", () => {
   test("a new name becomes current and the old one moves to previousNames", () => {
     const next = planBrandEdit(LANDING, { name: "Newname" });

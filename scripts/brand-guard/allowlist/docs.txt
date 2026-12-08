@@ -38,10 +38,6 @@ plugins/mattstack/README.md:for development, point a local marketplace's `mattst
 plugins/mattstack/README.md:`pack/skills.jsonc` via `rt skills compile --pack mattstack`). The other
 plugins/mattstack/README.md:`"mattstack:<block id>": { "<prop>": "<fill>" }` into `pack/skills.jsonc`.
 plugins/mattstack/README.md:> we want the mattstack work pipeline on this repo, our team is widgets
-# generated from the command tree: flag names, repo-name defaults and plugin names
-sites/docs/docs/rt/reference/skills/expand.mdx:Paste mattstack attachments into hand-written skills: each &#123;&#123;include:&lt;name&gt;&#125;&#125; line in &lt;src&gt;/&lt;skill&gt;/SKILL.md is replaced and the result written to &lt;out&gt;/&lt;skill&gt;/
-sites/docs/docs/rt/reference/skills/expand.mdx:| `--strict` | boolean | `false` | Fail on mcp-lint hits in the output (shell forms a mattstack tool covers) |
-sites/docs/docs/rt/reference/skills/index.mdx:| [`expand`](/rt/reference/skills/expand) | Paste mattstack attachments into hand-written skills: each &#123;&#123;include:&lt;name&gt;&#125;&#125; line in &lt;src&gt;/&lt;skill&gt;/SKILL.md is replaced and the result written to &lt;out&gt;/&lt;skill&gt;/ |
 # the org repo's data branch, pointer file, team repo names or the backup repo's default name
 sites/docs/docs/start/teams.mdx:The org's data lives on its own branch of that repo, the data branch, named `mattstack` unless the org picked another. The repo's `main` holds only a small pointer to it, the `.mattstack.jsonc` file at its root, so `main` stays free for anything else. An org that moved before this file existed keeps its pointer at `mattstack/mattstack.jsonc`, and rt reads either.
 sites/docs/docs/start/teams.mdx:The org starts with one team inside. That first team takes the org's name, unless you name it with `--first-team`. You become the org's owner and the first team's owner. The org starts with its data on the `mattstack` branch and a pointer on `main`.

@@ -23,6 +23,7 @@ export const GENERATORS: readonly string[][] = [
   ["cli.ts", "settings", "schema", "lock"],
   ["scripts/mods/build.ts", "build", "--no-validate"],
   ["scripts/gen-mcp-reference.ts"],
+  ["scripts/gen-docs.ts"],
   ["run", "--cwd", "apps/deck", "build:board"],
 ];
 
