@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { check } from "prettier";
 import { childEnv } from "../../lib/subprocess.ts";
 import { rewrittenByRebrand } from "../brand-guard/areas.ts";
-import { GENERATORS, generateOrRollBack, planBrandEdit } from "../rebrand.ts";
+import { applyRename, GENERATORS, generateOrRollBack, planBrandEdit } from "../rebrand.ts";
 
 const LANDING = {
   name: "mattstack",
@@ -210,5 +210,49 @@ describe("generateOrRollBack", () => {
     generateOrRollBack(dir, [writesName], originals);
     expect(readFileSync(join(dir, "gen.txt"), "utf8")).toBe("newname");
     expect(readFileSync(join(dir, "README.md"), "utf8")).toBe("Install newname\n");
+  });
+});
+
+describe("applyRename", () => {
+  let dir = "";
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  function tree(): void {
+    dir = mkdtempSync(join(tmpdir(), "apply-rename-"));
+    mkdirSync(join(dir, "brand"));
+    writeFileSync(join(dir, "brand/brand.json"), "old brand\n");
+    writeFileSync(join(dir, "README.md"), "old readme\n");
+  }
+  const unchanged = () => {
+    expect(readFileSync(join(dir, "brand/brand.json"), "utf8")).toBe("old brand\n");
+    expect(readFileSync(join(dir, "README.md"), "utf8")).toBe("old readme\n");
+  };
+
+  test("a formatter that throws leaves every file as it was", async () => {
+    tree();
+    const throws = async () => {
+      throw new Error("prettier broke");
+    };
+    await expect(applyRename(dir, new Map([["README.md", "new readme\n"]]), "{}", throws)).rejects.toThrow("prettier broke");
+    unchanged();
+  });
+
+  test("a write that fails puts back the files already written", async () => {
+    tree();
+    const rewrites = new Map([
+      ["README.md", "new readme\n"],
+      ["missing/dir/x.md", "cannot be written\n"],
+    ]);
+    await expect(applyRename(dir, rewrites, "{}", async (json) => json)).rejects.toThrow();
+    unchanged();
+  });
+
+  test("a clean run writes the rewrites and the formatted brand file, and returns their originals", async () => {
+    tree();
+    const originals = await applyRename(dir, new Map([["README.md", "new readme\n"]]), "{}", async () => "formatted\n");
+    expect(readFileSync(join(dir, "README.md"), "utf8")).toBe("new readme\n");
+    expect(readFileSync(join(dir, "brand/brand.json"), "utf8")).toBe("formatted\n");
+    expect(originals.get("README.md")).toBe("old readme\n");
+    expect(originals.get("brand/brand.json")).toBe("old brand\n");
   });
 });

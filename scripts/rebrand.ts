@@ -66,6 +66,39 @@ export function generateOrRollBack(root: string, generators: readonly (readonly 
   );
 }
 
+async function formatBrandJson(json: string, path: string): Promise<string> {
+  // CI's format check covers brand.json, and JSON.stringify expands what prettier keeps on one line.
+  return format(json, { ...(await resolveConfig(path)), filepath: path });
+}
+
+/**
+ * Writes the rewritten files and the brand file, all or nothing: the brand file
+ * is formatted before anything is written, and a failed write puts back every
+ * file already written. Returns each written file's original text.
+ */
+export async function applyRename(
+  root: string,
+  rewrites: ReadonlyMap<string, string>,
+  brandJson: string,
+  formatJson: (json: string, path: string) => Promise<string> = formatBrandJson,
+): Promise<Map<string, string>> {
+  const brandPath = join(root, "brand", "brand.json");
+  const writes = new Map(rewrites).set("brand/brand.json", await formatJson(brandJson, brandPath));
+  const originals = new Map<string, string>();
+  try {
+    for (const [file, text] of writes) {
+      const path = join(root, file);
+      const original = readFileSync(path, "utf8");
+      writeFileSync(path, text);
+      originals.set(file, original);
+    }
+  } catch (err) {
+    for (const [file, text] of originals) writeFileSync(join(root, file), text);
+    throw err;
+  }
+  return originals;
+}
+
 /** Files the rebrand rewrites: the tracked files rewrittenByRebrand accepts. */
 function rewritable(root: string): string[] {
   const r = Bun.spawnSync(["git", "ls-files"], { cwd: root, env: childEnv() });
@@ -107,7 +140,7 @@ async function main(): Promise<void> {
   let lines = 0;
   const changedFiles: string[] = [];
   const skipped: string[] = [];
-  const originals = new Map<string, string>();
+  const rewrites = new Map<string, string>();
   for (const file of rewritable(opts.root)) {
     const path = join(opts.root, file);
     if (!existsSync(path)) continue;
@@ -132,16 +165,12 @@ async function main(): Promise<void> {
     if (!changed) continue;
     lines += changed;
     changedFiles.push(file);
-    originals.set(file, text);
-    if (!opts.dryRun) writeFileSync(path, out.join("\n"));
+    rewrites.set(file, out.join("\n"));
   }
 
   if (!opts.dryRun) {
     const $schema = typeof raw.$schema === "string" ? { $schema: raw.$schema } : {};
-    // CI's format check covers brand.json, and JSON.stringify expands what prettier keeps on one line.
-    const json = JSON.stringify({ ...$schema, ...after }, null, 2);
-    originals.set("brand/brand.json", readFileSync(brandPath, "utf8"));
-    writeFileSync(brandPath, await format(json, { ...(await resolveConfig(brandPath)), filepath: brandPath }));
+    const originals = await applyRename(opts.root, rewrites, JSON.stringify({ ...$schema, ...after }, null, 2));
     if (opts.generate) generateOrRollBack(opts.root, GENERATORS, originals);
   }
 
