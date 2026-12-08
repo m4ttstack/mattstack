@@ -146,4 +146,14 @@ describe("isGuardedLine", () => {
   test("JSX prose with no quote is guarded", () => {
     expect(isGuardedLine("apps/x/src/A.tsx", "Open mattstack to continue")).toBe(true);
   });
+  test("a JSX label that is only the name is guarded, alone on its line or inside a tag", () => {
+    expect(isGuardedLine("apps/x/src/A.tsx", "          mattstack")).toBe(true);
+    expect(isGuardedLine("apps/x/src/A.tsx", "<span>mattstack</span>")).toBe(true);
+    expect(isGuardedLine("apps/x/src/A.tsx", "  <Title order={3}>Mattstack</Title>")).toBe(true);
+  });
+  test("outside JSX, a bare name or a comparison is still code", () => {
+    expect(isGuardedLine("lib/x.ts", "  mattstack")).toBe(false);
+    expect(isGuardedLine("apps/x/src/A.tsx", "  {mattstack}")).toBe(false);
+    expect(isGuardedLine("apps/x/src/A.tsx", "// <span>mattstack</span>")).toBe(false);
+  });
 });

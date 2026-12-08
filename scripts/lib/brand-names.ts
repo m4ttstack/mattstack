@@ -99,12 +99,19 @@ const HASH_COMMENT = /^\s*#/;
 // JSX text and multi-line template lines carry no quote; read as prose when a word precedes the name and no code punctuation is on the line.
 const UNQUOTED_PROSE = new RegExp(`[A-Za-z,] (?:${brand.allNames.map(escape).join("|")})\\b`, "i");
 const CODE_PUNCTUATION = /[=;{}()]/;
+const JSX_FILE = /\.(tsx|jsx)$/;
+// A JSX label with no other word: the name alone on its line, or between a tag's `>` and the next `<`.
+const JSX_LABEL = new RegExp(
+  `^\\s*(?:${brand.allNames.map(escape).join("|")})\\s*$|>[^<>{}]*\\b(?:${brand.allNames.map(escape).join("|")})\\b[^<>{}]*<`,
+  "i",
+);
 // A regex literal opens after an operator or bracket and is not followed by a space (which would be division).
 const QUOTE = /["'`]|(?:^|[=(,:!&|?{}[;\s])\/(?![/*\s])/;
 
 /** Whether a line can reach a person: in code, comments and quote-less non-prose lines cannot. */
 export function isGuardedLine(file: string, line: string): boolean {
   if ((CODE_FILE.test(file) || CSS_FILE.test(file)) && COMMENT.test(line)) return false;
+  if (JSX_FILE.test(file) && JSX_LABEL.test(line)) return true;
   if (CODE_FILE.test(file) && !QUOTE.test(line) && (!UNQUOTED_PROSE.test(line) || CODE_PUNCTUATION.test(line))) return false;
   if (HASH_COMMENT_FILE.test(file) && HASH_COMMENT.test(line)) return false;
   return true;
