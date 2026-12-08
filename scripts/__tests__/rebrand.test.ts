@@ -196,6 +196,15 @@ describe("bun scripts/rebrand.ts", () => {
     expect(read(ALLOWLIST)).toBe("# the app's name\ndocs/open.md:$ cd newrepo && open the mattstack app\n");
   });
 
+  test("dropping the first group keeps the file's header line", () => {
+    fixture({
+      [ALLOWLIST]:
+        "# Lines kept on purpose\n# the clone's folder\ndocs/clone.md:$ cd mattstack   # the workspace root\n# a test reason\ndocs/kept.md:Open mattstack, a line kept on purpose\n",
+    });
+    expect(rebrand("--repo", "newrepo").code).toBe(0);
+    expect(read(ALLOWLIST)).toBe("# Lines kept on purpose\n# a test reason\ndocs/kept.md:Open mattstack, a line kept on purpose\n");
+  });
+
   test("a product-only rename leaves the allowlist alone", () => {
     const before = fixture() && read(ALLOWLIST);
     expect(rebrand("Newname").code).toBe(0);

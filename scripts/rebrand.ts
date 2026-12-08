@@ -102,7 +102,8 @@ export async function applyRename(
 /**
  * Each allowlist file `moved` changes, as its new text. `moved` maps an entry
  * to its rewritten line's entry, or to null to drop it; a reason left heading
- * no entry goes with the last entry under it.
+ * no entry goes with the last entry under it. Line 0 is the file's header, which
+ * the guard never counts as a reason, so it stays.
  */
 export function rewriteAllowlist(root: string, moved: ReadonlyMap<string, string | null>): Map<string, string> {
   const out = new Map<string, string>();
@@ -129,7 +130,7 @@ export function rewriteAllowlist(root: string, moved: ReadonlyMap<string, string
         entries++;
         if (next[j] !== null) left++;
       }
-      if (entries > 0 && left === 0) for (let j = start; j < i; j++) keep[j] = false;
+      if (entries > 0 && left === 0) for (let j = Math.max(start, 1); j < i; j++) keep[j] = false;
     }
     out.set(file, next.filter((_, i) => keep[i]).join("\n"));
   }
