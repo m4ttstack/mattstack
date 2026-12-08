@@ -64,6 +64,11 @@ describe('planBrandAssets', () => {
     expect(() => planBrandAssets(set, temp('root-'))).toThrow(/missing .*app-icon\/icon_16x16\.png.*docs\/app-icon\.png/);
   });
 
+  test('a missing tokens.json is named with the other missing files', () => {
+    const set = makeSet({ omit: ['tokens.json', 'app-icon/icon_16x16.png'] });
+    expect(() => planBrandAssets(set, temp('root-'))).toThrow(/missing .*tokens\.json.*app-icon\/icon_16x16\.png/);
+  });
+
   test('the plan copies both iconsets and builds both icns', () => {
     const root = temp('root-');
     const plan = planBrandAssets(makeSet(), root);
@@ -156,6 +161,11 @@ describe('the active set', () => {
       expect(r.exitCode).toBe(0);
       expect(readFileSync(built).equals(readFileSync(committed))).toBe(true);
     }
+  });
+
+  test("the docs site's stylesheet takes every color from tokens.css", () => {
+    const css = readFileSync(join(ROOT, 'sites/docs/src/css/custom.css'), 'utf8');
+    expect(css.match(/#[0-9a-f]{3,8}\b|rgba?\(/gi) ?? []).toEqual([]);
   });
 
   test('the generator names no set', () => {

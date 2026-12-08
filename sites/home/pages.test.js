@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { readFileSync } = require("node:fs");
+const { existsSync, readdirSync, readFileSync } = require("node:fs");
 const { join } = require("node:path");
 
 // mattstack.app and Flock both ship universal builds.
@@ -13,6 +13,11 @@ for (const page of ["index.html", "join/index.html"]) {
 }
 
 const BRAND = JSON.parse(readFileSync(join(__dirname, "../../brand/brand.json"), "utf8"));
+const SET_DIR = join(__dirname, "../..", BRAND.assets);
+// Every page in the site's own folders; dist/ is build output, docs/ is design notes.
+const PAGES = readdirSync(__dirname, { recursive: true })
+  .filter((f) => f.endsWith(".html") && !/^(dist|node_modules|docs)\//.test(f))
+  .sort();
 const TOKENS_CSS = readFileSync(join(__dirname, "assets/tokens.css"), "utf8");
 const vars = (block) => Object.fromEntries([...block.matchAll(/--([a-z0-9-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
 const blockAt = (text, at) => {
@@ -27,7 +32,8 @@ const blockAt = (text, at) => {
 
 // tokens.css is generated from the active set, which the home pages read through it.
 test("assets/tokens.css carries the active set's palettes", () => {
-  const set = JSON.parse(readFileSync(join(__dirname, "../..", BRAND.assets, "tokens.json"), "utf8"));
+  assert.ok(existsSync(join(SET_DIR, "set.json")), `${BRAND.assets} is not an asset set: it has no set.json`);
+  const set = JSON.parse(readFileSync(join(SET_DIR, "tokens.json"), "utf8"));
   const value = (t) => (typeof t === "string" ? t : t.value);
   const plain = (palette) => Object.fromEntries(Object.entries(palette).map(([k, t]) => [k, value(t)]));
   for (const surface of ["home", "join"]) {
@@ -45,7 +51,8 @@ test("assets/tokens.css carries the active set's palettes", () => {
 
 // The pages' colors live only in tokens.css, so a page without the link renders uncolored.
 test("every page links tokens.css and names a surface it defines", () => {
-  for (const page of ["index.html", "join/index.html", "holding/index.html"]) {
+  assert.ok(PAGES.includes("index.html"), "the page walk found no index.html");
+  for (const page of PAGES) {
     const html = readFileSync(join(__dirname, page), "utf8");
     assert.ok(html.includes('href="/assets/tokens.css"'), `${page} does not link tokens.css`);
     const surface = /<html[^>]*\sdata-surface="([a-z]+)"/.exec(html)?.[1];

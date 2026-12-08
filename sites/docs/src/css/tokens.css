@@ -11,6 +11,13 @@
   /* Darker than the landing's #767680 (4.31:1 on #fafafa); this is 4.83:1, so small dim text passes WCAG AA. */
   --ms-dim: #6e6e78;
   --ms-accent: #e64980;
+  --ms-primary: #e64980;
+  --ms-primary-dark: #e22e6d;
+  --ms-primary-darker: #e12164;
+  --ms-primary-darkest: #ba1a52;
+  --ms-primary-light: #ea6493;
+  --ms-primary-lighter: #eb719c;
+  --ms-primary-lightest: #f199b8;
   /* #e64980 is 3.57:1 on #fafafa; this shade is 5.42:1, so accent text passes WCAG AA. */
   --ms-accent-text: #c2255c;
   --ms-accent-wash: rgba(230, 73, 128, 0.1);

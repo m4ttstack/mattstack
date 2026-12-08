@@ -25,13 +25,11 @@ const SET: AssetSet = {
 describe("files generated from brand/brand.json by scripts/gen-brand.ts", () => {
   test("Swift lists every code variant and picks the set's", () => {
     const out = renderBrandSwift(deriveBrand(FIXTURE), SET);
-    for (const line of [
-      "    public enum Splash: Sendable { case stack }",
-      "    public enum MenuBar: Sendable { case wordmark }",
-      "    public static let splash: Splash = .stack",
-      "    public static let menuBar: MenuBar = .wordmark",
-    ])
+    for (const line of ["    public enum Splash: Sendable { case stack }", "    public enum MenuBar: Sendable { case wordmark }"])
       expect(out).toContain(line);
+    const picked = renderBrandSwift(deriveBrand(FIXTURE), { ...SET, splash: "zzsplash" as never, menuBar: "zzmark" as never });
+    expect(picked).toContain("    public static let splash: Splash = .zzsplash");
+    expect(picked).toContain("    public static let menuBar: MenuBar = .zzmark");
   });
 
   test("Brand.swift is current", () => {

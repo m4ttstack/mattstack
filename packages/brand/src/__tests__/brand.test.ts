@@ -1,4 +1,6 @@
 import { expect, test } from 'bun:test';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 
 import {
   brand,
@@ -113,7 +115,7 @@ test('the real brand file is valid and says mattstack', () => {
   expect(brand.name).toBe('mattstack');
   expect(brand.allNames).toEqual(['mattstack']);
   expect(brand.bundleName('prod')).toBe('mattstack.app');
-  expect(brandAssetsDir().endsWith('/brand/mattstack')).toBe(true);
+  expect(existsSync(join(brandAssetsDir(), 'set.json'))).toBe(true);
 });
 
 test('the names entry gives the same brand without loading zod, for bundles that only need names', async () => {

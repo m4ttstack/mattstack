@@ -3,13 +3,13 @@
 /* html[data-theme] outranks Infima's own [data-theme="dark"] block. */
 :root,
 html[data-theme] {
-  --ifm-color-primary: #e64980;
-  --ifm-color-primary-dark: #e22e6d;
-  --ifm-color-primary-darker: #e12164;
-  --ifm-color-primary-darkest: #ba1a52;
-  --ifm-color-primary-light: #ea6493;
-  --ifm-color-primary-lighter: #eb719c;
-  --ifm-color-primary-lightest: #f199b8;
+  --ifm-color-primary: var(--ms-primary);
+  --ifm-color-primary-dark: var(--ms-primary-dark);
+  --ifm-color-primary-darker: var(--ms-primary-darker);
+  --ifm-color-primary-darkest: var(--ms-primary-darkest);
+  --ifm-color-primary-light: var(--ms-primary-light);
+  --ifm-color-primary-lighter: var(--ms-primary-lighter);
+  --ifm-color-primary-lightest: var(--ms-primary-lightest);
   --ifm-font-family-base: "Inter", system-ui, -apple-system, "Segoe UI", Helvetica, sans-serif;
   --ifm-heading-font-family: var(--ifm-font-family-base);
   --ifm-font-family-monospace: ui-monospace, SFMono-Regular, Menlo, monospace;

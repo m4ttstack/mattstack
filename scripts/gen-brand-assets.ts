@@ -50,7 +50,6 @@ const SLOTS = {
 
 export function planBrandAssets(setDir: string, root: string): AssetPlan {
   const set = readAssetSet(setDir);
-  const tokens = readTokens(setDir);
   const pairs: [string, string][] = [];
   const plan: AssetPlan = { copies: [], writes: [], removes: [], icns: [] };
 
@@ -72,8 +71,9 @@ export function planBrandAssets(setDir: string, root: string): AssetPlan {
     }
   }
 
-  const missing = pairs.map(([from]) => from).filter((from) => !existsSync(join(setDir, from)));
+  const missing = ['tokens.json', ...pairs.map(([from]) => from)].filter((from) => !existsSync(join(setDir, from)));
   if (missing.length > 0) throw new Error(`${relative(ROOT, setDir)}: missing ${missing.join(', ')}`);
+  const tokens = readTokens(setDir);
 
   plan.copies = pairs.map(([from, to]) => ({ from: join(setDir, from), to: join(root, to) }));
   plan.writes.push({ to: join(root, 'sites/home/assets/tokens.css'), text: renderTokensCss(tokens, ['home', 'join']) });
