@@ -88,9 +88,9 @@ export async function applyRename(
   try {
     for (const [file, text] of writes) {
       const path = join(root, file);
-      const original = readFileSync(path, "utf8");
+      // Recorded before the write: writeFileSync truncates first, so a write that fails partway must still be put back.
+      originals.set(file, readFileSync(path, "utf8"));
       writeFileSync(path, text);
-      originals.set(file, original);
     }
   } catch (err) {
     for (const [file, text] of originals) writeFileSync(join(root, file), text);
