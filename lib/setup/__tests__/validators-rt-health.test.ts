@@ -701,6 +701,14 @@ describe("rtHealthRows — tool.flavor", () => {
     expect(r.required).toBe(true);
   });
 
+  test("an app on disk under a name outside the brand is never the one to open", async () => {
+    process.env.MATTSTACK_FLAVOR = "prod";
+    const daemon = (async (cmd: string) => (cmd === "ping" ? { ok: true, flavor: "dev", pid: 9 } : null)) as Probes["daemon"];
+    const r = await pickRow(rtHealthRows(fakeProbes({ home: "/home/x", daemon, dirs: { "/Applications/other.app": [] } }), { ci: false }), "tool.flavor");
+    expect(r.detail).toContain("Open mattstack.app, quitting it first if it is running");
+    expect(r.detail).not.toContain("other.app");
+  });
+
   test("daemon down: row passes with 'n/a' daemon leg (clean-room gate must survive)", async () => {
     process.env.MATTSTACK_FLAVOR = "dev";
     const r = await pickRow(rtHealthRows(fakeProbes({ home: "/home/x", daemon: async () => null }), { ci: false }), "tool.flavor");

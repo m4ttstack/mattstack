@@ -21,6 +21,10 @@ describe("devReleaseCandidates", () => {
     expect(devReleaseCandidates(json).map((r) => r.version)).toEqual(["2.22.0", "2.21.0"]);
   });
 
+  test("a release whose dev zip carries a name outside the brand is no candidate", () => {
+    expect(devReleaseCandidates(JSON.stringify([rel("v2.22.0", ["other-dev-2.22.0.zip", "SHA256SUMS"])]))).toEqual([]);
+  });
+
 });
 
 describe("expectedSha", () => {
