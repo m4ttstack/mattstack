@@ -45,6 +45,27 @@ export function planBrandEdit(file: BrandFile, args: { name?: string; repo?: str
   return validateBrandFile(next);
 }
 
+function runGenerator(root: string, gen: readonly string[]): boolean {
+  return Bun.spawnSync(["bun", ...gen], { cwd: root, env: childEnv(), stdout: "inherit", stderr: "inherit" }).exitCode === 0;
+}
+
+/**
+ * Runs the generators in order. When one fails, puts back every file the
+ * rename wrote (`originals`, keyed by path under `root`) and runs the
+ * generators that ran again under the old brand, so the tree is left as it was.
+ */
+export function generateOrRollBack(root: string, generators: readonly (readonly string[])[], originals: ReadonlyMap<string, string>): void {
+  const failed = generators.findIndex((gen) => !runGenerator(root, gen));
+  if (failed === -1) return;
+  for (const [file, text] of originals) writeFileSync(join(root, file), text);
+  const notRestored = generators.slice(0, failed + 1).filter((gen) => !runGenerator(root, gen));
+  const what = `bun ${generators[failed]!.join(" ")} failed`;
+  if (notRestored.length === 0) throw new Error(`${what}, so the rename was rolled back`);
+  throw new Error(
+    `${what}; the rename was rolled back, but ${notRestored.map((g) => `bun ${g.join(" ")}`).join(", ")} also failed under the old brand, so their output may be stale`,
+  );
+}
+
 /** Files the rebrand rewrites: the tracked files rewrittenByRebrand accepts. */
 function rewritable(root: string): string[] {
   const r = Bun.spawnSync(["git", "ls-files"], { cwd: root, env: childEnv() });
@@ -86,6 +107,7 @@ async function main(): Promise<void> {
   let lines = 0;
   const changedFiles: string[] = [];
   const skipped: string[] = [];
+  const originals = new Map<string, string>();
   for (const file of rewritable(opts.root)) {
     const path = join(opts.root, file);
     if (!existsSync(path)) continue;
@@ -110,6 +132,7 @@ async function main(): Promise<void> {
     if (!changed) continue;
     lines += changed;
     changedFiles.push(file);
+    originals.set(file, text);
     if (!opts.dryRun) writeFileSync(path, out.join("\n"));
   }
 
@@ -117,13 +140,9 @@ async function main(): Promise<void> {
     const $schema = typeof raw.$schema === "string" ? { $schema: raw.$schema } : {};
     // CI's format check covers brand.json, and JSON.stringify expands what prettier keeps on one line.
     const json = JSON.stringify({ ...$schema, ...after }, null, 2);
+    originals.set("brand/brand.json", readFileSync(brandPath, "utf8"));
     writeFileSync(brandPath, await format(json, { ...(await resolveConfig(brandPath)), filepath: brandPath }));
-    if (opts.generate) {
-      for (const gen of GENERATORS) {
-        const r = Bun.spawnSync(["bun", ...gen], { cwd: opts.root, env: childEnv(), stdout: "inherit", stderr: "inherit" });
-        if (r.exitCode !== 0) throw new Error(`bun ${gen.join(" ")} failed (exit ${r.exitCode}); brand/brand.json is already written`);
-      }
-    }
+    if (opts.generate) generateOrRollBack(opts.root, GENERATORS, originals);
   }
 
   process.stdout.write(`brand/brand.json: ${before.name} (${before.repo.name}) -> ${after.name} (${after.repo.name})\n`);

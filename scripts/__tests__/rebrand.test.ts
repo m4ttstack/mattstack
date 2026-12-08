@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { check } from "prettier";
 import { childEnv } from "../../lib/subprocess.ts";
 import { rewrittenByRebrand } from "../brand-guard/areas.ts";
-import { GENERATORS, planBrandEdit } from "../rebrand.ts";
+import { GENERATORS, generateOrRollBack, planBrandEdit } from "../rebrand.ts";
 
 const LANDING = {
   name: "mattstack",
@@ -175,5 +175,40 @@ describe("bun scripts/rebrand.ts", () => {
     fixture();
     expect(rebrand("Newname").code).toBe(0);
     expect(read("docs/clone.md")).toBe(CLONE);
+  });
+});
+
+describe("generateOrRollBack", () => {
+  let dir = "";
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+  const readBrand = "JSON.parse(require('fs').readFileSync('brand/brand.json','utf8')).name";
+  const writesName = ["-e", `require('fs').writeFileSync('gen.txt', ${readBrand})`];
+  const failsOnNewname = ["-e", `process.exit(${readBrand} === 'newname' ? 3 : 0)`];
+
+  function renamed() {
+    dir = mkdtempSync(join(tmpdir(), "rebrand-gen-"));
+    mkdirSync(join(dir, "brand"));
+    writeFileSync(join(dir, "brand/brand.json"), JSON.stringify({ name: "newname" }));
+    writeFileSync(join(dir, "README.md"), "Install newname\n");
+    writeFileSync(join(dir, "gen.txt"), "mattstack");
+    return new Map([
+      ["brand/brand.json", JSON.stringify({ name: "mattstack" })],
+      ["README.md", "Install mattstack\n"],
+    ]);
+  }
+
+  test("a failed generator puts back what the rename wrote and regenerates under the old brand", () => {
+    const originals = renamed();
+    expect(() => generateOrRollBack(dir, [writesName, failsOnNewname], originals)).toThrow(/rolled back/);
+    expect(readFileSync(join(dir, "brand/brand.json"), "utf8")).toBe(JSON.stringify({ name: "mattstack" }));
+    expect(readFileSync(join(dir, "README.md"), "utf8")).toBe("Install mattstack\n");
+    expect(readFileSync(join(dir, "gen.txt"), "utf8")).toBe("mattstack");
+  });
+
+  test("when every generator passes, the rename stays", () => {
+    const originals = renamed();
+    generateOrRollBack(dir, [writesName], originals);
+    expect(readFileSync(join(dir, "gen.txt"), "utf8")).toBe("newname");
+    expect(readFileSync(join(dir, "README.md"), "utf8")).toBe("Install newname\n");
   });
 });
