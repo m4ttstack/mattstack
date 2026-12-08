@@ -103,3 +103,40 @@ export function deriveBrand(input: BrandFile): Brand {
 }
 
 export const brand: Brand = deriveBrand(raw as BrandFile);
+
+/**
+ * The brand of a checkout at another ref, from the text of its brand/brand.json.
+ * Fields a newer ref added are dropped, since only the names matter here. A ref
+ * from before the file existed (text null) predates every rename, so it carries
+ * the first name and repo the product shipped under.
+ */
+export function checkoutBrand(
+  text: string | null,
+  current: Brand = brand
+): Brand {
+  if (text !== null) {
+    const f = JSON.parse(text) as BrandFile;
+    return deriveBrand({
+      name: f.name,
+      displayName: f.displayName,
+      repo: f.repo,
+      assets: f.assets,
+      previousNames: f.previousNames,
+      previousRepos: f.previousRepos,
+      nextNames: f.nextNames,
+    });
+  }
+  const first = current.previousNames[0];
+  return deriveBrand({
+    name: first ?? current.name,
+    displayName: first ?? current.displayName,
+    repo: {
+      owner: current.repo.owner,
+      name: current.previousRepos[0] ?? current.repo.name,
+    },
+    assets: current.assets,
+    previousNames: [],
+    previousRepos: [],
+    nextNames: [],
+  });
+}

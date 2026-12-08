@@ -6,7 +6,7 @@
  */
 import { join } from "path";
 import { execTail, type AppSwapSeams } from "./app-swap.ts";
-import { brand } from "../../packages/brand/src/index.ts";
+import { brand, checkoutBrand } from "../../packages/brand/src/index.ts";
 
 export const NOTARY_PROFILE_DEFAULT = "mattstack-notary";
 // Not RELEASE_REPO from update-machine.ts: that module imports this one.
@@ -40,14 +40,17 @@ export function mergeSums(existing: string, fileName: string, sha: string): stri
 }
 
 export async function publishDevApp(seams: DevPublishSeams, input: DevPublishInput): Promise<DevPublishResult> {
-  const app = join(input.bundleDir, "rt-tray", brand.bundleName("dev"));
-  const zipName = `${brand.devName}-${input.version}.zip`;
+  // The release checkout may carry a newer name than this CLI.
+  const target = checkoutBrand(seams.readFile(join(input.bundleDir, "brand", "brand.json")));
+  const bundle = target.bundleName("dev");
+  const app = join(input.bundleDir, "rt-tray", bundle);
+  const zipName = `${target.devName}-${input.version}.zip`;
   const zip = join(input.workDir, zipName);
   const sumsDir = join(input.workDir, "sums");
   const sumsPath = join(sumsDir, "SHA256SUMS");
 
   // notarize.sh staples the app in place, so the zip below carries the ticket.
-  const notarize = await seams.exec(["scripts/release/notarize.sh", `rt-tray/${brand.bundleName("dev")}`], {
+  const notarize = await seams.exec(["scripts/release/notarize.sh", `rt-tray/${bundle}`], {
     cwd: input.bundleDir,
     env: { NOTARY_PROFILE: input.notaryProfile },
     timeoutMs: NOTARIZE_TIMEOUT_MS,

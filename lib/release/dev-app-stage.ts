@@ -15,7 +15,7 @@ import {
   snapshotTree,
   type CacheSeams,
 } from "./dev-app-cache.ts";
-import { brand } from "../../packages/brand/src/index.ts";
+import { brand, checkoutBrand } from "../../packages/brand/src/index.ts";
 
 export interface StageSeams extends CacheSeams {
   home: string;
@@ -201,9 +201,10 @@ export async function stageLocalDevApp(seams: StageSeams, cwd: string): Promise<
   );
   if (build.exitCode !== 0) throw new UserActionableError("dev-app-build-failed", `build.sh dev failed: ${tail(build)}`);
 
-  const stagedPath = await installStaged(seams, paths, (dest) =>
-    seams.exec(["ditto", `${scratch}/rt-tray/${brand.bundleName("dev")}`, dest]),
-  );
+  // build.sh names the bundle from the built tree's brand; it is staged under this tray's name, where the tray looks.
+  const brandFile = seams.readBytes(`${scratch}/brand/brand.json`);
+  const built = checkoutBrand(brandFile && new TextDecoder().decode(brandFile)).bundleName("dev");
+  const stagedPath = await installStaged(seams, paths, (dest) => seams.exec(["ditto", `${scratch}/rt-tray/${built}`, dest]));
   seams.writeFile(paths.lastSourceFile, source);
   return { outcome: "built", stamp, stagedPath };
 }

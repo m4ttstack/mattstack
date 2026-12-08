@@ -1,6 +1,11 @@
 import { expect, test } from 'bun:test';
 
-import { brand, deriveBrand, validateBrandFile } from '../index.ts';
+import {
+  brand,
+  checkoutBrand,
+  deriveBrand,
+  validateBrandFile,
+} from '../index.ts';
 import { brandAssetsDir } from '../node.ts';
 
 const FILE = {
@@ -131,4 +136,21 @@ test('the names entry gives the same brand without loading zod, for bundles that
   expect(`${src}\n${derive}`).not.toMatch(
     /from ["']zod["']|from ["']\.\/index/
   );
+});
+
+test("a checkout's brand comes from its own brand file, ignoring fields this version does not know", () => {
+  const text = JSON.stringify({ ...FILE, addedLater: true });
+  const target = checkoutBrand(text);
+  expect(target.name).toBe('newname');
+  expect(target.bundleName('dev')).toBe('newname-dev.app');
+  expect(target.repoSlug).toBe('m4ttstack/newrepo');
+});
+
+test('a checkout from before the brand file carries the first name the product shipped under', () => {
+  const current = deriveBrand(FILE);
+  const old = checkoutBrand(null, current);
+  expect(old.name).toBe('oldest');
+  expect(old.devName).toBe('oldest-dev');
+  expect(old.repo).toEqual({ owner: 'm4ttstack', name: 'mattstack' });
+  expect(checkoutBrand(null).name).toBe(brand.name);
 });
