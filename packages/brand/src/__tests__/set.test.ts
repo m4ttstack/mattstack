@@ -1,5 +1,6 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { join, relative } from 'node:path';
 import { afterEach, expect, test } from 'bun:test';
 
 import { BRAND_REPO_ROOT } from '../node.ts';
@@ -17,7 +18,7 @@ let dir = '';
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 function setDir(files: Record<string, unknown>): string {
-  dir = mkdtempSync(join(BRAND_REPO_ROOT, '.set-test-'));
+  dir = mkdtempSync(join(tmpdir(), 'set-test-'));
   for (const [name, body] of Object.entries(files)) {
     writeFileSync(
       join(dir, name),
@@ -34,7 +35,7 @@ test('readAssetSet accepts a valid set.json', () => {
 
 test('readAssetSet refuses a folder with no set.json', () => {
   const d = setDir({});
-  const rel = d.slice(BRAND_REPO_ROOT.length + 1);
+  const rel = relative(BRAND_REPO_ROOT, d);
   expect(() => readAssetSet(d)).toThrow(
     `${rel} is not an asset set: it has no set.json`
   );

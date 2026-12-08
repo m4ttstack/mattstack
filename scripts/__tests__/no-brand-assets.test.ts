@@ -94,6 +94,12 @@ describe('planBrandAssets', () => {
     expect(plan.removes).toContain(join(root, 'rt-tray/AppIcon.iconset/extra.png'));
     expect(plan.removes).not.toContain(join(root, 'rt-tray/AppIcon.iconset/icon_16x16.png'));
   });
+
+  test("a Finder dotfile in an iconset folder is left alone", () => {
+    const root = temp('root-');
+    put(join(root, 'rt-tray/AppIcon.iconset/.DS_Store'));
+    expect(planBrandAssets(makeSet(), root).removes).not.toContain(join(root, 'rt-tray/AppIcon.iconset/.DS_Store'));
+  });
 });
 
 describe('renderTokensCss', () => {
@@ -119,6 +125,11 @@ describe('renderTokensCss', () => {
   test('a noted token renders its note on the line above', () => {
     const t = tokens('docs', { dim: { value: '#6e6e78', note: 'passes AA' } }, { dim: '#7a7a85' });
     expect(renderTokensCss(t, ['docs'])).toContain(':root {\n  /* passes AA */\n  --dim: #6e6e78;\n}\n');
+  });
+
+  test('a note on the override side keeps its declaration even when the value matches', () => {
+    const t = tokens('docs', { dim: '#7a7a85' }, { dim: { value: '#7a7a85', note: 'kept on purpose' } });
+    expect(renderTokensCss(t, ['docs'])).toContain('[data-theme="dark"] {\n  /* kept on purpose */\n  --dim: #7a7a85;\n}\n');
   });
 
   test('a theme with nothing differing gets no override block', () => {

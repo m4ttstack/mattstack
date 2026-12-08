@@ -58,7 +58,8 @@ export function planBrandAssets(setDir: string, root: string): AssetPlan {
     for (const f of ICONSET_FILES) pairs.push([`${s.from}/${f}`, `${s.to}/${f}`]);
     const folder = join(root, s.to);
     if (existsSync(folder)) {
-      for (const f of readdirSync(folder)) if (!ICONSET_FILES.includes(f)) plan.removes.push(join(folder, f));
+      // Finder drops .DS_Store into any folder it shows; git ignores it and iconutil skips it.
+      for (const f of readdirSync(folder)) if (!f.startsWith('.') && !ICONSET_FILES.includes(f)) plan.removes.push(join(folder, f));
     }
     plan.icns.push({ iconset: folder, out: join(root, s.icns) });
   }
@@ -102,7 +103,7 @@ export function renderTokensCss(tokens: TokensFile, surfaces: readonly Surface[]
     const { light, dark } = tokens.surfaces[surface];
     const docs = surface === 'docs';
     const [base, other] = docs ? [light, dark] : [dark, light];
-    const differs = Object.keys(other).filter((k) => valueOf(other[k]!) !== valueOf(base[k]!));
+    const differs = Object.keys(other).filter((k) => valueOf(other[k]!) !== valueOf(base[k]!) || typeof other[k] !== 'string');
     const scope = docs ? ':root' : `:root[data-surface="${surface}"]`;
     let css = `${scope} {\n${declarations(base, Object.keys(base), '  ')}}\n`;
     if (differs.length > 0) {
