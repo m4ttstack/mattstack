@@ -7,13 +7,11 @@ import { brand } from "../../packages/brand/src/index.ts";
 
 export const DEV_RELEASE_REPO = brand.repoSlug;
 
-export function devZipName(version: string): string {
-  return `${brand.devName}-${version}.zip`;
-}
-
 export interface DevRelease {
   tag: string;
   version: string;
+  /** Under the product name the release shipped with, which can differ from this CLI's. */
+  zipName: string;
   zipUrl: string;
   sumsUrl: string;
 }
@@ -37,10 +35,11 @@ export function devReleaseCandidates(releasesJson: string): DevRelease[] {
   for (const r of list) {
     if (r.draft || r.prerelease || typeof r.tag_name !== "string") continue;
     const version = r.tag_name.replace(/^v/, "");
-    const zip = r.assets?.find((a) => a.name === devZipName(version));
+    const names = brand.allDevNames.map((n) => `${n}-${version}.zip`);
+    const zip = names.map((name) => r.assets?.find((a) => a.name === name)).find((a) => a?.browser_download_url);
     const sums = r.assets?.find((a) => a.name === "SHA256SUMS");
-    if (!zip?.browser_download_url || !sums?.browser_download_url) continue;
-    out.push({ tag: r.tag_name, version, zipUrl: zip.browser_download_url, sumsUrl: sums.browser_download_url });
+    if (!zip?.name || !zip.browser_download_url || !sums?.browser_download_url) continue;
+    out.push({ tag: r.tag_name, version, zipName: zip.name, zipUrl: zip.browser_download_url, sumsUrl: sums.browser_download_url });
   }
   return out;
 }
@@ -57,7 +56,7 @@ export async function chooseDevRelease(p: Probes, candidates: DevRelease[]): Pro
   for (const release of candidates) {
     const sums = await p.fetch(release.sumsUrl, { timeoutMs: 15_000 });
     if (sums.status !== 200) continue;
-    const sha = expectedSha(sums.body, devZipName(release.version));
+    const sha = expectedSha(sums.body, release.zipName);
     if (sha) return { release, sha };
   }
   return null;
@@ -99,7 +98,7 @@ export async function installDevAppFromRelease(
 ): Promise<{ swapped: boolean; relaunchedPid: number | null }> {
   const p = s.probes;
   const scratch = s.scratchDir();
-  const zip = join(scratch, devZipName(chosen.release.version));
+  const zip = join(scratch, chosen.release.zipName);
   await s.download(chosen.release.zipUrl, zip);
 
   const sum = await p.exec(["shasum", "-a", "256", zip], { timeoutMs: 60_000 });

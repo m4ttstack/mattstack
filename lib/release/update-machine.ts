@@ -407,20 +407,31 @@ async function waitForFreshApps(seams: UpdateMachineSeams, apps: string[], witne
 }
 
 async function runProdAppLeg(seams: UpdateMachineSeams, ctx: ReleaseContext): Promise<LegResult> {
-  const dmgName = `${brand.name}-${ctx.ver}.dmg`;
-  const dmgPath = `${seams.workDir}/${dmgName}`;
   const sumsPath = `${seams.workDir}/SHA256SUMS`;
+  const download = async (name: string, dest: string): Promise<LegResult | null> => {
+    try {
+      await seams.download(`https://github.com/${RELEASE_REPO}/releases/download/${ctx.tag}/${name}`, dest);
+      return null;
+    } catch (err) {
+      return errorLeg("prod-app", PROD_APP_LABEL, `download failed: ${String((err as Error).message ?? err)}`);
+    }
+  };
 
-  try {
-    await seams.download(`https://github.com/${RELEASE_REPO}/releases/download/${ctx.tag}/${dmgName}`, dmgPath);
-    await seams.download(`https://github.com/${RELEASE_REPO}/releases/download/${ctx.tag}/SHA256SUMS`, sumsPath);
-  } catch (err) {
-    return errorLeg("prod-app", PROD_APP_LABEL, `download failed: ${String((err as Error).message ?? err)}`);
-  }
-
-  const sums = seams.readFile(sumsPath);
-  const expected = sums ? parseShaSums(sums, dmgName) : null;
-  if (!expected) return errorLeg("prod-app", PROD_APP_LABEL, `${dmgName} not listed in SHA256SUMS`);
+  const sumsFailed = await download("SHA256SUMS", sumsPath);
+  if (sumsFailed) return sumsFailed;
+  // The release names its disk image under the product name it shipped with,
+  // which can be an earlier or a later name than this CLI's.
+  const sums = seams.readFile(sumsPath) ?? "";
+  const listed = brand.allNames
+    .map((n) => `${n}-${ctx.ver}.dmg`)
+    .map((name) => ({ name, sha: parseShaSums(sums, name) }))
+    .find((d) => d.sha !== null);
+  if (!listed) return errorLeg("prod-app", PROD_APP_LABEL, `${brand.name}-${ctx.ver}.dmg not listed in SHA256SUMS`);
+  const dmgName = listed.name;
+  const expected = listed.sha!;
+  const dmgPath = `${seams.workDir}/${dmgName}`;
+  const dmgFailed = await download(dmgName, dmgPath);
+  if (dmgFailed) return dmgFailed;
 
   const shaResult = await seams.exec(["shasum", "-a", "256", dmgPath]);
   const actual = shaResult.stdout.trim().split(/\s+/)[0] ?? "";

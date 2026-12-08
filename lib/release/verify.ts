@@ -65,9 +65,11 @@ const RUN_POLL_INTERVAL_MS = 15_000;
 const FIND_RUN_ATTEMPTS = 12;
 const LATEST_PROPAGATION_WINDOW_MS = 20 * 60 * 1000;
 
-export function requiredAssetNames(tag: string): string[] {
+/** A release names its disk image and zip under the product name it shipped with, so any of the product's names counts. */
+export function requiredAssetNames(tag: string, present: ReadonlySet<string> = new Set()): string[] {
   const ver = tag.replace(/^v/, "");
-  return [`${brand.name}-${ver}.dmg`, brand.assetName(ver), "appcast.xml", "SHA256SUMS"];
+  const named = (ext: string) => brand.allNames.map((n) => `${n}-${ver}.${ext}`).find((n) => present.has(n)) ?? `${brand.name}-${ver}.${ext}`;
+  return [named("dmg"), named("zip"), "appcast.xml", "SHA256SUMS"];
 }
 
 async function ghApi(seams: VerifySeams, path: string, jq?: string): Promise<string> {
@@ -226,8 +228,8 @@ export async function checkReleaseBody(seams: VerifySeams, tag: string, data: Re
 export function checkReleaseAssets(tag: string, data: ReleaseData): VerifyRow {
   const id = "release-assets";
   const label = "release assets";
-  const required = requiredAssetNames(tag);
   const present = new Set((data.assets ?? []).map((a) => a.name));
+  const required = requiredAssetNames(tag, present);
   const missing = required.filter((n) => !present.has(n));
   if (missing.length === 0) return { id, label, status: "ok", detail: `all four assets attached: ${required.join(", ")}` };
   return { id, label, status: "stale", detail: `missing assets: ${missing.join(", ")}. The rt:mattstack-release skill finishes them by hand.` };
@@ -253,8 +255,8 @@ export async function checkLatest(seams: VerifySeams, tag: string, releaseData: 
     return { id, label, status: "error", detail: String((err as Error).message ?? err) };
   }
 
-  const required = requiredAssetNames(tag);
   const present = new Set((latest.assets ?? []).map((a) => a.name));
+  const required = requiredAssetNames(tag, present);
   const missing = required.filter((n) => !present.has(n));
 
   // The endpoint already resolves to the right tag: any remaining gap is a

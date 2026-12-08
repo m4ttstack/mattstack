@@ -49,6 +49,11 @@ describe("requiredAssetNames", () => {
       "SHA256SUMS",
     ]);
   });
+
+  test("a release published under another of the product's names counts its own disk image and zip", () => {
+    const present = new Set(["horsey-2.10.2.dmg", "horsey-2.10.2.zip", "appcast.xml", "SHA256SUMS"]);
+    expect(requiredAssetNames("v2.10.2", present)).toEqual([...present]);
+  });
 });
 
 describe("resolveTag", () => {
