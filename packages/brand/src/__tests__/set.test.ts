@@ -91,6 +91,12 @@ test('a token can carry a note', () => {
   expect(readTokens(d).surfaces.home.light.dim).toEqual(noted);
 });
 
+test('the mattstack set is valid', () => {
+  const d = join(BRAND_REPO_ROOT, 'brand/mattstack');
+  expect(readAssetSet(d)).toEqual({ ...VALID, name: 'mattstack' });
+  expect(Object.keys(readTokens(d).surfaces)).toEqual(['home', 'join', 'docs']);
+});
+
 test('a set with no tokens.json names the missing file', () => {
   const d = setDir({ 'set.json': VALID });
   expect(() => readTokens(d)).toThrow(/has no tokens\.json/);
