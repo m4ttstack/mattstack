@@ -9,12 +9,14 @@ monorepo.
   (`docs/`, the `.pen` design source, tests) are never served.
 - `bun run test` runs the join page's tests and builds the site to check the
   brand's names were filled in.
-- The pages carry `@@BRAND_NAME@@` and `@@BRAND_REPO@@`, which `build.sh`
-  fills from `brand/brand.json`; serve `dist/`, never the folder itself.
+- The pages carry `@@BRAND_NAME@@`, `@@BRAND_NAME_CAP@@` (the name opening a
+  sentence) and `@@BRAND_REPO@@`, which `build.sh` fills from
+  `brand/brand.json`; serve `dist/`, never the folder itself.
 - `bun run deploy` builds and deploys to Cloudflare Pages (project
   `mattstack-dev`).
 
 The app marks in `assets/` are written by `bun scripts/gen-app-icons.ts` from
-`@mattstack/app-icons`; never edit them by hand. Two are not: `fast-browser.svg`
-(fast-browser lives in its own repo) and `stable.png`, copied from
-`brand/horsey/exports/stable/`.
+`@mattstack/app-icons`; never edit them by hand. The exceptions:
+`fast-browser.svg` is hand-kept (fast-browser lives in its own repo), and
+`assets/app-icon.png` and `assets/tokens.css` are written by
+`bun scripts/gen-brand-assets.ts` from the active brand set.

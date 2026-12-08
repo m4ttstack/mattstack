@@ -12,35 +12,61 @@ for (const page of ["index.html", "join/index.html"]) {
   });
 }
 
-// horsey.css carries tokens.json exactly: every color token in both themes,
-// plus the type families, spacing and radius tokens.
-test("assets/horsey.css matches brand/horsey/tokens.json", () => {
-  const tokens = JSON.parse(readFileSync(join(__dirname, "../../brand/horsey/tokens.json"), "utf8"));
-  const css = readFileSync(join(__dirname, "assets/horsey.css"), "utf8");
-  const vars = (block) =>
-    Object.fromEntries([...block.matchAll(/--([a-z0-9-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
-  const blockAfter = (selector) => {
-    const start = css.indexOf(selector);
-    assert.ok(start >= 0, `missing ${selector}`);
-    return css.slice(css.indexOf("{", start) + 1, css.indexOf("}", start));
-  };
-  const dark = vars(blockAfter(":root {"));
-  const light = { ...dark, ...vars(blockAfter(':root[data-theme="light"] {')) };
-  const media = { ...dark, ...vars(blockAfter(':root:not([data-theme="dark"]) {')) };
-  assert.deepEqual(media, light, "prefers-color-scheme light and [data-theme=light] differ");
-
-  const byName = Object.fromEntries(tokens.color.tokens.map((t) => [t.name, t.value]));
-  const resolve = (theme, value) => {
-    const ref = /^\{(.+)\}$/.exec(value);
-    return (ref ? resolve(theme, byName[ref[1]][theme]) : value).toLowerCase();
-  };
-  for (const t of tokens.color.tokens) {
-    assert.equal(dark[t.name], resolve("dark", t.value.dark), `--${t.name} (dark)`);
-    assert.equal(light[t.name], resolve("light", t.value.light), `--${t.name} (light)`);
+const BRAND = JSON.parse(readFileSync(join(__dirname, "../../brand/brand.json"), "utf8"));
+const TOKENS_CSS = readFileSync(join(__dirname, "assets/tokens.css"), "utf8");
+const vars = (block) => Object.fromEntries([...block.matchAll(/--([a-z0-9-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+const blockAt = (text, at) => {
+  const open = text.indexOf("{", at);
+  let depth = 0;
+  for (let i = open; i < text.length; i++) {
+    if (text[i] === "{") depth++;
+    else if (text[i] === "}" && --depth === 0) return text.slice(open + 1, i);
   }
-  assert.equal(dark["font-mono"], tokens.type.families.mono);
-  assert.equal(dark["font-sans"], tokens.type.families.sans);
-  for (const t of [...tokens.spacing.tokens, ...tokens.radius.tokens]) assert.equal(dark[t.name], t.value, `--${t.name}`);
+  throw new Error(`unclosed block at ${at}`);
+};
+
+// tokens.css is generated from the active set, which the home pages read through it.
+test("assets/tokens.css carries the active set's palettes", () => {
+  const set = JSON.parse(readFileSync(join(__dirname, "../..", BRAND.assets, "tokens.json"), "utf8"));
+  const value = (t) => (typeof t === "string" ? t : t.value);
+  const plain = (palette) => Object.fromEntries(Object.entries(palette).map(([k, t]) => [k, value(t)]));
+  for (const surface of ["home", "join"]) {
+    const scope = `:root[data-surface="${surface}"]`;
+    const base = TOKENS_CSS.indexOf(`${scope} {`);
+    assert.ok(base >= 0, `missing ${scope}`);
+    const dark = vars(blockAt(TOKENS_CSS, base));
+    assert.deepEqual(dark, plain(set.surfaces[surface].dark), `${surface} dark`);
+    const media = TOKENS_CSS.indexOf("@media (prefers-color-scheme: light)", base);
+    const next = TOKENS_CSS.indexOf(":root[data-surface=", base + scope.length);
+    const light = media >= 0 && (next < 0 || media < next) ? vars(blockAt(TOKENS_CSS, media)) : {};
+    assert.deepEqual({ ...dark, ...light }, plain(set.surfaces[surface].light), `${surface} light`);
+  }
+});
+
+test("every page that links tokens.css names a surface tokens.css defines", () => {
+  for (const page of ["index.html", "join/index.html", "holding/index.html"]) {
+    const html = readFileSync(join(__dirname, page), "utf8");
+    if (!html.includes('href="/assets/tokens.css"')) continue;
+    const surface = /<html[^>]*\sdata-surface="([a-z]+)"/.exec(html)?.[1];
+    assert.ok(surface, `${page} links tokens.css with no data-surface on <html>`);
+    assert.ok(TOKENS_CSS.includes(`[data-surface="${surface}"]`), `${page}: tokens.css has no ${surface} surface`);
+  }
+});
+
+test("the capitalized name fill starts with an upper-case display name", () => {
+  const { execFileSync } = require("node:child_process");
+  const { mkdtempSync, rmSync } = require("node:fs");
+  const { tmpdir } = require("node:os");
+  const out = mkdtempSync(join(tmpdir(), "home-build-"));
+  try {
+    execFileSync("bash", [join(__dirname, "build.sh"), out], { stdio: "pipe" });
+    const text = readFileSync(join(out, "index.html"), "utf8");
+    const cap = BRAND.displayName.charAt(0).toUpperCase() + BRAND.displayName.slice(1);
+    assert.ok(text.includes(`${cap} apps run alongside yours at .mattstack`), "the deck card names the brand, capitalized");
+    assert.ok(!text.includes("@@BRAND_NAME_CAP@@"));
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
 });
 
 // build.sh fills the brand's names into the pages; asset files keep the asset set's name.
