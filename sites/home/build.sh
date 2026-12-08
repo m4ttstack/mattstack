@@ -10,7 +10,11 @@ OUT="${1:-dist}"
 rm -rf "$OUT"
 mkdir -p "$OUT"
 
-cp index.html favicon.ico favicon.svg apple-touch-icon.png "$OUT/"
+cp index.html "$OUT/"
+# The root icons exist only when the brand set turns its favicon slot on.
+for f in favicon.ico favicon.svg apple-touch-icon.png; do
+  if [ -f "$f" ]; then cp "$f" "$OUT/"; fi
+done
 for dir in assets join holding; do
   cp -R "$dir" "$OUT/"
 done

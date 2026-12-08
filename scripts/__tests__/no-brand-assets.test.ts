@@ -1,135 +1,154 @@
-import { describe, expect, test } from 'bun:test';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { afterEach, describe, expect, test } from 'bun:test';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 
-import {
-  ART,
-  type ArtName,
-  appIcon,
-  DEV_COLOURS,
-  EXPORTS,
-  artOrigin,
-  ICON_SIZES,
-  LOGOS,
-  master,
-  SITE,
-  tileBox,
-  TRAY,
-  toDev,
-} from '../gen-brand-assets';
 import { brandAssetsDir } from '../../packages/brand/src/node.ts';
+import type { TokensFile } from '../../packages/brand/src/set.ts';
+import { ICONSET_FILES, planBrandAssets, renderTokensCss } from '../gen-brand-assets';
 
-test('the masters are read from the brand asset folder', () => {
-  for (const dir of [LOGOS, EXPORTS]) expect(dir.startsWith(brandAssetsDir())).toBe(true);
-  for (const gen of ['gen-brand-assets.ts']) {
-    const code = readFileSync(join(import.meta.dir, '..', gen), 'utf8').replace(/^\s*(\*|\/\/).*$/gm, '');
-    expect({ gen, hardCoded: /["'`]brand\/horsey/.test(code) }).toEqual({ gen, hardCoded: false });
-  }
+const ROOT = resolve(import.meta.dir, '../..');
+const SLOT_OUTPUTS = [
+  'sites/home/assets/og.png',
+  'sites/home/favicon.svg',
+  'sites/home/favicon.ico',
+  'sites/home/apple-touch-icon.png',
+  'sites/docs/static/img/favicon.svg',
+];
+
+const PALETTE = { light: { bg: '#fff' }, dark: { bg: '#000' } };
+const TOKENS = { surfaces: { home: PALETTE, join: PALETTE, docs: PALETTE } };
+
+let dirs: string[] = [];
+afterEach(() => {
+  for (const d of dirs) rmSync(d, { recursive: true, force: true });
+  dirs = [];
 });
 
-/** Painted cells of a mark drawn as one-row runs (M<x> <y>h<w>v1H…Z). */
-function paintedBox(svg: string): { x: number; y: number; w: number; h: number } {
-  const runs = [...svg.matchAll(/M(\d+) (\d+)h(\d+)/g)].map(
-    (m) => [Number(m[1]), Number(m[2]), Number(m[3])] as const,
-  );
-  const xs = runs.flatMap(([x, , w]) => [x, x + w]);
-  const ys = runs.flatMap(([, y]) => [y, y + 1]);
-  const x = Math.min(...xs);
-  const y = Math.min(...ys);
-  return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+function temp(prefix: string): string {
+  const d = mkdtempSync(join(tmpdir(), prefix));
+  dirs.push(d);
+  return d;
 }
 
-describe('pixel masters', () => {
-  test.each([
-    ['horsey-logo.svg', 'horsey-logo.svg'],
-    ['horsey-mark-16.svg', 'horsey-mark.svg'],
-    ['horsey-mark-32.svg', 'horsey-mark-32.svg'],
-  ])('the site serves %s byte for byte', (masterFile, siteFile) => {
-    expect(readFileSync(join(SITE, 'assets', siteFile), 'utf8')).toBe(readFileSync(join(LOGOS, masterFile), 'utf8'));
+function put(path: string, body = 'x'): void {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, body);
+}
+
+/** A minimal valid set of dummy files, in a temp folder. */
+function makeSet(opts: { omit?: string[]; slots?: { og: boolean; favicon: boolean } } = {}): string {
+  const dir = temp('brand-set-');
+  const slots = opts.slots ?? { og: false, favicon: false };
+  const files: Record<string, string> = {
+    'set.json': JSON.stringify({ name: 'x', splash: 'stack', menuBar: 'wordmark', docsLogo: 'docs/app-icon.png', slots }),
+    'tokens.json': JSON.stringify(TOKENS),
+    'site/app-icon.png': 'site icon',
+    'docs/app-icon.png': 'docs icon',
+  };
+  for (const f of ICONSET_FILES) {
+    files[`app-icon/${f}`] = `prod ${f}`;
+    files[`app-icon-dev/${f}`] = `dev ${f}`;
+  }
+  if (slots.og) files['site/og.png'] = 'og';
+  if (slots.favicon) {
+    for (const f of ['site/favicon.svg', 'site/favicon.ico', 'site/apple-touch-icon.png', 'docs/favicon.svg']) files[f] = f;
+  }
+  for (const [name, body] of Object.entries(files)) if (!opts.omit?.includes(name)) put(join(dir, name), body);
+  return dir;
+}
+
+describe('planBrandAssets', () => {
+  test('planBrandAssets refuses a set missing files and names each one', () => {
+    const set = makeSet({ omit: ['app-icon/icon_16x16.png', 'docs/app-icon.png'] });
+    expect(() => planBrandAssets(set, temp('root-'))).toThrow(/missing .*app-icon\/icon_16x16\.png.*docs\/app-icon\.png/);
   });
 
-  test('the docs site serves horsey-logo.svg byte for byte', () => {
-    expect(readFileSync(join(SITE, '../docs/static/img/horsey-logo.svg'), 'utf8')).toBe(
-      readFileSync(join(LOGOS, 'horsey-logo.svg'), 'utf8'),
+  test('the plan copies both iconsets and builds both icns', () => {
+    const root = temp('root-');
+    const plan = planBrandAssets(makeSet(), root);
+    expect(plan.copies.filter((c) => c.to.includes('/rt-tray/AppIcon.iconset/'))).toHaveLength(10);
+    expect(plan.copies.filter((c) => c.to.includes('/rt-tray/AppIcon-dev.iconset/'))).toHaveLength(10);
+    expect(plan.icns).toEqual([
+      { iconset: join(root, 'rt-tray/AppIcon.iconset'), out: join(root, 'rt-tray/AppIcon.icns') },
+      { iconset: join(root, 'rt-tray/AppIcon-dev.iconset'), out: join(root, 'rt-tray/AppIcon-dev.icns') },
+    ]);
+  });
+
+  test('a slot that is off removes the outputs a previous set left', () => {
+    const root = temp('root-');
+    const off = planBrandAssets(makeSet(), root);
+    expect(off.removes).toEqual(expect.arrayContaining(SLOT_OUTPUTS.map((p) => join(root, p))));
+    const on = planBrandAssets(makeSet({ slots: { og: true, favicon: true } }), root);
+    for (const p of SLOT_OUTPUTS) {
+      expect(on.copies.map((c) => c.to)).toContain(join(root, p));
+      expect(on.removes).not.toContain(join(root, p));
+    }
+  });
+
+  test('a stray file in an iconset folder is removed', () => {
+    const root = temp('root-');
+    put(join(root, 'rt-tray/AppIcon.iconset/extra.png'));
+    put(join(root, 'rt-tray/AppIcon.iconset/icon_16x16.png'));
+    const plan = planBrandAssets(makeSet(), root);
+    expect(plan.removes).toContain(join(root, 'rt-tray/AppIcon.iconset/extra.png'));
+    expect(plan.removes).not.toContain(join(root, 'rt-tray/AppIcon.iconset/icon_16x16.png'));
+  });
+});
+
+describe('renderTokensCss', () => {
+  const HEADER = "/* Generated by scripts/gen-brand-assets.ts from the brand set's tokens.json. Do not edit. */\n";
+  const tokens = (surface: 'home' | 'docs', light: object, dark: object) =>
+    ({ surfaces: { ...TOKENS.surfaces, [surface]: { light, dark } } }) as TokensFile;
+
+  test('renderTokensCss writes the base theme in full and only what differs in the other', () => {
+    const t = tokens('home', { bg: '#fff', fg: '#111' }, { bg: '#000', fg: '#111' });
+    expect(renderTokensCss(t, ['home'])).toBe(
+      HEADER +
+        '\n' +
+        ':root[data-surface="home"] {\n  --bg: #000;\n  --fg: #111;\n}\n' +
+        '\n' +
+        '@media (prefers-color-scheme: light) {\n  :root[data-surface="home"] {\n    --bg: #fff;\n  }\n}\n'
+    );
+    const d = tokens('docs', { bg: '#fff', fg: '#111' }, { bg: '#000', fg: '#111' });
+    expect(renderTokensCss(d, ['docs'])).toBe(
+      HEADER + '\n' + ':root {\n  --bg: #fff;\n  --fg: #111;\n}\n' + '\n' + '[data-theme="dark"] {\n  --bg: #000;\n}\n'
     );
   });
 
-  test.each(['mark16', 'mark32'] as const)('the painted area recorded for %s matches its pixels', (art) => {
-    const { x, y, w, h } = ART[art];
-    expect(paintedBox(master(art))).toEqual({ x, y, w, h });
+  test('a noted token renders its note on the line above', () => {
+    const t = tokens('docs', { dim: { value: '#6e6e78', note: 'passes AA' } }, { dim: '#7a7a85' });
+    expect(renderTokensCss(t, ['docs'])).toContain(':root {\n  /* passes AA */\n  --dim: #6e6e78;\n}\n');
+  });
+
+  test('a theme with nothing differing gets no override block', () => {
+    const t = tokens('home', { bg: '#000' }, { bg: '#000' });
+    expect(renderTokensCss(t, ['home'])).not.toContain('@media');
   });
 });
 
-describe('app icon', () => {
-  test('the tile sits in the macOS margin, except at 16 px', () => {
-    expect(tileBox(1024)).toEqual({ offset: 100, size: 824 });
-    expect(tileBox(256)).toEqual({ offset: 25, size: 206 });
-    expect(tileBox(16)).toEqual({ offset: 0, size: 16 });
+describe('the active set', () => {
+  test('the committed outputs are what the active set generates', () => {
+    const plan = planBrandAssets(brandAssetsDir(), ROOT);
+    for (const { from, to } of plan.copies) {
+      expect({ to, same: existsSync(to) && readFileSync(to).equals(readFileSync(from)) }).toEqual({ to, same: true });
+    }
+    for (const { to, text } of plan.writes) expect({ to, text: existsSync(to) ? readFileSync(to, 'utf8') : null }).toEqual({ to, text });
+    for (const p of plan.removes) expect({ p, exists: existsSync(p) }).toEqual({ p, exists: false });
   });
 
-  test.each(ICON_SIZES)('$px px: $art at $scale x lands on whole pixels inside the tile', ({ px, art, scale }) => {
-    expect(Number.isInteger(scale)).toBe(true);
-    const a = ART[art as ArtName];
-    const { x, y } = artOrigin(px, art, scale);
-    const left = x + a.x * scale;
-    const top = y + a.y * scale;
-    const { offset, size } = tileBox(px);
-    expect(Number.isInteger(left) && Number.isInteger(top)).toBe(true);
-    expect(left).toBeGreaterThanOrEqual(offset);
-    expect(top).toBeGreaterThanOrEqual(offset);
-    expect(left + a.w * scale).toBeLessThanOrEqual(offset + size);
-    expect(top + a.h * scale).toBeLessThanOrEqual(offset + size);
-  });
-
-  test('the full logo spans 82.5% of the tile at 1024, 512 and 256', () => {
-    for (const px of [1024, 512, 256]) {
-      const s = ICON_SIZES.find((i) => i.px === px)!;
-      expect(s.art).toBe('logo');
-      expect((ART.logo.w * s.scale) / tileBox(px).size).toBeCloseTo(0.825, 2);
+  test.skipIf(process.platform !== 'darwin')('the icns files are what iconutil builds from the committed iconsets', () => {
+    const out = temp('icns-');
+    for (const { iconset, out: committed } of planBrandAssets(brandAssetsDir(), ROOT).icns) {
+      const built = join(out, 'x.icns');
+      const r = Bun.spawnSync(['iconutil', '-c', 'icns', iconset, '-o', built]);
+      expect(r.exitCode).toBe(0);
+      expect(readFileSync(built).equals(readFileSync(committed))).toBe(true);
     }
   });
 
-  test('the Dock size (128) shows the full horse at 1x, like the large sizes', () => {
-    expect(ICON_SIZES.find((i) => i.px === 128)).toEqual({ px: 128, art: 'logo', scale: 1 });
-  });
-
-  test('the art keeps crisp edges and the tile runs cream to mist, top to bottom', () => {
-    const svg = appIcon(1024, 'logo', 8);
-    expect(svg).toContain('<linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">');
-    expect(svg).toContain('<stop offset="0" stop-color="#f6f4f0"/><stop offset="1" stop-color="#dde2e8"/>');
-    expect(svg).toContain('fill="url(#tile)"');
-    expect(svg).toContain('translate(172 320) scale(8)" shape-rendering="crispEdges"');
-  });
-});
-
-describe('dev flavor', () => {
-  test('only the cyan family turns amber; mane, visor and eyes keep their colours', () => {
-    const svg = toDev(master('logo'));
-    for (const [prod, dev] of Object.entries(DEV_COLOURS)) {
-      expect(svg).not.toContain(prod);
-      if (master('logo').includes(prod)) expect(svg).toContain(dev);
-    }
-    for (const kept of ['#3a424c', '#4a5460', '#f4f1eb']) expect(svg).toContain(kept);
-  });
-
-  test.each(Object.values(ART))('$file has a committed amber copy that matches the master', ({ file }) => {
-    const dev = join(LOGOS, file.replace(/\.svg$/, '-dev.svg'));
-    expect(readFileSync(dev, 'utf8')).toBe(toDev(readFileSync(join(LOGOS, file), 'utf8')));
-  });
-
-  test('the dev app icon is the same tile and art in amber', () => {
-    expect(appIcon(1024, 'logo', 8, true)).toBe(toDev(appIcon(1024, 'logo', 8)));
-  });
-});
-
-describe('generated files are committed', () => {
-  test.each([
-    join(TRAY, 'AppIcon.icns'),
-    join(TRAY, 'AppIcon-dev.icns'),
-    join(SITE, 'favicon.ico'),
-    join(SITE, 'favicon.svg'),
-    join(SITE, 'apple-touch-icon.png'),
-  ])('%s', (path) => {
-    expect(existsSync(path)).toBe(true);
+  test('the generator names no set', () => {
+    const code = readFileSync(join(import.meta.dir, '..', 'gen-brand-assets.ts'), 'utf8').replace(/^\s*(\*|\/\/|\/\*).*$/gm, '');
+    expect(code).not.toMatch(/["'`]brand\/[a-z]/);
   });
 });

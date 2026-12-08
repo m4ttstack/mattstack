@@ -11,7 +11,7 @@ const repoUrl = `https://github.com/${brand.repoSlug}`;
 const config: Config = {
   title: brand.displayName,
   tagline: "An agentic application stack for engineers.",
-  favicon: "img/favicon.svg",
+  favicon: "img/app-icon.png",
   headTags: [
     { tagName: "link", attributes: { rel: "preconnect", href: "https://fonts.googleapis.com" } },
     { tagName: "link", attributes: { rel: "preconnect", href: "https://fonts.gstatic.com", crossorigin: "anonymous" } },

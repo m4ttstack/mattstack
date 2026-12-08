@@ -298,8 +298,10 @@ check_core_framework "$PROD"
 
 # ─── Icons ──────────────────────────────────────────────────────────────────
 [ -f "$PROD/Contents/Resources/AppIcon.icns" ] && pass "prod ships AppIcon.icns" || fail "prod missing AppIcon.icns"
+cmp -s "$PROD/Contents/Resources/AppIcon.icns" "$SCRIPT_DIR/AppIcon.icns" && pass "prod icon is the committed AppIcon.icns" || fail "prod icon is not the committed AppIcon.icns"
 if [ -n "$DEV" ]; then
     [ -f "$DEV/Contents/Resources/AppIcon.icns" ] && pass "dev ships AppIcon.icns" || fail "dev missing AppIcon.icns"
+    cmp -s "$DEV/Contents/Resources/AppIcon.icns" "$SCRIPT_DIR/AppIcon-dev.icns" && pass "dev icon is the committed AppIcon-dev.icns" || fail "dev icon is not the committed AppIcon-dev.icns"
     cmp -s "$PROD/Contents/Resources/AppIcon.icns" "$DEV/Contents/Resources/AppIcon.icns" && fail "prod/dev icons identical (dev tint missing)" || pass "prod/dev icons differ"
 fi
 

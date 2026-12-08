@@ -293,7 +293,7 @@ var brand_default = {
   name: "mattstack",
   displayName: "mattstack",
   repo: { owner: "m4ttstack", name: "mattstack" },
-  assets: "brand/horsey",
+  assets: "brand/mattstack",
   previousNames: [],
   previousRepos: [],
   nextNames: []
