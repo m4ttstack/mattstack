@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { brand } from "../../../packages/brand/src/index.ts";
-import { app, run, scratch } from "./mac-runner-fixture.ts";
+import { brand } from "../../packages/brand/src/index.ts";
+import { app, run, scratch } from "../ci/__tests__/mac-runner-fixture.ts";
 
 test("no installed app means no bundled bun", () => {
   expect(run("app_bun", { MAC_RUNNER_APPS: scratch() }).code).not.toBe(0);
