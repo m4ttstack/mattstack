@@ -43,29 +43,14 @@ test("assets/tokens.css carries the active set's palettes", () => {
   }
 });
 
-test("every page that links tokens.css names a surface tokens.css defines", () => {
+// The pages' colors live only in tokens.css, so a page without the link renders uncolored.
+test("every page links tokens.css and names a surface it defines", () => {
   for (const page of ["index.html", "join/index.html", "holding/index.html"]) {
     const html = readFileSync(join(__dirname, page), "utf8");
-    if (!html.includes('href="/assets/tokens.css"')) continue;
+    assert.ok(html.includes('href="/assets/tokens.css"'), `${page} does not link tokens.css`);
     const surface = /<html[^>]*\sdata-surface="([a-z]+)"/.exec(html)?.[1];
     assert.ok(surface, `${page} links tokens.css with no data-surface on <html>`);
     assert.ok(TOKENS_CSS.includes(`[data-surface="${surface}"]`), `${page}: tokens.css has no ${surface} surface`);
-  }
-});
-
-test("the capitalized name fill starts with an upper-case display name", () => {
-  const { execFileSync } = require("node:child_process");
-  const { mkdtempSync, rmSync } = require("node:fs");
-  const { tmpdir } = require("node:os");
-  const out = mkdtempSync(join(tmpdir(), "home-build-"));
-  try {
-    execFileSync("bash", [join(__dirname, "build.sh"), out], { stdio: "pipe" });
-    const text = readFileSync(join(out, "index.html"), "utf8");
-    const cap = BRAND.displayName.charAt(0).toUpperCase() + BRAND.displayName.slice(1);
-    assert.ok(text.includes(`${cap} apps run alongside yours at .mattstack`), "the deck card names the brand, capitalized");
-    assert.ok(!text.includes("@@BRAND_NAME_CAP@@"));
-  } finally {
-    rmSync(out, { recursive: true, force: true });
   }
 });
 
@@ -97,6 +82,9 @@ test("the built pages name the brand, and no other name outside asset paths", ()
       for (const repo of [brand.repo.name, ...(brand.previousRepos ?? [])]) prose = prose.replaceAll(`${brand.repo.owner}/${repo}`, "");
       for (const name of others) assert.doesNotMatch(prose, new RegExp(name, "i"), `${page} names ${name}`);
     }
+    const cap = brand.displayName.charAt(0).toUpperCase() + brand.displayName.slice(1);
+    const index = readFileSync(join(out, "index.html"), "utf8");
+    assert.ok(index.includes(`${cap} apps run alongside yours at .mattstack`), "the deck card opens with the capitalized name");
   } finally {
     rmSync(out, { recursive: true, force: true });
   }

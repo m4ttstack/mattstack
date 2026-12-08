@@ -17,6 +17,7 @@ monorepo.
 
 The app marks in `assets/` are written by `bun scripts/gen-app-icons.ts` from
 `@mattstack/app-icons`; never edit them by hand. The exceptions:
-`fast-browser.svg` is hand-kept (fast-browser lives in its own repo), and
+`fast-browser.svg` and `flock.png` (both apps live in their own repos) and
+`gitq.svg` are hand-kept, and
 `assets/app-icon.png` and `assets/tokens.css` are written by
 `bun scripts/gen-brand-assets.ts` from the active brand set.
