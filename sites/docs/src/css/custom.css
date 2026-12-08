@@ -3,16 +3,16 @@
 /* html[data-theme] outranks Infima's own [data-theme="dark"] block. */
 :root,
 html[data-theme] {
-  --ifm-color-primary: #0a7383;
-  --ifm-color-primary-dark: #096876;
-  --ifm-color-primary-darker: #08626f;
-  --ifm-color-primary-darkest: #07515c;
-  --ifm-color-primary-light: #0b7f90;
-  --ifm-color-primary-lighter: #0b8497;
-  --ifm-color-primary-lightest: #0d96aa;
+  --ifm-color-primary: #e64980;
+  --ifm-color-primary-dark: #e22e6d;
+  --ifm-color-primary-darker: #e12164;
+  --ifm-color-primary-darkest: #ba1a52;
+  --ifm-color-primary-light: #ea6493;
+  --ifm-color-primary-lighter: #eb719c;
+  --ifm-color-primary-lightest: #f199b8;
   --ifm-font-family-base: "Inter", system-ui, -apple-system, "Segoe UI", Helvetica, sans-serif;
   --ifm-heading-font-family: var(--ifm-font-family-base);
-  --ifm-font-family-monospace: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --ifm-font-family-monospace: ui-monospace, SFMono-Regular, Menlo, monospace;
   --ifm-heading-font-weight: 700;
   --ifm-h1-font-size: 2.375rem;
   --ifm-h2-font-size: 1.5rem;
@@ -59,16 +59,6 @@ html[data-theme] {
   --docusaurus-highlighted-code-line-bg: var(--ms-accent-wash);
 }
 
-html[data-theme="dark"] {
-  --ifm-color-primary: #46d2e4;
-  --ifm-color-primary-dark: #2ccce0;
-  --ifm-color-primary-darker: #20c8dd;
-  --ifm-color-primary-darkest: #1ba4b6;
-  --ifm-color-primary-light: #60d8e8;
-  --ifm-color-primary-lighter: #6ddbea;
-  --ifm-color-primary-lightest: #94e5ef;
-}
-
 body {
   -webkit-font-smoothing: antialiased;
 }
@@ -110,12 +100,22 @@ h3 {
   color: var(--ms-fg);
 }
 
-/* 42.5 x 24 CSS px is one logo pixel per device pixel on a 2x screen. */
-.site-logo {
-  display: block;
-  width: 42.5px;
-  height: 24px;
-  image-rendering: pixelated;
+.ms-brand .navbar__logo {
+  width: 26px;
+  height: 26px;
+  margin: 0;
+  border-radius: 7px;
+}
+
+.brand-name {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.3px;
+}
+
+.brand-name em {
+  font-style: normal;
+  color: var(--ms-accent);
 }
 
 .navbar__link {
@@ -156,10 +156,6 @@ h3 {
 .navbar__item svg[class*="iconExternalLink"],
 .footer svg[class*="iconExternalLink"] {
   display: none;
-}
-
-.navbar__items--right [class*="colorModeToggle"] {
-  margin-left: 12px;
 }
 
 .navbar__link.nav-dl {
