@@ -16,10 +16,10 @@ describe('ReopenBand', () => {
   test('draws the mark and label, the title, and a brand Show button on one row', () => {
     const { lines } = draw(() => (
       <Panel width={60}>
-        <ReopenBand label="mattstack waiting" title="Kit gallery" onOpen={() => {}} />
+        <ReopenBand label="horsey waiting" title="Kit gallery" onOpen={() => {}} />
       </Panel>
     ))
-    expect(lines.map(textOf)).toEqual([`${BRAND.glyph} mattstack waiting  Kit gallery    Show  `])
+    expect(lines.map(textOf)).toEqual([`${BRAND.glyph} horsey waiting  Kit gallery    Show  `])
     expect(lines[0]!.find(span => span.t === '  Show  ')?.bg).toBe(BRAND.pink)
   })
 
@@ -74,9 +74,9 @@ describe('bandClient', () => {
       },
       post: (message: unknown) => posts.push(message),
     }
-    const render = () => bandClient({ formId: 'f1', title: 'Kit gallery', label: 'mattstack waiting' }, surface as never)
-    expect(JSON.stringify(render())).toContain(`${BRAND.glyph} mattstack waiting  `)
-    const x = `${BRAND.glyph} mattstack waiting  Kit gallery    Show  `.indexOf('Show')
+    const render = () => bandClient({ formId: 'f1', title: 'Kit gallery', label: 'horsey waiting' }, surface as never)
+    expect(JSON.stringify(render())).toContain(`${BRAND.glyph} horsey waiting  `)
+    const x = `${BRAND.glyph} horsey waiting  Kit gallery    Show  `.indexOf('Show')
     for (const type of ['down', 'up']) {
       pointer!({ type, x, y: 0, button: 'left' })
       render()

@@ -61,8 +61,8 @@ let flavorHandoffChecks: [Check] = [
     Check("sibling bundle id round-trips between the flavors") { c in
         c.expectEqual(FlavorIdentity.sibling(ofBundleID: "com.mattstack.app"), "com.mattstack.app.dev")
         c.expectEqual(FlavorIdentity.sibling(ofBundleID: "com.mattstack.app.dev"), "com.mattstack.app")
-        c.expectEqual(FlavorIdentity.bundleName(ofFlavor: "dev"), "mattstack-dev.app")
-        c.expectEqual(FlavorIdentity.bundleName(ofFlavor: "prod"), "mattstack.app")
+        c.expectEqual(FlavorIdentity.bundleName(ofFlavor: "dev"), "horsey-dev.app")
+        c.expectEqual(FlavorIdentity.bundleName(ofFlavor: "prod"), "horsey.app")
     },
     Check("launch kind: only the login-item Apple Event is a login item") { c in
         let loginItem = LaunchKind.classify(eventID: UInt32(kAEOpenApplication), propData: UInt32(keyAELaunchedAsLogInItem),
@@ -89,11 +89,11 @@ let flavorHandoffChecks: [Check] = [
         let body = FlavorStandDownCopy.notificationBody(myFlavor: "prod", other: "dev")
         let retired = FlavorStandDownCopy.retiredBody(myFlavor: "prod", owner: "dev")
         c.expect(retired.contains("dev app"), retired)
-        c.expect(retired.contains("Open mattstack.app"), retired)
+        c.expect(retired.contains("Open horsey.app"), retired)
         c.expect(!retired.contains("mode"), retired)
         c.expect(FlavorStandDownCopy.notificationTitle(myFlavor: "prod").contains("prod"))
         c.expect(body.contains("dev app is running"))
-        c.expect(body.contains("Open mattstack.app"))
+        c.expect(body.contains("Open horsey.app"))
         c.expectEqual(FlavorStandDownCopy.askTitle(other: "dev"), "The dev app is running")
         c.expect(FlavorStandDownCopy.askBody(myFlavor: "prod", other: "dev").contains("quits the dev app"))
         c.expectEqual(FlavorStandDownCopy.switchButton(myFlavor: "prod"), "Switch to prod here")
@@ -103,9 +103,9 @@ let flavorHandoffChecks: [Check] = [
     },
     Check("settings switch copy names the other app to open") { c in
         c.expectEqual(FlavorSwitchCopy.buttonTitle(isDevBuild: false), "Switch to the dev app")
-        c.expectEqual(FlavorSwitchCopy.buttonTitle(isDevBuild: true), "Switch to mattstack.app")
-        c.expectEqual(FlavorSwitchCopy.confirmTitle(isDevBuild: false), "Open mattstack-dev.app?")
-        c.expect(FlavorSwitchCopy.confirmBody(isDevBuild: false).contains("mattstack.app quits"))
-        c.expect(FlavorSwitchCopy.notInstalled(isDevBuild: true).contains("mattstack.app"))
+        c.expectEqual(FlavorSwitchCopy.buttonTitle(isDevBuild: true), "Switch to horsey.app")
+        c.expectEqual(FlavorSwitchCopy.confirmTitle(isDevBuild: false), "Open horsey-dev.app?")
+        c.expect(FlavorSwitchCopy.confirmBody(isDevBuild: false).contains("horsey.app quits"))
+        c.expect(FlavorSwitchCopy.notInstalled(isDevBuild: true).contains("horsey.app"))
     },
 ]

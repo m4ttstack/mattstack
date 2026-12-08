@@ -51,7 +51,7 @@ const REASONS: Partial<Record<ForgeProvider, Record<ForgeRole, Record<string, st
 };
 
 export const TITLES: Record<ForgeProvider, string> = { github: "GitHub", gitlab: "GitLab" };
-const TOKEN_NAME = "mattstack";
+const TOKEN_NAME = "horsey";
 
 export function forgeRole(input: { intentMode: string | null; role: OrgRole["kind"] | null; hasTeam: boolean }): ForgeRole {
   if (input.intentMode === "create") return "owner";

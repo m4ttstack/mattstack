@@ -231,7 +231,7 @@ The generic path, in the loaded voice. The MR record `mr_view` returned
 gives the title and description for context. The `mr_threads` result
 holds only the unresolved threads a human opened: the `unresolved-human`
 filter already dropped resolved threads, system notes, bot threads and
-mattstack's own re-review latch threads, and `dropped` counts each kind.
+horsey's own re-review latch threads, and `dropped` counts each kind.
 
 On GitHub, before judging, drop two kinds of PR-level row
 (`gh-issue-comment-<n>` or `gh-review-<n>`) from the read: a row whose

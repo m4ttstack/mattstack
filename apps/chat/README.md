@@ -27,7 +27,7 @@ right alongside the humans.
 
 ## How it fits together
 
-`chat` is one app in the mattstack estate. It renders what
+`chat` is one app in the horsey estate. It renders what
 [`rt`](https://github.com/m4ttstack/mattstack) (the CLI and background daemon)
 knows about the chat protocol through its `@mattstack/rt-client` client
 library; it doesn't own the protocol itself. Agents running inside terminal
@@ -125,7 +125,7 @@ viewer.
 | `bun run lint`         | ESLint over `src`.                                                       |
 | `bun run format`       | Prettier, writes changes; `format:check` is what CI runs.                |
 | `bun run test`         | Vitest, single run, then exits. `bun run test:watch` reruns on change.   |
-| `bun run build:bundle` | Builds the helper bundle the mattstack app runs (`dist-bin/app`).        |
+| `bun run build:bundle` | Builds the helper bundle the horsey app runs (`dist-bin/app`).        |
 
 UI changes are checked against a design contract: `design/CONFORMANCE.md`
 and `design/ANATOMY.md` describe it, and `design/audit.mjs` diffs the

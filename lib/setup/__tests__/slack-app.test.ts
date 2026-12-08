@@ -7,15 +7,21 @@ import { orgSettingsPath } from "../../rt-paths.ts";
 import { getOrgSetting, getSetting } from "../../settings/resolve.ts";
 import { readStore } from "../../settings/stores.ts";
 import { setSetting } from "../../settings/write.ts";
-import { buildSlackManifest, DEFAULT_CALLBACK_PORT, DEFAULT_SCOPE_NEEDS, missingSlackUserScopes, SLACK_SUPPORT_SCOPES, slackUserScopeFix } from "../slack-app.ts";
+import { buildSlackManifest, DEFAULT_CALLBACK_PORT, slackAppName, DEFAULT_SCOPE_NEEDS, missingSlackUserScopes, SLACK_SUPPORT_SCOPES, slackUserScopeFix } from "../slack-app.ts";
 import { setupSlackCreateApp, type ConnectDeps, type SecretWriter, type TeamSecrets } from "../../../commands/setup.ts";
 import { fakeProbes } from "./fakes.ts";
 import type { SecretPresence } from "../validators/accounts.ts";
 import type { TeamSnapshot } from "../team-settings.ts";
 
+describe("slackAppName", () => {
+  test("a new Slack app is named for horsey and the team", () => {
+    expect(slackAppName("acme")).toBe("horsey (acme)");
+  });
+});
+
 describe("buildSlackManifest", () => {
   test("redirect url carries the port; both scope lists present", () => {
-    const manifest = buildSlackManifest({ name: "mattstack (acme)", callbackPort: 22222, scopes: DEFAULT_SCOPE_NEEDS }) as {
+    const manifest = buildSlackManifest({ name: "horsey (acme)", callbackPort: 22222, scopes: DEFAULT_SCOPE_NEEDS }) as {
       oauth_config: { redirect_urls: string[]; scopes: { bot: string[]; user: string[] } };
     };
 
@@ -169,6 +175,22 @@ function createAppDeps(opts: CreateAppDepsOpts = {}): ConnectDeps & { lines: str
 }
 
 describe("setupSlackCreateApp", () => {
+  test("names the new Slack app horsey (<slug>)", async () => {
+    let posted = "";
+    const deps = createAppDeps({
+      fetch: async (url, init) => {
+        if (url !== "https://slack.com/api/apps.manifest.create") return { status: 0, body: "", headers: {} };
+        posted = init?.body ?? "";
+        return MANIFEST_CREATE_OK;
+      },
+      writeSetting: () => {},
+    });
+
+    await setupSlackCreateApp(["--json"], {}, deps);
+
+    expect(JSON.parse(posted).manifest.display_information.name).toBe("horsey (acme)");
+  });
+
   test("posts the manifest, MERGES mattstack.integrations.slack (forge/linear survive), and writes both team secrets before the settings write", async () => {
     const callOrder: string[] = [];
     const teamSecretWrites: unknown[][] = [];

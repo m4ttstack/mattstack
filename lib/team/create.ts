@@ -165,8 +165,8 @@ export async function claimPendingAdmin(p: Probes, slug: string, username: strin
 
 /** The marker in HEAD proves that the scoped scaffold commit completed. */
 const SCAFFOLD_MARKER = join("mattstack", "mattstack.jsonc");
-const ORG_SETTINGS_HEADER = "// mattstack org settings, shared by every team. Created by `rt team create`. JSONC: comments and trailing commas are fine.\n";
-const TEAM_SETTINGS_HEADER = "// mattstack team settings. Created by `rt team create`. JSONC: comments and trailing commas are fine.\n";
+const ORG_SETTINGS_HEADER = "// horsey org settings, shared by every team. Created by `rt team create`. JSONC: comments and trailing commas are fine.\n";
+const TEAM_SETTINGS_HEADER = "// horsey team settings. Created by `rt team create`. JSONC: comments and trailing commas are fine.\n";
 
 /** The first team is named after the org unless that is not a folder name a team may have. */
 export function defaultTeamName(orgSlug: string): string {

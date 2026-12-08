@@ -1,6 +1,6 @@
 # mattstack.dev
 
-The front door: a static landing page that resolves the latest mattstack.app DMG
+The front door: a static landing page that resolves the latest app DMG
 from m4ttstack/mattstack releases at view time. It is a workspace member
 (`mattstack-home`), so turbo runs its `build` and `test` with the rest of the
 monorepo.

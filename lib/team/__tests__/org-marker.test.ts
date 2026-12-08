@@ -28,6 +28,7 @@ describe("the root pointer", () => {
     const text = pointerText("acme", "mattstack");
     expect(text).toContain("Never delete it or merge it into main.");
     expect(text).toContain("the mattstack branch");
+    expect(text.startsWith("// horsey: the org's data lives on the mattstack branch")).toBe(true);
     expect(parseMarker(text)).toEqual({ kind: "org", org: "acme", layout: ORG_LAYOUT, dataBranch: "mattstack" });
   });
 });

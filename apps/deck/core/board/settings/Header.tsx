@@ -7,7 +7,7 @@ import type { BlockProps } from './block.ts';
 
 function ownerBadge(row: Row): string | null {
   if (row.isTunnel || row.managedBy == null) return null;
-  return isMattstack(row) ? 'mattstack' : 'your app';
+  return isMattstack(row) ? 'horsey' : 'your app';
 }
 
 function SiteUrl({ row }: { row: Row }) {

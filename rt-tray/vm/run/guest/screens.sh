@@ -60,7 +60,7 @@ screen_remote_group() {  # <remote url>
 # three are done, which screen_path's wait asserts.
 screen_macos() {
   local deadline=$((SECONDS + 90)) now
-  ax_wait_window "mattstack" 60 || ax_fail "setup window never appeared"
+  ax_wait_window "Setup" 60 || ax_fail "setup window never appeared"
   # The window opens on loading until rt's first read lands, and a Mac whose
   # three rows are already done goes straight on to the cards.
   while :; do
@@ -107,7 +107,7 @@ screen_row_fda() {
   ax_osa 'tell application "mattstack" to quit' >/dev/null 2>&1 || true
   sleep 3
   relaunch_app || ax_fail "app did not come back after the Full Disk Access relaunch"
-  ax_wait_window "mattstack" 60 || ax_fail "app did not come back after the Full Disk Access relaunch"
+  ax_wait_window "Setup" 60 || ax_fail "app did not come back after the Full Disk Access relaunch"
   ax_wait_screen macos 90 || ax_wait_screen path 1 || ax_fail "setup.fast.macos did not come back after the Full Disk Access relaunch (on screen: $(ax_screen_now || echo no setup screen))"
   screen_shot 01c-fda-relaunched
   screen_wait_macos_row perm.fda 60 || ax_fail "Full Disk Access still reads off after a quit and reopen"

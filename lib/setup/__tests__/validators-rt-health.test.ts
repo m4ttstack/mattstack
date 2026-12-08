@@ -55,7 +55,7 @@ describe("rtHealthRows — tool.rt", () => {
   });
 
   test("rt --version's flavor line stays out of the detail", async () => {
-    const exec: ExecScript = (argv) => (argv[0] === "rt" ? ok("rt 1.2.3\nprod  mattstack.app · /x/rt\n") : ok());
+    const exec: ExecScript = (argv) => (argv[0] === "rt" ? ok("rt 1.2.3\nprod  horsey.app · /x/rt\n") : ok());
     const r = await pickRow(rtHealthRows(fakeProbes({ exec }), { ci: false }), "tool.rt");
     expect(r.detail).toBe("rt 1.2.3");
   });
@@ -65,7 +65,7 @@ describe("rtHealthRows — tool.rt", () => {
     const r = await pickRow(rtHealthRows(fakeProbes({ exec }), { ci: false }), "tool.rt");
     expect(r.status).toBe("missing");
     expect(r.detail).toBe("rt is not on your PATH yet");
-    expect(r.action).toEqual({ type: "link-bundled", label: "Use mattstack's", tool: "rt" });
+    expect(r.action).toEqual({ type: "link-bundled", label: "Use horsey's", tool: "rt" });
   });
 
   // ~/.local/bin joins PATH only in Install's own path step, so before Install
@@ -85,7 +85,7 @@ describe("rtHealthRows — tool.rt", () => {
   });
 
   test("rt on PATH reads as its version line, or as rt alone when it printed nothing", async () => {
-    const versioned: ExecScript = (argv) => (argv[0] === "rt" ? ok("rt v2.8.1\nprod  mattstack.app · /x/rt\n") : ok());
+    const versioned: ExecScript = (argv) => (argv[0] === "rt" ? ok("rt v2.8.1\nprod  horsey.app · /x/rt\n") : ok());
     expect((await pickRow(rtHealthRows(fakeProbes({ exec: versioned }), { ci: false }), "tool.rt")).detail).toBe("rt v2.8.1");
     const silent: ExecScript = (argv) => (argv[0] === "rt" ? ok("") : ok());
     expect((await pickRow(rtHealthRows(fakeProbes({ exec: silent }), { ci: false }), "tool.rt")).detail).toBe("rt");
@@ -157,7 +157,7 @@ describe("rtHealthRows — rows that resolve the app bundle", () => {
       const p = bundleProbe({ links: { [linkedPath]: join(appRoot, "Contents", "MacOS", "rt") } });
       const r = await pickRow(rtHealthRows(p, { ci: false }), "tool.rt-link");
       expect(r.status).toBe("ready");
-      expect(r.detail).toBe("Linked into mattstack.app");
+      expect(r.detail).toBe("Linked into horsey.app");
       expect(r.required).toBe(false);
       expect(r.optionalNote).not.toBeNull();
     });
@@ -167,8 +167,8 @@ describe("rtHealthRows — rows that resolve the app bundle", () => {
       const p = bundleProbe({ links: { [linkedPath]: "/opt/homebrew/bin/rt" } });
       const r = await pickRow(rtHealthRows(p, { ci: false }), "tool.rt-link");
       expect(r.status).toBe("needs-you");
-      expect(r.detail).toContain("Not a link into mattstack.app");
-      expect(r.action).toEqual({ type: "link-bundled", label: "Use mattstack's", tool: "rt" });
+      expect(r.detail).toContain("Not a link into horsey.app");
+      expect(r.action).toEqual({ type: "link-bundled", label: "Use horsey's", tool: "rt" });
     });
 
     test("the dev app's source wrapper at ~/.local/bin/rt -> skipped, the dev app owns it", async () => {
@@ -236,14 +236,14 @@ describe("rtHealthRows — no app installed", () => {
     const p = fakeProbes({ home: "/nonexistent-rt-health-no-app" });
     const r = await pickRow(rtHealthRows(p, { ci: false }), "tool.app");
     expect(r.status).toBe("missing");
-    expect(r.detail).toBe("mattstack.app is not in /Applications or ~/Applications");
+    expect(r.detail).toBe("horsey.app is not in /Applications or ~/Applications");
   });
 
   test("tool.vsix -> skipped, no app", async () => {
     const p = fakeProbes({ home: "/nonexistent-rt-health-no-app" });
     const r = await pickRow(rtHealthRows(p, { ci: false }), "tool.vsix");
     expect(r.status).toBe("skipped");
-    expect(r.detail).toBe("mattstack.app not found");
+    expect(r.detail).toBe("horsey.app not found");
   });
 
   test("tool.rt-link -> skipped for lack of an app, not the dev-mode reason", async () => {
@@ -1020,7 +1020,7 @@ describe("oneTeamRow", () => {
     expect(r?.status).toBe("needs-you");
     expect(r?.required).toBe(false);
     expect(r?.detail).toBe(
-      "this machine has 2 team zones (acme, globex); mattstack supports one team per machine today. Remove the extra zone, or wait for multi-team support.",
+      "this machine has 2 team zones (acme, globex); horsey supports one team per machine today. Remove the extra zone, or wait for multi-team support.",
     );
     expect(r?.action?.type).toBe("steps");
   });
@@ -1707,7 +1707,7 @@ describe("orgLayoutRow", () => {
   test("a clone above ORG_LAYOUT is needs-you with the update step", async () => {
     const r = await orgLayoutRow(at(JSON.stringify({ role: "org", org: "acme", layout: ORG_LAYOUT + 1 }), true), status(null));
     expect(r).toMatchObject({ status: "needs-you", detail: `Your org uses layout ${ORG_LAYOUT + 1} and this app reads up to ${ORG_LAYOUT}. Update the app.` });
-    expect(r?.action).toMatchObject({ type: "steps", steps: ["Update mattstack from its menu bar icon, then reopen Setup status"] });
+    expect(r?.action).toMatchObject({ type: "steps", steps: ["Update horsey from its menu bar icon, then reopen Setup status"] });
   });
   test("a daemon hold reads needs-you even though the clone itself is ready", async () => {
     const r = await orgLayoutRow(at(converted, true), status({ layout: ORG_LAYOUT + 1, reads: ORG_LAYOUT }));

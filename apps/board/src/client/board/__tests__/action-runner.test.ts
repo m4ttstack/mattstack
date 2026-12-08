@@ -917,14 +917,14 @@ test('runOne ready words a done step that wrote nothing by its note', async () =
         {
           kind: 'notifyPeers',
           status: 'done',
-          note: 'no teammates on mattstack',
+          note: 'no teammates on horsey',
         },
       ],
     } as never)
   );
   await runOne({ kind: 'ready' }, mr(7), a.deps);
   expect(a.events).toContain(
-    'done !7: already in slack, no teammates on mattstack'
+    'done !7: already in slack, no teammates on horsey'
   );
 });
 

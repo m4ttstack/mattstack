@@ -170,7 +170,7 @@ async function openChat(deps: HostDeps, r: SupportRequest, personName: string, f
     {
       person: r.slackUserId,
       personName,
-      brief: `${personName} asked for help from mattstack at ${new Date(r.receivedAt).toISOString()}. Their message arrives first.${old}`,
+      brief: `${personName} asked for help from horsey at ${new Date(r.receivedAt).toISOString()}. Their message arrives first.${old}`,
       requesterSession: null,
       requesterHandle: null,
       requesterPane: null,

@@ -1,9 +1,9 @@
 # mattstack-console
 
-_Part of the [mattstack](https://github.com/m4ttstack) estate, alongside [`rt`](https://github.com/m4ttstack/mattstack),
+_Part of the [horsey](https://github.com/m4ttstack) estate, alongside [`rt`](https://github.com/m4ttstack/mattstack),
 [`deck`](../deck) (in this same repo), and [herdr](https://github.com/herdrdev/herdr)._
 
-Console is the management console for mattstack: a local web app that shows what's running, what
+Console is the management console for horsey: a local web app that shows what's running, what
 needs you, and what a run actually did. It reads run state, wiring, and settings straight through
 [`@mattstack/rt-client`](https://www.npmjs.com/package/@mattstack/rt-client), the same client the
 `rt` CLI and daemon use, so there's no separate database and no write path the CLI doesn't already
@@ -72,7 +72,7 @@ $ bun run build:bundle   # vite build, embed dist/ into a manifest, bun build ->
 `vite build` produces `dist/`, `mattstack-embed-assets` (from `@mattstack/app-server`) embeds it
 into a generated manifest, and `bun build --target bun` bundles the server plus that manifest into
 `dist-bin/app`: `main.js` and its assets, which serve themselves with no `dist/` or
-`node_modules` next to them. The mattstack app runs it on its bundled bun as
+`node_modules` next to them. The horsey app runs it on its bundled bun as
 `Contents/Helpers/console`.
 
 ## Configuration
@@ -82,7 +82,7 @@ into a generated manifest, and `bun build --target bun` bundles the server plus 
 | `PORT`   | `11011` | Port the Bun server listens on, in both dev (`dev:server`) and production (`serve`, the binary). |
 
 Console has no config file of its own. Everything else it reads or writes is a setting in the
-shared mattstack settings store (default, user, team, and machine scopes), the same one `rt`
+shared horsey settings store (default, user, team, and machine scopes), the same one `rt`
 reads. Browse and edit those values from the in-app settings pages rather than hand-editing files.
 
 ## Development

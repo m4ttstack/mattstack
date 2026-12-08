@@ -8,7 +8,7 @@ interface and it works on either forge, over REST, GraphQL, and real-time
 subscriptions, so a dashboard can update the moment a pipeline finishes
 instead of polling for it.
 
-Part of [mattstack](https://m4tthew.dev/mattstack). Siblings in the estate
+Part of [horsey](https://m4tthew.dev/mattstack). Siblings in the estate
 include [rt](https://github.com/m4ttstack/mattstack) (a developer CLI),
 [gitq](../../apps/gitq) (in this same repo, a stacked-branch engine),
 [board](../../apps/board) (in this same repo, a team MR dashboard),

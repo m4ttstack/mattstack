@@ -157,7 +157,7 @@ export class SkillsUsageError extends Error {
 
 export class SkillsRefusal extends SkillsUsageError {}
 
-const STALE_ENGINE_UPDATE = "Update the plugin, or update the mattstack app, which updates it.";
+const STALE_ENGINE_UPDATE = "Update the plugin, or update the horsey app, which updates it.";
 const STALE_ENGINE_NEXT = "claude plugin update mattstack@mattstack";
 const STALE_ENGINE_WHY = `Its skills are single SKILL.md files, and this rt compiles only block trees. ${STALE_ENGINE_UPDATE}`;
 

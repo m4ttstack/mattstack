@@ -228,7 +228,7 @@ describe("rt deps commands", () => {
   test("a tool the app does not ship is a failure, not a refusal, exit 2", async () => {
     const { exitCode, stderr, logs } = await runCapturingExit(() => depsLink(["nope-tool"], {}, bundleProbe()));
     expect(exitCode).toBe(2);
-    expect(stderr).toBe("mattstack.app does not ship a tool called nope-tool\n");
+    expect(stderr).toBe("horsey.app does not ship a tool called nope-tool\n");
     expect(logs).toEqual([]);
   });
 

@@ -75,6 +75,11 @@ export class SlackCallbackError extends Error {
   }
 }
 
+/** New Slack apps carry the product's name; apps made under the old name keep it and are reused by their stored credentials. */
+export function slackAppName(slug: string): string {
+  return `horsey (${slug})`;
+}
+
 export function buildSlackManifest(opts: { name: string; callbackPort: number; scopes: SlackScopeNeeds }): object {
   return {
     display_information: { name: opts.name },

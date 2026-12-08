@@ -210,12 +210,12 @@ describe("rowsToChecks", () => {
           status: "missing",
           required: true,
           detail: "jq not found",
-          action: { type: "link-bundled", label: "Use mattstack's", tool: "jq" },
+          action: { type: "link-bundled", label: "Use horsey's", tool: "jq" },
         }),
       ],
       { ci: false },
     );
-    expect(check.detail).toBe("jq not found (Use mattstack's)");
+    expect(check.detail).toBe("jq not found (Use horsey's)");
   });
 
   test("no action on the row leaves detail untouched", () => {

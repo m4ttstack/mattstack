@@ -127,7 +127,7 @@ const SEND_REFUSALS: Record<Exclude<SupportSend, "ok" | "changed">, (host: strin
   unauthorized: () => ["unauthorized", "Your board's connection no longer works. Ask an org admin for a new invite."],
   "unknown-recipient": (host) => ["unknown-recipient", `${host}'s board is not connected, so message them directly.`],
   full: (host) => ["full", `${host} has too many requests from you waiting. Message them directly.`],
-  rejected: () => ["rejected", "The relay would not take this request. Update mattstack, then try again."],
+  rejected: () => ["rejected", "The relay would not take this request. Update horsey, then try again."],
 };
 
 const CHANGED: [code: string, message: string] = ["changed", "Your first version of this was already sent, so that is the one they will read."];

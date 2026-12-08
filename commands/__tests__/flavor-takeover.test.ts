@@ -362,7 +362,7 @@ describe("rt flavor takeover", () => {
     expect(r.exitCode).toBe(2);
     expect(steps()).toEqual([]);
     expect(readFileSync(WRAPPER_PATH, "utf8")).toContain("mattstack-dev-mode");
-    expect(r.failures[0]?.title).toBe(`${TRAY_APP_BUNDLE} is not installed`);
+    expect(r.failures[0]?.title).toBe("horsey.app is not installed");
     expect(r.failures[0]?.why).toBe("The prod app carries the rt this Mac would run.");
     expect(r.out).toEqual([]);
   }, 15_000);

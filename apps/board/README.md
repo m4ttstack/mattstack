@@ -23,7 +23,7 @@ username, so there is no image hosting anywhere in the stack.
 - [Peer boards](#peer-boards)
 - [Deployment](#deployment)
 - [Development](#development)
-- [Part of mattstack](#part-of-mattstack)
+- [Part of horsey](#part-of-horsey)
 - [Contributing](#contributing)
 - [License](#license)
 
@@ -92,7 +92,7 @@ bun run setup   # prompts for tokens and your defaults
 bun run serve   # http://localhost:7930
 ```
 
-The team-shared settings (`board.gitlabHost`, `board.projects`, the roster, `board.title`, and so on) live in your mattstack team's settings, so a teammate who joins the team has them already.
+The team-shared settings (`board.gitlabHost`, `board.projects`, the roster, `board.title`, and so on) live in your horsey team's settings, so a teammate who joins the team has them already.
 
 `bun run setup` only handles what is yours, and is idempotent: re-run it any
 time to rotate a token or change your default view. It prompts for:
@@ -131,7 +131,7 @@ hostname) the agent actions.
 
 ## Configuration
 
-The board reads everything from the mattstack settings stores. The essentials:
+The board reads everything from the horsey settings stores. The essentials:
 
 | setting               | meaning                                                                                 |
 | --------------------- | --------------------------------------------------------------------------------------- |
@@ -285,9 +285,9 @@ bun run build      # standalone binary at dist/board
 
 [HTTP endpoint reference](docs/api.md)
 
-## Part of mattstack
+## Part of horsey
 
-board is one app in [mattstack](https://github.com/m4ttstack), a personal
+board is one app in [horsey](https://github.com/m4ttstack), a personal
 developer estate: [rt](https://github.com/m4ttstack/mattstack) is the CLI and daemon
 this board reads its MR data from,
 [deck](../deck) (in this same repo) serves it locally at

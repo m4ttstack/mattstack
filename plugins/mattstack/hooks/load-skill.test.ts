@@ -130,7 +130,7 @@ test('denies naming the fix when both rts fail', async ($, on) => {
   await start($)
   const called = await $.tool.call({ tool: TOOL, skill: 'acme:work', dir: DIR })
   expect(called).toEqual({
-    deny: "acme:work isn't loaded: rt isn't on PATH or at ~/.local/bin/rt. Open mattstack.app to install rt, then call load_skill again.",
+    deny: "acme:work isn't loaded: rt isn't on PATH or at ~/.local/bin/rt. Open horsey.app to install rt, then call load_skill again.",
   })
 })
 

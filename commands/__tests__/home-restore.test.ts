@@ -518,7 +518,7 @@ describe("rt home restore", () => {
       await homeRestore([REPO, "--stdin"], {}, deps);
       expect(io.stdout()).toContain("Saved your recovery key to the keychain");
       expect(io.stdout()).toContain("Brought your settings over");
-      expect(io.stdout()).toContain("Open mattstack.app to finish setting up this Mac");
+      expect(io.stdout()).toContain("Open horsey.app to finish setting up this Mac");
       expect(io.stdout() + io.stderr()).not.toContain("PLACEHOLDER");
     } finally {
       io.restore();

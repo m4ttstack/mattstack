@@ -107,7 +107,7 @@ export function HelpForm({
         <p className="tui-help-away">Your request will wait up to 7 days</p>
       )}
       <div className="tui-help-foot">
-        <span>Goes through mattstack's relay</span>
+        <span>Goes through horsey's relay</span>
         <Button
           type="submit"
           variant="filled"

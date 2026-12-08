@@ -6,7 +6,7 @@ from a public marketplace (`claude.marketplaces` + `claude.plugins`, team
 scope: installed on the joiner, never auto-enabled), three secrets across
 two domains, a team-scope board title, and a declared Slack app.
 
-The team also lists `superpowers@claude-plugins-official`, which mattstack
+The team also lists `superpowers@claude-plugins-official`, which horsey
 supersedes: `plugins.install` skips it and installs the baseline
 `superpowers@mattstack` instead, so `expect.json` names the fork. The
 team-chosen public plugin is `agent-sdk-dev`.

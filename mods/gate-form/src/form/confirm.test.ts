@@ -25,7 +25,7 @@ const linesOf = (f: Form, s: State) => visibleLines(f, s, { width: 70, focused: 
 test("a confirm's Client draws only its head: the brand bar title and the context, with no answers, hint or question line", () => {
   const lines = linesOf(form, initial(form)).map(textOf)
   const at = (word: string) => lines.findIndex(l => l.includes(word))
-  expect(at('mattstack · MR !267 merged')).toBeGreaterThan(-1)
+  expect(at('horsey · MR !267 merged')).toBeGreaterThan(-1)
   expect(at('MR !267 merged')).toBeLessThan(at('rt is cleaning up'))
   const text = lines.join('\n')
   for (const gone of ['Exit worktree', 'Close session', 'choose', '○', '●', 'Submit', 'Cancel', 'What should', '├', '└']) expect(text).not.toContain(gone)
@@ -34,7 +34,7 @@ test("a confirm's Client draws only its head: the brand bar title and the contex
 test('with no context, the brand bar title is all that is drawn', () => {
   const lines = linesOf(bare, initial(bare)).map(textOf).filter(l => l.trim() !== '')
   expect(lines).toHaveLength(1)
-  expect(lines[0]).toContain('mattstack · MR !267 merged')
+  expect(lines[0]).toContain('horsey · MR !267 merged')
 })
 
 test("the Client leaves a confirm's keys alone: its engine Buttons take them", () => {

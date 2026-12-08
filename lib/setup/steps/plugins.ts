@@ -41,7 +41,7 @@ import {
   type ClaudeRunner,
 } from "../pack-cache.ts";
 import { admit, updateArgs, type Admitted } from "../plugin-calls.ts";
-import { heldCopy, runnableEngine, type Floor } from "../../engine-floor.ts";
+import { heldCopy, heldPluginLabel, runnableEngine, type Floor } from "../../engine-floor.ts";
 import { mattstackFloor } from "../mattstack-floor.ts";
 import { waitWhilePreparing } from "../prepare-record.ts";
 import { readSetupState, updateSetupState } from "../state.ts";
@@ -247,7 +247,7 @@ export function computePlugins(ctx: ApplyContext, teamMarketplace: TeamMarketpla
   }
   const kept = named.filter((item) => {
     if (!isSuperseded(item.value)) return true;
-    ctx.log("plugins.install", `claude.plugins: skipped ${item.value}; mattstack installs ${SUPERSEDED_PLUGINS[item.value]} instead`);
+    ctx.log("plugins.install", `claude.plugins: skipped ${item.value}; horsey installs ${SUPERSEDED_PLUGINS[item.value]} instead`);
     return false;
   });
   const own = kept.filter((item) => !sharedOnly(item.sources)).map((item) => item.value);
@@ -477,7 +477,7 @@ async function pluginsInstallBody(ctx: ApplyContext, reapply: () => boolean): Pr
       const floor: Floor = plugin === "mattstack@mattstack" ? msFloor : (servedById.get(plugin)?.floor ?? null);
       const admission = admit(floor, engine);
       if (!admission.ok) {
-        const copy = heldCopy(plugin.slice(0, plugin.lastIndexOf("@")), servedById.get(plugin)?.servedVersion ?? null, admission.floor);
+        const copy = heldCopy(heldPluginLabel(plugin.slice(0, plugin.lastIndexOf("@"))), servedById.get(plugin)?.servedVersion ?? null, admission.floor);
         ctx.log("plugins.install", copy);
         held.add(copy);
         continue;

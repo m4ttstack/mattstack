@@ -643,7 +643,7 @@ function addBoardGate(list, gate, supersededId) {
 
 // mods/gate-form/src/board-band.tsx
 var GAP = "  ";
-var LEAD = `${BRAND.glyph} mattstack`;
+var LEAD = `${BRAND.glyph} horsey`;
 var BoardBand = kitComponent("BoardBand", (props, ctx) => {
   const end = props.hasAddress ? buttonSpan({ label: "Open on board", tone: "brand", action: ctx.bind("open", props.onOpen) }) : sp(NO_ADDRESS, DIM);
   const room = Math.max(0, ctx.width - cellWidth(end.t) - GAP.length);

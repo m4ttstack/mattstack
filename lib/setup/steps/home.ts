@@ -160,14 +160,14 @@ const MISSING_EXECUTABLE_STDERR = /Executable not found in \$PATH: "([^"]+)"/;
  * Names the missing tool rather than echoing the PATH error.
  *
  * Reachable on an installed machine only if the bundle is damaged: age-keygen
- * and sops ship inside mattstack.app and resolve from there before PATH. It
+ * and sops ship inside horsey.app and resolve from there before PATH. It
  * stays because running rt from source is a supported path, and because a
  * remedy that names the tool is useful in either case.
  */
 function missingToolRemedy(stderr: string): string | null {
   const tool = MISSING_EXECUTABLE_STDERR.exec(stderr)?.[1];
   if (tool === undefined) return null;
-  return `${tool} is missing. Reinstall mattstack.app, then Retry`;
+  return `${tool} is missing. Reinstall horsey.app, then Retry`;
 }
 
 /** Stderr that names a remote/auth failure on its own terms, with no ambiguity about which end of the wire failed. */

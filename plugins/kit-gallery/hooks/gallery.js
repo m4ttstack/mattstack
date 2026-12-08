@@ -920,13 +920,13 @@ function barsPage(ui, width) {
   return [
     ...heading("BrandBar"),
     /* @__PURE__ */ h(BrandBar, {
-      title: "mattstack kit gallery"
+      title: "horsey kit gallery"
     }),
     /* @__PURE__ */ h(Rail, {
       dim: true
     }, "No close button: the pane has nothing to put away."),
     /* @__PURE__ */ h(BrandBar, {
-      title: "mattstack kit gallery",
+      title: "horsey kit gallery",
       onHide: ui.hide
     }),
     /* @__PURE__ */ h(Rail, {
@@ -1060,7 +1060,7 @@ function tabsPage(ui) {
     }),
     ...heading("Reopen band: what waits above the prompt once a pane is put away"),
     /* @__PURE__ */ h(ReopenBand, {
-      label: "mattstack waiting",
+      label: "horsey waiting",
       title: "Kit gallery",
       onOpen: () => {}
     })
@@ -1075,7 +1075,7 @@ function shellPage(ui) {
       rows: 16,
       padTo: 8,
       head: /* @__PURE__ */ h(BrandBar, {
-        title: "mattstack page shell"
+        title: "horsey page shell"
       }),
       context: /* @__PURE__ */ h(Rail, {
         dim: true

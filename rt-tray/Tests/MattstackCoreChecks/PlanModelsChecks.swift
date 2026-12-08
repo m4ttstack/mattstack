@@ -37,7 +37,7 @@ let planModelsChecks: [Check] = [
             { "id": "team.identity", "kind": "access", "title": "Who you are", "why": "w", "required": false, "optionalNote": null, "status": "needs-you", "detail": "d",
               "action": { "type": "connect", "label": "Connect", "integration": "github", "fields": [ { "name": "token", "label": "GitHub token", "secret": true, "hint": "repo, read:org" } ] }, "recheck": "on-activate" },
             { "id": "team.push-access", "kind": "access", "title": "Push access", "why": "w", "required": false, "optionalNote": null, "status": "needs-you", "detail": "d",
-              "action": { "type": "connect", "label": "Connect", "integration": "github", "fields": [], "create": { "label": "Create a token on GitHub…", "url": "https://github.com/settings/tokens/new?description=mattstack&scopes=repo%2Cread%3Aorg" } }, "recheck": "on-activate" } ] } ],
+              "action": { "type": "connect", "label": "Connect", "integration": "github", "fields": [], "create": { "label": "Create a token on GitHub…", "url": "https://github.com/settings/tokens/new?description=horsey&scopes=repo%2Cread%3Aorg" } }, "recheck": "on-activate" } ] } ],
           "canInstall": true, "requiredMissing": [] }
         """#.utf8)
         let plan = try JSONDecoder().decode(Plan.self, from: json)
@@ -47,7 +47,7 @@ let planModelsChecks: [Check] = [
         c.expectEqual(rows[0].action?.steps, ["Ask an org admin (dev1) to put dev9 on a team: rt team members set dev9 --teams <team>", "Then run: rt team pull"])
         c.expectEqual(rows[1].action?.type, .connect)
         c.expectEqual(rows[2].action?.type, .connect)
-        c.expectEqual(rows[2].action?.create?.url, "https://github.com/settings/tokens/new?description=mattstack&scopes=repo%2Cread%3Aorg")
+        c.expectEqual(rows[2].action?.create?.url, "https://github.com/settings/tokens/new?description=horsey&scopes=repo%2Cread%3Aorg")
     },
     Check("Plan decodes the contract sample") { c in
         let plan = try JSONDecoder().decode(Plan.self, from: Data(samplePlanJSON.utf8))
@@ -65,9 +65,9 @@ let planModelsChecks: [Check] = [
         c.expectEqual(plan.canInstall, false)
     },
     Check("a connect action carries its create-token link, and reads nil when rt sends none") { c in
-        let json = Data(#"{"type":"connect","label":"Connect","integration":"gitlab","fields":[],"create":{"label":"Create a token on GitLab…","url":"https://gitlab.com/-/user_settings/personal_access_tokens?name=mattstack&scopes=api"}}"#.utf8)
+        let json = Data(#"{"type":"connect","label":"Connect","integration":"gitlab","fields":[],"create":{"label":"Create a token on GitLab…","url":"https://gitlab.com/-/user_settings/personal_access_tokens?name=horsey&scopes=api"}}"#.utf8)
         let action = try JSONDecoder().decode(RowAction.self, from: json)
-        c.expectEqual(action.create, ActionLink(label: "Create a token on GitLab…", url: "https://gitlab.com/-/user_settings/personal_access_tokens?name=mattstack&scopes=api"))
+        c.expectEqual(action.create, ActionLink(label: "Create a token on GitLab…", url: "https://gitlab.com/-/user_settings/personal_access_tokens?name=horsey&scopes=api"))
         let bare = try JSONDecoder().decode(RowAction.self, from: Data(#"{"type":"connect","label":"Connect","integration":"gitlab","fields":[]}"#.utf8))
         c.expectEqual(bare.create, nil)
     },

@@ -1,6 +1,6 @@
 # @mattstack/settings-kit
 
-Embed a viewable, editable mattstack settings surface in any app. Two halves,
+Embed a viewable, editable horsey settings surface in any app. Two halves,
 both thin: a framework-neutral server handler over `@mattstack/rt-client`,
 and headless React hooks — you bring the UI.
 

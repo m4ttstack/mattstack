@@ -12,7 +12,7 @@ export interface AnnouncementPayload {
 }
 
 /** What a sealed announcement says in the clear, so a board too old to open one still parses it. */
-export const ANNOUNCEMENT_PLACEHOLDER = { title: "Announcement", message: "Update mattstack to read this." } as const;
+export const ANNOUNCEMENT_PLACEHOLDER = { title: "Announcement", message: "Update horsey to read this." } as const;
 
 export function announcementBinding(id: string, from: string): SealBinding {
   return { type: ANNOUNCEMENT_TYPE, from, subject: id };

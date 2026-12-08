@@ -183,6 +183,7 @@ describe("pasteBlock", () => {
     expect(block).toContain(`mattstack://join/${CODE}`);
     expect(block).toContain(CODE);
     expect(block).toContain("Acme");
+    expect(block).toContain("the Acme horsey team");
   });
 
   test("honors a custom download URL", () => {

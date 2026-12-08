@@ -71,8 +71,13 @@ export function readFloor(readFile: (path: string) => string | null, pluginDir: 
   return null;
 }
 
+/** How a held plugin is named to a person: the mattstack plugin by role, so it never reads as the product. */
+export function heldPluginLabel(plugin: string): string {
+  return plugin === "mattstack" ? "The mattstack plugin" : plugin;
+}
+
 export function heldCopy(plugin: string, version: string | null, floor: string): string {
-  return `${plugin}${version ? ` ${version}` : ""} needs a newer mattstack app (engine ${floor} or later). Update the app when it's offered.`;
+  return `${plugin}${version ? ` ${version}` : ""} needs a newer horsey app (engine ${floor} or later). Update the app when it's offered.`;
 }
 
 export function refusalCopy(engine: string | null, what: string, floor: string): string {

@@ -2110,7 +2110,7 @@ describe("joinRedeem's relay failure reports what it actually persisted", () => 
 
 describe("one team per machine", () => {
   const TEAMS_DIR = pathJoin(HOME, ".mattstack", "orgs");
-  const REFUSAL = "This Mac is already set up for the globex team, and mattstack supports one team per machine today";
+  const REFUSAL = "This Mac is already set up for the globex team, and horsey supports one team per machine today";
 
   function zone(slug: string): { dirs: Record<string, string[]>; files: Record<string, string> } {
     return {
@@ -2178,7 +2178,7 @@ describe("join identity and teams", () => {
 
   test("an old pointer is refused before intent or clone writes on dry run, redeem and resume", async () => {
     const old = { ...POINTER, v: 1 } as unknown as InvitePointer;
-    const error = { code: "invite-outdated", message: "That invite was made by an older mattstack. Ask for a new invite." };
+    const error = { code: "invite-outdated", message: "That invite was made by an older horsey. Ask for a new invite." };
     const p = probes();
     await expect(joinDryRun(p, relayWith(old), CODE)).rejects.toMatchObject(error);
     await expect(joinRedeem(p, relayWith(old), () => NO_SECRETS, { code: CODE }, baseJoinRedeemSeams().seams)).rejects.toMatchObject(error);

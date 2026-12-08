@@ -63,7 +63,7 @@ digraph slack_support_open {
     resumes_earlier [label="Brief says this chat resumes an earlier one?" shape=diamond];
     rt_chat_read [label="rt chat read <room> --last 50" shape=plaintext];
     rt_verb_handle [label="rt_verb {args: [\"settings\", \"get\", \"chat.humanHandle\"]}" shape=plaintext];
-    from_mattstack [label="Brief says they asked for help from mattstack?" shape=diamond];
+    from_horsey [label="Brief says they asked for help from horsey?" shape=diamond];
     rt_verb_handle_request [label="rt_verb {args: [\"settings\", \"get\", \"chat.humanHandle\"]}: read nothing else" shape=plaintext];
     request_here [label="Has their request arrived already?" shape=diamond];
     answer_now [label="Answer the request" shape=box];
@@ -75,9 +75,9 @@ digraph slack_support_open {
     chat_slack_status -> read_brief;
     read_brief -> resumes_earlier;
     resumes_earlier -> rt_chat_read [label="yes"];
-    resumes_earlier -> from_mattstack [label="no"];
-    from_mattstack -> rt_verb_handle_request [label="yes"];
-    from_mattstack -> rt_verb_handle [label="no"];
+    resumes_earlier -> from_horsey [label="no"];
+    from_horsey -> rt_verb_handle_request [label="yes"];
+    from_horsey -> rt_verb_handle [label="no"];
     rt_verb_handle_request -> request_here;
     request_here -> answer_now [label="yes"];
     request_here -> waiting_request [label="no: nothing to send yet"];
@@ -96,7 +96,7 @@ its `brief` is what the requester wrote: the teammate, the problem, what
 sorted means and what is already known. Hold it in this session; nothing is
 sent yet.
 
-A brief that says they asked for help from mattstack, and does not say the
+A brief that says they asked for help from horsey, and does not say the
 chat resumes an earlier one, holds only who asked and when. The problem is in
 their request, which is on its way or already here. Read the operator's handle
 and no code, docs or logs. Once the request is here, `Answer the request`;
@@ -155,7 +155,7 @@ digraph slack_support_turn {
     closed [label="Chat closed and the operator told" shape=doublecircle style=filled fillcolor=lightgreen];
 
     trigger -> what_arrived;
-    what_arrived -> answer_request [label="their request from mattstack"];
+    what_arrived -> answer_request [label="their request from horsey"];
     what_arrived -> what_needed [label="any other teammate text"];
     what_arrived -> operator_calls_for [label="the operator's message, from the chat UI or labelled from Slack"];
     what_arrived -> nothing_to_send [label="a notice after your outcome DM"];
@@ -221,7 +221,7 @@ blocks. Headings, tables and `**bold**` show up as raw symbols there.
 
 ### Answer the request
 
-They wrote the request in a form in mattstack, so nothing in their Slack says
+They wrote the request in a form in horsey, so nothing in their Slack says
 what this chat is about, and your reply is the first message they get. It has
 four parts, in this order:
 

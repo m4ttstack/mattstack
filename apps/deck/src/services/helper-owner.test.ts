@@ -209,7 +209,7 @@ describe('deckStartHint', () => {
 
     const hint = await deckStartHint(probe, null, 501);
 
-    expect(hint).toContain('mattstack app');
+    expect(hint).toContain('horsey app');
     expect(hint).toContain(
       '`launchctl kickstart -k gui/501/com.mattstack.deck.dev`'
     );
@@ -219,7 +219,7 @@ describe('deckStartHint', () => {
   test('a bundle process launchd reports no job for points at the app alone', async () => {
     const hint = await deckStartHint(probeOf({}), '/Applications/m.app', 501);
 
-    expect(hint).toContain('mattstack app');
+    expect(hint).toContain('horsey app');
     expect(hint).not.toContain('launchctl');
     expect(hint).not.toContain('deck setup');
   });

@@ -81,7 +81,7 @@ describe("sendAnnouncement", () => {
     expect(body).not.toContain(input.title);
     expect(body).not.toContain(input.message);
     const { title, message } = JSON.parse(body).payload;
-    expect({ title, message }).toEqual({ title: "Announcement", message: "Update mattstack to read this." });
+    expect({ title, message }).toEqual({ title: "Announcement", message: "Update horsey to read this." });
     expect(parseAnnouncementPayload({ title, message })).toEqual({ title, message });
   });
 

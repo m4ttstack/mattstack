@@ -43,7 +43,7 @@ describe("opening a chat", () => {
     const r = h.request();
     await takeRequests(h.deps);
     const brief = conversationForSlackUser(ADA.slackUserId, h.db)!.brief!;
-    expect(brief).toBe(`Ada Example asked for help from mattstack at ${new Date(r.receivedAt).toISOString()}. Their message arrives first.`);
+    expect(brief).toBe(`Ada Example asked for help from horsey at ${new Date(r.receivedAt).toISOString()}. Their message arrives first.`);
   });
 
   test("a request over a day old says so in the brief", async () => {

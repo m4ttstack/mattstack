@@ -1206,7 +1206,7 @@ describe("path.link / settings.seed / repos.clone / intercepts.install (real HOM
     expect(outcome.state).toBe("done");
     expect((outcome as { detail: string }).detail).toContain("linked: fast-browser, gitq, deck");
     expect((outcome as { detail: string }).detail).toContain("skipped: rt");
-    expect(logs.some((l) => l.line.includes("mattstack-dev.app's source wrapper"))).toBe(true);
+    expect(logs.some((l) => l.line.includes("horsey-dev.app's source wrapper"))).toBe(true);
 
     // real fs side effects
     expect(getSetting<string>("mattstack.appPath").value).toBe(appRoot); // untouched by this step
@@ -1301,8 +1301,8 @@ describe("path.link / settings.seed / repos.clone / intercepts.install (real HOM
     const before = getSetting<string>("mattstack.appPath").value;
     const outcome = await settingsSeedStep.run(ctx);
     expect(outcome.state).toBe("failed");
-    expect((outcome as { detail: string }).detail).toContain("Drag mattstack.app to /Applications");
-    expect((outcome as { remedy?: string }).remedy).toBe("Move mattstack.app to /Applications and relaunch it");
+    expect((outcome as { detail: string }).detail).toContain("Drag horsey.app to /Applications");
+    expect((outcome as { remedy?: string }).remedy).toBe("Move horsey.app to /Applications and relaunch it");
     expect(getSetting<string>("mattstack.appPath").value).toBe(before); // untouched
   });
 

@@ -224,7 +224,7 @@ def ic(n, s=16): return ICON[n].format(s=s)
 FLEET = [
  dict(h='max',  repo='rt',       branch='main', st='live',    title='max',                            pane='wAR:p3', seen='seen 12s ago',      cwd='~/Documents/GitHub/repo-tools'),
  dict(h='edie', repo='skills',   branch='main', st='live',    title='Pipeline iteration loop',        pane='wBP:p1', seen='seen 2m ago',       cwd='~/Documents/GitHub/mattstack-skills'),
- dict(h='jay',  repo='boxscore', branch='feat/metrics-hardening', st='live', title='Boxscore mattstack integration', pane='wBT:p1', seen='seen 40s ago', cwd='~/Documents/GitHub/boxscore/.claude/worktrees/metrics-hardening'),
+ dict(h='jay',  repo='boxscore', branch='feat/metrics-hardening', st='live', title='Boxscore horsey integration', pane='wBT:p1', seen='seen 40s ago', cwd='~/Documents/GitHub/boxscore/.claude/worktrees/metrics-hardening'),
  dict(h='remy', repo='rt',       branch='main', st='idle',    title=None, pane='wAM:pF', seen='seen 9m ago',       cwd='~/Documents/GitHub/repo-tools'),
  dict(h='gail', repo='board',    branch='main', st='offline', title=None, pane=None,     seen='signed out 3m ago',  cwd='~/Documents/GitHub/board'),
  dict(h='kai',  repo='rt',       branch='main', st='offline', title=None, pane=None,     seen='signed out 16h ago', cwd='~/Documents/GitHub/repo-tools'),
@@ -384,7 +384,7 @@ RT_MSGS = [
     ('p', '<span class="at">@here</span> checks CI on main is green again from 2aeb61f7: the NOOP_FZF typecheck red was my tool.rt test, and docs:check was the generated git/commit reference drifting. Re-run your required checks.'),
  ]),
  ('max', '23:34', 9, [
-    ('p', '<span class="at">@here</span> Release-relevant, for whoever cuts 2.8.1: the first GUI create walkthrough of mattstack.app on a clean macOS 26 guest is green end to end tonight. Nothing tagged; Matt holds the tag.'),
+    ('p', '<span class="at">@here</span> Release-relevant, for whoever cuts 2.8.1: the first GUI create walkthrough of horsey.app on a clean macOS 26 guest is green end to end tonight. Nothing tagged; Matt holds the tag.'),
  ]),
  ('__day__', None, None, 'Today'),
  ('__divider__', None, None, '3 new'),
@@ -600,7 +600,7 @@ ASKS = [
  dict(h='max', where='#rt', when='14:03', age='unclaimed 1h 17m', kind='room', on=False,
       lead='heads-up: main tsc is red since 85f18ee8 (picker: action rows). Whoever owns the picker lane: please add the two fields or hold run.ts back.'),
  dict(h='max', where='#rt', when='yesterday 23:34', age='unclaimed 16h', kind='room', on=False,
-      lead='Release-relevant, for whoever cuts 2.8.1: the first GUI create walkthrough of mattstack.app on a clean macOS 26 guest is green end to end. Nothing tagged; Matt holds the tag.'),
+      lead='Release-relevant, for whoever cuts 2.8.1: the first GUI create walkthrough of horsey.app on a clean macOS 26 guest is green end to end. Nothing tagged; Matt holds the tag.'),
 ]
 
 def inbox_card(c, down=False):

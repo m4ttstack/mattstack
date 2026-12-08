@@ -191,7 +191,7 @@ public enum TestDriveCopy {
     public static func wouldAsk(_ which: String) -> String { "Would ask macOS to allow \(which)" }
 
     public static let wouldAskAdmin = "Would ask for your admin password"
-    public static let wouldAddLoginItems = "Would add mattstack's login items"
+    public static let wouldAddLoginItems = "Would add horsey's login items"
     public static let wouldStartAtLogin = "Would turn on Start at Login"
 
     public static func wouldNotify(_ notice: SetupNotice) -> String { "Would notify: \(notice.title)" }
@@ -199,7 +199,7 @@ public enum TestDriveCopy {
     /// The stub would not take what the pretend person did, so the row it feeds would wait for good.
     public static func stubRefused(_ verb: String, _ why: String) -> String { "The stub rt refused \(verb): \(why)" }
 
-    public static let noStub = "Needs the mattstack checkout and bun on this Mac"
+    public static let noStub = "Needs a clone of the mattstack repo and bun on this Mac"
     public static let stubWontRun = "Bun couldn't run the checkout's stub rt"
     public static let stubTooOld = "The checkout's stub rt is too old for a test drive"
     public static let checking = "Checking the stub rt…"

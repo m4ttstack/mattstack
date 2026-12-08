@@ -36,11 +36,11 @@ async function postToTray(
 }
 
 const stubPage = (): string => `<!doctype html>
-<meta charset="utf-8"><title>mattstack</title>
+<meta charset="utf-8"><title>horsey</title>
 <body style="margin:0;display:grid;place-items:center;height:100vh;background:#16161e;color:#e3e7f6;font:14px -apple-system,sans-serif">
 <div style="text-align:center">
-  <p style="font-size:17px;margin:0 0 6px">opened in mattstack</p>
-  <p style="color:#7e86ad;margin:0 0 14px">this page is showing in the mattstack window</p>
+  <p style="font-size:17px;margin:0 0 6px">opened in horsey</p>
+  <p style="color:#7e86ad;margin:0 0 14px">this page is showing in the horsey window</p>
   <a href="?browser=1" style="color:#7aa2f7"
      onclick="document.cookie='mattstack_browser=1;path=/;max-age=31536000';location.href=location.pathname+location.search;return false">
     continue in browser instead</a>

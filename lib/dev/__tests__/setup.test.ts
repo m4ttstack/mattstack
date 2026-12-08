@@ -196,9 +196,9 @@ describe("runDevSetup", () => {
     await runDevSetup(seams, order);
     expect(titles).toEqual([
       "Check your tools",
-      "Check you can push to mattstack",
+      "Check you can push to the mattstack repo",
       "Find the dev app",
-      "Clone mattstack",
+      "Clone the mattstack repo",
       "Build your clone",
       "Point rt at your clone",
       "Install the dev app",
@@ -240,7 +240,7 @@ describe("runDevSetup", () => {
 
   test("a folder holding something else is a refusal", async () => {
     const { seams, probes } = world({ clone: "other" });
-    await expect(runDevSetup(seams, runner)).rejects.toMatchObject({ code: "dev-clone-path-taken" });
+    await expect(runDevSetup(seams, runner)).rejects.toMatchObject({ code: "dev-clone-path-taken", message: "Your repo folder already has a mattstack folder that is not a clone of the mattstack repo" });
     expect(cloned(probes)).toBe(false);
   });
 
@@ -302,7 +302,7 @@ describe("runDevSetup", () => {
     const { seams, probes } = world({ ghLoggedIn: false });
     const { runner: r, paused } = recordingRunner();
     await expect(runDevSetup(seams, r)).rejects.toMatchObject({ code: "dev-gh-login" });
-    expect(paused).toContain("Check you can push to mattstack");
+    expect(paused).toContain("Check you can push to the mattstack repo");
     expect(cmds(probes)).toContain(`${GH[0]} auth login --git-protocol https --web`);
   });
 
@@ -334,12 +334,12 @@ describe("runDevSetup", () => {
     expect(err.why).toContain("Open a new terminal");
   });
 
-  test("a tool still too old after its install says the installed version is older than mattstack needs", async () => {
+  test("a tool still too old after its install says the installed version is older than horsey needs", async () => {
     const { seams, installs } = world({ go: "1.26.3", goAfterInstall: "1.26.4" });
     const err = await runDevSetup(seams, runner).catch((e) => e);
     expect(installs).toEqual(["go@1.26.5"]);
     expect(err).toMatchObject({ code: "dev-tool-install-failed", message: "go 1.26.5 is still not available" });
-    expect(err.why).toBe("The go installed is 1.26.4, older than the 1.26.5 mattstack needs.");
+    expect(err.why).toBe("The go installed is 1.26.4, older than the 1.26.5 horsey needs.");
     expect(err.why).not.toContain("new terminal");
   });
 
@@ -383,7 +383,7 @@ describe("runDevSetup resumes a partial setup", () => {
     const { r, endings } = recording();
     await runDevSetup(seams, r);
     expect(cloned(probes)).toBe(false);
-    expect(endings["Clone mattstack"]).toBe("skipped");
+    expect(endings["Clone the mattstack repo"]).toBe("skipped");
   });
 
   test("a stored source path that is the clone skips pointing rt at it", async () => {

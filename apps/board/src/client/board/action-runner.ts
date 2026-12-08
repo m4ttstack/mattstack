@@ -260,7 +260,7 @@ function postSpec(req: PostRequest, people: People): PostSpec {
       const skippedOf = (r: ActionResult): string | null =>
         (r.body as { skipped?: string } | undefined)?.skipped ?? null;
       // A done step with a note made no new write ("already in slack", "no
-      // teammates on mattstack"), so the note says what happened.
+      // teammates on horsey"), so the note says what happened.
       const ran = (r: ActionResult) =>
         stepsOf(r)
           .filter(s => s.status === 'done')

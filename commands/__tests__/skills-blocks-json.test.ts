@@ -124,7 +124,7 @@ test("skills blocks on a stale engine says so on stderr, exit 1", async () => {
 test("skills blocks on a stale engine names the plugin update", async () => {
   addSlotEngine();
   await skillsBlocks(args("--skill", "plain"));
-  expect(io.stderr()).toContain("Update the plugin, or update the mattstack app, which updates it.");
+  expect(io.stderr()).toContain("Update the plugin, or update the horsey app, which updates it.");
   expect(io.stderr()).toContain("claude plugin update mattstack@mattstack");
 });
 

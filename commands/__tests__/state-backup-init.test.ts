@@ -47,7 +47,7 @@ describe("state backup init", () => {
       expect(exitSpy).toHaveBeenCalledWith(1);
       const output = io.stderr();
       expect(output).toContain("rt cannot find age, zstd, git-lfs");
-      expect(output).toContain("mattstack.app");
+      expect(output).toContain("horsey.app");
       expect(output).toContain("Reinstall the app");
     } finally {
       process.env.PATH = origPath;

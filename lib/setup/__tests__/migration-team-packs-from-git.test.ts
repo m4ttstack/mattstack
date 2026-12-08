@@ -306,7 +306,7 @@ describe("2026-11-02-team-packs-from-git", () => {
 
     expect(changes(calls).some((c) => c.argv.includes(`widgets@${MARKET}`))).toBe(false);
     expect(changes(calls).some((c) => c.argv[1] === "install" && c.argv[2] === `gadgets@${MARKET}`)).toBe(true);
-    expect(outcome.detail).toContain("widgets needs a newer mattstack app (engine 9.0.0 or later).");
+    expect(outcome.detail).toContain("widgets needs a newer horsey app (engine 9.0.0 or later).");
   });
 
   test("a project install is left on its copy and named", async () => {

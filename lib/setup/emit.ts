@@ -66,7 +66,7 @@ const SKIPPED_RUN: Record<NonNullable<DoneEvent["skipped"]>, string> = {
   running: "Another update is already running",
 };
 
-const WAITING_FOR_APP = "Waiting for mattstack.app to finish this step";
+const WAITING_FOR_APP = "Waiting for horsey.app to finish this step";
 const SUB_LINES_KEPT = 5;
 
 // The helper paints a step's title and hint as given, so a child's escape or newline must be gone before it gets there.

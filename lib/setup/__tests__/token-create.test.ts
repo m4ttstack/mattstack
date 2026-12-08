@@ -38,18 +38,18 @@ describe("tokenCreateLink", () => {
   test("gitlab: the new-token page on the given host with name and scopes prefilled", () => {
     expect(tokenCreateLink("gitlab", "member", "gitlab.example.com")).toEqual({
       label: "Create a token on GitLab…",
-      url: "https://gitlab.example.com/-/user_settings/personal_access_tokens?name=mattstack&scopes=api%2Cread_api%2Cread_user%2Cread_repository%2Cwrite_repository%2Cai_features",
+      url: "https://gitlab.example.com/-/user_settings/personal_access_tokens?name=horsey&scopes=api%2Cread_api%2Cread_user%2Cread_repository%2Cwrite_repository%2Cai_features",
     });
   });
 
   test("gitlab with no host: gitlab.com", () => {
-    expect(tokenCreateLink("gitlab", "owner", null).url).toBe("https://gitlab.com/-/user_settings/personal_access_tokens?name=mattstack&scopes=api%2Cread_api%2Cread_user%2Cread_repository%2Cwrite_repository%2Cai_features");
+    expect(tokenCreateLink("gitlab", "owner", null).url).toBe("https://gitlab.com/-/user_settings/personal_access_tokens?name=horsey&scopes=api%2Cread_api%2Cread_user%2Cread_repository%2Cwrite_repository%2Cai_features");
   });
 
   test("github: the classic new-token page, host ignored", () => {
     expect(tokenCreateLink("github", "member", "ghe.example.com")).toEqual({
       label: "Create a token on GitHub…",
-      url: "https://github.com/settings/tokens/new?description=mattstack&scopes=repo%2Cread%3Aorg%2Cworkflow",
+      url: "https://github.com/settings/tokens/new?description=horsey&scopes=repo%2Cread%3Aorg%2Cworkflow",
     });
   });
 });
@@ -89,7 +89,7 @@ describe("linkScopes", () => {
     expect(linkScopes("gitlab", "member")).toEqual(["api", "read_api", "read_user", "read_repository", "write_repository", "ai_features"]);
     expect(forgeScopes("gitlab", "member")).toEqual(["api"]);
     expect(tokenCreateLink("gitlab", "member", null).url).toBe(
-      "https://gitlab.com/-/user_settings/personal_access_tokens?name=mattstack&scopes=api%2Cread_api%2Cread_user%2Cread_repository%2Cwrite_repository%2Cai_features",
+      "https://gitlab.com/-/user_settings/personal_access_tokens?name=horsey&scopes=api%2Cread_api%2Cread_user%2Cread_repository%2Cwrite_repository%2Cai_features",
     );
     expect(missingScopes("gitlab", "member", ["api"])).toEqual([]);
   });

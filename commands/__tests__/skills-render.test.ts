@@ -272,11 +272,11 @@ describe("rt skills render --husk-packs", () => {
     await skillsRender(["--husk-packs", "--org", "acme", "--json"], {
       renderPacks: async (org) => {
         orgs.push(org);
-        return [{ pack: "widgets", ok: false, detail: "mattstack isn't installed on this Mac" }];
+        return [{ pack: "widgets", ok: false, detail: "The mattstack plugin isn't installed on this Mac" }];
       },
     });
     expect(orgs).toEqual(["acme"]);
-    expect(JSON.parse(io.stdout())).toEqual({ ok: true, results: [{ pack: "widgets", ok: false, detail: "mattstack isn't installed on this Mac" }] });
+    expect(JSON.parse(io.stdout())).toEqual({ ok: true, results: [{ pack: "widgets", ok: false, detail: "The mattstack plugin isn't installed on this Mac" }] });
   });
 
   test("without --org it renders every org", async () => {

@@ -165,7 +165,7 @@ describe("restartServedApps", () => {
   });
 
   test("a deck that stopped answering is skipped", async () => {
-    const p = bundledProbes({ exec: reply(1, "", "Deck isn't running. Open mattstack.app\n") });
+    const p = bundledProbes({ exec: reply(1, "", "Deck isn't running. Open horsey.app\n") });
     expect(await restartServedApps(p, () => {}, seams())).toEqual({ state: "skipped", detail: "Deck is not running, so no apps to restart" });
   });
 

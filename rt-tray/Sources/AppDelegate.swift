@@ -104,7 +104,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
     /// before `buildServices()` constructs `windowModel` (launch-by-link).
     /// Stashed here and drained at the end of `buildServices()`.
     private var pendingOpen: OpenRequest?
-    /// Set only by the tray menu's "Quit mattstack" action, immediately
+    /// Set only by the tray menu's "Quit horsey" action, immediately
     /// before it calls `NSApp.terminate(nil)`. Every other path to
     /// termination (Cmd-Q, Dock right-click Quit) is intercepted by
     /// `applicationShouldTerminate` and turned into a window close instead.
@@ -437,7 +437,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
             }
         } else {
             guard let bundled = RtClientFactory.make() else {
-                return "mattstack could not find its rt command, so it can't switch this Mac to \(myFlavor)."
+                return "horsey could not find its rt command, so it can't switch this Mac to \(myFlavor)."
             }
             rt = bundled
         }
@@ -562,7 +562,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
     }
 
     /// Dock-first quit interception (tray-and-quit spec, 2026-09-15): the
-    /// tray menu's "Quit mattstack" is the only real quit (`quitConfirmed`).
+    /// tray menu's "Quit horsey" is the only real quit (`quitConfirmed`).
     /// Every other path -- Cmd-Q with the window key, Dock right-click Quit
     /// -- closes the window instead (dropping the app back to `.accessory`
     /// via the existing `windowWillClose`) and cancels the termination, so
@@ -764,7 +764,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
         let main = NSMenu()
         let appItem = NSMenuItem(); main.addItem(appItem)
         let appMenu = NSMenu()
-        appMenu.addItem(withTitle: "About mattstack", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)),
+        appMenu.addItem(withTitle: "About horsey", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)),
                         keyEquivalent: "").setAccessibilityIdentifier(AXID.menuAppAbout)
         appMenu.addItem(withTitle: "Check for Updates…", action: #selector(checkForUpdates),
                         keyEquivalent: "").setAccessibilityIdentifier(AXID.menuAppCheckForUpdates)
@@ -774,7 +774,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
         appMenu.addItem(withTitle: "Setup status…", action: #selector(showSetupStatus),
                         keyEquivalent: "").setAccessibilityIdentifier(AXID.menuAppSetupStatus)
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Hide mattstack", action: #selector(NSApplication.hide(_:)),
+        appMenu.addItem(withTitle: "Hide horsey", action: #selector(NSApplication.hide(_:)),
                         keyEquivalent: "h").setAccessibilityIdentifier(AXID.menuAppHide)
         let hideOthers = appMenu.addItem(withTitle: "Hide Others",
                                          action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
@@ -783,7 +783,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
         appMenu.addItem(withTitle: "Show All", action: #selector(NSApplication.unhideAllApplications(_:)),
                         keyEquivalent: "").setAccessibilityIdentifier(AXID.menuAppShowAll)
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Quit mattstack", action: #selector(NSApplication.terminate(_:)),
+        appMenu.addItem(withTitle: "Quit horsey", action: #selector(NSApplication.terminate(_:)),
                         keyEquivalent: "q").setAccessibilityIdentifier(AXID.menuAppQuit)
         appItem.submenu = appMenu
         let editItem = NSMenuItem(); main.addItem(editItem)
@@ -811,7 +811,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
         askMenuItems = (ask, askLine)
         MainActor.assumeIsolated { applyHelpAvailability() }
         help.delegate = self
-        help.addItem(withTitle: "mattstack Help", action: #selector(openDocsSite),
+        help.addItem(withTitle: "horsey Help", action: #selector(openDocsSite),
                      keyEquivalent: "?").setAccessibilityIdentifier(AXID.menuHelpDocs)
         help.addItem(withTitle: "View Logs…", action: #selector(viewDaemonLogs),
                      keyEquivalent: "").setAccessibilityIdentifier(AXID.menuHelpViewLogs)
@@ -853,8 +853,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
     /// Sparkle unusable — the only recovery is a real, on-disk copy.
     private func showMoveToApplicationsAlert() {
         let alert = NSAlert()
-        alert.messageText = "Move mattstack to Applications"
-        alert.informativeText = "mattstack is running from a disk image or a temporary location, so it can't register its background services. Drag mattstack.app to /Applications (or ~/Applications) and open it from there."
+        alert.messageText = "Move horsey to Applications"
+        alert.informativeText = "horsey is running from a disk image or a temporary location, so it can't register its background services. Drag horsey.app to /Applications (or ~/Applications) and open it from there."
         alert.addButton(withTitle: "Quit")
         alert.runModal()
         NSApp.terminate(nil)
@@ -1055,7 +1055,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
         // aren't live key equivalents unless the menu is open) -- it mirrors
         // HotkeyManager's actual ctrl-opt-cmd-M registration so the label
         // never drifts from the real hotkey.
-        menu.addItem(ActionMenuItem("Open mattstack", axid: AXID.trayOpen,
+        menu.addItem(ActionMenuItem("Open horsey", axid: AXID.trayOpen,
                                     keyEquivalent: "m", keyEquivalentModifierMask: [.control, .option, .command]) {
             NotificationCenter.default.post(name: .showMattstackWindow, object: nil)
         })
@@ -1133,11 +1133,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
         updateItem.isEnabled = canCheckForUpdates
         menu.addItem(updateItem)
         menu.addItem(.separator())
-        menu.addItem(ActionMenuItem("Uninstall mattstack…", axid: AXID.trayUninstall) {
+        menu.addItem(ActionMenuItem("Uninstall horsey…", axid: AXID.trayUninstall) {
             NotificationCenter.default.post(name: .rtShowUninstall, object: nil)
         })
         menu.addItem(.separator())
-        menu.addItem(ActionMenuItem("Quit mattstack", axid: AXID.trayQuit) { [weak self] in
+        menu.addItem(ActionMenuItem("Quit horsey", axid: AXID.trayQuit) { [weak self] in
             self?.quitFromTray()
         })
     }
@@ -1257,7 +1257,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
             let title = switch watcher.sourcesState {
             case .loading: "Loading worktrees…"
             case .unreachable: "rt daemon not answering"
-            case .loaded: "No mattstack worktrees"
+            case .loaded: "No horsey worktrees"
             }
             let loading = NSMenuItem(title: title, action: nil, keyEquivalent: "")
             loading.isEnabled = false
@@ -1840,7 +1840,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
             backing: .buffered,
             defer: false
         )
-        window.title = "mattstack processes"
+        window.title = "horsey processes"
         let controller = ProcessPanelController()
         window.contentViewController = NSHostingController(rootView: ProcessPanelView(isDetached: true, controller: controller))
         processWindowPolling = WindowScopedPolling(window: window, closing: NSWindow.willCloseNotification,
@@ -2217,7 +2217,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
             backing: .buffered,
             defer: false
         )
-        window.title = "mattstack -- Keyboard Shortcut Conflict"
+        window.title = "horsey: Keyboard Shortcut Conflict"
         let hostingController = NSHostingController(rootView: KeyboardConflictView())
         window.contentViewController = hostingController
 

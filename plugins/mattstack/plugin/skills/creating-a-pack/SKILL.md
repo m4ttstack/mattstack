@@ -477,7 +477,7 @@ as init and the remedy left it, for the author.
   through `rt setup` (a Mac installs only its active team's pack), unless
   their app is below the pack's engine floor (`pack/requires.json`
   `minEngine`, which compile writes): that Mac holds the pack, and its
-  `pack.<name>` setup row says the pack needs a newer mattstack app and to
+  `pack.<name>` setup row says the pack needs a newer horsey app and to
   update the app when it's offered. The pack installs once they do. Every
   later change to the pack goes out through the pack's own publish in
   `mattstack:editing-skills` (bump, commit, push, then

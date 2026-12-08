@@ -135,7 +135,7 @@ describe("teamJoin", () => {
     const code = await runExpectingProcessExit(() => teamJoin(["--dry-run", "--json"], {}, deps));
 
     expect(code).toBe(2);
-    expect(JSON.parse(deps.lines[0]!).error).toMatchObject({ code: "invite-outdated", message: "That invite was made by an older mattstack. Ask for a new invite." });
+    expect(JSON.parse(deps.lines[0]!).error).toMatchObject({ code: "invite-outdated", message: "That invite was made by an older horsey. Ask for a new invite." });
     expect(probes.calls.writes[pathJoin(HOME, ".mattstack", "rt", "setup-intent.json")]).toBeUndefined();
     expect(probes.calls.exec).toEqual([]);
   });
@@ -174,7 +174,7 @@ describe("teamJoin", () => {
     expect(code).toBe(2);
     const body = JSON.parse(deps.lines[0]!);
     expect(body.error.code).toBe("team-already-set-up");
-    expect(body.error.message).toBe("This Mac is already set up for the globex team, and mattstack supports one team per machine today");
+    expect(body.error.message).toBe("This Mac is already set up for the globex team, and horsey supports one team per machine today");
   });
 
   test("a code on argv is refused, not failed", async () => {

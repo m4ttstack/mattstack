@@ -15,12 +15,12 @@ describe("rt dev", () => {
   test("the tree has dev setup and dev update with plain descriptions", () => {
     const dev = TREE.dev!;
     expect(Object.keys(dev.subcommands!)).toEqual(["setup", "update"]);
-    expect(dev.subcommands!.setup!.description).toBe("Set this Mac up to build mattstack from your own clone");
+    expect(dev.subcommands!.setup!.description).toBe("Set this Mac up to build horsey from your own clone");
     expect(dev.subcommands!.update!.description).toBe("Update your tools and dev app");
   });
 
   test("setup summary names the way back and the Rebuild limit", () => {
-    const text = renderPlain(devSetupBlocks({ kind: "done", clone: "/c/mattstack", stages: [{ status: "done", title: "Cloned mattstack" }] }, () => "/Applications/mattstack.app"));
+    const text = renderPlain(devSetupBlocks({ kind: "done", clone: "/c/mattstack", stages: [{ status: "done", title: "Cloned the mattstack repo" }] }, () => "/Applications/mattstack.app"));
     expect(text).toContain('open "/Applications/mattstack.app"');
     expect(text).toContain("Rebuild");
   });
@@ -41,9 +41,9 @@ describe("rt dev", () => {
   test("--auto says what happened in one line", () => {
     expect(renderPlain(devAutoBlocks({ kind: "current" }))).toContain("Your dev setup is up to date");
     expect(renderPlain(devAutoBlocks("locked"))).toContain("Another dev update is running");
-    expect(renderPlain(devAutoBlocks({ kind: "updated", version: "2.23.0", daemonRestarted: true }))).toContain("Updated to mattstack-dev 2.23.0");
+    expect(renderPlain(devAutoBlocks({ kind: "updated", version: "2.23.0", daemonRestarted: true }))).toContain("Updated to horsey-dev 2.23.0");
     const held = renderPlain(devAutoBlocks({ kind: "held", version: "2.23.0", hold: "dirtyTree", detail: "Your clone has uncommitted changes." }));
-    expect(held).toContain("An update to mattstack-dev 2.23.0 is waiting");
+    expect(held).toContain("An update to horsey-dev 2.23.0 is waiting");
     expect(held).toContain("Your clone has uncommitted changes.");
   });
 
@@ -73,11 +73,11 @@ describe("rt dev", () => {
 
   test("a policy refusal is a refused note with its next command", () => {
     const f = failureBlocks(
-      new UserActionableError("dev-no-push-access", "You can't push to mattstack yet", {}, { why: "Ask the mattstack maintainers to add you as a collaborator.", next: "rt dev setup" }),
+      new UserActionableError("dev-no-push-access", "You can't push to the mattstack repo yet", {}, { why: "Ask the mattstack repo's maintainers to add you as a collaborator.", next: "rt dev setup" }),
     );
     if (!f.note || f.status !== "refused") throw new Error("expected a refusal");
     const text = renderPlain(f.blocks);
-    expect(text).toContain("You can't push to mattstack yet");
+    expect(text).toContain("You can't push to the mattstack repo yet");
     expect(text).toContain("rt dev setup");
   });
 
@@ -98,7 +98,7 @@ describe("rt dev", () => {
   test.each([
     ["dev-no-repo-root", "This Mac has no repo folder chosen yet", "rt setup repo-root set <folder>"],
     ["dev-tool-missing", "go is not installed", "open https://go.dev/dl/"],
-    ["dev-clone-missing", "Your mattstack clone is gone", "rt dev setup"],
+    ["dev-clone-missing", "Your mattstack repo clone is gone", "rt dev setup"],
   ])("%s is a needs-you note with its next command, not a failure", (code, message, next) => {
     const f = failureBlocks(new UserActionableError(code, message, {}, { next }));
     if (!f.note || f.status !== "needs-you") throw new Error("expected a needs-you note");
@@ -114,9 +114,9 @@ describe("rt dev", () => {
 
   test("a failure shows the last lines of the child's output, with urls stripped", () => {
     const log = ["line 1", "line 2", "line 3", "line 4", "line 5", "fatal: could not read from https://user:tok@github.com/x.git", "line 7"].join("\n");
-    const f = failureBlocks(new UserActionableError("dev-clone-failed", "Cloning mattstack failed", {}, { log }));
+    const f = failureBlocks(new UserActionableError("dev-clone-failed", "Cloning the mattstack repo failed", {}, { log }));
     if (f.note) throw new Error("expected a failure, not a note");
-    expect(f.failure.title).toBe("Cloning mattstack failed");
+    expect(f.failure.title).toBe("Cloning the mattstack repo failed");
     const text = renderPlain(f.after);
     expect(text).toContain("line 7");
     expect(text).not.toContain("line 1");

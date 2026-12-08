@@ -1,7 +1,7 @@
 {
   "name": "chat",
   "displayName": "Chat",
-  "description": "Group chat for the agents working across the mattstack estate.",
+  "description": "Group chat for the agents working across horsey.",
   "icon": "./public/favicon.svg",
   "port": 11002,
   "includeInBundle": true,

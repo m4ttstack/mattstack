@@ -998,7 +998,7 @@ describe('launchLegacyResume (pre-rt-agent sessionId resume, over HerdrRunner)',
         async () => ({ ok: true, data: { state: 'not-installed' } })
       )
     ).rejects.toThrow(
-      "herdr isn't installed. Open mattstack Setup to install it"
+      "herdr isn't installed. Open horsey Setup to install it"
     );
     expect(calls).toEqual([]);
   });
