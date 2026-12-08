@@ -188,5 +188,22 @@ check "rt comes out of the zip runnable"     '[ "$("$rt_path")" = "rt v9.9.9" ]'
 check "a zip with no app fails"              '! (vm_rt_from_zip "$ZT/missing.zip" "$ZT/out2" 2>/dev/null)'
 rm -rf "$ZT"
 
+# A run that starts from a build shipped under another of the product's names
+# installs that build's bundle, so the guests address it by its own name.
+BT=$(mktemp -d)
+mkdir -p "$BT/next/horsey.app/Contents" "$BT/none/other.app/Contents"
+/usr/libexec/PlistBuddy -c "Add :CFBundleName string Horsey" "$BT/next/horsey.app/Contents/Info.plist" >/dev/null
+/usr/libexec/PlistBuddy -c "Add :CFBundleName string Other" "$BT/none/other.app/Contents/Info.plist" >/dev/null
+check "the bundle in a folder under the next name is found"   '[ "$(vm_app_in "$BT/next")" = horsey.app ]'
+check "a folder with no bundle under any name finds none"     '! vm_app_in "$BT/none" >/dev/null'
+check "the bundle's display name is its CFBundleName"         '[ "$(vm_app_display "$BT/next/horsey.app")" = Horsey ]'
+check "brand.env names the installed bundle when it differs"  'vm_brand_env horsey.app Horsey | grep -qx "BRAND_APP=horsey.app" && vm_brand_env horsey.app Horsey | grep -qx "BRAND_DISPLAY=Horsey"'
+check "brand.env names the current brand by default"          'vm_brand_env | grep -qx "BRAND_APP=$BRAND_APP"'
+mkdir -p "$BT/next/horsey.app/Contents/MacOS"
+printf '#!/bin/sh\necho rt next\n' > "$BT/next/horsey.app/Contents/MacOS/rt"; chmod +x "$BT/next/horsey.app/Contents/MacOS/rt"
+(cd "$BT/next" && ditto -c -k --keepParent horsey.app "$BT/horsey-9.9.9.zip")
+check "rt comes out of a zip whose bundle has the next name"  '[ "$("$(vm_rt_from_zip "$BT/horsey-9.9.9.zip" "$BT/out")")" = "rt next" ]'
+rm -rf "$BT"
+
 rm -rf "$VM_ARTIFACTS"
 [ "$fails" -eq 0 ] && echo "common.test.sh: all ok" || { echo "common.test.sh: $fails failed"; exit 1; }

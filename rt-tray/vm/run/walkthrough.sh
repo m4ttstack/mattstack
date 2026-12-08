@@ -41,6 +41,10 @@ while [ $# -gt 0 ]; do case "$1" in
   --verify-golden) VERIFY_GOLDEN=1; shift;; -h|--help) usage;; *) vm_warn "unknown arg $1"; usage;; esac; done
 [ -n "$VER" ] || usage
 [ -n "$DMG" ] || [ -n "$APP" ] || usage
+# The installed bundle and its process name. The disk image may be a build
+# shipped under another of the product's names (an update leg from before a
+# rename); preflight reads them from it, and Sparkle keeps that bundle's path.
+START_APP="$BRAND_APP"; START_DISPLAY="$BRAND_DISPLAY"
 # An older tag's assert-installed.sh takes no --join, --board-repo or --solo,
 # and would pass without those checks.
 [ -n "$START_REF" ] && [ "$SCENARIO" != create ] && { vm_warn "--start-ref drives only --scenario create (the update leg)"; usage; }
@@ -155,7 +159,7 @@ mint_resolve_rt() {
   MINT_MOUNT=$(mktemp -d "${TMPDIR:-/tmp}/vm-mint-dmg.XXXXXX")
   hdiutil attach "$DMG" -nobrowse -quiet -readonly -mountpoint "$MINT_MOUNT" >/dev/null 2>&1 \
     || { rmdir "$MINT_MOUNT"; MINT_MOUNT=""; MINT_REFUSAL="could not attach $DMG to read its rt; pass --mint-rt"; return 1; }
-  RT_FOR_MINT="$MINT_MOUNT/$BRAND_APP/Contents/MacOS/rt"
+  RT_FOR_MINT="$MINT_MOUNT/$START_APP/Contents/MacOS/rt"
 }
 mint_detach() {
   case "$MINT_ZIP_DIR" in */vm-mint-zip.*) rm -rf "$MINT_ZIP_DIR";; esac
@@ -250,7 +254,7 @@ approve_watcher() {
     echo "no mint HOME (not a --fresh-team-repo join): the team's owner must approve it by hand on their Mac: rt team members sync, then rt team publish" >> "$VM_RUN_DIR/logs/approve.log"
     : > "$VM_RUN_DIR/in/join-approve.manual"; return
   fi
-  key=$(vm_ssh_try "$VM_TESTER_USER" "$RUN_VM" "/Applications/$BRAND_APP/Contents/Helpers/jq -r '.agePublicKey // empty' \$HOME/.mattstack/rt/teams/$SLUG.json" 2>>"$VM_RUN_DIR/logs/approve.log")
+  key=$(vm_ssh_try "$VM_TESTER_USER" "$RUN_VM" "/Applications/$START_APP/Contents/Helpers/jq -r '.agePublicKey // empty' \$HOME/.mattstack/rt/teams/$SLUG.json" 2>>"$VM_RUN_DIR/logs/approve.log")
   if VM_MINT_TOKEN="${!PAT_ENV:-}" bash "$VM_ROOT/run/host/approve-join.sh" --rt "$RT_FOR_MINT" --home "$MINT_HOME" --slug "$SLUG" \
       ${FORGE:+--forge "$FORGE"} ${key:+--key "$key"} >>"$VM_RUN_DIR/logs/approve.log" 2>&1; then
     : > "$VM_RUN_DIR/in/join-approve.done"
@@ -296,7 +300,15 @@ fi
 [ "$DRY" = 1 ] || [ -f "$DMG" ] || { vm_phase_end preflight fail "no dmg at $DMG"; exit 1; }
 if [ "$DRY" = 0 ]; then
   cp "$DMG" "$VM_RUN_DIR/in/$BRAND_NAME.dmg" 2>/dev/null || true
-  T=$(mktemp -d); hdiutil attach "$DMG" -nobrowse -quiet -mountpoint "$T/m" && APP_VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$T/m/$BRAND_APP/Contents/Info.plist" 2>/dev/null); hdiutil detach "$T/m" -quiet 2>/dev/null; rm -rf "$T"
+  T=$(mktemp -d)
+  if hdiutil attach "$DMG" -nobrowse -quiet -mountpoint "$T/m"; then
+    if START_APP=$(vm_app_in "$T/m"); then START_DISPLAY=$(vm_app_display "$T/m/$START_APP") || START_DISPLAY="$BRAND_DISPLAY"
+    else START_APP="$BRAND_APP"; fi
+    APP_VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$T/m/$START_APP/Contents/Info.plist" 2>/dev/null)
+    hdiutil detach "$T/m" -quiet 2>/dev/null
+  fi
+  rm -rf "$T"
+  [ "$START_APP" = "$BRAND_APP" ] || vm_log "the disk image holds $START_APP; the guests address that bundle"
 fi
 if [ -n "$UPD" ]; then
   if [ ! -f "$UPD/appcast.xml" ] || ! ls "$UPD"/"$BRAND_NAME"-*.zip >/dev/null 2>&1 || [ -z "$UPDV" ]; then
@@ -405,7 +417,7 @@ if [ "$FRESH_REPO" = 1 ] && [ "$DRY" = 0 ]; then
 fi
 if [ "$SCENARIO" != headless ] && [ -z "${!PAT_ENV:-}" ]; then vm_warn "\$$PAT_ENV empty — the forge account row cannot be connected; the screens phase will fail there if the app shows it"; fi
 if [ "$SCENARIO" = solo ] && [ -n "$TEAM_REMOTE" ] && [ -z "${!PAT_ENV:-}" ]; then vm_warn "\$$PAT_ENV empty; the team-upgrade phase needs the token to connect the forge row"; fi
-cp -R "$VM_ROOT/run/guest" "$VM_RUN_DIR/in/guest"; vm_brand_env > "$VM_RUN_DIR/in/guest/brand.env"; cp "$VM_ROOT/../../scripts/e2e-cleanroom.sh" "$VM_RUN_DIR/in/guest/" 2>/dev/null || true
+cp -R "$VM_ROOT/run/guest" "$VM_RUN_DIR/in/guest"; vm_brand_env "$START_APP" "$START_DISPLAY" > "$VM_RUN_DIR/in/guest/brand.env"; cp "$VM_ROOT/../../scripts/e2e-cleanroom.sh" "$VM_RUN_DIR/in/guest/" 2>/dev/null || true
 START_BIN="$GUEST_BIN"
 if [ -n "$START_REF" ]; then
   mkdir -p "$VM_RUN_DIR/in/start-src"
@@ -415,7 +427,7 @@ if [ -n "$START_REF" ]; then
     && tar -xf "$VM_RUN_DIR/in/start-src.tar" -C "$VM_RUN_DIR/in/start-src" && rm -f "$VM_RUN_DIR/in/start-src.tar"; } \
     || { vm_phase_end preflight fail "could not read the guest scripts at $START_REF"; exit 1; }
   mv "$VM_RUN_DIR/in/start-src/rt-tray/vm/run/guest" "$VM_RUN_DIR/in/guest/start"; rm -rf "$VM_RUN_DIR/in/start-src"
-  vm_brand_env > "$VM_RUN_DIR/in/guest/start/brand.env"
+  vm_brand_env "$START_APP" "$START_DISPLAY" > "$VM_RUN_DIR/in/guest/start/brand.env"
   START_BIN="$GUEST_BIN/start"
 fi
 # The headless recipe's check-bundle step parses deps.lock with bun; CI gets
@@ -553,7 +565,7 @@ if [ "$SCENARIO" = headless ]; then
   # The golden is gitless by design, so post-install blocks on tool.clt.
   # Drive the headless CLT install first, as admin — softwareupdate needs
   # an admin user; ~2 min, idempotent when CLT is already present.
-  vm_ssh_try "$VM_ADMIN_USER" "$RUN_VM" "/Applications/$BRAND_APP/Contents/MacOS/rt tools install apple-clt" >>"$VM_RUN_DIR/logs/clt.log" 2>&1
+  vm_ssh_try "$VM_ADMIN_USER" "$RUN_VM" "/Applications/$START_APP/Contents/MacOS/rt tools install apple-clt" >>"$VM_RUN_DIR/logs/clt.log" 2>&1
   rc=$?
   [ "$rc" -eq 0 ] || { vm_phase_end screens fail "$(vm_fail_reason "$rc" "$VM_RUN_DIR/logs/clt.log" "headless CLT install failed (logs/clt.log)")"; exit 1; }
   # Quit the app for the recipe: app-needs ride the app's own stdout pipe
@@ -561,15 +573,15 @@ if [ "$SCENARIO" = headless ]; then
   # on services.register until it times out — with the app absent the step
   # degrades and `rt daemon install` covers registration (CI's proven path).
   # Relaunched below before the assert phase, which expects the tray up.
-  vm_ssh_try "$VM_TESTER_USER" "$RUN_VM" "osascript -e 'tell application \"$BRAND_DISPLAY\" to quit' 2>/dev/null; sleep 2; pkill -x $APP_EXE 2>/dev/null; true" >>"$VM_RUN_DIR/logs/screens.log" 2>&1
+  vm_ssh_try "$VM_TESTER_USER" "$RUN_VM" "osascript -e 'tell application \"$START_DISPLAY\" to quit' 2>/dev/null; sleep 2; pkill -x $APP_EXE 2>/dev/null; true" >>"$VM_RUN_DIR/logs/screens.log" 2>&1
   # An ssh session's login keychain is locked, unlike the GUI session a real
   # install runs in — home.init's age-key store needs it open.
-  vm_ssh_try "$VM_TESTER_USER" "$RUN_VM" "security unlock-keychain -p '$VM_TESTER_PASS' ~/Library/Keychains/login.keychain-db && GUEST_RUN='$GUEST_RUN' bash $GUEST_BIN/e2e-cleanroom.sh --app /Applications/$BRAND_APP --allow-existing-install --artifacts-dir '$GUEST_RUN/logs/cleanroom'" >>"$VM_RUN_DIR/logs/screens.log" 2>&1
+  vm_ssh_try "$VM_TESTER_USER" "$RUN_VM" "security unlock-keychain -p '$VM_TESTER_PASS' ~/Library/Keychains/login.keychain-db && GUEST_RUN='$GUEST_RUN' bash $GUEST_BIN/e2e-cleanroom.sh --app /Applications/$START_APP --allow-existing-install --artifacts-dir '$GUEST_RUN/logs/cleanroom'" >>"$VM_RUN_DIR/logs/screens.log" 2>&1
   rc=$?
   if [ "$rc" -eq 0 ]; then vm_phase_end screens pass "headless: scripts/e2e-cleanroom.sh in guest"
   else vm_phase_end screens fail "$(vm_fail_reason "$rc" "$VM_RUN_DIR/logs/screens.log" "headless recipe failed (logs/screens.log)")"; fi
   # The assert phase expects the tray up; relaunch what the recipe quit.
-  vm_ssh_try "$VM_TESTER_USER" "$RUN_VM" "open -a /Applications/$BRAND_APP; sleep 8" >>"$VM_RUN_DIR/logs/screens.log" 2>&1 || true
+  vm_ssh_try "$VM_TESTER_USER" "$RUN_VM" "open -a /Applications/$START_APP; sleep 8" >>"$VM_RUN_DIR/logs/screens.log" 2>&1 || true
 else
   CODE_ARG=""; [ -n "$CODE_FILE" ] && { cp "$CODE_FILE" "$VM_RUN_DIR/in/invite-code.txt"; CODE_ARG="--invite-code-file '$GUEST_RUN/in/invite-code.txt'"; }
   # Job control hands a background job the walkthrough's stdin, a terminal

@@ -8,16 +8,31 @@ VM_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # The brand's names, read once from brand/brand.json; vm_brand_env hands them to guest scripts.
 VM_REPO="$(cd "$VM_ROOT/../.." && pwd)"
 VM_BUN="$(command -v bun || echo "$HOME/.bun/bin/bun")"
-BRAND_NAME=""; BRAND_DISPLAY=""; BRAND_APP=""
+BRAND_NAME=""; BRAND_DISPLAY=""; BRAND_APP=""; BRAND_ALL_NAMES=""
 if [ -x "$VM_BUN" ]; then
   BRAND_NAME="$("$VM_BUN" "$VM_REPO/scripts/brand.ts" get name)"
   BRAND_DISPLAY="$("$VM_BUN" "$VM_REPO/scripts/brand.ts" get displayName)"
   BRAND_APP="$("$VM_BUN" "$VM_REPO/scripts/brand.ts" get bundleName:prod)"
+  BRAND_ALL_NAMES="$("$VM_BUN" "$VM_REPO/scripts/brand.ts" get allNames | tr '\n' ' ')"
 fi
 # The app's executable and process name (PRODUCT_NAME), which a rebrand keeps.
 APP_EXE=mattstack
 vm_need_brand() { [ -n "$BRAND_APP" ] || vm_die "reading brand/brand.json needs bun, on PATH or in ~/.bun/bin"; }
-vm_brand_env() { vm_need_brand; printf 'BRAND_NAME=%q\nBRAND_DISPLAY=%q\nBRAND_APP=%q\nAPP_EXE=%q\n' "$BRAND_NAME" "$BRAND_DISPLAY" "$BRAND_APP" "$APP_EXE"; }
+# [app display]: the installed bundle and its process name, when the run starts
+# from a build shipped under another of the product's names.
+vm_brand_env() { vm_need_brand; printf 'BRAND_NAME=%q\nBRAND_DISPLAY=%q\nBRAND_APP=%q\nAPP_EXE=%q\n' "$BRAND_NAME" "${2:-$BRAND_DISPLAY}" "${1:-$BRAND_APP}" "$APP_EXE"; }
+# The bundle in <dir> under any of the product's names that holds <file>
+# (default Contents/Info.plist), printed as name.app: a build from before or
+# after a rename carries a name other than the current one.
+vm_app_in() {
+  local n
+  for n in $BRAND_ALL_NAMES; do
+    [ -e "$1/$n.app/${2:-Contents/Info.plist}" ] && { printf '%s.app\n' "$n"; return 0; }
+  done
+  return 1
+}
+# The process name macOS shows for <bundle>, which follows the bundle's own brand.
+vm_app_display() { /usr/libexec/PlistBuddy -c 'Print :CFBundleName' "$1/Contents/Info.plist" 2>/dev/null; }
 : "${VM_SSH_KEY:=$VM_CACHE/id_ed25519}"
 : "${VM_ADMIN_USER:=admin}"
 : "${VM_ADMIN_PASS:=admin}"
@@ -338,8 +353,9 @@ vm_mint_rt() {
 vm_rt_from_zip() {  # <zip> <dest dir> → prints the rt path
   local zip="$1" dest="$2"
   mkdir -p "$dest" && ditto -x -k "$zip" "$dest" 2>/dev/null || return 1
-  [ -x "$dest/$BRAND_APP/Contents/MacOS/rt" ] || return 1
-  printf '%s\n' "$dest/$BRAND_APP/Contents/MacOS/rt"
+  local app; app=$(vm_app_in "$dest" Contents/MacOS/rt) || return 1
+  [ -x "$dest/$app/Contents/MacOS/rt" ] || return 1
+  printf '%s\n' "$dest/$app/Contents/MacOS/rt"
 }
 
 # vm_ssh/vm_scp/vm_ssh_pw exit the whole script on failure — preconditions only.
