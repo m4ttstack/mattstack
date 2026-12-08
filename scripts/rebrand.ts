@@ -10,8 +10,8 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { format, resolveConfig } from "prettier";
 import { childEnv } from "../lib/subprocess.ts";
-import { type BrandFile, validateBrandFile } from "../packages/brand/src/index.ts";
-import { allowlistAll, rewrittenByRebrand } from "./brand-guard/areas.ts";
+import { type BrandFile, deriveBrand, validateBrandFile } from "../packages/brand/src/index.ts";
+import { AREAS, allowlistAll, namesBrand, rewrittenByRebrand } from "./brand-guard/areas.ts";
 import { rewriteCloneDir, rewriteNames, rewriteRepo } from "./lib/brand-names.ts";
 
 const REPO_ROOT = resolve(import.meta.dir, "..");
@@ -99,6 +99,43 @@ export async function applyRename(
   return originals;
 }
 
+/**
+ * Each allowlist file `moved` changes, as its new text. `moved` maps an entry
+ * to its rewritten line's entry, or to null to drop it; a reason left heading
+ * no entry goes with the last entry under it.
+ */
+export function rewriteAllowlist(root: string, moved: ReadonlyMap<string, string | null>): Map<string, string> {
+  const out = new Map<string, string>();
+  if (moved.size === 0) return out;
+  for (const area of AREAS) {
+    const file = join("scripts", "brand-guard", "allowlist", `${area}.txt`);
+    const path = join(root, file);
+    if (!existsSync(path)) continue;
+    const lines = readFileSync(path, "utf8").split("\n");
+    const isEntry = (l: string) => l.trim() !== "" && !l.startsWith("#");
+    const next = lines.map((l) => (isEntry(l) && moved.has(l) ? moved.get(l)! : l));
+    if (next.every((l, i) => l === lines[i])) continue;
+    const keep = next.map((l) => l !== null);
+    for (let i = 0; i < lines.length; ) {
+      if (!lines[i]!.startsWith("#")) {
+        i++;
+        continue;
+      }
+      const start = i;
+      while (i < lines.length && lines[i]!.startsWith("#")) i++;
+      let entries = 0;
+      let left = 0;
+      for (let j = i; j < lines.length && isEntry(lines[j]!); j++) {
+        entries++;
+        if (next[j] !== null) left++;
+      }
+      if (entries > 0 && left === 0) for (let j = start; j < i; j++) keep[j] = false;
+    }
+    out.set(file, next.filter((_, i) => keep[i]).join("\n"));
+  }
+  return out;
+}
+
 /** Files the rebrand rewrites: the tracked files rewrittenByRebrand accepts. */
 function rewritable(root: string): string[] {
   const r = Bun.spawnSync(["git", "ls-files"], { cwd: root, env: childEnv() });
@@ -137,6 +174,8 @@ async function main(): Promise<void> {
   const owner = before.repo.owner;
 
   const kept = allowlistAll(opts.root);
+  const afterBrand = deriveBrand(after);
+  const moved = new Map<string, string | null>();
   let lines = 0;
   const changedFiles: string[] = [];
   const skipped: string[] = [];
@@ -159,6 +198,9 @@ async function main(): Promise<void> {
         next = rewriteCloneDir(rewriteRepo(next, before.repo.name, after.repo.name, owner), before.repo.name, after.repo.name);
       }
       if (next === line) return line;
+      // Only the repo rewrite changes a kept line, and its entry would match nothing once it does.
+      const entry = `${file}:${line.trim()}`;
+      if (kept.has(entry)) moved.set(entry, namesBrand(file, next, afterBrand) ? `${file}:${next.trim()}` : null);
       changed++;
       return next;
     });
@@ -167,6 +209,8 @@ async function main(): Promise<void> {
     changedFiles.push(file);
     rewrites.set(file, out.join("\n"));
   }
+
+  for (const [file, text] of rewriteAllowlist(opts.root, moved)) rewrites.set(file, text);
 
   if (!opts.dryRun) {
     const $schema = typeof raw.$schema === "string" ? { $schema: raw.$schema } : {};
@@ -177,6 +221,7 @@ async function main(): Promise<void> {
   process.stdout.write(`brand/brand.json: ${before.name} (${before.repo.name}) -> ${after.name} (${after.repo.name})\n`);
   for (const f of changedFiles) process.stdout.write(`  ${f}\n`);
   for (const s of skipped) process.stdout.write(`skipped ${s}\n`);
+  for (const [from, to] of moved) process.stdout.write(to === null ? `allowlist: dropped ${from}\n` : `allowlist: ${from} -> ${to}\n`);
   process.stdout.write(`${opts.dryRun ? "dry run: " : ""}changed ${lines} lines in ${changedFiles.length} files\n`);
   // The rebuilt hook bundles and plugins/mattstack/hooks/brand.ts change those plugins, and CI fails a changed plugin with an unchanged version.
   if (!opts.dryRun) process.stdout.write("bump the version of every plugin under plugins/ that changed\n");

@@ -13,7 +13,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { childEnv } from "../../lib/subprocess.ts";
-import { brand, deriveBrand } from "../../packages/brand/src/index.ts";
+import { type Brand, brand, deriveBrand } from "../../packages/brand/src/index.ts";
 import { applyProjectYml } from "../gen-brand.ts";
 import { isGuardedLine, nameHits, repoHits } from "../lib/brand-names.ts";
 import { HAND_WRITTEN_REFERENCE, REFERENCE_ROOT } from "../lib/docs-hand.ts";
@@ -91,10 +91,10 @@ export function areaFiles(area: Area): string[] {
   return trackedFiles().filter((f) => areaOf(f) === area);
 }
 
-/** Whether a line names the product or the repo at all (the rebrand's and the allowlist's view). */
-function namesBrand(file: string, text: string): boolean {
+/** Whether a line names the product or the repo at all (the rebrand's and the allowlist's view), under brand `b`. */
+export function namesBrand(file: string, text: string, b: Brand = brand): boolean {
   if (!MARKDOWN.test(file) && !isGuardedLine(file, text)) return false;
-  return nameHits(text, brand.allNames, brand.repo.owner).length > 0 || repoHits(text, brand.allRepoNames, brand.repo.owner).length > 0;
+  return nameHits(text, b.allNames, b.repo.owner).length > 0 || repoHits(text, b.allRepoNames, b.repo.owner).length > 0;
 }
 
 // An app's manifests and vite index.html, a workspace or extension package.json, and the plugin's
@@ -164,7 +164,7 @@ export const key = (c: { file: string; text: string }) => `${c.file}:${c.text.tr
 
 /** Lines that name the brand in an area: what an allowlist entry must still match. */
 export function candidates(area: Area): Candidate[] {
-  return scan(area, "candidates", namesBrand);
+  return scan(area, "candidates", (file, text) => namesBrand(file, text));
 }
 
 /** Lines that fail the guard in an area, before the allowlist. */

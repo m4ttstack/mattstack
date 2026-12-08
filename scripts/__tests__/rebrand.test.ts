@@ -84,7 +84,7 @@ const CLONE = [
   "",
 ].join("\n");
 
-function fixture(): string {
+function fixture(extra: Record<string, string> = {}): string {
   root = mkdtempSync(join(tmpdir(), "rebrand-"));
   const files: Record<string, string> = {
     "brand/brand.json": `${JSON.stringify(LANDING, null, 2)}\n`,
@@ -95,6 +95,7 @@ function fixture(): string {
     "scripts/brand-guard/allowlist/docs.txt":
       "# Lines kept on purpose\n# a test reason\ndocs/kept.md:Open mattstack, a line kept on purpose\n# the clone's folder\ndocs/clone.md:$ cd mattstack   # the workspace root\n",
     ...Object.fromEntries(HISTORY.map((f) => [f, "mattstack\n"])),
+    ...extra,
   };
   for (const [f, body] of Object.entries(files)) {
     mkdirSync(dirname(join(root, f)), { recursive: true });
@@ -175,6 +176,38 @@ describe("bun scripts/rebrand.ts", () => {
     fixture();
     expect(rebrand("Newname").code).toBe(0);
     expect(read("docs/clone.md")).toBe(CLONE);
+  });
+
+  const ALLOWLIST = "scripts/brand-guard/allowlist/docs.txt";
+
+  test("--repo drops the allowlist entry of a kept line it rewrote, with its now-empty reason", () => {
+    fixture();
+    expect(rebrand("--repo", "newrepo").code).toBe(0);
+    expect(read(ALLOWLIST)).toBe("# Lines kept on purpose\n# a test reason\ndocs/kept.md:Open mattstack, a line kept on purpose\n");
+  });
+
+  test("--repo moves an entry with its line when the rewritten line still names the product", () => {
+    fixture({
+      "docs/open.md": "$ cd mattstack && open the mattstack app\n",
+      [ALLOWLIST]: "# the app's name\ndocs/open.md:$ cd mattstack && open the mattstack app\n",
+    });
+    expect(rebrand("--repo", "newrepo").code).toBe(0);
+    expect(read("docs/open.md")).toBe("$ cd newrepo && open the mattstack app\n");
+    expect(read(ALLOWLIST)).toBe("# the app's name\ndocs/open.md:$ cd newrepo && open the mattstack app\n");
+  });
+
+  test("a product-only rename leaves the allowlist alone", () => {
+    const before = fixture() && read(ALLOWLIST);
+    expect(rebrand("Newname").code).toBe(0);
+    expect(read(ALLOWLIST)).toBe(before);
+  });
+
+  test("--dry-run lists the allowlist change and writes nothing", () => {
+    fixture();
+    const before = read(ALLOWLIST);
+    const r = rebrand("--repo", "newrepo", "--dry-run");
+    expect(r.out).toContain("allowlist: dropped docs/clone.md:$ cd mattstack   # the workspace root");
+    expect(read(ALLOWLIST)).toBe(before);
   });
 });
 
