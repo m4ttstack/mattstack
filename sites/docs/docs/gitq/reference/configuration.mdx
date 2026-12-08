@@ -9,7 +9,7 @@ gitq reads its configuration from the [rt](/rt) settings store: the CLI reads `g
 
 ## The app root
 
-One root holds everything gitq owns: **`~/.mattstack/gitq`**, whether gitq runs from a checkout or as the bundled binary in the horsey app (`mattstack.app`; `src/core/app-root.ts`). Running both forms against one root is what makes `gitq stacks` answer the same whichever copy is on PATH. It is also the horsey rule for a bundled helper: a helper never writes inside the read-only app bundle, and never anywhere cwd-relative.
+One root holds everything gitq owns: **`~/.mattstack/gitq`**, whether gitq runs from a checkout or as the bundled binary in the mattstack app (`mattstack.app`; `src/core/app-root.ts`). Running both forms against one root is what makes `gitq stacks` answer the same whichever copy is on PATH. It is also the mattstack rule for a bundled helper: a helper never writes inside the read-only app bundle, and never anywhere cwd-relative.
 
 **`GITQ_APP_ROOT`** moves the root, resolved to an absolute path. `GITQ_CONFIG_DIR` still moves the CLI's own subset within it and wins where they overlap (below).
 

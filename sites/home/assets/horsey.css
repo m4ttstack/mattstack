@@ -64,8 +64,8 @@
   --hairline: #e2e0db;
 }
 
-.horsey-mark,
-.horsey-logo {
+.site-mark,
+.site-logo {
   display: block;
   flex: none;
   image-rendering: pixelated;
@@ -73,28 +73,28 @@
 
 /* Lockup: every part is a multiple of --s, the wordmark's font size, rounded
    to whole pixels the way the design system's component rounds them. */
-.horsey-lockup {
+.site-lockup {
   --s: 80px;
   display: inline-flex;
   align-items: center;
   gap: round(calc(var(--s) * 0.25), 1px);
 }
 /* The small mark alone, for nav and footer. */
-.horsey-mark-alone {
+.site-mark-alone {
   --m: 24px;
   display: inline-flex;
 }
-.horsey-mark-alone .horsey-mark {
+.site-mark-alone .site-mark {
   width: var(--m);
   height: var(--m);
 }
 
 /* --mh is a whole multiple of the logo's 48 px grid, so every pixel stays square. */
-.horsey-lockup .horsey-logo {
+.site-lockup .site-logo {
   width: auto;
   height: var(--mh, 48px);
 }
-.horsey-word {
+.site-word {
   font-family: var(--font-mono);
   font-weight: 700;
   font-size: var(--s);

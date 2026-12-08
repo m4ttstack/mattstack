@@ -12,6 +12,7 @@ import { installRtBinary, isDevModeWrapperContent } from "../dev-mode.ts";
 import type { Probes } from "../setup/probes.ts";
 import { readSetupState, updateSetupState } from "../setup/state.ts";
 import { bundledToolExec, isBrokenLauncher, isOurLink, LINK_TAG, linkPath, userCopyOnPath } from "./resolve.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
 export { isBrokenLauncher, isOurLink, LINK_TAG, linkPath };
 
@@ -89,11 +90,11 @@ export function link(p: Probes, tool: string, opts: { force?: boolean } = {}, se
   const path = linkPath(p.home, tool);
 
   if (tool === "rt" && isDevModeWrapper(p, path)) {
-    return { ok: false, reason: "dev-mode-owns-rt", detail: `The dev app runs rt for now: ${path} is mattstack-dev.app's source wrapper. Open mattstack.app to switch back.` };
+    return { ok: false, reason: "dev-mode-owns-rt", detail: `The dev app runs rt for now: ${path} is ${brand.bundleName("dev")}'s source wrapper. Open ${brand.bundleName("prod")} to switch back.` };
   }
 
   const exec = bundledToolExec(p, tool);
-  if (!exec) return { ok: false, reason: "no-bundle", detail: `mattstack.app does not ship a tool called ${tool}` };
+  if (!exec) return { ok: false, reason: "no-bundle", detail: `${brand.bundleName("prod")} does not ship a tool called ${tool}` };
 
   const present = isPresent(p, path);
   const ours = present && isOurLink(p, tool);

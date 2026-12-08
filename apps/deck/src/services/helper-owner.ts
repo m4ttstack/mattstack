@@ -9,6 +9,7 @@
 import { existsSync, mkdirSync, renameSync } from 'fs';
 import { join, resolve } from 'path';
 
+import { brand } from '@mattstack/brand/names';
 import { adoptHelperPath, composeServicePath } from './exec-env.ts';
 import { PLATFORM_LABEL } from './manager.ts';
 
@@ -94,9 +95,10 @@ export async function deckStartHint(
 ): Promise<string> {
   const label = await helperLabel(probe, userId);
   if (label) {
-    return `Open the mattstack app, or restart its deck helper with \`launchctl kickstart -k gui/${userId}/${label}\`.`;
+    return `Open the ${brand.displayName} app, or restart its deck helper with \`launchctl kickstart -k gui/${userId}/${label}\`.`;
   }
-  if (bundleRoot) return 'Open or restart the mattstack app; it owns deck.';
+  if (bundleRoot)
+    return `Open or restart the ${brand.displayName} app; it owns deck.`;
   return 'Start it with `deck serve` or install it with `deck setup`.';
 }
 

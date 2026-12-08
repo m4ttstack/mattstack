@@ -19,7 +19,7 @@ if [ -z "$FORGE" ]; then case "$TEAM_REMOTE" in *gitlab*) FORGE=gitlab;; *) FORG
 case "$FORGE" in github|gitlab) ;; *) ax_fail "unknown forge: $FORGE (want github|gitlab)";; esac
 PAT="${!PAT_ENV:-}"
 DRIVER_LAUNCH_ARGS="${DRIVER_LAUNCH_ARGS:-}"
-JQ=/Applications/mattstack.app/Contents/Helpers/jq
+JQ=/Applications/$BRAND_APP/Contents/Helpers/jq
 
 ax_log "upgrade-to-team: slug=$SLUG forge=$FORGE remote=$TEAM_REMOTE"
 SHOT_PREFIX=upgrade-

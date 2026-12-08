@@ -1,3 +1,4 @@
+import { brand } from '@mattstack/brand/names';
 import { Alert, Badge, Button, Icon, ICONS, Spinner } from '@mattstack/tui-kit';
 import { OFF_TIP, SiteMark } from '../AppsTable.tsx';
 import { CIRCLE_ALERT } from '../icons.ts';
@@ -7,7 +8,7 @@ import type { BlockProps } from './block.ts';
 
 function ownerBadge(row: Row): string | null {
   if (row.isTunnel || row.managedBy == null) return null;
-  return isMattstack(row) ? 'mattstack' : 'your app';
+  return isMattstack(row) ? brand.displayName : 'your app';
 }
 
 function SiteUrl({ row }: { row: Row }) {

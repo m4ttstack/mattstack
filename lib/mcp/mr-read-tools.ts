@@ -12,6 +12,7 @@ import { explainError } from "../explain-error.ts";
 import { parseMrUrl, resolveMrTarget, resolveRepoTarget } from "./mr-target.ts";
 import { sliceTrace, type TraceMode } from "./trace-slice.ts";
 import { checkOptional, checkPositiveInts, checkStringArray, err, MR_TARGET_PROPS, ok, PR_URL_NOTE, REPO_NAME_RULE, REPO_PR_URL_NOTE, REPO_TARGET_PROPS, REPO_TARGET_RULE, type McpToolDef } from "./shared.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
 export interface MrReadDeps {
   command: typeof rtCommand;
@@ -175,7 +176,7 @@ export function mrReadToolDefs(deps: MrReadDeps = realMrReadDeps): McpToolDef[] 
     {
       name: "mr_threads",
       description: `The MR's discussion threads, fetched from its forge on every call. ${REPO_NAME_RULE} ${PR_URL_NOTE}`,
-      inputSchema: { type: "object", properties: { ...MR_TARGET_PROPS, refresh: { type: "boolean", description: "Accepted and ignored; every read is live." }, filter: { type: "string", enum: ["unresolved-human"], description: "unresolved-human keeps unresolved threads started by a person, drops system notes and mattstack re-review latch threads, and adds dropped counts." } }, additionalProperties: false },
+      inputSchema: { type: "object", properties: { ...MR_TARGET_PROPS, refresh: { type: "boolean", description: "Accepted and ignored; every read is live." }, filter: { type: "string", enum: ["unresolved-human"], description: `unresolved-human keeps unresolved threads started by a person, drops system notes and ${brand.displayName} re-review latch threads, and adds dropped counts.` } }, additionalProperties: false },
       shellForms: { none: "discussions have no glab verb; a glab api call hits the glab catch-all on mr_view" },
       async handler(input) {
         const bad = checkOptional(input, [{ name: "refresh", type: "boolean" }, { name: "filter", type: "string" }]);

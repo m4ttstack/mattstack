@@ -66,10 +66,12 @@ targetTemplates:
         LSMinimumSystemVersion: "14.0"
         NSUserNotificationAlertStyle: alert
         CFBundleURLTypes:
+          # generated from brand/brand.json by scripts/gen-brand.ts
           - CFBundleURLName: "$(PRODUCT_BUNDLE_IDENTIFIER).join"
-            CFBundleURLSchemes: [mattstack, horsey]
+            CFBundleURLSchemes: [horsey, mattstack]
           - CFBundleURLName: "$(PRODUCT_BUNDLE_IDENTIFIER).web"
             CFBundleURLSchemes: [https, http]
+        # generated from brand/brand.json by scripts/gen-brand.ts
         SUFeedURL: https://github.com/m4ttstack/mattstack/releases/latest/download/appcast.xml
         SUPublicEDKey: REPLACE_WITH_RELEASE_PUBLIC_ED_KEY
         SUEnableAutomaticChecks: true
@@ -102,6 +104,7 @@ targets:
     info:
       path: Generated/mattstack-Info.plist
       properties:
+        # generated from brand/brand.json by scripts/gen-brand.ts
         CFBundleName: mattstack
         CFBundleDisplayName: mattstack
         CFBundleExecutable: mattstack
@@ -120,6 +123,7 @@ targets:
     info:
       path: Generated/mattstack-dev-Info.plist
       properties:
+        # generated from brand/brand.json by scripts/gen-brand.ts
         CFBundleName: mattstack-dev
         CFBundleDisplayName: mattstack-dev
         CFBundleExecutable: mattstack-dev

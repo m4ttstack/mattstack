@@ -11,7 +11,22 @@ export const OWNER = "m4ttheweric";
 export const TRUSTED: readonly string[] = [OWNER, "edroch"];
 const trusted = (login: string | undefined): boolean => login !== undefined && TRUSTED.includes(login);
 const who = TRUSTED.join(" or ");
-export const REPO = "m4ttstack/mattstack";
+/**
+ * The repo the rule admits, never taken from the job's environment. The
+ * installed copy sits alone in a root-owned folder, where install.sh writes the
+ * slug beside it; in the checkout it comes from the brand file. Neither means
+ * no repo, so every run is refused.
+ */
+export function readRepo(dir: string): string {
+  const read = (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : null);
+  const slug = read(join(dir, "repo"));
+  if (slug !== null) return slug.trim();
+  const brandFile = read(join(dir, "..", "..", "brand", "brand.json"));
+  if (brandFile === null) return "";
+  const { repo } = JSON.parse(brandFile) as { repo: { owner: string; name: string } };
+  return `${repo.owner}/${repo.name}`;
+}
+export const REPO = readRepo(import.meta.dir);
 export const HOSTED = "macos-latest";
 export const MAC = ["self-hosted", "mattstack-mac"];
 
@@ -25,21 +40,22 @@ export type Facts = {
   groupAuthors?: { login: string; headRepo: string }[];
 };
 
-export function refusal(facts: Facts): string | null {
-  if (facts.repo !== REPO) return `repo ${facts.repo} is not ${REPO}`;
+export function refusal(facts: Facts, repo: string = REPO): string | null {
+  if (!repo) return "the rule names no repo";
+  if (facts.repo !== repo) return `repo ${facts.repo} is not ${repo}`;
   for (const actor of [facts.actor, facts.triggeringActor]) {
     if (!trusted(actor)) return `actor ${actor} is not ${who}`;
   }
   if (facts.eventName === "pull_request") {
     if (!trusted(facts.prAuthor)) return `PR author ${facts.prAuthor} is not ${who}`;
-    if (facts.prHeadRepo !== REPO) return `PR head ${facts.prHeadRepo} is not ${REPO}`;
+    if (facts.prHeadRepo !== repo) return `PR head ${facts.prHeadRepo} is not ${repo}`;
     return null;
   }
   if (facts.eventName === "merge_group") {
     if (!facts.groupAuthors?.length) return "the merge group lists no PRs";
     for (const { login, headRepo } of facts.groupAuthors) {
       if (!trusted(login)) return `merge group has a PR by ${login}`;
-      if (headRepo !== REPO) return `merge group has a PR from ${headRepo}`;
+      if (headRepo !== repo) return `merge group has a PR from ${headRepo}`;
     }
     return null;
   }

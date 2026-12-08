@@ -19,6 +19,7 @@ import { envelope } from "../lib/setup/contract.ts";
 import { UserActionableError, exitUserError } from "../lib/errors.ts";
 import { servicePlists } from "../lib/setup/need.ts";
 import { createRealProbes, type Probes } from "../lib/setup/probes.ts";
+import { brand } from "../packages/brand/src/index.ts";
 
 export interface ServicesDeps {
   probes: Probes;
@@ -44,7 +45,7 @@ interface RegisterReply {
 }
 
 function appNotRunning(json: boolean, deps: ServicesDeps): never {
-  exitUserError(new UserActionableError("app-not-running", "mattstack.app is not open", {}, { why: "rt asks it to manage background services.", next: `open "${trayAppPath(deps.probes.exists)}"` }), json, deps.print);
+  exitUserError(new UserActionableError("app-not-running", `${brand.bundleName("prod")} is not open`, {}, { why: "rt asks it to manage background services.", next: `open "${trayAppPath(deps.probes.exists)}"` }), json, deps.print);
 }
 
 function exitWith(deps: ServicesDeps, code: number): never {
@@ -60,7 +61,7 @@ export async function servicesList(args: string[], _ctx: CommandContext = {}, de
   const agents = res.status === 200 ? res.json?.agents : undefined;
   if (!Array.isArray(agents)) {
     exitUserError(
-      new UserActionableError("services-list-failed", "mattstack.app gave an answer rt could not read", {}, { log: `status ${res.status}` }),
+      new UserActionableError("services-list-failed", `${brand.bundleName("prod")} gave an answer rt could not read`, {}, { log: `status ${res.status}` }),
       json,
       deps.print,
     );
@@ -95,7 +96,7 @@ export async function servicesRegister(args: string[], _ctx: CommandContext = {}
     return;
   }
   if (ok) out.print(out.line("done", `Registered ${plists.length} background service${plists.length === 1 ? "" : "s"}`, plists.join(", ")));
-  else out.fail({ title: "mattstack.app did not register them", hint: plists.join(", ") });
+  else out.fail({ title: `${brand.bundleName("prod")} did not register them`, hint: plists.join(", ") });
   if (!ok) exitWith(deps, 1);
 }
 
@@ -138,7 +139,7 @@ export async function servicesRestart(args: string[], _ctx: CommandContext = {},
     return;
   }
   if (ok) out.print(out.line("done", `Restarted ${label}`));
-  else out.fail({ title: `mattstack.app did not restart ${label}` });
+  else out.fail({ title: `${brand.bundleName("prod")} did not restart ${label}` });
   if (!ok) exitWith(deps, 1);
 }
 

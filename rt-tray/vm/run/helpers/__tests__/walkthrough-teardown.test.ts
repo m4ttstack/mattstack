@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
-import { join } from "path";
+import { dirname, join } from "path";
 
 const WALK = join(import.meta.dir, "..", "..", "walkthrough.sh");
 const RUN_MS = 90_000;
@@ -131,7 +131,8 @@ esac
     env: {
       HOME: join(root, "home"),
       TMPDIR: join(root, "tmp"),
-      PATH: `${bin}:/usr/bin:/bin:/usr/sbin:/sbin`,
+      // walkthrough.sh reads the brand with bun.
+      PATH: `${bin}:${dirname(process.execPath)}:/usr/bin:/bin:/usr/sbin:/sbin`,
       VM_ARTIFACTS: art,
       VM_SSH_KEY: join(root, "key"),
       MATTSTACK_VMTEST_PAT: "test-token",

@@ -26,6 +26,7 @@ import type { InstallResult } from "../install-result.ts";
 import { FLOCK_TOOL, flockBelowFloor, flockNeedsMacos, installedFlock } from "../flock-install.ts";
 import { claudeConfigDirs, hostArch, installTool, NO_EDITORS_DETAIL, NO_RECORDED_EDITORS_DETAIL, setupTool, VSIX_NOT_FOUND_DETAIL, type ToolsInstallSeams } from "../tools-install.ts";
 import { toFailedOutcome } from "./step-utils.ts";
+import { brand } from "../../../packages/brand/src/index.ts";
 
 const HERDR_VERSION_TIMEOUT_MS = 5000;
 
@@ -276,11 +277,11 @@ export async function servicesStartRun(ctx: ApplyContext, sleep?: (ms: number) =
   // never silently downgrade to a "not running" skip in a CI run.
   if (res.status === 0) {
     return ctx.nonInteractive
-      ? { state: "skipped", detail: "mattstack.app is not running" }
-      : { state: "failed", detail: "mattstack.app is not running", remedy: "Open mattstack.app" };
+      ? { state: "skipped", detail: `${brand.bundleName("prod")} is not running` }
+      : { state: "failed", detail: `${brand.bundleName("prod")} is not running`, remedy: `Open ${brand.bundleName("prod")}` };
   }
   if (res.status !== 200) {
-    return { state: "failed", detail: `mattstack.app answered ${res.status} when asked to start the daemon`, remedy: "Open mattstack.app" };
+    return { state: "failed", detail: `${brand.bundleName("prod")} answered ${res.status} when asked to start the daemon`, remedy: `Open ${brand.bundleName("prod")}` };
   }
 
   if (await waitForDaemonUp(ctx.p, { sleep })) return { state: "done", detail: "The daemon is running" };

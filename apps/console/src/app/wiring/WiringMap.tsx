@@ -21,6 +21,7 @@ import {
 import type { PageShellTab } from '@mattstack/app-kit/core';
 import { useSchemeColors } from '@mattstack/app-kit/hooks';
 import { Icons } from '@mattstack/app-kit/icons';
+import { brand } from '@mattstack/brand/names';
 
 import { PAGE_ROW_HEIGHT } from '../chrome';
 import { useEditorHref } from '../editorHref';
@@ -270,8 +271,8 @@ export function WiringMap() {
                     maw={480}
                     data-testid="no-packs"
                   >
-                    Skill packs come with a team. Add one in mattstack Settings
-                    &gt; Team
+                    Skill packs come with a team. Add one in {brand.displayName}{' '}
+                    Settings &gt; Team
                   </Alert>
                 </Center>
               )}

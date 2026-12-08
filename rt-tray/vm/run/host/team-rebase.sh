@@ -14,6 +14,7 @@
 # fails it with "not allowed to push code to protected branches".
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"; source "$HERE/../../lib/common.sh"
+vm_need_brand
 OWNER="${1:?owner vm}"; JOINER="${2:?joiner vm}"; shift 2
 SLUG=vmtest; TEAM_NAME=""; RT_BIN="$VM_ROOT/../../dist/rt"; LOGS="$PWD"
 while [ $# -gt 0 ]; do case "$1" in
@@ -38,7 +39,7 @@ guest() {
   local log="$LOGS/rebase-$tag.log" rc
   vm_log "$tag"
   set +e
-  vm_ssh_try "$VM_TESTER_USER" "$vm" "$envs bash -s" 2>&1 | tee "$log"
+  vm_ssh_try "$VM_TESTER_USER" "$vm" "BRAND_APP='$BRAND_APP' $envs bash -s" 2>&1 | tee "$log"
   rc=${PIPESTATUS[0]}
   set -e
   if [ "$rc" -ne 0 ]; then
@@ -54,10 +55,10 @@ restore_hold() {
   if [ "$RESTORED" = 1 ]; then return 0; fi
   RESTORED=1
   vm_log "joiner: restore pushDelaySec 60"
-  vm_ssh_try "$VM_TESTER_USER" "$JOINER" "VM_TESTER_PASS='$VM_TESTER_PASS' bash -s" <<'GUEST' >>"$LOGS/rebase-restore.log" 2>&1 \
+  vm_ssh_try "$VM_TESTER_USER" "$JOINER" "VM_TESTER_PASS='$VM_TESTER_PASS' BRAND_APP='$BRAND_APP' bash -s" <<'GUEST' >>"$LOGS/rebase-restore.log" 2>&1 \
     || vm_warn "could not restore pushDelaySec on $JOINER... set rt.teamSnapshot pushDelaySec back to 60 there by hand"
 set -euo pipefail
-export PATH="$HOME/.local/bin:/Applications/mattstack.app/Contents/Helpers:/usr/bin:/bin:/usr/sbin:/sbin"
+export PATH="$HOME/.local/bin:/Applications/$BRAND_APP/Contents/Helpers:/usr/bin:/bin:/usr/sbin:/sbin"
 RT=/tmp/rt-new; chmod +x "$RT"
 security unlock-keychain -p "$VM_TESTER_PASS" "$HOME/Library/Keychains/login.keychain-db"
 "$RT" settings set rt.teamSnapshot '{"pushDelaySec": 60}' --scope machine
@@ -67,9 +68,9 @@ GUEST
 vm_scp "$VM_TESTER_USER" "$OWNER" "$RT_BIN" /tmp/rt-new
 vm_scp "$VM_TESTER_USER" "$JOINER" "$RT_BIN" /tmp/rt-new
 
-JOINER_FACTS=$(vm_ssh "$VM_TESTER_USER" "$JOINER" "SLUG='$SLUG' bash -s" <<'GUEST'
+JOINER_FACTS=$(vm_ssh "$VM_TESTER_USER" "$JOINER" "SLUG='$SLUG' BRAND_APP='$BRAND_APP' bash -s" <<'GUEST'
 set -euo pipefail
-export PATH="$HOME/.local/bin:/Applications/mattstack.app/Contents/Helpers:/usr/bin:/bin:/usr/sbin:/sbin"
+export PATH="$HOME/.local/bin:/Applications/$BRAND_APP/Contents/Helpers:/usr/bin:/bin:/usr/sbin:/sbin"
 RT=/tmp/rt-new; chmod +x "$RT"
 LOCAL="$HOME/.mattstack/rt/teams/$SLUG.json"
 if [ ! -f "$LOCAL" ]; then echo "Joiner has no recorded forge identity; connect its forge account in Setup" >&2; exit 1; fi
@@ -92,7 +93,7 @@ printf '%s' "$JOINER_FACTS" | jq -e --arg team "$TEAM_NAME" \
 
 guest "$JOINER" p1-member-refusal "SLUG='$SLUG' TEAM_NAME='$TEAM_NAME'" <<'GUEST'
 set -euo pipefail
-export PATH="$HOME/.local/bin:/Applications/mattstack.app/Contents/Helpers:/usr/bin:/bin:/usr/sbin:/sbin"
+export PATH="$HOME/.local/bin:/Applications/$BRAND_APP/Contents/Helpers:/usr/bin:/bin:/usr/sbin:/sbin"
 RT=/tmp/rt-new
 STORE="$HOME/.mattstack/orgs/$SLUG/mattstack/teams/$TEAM_NAME/settings.team.jsonc"
 [ -f "$STORE" ]
@@ -114,7 +115,7 @@ if grep -q '^TEAM FAIL' "$LOGS/rebase-p1-member-refusal.log"; then vm_die "ordin
 guest "$OWNER" p2-owner-grant \
   "SLUG='$SLUG' TEAM_NAME='$TEAM_NAME' JOINER_USERNAME='$JOINER_USERNAME' VM_TESTER_PASS='$VM_TESTER_PASS'" <<'GUEST'
 set -euo pipefail
-export PATH="$HOME/.local/bin:/Applications/mattstack.app/Contents/Helpers:/usr/bin:/bin:/usr/sbin:/sbin"
+export PATH="$HOME/.local/bin:/Applications/$BRAND_APP/Contents/Helpers:/usr/bin:/bin:/usr/sbin:/sbin"
 RT=/tmp/rt-new
 security unlock-keychain -p "$VM_TESTER_PASS" "$HOME/Library/Keychains/login.keychain-db"
 LOCAL="$HOME/.mattstack/rt/teams/$SLUG.json"
@@ -136,7 +137,7 @@ if grep -q '^TEAM FAIL' "$LOGS/rebase-p2-owner-grant.log"; then vm_die "team-own
 guest "$JOINER" p3-owner-pull \
   "SLUG='$SLUG' TEAM_NAME='$TEAM_NAME' JOINER_USERNAME='$JOINER_USERNAME' VM_TESTER_PASS='$VM_TESTER_PASS'" <<'GUEST'
 set -euo pipefail
-export PATH="$HOME/.local/bin:/Applications/mattstack.app/Contents/Helpers:/usr/bin:/bin:/usr/sbin:/sbin"
+export PATH="$HOME/.local/bin:/Applications/$BRAND_APP/Contents/Helpers:/usr/bin:/bin:/usr/sbin:/sbin"
 RT=/tmp/rt-new
 security unlock-keychain -p "$VM_TESTER_PASS" "$HOME/Library/Keychains/login.keychain-db"
 "$RT" team pull --team "$SLUG" --json
@@ -156,7 +157,7 @@ if grep -q '^TEAM FAIL' "$LOGS/rebase-p3-owner-pull.log"; then vm_die "team-owne
 # pushDelaySec when the commit arms the timer, not when the timer fires.
 HOLD_AND_WRITE=$(cat <<'GUEST'
 set -euo pipefail
-export PATH="$HOME/.local/bin:/Applications/mattstack.app/Contents/Helpers:/usr/bin:/bin:/usr/sbin:/sbin"
+export PATH="$HOME/.local/bin:/Applications/$BRAND_APP/Contents/Helpers:/usr/bin:/bin:/usr/sbin:/sbin"
 RT=/tmp/rt-new; chmod +x "$RT"
 security unlock-keychain -p "$VM_TESTER_PASS" "$HOME/Library/Keychains/login.keychain-db"
 TEAM="$HOME/.mattstack/orgs/$SLUG"
@@ -187,7 +188,7 @@ GUEST
 # format, so no second/millisecond mismatch can make a real push read as old.
 OWNER_WRITE=$(cat <<'GUEST'
 set -euo pipefail
-export PATH="$HOME/.local/bin:/Applications/mattstack.app/Contents/Helpers:/usr/bin:/bin:/usr/sbin:/sbin"
+export PATH="$HOME/.local/bin:/Applications/$BRAND_APP/Contents/Helpers:/usr/bin:/bin:/usr/sbin:/sbin"
 RT=/tmp/rt-new; chmod +x "$RT"
 security unlock-keychain -p "$VM_TESTER_PASS" "$HOME/Library/Keychains/login.keychain-db"
 
@@ -225,7 +226,7 @@ guest "$OWNER" a2-owner-push \
 guest "$JOINER" a3-joiner-rebase \
   "SLUG='$SLUG' TEAM_NAME='$TEAM_NAME' VM_TESTER_PASS='$VM_TESTER_PASS' OWNER_TITLE='$OWNER_TITLE'" <<'GUEST'
 set -euo pipefail
-export PATH="$HOME/.local/bin:/Applications/mattstack.app/Contents/Helpers:/usr/bin:/bin:/usr/sbin:/sbin"
+export PATH="$HOME/.local/bin:/Applications/$BRAND_APP/Contents/Helpers:/usr/bin:/bin:/usr/sbin:/sbin"
 RT=/tmp/rt-new; chmod +x "$RT"
 security unlock-keychain -p "$VM_TESTER_PASS" "$HOME/Library/Keychains/login.keychain-db"
 TEAM="$HOME/.mattstack/orgs/$SLUG"
@@ -255,7 +256,7 @@ GUEST
 guest "$JOINER" a4-joiner-push \
   "SLUG='$SLUG' VM_TESTER_PASS='$VM_TESTER_PASS'" <<'GUEST'
 set -euo pipefail
-export PATH="$HOME/.local/bin:/Applications/mattstack.app/Contents/Helpers:/usr/bin:/bin:/usr/sbin:/sbin"
+export PATH="$HOME/.local/bin:/Applications/$BRAND_APP/Contents/Helpers:/usr/bin:/bin:/usr/sbin:/sbin"
 RT=/tmp/rt-new; chmod +x "$RT"
 security unlock-keychain -p "$VM_TESTER_PASS" "$HOME/Library/Keychains/login.keychain-db"
 TEAM="$HOME/.mattstack/orgs/$SLUG"
@@ -287,7 +288,7 @@ GUEST
 guest "$OWNER" a5-owner-sees \
   "SLUG='$SLUG' TEAM_NAME='$TEAM_NAME' VM_TESTER_PASS='$VM_TESTER_PASS' JOIN_PREFIX='$JOIN_PREFIX'" <<'GUEST'
 set -euo pipefail
-export PATH="$HOME/.local/bin:/Applications/mattstack.app/Contents/Helpers:/usr/bin:/bin:/usr/sbin:/sbin"
+export PATH="$HOME/.local/bin:/Applications/$BRAND_APP/Contents/Helpers:/usr/bin:/bin:/usr/sbin:/sbin"
 RT=/tmp/rt-new; chmod +x "$RT"
 security unlock-keychain -p "$VM_TESTER_PASS" "$HOME/Library/Keychains/login.keychain-db"
 
@@ -321,7 +322,7 @@ guest "$OWNER" b2-owner-push \
 guest "$JOINER" b3-joiner-conflict \
   "SLUG='$SLUG' VM_TESTER_PASS='$VM_TESTER_PASS'" <<'GUEST'
 set -euo pipefail
-export PATH="$HOME/.local/bin:/Applications/mattstack.app/Contents/Helpers:/usr/bin:/bin:/usr/sbin:/sbin"
+export PATH="$HOME/.local/bin:/Applications/$BRAND_APP/Contents/Helpers:/usr/bin:/bin:/usr/sbin:/sbin"
 RT=/tmp/rt-new; chmod +x "$RT"
 security unlock-keychain -p "$VM_TESTER_PASS" "$HOME/Library/Keychains/login.keychain-db"
 TEAM="$HOME/.mattstack/orgs/$SLUG"
@@ -363,7 +364,7 @@ GUEST
 guest "$JOINER" b4-joiner-recover \
   "SLUG='$SLUG' TEAM_NAME='$TEAM_NAME' VM_TESTER_PASS='$VM_TESTER_PASS' OWNER2_TITLE='$OWNER2_TITLE'" <<'GUEST'
 set -euo pipefail
-export PATH="$HOME/.local/bin:/Applications/mattstack.app/Contents/Helpers:/usr/bin:/bin:/usr/sbin:/sbin"
+export PATH="$HOME/.local/bin:/Applications/$BRAND_APP/Contents/Helpers:/usr/bin:/bin:/usr/sbin:/sbin"
 RT=/tmp/rt-new; chmod +x "$RT"
 security unlock-keychain -p "$VM_TESTER_PASS" "$HOME/Library/Keychains/login.keychain-db"
 TEAM="$HOME/.mattstack/orgs/$SLUG"

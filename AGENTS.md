@@ -37,6 +37,7 @@ there? Read its rule file first.
 | `.claude/rules/setup-tools.md` | Org requirements, new tool notices, the tools stage and its rows | `lib/setup/**`, `commands/setup.ts`, more in the file |
 | `.claude/rules/writing-style.md` | Writing-style presets: resolution, the setup row, the new-Mac seed | `lib/skills/writing-style.ts`, `commands/skills-writing-style.ts`, `lib/setup/validators/writing-style.ts`, more in the file |
 | `.claude/rules/state.md` | State backup, claiming `SCHEMA_VERSION` | `lib/state/**`, `commands/state*.ts` |
+| `.claude/rules/brand.md` | The brand file, identities kept literal, the guard and its allowlists, a rename | `brand/**`, `packages/brand/**`, `scripts/rebrand.ts`, more in the file |
 | `.claude/rules/claude-rules.md` | The shared Claude rules folder, its reconcile and the rules mattstack ships | `lib/claude-rules/**`, `plugins/mattstack/rules/**`, more in the file |
 | `.claude/rules/dev-app.md` | How a change reaches the dev app: live mode on your tree, served apps, manifests, tray rebuilds | `rt-tray/**`, `apps/deck/**`, `apps/*/mattstack.deck.json`, more in the file |
 | `.claude/rules/ci-and-tests.md` | How CI shards and scopes the unit suite, `no-*` naming, timings | `scripts/ci/**`, `.github/workflows/checks.yml`, `test-timings.json`, more in the file |
@@ -58,6 +59,9 @@ identity from rt-client, never a derived name, EXCEPT settings-store sections
 expects. Before keying anything by repo, read `docs/repo-identity.md` and the
 `rt-repo-identity` skill (`skills/rt-repo-identity/SKILL.md`), which carry
 the two string forms, where each applies, and the identity-only verb guards.
+
+Product and repo names come from `brand/brand.json`, never a literal;
+`.claude/rules/brand.md` says how each language reads them and which identities stay literal.
 
 ## Monorepo layout
 

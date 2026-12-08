@@ -136,6 +136,8 @@ function makeReleaseRoot(workdir: string, declaration?: string): string {
   for (const f of readdirSync(RELEASE_SCRIPTS)) {
     if (f.endsWith(".sh")) copyFileSync(join(RELEASE_SCRIPTS, f), join(root, "scripts", "release", f));
   }
+  // appcast.sh names the zips and the repo from the brand.
+  symlinkSync(join(ROOT, "scripts", "brand.ts"), join(root, "scripts", "brand.ts"));
   mkdirSync(join(root, "rt-tray"));
   if (existsSync(join(ROOT, "rt-tray", "deps"))) symlinkSync(join(ROOT, "rt-tray", "deps"), join(root, "rt-tray", "deps"));
   if (declaration !== undefined) writeFileSync(join(root, "rt-tray", "sparkle-minimum-update"), declaration);
@@ -148,6 +150,16 @@ function runAppcastSh(root: string, archivesDir: string, tag: string, sparkleEdK
     encoding: "utf8",
   });
 }
+
+// zip_build runs on the previous feed's enclosures, which keep the name they shipped under.
+test("appcast.sh reads a build number from a zip under any of the brand's names, and none from another name", () => {
+  const script = readFileSync(join(RELEASE_SCRIPTS, "appcast.sh"), "utf8");
+  const fn = script.match(/^zip_build\(\) \{[\s\S]*?^\}$/m)?.[0];
+  expect(fn).toBeDefined();
+  const out = execFileSync("bash", ["-c", `ALL_NAMES="horsey mattstack"\n${fn}\nfor u in "$@"; do echo "$(zip_build "$u")"; done`, "-",
+    "https://x/v1.2.3/horsey-1.2.3.zip", "https://x/v2.0.1/mattstack-2.0.1.zip", "https://x/v1.0.0/other-1.0.0.zip"], { encoding: "utf8" });
+  expect(out).toBe("1002003\n2000001\n\n");
+});
 
 describe.skipIf(!HAVE_SPARKLE)("appcast.sh signing (offline, throwaway key)", () => {
   test("signs the new enclosure, and the embedded signature matches an independent sign_update run", () => {

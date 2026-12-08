@@ -38,7 +38,7 @@ public final class NotificationSoundsModel: ObservableObject {
 
     /// A pick that failed to save still plays until the app quits, so a
     /// sound can be tried even when rt can't store it.
-    static func unsaved(_ why: String) -> String { "Not saved, so this pick lasts until mattstack quits. \(why)" }
+    static func unsaved(_ why: String) -> String { "Not saved, so this pick lasts until \(Brand.displayName) quits. \(why)" }
 
     /// Takes effect at once; the save waits for picks to settle and writes
     /// only the last state, after any write already running.

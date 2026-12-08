@@ -16,6 +16,7 @@ import { homeGitDir } from "../home-paths.ts";
 import { homeBackupOrigin, markHomeRemoteApplied, pendingHomeRemote, setHomeRemote, stageHomeRemote } from "../home-remote.ts";
 import type { StepDef, StepOutcome } from "../apply.ts";
 import { toFailedOutcome } from "./step-utils.ts";
+import { brand } from "../../../packages/brand/src/index.ts";
 
 /** `rt home init` itself, self-invoked as a subprocess, does a lot (clone, then its own materialize phase) — generous but bounded so a stalled clone/network call surfaces as a real failure instead of hanging the whole Install button. */
 const HOME_INIT_TIMEOUT_MS = 180_000;
@@ -167,7 +168,7 @@ const MISSING_EXECUTABLE_STDERR = /Executable not found in \$PATH: "([^"]+)"/;
 function missingToolRemedy(stderr: string): string | null {
   const tool = MISSING_EXECUTABLE_STDERR.exec(stderr)?.[1];
   if (tool === undefined) return null;
-  return `${tool} is missing. Reinstall mattstack.app, then Retry`;
+  return `${tool} is missing. Reinstall ${brand.bundleName("prod")}, then Retry`;
 }
 
 /** Stderr that names a remote/auth failure on its own terms, with no ambiguity about which end of the wire failed. */

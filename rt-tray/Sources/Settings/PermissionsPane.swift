@@ -28,9 +28,9 @@ struct PermissionsPane: View {
                 }
                 if readiness.fdaNeedsRelaunch {
                     HStack {
-                        Text("Full Disk Access was granted. Relaunch mattstack to apply it.").font(.caption)
+                        Text("Full Disk Access was granted. Relaunch \(Brand.displayName) to apply it.").font(.caption)
                         Spacer()
-                        Button("Relaunch mattstack") { AppRelaunch.relaunchInPlace() }.accessibilityIdentifier(AXID.settingsPermissionsRelaunch)
+                        Button("Relaunch \(Brand.displayName)") { AppRelaunch.relaunchInPlace() }.accessibilityIdentifier(AXID.settingsPermissionsRelaunch)
                     }
                 }
             }

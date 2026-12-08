@@ -26,6 +26,7 @@ import { bundledToolPath } from "../deps/resolve.ts";
 import type { StepOutcome } from "./apply.ts";
 import type { EventId, NeedRequest } from "./contract.ts";
 import type { Probes } from "./probes.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
 /** The prod-flavor plist names; dev mode inserts ".dev" before ".plist" (see servicePlists). */
 export const SERVICE_PLISTS = ["com.mattstack.daemon.plist", "com.mattstack.deck.plist"] as const;
@@ -128,7 +129,7 @@ function registerReply(json: { ok?: boolean; results?: ServiceRegisterResult[] }
   const results = Array.isArray(json?.results) ? json.results : [];
   const failed = results.filter((r) => !r.ok);
   if (json?.ok === true && failed.length === 0) return { ok: true, detail: results.map((r) => `${r.plist}: ${r.status}`).join(", ") };
-  return { ok: false, detail: failed.map((r) => `${r.plist}: ${r.error ?? r.status}`).join("; ") || "mattstack.app reported failure" };
+  return { ok: false, detail: failed.map((r) => `${r.plist}: ${r.error ?? r.status}`).join("; ") || `${brand.bundleName("prod")} reported failure` };
 }
 
 function directRoute(request: NeedRequest): { path: string; body?: unknown } | null {
@@ -161,7 +162,7 @@ export async function askAppDirectly(
   const res = await tray<{ ok?: boolean; detail?: string; results?: ServiceRegisterResult[] }>(path, { method: "POST", body, timeoutMs: DEFAULT_TIMEOUT_MS });
   // A transport failure and our own deadline both come back as status 0.
   if (res.status === 0) return now() - started >= DEFAULT_TIMEOUT_MS ? "timeout" : "app-gone";
-  if (res.status !== 200) return { ok: false, detail: `mattstack.app answered ${path} with status ${res.status}` };
+  if (res.status !== 200) return { ok: false, detail: `${brand.bundleName("prod")} answered ${path} with status ${res.status}` };
   if (request.type === "app-register-services") return registerReply(res.json);
   return { ok: res.json?.ok === true, ...(typeof res.json?.detail === "string" ? { detail: res.json.detail } : {}) };
 }
@@ -180,16 +181,16 @@ export async function askAppDirectly(
  * it without a runtime cycle back through steps/index.ts.
  */
 export function outcomeFromNeed(reply: NeedReply | "timeout" | "app-gone" | "no-app" | "app-unanswerable" | "needs-terminal" | "unattended"): StepOutcome {
-  if (reply === "no-app") return { state: "skipped", detail: "mattstack.app is not running, and this step needs it" };
+  if (reply === "no-app") return { state: "skipped", detail: `${brand.bundleName("prod")} is not running, and this step needs it` };
   if (reply === "app-unanswerable") {
     return {
       state: "failed",
-      detail: "mattstack.app is running but cannot answer setup requests from this terminal. Quit it and Retry, or finish setup in the app",
+      detail: `${brand.bundleName("prod")} is running but cannot answer setup requests from this terminal. Quit it and Retry, or finish setup in the app`,
     };
   }
   if (reply === "needs-terminal") return { state: "failed", detail: "This step raises an admin prompt, which needs a person at a terminal" };
   if (reply === "unattended") return { state: "failed", detail: "This step needs your admin password, so setup paused here" };
-  if (reply === "timeout") return { state: "failed", detail: "mattstack.app did not answer in time" };
-  if (reply === "app-gone") return { state: "failed", detail: "mattstack.app stopped answering" };
-  return reply.ok ? { state: "done", detail: reply.detail } : { state: "failed", detail: reply.detail ?? "mattstack.app reported failure" };
+  if (reply === "timeout") return { state: "failed", detail: `${brand.bundleName("prod")} did not answer in time` };
+  if (reply === "app-gone") return { state: "failed", detail: `${brand.bundleName("prod")} stopped answering` };
+  return reply.ok ? { state: "done", detail: reply.detail } : { state: "failed", detail: reply.detail ?? `${brand.bundleName("prod")} reported failure` };
 }

@@ -40,18 +40,26 @@ public enum RebuildSources {
         public let moreOther: [RebuildSource]
     }
 
-    public static func parse(_ data: Data, repoName: String) -> [RebuildSource] {
-        guard let payload = try? JSONDecoder().decode(WorktreeListPayload.self, from: data) else { return [] }
-        return sources(from: payload, repoName: repoName)
+    /// The daemon's identity for the rt repo under each of its names: a clone
+    /// made before a repo rename keeps the old origin.
+    public static func repoIdentities(owner: String, names: [String]) -> [String] {
+        names.map { "remote:github.com%2F\(owner)%2F\($0)" }
     }
 
-    public static func sources(from payload: WorktreeListPayload, repoName: String) -> [RebuildSource] {
+    public static let rtRepoNames = repoIdentities(owner: Brand.repoOwner, names: Brand.allRepoNames)
+
+    public static func parse(_ data: Data, repoNames: [String]) -> [RebuildSource] {
+        guard let payload = try? JSONDecoder().decode(WorktreeListPayload.self, from: data) else { return [] }
+        return sources(from: payload, repoNames: repoNames)
+    }
+
+    public static func sources(from payload: WorktreeListPayload, repoNames: [String]) -> [RebuildSource] {
         guard payload.ok, let trees = payload.data?.trees else { return [] }
         // A tree whose MR is done, or that rt has queued for disposal, is on
         // its way out and not worth building from.
         let finished: Set<String> = ["merged", "closed"]
         return trees.filter {
-            $0.repoName == repoName && $0.state != "disposable" && !finished.contains($0.mr?.state ?? "")
+            ($0.repoName.map(repoNames.contains) ?? false) && $0.state != "disposable" && !finished.contains($0.mr?.state ?? "")
         }.map {
             RebuildSource(name: $0.name, path: $0.path, branch: $0.branch, kind: $0.kind ?? "", lastActiveAt: $0.lastActiveAt,
                           headSha: $0.lastSeenHeadSha)

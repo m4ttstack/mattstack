@@ -13,7 +13,9 @@ GUEST_RUN="${GUEST_RUN:-/Volumes/My Shared Files/run}"
 ax_esc() { local v="$1"; v="${v//\\/\\\\}"; v="${v//\"/\\\"}"; printf '%s' "$v"; }
 
 AX_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-AX_PROC="${AX_APP:-mattstack}"; AX_APP="$(ax_esc "$AX_PROC")"
+# BRAND_NAME, BRAND_DISPLAY, BRAND_APP and APP_EXE, staged beside the guest scripts by the host (vm_brand_env in lib/common.sh).
+if [ -f "$AX_HERE/brand.env" ]; then . "$AX_HERE/brand.env"; fi
+AX_PROC="${AX_APP:-${BRAND_DISPLAY:?brand.env is missing beside the guest scripts (the host stages it)}}"; AX_APP="$(ax_esc "$AX_PROC")"
 : "${VM_ADMIN_USER:=admin}"; : "${VM_ADMIN_PASS:=admin}"
 AX_LOG="$GUEST_RUN/logs/drive.log"; mkdir -p "$(dirname "$AX_LOG")" 2>/dev/null || true
 
@@ -800,7 +802,7 @@ tell application \"System Events\" to tell process \"System Settings\"
 end tell" 2>/dev/null | sed 's/^/    settings row: /' >>"$AX_LOG"
 }
 
-ax_toggle_in_system_settings() {  # <row label e.g. mattstack> [deep link to reopen on a pane that never populated]
+ax_toggle_in_system_settings() {  # <row label: the app's name> [deep link to reopen on a pane that never populated]
   local v0 after
   # One full-window walk costs seconds on a busy guest, so the lookup loop
   # is wall-clock; a pane that still shows only the sidebar gets reopened

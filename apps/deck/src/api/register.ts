@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync } from 'fs';
 import { join } from 'path';
 
+import { brand } from '@mattstack/brand/names';
 import {
   bareName,
   MATTSTACK_TLD,
@@ -635,7 +636,7 @@ async function ensureCatalogRows(
     if (existing.kind !== 'service') {
       out.failed.push({
         name,
-        error: `${name} is a route-only app; \`deck remove ${name}\` lets mattstack serve it`,
+        error: `${name} is a route-only app; \`deck remove ${name}\` lets ${brand.displayName} serve it`,
       });
       continue;
     }
@@ -944,7 +945,7 @@ export async function editApp(
     if (record.managedBy === 'user')
       return {
         status: 409,
-        body: { error: 'enabled applies to mattstack apps only' },
+        body: { error: `enabled applies to ${brand.displayName} apps only` },
       };
     const verdict = authorizeStructural(record, caller, force);
     if (!verdict.ok) return { status: verdict.status, body: verdict.body };

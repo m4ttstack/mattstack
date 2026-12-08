@@ -1,6 +1,7 @@
 {
   "$schema": "https://turborepo.com/schema.json",
   "globalDependencies": [
+    "brand/brand.json",
     "tsconfig.tools.json",
     ".prettierrc",
     "bunfig.toml",
@@ -60,6 +61,33 @@
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/plugins/mattstack/attachments/review/review/scripts/**",
         "$TURBO_ROOT$/plugins/mattstack/attachments/review/review/tests/fixtures/**",
+        "!$TURBO_ROOT$/**/node_modules/**",
+        "!$TURBO_ROOT$/**/.turbo/**",
+        "!$TURBO_ROOT$/**/dist/**",
+        "!$TURBO_ROOT$/**/dist-bin/**"
+      ]
+    },
+    "mattstack-home#build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/brand/**",
+        "$TURBO_ROOT$/scripts/brand.ts",
+        "$TURBO_ROOT$/packages/brand/src/**",
+        "!$TURBO_ROOT$/**/node_modules/**",
+        "!$TURBO_ROOT$/**/.turbo/**",
+        "!$TURBO_ROOT$/**/dist/**",
+        "!$TURBO_ROOT$/**/dist-bin/**"
+      ]
+    },
+    "mattstack-home#test": {
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/brand/**",
+        "$TURBO_ROOT$/scripts/brand.ts",
+        "$TURBO_ROOT$/packages/brand/src/**",
         "!$TURBO_ROOT$/**/node_modules/**",
         "!$TURBO_ROOT$/**/.turbo/**",
         "!$TURBO_ROOT$/**/dist/**",
@@ -221,6 +249,7 @@
         "packages/settings-kit/src/**",
         "packages/git-core/src/**",
         "packages/git-core/test-support/**",
+        "packages/brand/src/**",
         "rt-tray/Tests/stub-rt/**",
         "rt-tray/vm/run/helpers/**",
         "!**/node_modules/**",
@@ -234,6 +263,7 @@
         "commands/**",
         "scripts/**",
         "sites/docs/docs/**",
+        "packages/brand/src/**",
         "!**/node_modules/**"
       ]
     },

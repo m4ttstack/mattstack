@@ -3,6 +3,7 @@ import { DIM, DONE, ICON, SYMBOL, WARN, brandBar, buttonRow, cellWidth, chunkCel
 import type { Form, FormQuestion } from '../../types'
 import type { Action } from './input'
 import { accepted, canChat, canSubmit, choicesOf, firstPage, isConfirm, isContextPage, isOneQuestion, isOnNav, isReview, isPicked, isSinglePage, isSubmitPage, menuRows, navAtOf, unansweredCount, WRITE_IN, type NavId, type State } from './state'
+import { brand } from '@mattstack/brand/names'
 
 // `pressing`: a key's activation is showing, on whatever the keys are on (a choice, a nav button, a More row).
 export type View = { width: number; focused: boolean; pressing?: boolean }
@@ -326,7 +327,7 @@ function contextPage(form: Form, s: State, view: View, head: L[], ctx: CtxView):
 
 function draw(form: Form, s: State, view: View, ctx?: CtxView): Drawn<Action> {
   // The title rides in the brand bar, so the context and the form get its rows.
-  const head: L[] = [brandBar<Action>(`mattstack · ${form.title}`, view.width, { type: 'hide' }), BLANK]
+  const head: L[] = [brandBar<Action>(`${brand.displayName} · ${form.title}`, view.width, { type: 'hide' }), BLANK]
   if (s.phase !== 'active' || form.status !== 'open') return { head, page: closedPage(form, s, view), foot: [] }
   const gap = BLANK
   if (isContextPage(s) && form.context && !isConfirm(form)) return contextPage(form, s, view, head, ctx ?? { cap: Number.MAX_SAFE_INTEGER, top: 0 })

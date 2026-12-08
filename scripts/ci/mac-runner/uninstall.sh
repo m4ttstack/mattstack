@@ -4,10 +4,14 @@
 # are gone, unless another Mac's runners already took over.
 set -euo pipefail
 
-REPO=m4ttstack/mattstack
 CI_USER=mattstack-ci
 CI_HOME=/Users/$CI_USER
 HOOK_DIR=/usr/local/mattstack-ci
+# shellcheck source=lib.sh
+source "$(dirname "$0")/lib.sh"
+# Read only when a runner needs deregistering, after launchd has stopped them
+# all: a retired Mac may have no bun and no app left.
+REPO=""
 
 [ "$(id -u)" != 0 ] || { echo "Run this as yourself, not root." >&2; exit 1; }
 command -v gh >/dev/null || { echo "Install gh and run gh auth login first." >&2; exit 1; }
@@ -20,6 +24,10 @@ sudo -v
 deregister() { # runner dir
   local dir=$1 name token ids
   name=$(basename "$dir")
+  [ -n "$REPO" ] || REPO=$(runner_repo) || {
+    echo "Could not tell which repo $name is registered with: install bun, or put the repo slug in $HOOK_DIR/repo." >&2
+    return 1
+  }
   token=$(gh api -X POST "repos/$REPO/actions/runners/remove-token" --jq .token) || return 1
   sudo -u "$CI_USER" -H bash -c "cd '$dir' && ./config.sh remove --token '$token'" && return 0
   ids=$(gh api "repos/$REPO/actions/runners" --paginate --jq ".runners[] | select(.name == \"$name\") | .id") || return 1

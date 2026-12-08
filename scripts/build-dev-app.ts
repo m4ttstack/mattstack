@@ -37,6 +37,7 @@ import { runCapture } from "../lib/subprocess.ts";
 import { devAppStagePaths, stageLocalDevApp } from "../lib/release/dev-app-stage.ts";
 import { rebuildGuard } from "../lib/release/signing-identity.ts";
 import { assertDevAppRef, runDevAppRebuild } from "../lib/release/update-machine.ts";
+import { brand } from "../packages/brand/src/index.ts";
 
 const USAGE = "usage: bun scripts/build-dev-app.ts [--local | --ref <branch|tag|sha>] [--yes]";
 
@@ -78,7 +79,7 @@ if (
 if (parsed.local) {
   if (!parsed.yes) {
     console.log(
-      `would build this working tree (uncommitted changes included) and stage it at ${devAppStagePaths(homedir()).stagedDir}; mattstack-dev then offers "New build · Restart"; pass --yes to do it`,
+      `would build this working tree (uncommitted changes included) and stage it at ${devAppStagePaths(homedir()).stagedDir}; ${brand.devName} then offers "New build · Restart"; pass --yes to do it`,
     );
     process.exit(0);
   }
@@ -143,7 +144,7 @@ if (parsed.local) {
     } else {
       const from = result.outcome === "cached" ? " from the build cache, nothing rebuilt" : "";
       console.log(
-        `✓ staged ${result.stagedPath} (${result.stamp})${from}; restart it from mattstack-dev's "New build · Restart"`,
+        `✓ staged ${result.stagedPath} (${result.stamp})${from}; restart it from ${brand.devName}'s "New build · Restart"`,
       );
     }
     code = 0;
@@ -166,7 +167,7 @@ try {
 
 if (!parsed.yes) {
   console.log(
-    `would rebuild ${devTrayAppPath()} from m4ttstack/mattstack ${ref} in a scratch clone, kill and replace the running dev app, relaunch it, and restart the deck helper; pass --yes to do it`,
+    `would rebuild ${devTrayAppPath()} from ${brand.repoSlug} ${ref} in a scratch clone, kill and replace the running dev app, relaunch it, and restart the deck helper; pass --yes to do it`,
   );
   process.exit(0);
 }

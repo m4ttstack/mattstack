@@ -797,6 +797,56 @@ function Panel(props) {
   render.lines = lines;
   return renderLines(lines, render.elements, render.look);
 }
+// brand/brand.json
+var brand_default = {
+  $schema: "./brand.schema.json",
+  name: "mattstack",
+  displayName: "mattstack",
+  repo: { owner: "m4ttstack", name: "mattstack" },
+  assets: "brand/horsey",
+  previousNames: [],
+  previousRepos: [],
+  nextNames: ["horsey"]
+};
+
+// packages/brand/src/derive.ts
+function derive(input) {
+  const { $schema: _editorOnly, ...file } = input;
+  const list = (items) => Object.freeze(items);
+  const devName = `${file.name}-dev`;
+  const repoSlug = `${file.repo.owner}/${file.repo.name}`;
+  const allNames = list([
+    ...file.nextNames,
+    file.name,
+    ...[...file.previousNames].reverse()
+  ]);
+  const allDevNames = list(allNames.map((n) => `${n}-dev`));
+  const allRepoNames = list([
+    file.repo.name,
+    ...[...file.previousRepos].reverse()
+  ]);
+  const acceptedRepoNames = list([...new Set([...allRepoNames, ...allNames])]);
+  return Object.freeze({
+    ...file,
+    repo: Object.freeze({ ...file.repo }),
+    previousNames: list([...file.previousNames]),
+    previousRepos: list([...file.previousRepos]),
+    nextNames: list([...file.nextNames]),
+    devName,
+    repoSlug,
+    feedUrl: `https://github.com/${repoSlug}/releases/latest/download/appcast.xml`,
+    allNames,
+    allDevNames,
+    allRepoNames,
+    acceptedRepoNames,
+    bundleName: (f) => `${f === "dev" ? devName : file.name}.app`,
+    allBundleNames: (f) => list((f === "dev" ? allDevNames : allNames).map((n) => `${n}.app`)),
+    assetName: (version) => `${file.name}-${version}.zip`
+  });
+}
+
+// packages/brand/src/names.ts
+var brand = derive(brand_default);
 // packages/mod-kit/src/patterns/page-shell.ts
 function padToHeight(page, height, filler) {
   const padding = Array.from({ length: Math.max(0, height - page.length) }, () => [...filler]);
@@ -1574,7 +1624,7 @@ function contextPage(form, s, view, head, ctx) {
   return { head, page: contextBox(form.context ?? "", view.width, ctx), foot };
 }
 function draw(form, s, view, ctx) {
-  const head = [brandBar(`mattstack · ${form.title}`, view.width, { type: "hide" }), BLANK];
+  const head = [brandBar(`${brand.displayName} · ${form.title}`, view.width, { type: "hide" }), BLANK];
   if (s.phase !== "active" || form.status !== "open")
     return { head, page: closedPage(form, s, view), foot: [] };
   const gap = BLANK;

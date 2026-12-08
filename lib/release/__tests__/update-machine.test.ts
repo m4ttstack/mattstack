@@ -59,6 +59,8 @@ interface Options {
   deckListExit?: number;
   deckListGarbage?: boolean;
   downloadThrows?: boolean;
+  /** The disk image the release's SHA256SUMS lists. */
+  sumsDmg?: string;
   /** deck's registry.json `apps.<name>.dev.workingDirectory`, keyed by app name; an app left out reads as unregistered. Omitted entirely means the registry file is unreadable. */
   registry?: Record<string, string>;
   /** The version `git show <tag>:apps/deck/package.json` reports; defaults to the same 3.4.0 `deckVersion` defaults to, so an unrelated test stays green without opting in. */
@@ -311,7 +313,7 @@ function fakeSeams(opts: Options = {}): {
     },
     readFile: (path) => {
       calls.push(`readFile ${path}`);
-      if (path.endsWith("SHA256SUMS")) return "cafefeed  mattstack-2.11.0.dmg\n";
+      if (path.endsWith("SHA256SUMS")) return `cafefeed  ${opts.sumsDmg ?? "mattstack-2.11.0.dmg"}\n`;
       if (path.endsWith("registry.json")) return registryJson(opts.registry);
       const manifest = /\/apps\/([^/]+)\/mattstack\.deck\.json$/.exec(path);
       if (manifest) return manifestJson(manifest[1]!);
@@ -519,6 +521,23 @@ describe("rt release update-machine", () => {
       await runUpdateMachine(seams, { yes: true });
       expect(calls).toContain("ditto /Volumes/mattstack/horsey.app /Applications/horsey.app");
       expect(calls.some((c) => (c.startsWith("rm -rf") || c.startsWith("mv")) && / \/Applications\/mattstack\.app( |$)/.test(c))).toBe(false);
+    });
+
+    test("a release published under another of the product's names downloads the disk image its SHA256SUMS lists", async () => {
+      const { seams, calls } = fakeSeams({ sumsDmg: "horsey-2.11.0.dmg", dmgApps: ["horsey.app"] });
+      const report = await runUpdateMachine(seams, { yes: true });
+      expect(report.legs.find((l) => l.id === "prod-app")!.status).toBe("ok");
+      expect(calls.some((c) => c.startsWith("download ") && c.endsWith("/v2.11.0/horsey-2.11.0.dmg -> /work/horsey-2.11.0.dmg"))).toBe(true);
+      expect(calls.some((c) => c.includes("mattstack-2.11.0.dmg"))).toBe(false);
+    });
+
+    test("a release whose SHA256SUMS lists no disk image under any of the product's names fails before downloading one", async () => {
+      const { seams, calls } = fakeSeams({ sumsDmg: "other-2.11.0.dmg" });
+      const report = await runUpdateMachine(seams, { yes: true });
+      const leg = report.legs.find((l) => l.id === "prod-app")!;
+      expect(leg.status).toBe("error");
+      expect(leg.detail).toContain("mattstack-2.11.0.dmg not listed in SHA256SUMS");
+      expect(calls.some((c) => c.startsWith("download ") && c.includes(".dmg"))).toBe(false);
     });
 
     test("a DMG holding neither name fails the leg", async () => {

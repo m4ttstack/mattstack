@@ -324,13 +324,13 @@ t "no served-app name is written into the guest assert" bash -c \
 rm -rf /tmp/vmcheck-tu
 mkdir -p /tmp/vmcheck-tu/upd
 : > /tmp/vmcheck-tu/upd/appcast.xml
-t "trigger-update.sh usage (no update-dir)"       bash -c 'out=$(GUEST_RUN=/tmp/vmcheck-ax bash run/guest/trigger-update.sh /nonexistent 1.2.3 2>&1); rc=$?; [ "$rc" -eq 1 ] && printf "%s" "$out" | grep -q "^usage: trigger-update.sh"'
-t "trigger-update.sh usage (appcast-server missing/not executable)" bash -c 'out=$(GUEST_RUN=/tmp/vmcheck-ax bash run/guest/trigger-update.sh /tmp/vmcheck-tu/upd 1.2.3 2>&1); rc=$?; [ "$rc" -eq 1 ] && printf "%s" "$out" | grep -q "^usage: trigger-update.sh"'
+t "trigger-update.sh usage (no update-dir)"       bash -c 'out=$(GUEST_RUN=/tmp/vmcheck-ax BRAND_DISPLAY=Testapp BRAND_APP=testapp.app bash run/guest/trigger-update.sh /nonexistent 1.2.3 2>&1); rc=$?; [ "$rc" -eq 1 ] && printf "%s" "$out" | grep -q "^usage: trigger-update.sh"'
+t "trigger-update.sh usage (appcast-server missing/not executable)" bash -c 'out=$(GUEST_RUN=/tmp/vmcheck-ax BRAND_DISPLAY=Testapp BRAND_APP=testapp.app bash run/guest/trigger-update.sh /tmp/vmcheck-tu/upd 1.2.3 2>&1); rc=$?; [ "$rc" -eq 1 ] && printf "%s" "$out" | grep -q "^usage: trigger-update.sh"'
 touch /tmp/vmcheck-tu/upd/appcast-server; chmod +x /tmp/vmcheck-tu/upd/appcast-server
-t "trigger-update.sh usage (missing new-version arg)" bash -c 'out=$(GUEST_RUN=/tmp/vmcheck-ax bash run/guest/trigger-update.sh /tmp/vmcheck-tu/upd 2>&1); rc=$?; [ "$rc" -eq 1 ] && printf "%s" "$out" | grep -q "^usage: trigger-update.sh"'
-t "trigger-update.sh usage (malformed new-version)" bash -c 'out=$(GUEST_RUN=/tmp/vmcheck-ax bash run/guest/trigger-update.sh /tmp/vmcheck-tu/upd 2.9 2>&1); rc=$?; [ "$rc" -eq 1 ] && printf "%s" "$out" | grep -q "^usage: trigger-update.sh"'
+t "trigger-update.sh usage (missing new-version arg)" bash -c 'out=$(GUEST_RUN=/tmp/vmcheck-ax BRAND_DISPLAY=Testapp BRAND_APP=testapp.app bash run/guest/trigger-update.sh /tmp/vmcheck-tu/upd 2>&1); rc=$?; [ "$rc" -eq 1 ] && printf "%s" "$out" | grep -q "^usage: trigger-update.sh"'
+t "trigger-update.sh usage (malformed new-version)" bash -c 'out=$(GUEST_RUN=/tmp/vmcheck-ax BRAND_DISPLAY=Testapp BRAND_APP=testapp.app bash run/guest/trigger-update.sh /tmp/vmcheck-tu/upd 2.9 2>&1); rc=$?; [ "$rc" -eq 1 ] && printf "%s" "$out" | grep -q "^usage: trigger-update.sh"'
 t "trigger-update.sh ax.sh mount guard actually aborts" bash -c 'out=$(env GUEST_RUN=/tmp/vmcheck-tu-nonexistent bash run/guest/trigger-update.sh /tmp/vmcheck-tu/upd 1.2.3 2>&1); rc=$?; [ "$rc" -eq 1 ] && printf "%s" "$out" | grep -q "is not mounted" && ! printf "%s" "$out" | grep -q ASSERT'
-t "trigger-update.sh rejects an unknown third argument" bash -c 'out=$(GUEST_RUN=/tmp/vmcheck-ax bash run/guest/trigger-update.sh /tmp/vmcheck-tu/upd 1.2.3 --bogus 2>&1); rc=$?; [ "$rc" -eq 1 ] && printf "%s" "$out" | grep -q "^usage: trigger-update.sh"'
+t "trigger-update.sh rejects an unknown third argument" bash -c 'out=$(GUEST_RUN=/tmp/vmcheck-ax BRAND_DISPLAY=Testapp BRAND_APP=testapp.app bash run/guest/trigger-update.sh /tmp/vmcheck-tu/upd 1.2.3 --bogus 2>&1); rc=$?; [ "$rc" -eq 1 ] && printf "%s" "$out" | grep -q "^usage: trigger-update.sh"'
 t "trigger-update.sh asserts served apps and every route after the relaunch" bash -c \
   'grep -q "assert_served_apps update-served" run/guest/trigger-update.sh && grep -q "assert_mattstack_routes trusted update" run/guest/trigger-update.sh'
 t "trigger-update.sh records the served jobs before the update and compares after" bash -c '

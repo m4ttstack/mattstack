@@ -13,7 +13,7 @@ UPD="${1:-}"; NEWV="${2:-}"; MODE="${3:-}"
 LOGS="$GUEST_RUN/logs"; mkdir -p "$LOGS" || { echo "trigger-update.sh: cannot write $LOGS" >&2; exit 2; }
 export PATH="$HOME/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 SOCK="$HOME/.mattstack/rt/tray.sock"
-APP=/Applications/mattstack.app
+APP="/Applications/$BRAND_APP"
 fails=0; ok() { echo "ASSERT ok   $1"; }; bad() { echo "ASSERT FAIL $1"; fails=$((fails+1)); }
 finish() {  # <exit-code> ... always leaves the same artifacts assert-installed.sh does, even on an early exit
   cp "$LOGS/appcast-server.log" "$LOGS/appcast-server.final.log" 2>/dev/null || true
@@ -103,7 +103,7 @@ for i in $(seq 1 15); do
 done
 [ -n "$up" ] && ok "appcast served on loopback" || { bad "appcast server not reachable ($( [ -n "$(cat "$LOGS/appcast-server.log" 2>/dev/null)" ] && tail -c 200 "$LOGS/appcast-server.log" || echo "server wrote nothing, alive=$(kill -0 $SRV 2>/dev/null && echo yes || echo no)"))"; finish 1; }
 
-before_app=$(pgrep -x mattstack | head -1)
+before_app=$(pgrep -x "$APP_EXE" | head -1)
 before_pid=$(daemon_pid)
 before_ver=$(tray_json | tr -d '\n')
 # Sparkle replaces each served app's binary at the same path, so only a pid
@@ -133,8 +133,8 @@ else
   ax_log "no new version after 300s (bundle on disk is $(bundle_ver)); falling back to the install-on-quit path"
   quit_app
   d=$((SECONDS + 90))
-  while [ "$SECONDS" -lt "$d" ]; do pgrep -x mattstack >/dev/null || break; pump; sleep 2; done
-  pgrep -x mattstack >/dev/null && ax_log "app still running after quit" || ax_log "app quit"
+  while [ "$SECONDS" -lt "$d" ]; do pgrep -x "$APP_EXE" >/dev/null || break; pump; sleep 2; done
+  pgrep -x "$APP_EXE" >/dev/null && ax_log "app still running after quit" || ax_log "app quit"
   if wait_ver "$NEWV" 120; then
     install_path="installed on quit, app relaunched itself"
   else
@@ -167,5 +167,5 @@ else
   assert_served_apps update-served 180 "$LOGS/update-before/launchd.json"
   assert_mattstack_routes trusted update
 fi
-ax_log "after: app pid=$(pgrep -x mattstack | head -1) daemon pid=${after_pid:-none} bundle=$(bundle_ver)"
+ax_log "after: app pid=$(pgrep -x "$APP_EXE" | head -1) daemon pid=${after_pid:-none} bundle=$(bundle_ver)"
 finish "$([ "$fails" -eq 0 ] && echo 0 || echo 1)"

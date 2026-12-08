@@ -4,8 +4,9 @@ import { homedir } from "node:os";
 import { resolveHerdrBin } from "../agent-herdr.ts";
 import { herdrAvailable, herdrSocketPath } from "./client.ts";
 import { herdrServerEnv, loginShellEnv } from "./login-env.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
-export const HERDR_NOT_INSTALLED = "herdr isn't installed. Open mattstack Setup to install it";
+export const HERDR_NOT_INSTALLED = `herdr isn't installed. Open ${brand.displayName} Setup to install it`;
 
 const SERVER_LOG = "~/.config/herdr/herdr-server.log";
 const POLL_MS = 100;

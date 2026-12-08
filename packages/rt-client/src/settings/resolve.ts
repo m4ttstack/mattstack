@@ -61,6 +61,7 @@ import { currentStoreName, readSection, renamedHeir, storeNameStatus, worstLabel
 import { allDefs, getDef, isMigrated, validateValue, type SettingDef, type SettingScope } from "./registry-machinery.ts";
 import { checkSchema, type SchemaIssue } from "./schema.ts";
 import { listOrgs, readStore, TEAM_NAME_RE, type StoreFile } from "./stores.ts";
+import { brand } from "@mattstack/brand/names";
 
 // ─── Public types ────────────────────────────────────────────────────────────
 
@@ -335,7 +336,7 @@ function warnMultipleOrgs(orgs: string[]): void {
   if (multiOrgWarned === names) return;
   multiOrgWarned = names;
   emitSettingsWarning(
-    `rt: this machine has ${orgs.length} org clones (${names}); mattstack supports one org per machine today. Only ${orgs[0]} is read.`,
+    `rt: this machine has ${orgs.length} org clones (${names}); ${brand.displayName} supports one org per machine today. Only ${orgs[0]} is read.`,
   );
 }
 

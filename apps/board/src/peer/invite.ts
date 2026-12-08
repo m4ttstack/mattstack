@@ -1,3 +1,5 @@
+import { brand } from '@mattstack/brand/names';
+
 /** One shared redemption code path for both onboarding entry points (setup and
     the board UI join), so the relay-side identity guard covers both. */
 const INVITE_RE =
@@ -20,7 +22,7 @@ export function parseInvite(
   if (!sameOrigin(url, relayUrl))
     return {
       ok: false,
-      message: `that invite is for another switchboard; mattstack only uses ${relayUrl.replace(/\/+$/, '')}`,
+      message: `that invite is for another switchboard; ${brand.displayName} only uses ${relayUrl.replace(/\/+$/, '')}`,
     };
   return { ok: true, url, code: m[2]!.toLowerCase() };
 }

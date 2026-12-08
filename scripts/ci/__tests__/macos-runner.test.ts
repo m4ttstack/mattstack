@@ -2,7 +2,8 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
-import { type Facts, OWNER, REPO, cached, prNumbers, readFacts, refusal } from "../macos-runner.ts";
+import { type Facts, OWNER, REPO, cached, prNumbers, readFacts, readRepo, refusal } from "../macos-runner.ts";
+import { brand } from "../../../packages/brand/src/index.ts";
 import { ROOT } from "../test-scope.ts";
 
 const base = { repo: REPO, actor: OWNER, triggeringActor: OWNER };
@@ -35,6 +36,32 @@ describe("refusal", () => {
     ["a manual run", { ...base, eventName: "workflow_dispatch" }],
   ])("refuses %s", (_name, facts) => {
     expect(refusal(facts)).not.toBeNull();
+  });
+});
+
+describe("readRepo", () => {
+  test("in the checkout, the rule admits the repo the brand names", () => {
+    expect(REPO).toBe(brand.repoSlug);
+  });
+
+  test("the installed copy reads the slug install.sh wrote beside it, never the environment", () => {
+    const dir = mkdtempSync(join(tmpdir(), "macos-runner-repo-"));
+    try {
+      writeFileSync(join(dir, "repo"), "someone/renamed\n");
+      expect(readRepo(dir)).toBe("someone/renamed");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a copy with neither the slug nor a brand file admits no repo", () => {
+    const dir = mkdtempSync(join(tmpdir(), "macos-runner-repo-"));
+    try {
+      expect(readRepo(join(dir, "a", "b"))).toBe("");
+      expect(refusal({ ...pr, repo: "" }, "")).not.toBeNull();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

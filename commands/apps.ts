@@ -13,6 +13,7 @@ import { UserActionableError, userErrorPayload, failureFor, logFailureDetail } f
 import { createRealProbes, type Probes } from "../lib/setup/probes.ts";
 import { trayAppPath } from "../lib/rt-paths.ts";
 import { MATTSTACK_REGISTRAR, deckHealthyAt, readDeckApiPortFrom } from "../lib/setup/steps/deck.ts";
+import { brand } from "../packages/brand/src/index.ts";
 
 export interface AppsDeps {
   probes: Probes;
@@ -35,7 +36,7 @@ export interface AppRow {
 function fail(deps: AppsDeps, json: boolean, err: UserActionableError, refusedName?: string): never {
   logFailureDetail(err);
   if (json) deps.print(JSON.stringify(userErrorPayload(err, deps.probes.now())));
-  else if (refusedName !== undefined) out.note(out.line("refused", `rt leaves ${refusedName} alone`, "it is not one of the apps mattstack ships"));
+  else if (refusedName !== undefined) out.note(out.line("refused", `rt leaves ${refusedName} alone`, `it is not one of the apps ${brand.displayName} ships`));
   else out.fail(failureFor(err));
   return deps.exit(2);
 }
@@ -83,7 +84,7 @@ function printList(deps: AppsDeps, json: boolean, apps: AppRow[]): void {
 export async function appsList(args: string[], _ctx: CommandContext = {}, deps: AppsDeps = realAppsDeps()): Promise<void> {
   const json = args.includes("--json");
   const port = await deckPort(deps);
-  if (port === null) return fail(deps, json, new UserActionableError("deck-not-running", "deck is not running", {}, { why: "rt changes apps through deck, which mattstack.app runs.", next: `open "${trayAppPath(deps.probes.exists)}"` }));
+  if (port === null) return fail(deps, json, new UserActionableError("deck-not-running", "deck is not running", {}, { why: `rt changes apps through deck, which ${brand.bundleName("prod")} runs.`, next: `open "${trayAppPath(deps.probes.exists)}"` }));
   try {
     printList(deps, json, await listRows(deps, port));
   } catch (err) {
@@ -97,7 +98,7 @@ async function setEnabled(args: string[], deps: AppsDeps, enabled: boolean): Pro
   const verb = enabled ? "apps enable" : "apps disable";
   const name = args.find((a) => !a.startsWith("--"));
   const port = await deckPort(deps);
-  if (port === null) return fail(deps, json, new UserActionableError("deck-not-running", "deck is not running", {}, { why: "rt changes apps through deck, which mattstack.app runs.", next: `open "${trayAppPath(deps.probes.exists)}"` }));
+  if (port === null) return fail(deps, json, new UserActionableError("deck-not-running", "deck is not running", {}, { why: `rt changes apps through deck, which ${brand.bundleName("prod")} runs.`, next: `open "${trayAppPath(deps.probes.exists)}"` }));
   if (!name) {
     if (process.stdin.isTTY && !json && !process.env.RT_BATCH) {
       try {
@@ -120,7 +121,7 @@ async function setEnabled(args: string[], deps: AppsDeps, enabled: boolean): Pro
   });
   if (res.status === 404) return fail(deps, json, new UserActionableError("unknown-app", `deck has no app called ${name}`, {}, { next: "rt apps list" }));
   if (res.status === 409) {
-    return fail(deps, json, new UserActionableError("not-managed", `${name} is not one of the apps mattstack ships`), name);
+    return fail(deps, json, new UserActionableError("not-managed", `${name} is not one of the apps ${brand.displayName} ships`), name);
   }
   if (res.status < 200 || res.status >= 300) return fail(deps, json, new UserActionableError("deck-error", "deck gave an answer rt could not read", {}, { log: `deck answered ${res.status}` }));
   if (json) deps.print(JSON.stringify(envelope({ name, enabled }, deps.probes.now())));
@@ -136,7 +137,7 @@ export async function appsDisable(args: string[], _ctx: CommandContext = {}, dep
 }
 
 export function appsListBlocks(apps: AppRow[]): Block[] {
-  if (apps.length === 0) return [out.line("skipped", "No mattstack apps are registered")];
+  if (apps.length === 0) return [out.line("skipped", `No ${brand.displayName} apps are registered`)];
   return [out.table(apps.map((a) => [
     { text: a.enabled ? "on" : "off", role: a.enabled ? "running" : "off" },
     out.strong(a.name),

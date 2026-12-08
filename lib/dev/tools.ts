@@ -1,6 +1,7 @@
 import { join } from "path";
 import { UserActionableError } from "../errors.ts";
 import type { Probes } from "../setup/probes.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
 export type DevToolName = "git" | "bun" | "go" | "node";
 export interface DevPins {
@@ -18,7 +19,7 @@ export interface DevToolStatus {
 }
 
 export const NODE_FLOOR = "20.0.0";
-export const PINS_URL_BASE = "https://raw.githubusercontent.com/m4ttstack/mattstack/main";
+export const PINS_URL_BASE = `https://raw.githubusercontent.com/${brand.repoSlug}/main`;
 
 interface Spec {
   name: DevToolName;
@@ -78,7 +79,7 @@ export async function readPins(p: Probes, clone: string | null): Promise<DevPins
   if (!bun || !go) {
     throw new UserActionableError(
       "dev-pins-unreadable",
-      "rt could not read which bun and Go versions mattstack needs",
+      `rt could not read which bun and Go versions ${brand.displayName} needs`,
       {},
       { why: clone ? "The clone's package.json or ui/go.mod is missing a version." : "GitHub did not answer. Check your internet connection." },
     );

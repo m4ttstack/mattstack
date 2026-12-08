@@ -22,7 +22,7 @@ struct InviteScreenBody: View {
 
     /// rt sends none of these lines, so the screen carries P3's own copy.
     static let subtitle = "Your team admin sent it as a link or a code"
-    static let linkNote = "Opened mattstack from the invite link? It's already filled in"
+    static let linkNote = "Opened \(Brand.displayName) from the invite link? It's already filled in"
 
     var body: some View {
         FastScreen(insets: EdgeInsets(top: 40, leading: 48, bottom: 40, trailing: 48), spacing: 16) {

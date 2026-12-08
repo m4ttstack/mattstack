@@ -28,12 +28,13 @@ import { childEnv } from "../lib/subprocess.ts";
 
 import * as out from "../lib/ui/out.ts";
 import { createStepRunner } from "../lib/ui/steps.ts";
+import { brand } from "../packages/brand/src/index.ts";
 
 export async function stateBackupInit(_args: string[], _ctx: CommandContext = {}): Promise<void> {
   const resolved = new Map(BACKUP_TOOLS.map((name) => [name, findBackupTool(name)]));
   const absent = BACKUP_TOOLS.filter((name) => !resolved.get(name));
   if (absent.length > 0) {
-    out.fail({ title: `rt cannot find ${absent.join(", ")}`, why: "They ship inside mattstack.app. Reinstall the app." });
+    out.fail({ title: `rt cannot find ${absent.join(", ")}`, why: `They ship inside ${brand.bundleName("prod")}. Reinstall the app.` });
     process.exit(1);
   }
   const gitLfs = resolved.get("git-lfs")!;

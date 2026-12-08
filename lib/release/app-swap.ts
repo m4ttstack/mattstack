@@ -6,6 +6,7 @@
 import type { TrayFlavor } from "../rt-paths.ts";
 import { trayAppCandidates, trayBundleNames } from "../rt-paths.ts";
 import type { RunResult } from "../subprocess.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
 export interface AppSwapSeams {
   exec(argv: [string, ...string[]], opts?: { cwd?: string; timeoutMs?: number; env?: Record<string, string> }): Promise<RunResult>;
@@ -13,8 +14,8 @@ export interface AppSwapSeams {
 }
 
 /** Where an app goes on a Mac that has neither name installed. */
-export const PROD_APP_PATH = "/Applications/mattstack.app";
-export const DEV_APP_PATH = "/Applications/mattstack-dev.app";
+export const PROD_APP_PATH = `/Applications/${brand.bundleName("prod")}`;
+export const DEV_APP_PATH = `/Applications/${brand.bundleName("dev")}`;
 
 /** open hands its caller's environment to the app it launches; a dev app
  *  opened from an agent shell would carry NODE, npm_* and session vars. */
@@ -25,7 +26,7 @@ export function openDevApp(path: string): [string, ...string[]] {
 /** An extended regex for `pgrep -f`, anchored to the executable inside either
  *  dev bundle, wherever it is installed, so pgrep never catches an unrelated
  *  process that merely mentions the bundle path (a `tail -f` on its log, an editor). */
-export const DEV_APP_ANCHOR = "/(horsey-dev|mattstack-dev)\\.app/Contents/MacOS/";
+export const DEV_APP_ANCHOR = `/(${brand.allDevNames.join("|")})\\.app/Contents/MacOS/`;
 
 /** The flavor's installed app, under either name; the default path when neither is on disk. */
 export async function installedAppPath(seams: Pick<AppSwapSeams, "exec">, flavor: TrayFlavor): Promise<string> {

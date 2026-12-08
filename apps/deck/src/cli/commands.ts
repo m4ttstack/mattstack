@@ -2,6 +2,7 @@
 import { realpathSync } from 'fs';
 import { resolve } from 'path';
 
+import { brand } from '@mattstack/brand/names';
 import pkg from '../../package.json';
 import { apiJson, deckNotRunning } from './client.ts';
 import { configInit } from './config-init.ts';
@@ -37,7 +38,7 @@ usage:
   deck publish <name> on|off               public visibility
   deck password <name> [--clear]           password gate (prompts)
   deck access <name> off | emails a,b | domains c,d    google sign-in gate
-  deck adopt <name> [--as NEW] [--managed-by ID] [--json]   claim a user app as a mattstack product
+  deck adopt <name> [--as NEW] [--managed-by ID] [--json]   claim a user app as a ${brand.displayName} product
   deck domain                              show the bound domain, tunnel identity and edge health
   deck domain <domain> [--force]           bind your own domain (cloudflared wildcard tunnel + DNS)
   deck domain unbind [--force]             tear the edge down (tunnel, DNS record, launchd service)

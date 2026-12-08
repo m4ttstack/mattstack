@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { fakeProbes } from "../../setup/__tests__/fakes.ts";
-import { chooseDevRelease, devReleaseCandidates, devZipName, expectedSha, installDevAppFromRelease, readInstalledDevApp } from "../dev-app.ts";
+import { chooseDevRelease, devReleaseCandidates, expectedSha, installDevAppFromRelease, readInstalledDevApp } from "../dev-app.ts";
 
 const rel = (tag: string, assets: string[], extra: object = {}) => ({
   tag_name: tag,
@@ -20,13 +20,20 @@ describe("devReleaseCandidates", () => {
     ]);
     expect(devReleaseCandidates(json).map((r) => r.version)).toEqual(["2.22.0", "2.21.0"]);
   });
+
+  test("a release published under another of the product's names keeps its own dev zip name", async () => {
+    const [release] = devReleaseCandidates(JSON.stringify([rel("v2.22.0", ["horsey-dev-2.22.0.zip", "SHA256SUMS"])]));
+    expect(release).toMatchObject({ version: "2.22.0", zipName: "horsey-dev-2.22.0.zip", zipUrl: "https://dl/v2.22.0/horsey-dev-2.22.0.zip" });
+    const p = fakeProbes({ fetch: async () => ({ status: 200, headers: {}, body: "ddd  horsey-dev-2.22.0.zip\n" }) });
+    expect(await chooseDevRelease(p, [release!])).toMatchObject({ sha: "ddd" });
+  });
 });
 
 describe("expectedSha", () => {
   test("finds the file's line", () => {
     const sums = "aaa  mattstack-2.22.0.dmg\nbbb  mattstack-dev-2.22.0.zip\n";
-    expect(expectedSha(sums, devZipName("2.22.0"))).toBe("bbb");
-    expect(expectedSha(sums, devZipName("2.21.0"))).toBeNull();
+    expect(expectedSha(sums, "mattstack-dev-2.22.0.zip")).toBe("bbb");
+    expect(expectedSha(sums, "mattstack-dev-2.21.0.zip")).toBeNull();
   });
 });
 
@@ -78,7 +85,7 @@ describe("readInstalledDevApp", () => {
 });
 
 describe("installDevAppFromRelease", () => {
-  const chosen = { release: { tag: "v2.22.0", version: "2.22.0", zipUrl: "https://dl/z", sumsUrl: "https://dl/s" }, sha: "good" };
+  const chosen = { release: { tag: "v2.22.0", version: "2.22.0", zipName: "mattstack-dev-2.22.0.zip", zipUrl: "https://dl/z", sumsUrl: "https://dl/s" }, sha: "good" };
   test("a checksum mismatch stops before anything is unpacked or swapped", async () => {
     const p = fakeProbes({
       exec: (argv) => (argv[0] === "shasum" ? { code: 0, stdout: "bad  /scratch/mattstack-dev-2.22.0.zip\n", stderr: "" } : { code: 0, stdout: "", stderr: "" }),

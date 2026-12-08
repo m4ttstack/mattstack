@@ -38,6 +38,7 @@ import { readMainPointer } from "./main-pointer.ts";
 import { pickAdminToken, realReadAdminSecret, type ReadAdminSecret } from "./board-peers.ts";
 import { switchboardUrl } from "../../packages/rt-client/src/switchboard.ts";
 import { warn as warnLine, type ShownWarning } from "../ui/warn.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
 export const INVITE_TTL_DAYS = 7;
 
@@ -80,14 +81,14 @@ export function joinLink(base: string, code: string): string {
 }
 
 export function pasteBlock(code: string, opts: { link: string; teamName: string; downloadUrl?: string }): string {
-  const downloadUrl = opts.downloadUrl ?? "https://github.com/m4ttstack/mattstack/releases/latest";
+  const downloadUrl = opts.downloadUrl ?? `https://github.com/${brand.repoSlug}/releases/latest`;
   return [
-    `You have been invited to the ${opts.teamName} mattstack team.`,
+    `You have been invited to the ${opts.teamName} ${brand.displayName} team.`,
     "",
     `  ${opts.link}`,
     "",
-    "That page installs mattstack and hands the invite to the app.",
-    `Already have mattstack? Open mattstack://join/${code}, or paste this code`,
+    `That page installs ${brand.displayName} and hands the invite to the app.`,
+    `Already have ${brand.displayName}? Open ${brand.name}://join/${code}, or paste this code`,
     "into Setup -> Join a team:",
     "",
     code,
@@ -305,7 +306,7 @@ async function resolveForgeAccess(
   if (seams.readTeamLocal(p, slug).rtMayManageMembership) return seams.grantRead(p, remote, handle, token);
   return {
     access: "skipped",
-    manualSteps: [`Let mattstack give ${handle} access, then invite them again: rt team manage-membership on --team ${slug}`, ...membershipSteps(remote, handle)],
+    manualSteps: [`Let ${brand.displayName} give ${handle} access, then invite them again: rt team manage-membership on --team ${slug}`, ...membershipSteps(remote, handle)],
   };
 }
 

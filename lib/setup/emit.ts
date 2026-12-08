@@ -9,6 +9,7 @@ import * as out from "../ui/out.ts";
 import type { Block, RenderStatus } from "../ui/protocol.ts";
 import { openStep, settleBackground, type StepHandle } from "../ui/spawn.ts";
 import type { ApplyEvent, EventId, StepState } from "./contract.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
 export type Emit = (ev: ApplyEvent) => void;
 
@@ -66,7 +67,7 @@ const SKIPPED_RUN: Record<NonNullable<DoneEvent["skipped"]>, string> = {
   running: "Another update is already running",
 };
 
-const WAITING_FOR_APP = "Waiting for mattstack.app to finish this step";
+const WAITING_FOR_APP = `Waiting for ${brand.bundleName("prod")} to finish this step`;
 const SUB_LINES_KEPT = 5;
 
 // The helper paints a step's title and hint as given, so a child's escape or newline must be gone before it gets there.

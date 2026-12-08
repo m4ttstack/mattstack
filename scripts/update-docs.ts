@@ -16,8 +16,9 @@ import { writeFileSync } from "fs";
 import { parseCommit, buildReleaseNotes } from "./lib/release-notes.ts";
 import { REFERENCE_ROOT } from "./lib/docs-hand.ts";
 import { docsImpact, formatImpact } from "./lib/docs-impact.ts";
+import { brand } from "../packages/brand/src/index.ts";
 
-const REPO_URL = "https://github.com/m4ttstack/mattstack";
+const REPO_URL = `https://github.com/${brand.repoSlug}`;
 const SKILL_PATH = "skills/rt-docs/SKILL.md";
 const NOTES_FILE = "RELEASE_NOTES.md";
 
@@ -47,7 +48,7 @@ const impact = formatImpact(docsImpact(changedPaths));
 const notes = buildReleaseNotes(subjects.map(parseCommit), base || "(root)", "HEAD", REPO_URL);
 
 const agentPrompt =
-  `Read and follow ${SKILL_PATH}. Update the mattstack docs (docs.mattstack.dev) for the release covering ${base || "(root)"}..HEAD. Review these first:\n${impact}Regenerate the reference, update only the hand-written pages that changed behavior requires, leave everything staged, and do not commit.`;
+  `Read and follow ${SKILL_PATH}. Update the ${brand.displayName} docs (docs.mattstack.dev) for the release covering ${base || "(root)"}..HEAD. Review these first:\n${impact}Regenerate the reference, update only the hand-written pages that changed behavior requires, leave everything staged, and do not commit.`;
 
 if (dryRun) {
   console.log(`[dry-run] base=${base || "(root)"}  commits=${subjects.length}`);

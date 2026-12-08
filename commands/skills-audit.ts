@@ -10,6 +10,7 @@ import { lintedMarkdownFiles } from "../lib/skills/mcp-lint.ts";
 import { runCapture } from "../lib/subprocess.ts";
 import * as out from "../lib/ui/out.ts";
 import { usageFailure } from "../lib/ui/usage.ts";
+import { brand } from "../packages/brand/src/index.ts";
 
 const AUDIT_TIMEOUT_MS = 600_000;
 
@@ -20,7 +21,7 @@ export function buildAuditPrompt(paths: string[], tools: Array<{ name: string; d
   const toolList = tools.map((t) => `- ${t.name}: ${t.description}`).join("\n");
   const fileList = paths.map((p) => `- ${p}`).join("\n");
   return [
-    "You are auditing a mattstack skill pack. Agents that load these skills run in Claude Code auto mode, where every shell command a tool could have covered costs a classifier round trip or is blocked outright.",
+    `You are auditing a ${brand.displayName} skill pack. Agents that load these skills run in Claude Code auto mode, where every shell command a tool could have covered costs a classifier round trip or is blocked outright.`,
     "The mattstack MCP server publishes these tools:",
     toolList,
     "Read each file listed under Files with the Read tool (they are relative to your working directory), then report, as a Markdown list with one file:line per finding, three kinds of instruction that no pattern lint can catch:",

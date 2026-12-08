@@ -8,6 +8,7 @@
 
 import type { TrayClient } from "../daemon-client.ts";
 import { applyStepAction, row, type Action, type Row } from "./contract.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
 export interface PermissionsReply {
   fda: { status: "granted" | "denied" | "unknown"; detail?: string };
@@ -22,7 +23,7 @@ export async function fetchPermissions(tray: TrayClient): Promise<PermissionsRep
 }
 
 const RECHECK_ACTION: Action = { type: "run", label: "Re-check", verb: ["setup", "status"] };
-const NOT_RUNNING_DETAIL = "mattstack.app is not running, so permissions cannot be checked";
+const NOT_RUNNING_DETAIL = `${brand.bundleName("prod")} is not running, so permissions cannot be checked`;
 
 const FDA_SETTINGS_ACTION: Action = { type: "open-settings", label: "Open Full Disk Access Settings…", target: "fda" };
 /** Exported: rt-health.ts's tool.daemon row points at the same Login Items pane on the same not-responding path, and must not carry its own drifting copy of the label. */
@@ -59,7 +60,7 @@ function loginItemsRow(reply: PermissionsReply | null): Row {
     id: "perm.login-items",
     kind: "permission" as const,
     title: "Login Items",
-    why: "Lets mattstack.app start automatically and stay running in the background.",
+    why: `Lets ${brand.bundleName("prod")} start automatically and stay running in the background.`,
     required: true,
     recheck: "on-activate" as const,
   };
@@ -98,7 +99,7 @@ function notificationsRow(reply: PermissionsReply | null): Row {
       // Declining is an answer: macOS never asks twice, so it blocks neither Install nor Finish.
       return row({ ...base, optionalNote: "Works without this; you'll see menu-bar badges instead.", status: "needs-you", detail: "Denied", action: NOTIFICATIONS_SETTINGS_ACTION });
     default:
-      return row({ ...base, status: "skipped", detail: "Not checked: mattstack.app is not running" });
+      return row({ ...base, status: "skipped", detail: `Not checked: ${brand.bundleName("prod")} is not running` });
   }
 }
 

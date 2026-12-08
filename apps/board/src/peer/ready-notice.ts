@@ -1,5 +1,6 @@
 import { Database } from 'bun:sqlite';
 
+import { brand } from '@mattstack/brand/names';
 import type { StepOutcome } from '../ready-actions.ts';
 import { getStateDb, persistOrWarn, runCriticalWrite } from '../state/index.ts';
 import {
@@ -156,7 +157,7 @@ export function sendReadyNotice(
     enrolled: deps.enrolled,
   });
   if (recipients.length === 0)
-    return { ok: true, note: 'no teammates on mattstack' };
+    return { ok: true, note: `no teammates on ${brand.displayName}` };
   const now = deps.now ?? Date.now();
   for (const d of readyNoticeEnvelopes(
     recipients,

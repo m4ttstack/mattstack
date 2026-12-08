@@ -1,0 +1,7 @@
+# Lines kept on purpose: path:trimmed line text. A # line above an entry says why.
+# the docs site's domain routes
+sites/docs/wrangler.jsonc:"pattern": "docs.horsey.dev",
+# the app's URL scheme, which an invite link opens; the app registers every name in allNames, so keep a renamed-away name in previousNames while old invite pages can still be open
+sites/home/join/join.js:return "mattstack://join/" + code;
+# the Cloudflare Pages project the home site deploys to
+sites/home/package.json:"deploy": "bash build.sh && wrangler pages deploy dist --project-name mattstack-dev"

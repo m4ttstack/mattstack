@@ -13,6 +13,7 @@
  */
 
 import { findBundledTool, type Which } from "../bundled-tool.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
 export const BACKUP_TOOLS = ["age", "zstd", "git-lfs"] as const;
 export type BackupTool = (typeof BACKUP_TOOLS)[number];
@@ -26,5 +27,5 @@ export function findBackupTool(name: BackupTool, which?: Which): string | null {
 export function requireBackupTool(name: BackupTool, which?: Which): string {
   const found = findBackupTool(name, which);
   if (found) return found;
-  throw new Error(`${name} not found. It ships inside mattstack.app; reinstall the app`);
+  throw new Error(`${name} not found. It ships inside ${brand.bundleName("prod")}; reinstall the app`);
 }

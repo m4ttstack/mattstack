@@ -10,6 +10,7 @@ import { walkTree } from "./lib/docs-walk.ts";
 import { renderPage, type RenderOpts } from "./lib/docs-render.ts";
 import { cleanGenerated } from "./lib/docs-clean.ts";
 import { REFERENCE_ROOT, HAND_WRITTEN_REFERENCE } from "./lib/docs-hand.ts";
+import { brand } from "../packages/brand/src/index.ts";
 
 const args = process.argv.slice(2);
 const dryRun = args.includes("--dry-run");
@@ -26,7 +27,7 @@ const opts: RenderOpts = {
   common: { flags: COMMON_FLAGS, href: "/rt/guides/common-flags" },
   sourceBase:
     process.env.RT_DOCS_SOURCE_BASE ??
-    "https://github.com/m4ttstack/mattstack/blob/main/",
+    `https://github.com/${brand.repoSlug}/blob/main/`,
   hasPartial: (rel) => existsSync(join(PARTIALS_DIR, `${rel}.mdx`)),
 };
 

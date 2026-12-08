@@ -26,11 +26,12 @@ import { isOrgAdmin, roleOf } from "../packages/rt-client/src/settings/org-roles
 import { ORG_STORE_REL } from "../packages/rt-client/src/settings/paths.ts";
 import { parseStoreText } from "../packages/rt-client/src/settings/stores.ts";
 import { ConversionRefusal, cloneRoot } from "./lib/org-conversion.ts";
+import { brand } from "../packages/brand/src/index.ts";
 
 const USAGE = "bun scripts/move-pointer-to-root.ts <clone-dir> --admin <username> --phase add|drop [--members-confirmed] [--write]";
 const MAIN_REF = "refs/rt-pointer/main";
 const FALLBACK_BRANCH = "mattstack-root-pointer";
-const COMMIT_MESSAGE = { add: "mattstack: point at the org's data from .mattstack.jsonc", drop: "mattstack: drop the old mattstack/mattstack.jsonc pointer" } as const;
+const COMMIT_MESSAGE = { add: `${brand.name}: point at the org's data from .mattstack.jsonc`, drop: `${brand.name}: drop the old mattstack/mattstack.jsonc pointer` } as const;
 
 type Phase = "add" | "drop";
 

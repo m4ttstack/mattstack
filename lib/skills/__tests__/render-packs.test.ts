@@ -67,7 +67,7 @@ describe("renderHuskPacks", () => {
   test("a missing mattstack is reported for each husk pack", async () => {
     const w = world();
     writeFile(join(w.home, ".claude", "plugins", "installed_plugins.json"), registry(join(w.home, "nowhere")));
-    expect(await renderHuskPacks(w.p, { roots: w.roots })).toEqual([{ pack: "widgets", ok: false, detail: "mattstack isn't installed on this Mac" }]);
+    expect(await renderHuskPacks(w.p, { roots: w.roots })).toEqual([{ pack: "widgets", ok: false, detail: "the mattstack plugin isn't installed on this Mac" }]);
   });
 
   test("the plugin list is the caller's, and a listing that fails is reported for each husk pack", async () => {

@@ -1,0 +1,55 @@
+# Lines kept on purpose: path:trimmed line text. A # line above an entry says why.
+# the mattstack plugin and its binding prefix
+apps/board/scripts/sync-resolvers.sh:echo "synced $target from mattstack $version"
+apps/board/skills-src/doctor/scripts/resolve-args.sh:BINDINGS_JSON=$(printf '%s' "$MANIFEST_JSON" | jq -c --arg s "$WRAPPER_NAME" '.bindings[$s] // .bindings["mattstack:" + $s] // {}')
+apps/board/skills-src/respond/scripts/resolve-args.sh:BINDINGS_JSON=$(printf '%s' "$MANIFEST_JSON" | jq -c --arg s "$WRAPPER_NAME" '.bindings[$s] // .bindings["mattstack:" + $s] // {}')
+apps/board/skills-src/review/scripts/resolve-args.sh:BINDINGS_JSON=$(printf '%s' "$MANIFEST_JSON" | jq -c --arg s "$WRAPPER_NAME" '.bindings[$s] // .bindings["mattstack:" + $s] // {}')
+apps/board/skills/doctor/scripts/resolve-args.sh:BINDINGS_JSON=$(printf '%s' "$MANIFEST_JSON" | jq -c --arg s "$WRAPPER_NAME" '.bindings[$s] // .bindings["mattstack:" + $s] // {}')
+apps/board/skills/respond/scripts/resolve-args.sh:BINDINGS_JSON=$(printf '%s' "$MANIFEST_JSON" | jq -c --arg s "$WRAPPER_NAME" '.bindings[$s] // .bindings["mattstack:" + $s] // {}')
+apps/board/skills/review/scripts/resolve-args.sh:BINDINGS_JSON=$(printf '%s' "$MANIFEST_JSON" | jq -c --arg s "$WRAPPER_NAME" '.bindings[$s] // .bindings["mattstack:" + $s] // {}')
+# a skill layer that names the mattstack plugin's defaults
+apps/console/src/app/wiring/blocks/BuiltFromTable.tsx:mattstack: 'gray',
+apps/console/src/app/wiring/blocks/PropBox.tsx:segment.color === 'mattstack' ? 'mattstack' : segment.layer,
+apps/console/src/app/wiring/blocks/PropBox.tsx:if (segment.color === 'mattstack')
+apps/console/src/app/wiring/blocks/PropBox.tsx:{prop.merge === 'replace' && segment.color !== 'mattstack' && (
+apps/console/src/app/wiring/blocks/PropBox.tsx:{`replaces mattstack's default${prop.default ? '' : ' (none)'}`}
+apps/console/src/app/wiring/blocks/model/blockFacts.ts:boards name them; mattstack's own value stays `default`. */
+apps/console/src/app/wiring/blocks/model/blockView.ts:n + prop.values.filter(value => value.color !== 'mattstack').length,
+apps/console/src/app/wiring/blocks/model/brief.ts:"Change mattstack's text: mattstack:editing-skills",
+apps/console/src/app/wiring/blocks/model/headingTree.ts:: [{ layer: 'default', color: 'mattstack', prop: null, text }],
+apps/console/src/app/wiring/blocks/model/history.ts:layer: 'mattstack' | 'org' | 'team';
+apps/console/src/app/wiring/blocks/model/history.ts:: (owner.kind === 'pack' ? pack : owner.name) === 'mattstack'
+apps/console/src/app/wiring/blocks/model/history.ts:? 'mattstack'
+apps/console/src/app/wiring/blocks/model/layers.ts:const ROLE_ORDER: LayerColor[] = ['mattstack', 'org', 'team'];
+apps/console/src/app/wiring/blocks/model/layers.ts:role === 'mattstack'
+apps/console/src/app/wiring/blocks/model/layers.ts:.filter(layer => layer.color !== 'mattstack')
+apps/console/src/server/blocksPayload.ts:export type LayerColor = 'mattstack' | 'org' | 'team';
+apps/console/src/server/stageDoc.ts:...tokens.filter(t => t.pack !== 'mattstack'),
+apps/console/src/server/stageDoc.ts:...tokens.filter(t => t.pack === 'mattstack'),
+# the board section's key
+apps/deck/core/board/AppsTable.tsx:(mattstack / your apps / strays) lines up down the page: `.apps-grid`
+apps/deck/core/board/Board.tsx:{section.key === 'mattstack' && data.devMode && (
+apps/deck/core/board/Board.tsx:{section.key === 'mattstack' && (
+apps/deck/core/board/useBoardState.ts:const rows = sectionsOf(data).find(s => s.key === 'mattstack')?.rows ?? [];
+# the .mattstack host and its routes
+apps/deck/core/discover.ts:export const MATTSTACK_TLD = 'mattstack';
+apps/deck/src/api/register.ts:error: `mattstack route reconcile failed: ${String(err).slice(0, 200)}`,
+apps/deck/src/api/tld-reconcile.ts:but "user") are mattstack products and get a name.mattstack route
+apps/deck/src/live/test-kit.ts:tlds: () => ['localhost', 'mattstack'],
+apps/deck/src/main.ts:console.error('mattstack-tld reconcile failed:', err);
+apps/deck/src/registry/bootstrap.ts:if (!opts.tlds.includes('mattstack'))
+# a block comment line, not copy
+apps/deck/core/board/logic.ts:as opposed to a user-added app. These get the mattstack section and icons. */
+apps/deck/core/localhost-redirect.ts:<name>.mattstack that app-server gives every supervised mattstack app. */
+# invented mock content for the chat demo server
+apps/chat/src/server/fixtures.ts:title: 'Boxscore mattstack integration',
+apps/chat/src/server/fixtures.ts:body: '@here Release-relevant, for whoever cuts 2.8.1: the first GUI create walkthrough of mattstack.app on a clean macOS 26 guest is green end to end tonight. Nothing tagged; Matt holds the tag.',
+# settings key prefixes (mattstack.*)
+apps/console/src/app/settings/groups.ts:(/^(mattstack|setup|claude|skills|superpowers|telemetry)\./.test(key) &&
+# the wiring map's layer key, matched against data attributes
+apps/console/src/app/wiring/blocks/blocks.module.css:.swatch[data-fill='mattstack'],
+apps/console/src/app/wiring/blocks/blocks.module.css:.segment[data-layer='mattstack'],
+apps/console/src/app/wiring/blocks/blocks.module.css:.square[data-fill='mattstack'],
+apps/console/src/app/wiring/blocks/blocks.module.css:.stripBar[data-layer='mattstack'] {
+# the mattstack section's key; its title reads the brand
+apps/deck/core/board/logic.ts:out.push({ key: 'mattstack', title: brand.displayName, rows: mattstack });

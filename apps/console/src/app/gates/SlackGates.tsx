@@ -8,6 +8,7 @@ import {
   ThemeIcon,
 } from '@mattstack/app-kit/core';
 import { Icon } from '@mattstack/app-kit/icons';
+import { brand } from '@mattstack/brand/names';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSearch } from 'wouter';
 
@@ -31,7 +32,7 @@ type Decision = 'approve' | 'decline';
 function originLine(view: SlackGateView, trigger: string): string | null {
   const origin = view.origin;
   if (!origin) return null;
-  if (origin.from === 'app') return 'Asked for help from mattstack';
+  if (origin.from === 'app') return `Asked for help from ${brand.displayName}`;
   if (origin.from === 'teammate') return `Teammate asked with ${trigger}`;
   if (origin.from === 'pane') return `From pane ${origin.pane}`;
   return `From ${origin.handle}`;

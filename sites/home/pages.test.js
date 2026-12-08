@@ -42,3 +42,33 @@ test("assets/horsey.css matches brand/horsey/tokens.json", () => {
   assert.equal(dark["font-sans"], tokens.type.families.sans);
   for (const t of [...tokens.spacing.tokens, ...tokens.radius.tokens]) assert.equal(dark[t.name], t.value, `--${t.name}`);
 });
+
+// build.sh fills the brand's names into the pages; asset files keep the asset set's name.
+test("the built pages name the brand, and no other name outside asset paths", () => {
+  const { execFileSync } = require("node:child_process");
+  const { mkdtempSync, rmSync } = require("node:fs");
+  const { tmpdir } = require("node:os");
+  const brand = JSON.parse(readFileSync(join(__dirname, "../../brand/brand.json"), "utf8"));
+  const others = [...(brand.previousNames ?? []), ...(brand.nextNames ?? [])].filter((n) => n !== brand.name);
+  const out = mkdtempSync(join(tmpdir(), "home-build-"));
+  try {
+    execFileSync("bash", [join(__dirname, "build.sh"), out], { stdio: "pipe" });
+    const filled = {
+      "index.html": `<title>${brand.displayName}</title>`,
+      "join/index.html": `<title>Join ${brand.displayName}</title>`,
+      "holding/index.html": `<title>${brand.displayName}</title>`,
+      "join/app.js": `Install ${brand.displayName}, open it`,
+    };
+    for (const [page, slot] of Object.entries(filled)) {
+      const text = readFileSync(join(out, page), "utf8");
+      assert.ok(text.includes(slot), `${page} has ${slot}`);
+      assert.doesNotMatch(text, /@@[A-Z_]+@@/, `${page} has an unfilled placeholder`);
+      // Domains, repo slugs and asset paths are identities a rebrand keeps.
+      let prose = text.replace(/https?:\/\/[^\s"'`)]+/g, "").replace(/\/(assets|img)\/[\w.-]+/g, "");
+      for (const repo of [brand.repo.name, ...(brand.previousRepos ?? [])]) prose = prose.replaceAll(`${brand.repo.owner}/${repo}`, "");
+      for (const name of others) assert.doesNotMatch(prose, new RegExp(name, "i"), `${page} names ${name}`);
+    }
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
+});

@@ -11,6 +11,7 @@ import { GIT_FLOOR, gitBelowFloor, parseGitVersion } from "../git-floor.ts";
 import { readMacosVersion } from "../macos-version.ts";
 import { memberPath } from "../member-path.ts";
 import type { Probes } from "../probes.ts";
+import { brand } from "../../../packages/brand/src/index.ts";
 
 const CLT_INSTALL_ACTION: Action = { type: "install", label: "Install…", tool: "apple-clt", via: "apple-clt" };
 const CLT_UPDATE_ACTION: Action = { ...CLT_INSTALL_ACTION, label: "Update…" };
@@ -24,7 +25,7 @@ const RC_FILE_DISPLAY = "~/.zshenv";
 const RECHECK_ACTION: Action = { type: "run", label: "Re-check", verb: ["setup", "status"] };
 
 async function macosVersionRow(p: Probes): Promise<Row> {
-  const base = { id: "tool.macos", kind: "tool" as const, title: "macOS version", why: "rt and mattstack.app require macOS 14 or newer.", required: true };
+  const base = { id: "tool.macos", kind: "tool" as const, title: "macOS version", why: `rt and ${brand.bundleName("prod")} require macOS 14 or newer.`, required: true };
   const macos = await readMacosVersion(p);
 
   // A failed/unreachable sw_vers means "couldn't determine", not "determined
@@ -68,7 +69,7 @@ async function archRow(p: Probes): Promise<Row> {
     id: "tool.arch",
     kind: "tool" as const,
     title: "Processor",
-    why: "mattstack runs on Apple silicon and Intel Macs.",
+    why: `${brand.displayName} runs on Apple silicon and Intel Macs.`,
     required: true,
   };
   const res = await p.exec(["uname", "-m"]);

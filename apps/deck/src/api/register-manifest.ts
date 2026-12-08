@@ -1,6 +1,7 @@
 import { statSync } from 'fs';
 import { isAbsolute } from 'path';
 
+import { brand } from '@mattstack/brand/names';
 import {
   readDeckManifest,
   resolveServeShape,
@@ -127,7 +128,7 @@ export async function applyManifest(
     (manifest.name === PLATFORM_NAME || manifest.name === LEGACY_PLATFORM_NAME)
   ) {
     const error = (await drivers.deckOwner?.helperOwned())
-      ? 'deck has no self record to link, and `deck setup` will not write one while the mattstack app owns deck'
+      ? `deck has no self record to link, and \`deck setup\` will not write one while the ${brand.displayName} app owns deck`
       : 'run deck setup first; the platform registers itself';
     return { status: 400, body: { error } };
   }

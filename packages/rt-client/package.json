@@ -65,6 +65,7 @@
   },
   "dependencies": {
     "@cfworker/json-schema": "^4.1.1",
+    "@mattstack/brand": "workspace:*",
     "@dicebear/core": "9.4.2",
     "@dicebear/personas": "9.4.2",
     "@hono/zod-openapi": "catalog:",

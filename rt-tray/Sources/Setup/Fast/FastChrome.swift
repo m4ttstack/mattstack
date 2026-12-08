@@ -1,3 +1,4 @@
+import MattstackCore
 import SwiftUI
 
 private struct FastDrawsLightsKey: EnvironmentKey {
@@ -39,7 +40,7 @@ struct FastTitleBar: View {
                 .padding(.trailing, 16)
                 .accessibilityHidden(true)
             }
-            Text("mattstack").font(.system(size: 13, weight: .semibold)).foregroundColor(FastTheme.textSecondary)
+            Text(Brand.displayName).font(.system(size: 13, weight: .semibold)).foregroundColor(FastTheme.textSecondary)
             Spacer(minLength: 8)
             if let step {
                 Text(step).font(.system(size: 11)).foregroundColor(FastTheme.textTertiary)

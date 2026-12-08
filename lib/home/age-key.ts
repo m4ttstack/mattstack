@@ -18,6 +18,7 @@
 import { testRunSignal } from "../../packages/rt-client/src/test-isolation.ts";
 import { resolveBundledTool } from "../bundled-tool.ts";
 import * as out from "../ui/out.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
 export interface AgeExecResult {
   code: number;
@@ -272,7 +273,7 @@ export class AgeKeyAbsentError extends Error {}
 
 const EXPORT_WARNING = [
   "############################################################",
-  "# rt home key export — mattstack age private key",
+  `# rt home key export: ${brand.displayName} age private key`,
   "#",
   "# WARNING: this decrypts every secret in the home repo. It",
   "# lives only in the keychain and is never written to a file —",

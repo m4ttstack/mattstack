@@ -1,11 +1,11 @@
 #!/bin/bash
 set -euo pipefail
 
-# ─── mattstack.app build ─────────────────────────────────────────────────────
+# ─── the app bundle build ─────────────────────────────────────────────────────
 # Usage:
 #   ./build.sh            debug: swift build only, no bundle
-#   ./build.sh release    mattstack.app (prod)
-#   ./build.sh dev        mattstack-dev.app (dev; Contents/MacOS/rt is the source-runner shim)
+#   ./build.sh release    the prod bundle, named by the brand
+#   ./build.sh dev        the dev bundle (Contents/MacOS/rt is the source-runner shim)
 #   ./build.sh install    release + copy to /Applications + launch
 #
 # Env: RT_DAEMON_BIN RT_VSIX RT_SKILL_BLOCKS_VSIX RT_VERSION RT_REQUIRE_DEPS SPARKLE_PUBLIC_ED_KEY RT_BUILD_TOOL
@@ -13,7 +13,7 @@ set -euo pipefail
 #      Swift built for arm64 and x86_64; RT_DAEMON_BIN and RT_UI_BIN must be universal too)
 #      RT_SANDBOX_PRESIGN (sandboxed dev gates only — never CI, never a real release)
 #
-# The bundle id, daemon label, and display name live ONLY here; Info.plist is a
+# The bundle id and daemon label live ONLY here, the names in the brand; Info.plist is a
 # sed template and the LaunchAgent plists come from scripts/render-launchagents.sh.
 # The tray binary comes from xcodebuild (when Xcode + project.yml exist) or
 # swift build; both feed the SAME assemble + sign path, so the bundle contract
@@ -33,17 +33,22 @@ case "$MODE" in
     *) echo "  ✗ Unknown mode: $MODE (expected debug|release|dev|install)" >&2; exit 1 ;;
 esac
 
+# APP_NAME is the executable and process name, and the Xcode scheme and product:
+# an identity that never changes on a rename. The bundle's file name, its
+# display name, URL schemes and feed come from the brand (rt-tray/brand-env.sh).
 if [ "$IS_DEV" = true ]; then
-    APP_NAME="mattstack-dev"; DISPLAY_NAME="mattstack-dev"
+    APP_NAME="mattstack-dev"
     BUNDLE_ID="com.mattstack.app.dev"; DAEMON_LABEL="com.mattstack.daemon.dev"
     SCHEME="mattstack-dev"
 else
-    APP_NAME="mattstack"; DISPLAY_NAME="mattstack"
+    APP_NAME="mattstack"
     BUNDLE_ID="com.mattstack.app"; DAEMON_LABEL="com.mattstack.daemon"
     SCHEME="mattstack"
 fi
+# shellcheck source=brand-env.sh
+source "$SCRIPT_DIR/brand-env.sh" "$([ "$IS_DEV" = true ] && echo dev || echo prod)"
 
-APP_BUNDLE="$SCRIPT_DIR/$APP_NAME.app"
+APP_BUNDLE="$SCRIPT_DIR/$BUNDLE_NAME.app"
 CONTENTS="$APP_BUNDLE/Contents"
 DEPS_ARCH="${RT_DEPS_ARCH:-arm64}"
 case "$DEPS_ARCH" in
@@ -60,7 +65,6 @@ else
 fi
 # --show-bin-path differs once --arch is passed (.build/apple/Products/Release).
 swift_release_bin() { swift build -c release "${SWIFT_ARCH_FLAGS[@]+"${SWIFT_ARCH_FLAGS[@]}"}" --show-bin-path; }
-SU_FEED_URL="https://github.com/m4ttstack/mattstack/releases/latest/download/appcast.xml"
 ENTITLEMENTS_JIT="$REPO_DIR/scripts/entitlements.plist"
 
 # Anchored at both ends: "2.8.0-rc1" must not silently pass as "2.8.0" and
@@ -94,7 +98,7 @@ split_tsv() {
 if [ -z "${RT_BUILD_TOOL:-}" ]; then
     if xcodebuild -version >/dev/null 2>&1 && [ -f "$SCRIPT_DIR/project.yml" ]; then RT_BUILD_TOOL=xcode; else RT_BUILD_TOOL=swift; fi
 fi
-echo "  Building $APP_NAME ($MODE) with $RT_BUILD_TOOL..."
+echo "  Building $BUNDLE_NAME ($MODE) with $RT_BUILD_TOOL..."
 
 XCODE_APP=""
 if [ "$RT_BUILD_TOOL" = xcode ]; then
@@ -157,7 +161,7 @@ for asset in AppIcon.icns AppIcon-dev.icns Resources/horsey-menubar.png Resource
 done
 
 # ─── Assemble ────────────────────────────────────────────────────────────────
-echo "  Assembling $APP_NAME.app..."
+echo "  Assembling $BUNDLE_NAME.app..."
 rm -rf "$APP_BUNDLE"
 if [ -n "$XCODE_APP" ]; then
     ditto "$XCODE_APP" "$APP_BUNDLE"
@@ -423,8 +427,10 @@ echo "  ✓ LaunchAgent plists ($DAEMON_LABEL.plist, ${DAEMON_LABEL/daemon/deck}
 
 # ─── Info.plist: identity (template) + version + Sparkle keys ─────────────────
 INFO="$CONTENTS/Info.plist"
+URL_SCHEME_STRINGS="$(printf '<string>%s</string>' $URL_SCHEMES)"
 sed -e "s/@@APP_NAME@@/$APP_NAME/g" -e "s/@@BUNDLE_ID@@/$BUNDLE_ID/g" \
     -e "s/@@DISPLAY_NAME@@/$DISPLAY_NAME/g" -e "s/@@DAEMON_LABEL@@/$DAEMON_LABEL/g" \
+    -e "s|@@URL_SCHEMES@@|$URL_SCHEME_STRINGS|" -e "s|@@SU_FEED_URL@@|$SU_FEED_URL|" \
     "$SCRIPT_DIR/Info.plist" > "$INFO"
 # The template already declares LSMinimumSystemVersion, CFBundleURLTypes and the
 # SU* keys; PlistBuddy "Add" fails on an existing key, so every write below goes
@@ -622,13 +628,17 @@ codesign --verify --strict "$APP_BUNDLE" 2>/dev/null && echo "  ✓ Signature ve
 # ─── Install ─────────────────────────────────────────────────────────────────
 if [ "$MODE" = "install" ]; then
     INSTALL_DIR="/Applications"
-    if pkill -f "$APP_NAME.app/Contents/MacOS/$APP_NAME" 2>/dev/null; then
-        for _ in $(seq 1 20); do pgrep -f "$APP_NAME.app/Contents/MacOS/$APP_NAME" >/dev/null 2>&1 || break; sleep 0.1; done
+    # Quits this flavor's tray under any of its names, since a running one
+    # holds the flavor's socket and the new tray would refuse to start beside
+    # it. Replaces only the current name's bundle on disk.
+    TRAY_PROCESS="$(brand_process_pattern "$APP_NAME")"
+    if pkill -f "$TRAY_PROCESS" 2>/dev/null; then
+        for _ in $(seq 1 20); do pgrep -f "$TRAY_PROCESS" >/dev/null 2>&1 || break; sleep 0.1; done
     fi
-    rm -rf "$INSTALL_DIR/$APP_NAME.app"
-    ditto "$APP_BUNDLE" "$INSTALL_DIR/$APP_NAME.app"
-    echo "  ✓ Installed to $INSTALL_DIR/$APP_NAME.app"
-    /usr/bin/env -i /usr/bin/open "$INSTALL_DIR/$APP_NAME.app"
+    rm -rf "$INSTALL_DIR/$BUNDLE_NAME.app"
+    ditto "$APP_BUNDLE" "$INSTALL_DIR/$BUNDLE_NAME.app"
+    echo "  ✓ Installed to $INSTALL_DIR/$BUNDLE_NAME.app"
+    /usr/bin/env -i /usr/bin/open "$INSTALL_DIR/$BUNDLE_NAME.app"
 fi
 echo ""
 echo "  Done."

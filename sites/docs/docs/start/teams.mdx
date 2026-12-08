@@ -72,9 +72,9 @@ rt team members drop dev3 --from gadgets
 
 ## Team directory
 
-The team directory tells every horsey app which Slack channels and Linear team belong to each team. It is one org setting, `mattstack.directory`, and only an org admin can change it.
+The team directory tells every mattstack app which Slack channels and Linear team belong to each team. It is one org setting, `mattstack.directory`, and only an org admin can change it.
 
-List every team the apps should know about, including teams that do not use horsey. A name that matches one of your org's teams is that team; any other name is a team outside horsey.
+List every team the apps should know about, including teams that do not use mattstack. A name that matches one of your org's teams is that team; any other name is a team outside mattstack.
 
 ```json
 {
@@ -387,7 +387,7 @@ Until then their clone keeps the old folder name and everything keeps working. T
 
 ### Moving from the old folder
 
-Older versions of horsey kept the org under `~/.mattstack/teams/<org>/`. The first setup check after an update moves it to `~/.mattstack/orgs/<org>/`, along with rt's record of it, the repo list and the Claude marketplace that serves your packs. Nothing in the org repo changes. The move cannot run while the clone has uncommitted changes to tracked files or a rebase in progress. Untracked files move with the folder. When the move is blocked, the setup check's notification and the output of `rt setup update --force` say what is in the way. The **Org folder** row only says the folder has not moved yet. Fix it and run `rt setup update --force`.
+Older versions of mattstack kept the org under `~/.mattstack/teams/<org>/`. The first setup check after an update moves it to `~/.mattstack/orgs/<org>/`, along with rt's record of it, the repo list and the Claude marketplace that serves your packs. Nothing in the org repo changes. The move cannot run while the clone has uncommitted changes to tracked files or a rebase in progress. Untracked files move with the folder. When the move is blocked, the setup check's notification and the output of `rt setup update --force` say what is in the way. The **Org folder** row only says the folder has not moved yet. Fix it and run `rt setup update --force`.
 
 ## Forge access
 
@@ -432,7 +432,8 @@ Setup installs your team's pack and turns it on: joining the team is the consent
 
 ### A pack that needs a newer app
 
-A pack can need a newer horsey app than the one on your Mac. When it does, rt holds the pack back: if you already have it, you keep your installed version, and if you don't, nothing is installed. The `mattstack` plugin is held the same way. The pack's row in `rt setup status` (the **Claude plugins** row, for the `mattstack` plugin) says so:
+A pack can need a newer mattstack app than the one on your Mac. When it does, rt holds the pack back: if you already have it, you keep your installed version, and if you don't, nothing is installed.
+The `mattstack` plugin is held the same way. The pack's row in `rt setup status` (the **Claude plugins** row, for the `mattstack` plugin) says so:
 
 > widgets 0.11.0 needs a newer mattstack app (engine 0.31.0 or later). Update the app when it's offered.
 
@@ -444,11 +445,11 @@ The row has no button, and it never holds up setup. Once you update the app, the
 
 An org admin can require a tool for every team in `org/requirements.jsonc` in the org repo. Setup reads it alongside each team pack's own requirements. When the org and a team both name a tool, the team's entry wins, and a team pack can leave out an org tool with `excludeOrg`.
 
-When a new required tool lands on a Mac that already finished setup, horsey sends one notification, once the tool has read missing on two pulls in a row. Opening setup shows a short tools screen to install it, and **Done** closes it. A broken org file never blocks setup: it shows as a row under **Setup status**.
+When a new required tool lands on a Mac that already finished setup, mattstack sends one notification, once the tool has read missing on two pulls in a row. Opening setup shows a short tools screen to install it, and **Done** closes it. A broken org file never blocks setup: it shows as a row under **Setup status**.
 
 ### How a tool installs
 
-A tool's `install` says how a member gets it. `install.download` pins the binary for each kind of Mac, and the tool's row gets a one-click **Install**: horsey downloads the file, refuses it unless its sha256 matches, and puts the tool in `~/.local/bin`. `install.url` is a page the member opens to install it by hand.
+A tool's `install` says how a member gets it. `install.download` pins the binary for each kind of Mac, and the tool's row gets a one-click **Install**: mattstack downloads the file, refuses it unless its sha256 matches, and puts the tool in `~/.local/bin`. `install.url` is a page the member opens to install it by hand.
 
 ```jsonc
 {
@@ -474,7 +475,7 @@ rt team pull
 
 Asks the daemon to pull the org clone immediately instead of waiting for its periodic pull. When the pull moves HEAD, your team's pack converges exactly as above.
 
-`rt skills sync` is for a pack's author: it pulls the pack and engine checkouts, recompiles and pushes a new version when the compiled skills have drifted, and updates the installed plugins. Installed packs come from what is committed on the org's data branch, so an edit you have not committed there never reaches a session; try it with `claude --plugin-dir <pack folder>`. When the horsey engine is installed from its marketplace rather than a local checkout, sync first updates that installed copy from its marketplace, stops if the update fails, and compiles the pack against it. When the engine on main needs a newer app than yours, sync stops and tells you to update the app first.
+`rt skills sync` is for a pack's author: it pulls the pack and engine checkouts, recompiles and pushes a new version when the compiled skills have drifted, and updates the installed plugins. Installed packs come from what is committed on the org's data branch, so an edit you have not committed there never reaches a session; try it with `claude --plugin-dir <pack folder>`. When the mattstack engine is installed from its marketplace rather than a local checkout, sync first updates that installed copy from its marketplace, stops if the update fails, and compiles the pack against it. When the engine on main needs a newer app than yours, sync stops and tells you to update the app first.
 
 ## Quick reference
 

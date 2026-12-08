@@ -14,6 +14,7 @@ import {
   UnstyledButton,
 } from '@mattstack/app-kit/core';
 import { Icon } from '@mattstack/app-kit/icons';
+import { brand } from '@mattstack/brand/names';
 
 import { agentState, paneLocation, stateLine } from './agent-state';
 import { HandleAvatar } from './AgentName';
@@ -267,8 +268,8 @@ export function NewSlackChatDialog({
       <Stack gap="xxl">
         <Text size="md" className={classes.lede}>
           Let {name} chat with a teammate to provide support or gather info on
-          bugs or feature requests for mattstack. Messages are sent under your
-          Slack account with a prefix.
+          bugs or feature requests for {brand.displayName}. Messages are sent
+          under your Slack account with a prefix.
         </Text>
         <Stack gap={6} className={classes.search}>
           {picked ? (

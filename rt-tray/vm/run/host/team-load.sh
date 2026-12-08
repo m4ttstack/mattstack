@@ -9,6 +9,7 @@
 # code-<handle>.txt and are never echoed.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"; source "$HERE/../../lib/common.sh"
+vm_need_brand
 VM="${1:?owner vm}"; FIX="${2:?fixture dir}"; shift 2
 SLUG=vmtest; HANDLES=""; OUT="$PWD"; RT_BIN="$VM_ROOT/../../dist/rt"
 while [ $# -gt 0 ]; do case "$1" in
@@ -26,9 +27,9 @@ rm -f "$TGZ"
 
 # One guest-side script: unlock the keychain for the ssh session, apply the
 # fixture to the team clone, publish, mint. jq is the bundle's own.
-vm_ssh "$VM_TESTER_USER" "$VM" "SLUG='$SLUG' HANDLES='$HANDLES' VM_TESTER_PASS='$VM_TESTER_PASS' bash -s" <<'GUEST'
+vm_ssh "$VM_TESTER_USER" "$VM" "SLUG='$SLUG' HANDLES='$HANDLES' VM_TESTER_PASS='$VM_TESTER_PASS' BRAND_APP='$BRAND_APP' bash -s" <<'GUEST'
 set -euo pipefail
-export PATH="$HOME/.local/bin:/Applications/mattstack.app/Contents/Helpers:/usr/bin:/bin:/usr/sbin:/sbin"
+export PATH="$HOME/.local/bin:/Applications/$BRAND_APP/Contents/Helpers:/usr/bin:/bin:/usr/sbin:/sbin"
 RT=/tmp/rt-new; chmod +x "$RT"
 security unlock-keychain -p "$VM_TESTER_PASS" "$HOME/Library/Keychains/login.keychain-db"
 TEAM="$HOME/.mattstack/orgs/$SLUG"; [ -d "$TEAM/.git" ] || { echo "no team clone at $TEAM" >&2; exit 1; }

@@ -1,10 +1,12 @@
+import { brand } from '@mattstack/brand/names';
+
 const BG = '#161224';
 const FG = '#FF6B9D';
 
 export interface MattstackMarkProps {
   /** Rendered svg side in px. @default 28 */
   size?: number;
-  /** Accessible name / tooltip title. @default 'mattstack' */
+  /** Accessible name / tooltip title. @default brand.displayName */
   title?: string;
   /** Render as a decorative image: `aria-hidden`, no role/name/title. @default false */
   decorative?: boolean;
@@ -19,7 +21,7 @@ export interface MattstackMarkProps {
  */
 export function MattstackMark({
   size = 28,
-  title = 'mattstack',
+  title = brand.displayName,
   decorative = false,
 }: MattstackMarkProps) {
   return (

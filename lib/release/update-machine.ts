@@ -25,6 +25,7 @@ import {
 } from "./app-swap.ts";
 import { publishDevApp } from "./dev-publish.ts";
 import { packageEditorExtensions } from "./editor-extensions.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
 export type LegId = "prod-app" | "dev-bundle" | "dev-publish" | "checkout-sync" | "daemon" | "served-suite" | "verify";
 export type LegStatus = "ok" | "skipped" | "aborted" | "error" | "planned";
@@ -73,7 +74,7 @@ export interface UpdateMachineSeams extends AppSwapSeams {
   clock(): Date;
 }
 
-export const RELEASE_REPO = "m4ttstack/mattstack";
+export const RELEASE_REPO = brand.repoSlug;
 export const CHAT_ROOM = "rt";
 const DEV_DECK_LABEL = "com.mattstack.deck.dev";
 
@@ -406,20 +407,31 @@ async function waitForFreshApps(seams: UpdateMachineSeams, apps: string[], witne
 }
 
 async function runProdAppLeg(seams: UpdateMachineSeams, ctx: ReleaseContext): Promise<LegResult> {
-  const dmgName = `mattstack-${ctx.ver}.dmg`;
-  const dmgPath = `${seams.workDir}/${dmgName}`;
   const sumsPath = `${seams.workDir}/SHA256SUMS`;
+  const download = async (name: string, dest: string): Promise<LegResult | null> => {
+    try {
+      await seams.download(`https://github.com/${RELEASE_REPO}/releases/download/${ctx.tag}/${name}`, dest);
+      return null;
+    } catch (err) {
+      return errorLeg("prod-app", PROD_APP_LABEL, `download failed: ${String((err as Error).message ?? err)}`);
+    }
+  };
 
-  try {
-    await seams.download(`https://github.com/${RELEASE_REPO}/releases/download/${ctx.tag}/${dmgName}`, dmgPath);
-    await seams.download(`https://github.com/${RELEASE_REPO}/releases/download/${ctx.tag}/SHA256SUMS`, sumsPath);
-  } catch (err) {
-    return errorLeg("prod-app", PROD_APP_LABEL, `download failed: ${String((err as Error).message ?? err)}`);
-  }
-
-  const sums = seams.readFile(sumsPath);
-  const expected = sums ? parseShaSums(sums, dmgName) : null;
-  if (!expected) return errorLeg("prod-app", PROD_APP_LABEL, `${dmgName} not listed in SHA256SUMS`);
+  const sumsFailed = await download("SHA256SUMS", sumsPath);
+  if (sumsFailed) return sumsFailed;
+  // The release names its disk image under the product name it shipped with,
+  // which can be an earlier or a later name than this CLI's.
+  const sums = seams.readFile(sumsPath) ?? "";
+  const listed = brand.allNames
+    .map((n) => `${n}-${ctx.ver}.dmg`)
+    .map((name) => ({ name, sha: parseShaSums(sums, name) }))
+    .find((d) => d.sha !== null);
+  if (!listed) return errorLeg("prod-app", PROD_APP_LABEL, `${brand.name}-${ctx.ver}.dmg not listed in SHA256SUMS`);
+  const dmgName = listed.name;
+  const expected = listed.sha!;
+  const dmgPath = `${seams.workDir}/${dmgName}`;
+  const dmgFailed = await download(dmgName, dmgPath);
+  if (dmgFailed) return dmgFailed;
 
   const shaResult = await seams.exec(["shasum", "-a", "256", dmgPath]);
   const actual = shaResult.stdout.trim().split(/\s+/)[0] ?? "";
@@ -735,7 +747,7 @@ async function restartManagedApps(seams: UpdateMachineSeams, deck: string): Prom
 }
 
 /** The dev app, its daemon and its source rev are this Mac's only when the dev app was running. */
-const DEV_NOT_RUNNING = "the dev app was not running, so this Mac runs mattstack.app";
+const DEV_NOT_RUNNING = `the dev app was not running, so this Mac runs ${brand.bundleName("prod")}`;
 
 async function runVerifyLeg(
   seams: UpdateMachineSeams,
@@ -920,7 +932,7 @@ export async function runUpdateMachine(seams: UpdateMachineSeams, options: Updat
   await runGatedLeg("checkout-sync", CHECKOUT_SYNC_LABEL, () => runCheckoutSyncLeg(seams));
   if (devNotRunning) {
     legs.push(skippedLeg("daemon", DAEMON_LABEL,
-      `not run: ${DEV_NOT_RUNNING}; mattstack.app keeps running the previous build until it is relaunched`));
+      `not run: ${DEV_NOT_RUNNING}; ${brand.bundleName("prod")} keeps running the previous build until it is relaunched`));
   } else {
     await runGatedLeg("daemon", DAEMON_LABEL, () => runDaemonLeg(seams, ctx));
   }

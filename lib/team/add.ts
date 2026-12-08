@@ -6,6 +6,7 @@ import { addMarketplacePlugin, packDescription, renderPackFiles } from "../skill
 import { assertMayWrite, rolesFor, storedOrgValue } from "./roles.ts";
 import { orgDirUnder } from "../rt-paths.ts";
 import { TEAM_PACK_FOLDER, teamPackSource } from "./team-pack-path.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
 export interface AddTeamOpts {
   org: string;
@@ -26,7 +27,7 @@ export interface AddTeamResult {
   wrote: string[];
 }
 
-const SETTINGS_HEADER = "// mattstack team settings. Created by `rt team add`. JSONC: comments and trailing commas are fine.\n";
+const SETTINGS_HEADER = `// ${brand.displayName} team settings. Created by \`rt team add\`. JSONC: comments and trailing commas are fine.\n`;
 
 function withTeam(p: Probes, org: string, team: string, owners: string[]): Record<string, unknown> {
   const stored = storedOrgValue(p, org);

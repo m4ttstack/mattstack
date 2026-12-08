@@ -1,0 +1,7 @@
+# Lines kept on purpose: path:trimmed line text. A # line above an entry says why.
+# the .mattstack host or a settings key
+packages/settings-kit/src/embed.ts:if (labels.length >= 2 && (tld === "mattstack" || tld === "localhost"))
+packages/ui/src/app/deck-discovery.ts:if (host === 'mattstack' || host.endsWith('.mattstack'))
+packages/ui/src/app/shared-scheme.ts:every mattstack app (`mattstack.colorScheme`, through the app's server). */
+# the kit's mattstack layer, named for its Mattstack* exports (MattstackShell, mountMattstackApp)
+packages/ui/package.json:"description": "mantine-kit plus the mattstack layer: Tokyo theme, app shell, boot, router helpers, config presets.",

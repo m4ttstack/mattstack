@@ -12,6 +12,7 @@ import {
   Text,
 } from '@mattstack/app-kit/core';
 import { Icon, type IconName } from '@mattstack/app-kit/icons';
+import { brand } from '@mattstack/brand/names';
 
 import type { OrgSync, SyncState } from '../../shared/settings-sync';
 import { useOpenRow } from './explainParam';
@@ -229,7 +230,7 @@ function Header({ sync, now }: { sync: OrgSync; now: number }) {
         'cloudOff',
         'var(--tk-text-3)',
         `Can't tell what has reached ${org}`,
-        "rt didn't report this org's sync state. An older mattstack daemon doesn't; it does after an update."
+        `rt didn't report this org's sync state. An older ${brand.displayName} daemon doesn't; it does after an update.`
       );
   }
 }

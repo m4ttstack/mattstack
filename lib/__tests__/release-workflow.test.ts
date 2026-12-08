@@ -1,8 +1,10 @@
 // lib/__tests__/release-workflow.test.ts
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "fs";
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "fs";
+import { tmpdir } from "os";
 import { join } from "path";
 import { parse } from "yaml";
+import { childEnv } from "../subprocess.ts";
 
 const wf = parse(readFileSync(join(import.meta.dir, "..", "..", ".github", "workflows", "release.yml"), "utf8"));
 // A step with neither name nor uses (a bare run: step) carries nothing to
@@ -39,15 +41,15 @@ describe("release.yml", () => {
     expect(step("release", "Build rt-ui").run).toContain("lipo -create");
     expect(step("release", "Fetch bundled dependencies").run).toContain("fetch-deps.sh x86_64");
     expect(idx("Land the tree rows")).toBeLessThan(idx("Merge the two slices"));
-    expect(idx("Merge the two slices")).toBeLessThan(idx("Build mattstack.app"));
-    expect(step("release", "Build mattstack.app").env.RT_DEPS_ARCH).toBe("universal");
+    expect(idx("Merge the two slices")).toBeLessThan(idx("Build the app bundle"));
+    expect(step("release", "Build the app bundle").env.RT_DEPS_ARCH).toBe("universal");
     expect(step("release", "Assert the bundle contract").run).toContain("--universal");
   });
   test("the train is ordered: compile → deps → land tree rows → build → contract → version assert → notarize app → zip → clean-room → dmg → notarize dmg → appcast → checksums → release", () => {
     expect(idx("Compile rt")).toBeLessThan(idx("Fetch bundled dependencies"));
     expect(idx("Fetch bundled dependencies")).toBeLessThan(idx("Land the tree rows"));
-    expect(idx("Land the tree rows")).toBeLessThan(idx("Build mattstack.app"));
-    expect(idx("Build mattstack.app")).toBeLessThan(idx("Assert the bundle contract"));
+    expect(idx("Land the tree rows")).toBeLessThan(idx("Build the app bundle"));
+    expect(idx("Build the app bundle")).toBeLessThan(idx("Assert the bundle contract"));
     expect(idx("Assert the bundle contract")).toBeLessThan(idx("Assert tag matches the stamped version"));
     expect(idx("Assert tag matches the stamped version")).toBeLessThan(idx("Notarize and staple the app"));
     expect(idx("Notarize and staple the app")).toBeLessThan(idx("Make zip"));
@@ -70,7 +72,7 @@ describe("release.yml", () => {
     expect(step.if).toBeUndefined();
   });
   test("dispatch runs stamp a clean semver above the latest release, never the run-numbered tag, into RT_VERSION", () => {
-    const build = wf.jobs.release.steps.find((s: any) => s.name === "Build mattstack.app");
+    const build = wf.jobs.release.steps.find((s: any) => s.name === "Build the app bundle");
     expect(build.env.RT_VERSION).toBe("${{ steps.meta.outputs.version }}");
     const meta = wf.jobs.release.steps.find((s: any) => s.name === "Release metadata");
     // A v0.0.0-ci rehearsal sorts below a real appcast item and generate_appcast
@@ -129,10 +131,32 @@ describe("release.yml", () => {
     expect(guard.if).toBe("steps.meta.outputs.publish == 'true'");
     const step = wf.jobs.release.steps.find((s: any) => s.name === "Create Release");
     expect(step.with.fail_on_unmatched_files).toBe(false);
-    expect(step.with.files).toContain("out/mattstack-*.dmg");
-    expect(step.with.files).toContain("out/mattstack-*.zip");
+    expect(step.with.files).toContain("out/${{ env.BUNDLE_NAME }}-*.dmg");
+    expect(step.with.files).toContain("out/${{ env.BUNDLE_NAME }}-*.zip");
     expect(step.with.files).toContain("out/appcast.xml");
     expect(step.with.files).toContain("out/*.delta");
+  });
+  test("the bundle and asset names come from the brand, read right after dependencies install", () => {
+    const steps = wf.jobs.release.steps;
+    const read = steps.findIndex((s: any) => s.name === "Read the brand");
+    expect(read).toBe(steps.findIndex((s: any) => s.name === "Install dependencies") + 1);
+    expect(steps[read].run).toContain("bun scripts/brand.ts get name");
+    const text = readFileSync(join(import.meta.dir, "..", "..", ".github", "workflows", "release.yml"), "utf8");
+    expect(text).not.toContain("rt-tray/mattstack.app");
+    expect(text).not.toContain("out/mattstack-");
+  });
+  test("the brand read fails the step, and writes nothing, when the name cannot be read", () => {
+    const step = wf.jobs.release.steps.find((s: any) => s.name === "Read the brand");
+    const dir = mkdtempSync(join(tmpdir(), "brand-read-"));
+    writeFileSync(join(dir, "bun"), "#!/bin/bash\nexit 1\n");
+    chmodSync(join(dir, "bun"), 0o755);
+    const envFile = join(dir, "github-env");
+    writeFileSync(envFile, "");
+    const r = Bun.spawnSync(["bash", "-e", "-c", step.run], {
+      env: { ...childEnv(), PATH: `${dir}:/usr/bin:/bin`, GITHUB_ENV: envFile },
+    });
+    expect(r.exitCode).not.toBe(0);
+    expect(readFileSync(envFile, "utf8")).toBe("");
   });
   test("the decoded p12 is cleaned up via trap, not a trailing rm that -e can skip", () => {
     const step = wf.jobs.release.steps.find((s: any) => s.name === "Import Developer ID certificate");

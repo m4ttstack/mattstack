@@ -94,6 +94,12 @@ jobs:
         run: |
           bun install --frozen-lockfile --ignore-scripts
           bun run postinstall
+      # The bundle and release asset names come from brand/brand.json.
+      - name: Read the brand
+        run: |
+          name="$(bun scripts/brand.ts get name)"
+          [ -n "$name" ] || { echo "::error::cannot read the brand name from brand/brand.json"; exit 1; }
+          echo "BUNDLE_NAME=$name" >> "$GITHUB_ENV"
 
       # Validation stays first so a broken catalog costs seconds instead of the
       # twenty minutes it takes to reach notarization. The publish itself runs
@@ -278,7 +284,7 @@ jobs:
           exit 1
 
       # ── The app (build.sh signs inside-out with the imported identity) ───────
-      - name: Build mattstack.app
+      - name: Build the app bundle
         env:
           RT_DAEMON_BIN: ${{ github.workspace }}/dist/rt
           RT_UI_BIN: ${{ github.workspace }}/ui/dist/rt-ui
@@ -291,7 +297,7 @@ jobs:
       - name: Assert the bundle contract
         run: |
           sudo softwareupdate --install-rosetta --agree-to-license
-          rt-tray/check-bundle.sh --app rt-tray/mattstack.app --universal
+          rt-tray/check-bundle.sh --app "rt-tray/${BUNDLE_NAME}.app" --universal
 
       # Skipped on dispatch: the synthetic dry-run tag is not the stamped
       # version by design (see Release metadata), so there is nothing to assert.
@@ -301,7 +307,7 @@ jobs:
         env:
           VERSION: ${{ steps.meta.outputs.version }}
         run: |
-          PLIST_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' rt-tray/mattstack.app/Contents/Info.plist)"
+          PLIST_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "rt-tray/${BUNDLE_NAME}.app"/Contents/Info.plist)"
           RT_OUT="$(dist/rt --version | sed -n 1p)"
           RT_TOKEN="${RT_OUT#rt }"; RT_TOKEN="${RT_TOKEN#v}"
           [ "$PLIST_VERSION" = "$VERSION" ] || { echo "::error::CFBundleShortVersionString '$PLIST_VERSION' != tag version '$VERSION'"; exit 1; }
@@ -324,13 +330,13 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_ID_PASSWORD: ${{ secrets.APPLE_ID_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: scripts/release/notarize.sh rt-tray/mattstack.app
+        run: scripts/release/notarize.sh "rt-tray/${BUNDLE_NAME}.app"
 
       # After notarize, not before: this asserts what a user's machine
       # enforces on first launch (stapled ticket + an offline Gatekeeper
       # accept), which the pre-notarize contract check cannot see.
       - name: Assert Gatekeeper accepts the notarized app
-        run: rt-tray/check-bundle.sh --app rt-tray/mattstack.app --notarized
+        run: rt-tray/check-bundle.sh --app "rt-tray/${BUNDLE_NAME}.app" --notarized
 
       # ── Artifacts ────────────────────────────────────────────────────────────
       - name: Make zip
@@ -339,17 +345,17 @@ jobs:
           ARTIFACT_VERSION: ${{ steps.meta.outputs.artifact_version }}
         run: |
           mkdir -p out
-          scripts/release/make-zip.sh rt-tray/mattstack.app "out/mattstack-${ARTIFACT_VERSION}.zip"
+          scripts/release/make-zip.sh "rt-tray/${BUNDLE_NAME}.app" "out/${BUNDLE_NAME}-${ARTIFACT_VERSION}.zip"
 
       # Gate: nothing below this step (dmg, notarize, appcast, publish) runs
       # unless a fresh runner can install and verify from this exact zip.
       - name: Clean-room install + verify
-        run: scripts/e2e-cleanroom.sh out/mattstack-*.zip
+        run: scripts/e2e-cleanroom.sh "out/${BUNDLE_NAME}"-*.zip
 
       - name: Make dmg
         env:
           ARTIFACT_VERSION: ${{ steps.meta.outputs.artifact_version }}
-        run: scripts/release/make-dmg.sh rt-tray/mattstack.app "out/mattstack-${ARTIFACT_VERSION}.dmg" "${SIGNING_IDENTITY:-}"
+        run: scripts/release/make-dmg.sh "rt-tray/${BUNDLE_NAME}.app" "out/${BUNDLE_NAME}-${ARTIFACT_VERSION}.dmg" "${SIGNING_IDENTITY:-}"
 
       - name: Notarize and staple the dmg
         if: steps.signing.outputs.available == 'true'
@@ -361,7 +367,7 @@ jobs:
           APPLE_ID_PASSWORD: ${{ secrets.APPLE_ID_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           ARTIFACT_VERSION: ${{ steps.meta.outputs.artifact_version }}
-        run: scripts/release/notarize.sh "out/mattstack-${ARTIFACT_VERSION}.dmg"
+        run: scripts/release/notarize.sh "out/${BUNDLE_NAME}-${ARTIFACT_VERSION}.dmg"
 
       # Runs on every trigger (not just publish): dry runs rehearse Sparkle
       # signing/deltas too, so that machinery is proven before a real tag needs it.
@@ -382,7 +388,7 @@ jobs:
         run: |
           shopt -s nullglob
           files=()
-          for class in 'mattstack-*.dmg' 'mattstack-*.zip' '*.delta'; do
+          for class in "${BUNDLE_NAME}-*.dmg" "${BUNDLE_NAME}-*.zip" '*.delta'; do
             matches=($class)
             if [ ${#matches[@]} -eq 0 ]; then
               echo "note: no $class in out/ — skipping"
@@ -416,8 +422,8 @@ jobs:
         env:
           ARTIFACT_VERSION: ${{ steps.meta.outputs.artifact_version }}
         run: |
-          test -f "out/mattstack-${ARTIFACT_VERSION}.zip" || { echo "::error::missing zip"; exit 1; }
-          test -f "out/mattstack-${ARTIFACT_VERSION}.dmg" || { echo "::error::missing dmg"; exit 1; }
+          test -f "out/${BUNDLE_NAME}-${ARTIFACT_VERSION}.zip" || { echo "::error::missing zip"; exit 1; }
+          test -f "out/${BUNDLE_NAME}-${ARTIFACT_VERSION}.dmg" || { echo "::error::missing dmg"; exit 1; }
           test -f out/appcast.xml || { echo "::error::missing appcast.xml"; exit 1; }
           test -f out/SHA256SUMS || { echo "::error::missing SHA256SUMS"; exit 1; }
 
@@ -441,8 +447,8 @@ jobs:
           fail_on_unmatched_files: false
           body_path: RELEASE_NOTES.md
           files: |
-            out/mattstack-*.dmg
-            out/mattstack-*.zip
+            out/${{ env.BUNDLE_NAME }}-*.dmg
+            out/${{ env.BUNDLE_NAME }}-*.zip
             out/*.delta
             out/appcast.xml
             out/SHA256SUMS

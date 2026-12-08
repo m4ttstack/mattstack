@@ -44,6 +44,7 @@ import { BUNDLED_VSIX_FILES } from "../tools-install.ts";
 import { detectEditorsVia, type DetectedEditorWithExtensions } from "../../editors.ts";
 import { ONE_TEAM_RULE } from "../../team/one-team.ts";
 import { named } from "./tools.ts";
+import { brand } from "../../../packages/brand/src/index.ts";
 
 // ─── rt-context extension check (moved from commands/verify.ts) ──────────────
 
@@ -134,7 +135,7 @@ const REAL_EXEC: Probes["exec"] = execWithTimeout;
 
 // ─── row builders ──────────────────────────────────────────────────────────
 
-const LINK_BUNDLED_RT: Action = { type: "link-bundled", label: "Use mattstack's", tool: "rt" };
+const LINK_BUNDLED_RT: Action = { type: "link-bundled", label: `Use ${brand.displayName}'s`, tool: "rt" };
 const RECHECK_ACTION: Action = { type: "run", label: "Re-check", verb: ["setup", "status"] };
 const REINSTALL_SHIMS_ACTION: Action = { type: "run", label: "Re-install shims", verb: ["intercept", "install"] };
 /** Re-installing shims cannot change PATH; `path.link` writes the shell blocks that do. */
@@ -186,9 +187,9 @@ function rtLinkRow(p: Probes): Row {
     id: "tool.rt-link",
     kind: "tool" as const,
     title: "rt PATH link",
-    why: "Prod mode's ~/.local/bin/rt must point at the rt inside mattstack.app.",
+    why: `Prod mode's ~/.local/bin/rt must point at the rt inside ${brand.bundleName("prod")}.`,
     required: false,
-    optionalNote: "Cosmetic: without this, `rt` may resolve to a different copy on PATH than the one inside mattstack.app.",
+    optionalNote: `Cosmetic: without this, \`rt\` may resolve to a different copy on PATH than the one inside ${brand.bundleName("prod")}.`,
   };
 
   const prefix = p.readPrefix(linkPath(p.home, "rt"));
@@ -197,18 +198,18 @@ function rtLinkRow(p: Probes): Row {
   }
 
   const root = appBundlePath(p);
-  if (!root) return row({ ...base, status: "skipped", detail: "mattstack.app not found, so there is nothing to link into" });
+  if (!root) return row({ ...base, status: "skipped", detail: `${brand.bundleName("prod")} not found, so there is nothing to link into` });
 
   const expected = join(root, RT_BUNDLE_PATH);
   const actual = p.readlink(linkPath(p.home, "rt"));
-  if (actual === expected) return row({ ...base, status: "ready", detail: "Linked into mattstack.app" });
+  if (actual === expected) return row({ ...base, status: "ready", detail: `Linked into ${brand.bundleName("prod")}` });
   // A "run" action pointing at `setup apply --from path.link` would replay
   // the full 16-step chain from that point — buffered, one-shot, no
   // NeedBroker — and any `need` a later step raises (services.register,
   // proxy.install) would hang this cosmetic row for the full 10-minute
   // await timeout. `link-bundled` dispatches the single one-shot verb this
   // row actually needs (`rt deps link rt --json`).
-  return row({ ...base, status: "needs-you", detail: "Not a link into mattstack.app. Run rt deps link rt", action: LINK_BUNDLED_RT });
+  return row({ ...base, status: "needs-you", detail: `Not a link into ${brand.bundleName("prod")}. Run rt deps link rt`, action: LINK_BUNDLED_RT });
 }
 
 function legacyDirsRow(): Row {
@@ -299,13 +300,13 @@ async function appRow(p: Probes): Promise<Row> {
   const base = {
     id: "tool.app",
     kind: "tool" as const,
-    title: "mattstack.app",
+    title: brand.bundleName("prod"),
     why: "The tray app hosts the daemon, permissions, and every bundled tool.",
     required: true,
     recheck: "on-activate" as const,
   };
   const root = appBundlePath(p);
-  if (!root) return row({ ...base, status: "missing", detail: "mattstack.app is not in /Applications or ~/Applications" });
+  if (!root) return row({ ...base, status: "missing", detail: `${brand.bundleName("prod")} is not in /Applications or ~/Applications` });
 
   const plist = join(root, "Contents", "Info.plist");
   const res = await p.exec(["/usr/libexec/PlistBuddy", "-c", "Print CFBundleShortVersionString", plist]);
@@ -323,12 +324,12 @@ function vsixRow(p: Probes): Row {
     id: "tool.vsix",
     kind: "tool" as const,
     title: "Bundled extension",
-    why: "mattstack.app can carry rt's editor extensions, rt-context and skill-blocks, pre-bundled.",
+    why: `${brand.bundleName("prod")} can carry rt's editor extensions, rt-context and skill-blocks, pre-bundled.`,
     required: false,
     optionalNote: "Works without this; rt's editor extensions just won't be pre-installed for you.",
   };
   const root = appBundlePath(p);
-  if (!root) return row({ ...base, status: "skipped", detail: "mattstack.app not found" });
+  if (!root) return row({ ...base, status: "skipped", detail: `${brand.bundleName("prod")} not found` });
 
   const missing = BUNDLED_VSIX_FILES.filter((file) => !p.exists(join(root, "Contents", "Resources", file)));
   if (missing.length === 0) return row({ ...base, status: "ready", detail: "Both editor extensions ship in the app" });
@@ -811,7 +812,7 @@ export function orgFolderRow(p: Probes, orgs: string[]): Row | null {
 }
 
 export const ORG_LAYOUT_ROW_ID = "org.layout";
-const UPDATE_APP_ACTION: Action = { type: "steps", label: "Show steps…", steps: ["Update mattstack from its menu bar icon, then reopen Setup status"] };
+const UPDATE_APP_ACTION: Action = { type: "steps", label: "Show steps…", steps: [`Update ${brand.displayName} from its menu bar icon, then reopen Setup status`] };
 
 /** The org's layout against what this rt reads. A clone still on the one-team layout waits for the admin's conversion, and one whose org moved its data to another branch waits for rt to switch it; one past this rt, or a daemon holding the pull on a newer layout, needs the app update. */
 export async function orgLayoutRow(p: Probes, readStatus: () => Promise<TeamSnapshotEntry[] | null>): Promise<Row | null> {

@@ -160,8 +160,9 @@ dies, so a test must still take a free port, never a fixed one.
 
 ### Changing the runners
 
-The runners run from copies outside the repo: the hooks, the routing rule and
-bun in `/usr/local/mattstack-ci/`, and one plist per runner in
+The runners run from copies outside the repo: the hooks, the routing rule, the
+repo slug it admits (`repo`, from the brand) and bun in `/usr/local/mattstack-ci/`,
+and one plist per runner in
 `/Library/LaunchDaemons/dev.mattstack.ci-runner-<n>.plist`. A merge changes
 neither, so a change to a hook or a plist setting does nothing until the
 installer runs. The workflows run the repo's `macos-runner.ts`, so a merged

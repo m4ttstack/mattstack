@@ -11,6 +11,8 @@
  * outlives the switch that set it.
  */
 
+import { brand } from "../packages/brand/src/index.ts";
+
 declare const RT_VERSION: string | undefined;
 
 export type Flavor = "dev" | "prod";
@@ -58,7 +60,7 @@ export function versionBanner(
   built: Flavor,
   where: { execPath: string; sourceDir: string },
 ): string {
-  const app = flavor === "dev" ? "mattstack-dev.app" : "mattstack.app";
+  const app = brand.bundleName(flavor);
   const path = flavor === "dev" && built === "dev" ? where.sourceDir : where.execPath;
   return `rt ${version}\n${flavor}  ${app} · ${path}`;
 }

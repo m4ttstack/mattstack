@@ -23,7 +23,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate {
 
     /// `chromeHeight` is what the root draws above the screens (a test drive's banner).
     /// Such a window keeps macOS's title bar over it, so the banner never sits under the traffic lights.
-    init<Root: View>(flow: FastSetupFlow, root: Root, title: String = "mattstack Setup", tracksSession: Bool = true, chromeHeight: CGFloat = 0) {
+    init<Root: View>(flow: FastSetupFlow, root: Root, title: String = "\(Brand.displayName) Setup", tracksSession: Bool = true, chromeHeight: CGFloat = 0) {
         self.flow = flow
         self.tracksSession = tracksSession
         self.chromeHeight = chromeHeight

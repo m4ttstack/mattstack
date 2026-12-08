@@ -32,13 +32,13 @@ vm_wait_ssh "$VM_TESTER_USER" "$RUN_VM" 420 && vm_phase_end boot pass \
   || { vm_phase_end boot fail "ssh$([ "$TRUSTED" = 0 ] && echo "; the key re-trust step failed first, so this is auth, not boot")"; exit 1; }
 
 vm_phase_begin stage
-cp "$DMG" "$VM_RUN_DIR/in/mattstack.dmg"; cp -R "$VM_ROOT/run/guest" "$VM_RUN_DIR/in/guest"
+cp "$DMG" "$VM_RUN_DIR/in/$BRAND_NAME.dmg"; cp -R "$VM_ROOT/run/guest" "$VM_RUN_DIR/in/guest"; vm_brand_env > "$VM_RUN_DIR/in/guest/brand.env"
 mkdir -p "$VM_RUN_DIR/in/src"; rsync -a --exclude .build --exclude '*.app' --exclude vm "$VM_ROOT/../" "$VM_RUN_DIR/in/src/rt-tray/"
 vm_ssh_try "$VM_TESTER_USER" "$RUN_VM" "rm -rf ~/src && cp -R '$GUEST_RUN/in/src' ~/src && cd ~/src/rt-tray && (command -v xcodegen >/dev/null || brew install xcodegen) && xcodegen generate && touch '$GUEST_RUN/logs/.write-probe' && rm -f '$GUEST_RUN/logs/.write-probe'" >>"$VM_RUN_DIR/logs/stage.log" 2>&1 \
   && vm_phase_end stage pass || { vm_phase_end stage fail "xcodegen generate or virtiofs share not writable by tester (logs/stage.log)"; exit 1; }
 
 vm_phase_begin install
-vm_ssh_try "$VM_ADMIN_USER" "$RUN_VM" "GUEST_RUN='$GUEST_RUN' bash '$GUEST_RUN/in/guest/install-app.sh' copy '$GUEST_RUN/in/mattstack.dmg' --no-quarantine" >>"$VM_RUN_DIR/logs/install.log" 2>&1 \
+vm_ssh_try "$VM_ADMIN_USER" "$RUN_VM" "GUEST_RUN='$GUEST_RUN' bash '$GUEST_RUN/in/guest/install-app.sh' copy '$GUEST_RUN/in/$BRAND_NAME.dmg' --no-quarantine" >>"$VM_RUN_DIR/logs/install.log" 2>&1 \
   && vm_phase_end install pass || { vm_phase_end install fail "copy (logs/install.log)"; exit 1; }
 
 vm_phase_begin xcuitest

@@ -11,10 +11,11 @@ case "$(uname -m)" in
   x86_64) RUNNER_ARCH=x64; SHA256=109fff505a34014a7e8d1acb850c33d404811102f572b8fb9788e2fff013cc49 ;;
   *) echo "No runner build for $(uname -m)." >&2; exit 1 ;;
 esac
-REPO=m4ttstack/mattstack
 CI_USER=mattstack-ci
 CI_HOME=/Users/$CI_USER
 HOOK_DIR=/usr/local/mattstack-ci
+# shellcheck source=lib.sh
+source "$(dirname "$0")/lib.sh"
 # Each Mac registers its own names: --replace on a name another Mac holds would
 # share that runner's ID, and the other Mac's uninstall would then delete it.
 HOST=$(scutil --get LocalHostName | tr '[:upper:]' '[:lower:]')
@@ -25,9 +26,12 @@ HOST=$(scutil --get LocalHostName | tr '[:upper:]' '[:lower:]')
 command -v gh >/dev/null || { echo "Install gh and run gh auth login first." >&2; exit 1; }
 gh auth status --hostname github.com >/dev/null
 
-# The mattstack app ships a universal bun, for a Mac with none on PATH.
-BUN=$(command -v bun || echo /Applications/mattstack.app/Contents/Helpers/bun)
-"$BUN" --version >/dev/null 2>&1 || { echo "No bun that runs here: install bun or the mattstack app." >&2; exit 1; }
+# The app ships a universal bun, for a Mac with none on PATH.
+BUN=$(command -v bun || app_bun) || BUN=""
+if [ -z "$BUN" ] || ! "$BUN" --version >/dev/null 2>&1; then
+  echo "No bun that runs here: install bun or the app." >&2; exit 1
+fi
+REPO=$("$BUN" scripts/brand.ts get repoSlug)
 # A version manager's shim runs for you but not as the runner user.
 case "$(file -b "$BUN")" in
   *Mach-O*) ;;
@@ -53,6 +57,12 @@ fi
 sudo mkdir -p "$HOOK_DIR"
 sudo install -o root -g wheel -m 755 "$BUN" "$HOOK_DIR/bun"
 sudo install -o root -g wheel -m 644 scripts/ci/macos-runner.ts "$HOOK_DIR/macos-runner.ts"
+# The rule's copy sits alone here, where it cannot read the brand, so the repo
+# it admits goes beside it.
+REPO_FILE=$(mktemp)
+printf '%s\n' "$REPO" > "$REPO_FILE"
+sudo install -o root -g wheel -m 644 "$REPO_FILE" "$HOOK_DIR/repo"
+rm -f "$REPO_FILE"
 sudo install -o root -g wheel -m 755 scripts/ci/mac-runner/job-started.sh "$HOOK_DIR/job-started.sh"
 sudo install -o root -g wheel -m 755 scripts/ci/mac-runner/job-completed.sh "$HOOK_DIR/job-completed.sh"
 

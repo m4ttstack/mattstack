@@ -1,3 +1,5 @@
+import { brand } from '@mattstack/brand/names';
+
 // Pure port of the Alpine `board` component (core/board.js): same strings,
 // same branch order, `Date.now()` replaced by an explicit `now` parameter so
 // every function here is deterministic and side-effect free.
@@ -220,7 +222,7 @@ export function sections(
   const yours = apps.filter(r => !isMattstack(r));
   const out: { key: string; title: string | null; rows: Row[] }[] = [];
   if (mattstack.length)
-    out.push({ key: 'mattstack', title: 'mattstack', rows: mattstack });
+    out.push({ key: 'mattstack', title: brand.displayName, rows: mattstack });
   // The "your apps" heading only earns its place once a mattstack group sits
   // above it; as the sole list it needs no label. Keep an (even empty) list
   // section when there is no mattstack group, matching the pre-split board.

@@ -13,6 +13,7 @@ import { getRequest, listRequests, moveRequest, queueStatus, stoppedSince, type 
 import type { Chain } from "./chain.ts";
 import { onRoster, type SupportConfig } from "./config.ts";
 import type { StatusBody } from "./sync.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
 export const SUPPORT_MAX_OPEN = 2;
 export const SUPPORT_STOP_HOLD_MS = 24 * 60 * 60_000;
@@ -170,7 +171,7 @@ async function openChat(deps: HostDeps, r: SupportRequest, personName: string, f
     {
       person: r.slackUserId,
       personName,
-      brief: `${personName} asked for help from mattstack at ${new Date(r.receivedAt).toISOString()}. Their message arrives first.${old}`,
+      brief: `${personName} asked for help from ${brand.displayName} at ${new Date(r.receivedAt).toISOString()}. Their message arrives first.${old}`,
       requesterSession: null,
       requesterHandle: null,
       requesterPane: null,

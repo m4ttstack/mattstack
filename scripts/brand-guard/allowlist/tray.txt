@@ -1,0 +1,26 @@
+# Lines kept on purpose: path:trimmed line text. A # line above an entry says why.
+# the tray's /health reply, which the spec keeps
+rt-tray/Sources-core/Flavor/FlavorHandoff.swift:"{\"ok\":true,\"app\":\"mattstack\",\"flavor\":\"\(FlavorIdentity.flavorName(isDevBuild: isDevBuild))\"}"
+# a log line, never shown in the app
+rt-tray/Sources/AppDelegate.swift:TrayLog.warn("dropped https URL that would route back to mattstack", ["scheme": url.scheme ?? "", "host": url.host ?? ""])
+# names the mattstack plugin
+rt-tray/Sources/Settings/SettingsExtrasSnapshot.swift:why: "Old slot keys in your own overrides file stop the mattstack skills from compiling.", required: false,
+rt-tray/Sources/Setup/ChecklistRowSnapshot.swift:why: "Old slot keys in your own overrides file stop the mattstack skills from compiling.", required: false,
+# the Xcode project, its targets and schemes, the executable and its files: identities that keep their names on a rename
+rt-tray/project.yml:- target: mattstack
+rt-tray/project.yml:CFBundleExecutable: mattstack
+rt-tray/project.yml:CFBundleExecutable: mattstack-dev
+rt-tray/project.yml:PRODUCT_NAME: mattstack
+rt-tray/project.yml:PRODUCT_NAME: mattstack-dev
+rt-tray/project.yml:TEST_TARGET_NAME: mattstack
+rt-tray/project.yml:mattstack-dev:
+rt-tray/project.yml:mattstack-dev:
+rt-tray/project.yml:mattstack-dev: all
+rt-tray/project.yml:mattstack:
+rt-tray/project.yml:mattstack:
+rt-tray/project.yml:mattstack: all
+rt-tray/project.yml:name: mattstack
+# the menu bar image's name in the asset catalog, an asset file name
+rt-tray/Sources/AppDelegate.swift:guard let image = NSImage(named: "horsey-menubar") else { return nil }
+# the .mattstack host's TLD portless serves, an identity
+rt-tray/proxy-helper/Sources/ProxyInstall/LaunchdPlist.swift:("PORTLESS_TLD", "localhost,mattstack"),

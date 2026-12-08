@@ -21,6 +21,7 @@ import type { ApplyContext } from "../apply.ts";
 import type { StepDef, StepOutcome } from "../apply.ts";
 import type { Probes } from "../probes.ts";
 import { toFailedOutcome } from "./step-utils.ts";
+import { brand } from "../../../packages/brand/src/index.ts";
 
 interface DeckApiFile {
   port?: unknown;
@@ -163,7 +164,7 @@ async function deckManagedRun(ctx: ApplyContext): Promise<StepOutcome> {
     // down while the app IS running stays a hard stop.
     const tray = await ctx.p.tray("/version", { method: "GET" });
     if (tray.status === 0) {
-      return { state: "skipped", detail: "Deck is not running and mattstack.app is not there to start it. Open the app, then Retry" };
+      return { state: "skipped", detail: `Deck is not running and ${brand.bundleName("prod")} is not there to start it. Open the app, then Retry` };
     }
     return { state: "failed", detail: "Deck is not answering its health check, so the board cannot be adopted safely", remedy: "Start deck, then Retry" };
   }

@@ -28,6 +28,7 @@ import { resolveWritingStyle, WRITING_STYLE_KEY } from "../../skills/writing-sty
 import type { ApplyContext } from "../apply.ts";
 import type { StepDef, StepOutcome } from "../apply.ts";
 import { toFailedOutcome } from "./step-utils.ts";
+import { brand } from "../../../packages/brand/src/index.ts";
 
 /** The DMG mount or a Gatekeeper-translocated copy — a bundle running from either is a transient location `mattstack.appPath` must never point at, since the app can vanish out from under that path the moment the DMG is ejected. Also `commands/post-install.ts`'s own pre-apply refusal — same predicate, single source. */
 export function isTransientAppRoot(root: string): boolean {
@@ -56,8 +57,8 @@ async function settingsSeedRun(ctx: ApplyContext): Promise<StepOutcome> {
     if (isTransientAppRoot(ctx.appPath)) {
       return {
         state: "failed",
-        detail: `Running from ${ctx.appPath}. Drag mattstack.app to /Applications, then Retry`,
-        remedy: "Move mattstack.app to /Applications and relaunch it",
+        detail: `Running from ${ctx.appPath}. Drag ${brand.bundleName("prod")} to /Applications, then Retry`,
+        remedy: `Move ${brand.bundleName("prod")} to /Applications and relaunch it`,
       };
     }
     // Only when it actually changes — a same-valued write on every Retry is

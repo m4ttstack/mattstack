@@ -2,7 +2,9 @@
 # Sourced by assert-installed.sh and trigger-update.sh, which define ok/bad and LOGS.
 # The expected set is deps.lock's serve rows, never a list kept here.
 SERVED_JQ_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/jq"
-: "${SERVED_APP:=/Applications/mattstack.app}"
+# BRAND_NAME, BRAND_DISPLAY, BRAND_APP and APP_EXE, staged beside the guest scripts by the host (vm_brand_env in lib/common.sh).
+if [ -f "${SERVED_JQ_DIR%/jq}/brand.env" ]; then . "${SERVED_JQ_DIR%/jq}/brand.env"; fi
+: "${SERVED_APP:=/Applications/${BRAND_APP:?brand.env is missing beside the guest scripts (the host stages it)}}"
 : "${SERVED_CURL:=curl}"
 : "${SERVED_LAUNCHCTL:=launchctl}"
 : "${SERVED_POLL_S:=5}"

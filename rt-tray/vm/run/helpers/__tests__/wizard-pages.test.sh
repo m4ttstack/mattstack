@@ -11,6 +11,8 @@ trap 'rm -rf "$GUEST_RUN"' EXIT
 mkdir -p "$GUEST_RUN/in" "$GUEST_RUN/logs"
 printf '{"graphics":0}\n' > "$GUEST_RUN/in/params.json"
 AX_APP=definitely-not-running
+# The host stages these as brand.env in a real run; the model needs only some name.
+BRAND_NAME=testapp; BRAND_DISPLAY=Testapp; BRAND_APP=testapp.app; APP_EXE=testapp
 source "$HERE/../../guest/ax.sh"
 source "$HERE/../../guest/screens.sh"
 

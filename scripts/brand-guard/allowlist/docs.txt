@@ -1,0 +1,164 @@
+# Lines kept on purpose: path:trimmed line text. A # line above an entry says why.
+# developer notes on where chat reads from, not product copy
+apps/chat/ARCHITECTURE.md:- The human is `chat.humanHandle` from the mattstack settings store, a fixed
+# a plugin, marketplace, MCP server or rules folder name
+apps/deck/README.md:- [skills](../../plugins/mattstack): the mattstack skill
+sites/docs/docs/rt/guides/slack-support-chat.mdx:3. Update the `mattstack` Claude plugin, which adds the `/slack-support` command:
+sites/docs/docs/skills/mcp.mdx:`rt mcp serve` starts a stdio MCP server named "mattstack." Claude Code reaches it through the `mattstack` plugin, and its tools appear under the namespace `mcp__plugin_mattstack_mattstack__*`. You never run `rt mcp serve` yourself; the plugin spawns it automatically. `rt mcp tools --json` prints the full roster: every tool's name, description and input schema.
+sites/docs/docs/skills/packs.mdx:On the machine that runs it you need the rt daemon, the `mattstack` and `superpowers` plugins, `gh` or `glab` to match your forge, and a GitHub or GitLab remote on the repo. Your org must be on the machine too: `~/.mattstack/orgs/<org>/`, with one folder per team. With no org yet, `rt team create` makes one; see [Teams and invites](/start/teams). An org admin gives another team its folder with `rt team add`.
+sites/docs/docs/skills/packs.mdx:> we want the mattstack work pipeline on this repo, our team is widgets
+sites/docs/docs/start/install.mdx:It installs the `mattstack`, `fast-browser`, `chat`, `superpowers`, `gate-form`, `human-todos` and `fresh-context` plugins from the `mattstack` marketplace, and each app update keeps them current.
+# a repo, package, binary, host, file or session name
+README.md:cd mattstack
+apps/board/README.md:cd mattstack                  # the workspace root, not this app's own dir
+apps/chat/README.md:cd mattstack                  # the workspace root, not this app's own dir
+apps/console/README.md:cd mattstack                  # the workspace root, not this app's own dir
+apps/deck/README.md:GET-only, and CORS-enabled for mattstack-TLD origins, built for an app
+packages/tui-kit/README.md:$ cd mattstack
+plugins/herdr-chat/README.md:herdr clones the whole mattstack repository to build this plugin; the
+plugins/herdr-chat/README.md:points at the design docs that own each decision. The mattstack root's
+sites/docs/docs/start/teams.mdx:The team directory changes the shape of the org's shared settings, so an org moves onto it as layout 3 of the org repo. An org admin converts the org once, from a checkout of the `mattstack` repo:
+sites/docs/docs/start/teams.mdx:An org made before v2.25.0 keeps its data on `main`. An org admin moves it onto its own branch once, from a checkout of the `mattstack` repo:
+sites/docs/docs/start/teams.mdx:An org that moved to a data branch before `.mattstack.jsonc` existed keeps its pointer at `mattstack/mattstack.jsonc`, a whole folder on `main` for one file. An org admin moves it to the root file in two phases, from a checkout of the `mattstack` repo. Each prints its plan and writes nothing until you add `--write`:
+sites/docs/docs/start/teams.mdx:From a checkout of the `mattstack` repo:
+# names the mattstack plugin, its engines or its compile
+lib/skills/README.md:`rt skills compile` turns engine sources (mattstack block trees: a folder holding `index.block.md` typed `pipeline-step`) plus a manifest's bindings into committed `SKILL.md` files under a pack's `skills/` (surface-public) and `attachments/` (internal) directories. `commands/skills.ts` resolves the pack, roster, manifest and targets; `compileBlockSkill` in `compile-blocks.ts` resolves every block's props, renders the tree (`blocks/render.ts`) and lints the result with `compile.ts`; `placeholders.ts` renders the `{{...}}` markers.
+lib/skills/README.md:The rendering above is what the compiler resolves; it is not what it writes. After a target renders, `keyFiles` (`unit-maps.ts`) runs the `keyBody` pass (`pointers.ts`) over every `.md` the unit writes (its `SKILL.md`, `references/` copies, vendored `parts/` files and base copies), so each `${CLAUDE_SKILL_DIR}/<path>` into a unit becomes `@<unit>/<rest>`. A file-relative `./` or `../` path becomes one only when its target is a file the build writes (the unit's own files, every compiled verb's `SKILL.md`, a planned base copy's files: `writtenBeforeCompile`), so `./gradlew` in prose, which names the reader's repo, stays as written; every `{{verb.path}}` renders to a verb's `SKILL.md` and always keys. The unit's opening line (`openingLine`) goes one blank line under the compiler header, or opens the body, of a written `.md` that holds a key itself, and of the unit's own `SKILL.md` once its closed map holds a key (`withMapFile`); every other written `.md` gets none, so a template `herd_brief` copies whole carries no line. Read-only views (`--preview`, anatomy, blocks) close the one target's map the same way, from its neighbours' last `compiled.json`. Expand applies the same rule to the board skills. Frontmatter is never keyed, so `allowed-tools` keeps the token. A base reference skill a team lists public gets a door at `skills/<name>` (`doorFor` in `base-attachments.ts`) that points at its `attachments/` copy through `${CLAUDE_SKILL_DIR}`. Claude Code loads the door, so that token is real, the same reason hand-written skills keep it, and nothing reads a door by path. The door carries the copy's name, description, `disable-model-invocation`, and the `allowed-tools` rules that do not name the skill's folder (`allowed-tools.ts` reads a list, or a string split at spaces and commas outside a rule's parentheses and quotes, for compiled verbs too). The door names no argument placeholder, so Claude Code appends the arguments to it, and a `$1` in the copy's shell is never filled in. Once every target compiles, `closeUnits` gives each unit the keys of every unit it reads by path (`Used.verbPaths`, a planned unit a `{{pack.path}}` names, a base copy's verb paths) and `commands/skills.ts` writes the result as the unit's `compiled.json`: `{ id, dir, covers, keys }`, after a base copy's own `base` and `files`. An id is `<plugin>:<unit>`, with no version: `skills_resolve` takes the loaded skill's own folder as `dir` and resolves from that version folder, so a run stays on the version it loaded. The versions a compile built from live in `pack/compiled.lock.json` (`compiled-lock.ts`): `targets` maps each written target to the version of every plugin its seams name, `bases` holds the org base version, and `mattstackSha`/`mattstackDirty` keep a mattstack checkout's short sha and dirty bit beside a target. A compile merges its targets into the lock and rewrites it, so a version bump changes only the lock until a source changes; `check` does not compare the lock. `resolve()` reads the identity once (`readPackIdentity`), and `planUnits` in `commands/skills.ts` refuses any compile or check that writes or reads a unit when `plugin.json` is missing, unreadable, or has a name or version an id cannot carry; a pack with no unit needs none. Check fails a key its map lacks (`dangling-key`), an entry whose target is not a file (`missing-target`, at the body that uses it, or at the first `compiled.json` holding it when no body does) and a token left in a body (`leftover-token`). It reads both the bodies on disk (`pointerErrors`, which drift explains when only they have the row) and what this compile would write (`sourcePointerErrors`, with a target that has no folder yet compiled in memory too): only the second comes from the sources, so `checkFailures` hands only those to sync and init, which refuse on them for an owner and warn a member. A target that fails to compile leaves that scan empty. So does a pointer conflict, which is its own failure (`pointerConflicts`). Sync refuses on it and lists under it each target whose compile failed in that check (`targetCompileErrors`), which is what lends a stale map; with none, it names only the full compile. Init needs no gate of its own: a conflict always comes with drift there. A compile that writes raises `pack/requires.json` to at least `TEAM_MARKERS_MIN_ENGINE` when the pack's base text uses a team marker, and to at least `VERSIONLESS_IDS_MIN_ENGINE` (which sits above `POINTER_KEYS_MIN_ENGINE`) when it carries keys (`floorWrite` in `commands/skills.ts`).
+lib/skills/README.md:A team pack whose own fragment sets `"husks": true` (`readHusks` in `commands/skills.ts`) commits husks instead of compiled units. A compile into the pack (`renderInto === null` in `performCompile`) writes each verb's, stage's and door's `SKILL.md` through `huskFiles`, which keeps only that file, reduced by `huskFor` (`husk.ts`) to the frontmatter, `mcp__mattstack__load_skill` appended to `allowed-tools`, and one line that loads the rendered text. Base copies, `references/`, `parts/`, `scripts/` and `compiled.json` are not written. The lock is `huskLockOf`: `bases` only, plus `sourcesHash` (`inputHash` in `render.ts`, without bindings) and `builtWith`, which moves only when that hash does, so a mattstack bump alone writes nothing. The floor (`floorWrite` with `husks`) is `HUSKS_MIN_ENGINE` (`team-params.ts`) raised by the pack's rule-based needs (team markers, pointer keys); it never copies the installed mattstack's floor.
+lib/skills/README.md:A render is the same compile with `renderInto` set: `renderPackInto` writes full units into a folder, with team-level bindings and no personal overrides. `render-cache.ts` keeps them at `~/.mattstack/rt/rendered/<org>/<plugin>/<pack version>/<mattstack version>/` (`renderRoot` in `render-paths.ts`): `ensureTree` renders into a temp folder and renames it into place, stamps it with `render.json` (rt build, mattstack version, input hash), re-renders a stale tree only while the org clone holds that pack version, and `pruneTrees` keeps the newest versions and never the installed pair. Three callers render: the daemon's pull hook (`createRenderPullHook`, `lib/daemon/render-pull-hook.ts`, which runs `rt skills render --husk-packs` in a child it awaits, so the compile and its synchronous git never run on the daemon's event loop), setup's `plugins.install` (`runRenderAfterInstall`, through `renderHuskPacks` in `render-packs.ts`), and `rt skills render` (`commands/skills-render.ts`), the hidden verb the `load_skill` mod tool (`plugins/mattstack/hooks/load-skill.ts`) runs on a miss. Its `--json` error carries `next` and `why`, since the tool builds its deny from the envelope alone.
+plugins/mattstack/README.md:# mattstack
+plugins/mattstack/README.md:mattstack is a Claude Code skill collection for orchestration and infra work:
+plugins/mattstack/README.md:`mattstack:` prefix and ships as a Claude Code plugin through the mattstack
+plugins/mattstack/README.md:mattstack is one piece of a small estate of tools. [rt](https://github.com/m4ttstack/mattstack)
+plugins/mattstack/README.md:by `rt skills compile --pack mattstack`), and a team pack compiles its own
+plugins/mattstack/README.md:debugging why a change isn't live in any mattstack-connected skill
+plugins/mattstack/README.md:`board:*` bindings. The mattstack engines are compile-native block trees
+plugins/mattstack/README.md:This plugin is part of the mattstack monorepo; install it from the
+plugins/mattstack/README.md:for development, point a local marketplace's `mattstack` entry at the
+plugins/mattstack/README.md:`pack/skills.jsonc` via `rt skills compile --pack mattstack`). The other
+plugins/mattstack/README.md:`"mattstack:<block id>": { "<prop>": "<fill>" }` into `pack/skills.jsonc`.
+plugins/mattstack/README.md:> we want the mattstack work pipeline on this repo, our team is widgets
+# the org repo's data branch, pointer file, team repo names or the backup repo's default name
+sites/docs/docs/start/teams.mdx:The org's data lives on its own branch of that repo, the data branch, named `mattstack` unless the org picked another. The repo's `main` holds only a small pointer to it, the `.mattstack.jsonc` file at its root, so `main` stays free for anything else. An org that moved before this file existed keeps its pointer at `mattstack/mattstack.jsonc`, and rt reads either.
+sites/docs/docs/start/teams.mdx:The org starts with one team inside. That first team takes the org's name, unless you name it with `--first-team`. You become the org's owner and the first team's owner. The org starts with its data on the `mattstack` branch and a pointer on `main`.
+sites/docs/docs/start/teams.mdx:The join clones the data branch the invite names. An invite that names none reads the pointer on `main`, then tries a branch named `mattstack`, and when neither is there it asks you for a new invite without using this one.
+sites/docs/docs/start/teams.mdx:rt team branch use mattstack
+sites/docs/docs/start/teams.mdx:On its own it prints the plan and writes nothing. Run it again with `--write` to make the move. It refuses unless your clone is clean and matches the org repo's `main`. It makes the data branch, `mattstack` unless `--data-branch` names another, with the org's data and a README. Then it commits the pointer to `main`. When `main` refuses the push, the pointer goes to a `mattstack-pointer` branch instead; land it the way your repo takes changes, such as a merge request.
+sites/docs/docs/start/teams.mdx:Once the app release that reads layout 5 is out, merge the trial branch into the data branch on your forge, then switch back with `rt team branch use mattstack` (or your data branch's name). Each member's Mac on the new app follows at its next pull, and the member runs nothing.
+# the kit's mattstack layer, named for its Mattstack* exports (MattstackShell, mountMattstackApp)
+docs/apps/README.md:| `packages/ui`       | `@mattstack/app-kit`       | The Mantine-based component kit plus the mattstack layer: app shell, boot, router helpers, icon registry, config presets. Tokyo theme pre-wired. |
+# a workspace package name or a dev app process name
+sites/home/README.md:`mattstack-dev`).
+# a fork label (the mattstack herdr build)
+plugins/mattstack/attachments/orchestration/shepherdr/README.md:0.17.0 or newer -- and the mattstack herdr build, 0.9.5-ms.1 or newer.
+# the marketplace and plugin names
+marketplace/README.md:[mattstack](https://github.com/m4ttstack) estate. `rt` adds it on every
+marketplace/README.md:$ claude plugin install mattstack@mattstack      # the mattstack skills pack
+marketplace/README.md:Beyond the skills, the `mattstack` pack ships a `UserPromptSubmit` +
+marketplace/README.md:The `mattstack` and `chat` plugins publish from this repository's tree
+marketplace/README.md:`mattstack` branch) are pinned URL sources. A plugin in its own repo is
+plugins/mattstack/plugin/skills/editing-skills/SKILL.md:| Marketplace | `name` in the org clone's `.claude-plugin/marketplace.json`, which need not match the pack name; registered through the generated folder `~/.mattstack/rt/marketplaces/<org>/`, which keeps that `name` | `mattstack` (the local dev marketplace `~/Documents/GitHub/mattstack-marketplace`, whose `mattstack` entry is a git-subdir source: a `file://` URL to the shared monorepo checkout, path `plugins/mattstack`, ref `main`; Claude Code refuses symlinked plugin paths since 2.1.257)                                                                                                            |
+# fork labels keep mattstack as publisher
+marketplace/README.md:`superpowers` (mattstack's fork of
+# a plugin, marketplace, server or token name, or a temp-file stamp
+plugins/mattstack/plugin/skills/editing-skills/SKILL.md:| mattstack version each verb was built from   | mattstack's `plugin.json` at compile time, written to the pack's `pack/compiled.lock.json`; `check` does not compare it, so a bump that changed no inlined engine, include, or fill is not drift. A husk pack's lock keeps no per-verb versions (Husk packs) |
+plugins/mattstack/skills/shepherdr/SKILL.md:compiled: "mattstack + mattstack:model-tiering + mattstack:execution-strategy + mattstack:cswap-accounts"
+plugins/mattstack/skills/wrap-up/SKILL.md:compiled: "mattstack"
+plugins/mattstack/skills/writing-style-conversational/SKILL.md:compiled: "mattstack"
+plugins/mattstack/skills/writing-style-sparse/SKILL.md:compiled: "mattstack"
+plugins/mattstack/skills/writing-style-structured/SKILL.md:compiled: "mattstack"
+# names the mattstack plugin, its engine, skills or tools, or the mattstack repo and its data branch
+plugins/mattstack/attachments/orchestration/shepherdr/index.block.md:`accounts` always has a fill: the pack's own, else mattstack's cswap
+plugins/mattstack/attachments/parameterized-skills/references/convention.md:Status: v1 convention. Ships with the mattstack plugin (plugins/mattstack in the mattstack monorepo). The
+plugins/mattstack/attachments/parameterized-skills/references/convention.md:The existing mattstack skills already follow this shape.
+plugins/mattstack/attachments/parameterized-skills/references/convention.md:mattstack's own `pack/skills.jsonc` (defaults), the org base pack the
+plugins/mattstack/attachments/writing-style-floor/index.block.md:description: "The rules every mattstack writing-style preset shares, the tells that make posted prose read as machine-written. Not for direct invocation; each preset includes it."
+plugins/mattstack/attachments/writing-style/writing-style-conversational/index.block.md:description: "Use only when the mattstack writing-style lookup names mattstack:writing-style-conversational, or falls back to it because the lookup failed or the skill it named will not load. The voice for review comments, replies, PR descriptions and commit messages posted under the operator's name: short, friendly sentences in sentence case, like talking to a teammate."
+plugins/mattstack/attachments/writing-style/writing-style-sparse/index.block.md:description: "Use only when the mattstack writing-style lookup names mattstack:writing-style-sparse. The voice for review comments, replies, PR descriptions and commit messages posted under the operator's name: terse, lowercase technical prose, one tight paragraph per point."
+plugins/mattstack/attachments/writing-style/writing-style-structured/index.block.md:description: "Use only when the mattstack writing-style lookup names mattstack:writing-style-structured. The voice for review comments, replies, PR descriptions and commit messages posted under the operator's name: labelled lines and short bullets for teams that prefer formal write-ups."
+plugins/mattstack/docs/your-first-pack.md:> we want the mattstack work pipeline on this repo, our team is widgets
+plugins/mattstack/plugin/schemas/skills-manifest.md:the mattstack defaults, the base pack named by `extends`, the pack's own
+plugins/mattstack/plugin/skills/creating-a-pack/SKILL.md:description: Use when a team wants the mattstack pipeline on a repo that has no pack yet -- "make a pack", "set up /<team>:work", "we want the work pipeline on our repo", "onboard our team to mattstack", or when no pack of the team's is installed. Not for adding rules or verbs to a pack that already exists.
+plugins/mattstack/plugin/skills/editing-skills/SKILL.md:description: Use when adding, editing, publishing, or debugging why a change isn't live in any mattstack-connected skill surface -- the mattstack plugin, a team pack (widgets), or a compiled/vendored pipeline verb -- e.g. "add a mattstack skill", "why isn't my skill or pipeline change showing up", "rt skills compile / check / sync", "an installed cache is lagging", "update the work orchestrator", or any change under plugins/mattstack, a teams/<team>/plugin pack, or a shared work/review engine.
+plugins/mattstack/plugin/skills/editing-skills/SKILL.md:| Source      | `~/.mattstack/orgs/acme/mattstack/teams/widgets/plugin/skills/<name>/` (hand-authored) or `.../plugin/attachments/<fill>/` (fills)                | `plugins/mattstack/plugin/skills/<name>/` in the mattstack monorepo (invocable), `plugins/mattstack/attachments/<category>/<name>/` (engines, includes, mattstack fills -- reached only through a pack's compile), or `plugins/mattstack/pack/stubs.jsonc` + `plugins/mattstack/pack/skills.jsonc` (the pack's OWN roster and bindings: `shepherdr`, `wrap-up` and the writing styles, compiled to `skills/<verb>/`) |
+plugins/mattstack/plugin/skills/editing-skills/SKILL.md:branch holds. Only a mattstack change is made in a worktree (your own
+plugins/mattstack/plugin/skills/editing-skills/SKILL.md:what_changed -> add_root_manifest [label="a new mattstack skill under a new root"];
+plugins/mattstack/plugin/skills/editing-skills/SKILL.md:team_pack_clone -> git_push_upstream [label="no: every mattstack change"];
+plugins/mattstack/plugin/skills/editing-skills/SKILL.md:compile reads mattstack engines, includes and fills from the INSTALLED
+plugins/mattstack/plugin/skills/editing-skills/SKILL.md:mattstack cache (table below), so compile the pack that reads your edit.
+plugins/mattstack/plugin/skills/editing-skills/SKILL.md:A mattstack engine, include or fill compiles as mattstack against
+plugins/mattstack/plugin/skills/editing-skills/SKILL.md:after the mattstack cache updates:
+plugins/mattstack/plugin/skills/editing-skills/SKILL.md:`--pack` form alone for mattstack: it resolves mattstack to the shared
+plugins/mattstack/plugin/skills/editing-skills/SKILL.md:a session only when a pack compiles it in -- the mattstack pack's own
+plugins/mattstack/plugin/skills/editing-skills/SKILL.md:A mattstack change never takes this box: it is made on a branch in a
+plugins/mattstack/plugin/skills/editing-skills/SKILL.md:mattstack version and the verb's file contains no `{{`. In a husk pack the
+plugins/mattstack/plugin/skills/editing-skills/SKILL.md:monorepo pull request. A merged mattstack change reaches sync only once the
+plugins/mattstack/plugin/skills/editing-skills/SKILL.md:verbs. The compiler renders the mattstack engines' block trees (`work`,
+plugins/mattstack/plugin/skills/editing-skills/SKILL.md:compiled files. The mattstack pack is one such pack: `pack/stubs.jsonc`
+plugins/mattstack/plugin/skills/editing-skills/SKILL.md:| mattstack engines, includes, mattstack fills | the INSTALLED mattstack plugin cache                                                                                                 |
+plugins/mattstack/plugin/skills/editing-skills/SKILL.md:mattstack version the sources last changed under; no per-verb versions;
+plugins/mattstack/plugin/skills/editing-skills/SKILL.md:into `~/.mattstack/rt/rendered/<org>/<plugin>/<pack version>/<mattstack version>/`:
+plugins/mattstack/plugin/skills/extending-a-pack/SKILL.md:description: "Use when mattstack:<engine> inlines this fill at its <block> block's <prop> prop; the pack manifest binds it there. Not for manual invocation."
+plugins/mattstack/plugin/skills/extending-a-pack/SKILL.md:`strategy` and `accounts` props default to the mattstack fills.
+plugins/mattstack/plugin/skills/extending-a-pack/SKILL.md:(`minEngine`) copied from the mattstack it compiled against. It is compile
+plugins/mattstack/plugin/skills/process-digraphs/SKILL.md:`check-dot.py --short-ids` on every mattstack skill and attachment graph, and a
+plugins/mattstack/rules/editing-skills.md:- Editing a mattstack skill (the mattstack plugin, a team pack, or a
+plugins/mattstack/skills/shepherdr/SKILL.md:`accounts` always has a fill: the pack's own, else mattstack's cswap
+plugins/mattstack/skills/writing-style-conversational/SKILL.md:description: "Use only when the mattstack writing-style lookup names mattstack:writing-style-conversational, or falls back to it because the lookup failed or the skill it named will not load. The voice for review comments, replies, PR descriptions and commit messages posted under the operator's name: short, friendly sentences in sentence case, like talking to a teammate."
+plugins/mattstack/skills/writing-style-sparse/SKILL.md:description: "Use only when the mattstack writing-style lookup names mattstack:writing-style-sparse. The voice for review comments, replies, PR descriptions and commit messages posted under the operator's name: terse, lowercase technical prose, one tight paragraph per point."
+plugins/mattstack/skills/writing-style-structured/SKILL.md:description: "Use only when the mattstack writing-style lookup names mattstack:writing-style-structured. The voice for review comments, replies, PR descriptions and commit messages posted under the operator's name: labelled lines and short bullets for teams that prefer formal write-ups."
+skills/rt-chat/SKILL.md:only the gist. The viewer (`apps/chat` in the mattstack repo, served at
+skills/rt-create-plugin/SKILL.md:2. The full plugin guide (manifest reference, exec env vars, troubleshooting): <https://docs.mattstack.dev/rt/guides/plugins>, which is `sites/docs/docs/rt/guides/plugins.mdx` in the mattstack checkout when it is checked out locally.
+skills/rt-repo-identity/SKILL.md:calls, URL surgery, or basename. Inside the mattstack repo itself, import
+skills/rt-repo-identity/SKILL.md:| Full contract: derivation rules, verb families, legacy re-key/heal/prune, footguns | `docs/repo-identity.md` in the mattstack checkout (on a dev Mac the one `rt dev setup` recorded, else `~/Documents/GitHub/mattstack`) |
+skills/rt-settings/SKILL.md:`lib/settings/write.ts` inside the mattstack repo, and `rt settings
+skills/rt-settings/SKILL.md:`.claude/rules/code-settings.md` in the mattstack
+skills/rt-settings/SKILL.md:<name>`, default `mattstack`) holding `mattstack/`, `.sops.yaml`,
+skills/rt-settings/SKILL.md:| Full architecture: three-layer rule, store files on disk, resolver semantics, the add-a-key checklist, defaults and default notes, the porting history, the marker's layout version, footguns (call-time HOME, stale copies, sops cwd) | `docs/settings-architecture.md` in the mattstack checkout (on a dev Mac the one `rt dev setup` recorded, else `~/Documents/GitHub/mattstack`; the app bundle's skills folder carries no docs) |
+plugins/mattstack/plugin/skills/editing-skills/SKILL.md:and the structure check runs on the compiled `SKILL.md`. The mattstack
+plugins/mattstack/plugin/skills/editing-skills/SKILL.md:`rt_verb` refuses `--pack-dir` on compile, so compiling the mattstack
+plugins/mattstack/plugin/skills/editing-skills/SKILL.md:`rt skills compile --pack mattstack --pack-dir <your monorepo worktree>/plugins/mattstack` <!-- mcp-lint: allow -->
+plugins/mattstack/plugin/skills/editing-skills/SKILL.md:`plugin/skills/<name>/` or `attachments/<category>/<name>/` for mattstack,
+plugins/mattstack/plugin/skills/editing-skills/SKILL.md:an update at an unchanged version leaves the cache as it was. For mattstack the bump comes
+plugins/mattstack/plugin/skills/editing-skills/SKILL.md:mattstack, `rt_verb {args: ["skills", "compile", "--pack", "<pack>"]}` for
+plugins/mattstack/plugin/skills/editing-skills/SKILL.md:for mattstack or `rt_verb {args: ["skills", "check", "--pack", "<pack>", "--strict"]}`
+plugins/mattstack/plugin/skills/editing-skills/SKILL.md:`pack.<name>` row (for mattstack, the `tool.plugins` row) reads needs-you
+plugins/mattstack/plugin/skills/editing-skills/SKILL.md:`mattstack` comes first (the engine and its own compiled verb share a
+plugins/mattstack/plugin/skills/editing-skills/SKILL.md:(the mattstack mod's tool, `mcp__mattstack__load_skill`) takes the unit's
+plugins/mattstack/plugin/skills/editing-skills/SKILL.md:mattstack <version>)`, naming the pack version you bumped to, and a body
+plugins/mattstack/plugin/skills/editing-skills/SKILL.md:the installed mattstack, whichever version that is.
+plugins/mattstack/plugin/skills/editing-skills/SKILL.md:- A mattstack attachment's rules are inlined with `{{include:<name>}}`
+plugins/mattstack/plugin/skills/editing-skills/SKILL.md:| everything, for `--pack mattstack` itself    | the monorepo CHECKOUT's plugins/mattstack (engines, fills, and `pack/skills.jsonc`); the installed cache is never consulted                      |
+plugins/mattstack/plugin/skills/editing-skills/SKILL.md:| the team pack's `pack/requires.json`         | written by compile from the installed mattstack's `pack/requires.json`, raised to the release that resolves `{{team.*}}` markers when the pack's base text uses one, and to the release that reads versionless ids and `@key` pointers when its compiled skills carry keys (never hand-edited; `check` reports a stale one as drift). A husk pack's floor follows its own rules instead (Husk packs). mattstack's own floor is hand-maintained |
+plugins/mattstack/plugin/skills/editing-skills/SKILL.md:the lock and the version bump. A mattstack update alone changes no
+plugins/mattstack/plugin/skills/editing-skills/SKILL.md:Each member's Mac renders the whole pack with its own installed mattstack
+plugins/mattstack/plugin/skills/editing-skills/SKILL.md:mattstack attachment does not become a pack. Its source dir carries
+plugins/mattstack/plugin/skills/getting-current-time/SKILL.md:The machine clock is pushed into context automatically by the mattstack
+skills/rt-settings/SKILL.md:From layout 4 the org's data lives on its own branch (`mattstack` by
+# historical ledgers and certification records
+plugins/mattstack/CERTIFICATION.md:refuses on hits for the mattstack pack; a team pack sees hits as advisory
+plugins/mattstack/CERTIFICATION.md:| 2026-09-26 | mattstack:work-next | pure | pass | n/a (not rostered on the mattstack side) | digraph twin of work; GREEN deviations 0 vs RED 5 over 15 describe-only runs |
+plugins/mattstack/CERTIFICATION.md:| 2026-09-26 | mattstack:work-next-gate | pure | pass | n/a (not rostered on the mattstack side) | compact run-gate include for the work-next stages; replaces gate-protocol and wrap-up-form there |
+plugins/mattstack/CERTIFICATION.md:| 2026-09-27 | mattstack:work | pure | pass | n/a (not rostered on the mattstack side) | promoted from the work-next digraph twin; prose engine retired; includes gate-protocol and wrap-up-form; records Hold on the failure and close hold edges; runs record work type work; certify exit 0 |
+# the Mac runners' registered names, which the installer and uninstaller match
+docs/ci.md:Each Mac names its runners after itself, `mattstack-<LocalHostName>-<n>`
+# the keychain account the code keeps (KEYCHAIN_ACCOUNT)
+docs/switchboard-org-tokens.md:SOPS_AGE_KEY="$(security find-generic-password -a mattstack -s mattstack-age-key -w)" sops secrets/rt.json
+docs/switchboard-org-tokens.md:SOPS_AGE_KEY="$(security find-generic-password -a mattstack -s mattstack-age-key -w)" sops mattstack/org/secrets/rt.json
+# the org repo's default data branch, which DEFAULT_DATA_BRANCH keeps
+.claude/rules/settings.md:data branch is the marker's `dataBranch` (`mattstack` by default;
+.claude/rules/settings.md:no branch reads the pointer, then tries `mattstack`, then refuses with
+.claude/rules/settings.md:org owners and admins hold `.claude-plugin` and `mattstack`, everyone else
+# the tray's Xcode scheme, named for the executable, which keeps its name
+docs/ci.md:| checks | `tray-compile` | macOS | `rt-tray/`, `scripts/ci/tray-compile.sh`, `checks.yml`, the scope script. Compiles the tray app's `mattstack` scheme unsigned, Release and Debug, with no bundling |
+# the npm org and Linear workspace, named outside this repo
+apps/board/docs/tui-kit-devloop.md:the `mattstack` org, so installing it needs an npm token with read access to
+apps/board/docs/tui-kit-devloop.md://registry.npmjs.org/:_authToken=<npm token with read on the mattstack org>
+docs/architecture.md:any one repo. They live in Linear, in the `mattstack` workspace.
+docs/architecture.md:- **[mattstack org migration](https://linear.app/mattstack/document/mattstack-org-migration-2302dc030afc)**
+docs/release-and-distribution.md:MAT-386 (Linear, mattstack workspace) is the historical record of how each
+# the rules folder link, the superpowers fork branch and the mattstack plugin in a list, all named mattstack
+.claude/rules/claude-rules.md:`~/.mattstack/claude/rules/`: a `mattstack` link into the mattstack
+.claude/rules/claude-rules.md:keeps the `mattstack` link.
+skills/rt-release/SKILL.md:`mattstack`) have no upstream and never drift; each bumps its own
+skills/rt-release/SKILL.md:m4ttstack/superpowers' `mattstack` branch, so the Plugin catalog row's refresh is its cut. That

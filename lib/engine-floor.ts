@@ -2,6 +2,7 @@ import { join } from "path";
 import { readFileSync } from "fs";
 import { compareVersions } from "./skills/installed-plugins.ts";
 import { warn } from "./ui/warn.ts";
+import { brand } from "../packages/brand/src/index.ts";
 
 declare const MATTSTACK_ENGINE: string | undefined;
 
@@ -72,7 +73,7 @@ export function readFloor(readFile: (path: string) => string | null, pluginDir: 
 }
 
 export function heldCopy(plugin: string, version: string | null, floor: string): string {
-  return `${plugin}${version ? ` ${version}` : ""} needs a newer mattstack app (engine ${floor} or later). Update the app when it's offered.`;
+  return `${plugin}${version ? ` ${version}` : ""} needs a newer ${brand.displayName} app (engine ${floor} or later). Update the app when it's offered.`;
 }
 
 export function refusalCopy(engine: string | null, what: string, floor: string): string {

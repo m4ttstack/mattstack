@@ -57,6 +57,7 @@ import { forgeTokenLookupForRemote, mayOfferToken, mayOfferTokenToHost, tokenLoo
 import { assertOnlyTeam } from "./one-team.ts";
 import { readTeamLocal, teamLocalPath, updateTeamLocal } from "./team-local.ts";
 import { orgDirUnder, orgsDirUnder } from "../rt-paths.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
 export interface JoinResult {
   teams: string[];
@@ -172,7 +173,7 @@ function sanitizeDisplay(s: string): string {
  */
 function validatePointer(pointer: InvitePointer): InvitePointer {
   if (pointer.v !== INVITE_POINTER_VERSION) {
-    throw new UserActionableError("invite-outdated", "That invite was made by an older mattstack. Ask for a new invite.");
+    throw new UserActionableError("invite-outdated", `That invite was made by an older ${brand.displayName}. Ask for a new invite.`);
   }
   if (typeof pointer.username !== "string" || !HANDLE_PATTERN.test(pointer.username) || !Array.isArray(pointer.teams) || pointer.teams.length === 0 || !pointer.teams.every((team) => typeof team === "string" && TEAM_NAME_RE.test(team))) {
     throw new UserActionableError("invite-malformed", "rt could not read that invite", {}, { log: "invite pointer's username or teams are not valid" });

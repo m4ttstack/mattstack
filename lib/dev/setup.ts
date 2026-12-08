@@ -8,10 +8,11 @@ import { expandHome } from "../setup/repo-root.ts";
 import type { ChosenDevRelease, DevSeams, StageEnding, StageRunner } from "./seams.ts";
 import { buildRtUi, ensureDevApp, ensureTools, findDevRelease, isMattstackRemote, requireGh, toolchainEnv } from "./stages.ts";
 import { readPins } from "./tools.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
 export type DevSetupResult = { kind: "already"; clone: string } | { kind: "done"; clone: string; stages: StageEnding[] };
 
-const CLONE_URL = "https://github.com/m4ttstack/mattstack.git";
+const CLONE_URL = `https://github.com/${brand.repoSlug}.git`;
 const SWITCH_WAIT_S = 90;
 const DECK_WAIT_S = 60;
 
@@ -26,9 +27,9 @@ function devDeck(s: DevSeams): string {
 function clonePath(s: DevSeams): string {
   const root = s.repoRoot();
   if (!root) {
-    throw new UserActionableError("dev-no-repo-root", "This Mac has no repo folder chosen yet", {}, { why: "rt clones mattstack into it.", next: "rt setup repo-root set <folder>" });
+    throw new UserActionableError("dev-no-repo-root", "This Mac has no repo folder chosen yet", {}, { why: `rt clones ${brand.repo.name} into it.`, next: "rt setup repo-root set <folder>" });
   }
-  return join(expandHome(s.probes, root), "mattstack");
+  return join(expandHome(s.probes, root), brand.repo.name);
 }
 
 /** "unknown": git itself did not run (no Command Line Tools), so the folder is checked again once the tools stage has passed. */
@@ -46,7 +47,7 @@ async function cloneFolder(s: DevSeams, dir: string): Promise<CloneFolder> {
 function clonePathTaken(dir: string): UserActionableError {
   return new UserActionableError(
     "dev-clone-path-taken",
-    "Your repo folder already has a mattstack folder that is not a clone of mattstack",
+    `Your repo folder already has a ${brand.repo.name} folder that is not a clone of ${brand.repo.name}`,
     { path: dir },
     { why: "Move it aside, then run this again.", next: `mv ${shellQuote(dir)} ${shellQuote(`${dir}-old`)}` },
   );
@@ -82,7 +83,7 @@ export async function runDevSetup(s: DevSeams, stage: StageRunner): Promise<DevS
   }
 
   stages.push(
-    await stage("Check you can push to mattstack", async (io) => {
+    await stage(`Check you can push to ${brand.repo.name}`, async (io) => {
       const gh = requireGh(s);
       let auth = await p.exec([...gh, "auth", "status"], { timeoutMs: 15_000 });
       if (auth.code !== 0 && s.interactive) {
@@ -96,15 +97,15 @@ export async function runDevSetup(s: DevSeams, stage: StageRunner): Promise<DevS
       if (auth.code !== 0) {
         throw new UserActionableError("dev-gh-login", "You're not logged in to GitHub", {}, { why: "Pushing your branches needs it.", next: `${gh.join(" ")} auth login` });
       }
-      const push = await p.exec([...gh, "api", "repos/m4ttstack/mattstack", "--jq", ".permissions.push"], { timeoutMs: 15_000 });
+      const push = await p.exec([...gh, "api", `repos/${brand.repoSlug}`, "--jq", ".permissions.push"], { timeoutMs: 15_000 });
       const answer = push.stdout.trim();
       if (push.code === 0 && answer === "false") {
-        throw new UserActionableError("dev-no-push-access", "You can't push to mattstack yet", {}, { why: "Ask the mattstack maintainers to add you as a collaborator." });
+        throw new UserActionableError("dev-no-push-access", `You can't push to ${brand.repo.name} yet`, {}, { why: `Ask the ${brand.displayName} maintainers to add you as a collaborator.` });
       }
       if (push.code !== 0 || answer !== "true") {
-        throw new UserActionableError("dev-access-unreadable", "rt could not check your access to mattstack", {}, { why: "GitHub did not answer.", log: push.stderr || push.stdout, next: "rt dev setup" });
+        throw new UserActionableError("dev-access-unreadable", `rt could not check your access to ${brand.repo.name}`, {}, { why: "GitHub did not answer.", log: push.stderr || push.stdout, next: "rt dev setup" });
       }
-      return { status: "done", title: "You can push to mattstack" };
+      return { status: "done", title: `You can push to ${brand.repo.name}` };
     }),
   );
 
@@ -116,12 +117,12 @@ export async function runDevSetup(s: DevSeams, stage: StageRunner): Promise<DevS
   );
 
   stages.push(
-    await stage("Clone mattstack", async (io) => {
+    await stage(`Clone ${brand.repo.name}`, async (io) => {
       if (folder === "ours") return { status: "skipped", title: "Using your clone", hint: dir };
       io.sub(`Cloning into ${dir}`);
       const r = await p.exec(["git", "clone", CLONE_URL, dir], { timeoutMs: 30 * 60_000 });
-      if (r.code !== 0) throw new UserActionableError("dev-clone-failed", "Cloning mattstack failed", {}, { log: r.stderr || r.stdout });
-      return { status: "done", title: "Cloned mattstack", hint: dir };
+      if (r.code !== 0) throw new UserActionableError("dev-clone-failed", `Cloning ${brand.repo.name} failed`, {}, { log: r.stderr || r.stdout });
+      return { status: "done", title: `Cloned ${brand.repo.name}`, hint: dir };
     }),
   );
 
@@ -159,7 +160,7 @@ export async function runDevSetup(s: DevSeams, stage: StageRunner): Promise<DevS
         "dev-switch-timeout",
         "The dev app did not take over this Mac",
         {},
-        { why: "The regular mattstack app may still be running this Mac. Opening it switches you back.", next: `open "${trayAppPath(p.exists)}"` },
+        { why: `The regular ${brand.displayName} app may still be running this Mac. Opening it switches you back.`, next: `open "${trayAppPath(p.exists)}"` },
       );
     }),
   );
