@@ -4,7 +4,7 @@
  * debug executable, --window-preview and the core checks run with no
  * Info.plist), the brand fields of rt-tray/project.yml, the mattstack
  * plugin's hooks/brand.ts (an installed plugin cannot import outside its own
- * folder), and brand/brand.schema.json for editors.
+ * folder), and brand/brand.schema.json and brand/set.schema.json for editors.
  *
  *   bun scripts/gen-brand.ts
  */
@@ -12,11 +12,13 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { z } from "zod";
 import { brand, BrandFileSchema, type Brand } from "../packages/brand/src/index.ts";
+import { SetFileSchema } from "../packages/brand/src/set.ts";
 
 const ROOT = resolve(import.meta.dir, "..");
 export const SWIFT = join(ROOT, "rt-tray/Sources-core/Brand.swift");
 export const PROJECT_YML = join(ROOT, "rt-tray/project.yml");
 export const SCHEMA = join(ROOT, "brand/brand.schema.json");
+export const SET_SCHEMA = join(ROOT, "brand/set.schema.json");
 export const PLUGIN_BRAND = join(ROOT, "plugins/mattstack/hooks/brand.ts");
 
 const list = (names: readonly string[]) => `[${names.map((n) => JSON.stringify(n)).join(", ")}]`;
@@ -77,9 +79,14 @@ export function renderSchema(): string {
   return `${JSON.stringify(z.toJSONSchema(BrandFileSchema), null, 2)}\n`;
 }
 
+export function renderSetSchema(): string {
+  return `${JSON.stringify(z.toJSONSchema(SetFileSchema), null, 2)}\n`;
+}
+
 if (import.meta.main) {
   writeFileSync(SWIFT, renderBrandSwift(brand));
   writeFileSync(PROJECT_YML, applyProjectYml(readFileSync(PROJECT_YML, "utf8"), brand));
   writeFileSync(SCHEMA, renderSchema());
+  writeFileSync(SET_SCHEMA, renderSetSchema());
   writeFileSync(PLUGIN_BRAND, renderPluginBrand(brand));
 }

@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "splash": {
+      "type": "string",
+      "enum": [
+        "stack"
+      ]
+    },
+    "menuBar": {
+      "type": "string",
+      "enum": [
+        "wordmark"
+      ]
+    },
+    "docsLogo": {
+      "type": "string",
+      "pattern": "^docs\\/[A-Za-z0-9._-]+\\.png$"
+    },
+    "slots": {
+      "type": "object",
+      "properties": {
+        "og": {
+          "type": "boolean"
+        },
+        "favicon": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "og",
+        "favicon"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "name",
+    "splash",
+    "menuBar",
+    "docsLogo",
+    "slots"
+  ],
+  "additionalProperties": false
+}

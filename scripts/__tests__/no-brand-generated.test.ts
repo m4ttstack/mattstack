@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { brand, deriveBrand } from "../../packages/brand/src/index.ts";
-import { applyProjectYml, PLUGIN_BRAND, PROJECT_YML, renderBrandSwift, renderPluginBrand, renderSchema, SCHEMA, SWIFT } from "../gen-brand.ts";
+import { applyProjectYml, PLUGIN_BRAND, PROJECT_YML, renderBrandSwift, renderPluginBrand, renderSchema, renderSetSchema, SCHEMA, SET_SCHEMA, SWIFT } from "../gen-brand.ts";
 
 const FIXTURE = {
   name: "newname",
@@ -35,6 +35,10 @@ describe("files generated from brand/brand.json by scripts/gen-brand.ts", () => 
 
   test("brand.schema.json is current", () => {
     expect(readFileSync(SCHEMA, "utf8")).toBe(renderSchema());
+  });
+
+  test("set.schema.json is current", () => {
+    expect(readFileSync(SET_SCHEMA, "utf8")).toBe(renderSetSchema());
   });
 
   test("project.yml marks the lines the generator owns", () => {
