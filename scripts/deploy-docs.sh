@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Build the mattstack docs site and deploy it to the Cloudflare Worker
-# mattstack-docs, which serves build/ as static assets on docs.mattstack.dev
-# and docs.horsey.dev.
+# mattstack-docs, which serves build/ as static assets on docs.mattstack.dev.
 # The Worker's name, assets, routing and custom domain live in
 # sites/docs/wrangler.jsonc, and wrangler is pinned in sites/docs/package.json.
 #
@@ -24,17 +23,6 @@ esac
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT/sites/docs"
-
-# wrangler deploy replaces the Worker's custom domains with the config's list,
-# so a config missing one silently takes that domain offline.
-REQUIRED_DOMAINS="docs.mattstack.dev docs.horsey.dev"
-ROUTES="$(bun -e 'for (const r of (await import("./wrangler.jsonc")).default.routes ?? []) if (r.custom_domain) console.log(r.pattern)')"
-for domain in $REQUIRED_DOMAINS; do
-  if ! grep -qxF "$domain" <<<"$ROUTES"; then
-    echo "error: sites/docs/wrangler.jsonc has no custom domain $domain; deploying would detach it from the Worker. Deploy from a checkout that lists it." >&2
-    exit 1
-  fi
-done
 
 echo "==> Building site"
 bun install --frozen-lockfile

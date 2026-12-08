@@ -55,8 +55,6 @@ scripts/lib/brand-names.ts:/mattstack-(?!dev(?![A-Za-z]|-[A-Za-z])|(?:owned|tld|
 scripts/lib/brand-names.ts:/(?<=\/)(?<!m4ttstack\/)mattstack(?=$|[\s"'`)\]},;:*#])/gi,
 scripts/lib/brand-names.ts:/mattstack@mattstack|mattstack(?=@)|@mattstack(?![A-Za-z0-9_])/gi,
 scripts/lib/brand-names.ts:/mattstack[`'"]? (?:skills )?(?:plugin|marketplace|mcp|engine)(?![A-Za-z0-9_])/gi,
-# the docs site's domains
-scripts/deploy-docs.sh:REQUIRED_DOMAINS="docs.mattstack.dev docs.horsey.dev"
 # Renovate's global config is read by the self-hosted Renovate job, which cannot read the brand; a --repo rename edits these by hand
 .github/renovate-global.json5:"m4ttstack/mattstack",
 .github/renovate-global.json5:groupName: "mattstack internal deps",
