@@ -12,7 +12,7 @@ import { format, resolveConfig } from "prettier";
 import { childEnv } from "../lib/subprocess.ts";
 import { type BrandFile, validateBrandFile } from "../packages/brand/src/index.ts";
 import { allowlistAll, rewrittenByRebrand } from "./brand-guard/areas.ts";
-import { rewriteNames, rewriteRepo } from "./lib/brand-names.ts";
+import { rewriteCloneDir, rewriteNames, rewriteRepo } from "./lib/brand-names.ts";
 
 const REPO_ROOT = resolve(import.meta.dir, "..");
 /** What `bun <argv>` regenerates from the brand file, in order. */
@@ -93,13 +93,17 @@ async function main(): Promise<void> {
     let changed = 0;
     const out = text.split("\n").map((line, i) => {
       let next = line;
+      // The allowlist keeps a line from the name rewrite only: a line kept for
+      // naming the product still follows a repo rename.
       if (after.name !== before.name) next = rewriteNames(next, before.name, after.name, owner);
-      if (after.repo.name !== before.repo.name) next = rewriteRepo(next, before.repo.name, after.repo.name, owner);
-      if (next === line) return line;
-      if (kept.has(`${file}:${line.trim()}`)) {
+      if (next !== line && kept.has(`${file}:${line.trim()}`)) {
         skipped.push(`${file}:${i + 1}: ${line.trim()}`);
-        return line;
+        next = line;
       }
+      if (after.repo.name !== before.repo.name) {
+        next = rewriteCloneDir(rewriteRepo(next, before.repo.name, after.repo.name, owner), before.repo.name, after.repo.name);
+      }
+      if (next === line) return line;
       changed++;
       return next;
     });

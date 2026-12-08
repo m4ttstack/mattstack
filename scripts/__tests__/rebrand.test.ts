@@ -77,6 +77,13 @@ const KEPT = "Open mattstack, a line kept on purpose\n";
 const HISTORY = ["docs/superpowers/specs/x.md", "docs/apps/superpowers/y.md", "packages/p/CHANGELOG.md"];
 let root = "";
 
+const CLONE = [
+  "$ git clone https://github.com/m4ttstack/mattstack.git",
+  "$ cd mattstack   # the workspace root",
+  "Work in ~/Documents/GitHub/mattstack/apps, beside ~/Documents/GitHub/mattstack-marketplace",
+  "",
+].join("\n");
+
 function fixture(): string {
   root = mkdtempSync(join(tmpdir(), "rebrand-"));
   const files: Record<string, string> = {
@@ -84,7 +91,9 @@ function fixture(): string {
     "README.md": README,
     ".claude/rules/x.md": IDENTITIES,
     "docs/kept.md": KEPT,
-    "scripts/brand-guard/allowlist/docs.txt": "# Lines kept on purpose\n# a test reason\ndocs/kept.md:Open mattstack, a line kept on purpose\n",
+    "docs/clone.md": CLONE,
+    "scripts/brand-guard/allowlist/docs.txt":
+      "# Lines kept on purpose\n# a test reason\ndocs/kept.md:Open mattstack, a line kept on purpose\n# the clone's folder\ndocs/clone.md:$ cd mattstack   # the workspace root\n",
     ...Object.fromEntries(HISTORY.map((f) => [f, "mattstack\n"])),
   };
   for (const [f, body] of Object.entries(files)) {
@@ -147,5 +156,24 @@ describe("bun scripts/rebrand.ts", () => {
     fixture();
     expect(rebrand("--repo", "newrepo").code).toBe(0);
     expect(read("README.md")).toBe("Install mattstack to ~/.mattstack from github.com/m4ttstack/newrepo\n");
+  });
+
+  test("--repo moves the clone's folder with the slug, even on a line kept from the name rewrite", () => {
+    fixture();
+    expect(rebrand("--repo", "newrepo").code).toBe(0);
+    expect(read("docs/clone.md")).toBe(
+      [
+        "$ git clone https://github.com/m4ttstack/newrepo.git",
+        "$ cd newrepo   # the workspace root",
+        "Work in ~/Documents/GitHub/newrepo/apps, beside ~/Documents/GitHub/mattstack-marketplace",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  test("a product-only rename leaves the clone's folder alone", () => {
+    fixture();
+    expect(rebrand("Newname").code).toBe(0);
+    expect(read("docs/clone.md")).toBe(CLONE);
   });
 });

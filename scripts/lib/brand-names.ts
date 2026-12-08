@@ -148,3 +148,20 @@ export function rewriteRepo(text: string, from: string, to: string, owner: strin
     .map((line) => replaceAt(line, repoHits(line, [from], owner).map((h) => h.index), from.length, () => to))
     .join("\n");
 }
+
+/**
+ * Replaces the clone's folder named after the repo: a `cd <from>` command and a
+ * `GitHub/<from>` path. The name rule skips a path's last segment and the
+ * allowlist keeps `cd <from>` from the name rewrite, so a repo rename moves them here.
+ */
+export function rewriteCloneDir(text: string, from: string, to: string): string {
+  const f = escape(from);
+  return text
+    .split("\n")
+    .map((line) =>
+      line
+        .replace(new RegExp(`^(\\s*(?:\\$\\s+)?cd\\s+)${f}(?![A-Za-z0-9_-]|\\.[A-Za-z0-9])`), `$1${to}`)
+        .replace(new RegExp(`(GitHub/)${f}(?![A-Za-z0-9_-]|\\.[A-Za-z0-9])`, "g"), `$1${to}`),
+    )
+    .join("\n");
+}
