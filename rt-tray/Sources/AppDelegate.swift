@@ -1413,7 +1413,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
         button.setAccessibilityLabel(Brand.displayName)
 
         let attributed = NSMutableAttributedString()
-        Self.appendWordmark(to: attributed)
+        switch Brand.menuBar {
+        case .wordmark: Self.appendWordmark(to: attributed)
+        }
 
         // Dev flavor wears a visible mark (spec MAT-383 §3) — the dev and
         // prod trays are otherwise identical in the menu bar, and mistaking

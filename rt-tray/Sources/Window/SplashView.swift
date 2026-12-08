@@ -126,22 +126,26 @@ struct SplashView: View {
     }
 
     /// The spinner rides in an overlay so its arrival never moves the mark.
+    @ViewBuilder
     private var mark: some View {
-        HStack(spacing: markGap) {
-            // The set's source/make-icon.swift draws "m" in a monospace font (SF
-            // Mono / Menlo fallback), not the system UI font.
-            Text("m")
-                .font(.system(size: markFontSize, weight: .regular, design: .monospaced))
-                .foregroundColor(markColor)
-            layersGlyph
-        }
-        .overlay(alignment: .trailing) {
-            if content == .markWithSpinner {
-                ProgressView()
-                    .controlSize(.regular)
-                    .frame(width: spinnerSide, height: spinnerSide)
-                    .offset(x: spinnerSide + spinnerGap)
-                    .transition(.opacity)
+        switch Brand.splash {
+        case .stack:
+            HStack(spacing: markGap) {
+                // The set's source/make-icon.swift draws "m" in a monospace font (SF
+                // Mono / Menlo fallback), not the system UI font.
+                Text("m")
+                    .font(.system(size: markFontSize, weight: .regular, design: .monospaced))
+                    .foregroundColor(markColor)
+                layersGlyph
+            }
+            .overlay(alignment: .trailing) {
+                if content == .markWithSpinner {
+                    ProgressView()
+                        .controlSize(.regular)
+                        .frame(width: spinnerSide, height: spinnerSide)
+                        .offset(x: spinnerSide + spinnerGap)
+                        .transition(.opacity)
+                }
             }
         }
     }

@@ -9,4 +9,8 @@ public enum Brand {
     public static let allNames = ["mattstack"]
     public static let allDevNames = ["mattstack-dev"]
     public static let allRepoNames = ["mattstack"]
+    public enum Splash: Sendable { case stack }
+    public enum MenuBar: Sendable { case wordmark }
+    public static let splash: Splash = .stack
+    public static let menuBar: MenuBar = .wordmark
 }
