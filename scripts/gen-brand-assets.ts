@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
- * Renders the horsey app icon, the dev flavor's amber logos and app icon, and
- * the menu bar image from the pixel masters in the brand asset folder's logos/.
+ * Renders the horsey app icon and the dev flavor's amber logos and app icon
+ * from the pixel masters in the brand asset folder's logos/.
  * Pixel art stays sharp only at whole-number scales on whole-pixel offsets, so
  * every size names its own art and scale.
  *
@@ -22,7 +22,6 @@ export const SITE = join(ROOT, 'sites/home');
 
 /** The tile's vertical gradient, top to bottom: warm cream into a cool mist. */
 export const TILE = { top: '#f6f4f0', bottom: '#dde2e8' };
-const VISOR = '#3a424c';
 
 /** The dev flavor turns the cyan family amber; the mane, visor and eyes keep their colours. */
 export const DEV_COLOURS: Record<string, string> = {
@@ -57,15 +56,6 @@ export const ICON_SIZES: { px: number; art: ArtName; scale: number }[] = [
   { px: 32, art: 'mark16', scale: 1 },
   { px: 16, art: 'mark16', scale: 1 },
 ];
-
-/**
- * Pixels the menu bar image drops so the bottom of the neck runs as one
- * diagonal: [row, first column, last column].
- */
-export const NECK_CUTS: Record<'mark16' | 'mark32', [number, number, number][]> = {
-  mark16: [[11, 2, 4]],
-  mark32: [[22, 5, 8], [23, 5, 10]],
-};
 
 export function master(art: ArtName): string {
   return readFileSync(join(LOGOS, ART[art].file), 'utf8');
@@ -112,29 +102,6 @@ export function appIcon(px: number, art: ArtName, scale: number, dev = false): s
   );
 }
 
-/**
- * Menu bar template image: every colour but the visor turns black, so the
- * visor is a hole with the eyes inside it, and the neck cuts are masked out.
- * macOS reads only the alpha and tints it to match the bar.
- */
-export function menuBarTemplate(art: 'mark16' | 'mark32', canvas: number): string {
-  const a = ART[art];
-  const x = Math.floor((canvas - a.w) / 2) - a.x;
-  const y = Math.floor((canvas - a.h) / 2) - a.y;
-  const ink = inner(master(art)).replace(/fill="(#[0-9a-f]{6})"/gi, (_, c: string) =>
-    c.toLowerCase() === VISOR ? 'fill="none"' : 'fill="#000"',
-  );
-  const cuts = NECK_CUTS[art]
-    .map(([row, c0, c1]) => `<rect x="${c0}" y="${row}" width="${c1 - c0 + 1}" height="1" fill="#000"/>`)
-    .join('');
-  return (
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${canvas} ${canvas}" width="${canvas}" height="${canvas}" shape-rendering="crispEdges">` +
-    `<mask id="neck" maskUnits="userSpaceOnUse" x="0" y="0" width="${a.x + a.w}" height="${a.y + a.h}">` +
-    `<rect width="${a.x + a.w}" height="${a.y + a.h}" fill="#fff"/>${cuts}</mask>` +
-    `<g transform="translate(${x} ${y})"><g mask="url(#neck)">${ink}</g></g></svg>`
-  );
-}
-
 function render(svg: string, px: number, out: string): void {
   mkdirSync(dirname(out), { recursive: true });
   const r = Bun.spawnSync(['rsvg-convert', '-w', String(px), '-h', String(px), '-o', out], { stdin: Buffer.from(svg) });
@@ -175,16 +142,9 @@ function devLogos(): void {
   }
 }
 
-/** 18 pt menu bar image: the 16 px mark on an 18 px canvas, the 32 px mark on 36 px for @2x. */
-function menuBar(): void {
-  render(menuBarTemplate('mark16', 18), 18, join(TRAY, 'Resources/horsey-menubar.png'));
-  render(menuBarTemplate('mark32', 36), 36, join(TRAY, 'Resources/horsey-menubar@2x.png'));
-}
-
 if (import.meta.main) {
   appIcons(false);
   appIcons(true);
   devLogos();
-  menuBar();
   console.log('horsey brand assets written');
 }

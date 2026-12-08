@@ -152,9 +152,9 @@ if [ "$RT_VERSION" != "dev" ]; then
 fi
 
 # Brand assets are checked before the old bundle is removed, so a missing one
-# leaves the last good build in place. scripts/gen-brand-assets.ts draws them:
-# the horsey icon, the dev flavor's amber one and the menu bar robo-pony.
-for asset in AppIcon.icns AppIcon-dev.icns Resources/horsey-menubar.png Resources/horsey-menubar@2x.png; do
+# leaves the last good build in place. scripts/gen-brand-assets.ts writes them
+# from the active brand set: the icon and the dev flavor's icon.
+for asset in AppIcon.icns AppIcon-dev.icns; do
     if [ ! -f "$SCRIPT_DIR/$asset" ]; then
         echo "  ✗ $asset missing: run bun scripts/gen-brand-assets.ts" >&2; exit 1
     fi
@@ -181,11 +181,6 @@ if [ -f "$ICON_SRC" ]; then
 else
     echo "  ⚠ $(basename "$ICON_SRC") not found — notifications will show a default icon"
 fi
-
-# Menu bar robo-pony (template image; NSImage(named:) picks the @2x on Retina).
-for png in "$SCRIPT_DIR"/Resources/horsey-menubar*.png; do
-    cp "$png" "$CONTENTS/Resources/" && echo "  ✓ $(basename "$png")"
-done
 
 # Notification sounds (UNNotificationSound needs caf inside Resources).
 if [ -d "$REPO_DIR/sounds" ]; then

@@ -12,19 +12,16 @@ import {
   ICON_SIZES,
   LOGOS,
   master,
-  menuBarTemplate,
-  NECK_CUTS,
   SITE,
   tileBox,
   TRAY,
   toDev,
 } from '../gen-brand-assets';
 import { brandAssetsDir } from '../../packages/brand/src/node.ts';
-import { SVG } from '../gen-splash-horse';
 
 test('the masters are read from the brand asset folder', () => {
-  for (const dir of [LOGOS, EXPORTS, SVG]) expect(dir.startsWith(brandAssetsDir())).toBe(true);
-  for (const gen of ['gen-brand-assets.ts', 'gen-splash-horse.ts']) {
+  for (const dir of [LOGOS, EXPORTS]) expect(dir.startsWith(brandAssetsDir())).toBe(true);
+  for (const gen of ['gen-brand-assets.ts']) {
     const code = readFileSync(join(import.meta.dir, '..', gen), 'utf8').replace(/^\s*(\*|\/\/).*$/gm, '');
     expect({ gen, hardCoded: /["'`]brand\/horsey/.test(code) }).toEqual({ gen, hardCoded: false });
   }
@@ -125,29 +122,10 @@ describe('dev flavor', () => {
   });
 });
 
-describe('menu bar template', () => {
-  test.each([['mark16', 18], ['mark32', 36]] as const)('%s is black, with the visor as a hole', (art, canvas) => {
-    const svg = menuBarTemplate(art, canvas);
-    const fills = new Set([...svg.matchAll(/fill="([^"]+)"/g)].map((m) => m[1]));
-    expect([...fills].sort()).toEqual(['#000', '#fff', 'none']);
-    expect(svg).not.toContain('#3a424c');
-  });
-
-  test('the neck cuts are masked out of the mark', () => {
-    const svg = menuBarTemplate('mark32', 36);
-    for (const [row, c0, c1] of NECK_CUTS.mark32) {
-      expect(svg).toContain(`<rect x="${c0}" y="${row}" width="${c1 - c0 + 1}" height="1" fill="#000"/>`);
-    }
-    expect(svg).toContain('mask="url(#neck)"');
-  });
-});
-
 describe('generated files are committed', () => {
   test.each([
     join(TRAY, 'AppIcon.icns'),
     join(TRAY, 'AppIcon-dev.icns'),
-    join(TRAY, 'Resources/horsey-menubar.png'),
-    join(TRAY, 'Resources/horsey-menubar@2x.png'),
     join(SITE, 'favicon.ico'),
     join(SITE, 'favicon.svg'),
     join(SITE, 'apple-touch-icon.png'),
