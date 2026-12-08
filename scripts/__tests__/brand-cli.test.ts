@@ -26,6 +26,7 @@ test("scripts/brand.ts env prints one flavor's shell names as KEY=value lines", 
   expect(r.stdout.toString()).toBe(
     [
       "BUNDLE_NAME=mattstack-dev",
+      "ALL_BUNDLE_NAMES=horsey-dev mattstack-dev",
       "DISPLAY_NAME=mattstack-dev",
       "URL_SCHEMES=horsey mattstack",
       "SU_FEED_URL=https://github.com/m4ttstack/mattstack/releases/latest/download/appcast.xml",
@@ -33,6 +34,6 @@ test("scripts/brand.ts env prints one flavor's shell names as KEY=value lines", 
     ].join("\n")
   );
   const prod = Bun.spawnSync(["bun", SCRIPT, "env", "prod"], { env: childEnv() }).stdout.toString();
-  expect(prod).toContain("BUNDLE_NAME=mattstack\nDISPLAY_NAME=mattstack\n");
+  expect(prod).toContain("BUNDLE_NAME=mattstack\nALL_BUNDLE_NAMES=horsey mattstack\nDISPLAY_NAME=mattstack\n");
   expect(Bun.spawnSync(["bun", SCRIPT, "env", "nope"], { env: childEnv() }).exitCode).toBe(2);
 });

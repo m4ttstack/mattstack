@@ -628,10 +628,12 @@ codesign --verify --strict "$APP_BUNDLE" 2>/dev/null && echo "  ✓ Signature ve
 # ─── Install ─────────────────────────────────────────────────────────────────
 if [ "$MODE" = "install" ]; then
     INSTALL_DIR="/Applications"
-    # Quits and replaces only the current name: a bundle installed under a
-    # previous name keeps running beside this one, with the same bundle id.
-    if pkill -f "$BUNDLE_NAME.app/Contents/MacOS/$APP_NAME" 2>/dev/null; then
-        for _ in $(seq 1 20); do pgrep -f "$BUNDLE_NAME.app/Contents/MacOS/$APP_NAME" >/dev/null 2>&1 || break; sleep 0.1; done
+    # Quits this flavor's tray under any of its names, since a running one
+    # holds the flavor's socket and the new tray would refuse to start beside
+    # it. Replaces only the current name's bundle on disk.
+    TRAY_PROCESS="$(brand_process_pattern "$APP_NAME")"
+    if pkill -f "$TRAY_PROCESS" 2>/dev/null; then
+        for _ in $(seq 1 20); do pgrep -f "$TRAY_PROCESS" >/dev/null 2>&1 || break; sleep 0.1; done
     fi
     rm -rf "$INSTALL_DIR/$BUNDLE_NAME.app"
     ditto "$APP_BUNDLE" "$INSTALL_DIR/$BUNDLE_NAME.app"

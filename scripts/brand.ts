@@ -24,6 +24,7 @@ function shellEnv(flavor: "prod" | "dev"): string {
   const bundle = flavor === "dev" ? brand.devName : brand.name;
   return [
     `BUNDLE_NAME=${bundle}`,
+    `ALL_BUNDLE_NAMES=${(flavor === "dev" ? brand.allDevNames : brand.allNames).join(" ")}`,
     `DISPLAY_NAME=${flavor === "dev" ? bundle : brand.displayName}`,
     `URL_SCHEMES=${brand.allNames.join(" ")}`,
     `SU_FEED_URL=${brand.feedUrl}`,

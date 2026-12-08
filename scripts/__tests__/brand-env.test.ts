@@ -24,6 +24,28 @@ test("rt-tray/brand-env.sh prod sets the bundle, display name and every URL sche
   );
 });
 
+test("rt-tray/brand-env.sh matches the flavor's tray under any of its bundle names, and never the other flavor's", () => {
+  const lines = [
+    "/Applications/mattstack.app/Contents/MacOS/mattstack",
+    "/Applications/horsey.app/Contents/MacOS/mattstack -psn_0_1",
+    "/Applications/mattstack-dev.app/Contents/MacOS/mattstack-dev",
+    "/Applications/horsey-dev.app/Contents/MacOS/mattstack-dev",
+    "/Applications/other.app/Contents/MacOS/mattstack",
+  ].join("\n");
+  const matches = (flavor: string, exe: string) =>
+    source(flavor, `printf '%s\\n' "$TRAY_LINES" | grep -E "$(brand_process_pattern ${exe})"`, { ...childEnv(), TRAY_LINES: lines })
+      .out.trim()
+      .split("\n");
+  expect(matches("prod", "mattstack")).toEqual([
+    "/Applications/mattstack.app/Contents/MacOS/mattstack",
+    "/Applications/horsey.app/Contents/MacOS/mattstack -psn_0_1",
+  ]);
+  expect(matches("dev", "mattstack-dev")).toEqual([
+    "/Applications/mattstack-dev.app/Contents/MacOS/mattstack-dev",
+    "/Applications/horsey-dev.app/Contents/MacOS/mattstack-dev",
+  ]);
+});
+
 /** A bun stub on PATH: logs each call, then runs `body`. */
 function stubBun(body: string): { env: Record<string, string | undefined>; log: string } {
   const dir = mkdtempSync(join(tmpdir(), "brand-env-"));
