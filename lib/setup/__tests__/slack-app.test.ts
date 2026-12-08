@@ -7,11 +7,25 @@ import { orgSettingsPath } from "../../rt-paths.ts";
 import { getOrgSetting, getSetting } from "../../settings/resolve.ts";
 import { readStore } from "../../settings/stores.ts";
 import { setSetting } from "../../settings/write.ts";
-import { buildSlackManifest, DEFAULT_CALLBACK_PORT, DEFAULT_SCOPE_NEEDS, missingSlackUserScopes, SLACK_SUPPORT_SCOPES, slackUserScopeFix } from "../slack-app.ts";
+import { buildSlackManifest, slackAppName, SLACK_APP_NAME_MAX, DEFAULT_CALLBACK_PORT, DEFAULT_SCOPE_NEEDS, missingSlackUserScopes, SLACK_SUPPORT_SCOPES, slackUserScopeFix } from "../slack-app.ts";
 import { setupSlackCreateApp, type ConnectDeps, type SecretWriter, type TeamSecrets } from "../../../commands/setup.ts";
 import { fakeProbes } from "./fakes.ts";
 import type { SecretPresence } from "../validators/accounts.ts";
 import type { TeamSnapshot } from "../team-settings.ts";
+
+describe("slackAppName", () => {
+  test("a name that fits is the product and the team slug", () => {
+    expect(slackAppName("mattstack", "acme")).toBe("mattstack (acme)");
+  });
+
+  test("a long product and slug stay within Slack's limit and keep the slug's start", () => {
+    const name = slackAppName("Mattstackplatform", "engineering-team");
+    expect(name.length).toBeLessThanOrEqual(SLACK_APP_NAME_MAX);
+    expect(SLACK_APP_NAME_MAX).toBe(35);
+    expect(name.startsWith("Mattstackplatform (engineering")).toBe(true);
+    expect(name.endsWith(")")).toBe(true);
+  });
+});
 
 describe("buildSlackManifest", () => {
   test("redirect url carries the port; both scope lists present", () => {

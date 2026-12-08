@@ -62,7 +62,7 @@ import { composePlan, enrichSnapshotForge, realSecretPresence } from "../lib/set
 import { createRealProbes, type Probes } from "../lib/setup/probes.ts";
 import { checkCheckout, checkCloneTarget, configuredRepoRoots, resolvePlacements, takenFor, trackedIdentities, writePlacement, type CheckoutCheck } from "../lib/setup/repo-placement.ts";
 import { checkRepoRoot, stageRepoRoot } from "../lib/setup/repo-root.ts";
-import { DEFAULT_CALLBACK_PORT, DEFAULT_SCOPE_NEEDS, SLACK_SUPPORT_SCOPES, SlackCallbackError, SlackCallbackTimeoutError, buildSlackManifest, missingSlackUserScopes, slackRedirectFix, slackRedirectUri, slackUserScopeFix } from "../lib/setup/slack-app.ts";
+import { DEFAULT_CALLBACK_PORT, DEFAULT_SCOPE_NEEDS, SLACK_SUPPORT_SCOPES, SlackCallbackError, SlackCallbackTimeoutError, buildSlackManifest, missingSlackUserScopes, slackAppName, slackRedirectFix, slackRedirectUri, slackUserScopeFix } from "../lib/setup/slack-app.ts";
 import { slackSecretWait, slackWaitCliMessage, type SlackSecretWait } from "../lib/setup/team-slack-secret.ts";
 import { STEPS } from "../lib/setup/steps/index.ts";
 import { appsRestartOwed, appsRestartStep, oweAppsRestart, restartServedApps } from "../lib/setup/steps/apps-restart.ts";
@@ -1999,7 +1999,7 @@ export async function setupSlackCreateApp(args: string[], _ctx: CommandContext =
     if (!snapshot.slug) throw new UserActionableError("unknown-team", "No team to create a Slack app for. Set up your team first");
 
     const callbackPort = snapshot.integrations.slack?.callbackPort ?? DEFAULT_CALLBACK_PORT;
-    const manifest = buildSlackManifest({ name: `${brand.displayName} (${snapshot.slug})`, callbackPort, scopes: DEFAULT_SCOPE_NEEDS });
+    const manifest = buildSlackManifest({ name: slackAppName(brand.displayName, snapshot.slug), callbackPort, scopes: DEFAULT_SCOPE_NEEDS });
 
     const res = await deps.probes.fetch("https://slack.com/api/apps.manifest.create", {
       method: "POST",

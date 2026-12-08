@@ -75,6 +75,14 @@ export class SlackCallbackError extends Error {
   }
 }
 
+/** Slack refuses a manifest whose display_information.name is longer than this. */
+export const SLACK_APP_NAME_MAX = 35;
+
+export function slackAppName(product: string, slug: string): string {
+  const room = SLACK_APP_NAME_MAX - product.length - " ()".length;
+  return `${product} (${slug.length > room ? slug.slice(0, Math.max(room, 1)) : slug})`.slice(0, SLACK_APP_NAME_MAX);
+}
+
 export function buildSlackManifest(opts: { name: string; callbackPort: number; scopes: SlackScopeNeeds }): object {
   return {
     display_information: { name: opts.name },
