@@ -40,10 +40,6 @@ scripts/ci/mac-runner/install.sh:sudo sysadminctl -addUser "$CI_USER" -fullName 
 scripts/ci/mac-runner/install.sh:name=mattstack-$HOST-$i
 scripts/ci/mac-runner/uninstall.sh:for dir in $(sudo find "$CI_HOME" -maxdepth 1 -name 'mattstack-*' 2>/dev/null); do
 scripts/release/marketplace.sh:-c user.name="mattstack release" \
-# finds a bun before anything can read the brand, falling back to the installed app's own
-scripts/ci/mac-runner/install.sh:BUN=$(command -v bun || echo /Applications/mattstack.app/Contents/Helpers/bun)
-scripts/ci/mac-runner/install.sh:"$BUN" --version >/dev/null 2>&1 || { echo "No bun that runs here: install bun or the mattstack app." >&2; exit 1; }
-scripts/ci/mac-runner/uninstall.sh:BUN=$(command -v bun || echo /Applications/mattstack.app/Contents/Helpers/bun)
 # the org repo's data folder and data branch
 scripts/lib/block-packs-move.ts:const entries = execFileSync("git", ["-C", clone, "ls-tree", "-r", "-t", "-z", "--full-tree", "HEAD", "--", "mattstack"], { encoding: "utf8", env: childEnv(), stdio: "pipe", maxBuffer: LS_TREE_MAX_BUFFER })
 scripts/move-to-data-branch.ts:const DEFAULT_DATA_BRANCH = "mattstack";
@@ -59,8 +55,6 @@ scripts/lib/brand-names.ts:/mattstack-(?!dev(?![A-Za-z]|-[A-Za-z])|(?:owned|tld|
 scripts/lib/brand-names.ts:/(?<=\/)(?<!m4ttstack\/)mattstack(?=$|[\s"'`)\]},;:*#])/gi,
 scripts/lib/brand-names.ts:/mattstack@mattstack|mattstack(?=@)|@mattstack(?![A-Za-z0-9_])/gi,
 scripts/lib/brand-names.ts:/mattstack[`'"]? (?:skills )?(?:plugin|marketplace|mcp|engine)(?![A-Za-z0-9_])/gi,
-# installed alone as the Mac runner's job hook (install.sh), so it cannot import the brand; a renamed repo fails it closed
-scripts/ci/macos-runner.ts:export const REPO = "m4ttstack/mattstack";
 # the docs site's domains
 scripts/deploy-docs.sh:REQUIRED_DOMAINS="docs.mattstack.dev docs.horsey.dev"
 # Renovate's global config is read by the self-hosted Renovate job, which cannot read the brand; a --repo rename edits these by hand
