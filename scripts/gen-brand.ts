@@ -32,6 +32,7 @@ public enum Brand {
     public static let feedURL = ${JSON.stringify(b.feedUrl)}
     public static let allNames = ${list(b.allNames)}
     public static let allDevNames = ${list(b.allDevNames)}
+    public static let allRepoNames = ${list(b.allRepoNames)}
 }
 `;
 }

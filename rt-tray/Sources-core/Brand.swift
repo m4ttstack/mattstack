@@ -8,4 +8,5 @@ public enum Brand {
     public static let feedURL = "https://github.com/m4ttstack/mattstack/releases/latest/download/appcast.xml"
     public static let allNames = ["horsey", "mattstack"]
     public static let allDevNames = ["horsey-dev", "mattstack-dev"]
+    public static let allRepoNames = ["mattstack"]
 }

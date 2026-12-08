@@ -47,6 +47,10 @@ describe("files generated from brand/brand.json by scripts/gen-brand.ts", () => 
     );
   });
 
+  test("Swift lists the current repo name, then the previous ones newest first", () => {
+    expect(renderBrandSwift(deriveBrand(FIXTURE))).toContain('public static let allRepoNames = ["newrepo", "mattstack"]');
+  });
+
   test("project.yml takes the display names and keeps the identities", () => {
     const out = applyProjectYml(readFileSync(PROJECT_YML, "utf8"), deriveBrand(FIXTURE));
     expect(out).toContain("CFBundleDisplayName: Newname\n");

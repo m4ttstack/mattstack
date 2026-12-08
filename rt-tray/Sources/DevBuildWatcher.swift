@@ -28,7 +28,6 @@ final class DevBuildWatcher {
     /// repo-tools trees the daemon knows, for the Rebuild from… submenu.
     private(set) var sources: [RebuildSource] = []
     private(set) var sourcesState: SourcesState = .loading
-    private static let rtRepoName = "remote:github.com%2F\(Brand.repoOwner)%2F\(Brand.repoName)"
 
     /// Called with the new list, so an open Rebuild from… submenu can refill
     /// in place instead of waiting for the menu to be reopened.
@@ -47,7 +46,7 @@ final class DevBuildWatcher {
                 if payload != nil { break }
                 if attempt < 14 { try? await Task.sleep(nanoseconds: 2_000_000_000) }
             }
-            let found = payload.map { RebuildSources.sources(from: $0, repoName: Self.rtRepoName) }
+            let found = payload.map { RebuildSources.sources(from: $0, repoNames: RebuildSources.rtRepoNames) }
             await MainActor.run {
                 self.refreshing = false
                 let state: SourcesState = found == nil ? .unreachable : .loaded
