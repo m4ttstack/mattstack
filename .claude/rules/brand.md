@@ -61,8 +61,9 @@ each surface's palettes, and the files `planBrandAssets` in
    and give a new splash its own `SplashTuning`.
 2. Set `brand.assets` to `brand/<set>`. With a new name too, run
    `bun scripts/rebrand.ts <NewName>`, which runs every generator. With art
-   only, run `bun scripts/gen-brand-assets.ts`, then `bun run mods:build` and
-   `bun run --cwd apps/deck build:board`, and bump each plugin they change
+   only, run each command in `GENERATORS` (`scripts/rebrand.ts`) in order:
+   `gen-brand.ts` writes the splash and menu bar choice into `Brand.swift`,
+   `gen-brand-assets.ts` copies the art. Then bump each plugin they change
    (its `mods/<name>/mod.json` version, which `mods:build` copies).
 3. A kit that turns on the `og` or `favicon` slot also adds their head tags
    to the home pages and the docs config: the generator only copies the files.

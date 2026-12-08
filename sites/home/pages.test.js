@@ -77,7 +77,7 @@ test("the built pages name the brand, and no other name outside asset paths", ()
       // Domains, the apps' .mattstack local domain, repo slugs and asset paths are identities a rebrand keeps.
       let prose = text
         .replace(/https?:\/\/[^\s"'`)]+/g, "")
-        .replace(/(^|[^\w.])\.mattstack\b/g, "$1")
+        .replace(/(^|[^\w.])\.mattstack(?![\w.-])/g, "$1")
         .replace(/\/(assets|img)\/[\w.-]+/g, "");
       for (const repo of [brand.repo.name, ...(brand.previousRepos ?? [])]) prose = prose.replaceAll(`${brand.repo.owner}/${repo}`, "");
       for (const name of others) assert.doesNotMatch(prose, new RegExp(name, "i"), `${page} names ${name}`);
