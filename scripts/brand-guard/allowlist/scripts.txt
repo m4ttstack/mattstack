@@ -23,10 +23,6 @@ rt-tray/vm/lib/common.sh:APP_EXE=mattstack
 rt-tray/vm/run/walkthrough.sh:vm_ssh_try "$VM_TESTER_USER" "$RUN_VM" 'launchctl print gui/$(id -u) 2>/dev/null | grep -iE "mattstack|com\.rt\." ' > "$VM_RUN_DIR/logs/guest-launchctl-grep.txt" 2>/dev/null || true
 rt-tray/vm/run/xcuitest.sh:if vm_ssh_try "$VM_TESTER_USER" "$RUN_VM" "cd ~/src/rt-tray && xcodebuild test -project mattstack.xcodeproj -scheme mattstack -destination 'platform=macOS' -only-testing:mattstackUITests -resultBundlePath '$GUEST_RUN/logs/xcuitest.xcresult' CODE_SIGN_IDENTITY=\"-\" CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=\"\" ENABLE_HARDENED_RUNTIME=NO" >"$VM_RUN_DIR/logs/xcodebuild.log" 2>&1; then
 scripts/ci/tray-compile.sh:COMMON=(-project "$TRAY/mattstack.xcodeproj" -scheme mattstack
-# the horsey asset set's file names, which the tray loads by name (brand.assets names the set)
-rt-tray/build.sh:for png in "$SCRIPT_DIR"/Resources/horsey-menubar*.png; do
-scripts/gen-brand-assets.ts:for (const { px } of ICON_SIZES) render(iconFor(px, dev), px, join(exportsDir, `horsey-app-icon${suffix}-${px}.png`));
-scripts/gen-brand-assets.ts:console.log('horsey brand assets written');
 # labels for throwaway test and CI accounts, runners, repos and the release commit
 rt-tray/vm/golden/provision-guest.sh:sudo sysadminctl -addUser "$TESTER" -fullName "mattstack tester" -password "$TESTER_PASS" 2>/dev/null
 rt-tray/vm/lib/common.sh:GIT_CONFIG_KEY_2=user.name GIT_CONFIG_VALUE_2="mattstack vmtest owner" \

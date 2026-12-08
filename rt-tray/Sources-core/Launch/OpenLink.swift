@@ -26,7 +26,7 @@ public struct DiscoveryApp: Codable, Equatable, Sendable {
 }
 
 public enum OpenLink {
-    /// mattstack://open/<app>[/<path...>][?query][#fragment], or the same under horsey://.
+    /// mattstack://open/<app>[/<path...>][?query][#fragment], or the same under any name in `Brand.allNames`.
     ///
     /// Built on `URLComponents`' percent-encoded accessors, not `URL.path` /
     /// `.pathComponents` (which decode each component and so collapse an

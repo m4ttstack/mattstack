@@ -5,14 +5,12 @@
  * case-insensitive (`-` does not end a hit), and a hit inside an EXCLUDED
  * match, or right after `<owner>/`, is not one.
  */
-import { basename } from "node:path";
 import { brand } from "../../packages/brand/src/index.ts";
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const assets = escape(brand.assets);
-const assetName = escape(basename(brand.assets));
 
-/** Identities, publisher names, storage keys and asset file names: never the product name. */
+/** Identities, publisher names and storage keys: never the product name. */
 export const EXCLUDED: readonly RegExp[] = Object.freeze([
   /\.mattstack/gi,
   /mattstack:(?=[A-Za-z`])/gi,
@@ -37,7 +35,6 @@ export const EXCLUDED: readonly RegExp[] = Object.freeze([
   /mattstack[`'"]? (?:skills )?(?:plugin|marketplace|mcp|engine)(?![A-Za-z0-9_])/gi,
   /m4ttstack/gi,
   new RegExp(`${assets}(?:/[^\\s"'\`)]*)?`, "g"),
-  new RegExp(`${assetName}(?:-[a-z0-9@-]+)?\\.(?:css|svg|png|pen|json)`, "gi"),
 ]);
 
 type Span = [number, number];

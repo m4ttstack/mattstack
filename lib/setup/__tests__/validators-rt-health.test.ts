@@ -701,13 +701,6 @@ describe("rtHealthRows — tool.flavor", () => {
     expect(r.required).toBe(true);
   });
 
-  test("the app to open is the one on disk, under either name", async () => {
-    process.env.MATTSTACK_FLAVOR = "prod";
-    const daemon = (async (cmd: string) => (cmd === "ping" ? { ok: true, flavor: "dev", pid: 9 } : null)) as Probes["daemon"];
-    const r = await pickRow(rtHealthRows(fakeProbes({ home: "/home/x", daemon, dirs: { "/Applications/horsey.app": [] } }), { ci: false }), "tool.flavor");
-    expect(r.detail).toContain("Open horsey.app, quitting it first if it is running");
-  });
-
   test("daemon down: row passes with 'n/a' daemon leg (clean-room gate must survive)", async () => {
     process.env.MATTSTACK_FLAVOR = "dev";
     const r = await pickRow(rtHealthRows(fakeProbes({ home: "/home/x", daemon: async () => null }), { ci: false }), "tool.flavor");

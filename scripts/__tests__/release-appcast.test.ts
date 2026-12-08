@@ -156,8 +156,8 @@ test("appcast.sh reads a build number from a zip under any of the brand's names,
   const script = readFileSync(join(RELEASE_SCRIPTS, "appcast.sh"), "utf8");
   const fn = script.match(/^zip_build\(\) \{[\s\S]*?^\}$/m)?.[0];
   expect(fn).toBeDefined();
-  const out = execFileSync("bash", ["-c", `ALL_NAMES="horsey mattstack"\n${fn}\nfor u in "$@"; do echo "$(zip_build "$u")"; done`, "-",
-    "https://x/v1.2.3/horsey-1.2.3.zip", "https://x/v2.0.1/mattstack-2.0.1.zip", "https://x/v1.0.0/other-1.0.0.zip"], { encoding: "utf8" });
+  const out = execFileSync("bash", ["-c", `ALL_NAMES="newname mattstack"\n${fn}\nfor u in "$@"; do echo "$(zip_build "$u")"; done`, "-",
+    "https://x/v1.2.3/newname-1.2.3.zip", "https://x/v2.0.1/mattstack-2.0.1.zip", "https://x/v1.0.0/other-1.0.0.zip"], { encoding: "utf8" });
   expect(out).toBe("1002003\n2000001\n\n");
 });
 

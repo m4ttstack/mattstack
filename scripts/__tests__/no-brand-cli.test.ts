@@ -11,7 +11,7 @@ function get(field: string) {
 
 test("scripts/brand.ts get prints one value per line", () => {
   expect(get("name")).toMatchObject({ code: 0, out: "mattstack\n" });
-  expect(get("allNames")).toMatchObject({ code: 0, out: "horsey\nmattstack\n" });
+  expect(get("allNames")).toMatchObject({ code: 0, out: "mattstack\n" });
   expect(get("bundleName:dev")).toMatchObject({ code: 0, out: "mattstack-dev.app\n" });
 });
 
@@ -26,14 +26,14 @@ test("scripts/brand.ts env prints one flavor's shell names as KEY=value lines", 
   expect(r.stdout.toString()).toBe(
     [
       "BUNDLE_NAME=mattstack-dev",
-      "ALL_BUNDLE_NAMES=horsey-dev mattstack-dev",
+      "ALL_BUNDLE_NAMES=mattstack-dev",
       "DISPLAY_NAME=mattstack-dev",
-      "URL_SCHEMES=horsey mattstack",
+      "URL_SCHEMES=mattstack",
       "SU_FEED_URL=https://github.com/m4ttstack/mattstack/releases/latest/download/appcast.xml",
       "",
     ].join("\n")
   );
   const prod = Bun.spawnSync(["bun", SCRIPT, "env", "prod"], { env: childEnv() }).stdout.toString();
-  expect(prod).toContain("BUNDLE_NAME=mattstack\nALL_BUNDLE_NAMES=horsey mattstack\nDISPLAY_NAME=mattstack\n");
+  expect(prod).toContain("BUNDLE_NAME=mattstack\nALL_BUNDLE_NAMES=mattstack\nDISPLAY_NAME=mattstack\n");
   expect(Bun.spawnSync(["bun", SCRIPT, "env", "nope"], { env: childEnv() }).exitCode).toBe(2);
 });

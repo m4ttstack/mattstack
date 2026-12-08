@@ -111,7 +111,7 @@ export const readonlyFields = () => {
 
 test('the real brand file is valid and says mattstack', () => {
   expect(brand.name).toBe('mattstack');
-  expect(brand.allNames).toEqual(['horsey', 'mattstack']);
+  expect(brand.allNames).toEqual(['mattstack']);
   expect(brand.bundleName('prod')).toBe('mattstack.app');
   expect(brandAssetsDir().endsWith('/brand/horsey')).toBe(true);
 });

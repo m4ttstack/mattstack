@@ -597,7 +597,7 @@ var brand_default = {
   assets: "brand/horsey",
   previousNames: [],
   previousRepos: [],
-  nextNames: ["horsey"]
+  nextNames: []
 };
 
 // packages/brand/src/derive.ts

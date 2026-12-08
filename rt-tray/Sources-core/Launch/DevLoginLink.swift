@@ -1,7 +1,7 @@
 import Foundation
 
 public enum DevLoginLink {
-    /// mattstack://dev-logins/add?origin=<origin>, or the same under horsey://.
+    /// mattstack://dev-logins/add?origin=<origin>, or the same under any name in `Brand.allNames`.
     /// No other parameter is ever read.
     public static func origin(from url: URL) -> String? {
         guard AppURLScheme.isApp(url), url.host?.lowercased() == "dev-logins",

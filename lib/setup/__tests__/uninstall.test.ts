@@ -710,39 +710,26 @@ describe("rt uninstall", () => {
       });
     }
 
-    test("dev uninstall with both horsey.app and mattstack.app installed: names horsey.app and keeps deck's rows", async () => {
+    test("dev uninstall with the prod app installed: names it and keeps deck's rows", async () => {
       captureProcessFlavor({ MATTSTACK_FLAVOR: "dev" });
-      const { p, seen } = deckUp({ status: 200, body: JSON.stringify({ ok: true, removed: ["board"], failed: [] }) }, { "/Applications/horsey.app": [], "/Applications/mattstack.app": [] });
+      const { p, seen } = deckUp({ status: 200, body: JSON.stringify({ ok: true, removed: ["board"], failed: [] }) }, { "/Applications/mattstack.app": [] });
       const { ctx, events } = makeCtx(p);
 
       const result = await runUninstall(ctx, action);
 
       expect(seen).toEqual([]);
-      expect(lastStep(events)).toMatchObject({ state: "skipped", detail: "Kept for horsey.app, which shares deck's app list" });
+      expect(lastStep(events)).toMatchObject({ state: "skipped", detail: "Kept for mattstack.app, which shares deck's app list" });
     });
 
-    test("dev uninstall plan with both prod copies installed trashes neither", async () => {
+    test("dev uninstall plan with the prod app installed leaves it", async () => {
       captureProcessFlavor({ MATTSTACK_FLAVOR: "dev" });
       const execCalls: string[][] = [];
-      const p = bareProbes({ dirs: { "/Applications/horsey.app": [], "/Applications/mattstack.app": [] }, exec: async (argv) => { execCalls.push(argv); return ok(""); } });
+      const p = bareProbes({ dirs: { "/Applications/mattstack.app": [] }, exec: async (argv) => { execCalls.push(argv); return ok(""); } });
       const { ctx } = makeCtx(p);
 
       await runUninstall(ctx, [{ id: "app.trash", title: "x", kind: "rt" }]);
 
-      expect(execCalls.flat().join(" ")).not.toContain("/Applications/horsey.app");
       expect(execCalls.flat().join(" ")).not.toContain("/Applications/mattstack.app");
-    });
-
-    test("prod uninstall with both prod copies installed trashes horsey.app and leaves mattstack.app", async () => {
-      captureProcessFlavor({ MATTSTACK_FLAVOR: "prod" });
-      const execCalls: string[][] = [];
-      const p = bareProbes({ dirs: { "/Applications/horsey.app": [], "/Applications/mattstack.app": [] }, exec: async (argv) => { execCalls.push(argv); return ok(""); } });
-      const { ctx } = makeCtx(p);
-
-      await runUninstall(ctx, [{ id: "app.trash", title: "x", kind: "rt" }]);
-
-      const trashed = execCalls.filter((a) => a[0] === "osascript").map((a) => a[2]);
-      expect(trashed).toEqual(['tell application "Finder" to delete POSIX file "/Applications/horsey.app"']);
     });
 
     test("the action's title names mattstack's apps, not two of them", () => {

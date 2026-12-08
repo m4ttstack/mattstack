@@ -4,7 +4,7 @@ import { flavorHintPath, flavorMismatchBlocks, stillShuttingDownBlock } from "..
 
 describe("flavor-aware daemon output", () => {
   test("hint path follows the flavor", () => {
-    expect(flavorHintPath("dev")).toMatch(/(horsey|mattstack)-dev\.app$/);
+    expect(flavorHintPath("dev")).toMatch(/mattstack-dev\.app$/);
     expect(flavorHintPath("prod")).not.toMatch(/-dev\.app$/);
   });
 

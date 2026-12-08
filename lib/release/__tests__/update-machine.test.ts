@@ -199,10 +199,10 @@ function fakeSeams(opts: Options = {}): {
       if (cmd === "mv /Applications/mattstack.app /Applications/mattstack.app.update-machine-old") {
         return opts.prodMvExit ? fail("mv failed", opts.prodMvExit) : ok("");
       }
-      if (cmd.startsWith("ditto") && /\/Applications\/(horsey|mattstack)\.app$/.test(cmd)) {
+      if (cmd.startsWith("ditto") && /\/Applications\/mattstack\.app$/.test(cmd)) {
         return opts.prodDittoExit ? fail("ditto failed", opts.prodDittoExit) : ok("");
       }
-      if (cmd.startsWith("ditto") && /\/Applications\/(horsey-dev|mattstack-dev)\.app$/.test(cmd)) {
+      if (cmd.startsWith("ditto") && /\/Applications\/mattstack-dev\.app$/.test(cmd)) {
         return opts.devDittoExit ? fail("ditto failed", opts.devDittoExit) : ok("");
       }
       if (cmd.startsWith("mv") || cmd.startsWith("rm -rf")) return ok("");
@@ -500,37 +500,7 @@ describe("rt release update-machine", () => {
     });
   });
 
-  describe("either app name", () => {
-    test("a DMG holding horsey.app installs over the mattstack.app on disk, never beside it", async () => {
-      const { seams, calls } = fakeSeams({ dmgApps: ["horsey.app"] });
-      const report = await runUpdateMachine(seams, { yes: true });
-      expect(report.legs.find((l) => l.id === "prod-app")!.status).toBe("ok");
-      expect(calls).toContain("ditto /Volumes/mattstack/horsey.app /Applications/mattstack.app");
-      expect(calls.some((c) => !c.startsWith("test -d") && c.includes("/Applications/horsey.app"))).toBe(false);
-    });
-
-    test("a DMG holding mattstack.app installs over the horsey.app on disk", async () => {
-      const { seams, calls } = fakeSeams({ installedApps: ["/Applications/horsey.app", "/Applications/mattstack-dev.app"] });
-      await runUpdateMachine(seams, { yes: true });
-      expect(calls).toContain("ditto /Volumes/mattstack/mattstack.app /Applications/horsey.app");
-      expect(calls.some((c) => c.startsWith("ditto") && c.endsWith(" /Applications/mattstack.app"))).toBe(false);
-    });
-
-    test("both names on disk: installs over horsey.app and never removes mattstack.app", async () => {
-      const { seams, calls } = fakeSeams({ dmgApps: ["horsey.app"], installedApps: ["/Applications/horsey.app", "/Applications/mattstack.app", "/Applications/mattstack-dev.app"] });
-      await runUpdateMachine(seams, { yes: true });
-      expect(calls).toContain("ditto /Volumes/mattstack/horsey.app /Applications/horsey.app");
-      expect(calls.some((c) => (c.startsWith("rm -rf") || c.startsWith("mv")) && / \/Applications\/mattstack\.app( |$)/.test(c))).toBe(false);
-    });
-
-    test("a release published under another of the product's names downloads the disk image its SHA256SUMS lists", async () => {
-      const { seams, calls } = fakeSeams({ sumsDmg: "horsey-2.11.0.dmg", dmgApps: ["horsey.app"] });
-      const report = await runUpdateMachine(seams, { yes: true });
-      expect(report.legs.find((l) => l.id === "prod-app")!.status).toBe("ok");
-      expect(calls.some((c) => c.startsWith("download ") && c.endsWith("/v2.11.0/horsey-2.11.0.dmg -> /work/horsey-2.11.0.dmg"))).toBe(true);
-      expect(calls.some((c) => c.includes("mattstack-2.11.0.dmg"))).toBe(false);
-    });
-
+  describe("the brand's app names", () => {
     test("a release whose SHA256SUMS lists no disk image under any of the product's names fails before downloading one", async () => {
       const { seams, calls } = fakeSeams({ sumsDmg: "other-2.11.0.dmg" });
       const report = await runUpdateMachine(seams, { yes: true });
@@ -550,13 +520,6 @@ describe("rt release update-machine", () => {
       expect(calls.some((c) => c.startsWith("hdiutil detach"))).toBe(true);
     });
 
-    test("the dev leg swaps in a build that emits horsey-dev.app, over the dev app on disk", async () => {
-      const { seams, calls } = fakeSeams({ builtDevApps: ["horsey-dev.app"], installedApps: ["/Applications/mattstack.app", "/Applications/horsey-dev.app"] });
-      await runUpdateMachine(seams, { yes: true });
-      expect(calls).toContain("ditto /work/rt-dev-bundle/rt-tray/horsey-dev.app /Applications/horsey-dev.app");
-      expect(calls).toContain("/usr/bin/env -i /usr/bin/open /Applications/horsey-dev.app");
-    });
-
     test("the dev leg fails naming the folder when the build emits neither name", async () => {
       const { seams } = fakeSeams({ builtDevApps: ["build.sh"] });
       const report = await runUpdateMachine(seams, { yes: true });
@@ -566,15 +529,15 @@ describe("rt release update-machine", () => {
     });
 
     test("the verify leg reads the version of the prod app on disk", async () => {
-      const { seams, calls } = fakeSeams({ installedApps: ["/Applications/horsey.app", "/Applications/mattstack-dev.app"] });
+      const { seams, calls } = fakeSeams({ installedApps: [`${process.env.HOME}/Applications/mattstack.app`, "/Applications/mattstack-dev.app"] });
       await runUpdateMachine(seams, { yes: true });
-      expect(calls).toContain("defaults read /Applications/horsey.app/Contents/Info.plist CFBundleShortVersionString");
+      expect(calls).toContain(`defaults read ${process.env.HOME}/Applications/mattstack.app/Contents/Info.plist CFBundleShortVersionString`);
     });
 
-    test("pgrep gets the anchor that matches either dev name", async () => {
+    test("pgrep gets the anchor that matches the dev app", async () => {
       const { seams } = fakeSeams();
       await runUpdateMachine(seams, { yes: true });
-      expect(seams.calls).toContainEqual(["pgrep", "-f", "/(horsey-dev|mattstack-dev)\\.app/Contents/MacOS/"]);
+      expect(seams.calls).toContainEqual(["pgrep", "-f", "/(mattstack-dev)\\.app/Contents/MacOS/"]);
     });
   });
 

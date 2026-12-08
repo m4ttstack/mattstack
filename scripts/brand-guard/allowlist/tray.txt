@@ -20,7 +20,5 @@ rt-tray/project.yml:mattstack:
 rt-tray/project.yml:mattstack:
 rt-tray/project.yml:mattstack: all
 rt-tray/project.yml:name: mattstack
-# the menu bar image's name in the asset catalog, an asset file name
-rt-tray/Sources/AppDelegate.swift:guard let image = NSImage(named: "horsey-menubar") else { return nil }
 # the .mattstack host's TLD portless serves, an identity
 rt-tray/proxy-helper/Sources/ProxyInstall/LaunchdPlist.swift:("PORTLESS_TLD", "localhost,mattstack"),

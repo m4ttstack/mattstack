@@ -6,11 +6,9 @@ let openLinkChecks: [Check] = [
         let r = OpenLink.request(from: URL(string: "mattstack://open/board/mr/123?tab=ci")!)
         try c.requireEqual(r, OpenRequest(app: "board", pathAndQuery: "/mr/123?tab=ci"))
     },
-    Check("horsey://open/<app>/<path> parses as its mattstack:// twin") { c in
-        c.expectEqual(OpenLink.request(from: URL(string: "horsey://open/console/x")!),
-                      OpenLink.request(from: URL(string: "mattstack://open/console/x")!))
-        c.expectEqual(OpenLink.request(from: URL(string: "HORSEY://open/console/x")!)?.app, "console")
-        c.expect(OpenLink.request(from: URL(string: "horsey://join/ABC")!) == nil)
+    Check("the brand's scheme parses in any case, and no other scheme does") { c in
+        c.expectEqual(OpenLink.request(from: URL(string: "MATTSTACK://open/console/x")!)?.app, "console")
+        c.expect(OpenLink.request(from: URL(string: "other://open/console/x")!) == nil)
     },
     Check("mattstack://open/<app> parses with empty path") { c in
         let r = OpenLink.request(from: URL(string: "mattstack://open/chat")!)
@@ -90,7 +88,6 @@ let openLinkChecks: [Check] = [
         c.expect(WindowNavigation.opensExternally(URL(string: "mailto:a@b.c")!))
         c.expect(WindowNavigation.opensExternally(URL(string: "cursor://file/Users/x")!))
         c.expect(WindowNavigation.opensExternally(URL(string: "mattstack://open/board")!))
-        c.expect(WindowNavigation.opensExternally(URL(string: "horsey://open/board")!))
     },
     Check("scheme match is case-insensitive") { c in
         c.expect(WindowNavigation.opensExternally(URL(string: "VSCode://file/x")!))

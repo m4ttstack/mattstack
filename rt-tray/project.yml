@@ -68,7 +68,7 @@ targetTemplates:
         CFBundleURLTypes:
           # generated from brand/brand.json by scripts/gen-brand.ts
           - CFBundleURLName: "$(PRODUCT_BUNDLE_IDENTIFIER).join"
-            CFBundleURLSchemes: [horsey, mattstack]
+            CFBundleURLSchemes: [mattstack]
           - CFBundleURLName: "$(PRODUCT_BUNDLE_IDENTIFIER).web"
             CFBundleURLSchemes: [https, http]
         # generated from brand/brand.json by scripts/gen-brand.ts
