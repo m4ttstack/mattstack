@@ -261,12 +261,11 @@ Quote each stale row as preflight printed it (pinned vs current). Recommend per 
 - **Chrome extension**: `runtime-lock.json` in m4ttstack/fast-browser pins the extension; a
   newer `fast-browser-v*` fork release means a runtime-lock bump, a fast-browser npm release
   and this repo's `deps.lock` bump, all landed before the notes commit. The Web Store submit
-  comes last, once `rt release verify` reports this release `released`: the store updates
-  every Chrome on its own, and an installed app whose bundled fast-browser pins the old
-  extension fails doctor. `npm run publish-extension <store-zip>` in that repo refuses until
-  `releases/latest` bundles the matching fast-browser (its keychain credentials come from
-  `npm run cws-mint-token`). Store review then adds Google's delay, which gives Macs time to
-  update.
+  is not a step of this release: the store updates every Chrome on its own, and an installed
+  app whose bundled fast-browser pins the old extension fails doctor, so the submit runs from
+  that repo only after this release is published (`npm run publish-extension -- <store-zip>`,
+  which refuses until `releases/latest` bundles the matching fast-browser). Name it as the
+  follow-up in the release's final message.
 - **herdr minimum build**: the fork build setup would install cannot be downloaded. Hold the
   release and read the row's detail. "has not published": the minimum fork build rt needs
   (`HERDR_MIN_BUILD`) is missing, so publish that build from m4ttstack/herdr (its release
