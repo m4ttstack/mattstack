@@ -258,18 +258,24 @@ Quote each stale row as preflight printed it (pinned vs current). Recommend per 
   the only drift signal. A bump PR pending on main rides or holds by Matt's call, never silently.
   A sparkle bump never rides another release: it changes the updater and gets its own tested
   release.
-- **Chrome extension**: `runtime-lock.json` in m4ttstack/fast-browser pins the published
-  extension; a newer `fast-browser-v*` fork release means a runtime-lock bump and a Web Store
-  submit, `npm run publish-extension <store-zip>` in that repo (it refuses a zip whose manifest
-  version differs from the pin; its keychain credentials come from `npm run cws-mint-token`).
-  Store review is Google's delay, so surface the submit at this gate, never at the tag.
+- **Chrome extension**: `runtime-lock.json` in m4ttstack/fast-browser pins the extension; a
+  newer `fast-browser-v*` fork release means a runtime-lock bump, a fast-browser npm release
+  and this repo's `deps.lock` bump, all landed before the notes commit. The Web Store submit
+  comes last, once `rt release verify` reports this release `released`: the store updates
+  every Chrome on its own, and an installed app whose bundled fast-browser pins the old
+  extension fails doctor. `npm run publish-extension <store-zip>` in that repo refuses until
+  `releases/latest` bundles the matching fast-browser (its keychain credentials come from
+  `npm run cws-mint-token`). Store review then adds Google's delay, which gives Macs time to
+  update.
 - **herdr minimum build**: the fork build setup would install cannot be downloaded. Hold the
   release and read the row's detail. "has not published": the minimum fork build rt needs
   (`HERDR_MIN_BUILD`) is missing, so publish that build from m4ttstack/herdr (its release
   workflow). "newest build ... has no download for" a processor: setup installs only the newest
   build (the row's current), so Macs with that processor are stuck even with the minimum
   published; publish a newer build there with every processor's download. Then rerun preflight.
-  Never lower the minimum to ship. A newer herdr upstream never stales this row.
+  Never lower the minimum to ship. A newer herdr upstream never stales this row. A herdr build
+  is published before the release that needs it, and setup on every installed app installs the
+  newest build, so each build works with both the app `releases/latest` ships and this release.
 
 Never stale here: claude installs through its own live installer (`VENDOR_INSTALLERS` in
 `lib/setup/tools-install.ts`), setup installs herdr's newest fork build from m4ttstack/herdr's
@@ -284,8 +290,9 @@ schedule and this release does not gate it.
 Land each cut on main through a PR (a catalog refresh, a migration or revert, a deps.lock bump)
 and wait for it to merge; the branch pushes with `git_push`. Every cut merges before the notes
 commit, since whatever lands after that commit misses the tag. Not every cut is a PR here: the
-Chrome extension cut lands in m4ttstack/fast-browser (the runtime-lock bump) plus a Web Store
-submit, and a layer's own release ships from its own repo.
+Chrome extension cut lands in m4ttstack/fast-browser (the runtime-lock bump and its npm
+release) plus the `deps.lock` bump here, its Web Store submit waits for this release to
+publish, and a layer's own release ships from its own repo.
 
 The pull comes next: the notes are written on this checkout, so it must hold the merged main, or
 the notes commit sits on a stale main and its push is refused every time. Then preflight runs
