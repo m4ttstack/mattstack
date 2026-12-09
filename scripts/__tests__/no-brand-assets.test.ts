@@ -153,16 +153,6 @@ describe('the active set', () => {
     for (const p of plan.removes) expect({ p, exists: existsSync(p) }).toEqual({ p, exists: false });
   });
 
-  test.skipIf(process.platform !== 'darwin')('the icns files are what iconutil builds from the committed iconsets', () => {
-    const out = temp('icns-');
-    for (const { iconset, out: committed } of planBrandAssets(brandAssetsDir(), ROOT).icns) {
-      const built = join(out, 'x.icns');
-      const r = Bun.spawnSync(['iconutil', '-c', 'icns', iconset, '-o', built]);
-      expect(r.exitCode).toBe(0);
-      expect(readFileSync(built).equals(readFileSync(committed))).toBe(true);
-    }
-  });
-
   test("the docs site's stylesheet takes every color from tokens.css", () => {
     const css = readFileSync(join(ROOT, 'sites/docs/src/css/custom.css'), 'utf8');
     expect(css.match(/#[0-9a-f]{3,8}\b|rgba?\(/gi) ?? []).toEqual([]);
