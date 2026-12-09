@@ -61,6 +61,10 @@
         flex-wrap: wrap;
         gap: 12px;
       }
+      /* .primary's display would otherwise beat the hidden attribute on #open. */
+      [hidden] {
+        display: none !important;
+      }
       .dl,
       .primary {
         display: inline-flex;

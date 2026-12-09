@@ -57,4 +57,4 @@ scripts/parity/*.js
 brand/brand.schema.json
 brand/set.schema.json
 # Xcode's asset catalog format (" : "), which Xcode rewrites on any edit
-brand/horsey/exports/stable/AppIcon.appiconset
+brand/horsey/

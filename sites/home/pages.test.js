@@ -96,3 +96,10 @@ test("the built pages name the brand, and no other name outside asset paths", ()
     rmSync(out, { recursive: true, force: true });
   }
 });
+
+// join/app.js reveals #open only for a valid invite; the button's own display must not override hidden.
+test("join's Open button stays hidden until app.js reveals it", () => {
+  const html = readFileSync(join(__dirname, "join/index.html"), "utf8");
+  assert.match(html, /<button[^>]*id="open"[^>]*\shidden[\s>]/);
+  assert.match(html, /\[hidden\]\s*\{\s*display:\s*none\s*!important;?\s*\}/);
+});

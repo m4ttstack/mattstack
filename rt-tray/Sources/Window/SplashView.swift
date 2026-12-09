@@ -101,6 +101,7 @@ struct SplashView: View {
     let retry: () -> Void
     let restartDeck: (() -> Void)?
     @State private var play = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var markColor: Color { BundleFlavor.isDevBuild ? devMarkColor : prodMarkColor }
     private var strokeStyle: StrokeStyle { StrokeStyle(lineWidth: glyphStrokeWidth, lineCap: .round, lineJoin: .round) }
@@ -169,9 +170,10 @@ struct SplashView: View {
         shape
             .stroke(markColor, style: strokeStyle)
             .frame(width: glyphSide, height: glyphSide)
-            .offset(y: play ? 0 : startOffset)
-            .opacity(play ? 1 : 0)
-            .animation(.spring(response: SplashTuning.springResponse, dampingFraction: SplashTuning.springDamping)
+            // Reduce Motion shows the settled stack at once, with no springs.
+            .offset(y: play || reduceMotion ? 0 : startOffset)
+            .opacity(play || reduceMotion ? 1 : 0)
+            .animation(reduceMotion ? nil : .spring(response: SplashTuning.springResponse, dampingFraction: SplashTuning.springDamping)
                 .delay(delay), value: play)
     }
 }
