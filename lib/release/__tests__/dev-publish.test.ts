@@ -63,12 +63,12 @@ describe("publishDevApp", () => {
   test("names the bundle and the zip from the release checkout's own brand", async () => {
     const { s, cmds } = seams();
     const sums = s.readFile;
-    const renamed = { name: "horsey", displayName: "Horsey", repo: { owner: "m4ttstack", name: "mattstack" }, assets: "brand/horsey", previousNames: ["mattstack"], previousRepos: [], nextNames: [] };
+    const renamed = { name: "newname", displayName: "Newname", repo: { owner: "m4ttstack", name: "mattstack" }, assets: "brand/mattstack", previousNames: ["mattstack"], previousRepos: [], nextNames: [] };
     s.readFile = (path) => (path === "/w/rt-dev-bundle/brand/brand.json" ? JSON.stringify(renamed) : sums(path));
     const r = await publishDevApp(s, input);
-    expect(r).toEqual({ ok: true, detail: "horsey-dev-2.22.0.zip notarized and attached to v2.22.0" });
-    expect(cmds).toContain("scripts/release/notarize.sh rt-tray/horsey-dev.app [NOTARY_PROFILE=mattstack-notary]");
-    expect(cmds).toContain("ditto -c -k --keepParent /w/rt-dev-bundle/rt-tray/horsey-dev.app /w/horsey-dev-2.22.0.zip");
+    expect(r).toEqual({ ok: true, detail: "newname-dev-2.22.0.zip notarized and attached to v2.22.0" });
+    expect(cmds).toContain("scripts/release/notarize.sh rt-tray/newname-dev.app [NOTARY_PROFILE=mattstack-notary]");
+    expect(cmds).toContain("ditto -c -k --keepParent /w/rt-dev-bundle/rt-tray/newname-dev.app /w/newname-dev-2.22.0.zip");
   });
 
   test("a failed zip upload never touches SHA256SUMS", async () => {

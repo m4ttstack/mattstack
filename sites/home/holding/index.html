@@ -1,25 +1,22 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-surface="join">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex" />
     <title>@@BRAND_NAME@@</title>
-    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Inter:wght@400;600&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="/assets/horsey.css?v=5" />
+    <link rel="stylesheet" href="/assets/tokens.css" />
     <style>
-      body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-sans); min-height: 100vh; display: grid; place-items: center; padding: 24px; }
-      .site-lockup { --s: 48px; }
-      p { color: var(--mute); line-height: 1.5; margin: 14px 0 0; }
-      p:first-of-type { margin-top: 28px; }
+      :root { color-scheme: light dark; font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace; }
+      body { margin: 0; background: var(--bg); color: var(--fg); min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+      .mark { font-size: 40px; font-weight: 700; letter-spacing: -1px; }
+      .mark span { color: var(--accent); }
+      p { color: var(--muted); line-height: 1.55; margin: 14px 0 0; }
     </style>
   </head>
   <body>
     <main>
-      <span class="site-lockup" role="img" aria-label="@@BRAND_NAME@@"><img class="site-logo" src="/assets/horsey-logo.svg" alt="" /><span class="site-word" aria-hidden="true">@@BRAND_NAME@@</span></span>
+      <div class="mark">matt<span>stack</span></div>
       <p>A suite of agentic development tools built for you and your team.</p>
       <p>Coming soon.</p>
     </main>

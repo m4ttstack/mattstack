@@ -7,5 +7,6 @@ rt-tray/vm/run/helpers/__tests__/install-chrome.test.ts
 scripts/__tests__/fetch-deps-make-src.test.ts
 scripts/__tests__/fetch-deps-x86.test.ts
 scripts/__tests__/merge-universal.test.ts
+scripts/__tests__/no-brand-icns.test.ts
 scripts/__tests__/render-launchagents.test.ts
 scripts/ci/__tests__/mac-runner-app-bun.test.ts

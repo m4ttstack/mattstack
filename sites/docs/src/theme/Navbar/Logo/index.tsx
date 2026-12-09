@@ -8,7 +8,10 @@ export default function NavbarLogo(): React.JSX.Element {
   const { siteConfig } = useDocusaurusContext();
   return (
     <Link to="/" className="navbar__brand ms-brand" aria-label={`${siteConfig.title} docs`}>
-      <img className="site-logo" src={useBaseUrl("/img/horsey-logo.svg")} alt="" />
+      <img className="navbar__logo" src={useBaseUrl("/img/app-icon.png")} alt="" width={26} height={26} />
+      <span className="brand-name">
+        matt<em>stack</em>
+      </span>
     </Link>
   );
 }

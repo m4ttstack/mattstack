@@ -8,10 +8,6 @@
     {
       "pattern": "docs.mattstack.dev",
       "custom_domain": true
-    },
-    {
-      "pattern": "docs.horsey.dev",
-      "custom_domain": true
     }
   ],
   "assets": {

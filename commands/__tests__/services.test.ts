@@ -86,7 +86,7 @@ describe("servicesList", () => {
     expect(body.error.code).toBe("app-not-running");
   });
 
-  for (const app of ["/Applications/horsey.app", "/Applications/mattstack.app"]) {
+  for (const app of ["/Applications/mattstack.app"]) {
     test(`tray unreachable: the next step opens ${app}, the app on disk`, async () => {
       const deps = baseDeps({ probes: fakeProbes({ home: "/home/x", dirs: { [app]: [] } }) });
 

@@ -50,9 +50,9 @@ describe("requiredAssetNames", () => {
     ]);
   });
 
-  test("a release published under another of the product's names counts its own disk image and zip", () => {
-    const present = new Set(["horsey-2.10.2.dmg", "horsey-2.10.2.zip", "appcast.xml", "SHA256SUMS"]);
-    expect(requiredAssetNames("v2.10.2", present)).toEqual([...present]);
+  test("assets under a name outside the brand do not stand in for the brand's", () => {
+    const present = new Set(["other-2.10.2.dmg", "other-2.10.2.zip", "appcast.xml", "SHA256SUMS"]);
+    expect(requiredAssetNames("v2.10.2", present)).toEqual(["mattstack-2.10.2.dmg", "mattstack-2.10.2.zip", "appcast.xml", "SHA256SUMS"]);
   });
 });
 

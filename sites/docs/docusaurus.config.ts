@@ -11,7 +11,7 @@ const repoUrl = `https://github.com/${brand.repoSlug}`;
 const config: Config = {
   title: brand.displayName,
   tagline: "An agentic application stack for engineers.",
-  favicon: "img/favicon.svg",
+  favicon: "img/app-icon.png",
   headTags: [
     { tagName: "link", attributes: { rel: "preconnect", href: "https://fonts.googleapis.com" } },
     { tagName: "link", attributes: { rel: "preconnect", href: "https://fonts.gstatic.com", crossorigin: "anonymous" } },
@@ -19,7 +19,7 @@ const config: Config = {
       tagName: "link",
       attributes: {
         rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap",
+        href: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap",
       },
     },
   ],
@@ -53,7 +53,7 @@ const config: Config = {
   ],
   themeConfig: {
     navbar: {
-      logo: { alt: "", src: "img/horsey-logo.svg", width: 42.5, height: 24 },
+      logo: { alt: "", src: "img/app-icon.png", width: 26, height: 26 },
       items: [
         { type: "docSidebar", sidebarId: "start", label: "Get started", position: "left" },
         { type: "docSidebar", sidebarId: "apps", label: "Apps", position: "left" },
@@ -68,7 +68,7 @@ const config: Config = {
     footer: {
       style: "light",
       links: [
-        { label: brand.displayName, href: "https://mattstack.dev" },
+        { label: "mattstack.dev", href: "https://mattstack.dev" },
         { label: "GitHub", href: repoUrl },
         { label: "Releases", href: `${repoUrl}/releases` },
       ],

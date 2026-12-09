@@ -52,45 +52,42 @@ describe("swapDevApp", () => {
   });
 });
 
-describe("either app name", () => {
+describe("the brand's app names", () => {
   const onDisk = (...paths: string[]) => (cmd: string) => ({ exitCode: cmd.startsWith("test -d ") && paths.includes(cmd.slice(8)) ? 0 : 1 });
 
-  test("installedAppPath picks the new name, then the old, then the default", async () => {
-    expect(await installedAppPath(seams(onDisk("/Applications/horsey.app", "/Applications/mattstack.app")).s, "prod")).toBe("/Applications/horsey.app");
+  test("installedAppPath finds the brand's name on disk, else the default", async () => {
     expect(await installedAppPath(seams(onDisk("/Applications/mattstack.app")).s, "prod")).toBe("/Applications/mattstack.app");
     expect(await installedAppPath(seams(onDisk()).s, "prod")).toBe("/Applications/mattstack.app");
-    expect(await installedAppPath(seams(onDisk("/Applications/horsey-dev.app")).s, "dev")).toBe("/Applications/horsey-dev.app");
     expect(await installedAppPath(seams(onDisk()).s, "dev")).toBe(DEV_APP_PATH);
   });
 
   test("installedAppPath finds a bundle in ~/Applications, after /Applications, as rt's own lookup does", async () => {
-    const userDev = join(process.env.HOME!, "Applications", "horsey-dev.app");
+    const userDev = join(process.env.HOME!, "Applications", "mattstack-dev.app");
     expect(await installedAppPath(seams(onDisk(userDev)).s, "dev")).toBe(userDev);
     expect(await installedAppPath(seams(onDisk(userDev, "/Applications/mattstack-dev.app")).s, "dev")).toBe("/Applications/mattstack-dev.app");
   });
 
-  test("bundleInDir finds either name in a listing, new first, and null for neither", async () => {
+  test("bundleInDir finds the brand's name in a listing, and null for another", async () => {
     const listing = (out: string) => seams((cmd) => (cmd === "ls -1 /Volumes/x" ? { exitCode: 0, stdout: out } : { exitCode: 1 })).s;
     expect(await bundleInDir(listing("Applications\nmattstack.app\n"), "/Volumes/x", "prod")).toBe("/Volumes/x/mattstack.app");
-    expect(await bundleInDir(listing("mattstack.app\nhorsey.app\n"), "/Volumes/x", "prod")).toBe("/Volumes/x/horsey.app");
-    expect(await bundleInDir(listing("horsey-dev.app\n"), "/Volumes/x", "dev")).toBe("/Volumes/x/horsey-dev.app");
-    expect(await bundleInDir(listing("horsey-dev.app\n"), "/Volumes/x", "prod")).toBeNull();
+    expect(await bundleInDir(listing("mattstack-dev.app\n"), "/Volumes/x", "dev")).toBe("/Volumes/x/mattstack-dev.app");
+    expect(await bundleInDir(listing("mattstack-dev.app\n"), "/Volumes/x", "prod")).toBeNull();
+    expect(await bundleInDir(listing("other.app\n"), "/Volumes/x", "prod")).toBeNull();
     expect(await bundleInDir(seams(() => ({ exitCode: 1 })).s, "/Volumes/x", "prod")).toBeNull();
   });
 
-  test("DEV_APP_ANCHOR matches the executable under either dev name and nothing else in the bundle", () => {
+  test("DEV_APP_ANCHOR matches the dev app's executable and nothing else in the bundle", () => {
     const re = new RegExp(DEV_APP_ANCHOR);
-    expect(re.test("/Applications/horsey-dev.app/Contents/MacOS/mattstack-dev")).toBe(true);
     expect(re.test("/Applications/mattstack-dev.app/Contents/MacOS/mattstack-dev")).toBe(true);
     expect(re.test("tail -f /Applications/mattstack-dev.app/Contents/Resources/log")).toBe(false);
-    expect(re.test("/Applications/horseyXdev.app/Contents/MacOS/x")).toBe(false);
-    expect(re.test("/opt/apps/horsey-dev.app/Contents/MacOS/mattstack-dev")).toBe(true);
+    expect(re.test("/Applications/mattstackXdev.app/Contents/MacOS/x")).toBe(false);
+    expect(re.test("/opt/apps/mattstack-dev.app/Contents/MacOS/mattstack-dev")).toBe(true);
     expect(re.test("/Users/x/Applications/mattstack-dev.app/Contents/MacOS/mattstack-dev")).toBe(true);
     expect(re.test("/opt/apps/notmattstack-dev.app/Contents/MacOS/x")).toBe(false);
   });
 
   test("openDevApp opens the given bundle with an empty environment", () => {
-    expect(openDevApp("/Applications/horsey-dev.app")).toEqual(["/usr/bin/env", "-i", "/usr/bin/open", "/Applications/horsey-dev.app"]);
+    expect(openDevApp("/Users/x/Applications/mattstack-dev.app")).toEqual(["/usr/bin/env", "-i", "/usr/bin/open", "/Users/x/Applications/mattstack-dev.app"]);
   });
 
   test("swapDevApp installs over the destination it is given and reopens that one", async () => {
@@ -100,8 +97,8 @@ describe("either app name", () => {
       if (cmd.startsWith("kill")) killed = true;
       return { exitCode: 0 };
     });
-    await swapDevApp(s, "/tmp/x/horsey-dev.app", "/Applications/horsey-dev.app");
-    expect(cmds).toContain("ditto /tmp/x/horsey-dev.app /Applications/horsey-dev.app");
-    expect(cmds).toContain("/usr/bin/env -i /usr/bin/open /Applications/horsey-dev.app");
+    await swapDevApp(s, "/tmp/x/mattstack-dev.app", "/Users/x/Applications/mattstack-dev.app");
+    expect(cmds).toContain("ditto /tmp/x/mattstack-dev.app /Users/x/Applications/mattstack-dev.app");
+    expect(cmds).toContain("/usr/bin/env -i /usr/bin/open /Users/x/Applications/mattstack-dev.app");
   });
 });

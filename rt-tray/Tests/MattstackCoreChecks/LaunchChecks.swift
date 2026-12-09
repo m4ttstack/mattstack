@@ -66,21 +66,20 @@ let launchChecks: [Check] = [
         c.expectEqual(JoinLink.code(from: URL(string: "mattstack://settings/team")!), nil)
         c.expectEqual(JoinLink.code(from: URL(string: "https://mattstack.dev/join#ABCD")!), nil)
     },
-    Check("JoinLink parses horsey://join/<code> as its mattstack:// twin") { c in
-        c.expectEqual(JoinLink.code(from: URL(string: "horsey://join/ABCD-EFGH-IJKL")!), "ABCD-EFGH-IJKL")
-        c.expectEqual(JoinLink.code(from: URL(string: "HORSEY://join/ABCD-EFGH-IJKL")!), "ABCD-EFGH-IJKL")
-        c.expectEqual(JoinLink.code(from: URL(string: "horsey://join/")!), nil)
-        c.expectEqual(JoinLink.code(from: URL(string: "horsey://settings/team")!), nil)
-        c.expectEqual(JoinLink.code(from: URL(string: "horsey-dev://join/ABCD")!), nil)
+    Check("JoinLink takes the brand's scheme in any case, and no other scheme") { c in
+        c.expectEqual(JoinLink.code(from: URL(string: "MATTSTACK://join/ABCD-EFGH-IJKL")!), "ABCD-EFGH-IJKL")
+        c.expectEqual(JoinLink.code(from: URL(string: "other://join/ABCD-EFGH-IJKL")!), nil)
+        c.expectEqual(JoinLink.code(from: URL(string: "mattstack-dev://join/ABCD")!), nil)
     },
     Check("AppURLScheme's schemes are the brand's names") { c in
-        c.expectEqual(AppURLScheme.all, ["horsey", "mattstack"])
+        c.expectEqual(AppURLScheme.all, ["mattstack"])
     },
-    Check("AppURLScheme knows mattstack and horsey, in any case") { c in
+    Check("AppURLScheme knows the brand's scheme in any case, and no other") { c in
         c.expect(AppURLScheme.isApp(URL(string: "mattstack://open/x")!))
-        c.expect(AppURLScheme.isApp(URL(string: "Horsey://open/x")!))
-        c.expect(!AppURLScheme.isApp(URL(string: "https://horsey.dev")!))
-        c.expect(!AppURLScheme.isApp(URL(string: "horseys://open/x")!))
+        c.expect(AppURLScheme.isApp(URL(string: "Mattstack://open/x")!))
+        c.expect(!AppURLScheme.isApp(URL(string: "https://mattstack.dev")!))
+        c.expect(!AppURLScheme.isApp(URL(string: "mattstacks://open/x")!))
+        c.expect(!AppURLScheme.isApp(URL(string: "other://open/x")!))
     },
     Check("AppPathSetting writes a JSON string through rt settings set --scope machine") { c in
         c.expectEqual(AppPathSetting.arguments(bundlePath: "/Applications/mattstack.app"),

@@ -26,8 +26,8 @@ describe("rt dev", () => {
   });
 
   test("the way back opens the prod app on disk", () => {
-    const text = renderPlain(devSetupBlocks({ kind: "done", clone: "/c/mattstack", stages: [] }, () => "/Applications/horsey.app"));
-    expect(text).toContain('open "/Applications/horsey.app"');
+    const text = renderPlain(devSetupBlocks({ kind: "done", clone: "/c/mattstack", stages: [] }, () => "/Users/x/Applications/mattstack.app"));
+    expect(text).toContain('open "/Users/x/Applications/mattstack.app"');
   });
 
   test("already set up points at update", () => {

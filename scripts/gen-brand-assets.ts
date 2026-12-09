@@ -1,190 +1,139 @@
 #!/usr/bin/env bun
 /**
- * Renders the horsey app icon, the dev flavor's amber logos and app icon, and
- * the menu bar image from the pixel masters in the brand asset folder's logos/.
- * Pixel art stays sharp only at whole-number scales on whole-pixel offsets, so
- * every size names its own art and scale.
+ * Copies the active asset set (brand/brand.json's `assets`) into the paths the
+ * tray, the home site and the docs read, writes each surface's tokens.css, and
+ * builds both icns with iconutil (macOS). The set is the source; these outputs
+ * are committed so a build needs nothing from it.
  *
  *   bun scripts/gen-brand-assets.ts
- *
- * Needs rsvg-convert (brew install librsvg) and iconutil (macOS). The site's
- * favicons and apple-touch icon are drawn by hand and are not written here.
  */
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
+
 import { brandAssetsDir } from '../packages/brand/src/node.ts';
+import {
+  readAssetSet,
+  readTokens,
+  type Surface,
+  type TokensFile,
+  type TokenValue,
+} from '../packages/brand/src/set.ts';
 
 const ROOT = resolve(import.meta.dir, '..');
-export const LOGOS = join(brandAssetsDir(), 'logos');
-export const EXPORTS = join(brandAssetsDir(), 'exports');
-export const TRAY = join(ROOT, 'rt-tray');
-export const SITE = join(ROOT, 'sites/home');
 
-/** The tile's vertical gradient, top to bottom: warm cream into a cool mist. */
-export const TILE = { top: '#f6f4f0', bottom: '#dde2e8' };
-const VISOR = '#3a424c';
+export const ICONSET_FILES: readonly string[] = [16, 32, 128, 256, 512].flatMap((px) => [
+  `icon_${px}x${px}.png`,
+  `icon_${px}x${px}@2x.png`,
+]);
 
-/** The dev flavor turns the cyan family amber; the mane, visor and eyes keep their colours. */
-export const DEV_COLOURS: Record<string, string> = {
-  '#20c3d8': '#ffb347',
-  '#21cabc': '#ff9f43',
-  '#38d394': '#f2b632',
-  '#148da0': '#c7802a',
-};
-
-export function toDev(svg: string): string {
-  return svg.replace(/#[0-9a-f]{6}/gi, (c) => DEV_COLOURS[c.toLowerCase()] ?? c);
+export interface AssetPlan {
+  copies: { from: string; to: string }[];
+  writes: { to: string; text: string }[];
+  removes: string[];
+  icns: { iconset: string; out: string }[];
 }
 
-/** The painted area of each master, in its own pixels; centring uses this, not the canvas. */
-export const ART = {
-  logo: { file: 'horsey-logo.svg', x: 0, y: 0, w: 85, h: 48 },
-  mark32: { file: 'horsey-mark-32.svg', x: 2, y: 4, w: 30, h: 23 },
-  mark16: { file: 'horsey-mark-16.svg', x: 1, y: 2, w: 15, h: 11 },
+const ICONSETS = [
+  { from: 'app-icon', to: 'rt-tray/AppIcon.iconset', icns: 'rt-tray/AppIcon.icns' },
+  { from: 'app-icon-dev', to: 'rt-tray/AppIcon-dev.iconset', icns: 'rt-tray/AppIcon-dev.icns' },
+];
+
+const SLOTS = {
+  og: [['site/og.png', 'sites/home/assets/og.png']],
+  favicon: [
+    ['site/favicon.svg', 'sites/home/favicon.svg'],
+    ['site/favicon.ico', 'sites/home/favicon.ico'],
+    ['site/apple-touch-icon.png', 'sites/home/apple-touch-icon.png'],
+    ['docs/favicon.svg', 'sites/docs/static/img/favicon.svg'],
+  ],
 } as const;
-export type ArtName = keyof typeof ART;
 
-/**
- * The full logo spans about 82.5% of the tile from 128 up (128 is the Dock's
- * size); below that it cannot land on whole pixels, so the head marks take over.
- */
-export const ICON_SIZES: { px: number; art: ArtName; scale: number }[] = [
-  { px: 1024, art: 'logo', scale: 8 },
-  { px: 512, art: 'logo', scale: 4 },
-  { px: 256, art: 'logo', scale: 2 },
-  { px: 128, art: 'logo', scale: 1 },
-  { px: 64, art: 'mark16', scale: 3 },
-  { px: 32, art: 'mark16', scale: 1 },
-  { px: 16, art: 'mark16', scale: 1 },
-];
+export function planBrandAssets(setDir: string, root: string): AssetPlan {
+  const set = readAssetSet(setDir);
+  const pairs: [string, string][] = [];
+  const plan: AssetPlan = { copies: [], writes: [], removes: [], icns: [] };
 
-/**
- * Pixels the menu bar image drops so the bottom of the neck runs as one
- * diagonal: [row, first column, last column].
- */
-export const NECK_CUTS: Record<'mark16' | 'mark32', [number, number, number][]> = {
-  mark16: [[11, 2, 4]],
-  mark32: [[22, 5, 8], [23, 5, 10]],
-};
+  for (const s of ICONSETS) {
+    for (const f of ICONSET_FILES) pairs.push([`${s.from}/${f}`, `${s.to}/${f}`]);
+    const folder = join(root, s.to);
+    if (existsSync(folder)) {
+      // Finder drops .DS_Store into any folder it shows; git ignores it and iconutil skips it.
+      for (const f of readdirSync(folder)) if (!f.startsWith('.') && !ICONSET_FILES.includes(f)) plan.removes.push(join(folder, f));
+    }
+    plan.icns.push({ iconset: folder, out: join(root, s.icns) });
+  }
+  pairs.push(['site/app-icon.png', 'sites/home/assets/app-icon.png']);
+  pairs.push([set.docsLogo, 'sites/docs/static/img/app-icon.png']);
+  for (const slot of Object.keys(SLOTS) as (keyof typeof SLOTS)[]) {
+    for (const [from, to] of SLOTS[slot]) {
+      if (set.slots[slot]) pairs.push([from, to]);
+      else plan.removes.push(join(root, to));
+    }
+  }
 
-export function master(art: ArtName): string {
-  return readFileSync(join(LOGOS, ART[art].file), 'utf8');
+  const missing = ['tokens.json', ...pairs.map(([from]) => from)].filter((from) => !existsSync(join(setDir, from)));
+  if (missing.length > 0) throw new Error(`${relative(ROOT, setDir)}: missing ${missing.join(', ')}`);
+  const tokens = readTokens(setDir);
+
+  plan.copies = pairs.map(([from, to]) => ({ from: join(setDir, from), to: join(root, to) }));
+  plan.writes.push({ to: join(root, 'sites/home/assets/tokens.css'), text: renderTokensCss(tokens, ['home', 'join']) });
+  plan.writes.push({ to: join(root, 'sites/docs/src/css/tokens.css'), text: renderTokensCss(tokens, ['docs']) });
+  return plan;
 }
 
-export function inner(svg: string): string {
-  return svg
-    .replace(/^[\s\S]*?<svg[^>]*>/, '')
-    .replace(/<\/svg>\s*$/, '')
-    .replace(/<title>[^<]*<\/title>/, '');
-}
+const valueOf = (t: TokenValue): string => (typeof t === 'string' ? t : t.value);
 
-/**
- * macOS draws the tile inside a margin: 824 of 1024 px, so the icon sits level
- * with other apps in the Dock. At 16 px a margin leaves no room, so the tile
- * fills the canvas.
- */
-export function tileBox(px: number): { offset: number; size: number } {
-  if (px <= 16) return { offset: 0, size: px };
-  const offset = Math.round((px * 100) / 1024);
-  return { offset, size: px - 2 * offset };
-}
-
-/** Where the art's painted area lands, centred in the tile and floored to whole pixels. */
-export function artOrigin(px: number, art: ArtName, scale: number): { x: number; y: number } {
-  const a = ART[art];
-  const { offset, size } = tileBox(px);
-  const x = offset + Math.floor((size - a.w * scale) / 2) - a.x * scale;
-  const y = offset + Math.floor((size - a.h * scale) / 2) - a.y * scale;
-  return { x, y };
-}
-
-export function appIcon(px: number, art: ArtName, scale: number, dev = false): string {
-  const { offset, size } = tileBox(px);
-  const { x, y } = artOrigin(px, art, scale);
-  const rx = Math.round(size * 0.225);
-  const svg = inner(master(art));
-  return (
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${px} ${px}" width="${px}" height="${px}">` +
-    `<defs><linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">` +
-    `<stop offset="0" stop-color="${TILE.top}"/><stop offset="1" stop-color="${TILE.bottom}"/></linearGradient></defs>` +
-    `<rect x="${offset}" y="${offset}" width="${size}" height="${size}" rx="${rx}" fill="url(#tile)"/>` +
-    `<g transform="translate(${x} ${y}) scale(${scale})" shape-rendering="crispEdges">${dev ? toDev(svg) : svg}</g></svg>`
-  );
-}
-
-/**
- * Menu bar template image: every colour but the visor turns black, so the
- * visor is a hole with the eyes inside it, and the neck cuts are masked out.
- * macOS reads only the alpha and tints it to match the bar.
- */
-export function menuBarTemplate(art: 'mark16' | 'mark32', canvas: number): string {
-  const a = ART[art];
-  const x = Math.floor((canvas - a.w) / 2) - a.x;
-  const y = Math.floor((canvas - a.h) / 2) - a.y;
-  const ink = inner(master(art)).replace(/fill="(#[0-9a-f]{6})"/gi, (_, c: string) =>
-    c.toLowerCase() === VISOR ? 'fill="none"' : 'fill="#000"',
-  );
-  const cuts = NECK_CUTS[art]
-    .map(([row, c0, c1]) => `<rect x="${c0}" y="${row}" width="${c1 - c0 + 1}" height="1" fill="#000"/>`)
+function declarations(palette: Record<string, TokenValue>, keys: string[], indent: string): string {
+  return keys
+    .map((k) => {
+      const t = palette[k]!;
+      const note = typeof t === 'string' ? '' : `${indent}/* ${t.note} */\n`;
+      return `${note}${indent}--${k}: ${valueOf(t)};\n`;
+    })
     .join('');
-  return (
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${canvas} ${canvas}" width="${canvas}" height="${canvas}" shape-rendering="crispEdges">` +
-    `<mask id="neck" maskUnits="userSpaceOnUse" x="0" y="0" width="${a.x + a.w}" height="${a.y + a.h}">` +
-    `<rect width="${a.x + a.w}" height="${a.y + a.h}" fill="#fff"/>${cuts}</mask>` +
-    `<g transform="translate(${x} ${y})"><g mask="url(#neck)">${ink}</g></g></svg>`
-  );
 }
 
-function render(svg: string, px: number, out: string): void {
-  mkdirSync(dirname(out), { recursive: true });
-  const r = Bun.spawnSync(['rsvg-convert', '-w', String(px), '-h', String(px), '-o', out], { stdin: Buffer.from(svg) });
-  if (r.exitCode !== 0) throw new Error(`rsvg-convert ${out}: ${r.stderr.toString()}`);
+/**
+ * The home site's pages draw dark first and override for light, as v2.39.0's
+ * inline styles did; the docs (Docusaurus) draw light first and override under
+ * its [data-theme="dark"].
+ */
+export function renderTokensCss(tokens: TokensFile, surfaces: readonly Surface[]): string {
+  const blocks = surfaces.map((surface) => {
+    const { light, dark } = tokens.surfaces[surface];
+    const docs = surface === 'docs';
+    const [base, other] = docs ? [light, dark] : [dark, light];
+    const differs = Object.keys(other).filter((k) => valueOf(other[k]!) !== valueOf(base[k]!) || typeof other[k] !== 'string');
+    const scope = docs ? ':root' : `:root[data-surface="${surface}"]`;
+    let css = `${scope} {\n${declarations(base, Object.keys(base), '  ')}}\n`;
+    if (differs.length > 0) {
+      css += docs
+        ? `\n[data-theme="dark"] {\n${declarations(other, differs, '  ')}}\n`
+        : `\n@media (prefers-color-scheme: light) {\n  ${scope} {\n${declarations(other, differs, '    ')}  }\n}\n`;
+    }
+    return css;
+  });
+  return `/* Generated by scripts/gen-brand-assets.ts from the brand set's tokens.json. Do not edit. */\n\n${blocks.join('\n')}`;
 }
 
-/** Iconset slots macOS reads: icon_<pt>x<pt>[@2x].png. */
-const ICONSET: [string, number][] = [
-  ['icon_16x16.png', 16], ['icon_16x16@2x.png', 32],
-  ['icon_32x32.png', 32], ['icon_32x32@2x.png', 64],
-  ['icon_128x128.png', 128], ['icon_128x128@2x.png', 256],
-  ['icon_256x256.png', 256], ['icon_256x256@2x.png', 512],
-  ['icon_512x512.png', 512], ['icon_512x512@2x.png', 1024],
-];
-
-function iconFor(px: number, dev: boolean): string {
-  const size = ICON_SIZES.find((s) => s.px === px);
-  if (!size) throw new Error(`no icon size for ${px} px`);
-  return appIcon(size.px, size.art, size.scale, dev);
-}
-
-function appIcons(dev: boolean): void {
-  const suffix = dev ? '-dev' : '';
-  const exportsDir = join(EXPORTS, `app-icon${suffix}`);
-  rmSync(exportsDir, { recursive: true, force: true });
-  for (const { px } of ICON_SIZES) render(iconFor(px, dev), px, join(exportsDir, `horsey-app-icon${suffix}-${px}.png`));
-  const dir = join(TRAY, `AppIcon${suffix}.iconset`);
-  rmSync(dir, { recursive: true, force: true });
-  for (const [name, px] of ICONSET) render(iconFor(px, dev), px, join(dir, name));
-  const r = Bun.spawnSync(['iconutil', '-c', 'icns', dir, '-o', join(TRAY, `AppIcon${suffix}.icns`)]);
-  if (r.exitCode !== 0) throw new Error(`iconutil: ${r.stderr.toString()}`);
-}
-
-/** The amber copies of the masters, written beside them as horsey-*-dev.svg. */
-function devLogos(): void {
-  for (const { file } of Object.values(ART)) {
-    writeFileSync(join(LOGOS, file.replace(/\.svg$/, '-dev.svg')), toDev(readFileSync(join(LOGOS, file), 'utf8')));
+export function applyBrandAssets(plan: AssetPlan): void {
+  for (const p of plan.removes) rmSync(p, { force: true });
+  for (const { from, to } of plan.copies) {
+    mkdirSync(dirname(to), { recursive: true });
+    copyFileSync(from, to);
+  }
+  for (const { to, text } of plan.writes) {
+    mkdirSync(dirname(to), { recursive: true });
+    writeFileSync(to, text);
+  }
+  for (const { iconset, out } of plan.icns) {
+    const r = Bun.spawnSync(['iconutil', '-c', 'icns', iconset, '-o', out]);
+    if (r.exitCode !== 0) throw new Error(`iconutil ${relative(ROOT, out)}: ${r.stderr.toString()}`);
   }
 }
 
-/** 18 pt menu bar image: the 16 px mark on an 18 px canvas, the 32 px mark on 36 px for @2x. */
-function menuBar(): void {
-  render(menuBarTemplate('mark16', 18), 18, join(TRAY, 'Resources/horsey-menubar.png'));
-  render(menuBarTemplate('mark32', 36), 36, join(TRAY, 'Resources/horsey-menubar@2x.png'));
-}
-
 if (import.meta.main) {
-  appIcons(false);
-  appIcons(true);
-  devLogos();
-  menuBar();
-  console.log('horsey brand assets written');
+  const setDir = brandAssetsDir();
+  applyBrandAssets(planBrandAssets(setDir, ROOT));
+  console.log(`brand assets written from ${relative(ROOT, setDir)}`);
 }

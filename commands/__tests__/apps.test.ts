@@ -72,8 +72,8 @@ describe("rt apps", () => {
   });
 
   test("deck not running: the next step opens the app on disk", async () => {
-    await expect(appsList([], {}, deps({ running: false, dirs: { "/Applications/horsey.app": [] } }))).rejects.toThrow(/exit 2/);
-    expect(io.stderr()).toContain('open "/Applications/horsey.app"');
+    await expect(appsList([], {}, deps({ running: false, dirs: { "/Applications/mattstack.app": [] } }))).rejects.toThrow(/exit 2/);
+    expect(io.stderr()).toContain('open "/Applications/mattstack.app"');
     expect(io.stderr()).not.toContain("open -a mattstack");
   });
 

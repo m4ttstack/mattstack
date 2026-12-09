@@ -354,17 +354,6 @@ describe("runDevSetup", () => {
     await expect(runDevSetup(seams, runner)).rejects.toMatchObject({ code: "dev-switch-timeout", next: 'open "/Applications/mattstack.app"' });
   });
 
-  test("the dev app and the way back are the bundles on disk, under either name", async () => {
-    const { seams, probes } = world({ apps: ["/Applications/horsey.app", "/Applications/horsey-dev.app"], takeoverAfterOpen: false });
-    await expect(runDevSetup(seams, runner)).rejects.toMatchObject({ code: "dev-switch-timeout", next: 'open "/Applications/horsey.app"' });
-    expect(cmds(probes).some((c) => c.includes("/usr/bin/open /Applications/horsey-dev.app"))).toBe(true);
-  });
-
-  test("deck is the dev app's own on disk, under either name", async () => {
-    const { seams, probes } = world({ apps: ["/Applications/horsey-dev.app"] });
-    await runDevSetup(seams, runner);
-    expect(cmds(probes)).toContain(`/Applications/horsey-dev.app/Contents/Helpers/deck register --dir ${CLONE}/apps/board`);
-  });
 });
 
 describe("runDevSetup resumes a partial setup", () => {
@@ -422,16 +411,12 @@ describe("isMattstackRemote", () => {
     expect(isMattstackRemote("https://github.com/m4ttstack/mattstack")).toBe(true);
     expect(isMattstackRemote("https://github.com/someone/mattstack.git")).toBe(false);
   });
-  test("the repo under its horsey name", () => {
-    expect(isMattstackRemote("https://github.com/m4ttstack/horsey.git")).toBe(true);
-    expect(isMattstackRemote("git@github.com:m4ttstack/horsey.git")).toBe(true);
-    expect(isMattstackRemote("https://github.com/m4ttstack/horsey")).toBe(true);
-    expect(isMattstackRemote("git@github.com:m4ttstack/horsey")).toBe(true);
-    expect(isMattstackRemote("https://github.com/someone/horsey.git")).toBe(false);
-    expect(isMattstackRemote("https://github.com/m4ttstack/horsey-dev.git")).toBe(false);
+  test("a repo under a name outside the brand is not the product's", () => {
+    expect(isMattstackRemote("https://github.com/m4ttstack/other.git")).toBe(false);
+    expect(isMattstackRemote("https://github.com/m4ttstack/mattstack-dev.git")).toBe(false);
   });
   test("owner and repo match in any case, as GitHub does", () => {
-    expect(isMattstackRemote("https://github.com/M4ttStack/Horsey.git")).toBe(true);
+    expect(isMattstackRemote("https://github.com/M4ttStack/MattStack.git")).toBe(true);
     expect(isMattstackRemote("git@github.com:M4TTSTACK/MATTSTACK")).toBe(true);
   });
 });

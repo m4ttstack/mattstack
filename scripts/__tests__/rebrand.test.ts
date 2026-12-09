@@ -11,10 +11,10 @@ const LANDING = {
   name: "mattstack",
   displayName: "mattstack",
   repo: { owner: "m4ttstack", name: "mattstack" },
-  assets: "brand/horsey",
+  assets: "brand/mattstack",
   previousNames: [],
   previousRepos: [],
-  nextNames: ["horsey"],
+  nextNames: ["nextname"],
 };
 
 test("the rebrand regenerates the settings schema lock, whose descriptions read the brand", () => {
@@ -47,12 +47,12 @@ describe("planBrandEdit", () => {
     expect(next.name).toBe("newname");
     expect(next.displayName).toBe("Newname");
     expect(next.previousNames).toEqual(["mattstack"]);
-    expect(next.nextNames).toEqual(["horsey"]);
+    expect(next.nextNames).toEqual(["nextname"]);
   });
 
   test("a name from nextNames leaves it", () => {
-    const next = planBrandEdit(LANDING, { name: "horsey" });
-    expect(next.name).toBe("horsey");
+    const next = planBrandEdit(LANDING, { name: "nextname" });
+    expect(next.name).toBe("nextname");
     expect(next.nextNames).toEqual([]);
     expect(next.previousNames).toEqual(["mattstack"]);
   });

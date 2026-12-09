@@ -19,7 +19,6 @@ const REPO_ROOT = resolve(import.meta.dir, "..");
 export const GENERATORS: readonly string[][] = [
   ["scripts/gen-brand.ts"],
   ["scripts/gen-brand-assets.ts"],
-  ["scripts/gen-splash-horse.ts"],
   ["cli.ts", "settings", "schema", "lock"],
   ["scripts/mods/build.ts", "build", "--no-validate"],
   ["scripts/gen-mcp-reference.ts"],

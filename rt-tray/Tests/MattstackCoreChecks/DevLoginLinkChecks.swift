@@ -6,11 +6,10 @@ let devLoginLinkChecks: [Check] = [
         let url = URL(string: "mattstack://dev-logins/add?origin=https%3A%2F%2Flogin.example.com&password=hunter2&email=a")!
         c.expectEqual(DevLoginLink.origin(from: url), "https://login.example.com")
     },
-    Check("dev login link: horsey:// reads the same origin") { c in
-        c.expectEqual(DevLoginLink.origin(from: URL(string: "horsey://dev-logins/add?origin=https%3A%2F%2Flogin.example.com")!),
+    Check("dev login link: the brand's scheme in any case reads the origin, another scheme reads none") { c in
+        c.expectEqual(DevLoginLink.origin(from: URL(string: "MATTSTACK://dev-logins/add?origin=https%3A%2F%2Flogin.example.com")!),
                       "https://login.example.com")
-        c.expectEqual(DevLoginLink.origin(from: URL(string: "HORSEY://dev-logins/add?origin=https%3A%2F%2Flogin.example.com")!),
-                      "https://login.example.com")
+        c.expectEqual(DevLoginLink.origin(from: URL(string: "other://dev-logins/add?origin=https%3A%2F%2Flogin.example.com")!), nil)
     },
     Check("dev login link: wrong host, wrong path, no origin, or two origins is nil") { c in
         for s in ["mattstack://open/add?origin=https%3A%2F%2Fa.example",

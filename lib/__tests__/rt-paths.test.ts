@@ -469,7 +469,7 @@ describe("rt-paths", () => {
       rmSync(home, { recursive: true, force: true });
     });
 
-    describe("either app name", () => {
+    describe("the brand's app names", () => {
       const withHome = (fn: (home: string) => void) => {
         const home = makeHome();
         process.env.HOME = home;
@@ -485,47 +485,20 @@ describe("rt-paths", () => {
       };
       const only = (...paths: string[]) => (p: string) => paths.includes(p);
 
-      test("the name lists put the new name first", () => {
-        expect(TRAY_APP_BUNDLES).toEqual(["horsey.app", "mattstack.app"]);
-        expect(DEV_TRAY_APP_BUNDLES).toEqual(["horsey-dev.app", "mattstack-dev.app"]);
+      test("the name lists hold the brand's names", () => {
+        expect(TRAY_APP_BUNDLES).toEqual(["mattstack.app"]);
+        expect(DEV_TRAY_APP_BUNDLES).toEqual(["mattstack-dev.app"]);
         expect(trayBundleNames("prod")).toEqual(TRAY_APP_BUNDLES);
         expect(trayBundleNames("dev")).toEqual(DEV_TRAY_APP_BUNDLES);
       });
 
-      for (const [flavor, fresh, old] of [
-        ["prod", "horsey.app", "mattstack.app"],
-        ["dev", "horsey-dev.app", "mattstack-dev.app"],
-      ] as const) {
-        test(`${flavor}: finds /Applications/${fresh} when only it exists`, () => withHome(() => {
-          expect(installedTrayAppPath(flavor, only(`/Applications/${fresh}`))).toBe(`/Applications/${fresh}`);
-        }));
-
-        test(`${flavor}: finds /Applications/${old} when only it exists`, () => withHome(() => {
-          expect(installedTrayAppPath(flavor, only(`/Applications/${old}`))).toBe(`/Applications/${old}`);
-        }));
-
-        test(`${flavor}: picks /Applications/${fresh} when both names exist`, () => withHome(() => {
-          expect(installedTrayAppPath(flavor, only(`/Applications/${fresh}`, `/Applications/${old}`))).toBe(`/Applications/${fresh}`);
-        }));
-
-        test(`${flavor}: an existing setting naming ${old} beats /Applications/${fresh}`, () => withHome(() => {
-          writeAppPath(`/custom/place/${old}`);
-          expect(installedTrayAppPath(flavor, only(`/custom/place/${old}`, `/Applications/${fresh}`))).toBe(`/custom/place/${old}`);
-        }));
-
-        test(`${flavor}: a setting naming a /Applications/${old} that is gone falls through to /Applications/${fresh}`, () => withHome(() => {
-          writeAppPath(`/Applications/${old}`);
-          expect(installedTrayAppPath(flavor, only(`/Applications/${fresh}`))).toBe(`/Applications/${fresh}`);
-        }));
-
-        test(`${flavor}: finds ~/Applications/${fresh} when /Applications holds neither name`, () => withHome((home) => {
-          expect(installedTrayAppPath(flavor, only(join(home, "Applications", fresh)))).toBe(join(home, "Applications", fresh));
-        }));
-      }
+      test("a bundle under a name outside the brand is not found", () => withHome((home) => {
+        expect(installedTrayAppPath("prod", only("/Applications/other.app", join(home, "Applications", "other.app")))).toBeNull();
+      }));
 
       test("dev ignores a setting that names a prod bundle, even one that exists", () => withHome(() => {
-        writeAppPath("/custom/place/horsey.app");
-        expect(installedTrayAppPath("dev", only("/custom/place/horsey.app", "/Applications/mattstack-dev.app"))).toBe("/Applications/mattstack-dev.app");
+        writeAppPath("/custom/place/mattstack.app");
+        expect(installedTrayAppPath("dev", only("/custom/place/mattstack.app", "/Applications/mattstack-dev.app"))).toBe("/Applications/mattstack-dev.app");
       }));
 
       test("legacyUserAppPath names the old ~/Applications/mattstack.app, whatever the shipped name", () => withHome((home) => {

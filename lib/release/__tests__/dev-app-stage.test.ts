@@ -118,10 +118,10 @@ describe("stageLocalDevApp", () => {
 
   test("the bundle is copied under the name the built checkout's brand gives it, and staged where this tray looks", async () => {
     const { seams, calls } = fakeSeams();
-    const renamed = { name: "horsey", displayName: "Horsey", repo: { owner: "m4ttstack", name: "mattstack" }, assets: "brand/horsey", previousNames: ["mattstack"], previousRepos: [], nextNames: [] };
+    const renamed = { name: "newname", displayName: "Newname", repo: { owner: "m4ttstack", name: "mattstack" }, assets: "brand/mattstack", previousNames: ["mattstack"], previousRepos: [], nextNames: [] };
     seams.readBytes = (p) => (p === "/scratch/brand/brand.json" ? new TextEncoder().encode(JSON.stringify(renamed)) : null);
     const { stagedPath } = await stageLocalDevApp(seams, "/src/tree/rt-tray");
-    expect(calls.some((c) => c.startsWith("ditto /scratch/rt-tray/horsey-dev.app "))).toBe(true);
+    expect(calls.some((c) => c.startsWith("ditto /scratch/rt-tray/newname-dev.app "))).toBe(true);
     expect(stagedPath).toBe(`${devAppStagePaths("/Users/t").stagedDir}/mattstack-dev.app`);
   });
 

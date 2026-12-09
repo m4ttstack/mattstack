@@ -20,16 +20,14 @@ test("rt-tray/brand-env.sh dev sets the bundle, display and feed from the brand"
 
 test("rt-tray/brand-env.sh prod sets the bundle, display name and every URL scheme", () => {
   expect(source("prod", 'printf "%s|%s|%s" "$BUNDLE_NAME" "$DISPLAY_NAME" "$URL_SCHEMES"').out).toBe(
-    "mattstack|mattstack|horsey\nmattstack"
+    "mattstack|mattstack|mattstack"
   );
 });
 
-test("rt-tray/brand-env.sh matches the flavor's tray under any of its bundle names, and never the other flavor's", () => {
+test("rt-tray/brand-env.sh matches the flavor's tray, and never the other flavor's or another name's", () => {
   const lines = [
     "/Applications/mattstack.app/Contents/MacOS/mattstack",
-    "/Applications/horsey.app/Contents/MacOS/mattstack -psn_0_1",
     "/Applications/mattstack-dev.app/Contents/MacOS/mattstack-dev",
-    "/Applications/horsey-dev.app/Contents/MacOS/mattstack-dev",
     "/Applications/other.app/Contents/MacOS/mattstack",
   ].join("\n");
   const matches = (flavor: string, exe: string) =>
@@ -38,11 +36,9 @@ test("rt-tray/brand-env.sh matches the flavor's tray under any of its bundle nam
       .split("\n");
   expect(matches("prod", "mattstack")).toEqual([
     "/Applications/mattstack.app/Contents/MacOS/mattstack",
-    "/Applications/horsey.app/Contents/MacOS/mattstack -psn_0_1",
   ]);
   expect(matches("dev", "mattstack-dev")).toEqual([
     "/Applications/mattstack-dev.app/Contents/MacOS/mattstack-dev",
-    "/Applications/horsey-dev.app/Contents/MacOS/mattstack-dev",
   ]);
 });
 

@@ -14,7 +14,7 @@ export interface MattstackMarkProps {
 
 /**
  * The shared mattstack platform mark, reproduced from the `.app` iconset
- * (`repo-tools/rt-tray/make-icon.swift`): a plum rounded square carrying a
+ * (`brand/mattstack/source/make-icon.swift`): a plum rounded square carrying a
  * monospace `m` beside the lucide-"layers" glyph, both in rose pink. Palette
  * and geometry are parity anchors to the installer/tray icon -- keep them in
  * sync with that source.

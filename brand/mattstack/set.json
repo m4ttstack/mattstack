@@ -1,0 +1,8 @@
+{
+  "$schema": "../set.schema.json",
+  "name": "mattstack",
+  "splash": "stack",
+  "menuBar": "wordmark",
+  "docsLogo": "docs/app-icon.png",
+  "slots": { "og": false, "favicon": false }
+}

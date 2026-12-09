@@ -55,5 +55,6 @@ scripts/parity/*.js
 /packages/mod-kit
 # Written by scripts/gen-brand.ts, whose staleness test pins the bytes
 brand/brand.schema.json
+brand/set.schema.json
 # Xcode's asset catalog format (" : "), which Xcode rewrites on any edit
-brand/horsey/exports/stable/AppIcon.appiconset
+brand/horsey/

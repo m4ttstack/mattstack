@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { readFileSync } = require("node:fs");
+const { existsSync, readdirSync, readFileSync } = require("node:fs");
 const { join } = require("node:path");
 
 // mattstack.app and Flock both ship universal builds.
@@ -12,35 +12,53 @@ for (const page of ["index.html", "join/index.html"]) {
   });
 }
 
-// horsey.css carries tokens.json exactly: every color token in both themes,
-// plus the type families, spacing and radius tokens.
-test("assets/horsey.css matches brand/horsey/tokens.json", () => {
-  const tokens = JSON.parse(readFileSync(join(__dirname, "../../brand/horsey/tokens.json"), "utf8"));
-  const css = readFileSync(join(__dirname, "assets/horsey.css"), "utf8");
-  const vars = (block) =>
-    Object.fromEntries([...block.matchAll(/--([a-z0-9-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
-  const blockAfter = (selector) => {
-    const start = css.indexOf(selector);
-    assert.ok(start >= 0, `missing ${selector}`);
-    return css.slice(css.indexOf("{", start) + 1, css.indexOf("}", start));
-  };
-  const dark = vars(blockAfter(":root {"));
-  const light = { ...dark, ...vars(blockAfter(':root[data-theme="light"] {')) };
-  const media = { ...dark, ...vars(blockAfter(':root:not([data-theme="dark"]) {')) };
-  assert.deepEqual(media, light, "prefers-color-scheme light and [data-theme=light] differ");
-
-  const byName = Object.fromEntries(tokens.color.tokens.map((t) => [t.name, t.value]));
-  const resolve = (theme, value) => {
-    const ref = /^\{(.+)\}$/.exec(value);
-    return (ref ? resolve(theme, byName[ref[1]][theme]) : value).toLowerCase();
-  };
-  for (const t of tokens.color.tokens) {
-    assert.equal(dark[t.name], resolve("dark", t.value.dark), `--${t.name} (dark)`);
-    assert.equal(light[t.name], resolve("light", t.value.light), `--${t.name} (light)`);
+const BRAND = JSON.parse(readFileSync(join(__dirname, "../../brand/brand.json"), "utf8"));
+const SET_DIR = join(__dirname, "../..", BRAND.assets);
+// Every page in the site's own folders; dist/ is build output, docs/ is design notes.
+const PAGES = readdirSync(__dirname, { recursive: true })
+  .filter((f) => f.endsWith(".html") && !/^(dist|node_modules|docs)\//.test(f))
+  .sort();
+const TOKENS_CSS = readFileSync(join(__dirname, "assets/tokens.css"), "utf8");
+const vars = (block) => Object.fromEntries([...block.matchAll(/--([a-z0-9-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+const blockAt = (text, at) => {
+  const open = text.indexOf("{", at);
+  let depth = 0;
+  for (let i = open; i < text.length; i++) {
+    if (text[i] === "{") depth++;
+    else if (text[i] === "}" && --depth === 0) return text.slice(open + 1, i);
   }
-  assert.equal(dark["font-mono"], tokens.type.families.mono);
-  assert.equal(dark["font-sans"], tokens.type.families.sans);
-  for (const t of [...tokens.spacing.tokens, ...tokens.radius.tokens]) assert.equal(dark[t.name], t.value, `--${t.name}`);
+  throw new Error(`unclosed block at ${at}`);
+};
+
+// tokens.css is generated from the active set, which the home pages read through it.
+test("assets/tokens.css carries the active set's palettes", () => {
+  assert.ok(existsSync(join(SET_DIR, "set.json")), `${BRAND.assets} is not an asset set: it has no set.json`);
+  const set = JSON.parse(readFileSync(join(SET_DIR, "tokens.json"), "utf8"));
+  const value = (t) => (typeof t === "string" ? t : t.value);
+  const plain = (palette) => Object.fromEntries(Object.entries(palette).map(([k, t]) => [k, value(t)]));
+  for (const surface of ["home", "join"]) {
+    const scope = `:root[data-surface="${surface}"]`;
+    const base = TOKENS_CSS.indexOf(`${scope} {`);
+    assert.ok(base >= 0, `missing ${scope}`);
+    const dark = vars(blockAt(TOKENS_CSS, base));
+    assert.deepEqual(dark, plain(set.surfaces[surface].dark), `${surface} dark`);
+    const media = TOKENS_CSS.indexOf("@media (prefers-color-scheme: light)", base);
+    const next = TOKENS_CSS.indexOf(":root[data-surface=", base + scope.length);
+    const light = media >= 0 && (next < 0 || media < next) ? vars(blockAt(TOKENS_CSS, media)) : {};
+    assert.deepEqual({ ...dark, ...light }, plain(set.surfaces[surface].light), `${surface} light`);
+  }
+});
+
+// The pages' colors live only in tokens.css, so a page without the link renders uncolored.
+test("every page links tokens.css and names a surface it defines", () => {
+  assert.ok(PAGES.includes("index.html"), "the page walk found no index.html");
+  for (const page of PAGES) {
+    const html = readFileSync(join(__dirname, page), "utf8");
+    assert.ok(html.includes('href="/assets/tokens.css"'), `${page} does not link tokens.css`);
+    const surface = /<html[^>]*\sdata-surface="([a-z]+)"/.exec(html)?.[1];
+    assert.ok(surface, `${page} links tokens.css with no data-surface on <html>`);
+    assert.ok(TOKENS_CSS.includes(`[data-surface="${surface}"]`), `${page}: tokens.css has no ${surface} surface`);
+  }
 });
 
 // build.sh fills the brand's names into the pages; asset files keep the asset set's name.
@@ -63,12 +81,25 @@ test("the built pages name the brand, and no other name outside asset paths", ()
       const text = readFileSync(join(out, page), "utf8");
       assert.ok(text.includes(slot), `${page} has ${slot}`);
       assert.doesNotMatch(text, /@@[A-Z_]+@@/, `${page} has an unfilled placeholder`);
-      // Domains, repo slugs and asset paths are identities a rebrand keeps.
-      let prose = text.replace(/https?:\/\/[^\s"'`)]+/g, "").replace(/\/(assets|img)\/[\w.-]+/g, "");
+      // Domains, the apps' .mattstack local domain, repo slugs and asset paths are identities a rebrand keeps.
+      let prose = text
+        .replace(/https?:\/\/[^\s"'`)]+/g, "")
+        .replace(/(^|[^\w.])\.mattstack(?![\w.-])/g, "$1")
+        .replace(/\/(assets|img)\/[\w.-]+/g, "");
       for (const repo of [brand.repo.name, ...(brand.previousRepos ?? [])]) prose = prose.replaceAll(`${brand.repo.owner}/${repo}`, "");
       for (const name of others) assert.doesNotMatch(prose, new RegExp(name, "i"), `${page} names ${name}`);
     }
+    const cap = brand.displayName.charAt(0).toUpperCase() + brand.displayName.slice(1);
+    const index = readFileSync(join(out, "index.html"), "utf8");
+    assert.ok(index.includes(`${cap} apps run alongside yours at .mattstack`), "the deck card opens with the capitalized name");
   } finally {
     rmSync(out, { recursive: true, force: true });
   }
+});
+
+// join/app.js reveals #open only for a valid invite; the button's own display must not override hidden.
+test("join's Open button stays hidden until app.js reveals it", () => {
+  const html = readFileSync(join(__dirname, "join/index.html"), "utf8");
+  assert.match(html, /<button[^>]*id="open"[^>]*\shidden[\s>]/);
+  assert.match(html, /\[hidden\]\s*\{\s*display:\s*none\s*!important;?\s*\}/);
 });

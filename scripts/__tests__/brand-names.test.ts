@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { brand } from "../../packages/brand/src/index.ts";
 import { isGuardedLine, nameHits, repoHits, rewriteNames, rewriteRepo } from "../lib/brand-names.ts";
 
-const NAMES = ["horsey", "mattstack"];
+const NAMES = ["newname", "mattstack"];
 const OWNER = "m4ttstack";
 
 describe("nameHits", () => {
@@ -10,7 +11,8 @@ describe("nameHits", () => {
     "mattstack-dev.app",
     "mattstack-1.2.0.zip",
     "Mattstack is ready",
-    "horsey://open",
+    "newname://open",
+    "newname-menubar.png",
     "mattstack://join",
     "open mattstack, then the plugin",
     "mattstack.app",
@@ -37,8 +39,7 @@ describe("nameHits", () => {
     "mattstack-checks",
     "mattstack-marketplace",
     "mattstack-age-key",
-    "horsey-menubar.png",
-    "brand/horsey/logos",
+    `${brand.assets}/app-icon`,
     "mattstackHome()",
     "MattstackCore",
     "github.com/m4ttstack/mattstack",

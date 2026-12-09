@@ -3,7 +3,7 @@
  * make-icon.swift: the chat app icon, in mattstack's family.
  *
  * Same canvas, palette, corner radius, monospace "m" and stroke weight as
- * repo-tools' rt-tray/make-icon.swift, with a speech bubble where the
+ * brand/mattstack/source/make-icon.swift, with a speech bubble where the
  * mattstack icon carries its layers glyph. Writes the raster set the web
  * app links from index.html; favicon.svg is the hand-drawn vector twin.
  *

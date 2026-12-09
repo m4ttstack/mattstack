@@ -1373,15 +1373,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
         NSApp.terminate(nil)
     }
 
-    /// The robo-pony as a template image, so macOS tints it for light and dark menu bars.
-    private static let menuBarMark: NSImage? = {
-        guard let image = NSImage(named: "horsey-menubar") else { return nil }
-        image.size = NSSize(width: 18, height: 18)
-        image.isTemplate = true
-        image.accessibilityDescription = Brand.displayName
-        return image
-    }()
-
     /// Dark text on the dev orange (the splash's dev mark color): the pair
     /// holds its contrast whatever the menu bar shows through.
     private static let devMarkImage: NSImage = {
@@ -1399,7 +1390,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
         }
     }()
 
-    /// Update the menu bar button: the horsey robo-pony + colored status dot.
+    /// Update the menu bar button with "m" text + colored status dot.
     private func updateMenuBarTitle(status: DaemonHealth) {
         guard let button = statusItem.button else { return }
 
@@ -1419,10 +1410,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
             dotColor = .tertiaryLabelColor
         }
 
-        button.image = Self.menuBarMark
-        button.imagePosition = .imageLeft
+        button.setAccessibilityLabel(Brand.displayName)
 
         let attributed = NSMutableAttributedString()
+        switch Brand.menuBar {
+        case .wordmark: Self.appendWordmark(to: attributed)
+        }
 
         // Dev flavor wears a visible mark (spec MAT-383 §3) — the dev and
         // prod trays are otherwise identical in the menu bar, and mistaking
@@ -1465,6 +1458,30 @@ class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
         attributed.append(NSAttributedString(string: "●", attributes: dotAttrs))
 
         button.attributedTitle = attributed
+    }
+
+    /// The "m" in monospace, matching the app icon's wordmark, then the
+    /// SF Symbol closest to the icon's lucide "layers" glyph. Palette
+    /// labelColor keeps both tracking the menu bar's light or dark look; the
+    /// flavor colors belong to the app icon only.
+    private static func appendWordmark(to attributed: NSMutableAttributedString) {
+        let mAttrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.monospacedSystemFont(ofSize: 12, weight: .medium),
+            .foregroundColor: NSColor.labelColor,
+        ]
+        attributed.append(NSAttributedString(string: "m", attributes: mAttrs))
+
+        if let symbol = NSImage(systemSymbolName: "square.3.layers.3d", accessibilityDescription: "stack")
+            ?? NSImage(systemSymbolName: "square.stack.3d.up", accessibilityDescription: "stack") {
+            let config = NSImage.SymbolConfiguration(pointSize: 10, weight: .medium)
+                .applying(NSImage.SymbolConfiguration(paletteColors: [.labelColor]))
+            let attachment = NSTextAttachment()
+            attachment.image = symbol.withSymbolConfiguration(config) ?? symbol
+            let mark = NSMutableAttributedString(attributedString: NSAttributedString(attachment: attachment))
+            mark.addAttribute(.baselineOffset, value: -0.5, range: NSRange(location: 0, length: mark.length))
+            attributed.append(NSAttributedString(string: " "))
+            attributed.append(mark)
+        }
     }
 
     // MARK: - Health Management
