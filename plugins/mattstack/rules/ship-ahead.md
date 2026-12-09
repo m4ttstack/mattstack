@@ -1,0 +1,12 @@
+# Publishing ahead of a mattstack release
+
+Some things reach users without a mattstack release: the Fast Browser
+extension on the Chrome Web Store, the switchboard relay (it deploys on
+every merge to main), and herdr builds (setup installs the newest). The
+app's own copies and pins move only with a release, and Macs take days to
+update.
+
+Before you publish one of these, read what the latest mattstack release
+(`releases/latest` of m4ttstack/mattstack) pins or speaks, and confirm the
+change keeps that app working. If it needs a newer app, ship the mattstack
+release first. A cosmetic change is never a reason to publish ahead.
