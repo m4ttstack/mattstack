@@ -24,6 +24,8 @@ import type { Probes } from "../probes.ts";
 import { computeUninstallActions, runUninstall, RT_CONTEXT_EXTENSION_ID, SKILL_BLOCKS_EXTENSION_ID, type UninstallAction, type UninstallSeams } from "../uninstall.ts";
 import type { ApplyEvent } from "../contract.ts";
 import { claudeRulesDir } from "../../claude-rules/paths.ts";
+import { fixtureBrand } from "../../../packages/brand/test/fixture.ts";
+import { brand } from "../../../packages/brand/src/index.ts";
 
 // ─── shared fakes (mirrors steps-b/c.test.ts's trivial no-ops) ─────────────
 
@@ -730,6 +732,46 @@ describe("rt uninstall", () => {
       await runUninstall(ctx, [{ id: "app.trash", title: "x", kind: "rt" }]);
 
       expect(execCalls.flat().join(" ")).not.toContain("/Applications/mattstack.app");
+    });
+
+    describe("a brand with a next name", () => {
+      const two = fixtureBrand({ nextNames: ["other"] });
+      const APP = `${brand.name}.app`;
+
+      test("dev uninstall with both prod copies installed: names other.app and keeps deck's rows", async () => {
+        captureProcessFlavor({ MATTSTACK_FLAVOR: "dev" });
+        const { p, seen } = deckUp({ status: 200, body: JSON.stringify({ ok: true, removed: ["board"], failed: [] }) }, { "/Applications/other.app": [], [`/Applications/${APP}`]: [] });
+        const { ctx, events } = makeCtx(Object.assign(p, { brand: two }));
+
+        await runUninstall(ctx, action);
+
+        expect(seen).toEqual([]);
+        expect(lastStep(events)).toMatchObject({ state: "skipped", detail: "Kept for other.app, which shares deck's app list" });
+      });
+
+      test("dev uninstall plan with both prod copies installed trashes neither", async () => {
+        captureProcessFlavor({ MATTSTACK_FLAVOR: "dev" });
+        const execCalls: string[][] = [];
+        const p = Object.assign(bareProbes({ dirs: { "/Applications/other.app": [], [`/Applications/${APP}`]: [] }, exec: async (argv) => { execCalls.push(argv); return ok(""); } }), { brand: two });
+        const { ctx } = makeCtx(p);
+
+        await runUninstall(ctx, [{ id: "app.trash", title: "x", kind: "rt" }]);
+
+        expect(execCalls.flat().join(" ")).not.toContain("/Applications/other.app");
+        expect(execCalls.flat().join(" ")).not.toContain(`/Applications/${APP}`);
+      });
+
+      test("prod uninstall with both prod copies installed trashes other.app and leaves the current app", async () => {
+        captureProcessFlavor({ MATTSTACK_FLAVOR: "prod" });
+        const execCalls: string[][] = [];
+        const p = Object.assign(bareProbes({ dirs: { "/Applications/other.app": [], [`/Applications/${APP}`]: [] }, exec: async (argv) => { execCalls.push(argv); return ok(""); } }), { brand: two });
+        const { ctx } = makeCtx(p);
+
+        await runUninstall(ctx, [{ id: "app.trash", title: "x", kind: "rt" }]);
+
+        const trashed = execCalls.filter((a) => a[0] === "osascript").map((a) => a[2]);
+        expect(trashed).toEqual(['tell application "Finder" to delete POSIX file "/Applications/other.app"']);
+      });
     });
 
     test("the action's title names mattstack's apps, not two of them", () => {

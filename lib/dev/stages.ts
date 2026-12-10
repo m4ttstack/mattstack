@@ -3,16 +3,16 @@ import { UserActionableError } from "../errors.ts";
 import { chooseDevRelease, installDevAppFromRelease, listDevReleases, readInstalledDevApp } from "./dev-app.ts";
 import type { ChosenDevRelease, DevSeams, StageEnding, StageIO } from "./seams.ts";
 import { compareVersions, installCommandFor, probeDevTools, type DevPins, type DevToolStatus } from "./tools.ts";
-import { brand } from "../../packages/brand/src/index.ts";
+import { brand, type Brand } from "../../packages/brand/src/index.ts";
 
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const SOURCE_REMOTE = new RegExp(
-  `github\\.com[:/]${escapeRegExp(brand.repo.owner)}\\/(${brand.acceptedRepoNames.map(escapeRegExp).join("|")})(\\.git)?\\/?$`,
-  "i"
-);
+function sourceRemote(b: Brand): RegExp {
+  return new RegExp(`github\\.com[:/]${escapeRegExp(b.repo.owner)}\\/(${b.acceptedRepoNames.map(escapeRegExp).join("|")})(\\.git)?\\/?$`, "i");
+}
+const SOURCE_REMOTE = sourceRemote(brand);
 
-export function isMattstackRemote(url: string): boolean {
-  return SOURCE_REMOTE.test(url.trim());
+export function isMattstackRemote(url: string, b: Brand = brand): boolean {
+  return (b === brand ? SOURCE_REMOTE : sourceRemote(b)).test(url.trim());
 }
 
 function label(t: DevToolStatus): string {

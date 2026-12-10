@@ -16,6 +16,7 @@ import { createRealProbes } from "../probes.ts";
 import type { Probes } from "../probes.ts";
 import type { TeamSnapshotEntry } from "../../daemon/team-snapshots.ts";
 import { ORG_LAYOUT } from "../../team/org-marker.ts";
+import { fixtureBrand } from "../../../packages/brand/test/fixture.ts";
 
 const ROW_ORDER = [
   "tool.rt",
@@ -699,6 +700,14 @@ describe("rtHealthRows — tool.flavor", () => {
     expect(r.detail).toContain("Open mattstack-dev.app, quitting it first if it is running");
     expect(r.detail).not.toContain("dev-mode");
     expect(r.required).toBe(true);
+  });
+
+  test("the app to open is the one on disk, under either of a brand's names", async () => {
+    process.env.MATTSTACK_FLAVOR = "prod";
+    const daemon = (async (cmd: string) => (cmd === "ping" ? { ok: true, flavor: "dev", pid: 9 } : null)) as Probes["daemon"];
+    const p = Object.assign(fakeProbes({ home: "/home/x", daemon, dirs: { "/Applications/other.app": [] } }), { brand: fixtureBrand({ nextNames: ["other"] }) });
+    const r = await pickRow(rtHealthRows(p, { ci: false }), "tool.flavor");
+    expect(r.detail).toContain("Open other.app, quitting it first if it is running");
   });
 
   test("an app on disk under a name outside the brand is never the one to open", async () => {

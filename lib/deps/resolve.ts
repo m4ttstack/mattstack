@@ -22,8 +22,8 @@ import { DEV_TRAY_APP_BUNDLES, TRAY_APP_BUNDLES } from "../rt-paths.ts";
 import type { Probes } from "../setup/probes.ts";
 
 /** The app bundle rt runs from, else the installed active flavor (mattstack.appPath, /Applications, ~/Applications). */
-export function appBundlePath(p: Pick<Probes, "exists" | "home">): string | null {
-  return appBundleRoot(p.exists);
+export function appBundlePath(p: Pick<Probes, "exists" | "home" | "brand">): string | null {
+  return appBundleRoot(p.exists, p.brand);
 }
 
 /**

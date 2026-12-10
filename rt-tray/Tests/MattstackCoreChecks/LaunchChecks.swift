@@ -93,10 +93,11 @@ let launchChecks: [Check] = [
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let url = repo.appendingPathComponent("lib/team/fixtures/invite-code-inputs.json")
-        struct Case: Decodable { let why: String; let input: String; let expect: String? }
+        struct Case: Decodable { let why: String; let input: String; let expect: String?; let brand: String? }
         let cases = try JSONDecoder().decode([Case].self, from: Data(contentsOf: url))
         c.expect(cases.count >= 10)
-        for k in cases {
+        // Rows marked "brand": "next" are read under a brand with a next name; JoinLink reads the live one.
+        for k in cases where k.brand == nil {
             c.expectEqual(JoinLink.code(fromText: k.input), k.expect, k.why)
         }
     },

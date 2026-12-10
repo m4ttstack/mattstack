@@ -407,13 +407,13 @@ export function trayAppCandidates(flavor: TrayFlavor, b: Brand = brand): string[
  * /Applications, ~/Applications), defaulting to /Applications when none of
  * those candidates exists.
  */
-export function trayAppPath(exists: (path: string) => boolean = existsSync): string {
-  return installedTrayAppPath("prod", exists) ?? join("/Applications", TRAY_APP_BUNDLE);
+export function trayAppPath(exists: (path: string) => boolean = existsSync, b: Brand = brand): string {
+  return installedTrayAppPath("prod", exists, b) ?? join("/Applications", b.bundleName("prod"));
 }
 
 /** Same resolution as `trayAppPath`, for the dev bundle. */
-export function devTrayAppPath(exists: (path: string) => boolean = existsSync): string {
-  return installedTrayAppPath("dev", exists) ?? join("/Applications", DEV_TRAY_APP_BUNDLE);
+export function devTrayAppPath(exists: (path: string) => boolean = existsSync, b: Brand = brand): string {
+  return installedTrayAppPath("dev", exists, b) ?? join("/Applications", b.bundleName("dev"));
 }
 
 /**

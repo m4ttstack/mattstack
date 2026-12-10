@@ -3,6 +3,8 @@ import { fakeProbes } from "../../setup/__tests__/fakes.ts";
 import type { DevSeams, StageRunner } from "../seams.ts";
 import { runDevSetup } from "../setup.ts";
 import { isMattstackRemote } from "../stages.ts";
+import { fixtureBrand } from "../../../packages/brand/test/fixture.ts";
+import { brand } from "../../../packages/brand/src/index.ts";
 
 const HOME = "/Users/collab";
 const ROOT = `${HOME}/Documents/GitHub`;
@@ -356,6 +358,27 @@ describe("runDevSetup", () => {
 
 });
 
+describe("runDevSetup under a brand with a next name", () => {
+  const two = fixtureBrand({ nextNames: ["other"] });
+  const withTwo = (w: World) => {
+    const r = world(w);
+    Object.assign(r.probes, { brand: two });
+    return r;
+  };
+
+  test("the dev app and the way back are the bundles on disk, under either name", async () => {
+    const { seams, probes } = withTwo({ apps: ["/Applications/other.app", "/Applications/other-dev.app"], takeoverAfterOpen: false });
+    await expect(runDevSetup(seams, runner)).rejects.toMatchObject({ code: "dev-switch-timeout", next: 'open "/Applications/other.app"' });
+    expect(cmds(probes).some((c) => c.includes("/usr/bin/open /Applications/other-dev.app"))).toBe(true);
+  });
+
+  test("deck is the dev app's own on disk, under either name", async () => {
+    const { seams, probes } = withTwo({ apps: ["/Applications/other-dev.app"] });
+    await runDevSetup(seams, runner);
+    expect(cmds(probes)).toContain(`/Applications/other-dev.app/Contents/Helpers/deck register --dir ${CLONE}/apps/board`);
+  });
+});
+
 describe("runDevSetup resumes a partial setup", () => {
   const recording = () => {
     const endings: Record<string, string> = {};
@@ -414,6 +437,17 @@ describe("isMattstackRemote", () => {
   test("a repo under a name outside the brand is not the product's", () => {
     expect(isMattstackRemote("https://github.com/m4ttstack/other.git")).toBe(false);
     expect(isMattstackRemote("https://github.com/m4ttstack/mattstack-dev.git")).toBe(false);
+  });
+  test("the repo under a previous name", () => {
+    const b = fixtureBrand({ previousRepos: ["oldrepo"] });
+    const owner = brand.repo.owner;
+    expect(isMattstackRemote(`https://github.com/${owner}/oldrepo.git`, b)).toBe(true);
+    expect(isMattstackRemote(`git@github.com:${owner}/oldrepo.git`, b)).toBe(true);
+    expect(isMattstackRemote(`https://github.com/${owner}/oldrepo`, b)).toBe(true);
+    expect(isMattstackRemote(`git@github.com:${owner}/oldrepo`, b)).toBe(true);
+    expect(isMattstackRemote("https://github.com/someone/oldrepo.git", b)).toBe(false);
+    expect(isMattstackRemote(`https://github.com/${owner}/oldrepo-dev.git`, b)).toBe(false);
+    expect(isMattstackRemote(`https://github.com/${owner}/oldrepo.git`)).toBe(false);
   });
   test("owner and repo match in any case, as GitHub does", () => {
     expect(isMattstackRemote("https://github.com/M4ttStack/MattStack.git")).toBe(true);

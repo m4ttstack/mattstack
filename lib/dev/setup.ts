@@ -17,7 +17,7 @@ const SWITCH_WAIT_S = 90;
 const DECK_WAIT_S = 60;
 
 function devApp(s: DevSeams): string {
-  return devTrayAppPath(s.probes.exists);
+  return devTrayAppPath(s.probes.exists, s.probes.brand);
 }
 
 function devDeck(s: DevSeams): string {
@@ -39,7 +39,7 @@ async function cloneFolder(s: DevSeams, dir: string): Promise<CloneFolder> {
   if (!s.probes.exists(dir)) return "missing";
   if (s.probes.readDir(dir).length === 0) return "empty";
   const r = await s.probes.exec(["git", "-C", dir, "remote", "get-url", "origin"], { timeoutMs: 5000 });
-  if (r.code === 0) return isMattstackRemote(r.stdout) ? "ours" : "other";
+  if (r.code === 0) return isMattstackRemote(r.stdout, s.probes.brand) ? "ours" : "other";
   const git = await s.probes.exec(["git", "--version"], { timeoutMs: 5000 });
   return git.code === 0 ? "other" : "unknown";
 }
@@ -160,7 +160,7 @@ export async function runDevSetup(s: DevSeams, stage: StageRunner): Promise<DevS
         "dev-switch-timeout",
         "The dev app did not take over this Mac",
         {},
-        { why: `The regular ${brand.displayName} app may still be running this Mac. Opening it switches you back.`, next: `open "${trayAppPath(p.exists)}"` },
+        { why: `The regular ${brand.displayName} app may still be running this Mac. Opening it switches you back.`, next: `open "${trayAppPath(p.exists, p.brand)}"` },
       );
     }),
   );

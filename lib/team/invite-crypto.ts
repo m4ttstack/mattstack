@@ -1,7 +1,7 @@
 import { UserActionableError } from "../errors.ts";
 import type { InvitePointer } from "../setup/intent.ts";
 import { validBranch } from "./org-marker.ts";
-import { brand } from "../../packages/brand/src/index.ts";
+import { brand, type Brand } from "../../packages/brand/src/index.ts";
 
 export const INVITE_ID_BYTES = 16;
 const KEY_BYTES = 32;
@@ -68,14 +68,14 @@ function normalizeCode(code: string): string {
  * RT_JOIN_BASE_URL carries the code in the same fragment, and anchoring this
  * to mattstack.dev would break the VM harness the override exists for.
  */
-function codeFromUrl(input: string): string | null {
+function codeFromUrl(input: string, b: Brand): string | null {
   let url: URL;
   try {
     url = new URL(input);
   } catch {
     return null;
   }
-  if (brand.allNames.some((name) => url.protocol === `${name}:`)) {
+  if (b.allNames.some((name) => url.protocol === `${name}:`)) {
     if (url.host.toLowerCase() !== "join") return null;
     const parts = url.pathname.split("/").filter(Boolean);
     return parts.length === 1 ? parts[0]! : null;
@@ -84,10 +84,10 @@ function codeFromUrl(input: string): string | null {
 }
 
 /** The bare code, whether it arrived bare, as a deep link, or as a join-page URL; null when the input holds no code-shaped value. */
-export function extractInviteCode(input: string): string | null {
+export function extractInviteCode(input: string, b: Brand = brand): string | null {
   const trimmed = input.trim();
   if (!trimmed) return null;
-  const normalized = normalizeCode(codeFromUrl(trimmed) ?? trimmed);
+  const normalized = normalizeCode(codeFromUrl(trimmed, b) ?? trimmed);
   if (normalized.length !== CODE_LENGTH) return null;
   return [...normalized].every((ch) => CROCKFORD_ALPHABET.includes(ch)) ? normalized : null;
 }
