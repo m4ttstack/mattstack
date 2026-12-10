@@ -25,6 +25,7 @@ import { updateTeamLocal } from "../../lib/team/team-local.ts";
 import type { InvitePointer } from "../../lib/setup/intent.ts";
 import { teamUse, type TeamDeps } from "../team.ts";
 import * as out from "../../lib/ui/out.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
 const REMOTE = "https://github.com/acme/org.git";
 const PENDING_MAIN = "a".repeat(40);
@@ -363,7 +364,7 @@ describe("onboarding in an org", () => {
     const old = { ...POINTER, v: 1 } as unknown as InvitePointer;
     await expect(joinDryRun(p, relayServing(old), CODE)).rejects.toMatchObject({
       code: "invite-outdated",
-      message: "That invite was made by an older mattstack. Ask for a new invite.",
+      message: `That invite was made by an older ${brand.displayName}. Ask for a new invite.`,
     });
     expect(readIntent(p)).toBeNull();
     expect(existsSync(join(home, ".mattstack", "orgs", "acme"))).toBe(false);

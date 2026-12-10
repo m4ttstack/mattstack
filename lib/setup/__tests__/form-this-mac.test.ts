@@ -5,6 +5,7 @@ import type { PrepareRecord } from "../prepare.ts";
 import { HOME_BACKUP_PUSH_ACTION } from "../validators/rt-health.ts";
 import type { Probes } from "../probes.ts";
 import { fakeProbes } from "./fakes.ts";
+import { brand } from "../../../packages/brand/src/index.ts";
 
 const NOW = new Date("2026-10-30T10:00:00.000Z");
 const JOIN: OrgRef = { slug: "mithrandir", name: "Mithrandir", mode: "join" };
@@ -150,7 +151,7 @@ describe("thisMacRows", () => {
     const settings = pick(thisMacRows(inputs()), "settings.backup");
     expect(settings).toMatchObject({
       title: "Your settings",
-      subtext: "mattstack keeps your settings in one folder. A private remote copy lets you restore them on a new Mac",
+      subtext: `${brand.displayName} keeps your settings in one folder. A private remote copy lets you restore them on a new Mac`,
       state: "todo",
       detail: "",
       optional: false,

@@ -50,6 +50,7 @@ import { settingsSeedStep } from "../steps/settings.ts";
 import { CLONE_STALL_ARGS, reposCloneStep, rtCredentialHelper } from "../steps/repos.ts";
 import { interceptsInstallStep } from "../steps/index.ts";
 import { sharedStorePath } from "../../../packages/rt-client/test/org-fixture.ts";
+import { brand } from "../../../packages/brand/src/index.ts";
 
 // ─── shared fakes ────────────────────────────────────────────────────────────
 
@@ -1206,7 +1207,7 @@ describe("path.link / settings.seed / repos.clone / intercepts.install (real HOM
     expect(outcome.state).toBe("done");
     expect((outcome as { detail: string }).detail).toContain("linked: fast-browser, gitq, deck");
     expect((outcome as { detail: string }).detail).toContain("skipped: rt");
-    expect(logs.some((l) => l.line.includes("mattstack-dev.app's source wrapper"))).toBe(true);
+    expect(logs.some((l) => l.line.includes(`${brand.bundleName("dev")}'s source wrapper`))).toBe(true);
 
     // real fs side effects
     expect(getSetting<string>("mattstack.appPath").value).toBe(appRoot); // untouched by this step
@@ -1301,8 +1302,8 @@ describe("path.link / settings.seed / repos.clone / intercepts.install (real HOM
     const before = getSetting<string>("mattstack.appPath").value;
     const outcome = await settingsSeedStep.run(ctx);
     expect(outcome.state).toBe("failed");
-    expect((outcome as { detail: string }).detail).toContain("Drag mattstack.app to /Applications");
-    expect((outcome as { remedy?: string }).remedy).toBe("Move mattstack.app to /Applications and relaunch it");
+    expect((outcome as { detail: string }).detail).toContain(`Drag ${brand.bundleName("prod")} to /Applications`);
+    expect((outcome as { remedy?: string }).remedy).toBe(`Move ${brand.bundleName("prod")} to /Applications and relaunch it`);
     expect(getSetting<string>("mattstack.appPath").value).toBe(before); // untouched
   });
 

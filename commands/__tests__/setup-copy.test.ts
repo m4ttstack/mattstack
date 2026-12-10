@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, test, expect } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { dirname, join } from "path";
+import { brand } from "../../packages/brand/src/index.ts";
 import { closeStateDb } from "../../lib/state/index.ts";
 import { createApplyContext, runApplyWith } from "../../lib/setup/apply.ts";
 import { STEPS } from "../../lib/setup/steps/index.ts";
@@ -20,6 +21,22 @@ import { fakeProbes, ok } from "../../lib/setup/__tests__/fakes.ts";
 import { sharedStorePath } from "../../packages/rt-client/test/org-fixture.ts";
 import type { ExecScript } from "../../lib/setup/__tests__/fakes.ts";
 import type { SecretPresence } from "../../lib/setup/validators/accounts.ts";
+
+const COMMITTED_NAMES: readonly (readonly [string, string])[] = [
+  [brand.bundleName("dev"), "mattstack-dev.app"],
+  [brand.bundleName("prod"), "mattstack.app"],
+  [brand.devName, "mattstack-dev"],
+  [brand.displayName, "mattstack"],
+  [brand.name, "mattstack"],
+];
+
+/** The snapshots were taken under the name this repo shipped with: a renamed copy maps its own name back, so they pin the wording and not the name. */
+function snapshotted<T>(value: T): T {
+  if (typeof value === "string") return COMMITTED_NAMES.reduce((text, [from, to]) => text.replaceAll(from, to), value as string) as T;
+  if (Array.isArray(value)) return value.map(snapshotted) as T;
+  if (value !== null && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, snapshotted(v)])) as T;
+  return value;
+}
 
 const readyExec: ExecScript = (argv) => (argv[0] === "sw_vers" ? ok("15.6") : argv[0] === "gh" && argv[2] === "token" ? ok("gho_session\n") : ok());
 const secrets: SecretPresence = { async has() { return null; } };
@@ -76,8 +93,8 @@ function views(p: Plan) {
   return { machine, copy };
 }
 
-const machineView = (p: Plan) => views(p).machine;
-const copyView = (p: Plan) => views(p).copy;
+const machineView = (p: Plan) => snapshotted(views(p).machine);
+const copyView = (p: Plan) => snapshotted(views(p).copy);
 
 describe("the setup plan's shape and copy", () => {
   // Some rows read the real HOME (legacy state folders, the state db), which other tests in this directory leave state in.
@@ -138,11 +155,11 @@ describe("the setup plan's shape and copy", () => {
     if (!event || event.event !== "plan") throw new Error("missing apply plan");
     const at = event.steps.findIndex((step) => step.id === "team.join");
     expect(event.steps.slice(at, at + 4).map((step) => step.id)).toEqual(["team.join", "org.folder", "org.pull", "team.identity"]);
-    expect(event.steps.slice(at + 1, at + 4).map((step) => ({ id: step.id, title: step.title }))).toMatchSnapshot();
+    expect(snapshotted(event.steps.slice(at + 1, at + 4).map((step) => ({ id: step.id, title: step.title })))).toMatchSnapshot();
   });
 
   test("apply phases: the copy is what the copy table says", () => {
-    expect(STEP_PHASES).toMatchSnapshot();
+    expect(snapshotted(STEP_PHASES)).toMatchSnapshot();
   });
 
   for (const mode of ["plan", "status"] as const) {
@@ -163,7 +180,7 @@ describe("the setup plan's shape and copy", () => {
     updateSetupState(p, (state) => ({ ...state, installRanAt: "2026-10-29T00:00:00.000Z" }));
     markDeferred(p, "gitlab.com/acme/acme-api");
     const { machine, copy } = views(await composePlan({ p, secrets, ci: false, mode: "status", orgs: ["acme"], waived: [] }));
-    expect(machine.groups.find((g) => g.id === "repos")).toMatchSnapshot();
-    expect(Object.fromEntries(Object.entries(copy).filter(([key]) => key.startsWith("repos")))).toMatchSnapshot();
+    expect(snapshotted(machine.groups.find((g) => g.id === "repos"))).toMatchSnapshot();
+    expect(snapshotted(Object.fromEntries(Object.entries(copy).filter(([key]) => key.startsWith("repos"))))).toMatchSnapshot();
   });
 });

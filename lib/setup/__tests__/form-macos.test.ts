@@ -4,6 +4,7 @@ import type { FancyUrls } from "../fancy-urls.ts";
 import { composeForm, macosRows, type FormRow } from "../form.ts";
 import { permissionRows, type PermissionsReply } from "../permissions.ts";
 import { fakeProbes, fakeTray } from "./fakes.ts";
+import { brand } from "../../../packages/brand/src/index.ts";
 
 type NotificationStatus = PermissionsReply["notifications"]["status"];
 
@@ -31,7 +32,7 @@ describe("macosRows", () => {
     expect(list.map((r) => [r.title, r.subtext])).toEqual([
       ["Full Disk Access", "Reads your repos and Chrome's profile"],
       ["Notifications", "Tells you when setup is done"],
-      ["Fancy URLs", "Grant mattstack apps permission to use .mattstack"],
+      ["Fancy URLs", `Grant ${brand.displayName} apps permission to use .mattstack`],
     ]);
   });
 

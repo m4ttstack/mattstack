@@ -5,6 +5,7 @@ import { join } from "path";
 import { sendTestPushNotification } from "../settings.ts";
 import * as out from "../../lib/ui/out.ts";
 import { captureOut } from "../../lib/ui/__tests__/capture-out.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
 const origHome = process.env.HOME;
 let home: string;
@@ -25,7 +26,7 @@ afterEach(() => {
 
 test("test-push with no app running is an off line, not a failure", async () => {
   await sendTestPushNotification();
-  expect(cap.stdout()).toBe("[off] The mattstack app is not running  open it, then try again\n");
+  expect(cap.stdout()).toBe(`[off] The ${brand.displayName} app is not running  open it, then try again\n`);
   expect(cap.stderr()).toBe("");
   expect(process.exitCode ?? 0).toBe(0);
 });

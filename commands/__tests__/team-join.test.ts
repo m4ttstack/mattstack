@@ -12,6 +12,7 @@ import type { InvitePointer } from "../../lib/setup/intent.ts";
 import type { Probes } from "../../lib/setup/probes.ts";
 import type { SettingsReader } from "../../lib/setup/team-settings.ts";
 import { orgToken } from "../../lib/team/__tests__/org-token-fixtures.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
 const HOME = "/home/x";
 const ORG_TOKEN = orgToken("a");
@@ -135,7 +136,7 @@ describe("teamJoin", () => {
     const code = await runExpectingProcessExit(() => teamJoin(["--dry-run", "--json"], {}, deps));
 
     expect(code).toBe(2);
-    expect(JSON.parse(deps.lines[0]!).error).toMatchObject({ code: "invite-outdated", message: "That invite was made by an older mattstack. Ask for a new invite." });
+    expect(JSON.parse(deps.lines[0]!).error).toMatchObject({ code: "invite-outdated", message: `That invite was made by an older ${brand.displayName}. Ask for a new invite.` });
     expect(probes.calls.writes[pathJoin(HOME, ".mattstack", "rt", "setup-intent.json")]).toBeUndefined();
     expect(probes.calls.exec).toEqual([]);
   });
@@ -174,7 +175,7 @@ describe("teamJoin", () => {
     expect(code).toBe(2);
     const body = JSON.parse(deps.lines[0]!);
     expect(body.error.code).toBe("team-already-set-up");
-    expect(body.error.message).toBe("This Mac is already set up for the globex team, and mattstack supports one team per machine today");
+    expect(body.error.message).toBe(`This Mac is already set up for the globex team, and ${brand.displayName} supports one team per machine today`);
   });
 
   test("a code on argv is refused, not failed", async () => {

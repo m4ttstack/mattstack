@@ -13,6 +13,7 @@ import type { CapturedOut } from "../../lib/ui/__tests__/capture-out.ts";
 import * as out from "../../lib/ui/out.ts";
 import { renderPlain } from "../../lib/ui/out-plain.ts";
 import { skillsBlocks } from "../skills.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
 const BLOCKS_FIX = join(import.meta.dir, "..", "..", "lib", "skills", "__tests__", "fixtures", "blocks");
 const FIXTURES = join(import.meta.dir, "fixtures", "skills-blocks-json");
@@ -124,7 +125,7 @@ test("skills blocks on a stale engine says so on stderr, exit 1", async () => {
 test("skills blocks on a stale engine names the plugin update", async () => {
   addSlotEngine();
   await skillsBlocks(args("--skill", "plain"));
-  expect(io.stderr()).toContain("Update the plugin, or update the mattstack app, which updates it.");
+  expect(io.stderr()).toContain(`Update the plugin, or update the ${brand.displayName} app, which updates it.`);
   expect(io.stderr()).toContain("claude plugin update mattstack@mattstack");
 });
 

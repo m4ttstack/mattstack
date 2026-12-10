@@ -8,6 +8,7 @@ import type { ToolRequirement } from "../requirements.ts";
 import { tokenCreateLink, tokenField } from "../token-create.ts";
 import { FAST_BROWSER_ADD_ACTION } from "../validators/tools.ts";
 import { fakeProbes } from "./fakes.ts";
+import { brand } from "../../../packages/brand/src/index.ts";
 
 const NOW = new Date("2026-10-30T10:00:00.000Z");
 const JOIN: OrgRef = { slug: "mithrandir", name: "Mithrandir", mode: "join" };
@@ -228,12 +229,12 @@ describe("connectRows", () => {
 
   test("Slack follows the forge: MRs on GitLab, PRs on GitHub", () => {
     const gitlab = pick(connectRows(inputs()), "slack");
-    expect(gitlab.subtext).toBe("Lets mattstack track and post MRs in Slack");
+    expect(gitlab.subtext).toBe(`Lets ${brand.displayName} track and post MRs in Slack`);
     expect(gitlab.action).toEqual(SLACK_OAUTH);
     expect(gitlab.waiting).toBe("Waiting for Slack…");
     expect(gitlab.watch).toBe(true);
     const github = pick(connectRows(inputs({ forge: { provider: "github", host: "github.com" } })), "slack");
-    expect(github.subtext).toBe("Lets mattstack track and post PRs in Slack");
+    expect(github.subtext).toBe(`Lets ${brand.displayName} track and post PRs in Slack`);
 
     const connected = pick(connectRows(inputs({ plan: plan(swap(joinerRows(), r("account.slack", "ready", "Connected to Acme"))) })), "slack");
     expect([connected.state, connected.detail, connected.action]).toEqual(["done", "Connected", null]);
@@ -324,7 +325,7 @@ describe("connectRows", () => {
 
   test("Linear shows only when the team uses it", () => {
     const linear = pick(connectRows(inputs()), "linear");
-    expect(linear.subtext).toBe("So mattstack can read and write Linear tickets");
+    expect(linear.subtext).toBe(`So ${brand.displayName} can read and write Linear tickets`);
     expect(linear.action).toEqual({ ...LINEAR_CONNECT, create: { label: "Create token", url: "https://linear.app/settings/account/security" } });
     expect(connectRows(inputs({ plan: plan(without(joinerRows(), "account.linear")) })).map((x) => x.id)).not.toContain("linear");
   });
@@ -413,12 +414,12 @@ describe("connectRows", () => {
     expect(list.map((x) => x.id)).toEqual(["forge", "forge.gitlab", "claude", "fast-browser"]);
     const forge = pick(list, "forge");
     expect(forge.title).toBe("GitHub");
-    expect(forge.subtext).toBe("Optional. Lets mattstack open PRs");
+    expect(forge.subtext).toBe(`Optional. Lets ${brand.displayName} open PRs`);
     expect(forge.state).toBe("todo");
     expect(forge.optional).toBe(true);
     const gitlab = pick(list, "forge.gitlab");
     expect(gitlab.title).toBe("GitLab");
-    expect(gitlab.subtext).toBe("Optional. Lets mattstack open MRs");
+    expect(gitlab.subtext).toBe(`Optional. Lets ${brand.displayName} open MRs`);
     expect(gitlab.state).toBe("todo");
     expect(gitlab.optional).toBe(true);
     expect(gitlab.detail).toBe(GITLAB_HINT);

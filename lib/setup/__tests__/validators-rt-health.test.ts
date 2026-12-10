@@ -17,6 +17,7 @@ import type { Probes } from "../probes.ts";
 import type { TeamSnapshotEntry } from "../../daemon/team-snapshots.ts";
 import { ORG_LAYOUT } from "../../team/org-marker.ts";
 import { fixtureBrand } from "../../../packages/brand/test/fixture.ts";
+import { brand } from "../../../packages/brand/src/index.ts";
 
 const ROW_ORDER = [
   "tool.rt",
@@ -66,7 +67,7 @@ describe("rtHealthRows — tool.rt", () => {
     const r = await pickRow(rtHealthRows(fakeProbes({ exec }), { ci: false }), "tool.rt");
     expect(r.status).toBe("missing");
     expect(r.detail).toBe("rt is not on your PATH yet");
-    expect(r.action).toEqual({ type: "link-bundled", label: "Use mattstack's", tool: "rt" });
+    expect(r.action).toEqual({ type: "link-bundled", label: `Use ${brand.displayName}'s`, tool: "rt" });
   });
 
   // ~/.local/bin joins PATH only in Install's own path step, so before Install
@@ -158,7 +159,7 @@ describe("rtHealthRows — rows that resolve the app bundle", () => {
       const p = bundleProbe({ links: { [linkedPath]: join(appRoot, "Contents", "MacOS", "rt") } });
       const r = await pickRow(rtHealthRows(p, { ci: false }), "tool.rt-link");
       expect(r.status).toBe("ready");
-      expect(r.detail).toBe("Linked into mattstack.app");
+      expect(r.detail).toBe(`Linked into ${brand.bundleName("prod")}`);
       expect(r.required).toBe(false);
       expect(r.optionalNote).not.toBeNull();
     });
@@ -168,8 +169,8 @@ describe("rtHealthRows — rows that resolve the app bundle", () => {
       const p = bundleProbe({ links: { [linkedPath]: "/opt/homebrew/bin/rt" } });
       const r = await pickRow(rtHealthRows(p, { ci: false }), "tool.rt-link");
       expect(r.status).toBe("needs-you");
-      expect(r.detail).toContain("Not a link into mattstack.app");
-      expect(r.action).toEqual({ type: "link-bundled", label: "Use mattstack's", tool: "rt" });
+      expect(r.detail).toContain(`Not a link into ${brand.bundleName("prod")}`);
+      expect(r.action).toEqual({ type: "link-bundled", label: `Use ${brand.displayName}'s`, tool: "rt" });
     });
 
     test("the dev app's source wrapper at ~/.local/bin/rt -> skipped, the dev app owns it", async () => {
@@ -237,14 +238,14 @@ describe("rtHealthRows — no app installed", () => {
     const p = fakeProbes({ home: "/nonexistent-rt-health-no-app" });
     const r = await pickRow(rtHealthRows(p, { ci: false }), "tool.app");
     expect(r.status).toBe("missing");
-    expect(r.detail).toBe("mattstack.app is not in /Applications or ~/Applications");
+    expect(r.detail).toBe(`${brand.bundleName("prod")} is not in /Applications or ~/Applications`);
   });
 
   test("tool.vsix -> skipped, no app", async () => {
     const p = fakeProbes({ home: "/nonexistent-rt-health-no-app" });
     const r = await pickRow(rtHealthRows(p, { ci: false }), "tool.vsix");
     expect(r.status).toBe("skipped");
-    expect(r.detail).toBe("mattstack.app not found");
+    expect(r.detail).toBe(`${brand.bundleName("prod")} not found`);
   });
 
   test("tool.rt-link -> skipped for lack of an app, not the dev-mode reason", async () => {
@@ -697,7 +698,7 @@ describe("rtHealthRows — tool.flavor", () => {
     expect(r.status).toBe("invalid");
     expect(r.detail).toContain("prod daemon");
     expect(r.detail).toContain("dev CLI");
-    expect(r.detail).toContain("Open mattstack-dev.app, quitting it first if it is running");
+    expect(r.detail).toContain(`Open ${brand.bundleName("dev")}, quitting it first if it is running`);
     expect(r.detail).not.toContain("dev-mode");
     expect(r.required).toBe(true);
   });
@@ -714,7 +715,7 @@ describe("rtHealthRows — tool.flavor", () => {
     process.env.MATTSTACK_FLAVOR = "prod";
     const daemon = (async (cmd: string) => (cmd === "ping" ? { ok: true, flavor: "dev", pid: 9 } : null)) as Probes["daemon"];
     const r = await pickRow(rtHealthRows(fakeProbes({ home: "/home/x", daemon, dirs: { "/Applications/other.app": [] } }), { ci: false }), "tool.flavor");
-    expect(r.detail).toContain("Open mattstack.app, quitting it first if it is running");
+    expect(r.detail).toContain(`Open ${brand.bundleName("prod")}, quitting it first if it is running`);
     expect(r.detail).not.toContain("other.app");
   });
 
@@ -1030,7 +1031,7 @@ describe("oneTeamRow", () => {
     expect(r?.status).toBe("needs-you");
     expect(r?.required).toBe(false);
     expect(r?.detail).toBe(
-      "this machine has 2 team zones (acme, globex); mattstack supports one team per machine today. Remove the extra zone, or wait for multi-team support.",
+      `this machine has 2 team zones (acme, globex); ${brand.displayName} supports one team per machine today. Remove the extra zone, or wait for multi-team support.`,
     );
     expect(r?.action?.type).toBe("steps");
   });
@@ -1717,7 +1718,7 @@ describe("orgLayoutRow", () => {
   test("a clone above ORG_LAYOUT is needs-you with the update step", async () => {
     const r = await orgLayoutRow(at(JSON.stringify({ role: "org", org: "acme", layout: ORG_LAYOUT + 1 }), true), status(null));
     expect(r).toMatchObject({ status: "needs-you", detail: `Your org uses layout ${ORG_LAYOUT + 1} and this app reads up to ${ORG_LAYOUT}. Update the app.` });
-    expect(r?.action).toMatchObject({ type: "steps", steps: ["Update mattstack from its menu bar icon, then reopen Setup status"] });
+    expect(r?.action).toMatchObject({ type: "steps", steps: [`Update ${brand.displayName} from its menu bar icon, then reopen Setup status`] });
   });
   test("a daemon hold reads needs-you even though the clone itself is ready", async () => {
     const r = await orgLayoutRow(at(converted, true), status({ layout: ORG_LAYOUT + 1, reads: ORG_LAYOUT }));

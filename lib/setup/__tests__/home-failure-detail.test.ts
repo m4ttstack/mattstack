@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { INIT_STEP_FAILED } from "../../home/init-exec.ts";
 import { failureDetail, homeInitDoneDetail, homeInitRemedy } from "../steps/home.ts";
+import { brand } from "../../../packages/brand/src/index.ts";
 
 describe("failureDetail", () => {
   // The exact shape that reached CI: bun's crash frame arrived first and the
@@ -74,8 +75,8 @@ describe("homeInitRemedy: missing executable", () => {
   // was "Check the error above, then Retry" — true, and unactionable.
   test("names the missing tool and sends the member to reinstall the app that ships it", () => {
     const remedy = homeInitRemedy('error: Executable not found in $PATH: "age-keygen"');
-    expect(remedy).toBe("age-keygen is missing. Reinstall mattstack.app, then Retry");
-    expect(homeInitRemedy('error: Executable not found in $PATH: "sops"')).toBe("sops is missing. Reinstall mattstack.app, then Retry");
+    expect(remedy).toBe(`age-keygen is missing. Reinstall ${brand.bundleName("prod")}, then Retry`);
+    expect(homeInitRemedy('error: Executable not found in $PATH: "sops"')).toBe(`sops is missing. Reinstall ${brand.bundleName("prod")}, then Retry`);
   });
 
   // The missing-binary check runs first precisely because this stderr would

@@ -4,6 +4,7 @@ import { TREE } from "../../lib/command-tree-def.ts";
 import { UserActionableError } from "../../lib/errors.ts";
 import { renderPlain } from "../../lib/ui/out-plain.ts";
 import { devAutoBlocks, devEnvelope, devSetupBlocks, devUpdateBlocks, failureBlocks } from "../dev.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
 const AT = new Date("2026-10-06T15:00:00.000Z");
 
@@ -15,7 +16,7 @@ describe("rt dev", () => {
   test("the tree has dev setup and dev update with plain descriptions", () => {
     const dev = TREE.dev!;
     expect(Object.keys(dev.subcommands!)).toEqual(["setup", "update"]);
-    expect(dev.subcommands!.setup!.description).toBe("Set this Mac up to build mattstack from your own clone");
+    expect(dev.subcommands!.setup!.description).toBe(`Set this Mac up to build ${brand.displayName} from your own clone`);
     expect(dev.subcommands!.update!.description).toBe("Update your tools and dev app");
   });
 
@@ -41,9 +42,9 @@ describe("rt dev", () => {
   test("--auto says what happened in one line", () => {
     expect(renderPlain(devAutoBlocks({ kind: "current" }))).toContain("Your dev setup is up to date");
     expect(renderPlain(devAutoBlocks("locked"))).toContain("Another dev update is running");
-    expect(renderPlain(devAutoBlocks({ kind: "updated", version: "2.23.0", daemonRestarted: true }))).toContain("Updated to mattstack-dev 2.23.0");
+    expect(renderPlain(devAutoBlocks({ kind: "updated", version: "2.23.0", daemonRestarted: true }))).toContain(`Updated to ${brand.devName} 2.23.0`);
     const held = renderPlain(devAutoBlocks({ kind: "held", version: "2.23.0", hold: "dirtyTree", detail: "Your clone has uncommitted changes." }));
-    expect(held).toContain("An update to mattstack-dev 2.23.0 is waiting");
+    expect(held).toContain(`An update to ${brand.devName} 2.23.0 is waiting`);
     expect(held).toContain("Your clone has uncommitted changes.");
   });
 

@@ -6,6 +6,7 @@ import { fetchPermissions, permissionRows, type PermissionsReply } from "../perm
 import { outcomeFromChecks } from "../steps/verify.ts";
 import { fakeTray } from "./fakes.ts";
 import type { Action } from "../contract.ts";
+import { brand } from "../../../packages/brand/src/index.ts";
 
 function reply(overrides: Partial<PermissionsReply>): PermissionsReply {
   return {
@@ -77,7 +78,7 @@ describe("permissionRows — perm.fda", () => {
   test("reply null, no daemonTcc signal -> error, never invalid or ready", () => {
     const r = pickRow(permissionRows(null, null), "perm.fda");
     expect(r.status).toBe("error");
-    expect(r.detail).toBe("mattstack.app is not running, so permissions cannot be checked");
+    expect(r.detail).toBe(`${brand.bundleName("prod")} is not running, so permissions cannot be checked`);
     expect(r.action).toEqual({ type: "run", label: "Re-check", verb: ["setup", "status"] });
   });
 });
@@ -147,7 +148,7 @@ describe("permissionRows — perm.notifications", () => {
   test("reply null -> skipped, never invalid, not required", () => {
     const r = pickRow(permissionRows(null, null), "perm.notifications");
     expect(r.status).toBe("skipped");
-    expect(r.detail).toBe("Not checked: mattstack.app is not running");
+    expect(r.detail).toBe(`Not checked: ${brand.bundleName("prod")} is not running`);
     expect(r.required).toBe(false);
   });
 });

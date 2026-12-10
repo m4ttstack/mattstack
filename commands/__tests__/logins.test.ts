@@ -4,6 +4,7 @@ import type { LoginsBackend } from "../../lib/logins/store.ts";
 import { NoAgeKeyError } from "../../lib/secrets/store.ts";
 import { readStdinJson } from "../../lib/setup/probes.ts";
 import { capturePlain } from "./helpers/json-line.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
 const CANARY = 'p@ss"\\&+% ü';
 
@@ -130,10 +131,10 @@ describe("rt logins", () => {
   test("open-add opens the app link and answers with it", async () => {
     const t = deps();
     await loginsOpenAdd(["https://login.example.com:8443/", "--json"], {}, t.d);
-    const url = "mattstack://dev-logins/add?origin=https%3A%2F%2Flogin.example.com%3A8443";
+    const url = `${brand.name}://dev-logins/add?origin=https%3A%2F%2Flogin.example.com%3A8443`;
     expect(t.opened).toEqual([url]);
     expect(JSON.parse(t.out.pop()!)).toEqual({ ok: true, url });
-    expect(devLoginAddUrl("https://login.example.com")).toBe("mattstack://dev-logins/add?origin=https%3A%2F%2Flogin.example.com");
+    expect(devLoginAddUrl("https://login.example.com")).toBe(`${brand.name}://dev-logins/add?origin=https%3A%2F%2Flogin.example.com`);
   });
 
   test("open-add that could not open the app exits 2 with the envelope, never ok", async () => {

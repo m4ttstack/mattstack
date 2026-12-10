@@ -8,6 +8,7 @@ import type { AgeExecResult, AgeKeySeam } from "../../lib/home/age-key.ts";
 import { UserActionableError } from "../../lib/errors.ts";
 import { fakeProbes } from "../../lib/setup/__tests__/fakes.ts";
 import type { ExecResult } from "../../lib/setup/probes.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
 afterEach(() => out.__test__.reset());
 
@@ -518,7 +519,7 @@ describe("rt home restore", () => {
       await homeRestore([REPO, "--stdin"], {}, deps);
       expect(io.stdout()).toContain("Saved your recovery key to the keychain");
       expect(io.stdout()).toContain("Brought your settings over");
-      expect(io.stdout()).toContain("Open mattstack.app to finish setting up this Mac");
+      expect(io.stdout()).toContain(`Open ${brand.bundleName("prod")} to finish setting up this Mac`);
       expect(io.stdout() + io.stderr()).not.toContain("PLACEHOLDER");
     } finally {
       io.restore();

@@ -27,6 +27,7 @@ import { orgToken } from "../../lib/team/__tests__/org-token-fixtures.ts";
 import { seamsWithKey } from "../../lib/secrets/__tests__/team-fakes.ts";
 import { adminSecretsFile, readAdminSecret, readTeamRecipients, teamSopsYamlPath, writeTeamRecipients } from "../../lib/secrets/team-store.ts";
 import { switchboardUrl } from "../../packages/rt-client/src/switchboard.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
 const FAKE_PUBLIC_KEY = "age1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq";
 const FAKE_PRIVATE_KEY = "AGE-SECRET-KEY-1QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ";
@@ -203,7 +204,7 @@ describe("teamCreate", () => {
     expect(code).toBe(2);
     const body = JSON.parse(deps.lines[0]!);
     expect(body.error.code).toBe("team-already-set-up");
-    expect(body.error.message).toBe("This Mac is already set up for the globex team, and mattstack supports one team per machine today");
+    expect(body.error.message).toBe(`This Mac is already set up for the globex team, and ${brand.displayName} supports one team per machine today`);
   });
 
   test("missing name, --json: exits 2 with the usage envelope, not a plain-text line", async () => {
@@ -1028,7 +1029,7 @@ describe("teamInvite", () => {
     try {
       await teamInvite(["--handle", "zaphod"], {}, deps);
       const text = io.stdout();
-      expect(text).toContain("mattstack://join/");
+      expect(text).toContain(`${brand.name}://join/`);
       expect(text).toContain("[needs you] zaphod cannot see the team repo yet  forge access: skipped\n");
       expect(text).toContain("rt team manage-membership on --team acme");
     } finally {
@@ -1072,7 +1073,7 @@ describe("teamManageMembership", () => {
   });
 
   test("human mode says who manages forge access, and how to change it", () => {
-    expect(renderPlain(manageMembershipBlocks("acme", true, true))).toContain("mattstack manages who can reach acme on the forge");
+    expect(renderPlain(manageMembershipBlocks("acme", true, true))).toContain(`${brand.displayName} manages who can reach acme on the forge`);
     expect(renderPlain(manageMembershipBlocks("acme", true, true))).toContain("rt team forge-access --team acme");
     expect(renderPlain(manageMembershipBlocks("acme", false, true))).toContain("rt team manage-membership on --team acme");
     expect(renderPlain(manageMembershipBlocks("acme", false, false))).toContain("Only an org admin can turn this on");

@@ -5,6 +5,7 @@ import { join, resolve } from "path";
 import { createStepEmitter, type StepEmitter } from "../emit.ts";
 import type { ApplyEvent, EventId } from "../contract.ts";
 import * as out from "../../ui/out.ts";
+import { brand } from "../../../packages/brand/src/index.ts";
 
 const FAKE = resolve(import.meta.dir, "..", "..", "ui", "__tests__", "fake-rt-ui.ts");
 const LABELS = { done: "Setup is done", needsYou: "Setup needs you", caveat: "Setup is done, with a caveat", failed: "Setup stopped" };
@@ -160,11 +161,11 @@ test("at a terminal each step is one rt-ui spawn: start with the title, sub for 
     { t: "done", title: "Link rt onto your PATH", hint: "linked" },
     { t: "hello", protocol: 1 },
     { t: "start", title: "Write secrets" },
-    { t: "sub", text: "Waiting for mattstack.app to finish this step" },
+    { t: "sub", text: `Waiting for ${brand.bundleName("prod")} to finish this step` },
     { t: "done", title: "Write secrets", hint: "Connect Slack", status: "needs-you" },
   ]);
   expect(stdout.join("")).toBe("[needs you] Setup needs you  1 done, 1 needs you\n");
-  expect(logged).toEqual([["path.link", "ln -s rt"], ["secrets.write", "Waiting for mattstack.app to finish this step"]]);
+  expect(logged).toEqual([["path.link", "ln -s rt"], ["secrets.write", `Waiting for ${brand.bundleName("prod")} to finish this step`]]);
 });
 
 test("at a terminal a failed step ends with fail, and partial ends with warn", async () => {

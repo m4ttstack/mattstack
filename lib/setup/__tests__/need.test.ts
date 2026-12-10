@@ -7,6 +7,7 @@ import { setSetting } from "../../settings/write.ts";
 import { askAppDirectly, awaitNeed, deckHelperLabel, outcomeFromNeed, servicePlists, SERVICE_PLISTS } from "../need.ts";
 import { needOutcome } from "../steps/step-utils.ts";
 import { fakeProbes, fakeTray } from "./fakes.ts";
+import { brand } from "../../../packages/brand/src/index.ts";
 
 const DECK_LOCK = {
   schema: 1,
@@ -276,7 +277,7 @@ describe("askAppDirectly", () => {
 
     expect(await askAppDirectly(tray, { type: "app-privileged", op: "proxy-install" })).toEqual({
       ok: false,
-      detail: "mattstack.app answered /privileged/proxy-install with status 500",
+      detail: `${brand.bundleName("prod")} answered /privileged/proxy-install with status 500`,
     });
   });
 });
