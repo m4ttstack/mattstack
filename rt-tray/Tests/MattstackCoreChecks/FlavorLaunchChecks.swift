@@ -46,6 +46,19 @@ let flavorLaunchChecks: [Check] = [
         c.expect(RtLinkOwner.flavor(linkTarget: "/Applications/mattstack-dev.app/Contents/MacOS/rt", linkTargetExists: true, prefix: nil) == nil,
                  "the dev bundle's rt is its daemon shim, never a CLI link")
     },
+    Check("rt owner: under a brand with a next name, a link to either name's compiled rt belongs to prod") { c in
+        let names = ["other", Brand.name]
+        c.expectEqual(RtLinkOwner.flavor(linkTarget: "/Applications/other.app/Contents/MacOS/rt", linkTargetExists: true, prefix: nil, names: names), "prod")
+        c.expectEqual(RtLinkOwner.flavor(linkTarget: "/Users/x/Applications/other.app/Contents/MacOS/rt", linkTargetExists: true, prefix: nil, names: names), "prod")
+        c.expectEqual(RtLinkOwner.flavor(linkTarget: "/Applications/\(Brand.name).app/Contents/MacOS/rt", linkTargetExists: true, prefix: nil, names: names), "prod")
+        c.expect(RtLinkOwner.flavor(linkTarget: "/Applications/other.app/Contents/MacOS/rt", linkTargetExists: false, prefix: nil, names: names) == nil)
+        c.expect(RtLinkOwner.flavor(linkTarget: "/Applications/not-other.app/Contents/MacOS/rt", linkTargetExists: true, prefix: nil, names: names) == nil,
+                 "a bundle whose name only ends in other.app")
+        c.expect(RtLinkOwner.flavor(linkTarget: "/Applications/other-dev.app/Contents/MacOS/rt", linkTargetExists: true, prefix: nil, names: names) == nil,
+                 "the dev bundle's rt is its daemon shim, never a CLI link")
+        c.expect(RtLinkOwner.flavor(linkTarget: "/Applications/other.app/Contents/MacOS/rt", linkTargetExists: true, prefix: nil) == nil,
+                 "the live brand alone does not know the next name")
+    },
     Check("plan: login item with rt pointing at itself serves") { c in
         c.expectEqual(FlavorLaunch.plan(myFlavor: "dev", origin: .loginItem, otherTrayAlive: nil, rtOwner: "dev", ownerInstalled: true), .serve)
     },

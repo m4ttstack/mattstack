@@ -34,8 +34,8 @@ public enum OpenLink {
     /// segment split before `WindowNavigation.destination` ever re-parses
     /// it). Only the isolated app-name segment gets decoded; the rest of the
     /// path, the query, and the fragment stay percent-encoded end to end.
-    public static func request(from url: URL) -> OpenRequest? {
-        guard AppURLScheme.isApp(url), url.host?.lowercased() == "open" else { return nil }
+    public static func request(from url: URL, names: [String] = Brand.allNames) -> OpenRequest? {
+        guard AppURLScheme.isApp(url, names: names), url.host?.lowercased() == "open" else { return nil }
         guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
         let segments = components.percentEncodedPath.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
         guard let encodedApp = segments.first, let app = encodedApp.removingPercentEncoding, !app.isEmpty else { return nil }

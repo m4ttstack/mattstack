@@ -5,8 +5,8 @@ import Foundation
 public enum AppURLScheme {
     public static let all = Set(Brand.allNames)
 
-    public static func isApp(_ url: URL) -> Bool {
+    public static func isApp(_ url: URL, names: [String] = Brand.allNames) -> Bool {
         guard let scheme = url.scheme?.lowercased() else { return false }
-        return all.contains(scheme)
+        return names.contains(scheme)
     }
 }

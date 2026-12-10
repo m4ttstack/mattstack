@@ -142,14 +142,20 @@ public enum RtLinkOwner {
 
     /// lib/dev-mode.test.ts pins these to the TS takeover's TRAY_APP_BUNDLES
     /// and RT_BUNDLE_PATH.
-    public static let prodLinkSuffixes = Brand.allNames.map { "/\($0).app/Contents/MacOS/rt" }
+    public static let prodLinkSuffixes = linkSuffixes(names: Brand.allNames)
+
+    static func linkSuffixes(names: [String]) -> [String] {
+        names.map { "/\($0).app/Contents/MacOS/rt" }
+    }
 
     /// `linkTarget` is the symlink's destination when the path is a link,
     /// with whether that destination exists; `prefix` is a bounded head of
     /// the file when it is not.
-    public static func flavor(linkTarget: String?, linkTargetExists: Bool, prefix: String?) -> String? {
+    public static func flavor(linkTarget: String?, linkTargetExists: Bool, prefix: String?,
+                              names: [String] = Brand.allNames) -> String? {
         if let linkTarget {
-            return linkTargetExists && linkTarget.hasPrefix("/") && prodLinkSuffixes.contains(where: linkTarget.hasSuffix) ? "prod" : nil
+            let suffixes = names == Brand.allNames ? prodLinkSuffixes : linkSuffixes(names: names)
+            return linkTargetExists && linkTarget.hasPrefix("/") && suffixes.contains(where: linkTarget.hasSuffix) ? "prod" : nil
         }
         guard let prefix, prefix.hasPrefix("#!") else { return nil }
         let lines = prefix.split(separator: "\n", maxSplits: 2, omittingEmptySubsequences: false)

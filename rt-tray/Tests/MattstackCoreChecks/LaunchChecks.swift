@@ -71,6 +71,25 @@ let launchChecks: [Check] = [
         c.expectEqual(JoinLink.code(from: URL(string: "other://join/ABCD-EFGH-IJKL")!), nil)
         c.expectEqual(JoinLink.code(from: URL(string: "mattstack-dev://join/ABCD")!), nil)
     },
+    Check("JoinLink under a brand with a next name parses other://join/<code> as its twin") { c in
+        let names = ["other", Brand.name]
+        c.expectEqual(JoinLink.code(from: URL(string: "other://join/ABCD-EFGH-IJKL")!, names: names), "ABCD-EFGH-IJKL")
+        c.expectEqual(JoinLink.code(from: URL(string: "OTHER://join/ABCD-EFGH-IJKL")!, names: names), "ABCD-EFGH-IJKL")
+        c.expectEqual(JoinLink.code(from: URL(string: "\(Brand.name)://join/ABCD-EFGH-IJKL")!, names: names), "ABCD-EFGH-IJKL")
+        c.expectEqual(JoinLink.code(from: URL(string: "other://join/")!, names: names), nil)
+        c.expectEqual(JoinLink.code(from: URL(string: "other://settings/team")!, names: names), nil)
+        c.expectEqual(JoinLink.code(from: URL(string: "other-dev://join/ABCD")!, names: names), nil)
+        let code = "01234-56789-ABCDE-FGHJK-MNPQR-STVWX-YZ012-34567-89ABC-DEFGH-JKMNP-QRSTV-WXYZ0-12345-6789A-BC"
+        c.expectEqual(JoinLink.code(fromText: "other://join/\(code)", names: names), "0123456789ABCDEFGHJKMNPQRSTVWXYZ0123456789ABCDEFGHJKMNPQRSTVWXYZ0123456789ABC")
+        c.expectEqual(JoinLink.code(fromText: "other://join/\(code)"), nil)
+    },
+    Check("AppURLScheme under a brand with a next name knows both, in any case") { c in
+        let names = ["other", Brand.name]
+        c.expect(AppURLScheme.isApp(URL(string: "Other://open/x")!, names: names))
+        c.expect(AppURLScheme.isApp(URL(string: "\(Brand.name)://open/x")!, names: names))
+        c.expect(!AppURLScheme.isApp(URL(string: "https://other.dev")!, names: names))
+        c.expect(!AppURLScheme.isApp(URL(string: "others://open/x")!, names: names))
+    },
     Check("AppURLScheme's schemes are the brand's names") { c in
         c.expectEqual(AppURLScheme.all, ["mattstack"])
     },
@@ -96,9 +115,10 @@ let launchChecks: [Check] = [
         struct Case: Decodable { let why: String; let input: String; let expect: String?; let brand: String? }
         let cases = try JSONDecoder().decode([Case].self, from: Data(contentsOf: url))
         c.expect(cases.count >= 10)
-        // Rows marked "brand": "next" are read under a brand with a next name; JoinLink reads the live one.
-        for k in cases where k.brand == nil {
-            c.expectEqual(JoinLink.code(fromText: k.input), k.expect, k.why)
+        // Rows marked "brand": "next" are read under a brand whose next name is "other".
+        for k in cases {
+            let names = k.brand == "next" ? ["other"] + Brand.allNames : Brand.allNames
+            c.expectEqual(JoinLink.code(fromText: k.input, names: names), k.expect, k.why)
         }
     },
     Check("SetupUpdateOutcome reads the done line of rt setup update --json") { c in
