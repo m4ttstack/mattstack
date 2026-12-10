@@ -91,7 +91,7 @@ let launchChecks: [Check] = [
         c.expect(!AppURLScheme.isApp(URL(string: "others://open/x")!, names: names))
     },
     Check("AppURLScheme's schemes are the brand's names") { c in
-        c.expectEqual(AppURLScheme.all, ["mattstack"])
+        c.expectEqual(AppURLScheme.all, Set(Brand.allNames))
     },
     Check("AppURLScheme knows the brand's scheme in any case, and no other") { c in
         c.expect(AppURLScheme.isApp(URL(string: "mattstack://open/x")!))
