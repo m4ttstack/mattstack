@@ -1,0 +1,192 @@
+#!/usr/bin/env bun
+/**
+ * Renames a copy of the working tree (product and repo) and runs test suites in
+ * it, so a test that pins the product or repo name shows up as a failure. The
+ * nightly macOS workflow runs every suite; run it locally to reproduce.
+ *
+ *   bun scripts/ci/rename-rehearsal.ts --suites unit,apps [--keep] [--name Zinnober] [--repo zinnober]
+ *
+ * It never pushes, publishes or signs with a real identity.
+ */
+import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { childEnv } from "../../lib/subprocess.ts";
+
+export type SuiteId = "unit" | "apps" | "mods" | "e2e" | "pty" | "ui" | "deck-dom" | "plugins" | "vm" | "swift";
+
+/** The plugin hook tests checks.yml runs from plugins/mattstack. */
+const PLUGIN_HOOK_TESTS = [
+  "bash hooks/tests/test-pipeline-gate-stop.sh",
+  "bash hooks/tests/test-progress-record.sh",
+  "bash hooks/tests/test-account-record.sh",
+  "sh tests/test-gate-stop-hook.sh",
+  "bash hooks/tests/test-agent-effort-guard.sh",
+  "bash hooks/tests/test-agent-effort-note.sh",
+  "bash hooks/tests/test-superpowers-execution-note.sh",
+  "bash hooks/tests/test-disable-model-invocation-reapply.sh",
+  "bash tests/test-mcp-tools-reference.sh",
+  "sh tests/test-lsp-registration.sh",
+  "bash tests/test-work-progress.sh",
+];
+
+const PLUGINS = ["mattstack", "human-todos", "fresh-context", "gate-form", "kit-gallery"];
+
+/** Builds dist/rt the way e2e.yml does: compiled, then signed ad hoc. */
+const BUILD_RT: string[][] = [
+  [
+    "bun",
+    "build",
+    "--compile",
+    "--no-compile-autoload-bunfig",
+    "--no-compile-autoload-dotenv",
+    "./cli.ts",
+    "--outfile",
+    "dist/rt",
+    "--define",
+    'RT_VERSION="e2e-test"',
+  ],
+  ["bash", "-c", "codesign --remove-signature dist/rt; codesign --force --sign - --entitlements scripts/entitlements.plist dist/rt"],
+];
+
+export const SUITES: Record<SuiteId, { label: string; steps: string[][]; cwd?: string }> = {
+  unit: { label: "rt unit", steps: [["bun", "run", "test"]] },
+  apps: { label: "apps", steps: [["scripts/turbo.sh", "test", "--continue", "--output-logs=errors-only"]] },
+  mods: { label: "mods", steps: [["bun", "run", "mods:test"]] },
+  e2e: { label: "e2e", steps: [...BUILD_RT, ["bash", "-c", 'RT_BINARY="$PWD/dist/rt" bun run test:e2e']] },
+  pty: { label: "pty", steps: [...BUILD_RT, ["bash", "-c", 'RT_BINARY="$PWD/dist/rt" bun run test:pty']] },
+  ui: { label: "Go UI", steps: [["bun", "run", "ui:test"]] },
+  "deck-dom": {
+    label: "deck DOM",
+    steps: [
+      ["bunx", "playwright", "install", "chromium"],
+      ["bun", "run", "--cwd", "apps/deck", "test:dom"],
+    ],
+  },
+  plugins: {
+    label: "plugins",
+    steps: [
+      ["bash", "plugins/mattstack/plugin/skills/process-digraphs/test-check-dot.sh"],
+      ...PLUGIN_HOOK_TESTS.map((t) => ["bash", "-c", `cd plugins/mattstack && ${t}`]),
+      ["bash", "-c", "cd plugins/mattstack && bun test tests/desc-test.spec.ts"],
+      ...PLUGINS.map((p) => ["claude", "plugin", "test", `plugins/${p}`]),
+    ],
+  },
+  vm: { label: "VM shell", steps: [["bash", "rt-tray/vm/check-vm-scripts.sh"]] },
+  swift: {
+    label: "Swift checks",
+    steps: [
+      ["scripts/fetch-deps.sh", "arm64"],
+      ["swift", "run", "--package-path", "rt-tray", "mattstack-checks"],
+    ],
+  },
+};
+
+function run(argv: string[], cwd: string): { code: number; out: string } {
+  const r = Bun.spawnSync(argv, { cwd, env: childEnv(), stdout: "pipe", stderr: "pipe" });
+  return { code: r.exitCode ?? 1, out: r.stdout.toString() + r.stderr.toString() };
+}
+
+/** Copies the tracked and untracked-not-ignored files of `src`'s working tree into `dest`, as they are on disk. */
+export function copyTree(src: string, dest: string): void {
+  const ls = run(["git", "ls-files", "-co", "--exclude-standard", "-z"], src);
+  if (ls.code !== 0) throw new Error(`git ls-files failed in ${src}: ${ls.out}`);
+  for (const rel of new Set(ls.out.split("\0").filter(Boolean))) {
+    const from = join(src, rel);
+    let st;
+    try {
+      st = lstatSync(from);
+    } catch {
+      continue; // tracked but deleted on disk
+    }
+    const to = join(dest, rel);
+    mkdirSync(dirname(to), { recursive: true });
+    if (st.isSymbolicLink()) symlinkSync(readlinkSync(from), to);
+    else if (st.isFile()) copyFileSync(from, to);
+  }
+}
+
+/** A git repo at `copy` holding `src`'s HEAD, with the working tree's files laid over it. */
+function prepareCopy(src: string, copy: string): void {
+  const head = run(["git", "rev-parse", "HEAD"], src);
+  if (head.code !== 0) throw new Error(`git rev-parse HEAD failed in ${src}: ${head.out}`);
+  for (const argv of [
+    ["git", "clone", "--quiet", "--shared", "--no-checkout", src, copy],
+    ["git", "-C", copy, "checkout", "--quiet", "--detach", head.out.trim()],
+  ]) {
+    const r = run(argv, src);
+    if (r.code !== 0) throw new Error(`${argv.join(" ")} failed: ${r.out}`);
+  }
+  copyTree(src, copy);
+}
+
+export async function rehearse(opts: {
+  suites: SuiteId[];
+  name: string;
+  repo: string;
+  keep: boolean;
+  src?: string;
+}): Promise<{ suite: SuiteId; ok: boolean; log: string }[]> {
+  const src = opts.src ?? resolve(import.meta.dir, "../..");
+  const base = mkdtempSync(join(tmpdir(), "rehearsal-"));
+  const copy = join(base, "tree");
+  const logs = join(base, "logs");
+  mkdirSync(logs);
+  try {
+    prepareCopy(src, copy);
+    for (const [label, argv] of [
+      ["install", ["bun", "install", "--frozen-lockfile"]],
+      ["rebrand", ["bun", "scripts/rebrand.ts", opts.name, "--repo", opts.repo, "--root", copy]],
+    ] as const) {
+      const r = run([...argv], copy);
+      writeFileSync(join(logs, `${label}.log`), r.out);
+      if (r.code !== 0) throw new Error(`${label} failed in the copy; see ${join(logs, `${label}.log`)}`);
+    }
+    const results: { suite: SuiteId; ok: boolean; log: string }[] = [];
+    for (const suite of opts.suites) {
+      const { steps, cwd } = SUITES[suite];
+      const log = join(logs, `${suite}.log`);
+      let out = "";
+      let ok = true;
+      for (const argv of steps) {
+        const r = run(argv, join(copy, cwd ?? "."));
+        out += `$ ${argv.join(" ")}\n${r.out}\n[exit ${r.code}]\n\n`;
+        if (r.code !== 0) ok = false;
+      }
+      writeFileSync(log, out);
+      results.push({ suite, ok, log });
+    }
+    return results;
+  } finally {
+    if (!opts.keep) rmSync(copy, { recursive: true, force: true });
+  }
+}
+
+function parseArgs(argv: string[]): { suites: SuiteId[]; name: string; repo: string; keep: boolean } {
+  let suites: SuiteId[] = Object.keys(SUITES) as SuiteId[];
+  let name = "Zinnober";
+  let repo = "zinnober";
+  let keep = false;
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "--keep") keep = true;
+    else if (a === "--suites") {
+      const list = (argv[++i] ?? "").split(",").filter(Boolean);
+      const unknown = list.filter((s) => !(s in SUITES));
+      if (unknown.length) throw new Error(`unknown suite: ${unknown.join(", ")} (known: ${Object.keys(SUITES).join(", ")})`);
+      suites = list as SuiteId[];
+    } else if (a === "--name") name = argv[++i] ?? name;
+    else if (a === "--repo") repo = argv[++i] ?? repo;
+    else throw new Error(`unknown argument: ${a}`);
+  }
+  return { suites, name, repo, keep };
+}
+
+if (import.meta.main) {
+  const args = parseArgs(Bun.argv.slice(2));
+  const results = await rehearse(args);
+  for (const r of results) console.log(r.ok ? `${r.suite} ok` : `${r.suite} FAILED ${r.log}`);
+  console.log(`logs: ${dirname(results[0]?.log ?? "")}`);
+  if (args.keep) console.log(`copy kept: ${join(dirname(dirname(results[0]?.log ?? "")), "tree")}`);
+  process.exit(results.every((r) => r.ok) ? 0 : 1);
+}

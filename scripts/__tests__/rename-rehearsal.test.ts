@@ -1,0 +1,42 @@
+import { afterEach, expect, test } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { childEnv } from "../../lib/subprocess.ts";
+import { copyTree, SUITES } from "../ci/rename-rehearsal.ts";
+
+const dirs: string[] = [];
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+
+function git(cwd: string, ...args: string[]): void {
+  const r = Bun.spawnSync(["git", ...args], { cwd, env: childEnv(), stderr: "pipe" });
+  if (r.exitCode !== 0) throw new Error(`git ${args.join(" ")}: ${r.stderr.toString()}`);
+}
+
+test("copyTree carries an uncommitted edit and an untracked file, never an ignored one", () => {
+  const src = mkdtempSync(join(tmpdir(), "rehearsal-src-"));
+  const dest = mkdtempSync(join(tmpdir(), "rehearsal-dest-"));
+  dirs.push(src, dest);
+  git(src, "init", "-q");
+  writeFileSync(join(src, ".gitignore"), "node_modules/\n");
+  writeFileSync(join(src, "a.txt"), "committed");
+  git(src, "add", ".");
+  git(src, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init");
+  writeFileSync(join(src, "a.txt"), "edited");
+  writeFileSync(join(src, "b.txt"), "new");
+  mkdirSync(join(src, "node_modules"));
+  writeFileSync(join(src, "node_modules/x"), "ignored");
+
+  copyTree(src, dest);
+
+  expect(readFileSync(join(dest, "a.txt"), "utf8")).toBe("edited");
+  expect(readFileSync(join(dest, "b.txt"), "utf8")).toBe("new");
+  expect(existsSync(join(dest, "node_modules/x"))).toBe(false);
+});
+
+test("every suite the spec names has steps", () => {
+  expect(Object.keys(SUITES).sort()).toEqual(["apps", "deck-dom", "e2e", "mods", "plugins", "pty", "swift", "ui", "unit", "vm"]);
+  for (const s of Object.values(SUITES)) expect(s.steps.length).toBeGreaterThan(0);
+});
