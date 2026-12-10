@@ -1,9 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { childEnv } from "../../lib/subprocess.ts";
-import { copyTree, SUITES } from "../ci/rename-rehearsal.ts";
+import { copyTree, parseArgs, SUITES } from "../ci/rename-rehearsal.ts";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -54,6 +54,43 @@ test("copyTree lays the tree over a checkout: replaces files and symlinks, never
   expect(lstatSync(join(dest, "a.txt")).isSymbolicLink()).toBe(false);
   expect(readFileSync(join(dest, "a.txt"), "utf8")).toBe("edited");
   expect(readFileSync(join(dest, "target.txt"), "utf8")).toBe("target");
+});
+
+test("copyTree removes from a checkout the files deleted or git rm-ed in the working tree", () => {
+  const src = mkdtempSync(join(tmpdir(), "rehearsal-src-"));
+  const dest = mkdtempSync(join(tmpdir(), "rehearsal-dest-"));
+  dirs.push(src, dest);
+  git(src, "init", "-q");
+  for (const f of ["keep.txt", "gone.txt", "removed.txt"]) writeFileSync(join(src, f), f);
+  git(src, "add", ".");
+  git(src, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init");
+  for (const f of ["keep.txt", "gone.txt", "removed.txt"]) writeFileSync(join(dest, f), f);
+  rmSync(join(src, "gone.txt"));
+  git(src, "rm", "-q", "removed.txt");
+
+  copyTree(src, dest);
+
+  expect(existsSync(join(dest, "keep.txt"))).toBe(true);
+  expect(existsSync(join(dest, "gone.txt"))).toBe(false);
+  expect(existsSync(join(dest, "removed.txt"))).toBe(false);
+});
+
+test("copyTree keeps the executable bit", () => {
+  const src = mkdtempSync(join(tmpdir(), "rehearsal-src-"));
+  const dest = mkdtempSync(join(tmpdir(), "rehearsal-dest-"));
+  dirs.push(src, dest);
+  git(src, "init", "-q");
+  writeFileSync(join(src, "run.sh"), "#!/bin/sh\n", { mode: 0o755 });
+
+  copyTree(src, dest);
+
+  expect(statSync(join(dest, "run.sh")).mode & 0o111).toBe(0o111);
+});
+
+test("--suites with no suite is refused", () => {
+  expect(() => parseArgs(["--suites", ""])).toThrow(/no suite/);
+  expect(() => parseArgs(["--suites", "unit,nope"])).toThrow(/unknown suite: nope/);
+  expect(parseArgs(["--suites", "unit,vm", "--keep"])).toEqual({ suites: ["unit", "vm"], name: "Zinnober", repo: "zinnober", keep: true });
 });
 
 test("every suite the spec names has steps", () => {

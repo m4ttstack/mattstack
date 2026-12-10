@@ -50,7 +50,8 @@ const BUILD_RT: string[][] = [
 ];
 
 export const SUITES: Record<SuiteId, { label: string; steps: string[][]; cwd?: string }> = {
-  unit: { label: "rt unit", steps: [["bun", "run", "test"]] },
+  // CI's unit shards pass the same timeout (checks.yml, unit-halves.sh).
+  unit: { label: "rt unit", steps: [["bun", "run", "test", "--timeout", "20000"]] },
   apps: { label: "apps", steps: [["scripts/turbo.sh", "test", "--continue", "--output-logs=errors-only"]] },
   mods: { label: "mods", steps: [["bun", "run", "mods:test"]] },
   e2e: { label: "e2e", steps: [...BUILD_RT, ["bash", "-c", 'RT_BINARY="$PWD/dist/rt" bun run test:e2e']] },
@@ -59,7 +60,7 @@ export const SUITES: Record<SuiteId, { label: string; steps: string[][]; cwd?: s
   "deck-dom": {
     label: "deck DOM",
     steps: [
-      ["bunx", "playwright", "install", "chromium"],
+      ["bash", "-c", "cd apps/deck && bunx playwright install chromium"],
       ["bun", "run", "--cwd", "apps/deck", "test:dom"],
     ],
   },
@@ -82,16 +83,27 @@ export const SUITES: Record<SuiteId, { label: string; steps: string[][]; cwd?: s
   },
 };
 
-function run(argv: string[], cwd: string): { code: number; out: string } {
+function run(argv: string[], cwd: string): { code: number; out: string; stdout: string } {
   const r = Bun.spawnSync(argv, { cwd, env: childEnv(), stdout: "pipe", stderr: "pipe" });
-  return { code: r.exitCode ?? 1, out: r.stdout.toString() + r.stderr.toString() };
+  const stdout = r.stdout.toString();
+  return { code: r.exitCode ?? 1, out: stdout + r.stderr.toString(), stdout };
 }
 
-/** Copies the tracked and untracked-not-ignored files of `src`'s working tree into `dest`, as they are on disk. */
+function lsZ(argv: string[], cwd: string): string[] | null {
+  const r = run(argv, cwd);
+  return r.code === 0 ? r.stdout.split("\0").filter(Boolean) : null;
+}
+
+/**
+ * Copies the tracked and untracked-not-ignored files of `src`'s working tree
+ * into `dest`, as they are on disk. `dest` may be a checkout of `src`'s HEAD:
+ * a HEAD file the working tree deleted or `git rm`-ed is removed from it.
+ */
 export function copyTree(src: string, dest: string): void {
-  const ls = run(["git", "ls-files", "-co", "--exclude-standard", "-z"], src);
-  if (ls.code !== 0) throw new Error(`git ls-files failed in ${src}: ${ls.out}`);
-  for (const rel of new Set(ls.out.split("\0").filter(Boolean))) {
+  const listed = lsZ(["git", "ls-files", "-co", "--exclude-standard", "-z"], src);
+  if (listed === null) throw new Error(`git ls-files failed in ${src}`);
+  const copied = new Set<string>();
+  for (const rel of new Set(listed)) {
     const from = join(src, rel);
     let st;
     try {
@@ -99,12 +111,17 @@ export function copyTree(src: string, dest: string): void {
     } catch {
       continue; // tracked but deleted on disk
     }
+    copied.add(rel);
     const to = join(dest, rel);
     mkdirSync(dirname(to), { recursive: true });
     // The copy is a checkout already: copying onto one of its symlinks would write through it.
     rmSync(to, { force: true });
     if (st.isSymbolicLink()) symlinkSync(readlinkSync(from), to);
     else if (st.isFile()) copyFileSync(from, to);
+  }
+  // No HEAD yet (a repo with no commit) means nothing to remove.
+  for (const rel of lsZ(["git", "ls-tree", "-r", "-z", "--name-only", "HEAD"], src) ?? []) {
+    if (!copied.has(rel)) rmSync(join(dest, rel), { force: true });
   }
 }
 
@@ -164,7 +181,7 @@ export async function rehearse(opts: {
   }
 }
 
-function parseArgs(argv: string[]): { suites: SuiteId[]; name: string; repo: string; keep: boolean } {
+export function parseArgs(argv: string[]): { suites: SuiteId[]; name: string; repo: string; keep: boolean } {
   let suites: SuiteId[] = Object.keys(SUITES) as SuiteId[];
   let name = "Zinnober";
   let repo = "zinnober";
@@ -176,6 +193,7 @@ function parseArgs(argv: string[]): { suites: SuiteId[]; name: string; repo: str
       const list = (argv[++i] ?? "").split(",").filter(Boolean);
       const unknown = list.filter((s) => !(s in SUITES));
       if (unknown.length) throw new Error(`unknown suite: ${unknown.join(", ")} (known: ${Object.keys(SUITES).join(", ")})`);
+      if (list.length === 0) throw new Error(`--suites names no suite (known: ${Object.keys(SUITES).join(", ")})`);
       suites = list as SuiteId[];
     } else if (a === "--name") name = argv[++i] ?? name;
     else if (a === "--repo") repo = argv[++i] ?? repo;
