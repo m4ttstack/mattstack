@@ -280,7 +280,8 @@ let appBundleRootMemo: string | null = null;
  * zero-arg form).
  */
 export function appBundleRoot(exists: (p: string) => boolean = existsSync, b?: Brand): string | null {
-  const usingDefaultExists = exists === existsSync;
+  // A passed brand answers for that brand only, so it never reads or writes the process-wide memo.
+  const usingDefaultExists = exists === existsSync && b === undefined;
   if (usingDefaultExists && appBundleRootMemo) return appBundleRootMemo;
   const fromExec = bundleRootFromExec();
   let value: string | null;

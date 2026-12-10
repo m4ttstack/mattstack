@@ -753,10 +753,11 @@ describe("rt uninstall", () => {
         captureProcessFlavor({ MATTSTACK_FLAVOR: "dev" });
         const execCalls: string[][] = [];
         const p = Object.assign(bareProbes({ dirs: { "/Applications/other.app": [], [`/Applications/${APP}`]: [] }, exec: async (argv) => { execCalls.push(argv); return ok(""); } }), { brand: two });
-        const { ctx } = makeCtx(p);
+        const { ctx, events } = makeCtx(p);
 
         await runUninstall(ctx, [{ id: "app.trash", title: "x", kind: "rt" }]);
 
+        expect(lastStep(events)).toMatchObject({ state: "skipped", detail: "No app found" });
         expect(execCalls.flat().join(" ")).not.toContain("/Applications/other.app");
         expect(execCalls.flat().join(" ")).not.toContain(`/Applications/${APP}`);
       });

@@ -10,8 +10,5 @@ export function fixtureBrand(
     Pick<BrandFile, 'nextNames' | 'previousNames' | 'previousRepos'>
   >
 ): Brand {
-  const { $schema: _editorOnly, ...file } = raw as BrandFile & {
-    $schema?: string;
-  };
-  return deriveBrand({ ...file, ...over });
+  return deriveBrand({ ...(raw as BrandFile), ...over });
 }

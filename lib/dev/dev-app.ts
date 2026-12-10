@@ -1,7 +1,7 @@
 import { join } from "path";
 import { UserActionableError } from "../errors.ts";
 import { DEV_APP_PATH, swapDevApp, type AppSwapSeams } from "../release/app-swap.ts";
-import { DEV_TRAY_APP_BUNDLE, installedTrayAppPath, trayBundleNames } from "../rt-paths.ts";
+import { devTrayAppPath, installedTrayAppPath, trayBundleNames } from "../rt-paths.ts";
 import type { Probes } from "../setup/probes.ts";
 import { brand, type Brand } from "../../packages/brand/src/index.ts";
 
@@ -67,7 +67,7 @@ export async function listDevReleases(p: Probes, gh: string[]): Promise<DevRelea
   if (r.code !== 0) {
     throw new UserActionableError("dev-releases-unreadable", `rt could not list ${brand.displayName}'s releases`, {}, { why: "GitHub did not answer.", log: r.stderr || r.stdout });
   }
-  return devReleaseCandidates(r.stdout);
+  return devReleaseCandidates(r.stdout, p.brand);
 }
 
 export interface InstalledDevApp {
@@ -77,7 +77,7 @@ export interface InstalledDevApp {
 
 export async function readInstalledDevApp(
   p: Probes,
-  appPath: string = installedTrayAppPath("dev", p.exists, p.brand) ?? join("/Applications", DEV_TRAY_APP_BUNDLE),
+  appPath: string = devTrayAppPath(p.exists, p.brand),
 ): Promise<InstalledDevApp | null> {
   const plist = join(appPath, "Contents", "Info.plist");
   if (!p.exists(plist)) return null;

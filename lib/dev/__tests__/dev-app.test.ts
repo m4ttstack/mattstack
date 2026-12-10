@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { fakeProbes } from "../../setup/__tests__/fakes.ts";
-import { chooseDevRelease, devReleaseCandidates, expectedSha, installDevAppFromRelease, readInstalledDevApp } from "../dev-app.ts";
+import { chooseDevRelease, devReleaseCandidates, expectedSha, installDevAppFromRelease, listDevReleases, readInstalledDevApp } from "../dev-app.ts";
 import { brand } from "../../../packages/brand/src/index.ts";
 import { fixtureBrand } from "../../../packages/brand/test/fixture.ts";
 
@@ -40,6 +40,14 @@ describe("devReleaseCandidates under a brand with a next name", () => {
     const p = fakeProbes({ fetch: async () => ({ status: 200, headers: {}, body: "ddd  other-dev-2.22.0.zip\n" }) });
     expect(await chooseDevRelease(p, [release!])).toMatchObject({ sha: "ddd" });
     expect(devReleaseCandidates(json)).toEqual([]);
+  });
+});
+
+describe("listDevReleases under a brand with a next name", () => {
+  test("lists the releases whose dev zip carries the next name", async () => {
+    const json = JSON.stringify([rel("v2.22.0", ["other-dev-2.22.0.zip", "SHA256SUMS"])]);
+    const p = Object.assign(fakeProbes({ exec: async () => ({ code: 0, stdout: json, stderr: "" }) }), { brand: two });
+    expect((await listDevReleases(p, ["gh"])).map((r) => r.zipName)).toEqual(["other-dev-2.22.0.zip"]);
   });
 });
 

@@ -227,7 +227,7 @@ export async function checkReleaseBody(seams: VerifySeams, tag: string, data: Re
   }
 }
 
-export function checkReleaseAssets(tag: string, data: ReleaseData, b?: Brand): VerifyRow {
+export function checkReleaseAssets(tag: string, data: ReleaseData, b: Brand = brand): VerifyRow {
   const id = "release-assets";
   const label = "release assets";
   const present = new Set((data.assets ?? []).map((a) => a.name));
@@ -332,7 +332,7 @@ export async function runVerify(seams: VerifySeams, opts: VerifyOptions = {}): P
   }
 
   rows.push(await checkReleaseBody(seams, tag, release.data));
-  rows.push(checkReleaseAssets(tag, release.data, seams.brand));
+  rows.push(checkReleaseAssets(tag, release.data, seams.brand ?? brand));
   rows.push(checkReleaseState(release.data));
   if (!opts.skipLatest) rows.push(await checkLatest(seams, tag, release.data));
 

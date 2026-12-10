@@ -422,12 +422,12 @@ async function runProdAppLeg(seams: UpdateMachineSeams, ctx: ReleaseContext): Pr
   // The release names its disk image under the product name it shipped with,
   // which can be an earlier or a later name than this CLI's.
   const sums = seams.readFile(sumsPath) ?? "";
-  const names = seams.brand ?? brand;
-  const listed = names.allNames
+  const b = seams.brand ?? brand;
+  const listed = b.allNames
     .map((n) => `${n}-${ctx.ver}.dmg`)
     .map((name) => ({ name, sha: parseShaSums(sums, name) }))
     .find((d) => d.sha !== null);
-  if (!listed) return errorLeg("prod-app", PROD_APP_LABEL, `${names.name}-${ctx.ver}.dmg not listed in SHA256SUMS`);
+  if (!listed) return errorLeg("prod-app", PROD_APP_LABEL, `${b.name}-${ctx.ver}.dmg not listed in SHA256SUMS`);
   const dmgName = listed.name;
   const expected = listed.sha!;
   const dmgPath = `${seams.workDir}/${dmgName}`;
