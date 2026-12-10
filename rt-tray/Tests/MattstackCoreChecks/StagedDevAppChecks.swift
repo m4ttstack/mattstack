@@ -10,7 +10,7 @@ let stagedDevAppChecks: [Check] = [
                       "/r/staged/\(Brand.devName).app")
         c.expectEqual(StagedDevApp.path(root: "/r", exists: { _ in false }, names: names), nil)
     },
-    Check("the staged dev app's names, next name first") { c in
+    Check("the staged dev app's bundle names keep the dev names' order, each as name.app") { c in
         c.expectEqual(StagedDevApp.bundleNames(devNames: ["other-dev", Brand.devName]), ["other-dev.app", "\(Brand.devName).app"])
     },
     Check("the staged dev app is found under the brand's name") { c in

@@ -204,6 +204,9 @@ BRAND_ALL_NAMES="other $BRAND_ALL_NAMES"
 mkdir -p "$BT/next/other.app/Contents/MacOS"
 /usr/libexec/PlistBuddy -c "Add :CFBundleName string Other" "$BT/next/other.app/Contents/Info.plist" >/dev/null
 check "the bundle in a folder under the next name is found"   '[ "$(vm_app_in "$BT/next")" = other.app ]'
+mkdir -p "$BT/both/other.app/Contents" "$BT/both/$BRAND_NAME.app/Contents"
+touch "$BT/both/other.app/Contents/Info.plist" "$BT/both/$BRAND_NAME.app/Contents/Info.plist"
+check "the next name wins when both bundles are there"        '[ "$(vm_app_in "$BT/both")" = other.app ]'
 printf '#!/bin/sh\necho rt next\n' > "$BT/next/other.app/Contents/MacOS/rt"; chmod +x "$BT/next/other.app/Contents/MacOS/rt"
 (cd "$BT/next" && ditto -c -k --keepParent other.app "$BT/other-9.9.9.zip")
 check "rt comes out of a zip whose bundle has the next name"  '[ "$("$(vm_rt_from_zip "$BT/other-9.9.9.zip" "$BT/out")")" = "rt next" ]'

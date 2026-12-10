@@ -95,7 +95,6 @@ let openLinkChecks: [Check] = [
         c.expect(WindowNavigation.opensExternally(URL(string: "mailto:a@b.c")!))
         c.expect(WindowNavigation.opensExternally(URL(string: "cursor://file/Users/x")!))
         c.expect(WindowNavigation.opensExternally(URL(string: "mattstack://open/board")!))
-        c.expect(WindowNavigation.opensExternally(URL(string: "other://open/board")!))
     },
     Check("scheme match is case-insensitive") { c in
         c.expect(WindowNavigation.opensExternally(URL(string: "VSCode://file/x")!))

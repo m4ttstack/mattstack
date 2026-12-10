@@ -154,8 +154,7 @@ public enum RtLinkOwner {
     public static func flavor(linkTarget: String?, linkTargetExists: Bool, prefix: String?,
                               names: [String] = Brand.allNames) -> String? {
         if let linkTarget {
-            let suffixes = names == Brand.allNames ? prodLinkSuffixes : linkSuffixes(names: names)
-            return linkTargetExists && linkTarget.hasPrefix("/") && suffixes.contains(where: linkTarget.hasSuffix) ? "prod" : nil
+            return linkTargetExists && linkTarget.hasPrefix("/") && linkSuffixes(names: names).contains(where: linkTarget.hasSuffix) ? "prod" : nil
         }
         guard let prefix, prefix.hasPrefix("#!") else { return nil }
         let lines = prefix.split(separator: "\n", maxSplits: 2, omittingEmptySubsequences: false)

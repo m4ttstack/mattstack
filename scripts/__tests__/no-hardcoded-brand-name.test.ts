@@ -161,11 +161,8 @@ const WRITTEN = "the name a build or install writes";
 const LOOKUPS_ALLOWED: { path: string; contains: string; reason: string }[] = [
   { path: "lib/rt-paths.ts", contains: "export const TRAY_APP_BUNDLE =", reason: WRITTEN },
   { path: "lib/rt-paths.ts", contains: "export const DEV_TRAY_APP_BUNDLE =", reason: WRITTEN },
-  { path: "lib/rt-paths.ts", contains: 'installedTrayAppPath("prod", exists) ?? join("/Applications", TRAY_APP_BUNDLE)', reason: "trayAppPath: where a fresh install goes once the every-name lookup finds nothing" },
-  { path: "lib/rt-paths.ts", contains: 'installedTrayAppPath("dev", exists) ?? join("/Applications", DEV_TRAY_APP_BUNDLE)', reason: "devTrayAppPath: where a fresh install goes once the every-name lookup finds nothing" },
   { path: "lib/release/app-swap.ts", contains: "export const PROD_APP_PATH =", reason: WRITTEN },
   { path: "lib/release/app-swap.ts", contains: "export const DEV_APP_PATH =", reason: WRITTEN },
-  { path: "lib/release/app-swap.ts", contains: 'return flavor === "dev" ? DEV_APP_PATH : PROD_APP_PATH;', reason: "installedAppPath: the fallback once no name is in /Applications" },
   { path: "lib/release/app-swap.ts", contains: "destPath: string = DEV_APP_PATH", reason: "swapDevApp's default target; every caller passes the found path" },
   { path: "lib/dev/dev-app.ts", contains: 'p.exec(["ditto", app, DEV_APP_PATH]', reason: `${WRITTEN}: a fresh install when no dev app is on disk` },
   { path: "commands/flavor.ts", contains: "`${TRAY_APP_BUNDLE} is not installed, so there is no compiled rt", reason: "copy naming the bundle" },
