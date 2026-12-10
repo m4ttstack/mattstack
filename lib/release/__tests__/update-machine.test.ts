@@ -3,6 +3,8 @@ import { UserActionableError } from "../../errors.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { assertDevAppRef, deckVersionAtTag, parseManagedDeckApps, runDevAppRebuild, runUpdateMachine, type UpdateMachineSeams } from "../update-machine.ts";
+import { brand, type Brand } from "../../../packages/brand/src/index.ts";
+import { fixtureBrand } from "../../../packages/brand/test/fixture.ts";
 
 const ok = (stdout = "", exitCode = 0) => Promise.resolve({ stdout, stderr: "", exitCode });
 const fail = (stderr = "boom", exitCode = 1) => Promise.resolve({ stdout: "", stderr, exitCode });
@@ -25,6 +27,8 @@ function deckListTable(rtApps: string[]): string {
 }
 
 interface Options {
+  /** The brand the seams look up names in; the live one when absent. */
+  brand?: Brand;
   branch?: string;
   /** What `ls -1` lists at the DMG's mount point. */
   dmgApps?: string[];
@@ -169,6 +173,7 @@ function fakeSeams(opts: Options = {}): {
     sharedCheckoutPath: "/Users/x/Documents/GitHub/repo-tools",
     workDir: "/work",
     uid: 501,
+    brand: opts.brand,
     isTTY: true,
     calls: rawCalls,
     deckBin,
@@ -199,10 +204,10 @@ function fakeSeams(opts: Options = {}): {
       if (cmd === "mv /Applications/mattstack.app /Applications/mattstack.app.update-machine-old") {
         return opts.prodMvExit ? fail("mv failed", opts.prodMvExit) : ok("");
       }
-      if (cmd.startsWith("ditto") && /\/Applications\/mattstack\.app$/.test(cmd)) {
+      if (cmd.startsWith("ditto") && /\/Applications\/[a-z0-9]+\.app$/.test(cmd)) {
         return opts.prodDittoExit ? fail("ditto failed", opts.prodDittoExit) : ok("");
       }
-      if (cmd.startsWith("ditto") && /\/Applications\/mattstack-dev\.app$/.test(cmd)) {
+      if (cmd.startsWith("ditto") && /\/Applications\/[a-z0-9]+-dev\.app$/.test(cmd)) {
         return opts.devDittoExit ? fail("ditto failed", opts.devDittoExit) : ok("");
       }
       if (cmd.startsWith("mv") || cmd.startsWith("rm -rf")) return ok("");
@@ -497,6 +502,56 @@ describe("rt release update-machine", () => {
       expect(leg.detail).toContain("no mount point");
       expect(calls.some((c) => c === "hdiutil detach /dev/disk14 -quiet")).toBe(true);
       expect(calls.some((c) => c.startsWith("ditto"))).toBe(false);
+    });
+  });
+
+  describe("a brand with a next name", () => {
+    const two = fixtureBrand({ nextNames: ["other"] });
+    const APP = `${brand.name}.app`;
+    const DEV_APP = `${brand.name}-dev.app`;
+
+    test("a DMG holding other.app installs over the current app on disk, never beside it", async () => {
+      const { seams, calls } = fakeSeams({ brand: two, dmgApps: ["other.app"], installedApps: [`/Applications/${APP}`, `/Applications/${DEV_APP}`] });
+      const report = await runUpdateMachine(seams, { yes: true });
+      expect(report.legs.find((l) => l.id === "prod-app")!.status).toBe("ok");
+      expect(calls).toContain(`ditto /Volumes/mattstack/other.app /Applications/${APP}`);
+      expect(calls.some((c) => !c.startsWith("test -d") && c.includes("/Applications/other.app"))).toBe(false);
+    });
+
+    test("a DMG holding the current app installs over the other.app on disk", async () => {
+      const { seams, calls } = fakeSeams({ brand: two, dmgApps: [APP], installedApps: ["/Applications/other.app", `/Applications/${DEV_APP}`] });
+      await runUpdateMachine(seams, { yes: true });
+      expect(calls).toContain(`ditto /Volumes/mattstack/${APP} /Applications/other.app`);
+      expect(calls.some((c) => c.startsWith("ditto") && c.endsWith(` /Applications/${APP}`))).toBe(false);
+    });
+
+    test("both names on disk: installs over other.app and never removes the current app", async () => {
+      const { seams, calls } = fakeSeams({ brand: two, dmgApps: ["other.app"], installedApps: ["/Applications/other.app", `/Applications/${APP}`, `/Applications/${DEV_APP}`] });
+      await runUpdateMachine(seams, { yes: true });
+      expect(calls).toContain("ditto /Volumes/mattstack/other.app /Applications/other.app");
+      const current = new RegExp(` /Applications/${brand.name}\\.app( |$)`);
+      expect(calls.some((c) => (c.startsWith("rm -rf") || c.startsWith("mv")) && current.test(c))).toBe(false);
+    });
+
+    test("a release published under another of the product's names downloads the disk image its SHA256SUMS lists", async () => {
+      const { seams, calls } = fakeSeams({ brand: two, sumsDmg: "other-2.11.0.dmg", dmgApps: ["other.app"], installedApps: [`/Applications/${APP}`, `/Applications/${DEV_APP}`] });
+      const report = await runUpdateMachine(seams, { yes: true });
+      expect(report.legs.find((l) => l.id === "prod-app")!.status).toBe("ok");
+      expect(calls.some((c) => c.startsWith("download ") && c.endsWith("/v2.11.0/other-2.11.0.dmg -> /work/other-2.11.0.dmg"))).toBe(true);
+      expect(calls.some((c) => c.includes(`${brand.name}-2.11.0.dmg`))).toBe(false);
+    });
+
+    test("the dev leg swaps in a build that emits other-dev.app, over the dev app on disk", async () => {
+      const { seams, calls } = fakeSeams({ brand: two, builtDevApps: ["other-dev.app"], installedApps: [`/Applications/${APP}`, "/Applications/other-dev.app"] });
+      await runUpdateMachine(seams, { yes: true });
+      expect(calls).toContain("ditto /work/rt-dev-bundle/rt-tray/other-dev.app /Applications/other-dev.app");
+      expect(calls).toContain("/usr/bin/env -i /usr/bin/open /Applications/other-dev.app");
+    });
+
+    test("pgrep gets the anchor that matches either dev name", async () => {
+      const { seams } = fakeSeams({ brand: two });
+      await runUpdateMachine(seams, { yes: true });
+      expect(seams.calls).toContainEqual(["pgrep", "-f", `/(${["other-dev", ...brand.allDevNames].join("|")})\\.app/Contents/MacOS/`]);
     });
   });
 

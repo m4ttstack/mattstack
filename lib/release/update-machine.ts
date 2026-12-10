@@ -14,7 +14,7 @@ import { join } from "path";
 import { UserActionableError } from "../errors.ts";
 import type { RunResult } from "../subprocess.ts";
 import {
-  DEV_APP_ANCHOR,
+  devAppAnchor,
   bundleInDir,
   execTail,
   installedAppPath,
@@ -422,11 +422,12 @@ async function runProdAppLeg(seams: UpdateMachineSeams, ctx: ReleaseContext): Pr
   // The release names its disk image under the product name it shipped with,
   // which can be an earlier or a later name than this CLI's.
   const sums = seams.readFile(sumsPath) ?? "";
-  const listed = brand.allNames
+  const names = seams.brand ?? brand;
+  const listed = names.allNames
     .map((n) => `${n}-${ctx.ver}.dmg`)
     .map((name) => ({ name, sha: parseShaSums(sums, name) }))
     .find((d) => d.sha !== null);
-  if (!listed) return errorLeg("prod-app", PROD_APP_LABEL, `${brand.name}-${ctx.ver}.dmg not listed in SHA256SUMS`);
+  if (!listed) return errorLeg("prod-app", PROD_APP_LABEL, `${names.name}-${ctx.ver}.dmg not listed in SHA256SUMS`);
   const dmgName = listed.name;
   const expected = listed.sha!;
   const dmgPath = `${seams.workDir}/${dmgName}`;
@@ -507,7 +508,7 @@ async function runDevBundleLeg(
 
   // Opening the dev app by hand takes the Mac over from mattstack.app, so it
   // is relaunched only when it was the app running before.
-  const wasRunningBefore = (await pgrepPids(seams, DEV_APP_ANCHOR)).length > 0;
+  const wasRunningBefore = (await pgrepPids(seams, devAppAnchor(seams.brand))).length > 0;
   if (!wasRunningBefore) onNotRunning();
 
   const built = await bundleInDir(seams, `${bundleDir}/rt-tray`, "dev");
@@ -764,7 +765,7 @@ async function runVerifyLeg(
   let devPid: number | undefined;
   let sourceRev: string | null = null;
   if (!devNotRunning) {
-    devPid = (await pgrepPids(seams, DEV_APP_ANCHOR))[0];
+    devPid = (await pgrepPids(seams, devAppAnchor(seams.brand)))[0];
     if (!devPid) problems.push("dev app has no running pid");
 
     const daemonStatus = await seams.exec(["rt", "daemon", "status", "--json"]);
@@ -849,7 +850,7 @@ export async function runUpdateMachine(seams: UpdateMachineSeams, options: Updat
 
   if (options.verifyOnly) {
     const sha = await resolveCommit(seams, tag);
-    const devNotRunning = (await pgrepPids(seams, DEV_APP_ANCHOR)).length === 0;
+    const devNotRunning = (await pgrepPids(seams, devAppAnchor(seams.brand))).length === 0;
     const result = await runVerifyLeg(seams, { tag, ver, sha }, null, devNotRunning);
     return { tag, legs: [result], haltedAfter: null, ok: result.status === "ok" };
   }
@@ -902,7 +903,7 @@ export async function runUpdateMachine(seams: UpdateMachineSeams, options: Updat
 
   await runGatedLeg("prod-app", PROD_APP_LABEL, () => runProdAppLeg(seams, ctx));
   // Read here, not in the dev-bundle leg: a declined or failed one never reaches its own pgrep.
-  let devNotRunning = (await pgrepPids(seams, DEV_APP_ANCHOR)).length === 0;
+  let devNotRunning = (await pgrepPids(seams, devAppAnchor(seams.brand))).length === 0;
   await runGatedLeg("dev-bundle", DEV_BUNDLE_LABEL, () => runDevBundleLeg(seams, ctx, () => { devNotRunning = true; }, true));
   const publishBlocker = notary.kind !== "ready"
     ? notaryBlocker(notary, seams.notaryProfile)

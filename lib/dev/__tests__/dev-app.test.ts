@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { fakeProbes } from "../../setup/__tests__/fakes.ts";
 import { chooseDevRelease, devReleaseCandidates, expectedSha, installDevAppFromRelease, readInstalledDevApp } from "../dev-app.ts";
+import { brand } from "../../../packages/brand/src/index.ts";
+import { fixtureBrand } from "../../../packages/brand/test/fixture.ts";
+
+const two = fixtureBrand({ nextNames: ["other"] });
+const DEV_APP = `${brand.name}-dev.app`;
 
 const rel = (tag: string, assets: string[], extra: object = {}) => ({
   tag_name: tag,
@@ -25,6 +30,17 @@ describe("devReleaseCandidates", () => {
     expect(devReleaseCandidates(JSON.stringify([rel("v2.22.0", ["other-dev-2.22.0.zip", "SHA256SUMS"])]))).toEqual([]);
   });
 
+});
+
+describe("devReleaseCandidates under a brand with a next name", () => {
+  test("a release published under another of the product's names keeps its own dev zip name", async () => {
+    const json = JSON.stringify([rel("v2.22.0", ["other-dev-2.22.0.zip", "SHA256SUMS"])]);
+    const [release] = devReleaseCandidates(json, two);
+    expect(release).toMatchObject({ version: "2.22.0", zipName: "other-dev-2.22.0.zip", zipUrl: "https://dl/v2.22.0/other-dev-2.22.0.zip" });
+    const p = fakeProbes({ fetch: async () => ({ status: 200, headers: {}, body: "ddd  other-dev-2.22.0.zip\n" }) });
+    expect(await chooseDevRelease(p, [release!])).toMatchObject({ sha: "ddd" });
+    expect(devReleaseCandidates(json)).toEqual([]);
+  });
 });
 
 describe("expectedSha", () => {
@@ -71,6 +87,17 @@ describe("readInstalledDevApp", () => {
   });
   test("not installed is null", async () => {
     expect(await readInstalledDevApp(fakeProbes())).toBeNull();
+  });
+  test("reads the dev app installed as other-dev.app, under a brand with that next name", async () => {
+    const p = Object.assign(
+      fakeProbes({
+        files: { "/Applications/other-dev.app/Contents/Info.plist": "" },
+        dirs: { "/Applications/other-dev.app": ["Contents"] },
+        exec: (argv) => (argv.includes("/Applications/other-dev.app/Contents/Info.plist") && argv.includes("CFBundleShortVersionString") ? { code: 0, stdout: "2.23.0\n", stderr: "" } : { code: 1, stdout: "", stderr: "" }),
+      }),
+      { brand: two },
+    );
+    expect(await readInstalledDevApp(p)).toEqual({ version: "2.23.0", releaseBuild: false });
   });
 });
 
@@ -132,6 +159,31 @@ describe("installDevAppFromRelease", () => {
     expect(p.calls.exec).not.toContainEqual(directCopy);
     expect(swaps).toContain("ditto /scratch/unpacked/mattstack-dev.app /Applications/mattstack-dev.app");
   });
+  describe("under a brand with a next name", () => {
+    const withTwo = (opts: Parameters<typeof fakeProbes>[0]) => Object.assign(fakeProbes(opts), { brand: two });
+
+    test("a zip holding other-dev.app goes to the default path when no dev app is installed", async () => {
+      const p = withTwo({ files: { "/scratch/unpacked/other-dev.app/Contents/Info.plist": "" }, exec: shaOk });
+      const { s } = swapSeams(p);
+      expect(await installDevAppFromRelease(s as never, chosen)).toEqual({ swapped: false, relaunchedPid: null });
+      expect(p.calls.exec).toContainEqual(["ditto", "/scratch/unpacked/other-dev.app", `/Applications/${DEV_APP}`]);
+    });
+    test("a zip holding the current name is swapped over the other-dev.app on disk, never beside it", async () => {
+      const p = withTwo({ files: { [`/scratch/unpacked/${DEV_APP}/Contents/Info.plist`]: "" }, dirs: { "/Applications/other-dev.app": ["Contents"] }, exec: shaOk });
+      const { s, swaps } = swapSeams(p);
+      expect(await installDevAppFromRelease(s as never, chosen)).toEqual({ swapped: true, relaunchedPid: null });
+      expect(swaps).toContain(`ditto /scratch/unpacked/${DEV_APP} /Applications/other-dev.app`);
+      expect(swaps.some((c) => c.endsWith(` /Applications/${DEV_APP}`))).toBe(false);
+      expect(p.calls.exec.some((a) => a[0] === "ditto" && a[2] === `/Applications/${DEV_APP}`)).toBe(false);
+    });
+    test("a zip holding both names installs other-dev.app", async () => {
+      const p = withTwo({ files: { "/scratch/unpacked/other-dev.app/Contents/Info.plist": "", [`/scratch/unpacked/${DEV_APP}/Contents/Info.plist`]: "" }, exec: shaOk });
+      const { s } = swapSeams(p);
+      await installDevAppFromRelease(s as never, chosen);
+      expect(p.calls.exec).toContainEqual(["ditto", "/scratch/unpacked/other-dev.app", `/Applications/${DEV_APP}`]);
+    });
+  });
+
   test("a zip holding neither name is incomplete", async () => {
     const p = fakeProbes({ files: { "/scratch/unpacked/other.app/Contents/Info.plist": "" }, exec: shaOk });
     const { s } = swapSeams(p);

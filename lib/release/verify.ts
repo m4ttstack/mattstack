@@ -9,7 +9,7 @@
  */
 import type { RunResult } from "../subprocess.ts";
 import type { RowStatus as PreflightRowStatus } from "./preflight.ts";
-import { brand } from "../../packages/brand/src/index.ts";
+import { brand, type Brand } from "../../packages/brand/src/index.ts";
 
 export type VerifyRowStatus = PreflightRowStatus | "pending";
 
@@ -44,6 +44,8 @@ export interface VerifySeams {
   fetchJson(url: string): Promise<unknown>;
   now(): number;
   sleep(ms: number): Promise<void>;
+  /** The names a release's assets may carry; the live brand when absent. */
+  brand?: Brand;
 }
 
 export interface ReleaseData {
@@ -66,9 +68,9 @@ const FIND_RUN_ATTEMPTS = 12;
 const LATEST_PROPAGATION_WINDOW_MS = 20 * 60 * 1000;
 
 /** A release names its disk image and zip under the product name it shipped with, so any of the product's names counts. */
-export function requiredAssetNames(tag: string, present: ReadonlySet<string> = new Set()): string[] {
+export function requiredAssetNames(tag: string, present: ReadonlySet<string> = new Set(), b: Brand = brand): string[] {
   const ver = tag.replace(/^v/, "");
-  const named = (ext: string) => brand.allNames.map((n) => `${n}-${ver}.${ext}`).find((n) => present.has(n)) ?? `${brand.name}-${ver}.${ext}`;
+  const named = (ext: string) => b.allNames.map((n) => `${n}-${ver}.${ext}`).find((n) => present.has(n)) ?? `${b.name}-${ver}.${ext}`;
   return [named("dmg"), named("zip"), "appcast.xml", "SHA256SUMS"];
 }
 
@@ -225,11 +227,11 @@ export async function checkReleaseBody(seams: VerifySeams, tag: string, data: Re
   }
 }
 
-export function checkReleaseAssets(tag: string, data: ReleaseData): VerifyRow {
+export function checkReleaseAssets(tag: string, data: ReleaseData, b?: Brand): VerifyRow {
   const id = "release-assets";
   const label = "release assets";
   const present = new Set((data.assets ?? []).map((a) => a.name));
-  const required = requiredAssetNames(tag, present);
+  const required = requiredAssetNames(tag, present, b);
   const missing = required.filter((n) => !present.has(n));
   if (missing.length === 0) return { id, label, status: "ok", detail: `all four assets attached: ${required.join(", ")}` };
   return { id, label, status: "stale", detail: `missing assets: ${missing.join(", ")}. The rt:mattstack-release skill finishes them by hand.` };
@@ -256,7 +258,7 @@ export async function checkLatest(seams: VerifySeams, tag: string, releaseData: 
   }
 
   const present = new Set((latest.assets ?? []).map((a) => a.name));
-  const required = requiredAssetNames(tag, present);
+  const required = requiredAssetNames(tag, present, seams.brand);
   const missing = required.filter((n) => !present.has(n));
 
   // The endpoint already resolves to the right tag: any remaining gap is a
@@ -330,7 +332,7 @@ export async function runVerify(seams: VerifySeams, opts: VerifyOptions = {}): P
   }
 
   rows.push(await checkReleaseBody(seams, tag, release.data));
-  rows.push(checkReleaseAssets(tag, release.data));
+  rows.push(checkReleaseAssets(tag, release.data, seams.brand));
   rows.push(checkReleaseState(release.data));
   if (!opts.skipLatest) rows.push(await checkLatest(seams, tag, release.data));
 

@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { brand } from "../../../packages/brand/src/index.ts";
+import { fixtureBrand } from "../../../packages/brand/test/fixture.ts";
 import {
   requiredAssetNames,
   resolveTag,
@@ -41,6 +43,12 @@ const RELEASE: ReleaseData = {
 };
 
 describe("requiredAssetNames", () => {
+  test("a release published under another of the product's names counts its own disk image and zip", () => {
+    const present = new Set(["other-2.10.2.dmg", "other-2.10.2.zip", "appcast.xml", "SHA256SUMS"]);
+    expect(requiredAssetNames("v2.10.2", present, fixtureBrand({ nextNames: ["other"] }))).toEqual([...present]);
+    expect(requiredAssetNames("v2.10.2", present)).toEqual([`${brand.name}-2.10.2.dmg`, `${brand.name}-2.10.2.zip`, "appcast.xml", "SHA256SUMS"]);
+  });
+
   test("derives the four asset names from a tag", () => {
     expect(requiredAssetNames("v2.10.2")).toEqual([
       "mattstack-2.10.2.dmg",

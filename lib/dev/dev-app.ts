@@ -1,9 +1,9 @@
 import { join } from "path";
 import { UserActionableError } from "../errors.ts";
 import { DEV_APP_PATH, swapDevApp, type AppSwapSeams } from "../release/app-swap.ts";
-import { DEV_TRAY_APP_BUNDLES, devTrayAppPath, installedTrayAppPath } from "../rt-paths.ts";
+import { DEV_TRAY_APP_BUNDLE, installedTrayAppPath, trayBundleNames } from "../rt-paths.ts";
 import type { Probes } from "../setup/probes.ts";
-import { brand } from "../../packages/brand/src/index.ts";
+import { brand, type Brand } from "../../packages/brand/src/index.ts";
 
 export const DEV_RELEASE_REPO = brand.repoSlug;
 
@@ -23,7 +23,7 @@ interface ApiRelease {
   assets?: { name?: string; browser_download_url?: string }[];
 }
 
-export function devReleaseCandidates(releasesJson: string): DevRelease[] {
+export function devReleaseCandidates(releasesJson: string, b: Brand = brand): DevRelease[] {
   let list: ApiRelease[];
   try {
     const parsed = JSON.parse(releasesJson);
@@ -35,7 +35,7 @@ export function devReleaseCandidates(releasesJson: string): DevRelease[] {
   for (const r of list) {
     if (r.draft || r.prerelease || typeof r.tag_name !== "string") continue;
     const version = r.tag_name.replace(/^v/, "");
-    const names = brand.allDevNames.map((n) => `${n}-${version}.zip`);
+    const names = b.allDevNames.map((n) => `${n}-${version}.zip`);
     const zip = names.map((name) => r.assets?.find((a) => a.name === name)).find((a) => a?.browser_download_url);
     const sums = r.assets?.find((a) => a.name === "SHA256SUMS");
     if (!zip?.name || !zip.browser_download_url || !sums?.browser_download_url) continue;
@@ -75,7 +75,10 @@ export interface InstalledDevApp {
   releaseBuild: boolean;
 }
 
-export async function readInstalledDevApp(p: Probes, appPath: string = devTrayAppPath(p.exists)): Promise<InstalledDevApp | null> {
+export async function readInstalledDevApp(
+  p: Probes,
+  appPath: string = installedTrayAppPath("dev", p.exists, p.brand) ?? join("/Applications", DEV_TRAY_APP_BUNDLE),
+): Promise<InstalledDevApp | null> {
   const plist = join(appPath, "Contents", "Info.plist");
   if (!p.exists(plist)) return null;
   const read = (key: string) => p.exec(["plutil", "-extract", key, "raw", "-o", "-", plist], { timeoutMs: 5000 });
@@ -118,14 +121,14 @@ export async function installDevAppFromRelease(
   const unpacked = join(scratch, "unpacked");
   const unzip = await p.exec(["ditto", "-x", "-k", zip, unpacked], { timeoutMs: 120_000 });
   if (unzip.code !== 0) throw new UserActionableError("dev-zip-unpack", "rt could not unpack the dev app", {}, { log: unzip.stderr });
-  const app = DEV_TRAY_APP_BUNDLES.map((name) => join(unpacked, name)).find((path) => p.exists(join(path, "Contents", "Info.plist")));
+  const app = trayBundleNames("dev", p.brand).map((name) => join(unpacked, name)).find((path) => p.exists(join(path, "Contents", "Info.plist")));
   if (!app) {
     throw new UserActionableError("dev-zip-unpack", "The downloaded dev app is incomplete", {}, { why: "rt did not install it. Tell the maintainers." });
   }
 
   // ditto onto an existing bundle merges into it, so anything already there,
   // readable or not, is swapped, over whichever name is on disk.
-  const dest = installedTrayAppPath("dev", p.exists);
+  const dest = installedTrayAppPath("dev", p.exists, p.brand);
   if (!dest) {
     const copy = await p.exec(["ditto", app, DEV_APP_PATH], { timeoutMs: 120_000 });
     if (copy.code !== 0) throw new UserActionableError("dev-app-swap", "Copying the dev app into Applications failed", {}, { log: copy.stderr || copy.stdout });

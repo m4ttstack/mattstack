@@ -229,6 +229,25 @@ describe("runPostInstall — legacy migration sweep", () => {
     expect(mattstackBootoutIdx).toBeLessThan(rmIdx);
   }, 20_000);
 
+  test("real install at ~/Applications/other.app: removes only the stale ~/Applications/mattstack.app", async () => {
+    const other = join(HOME, "Applications", "other.app");
+    mkdirSync(STALE_MATTSTACK, { recursive: true });
+    mkdirSync(other, { recursive: true });
+    setUpFakes();
+
+    try {
+      await runPostInstall([], { bundleRoot: other, applyDeps: fakeApplyDeps() });
+
+      const rms = readLog().filter((l) => l.startsWith("rm "));
+      expect(rms).toHaveLength(1);
+      expect(rms[0]).toContain(STALE_MATTSTACK);
+      expect(existsSync(STALE_MATTSTACK)).toBe(false);
+      expect(existsSync(other)).toBe(true);
+    } finally {
+      rmSync(other, { recursive: true, force: true });
+    }
+  }, 20_000);
+
   test("root === the stale path itself: nothing stale to sweep, only the unconditional bootout fires", async () => {
     mkdirSync(STALE_MATTSTACK, { recursive: true });
     setUpFakes();
