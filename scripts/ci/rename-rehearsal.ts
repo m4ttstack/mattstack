@@ -101,6 +101,8 @@ export function copyTree(src: string, dest: string): void {
     }
     const to = join(dest, rel);
     mkdirSync(dirname(to), { recursive: true });
+    // The copy is a checkout already: copying onto one of its symlinks would write through it.
+    rmSync(to, { force: true });
     if (st.isSymbolicLink()) symlinkSync(readlinkSync(from), to);
     else if (st.isFile()) copyFileSync(from, to);
   }

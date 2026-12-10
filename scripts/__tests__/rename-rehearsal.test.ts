@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { childEnv } from "../../lib/subprocess.ts";
@@ -34,6 +34,26 @@ test("copyTree carries an uncommitted edit and an untracked file, never an ignor
   expect(readFileSync(join(dest, "a.txt"), "utf8")).toBe("edited");
   expect(readFileSync(join(dest, "b.txt"), "utf8")).toBe("new");
   expect(existsSync(join(dest, "node_modules/x"))).toBe(false);
+});
+
+test("copyTree lays the tree over a checkout: replaces files and symlinks, never writes through a link", () => {
+  const src = mkdtempSync(join(tmpdir(), "rehearsal-src-"));
+  const dest = mkdtempSync(join(tmpdir(), "rehearsal-dest-"));
+  dirs.push(src, dest);
+  git(src, "init", "-q");
+  writeFileSync(join(src, "target.txt"), "target");
+  symlinkSync("target.txt", join(src, "link"));
+  writeFileSync(join(src, "a.txt"), "edited");
+  writeFileSync(join(dest, "target.txt"), "old target");
+  symlinkSync("target.txt", join(dest, "link"));
+  symlinkSync("target.txt", join(dest, "a.txt"));
+
+  copyTree(src, dest);
+
+  expect(readlinkSync(join(dest, "link"))).toBe("target.txt");
+  expect(lstatSync(join(dest, "a.txt")).isSymbolicLink()).toBe(false);
+  expect(readFileSync(join(dest, "a.txt"), "utf8")).toBe("edited");
+  expect(readFileSync(join(dest, "target.txt"), "utf8")).toBe("target");
 });
 
 test("every suite the spec names has steps", () => {
