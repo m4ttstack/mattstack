@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 
+import { brand } from '@mattstack/brand/names';
 import fixture from '../../test/fixture/status.json' with { type: 'json' };
 import {
   addPayload,
@@ -212,7 +213,7 @@ test("sections: mattstack-managed apps get their own titled section above 'your 
   const out = sections(makeData({ apps: [mine, product] }));
   expect(out[0]).toEqual({
     key: 'mattstack',
-    title: 'mattstack',
+    title: brand.displayName,
     rows: [product],
   });
   expect(out[1]).toEqual({ key: 'apps', title: 'your apps', rows: [mine] });

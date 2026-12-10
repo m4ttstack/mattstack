@@ -3,6 +3,8 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { expect, test } from 'bun:test';
 
+import { brand } from '@mattstack/brand/names';
+
 function scratch(): string {
   const dir = mkdtempSync(join(tmpdir(), 'applyman-'));
   process.env.LOCAL_STATE_DIR = dir;
@@ -513,7 +515,7 @@ test('with no self record on a machine the mattstack app owns, the refusal never
   });
   const error = String((r.body as { error?: unknown }).error);
   expect(r.status).toBe(400);
-  expect(error).toContain('mattstack app');
+  expect(error).toContain(`${brand.displayName} app`);
   expect(error).not.toContain('run deck setup');
   expect(getRecord('deck')).toBeUndefined();
 });

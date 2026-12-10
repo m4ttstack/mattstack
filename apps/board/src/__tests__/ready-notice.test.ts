@@ -4,6 +4,7 @@ import { join } from 'path';
 import type { Database } from 'bun:sqlite';
 import { afterEach, describe, expect, test } from 'bun:test';
 
+import { brand } from '@mattstack/brand/names';
 import { ASK_HISTORY_MS } from '../peer/ask-inbox.ts';
 import {
   parseReadyNoticePayload,
@@ -147,7 +148,7 @@ describe('sendReadyNotice', () => {
     const { db, sent, deps } = setup({ enrolled: [] });
     expect(sendReadyNotice(MR, deps)).toEqual({
       ok: true,
-      note: 'no teammates on mattstack',
+      note: `no teammates on ${brand.displayName}`,
     });
     expect(sent).toHaveLength(0);
     expect(readSentReadyNotice(MR.webUrl, db)).toBeNull();

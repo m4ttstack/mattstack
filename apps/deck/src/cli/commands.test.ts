@@ -3,6 +3,7 @@ import { tmpdir } from 'os';
 import { join, relative } from 'path';
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 
+import { brand } from '@mattstack/brand/names';
 import { configInit } from './config-init.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'local-cli-'));
@@ -86,7 +87,7 @@ test('remove on a managed record prints the escape hatch and exits 1', async () 
   });
   const r = io();
   expect(await runCommand(['remove', 't-rt'], r)).toBe(1);
-  expect(r.lines.join('\n')).toContain('Managed by mattstack');
+  expect(r.lines.join('\n')).toContain(`Managed by ${brand.displayName}`);
   const f = io();
   expect(await runCommand(['remove', 't-rt', '--force'], f)).toBe(0);
 });

@@ -3,6 +3,8 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test';
 
+import { brand } from '@mattstack/brand/names';
+
 const dir = mkdtempSync(join(tmpdir(), 'local-api-remote-'));
 process.env.LOCAL_REGISTRY_PATH = join(dir, 'registry.json');
 process.env.LOCAL_STATE_DIR = dir;
@@ -207,7 +209,7 @@ test('turning remote on is refused for a mattstack app', async () => {
   const res = await post('/api/v1/apps/owned-remote/remote', { enabled: true });
   expect(res.status).toBe(409);
   expect(await res.json()).toEqual({
-    error: 'mattstack apps cannot be public',
+    error: `${brand.displayName} apps cannot be public`,
   });
   expect(getRecord('owned-remote')?.remote).toBeUndefined();
 });

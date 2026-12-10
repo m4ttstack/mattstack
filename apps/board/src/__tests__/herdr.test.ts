@@ -11,6 +11,7 @@ import { homedir, tmpdir } from 'os';
 import { dirname, join } from 'path';
 import { describe, expect, test } from 'bun:test';
 
+import { brand } from '@mattstack/brand/names';
 import { HEADER_COMMENT } from '../../../../lib/skills/compile.ts';
 import { huskFor } from '../../../../lib/skills/husk.ts';
 import type { AgentIo } from '../agent-launch.ts';
@@ -998,7 +999,7 @@ describe('launchLegacyResume (pre-rt-agent sessionId resume, over HerdrRunner)',
         async () => ({ ok: true, data: { state: 'not-installed' } })
       )
     ).rejects.toThrow(
-      "herdr isn't installed. Open mattstack Setup to install it"
+      `herdr isn't installed. Open ${brand.displayName} Setup to install it`
     );
     expect(calls).toEqual([]);
   });

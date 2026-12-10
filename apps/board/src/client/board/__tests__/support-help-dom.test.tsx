@@ -3,6 +3,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, expect, test } from 'bun:test';
 import { createRoot, type Root } from 'react-dom/client';
 
+import { brand } from '@mattstack/brand/names';
 import type { SupportRead } from '../../../support.ts';
 import { HelpButton } from '../support/HelpButton.tsx';
 import type { HelpRequest } from '../support/support-model.ts';
@@ -151,7 +152,7 @@ test('the form shows who answers and what goes with it, and sends only what is l
   await React.act(async () => help!.askAbout(MR));
   await settle();
   expect(text()).toContain("Alex's Mac answers in Slack");
-  expect(text()).toContain("Goes through mattstack's relay");
+  expect(text()).toContain(`Goes through ${brand.displayName}'s relay`);
   expect(server.asked.find(a => a.path === '/support/context')!.body).toEqual({
     mr: { url: MR.url, state: MR.state },
   });
