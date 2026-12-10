@@ -3,6 +3,7 @@ import { execFileSync } from "child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { dirname, join } from "path";
+import { brand } from "../../packages/brand/src/index.ts";
 import { orgDir } from "../../lib/rt-paths.ts";
 import { shellQuote } from "../../lib/team/org-branch.ts";
 import { childEnv } from "../../lib/subprocess.ts";
@@ -120,7 +121,7 @@ test("--write pushes a data branch of exactly the org's paths and commits the po
   expect(files("main").sort()).toEqual([".gitignore", "apps/web/index.ts", MARKER]);
   expect(show("main", "apps/web/index.ts")).toBe("export const web = 1;\n");
   expect(marker("main")).toEqual({ role: "org", org: "acme", layout: 4, dataBranch: "mattstack" });
-  expect(remote("log", "-1", "--format=%s", "main").trim()).toBe("mattstack: org data lives on the mattstack branch");
+  expect(remote("log", "-1", "--format=%s", "main").trim()).toBe(`${brand.name}: org data lives on the mattstack branch`);
   expect(remote("rev-parse", "main~1").trim()).toBe(mainBefore);
 
   expect(state(dir)).toBe(before);
@@ -197,7 +198,7 @@ exit 0
   expect(show("mattstack", ORG_STORE)).toContain("late");
   expect(remote("log", "--format=%s", "mattstack").trim().split("\n")).toEqual(["org data: carry changes made on main", "org data moves to its own branch"]);
   expect(files("main").sort()).toEqual([".gitignore", "apps/web/index.ts", MARKER]);
-  expect(remote("log", "-2", "--format=%s", "main").trim().split("\n")).toEqual(["mattstack: org data lives on the mattstack branch", "late edit"]);
+  expect(remote("log", "-2", "--format=%s", "main").trim().split("\n")).toEqual([`${brand.name}: org data lives on the mattstack branch`, "late edit"]);
 });
 
 test("--no-pointer --data-branch pushes only the trial branch and leaves main alone", () => {

@@ -3,6 +3,7 @@ import { execFileSync } from "child_process";
 import { chmodSync, cpSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { dirname, join } from "path";
+import { brand } from "../../packages/brand/src/index.ts";
 import { parse } from "jsonc-parser";
 import { machineSettingsPath, orgDir } from "../../lib/rt-paths.ts";
 import { childEnv } from "../../lib/subprocess.ts";
@@ -143,7 +144,7 @@ test("a role: team marker is refused even at layout 2, and nothing changes", () 
   const before = snapshot(dir);
   const result = run(dir, "me", "--write");
   expect(result.exitCode).toBe(2);
-  expect(result.stderr.toString()).toContain("This is not a mattstack org repo");
+  expect(result.stderr.toString()).toContain(`This is not a ${brand.displayName} org repo`);
   expect(result.stderr.toString()).toContain("does not say role: org");
   expect(snapshot(dir)).toBe(before);
 });

@@ -3,6 +3,7 @@ import { spawnSync } from "child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
+import { brand } from "../../packages/brand/src/index.ts";
 import { __resetCapturedFlavor, bundleIdFor, captureProcessFlavor, daemonLabelFor, deckLabelFor, otherFlavor, processFlavor, versionBanner, versionJson } from "../flavor.ts";
 
 describe("versionBanner", () => {
@@ -12,19 +13,19 @@ describe("versionBanner", () => {
     expect(versionBanner("2.14.0", "prod", "prod", where).split("\n")[0]).toBe("rt 2.14.0");
   });
 
-  test("a prod rt names mattstack.app and its binary", () => {
+  test("a prod rt names the prod app and its binary", () => {
     expect(versionBanner("2.14.0", "prod", "prod", where)).toBe(
-      "rt 2.14.0\nprod  mattstack.app · /Applications/mattstack.app/Contents/Helpers/rt",
+      `rt 2.14.0\nprod  ${brand.bundleName("prod")} · /Applications/mattstack.app/Contents/Helpers/rt`,
     );
   });
 
-  test("a dev rt run from source names mattstack-dev.app and the checkout", () => {
-    expect(versionBanner("dev", "dev", "dev", where)).toBe("rt dev\ndev  mattstack-dev.app · /src/mattstack");
+  test("a dev rt run from source names the dev app and the checkout", () => {
+    expect(versionBanner("dev", "dev", "dev", where)).toBe(`rt dev\ndev  ${brand.bundleName("dev")} · /src/mattstack`);
   });
 
   test("a compiled rt launched as dev names its binary, not a checkout", () => {
     expect(versionBanner("2.14.0", "dev", "prod", where)).toBe(
-      "rt 2.14.0\ndev  mattstack-dev.app · /Applications/mattstack.app/Contents/Helpers/rt",
+      `rt 2.14.0\ndev  ${brand.bundleName("dev")} · /Applications/mattstack.app/Contents/Helpers/rt`,
     );
   });
 });

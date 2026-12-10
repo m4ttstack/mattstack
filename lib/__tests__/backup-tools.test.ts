@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
+import { brand } from "../../packages/brand/src/index.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 import { __test__ as bundleLayoutTest, DEPS_LOCK_BUNDLE_PATH, HELPERS_DIR } from "../bundle-layout.ts";
 import { setSetting } from "../settings/write.ts";
 import { BACKUP_TOOLS, findBackupTool, requireBackupTool } from "../state/backup-tools.ts";
@@ -95,7 +97,7 @@ describe("backup tool resolution", () => {
   });
 
   test("requireBackupTool names the tool and both remedies", () => {
-    expect(() => requireBackupTool("git-lfs", () => null)).toThrow(/git-lfs not found.*mattstack\.app.*reinstall the app/s);
+    expect(() => requireBackupTool("git-lfs", () => null)).toThrow(new RegExp(`git-lfs not found.*${brand.bundleName("prod").replace(/\./g, "\\.")}.*reinstall the app`, "s"));
   });
 
   test("requireBackupTool returns the bundled path when there is one", () => {

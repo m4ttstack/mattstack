@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { join } from "path";
+import { brand } from "../../packages/brand/src/index.ts";
 import { childEnv } from "../../lib/subprocess.ts";
 import { dataBranchWorld } from "../../lib/team/__tests__/data-branch-world.ts";
 import { cleanupOrgWorlds } from "../../lib/team/__tests__/org-world.ts";
@@ -40,7 +41,7 @@ describe("phase 1: add the root pointer", () => {
     expect(root).toContain("Never delete it or merge it into main.");
     expect(parseMarker(root)).toEqual({ kind: "org", org: "acme", layout: 4, dataBranch: "mattstack" });
     const subject = w.atOrigin("log", "-1", "--format=%s", "main").trim();
-    expect(subject).toBe("mattstack: point at the org's data from .mattstack.jsonc");
+    expect(subject).toBe(`${brand.name}: point at the org's data from .mattstack.jsonc`);
     expect(subject).not.toMatch(/[A-Z]+-\d+/);
   });
 

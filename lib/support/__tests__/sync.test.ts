@@ -11,6 +11,7 @@ import { fakeSealedWorld } from "../../team/__tests__/fake-sealed-text.ts";
 import { supportBinding, supportMac } from "../proof.ts";
 import type { SupportRelay } from "../relay.ts";
 import { createSupportSync, PROOF_SETTLE_MS, STRANGER_SETTLE_MS, signDraft, type RequestBody, type StatusBody, type SyncDeps } from "../sync.ts";
+import { brand } from "../../../packages/brand/src/index.ts";
 
 const KEY = Buffer.alloc(32, 1).toString("base64");
 const OLD = Buffer.alloc(32, 2).toString("base64");
@@ -354,7 +355,7 @@ describe("pulling requests", () => {
     expect(pendingStatuses(db)).toHaveLength(bad.length);
     const told = pendingStatuses(db)[0]!;
     expect(told).toMatchObject({ id: "r0:failed", to: "ada" });
-    expect(JSON.parse(told.body)).toEqual({ requestId: "r0", state: "failed", at: clock, reason: "the host's mattstack could not read your request" });
+    expect(JSON.parse(told.body)).toEqual({ requestId: "r0", state: "failed", at: clock, reason: `the host's ${brand.displayName} could not read your request` });
   });
 
   test("a request that was never sealed is answered failed", async () => {
@@ -362,7 +363,7 @@ describe("pulling requests", () => {
     await sync().pull("request");
     expect(acked).toHaveLength(5);
     expect(listRequests("in", undefined, db)).toEqual([]);
-    expect(JSON.parse(pendingStatuses(db)[2]!.body)).toMatchObject({ requestId: "r2", state: "failed", reason: "the host's mattstack could not read your request" });
+    expect(JSON.parse(pendingStatuses(db)[2]!.body)).toMatchObject({ requestId: "r2", state: "failed", reason: `the host's ${brand.displayName} could not read your request` });
     expect(world.state.opened).toBe(0);
   });
 

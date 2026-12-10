@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "path";
+import { brand } from "../../packages/brand/src/index.ts";
 import { childEnv } from "../../lib/subprocess.ts";
 
 const ROOT = join(import.meta.dir, "..", "..");
@@ -14,13 +15,13 @@ function source(flavor: string, print: string, env = childEnv()) {
 
 test("rt-tray/brand-env.sh dev sets the bundle, display and feed from the brand", () => {
   expect(source("dev", 'printf "%s|%s|%s" "$BUNDLE_NAME" "$DISPLAY_NAME" "$SU_FEED_URL"').out).toBe(
-    "mattstack-dev|mattstack-dev|https://github.com/m4ttstack/mattstack/releases/latest/download/appcast.xml"
+    `${brand.devName}|${brand.devName}|${brand.feedUrl}`
   );
 });
 
 test("rt-tray/brand-env.sh prod sets the bundle, display name and every URL scheme", () => {
   expect(source("prod", 'printf "%s|%s|%s" "$BUNDLE_NAME" "$DISPLAY_NAME" "$URL_SCHEMES"').out).toBe(
-    "mattstack|mattstack|mattstack"
+    `${brand.name}|${brand.displayName}|${brand.allNames.join("\n")}`
   );
 });
 
@@ -61,7 +62,7 @@ test("rt-tray/brand-env.sh fails loudly when a field comes back empty", () => {
 
 test("rt-tray/brand-env.sh reads every name in one bun run", () => {
   const { env, log } = stubBun(`exec "${process.execPath}" "$@"`);
-  expect(source("dev", 'printf "%s" "$BUNDLE_NAME"', env).out).toBe("mattstack-dev");
+  expect(source("dev", 'printf "%s" "$BUNDLE_NAME"', env).out).toBe(brand.devName);
   expect(readFileSync(log, "utf8").trim().split("\n")).toHaveLength(1);
 });
 

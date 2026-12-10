@@ -2,6 +2,7 @@ import { expect, setDefaultTimeout, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { brand } from "../../../packages/brand/src/index.ts";
 import { personalSkillsDir } from "../../../lib/skills/writing-style-sources.ts";
 import { SOLO_GITHUB_NOTE, SOLO_GITLAB_NOTE } from "../../../lib/setup/validators/accounts.ts";
 
@@ -619,8 +620,8 @@ test("the solo connect screen draws GitHub and GitLab, both optional, then Claud
   const connect = async () => (await form(dir, "connect", "solo")).sections.connect!;
   const rows = await connect();
   expect(rows.map((r) => [r.id, r.title, r.subtext, r.optional])).toEqual([
-    ["forge", "GitHub", "Optional. Lets mattstack open PRs", true],
-    ["forge.gitlab", "GitLab", "Optional. Lets mattstack open MRs", true],
+    ["forge", "GitHub", `Optional. Lets ${brand.displayName} open PRs`, true],
+    ["forge.gitlab", "GitLab", `Optional. Lets ${brand.displayName} open MRs`, true],
     ["claude", "Claude", "You know, to do agentic stuff.", false],
     ["fast-browser", "Fast Browser", "Optional. Lets agents drive your real Chrome", true],
   ]);

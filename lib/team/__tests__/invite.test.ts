@@ -19,6 +19,7 @@ import { expectNoToken, rtHelperHost } from "./rt-credential-argv.ts";
 import { orgClones, orgToken } from "./org-token-fixtures.ts";
 import { SWITCHBOARD_URL } from "../../../packages/rt-client/src/switchboard.ts";
 import type { setSetting } from "../../settings/write.ts";
+import { brand } from "../../../packages/brand/src/index.ts";
 
 const SLUG = "acme";
 const NOW = new Date("2026-08-22T00:00:00.000Z");
@@ -180,7 +181,7 @@ describe("pasteBlock", () => {
   test("leads with the link and keeps the deep link and the bare code", () => {
     const block = pasteBlock(CODE, { link: `https://mattstack.dev/join#${CODE}`, teamName: "Acme" });
     expect(block).toContain(`https://mattstack.dev/join#${CODE}`);
-    expect(block).toContain(`mattstack://join/${CODE}`);
+    expect(block).toContain(`${brand.name}://join/${CODE}`);
     expect(block).toContain(CODE);
     expect(block).toContain("Acme");
   });
@@ -346,7 +347,7 @@ describe("mintInvite", () => {
       createdAt: NOW.toISOString(),
     });
 
-    expect(result.pasteBlock).toContain("mattstack://join/");
+    expect(result.pasteBlock).toContain(`${brand.name}://join/`);
     expect(result.link).toBe(`https://mattstack.dev/join#${result.code}`);
   });
 

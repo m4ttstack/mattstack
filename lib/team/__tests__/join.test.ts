@@ -27,6 +27,7 @@ import { ORG_CLONE_FOLDERS } from "../org-clone.ts";
 import * as isolation from "../../../packages/rt-client/src/test-isolation.ts";
 import { expectNoToken, rtHelperHost } from "./rt-credential-argv.ts";
 import { orgClones, orgToken } from "./org-token-fixtures.ts";
+import { brand } from "../../../packages/brand/src/index.ts";
 
 const HOME = "/home";
 const ID_HEX = "0102030405060708090a0b0c0d0e0f10";
@@ -2110,7 +2111,7 @@ describe("joinRedeem's relay failure reports what it actually persisted", () => 
 
 describe("one team per machine", () => {
   const TEAMS_DIR = pathJoin(HOME, ".mattstack", "orgs");
-  const REFUSAL = "This Mac is already set up for the globex team, and mattstack supports one team per machine today";
+  const REFUSAL = `This Mac is already set up for the globex team, and ${brand.displayName} supports one team per machine today`;
 
   function zone(slug: string): { dirs: Record<string, string[]>; files: Record<string, string> } {
     return {
@@ -2178,7 +2179,7 @@ describe("join identity and teams", () => {
 
   test("an old pointer is refused before intent or clone writes on dry run, redeem and resume", async () => {
     const old = { ...POINTER, v: 1 } as unknown as InvitePointer;
-    const error = { code: "invite-outdated", message: "That invite was made by an older mattstack. Ask for a new invite." };
+    const error = { code: "invite-outdated", message: `That invite was made by an older ${brand.displayName}. Ask for a new invite.` };
     const p = probes();
     await expect(joinDryRun(p, relayWith(old), CODE)).rejects.toMatchObject(error);
     await expect(joinRedeem(p, relayWith(old), () => NO_SECRETS, { code: CODE }, baseJoinRedeemSeams().seams)).rejects.toMatchObject(error);
