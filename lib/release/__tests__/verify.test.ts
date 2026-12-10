@@ -32,8 +32,8 @@ function seams(overrides: Partial<VerifySeams> = {}): VerifySeams {
 const RELEASE: ReleaseData = {
   body: "notes\n",
   assets: [
-    { name: "mattstack-2.10.2.dmg" },
-    { name: "mattstack-2.10.2.zip" },
+    { name: `${brand.name}-2.10.2.dmg` },
+    { name: `${brand.name}-2.10.2.zip` },
     { name: "appcast.xml" },
     { name: "SHA256SUMS" },
   ],
@@ -51,8 +51,8 @@ describe("requiredAssetNames", () => {
 
   test("derives the four asset names from a tag", () => {
     expect(requiredAssetNames("v2.10.2")).toEqual([
-      "mattstack-2.10.2.dmg",
-      "mattstack-2.10.2.zip",
+      `${brand.name}-2.10.2.dmg`,
+      `${brand.name}-2.10.2.zip`,
       "appcast.xml",
       "SHA256SUMS",
     ]);
@@ -60,7 +60,7 @@ describe("requiredAssetNames", () => {
 
   test("assets under a name outside the brand do not stand in for the brand's", () => {
     const present = new Set(["other-2.10.2.dmg", "other-2.10.2.zip", "appcast.xml", "SHA256SUMS"]);
-    expect(requiredAssetNames("v2.10.2", present)).toEqual(["mattstack-2.10.2.dmg", "mattstack-2.10.2.zip", "appcast.xml", "SHA256SUMS"]);
+    expect(requiredAssetNames("v2.10.2", present)).toEqual([`${brand.name}-2.10.2.dmg`, `${brand.name}-2.10.2.zip`, "appcast.xml", "SHA256SUMS"]);
   });
 });
 
@@ -329,7 +329,7 @@ describe("checkReleaseAssets", () => {
   test("stale listing the missing assets", () => {
     const row = checkReleaseAssets("v2.10.2", { ...RELEASE, assets: [{ name: "appcast.xml" }] });
     expect(row.status).toBe("stale");
-    expect(row.detail).toContain("mattstack-2.10.2.dmg");
+    expect(row.detail).toContain(`${brand.name}-2.10.2.dmg`);
     expect(row.detail).toContain("SHA256SUMS");
   });
 });
@@ -434,7 +434,7 @@ describe("checkLatest", () => {
     expect(row.status).toBe("stale");
     expect(row.detail).not.toContain("not v2.10.2");
     expect(row.detail).toContain("missing");
-    expect(row.detail).toContain("mattstack-2.10.2.dmg");
+    expect(row.detail).toContain(`${brand.name}-2.10.2.dmg`);
   });
 
   test("error when the endpoint fetch throws", async () => {

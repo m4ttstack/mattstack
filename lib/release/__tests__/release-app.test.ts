@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { brand } from "../../../packages/brand/src/index.ts";
 import { bumpPatch, nextPatchTag, noteSubject, notesHash, renderNotes } from "../release-app.ts";
 
 const EM = String.fromCharCode(0x2014);
@@ -47,7 +48,7 @@ describe("notes", () => {
       "- board: serve a setup page (#156)",
       "- board: tidy the header",
       "",
-      "**Full Changelog**: https://github.com/m4ttstack/mattstack/compare/v2.13.1...v2.13.2",
+      `**Full Changelog**: https://github.com/${brand.repoSlug}/compare/v2.13.1...v2.13.2`,
       "",
     ].join("\n"));
   });

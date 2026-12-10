@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { brand } from "../../../packages/brand/src/index.ts";
 import { mergeSums, publishDevApp, type DevPublishSeams } from "../dev-publish.ts";
 
 describe("mergeSums", () => {
@@ -46,9 +47,9 @@ describe("publishDevApp", () => {
       notarize,
       "ditto -c -k --keepParent /w/rt-dev-bundle/rt-tray/mattstack-dev.app /w/mattstack-dev-2.22.0.zip",
       "shasum -a 256 /w/mattstack-dev-2.22.0.zip",
-      "gh release download v2.22.0 --repo m4ttstack/mattstack --pattern SHA256SUMS --dir /w/sums --clobber",
-      "gh release upload v2.22.0 /w/mattstack-dev-2.22.0.zip --repo m4ttstack/mattstack --clobber",
-      "gh release upload v2.22.0 /w/sums/SHA256SUMS --repo m4ttstack/mattstack --clobber",
+      `gh release download v2.22.0 --repo ${brand.repoSlug} --pattern SHA256SUMS --dir /w/sums --clobber`,
+      `gh release upload v2.22.0 /w/mattstack-dev-2.22.0.zip --repo ${brand.repoSlug} --clobber`,
+      `gh release upload v2.22.0 /w/sums/SHA256SUMS --repo ${brand.repoSlug} --clobber`,
     ];
     let at = -1;
     for (const c of order) {

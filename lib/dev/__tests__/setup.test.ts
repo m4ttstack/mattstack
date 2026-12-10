@@ -6,15 +6,17 @@ import { isMattstackRemote } from "../stages.ts";
 import { fixtureBrand } from "../../../packages/brand/test/fixture.ts";
 import { brand } from "../../../packages/brand/src/index.ts";
 
+const PROD_BUNDLE = brand.bundleName("prod");
+const DEV_BUNDLE = brand.bundleName("dev");
 const HOME = "/Users/collab";
 const ROOT = `${HOME}/Documents/GitHub`;
-const CLONE = `${ROOT}/mattstack`;
+const CLONE = `${ROOT}/${brand.repo.name}`;
 const BUN = `${HOME}/.bun/bin/bun`;
 const GO = "/opt/homebrew/bin/go";
-const GH = ["/Applications/mattstack.app/Contents/Helpers/gh"];
+const GH = [`/Applications/${PROD_BUNDLE}/Contents/Helpers/gh`];
 const PINS = { pkg: JSON.stringify({ packageManager: "bun@1.4.2" }), goMod: "go 1.26.5\n" };
 const SHA = "abc123";
-const PLIST = "/Applications/mattstack-dev.app/Contents/Info.plist";
+const PLIST = `/Applications/${DEV_BUNDLE}/Contents/Info.plist`;
 
 /** Records pause() calls so a test can prove every prompt ran with the step off screen. */
 function recordingRunner() {
@@ -58,7 +60,7 @@ interface World {
 }
 
 function world(w: World = {}) {
-  const files: Record<string, string> = { "/usr/bin/git": "", [GO]: "", "/opt/homebrew/bin/node": "", "/scratch/unpacked/mattstack-dev.app/Contents/Info.plist": "" };
+  const files: Record<string, string> = { "/usr/bin/git": "", [GO]: "", "/opt/homebrew/bin/node": "", [`/scratch/unpacked/${DEV_BUNDLE}/Contents/Info.plist`]: "" };
   if (w.bun !== "missing") files[BUN] = "";
   const dirs: Record<string, string[]> = {};
   if (w.clone === "ours" || w.clone === "other") {
@@ -73,7 +75,7 @@ function world(w: World = {}) {
   const swapCalls: string[] = [];
   if (w.installedDevApp) {
     files[PLIST] = "";
-    dirs["/Applications/mattstack-dev.app"] = ["Contents"];
+    dirs[`/Applications/${DEV_BUNDLE}`] = ["Contents"];
   }
   if (w.go === "missing") delete files[GO];
   if (w.stored && !w.storedGone) files[`${w.stored}/cli.ts`] = "";
@@ -110,7 +112,7 @@ function world(w: World = {}) {
       }
       if (a === `plutil -extract CFBundleShortVersionString raw -o - ${PLIST}`) return { code: 0, stdout: `${w.installedDevApp}\n`, stderr: "" };
       if (a === `plutil -extract MSDevReleaseBuild raw -o - ${PLIST}`) return { code: 0, stdout: "true\n", stderr: "" };
-      if (a.includes("api repos/m4ttstack/mattstack/releases")) {
+      if (a.includes(`api repos/${brand.repoSlug}/releases`)) {
         const list = w.noDevZip
           ? []
           : [
@@ -127,7 +129,7 @@ function world(w: World = {}) {
         return { code: 0, stderr: "", stdout: JSON.stringify(list) };
       }
       if (a === `git -C ${CLONE} remote get-url origin`) {
-        return { code: 0, stdout: w.clone === "other" ? "https://github.com/someone/else.git\n" : "https://github.com/m4ttstack/mattstack.git\n", stderr: "" };
+        return { code: 0, stdout: w.clone === "other" ? "https://github.com/someone/else.git\n" : `https://github.com/${brand.repoSlug}.git\n`, stderr: "" };
       }
       if (a.startsWith("shasum")) return { code: 0, stdout: `${SHA}  x\n`, stderr: "" };
       if (a.includes("/usr/bin/open")) {
@@ -178,13 +180,13 @@ describe("runDevSetup", () => {
     const { seams, probes, saved } = world();
     const r = await runDevSetup(seams, runner);
     expect(r.kind).toBe("done");
-    expect(cmds(probes)).toContain(`git clone https://github.com/m4ttstack/mattstack.git ${CLONE}`);
+    expect(cmds(probes)).toContain(`git clone https://github.com/${brand.repoSlug}.git ${CLONE}`);
     expect(cmds(probes)).toContain(`${BUN} install`);
     expect(cmds(probes)).toContain(`${BUN} run ui:build`);
     expect(saved).toEqual([[CLONE, BUN]]);
-    expect(cmds(probes).some((c) => c.includes("/usr/bin/open /Applications/mattstack-dev.app"))).toBe(true);
+    expect(cmds(probes).some((c) => c.includes(`/usr/bin/open /Applications/${DEV_BUNDLE}`))).toBe(true);
     for (const app of ["board", "console", "chat", "boxscore", "deck"]) {
-      expect(cmds(probes)).toContain(`/Applications/mattstack-dev.app/Contents/Helpers/deck register --dir ${CLONE}/apps/${app}`);
+      expect(cmds(probes)).toContain(`/Applications/${DEV_BUNDLE}/Contents/Helpers/deck register --dir ${CLONE}/apps/${app}`);
     }
   });
 
@@ -198,9 +200,9 @@ describe("runDevSetup", () => {
     await runDevSetup(seams, order);
     expect(titles).toEqual([
       "Check your tools",
-      "Check you can push to mattstack",
+      `Check you can push to ${brand.repo.name}`,
       "Find the dev app",
-      "Clone mattstack",
+      `Clone ${brand.repo.name}`,
       "Build your clone",
       "Point rt at your clone",
       "Install the dev app",
@@ -304,7 +306,7 @@ describe("runDevSetup", () => {
     const { seams, probes } = world({ ghLoggedIn: false });
     const { runner: r, paused } = recordingRunner();
     await expect(runDevSetup(seams, r)).rejects.toMatchObject({ code: "dev-gh-login" });
-    expect(paused).toContain("Check you can push to mattstack");
+    expect(paused).toContain(`Check you can push to ${brand.repo.name}`);
     expect(cmds(probes)).toContain(`${GH[0]} auth login --git-protocol https --web`);
   });
 
@@ -341,7 +343,7 @@ describe("runDevSetup", () => {
     const err = await runDevSetup(seams, runner).catch((e) => e);
     expect(installs).toEqual(["go@1.26.5"]);
     expect(err).toMatchObject({ code: "dev-tool-install-failed", message: "go 1.26.5 is still not available" });
-    expect(err.why).toBe("The go installed is 1.26.4, older than the 1.26.5 mattstack needs.");
+    expect(err.why).toBe(`The go installed is 1.26.4, older than the 1.26.5 ${brand.displayName} needs.`);
     expect(err.why).not.toContain("new terminal");
   });
 
@@ -353,7 +355,7 @@ describe("runDevSetup", () => {
 
   test("the dev app never takes over: times out pointing back at prod", async () => {
     const { seams } = world({ takeoverAfterOpen: false });
-    await expect(runDevSetup(seams, runner)).rejects.toMatchObject({ code: "dev-switch-timeout", next: 'open "/Applications/mattstack.app"' });
+    await expect(runDevSetup(seams, runner)).rejects.toMatchObject({ code: "dev-switch-timeout", next: `open "/Applications/${PROD_BUNDLE}"` });
   });
 
 });
@@ -395,7 +397,7 @@ describe("runDevSetup resumes a partial setup", () => {
     const { r, endings } = recording();
     await runDevSetup(seams, r);
     expect(cloned(probes)).toBe(false);
-    expect(endings["Clone mattstack"]).toBe("skipped");
+    expect(endings[`Clone ${brand.repo.name}`]).toBe("skipped");
   });
 
   test("a stored source path that is the clone skips pointing rt at it", async () => {
@@ -423,7 +425,7 @@ describe("runDevSetup resumes a partial setup", () => {
     expect(cmds(probes).some((c) => c.includes("/usr/bin/open"))).toBe(false);
     expect(endings["Switch to the dev app"]).toBe("skipped");
     expect(endings["Serve the apps from your clone"]).toBe("done");
-    expect(cmds(probes)).toContain(`/Applications/mattstack-dev.app/Contents/Helpers/deck register --dir ${CLONE}/apps/board`);
+    expect(cmds(probes)).toContain(`/Applications/${DEV_BUNDLE}/Contents/Helpers/deck register --dir ${CLONE}/apps/board`);
   });
 });
 

@@ -1,10 +1,13 @@
 import { describe, expect, test } from "bun:test";
+import { brand } from "../../../packages/brand/src/index.ts";
 import { fakeProbes } from "../../setup/__tests__/fakes.ts";
 import { createNotifyOnce, runDevAutoUpdate, type DevAutoDeps } from "../auto-update.ts";
 import type { CloneCheck } from "../clone-guards.ts";
 import type { DevSeams, StageRunner } from "../seams.ts";
 
-const CLONE = "/Users/collab/Documents/GitHub/mattstack";
+const PROD_BUNDLE = brand.bundleName("prod");
+const DEV_BUNDLE = brand.bundleName("dev");
+const CLONE = `/Users/collab/Documents/GitHub/${brand.repo.name}`;
 const BUN = "/Users/collab/.bun/bin/bun";
 const GO = "/opt/homebrew/bin/go";
 const runner: StageRunner = async (_t, task) => task({ sub: () => {}, pause: (fn) => fn() });
@@ -34,16 +37,16 @@ function setup(w: World = {}) {
     "/usr/bin/git": "",
     [BUN]: "",
     [GO]: "",
-    "/Applications/mattstack-dev.app/Contents/Info.plist": "",
-    "/scratch/unpacked/mattstack-dev.app/Contents/Info.plist": "",
+    [`/Applications/${DEV_BUNDLE}/Contents/Info.plist`]: "",
+    [`/scratch/unpacked/${DEV_BUNDLE}/Contents/Info.plist`]: "",
   };
-  if (w.noApp) delete files["/Applications/mattstack-dev.app/Contents/Info.plist"];
+  if (w.noApp) delete files[`/Applications/${DEV_BUNDLE}/Contents/Info.plist`];
   const release = w.release ?? "2.23.0";
   const probes = fakeProbes({
     home: "/Users/collab",
     env: { PATH: "/usr/bin" },
     files,
-    dirs: w.noApp ? {} : { "/Applications/mattstack-dev.app": ["Contents"] },
+    dirs: w.noApp ? {} : { [`/Applications/${DEV_BUNDLE}`]: ["Contents"] },
     fetch: async () => ({ status: 200, headers: {}, body: `abc123  mattstack-dev-${release}.zip\n` }),
     exec: (argv) => {
       const a = argv.join(" ");
@@ -58,7 +61,7 @@ function setup(w: World = {}) {
       if (argv[0] === "/bin/sh" && argv[2] === "bun run build") { once("apps"); return { code: w.appBuildFails ? 1 : 0, stdout: "", stderr: "vite failed" }; }
       if (a.includes("CFBundleShortVersionString")) return { code: 0, stdout: `${w.installed ?? "2.22.0"}\n`, stderr: "" };
       if (a.includes("MSDevReleaseBuild")) return w.releaseBuild === false ? { code: 1, stdout: "", stderr: "" } : { code: 0, stdout: "true\n", stderr: "" };
-      if (a.includes("api repos/m4ttstack/mattstack/releases")) {
+      if (a.includes(`api repos/${brand.repoSlug}/releases`)) {
         if (w.githubDown) return { code: 1, stdout: "", stderr: "HTTP 502" };
         if (w.signedOut) return { code: 4, stdout: "", stderr: "To get started with GitHub CLI, please run:  gh auth login" };
         return {
@@ -328,8 +331,8 @@ describe("createNotifyOnce", () => {
     notifyOnce("2.23.0", "dirtyTree", "Your clone has uncommitted changes.");
     notifyOnce("2.23.0", "dirtyTree", "Your clone has uncommitted changes.");
     expect(sent).toEqual([{
-      title: "A mattstack update is waiting",
-      message: "mattstack-dev 2.23.0 is ready. Your clone has uncommitted changes.",
+      title: `A ${brand.displayName} update is waiting`,
+      message: `${brand.devName} 2.23.0 is ready. Your clone has uncommitted changes.`,
       id: "dev_update:2.23.0:dirtyTree",
     }]);
   });
