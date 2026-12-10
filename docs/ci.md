@@ -40,7 +40,7 @@ own changes.
 | e2e | `glitter-pty` | macOS | the paths in `GLITTER_TRIGGERS` (the board's inputs, `e2e.yml`, the scope script) |
 | purity | `purity` | ubuntu | always |
 | timings | `timings` | ubuntu | its own workflow file, or by hand; never a required check |
-| nightly-macos | `unit` (3 shards), `deck-macos`, `deck-dom`, `tray-compile`, `report` | macOS, ubuntu | every night, by hand, or its own workflow file; never a required check |
+| nightly-macos | `unit` (3 shards), `deck-macos`, `deck-dom`, `tray-compile`, `rename-rehearsal`, `report` | macOS, ubuntu | every night, by hand, or its own workflow file; never a required check |
 
 ## The unit shards' modes
 
@@ -113,6 +113,11 @@ gets fixed, never listed.
 Mac shows, in a file not on the list, can reach main and is caught the next
 night. `rt check` still runs a changed file's tests on the developer's Mac. A
 red night opens one issue, and a later red comments on it.
+
+Its `rename-rehearsal` job renames a copy of the tree to an unused brand
+(`Zinnober`, repo `zinnober`) and runs every suite there, so a test that pins
+the product or repo name goes red the next night. Its logs are uploaded when
+it fails; `bun scripts/ci/rename-rehearsal.ts` reproduces it locally.
 
 ## The Mac runner
 

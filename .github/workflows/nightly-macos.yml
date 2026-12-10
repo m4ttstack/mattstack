@@ -115,12 +115,66 @@ jobs:
           TRAY_PACKAGES: ${{ github.workspace }}/.git/tray-swiftpm
         run: scripts/ci/tray-compile.sh
 
+  # Renames a copy of the tree to a brand nobody uses and runs every suite in
+  # it, so a test that pins the product or repo name goes red here rather than
+  # on the day of a real rename. The copy is never pushed, signed or published.
+  rename-rehearsal:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      TMPDIR: ${{ runner.temp }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: ui/go.mod
+          cache-dependency-path: ui/go.sum
+      - name: Install tools
+        run: brew install age zstd git-lfs graphviz
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: cargo-termwright-${{ runner.os }}-${{ runner.arch }}
+      - name: Install Termwright
+        run: |
+          if ! command -v termwright &>/dev/null; then
+            cargo install termwright
+          fi
+      - name: Install Claude Code CLI
+        run: npm install -g @anthropic-ai/claude-code@2.1.322
+      - uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+          restore-keys: playwright-${{ runner.os }}-${{ runner.arch }}-
+      - run: bun install --frozen-lockfile
+      - name: Rename rehearsal
+        run: bun scripts/ci/rename-rehearsal.ts --suites unit,apps,mods,e2e,pty,ui,deck-dom,plugins,vm,swift
+      - name: Upload the rehearsal logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rename-rehearsal-logs
+          path: ${{ runner.temp }}/rehearsal-*/logs/
+
   # A scheduled run's failure only emails whoever last edited this file, and an
   # unseen red defeats the point of the run. A job GitHub cancels while it waits
   # for a runner does not trip failure(), and that run tested nothing.
   report:
-    needs: [unit, deck-macos, deck-dom, tray-compile]
-    if: always() && (needs.unit.result != 'success' || needs.deck-macos.result != 'success' || needs.deck-dom.result != 'success' || needs.tray-compile.result != 'success') && github.event_name == 'schedule'
+    needs: [unit, deck-macos, deck-dom, tray-compile, rename-rehearsal]
+    if: always() && (needs.unit.result != 'success' || needs.deck-macos.result != 'success' || needs.deck-dom.result != 'success' || needs.tray-compile.result != 'success' || needs.rename-rehearsal.result != 'success') && github.event_name == 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -133,11 +187,11 @@ jobs:
           # Kept from when this run was the unit suite alone, so reds keep landing on the open issue.
           TITLE: Nightly macOS unit suite is red
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          RESULT: unit ${{ needs.unit.result }}, deck-macos ${{ needs.deck-macos.result }}, deck-dom ${{ needs.deck-dom.result }}, tray-compile ${{ needs.tray-compile.result }}
+          RESULT: unit ${{ needs.unit.result }}, deck-macos ${{ needs.deck-macos.result }}, deck-dom ${{ needs.deck-dom.result }}, tray-compile ${{ needs.tray-compile.result }}, rename-rehearsal ${{ needs.rename-rehearsal.result }}
         run: |
           number=$(gh issue list --state open --limit 200 --json number,title --jq '.[] | select(.title == env.TITLE) | .number' | head -1)
           if [ -n "$number" ]; then
             gh issue comment "$number" --body "Not green again ($RESULT): $RUN"
           else
-            gh issue create --title "$TITLE" --body "The nightly macOS run ended $RESULT: $RUN"
+            gh issue create --title "$TITLE" --body "The nightly macOS run ended $RESULT: $RUN. A red rename-rehearsal means a test pins the product or repo name: run bun scripts/ci/rename-rehearsal.ts to reproduce."
           fi
