@@ -27,7 +27,7 @@ import { homedir, hostname } from "os";
 import { basename, isAbsolute, join, relative } from "path";
 import { parseIdentity } from "../packages/rt-client/src/settings/identity-codec.ts";
 import { getSetting } from "./settings/resolve.ts";
-import { brand } from "../packages/brand/src/index.ts";
+import { brand, type Brand } from "../packages/brand/src/index.ts";
 
 function home(): string {
   return process.env.HOME ?? homedir();
@@ -375,8 +375,8 @@ export type TrayFlavor = "prod" | "dev";
 export const TRAY_APP_BUNDLES: readonly string[] = brand.allBundleNames("prod");
 export const DEV_TRAY_APP_BUNDLES: readonly string[] = brand.allBundleNames("dev");
 
-export function trayBundleNames(flavor: TrayFlavor): readonly string[] {
-  return flavor === "dev" ? DEV_TRAY_APP_BUNDLES : TRAY_APP_BUNDLES;
+export function trayBundleNames(flavor: TrayFlavor, b: Brand = brand): readonly string[] {
+  return b.allBundleNames(flavor);
 }
 
 /**
@@ -387,13 +387,13 @@ export function trayBundleNames(flavor: TrayFlavor): readonly string[] {
  * must never be handed back as fact. `exists` is injectable so tests never
  * touch the real `/Applications`.
  */
-export function installedTrayAppPath(flavor: TrayFlavor, exists: (path: string) => boolean = existsSync): string | null {
-  return trayAppCandidates(flavor).find((candidate) => exists(candidate)) ?? null;
+export function installedTrayAppPath(flavor: TrayFlavor, exists: (path: string) => boolean = existsSync, b: Brand = brand): string | null {
+  return trayAppCandidates(flavor, b).find((candidate) => exists(candidate)) ?? null;
 }
 
 /** Where `installedTrayAppPath` looks, in order. The updater probes the same list, so both pick the same bundle. */
-export function trayAppCandidates(flavor: TrayFlavor): string[] {
-  const names = trayBundleNames(flavor);
+export function trayAppCandidates(flavor: TrayFlavor, b: Brand = brand): string[] {
+  const names = trayBundleNames(flavor, b);
   const { value } = getSetting<string>("mattstack.appPath");
   // The setting names whichever flavor wrote it; a dev lookup must never be
   // handed the prod bundle just because it exists, or the reverse.
