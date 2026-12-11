@@ -8,10 +8,11 @@
  *
  * It never pushes, publishes or signs with a real identity.
  */
-import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { childEnv } from "../../lib/subprocess.ts";
+import { WORDMARK, WORDMARK_FILES } from "../brand-guard/wordmarks.ts";
 
 export type SuiteId = "unit" | "apps" | "mods" | "e2e" | "pty" | "ui" | "deck-dom" | "plugins" | "vm" | "swift";
 
@@ -48,6 +49,42 @@ const BUILD_RT: string[][] = [
   ],
   ["bash", "-c", "codesign --remove-signature dist/rt; codesign --force --sign - --entitlements scripts/entitlements.plist dist/rt"],
 ];
+
+/** The workspace packages' dist folders are built at install, before the rename, so a rebuild carries the new name into them. */
+export const AFTER_RENAME: string[][] = [["bun", "run", "postinstall"]];
+
+const SELF = "scripts/ci/rename-rehearsal.ts";
+
+/** The split wordmark redrawn to spell `name`, which a person does by hand after a real rename. */
+export function redrawWordmark(text: string, name: string): string {
+  const half = Math.ceil(name.length / 2);
+  return text.replace(WORDMARK, (_m, lead: string, _a, tag: string) => `${lead}${name.slice(0, half)}<${tag}>${name.slice(half)}</${tag}>`);
+}
+
+/**
+ * Allowlist entries for this script's own lines that the copy's guard still
+ * flags: they name the rehearsal's target, which the rename made the brand.
+ */
+export function selfAllowlist(remaining: { file: string; text: string }[]): string[] {
+  return remaining.filter((c) => c.file === SELF).map((c) => `${c.file}:${c.text}`);
+}
+
+/** The hand steps of a rename, done in the copy: redraw the wordmarks and allowlist the rehearsal's own name. */
+function finishRename(copy: string, logs: string): void {
+  const display = run(["bun", "scripts/brand.ts", "get", "displayName"], copy);
+  if (display.code !== 0) throw new Error(`reading the renamed display name failed: ${display.out}`);
+  for (const file of WORDMARK_FILES) {
+    const path = join(copy, file);
+    writeFileSync(path, redrawWordmark(readFileSync(path, "utf8"), display.stdout.trim()));
+  }
+  const guard = run(["bun", "scripts/brand-guard/areas.ts", "--area", "scripts", "--json"], copy);
+  writeFileSync(join(logs, "guard.log"), guard.out);
+  if (guard.code !== 0) throw new Error(`the guard failed in the copy; see ${join(logs, "guard.log")}`);
+  const entries = selfAllowlist((JSON.parse(guard.stdout) as { scripts: { file: string; text: string }[] }).scripts);
+  if (entries.length > 0) {
+    appendFileSync(join(copy, "scripts/brand-guard/allowlist/scripts.txt"), `# the rename rehearsal's own target name, which its rename made the brand\n${entries.join("\n")}\n`);
+  }
+}
 
 export const SUITES: Record<SuiteId, { label: string; steps: string[][]; cwd?: string }> = {
   // CI's unit shards pass the same timeout (checks.yml, unit-halves.sh).
@@ -161,6 +198,12 @@ export async function rehearse(opts: {
       writeFileSync(join(logs, `${label}.log`), r.out);
       if (r.code !== 0) throw new Error(`${label} failed in the copy; see ${join(logs, `${label}.log`)}`);
     }
+    for (const argv of AFTER_RENAME) {
+      const r = run(argv, copy);
+      writeFileSync(join(logs, "rebuild.log"), r.out);
+      if (r.code !== 0) throw new Error(`${argv.join(" ")} failed in the copy; see ${join(logs, "rebuild.log")}`);
+    }
+    finishRename(copy, logs);
     const results: { suite: SuiteId; ok: boolean; log: string }[] = [];
     for (const suite of opts.suites) {
       const { steps, cwd } = SUITES[suite];

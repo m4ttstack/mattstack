@@ -3,7 +3,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { childEnv } from "../../lib/subprocess.ts";
-import { copyTree, parseArgs, SUITES } from "../ci/rename-rehearsal.ts";
+import { AFTER_RENAME, copyTree, parseArgs, redrawWordmark, selfAllowlist, SUITES } from "../ci/rename-rehearsal.ts";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -96,4 +96,22 @@ test("--suites with no suite is refused", () => {
 test("every suite the spec names has steps", () => {
   expect(Object.keys(SUITES).sort()).toEqual(["apps", "deck-dom", "e2e", "mods", "plugins", "pty", "swift", "ui", "unit", "vm"]);
   for (const s of Object.values(SUITES)) expect(s.steps.length).toBeGreaterThan(0);
+});
+
+test("the split wordmark is redrawn to spell the new name, keeping its tags and the space before it", () => {
+  expect(redrawWordmark("<span>matt<em>stack</em></span>", "Zinnober")).toBe("<span>Zinn<em>ober</em></span>");
+  expect(redrawWordmark(">\n        matt<span>stack</span>\n", "Abc")).toBe(">\n        Ab<span>c</span>\n");
+  expect(redrawWordmark("<p>no wordmark</p>", "Zinnober")).toBe("<p>no wordmark</p>");
+});
+
+test("the copy's guard keeps only the rehearsal's own lines that name its rename target", () => {
+  const remaining = [
+    { file: "scripts/ci/rename-rehearsal.ts", line: 186, text: 'let name = "Zinnober";' },
+    { file: "scripts/other.ts", line: 3, text: 'const n = "zinnober";' },
+  ];
+  expect(selfAllowlist(remaining)).toEqual(['scripts/ci/rename-rehearsal.ts:let name = "Zinnober";']);
+});
+
+test("after the rename the workspace packages' dist folders are rebuilt", () => {
+  expect(AFTER_RENAME).toContainEqual(["bun", "run", "postinstall"]);
 });
