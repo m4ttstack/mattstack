@@ -3,7 +3,6 @@ import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync 
 import { tmpdir } from "os";
 import { join } from "path";
 import { brand } from "../../packages/brand/src/index.ts";
-import { brand } from "../../packages/brand/src/index.ts";
 import { __test__ as bundleLayoutTest, DEPS_LOCK_BUNDLE_PATH, HELPERS_DIR } from "../bundle-layout.ts";
 import { setSetting } from "../settings/write.ts";
 import { BACKUP_TOOLS, findBackupTool, requireBackupTool } from "../state/backup-tools.ts";

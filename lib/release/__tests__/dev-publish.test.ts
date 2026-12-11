@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { brand } from "../../../packages/brand/src/index.ts";
+import { brand, checkoutBrand } from "../../../packages/brand/src/index.ts";
 import { mergeSums, publishDevApp, type DevPublishSeams } from "../dev-publish.ts";
 
 describe("mergeSums", () => {
@@ -15,6 +15,9 @@ describe("mergeSums", () => {
 });
 
 describe("publishDevApp", () => {
+  // The fixture checkout has no brand file, so the code names the zip and app for the first name the product shipped under.
+  const OLD = checkoutBrand(null);
+  const ZIP = `${OLD.devName}-2.22.0.zip`;
   const input = { bundleDir: "/w/rt-dev-bundle", workDir: "/w", tag: "v2.22.0", version: "2.22.0", notaryProfile: "mattstack-notary" };
   function seams(failOn?: string) {
     const cmds: string[] = [];
@@ -26,7 +29,7 @@ describe("publishDevApp", () => {
         cmds.push(cmd);
         cwds[cmd] = opts?.cwd;
         if (failOn && cmd.includes(failOn)) return { stdout: "", stderr: "nope", exitCode: 1 };
-        if (argv[0] === "shasum") return { stdout: "abc  /w/mattstack-dev-2.22.0.zip\n", stderr: "", exitCode: 0 };
+        if (argv[0] === "shasum") return { stdout: `abc  /w/${ZIP}\n`, stderr: "", exitCode: 0 };
         return { stdout: "", stderr: "", exitCode: 0 };
       },
       sleep: async () => {},
@@ -41,14 +44,14 @@ describe("publishDevApp", () => {
   test("notarizes, zips, uploads the zip, then the merged sums", async () => {
     const { s, cmds, cwds, writes } = seams();
     const r = await publishDevApp(s, input);
-    expect(r).toEqual({ ok: true, detail: "mattstack-dev-2.22.0.zip notarized and attached to v2.22.0" });
-    const notarize = "scripts/release/notarize.sh rt-tray/mattstack-dev.app [NOTARY_PROFILE=mattstack-notary]";
+    expect(r).toEqual({ ok: true, detail: `${ZIP} notarized and attached to v2.22.0` });
+    const notarize = `scripts/release/notarize.sh rt-tray/${OLD.bundleName("dev")} [NOTARY_PROFILE=mattstack-notary]`;
     const order = [
       notarize,
-      "ditto -c -k --keepParent /w/rt-dev-bundle/rt-tray/mattstack-dev.app /w/mattstack-dev-2.22.0.zip",
-      "shasum -a 256 /w/mattstack-dev-2.22.0.zip",
+      `ditto -c -k --keepParent /w/rt-dev-bundle/rt-tray/${OLD.bundleName("dev")} /w/${ZIP}`,
+      `shasum -a 256 /w/${ZIP}`,
       `gh release download v2.22.0 --repo ${brand.repoSlug} --pattern SHA256SUMS --dir /w/sums --clobber`,
-      `gh release upload v2.22.0 /w/mattstack-dev-2.22.0.zip --repo ${brand.repoSlug} --clobber`,
+      `gh release upload v2.22.0 /w/${ZIP} --repo ${brand.repoSlug} --clobber`,
       `gh release upload v2.22.0 /w/sums/SHA256SUMS --repo ${brand.repoSlug} --clobber`,
     ];
     let at = -1;
@@ -58,7 +61,7 @@ describe("publishDevApp", () => {
       at = i;
     }
     expect(cwds[notarize]).toBe("/w/rt-dev-bundle");
-    expect(writes["/w/sums/SHA256SUMS"]).toBe(mergeSums("aaa  mattstack-2.22.0.dmg\n", "mattstack-dev-2.22.0.zip", "abc"));
+    expect(writes["/w/sums/SHA256SUMS"]).toBe(mergeSums("aaa  mattstack-2.22.0.dmg\n", ZIP, "abc"));
   });
 
   test("names the bundle and the zip from the release checkout's own brand", async () => {
@@ -73,7 +76,7 @@ describe("publishDevApp", () => {
   });
 
   test("a failed zip upload never touches SHA256SUMS", async () => {
-    const { s, cmds, writes } = seams("mattstack-dev-2.22.0.zip --repo");
+    const { s, cmds, writes } = seams(`${ZIP} --repo`);
     const r = await publishDevApp(s, input);
     expect(r.ok).toBe(false);
     expect(cmds.some((c) => c.includes("sums/SHA256SUMS --repo"))).toBe(false);
@@ -109,6 +112,6 @@ describe("publishDevApp", () => {
     const { s } = seams("sums/SHA256SUMS --repo");
     const r = await publishDevApp(s, input);
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.error).toContain("mattstack-dev-2.22.0.zip is attached");
+    if (!r.ok) expect(r.error).toContain(`${ZIP} is attached`);
   });
 });

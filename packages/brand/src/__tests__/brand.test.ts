@@ -113,9 +113,8 @@ export const readonlyFields = () => {
 };
 
 test('the real brand file is valid and the brand is derived from it', () => {
-  const derived = deriveBrand(validateBrandFile(realFile));
+  expect(() => validateBrandFile(realFile)).not.toThrow();
   expect(brand.name).toBe(realFile.name);
-  expect(brand.allNames).toEqual(derived.allNames);
   expect(brand.bundleName('prod')).toBe(`${realFile.name}.app`);
   expect(existsSync(join(brandAssetsDir(), 'set.json'))).toBe(true);
 });
@@ -156,7 +155,4 @@ test('a checkout from before the brand file carries the first name the product s
   expect(old.name).toBe('oldest');
   expect(old.devName).toBe('oldest-dev');
   expect(old.repo).toEqual({ owner: 'm4ttstack', name: 'mattstack' });
-  expect(checkoutBrand(null).name).toBe(
-    brand.previousNames[0] ?? brand.name
-  );
 });

@@ -125,6 +125,8 @@ jobs:
       HOMEBREW_NO_AUTO_UPDATE: "1"
       TMPDIR: ${{ runner.temp }}
       GH_TOKEN: ${{ github.token }}
+      RT_SKIP_SETUP: "1"
+      RT_BATCH: "1"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -160,7 +162,9 @@ jobs:
           key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
           restore-keys: playwright-${{ runner.os }}-${{ runner.arch }}-
       - run: bun install --frozen-lockfile
+      # Short of the job's limit, so a slow run fails this step and its logs still upload.
       - name: Rename rehearsal
+        timeout-minutes: 80
         run: bun scripts/ci/rename-rehearsal.ts --suites unit,apps,mods,e2e,pty,ui,deck-dom,plugins,vm,swift
       - name: Upload the rehearsal logs
         if: failure()

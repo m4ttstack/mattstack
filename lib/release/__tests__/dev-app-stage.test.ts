@@ -393,7 +393,7 @@ describe("stageLocalDevApp", () => {
     });
     const paths = devAppStagePaths("/Users/t");
     await stageLocalDevApp(seams, "/src/tree");
-    const verify = calls.findIndex((c) => new RegExp(`^codesign --verify --strict .*\\/\\.incoming-\\d+\\/${brand.bundleName("dev").replace(".", "\\.")}$`).test(c));
+    const verify = calls.findIndex((c) => new RegExp(`^codesign --verify --strict .*\\/\\.incoming-\\d+\\/${brand.bundleName("dev").replace(/\./g, "\\.")}$`).test(c));
     const clone = calls.findIndex((c) => c.startsWith("cp -cR"));
     const install = calls.findIndex((c) => c.startsWith(`mv ${paths.root}/.incoming-`) && c.endsWith(` ${paths.stagedDir}`));
     expect(verify).toBeGreaterThan(clone);
