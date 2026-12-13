@@ -72,12 +72,17 @@ export function selfAllowlist(remaining: { file: string; text: string }[]): stri
   return remaining.filter((c) => c.file === SELF).map((c) => `${c.file}:${c.text}`);
 }
 
-/** Redraws each wordmark file in `copy` to spell `display`, refusing one that resolves outside the copy. */
+/** The real path of `rel` in `copy`; throws when a symlink takes it outside, since the rehearsal writes only inside its copy. */
+export function insideCopy(copy: string, rel: string): string {
+  const path = realpathSync(join(copy, rel));
+  if (!path.startsWith(`${realpathSync(copy)}/`)) throw new Error(`${rel} resolves outside the copy (${path}); the rehearsal writes only files inside it`);
+  return path;
+}
+
+/** Redraws each wordmark file in `copy` to spell `display`. */
 export function rewriteWordmarks(copy: string, display: string): void {
-  const root = realpathSync(copy);
   for (const file of WORDMARK_FILES) {
-    const path = realpathSync(join(copy, file));
-    if (!path.startsWith(`${root}/`)) throw new Error(`${file} resolves outside the copy (${path}); the rehearsal rewrites only files inside it`);
+    const path = insideCopy(copy, file);
     writeFileSync(path, redrawWordmark(readFileSync(path, "utf8"), display));
   }
 }
@@ -92,7 +97,7 @@ function finishRename(copy: string, logs: string): void {
   if (guard.code !== 0) throw new Error(`the guard failed in the copy; see ${join(logs, "guard.log")}`);
   const entries = selfAllowlist((JSON.parse(guard.stdout) as { scripts: { file: string; text: string }[] }).scripts);
   if (entries.length > 0) {
-    appendFileSync(join(copy, "scripts/brand-guard/allowlist/scripts.txt"), `# the rename rehearsal's own target name, which its rename made the brand\n${entries.join("\n")}\n`);
+    appendFileSync(insideCopy(copy, "scripts/brand-guard/allowlist/scripts.txt"), `# the rename rehearsal's own target name, which its rename made the brand\n${entries.join("\n")}\n`);
   }
 }
 
@@ -222,18 +227,27 @@ function lsZ(argv: string[], cwd: string): string[] | null {
   return r.code === 0 ? r.stdout.split("\0").filter(Boolean) : null;
 }
 
+function gitPath(src: string, name: string): string {
+  const r = run(["git", "rev-parse", "--path-format=absolute", "--git-path", name], src);
+  if (r.code !== 0) throw new Error(`git rev-parse --git-path ${name} failed in ${src}: ${r.out}`);
+  return r.stdout.trim();
+}
+
 /**
  * A commit of `src`'s working tree as git sees it (edits, deletions, untracked
- * files, symlinks and the executable bit, never an ignored file), written
- * through a scratch index so `src`'s own index is left alone.
+ * files, symlinks and the executable bit, never an ignored file). It goes
+ * through a scratch index, so `src`'s own index is left alone, and into
+ * `objects`, so `src`'s object store never holds uncommitted contents and a
+ * kept copy never depends on objects a gc in `src` could prune.
  */
-function snapshot(src: string, scratch: string): string {
+function snapshot(src: string, scratch: string, objects: string): string {
   const index = join(scratch, "index");
-  const real = run(["git", "rev-parse", "--path-format=absolute", "--git-path", "index"], src);
+  const real = gitPath(src, "index");
   // Starting from the real index keeps its stat cache, so only changed files are hashed.
-  if (real.code === 0 && existsSync(real.stdout.trim())) copyFileSync(real.stdout.trim(), index);
+  if (existsSync(real)) copyFileSync(real, index);
+  mkdirSync(objects, { recursive: true });
   try {
-    const env = { GIT_INDEX_FILE: index };
+    const env = { GIT_INDEX_FILE: index, GIT_OBJECT_DIRECTORY: objects, GIT_ALTERNATE_OBJECT_DIRECTORIES: gitPath(src, "objects") };
     const add = run(["git", "add", "-A"], src, env);
     if (add.code !== 0) throw new Error(`git add -A failed in ${src}: ${add.out}`);
     const tree = run(["git", "write-tree"], src, env);
@@ -243,6 +257,7 @@ function snapshot(src: string, scratch: string): string {
     const commit = run(
       ["git", "-c", "user.name=rename rehearsal", "-c", "user.email=rehearsal@localhost", "commit-tree", tree.stdout.trim(), ...parent, "-m", "rename rehearsal snapshot"],
       src,
+      env,
     );
     if (commit.code !== 0) throw new Error(`git commit-tree failed in ${src}: ${commit.out}`);
     return commit.stdout.trim();
@@ -251,16 +266,21 @@ function snapshot(src: string, scratch: string): string {
   }
 }
 
-/** A git repo at `copy` checked out at a snapshot of `src`'s working tree; `scratch` holds the snapshot's index. */
+/** The snapshot's own object store, under the scratch dir. */
+export function snapshotObjects(scratch: string): string {
+  return join(scratch, "objects");
+}
+
+/** A git repo at `copy` checked out at a snapshot of `src`'s working tree; `scratch` holds the snapshot's index and objects. */
 export function prepareCopy(src: string, copy: string, scratch: string): void {
-  const sha = snapshot(src, scratch);
-  for (const argv of [
-    ["git", "clone", "--quiet", "--shared", "--no-checkout", src, copy],
-    ["git", "-C", copy, "checkout", "--quiet", "--detach", sha],
-  ]) {
-    const r = run(argv, src);
-    if (r.code !== 0) throw new Error(`${argv.join(" ")} failed: ${r.out}`);
-  }
+  const objects = snapshotObjects(scratch);
+  const sha = snapshot(src, scratch, objects);
+  const clone = run(["git", "clone", "--quiet", "--shared", "--no-checkout", src, copy], src);
+  if (clone.code !== 0) throw new Error(`git clone failed: ${clone.out}`);
+  // --shared borrows src's objects; the snapshot's own objects are borrowed from beside them.
+  appendFileSync(join(copy, ".git/objects/info/alternates"), `${objects}\n`);
+  const checkout = run(["git", "-C", copy, "checkout", "--quiet", "--detach", sha], src);
+  if (checkout.code !== 0) throw new Error(`git checkout ${sha} failed: ${checkout.out}`);
 }
 
 export async function rehearse(opts: {
@@ -277,7 +297,9 @@ export async function rehearse(opts: {
   mkdirSync(logs);
   // An interrupt exits the process, which skips the finally below.
   const removeCopy = () => {
-    if (!opts.keep) rmSync(copy, { recursive: true, force: true });
+    if (opts.keep) return;
+    rmSync(copy, { recursive: true, force: true });
+    rmSync(snapshotObjects(base), { recursive: true, force: true });
   };
   process.on("exit", removeCopy);
   process.on("SIGINT", interrupt);

@@ -1,9 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { childEnv } from "../../lib/subprocess.ts";
-import { AFTER_RENAME, parseArgs, prepareCopy, redrawWordmark, rewriteWordmarks, runStep, selfAllowlist, SUITES } from "../ci/rename-rehearsal.ts";
+import { AFTER_RENAME, insideCopy, parseArgs, prepareCopy, redrawWordmark, rewriteWordmarks, runStep, selfAllowlist, SUITES } from "../ci/rename-rehearsal.ts";
 import { WORDMARK_FILES } from "../brand-guard/wordmarks.ts";
 
 const dirs: string[] = [];
@@ -238,4 +238,30 @@ test("a step sees the GitHub token only when it is passed in, and only the dep f
 
 test("the Swift suite fetches its deps into a cache of its own, outside the user's", () => {
   expect(SUITES.swift.steps[0]!.join(" ")).toContain('RT_DEPS_CACHE="$PWD/../deps-cache" scripts/fetch-deps.sh arm64');
+});
+
+test("the snapshot's objects stay in the scratch dir: the source repo never stores uncommitted contents", () => {
+  const { src, scratch, copy } = repo({ "a.txt": "committed" });
+  writeFileSync(join(src, "b.txt"), "untracked secret");
+
+  prepareCopy(src, copy, scratch);
+
+  const head = git(copy, "rev-parse", "HEAD").trim();
+  const blob = git(copy, "rev-parse", "HEAD:b.txt").trim();
+  expect(readFileSync(join(copy, "b.txt"), "utf8")).toBe("untracked secret");
+  for (const sha of [head, blob]) {
+    expect(Bun.spawnSync(["git", "cat-file", "-e", sha], { cwd: src, env: childEnv() }).exitCode).not.toBe(0);
+  }
+});
+
+test("insideCopy gives the real path of a file in the copy and refuses one that resolves outside it", () => {
+  const copy = mkdtempSync(join(tmpdir(), "rehearsal-copy-"));
+  const ext = mkdtempSync(join(tmpdir(), "rehearsal-ext-"));
+  dirs.push(copy, ext);
+  writeFileSync(join(ext, "allow.txt"), "outside");
+  writeFileSync(join(copy, "real.txt"), "inside");
+  symlinkSync(join(ext, "allow.txt"), join(copy, "allow.txt"));
+
+  expect(insideCopy(copy, "real.txt")).toBe(join(realpathSync(copy), "real.txt"));
+  expect(() => insideCopy(copy, "allow.txt")).toThrow("resolves outside the copy");
 });
