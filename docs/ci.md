@@ -40,7 +40,8 @@ own changes.
 | e2e | `glitter-pty` | macOS | the paths in `GLITTER_TRIGGERS` (the board's inputs, `e2e.yml`, the scope script) |
 | purity | `purity` | ubuntu | always |
 | timings | `timings` | ubuntu | its own workflow file, or by hand; never a required check |
-| nightly-macos | `unit` (3 shards), `deck-macos`, `deck-dom`, `tray-compile`, `rename-rehearsal`, `report` | macOS, ubuntu | every night, by hand, or its own workflow file; never a required check |
+| nightly-macos | `unit` (3 shards), `deck-macos`, `deck-dom`, `tray-compile`, `report` | macOS, ubuntu | every night, by hand, or its own workflow file; never a required check |
+| nightly-rename-rehearsal | `rename-rehearsal`, `report` | macOS, ubuntu | every night, by hand, or its own workflow file or `scripts/ci/rename-rehearsal.ts`; never a required check |
 
 ## The unit shards' modes
 
@@ -114,9 +115,12 @@ Mac shows, in a file not on the list, can reach main and is caught the next
 night. `rt check` still runs a changed file's tests on the developer's Mac. A
 red night opens one issue, and a later red comments on it.
 
-Its `rename-rehearsal` job renames a copy of the tree to an unused brand
+`nightly-rename-rehearsal.yml` renames a copy of the tree to an unused brand
 (`Zinnober`, repo `larkspur`) and runs every suite there, so a test that pins
-the product or repo name goes red the next night. A step that runs past 30
+the product or repo name goes red the next night. It is a workflow of its own
+because the queue's scope reads `nightly-macos`'s conclusion: a red rehearsal
+there would run deck and the tray in full on every batch. A red rehearsal opens
+an issue of its own. A step that runs past 30
 minutes is killed with its children and counts as a failure. Its logs are
 uploaded when it fails; `bun scripts/ci/rename-rehearsal.ts` reproduces it
 locally. Run it on a Mac with no app of the current name in `/Applications`:

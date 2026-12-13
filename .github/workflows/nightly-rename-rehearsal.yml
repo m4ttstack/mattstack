@@ -1,0 +1,108 @@
+name: Nightly rename rehearsal
+
+# Renames a copy of the tree to a brand nobody uses and runs every suite in it,
+# so a test that pins the product or repo name goes red here rather than on
+# the day of a real rename. The copy is never pushed, signed or published.
+# It is a workflow of its own because checks.yml's scope job reads
+# nightly-macos's conclusion: a red rehearsal there would send every merge
+# queue batch to the hosted Macs in full. A schedule cannot run from a branch,
+# so a PR touching this file or the script runs it.
+on:
+  schedule:
+    - cron: "47 8 * * *" # 3:47am CDT, daily, after nightly-macos
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/nightly-rename-rehearsal.yml
+      - scripts/ci/rename-rehearsal.ts
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  rename-rehearsal:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          # Nothing in the rehearsal needs git auth: the repo is public and the copy is a local clone.
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: ui/go.mod
+          cache-dependency-path: ui/go.sum
+      - name: Install tools
+        run: brew install age zstd git-lfs graphviz
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: cargo-termwright-${{ runner.os }}-${{ runner.arch }}
+      - name: Install Termwright
+        run: |
+          if ! command -v termwright &>/dev/null; then
+            cargo install termwright
+          fi
+      - name: Install Claude Code CLI
+        run: npm install -g @anthropic-ai/claude-code@2.1.322
+      - uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+          restore-keys: playwright-${{ runner.os }}-${{ runner.arch }}-
+      - run: bun install --frozen-lockfile
+      # Short of the job's limit, so a slow run fails this step and its logs still upload.
+      - name: Rename rehearsal
+        timeout-minutes: 80
+        # The script hands the token to the Swift suite's dep fetch only. --dir
+        # puts the copy and its logs under runner.temp, where the upload looks;
+        # TMPDIR stays the system's, which tests expect their temp paths under.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bun scripts/ci/rename-rehearsal.ts --dir "${{ runner.temp }}" --suites unit,apps,mods,e2e,pty,ui,deck-dom,plugins,vm,swift
+      - name: Upload the rehearsal logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rename-rehearsal-logs
+          path: ${{ runner.temp }}/rehearsal-*/logs/
+
+  # A scheduled run's failure only emails whoever last edited this file, and an
+  # unseen red defeats the point of the run.
+  report:
+    needs: [rename-rehearsal]
+    if: always() && needs.rename-rehearsal.result != 'success' && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: Nightly rename rehearsal is red
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RESULT: ${{ needs.rename-rehearsal.result }}
+        run: |
+          number=$(gh issue list --state open --limit 200 --json number,title --jq '.[] | select(.title == env.TITLE) | .number' | head -1)
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "Not green again ($RESULT): $RUN"
+          else
+            gh issue create --title "$TITLE" --body "The rename rehearsal ended $RESULT: $RUN. It usually means a test pins the product or repo name. Its logs name the failed step: a setup failure or a timeout shows there. Run bun scripts/ci/rename-rehearsal.ts to reproduce."
+          fi
