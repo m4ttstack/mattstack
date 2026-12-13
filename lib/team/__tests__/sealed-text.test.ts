@@ -18,7 +18,9 @@ interface Key {
 }
 
 function mint(): Key {
-  const proc = Bun.spawnSync([KEYGEN!, "-pq=false"], { env: childEnv(), stdout: "pipe", stderr: "pipe" });
+  const classic = Bun.spawnSync([KEYGEN!, "-pq=false"], { env: childEnv(), stdout: "pipe", stderr: "pipe" });
+  // An age-keygen older than 1.3 has no -pq flag and makes classic keys without it.
+  const proc = classic.exitCode === 0 ? classic : Bun.spawnSync([KEYGEN!], { env: childEnv(), stdout: "pipe", stderr: "pipe" });
   const text = proc.stdout.toString();
   return { pub: text.match(/^# public key: (age1\S+)/m)![1]!, secret: text.match(/^(AGE-SECRET-KEY-1\S+)/m)![1]! };
 }

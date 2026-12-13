@@ -109,6 +109,17 @@ export async function readAgeKey(seams: AgeKeySeam): Promise<AgeKeyReadResult> {
   );
 }
 
+/**
+ * age-keygen 1.4 makes post-quantum keys unless told otherwise, and the
+ * roster, sops and the parser below all take classic keys. An age-keygen
+ * older than 1.3 has no -pq flag and makes classic keys without it.
+ */
+async function generateClassicKey(seams: AgeKeySeam): Promise<AgeExecResult> {
+  const result = await seams.run(["age-keygen", "-pq=false"], { sensitive: true });
+  if (result.code === 0 || !result.stderr.includes("flag provided but not defined: -pq")) return result;
+  return seams.run(["age-keygen"], { sensitive: true });
+}
+
 function parseAgeKeygenOutput(output: string): { publicKey: string; privateKey: string } {
   const publicMatch = output.match(/^# public key: (age1\S+)/m);
   const privateMatch = output.match(/^(AGE-SECRET-KEY-1\S+)/m);
@@ -154,7 +165,7 @@ export async function ensureAgeKey(seams: AgeKeySeam): Promise<{ publicKey: stri
     return { publicKey: derived.stdout.trim(), minted: false };
   }
 
-  const generated = await seams.run(["age-keygen", "-pq=false"], { sensitive: true });
+  const generated = await generateClassicKey(seams);
   if (generated.code !== 0) {
     throw new Error(`age-keygen: failed to generate a new age key\n${generated.stderr}`);
   }

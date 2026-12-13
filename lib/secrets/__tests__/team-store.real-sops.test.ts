@@ -35,9 +35,16 @@ import { openReply, sealReply } from "../../team/invite-crypto.ts";
 
 const hasRealSops = Bun.which("sops") !== null && Bun.which("age-keygen") !== null;
 
-async function generateAgeKeypair(): Promise<{ publicKey: string; privateKey: string }> {
-  const proc = Bun.spawn(["age-keygen", "-pq=false"], { stdout: "pipe", stderr: "pipe" });
+async function runKeygen(args: string[]): Promise<{ stdout: string; code: number }> {
+  const proc = Bun.spawn(["age-keygen", ...args], { stdout: "pipe", stderr: "pipe" });
   const [stdout, , code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+  return { stdout, code };
+}
+
+async function generateAgeKeypair(): Promise<{ publicKey: string; privateKey: string }> {
+  const classic = await runKeygen(["-pq=false"]);
+  // An age-keygen older than 1.3 has no -pq flag and makes classic keys without it.
+  const { stdout, code } = classic.code === 0 ? classic : await runKeygen([]);
   if (code !== 0) throw new Error("age-keygen failed");
   const publicKey = stdout.match(/^# public key: (age1\S+)/m)?.[1];
   const privateKey = stdout.match(/^(AGE-SECRET-KEY-1\S+)/m)?.[1];

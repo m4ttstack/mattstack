@@ -43,6 +43,7 @@ class FakeAgeKeySeam implements AgeKeySeam {
     private opts: {
       find?: { code: number; stdout: string; stderr?: string };
       keygen?: { code: number; stdout: string };
+      noPqFlag?: boolean;
       deriveY?: { code: number; stdout: string };
       addPassword?: { code: number };
     } = {},
@@ -62,6 +63,9 @@ class FakeAgeKeySeam implements AgeKeySeam {
     if (cmd[0] === "age-keygen" && cmd[1] === "-y") {
       const r = this.opts.deriveY ?? { code: 0, stdout: `${FAKE_PUBLIC_KEY}\n` };
       return { code: r.code, stdout: r.stdout, stderr: "" };
+    }
+    if (cmd[0] === "age-keygen" && cmd.includes("-pq=false") && this.opts.noPqFlag) {
+      return { code: 2, stdout: "", stderr: "flag provided but not defined: -pq\nUsage:\n    age-keygen [-o OUTPUT]\n" };
     }
     if (cmd[0] === "age-keygen") {
       const r = this.opts.keygen ?? { code: 0, stdout: FAKE_KEYGEN_STDOUT };
@@ -119,6 +123,20 @@ describe("ensureAgeKey", () => {
 
     expect(result).toEqual({ publicKey: FAKE_PUBLIC_KEY, minted: true });
     expect(seam.calls.map((c) => c.cmd)).toEqual([FIND_CMD, ["age-keygen", "-pq=false"], [...ADD_CMD_PREFIX, FAKE_PRIVATE_KEY]]);
+  });
+
+  test("an age-keygen older than 1.3, which has no -pq flag, mints without it", async () => {
+    const seam = new FakeAgeKeySeam({ find: { code: 44, stdout: "" }, noPqFlag: true });
+
+    const result = await ensureAgeKey(seam);
+
+    expect(result).toEqual({ publicKey: FAKE_PUBLIC_KEY, minted: true });
+    expect(seam.calls.map((c) => c.cmd)).toEqual([
+      FIND_CMD,
+      ["age-keygen", "-pq=false"],
+      ["age-keygen"],
+      [...ADD_CMD_PREFIX, FAKE_PRIVATE_KEY],
+    ]);
   });
 
   test("provable absence: the keychain-write call carries the private key ONLY as its argv value, marked sensitive", async () => {
