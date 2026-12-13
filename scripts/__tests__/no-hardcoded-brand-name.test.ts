@@ -164,7 +164,6 @@ const LOOKUPS_ALLOWED: { path: string; contains: string; reason: string }[] = [
   { path: "lib/release/app-swap.ts", contains: "export const PROD_APP_PATH =", reason: WRITTEN },
   { path: "lib/release/app-swap.ts", contains: "export const DEV_APP_PATH =", reason: WRITTEN },
   { path: "lib/release/app-swap.ts", contains: "destPath: string = DEV_APP_PATH", reason: "swapDevApp's default target; every caller passes the found path" },
-  { path: "lib/dev/dev-app.ts", contains: 'p.exec(["ditto", app, DEV_APP_PATH]', reason: `${WRITTEN}: a fresh install when no dev app is on disk` },
   { path: "commands/flavor.ts", contains: "`${TRAY_APP_BUNDLE} is not installed, so there is no compiled rt", reason: "copy naming the bundle" },
   { path: "commands/flavor.ts", contains: "title: `${TRAY_APP_BUNDLE} is not installed`", reason: "copy naming the bundle" },
 ];
