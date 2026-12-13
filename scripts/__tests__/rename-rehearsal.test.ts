@@ -166,3 +166,70 @@ test("the e2e and pty suites share one build of dist/rt instead of each building
   expect(SUITES.pty.needsRt).toBe(true);
   for (const s of Object.values(SUITES)) expect(s.steps.flat().join(" ")).not.toContain("--compile");
 });
+
+test("copyTree takes a directory the working tree replaced with a symlink, and never writes or deletes through it", () => {
+  const src = mkdtempSync(join(tmpdir(), "rehearsal-src-"));
+  const dest = mkdtempSync(join(tmpdir(), "rehearsal-dest-"));
+  const ext = mkdtempSync(join(tmpdir(), "rehearsal-ext-"));
+  dirs.push(src, dest, ext);
+  git(src, "init", "-q");
+  mkdirSync(join(src, "d"));
+  writeFileSync(join(src, "d", "a.txt"), "committed");
+  git(src, "add", "-A");
+  git(src, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init");
+  mkdirSync(join(dest, "d"));
+  writeFileSync(join(dest, "d", "a.txt"), "committed");
+  writeFileSync(join(ext, "a.txt"), "outside");
+  rmSync(join(src, "d"), { recursive: true });
+  symlinkSync(ext, join(src, "d"));
+
+  copyTree(src, dest);
+
+  expect(readlinkSync(join(dest, "d"))).toBe(ext);
+  expect(readFileSync(join(ext, "a.txt"), "utf8")).toBe("outside");
+});
+
+test("an interrupted rehearsal kills the running step's process group and exits 130", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "rehearsal-int-"));
+  dirs.push(dir);
+  const pidFile = join(dir, "child.pid");
+  const script = join(dir, "run.ts");
+  writeFileSync(
+    script,
+    `import { runStep } from ${JSON.stringify(join(import.meta.dir, "../ci/rename-rehearsal.ts"))};\n` +
+      `await runStep(["bash", "-c", "sleep 60 & echo $! > ${pidFile}; wait"], ${JSON.stringify(dir)}, {}, ${JSON.stringify(join(dir, "step.log"))}, 60000);\n`,
+  );
+  const proc = Bun.spawn(["bun", script], { env: childEnv(), stdout: "ignore", stderr: "ignore" });
+  for (let i = 0; i < 100 && !existsSync(pidFile); i++) await Bun.sleep(100);
+  const child = Number(readFileSync(pidFile, "utf8"));
+  proc.kill("SIGINT");
+  expect(await proc.exited).toBe(130);
+  await Bun.sleep(200);
+  expect(() => process.kill(child, 0)).toThrow();
+  expect(readFileSync(join(dir, "step.log"), "utf8")).toContain("[interrupted]");
+});
+
+test("a step sees the GitHub token only when it is passed in", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "rehearsal-tok-"));
+  dirs.push(dir);
+  const log = join(dir, "s.log");
+  const saved = process.env.GH_TOKEN;
+  process.env.GH_TOKEN = "secret";
+  try {
+    await runStep(["bash", "-c", "echo token=${GH_TOKEN:-none}"], dir, {}, log, 10000);
+    await runStep(["bash", "-c", "echo token=${GH_TOKEN:-none}"], dir, { GH_TOKEN: "passed" }, log, 10000);
+  } finally {
+    if (saved === undefined) delete process.env.GH_TOKEN;
+    else process.env.GH_TOKEN = saved;
+  }
+  const text = readFileSync(log, "utf8");
+  expect(text).toContain("token=none");
+  expect(text).toContain("token=passed");
+  expect(text).not.toContain("token=secret");
+  expect(SUITES.swift.token).toBe(true);
+  expect(Object.entries(SUITES).filter(([, s]) => s.token).map(([id]) => id)).toEqual(["swift"]);
+});
+
+test("the Swift suite fetches its deps into a cache of its own, outside the user's", () => {
+  expect(SUITES.swift.steps[0]!.join(" ")).toContain('RT_DEPS_CACHE="$PWD/../deps-cache" scripts/fetch-deps.sh arm64');
+});

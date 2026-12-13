@@ -124,7 +124,6 @@ jobs:
     env:
       HOMEBREW_NO_AUTO_UPDATE: "1"
       TMPDIR: ${{ runner.temp }}
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -163,6 +162,9 @@ jobs:
       # Short of the job's limit, so a slow run fails this step and its logs still upload.
       - name: Rename rehearsal
         timeout-minutes: 80
+        # The script hands the token to the Swift suite's dep fetch only.
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: bun scripts/ci/rename-rehearsal.ts --suites unit,apps,mods,e2e,pty,ui,deck-dom,plugins,vm,swift
       - name: Upload the rehearsal logs
         if: failure()
@@ -195,5 +197,5 @@ jobs:
           if [ -n "$number" ]; then
             gh issue comment "$number" --body "Not green again ($RESULT): $RUN"
           else
-            gh issue create --title "$TITLE" --body "The nightly macOS run ended $RESULT: $RUN. A red rename-rehearsal means a test pins the product or repo name: run bun scripts/ci/rename-rehearsal.ts to reproduce."
+            gh issue create --title "$TITLE" --body "The nightly macOS run ended $RESULT: $RUN. A red rename-rehearsal usually means a test pins the product or repo name. Its logs name the failed step: a setup failure or a timeout shows there. Run bun scripts/ci/rename-rehearsal.ts to reproduce."
           fi
