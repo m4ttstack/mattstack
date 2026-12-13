@@ -1,9 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { childEnv } from "../../lib/subprocess.ts";
-import { AFTER_RENAME, insideCopy, parseArgs, prepareCopy, redrawWordmark, rewriteWordmarks, runStep, selfAllowlist, SUITES } from "../ci/rename-rehearsal.ts";
+import { AFTER_RENAME, githubTokens, insideCopy, parseArgs, prepareCopy, redrawWordmark, rewriteWordmarks, runStep, selfAllowlist, SUITES } from "../ci/rename-rehearsal.ts";
 import { WORDMARK_FILES } from "../brand-guard/wordmarks.ts";
 
 const dirs: string[] = [];
@@ -182,6 +182,17 @@ test("--name and --repo with no value are refused", () => {
 test("--dir puts the rehearsal's folder there, so CI never has to move TMPDIR under the suites", () => {
   expect(parseArgs(["--dir", "/runner/temp"]).dir).toBe("/runner/temp");
   expect(parseArgs([]).dir).toBeUndefined();
+});
+
+test("a relative --dir is made absolute, so the copy's alternates path resolves from its object dir", () => {
+  expect(parseArgs(["--dir", "../rehearsal-temp"]).dir).toBe(resolve("../rehearsal-temp"));
+});
+
+test("the dep fetch gets whichever GitHub token the operator set, GITHUB_TOKEN included", () => {
+  expect(githubTokens({ GH_TOKEN: "a" })).toEqual({ GH_TOKEN: "a" });
+  expect(githubTokens({ GITHUB_TOKEN: "b" })).toEqual({ GITHUB_TOKEN: "b" });
+  expect(githubTokens({ GH_TOKEN: "a", GITHUB_TOKEN: "b", HOME: "/h" })).toEqual({ GH_TOKEN: "a", GITHUB_TOKEN: "b" });
+  expect(githubTokens({})).toEqual({});
 });
 
 test("the apps suite runs turbo at a concurrency a three-core Mac runner keeps inside the tests' timeouts", () => {

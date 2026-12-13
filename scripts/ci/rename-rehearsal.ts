@@ -287,6 +287,16 @@ function inheritPromisor(src: string, copy: string): void {
   }
 }
 
+/** The GitHub tokens set in env, for the one step that may use them: gh reads either. */
+export function githubTokens(env: Record<string, string | undefined>): Record<string, string> {
+  const tokens: Record<string, string> = {};
+  for (const key of ["GH_TOKEN", "GITHUB_TOKEN"]) {
+    const value = env[key];
+    if (value) tokens[key] = value;
+  }
+  return tokens;
+}
+
 export function prepareCopy(src: string, copy: string, scratch: string): void {
   const objects = snapshotObjects(scratch);
   const sha = snapshot(src, scratch, objects);
@@ -309,7 +319,7 @@ export async function rehearse(opts: {
   src?: string;
 }): Promise<{ suite: SuiteId; ok: boolean; log: string }[]> {
   const src = opts.src ?? resolve(import.meta.dir, "../..");
-  const base = mkdtempSync(join(opts.dir ?? tmpdir(), "rehearsal-"));
+  const base = mkdtempSync(join(resolve(opts.dir ?? tmpdir()), "rehearsal-"));
   const copy = join(base, "tree");
   const logs = join(base, "logs");
   mkdirSync(logs);
@@ -342,7 +352,7 @@ export async function rehearse(opts: {
     let rtBuilt: boolean | undefined;
     for (const suite of opts.suites) {
       const { steps, cwd, env, needsRt, tokenStep } = SUITES[suite];
-      const token: Record<string, string> = process.env.GH_TOKEN ? { GH_TOKEN: process.env.GH_TOKEN } : {};
+      const token = githubTokens(process.env);
       const log = join(logs, `${suite}.log`);
       writeFileSync(log, "");
       if (needsRt) {
@@ -389,7 +399,7 @@ export function parseArgs(argv: string[]): { suites: SuiteId[]; name: string; re
       if (value === undefined || value.startsWith("--")) throw new Error(`${a} needs a value`);
       if (a === "--name") name = value;
       else if (a === "--repo") repo = value;
-      else dir = value;
+      else dir = resolve(value);
     }
     else throw new Error(`unknown argument: ${a}`);
   }
