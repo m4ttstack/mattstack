@@ -181,7 +181,23 @@ async function buildRt(copy: string, logs: string): Promise<boolean> {
   return true;
 }
 
-export const SUITES: Record<SuiteId, { label: string; steps: string[][]; cwd?: string; env?: Record<string, string>; needsRt?: boolean; tokenStep?: string[] }> = {
+type Suite = { label: string; prepare?: string[][]; steps: string[][]; cwd?: string; env?: Record<string, string>; needsRt?: boolean; tokenStep?: string[] };
+
+/** Runs a suite's preparation, then every step; a failed preparation skips the steps, a failed step does not. */
+export async function runSuite(suite: Pick<Suite, "prepare" | "steps" | "cwd" | "env" | "tokenStep">, copy: string, log: string, token: Record<string, string>): Promise<boolean> {
+  const run = async (argv: string[]) => (await runStep(argv, join(copy, suite.cwd ?? "."), { ...suite.env, ...(argv === suite.tokenStep ? token : {}) }, log)).code === 0;
+  for (const argv of suite.prepare ?? []) {
+    if (!(await run(argv))) {
+      appendFileSync(log, "[skipped: the suite's preparation failed]\n");
+      return false;
+    }
+  }
+  let ok = true;
+  for (const argv of suite.steps) if (!(await run(argv))) ok = false;
+  return ok;
+}
+
+export const SUITES: Record<SuiteId, Suite> = {
   // CI's unit shards pass the same timeout (checks.yml, unit-halves.sh).
   unit: { label: "rt unit", steps: [["bun", "run", "test", "--timeout", "20000"]] },
   // macos-latest has three cores; turbo's default ran enough suites at once to time out component tests.
@@ -192,10 +208,8 @@ export const SUITES: Record<SuiteId, { label: string; steps: string[][]; cwd?: s
   ui: { label: "Go UI", steps: [["bun", "run", "ui:test"]] },
   "deck-dom": {
     label: "deck DOM",
-    steps: [
-      ["bash", "-c", "cd apps/deck && bunx playwright install chromium"],
-      ["bun", "run", "--cwd", "apps/deck", "test:dom"],
-    ],
+    prepare: [["bash", "-c", "cd apps/deck && bunx playwright install chromium"]],
+    steps: [["bun", "run", "--cwd", "apps/deck", "test:dom"]],
   },
   plugins: {
     label: "plugins",
@@ -213,7 +227,8 @@ export const SUITES: Record<SuiteId, { label: string; steps: string[][]; cwd?: s
     label: "Swift checks",
     // fetch-deps falls back to gh for a public asset; no other step gets the token.
     tokenStep: FETCH_DEPS,
-    steps: [FETCH_DEPS, ["swift", "run", "--package-path", "rt-tray", "mattstack-checks"]],
+    prepare: [FETCH_DEPS],
+    steps: [["swift", "run", "--package-path", "rt-tray", "mattstack-checks"]],
   },
 };
 
@@ -351,7 +366,7 @@ export async function rehearse(opts: {
     const results: { suite: SuiteId; ok: boolean; log: string }[] = [];
     let rtBuilt: boolean | undefined;
     for (const suite of opts.suites) {
-      const { steps, cwd, env, needsRt, tokenStep } = SUITES[suite];
+      const { needsRt } = SUITES[suite];
       const token = githubTokens(process.env);
       const log = join(logs, `${suite}.log`);
       writeFileSync(log, "");
@@ -363,11 +378,7 @@ export async function rehearse(opts: {
           continue;
         }
       }
-      let ok = true;
-      for (const argv of steps) {
-        if ((await runStep(argv, join(copy, cwd ?? "."), { ...env, ...(argv === tokenStep ? token : {}) }, log)).code !== 0) ok = false;
-      }
-      results.push({ suite, ok, log });
+      results.push({ suite, ok: await runSuite(SUITES[suite], copy, log, token), log });
     }
     return results;
   } finally {

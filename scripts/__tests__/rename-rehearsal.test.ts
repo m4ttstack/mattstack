@@ -3,7 +3,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSy
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { childEnv } from "../../lib/subprocess.ts";
-import { AFTER_RENAME, githubTokens, insideCopy, parseArgs, prepareCopy, redrawWordmark, rewriteWordmarks, runStep, selfAllowlist, SUITES } from "../ci/rename-rehearsal.ts";
+import { AFTER_RENAME, githubTokens, insideCopy, parseArgs, prepareCopy, redrawWordmark, rewriteWordmarks, runStep, runSuite, selfAllowlist, SUITES } from "../ci/rename-rehearsal.ts";
 import { WORDMARK_FILES } from "../brand-guard/wordmarks.ts";
 
 const dirs: string[] = [];
@@ -253,12 +253,12 @@ test("a step sees the GitHub token only when it is passed in, and only the dep f
   expect(text).toContain("token=passed");
   expect(text).not.toContain("token=secret");
   expect(SUITES.swift.tokenStep?.join(" ")).toContain("scripts/fetch-deps.sh");
-  expect(SUITES.swift.steps).toContain(SUITES.swift.tokenStep!);
+  expect(SUITES.swift.prepare).toContain(SUITES.swift.tokenStep!);
   expect(Object.entries(SUITES).filter(([, s]) => s.tokenStep).map(([id]) => id)).toEqual(["swift"]);
 });
 
 test("the Swift suite fetches its deps into a cache of its own, outside the user's", () => {
-  expect(SUITES.swift.steps[0]!.join(" ")).toContain('RT_DEPS_CACHE="$PWD/../deps-cache" scripts/fetch-deps.sh arm64');
+  expect(SUITES.swift.prepare![0]!.join(" ")).toContain('RT_DEPS_CACHE="$PWD/../deps-cache" scripts/fetch-deps.sh arm64');
 });
 
 test("the snapshot's objects stay in the scratch dir: the source repo never stores uncommitted contents", () => {
@@ -316,4 +316,31 @@ test("a copy of a blobless clone reads an old tag's file, fetching it the way th
   prepareCopy(src, join(scratch, "tree"), scratch);
 
   expect(git(join(scratch, "tree"), "show", "v1:a.txt")).toBe("old");
+});
+
+test("a suite whose preparation fails runs none of its steps, and its log says why", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "rehearsal-suite-"));
+  dirs.push(dir);
+  const log = join(dir, "s.log");
+  writeFileSync(log, "");
+  const ok = await runSuite({ prepare: [["bash", "-c", "exit 3"]], steps: [["bash", "-c", "echo ran-the-tests"]] }, dir, log, {});
+  expect(ok).toBe(false);
+  const text = readFileSync(log, "utf8");
+  expect(text).not.toContain("ran-the-tests");
+  expect(text).toContain("[skipped: the suite's preparation failed]");
+});
+
+test("a failed step still lets the suite's other steps run", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "rehearsal-suite-"));
+  dirs.push(dir);
+  const log = join(dir, "s.log");
+  writeFileSync(log, "");
+  const ok = await runSuite({ steps: [["bash", "-c", "exit 1"], ["bash", "-c", "echo second-ran"]] }, dir, log, {});
+  expect(ok).toBe(false);
+  expect(readFileSync(log, "utf8")).toContain("second-ran");
+});
+
+test("the Swift and deck DOM suites prepare before they test", () => {
+  expect(SUITES.swift.steps.map((s) => s.join(" "))).toEqual(["swift run --package-path rt-tray mattstack-checks"]);
+  expect(SUITES["deck-dom"].prepare?.[0]?.join(" ")).toContain("playwright install chromium");
 });
