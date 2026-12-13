@@ -128,6 +128,8 @@ jobs:
         with:
           fetch-depth: 0
           filter: blob:none
+          # Nothing in the rehearsal needs git auth: the repo is public and the copy is a local clone.
+          persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
