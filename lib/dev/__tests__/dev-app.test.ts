@@ -184,6 +184,14 @@ describe("installDevAppFromRelease", () => {
       expect(swaps.some((c) => c.endsWith(` /Applications/${DEV_APP}`))).toBe(false);
       expect(p.calls.exec.some((a) => a[0] === "ditto" && a[2] === `/Applications/${DEV_APP}`)).toBe(false);
     });
+    test("the swap finds and stops the running app under the same brand that picked the bundle", async () => {
+      const p = withTwo({ files: { [`/scratch/unpacked/${DEV_APP}/Contents/Info.plist`]: "" }, dirs: { "/Applications/other-dev.app": ["Contents"] }, exec: shaOk });
+      const { s, swaps } = swapSeams(p);
+      await installDevAppFromRelease(s as never, chosen);
+      const pgreps = swaps.filter((c) => c.startsWith("pgrep"));
+      expect(pgreps.length).toBeGreaterThan(0);
+      for (const c of pgreps) expect(c).toContain("other-dev");
+    });
     test("a zip holding both names installs other-dev.app", async () => {
       const p = withTwo({ files: { "/scratch/unpacked/other-dev.app/Contents/Info.plist": "", [`/scratch/unpacked/${DEV_APP}/Contents/Info.plist`]: "" }, exec: shaOk });
       const { s } = swapSeams(p);

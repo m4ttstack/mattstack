@@ -1,6 +1,6 @@
 import { join } from "path";
 import { UserActionableError } from "../errors.ts";
-import { DEV_APP_PATH, swapDevApp, type AppSwapSeams } from "../release/app-swap.ts";
+import { swapDevApp, type AppSwapSeams } from "../release/app-swap.ts";
 import { devTrayAppPath, installedTrayAppPath, trayBundleNames } from "../rt-paths.ts";
 import type { Probes } from "../setup/probes.ts";
 import { brand, type Brand } from "../../packages/brand/src/index.ts";
@@ -100,6 +100,8 @@ export async function installDevAppFromRelease(
   chosen: { release: DevRelease; sha: string },
 ): Promise<{ swapped: boolean; relaunchedPid: number | null }> {
   const p = s.probes;
+  // One brand picks the bundle, its destination and the running app the swap stops.
+  const b = p.brand ?? brand;
   const scratch = s.scratchDir();
   const zip = join(scratch, chosen.release.zipName);
   await s.download(chosen.release.zipUrl, zip);
@@ -121,20 +123,20 @@ export async function installDevAppFromRelease(
   const unpacked = join(scratch, "unpacked");
   const unzip = await p.exec(["ditto", "-x", "-k", zip, unpacked], { timeoutMs: 120_000 });
   if (unzip.code !== 0) throw new UserActionableError("dev-zip-unpack", "rt could not unpack the dev app", {}, { log: unzip.stderr });
-  const app = trayBundleNames("dev", p.brand).map((name) => join(unpacked, name)).find((path) => p.exists(join(path, "Contents", "Info.plist")));
+  const app = trayBundleNames("dev", b).map((name) => join(unpacked, name)).find((path) => p.exists(join(path, "Contents", "Info.plist")));
   if (!app) {
     throw new UserActionableError("dev-zip-unpack", "The downloaded dev app is incomplete", {}, { why: "rt did not install it. Tell the maintainers." });
   }
 
   // ditto onto an existing bundle merges into it, so anything already there,
   // readable or not, is swapped, over whichever name is on disk.
-  const dest = installedTrayAppPath("dev", p.exists, p.brand);
+  const dest = installedTrayAppPath("dev", p.exists, b);
   if (!dest) {
-    const copy = await p.exec(["ditto", app, DEV_APP_PATH], { timeoutMs: 120_000 });
+    const copy = await p.exec(["ditto", app, `/Applications/${b.bundleName("dev")}`], { timeoutMs: 120_000 });
     if (copy.code !== 0) throw new UserActionableError("dev-app-swap", "Copying the dev app into Applications failed", {}, { log: copy.stderr || copy.stdout });
     return { swapped: false, relaunchedPid: null };
   }
-  const swap = await swapDevApp(s.swap, app, dest);
+  const swap = await swapDevApp({ ...s.swap, brand: b }, app, dest);
   if (!swap.ok) throw new UserActionableError("dev-app-swap", "rt could not swap in the new dev app", {}, { log: swap.error });
   return { swapped: true, relaunchedPid: swap.pid };
 }
