@@ -205,7 +205,7 @@ describe('Absorb integration', () => {
     // Still there, byte-identical, still untracked — and not in any commit.
     expect(await readFile(join(dir, 'café.txt'), 'utf-8')).toBe('unicode notes\n');
     expect(git('status', '--short')).toBe('?? "caf\\303\\251.txt"');
-    expect(git('log', '--all', '--oneline', '--name-only')).not.toContain('caf');
+    expect(git('log', '--all', '--format=', '--name-only')).not.toContain('caf');
   });
 
   test('an unattributed file with quotes and spaces in its name survives', async () => {

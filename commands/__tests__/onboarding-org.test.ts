@@ -107,7 +107,8 @@ function probes(): Probes {
     home,
     env: { HOME: home, PATH: join(home, "bin"), USER: "localdev" },
     now: () => NOW,
-    exists: (path) => !path.startsWith("/Applications/") && real.exists(path),
+    // The machine's own bin dirs are hidden too: a runner with Claude Code installed there must not stand in for the fake one.
+    exists: (path) => !/^\/(?:Applications|opt\/homebrew|usr\/local)\//.test(path) && real.exists(path),
     exec: async (argv, opts) => {
       execCalls.push(argv);
       const bin = basename(argv[0]!);
