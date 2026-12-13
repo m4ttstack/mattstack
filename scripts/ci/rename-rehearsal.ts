@@ -8,7 +8,7 @@
  *
  * It never pushes, publishes or signs with a real identity.
  */
-import { appendFileSync, closeSync, copyFileSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { childEnv } from "../../lib/subprocess.ts";
@@ -50,6 +50,9 @@ const BUILD_RT: string[][] = [
   ["bash", "-c", "codesign --remove-signature dist/rt; codesign --force --sign - --entitlements scripts/entitlements.plist dist/rt"],
 ];
 
+/** A cache of its own, beside the copy, so a concurrent rehearsal or tray build never shares a partial download. */
+const FETCH_DEPS = ["bash", "-c", 'RT_DEPS_CACHE="$PWD/../deps-cache" scripts/fetch-deps.sh arm64'];
+
 /** The workspace packages' dist folders are built at install, before the rename, so a rebuild carries the new name into them. */
 export const AFTER_RENAME: string[][] = [["bun", "run", "postinstall"]];
 
@@ -69,14 +72,21 @@ export function selfAllowlist(remaining: { file: string; text: string }[]): stri
   return remaining.filter((c) => c.file === SELF).map((c) => `${c.file}:${c.text}`);
 }
 
+/** Redraws each wordmark file in `copy` to spell `display`, refusing one that resolves outside the copy. */
+export function rewriteWordmarks(copy: string, display: string): void {
+  const root = realpathSync(copy);
+  for (const file of WORDMARK_FILES) {
+    const path = realpathSync(join(copy, file));
+    if (!path.startsWith(`${root}/`)) throw new Error(`${file} resolves outside the copy (${path}); the rehearsal rewrites only files inside it`);
+    writeFileSync(path, redrawWordmark(readFileSync(path, "utf8"), display));
+  }
+}
+
 /** The hand steps of a rename, done in the copy: redraw the wordmarks and allowlist the rehearsal's own name. */
 function finishRename(copy: string, logs: string): void {
   const display = run(["bun", "scripts/brand.ts", "get", "displayName"], copy);
   if (display.code !== 0) throw new Error(`reading the renamed display name failed: ${display.out}`);
-  for (const file of WORDMARK_FILES) {
-    const path = join(copy, file);
-    writeFileSync(path, redrawWordmark(readFileSync(path, "utf8"), display.stdout.trim()));
-  }
+  rewriteWordmarks(copy, display.stdout.trim());
   const guard = run(["bun", "scripts/brand-guard/areas.ts", "--area", "scripts", "--json"], copy);
   writeFileSync(join(logs, "guard.log"), guard.out);
   if (guard.code !== 0) throw new Error(`the guard failed in the copy; see ${join(logs, "guard.log")}`);
@@ -86,11 +96,24 @@ function finishRename(copy: string, logs: string): void {
   }
 }
 
+/** What no step inherits: the GitHub tokens, and deps paths a developer's shell may point at another build. */
+const WITHHELD = ["GH_TOKEN", "GITHUB_TOKEN", "RT_DEPS_ROOT", "RT_DEPS_CACHE"];
+
+function stepEnv(extra: Record<string, string>): Record<string, string | undefined> {
+  const env = childEnv();
+  for (const key of WITHHELD) delete env[key];
+  return { ...env, ...extra };
+}
+
 /** A suite step's time limit: past it the step and its children are killed, so one hang cannot stall the suites after it. */
 export const STEP_TIMEOUT_MS = 30 * 60_000;
 
 function duration(ms: number): string {
   return ms >= 60_000 ? `${ms / 60_000}m` : `${ms / 1000}s`;
+}
+
+function interrupt(): void {
+  process.exit(130);
 }
 
 /**
@@ -108,25 +131,21 @@ export async function runStep(
   appendFileSync(log, `$ ${argv.join(" ")}\n`);
   const fd = openSync(log, "a");
   let timedOut = false;
-  // A step sees the GitHub token only when its suite passes it in.
-  const base = childEnv();
-  delete base.GH_TOKEN;
-  delete base.GITHUB_TOKEN;
-  let stop: (() => void) | undefined;
+  let killGroup: (() => void) | undefined;
   try {
-    const proc = Bun.spawn(argv, { cwd, env: { ...base, ...env }, stdin: "ignore", stdout: fd, stderr: fd, detached: true });
-    // The step's group is detached from the terminal, so an interrupt has to reach it from here.
-    stop = () => {
+    const proc = Bun.spawn(argv, { cwd, env: stepEnv(env), stdin: "ignore", stdout: fd, stderr: fd, detached: true });
+    // The group is detached from the terminal, so an exit mid-step has to stop it from here, before anything removes the copy.
+    killGroup = () => {
       try {
         process.kill(-proc.pid, "SIGKILL");
       } catch {
         // the group is already gone
       }
       appendFileSync(log, "\n[interrupted]\n");
-      process.exit(130);
     };
-    process.once("SIGINT", stop);
-    process.once("SIGTERM", stop);
+    process.prependListener("exit", killGroup);
+    process.on("SIGINT", interrupt);
+    process.on("SIGTERM", interrupt);
     const timer = setTimeout(() => {
       timedOut = true;
       try {
@@ -140,10 +159,9 @@ export async function runStep(
     appendFileSync(log, timedOut ? `\n[timed out after ${duration(timeoutMs)}]\n\n` : `\n[exit ${code}]\n\n`);
     return { code: timedOut ? null : code, timedOut };
   } finally {
-    if (stop) {
-      process.off("SIGINT", stop);
-      process.off("SIGTERM", stop);
-    }
+    if (killGroup) process.off("exit", killGroup);
+    process.off("SIGINT", interrupt);
+    process.off("SIGTERM", interrupt);
     closeSync(fd);
   }
 }
@@ -158,7 +176,7 @@ async function buildRt(copy: string, logs: string): Promise<boolean> {
   return true;
 }
 
-export const SUITES: Record<SuiteId, { label: string; steps: string[][]; cwd?: string; env?: Record<string, string>; needsRt?: boolean; token?: boolean }> = {
+export const SUITES: Record<SuiteId, { label: string; steps: string[][]; cwd?: string; env?: Record<string, string>; needsRt?: boolean; tokenStep?: string[] }> = {
   // CI's unit shards pass the same timeout (checks.yml, unit-halves.sh).
   unit: { label: "rt unit", steps: [["bun", "run", "test", "--timeout", "20000"]] },
   apps: { label: "apps", steps: [["scripts/turbo.sh", "test", "--continue", "--output-logs=errors-only"]] },
@@ -187,18 +205,14 @@ export const SUITES: Record<SuiteId, { label: string; steps: string[][]; cwd?: s
   vm: { label: "VM shell", steps: [["bash", "rt-tray/vm/check-vm-scripts.sh"]] },
   swift: {
     label: "Swift checks",
-    // fetch-deps falls back to gh for a public asset; no other suite gets the token.
-    token: true,
-    steps: [
-      // A cache of its own, beside the copy, so a concurrent rehearsal or tray build never shares a partial download.
-      ["bash", "-c", 'RT_DEPS_CACHE="$PWD/../deps-cache" scripts/fetch-deps.sh arm64'],
-      ["swift", "run", "--package-path", "rt-tray", "mattstack-checks"],
-    ],
+    // fetch-deps falls back to gh for a public asset; no other step gets the token.
+    tokenStep: FETCH_DEPS,
+    steps: [FETCH_DEPS, ["swift", "run", "--package-path", "rt-tray", "mattstack-checks"]],
   },
 };
 
 function run(argv: string[], cwd: string, env: Record<string, string> = {}): { code: number; out: string; stdout: string } {
-  const r = Bun.spawnSync(argv, { cwd, env: { ...childEnv(), ...env }, stdout: "pipe", stderr: "pipe" });
+  const r = Bun.spawnSync(argv, { cwd, env: stepEnv(env), stdout: "pipe", stderr: "pipe" });
   const stdout = r.stdout.toString();
   return { code: r.exitCode ?? 1, out: stdout + r.stderr.toString(), stdout };
 }
@@ -208,63 +222,45 @@ function lsZ(argv: string[], cwd: string): string[] | null {
   return r.code === 0 ? r.stdout.split("\0").filter(Boolean) : null;
 }
 
-/** Whether a directory on `rel`'s path under `root` is a symlink: a path through one lands outside the tree. */
-function underSymlink(root: string, rel: string): boolean {
-  const parts = rel.split("/").slice(0, -1);
-  for (let i = 1; i <= parts.length; i++) {
-    try {
-      if (lstatSync(join(root, ...parts.slice(0, i))).isSymbolicLink()) return true;
-    } catch {
-      return false;
-    }
-  }
-  return false;
-}
-
 /**
- * Copies the tracked and untracked-not-ignored files of `src`'s working tree
- * into `dest`, as they are on disk. `dest` may be a checkout of `src`'s HEAD:
- * a HEAD file the working tree deleted or `git rm`-ed is removed from it.
+ * A commit of `src`'s working tree as git sees it (edits, deletions, untracked
+ * files, symlinks and the executable bit, never an ignored file), written
+ * through a scratch index so `src`'s own index is left alone.
  */
-export function copyTree(src: string, dest: string): void {
-  const listed = lsZ(["git", "ls-files", "-co", "--exclude-standard", "-z"], src);
-  if (listed === null) throw new Error(`git ls-files failed in ${src}`);
-  const copied = new Set<string>();
-  for (const rel of new Set(listed)) {
-    if (underSymlink(src, rel)) continue;
-    const from = join(src, rel);
-    let st;
-    try {
-      st = lstatSync(from);
-    } catch {
-      continue; // tracked but deleted on disk
-    }
-    copied.add(rel);
-    const to = join(dest, rel);
-    mkdirSync(dirname(to), { recursive: true });
-    // The copy is a checkout already: copying onto one of its symlinks would write through it.
-    rmSync(to, { force: true, recursive: true });
-    if (st.isSymbolicLink()) symlinkSync(readlinkSync(from), to);
-    else if (st.isFile()) copyFileSync(from, to);
-  }
-  // No HEAD yet (a repo with no commit) means nothing to remove.
-  for (const rel of lsZ(["git", "ls-tree", "-r", "-z", "--name-only", "HEAD"], src) ?? []) {
-    if (!copied.has(rel) && !underSymlink(dest, rel)) rmSync(join(dest, rel), { force: true });
+function snapshot(src: string, scratch: string): string {
+  const index = join(scratch, "index");
+  const real = run(["git", "rev-parse", "--path-format=absolute", "--git-path", "index"], src);
+  // Starting from the real index keeps its stat cache, so only changed files are hashed.
+  if (real.code === 0 && existsSync(real.stdout.trim())) copyFileSync(real.stdout.trim(), index);
+  try {
+    const env = { GIT_INDEX_FILE: index };
+    const add = run(["git", "add", "-A"], src, env);
+    if (add.code !== 0) throw new Error(`git add -A failed in ${src}: ${add.out}`);
+    const tree = run(["git", "write-tree"], src, env);
+    if (tree.code !== 0) throw new Error(`git write-tree failed in ${src}: ${tree.out}`);
+    const head = run(["git", "rev-parse", "--verify", "--quiet", "HEAD"], src);
+    const parent = head.code === 0 ? ["-p", head.stdout.trim()] : [];
+    const commit = run(
+      ["git", "-c", "user.name=rename rehearsal", "-c", "user.email=rehearsal@localhost", "commit-tree", tree.stdout.trim(), ...parent, "-m", "rename rehearsal snapshot"],
+      src,
+    );
+    if (commit.code !== 0) throw new Error(`git commit-tree failed in ${src}: ${commit.out}`);
+    return commit.stdout.trim();
+  } finally {
+    rmSync(index, { force: true });
   }
 }
 
-/** A git repo at `copy` holding `src`'s HEAD, with the working tree's files laid over it. */
-function prepareCopy(src: string, copy: string): void {
-  const head = run(["git", "rev-parse", "HEAD"], src);
-  if (head.code !== 0) throw new Error(`git rev-parse HEAD failed in ${src}: ${head.out}`);
+/** A git repo at `copy` checked out at a snapshot of `src`'s working tree; `scratch` holds the snapshot's index. */
+export function prepareCopy(src: string, copy: string, scratch: string): void {
+  const sha = snapshot(src, scratch);
   for (const argv of [
     ["git", "clone", "--quiet", "--shared", "--no-checkout", src, copy],
-    ["git", "-C", copy, "checkout", "--quiet", "--detach", head.out.trim()],
+    ["git", "-C", copy, "checkout", "--quiet", "--detach", sha],
   ]) {
     const r = run(argv, src);
     if (r.code !== 0) throw new Error(`${argv.join(" ")} failed: ${r.out}`);
   }
-  copyTree(src, copy);
 }
 
 export async function rehearse(opts: {
@@ -279,14 +275,16 @@ export async function rehearse(opts: {
   const copy = join(base, "tree");
   const logs = join(base, "logs");
   mkdirSync(logs);
-  // An interrupted step exits the process, which skips the finally below.
+  // An interrupt exits the process, which skips the finally below.
   const removeCopy = () => {
     if (!opts.keep) rmSync(copy, { recursive: true, force: true });
   };
   process.on("exit", removeCopy);
+  process.on("SIGINT", interrupt);
+  process.on("SIGTERM", interrupt);
   try {
     try {
-      prepareCopy(src, copy);
+      prepareCopy(src, copy, base);
       const setup: [string, string[]][] = [
         ["install", ["bun", "install", "--frozen-lockfile"]],
         ["rebrand", ["bun", "scripts/rebrand.ts", opts.name, "--repo", opts.repo, "--root", copy]],
@@ -303,8 +301,8 @@ export async function rehearse(opts: {
     const results: { suite: SuiteId; ok: boolean; log: string }[] = [];
     let rtBuilt: boolean | undefined;
     for (const suite of opts.suites) {
-      const { steps, cwd, env, needsRt, token } = SUITES[suite];
-      const stepEnv = { ...env, ...(token && process.env.GH_TOKEN ? { GH_TOKEN: process.env.GH_TOKEN } : {}) };
+      const { steps, cwd, env, needsRt, tokenStep } = SUITES[suite];
+      const token: Record<string, string> = process.env.GH_TOKEN ? { GH_TOKEN: process.env.GH_TOKEN } : {};
       const log = join(logs, `${suite}.log`);
       writeFileSync(log, "");
       if (needsRt) {
@@ -317,12 +315,14 @@ export async function rehearse(opts: {
       }
       let ok = true;
       for (const argv of steps) {
-        if ((await runStep(argv, join(copy, cwd ?? "."), stepEnv, log)).code !== 0) ok = false;
+        if ((await runStep(argv, join(copy, cwd ?? "."), { ...env, ...(argv === tokenStep ? token : {}) }, log)).code !== 0) ok = false;
       }
       results.push({ suite, ok, log });
     }
     return results;
   } finally {
+    process.off("SIGINT", interrupt);
+    process.off("SIGTERM", interrupt);
     process.off("exit", removeCopy);
     removeCopy();
   }

@@ -3,88 +3,111 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { childEnv } from "../../lib/subprocess.ts";
-import { AFTER_RENAME, copyTree, parseArgs, redrawWordmark, runStep, selfAllowlist, SUITES } from "../ci/rename-rehearsal.ts";
+import { AFTER_RENAME, parseArgs, prepareCopy, redrawWordmark, rewriteWordmarks, runStep, selfAllowlist, SUITES } from "../ci/rename-rehearsal.ts";
+import { WORDMARK_FILES } from "../brand-guard/wordmarks.ts";
 
 const dirs: string[] = [];
 afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
-function git(cwd: string, ...args: string[]): void {
-  const r = Bun.spawnSync(["git", ...args], { cwd, env: childEnv(), stderr: "pipe" });
+function git(cwd: string, ...args: string[]): string {
+  const r = Bun.spawnSync(["git", ...args], { cwd, env: childEnv(), stdout: "pipe", stderr: "pipe" });
   if (r.exitCode !== 0) throw new Error(`git ${args.join(" ")}: ${r.stderr.toString()}`);
+  return r.stdout.toString();
 }
 
-test("copyTree carries an uncommitted edit and an untracked file, never an ignored one", () => {
+/** A repo with `files` committed, and the scratch dir and copy path prepareCopy takes. */
+function repo(files: Record<string, string> = {}): { src: string; scratch: string; copy: string } {
   const src = mkdtempSync(join(tmpdir(), "rehearsal-src-"));
-  const dest = mkdtempSync(join(tmpdir(), "rehearsal-dest-"));
-  dirs.push(src, dest);
+  const scratch = mkdtempSync(join(tmpdir(), "rehearsal-scratch-"));
+  dirs.push(src, scratch);
   git(src, "init", "-q");
-  writeFileSync(join(src, ".gitignore"), "node_modules/\n");
-  writeFileSync(join(src, "a.txt"), "committed");
-  git(src, "add", ".");
-  git(src, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init");
+  for (const [rel, text] of Object.entries(files)) {
+    mkdirSync(join(src, rel, ".."), { recursive: true });
+    writeFileSync(join(src, rel), text);
+  }
+  if (Object.keys(files).length > 0) {
+    git(src, "add", "-A");
+    git(src, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init");
+  }
+  return { src, scratch, copy: join(scratch, "tree") };
+}
+
+test("the copy carries uncommitted edits and untracked files, never ignored ones, and leaves the source's index alone", () => {
+  const { src, scratch, copy } = repo({ ".gitignore": "node_modules/\n", "a.txt": "committed" });
   writeFileSync(join(src, "a.txt"), "edited");
   writeFileSync(join(src, "b.txt"), "new");
   mkdirSync(join(src, "node_modules"));
   writeFileSync(join(src, "node_modules/x"), "ignored");
+  const before = git(src, "status", "--porcelain");
 
-  copyTree(src, dest);
+  prepareCopy(src, copy, scratch);
 
-  expect(readFileSync(join(dest, "a.txt"), "utf8")).toBe("edited");
-  expect(readFileSync(join(dest, "b.txt"), "utf8")).toBe("new");
-  expect(existsSync(join(dest, "node_modules/x"))).toBe(false);
+  expect(readFileSync(join(copy, "a.txt"), "utf8")).toBe("edited");
+  expect(readFileSync(join(copy, "b.txt"), "utf8")).toBe("new");
+  expect(existsSync(join(copy, "node_modules/x"))).toBe(false);
+  expect(git(src, "status", "--porcelain")).toBe(before);
 });
 
-test("copyTree lays the tree over a checkout: replaces files and symlinks, never writes through a link", () => {
-  const src = mkdtempSync(join(tmpdir(), "rehearsal-src-"));
-  const dest = mkdtempSync(join(tmpdir(), "rehearsal-dest-"));
-  dirs.push(src, dest);
-  git(src, "init", "-q");
-  writeFileSync(join(src, "target.txt"), "target");
-  symlinkSync("target.txt", join(src, "link"));
-  writeFileSync(join(src, "a.txt"), "edited");
-  writeFileSync(join(dest, "target.txt"), "old target");
-  symlinkSync("target.txt", join(dest, "link"));
-  symlinkSync("target.txt", join(dest, "a.txt"));
-
-  copyTree(src, dest);
-
-  expect(readlinkSync(join(dest, "link"))).toBe("target.txt");
-  expect(lstatSync(join(dest, "a.txt")).isSymbolicLink()).toBe(false);
-  expect(readFileSync(join(dest, "a.txt"), "utf8")).toBe("edited");
-  expect(readFileSync(join(dest, "target.txt"), "utf8")).toBe("target");
-});
-
-test("copyTree removes from a checkout the files deleted or git rm-ed in the working tree", () => {
-  const src = mkdtempSync(join(tmpdir(), "rehearsal-src-"));
-  const dest = mkdtempSync(join(tmpdir(), "rehearsal-dest-"));
-  dirs.push(src, dest);
-  git(src, "init", "-q");
-  for (const f of ["keep.txt", "gone.txt", "removed.txt"]) writeFileSync(join(src, f), f);
-  git(src, "add", ".");
-  git(src, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init");
-  for (const f of ["keep.txt", "gone.txt", "removed.txt"]) writeFileSync(join(dest, f), f);
+test("the copy drops files deleted or git rm-ed in the working tree", () => {
+  const { src, scratch, copy } = repo({ "keep.txt": "k", "gone.txt": "g", "removed.txt": "r" });
   rmSync(join(src, "gone.txt"));
   git(src, "rm", "-q", "removed.txt");
 
-  copyTree(src, dest);
+  prepareCopy(src, copy, scratch);
 
-  expect(existsSync(join(dest, "keep.txt"))).toBe(true);
-  expect(existsSync(join(dest, "gone.txt"))).toBe(false);
-  expect(existsSync(join(dest, "removed.txt"))).toBe(false);
+  expect(existsSync(join(copy, "keep.txt"))).toBe(true);
+  expect(existsSync(join(copy, "gone.txt"))).toBe(false);
+  expect(existsSync(join(copy, "removed.txt"))).toBe(false);
 });
 
-test("copyTree keeps the executable bit", () => {
-  const src = mkdtempSync(join(tmpdir(), "rehearsal-src-"));
-  const dest = mkdtempSync(join(tmpdir(), "rehearsal-dest-"));
-  dirs.push(src, dest);
-  git(src, "init", "-q");
+test("the copy keeps the executable bit and symlinks, in a repo with no commit yet", () => {
+  const { src, scratch, copy } = repo();
   writeFileSync(join(src, "run.sh"), "#!/bin/sh\n", { mode: 0o755 });
+  symlinkSync("run.sh", join(src, "link"));
 
-  copyTree(src, dest);
+  prepareCopy(src, copy, scratch);
 
-  expect(statSync(join(dest, "run.sh")).mode & 0o111).toBe(0o111);
+  expect(statSync(join(copy, "run.sh")).mode & 0o111).toBe(0o111);
+  expect(readlinkSync(join(copy, "link"))).toBe("run.sh");
+});
+
+test("a directory turned into a symlink, or a symlink into a directory, never writes or deletes through the link", () => {
+  const ext = mkdtempSync(join(tmpdir(), "rehearsal-ext-"));
+  dirs.push(ext);
+  writeFileSync(join(ext, "a.txt"), "outside");
+  const { src, scratch, copy } = repo({ "d/a.txt": "committed" });
+  symlinkSync(ext, join(src, "l"));
+  git(src, "add", "-A");
+  git(src, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "link");
+  rmSync(join(src, "d"), { recursive: true });
+  symlinkSync(ext, join(src, "d"));
+  rmSync(join(src, "l"));
+  mkdirSync(join(src, "l"));
+  writeFileSync(join(src, "l", "a.txt"), "inside");
+
+  prepareCopy(src, copy, scratch);
+
+  expect(readlinkSync(join(copy, "d"))).toBe(ext);
+  expect(lstatSync(join(copy, "l")).isDirectory()).toBe(true);
+  expect(readFileSync(join(copy, "l", "a.txt"), "utf8")).toBe("inside");
+  expect(readFileSync(join(ext, "a.txt"), "utf8")).toBe("outside");
+});
+
+test("the wordmark rewrite refuses a wordmark file that resolves outside the copy", () => {
+  const copy = mkdtempSync(join(tmpdir(), "rehearsal-copy-"));
+  const ext = mkdtempSync(join(tmpdir(), "rehearsal-ext-"));
+  dirs.push(copy, ext);
+  writeFileSync(join(ext, "mark.html"), "<h1> mattstack<em>x</em></h1>");
+  for (const [i, file] of WORDMARK_FILES.entries()) {
+    mkdirSync(join(copy, file, ".."), { recursive: true });
+    if (i === 0) symlinkSync(join(ext, "mark.html"), join(copy, file));
+    else writeFileSync(join(copy, file), "<h1> mattstack<em>x</em></h1>");
+  }
+
+  expect(() => rewriteWordmarks(copy, "Zinnober")).toThrow("resolves outside the copy");
+  expect(readFileSync(join(ext, "mark.html"), "utf8")).toBe("<h1> mattstack<em>x</em></h1>");
 });
 
 test("--suites with no suite is refused", () => {
@@ -167,28 +190,6 @@ test("the e2e and pty suites share one build of dist/rt instead of each building
   for (const s of Object.values(SUITES)) expect(s.steps.flat().join(" ")).not.toContain("--compile");
 });
 
-test("copyTree takes a directory the working tree replaced with a symlink, and never writes or deletes through it", () => {
-  const src = mkdtempSync(join(tmpdir(), "rehearsal-src-"));
-  const dest = mkdtempSync(join(tmpdir(), "rehearsal-dest-"));
-  const ext = mkdtempSync(join(tmpdir(), "rehearsal-ext-"));
-  dirs.push(src, dest, ext);
-  git(src, "init", "-q");
-  mkdirSync(join(src, "d"));
-  writeFileSync(join(src, "d", "a.txt"), "committed");
-  git(src, "add", "-A");
-  git(src, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init");
-  mkdirSync(join(dest, "d"));
-  writeFileSync(join(dest, "d", "a.txt"), "committed");
-  writeFileSync(join(ext, "a.txt"), "outside");
-  rmSync(join(src, "d"), { recursive: true });
-  symlinkSync(ext, join(src, "d"));
-
-  copyTree(src, dest);
-
-  expect(readlinkSync(join(dest, "d"))).toBe(ext);
-  expect(readFileSync(join(ext, "a.txt"), "utf8")).toBe("outside");
-});
-
 test("an interrupted rehearsal kills the running step's process group and exits 130", async () => {
   const dir = mkdtempSync(join(tmpdir(), "rehearsal-int-"));
   dirs.push(dir);
@@ -209,25 +210,30 @@ test("an interrupted rehearsal kills the running step's process group and exits 
   expect(readFileSync(join(dir, "step.log"), "utf8")).toContain("[interrupted]");
 });
 
-test("a step sees the GitHub token only when it is passed in", async () => {
+test("a step sees the GitHub token only when it is passed in, and only the dep fetch gets it", async () => {
   const dir = mkdtempSync(join(tmpdir(), "rehearsal-tok-"));
   dirs.push(dir);
   const log = join(dir, "s.log");
   const saved = process.env.GH_TOKEN;
+  const savedRoot = process.env.RT_DEPS_ROOT;
   process.env.GH_TOKEN = "secret";
+  process.env.RT_DEPS_ROOT = "/elsewhere";
   try {
-    await runStep(["bash", "-c", "echo token=${GH_TOKEN:-none}"], dir, {}, log, 10000);
+    await runStep(["bash", "-c", "echo token=${GH_TOKEN:-none} root=${RT_DEPS_ROOT:-unset}"], dir, {}, log, 10000);
     await runStep(["bash", "-c", "echo token=${GH_TOKEN:-none}"], dir, { GH_TOKEN: "passed" }, log, 10000);
   } finally {
     if (saved === undefined) delete process.env.GH_TOKEN;
     else process.env.GH_TOKEN = saved;
+    if (savedRoot === undefined) delete process.env.RT_DEPS_ROOT;
+    else process.env.RT_DEPS_ROOT = savedRoot;
   }
   const text = readFileSync(log, "utf8");
-  expect(text).toContain("token=none");
+  expect(text).toContain("token=none root=unset");
   expect(text).toContain("token=passed");
   expect(text).not.toContain("token=secret");
-  expect(SUITES.swift.token).toBe(true);
-  expect(Object.entries(SUITES).filter(([, s]) => s.token).map(([id]) => id)).toEqual(["swift"]);
+  expect(SUITES.swift.tokenStep?.join(" ")).toContain("scripts/fetch-deps.sh");
+  expect(SUITES.swift.steps).toContain(SUITES.swift.tokenStep!);
+  expect(Object.entries(SUITES).filter(([, s]) => s.tokenStep).map(([id]) => id)).toEqual(["swift"]);
 });
 
 test("the Swift suite fetches its deps into a cache of its own, outside the user's", () => {
