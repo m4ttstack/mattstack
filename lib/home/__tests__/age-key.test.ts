@@ -118,7 +118,7 @@ describe("ensureAgeKey", () => {
     const result = await ensureAgeKey(seam);
 
     expect(result).toEqual({ publicKey: FAKE_PUBLIC_KEY, minted: true });
-    expect(seam.calls.map((c) => c.cmd)).toEqual([FIND_CMD, ["age-keygen"], [...ADD_CMD_PREFIX, FAKE_PRIVATE_KEY]]);
+    expect(seam.calls.map((c) => c.cmd)).toEqual([FIND_CMD, ["age-keygen", "-pq=false"], [...ADD_CMD_PREFIX, FAKE_PRIVATE_KEY]]);
   });
 
   test("provable absence: the keychain-write call carries the private key ONLY as its argv value, marked sensitive", async () => {

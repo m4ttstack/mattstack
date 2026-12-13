@@ -154,7 +154,7 @@ export async function ensureAgeKey(seams: AgeKeySeam): Promise<{ publicKey: stri
     return { publicKey: derived.stdout.trim(), minted: false };
   }
 
-  const generated = await seams.run(["age-keygen"], { sensitive: true });
+  const generated = await seams.run(["age-keygen", "-pq=false"], { sensitive: true });
   if (generated.code !== 0) {
     throw new Error(`age-keygen: failed to generate a new age key\n${generated.stderr}`);
   }

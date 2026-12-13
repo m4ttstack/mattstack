@@ -18,7 +18,7 @@ interface Key {
 }
 
 function mint(): Key {
-  const proc = Bun.spawnSync([KEYGEN!], { env: childEnv(), stdout: "pipe", stderr: "pipe" });
+  const proc = Bun.spawnSync([KEYGEN!, "-pq=false"], { env: childEnv(), stdout: "pipe", stderr: "pipe" });
   const text = proc.stdout.toString();
   return { pub: text.match(/^# public key: (age1\S+)/m)![1]!, secret: text.match(/^(AGE-SECRET-KEY-1\S+)/m)![1]! };
 }
