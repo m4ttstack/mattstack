@@ -123,7 +123,6 @@ jobs:
     timeout-minutes: 90
     env:
       HOMEBREW_NO_AUTO_UPDATE: "1"
-      TMPDIR: ${{ runner.temp }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -162,9 +161,11 @@ jobs:
       # Short of the job's limit, so a slow run fails this step and its logs still upload.
       - name: Rename rehearsal
         timeout-minutes: 80
-        # The script hands the token to the Swift suite's dep fetch only.
+        # The script hands the token to the Swift suite's dep fetch only. TMPDIR
+        # puts the copy and its logs under runner.temp, where the upload looks.
         env:
           GH_TOKEN: ${{ github.token }}
+          TMPDIR: ${{ runner.temp }}
         run: bun scripts/ci/rename-rehearsal.ts --suites unit,apps,mods,e2e,pty,ui,deck-dom,plugins,vm,swift
       - name: Upload the rehearsal logs
         if: failure()

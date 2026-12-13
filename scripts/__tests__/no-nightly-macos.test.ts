@@ -45,7 +45,7 @@ test.each([
 
 test("only a scheduled run where some job did not pass reports, cancelled included, and it may write issues", () => {
   const report = workflow.jobs.report!;
-  const jobs = ["unit", "deck-macos", "deck-dom", "tray-compile"];
+  const jobs = ["unit", "deck-macos", "deck-dom", "tray-compile", "rename-rehearsal"];
   expect(report.needs).toEqual(jobs);
   expect(report.if).toBe(`always() && (${jobs.map((j) => `needs.${j}.result != 'success'`).join(" || ")}) && github.event_name == 'schedule'`);
   expect(report.permissions).toEqual({ issues: "write" });
