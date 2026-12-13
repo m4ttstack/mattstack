@@ -47,6 +47,10 @@ After the rename, also:
   rename rehearsal fails on one that pins it. To reproduce a red rehearsal, run
   `bun scripts/ci/rename-rehearsal.ts` (`--suites` picks suites, `--keep`
   keeps the renamed copy).
+- The rehearsal cannot catch a test input that uses today's name, such as
+  `mattstack.app` or `mattstack://`: after its rename that name is a previous
+  one, so the test still passes, now checking the previous-name path. Build
+  such inputs from `brand` when the test means the current name.
 
 ## A rebrand with a kit
 

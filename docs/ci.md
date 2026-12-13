@@ -115,9 +115,13 @@ night. `rt check` still runs a changed file's tests on the developer's Mac. A
 red night opens one issue, and a later red comments on it.
 
 Its `rename-rehearsal` job renames a copy of the tree to an unused brand
-(`Zinnober`, repo `zinnober`) and runs every suite there, so a test that pins
-the product or repo name goes red the next night. Its logs are uploaded when
-it fails; `bun scripts/ci/rename-rehearsal.ts` reproduces it locally.
+(`Zinnober`, repo `larkspur`) and runs every suite there, so a test that pins
+the product or repo name goes red the next night. A step that runs past 30
+minutes is killed with its children and counts as a failure. Its logs are
+uploaded when it fails; `bun scripts/ci/rename-rehearsal.ts` reproduces it
+locally. Run it on a Mac with no app of the current name in `/Applications`:
+after the rename that name is a previous one, so an installed app can make a
+test that pins it pass.
 
 ## The Mac runner
 

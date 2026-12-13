@@ -3,7 +3,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { childEnv } from "../../lib/subprocess.ts";
-import { AFTER_RENAME, copyTree, parseArgs, redrawWordmark, selfAllowlist, SUITES } from "../ci/rename-rehearsal.ts";
+import { AFTER_RENAME, copyTree, parseArgs, redrawWordmark, runStep, selfAllowlist, SUITES } from "../ci/rename-rehearsal.ts";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -90,7 +90,7 @@ test("copyTree keeps the executable bit", () => {
 test("--suites with no suite is refused", () => {
   expect(() => parseArgs(["--suites", ""])).toThrow(/no suite/);
   expect(() => parseArgs(["--suites", "unit,nope"])).toThrow(/unknown suite: nope/);
-  expect(parseArgs(["--suites", "unit,vm", "--keep"])).toEqual({ suites: ["unit", "vm"], name: "Zinnober", repo: "zinnober", keep: true });
+  expect(parseArgs(["--suites", "unit,vm", "--keep"])).toEqual({ suites: ["unit", "vm"], name: "Zinnober", repo: "larkspur", keep: true });
 });
 
 test("every suite the spec names has steps", () => {
@@ -119,4 +119,50 @@ test("after the rename the workspace packages' dist folders are rebuilt", () => 
 test("only the plugins suite runs batch mode with setup skipped, as only checks.yml's plugin-mattstack job does", () => {
   expect(SUITES.plugins.env).toEqual({ RT_SKIP_SETUP: "1", RT_BATCH: "1" });
   for (const [id, s] of Object.entries(SUITES)) if (id !== "plugins") expect(s.env).toBeUndefined();
+});
+
+test("a step past its time limit is killed with its children, and its log names the step and the timeout", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "rehearsal-step-"));
+  dirs.push(dir);
+  const log = join(dir, "unit.log");
+  const pidFile = join(dir, "child.pid");
+  const started = Date.now();
+  const r = await runStep(["bash", "-c", `echo started; sleep 60 & echo $! > ${pidFile}; wait`], dir, {}, log, 1000);
+  expect(Date.now() - started).toBeLessThan(15000);
+  expect(r).toEqual({ code: null, timedOut: true });
+  const text = readFileSync(log, "utf8");
+  expect(text).toContain("$ bash -c echo started;");
+  expect(text).toContain("started");
+  expect(text).toContain("[timed out after 1s]");
+  const child = Number(readFileSync(pidFile, "utf8"));
+  await Bun.sleep(200);
+  expect(() => process.kill(child, 0)).toThrow();
+});
+
+test("each step's output reaches the suite log as the step runs, after the steps before it", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "rehearsal-step-"));
+  dirs.push(dir);
+  const log = join(dir, "e2e.log");
+  expect(await runStep(["bash", "-c", "echo one"], dir, {}, log, 10000)).toEqual({ code: 0, timedOut: false });
+  expect(await runStep(["bash", "-c", "echo two; exit 3"], dir, { STEP: "x" }, log, 10000)).toEqual({ code: 3, timedOut: false });
+  const text = readFileSync(log, "utf8");
+  expect(text.indexOf("one")).toBeLessThan(text.indexOf("two"));
+  expect(text).toContain("[exit 3]");
+});
+
+test("--name and --repo with no value are refused", () => {
+  expect(() => parseArgs(["--name"])).toThrow("--name needs a value");
+  expect(() => parseArgs(["--repo", "--keep"])).toThrow("--repo needs a value");
+});
+
+test("the default repo name shares nothing with the product name, so a test that reads one for the other fails", () => {
+  const { name, repo } = parseArgs([]);
+  expect(repo.toLowerCase()).not.toContain(name.toLowerCase());
+  expect(name.toLowerCase()).not.toContain(repo.toLowerCase());
+});
+
+test("the e2e and pty suites share one build of dist/rt instead of each building it", () => {
+  expect(SUITES.e2e.needsRt).toBe(true);
+  expect(SUITES.pty.needsRt).toBe(true);
+  for (const s of Object.values(SUITES)) expect(s.steps.flat().join(" ")).not.toContain("--compile");
 });

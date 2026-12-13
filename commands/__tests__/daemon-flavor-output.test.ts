@@ -1,10 +1,12 @@
 import { describe, test, expect } from "bun:test";
+import { basename } from "node:path";
+import { brand } from "../../packages/brand/src/index.ts";
 import { renderPlain } from "../../lib/ui/out-plain.ts";
 import { flavorHintPath, flavorMismatchBlocks, stillShuttingDownBlock } from "../daemon.ts";
 
 describe("flavor-aware daemon output", () => {
   test("hint path follows the flavor", () => {
-    expect(flavorHintPath("dev")).toMatch(/mattstack-dev\.app$/);
+    expect(brand.allBundleNames("dev")).toContain(basename(flavorHintPath("dev")));
     expect(flavorHintPath("prod")).not.toMatch(/-dev\.app$/);
   });
 

@@ -4,11 +4,11 @@
  * it, so a test that pins the product or repo name shows up as a failure. The
  * nightly macOS workflow runs every suite; run it locally to reproduce.
  *
- *   bun scripts/ci/rename-rehearsal.ts --suites unit,apps [--keep] [--name Zinnober] [--repo zinnober]
+ *   bun scripts/ci/rename-rehearsal.ts --suites unit,apps [--keep] [--name Zinnober] [--repo larkspur]
  *
  * It never pushes, publishes or signs with a real identity.
  */
-import { appendFileSync, copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, copyFileSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { childEnv } from "../../lib/subprocess.ts";
@@ -86,13 +86,64 @@ function finishRename(copy: string, logs: string): void {
   }
 }
 
-export const SUITES: Record<SuiteId, { label: string; steps: string[][]; cwd?: string; env?: Record<string, string> }> = {
+/** A suite step's time limit: past it the step and its children are killed, so one hang cannot stall the suites after it. */
+export const STEP_TIMEOUT_MS = 30 * 60_000;
+
+function duration(ms: number): string {
+  return ms >= 60_000 ? `${ms / 60_000}m` : `${ms / 1000}s`;
+}
+
+/**
+ * Runs one suite step in a process group of its own, appending the command,
+ * its output and its result to `log` as it runs, so a step the job's own limit
+ * kills still leaves its output behind.
+ */
+export async function runStep(
+  argv: string[],
+  cwd: string,
+  env: Record<string, string>,
+  log: string,
+  timeoutMs: number = STEP_TIMEOUT_MS,
+): Promise<{ code: number | null; timedOut: boolean }> {
+  appendFileSync(log, `$ ${argv.join(" ")}\n`);
+  const fd = openSync(log, "a");
+  let timedOut = false;
+  try {
+    const proc = Bun.spawn(argv, { cwd, env: { ...childEnv(), ...env }, stdin: "ignore", stdout: fd, stderr: fd, detached: true });
+    const timer = setTimeout(() => {
+      timedOut = true;
+      try {
+        process.kill(-proc.pid, "SIGKILL");
+      } catch {
+        // the group is already gone
+      }
+    }, timeoutMs);
+    const code = await proc.exited;
+    clearTimeout(timer);
+    appendFileSync(log, timedOut ? `\n[timed out after ${duration(timeoutMs)}]\n\n` : `\n[exit ${code}]\n\n`);
+    return { code: timedOut ? null : code, timedOut };
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** Builds dist/rt once, for every suite that drives the compiled binary. */
+async function buildRt(copy: string, logs: string): Promise<boolean> {
+  const log = join(logs, "build-rt.log");
+  writeFileSync(log, "");
+  for (const argv of BUILD_RT) {
+    if ((await runStep(argv, copy, {}, log)).code !== 0) return false;
+  }
+  return true;
+}
+
+export const SUITES: Record<SuiteId, { label: string; steps: string[][]; cwd?: string; env?: Record<string, string>; needsRt?: boolean }> = {
   // CI's unit shards pass the same timeout (checks.yml, unit-halves.sh).
   unit: { label: "rt unit", steps: [["bun", "run", "test", "--timeout", "20000"]] },
   apps: { label: "apps", steps: [["scripts/turbo.sh", "test", "--continue", "--output-logs=errors-only"]] },
   mods: { label: "mods", steps: [["bun", "run", "mods:test"]] },
-  e2e: { label: "e2e", steps: [...BUILD_RT, ["bash", "-c", 'RT_BINARY="$PWD/dist/rt" bun run test:e2e']] },
-  pty: { label: "pty", steps: [...BUILD_RT, ["bash", "-c", 'RT_BINARY="$PWD/dist/rt" bun run test:pty']] },
+  e2e: { label: "e2e", needsRt: true, steps: [["bash", "-c", 'RT_BINARY="$PWD/dist/rt" bun run test:e2e']] },
+  pty: { label: "pty", needsRt: true, steps: [["bash", "-c", 'RT_BINARY="$PWD/dist/rt" bun run test:pty']] },
   ui: { label: "Go UI", steps: [["bun", "run", "ui:test"]] },
   "deck-dom": {
     label: "deck DOM",
@@ -191,33 +242,43 @@ export async function rehearse(opts: {
   const logs = join(base, "logs");
   mkdirSync(logs);
   try {
-    prepareCopy(src, copy);
-    for (const [label, argv] of [
-      ["install", ["bun", "install", "--frozen-lockfile"]],
-      ["rebrand", ["bun", "scripts/rebrand.ts", opts.name, "--repo", opts.repo, "--root", copy]],
-    ] as const) {
-      const r = run([...argv], copy);
-      writeFileSync(join(logs, `${label}.log`), r.out);
-      if (r.code !== 0) throw new Error(`${label} failed in the copy; see ${join(logs, `${label}.log`)}`);
+    try {
+      prepareCopy(src, copy);
+      for (const [label, argv] of [
+        ["install", ["bun", "install", "--frozen-lockfile"]],
+        ["rebrand", ["bun", "scripts/rebrand.ts", opts.name, "--repo", opts.repo, "--root", copy]],
+      ] as const) {
+        const r = run([...argv], copy);
+        writeFileSync(join(logs, `${label}.log`), r.out);
+        if (r.code !== 0) throw new Error(`${label} failed in the copy; see ${join(logs, `${label}.log`)}`);
+      }
+      for (const argv of AFTER_RENAME) {
+        const r = run(argv, copy);
+        writeFileSync(join(logs, "rebuild.log"), r.out);
+        if (r.code !== 0) throw new Error(`${argv.join(" ")} failed in the copy; see ${join(logs, "rebuild.log")}`);
+      }
+      finishRename(copy, logs);
+    } catch (e) {
+      throw new Error(`${(e as Error).message}${opts.keep ? `; copy kept: ${copy}` : ""}`);
     }
-    for (const argv of AFTER_RENAME) {
-      const r = run(argv, copy);
-      writeFileSync(join(logs, "rebuild.log"), r.out);
-      if (r.code !== 0) throw new Error(`${argv.join(" ")} failed in the copy; see ${join(logs, "rebuild.log")}`);
-    }
-    finishRename(copy, logs);
     const results: { suite: SuiteId; ok: boolean; log: string }[] = [];
+    let rtBuilt: boolean | undefined;
     for (const suite of opts.suites) {
-      const { steps, cwd, env } = SUITES[suite];
+      const { steps, cwd, env, needsRt } = SUITES[suite];
       const log = join(logs, `${suite}.log`);
-      let out = "";
+      writeFileSync(log, "");
+      if (needsRt) {
+        rtBuilt ??= await buildRt(copy, logs);
+        if (!rtBuilt) {
+          appendFileSync(log, `dist/rt did not build; see ${join(logs, "build-rt.log")}\n`);
+          results.push({ suite, ok: false, log });
+          continue;
+        }
+      }
       let ok = true;
       for (const argv of steps) {
-        const r = run(argv, join(copy, cwd ?? "."), env);
-        out += `$ ${argv.join(" ")}\n${r.out}\n[exit ${r.code}]\n\n`;
-        if (r.code !== 0) ok = false;
+        if ((await runStep(argv, join(copy, cwd ?? "."), env ?? {}, log)).code !== 0) ok = false;
       }
-      writeFileSync(log, out);
       results.push({ suite, ok, log });
     }
     return results;
@@ -229,7 +290,8 @@ export async function rehearse(opts: {
 export function parseArgs(argv: string[]): { suites: SuiteId[]; name: string; repo: string; keep: boolean } {
   let suites: SuiteId[] = Object.keys(SUITES) as SuiteId[];
   let name = "Zinnober";
-  let repo = "zinnober";
+  // Shares no letters' run with the name, so a test that reads brand.name where it means brand.repo.name fails.
+  let repo = "larkspur";
   let keep = false;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -240,8 +302,12 @@ export function parseArgs(argv: string[]): { suites: SuiteId[]; name: string; re
       if (unknown.length) throw new Error(`unknown suite: ${unknown.join(", ")} (known: ${Object.keys(SUITES).join(", ")})`);
       if (list.length === 0) throw new Error(`--suites names no suite (known: ${Object.keys(SUITES).join(", ")})`);
       suites = list as SuiteId[];
-    } else if (a === "--name") name = argv[++i] ?? name;
-    else if (a === "--repo") repo = argv[++i] ?? repo;
+    } else if (a === "--name" || a === "--repo") {
+      const value = argv[++i];
+      if (value === undefined || value.startsWith("--")) throw new Error(`${a} needs a value`);
+      if (a === "--name") name = value;
+      else repo = value;
+    }
     else throw new Error(`unknown argument: ${a}`);
   }
   return { suites, name, repo, keep };
