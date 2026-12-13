@@ -50,6 +50,23 @@ describe("swapDevApp", () => {
     expect(await swapDevApp(s, `/tmp/x/${DEV_APP}`)).toEqual({ ok: true, wasRunning: true, pid: 222 });
   });
 
+  test("finds, waits for and relaunches the app under the seams' brand, not the live one", async () => {
+    const two = fixtureBrand({ nextNames: ["other"] });
+    let opened = false;
+    let killed = false;
+    const { s, cmds } = seams((cmd) => {
+      if (cmd.startsWith("pgrep")) {
+        if (!cmd.includes("other-dev")) return { exitCode: 1 };
+        return { exitCode: 0, stdout: !killed ? "111\n" : opened ? "222\n" : "" };
+      }
+      if (cmd.startsWith("kill")) killed = true;
+      if (cmd.includes("/usr/bin/open")) opened = true;
+      return { exitCode: 0 };
+    });
+    expect(await swapDevApp({ ...s, brand: two }, "/tmp/x/other-dev.app", "/Applications/other-dev.app")).toEqual({ ok: true, wasRunning: true, pid: 222 });
+    expect(cmds).toContain("kill 111");
+  });
+
   test("a failed ditto restores the previous app and reports it", async () => {
     const { s } = seams((cmd) => ({ exitCode: cmd.startsWith("ditto") ? 1 : 0 }));
     const r = await swapDevApp(s, `/tmp/x/${DEV_APP}`);

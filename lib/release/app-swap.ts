@@ -139,17 +139,18 @@ export type DevSwapResult = { ok: true; wasRunning: boolean; pid: number | null 
 
 /** Quits a running dev app, swaps `newApp` in at `destPath`, and reopens it only if it was running: opening it by hand takes the Mac over. */
 export async function swapDevApp(seams: AppSwapSeams, newApp: string, destPath: string = DEV_APP_PATH): Promise<DevSwapResult> {
-  const runningBefore = await pgrepPids(seams, DEV_APP_ANCHOR);
+  const anchor = devAppAnchor(seams.brand ?? brand);
+  const runningBefore = await pgrepPids(seams, anchor);
   const wasRunning = runningBefore.length > 0;
   for (const pid of runningBefore) {
     const kill = await seams.exec(["kill", String(pid)]);
     if (kill.exitCode !== 0) {
       // A process that already exited between pgrep and kill (ESRCH) is not a failure.
-      const stillRunning = (await pgrepPids(seams, DEV_APP_ANCHOR)).includes(pid);
+      const stillRunning = (await pgrepPids(seams, anchor)).includes(pid);
       if (stillRunning) return { ok: false, error: `kill ${pid} failed: ${execTail(kill)}` };
     }
   }
-  if (!(await waitForNoPids(seams, DEV_APP_ANCHOR, 5, 500))) {
+  if (!(await waitForNoPids(seams, anchor, 5, 500))) {
     return { ok: false, error: "the running dev app did not exit after kill" };
   }
 
@@ -162,7 +163,7 @@ export async function swapDevApp(seams: AppSwapSeams, newApp: string, destPath: 
     if (!wasRunning) return { ok: false, error: `${failure.error}; not reopened, it was not running` };
     const which = failure.atDest === "previous" ? "reopened the previous app" : "opened the new app";
     const reopen = await seams.exec(openDevApp(destPath));
-    const pids = reopen.exitCode === 0 ? await pollForPids(seams, DEV_APP_ANCHOR, 5, 500) : [];
+    const pids = reopen.exitCode === 0 ? await pollForPids(seams, anchor, 5, 500) : [];
     const tail = pids.length > 0 ? `${which} (pid ${pids[0]})` : `opening ${destPath} did not bring up a process${reopen.exitCode === 0 ? "" : `: ${execTail(reopen)}`}`;
     return { ok: false, error: `${failure.error}; ${tail}` };
   }
@@ -170,7 +171,7 @@ export async function swapDevApp(seams: AppSwapSeams, newApp: string, destPath: 
   if (!wasRunning) return { ok: true, wasRunning: false, pid: null };
   const open = await seams.exec(openDevApp(destPath));
   if (open.exitCode !== 0) return { ok: false, error: `open failed: ${execTail(open)}` };
-  const pids = await pollForPids(seams, DEV_APP_ANCHOR, 5, 500);
+  const pids = await pollForPids(seams, anchor, 5, 500);
   if (pids.length === 0) return { ok: false, error: "dev app did not relaunch with a fresh pid" };
   return { ok: true, wasRunning: true, pid: pids[0]! };
 }
