@@ -259,9 +259,8 @@ describe("Drawer (browser)", () => {
     // guarantee before the next line runs.
     await page.elementLocator(partOf(screen.container, DRAWER_PARTS.close)).click();
 
-    expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "open drawer" }).element(),
-    );
+    // Focus moves in the effect's cleanup, which a loaded runner can flush after the click resolves.
+    await expect.element(screen.getByRole("button", { name: "open drawer" })).toHaveFocus();
   });
 
   it("stamps data-part on every slot it draws", async () => {
