@@ -67,6 +67,14 @@ describe("swapDevApp", () => {
     expect(cmds).toContain("kill 111");
   });
 
+  test("with no destination, the swap replaces and reopens the seams' brand's bundle, never the live one's", async () => {
+    const renamed = fixtureBrand({ name: "other", displayName: "other" });
+    const { s, cmds } = seams((cmd) => ({ exitCode: cmd.startsWith("pgrep") ? 1 : 0 }));
+    expect(await swapDevApp({ ...s, brand: renamed }, "/tmp/x/other-dev.app")).toEqual({ ok: true, wasRunning: false, pid: null });
+    expect(cmds.some((c) => c.includes("/Applications/other-dev.app"))).toBe(true);
+    expect(cmds.some((c) => c.includes(`/Applications/${DEV_APP}`))).toBe(false);
+  });
+
   test("a failed ditto restores the previous app and reports it", async () => {
     const { s } = seams((cmd) => ({ exitCode: cmd.startsWith("ditto") ? 1 : 0 }));
     const r = await swapDevApp(s, `/tmp/x/${DEV_APP}`);

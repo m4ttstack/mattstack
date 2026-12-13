@@ -7,7 +7,7 @@ import { deriveBrand, type Brand, type BrandFile } from '../src/index.ts';
  */
 export function fixtureBrand(
   over: Partial<
-    Pick<BrandFile, 'nextNames' | 'previousNames' | 'previousRepos'>
+    Pick<BrandFile, 'name' | 'displayName' | 'nextNames' | 'previousNames' | 'previousRepos'>
   >
 ): Brand {
   return deriveBrand({ ...(raw as BrandFile), ...over });

@@ -138,8 +138,10 @@ export async function replaceApp(seams: AppSwapSeams, sourcePath: string, destPa
 export type DevSwapResult = { ok: true; wasRunning: boolean; pid: number | null } | { ok: false; error: string };
 
 /** Quits a running dev app, swaps `newApp` in at `destPath`, and reopens it only if it was running: opening it by hand takes the Mac over. */
-export async function swapDevApp(seams: AppSwapSeams, newApp: string, destPath: string = DEV_APP_PATH): Promise<DevSwapResult> {
-  const anchor = devAppAnchor(seams.brand ?? brand);
+export async function swapDevApp(seams: AppSwapSeams, newApp: string, dest?: string): Promise<DevSwapResult> {
+  const b = seams.brand ?? brand;
+  const destPath = dest ?? `/Applications/${b.bundleName("dev")}`;
+  const anchor = devAppAnchor(b);
   const runningBefore = await pgrepPids(seams, anchor);
   const wasRunning = runningBefore.length > 0;
   for (const pid of runningBefore) {
