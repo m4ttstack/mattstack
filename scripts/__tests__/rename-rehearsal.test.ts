@@ -115,3 +115,8 @@ test("the copy's guard keeps only the rehearsal's own lines that name its rename
 test("after the rename the workspace packages' dist folders are rebuilt", () => {
   expect(AFTER_RENAME).toContainEqual(["bun", "run", "postinstall"]);
 });
+
+test("only the plugins suite runs batch mode with setup skipped, as only checks.yml's plugin-mattstack job does", () => {
+  expect(SUITES.plugins.env).toEqual({ RT_SKIP_SETUP: "1", RT_BATCH: "1" });
+  for (const [id, s] of Object.entries(SUITES)) if (id !== "plugins") expect(s.env).toBeUndefined();
+});

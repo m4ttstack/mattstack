@@ -86,7 +86,7 @@ function finishRename(copy: string, logs: string): void {
   }
 }
 
-export const SUITES: Record<SuiteId, { label: string; steps: string[][]; cwd?: string }> = {
+export const SUITES: Record<SuiteId, { label: string; steps: string[][]; cwd?: string; env?: Record<string, string> }> = {
   // CI's unit shards pass the same timeout (checks.yml, unit-halves.sh).
   unit: { label: "rt unit", steps: [["bun", "run", "test", "--timeout", "20000"]] },
   apps: { label: "apps", steps: [["scripts/turbo.sh", "test", "--continue", "--output-logs=errors-only"]] },
@@ -103,6 +103,8 @@ export const SUITES: Record<SuiteId, { label: string; steps: string[][]; cwd?: s
   },
   plugins: {
     label: "plugins",
+    // checks.yml's plugin-mattstack job sets these for its whole run; no other job does.
+    env: { RT_SKIP_SETUP: "1", RT_BATCH: "1" },
     steps: [
       ["bash", "plugins/mattstack/plugin/skills/process-digraphs/test-check-dot.sh"],
       ...PLUGIN_HOOK_TESTS.map((t) => ["bash", "-c", `cd plugins/mattstack && ${t}`]),
@@ -120,8 +122,8 @@ export const SUITES: Record<SuiteId, { label: string; steps: string[][]; cwd?: s
   },
 };
 
-function run(argv: string[], cwd: string): { code: number; out: string; stdout: string } {
-  const r = Bun.spawnSync(argv, { cwd, env: childEnv(), stdout: "pipe", stderr: "pipe" });
+function run(argv: string[], cwd: string, env: Record<string, string> = {}): { code: number; out: string; stdout: string } {
+  const r = Bun.spawnSync(argv, { cwd, env: { ...childEnv(), ...env }, stdout: "pipe", stderr: "pipe" });
   const stdout = r.stdout.toString();
   return { code: r.exitCode ?? 1, out: stdout + r.stderr.toString(), stdout };
 }
@@ -206,12 +208,12 @@ export async function rehearse(opts: {
     finishRename(copy, logs);
     const results: { suite: SuiteId; ok: boolean; log: string }[] = [];
     for (const suite of opts.suites) {
-      const { steps, cwd } = SUITES[suite];
+      const { steps, cwd, env } = SUITES[suite];
       const log = join(logs, `${suite}.log`);
       let out = "";
       let ok = true;
       for (const argv of steps) {
-        const r = run(argv, join(copy, cwd ?? "."));
+        const r = run(argv, join(copy, cwd ?? "."), env);
         out += `$ ${argv.join(" ")}\n${r.out}\n[exit ${r.code}]\n\n`;
         if (r.code !== 0) ok = false;
       }
