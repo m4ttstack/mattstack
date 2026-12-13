@@ -275,9 +275,10 @@ export function snapshotObjects(scratch: string): string {
 export function prepareCopy(src: string, copy: string, scratch: string): void {
   const objects = snapshotObjects(scratch);
   const sha = snapshot(src, scratch, objects);
-  const clone = run(["git", "clone", "--quiet", "--shared", "--no-checkout", src, copy], src);
+  // A local clone hardlinks every object src holds, a staged blob included, so a kept copy outlives a gc in src.
+  const clone = run(["git", "clone", "--quiet", "--no-checkout", src, copy], src);
   if (clone.code !== 0) throw new Error(`git clone failed: ${clone.out}`);
-  // --shared borrows src's objects; the snapshot's own objects are borrowed from beside them.
+  // The snapshot's own objects are borrowed from beside the copy.
   appendFileSync(join(copy, ".git/objects/info/alternates"), `${objects}\n`);
   const checkout = run(["git", "-C", copy, "checkout", "--quiet", "--detach", sha], src);
   if (checkout.code !== 0) throw new Error(`git checkout ${sha} failed: ${checkout.out}`);

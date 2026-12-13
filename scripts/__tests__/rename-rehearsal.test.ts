@@ -265,3 +265,15 @@ test("insideCopy gives the real path of a file in the copy and refuses one that 
   expect(insideCopy(copy, "real.txt")).toBe(join(realpathSync(copy), "real.txt"));
   expect(() => insideCopy(copy, "allow.txt")).toThrow("resolves outside the copy");
 });
+
+test("a kept copy keeps a staged edit after the source resets it and prunes the blob", () => {
+  const { src, scratch, copy } = repo({ "a.txt": "committed" });
+  writeFileSync(join(src, "a.txt"), "staged edit");
+  git(src, "add", "a.txt");
+
+  prepareCopy(src, copy, scratch);
+  git(src, "reset", "-q", "--hard");
+  git(src, "-c", "gc.reflogExpire=now", "-c", "gc.reflogExpireUnreachable=now", "gc", "-q", "--prune=now");
+
+  expect(git(copy, "cat-file", "-p", "HEAD:a.txt")).toBe("staged edit");
+});
