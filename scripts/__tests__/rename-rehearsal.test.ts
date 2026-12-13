@@ -113,7 +113,7 @@ test("the wordmark rewrite refuses a wordmark file that resolves outside the cop
 test("--suites with no suite is refused", () => {
   expect(() => parseArgs(["--suites", ""])).toThrow(/no suite/);
   expect(() => parseArgs(["--suites", "unit,nope"])).toThrow(/unknown suite: nope/);
-  expect(parseArgs(["--suites", "unit,vm", "--keep"])).toEqual({ suites: ["unit", "vm"], name: "Zinnober", repo: "larkspur", keep: true });
+  expect(parseArgs(["--suites", "unit,vm", "--keep"])).toEqual({ suites: ["unit", "vm"], name: "Zinnober", repo: "larkspur", keep: true, dir: undefined });
 });
 
 test("every suite the spec names has steps", () => {
@@ -176,6 +176,16 @@ test("each step's output reaches the suite log as the step runs, after the steps
 test("--name and --repo with no value are refused", () => {
   expect(() => parseArgs(["--name"])).toThrow("--name needs a value");
   expect(() => parseArgs(["--repo", "--keep"])).toThrow("--repo needs a value");
+  expect(() => parseArgs(["--dir"])).toThrow("--dir needs a value");
+});
+
+test("--dir puts the rehearsal's folder there, so CI never has to move TMPDIR under the suites", () => {
+  expect(parseArgs(["--dir", "/runner/temp"]).dir).toBe("/runner/temp");
+  expect(parseArgs([]).dir).toBeUndefined();
+});
+
+test("the apps suite runs turbo at a concurrency a three-core Mac runner keeps inside the tests' timeouts", () => {
+  expect(SUITES.apps.steps).toEqual([["scripts/turbo.sh", "test", "--continue", "--concurrency=2", "--output-logs=errors-only"]]);
 });
 
 test("the default repo name shares nothing with the product name, so a test that reads one for the other fails", () => {
@@ -276,4 +286,23 @@ test("a kept copy keeps a staged edit after the source resets it and prunes the 
   git(src, "-c", "gc.reflogExpire=now", "-c", "gc.reflogExpireUnreachable=now", "gc", "-q", "--prune=now");
 
   expect(git(copy, "cat-file", "-p", "HEAD:a.txt")).toBe("staged edit");
+});
+
+test("a copy of a blobless clone reads an old tag's file, fetching it the way the source would", () => {
+  const { src: full } = repo({ "a.txt": "old" });
+  git(full, "tag", "v1");
+  writeFileSync(join(full, "a.txt"), "new");
+  git(full, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "next");
+  git(full, "config", "uploadpack.allowFilter", "true");
+  const parent = mkdtempSync(join(tmpdir(), "rehearsal-partial-"));
+  dirs.push(parent);
+  const src = join(parent, "src");
+  git(parent, "clone", "-q", "--filter=blob:none", `file://${full}`, src);
+  expect(git(src, "config", "remote.origin.promisor").trim()).toBe("true");
+  const scratch = join(parent, "scratch");
+  mkdirSync(scratch);
+
+  prepareCopy(src, join(scratch, "tree"), scratch);
+
+  expect(git(join(scratch, "tree"), "show", "v1:a.txt")).toBe("old");
 });

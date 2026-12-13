@@ -184,7 +184,8 @@ async function buildRt(copy: string, logs: string): Promise<boolean> {
 export const SUITES: Record<SuiteId, { label: string; steps: string[][]; cwd?: string; env?: Record<string, string>; needsRt?: boolean; tokenStep?: string[] }> = {
   // CI's unit shards pass the same timeout (checks.yml, unit-halves.sh).
   unit: { label: "rt unit", steps: [["bun", "run", "test", "--timeout", "20000"]] },
-  apps: { label: "apps", steps: [["scripts/turbo.sh", "test", "--continue", "--output-logs=errors-only"]] },
+  // macos-latest has three cores; turbo's default ran enough suites at once to time out component tests.
+  apps: { label: "apps", steps: [["scripts/turbo.sh", "test", "--continue", "--concurrency=2", "--output-logs=errors-only"]] },
   mods: { label: "mods", steps: [["bun", "run", "mods:test"]] },
   e2e: { label: "e2e", needsRt: true, steps: [["bash", "-c", 'RT_BINARY="$PWD/dist/rt" bun run test:e2e']] },
   pty: { label: "pty", needsRt: true, steps: [["bash", "-c", 'RT_BINARY="$PWD/dist/rt" bun run test:pty']] },
@@ -220,11 +221,6 @@ function run(argv: string[], cwd: string, env: Record<string, string> = {}): { c
   const r = Bun.spawnSync(argv, { cwd, env: stepEnv(env), stdout: "pipe", stderr: "pipe" });
   const stdout = r.stdout.toString();
   return { code: r.exitCode ?? 1, out: stdout + r.stderr.toString(), stdout };
-}
-
-function lsZ(argv: string[], cwd: string): string[] | null {
-  const r = run(argv, cwd);
-  return r.code === 0 ? r.stdout.split("\0").filter(Boolean) : null;
 }
 
 function gitPath(src: string, name: string): string {
@@ -272,6 +268,25 @@ export function snapshotObjects(scratch: string): string {
 }
 
 /** A git repo at `copy` checked out at a snapshot of `src`'s working tree; `scratch` holds the snapshot's index and objects. */
+/** A blobless source fetches a missing blob from its promisor; the copy gets the same remote, so it can too. */
+function inheritPromisor(src: string, copy: string): void {
+  const promisors = run(["git", "config", "--get-regexp", "^remote\\..*\\.promisor$"], src).stdout;
+  const remote = /^remote\.(.+)\.promisor true$/m.exec(promisors)?.[1];
+  if (!remote) return;
+  const url = run(["git", "config", "--get", `remote.${remote}.url`], src).stdout.trim();
+  const filter = run(["git", "config", "--get", `remote.${remote}.partialclonefilter`], src).stdout.trim();
+  const settings: [string, string][] = [
+    ["remote.promisor.url", url],
+    ["remote.promisor.promisor", "true"],
+    ...(filter ? [["remote.promisor.partialclonefilter", filter] as [string, string]] : []),
+    ["extensions.partialClone", "promisor"],
+  ];
+  for (const [key, value] of settings) {
+    const set = run(["git", "-C", copy, "config", key, value], src);
+    if (set.code !== 0) throw new Error(`git config ${key} failed: ${set.out}`);
+  }
+}
+
 export function prepareCopy(src: string, copy: string, scratch: string): void {
   const objects = snapshotObjects(scratch);
   const sha = snapshot(src, scratch, objects);
@@ -280,6 +295,7 @@ export function prepareCopy(src: string, copy: string, scratch: string): void {
   if (clone.code !== 0) throw new Error(`git clone failed: ${clone.out}`);
   // The snapshot's own objects are borrowed from beside the copy.
   appendFileSync(join(copy, ".git/objects/info/alternates"), `${objects}\n`);
+  inheritPromisor(src, copy);
   const checkout = run(["git", "-C", copy, "checkout", "--quiet", "--detach", sha], src);
   if (checkout.code !== 0) throw new Error(`git checkout ${sha} failed: ${checkout.out}`);
 }
@@ -289,10 +305,11 @@ export async function rehearse(opts: {
   name: string;
   repo: string;
   keep: boolean;
+  dir?: string;
   src?: string;
 }): Promise<{ suite: SuiteId; ok: boolean; log: string }[]> {
   const src = opts.src ?? resolve(import.meta.dir, "../..");
-  const base = mkdtempSync(join(tmpdir(), "rehearsal-"));
+  const base = mkdtempSync(join(opts.dir ?? tmpdir(), "rehearsal-"));
   const copy = join(base, "tree");
   const logs = join(base, "logs");
   mkdirSync(logs);
@@ -351,12 +368,13 @@ export async function rehearse(opts: {
   }
 }
 
-export function parseArgs(argv: string[]): { suites: SuiteId[]; name: string; repo: string; keep: boolean } {
+export function parseArgs(argv: string[]): { suites: SuiteId[]; name: string; repo: string; keep: boolean; dir?: string } {
   let suites: SuiteId[] = Object.keys(SUITES) as SuiteId[];
   let name = "Zinnober";
   // Shares no letters' run with the name, so a test that reads brand.name where it means brand.repo.name fails.
   let repo = "larkspur";
   let keep = false;
+  let dir: string | undefined;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--keep") keep = true;
@@ -366,15 +384,16 @@ export function parseArgs(argv: string[]): { suites: SuiteId[]; name: string; re
       if (unknown.length) throw new Error(`unknown suite: ${unknown.join(", ")} (known: ${Object.keys(SUITES).join(", ")})`);
       if (list.length === 0) throw new Error(`--suites names no suite (known: ${Object.keys(SUITES).join(", ")})`);
       suites = list as SuiteId[];
-    } else if (a === "--name" || a === "--repo") {
+    } else if (a === "--name" || a === "--repo" || a === "--dir") {
       const value = argv[++i];
       if (value === undefined || value.startsWith("--")) throw new Error(`${a} needs a value`);
       if (a === "--name") name = value;
-      else repo = value;
+      else if (a === "--repo") repo = value;
+      else dir = value;
     }
     else throw new Error(`unknown argument: ${a}`);
   }
-  return { suites, name, repo, keep };
+  return { suites, name, repo, keep, dir };
 }
 
 if (import.meta.main) {

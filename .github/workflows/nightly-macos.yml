@@ -163,12 +163,12 @@ jobs:
       # Short of the job's limit, so a slow run fails this step and its logs still upload.
       - name: Rename rehearsal
         timeout-minutes: 80
-        # The script hands the token to the Swift suite's dep fetch only. TMPDIR
-        # puts the copy and its logs under runner.temp, where the upload looks.
+        # The script hands the token to the Swift suite's dep fetch only. --dir
+        # puts the copy and its logs under runner.temp, where the upload looks;
+        # TMPDIR stays the system's, which tests expect their temp paths under.
         env:
           GH_TOKEN: ${{ github.token }}
-          TMPDIR: ${{ runner.temp }}
-        run: bun scripts/ci/rename-rehearsal.ts --suites unit,apps,mods,e2e,pty,ui,deck-dom,plugins,vm,swift
+        run: bun scripts/ci/rename-rehearsal.ts --dir "${{ runner.temp }}" --suites unit,apps,mods,e2e,pty,ui,deck-dom,plugins,vm,swift
       - name: Upload the rehearsal logs
         if: failure()
         uses: actions/upload-artifact@v4
