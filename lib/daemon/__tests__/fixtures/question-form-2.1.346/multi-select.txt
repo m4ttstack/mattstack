@@ -1,0 +1,16 @@
+❯ Ask me which colour to use.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Colours
+
+  Which colours?
+  ❯ 1. [ ] Red
+           Red
+    2. [ ] Blue
+           Blue
+    3. [ ] Green
+           Green
+    4. [ ] Type something else
+       Submit
+
+  ↑/↓ to navigate · space to toggle · esc to cancel

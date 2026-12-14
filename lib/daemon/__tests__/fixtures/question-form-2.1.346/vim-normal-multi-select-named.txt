@@ -1,0 +1,15 @@
+❯ Ask me which colour to use.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Colours ✔   Size   Submit
+
+  Which colours?
+    1. [ ] Red
+           Red colour option
+    2. [ ] Blue
+           Blue colour option
+  ❯ 3. [✔] igreen
+       Next
+
+  ↑/↓ to navigate · ctrl+g to edit in Nvim · esc to cancel
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── probe-name ─

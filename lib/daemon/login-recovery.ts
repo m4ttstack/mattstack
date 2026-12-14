@@ -46,7 +46,8 @@ const SUBSCRIPTION_ROW_RE = /^\s*❯\s*1\.\s+Claude account with subscription/m;
 const PICKER_WAIT_MS = 10_000;
 const PICKER_POLL_MS = 500;
 
-const PICKER_FOOTER_RE = /^\s*Esc to cancel\s*$/;
+/** Lower case from Claude Code 2.1.341. */
+const PICKER_FOOTER_RE = /^\s*Esc to cancel\s*$/i;
 const RULE_RE = /^\s*─{20,}\s*$/;
 
 /** Only the dialog below the screen's last rule counts, and only when it

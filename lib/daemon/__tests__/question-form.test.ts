@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { hasQuestionForm } from "../question-form.ts";
 import { CAPTURED_WIDE } from "./trust-workspace-fixtures.ts";
@@ -9,7 +9,52 @@ import { CAPTURED_WIDE } from "./trust-workspace-fixtures.ts";
 // (`↑/↓ to navigate`) and a two-question form (`Tab/Arrow keys to navigate`).
 const fixture = (name: string) => readFileSync(join(import.meta.dir, "fixtures", name), "utf8");
 
+// Captured from Claude Code 2.1.346, which indents the form, puts the navigate
+// hint first, writes its hints in lower case and drops hints that do not fit.
+const REDESIGNED = "question-form-2.1.346";
+const redesigned = readdirSync(join(import.meta.dir, "fixtures", REDESIGNED)).sort();
+const PERMISSION_PROMPT = [
+  "─".repeat(100),
+  " Bash command",
+  "",
+  " touch notes.txt",
+  "",
+  " Do you want to proceed?",
+  " ❯ 1. Yes",
+  "   2. No",
+  "",
+  " tab to amend · esc to cancel",
+].join("\n");
+
 describe("hasQuestionForm", () => {
+  test.each(redesigned)("the 2.1.346 form %s reads as a form", (name) => {
+    expect(hasQuestionForm(fixture(join(REDESIGNED, name)))).toBe(true);
+  });
+
+  test("the 2.1.339 footer, reordered but still capitalized, reads as a form", () => {
+    const screen = fixture(join(REDESIGNED, "single.txt"))
+      .replace("enter to select", "Enter to select")
+      .replace("esc to cancel", "Esc to cancel");
+    expect(hasQuestionForm(screen)).toBe(true);
+  });
+
+  test("a 2.1.346 form the session moved past is not a form", () => {
+    expect(hasQuestionForm(`${fixture(join(REDESIGNED, "single.txt"))}\n⏺ User answered Claude's questions:\n`)).toBe(false);
+  });
+
+  test("a 2.1.346 permission prompt is not a question form", () => {
+    expect(hasQuestionForm(PERMISSION_PROMPT)).toBe(false);
+  });
+
+  test("another dialog under transcript text quoting the 2.1.346 footer is not a form", () => {
+    const quoted = "⏺ The footer reads:\n  ↑/↓ to navigate · enter to select · esc to cancel\n\n";
+    expect(hasQuestionForm(`${quoted}${PERMISSION_PROMPT}`)).toBe(false);
+  });
+
+  test("a plan prompt's editor hint is not a question form", () => {
+    expect(hasQuestionForm("  ❯ 1. Yes\n    2. No\n\n  ctrl+g to edit in Nvim · esc to cancel\n")).toBe(false);
+  });
+
   test("a captured single-question form reads as a form", () => {
     expect(hasQuestionForm(fixture("question-form-single.txt"))).toBe(true);
   });

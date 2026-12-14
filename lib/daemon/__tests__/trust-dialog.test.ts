@@ -105,6 +105,12 @@ describe("readTrustPrompt: the 2.1.283 workspace dialog", () => {
     expect(readTrustPrompt(CAPTURED_WIDE)).toEqual({ kind: "accept", variant: "workspace", path: FIXTURE_PATH, keys: ["down", "enter"] });
   });
 
+  test("the footer Claude Code 2.1.341 put in lower case reads the same", () => {
+    const lower = CAPTURED_WIDE.replace("Enter to confirm · Esc to cancel", "enter to confirm · esc to cancel");
+    expect(lower).not.toBe(CAPTURED_WIDE);
+    expect(readTrustPrompt(lower)).toEqual({ kind: "accept", variant: "workspace", path: FIXTURE_PATH, keys: ["down", "enter"] });
+  });
+
   // CAPTURED_NARROW carries a decoy row with a decomposed accent (one cell,
   // two code points): a width measured in code points would read that row as
   // wider than the rule and misparse the whole dialog as undrivable.
