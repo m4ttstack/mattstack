@@ -25,10 +25,17 @@ afterEach(() => {
 describe("runSdmCommand", () => {
   test("streams lines and reports success", async () => {
     const lines: string[] = [];
-    const r = await runSdmCommand(["ok"], l => lines.push(l));
-    expect(r.ok).toBe(true);
-    expect(r.exitCode).toBe(0);
-    expect(lines).toEqual(["line one", "line two"]);
+    // This has hung on a hosted macOS runner. The timeout, and one assertion over
+    // everything received, make the next hang say whether the output or only the exit was lost.
+    const r = await runSdmCommand(["ok"], l => lines.push(l), { timeoutMs: 10_000 });
+    expect({ ...r, lines }).toEqual({
+      ok: true,
+      output: "line one\nline two\n",
+      timedOut: false,
+      spawnErrorCode: null,
+      exitCode: 0,
+      lines: ["line one", "line two"],
+    });
   });
 
   test("captures stderr on failure", async () => {
