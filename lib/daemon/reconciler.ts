@@ -339,7 +339,11 @@ export function createReconciler(deps: ReconcilerDeps): Reconciler {
           continue;
         }
         if (pe.retriesLeft > 0) {
-          const res = await deps.injectEscape(pe.hints);
+          // Pinned to the pane this sweep read: a pane that took its place
+          // since may hold a form nobody has answered.
+          const res = pane === null
+            ? { ok: false as const, error: "no live pane resolved from hints" }
+            : await deps.injectEscape(pe.hints, { paneRef: pane.paneRef });
           if (!res.ok) {
             log.warn(
               { gateId: pe.gateId, err: res.error },
