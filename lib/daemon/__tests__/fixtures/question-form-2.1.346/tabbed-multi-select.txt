@@ -1,0 +1,14 @@
+❯ Ask me which colour to use.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Colours   Size   Submit
+
+  Which colours?
+  ❯ 1. [ ] Red
+           Red colour option
+    2. [ ] Blue
+           Blue colour option
+    3. [ ] Type something else
+       Next
+
+  ↑/↓ to navigate · ←/→ to switch · space to toggle · esc to cancel

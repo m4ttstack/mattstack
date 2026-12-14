@@ -1,0 +1,12 @@
+❯ Ask me which colour to use.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Colours   Size   Submit
+
+  Colours:  Not answered
+  Size:     Not answered
+
+  ❯ 1. Submit answers
+    2. Cancel
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel

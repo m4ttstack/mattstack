@@ -1,0 +1,14 @@
+❯ Ask me which colour to use.
+
+────────────────────────────────────────────
+  Ask · Colour
+
+  Which colour?
+    1. Red
+       Red
+    2. Blue
+       Blue
+  ❯ 3. green
+
+  enter to submit · ctrl+g to edit in Nvim
+  · esc to cancel

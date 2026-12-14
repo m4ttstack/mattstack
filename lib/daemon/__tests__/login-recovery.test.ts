@@ -184,6 +184,12 @@ describe("login-expired recovery", () => {
     expect(reads).toBeLessThanOrEqual(3);
   });
 
+  test("the picker's lower-case footer from Claude Code 2.1.341 counts", () => {
+    const lower = PICKER_SCREEN.replace("Esc to cancel", "esc to cancel");
+    expect(lower).not.toBe(PICKER_SCREEN);
+    expect(subscriptionRowSelected(lower)).toBe(true);
+  });
+
   test("only the captured picker with the subscription row selected counts", () => {
     const other = PICKER_SCREEN.replace("❯ 1.", "  1.").replace("  2. Anthropic", "❯ 2. Anthropic");
     const pickerInTranscript = `${PICKER_SCREEN}\n${"─".repeat(60)}\n❯ \n${"─".repeat(60)}\n  ? for shortcuts\n`;

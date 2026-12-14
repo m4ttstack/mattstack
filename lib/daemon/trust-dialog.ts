@@ -68,7 +68,8 @@ function walkToAccept<T>(options: Option[], make: (keys: Array<"up" | "down" | "
 // Claude Code 2.1.283's layout. Every anchor sits at its own column and the
 // whole dialog must end the screen: the pane's shell echo of claude's command
 // line sits right above it and can quote any of this wording.
-const WS_FOOTER_RE = /^ Enter to confirm · Esc to cancel\s*$/;
+// Claude Code 2.1.341 put the footer in lower case.
+const WS_FOOTER_RE = /^ Enter to confirm · Esc to cancel\s*$/i;
 const WS_HEADER_RE = /^ Accessing workspace:\s*$/;
 const WS_QUESTION_RE = /^ Quick safety check:/;
 const WS_OPTION_RE = /^ (?<cursor>❯| ) (?<label>\S.*?)\s*$/;

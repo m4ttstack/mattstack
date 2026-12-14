@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'bun:test';
 
@@ -22,7 +22,20 @@ const FIXTURES = join(
 const fixture = (name: string) => readFileSync(join(FIXTURES, name), 'utf8');
 
 const single = fixture('question-form-single.txt');
+const REDESIGNED = 'question-form-2.1.346';
 const screens: Array<[string, string, boolean]> = [
+  ...readdirSync(join(FIXTURES, REDESIGNED)).map(
+    (name): [string, string, boolean] => [
+      `the 2.1.346 form ${name}`,
+      fixture(join(REDESIGNED, name)),
+      true,
+    ]
+  ),
+  [
+    'another dialog under transcript text quoting the 2.1.346 footer',
+    '⏺ quoting:\n  ↑/↓ to navigate · enter to select · esc to cancel\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n tab to amend · esc to cancel\n',
+    false,
+  ],
   ['a single-question form', single, true],
   ['a multi-question form', fixture('question-form-multi.txt'), true],
   ['an inline-rendered form', fixture('question-form-inline.txt'), true],

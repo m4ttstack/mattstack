@@ -1,0 +1,13 @@
+❯ Ask me which colour to use.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Colour
+
+  Which colour?
+    1. Red
+       Pick red.
+    2. Blue
+       Pick blue.
+  ❯ 3. green
+
+  ↑/↓ to navigate · enter to submit · ctrl+g to edit in Nvim · esc to cancel
