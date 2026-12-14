@@ -12,10 +12,10 @@ const TMP = "/fake-tmp";
 const WORK = join(TMP, `rt-herdr-install-${process.pid}`);
 const DOWNLOAD = join(WORK, "herdr");
 const asset = (version: string, arch: "aarch64" | "x86_64") => ({ url: `${HERDR_ASSET_PREFIX}v${version}/herdr-macos-${arch}`, sha256: (arch === "aarch64" ? "a" : "b").repeat(64) });
-const ARM = asset("0.9.5-ms.2", "aarch64");
-const INTEL = asset("0.9.5-ms.2", "x86_64");
+const ARM = asset("0.9.5-ms.6", "aarch64");
+const INTEL = asset("0.9.5-ms.6", "x86_64");
 const staged = (version: string) => join(BIN, `.herdr-${version}.${process.pid}.new`);
-const STAGED = staged("0.9.5-ms.2");
+const STAGED = staged("0.9.5-ms.6");
 
 /** Build version → changesServer; the last entry is the list's newest. */
 type Builds = Record<string, boolean>;
@@ -65,7 +65,7 @@ function herdrExec(script: Script, seen: Seen[]) {
     if (argv[0] === "/usr/bin/xattr") return script.xattr ?? ok();
     if (argv[0] === "shasum") return ok(`${script.sha ?? ARM.sha256}  ${argv[3]}\n`);
     if (argv[0]!.endsWith(".new") && argv[1] === "--version") return ok(`herdr ${script.stagedVersion ?? argv[0]!.match(/\.herdr-(.+)\.\d+\.new$/)![1]}\n`);
-    if (argv[0] === DEST && argv[1] === "--version") return script.installedVersion === "" ? { code: 127, stdout: "", stderr: "ENOENT" } : ok(`herdr ${script.installedVersion ?? "0.9.5-ms.2"}\n`);
+    if (argv[0] === DEST && argv[1] === "--version") return script.installedVersion === "" ? { code: 127, stdout: "", stderr: "ENOENT" } : ok(`herdr ${script.installedVersion ?? "0.9.5-ms.6"}\n`);
     if (argv[1] === "session" && argv[2] === "list") {
       return ok(JSON.stringify({ sessions: sessions.map((s) => ({ name: s.name, running: true, socket_path: s.socket, panes: 3 })) }));
     }
@@ -82,7 +82,7 @@ function herdrExec(script: Script, seen: Seen[]) {
 function setup(script: Script = {}, extra: FakeProbesOpts = {}, opts: { fetchStatus?: number; builds?: Builds } = {}) {
   const seen: Seen[] = [];
   const fetchStatus = opts.fetchStatus ?? 200;
-  const builds = opts.builds ?? { "0.9.5-ms.2": true };
+  const builds = opts.builds ?? { "0.9.5-ms.6": true };
   const p = fakeProbes({
     home: HOME,
     env: { TMPDIR: TMP },
@@ -107,7 +107,7 @@ describe("installHerdrBuild", () => {
     expect(p.calls.renames).toEqual([[STAGED, DEST]]);
     expect(result.via).toBe("download");
     expect(result.ok).toBe(true);
-    expect(result.detail.startsWith("Installed herdr 0.9.5-ms.2")).toBe(true);
+    expect(result.detail.startsWith("Installed herdr 0.9.5-ms.6")).toBe(true);
     expect(p.calls.removed).toContain(WORK);
   });
 
@@ -153,7 +153,7 @@ describe("installHerdrBuild", () => {
   test("wrong --version installs nothing", async () => {
     const { p } = setup({ stagedVersion: "0.9.5" });
     const result = await installHerdrBuild(p, "arm64");
-    expect(result).toEqual({ via: "download", ok: false, detail: "The herdr download reports version 0.9.5, not 0.9.5-ms.2, so nothing was installed" });
+    expect(result).toEqual({ via: "download", ok: false, detail: "The herdr download reports version 0.9.5, not 0.9.5-ms.6, so nothing was installed" });
     expect(p.calls.removed).toContain(STAGED);
     expect(p.calls.renames).toEqual([]);
     expect(p.readFile(DEST)).toBe("old herdr");
@@ -209,8 +209,8 @@ describe("installHerdrBuild", () => {
     const seen: Seen[] = [];
     const body = JSON.stringify({
       schema: 1,
-      newest: "0.9.5-ms.2",
-      builds: [{ version: "0.9.5-ms.2", herdr: "0.9.5", revision: 2, changesServer: false, assets: { arm64: ARM }, supersedes: [] }],
+      newest: "0.9.5-ms.6",
+      builds: [{ version: "0.9.5-ms.6", herdr: "0.9.5", revision: 6, changesServer: false, assets: { arm64: ARM }, supersedes: [] }],
     });
     const p = fakeProbes({ home: HOME, env: { TMPDIR: TMP }, exec: herdrExec({}, seen), fetch: async () => ({ status: 200, body, headers: {} }) });
     const result = await installHerdrBuild(p, "x86_64");
@@ -238,7 +238,7 @@ describe("installHerdrBuild", () => {
     const result = await installHerdrBuild(p, "arm64");
     expect(p.calls.renames).toEqual([[STAGED, DEST]]);
     expect(uninstalls(seen)).toEqual([["/opt/homebrew/bin/brew", "uninstall", "herdr"]]);
-    expect(result).toEqual({ via: "download", ok: true, detail: "Installed herdr 0.9.5-ms.2; removed Homebrew's herdr" });
+    expect(result).toEqual({ via: "download", ok: true, detail: "Installed herdr 0.9.5-ms.6; removed Homebrew's herdr" });
   });
 
   test("every Homebrew prefix is uninstalled in one press", async () => {
@@ -261,7 +261,7 @@ describe("installHerdrBuild", () => {
   });
 
   test("a dev build newer than the list's newest is never downgraded to remove Homebrew's herdr", async () => {
-    const { p } = setup({ installedVersion: "0.9.5-ms.9" }, { links: BREW_ARM });
+    const { p } = setup({ installedVersion: "0.9.5-ms.13" }, { links: BREW_ARM });
     await installHerdrBuild(p, "arm64");
     expect(p.calls.exec.some((argv) => argv[0] === "curl")).toBe(false);
     expect(p.calls.renames).toEqual([]);
@@ -278,11 +278,11 @@ describe("installHerdrBuild", () => {
     const brew = "/opt/homebrew/bin/herdr";
     const { p, seen } = setup({}, { links: BREW_ARM, env: { TMPDIR: TMP, PATH: "/opt/homebrew/bin" }, files: { [brew]: "brew herdr" } });
     const exec = p.exec;
-    p.exec = async (argv, opts) => (argv[0] === brew && argv[1] === "--version" ? ok("herdr 0.9.5-ms.2\n") : exec(argv, opts));
+    p.exec = async (argv, opts) => (argv[0] === brew && argv[1] === "--version" ? ok("herdr 0.9.5-ms.6\n") : exec(argv, opts));
     const result = await installHerdrBuild(p, "arm64");
     expect(p.calls.renames).toEqual([[STAGED, DEST]]);
     expect(uninstalls(seen)).toEqual([["/opt/homebrew/bin/brew", "uninstall", "herdr"]]);
-    expect(result.detail).toBe("Installed herdr 0.9.5-ms.2; removed Homebrew's herdr");
+    expect(result.detail).toBe("Installed herdr 0.9.5-ms.6; removed Homebrew's herdr");
   });
 
   test("a link to Homebrew's current build is not a build of its own: the fork build replaces it first", async () => {
@@ -290,7 +290,7 @@ describe("installHerdrBuild", () => {
     const { p } = setup({}, { links: { ...BREW_ARM, [DEST]: brew }, files: { [brew]: "brew herdr" } });
     const result = await installHerdrBuild(p, "arm64");
     expect(p.calls.renames).toEqual([[STAGED, DEST]]);
-    expect(result.detail).toBe("Installed herdr 0.9.5-ms.2; removed Homebrew's herdr");
+    expect(result.detail).toBe("Installed herdr 0.9.5-ms.6; removed Homebrew's herdr");
   });
 
   test("sessions that cannot be listed after an install say to restart", async () => {
@@ -299,7 +299,7 @@ describe("installHerdrBuild", () => {
     p.exec = async (argv, opts) => (argv[1] === "session" ? { code: 124, stdout: "", stderr: "" } : exec(argv, opts));
     const result = await installHerdrBuild(p, "arm64");
     expect(result.ok).toBe(true);
-    expect(result.detail).toBe("Installed herdr 0.9.5-ms.2; rt could not list herdr's sessions, so restart herdr when your agents are done");
+    expect(result.detail).toBe("Installed herdr 0.9.5-ms.6; rt could not list herdr's sessions, so restart herdr when your agents are done");
   });
 
   test("a work directory that outlives the cleanup installs nothing and is not removed", async () => {
@@ -336,45 +336,45 @@ describe("installHerdrBuild", () => {
     expect(p.calls.renames).toEqual([[STAGED, DEST]]);
     expect(result.ok).toBe(false);
     expect(result.title).toBe("herdr was installed, but Homebrew's copy was not removed");
-    expect(result.detail).toBe("Installed herdr 0.9.5-ms.2; Homebrew's herdr is still installed (brew uninstall exit 1). Remove it in a terminal: /opt/homebrew/bin/brew uninstall herdr");
+    expect(result.detail).toBe("Installed herdr 0.9.5-ms.6; Homebrew's herdr is still installed (brew uninstall exit 1). Remove it in a terminal: /opt/homebrew/bin/brew uninstall herdr");
   });
 
   test("hands off each stale running session", async () => {
     const { p, seen } = setup({
       sessions: [
         { name: "work", socket: "/s/work.sock", version: "0.9.5" },
-        { name: "fresh", socket: "/s/fresh.sock", version: "0.9.5-ms.2" },
+        { name: "fresh", socket: "/s/fresh.sock", version: "0.9.5-ms.6" },
       ],
     });
     const result = await installHerdrBuild(p, "arm64");
     expect(handoffs(seen)).toHaveLength(1);
-    expect(handoffs(seen)[0]!.argv).toEqual([DEST, "server", "live-handoff", "--import-exe", DEST, "--expected-version", "0.9.5-ms.2"]);
+    expect(handoffs(seen)[0]!.argv).toEqual([DEST, "server", "live-handoff", "--import-exe", DEST, "--expected-version", "0.9.5-ms.6"]);
     expect(handoffs(seen)[0]!.env).toEqual({ HERDR_SOCKET_PATH: "/s/work.sock" });
     expect(result.detail).toContain("moved 1 running herdr server onto it");
     expect(result.detail).not.toContain("restart herdr");
   });
 
   test("a stock server is handed off even when the newest build keeps the server", async () => {
-    const { p, seen } = setup({ sessions: [{ name: "work", socket: "/s/work.sock", version: "0.9.5" }] }, {}, { builds: { "0.9.5-ms.2": false } });
+    const { p, seen } = setup({ sessions: [{ name: "work", socket: "/s/work.sock", version: "0.9.5" }] }, {}, { builds: { "0.9.5-ms.6": false } });
     await installHerdrBuild(p, "arm64");
     expect(handoffs(seen)).toHaveLength(1);
   });
 
   test("a fork server is left alone when no build after it changes the server", async () => {
-    const { p, seen } = setup({ sessions: [{ name: "work", socket: "/s/work.sock", version: "0.9.5-ms.1" }] }, {}, { builds: { "0.9.5-ms.1": true, "0.9.5-ms.2": false } });
+    const { p, seen } = setup({ sessions: [{ name: "work", socket: "/s/work.sock", version: "0.9.5-ms.5" }] }, {}, { builds: { "0.9.5-ms.5": true, "0.9.5-ms.6": false } });
     const result = await installHerdrBuild(p, "arm64");
     expect(handoffs(seen)).toHaveLength(0);
-    expect(result.detail).toBe("Installed herdr 0.9.5-ms.2");
+    expect(result.detail).toBe("Installed herdr 0.9.5-ms.6");
   });
 
   test("a fork server is handed off when a build between it and the new one changes the server", async () => {
     const { p, seen } = setup(
-      { sha: asset("0.9.5-ms.3", "aarch64").sha256, sessions: [{ name: "work", socket: "/s/work.sock", version: "0.9.5-ms.1" }] },
+      { sha: asset("0.9.5-ms.7", "aarch64").sha256, sessions: [{ name: "work", socket: "/s/work.sock", version: "0.9.5-ms.5" }] },
       {},
-      { builds: { "0.9.5-ms.1": false, "0.9.5-ms.2": true, "0.9.5-ms.3": false } },
+      { builds: { "0.9.5-ms.5": false, "0.9.5-ms.6": true, "0.9.5-ms.7": false } },
     );
     await installHerdrBuild(p, "arm64");
-    expect(handoffs(seen).map((c) => c.argv.at(-1))).toEqual(["0.9.5-ms.3"]);
+    expect(handoffs(seen).map((c) => c.argv.at(-1))).toEqual(["0.9.5-ms.7"]);
   });
 
   test("a server whose version cannot be read is handed off", async () => {
@@ -403,7 +403,7 @@ describe("herdr helpers", () => {
     const { p, seen } = setup({
       sessions: [
         { name: "work", socket: "/s/work.sock", version: "0.9.5" },
-        { name: "fresh", socket: "/s/fresh.sock", version: "0.9.5-ms.2" },
+        { name: "fresh", socket: "/s/fresh.sock", version: "0.9.5-ms.6" },
       ],
     });
     expect(await restartStaleHerdrServers(p)).toEqual({ stopped: ["work"], failed: [] });
@@ -416,7 +416,7 @@ describe("herdr helpers", () => {
       sessions: [
         { name: "work", socket: "/s/work.sock", version: "0.9.5" },
         { name: "side", socket: "/s/side.sock", version: "0.9.5" },
-        { name: "fresh", socket: "/s/fresh.sock", version: "0.9.5-ms.2" },
+        { name: "fresh", socket: "/s/fresh.sock", version: "0.9.5-ms.6" },
       ],
     });
     expect(await restartStaleHerdrServers(p, ["side", "fresh", "gone"])).toEqual({ stopped: ["side"], failed: [] });
@@ -424,7 +424,7 @@ describe("herdr helpers", () => {
   });
 
   test("restartStaleHerdrServers leaves a server no build since has changed", async () => {
-    const { p, seen } = setup({ sessions: [{ name: "work", socket: "/s/work.sock", version: "0.9.5-ms.1" }] }, {}, { builds: { "0.9.5-ms.1": true, "0.9.5-ms.2": false } });
+    const { p, seen } = setup({ sessions: [{ name: "work", socket: "/s/work.sock", version: "0.9.5-ms.5" }] }, {}, { builds: { "0.9.5-ms.5": true, "0.9.5-ms.6": false } });
     expect(await restartStaleHerdrServers(p)).toEqual({ stopped: [], failed: [] });
     expect(seen.some((c) => c.argv[2] === "stop")).toBe(false);
   });
@@ -445,7 +445,7 @@ describe("herdr helpers", () => {
       {
         sessions: [
           { name: "stock", socket: "/s/stock.sock", version: "0.9.5" },
-          { name: "fork", socket: "/s/fork.sock", version: "0.9.5-ms.1" },
+          { name: "fork", socket: "/s/fork.sock", version: "0.9.5-ms.5" },
         ],
       },
       {},
@@ -457,13 +457,13 @@ describe("herdr helpers", () => {
   test("staleHerdrSessions is null when herdr cannot list sessions, and empty when it lists none", async () => {
     const answers: ExecResult[] = [{ code: 127, stdout: "", stderr: "ENOENT" }, { code: 124, stdout: "", stderr: "" }, ok("not json"), ok("{}")];
     for (const answer of answers) {
-      expect(await staleHerdrSessions(fakeProbes({ exec: () => answer }), [DEST], "0.9.5-ms.2", null)).toBeNull();
+      expect(await staleHerdrSessions(fakeProbes({ exec: () => answer }), [DEST], "0.9.5-ms.6", null)).toBeNull();
     }
-    expect(await staleHerdrSessions(fakeProbes({ exec: () => ok('{"sessions":[]}') }), [DEST], "0.9.5-ms.2", null)).toEqual([]);
+    expect(await staleHerdrSessions(fakeProbes({ exec: () => ok('{"sessions":[]}') }), [DEST], "0.9.5-ms.6", null)).toEqual([]);
   });
 
   test("restartStaleHerdrServers says so when herdr cannot list its sessions", async () => {
-    const p = fakeProbes({ home: HOME, exec: (argv) => (argv[1] === "--version" ? ok("herdr 0.9.5-ms.2\n") : { code: 124, stdout: "", stderr: "" }) });
+    const p = fakeProbes({ home: HOME, exec: (argv) => (argv[1] === "--version" ? ok("herdr 0.9.5-ms.6\n") : { code: 124, stdout: "", stderr: "" }) });
     expect(await restartStaleHerdrServers(p)).toEqual({ stopped: [], failed: [], error: "herdr could not list its sessions, so rt stopped nothing" });
   });
 
