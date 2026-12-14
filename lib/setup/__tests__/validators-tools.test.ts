@@ -197,7 +197,7 @@ describe("toolRows — tool.herdr", () => {
     const seen: string[][] = [];
     const exec: ExecScript = (argv) => {
       seen.push(argv);
-      if (argv[0] === brewed && argv[1] === "--version") return ok("herdr 0.9.5-ms.1\n");
+      if (argv[0] === brewed && argv[1] === "--version") return ok("herdr 0.9.5-ms.5\n");
       if (argv[0] === brewed && argv[1] === "integration") return ok("claude: current (v7) (/x)\n");
       return argv[0] === "herdr" ? ok("0.1.0\n") : ok();
     };
@@ -215,7 +215,7 @@ describe("toolRows — tool.herdr", () => {
     const seen: string[][] = [];
     const exec: ExecScript = (argv) => {
       seen.push(argv);
-      if (argv[0] === brewed && argv[1] === "--version") return ok("herdr 0.9.5-ms.1\n");
+      if (argv[0] === brewed && argv[1] === "--version") return ok("herdr 0.9.5-ms.5\n");
       if (argv[0] === brewed && argv[1] === "integration") return ok("claude: current (v7) (/x)\n");
       return ok();
     };
@@ -228,7 +228,7 @@ describe("toolRows — tool.herdr", () => {
 
   test("a fork build + the claude line reads 'current' -> ready, noting the list was not checked", async () => {
     const exec: ExecScript = (argv) => {
-      if (argv[0] === "herdr" && argv[1] === "--version") return ok("herdr 0.9.5-ms.1\n");
+      if (argv[0] === "herdr" && argv[1] === "--version") return ok("herdr 0.9.5-ms.5\n");
       if (argv[0] === "herdr" && argv[1] === "integration" && argv[2] === "status") {
         return ok("claude: current (v7) (/Users/x/.claude/hooks/herdr-agent-state.sh)\ncodex: current (v7) (/Users/x/.codex/herdr-agent-state.sh)\n");
       }
@@ -237,13 +237,13 @@ describe("toolRows — tool.herdr", () => {
     };
     const r = await pickRow(toolRows(fakeProbes({ exec }), [], { arch: "arm64", secrets: NO_SECRETS }, NOOP_SEAMS), "tool.herdr");
     expect(r.status).toBe("ready");
-    expect(r.detail).toBe("herdr 0.9.5-ms.1, Claude integration installed (rt could not check for a newer build)");
+    expect(r.detail).toBe("herdr 0.9.5-ms.5, Claude integration installed (rt could not check for a newer build)");
     expect(r.required).toBe(true);
   });
 
   test("the claude line reads 'not installed' -> needs-you, not a false ready (H1)", async () => {
     const exec: ExecScript = (argv) => {
-      if (argv[0] === "herdr" && argv[1] === "--version") return ok("herdr 0.9.5-ms.1\n");
+      if (argv[0] === "herdr" && argv[1] === "--version") return ok("herdr 0.9.5-ms.5\n");
       if (argv[0] === "herdr" && argv[1] === "integration" && argv[2] === "status") {
         return ok("claude: not installed (/Users/x/.claude/hooks/herdr-agent-state.sh)\ncodex: current (v7) (/Users/x/.codex/herdr-agent-state.sh)\n");
       }
@@ -251,7 +251,7 @@ describe("toolRows — tool.herdr", () => {
     };
     const r = await pickRow(toolRows(fakeProbes({ exec }), [], { arch: "arm64", secrets: NO_SECRETS }, NOOP_SEAMS), "tool.herdr");
     expect(r.status).toBe("needs-you");
-    expect(r.detail).toBe("herdr 0.9.5-ms.1, Claude integration not installed");
+    expect(r.detail).toBe("herdr 0.9.5-ms.5, Claude integration not installed");
     expect(r.action).toEqual({ type: "run", label: "Install integration", verb: ["tools", "setup", "herdr"] });
     // Install's own herdr.integration step adds it — the binary gates Install, the integration never.
     expect(r.required).toBe(false);
@@ -260,7 +260,7 @@ describe("toolRows — tool.herdr", () => {
 
   test("the claude line is entirely absent -> error, never a determined negative", async () => {
     const exec: ExecScript = (argv) => {
-      if (argv[0] === "herdr" && argv[1] === "--version") return ok("herdr 0.9.5-ms.1\n");
+      if (argv[0] === "herdr" && argv[1] === "--version") return ok("herdr 0.9.5-ms.5\n");
       if (argv[0] === "herdr" && argv[1] === "integration") return ok("codex: current (v7) (/x)\n");
       return ok();
     };
@@ -270,7 +270,7 @@ describe("toolRows — tool.herdr", () => {
 
   test("integration status times out -> error", async () => {
     const exec: ExecScript = (argv) => {
-      if (argv[0] === "herdr" && argv[1] === "--version") return ok("herdr 0.9.5-ms.1\n");
+      if (argv[0] === "herdr" && argv[1] === "--version") return ok("herdr 0.9.5-ms.5\n");
       if (argv[0] === "herdr" && argv[1] === "integration") return { code: 124, stdout: "", stderr: "" };
       return ok();
     };
@@ -280,7 +280,7 @@ describe("toolRows — tool.herdr", () => {
 
   test("integration status a hard failure (non-0, non-124) -> error", async () => {
     const exec: ExecScript = (argv) => {
-      if (argv[0] === "herdr" && argv[1] === "--version") return ok("herdr 0.9.5-ms.1\n");
+      if (argv[0] === "herdr" && argv[1] === "--version") return ok("herdr 0.9.5-ms.5\n");
       if (argv[0] === "herdr" && argv[1] === "integration") return { code: 1, stdout: "", stderr: "boom" };
       return ok();
     };
@@ -301,7 +301,7 @@ describe("toolRows — tool.herdr", () => {
     const r = await pickRow(toolRows(fakeProbes({ exec }), [], { arch: "arm64", secrets: NO_SECRETS }, NOOP_SEAMS), "tool.herdr");
     expect(r.status).toBe("invalid");
     expect(r.required).toBe(true);
-    expect(r.detail).toBe("herdr 0.9.9 is not the mattstack build. Upgrade installs 0.9.5-ms.1");
+    expect(r.detail).toBe("herdr 0.9.9 is not the mattstack build. Upgrade installs 0.9.5-ms.5");
     expect(r.action).toEqual({ type: "install", label: "Upgrade", tool: "herdr", via: "download" });
   });
 
@@ -316,9 +316,9 @@ describe("toolRows — tool.herdr against the fork's build list", () => {
     JSON.stringify({
       schema: 1,
       newest: Object.keys(changes).at(-1),
-      builds: Object.entries(changes).map(([version, changesServer], i) => ({ version, herdr: "0.9.5", revision: i + 1, changesServer, assets: { arm64: asset(version) }, supersedes: [] })),
+      builds: Object.entries(changes).map(([version, changesServer]) => ({ version, herdr: "0.9.5", revision: Number(version.split("-ms.")[1]), changesServer, assets: { arm64: asset(version) }, supersedes: [] })),
     });
-  const builds = buildsOf({ "0.9.5-ms.1": true, "0.9.5-ms.2": true });
+  const builds = buildsOf({ "0.9.5-ms.5": true, "0.9.5-ms.6": true });
   const listFetch = async () => ({ status: 200, body: builds, headers: {} });
   const INTEGRATED = "claude: current (v7) (/x)\n";
 
@@ -357,10 +357,10 @@ describe("toolRows — tool.herdr against the fork's build list", () => {
   const UPGRADE: Action = { type: "install", label: "Upgrade", tool: "herdr", via: "download" };
 
   test("newest fork build with the integration reads ready", async () => {
-    const p = herdrProbes({ version: "0.9.5-ms.2" });
+    const p = herdrProbes({ version: "0.9.5-ms.6" });
     const r = await herdrRowOf(p);
     expect(r.status).toBe("ready");
-    expect(r.detail).toBe("herdr 0.9.5-ms.2, Claude integration installed");
+    expect(r.detail).toBe("herdr 0.9.5-ms.6, Claude integration installed");
     expect(p.calls.fetch).toEqual(["https://github.com/m4ttstack/herdr/releases/latest/download/herdr-builds.json"]);
   });
 
@@ -374,7 +374,7 @@ describe("toolRows — tool.herdr against the fork's build list", () => {
 
   test("Homebrew's herdr left beside a current build offers Upgrade, which removes it", async () => {
     const links = { "/opt/homebrew/bin/herdr": "../Cellar/herdr/0.9.5/bin/herdr", "/usr/local/bin/herdr": "../Cellar/herdr/0.9.5/bin/herdr" };
-    const r = await herdrRowOf(herdrProbes({ version: "0.9.5-ms.2" }, { links }));
+    const r = await herdrRowOf(herdrProbes({ version: "0.9.5-ms.6" }, { links }));
     expect(r.status).toBe("invalid");
     expect(r.required).toBe(true);
     expect(r.detail).toBe("Homebrew's herdr is still installed beside the mattstack build. Upgrade removes it");
@@ -385,30 +385,30 @@ describe("toolRows — tool.herdr against the fork's build list", () => {
     const r = await herdrRowOf(herdrProbes({ version: "0.9.9" }));
     expect(r.status).toBe("invalid");
     expect(r.required).toBe(true);
-    expect(r.detail).toBe("herdr 0.9.9 is not the mattstack build. Upgrade installs 0.9.5-ms.2");
+    expect(r.detail).toBe("herdr 0.9.9 is not the mattstack build. Upgrade installs 0.9.5-ms.6");
     expect(r.action).toEqual(UPGRADE);
   });
 
-  test("a fork build below the minimum reads invalid", async () => {
-    const r = await herdrRowOf(herdrProbes({ version: "0.9.4-ms.3" }));
+  test.each(["0.9.4-ms.3", "0.9.5-ms.4"])("a fork build below the minimum reads invalid: %s", async (version) => {
+    const r = await herdrRowOf(herdrProbes({ version }));
     expect(r.status).toBe("invalid");
     expect(r.required).toBe(true);
-    expect(r.detail).toBe(`herdr 0.9.4-ms.3 is older than 0.9.5-ms.1, which ${brand.displayName} needs`);
+    expect(r.detail).toBe(`herdr ${version} is older than 0.9.5-ms.5, which ${brand.displayName} needs`);
     expect(r.action).toEqual(UPGRADE);
   });
 
   test("an older fork build reads needs-you, optional, with Upgrade", async () => {
-    const r = await herdrRowOf(herdrProbes({ version: "0.9.5-ms.1" }));
+    const r = await herdrRowOf(herdrProbes({ version: "0.9.5-ms.5" }));
     expect(r.status).toBe("needs-you");
     expect(r.required).toBe(false);
     expect(r.optionalNote).toBe("Installed by Install (herdr.integration).");
-    expect(r.detail).toBe("herdr 0.9.5-ms.1 has a newer mattstack build, 0.9.5-ms.2");
+    expect(r.detail).toBe("herdr 0.9.5-ms.5 has a newer mattstack build, 0.9.5-ms.6");
     expect(r.action).toEqual(UPGRADE);
   });
 
   test("non-brew shadow offers steps, never deletes", async () => {
     const shadow = "/Users/x/.cargo/bin/herdr";
-    const p = herdrProbes({ version: "0.9.5-ms.2", versions: { [shadow]: "0.9.5" } }, { env: { PATH: `/Users/x/.cargo/bin:${HOME}/.local/bin:/usr/bin` }, files: { [shadow]: "bin", [LOCAL]: "bin" } });
+    const p = herdrProbes({ version: "0.9.5-ms.6", versions: { [shadow]: "0.9.5" } }, { env: { PATH: `/Users/x/.cargo/bin:${HOME}/.local/bin:/usr/bin` }, files: { [shadow]: "bin", [LOCAL]: "bin" } });
     const r = await herdrRowOf(p);
     expect(r.status).toBe("invalid");
     expect(r.required).toBe(true);
@@ -420,19 +420,19 @@ describe("toolRows — tool.herdr against the fork's build list", () => {
 
   test("a shadow whose path has a space is quoted in its step", async () => {
     const shadow = "/Users/x/my tools/herdr";
-    const p = herdrProbes({ version: "0.9.5-ms.2", versions: { [shadow]: "0.9.5" } }, { env: { PATH: `/Users/x/my tools:${HOME}/.local/bin` }, files: { [shadow]: "bin", [LOCAL]: "bin" } });
+    const p = herdrProbes({ version: "0.9.5-ms.6", versions: { [shadow]: "0.9.5" } }, { env: { PATH: `/Users/x/my tools:${HOME}/.local/bin` }, files: { [shadow]: "bin", [LOCAL]: "bin" } });
     expect((await herdrRowOf(p)).action).toEqual({ type: "steps", label: "Show steps…", steps: ["rm '/Users/x/my tools/herdr'"] });
   });
 
   test("a fork build earlier on PATH than ~/.local/bin is no shadow", async () => {
     const other = "/Users/x/.cargo/bin/herdr";
-    const p = herdrProbes({ version: "0.9.5-ms.2", versions: { [other]: "0.9.5-ms.1" } }, { env: { PATH: `/Users/x/.cargo/bin:${HOME}/.local/bin` }, files: { [other]: "bin", [LOCAL]: "bin" } });
+    const p = herdrProbes({ version: "0.9.5-ms.6", versions: { [other]: "0.9.5-ms.5" } }, { env: { PATH: `/Users/x/.cargo/bin:${HOME}/.local/bin` }, files: { [other]: "bin", [LOCAL]: "bin" } });
     expect((await herdrRowOf(p)).status).toBe("ready");
   });
 
   test("a dev fork build outside ~/.local/bin, with none there, reads ready", async () => {
     for (const dev of ["/Users/x/bin/herdr", "/Users/x/.cargo/bin/herdr"]) {
-      const p = herdrProbes({ version: "0.9.5-ms.9" }, { env: { PATH: `${dev.slice(0, -"/herdr".length)}:/usr/bin` }, files: { [dev]: "bin" } });
+      const p = herdrProbes({ version: "0.9.5-ms.13" }, { env: { PATH: `${dev.slice(0, -"/herdr".length)}:/usr/bin` }, files: { [dev]: "bin" } });
       const r = await herdrRowOf(p, resolvedTo(dev));
       expect({ dev, status: r.status }).toEqual({ dev, status: "ready" });
       expect(p.calls.exec.some((argv) => argv[0] === "rm")).toBe(false);
@@ -440,14 +440,14 @@ describe("toolRows — tool.herdr against the fork's build list", () => {
   });
 
   test("a link to ~/.local/bin/herdr earlier on PATH is no shadow", async () => {
-    const p = herdrProbes({ version: "0.9.5-ms.2" }, { env: { PATH: `/Users/x/bin:${HOME}/.local/bin` }, links: { "/Users/x/bin/herdr": LOCAL }, files: { [LOCAL]: "bin" } });
+    const p = herdrProbes({ version: "0.9.5-ms.6" }, { env: { PATH: `/Users/x/bin:${HOME}/.local/bin` }, links: { "/Users/x/bin/herdr": LOCAL }, files: { [LOCAL]: "bin" } });
     expect((await herdrRowOf(p)).status).toBe("ready");
   });
 
   test("a link to ~/.local/bin/herdr ends the scan, so a stock copy after it is no shadow", async () => {
     const stock = "/Users/x/.cargo/bin/herdr";
     const p = herdrProbes(
-      { version: "0.9.5-ms.2", versions: { [stock]: "0.9.5" } },
+      { version: "0.9.5-ms.6", versions: { [stock]: "0.9.5" } },
       { env: { PATH: `/Users/x/bin:/Users/x/.cargo/bin:${HOME}/.local/bin` }, links: { "/Users/x/bin/herdr": LOCAL }, files: { [stock]: "bin", [LOCAL]: "bin" } },
     );
     expect((await herdrRowOf(p)).status).toBe("ready");
@@ -456,7 +456,7 @@ describe("toolRows — tool.herdr against the fork's build list", () => {
   test("a fork build earlier on PATH ends the scan, so a stock copy after it is no shadow", async () => {
     const [fork, stock] = ["/Users/x/a/herdr", "/Users/x/.cargo/bin/herdr"];
     const p = herdrProbes(
-      { version: "0.9.5-ms.2", versions: { [stock]: "0.9.5" } },
+      { version: "0.9.5-ms.6", versions: { [stock]: "0.9.5" } },
       { env: { PATH: `/Users/x/a:/Users/x/.cargo/bin:${HOME}/.local/bin` }, files: { [fork]: "bin", [stock]: "bin", [LOCAL]: "bin" } },
     );
     expect((await herdrRowOf(p)).status).toBe("ready");
@@ -464,21 +464,21 @@ describe("toolRows — tool.herdr against the fork's build list", () => {
 
   test("a link to Homebrew's current build offers Upgrade, never a bare uninstall", async () => {
     const links = { "/opt/homebrew/bin/herdr": "../Cellar/herdr/0.9.5/bin/herdr", [LOCAL]: "/opt/homebrew/bin/herdr" };
-    expect((await herdrRowOf(herdrProbes({ version: "0.9.5-ms.2" }, { links }))).action).toEqual(UPGRADE);
+    expect((await herdrRowOf(herdrProbes({ version: "0.9.5-ms.6" }, { links }))).action).toEqual(UPGRADE);
   });
 
   test("sessions that cannot be listed read ready, and say the servers were not checked", async () => {
-    const p = herdrProbes({ version: "0.9.5-ms.2" });
+    const p = herdrProbes({ version: "0.9.5-ms.6" });
     const exec = p.exec;
     p.exec = async (argv, opts) => (argv[1] === "session" ? { code: 124, stdout: "", stderr: "" } : exec(argv, opts));
     const r = await herdrRowOf(p);
     expect(r.status).toBe("ready");
-    expect(r.detail).toBe("herdr 0.9.5-ms.2, Claude integration installed (rt could not check its running servers)");
+    expect(r.detail).toBe("herdr 0.9.5-ms.6, Claude integration installed (rt could not check its running servers)");
   });
 
   test("a fork build below the minimum earlier on PATH is a shadow", async () => {
     const old = "/Users/x/.cargo/bin/herdr";
-    const p = herdrProbes({ version: "0.9.5-ms.2", versions: { [old]: "0.9.4-ms.3" } }, { env: { PATH: `/Users/x/.cargo/bin:${HOME}/.local/bin` }, files: { [old]: "bin", [LOCAL]: "bin" } });
+    const p = herdrProbes({ version: "0.9.5-ms.6", versions: { [old]: "0.9.4-ms.3" } }, { env: { PATH: `/Users/x/.cargo/bin:${HOME}/.local/bin` }, files: { [old]: "bin", [LOCAL]: "bin" } });
     const r = await herdrRowOf(p);
     expect(r.status).toBe("invalid");
     expect(r.action).toEqual({ type: "steps", label: "Show steps…", steps: [`rm ${old}`] });
@@ -486,24 +486,24 @@ describe("toolRows — tool.herdr against the fork's build list", () => {
 
   test("a current build that only Homebrew has offers Upgrade, never a bare uninstall", async () => {
     const brew = "/opt/homebrew/bin/herdr";
-    const r = await herdrRowOf(herdrProbes({ version: "0.9.5-ms.2" }, { links: { [brew]: "../Cellar/herdr/0.9.5/bin/herdr" } }), resolvedTo(brew));
+    const r = await herdrRowOf(herdrProbes({ version: "0.9.5-ms.6" }, { links: { [brew]: "../Cellar/herdr/0.9.5/bin/herdr" } }), resolvedTo(brew));
     expect(r.status).toBe("invalid");
     expect(r.action).toEqual(UPGRADE);
   });
 
   test("a missing Claude integration is named before a stale server", async () => {
-    const r = await herdrRowOf(herdrProbes({ version: "0.9.5-ms.2", integration: "claude: not installed (/x)\n", sessions: [{ name: "work", socket: "/s/work.sock", version: "0.9.5-ms.1" }] }));
-    expect(r.detail).toBe("herdr 0.9.5-ms.2, Claude integration not installed");
+    const r = await herdrRowOf(herdrProbes({ version: "0.9.5-ms.6", integration: "claude: not installed (/x)\n", sessions: [{ name: "work", socket: "/s/work.sock", version: "0.9.5-ms.5" }] }));
+    expect(r.detail).toBe("herdr 0.9.5-ms.6, Claude integration not installed");
     expect(r.action).toEqual({ type: "run", label: "Install integration", verb: ["tools", "setup", "herdr"] });
   });
 
   test("a herdr after ~/.local/bin on PATH is no shadow", async () => {
-    const p = herdrProbes({ version: "0.9.5-ms.2" }, { env: { PATH: `${HOME}/.local/bin:/Users/x/.cargo/bin` }, files: { "/Users/x/.cargo/bin/herdr": "bin", [LOCAL]: "bin" } });
+    const p = herdrProbes({ version: "0.9.5-ms.6" }, { env: { PATH: `${HOME}/.local/bin:/Users/x/.cargo/bin` }, files: { "/Users/x/.cargo/bin/herdr": "bin", [LOCAL]: "bin" } });
     expect((await herdrRowOf(p)).status).toBe("ready");
   });
 
   test("stale server reads needs-you with Restart", async () => {
-    const r = await herdrRowOf(herdrProbes({ version: "0.9.5-ms.2", sessions: [{ name: "work", socket: "/s/work.sock", version: "0.9.5-ms.1" }] }));
+    const r = await herdrRowOf(herdrProbes({ version: "0.9.5-ms.6", sessions: [{ name: "work", socket: "/s/work.sock", version: "0.9.5-ms.5" }] }));
     expect(r.status).toBe("needs-you");
     expect(r.required).toBe(false);
     expect(r.optionalNote).toBe("herdr keeps working; panes end only when you restart it.");
@@ -512,8 +512,8 @@ describe("toolRows — tool.herdr against the fork's build list", () => {
   });
 
   test("a server no build since has changed reads ready, with no Restart", async () => {
-    const body = buildsOf({ "0.9.5-ms.1": true, "0.9.5-ms.2": false });
-    const p = herdrProbes({ version: "0.9.5-ms.2", sessions: [{ name: "work", socket: "/s/work.sock", version: "0.9.5-ms.1" }] }, { fetch: async () => ({ status: 200, body, headers: {} }) });
+    const body = buildsOf({ "0.9.5-ms.5": true, "0.9.5-ms.6": false });
+    const p = herdrProbes({ version: "0.9.5-ms.6", sessions: [{ name: "work", socket: "/s/work.sock", version: "0.9.5-ms.5" }] }, { fetch: async () => ({ status: 200, body, headers: {} }) });
     const r = await herdrRowOf(p);
     expect(r.status).toBe("ready");
     expect(r.action).toBeNull();
@@ -521,32 +521,32 @@ describe("toolRows — tool.herdr against the fork's build list", () => {
 
   test("a stock version string that is not a version is never quoted", async () => {
     const p = fakeProbes({ home: HOME, fetch: listFetch, exec: (argv) => (argv[1] === "--version" ? ok("development build\n") : ok()) });
-    expect((await herdrRowOf(p)).detail).toBe("herdr is not the mattstack build. Upgrade installs 0.9.5-ms.2");
+    expect((await herdrRowOf(p)).detail).toBe("herdr is not the mattstack build. Upgrade installs 0.9.5-ms.6");
   });
 
   test("an outdated fork build behind a stock shadow reads the shadow row", async () => {
     const shadow = "/Users/x/.cargo/bin/herdr";
-    const p = herdrProbes({ version: "0.9.5-ms.1", versions: { [shadow]: "0.9.5" } }, { env: { PATH: `/Users/x/.cargo/bin:${HOME}/.local/bin` }, files: { [shadow]: "bin", [LOCAL]: "bin" } });
+    const p = herdrProbes({ version: "0.9.5-ms.5", versions: { [shadow]: "0.9.5" } }, { env: { PATH: `/Users/x/.cargo/bin:${HOME}/.local/bin` }, files: { [shadow]: "bin", [LOCAL]: "bin" } });
     const r = await herdrRowOf(p);
     expect(r.detail).toBe(`${shadow} would run instead of the mattstack build. rt did not make it, so rt left it alone`);
     expect(r.required).toBe(true);
   });
 
   test("a server whose version cannot be read reads needs-you with Restart", async () => {
-    const r = await herdrRowOf(herdrProbes({ version: "0.9.5-ms.2", sessions: [{ name: "work", socket: "/s/work.sock", version: "" }] }));
+    const r = await herdrRowOf(herdrProbes({ version: "0.9.5-ms.6", sessions: [{ name: "work", socket: "/s/work.sock", version: "" }] }));
     expect(r.action).toEqual({ type: "run", label: "Restart herdr", verb: ["tools", "restart", "herdr"] });
   });
 
   test("with the build list unreachable, only a stock server waits on Restart", async () => {
     const offline = { fetch: async () => ({ status: 404, body: "Not Found", headers: {} }) };
-    const fork = await herdrRowOf(herdrProbes({ version: "0.9.5-ms.2", sessions: [{ name: "work", socket: "/s/work.sock", version: "0.9.5-ms.1" }] }, offline));
+    const fork = await herdrRowOf(herdrProbes({ version: "0.9.5-ms.6", sessions: [{ name: "work", socket: "/s/work.sock", version: "0.9.5-ms.5" }] }, offline));
     expect(fork.status).toBe("ready");
-    const stock = await herdrRowOf(herdrProbes({ version: "0.9.5-ms.2", sessions: [{ name: "work", socket: "/s/work.sock", version: "0.9.5" }] }, offline));
+    const stock = await herdrRowOf(herdrProbes({ version: "0.9.5-ms.6", sessions: [{ name: "work", socket: "/s/work.sock", version: "0.9.5" }] }, offline));
     expect(stock.action).toEqual({ type: "run", label: "Restart herdr", verb: ["tools", "restart", "herdr"] });
   });
 
   test("a server already on the installed build reads ready", async () => {
-    const r = await herdrRowOf(herdrProbes({ version: "0.9.5-ms.2", sessions: [{ name: "work", socket: "/s/work.sock", version: "0.9.5-ms.2" }] }));
+    const r = await herdrRowOf(herdrProbes({ version: "0.9.5-ms.6", sessions: [{ name: "work", socket: "/s/work.sock", version: "0.9.5-ms.6" }] }));
     expect(r.status).toBe("ready");
   });
 });
@@ -1582,14 +1582,14 @@ describe("toolRows: a tool that prints no version", () => {
 
   test("an unreadable version says so, with the status unchanged", async () => {
     const r = await pickRow(toolRows(fakeProbes({ exec: silent("herdr") }), [], { arch: "arm64", secrets: NO_SECRETS }, NOOP_SEAMS), "tool.herdr");
-    expect(r.detail).toBe("herdr is not the mattstack build. Upgrade installs 0.9.5-ms.1");
+    expect(r.detail).toBe("herdr is not the mattstack build. Upgrade installs 0.9.5-ms.5");
     expect(r.status).toBe("invalid");
   });
 
   test("nonnumeric herdr output says its version could not be read", async () => {
     const exec: ExecScript = (argv) => (argv[0] === "herdr" && argv[1] === "--version" ? ok("  development build\n") : ok());
     const r = await pickRow(toolRows(fakeProbes({ exec }), [], { arch: "arm64", secrets: NO_SECRETS }, NOOP_SEAMS), "tool.herdr");
-    expect(r.detail).toBe("herdr is not the mattstack build. Upgrade installs 0.9.5-ms.1");
+    expect(r.detail).toBe("herdr is not the mattstack build. Upgrade installs 0.9.5-ms.5");
     expect(r.status).toBe("invalid");
     expect(r.action).toEqual({ type: "install", label: "Upgrade", tool: "herdr", via: "download" });
   });

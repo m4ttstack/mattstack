@@ -2224,12 +2224,12 @@ describe("apply steps C: plugins, git.identity, fast-browser, herdr, extension, 
   // ─── herdr.integration ──────────────────────────────────────────────────
 
   describe("herdr.integration", () => {
-    const FORK = "0.9.5-ms.2";
+    const FORK = "0.9.5-ms.6";
     const forkAsset = (arch: string) => ({ url: `https://github.com/m4ttstack/herdr/releases/download/v${FORK}/herdr-macos-${arch}`, sha256: "a".repeat(64) });
     const buildList = JSON.stringify({
       schema: 1,
       newest: FORK,
-      builds: [{ version: FORK, herdr: "0.9.5", revision: 2, changesServer: true, assets: { arm64: forkAsset("aarch64"), x86_64: forkAsset("x86_64") }, supersedes: [] }],
+      builds: [{ version: FORK, herdr: "0.9.5", revision: 6, changesServer: true, assets: { arm64: forkAsset("aarch64"), x86_64: forkAsset("x86_64") }, supersedes: [] }],
     });
     const dest = () => join(home, ".local", "bin", "herdr");
     const integrationCalls = (p: { calls: { exec: string[][] } }) => p.calls.exec.filter((argv) => argv[1] === "integration");
@@ -2280,7 +2280,7 @@ describe("apply steps C: plugins, git.identity, fast-browser, herdr, extension, 
     });
 
     test("an outdated fork build is replaced too", async () => {
-      const p = herdrOn("0.9.5-ms.1");
+      const p = herdrOn("0.9.5-ms.5");
       expect((await herdrIntegrationStep.run(makeCtx(p).ctx)).state).toBe("done");
       expect(p.calls.exec.some((argv) => argv[0] === "curl")).toBe(true);
     });

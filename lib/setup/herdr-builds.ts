@@ -10,7 +10,8 @@ import type { HostArch } from "./requirements.ts";
 import { atLeast } from "./semver.ts";
 
 export const HERDR_BUILDS_URL = "https://github.com/m4ttstack/herdr/releases/latest/download/herdr-builds.json";
-export const HERDR_MIN_BUILD = "0.9.5-ms.1";
+/** ms.5 is the first build that reads the question form Claude Code redrew in 2.1.339 as blocked; older ones can read it as idle. */
+export const HERDR_MIN_BUILD = "0.9.5-ms.5";
 export const HERDR_ASSET_PREFIX = "https://github.com/m4ttstack/herdr/releases/download/";
 
 const FETCH_TIMEOUT_MS = 10_000;
