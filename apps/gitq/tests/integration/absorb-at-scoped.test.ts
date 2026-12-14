@@ -13,7 +13,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { createSandboxRepo, cleanupRepo, commit, runCli } from './helpers.ts';
+import { createSandboxRepo, cleanupRepos, commit, runCli } from './helpers.ts';
 import { setConfigDir } from '../../src/core/config-paths.ts';
 import { saveStore } from '../../src/core/persistence.ts';
 import { StackManager } from '../../src/core/stack-manager.ts';
@@ -21,7 +21,7 @@ import { StackManager } from '../../src/core/stack-manager.ts';
 let dirsToClean: string[] = [];
 
 afterEach(async () => {
-  await Promise.all(dirsToClean.map((dir) => cleanupRepo(dir)));
+  await cleanupRepos(dirsToClean);
   dirsToClean = [];
 });
 

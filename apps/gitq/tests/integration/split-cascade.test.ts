@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
-import { cleanupRepo, commit, createSandboxRepo, runCli, type SandboxRepo } from './helpers.ts';
+import { cleanupRepos, commit, createSandboxRepo, runCli, type SandboxRepo } from './helpers.ts';
 
 let dirsToClean: string[] = [];
 
 afterEach(async () => {
-  await Promise.all(dirsToClean.map((dir) => cleanupRepo(dir)));
+  await cleanupRepos(dirsToClean);
   dirsToClean = [];
 });
 

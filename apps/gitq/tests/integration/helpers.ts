@@ -72,6 +72,12 @@ export async function cleanupRepo(dir: string): Promise<void> {
   await rm(dir, { recursive: true, force: true });
 }
 
+/** Remove several, one at a time: a work slot can sit inside a config dir on the
+    same list, and on macOS two overlapping deletes of one tree can fail with EPERM. */
+export async function cleanupRepos(dirs: string[]): Promise<void> {
+  for (const dir of dirs) await cleanupRepo(dir);
+}
+
 /** Add a named worktree slot as a sibling of the repo dir (pool convention).
     Returns the slot's realpath. Detached at HEAD unless a branch is given. */
 export async function addNamedWorktree(repo: SandboxRepo, name: string, branch?: string): Promise<string> {

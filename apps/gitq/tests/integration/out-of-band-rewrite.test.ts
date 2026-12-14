@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, mock, test } from 'bun:test';
 import { StackManager } from '../../src/core/stack-manager.ts';
-import { createSandboxRepo, cleanupRepo, commit, type SandboxRepo } from './helpers.ts';
+import { createSandboxRepo, cleanupRepos, commit, type SandboxRepo } from './helpers.ts';
 
 mock.restore();
 
@@ -27,7 +27,7 @@ mock.restore();
 let repos: string[] = [];
 
 afterEach(async () => {
-  await Promise.all(repos.map(cleanupRepo));
+  await cleanupRepos(repos);
   repos = [];
 });
 
