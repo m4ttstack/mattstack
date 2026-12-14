@@ -105,17 +105,37 @@ describe("reconciler expectations: leave-blocked", () => {
     expect(injectPaneRefs).toEqual([buildPane().paneRef]);
   });
 
-  test("a retry with no live pane to read sends no Escape", async () => {
+  test("a pane missing from some sweeps spends no retry, so its form still gets the Escape when it is back", async () => {
     const gate = makeGate();
     reconciler.expect({ gateId: gate.id, hints: HINTS, expect: "leave-blocked", deadlineSweeps: 1, retriesLeft: 1 });
-    panesValue = [];
+    const blocked = [buildPane({ agentStatus: "blocked" })];
 
+    panesValue = [];
     await reconciler.sweep();
     expect(injectCalls).toEqual([]);
+    panesValue = blocked;
+    await reconciler.sweep();
+    expect(injectCalls).toEqual([HINTS]);
+
+    panesValue = [];
+    await reconciler.sweep();
+    expect(store.get(gate.id)!.delivery).toBeNull();
+    panesValue = [buildPane({ agentStatus: "idle" })];
+    await reconciler.sweep();
+    expect(store.get(gate.id)!.delivery).toMatchObject({ outcome: "confirmed" });
+  });
+
+  test("a pane that never comes back gets no Escape and is marked stuck after as many sweeps as a blocked one", async () => {
+    const gate = makeGate();
+    reconciler.expect({ gateId: gate.id, hints: HINTS, expect: "leave-blocked", deadlineSweeps: 2, retriesLeft: 2 });
+    panesValue = [];
+
+    for (let i = 0; i < 5; i++) await reconciler.sweep();
     expect(store.get(gate.id)!.delivery).toBeNull();
 
     await reconciler.sweep();
     expect(store.get(gate.id)!.delivery).toMatchObject({ outcome: "stuck" });
+    expect(injectCalls).toEqual([]);
   });
 
   test("retries exhausted and still blocked marks delivery stuck, emits, and drops the expectation", async () => {

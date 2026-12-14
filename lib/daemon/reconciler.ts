@@ -62,6 +62,10 @@ export interface Expectation {
     `Expectation` type carries only the live, decrementing countdown. */
 interface PendingExpectation extends Expectation {
   readonly initialDeadlineSweeps: number;
+  /** Sweeps in a row with no live pane, and how many of those mean the pane
+      is gone: as long as a pane that stayed blocked would get. */
+  readonly missedSweeps: number;
+  readonly missedSweepsLimit: number;
 }
 
 export interface Reconciler {
@@ -333,24 +337,34 @@ export function createReconciler(deps: ReconcilerDeps): Reconciler {
           deps.emit("reconciler.delivery", { gateId: pe.gateId, outcome: "confirmed" });
           continue;
         }
+        // A retry is spent only on a pane that can take the key, so a pane
+        // missing for a sweep still gets its Escape when it is back.
+        if (pane === null) {
+          const missedSweeps = pe.missedSweeps + 1;
+          if (missedSweeps < pe.missedSweepsLimit) {
+            remaining.push({ ...pe, missedSweeps });
+            continue;
+          }
+          deps.store.markDelivery(pe.gateId, "stuck");
+          deps.emit("reconciler.delivery", { gateId: pe.gateId, outcome: "stuck" });
+          continue;
+        }
         const deadlineSweeps = pe.deadlineSweeps - 1;
         if (deadlineSweeps > 0) {
-          remaining.push({ ...pe, deadlineSweeps });
+          remaining.push({ ...pe, deadlineSweeps, missedSweeps: 0 });
           continue;
         }
         if (pe.retriesLeft > 0) {
           // Pinned to the pane this sweep read: a pane that took its place
           // since may hold a form nobody has answered.
-          const res = pane === null
-            ? { ok: false as const, error: "no live pane resolved from hints" }
-            : await deps.injectEscape(pe.hints, { paneRef: pane.paneRef });
+          const res = await deps.injectEscape(pe.hints, { paneRef: pane.paneRef });
           if (!res.ok) {
             log.warn(
               { gateId: pe.gateId, err: res.error },
               "reconciler: expectation retry escape inject failed",
             );
           }
-          remaining.push({ ...pe, deadlineSweeps: pe.initialDeadlineSweeps, retriesLeft: pe.retriesLeft - 1 });
+          remaining.push({ ...pe, deadlineSweeps: pe.initialDeadlineSweeps, retriesLeft: pe.retriesLeft - 1, missedSweeps: 0 });
           continue;
         }
         deps.store.markDelivery(pe.gateId, "stuck");
@@ -622,7 +636,12 @@ export function createReconciler(deps: ReconcilerDeps): Reconciler {
     sweep,
     status: () => lastStatus,
     expect(e) {
-      expectations.push({ ...e, initialDeadlineSweeps: e.deadlineSweeps });
+      expectations.push({
+        ...e,
+        initialDeadlineSweeps: e.deadlineSweeps,
+        missedSweeps: 0,
+        missedSweepsLimit: e.deadlineSweeps * (e.retriesLeft + 1),
+      });
     },
     clear,
     resumed,
