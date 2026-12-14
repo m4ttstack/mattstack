@@ -77,8 +77,9 @@ describe('sandbox', () => {
     const sandbox = await loadSandbox();
     const result = sandbox.runBatch(
       // Arrays, not a doubling string: QuickJS builds strings as ropes and
-      // stops them at its length cap before memory runs out.
-      fn('const a = []; for (;;) a.push(new Array(1000).fill(1));'),
+      // stops them at its length cap before memory runs out. Small literals:
+      // filling long arrays took seconds on a hosted Mac and hit the timeout.
+      fn('const a = []; for (;;) a.push([1, 2, 3, 4, 5, 6, 7, 8]);'),
       [1],
       {},
       {

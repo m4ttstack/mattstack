@@ -187,8 +187,7 @@ let joinPageChecks: [Check] = [
         c.expectEqual(rt.calls.count, 0, "a page that has not joined has nothing to poll")
         await m.check()
         let afterCheck = rt.calls.count
-        try? await Task.sleep(nanoseconds: 150_000_000)
-        c.expect(rt.calls.count > afterCheck, "a waiting page asks again on its own")
+        c.expect(await waitUntil { rt.calls.count > afterCheck }, "a waiting page asks again on its own")
         await MainActor.run { m.stopPolling() }
         try? await Task.sleep(nanoseconds: 50_000_000)
         let stopped = rt.calls.count
@@ -217,8 +216,7 @@ let joinPageChecks: [Check] = [
         rt.duringNextRun = { try? await Task.sleep(nanoseconds: 300_000_000) }
         let m = await makeModel(rt)
         let poll = Task { await m.check() }
-        try? await Task.sleep(nanoseconds: 50_000_000)
-        c.expect(await MainActor.run { m.isChecking }, "the poll is in flight")
+        c.expect(await waitUntil { m.isChecking }, "the poll is in flight")
         await m.join()
         let afterJoin = await MainActor.run { m.phase }
         c.expect(await waitingStatus(m) != nil, "the join's own check runs past the poll; got \(afterJoin)")
