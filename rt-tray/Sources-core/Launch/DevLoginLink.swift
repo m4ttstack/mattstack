@@ -3,8 +3,8 @@ import Foundation
 public enum DevLoginLink {
     /// mattstack://dev-logins/add?origin=<origin>, or the same under any name in `Brand.allNames`.
     /// No other parameter is ever read.
-    public static func origin(from url: URL) -> String? {
-        guard AppURLScheme.isApp(url), url.host?.lowercased() == "dev-logins",
+    public static func origin(from url: URL, names: [String] = Brand.allNames) -> String? {
+        guard AppURLScheme.isApp(url, names: names), url.host?.lowercased() == "dev-logins",
               let comps = URLComponents(url: url, resolvingAgainstBaseURL: false), comps.path == "/add" else { return nil }
         let values = (comps.queryItems ?? []).filter { $0.name == "origin" }.compactMap(\.value)
         guard values.count == 1, let origin = values.first, !origin.isEmpty else { return nil }

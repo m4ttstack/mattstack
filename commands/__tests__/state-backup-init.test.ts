@@ -7,6 +7,7 @@ import { setSetting } from "../../lib/settings/write.ts";
 import { captureOut } from "../../lib/ui/__tests__/capture-out.ts";
 import * as ui from "../../lib/ui/out.ts";
 import { restoreHome } from "../../lib/__tests__/home-env.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
 describe("state backup init", () => {
   let home: string;
@@ -47,7 +48,7 @@ describe("state backup init", () => {
       expect(exitSpy).toHaveBeenCalledWith(1);
       const output = io.stderr();
       expect(output).toContain("rt cannot find age, zstd, git-lfs");
-      expect(output).toContain("mattstack.app");
+      expect(output).toContain(`${brand.bundleName("prod")}`);
       expect(output).toContain("Reinstall the app");
     } finally {
       process.env.PATH = origPath;

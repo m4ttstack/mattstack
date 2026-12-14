@@ -10,6 +10,13 @@ let openLinkChecks: [Check] = [
         c.expectEqual(OpenLink.request(from: URL(string: "MATTSTACK://open/console/x")!)?.app, "console")
         c.expect(OpenLink.request(from: URL(string: "other://open/console/x")!) == nil)
     },
+    Check("under a brand with a next name, other://open/<app>/<path> parses as its twin") { c in
+        let names = ["other", Brand.name]
+        c.expectEqual(OpenLink.request(from: URL(string: "other://open/console/x")!, names: names),
+                      OpenLink.request(from: URL(string: "\(Brand.name)://open/console/x")!))
+        c.expectEqual(OpenLink.request(from: URL(string: "OTHER://open/console/x")!, names: names)?.app, "console")
+        c.expect(OpenLink.request(from: URL(string: "other://join/ABC")!, names: names) == nil)
+    },
     Check("mattstack://open/<app> parses with empty path") { c in
         let r = OpenLink.request(from: URL(string: "mattstack://open/chat")!)
         try c.requireEqual(r, OpenRequest(app: "chat", pathAndQuery: ""))

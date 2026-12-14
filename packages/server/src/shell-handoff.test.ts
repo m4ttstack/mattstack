@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { brand } from '@mattstack/brand/names';
 import { shellHandoff } from './shell-handoff';
 
 const SOCK = '/dev/null'; // exists on every mac/linux box; existence gate passes
@@ -26,7 +27,7 @@ describe('shellHandoff', () => {
     const d = deps(true);
     const res = await shellHandoff(docReq(), d);
     expect(res?.status).toBe(200);
-    expect(await res!.text()).toContain('opened in mattstack');
+    expect(await res!.text()).toContain(`opened in ${brand.displayName}`);
     expect(d.post).toHaveBeenCalledWith(
       SOCK,
       'https://chat.mattstack/room/9?x=1',

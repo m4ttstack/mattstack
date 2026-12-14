@@ -10,6 +10,7 @@ scripts/release/marketplace.sh:echo "✗ cannot order mattstack $STAGED_VER agai
 scripts/release/marketplace.sh:echo "! could not read the mattstack version on both sides (staged '${STAGED_VER}', published '${PUBLISHED_VER}'), so the check against a lower mattstack version was skipped" >&2
 scripts/release/marketplace.sh:echo "! could not read the published catalog, so the check against a lower mattstack version was skipped" >&2
 scripts/repo-purity.sh:plugins/mattstack${TAB}$P1|$P2|$P3
+scripts/ci/rename-rehearsal.ts:const PLUGINS = ["mattstack", "human-todos", "fresh-context", "gate-form", "kit-gallery"];
 # the app's executable, Xcode project and scheme, bundle ids and launchd labels, which a rebrand keeps
 rt-tray/build.sh:APP_NAME="mattstack-dev"
 rt-tray/build.sh:SCHEME="mattstack-dev"

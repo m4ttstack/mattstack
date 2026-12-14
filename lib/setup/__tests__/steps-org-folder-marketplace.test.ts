@@ -8,6 +8,7 @@ import type { ExecResult, Probes } from "../probes.ts";
 import { readSetupState, updateSetupState } from "../state.ts";
 import { convergeMarketplace, marketplaceName } from "../steps/org-folder-marketplace.ts";
 import { fakeProbes, gitShowFromFiles, ok, type ExecScript } from "./fakes.ts";
+import { brand } from "../../../packages/brand/src/index.ts";
 
 let home: string;
 beforeEach(() => { home = mkdtempSync(join(tmpdir(), "rt-org-mkt-")); });
@@ -429,7 +430,7 @@ describe("convergeMarketplace: a pending record an older rt left", () => {
       expect(claude.commands()).toEqual(["plugin marketplace list --json", `plugin marketplace add ${generated()}`, "plugin install gadgets@acme --scope user", "plugin disable gadgets@acme"]);
       expect(out.state).toBe("partial");
       expect(out.detail).toBe(
-        `widgets 2.0.0 needs a newer mattstack app (engine 0.31.0 or later). Update the app when it's offered. acme re-pointed at ${generated()} in ${defaultCfg()}, 1 plugin reinstalled. The held plugins wait for the app to update.`,
+        `widgets 2.0.0 needs a newer ${brand.displayName} app (engine 0.31.0 or later). Update the app when it's offered. acme re-pointed at ${generated()} in ${defaultCfg()}, 1 plugin reinstalled. The held plugins wait for the app to update.`,
       );
       expect(readSetupState(p).orgMarketplaceMoves).toEqual([recordOf(generated(), [widgets])]);
 

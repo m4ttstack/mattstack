@@ -5,6 +5,7 @@ import { intentPath, type InvitePointer } from "../intent.ts";
 import type { PrepareRecord } from "../prepare.ts";
 import { tokenCreateLink, tokenField } from "../token-create.ts";
 import { fakeProbes } from "./fakes.ts";
+import { brand } from "../../../packages/brand/src/index.ts";
 
 const GITLAB = { provider: "gitlab" as const, host: "gitlab.com" };
 const GITHUB = { provider: "github" as const, host: "github.com" };
@@ -41,7 +42,7 @@ describe("inviteRows", () => {
     for (const ghSignedIn of [false, true]) {
       const token = pick(inviteRows(inputs({ ghSignedIn })), "forge.token");
       expect(token.title).toBe("GitLab");
-      expect(token.subtext).toBe("Lets mattstack reach the team's repo and open MRs");
+      expect(token.subtext).toBe(`Lets ${brand.displayName} reach the team's repo and open MRs`);
       expect(token.state).toBe("todo");
       expect(token.detail).toBe("No GitLab account connected yet");
       expect(token.action).toEqual({
@@ -93,7 +94,7 @@ describe("inviteRows", () => {
     const rows = new Map([["account.github", accountRow("account.github", "missing", "No GitHub account connected yet")]]);
     const token = pick(inviteRows(inputs({ forge: GITHUB, rows, ghSignedIn: false })), "forge.token");
     expect(token.title).toBe("GitHub");
-    expect(token.subtext).toBe("Lets mattstack reach the team's repo and open PRs");
+    expect(token.subtext).toBe(`Lets ${brand.displayName} reach the team's repo and open PRs`);
     expect(token.action).toMatchObject({ type: "connect", integration: "github", create: { label: "Create token", url: tokenCreateLink("github", "member", null).url } });
   });
 

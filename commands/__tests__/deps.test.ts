@@ -11,6 +11,7 @@ import { captureOut } from "../../lib/ui/__tests__/capture-out.ts";
 import { depsLink, depsReconcile, depsResolve, depsUnlink } from "../deps.ts";
 import { toolsInstall } from "../tools.ts";
 import { TREE } from "../../lib/command-tree-def.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
 const LOCK = {
   schema: 1,
@@ -228,7 +229,7 @@ describe("rt deps commands", () => {
   test("a tool the app does not ship is a failure, not a refusal, exit 2", async () => {
     const { exitCode, stderr, logs } = await runCapturingExit(() => depsLink(["nope-tool"], {}, bundleProbe()));
     expect(exitCode).toBe(2);
-    expect(stderr).toBe("mattstack.app does not ship a tool called nope-tool\n");
+    expect(stderr).toBe(`${brand.bundleName("prod")} does not ship a tool called nope-tool\n`);
     expect(logs).toEqual([]);
   });
 

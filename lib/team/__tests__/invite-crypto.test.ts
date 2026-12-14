@@ -15,6 +15,11 @@ import {
 import { UserActionableError } from "../../errors.ts";
 import type { InvitePointer } from "../../setup/intent.ts";
 import fixture from "../fixtures/invite-code-inputs.json";
+import { fixtureBrand } from "../../../packages/brand/test/fixture.ts";
+
+/** Rows marked `"brand": "next"` read under a brand whose next name is "other"; the rest under the live brand. */
+const NEXT = fixtureBrand({ nextNames: ["other"] });
+type FixtureRow = { why: string; input: string; expect: string | null; brand?: "next" };
 
 const SAMPLE_ID_HEX = "0102030405060708090a0b0c0d0e0f10";
 const OTHER_ID_HEX = "1112131415161718191a1b1c1d1e1f20";
@@ -379,16 +384,22 @@ describe("fixed vector (pins the algorithm)", () => {
 });
 
 describe("extractInviteCode", () => {
-  for (const c of fixture as { why: string; input: string; expect: string | null }[]) {
+  for (const c of fixture as FixtureRow[]) {
     test(c.why, () => {
-      expect(extractInviteCode(c.input)).toBe(c.expect);
+      expect(extractInviteCode(c.input, c.brand === "next" ? NEXT : undefined)).toBe(c.expect);
     });
   }
 
+  test("a link under the next name is refused by the live brand", () => {
+    for (const c of fixture as FixtureRow[]) {
+      if (c.brand === "next" && c.expect !== null) expect(extractInviteCode(c.input)).toBeNull();
+    }
+  });
+
   test("every accepted case decodes", () => {
-    for (const c of fixture as { input: string; expect: string | null }[]) {
+    for (const c of fixture as FixtureRow[]) {
       if (c.expect === null) continue;
-      expect(() => decodeCode(extractInviteCode(c.input)!)).not.toThrow();
+      expect(() => decodeCode(extractInviteCode(c.input, c.brand === "next" ? NEXT : undefined)!)).not.toThrow();
     }
   });
 });

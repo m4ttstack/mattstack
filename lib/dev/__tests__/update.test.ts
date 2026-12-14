@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { basename } from "path";
+import { brand } from "../../../packages/brand/src/index.ts";
 import { fakeProbes } from "../../setup/__tests__/fakes.ts";
 import type { DevSeams, StageRunner } from "../seams.ts";
 import { runDevUpdate, rtUiStale, type CloneSync } from "../update.ts";
@@ -8,7 +9,9 @@ import { tmpdir } from "os";
 import { join } from "path";
 import { DEV_UPDATE_LOCK_MAX_AGE_MS, devUpdateLock } from "../update-lock.ts";
 
-const CLONE = "/Users/collab/Documents/GitHub/mattstack";
+const PROD_BUNDLE = brand.bundleName("prod");
+const DEV_BUNDLE = brand.bundleName("dev");
+const CLONE = `/Users/collab/Documents/GitHub/${brand.repo.name}`;
 const BUN = "/Users/collab/.bun/bin/bun";
 const GO = "/opt/homebrew/bin/go";
 const runner: StageRunner = async (_t, task) => task({ sub: () => {}, pause: (fn) => fn() });
@@ -29,8 +32,8 @@ function seams(opts: {
     "/usr/bin/git": "",
     [BUN]: "",
     [GO]: "",
-    "/Applications/mattstack-dev.app/Contents/Info.plist": "",
-    "/scratch/unpacked/mattstack-dev.app/Contents/Info.plist": "",
+    [`/Applications/${DEV_BUNDLE}/Contents/Info.plist`]: "",
+    [`/scratch/unpacked/${DEV_BUNDLE}/Contents/Info.plist`]: "",
   };
   if (opts.uiBinary !== false) files[`${CLONE}/ui/dist/rt-ui`] = "";
   if (opts.cloneGone) for (const k of Object.keys(files).filter((f) => f.startsWith(`${CLONE}/`))) delete files[k];
@@ -39,7 +42,7 @@ function seams(opts: {
     home: "/Users/collab",
     env: { PATH: "/usr/bin" },
     files,
-    dirs: { "/Applications/mattstack-dev.app": ["Contents"] },
+    dirs: { [`/Applications/${DEV_BUNDLE}`]: ["Contents"] },
     fetch: async () => ({ status: 200, headers: {}, body: "abc123  mattstack-dev-2.23.0.zip\n" }),
     exec: (argv, execOpts) => {
       const a = argv.join(" ");
@@ -50,7 +53,7 @@ function seams(opts: {
       if (argv[0] === "find") return { code: 0, stdout: opts.newerUnderUi ? `${CLONE}/ui/cmd/rt-ui/main.go\n` : "", stderr: "" };
       if (a.includes("CFBundleShortVersionString")) return { code: 0, stdout: `${opts.installedVersion ?? "2.22.0"}\n`, stderr: "" };
       if (a.includes("MSDevReleaseBuild")) return opts.releaseBuild === false ? { code: 1, stdout: "", stderr: "" } : { code: 0, stdout: "true\n", stderr: "" };
-      if (a.includes("api repos/m4ttstack/mattstack/releases")) {
+      if (a.includes(`api repos/${brand.repoSlug}/releases`)) {
         return {
           code: 0,
           stderr: "",
@@ -134,8 +137,8 @@ describe("runDevUpdate", () => {
     const { s, probes, swapCmds } = seams({});
     const r = await runDevUpdate(s, runner);
     expect(r.stages.map((x) => x.status)).toEqual(["done", "skipped", "done", "done"]);
-    expect(swapCmds.some((c) => c.startsWith("ditto") && c.endsWith("/Applications/mattstack-dev.app"))).toBe(true);
-    expect(probes.calls.exec.map((a) => a.join(" "))).toContain(`/Applications/mattstack-dev.app/Contents/Helpers/deck register --dir ${CLONE}/apps/board`);
+    expect(swapCmds.some((c) => c.startsWith("ditto") && c.endsWith(`/Applications/${DEV_BUNDLE}`))).toBe(true);
+    expect(probes.calls.exec.map((a) => a.join(" "))).toContain(`/Applications/${DEV_BUNDLE}/Contents/Helpers/deck register --dir ${CLONE}/apps/board`);
   });
 
   test("a stale rt-ui binary is rebuilt with bun", async () => {
@@ -157,7 +160,7 @@ describe("runDevUpdate", () => {
     const { s, swapCmds } = seams({ releaseBuild: false, installedVersion: "2.99.0" });
     const r = await runDevUpdate(s, runner, { release: true });
     expect(r.stages[2]!.status).toBe("done");
-    expect(swapCmds.some((c) => c.startsWith("ditto") && c.endsWith("/Applications/mattstack-dev.app"))).toBe(true);
+    expect(swapCmds.some((c) => c.startsWith("ditto") && c.endsWith(`/Applications/${DEV_BUNDLE}`))).toBe(true);
   });
 
   test("--release on a release-built dev app that is current changes nothing", async () => {
@@ -178,7 +181,7 @@ describe("runDevUpdate", () => {
     const r = await runDevUpdate(s, runner, { clone });
     expect(calls).toEqual(["check"]);
     expect(r.stages[0]).toEqual({ status: "skipped", title: "Left your clone as it is", hint: "Your clone has uncommitted changes." });
-    expect(swapCmds.some((c) => c.startsWith("ditto") && c.endsWith("/Applications/mattstack-dev.app"))).toBe(true);
+    expect(swapCmds.some((c) => c.startsWith("ditto") && c.endsWith(`/Applications/${DEV_BUNDLE}`))).toBe(true);
   });
 
   test("a clone that passes and is behind is fast-forwarded before the tools are checked, then installed", async () => {

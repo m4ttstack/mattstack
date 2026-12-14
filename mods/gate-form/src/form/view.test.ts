@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { brand } from '@mattstack/brand/names'
 
 import type { Form } from '../../types'
 import { SAMPLE } from '../../harness/sample-form'
@@ -86,10 +87,10 @@ test('on a short pane the gate context is kept, as light markdown, and the page 
   expect(flat(fittedLines(sample, s, VIEW, SHORT).lines)).toContain(context[0]!.trim())
 })
 
-test('the title rides in the brand bar as mattstack · title, for a plugin form and a gate or ask form alike', () => {
+test('the title rides in the brand bar as the display name · title, for a plugin form and a gate or ask form alike', () => {
   const header = (form: Form) => textOf(visibleLines(form, initial(form), VIEW, ROWS)[0]!)
-  expect(header({ ...sample, source: 'plugin' })).toContain(`mattstack · ${sample.title}`)
-  expect(header(sample)).toContain(`mattstack · ${sample.title}`)
+  expect(header({ ...sample, source: 'plugin' })).toContain(`${brand.displayName} · ${sample.title}`)
+  expect(header(sample)).toContain(`${brand.displayName} · ${sample.title}`)
   expect(header(sample)).not.toContain('decision gate')
 })
 

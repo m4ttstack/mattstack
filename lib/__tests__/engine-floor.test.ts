@@ -1,5 +1,6 @@
 import { describe, test, expect, beforeEach } from "bun:test";
 import { join } from "path";
+import { brand } from "../../packages/brand/src/index.ts";
 import { fits, readFloor, runnableEngine, heldCopy, refusalCopy, FLOOR_REL, __resetEngineWarning } from "../engine-floor.ts";
 
 const files = (map: Record<string, string>) => (p: string) => map[p] ?? null;
@@ -45,7 +46,7 @@ describe("readFloor", () => {
 
 describe("copy", () => {
   test("held and refusal copy", () => {
-    expect(heldCopy("acme-skills", "0.11.0", "0.31.0")).toBe("acme-skills 0.11.0 needs a newer mattstack app (engine 0.31.0 or later). Update the app when it's offered.");
+    expect(heldCopy("acme-skills", "0.11.0", "0.31.0")).toBe(`acme-skills 0.11.0 needs a newer ${brand.displayName} app (engine 0.31.0 or later). Update the app when it's offered.`);
     expect(refusalCopy("0.30.28", "the engine on main", "0.31.0")).toBe("This app runs engine 0.30.28; the engine on main needs engine 0.31.0. Update the app first.");
   });
 });

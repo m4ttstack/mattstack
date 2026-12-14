@@ -7,6 +7,7 @@ import { dispatch } from "../../lib/command-tree.ts";
 import { TREE } from "../../lib/command-tree-def.ts";
 import * as ui from "../../lib/ui/out.ts";
 import { captureOut } from "../../lib/ui/__tests__/capture-out.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
 const fake = (result: HerdrStartResult) => ({ start: async () => result });
 
@@ -37,7 +38,7 @@ describe("rt herdr start", () => {
   test("not installed throws a failure pointing at Setup", async () => {
     const err = await herdrStart([], {}, fake({ state: "not-installed", bin: "/opt/acme/herdr" })).catch((e) => e);
     expect(err).toBeInstanceOf(UserActionableError);
-    expect((err as UserActionableError).message).toBe("herdr isn't installed. Open mattstack Setup to install it");
+    expect((err as UserActionableError).message).toBe(`herdr isn't installed. Open ${brand.displayName} Setup to install it`);
     expect((err as UserActionableError).next).toBeUndefined();
   });
 

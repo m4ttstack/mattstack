@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "fs";
 import { join } from "path";
+import { brand } from "../../../packages/brand/src/index.ts";
 import { UserActionableError } from "../../errors.ts";
 import { CLEAN_DIFF_HASH } from "../dev-app-cache.ts";
 import { devAppStagePaths, stageLocalDevApp, type StageSeams } from "../dev-app-stage.ts";
@@ -99,7 +100,7 @@ describe("stageLocalDevApp", () => {
     const { stamp, stagedPath } = await stageLocalDevApp(seams, "/src/tree/rt-tray");
     expect(stamp).toBe("2026-09-24 09:41:02 abc1234+dirty tree");
     const paths = devAppStagePaths("/Users/t");
-    expect(stagedPath).toBe(`${paths.stagedDir}/mattstack-dev.app`);
+    expect(stagedPath).toBe(`${paths.stagedDir}/${brand.bundleName("dev")}`);
 
     const copy = calls.find((c) => c.startsWith("rsync"))!;
     expect(copy).toContain("/src/tree/ /scratch/");
@@ -122,7 +123,7 @@ describe("stageLocalDevApp", () => {
     seams.readBytes = (p) => (p === "/scratch/brand/brand.json" ? new TextEncoder().encode(JSON.stringify(renamed)) : null);
     const { stagedPath } = await stageLocalDevApp(seams, "/src/tree/rt-tray");
     expect(calls.some((c) => c.startsWith("ditto /scratch/rt-tray/newname-dev.app "))).toBe(true);
-    expect(stagedPath).toBe(`${devAppStagePaths("/Users/t").stagedDir}/mattstack-dev.app`);
+    expect(stagedPath).toBe(`${devAppStagePaths("/Users/t").stagedDir}/${brand.bundleName("dev")}`);
   });
 
   test("the live staged dir is retired by rename, never deleted in place, so a restart mid-stage sees a whole bundle or none", async () => {
@@ -317,7 +318,7 @@ describe("stageLocalDevApp", () => {
     expect(result).toEqual({
       outcome: "cached",
       stamp: "2026-09-20 08:00:00 abc1234 tree",
-      stagedPath: `${paths.stagedDir}/mattstack-dev.app`,
+      stagedPath: `${paths.stagedDir}/${brand.bundleName("dev")}`,
     });
     expect(calls.some((c) => c.startsWith("rsync") || c.includes("build.sh") || c.includes("fetch-deps"))).toBe(false);
     const clone = calls.findIndex((c) => c.startsWith(`cp -cR ${entry}/bundle ${paths.root}/.incoming-`));
@@ -392,7 +393,7 @@ describe("stageLocalDevApp", () => {
     });
     const paths = devAppStagePaths("/Users/t");
     await stageLocalDevApp(seams, "/src/tree");
-    const verify = calls.findIndex((c) => /^codesign --verify --strict .*\/\.incoming-\d+\/mattstack-dev\.app$/.test(c));
+    const verify = calls.findIndex((c) => new RegExp(`^codesign --verify --strict .*\\/\\.incoming-\\d+\\/${brand.bundleName("dev").replace(/\./g, "\\.")}$`).test(c));
     const clone = calls.findIndex((c) => c.startsWith("cp -cR"));
     const install = calls.findIndex((c) => c.startsWith(`mv ${paths.root}/.incoming-`) && c.endsWith(` ${paths.stagedDir}`));
     expect(verify).toBeGreaterThan(clone);

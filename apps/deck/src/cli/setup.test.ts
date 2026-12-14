@@ -3,6 +3,8 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { beforeEach, expect, test } from 'bun:test';
 
+import { brand } from '@mattstack/brand/names';
+
 const dir = mkdtempSync(join(tmpdir(), 'local-setup-'));
 process.env.LOCAL_STATE_DIR = dir;
 process.env.LOCAL_REGISTRY_PATH = join(dir, 'registry.json');
@@ -236,7 +238,7 @@ test('setup refuses and changes nothing when a bundle helper owns deck', async (
   const code = await setup({ manager, edge }, o, helperExec);
 
   expect(code).toBe(1);
-  expect(o.lines.join('\n')).toContain('mattstack app');
+  expect(o.lines.join('\n')).toContain(`${brand.displayName} app`);
   expect(manager.installed.size).toBe(0);
   expect(getRecord('deck')).toBeUndefined();
   expect(asked).not.toContain('portless');

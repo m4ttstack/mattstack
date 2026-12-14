@@ -9,6 +9,7 @@ import { stopSlackChat } from "../stop.ts";
 import { renderRequest, SUPPORT_STOP_HOLD_MS, takeRequests, tickRequests } from "../host.ts";
 import { SlackError } from "../../slack/client.ts";
 import { ADA, BO, CY, DM_LINK, supportHost } from "./host-harness.ts";
+import { brand } from "../../../packages/brand/src/index.ts";
 
 type Host = ReturnType<typeof supportHost>;
 const row = (h: Host, r: { peer: string; id: string }) => getRequest("in", r.peer, r.id, h.db)!;
@@ -43,7 +44,7 @@ describe("opening a chat", () => {
     const r = h.request();
     await takeRequests(h.deps);
     const brief = conversationForSlackUser(ADA.slackUserId, h.db)!.brief!;
-    expect(brief).toBe(`Ada Example asked for help from mattstack at ${new Date(r.receivedAt).toISOString()}. Their message arrives first.`);
+    expect(brief).toBe(`Ada Example asked for help from ${brand.displayName} at ${new Date(r.receivedAt).toISOString()}. Their message arrives first.`);
   });
 
   test("a request over a day old says so in the brief", async () => {

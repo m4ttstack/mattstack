@@ -8,6 +8,7 @@ import { tmpdir } from "os";
 import { logsDir } from "../../lib/rt-paths.ts";
 import { appsListBlocks, appsDisable, appsEnable, appsList, type AppsDeps } from "../apps.ts";
 import { fakeProbes } from "../../lib/setup/__tests__/fakes.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
 let io: CapturedOut;
 beforeEach(() => {
@@ -85,7 +86,7 @@ describe("rt apps", () => {
     await expect(appsEnable(["mine", "--json"], {}, d409)).rejects.toThrow(/exit 2/);
     expect(JSON.parse(d409.out[0]!).error).toMatchObject({
       code: "not-managed",
-      message: "mine is not one of the apps mattstack ships",
+      message: `mine is not one of the apps ${brand.displayName} ships`,
     });
   });
 
@@ -108,7 +109,7 @@ describe("rt apps", () => {
     const d = deps({ listBody: JSON.stringify({ apps: [ROWS[2]] }) });
     await appsList([], {}, d);
     expect(io.stdout()).toBe(renderPlain(appsListBlocks([])));
-    expect(io.stdout()).toBe("[skipped] No mattstack apps are registered\n");
+    expect(io.stdout()).toBe(`[skipped] No ${brand.displayName} apps are registered\n`);
   });
 
   describe("enable with no name", () => {
@@ -175,7 +176,7 @@ test("an unmanaged app is a refusal on stderr", async () => {
   await expect(appsEnable(["deck"], {}, d)).rejects.toThrow("exit 2");
   expect(io.stdout()).toBe("");
   expect(d.out).toEqual([]);
-  expect(io.stderr()).toBe("[refused] rt leaves deck alone  it is not one of the apps mattstack ships\n");
+  expect(io.stderr()).toBe(`[refused] rt leaves deck alone  it is not one of the apps ${brand.displayName} ships\n`);
 });
 
 for (const json of [false, true]) {

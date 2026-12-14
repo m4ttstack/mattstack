@@ -11,6 +11,7 @@ import { tmpdir } from "os";
 import { join } from "path";
 import { closeStateDb } from "../../state/index.ts";
 import { createMrUploadHandlers, type AttachProvider, type MrUploadSeams } from "../handlers/mr-upload.ts";
+import { brand } from "../../../packages/brand/src/index.ts";
 
 const REPO = "remote:github.com%2Facme%2Fweb";
 const TOKEN = "ghs_secret_token_456";
@@ -372,7 +373,7 @@ describe("mr:attach-upload", () => {
     const { files } = twoFiles();
     await harness({ provider: BOTH }).handlers["mr:attach-upload"]({ repoName: REPO, iid: 42, files });
     const firstLine = readFileSync(join(logDir, "body.md"), "utf8").split("\n")[0];
-    expect(firstLine).toBe("Uploading images for a review thread. mattstack deletes this comment once they are up.");
+    expect(firstLine).toBe(`Uploading images for a review thread. ${brand.displayName} deletes this comment once they are up.`);
   });
 
   test("a URL that is not a GitHub user attachment is not taken", async () => {

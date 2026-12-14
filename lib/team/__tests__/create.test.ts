@@ -17,6 +17,7 @@ import * as isolation from "../../../packages/rt-client/src/test-isolation.ts";
 import { DATA_BRANCH_WARNING, ORG_LAYOUT, parseMarker, POINTER_REL, pointerText } from "../org-marker.ts";
 import { DEFAULT_DATA_BRANCH, publishPointer } from "../org-data-branch.ts";
 import { publishTeam } from "../publish.ts";
+import { brand } from "../../../packages/brand/src/index.ts";
 
 const seams = { forgeLogin: async () => "dev1", forgeToken: async () => null };
 const USER_SETTINGS = "/home/x/.mattstack/user/settings.user.jsonc";
@@ -416,7 +417,7 @@ describe("createTeam", () => {
       createTeam(p, { name: "Acme", remote: "https://github.com/acme/repo.git", others: false }, new FakeAgeKeySeam(), seams),
     ).rejects.toMatchObject({
       code: "team-already-set-up",
-      message: "This Mac is already set up for the globex team, and mattstack supports one team per machine today",
+      message: `This Mac is already set up for the globex team, and ${brand.displayName} supports one team per machine today`,
     });
 
     expect(p.exists(join("/home/x", ".mattstack", "orgs", "acme"))).toBe(false);

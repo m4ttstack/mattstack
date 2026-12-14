@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'bun:test';
 
+import realFile from '../../../../brand/brand.json' with { type: 'json' };
 import {
   brand,
   checkoutBrand,
@@ -111,10 +112,10 @@ export const readonlyFields = () => {
   brand.repo.name = 'x';
 };
 
-test('the real brand file is valid and says mattstack', () => {
-  expect(brand.name).toBe('mattstack');
-  expect(brand.allNames).toEqual(['mattstack']);
-  expect(brand.bundleName('prod')).toBe('mattstack.app');
+test('the real brand file is valid and the brand is derived from it', () => {
+  expect(() => validateBrandFile(realFile)).not.toThrow();
+  expect(brand.name).toBe(realFile.name);
+  expect(brand.bundleName('prod')).toBe(`${realFile.name}.app`);
   expect(existsSync(join(brandAssetsDir(), 'set.json'))).toBe(true);
 });
 
@@ -154,5 +155,4 @@ test('a checkout from before the brand file carries the first name the product s
   expect(old.name).toBe('oldest');
   expect(old.devName).toBe('oldest-dev');
   expect(old.repo).toEqual({ owner: 'm4ttstack', name: 'mattstack' });
-  expect(checkoutBrand(null).name).toBe(brand.name);
 });

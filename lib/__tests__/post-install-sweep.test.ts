@@ -29,6 +29,7 @@ import {
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { brand } from "../../packages/brand/src/index.ts";
 import { runPostInstall } from "../../commands/post-install.ts";
 import type { ApplyDeps } from "../../commands/setup.ts";
 import type { StepDef } from "../setup/apply.ts";
@@ -180,7 +181,7 @@ describe("runPostInstall — legacy migration sweep", () => {
     const log = readLog();
     expect(log).toHaveLength(1);
     expect(log[0]).toBe(`launchctl bootout gui/${process.getuid?.() ?? 0}/com.rt.daemon`);
-    expect(io!.stderr()).not.toContain("Grant notifications and Full Disk Access to mattstack.app again");
+    expect(io!.stderr()).not.toContain(`Grant notifications and Full Disk Access to ${brand.bundleName("prod")} again`);
     expect(deps.exitCodes).toEqual([]); // apply ran (a no-op with steps:[]), never refused
   }, 20_000);
 
@@ -200,7 +201,7 @@ describe("runPostInstall — legacy migration sweep", () => {
     expect(log[3]).toContain(LEGACY_RT_TRAY);
     expect(existsSync(LEGACY_RT_TRAY)).toBe(false); // the fake rm really deletes
 
-    expect(io!.stderr()).toContain("Grant notifications and Full Disk Access to mattstack.app again");
+    expect(io!.stderr()).toContain(`Grant notifications and Full Disk Access to ${brand.bundleName("prod")} again`);
   }, 20_000);
 
   test("stale ~/Applications/mattstack.app, root elsewhere: quit -> bootout com.mattstack.daemon -> rm, no rt-tray leg", async () => {
@@ -227,6 +228,25 @@ describe("runPostInstall — legacy migration sweep", () => {
     const mattstackBootoutIdx = log.findIndex((l) => l.includes("com.mattstack.daemon"));
     const rmIdx = log.findIndex((l) => l.startsWith("rm "));
     expect(mattstackBootoutIdx).toBeLessThan(rmIdx);
+  }, 20_000);
+
+  test("real install at ~/Applications/other.app: removes only the stale ~/Applications/mattstack.app", async () => {
+    const other = join(HOME, "Applications", "other.app");
+    mkdirSync(STALE_MATTSTACK, { recursive: true });
+    mkdirSync(other, { recursive: true });
+    setUpFakes();
+
+    try {
+      await runPostInstall([], { bundleRoot: other, applyDeps: fakeApplyDeps() });
+
+      const rms = readLog().filter((l) => l.startsWith("rm "));
+      expect(rms).toHaveLength(1);
+      expect(rms[0]).toContain(STALE_MATTSTACK);
+      expect(existsSync(STALE_MATTSTACK)).toBe(false);
+      expect(existsSync(other)).toBe(true);
+    } finally {
+      rmSync(other, { recursive: true, force: true });
+    }
   }, 20_000);
 
   test("root === the stale path itself: nothing stale to sweep, only the unconditional bootout fires", async () => {

@@ -7,6 +7,7 @@ import type { Probes } from "../../setup/probes.ts";
 import { sendAnnouncement, type AnnounceSeams } from "../announce.ts";
 import type { SealedText } from "../sealed-text.ts";
 import { teamLocalPath } from "../team-local.ts";
+import { brand } from "../../../packages/brand/src/index.ts";
 
 const HOME = "/home/x";
 const SWITCHBOARD_URL = switchboardUrl();
@@ -81,7 +82,7 @@ describe("sendAnnouncement", () => {
     expect(body).not.toContain(input.title);
     expect(body).not.toContain(input.message);
     const { title, message } = JSON.parse(body).payload;
-    expect({ title, message }).toEqual({ title: "Announcement", message: "Update mattstack to read this." });
+    expect({ title, message }).toEqual({ title: "Announcement", message: `Update ${brand.displayName} to read this.` });
     expect(parseAnnouncementPayload({ title, message })).toEqual({ title, message });
   });
 

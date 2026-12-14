@@ -8,6 +8,7 @@ import { existsSync, readFileSync, realpathSync, statSync } from "fs";
 import { basename, dirname, isAbsolute, join } from "path";
 import { processFlavor } from "./flavor.ts";
 import { installedTrayAppPath } from "./rt-paths.ts";
+import type { Brand } from "../packages/brand/src/index.ts";
 
 export type DepsLockArchive = "raw" | "tar.gz" | "tar.xz" | "zip" | "npm" | "go-src" | "make-src";
 export type DepsLockEntitlements = "none" | "jit";
@@ -278,15 +279,16 @@ let appBundleRootMemo: string | null = null;
  * __test__.resetBundleLayoutMemo() (still needed between tests that call the
  * zero-arg form).
  */
-export function appBundleRoot(exists: (p: string) => boolean = existsSync): string | null {
-  const usingDefaultExists = exists === existsSync;
+export function appBundleRoot(exists: (p: string) => boolean = existsSync, b?: Brand): string | null {
+  // A passed brand answers for that brand only, so it never reads or writes the process-wide memo.
+  const usingDefaultExists = exists === existsSync && b === undefined;
   if (usingDefaultExists && appBundleRootMemo) return appBundleRootMemo;
   const fromExec = bundleRootFromExec();
   let value: string | null;
   if (fromExec) {
     value = fromExec;
   } else {
-    value = installedTrayAppPath(processFlavor(), exists);
+    value = installedTrayAppPath(processFlavor(), exists, b);
   }
   if (usingDefaultExists && value) appBundleRootMemo = value;
   return value;

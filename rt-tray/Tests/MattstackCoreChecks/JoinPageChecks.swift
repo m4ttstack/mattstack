@@ -259,9 +259,9 @@ let joinPageChecks: [Check] = [
         await m.check()
         await MainActor.run { m.startPolling(every: 0.02) }
         rt.answers = ["setup join-status --json": (0, statusJSON("approved", since: nil))]
-        try? await Task.sleep(nanoseconds: 100_000_000)
+        let ended = await waitUntil({ !m.isPolling }, tries: 500)
         c.expectEqual(await MainActor.run { m.phase }, .approved(team: "acme"))
-        c.expect(await MainActor.run { !m.isPolling }, "an approved page has nothing left to ask")
+        c.expect(ended, "an approved page has nothing left to ask")
     },
     Check("JoinPage: a new pass through Your team starts the page over") { c in
         let rt = ScriptedRt()

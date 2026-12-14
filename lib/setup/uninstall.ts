@@ -158,8 +158,8 @@ function managedRemoveReply(body: string): { removed: string[]; failed: string[]
 }
 
 /** Both flavors' decks read one registry, so while the other flavor's app is installed a managed remove would delete its rows and their dev links. */
-function otherFlavorApp(p: Pick<Probes, "exists">): string | null {
-  return installedTrayAppPath(otherFlavor(processFlavor()), p.exists);
+function otherFlavorApp(p: Pick<Probes, "exists" | "brand">): string | null {
+  return installedTrayAppPath(otherFlavor(processFlavor()), p.exists, p.brand);
 }
 
 async function deckManagedRemoveRun(ctx: ApplyContext): Promise<ActionResult> {

@@ -43,6 +43,12 @@ test.each([
   expect(job.steps.map((step) => step.run ?? "").join("\n")).toContain(command);
 });
 
+// checks.yml's scope job reads this workflow's conclusion, and a red one runs the
+// queue's Mac jobs in full; a job outside what the scope protects would widen that.
+test("it holds only the jobs the merge queue's scope protects, plus the report", () => {
+  expect(Object.keys(workflow.jobs).sort()).toEqual(["deck-dom", "deck-macos", "report", "tray-compile", "unit"]);
+});
+
 test("only a scheduled run where some job did not pass reports, cancelled included, and it may write issues", () => {
   const report = workflow.jobs.report!;
   const jobs = ["unit", "deck-macos", "deck-dom", "tray-compile"];

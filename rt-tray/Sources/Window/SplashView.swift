@@ -40,7 +40,7 @@ enum SplashTuning {
 
 private let splashBackground = Color(red: 0x16 / 255.0, green: 0x16 / 255.0, blue: 0x1e / 255.0)
 
-// The set's source/make-icon.swift's own per-flavor accent (prodPalette.fg / devPalette.fg):
+// The per-flavor accent from the set's source/make-icon.swift (prodPalette.fg / devPalette.fg):
 // one color per flavor, used for both the "m" and the layers glyph there,
 // so the splash mark matches the real app icon exactly rather than an
 // approximation.

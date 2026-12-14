@@ -479,7 +479,7 @@ async function flavorRow(p: Probes): Promise<Row> {
   if (daemonFlavor === cli) {
     return row({ ...base, status: "ready", detail: `${cli} CLI and daemon` });
   }
-  const app = basename(cli === "dev" ? devTrayAppPath(p.exists) : trayAppPath(p.exists));
+  const app = basename(cli === "dev" ? devTrayAppPath(p.exists, p.brand) : trayAppPath(p.exists, p.brand));
   return row({
     ...base,
     status: "invalid",

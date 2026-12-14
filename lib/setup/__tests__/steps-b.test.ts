@@ -31,6 +31,7 @@ import { deckManagedStep } from "../steps/deck.ts";
 import { unwritten } from "../steps/step-utils.ts";
 import { skillsMaterializeStep, skillsLinkStep, boardKeysStep, boardCwdsStep, makeBoardRestartStep, cronTriageStep } from "../steps/skills.ts";
 import { personalSkillsDir } from "../../skills/writing-style-sources.ts";
+import { brand } from "../../../packages/brand/src/index.ts";
 
 // ─── shared fakes (same shapes as steps-a.test.ts; none of steps B's bodies
 // touch secrets/relay, so these stay trivial no-ops) ────────────────────────
@@ -191,7 +192,7 @@ describe("services B: services.register, proxy.install, deck.managed, skills.mat
       const { ctx } = makeCtx(p, { nonInteractive: true, need: async () => "no-app" });
 
       const outcome = await servicesRegisterStep.run(ctx);
-      expect(outcome).toEqual({ state: "skipped", detail: "mattstack.app is not running; open it to register services" });
+      expect(outcome).toEqual({ state: "skipped", detail: `${brand.bundleName("prod")} is not running; open it to register services` });
     });
 
     test("no-app + interactive -> failed with remedy", async () => {
@@ -199,7 +200,7 @@ describe("services B: services.register, proxy.install, deck.managed, skills.mat
       const { ctx } = makeCtx(p, { nonInteractive: false, need: async () => "no-app" });
 
       const outcome = await servicesRegisterStep.run(ctx);
-      expect(outcome).toEqual({ state: "failed", detail: "mattstack.app is not running; open it to register services", remedy: "Open mattstack.app, then Retry" });
+      expect(outcome).toEqual({ state: "failed", detail: `${brand.bundleName("prod")} is not running; open it to register services`, remedy: `Open ${brand.bundleName("prod")}, then Retry` });
     });
 
     test("timeout -> failed with retry remedy", async () => {
@@ -208,7 +209,7 @@ describe("services B: services.register, proxy.install, deck.managed, skills.mat
       const { ctx } = makeCtx(p, { need: needViaTray({ "GET /setup/need/services.register": () => ({ status: 200, json: { state: "pending" } }) }) });
 
       const outcome = await servicesRegisterStep.run(ctx);
-      expect(outcome).toEqual({ state: "failed", detail: "mattstack.app did not answer in time", remedy: "Retry with mattstack.app running" });
+      expect(outcome).toEqual({ state: "failed", detail: `${brand.bundleName("prod")} did not answer in time`, remedy: `Retry with ${brand.bundleName("prod")} running` });
     });
 
     test("app reports failure -> failed with its own detail, no remedy", async () => {
@@ -300,14 +301,14 @@ describe("services B: services.register, proxy.install, deck.managed, skills.mat
       const { ctx: nonInteractive } = makeCtx(fakeProbes({ home }), { nonInteractive: true, need: async () => "no-app" });
       expect(await proxyInstallStep.run(nonInteractive)).toEqual({
         state: "skipped",
-        detail: "mattstack.app is not running; open it to install the local proxy",
+        detail: `${brand.bundleName("prod")} is not running; open it to install the local proxy`,
       });
 
       const { ctx: interactive } = makeCtx(fakeProbes({ home }), { nonInteractive: false, need: async () => "no-app" });
       expect(await proxyInstallStep.run(interactive)).toEqual({
         state: "failed",
-        detail: "mattstack.app is not running; open it to install the local proxy",
-        remedy: "Open mattstack.app, then Retry",
+        detail: `${brand.bundleName("prod")} is not running; open it to install the local proxy`,
+        remedy: `Open ${brand.bundleName("prod")}, then Retry`,
       });
     });
 
@@ -315,8 +316,8 @@ describe("services B: services.register, proxy.install, deck.managed, skills.mat
       const { ctx } = makeCtx(fakeProbes({ home }), { need: async () => "app-gone" });
       expect(await proxyInstallStep.run(ctx)).toEqual({
         state: "failed",
-        detail: "mattstack.app stopped answering",
-        remedy: "Retry with mattstack.app running",
+        detail: `${brand.bundleName("prod")} stopped answering`,
+        remedy: `Retry with ${brand.bundleName("prod")} running`,
       });
     });
 
@@ -395,7 +396,7 @@ describe("services B: services.register, proxy.install, deck.managed, skills.mat
 
       expect((await proxyInstallStep.run(ctx)).state).toBe("done");
       expect(captured).toEqual({ type: "app-privileged", op: "proxy-install" });
-      expect(logs).toContainEqual({ id: "proxy.install", line: "adopting: a portless proxy is installed here outside mattstack" });
+      expect(logs).toContainEqual({ id: "proxy.install", line: `adopting: a portless proxy is installed here outside ${brand.displayName}` });
     });
 
     // The "Update proxy" remedy, which was a no-op until this: the step read
@@ -677,7 +678,7 @@ describe("services B: services.register, proxy.install, deck.managed, skills.mat
       const outcome = await deckManagedStep.run(ctx);
       expect(outcome).toEqual({
         state: "skipped",
-        detail: "Deck is not running and mattstack.app is not there to start it. Open the app, then Retry",
+        detail: `Deck is not running and ${brand.bundleName("prod")} is not there to start it. Open the app, then Retry`,
       });
       expect(p.calls.exec).toEqual([]);
     });

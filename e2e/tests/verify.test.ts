@@ -2,7 +2,7 @@ import { describe, test, expect, beforeAll, afterAll } from "bun:test";
 import { existsSync } from "fs";
 import { join } from "path";
 import { createTestHome, rt, rtRaw } from "../harness.ts";
-import { TRAY_APP_BUNDLE } from "../../lib/rt-paths.ts";
+import { trayBundleNames } from "../../lib/rt-paths.ts";
 
 interface VerifyCheck {
   name: string;
@@ -73,7 +73,7 @@ describe("verify", () => {
     // The compiled rt the harness spawns is the prod app's by build.
     const check = findCheck("tool.app");
     expect(check).toBeDefined();
-    const reallyInstalledSystemWide = existsSync(join("/Applications", TRAY_APP_BUNDLE));
+    const reallyInstalledSystemWide = trayBundleNames("prod").some((name) => existsSync(join("/Applications", name)));
     expect(check!.status).toBe(reallyInstalledSystemWide ? "pass" : "fail");
   });
 

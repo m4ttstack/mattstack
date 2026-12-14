@@ -6,11 +6,13 @@
 import type { TrayFlavor } from "../rt-paths.ts";
 import { trayAppCandidates, trayBundleNames } from "../rt-paths.ts";
 import type { RunResult } from "../subprocess.ts";
-import { brand } from "../../packages/brand/src/index.ts";
+import { brand, type Brand } from "../../packages/brand/src/index.ts";
 
 export interface AppSwapSeams {
   exec(argv: [string, ...string[]], opts?: { cwd?: string; timeoutMs?: number; env?: Record<string, string> }): Promise<RunResult>;
   sleep(ms: number): Promise<void>;
+  /** The names to look for; the live brand when absent. */
+  brand?: Brand;
 }
 
 /** Where an app goes on a Mac that has neither name installed. */
@@ -26,22 +28,26 @@ export function openDevApp(path: string): [string, ...string[]] {
 /** An extended regex for `pgrep -f`, anchored to the executable inside either
  *  dev bundle, wherever it is installed, so pgrep never catches an unrelated
  *  process that merely mentions the bundle path (a `tail -f` on its log, an editor). */
-export const DEV_APP_ANCHOR = `/(${brand.allDevNames.join("|")})\\.app/Contents/MacOS/`;
+export function devAppAnchor(b: Brand = brand): string {
+  return `/(${b.allDevNames.join("|")})\\.app/Contents/MacOS/`;
+}
+export const DEV_APP_ANCHOR = devAppAnchor();
 
 /** The flavor's installed app, under either name; the default path when neither is on disk. */
-export async function installedAppPath(seams: Pick<AppSwapSeams, "exec">, flavor: TrayFlavor): Promise<string> {
-  for (const path of trayAppCandidates(flavor)) {
+export async function installedAppPath(seams: Pick<AppSwapSeams, "exec" | "brand">, flavor: TrayFlavor): Promise<string> {
+  const b = seams.brand ?? brand;
+  for (const path of trayAppCandidates(flavor, b)) {
     if ((await seams.exec(["test", "-d", path])).exitCode === 0) return path;
   }
-  return flavor === "dev" ? DEV_APP_PATH : PROD_APP_PATH;
+  return `/Applications/${b.bundleName(flavor)}`;
 }
 
 /** The flavor's app bundle in `dir` (a mounted DMG, a build folder) under either name, new first. */
-export async function bundleInDir(seams: Pick<AppSwapSeams, "exec">, dir: string, flavor: TrayFlavor): Promise<string | null> {
+export async function bundleInDir(seams: Pick<AppSwapSeams, "exec" | "brand">, dir: string, flavor: TrayFlavor): Promise<string | null> {
   const ls = await seams.exec(["ls", "-1", dir]);
   if (ls.exitCode !== 0) return null;
   const listed = new Set(ls.stdout.split("\n").map((l) => l.trim()));
-  const name = trayBundleNames(flavor).find((n) => listed.has(n));
+  const name = trayBundleNames(flavor, seams.brand ?? brand).find((n) => listed.has(n));
   return name ? `${dir}/${name}` : null;
 }
 
@@ -132,18 +138,21 @@ export async function replaceApp(seams: AppSwapSeams, sourcePath: string, destPa
 export type DevSwapResult = { ok: true; wasRunning: boolean; pid: number | null } | { ok: false; error: string };
 
 /** Quits a running dev app, swaps `newApp` in at `destPath`, and reopens it only if it was running: opening it by hand takes the Mac over. */
-export async function swapDevApp(seams: AppSwapSeams, newApp: string, destPath: string = DEV_APP_PATH): Promise<DevSwapResult> {
-  const runningBefore = await pgrepPids(seams, DEV_APP_ANCHOR);
+export async function swapDevApp(seams: AppSwapSeams, newApp: string, dest?: string): Promise<DevSwapResult> {
+  const b = seams.brand ?? brand;
+  const destPath = dest ?? `/Applications/${b.bundleName("dev")}`;
+  const anchor = devAppAnchor(b);
+  const runningBefore = await pgrepPids(seams, anchor);
   const wasRunning = runningBefore.length > 0;
   for (const pid of runningBefore) {
     const kill = await seams.exec(["kill", String(pid)]);
     if (kill.exitCode !== 0) {
       // A process that already exited between pgrep and kill (ESRCH) is not a failure.
-      const stillRunning = (await pgrepPids(seams, DEV_APP_ANCHOR)).includes(pid);
+      const stillRunning = (await pgrepPids(seams, anchor)).includes(pid);
       if (stillRunning) return { ok: false, error: `kill ${pid} failed: ${execTail(kill)}` };
     }
   }
-  if (!(await waitForNoPids(seams, DEV_APP_ANCHOR, 5, 500))) {
+  if (!(await waitForNoPids(seams, anchor, 5, 500))) {
     return { ok: false, error: "the running dev app did not exit after kill" };
   }
 
@@ -156,7 +165,7 @@ export async function swapDevApp(seams: AppSwapSeams, newApp: string, destPath: 
     if (!wasRunning) return { ok: false, error: `${failure.error}; not reopened, it was not running` };
     const which = failure.atDest === "previous" ? "reopened the previous app" : "opened the new app";
     const reopen = await seams.exec(openDevApp(destPath));
-    const pids = reopen.exitCode === 0 ? await pollForPids(seams, DEV_APP_ANCHOR, 5, 500) : [];
+    const pids = reopen.exitCode === 0 ? await pollForPids(seams, anchor, 5, 500) : [];
     const tail = pids.length > 0 ? `${which} (pid ${pids[0]})` : `opening ${destPath} did not bring up a process${reopen.exitCode === 0 ? "" : `: ${execTail(reopen)}`}`;
     return { ok: false, error: `${failure.error}; ${tail}` };
   }
@@ -164,7 +173,7 @@ export async function swapDevApp(seams: AppSwapSeams, newApp: string, destPath: 
   if (!wasRunning) return { ok: true, wasRunning: false, pid: null };
   const open = await seams.exec(openDevApp(destPath));
   if (open.exitCode !== 0) return { ok: false, error: `open failed: ${execTail(open)}` };
-  const pids = await pollForPids(seams, DEV_APP_ANCHOR, 5, 500);
+  const pids = await pollForPids(seams, anchor, 5, 500);
   if (pids.length === 0) return { ok: false, error: "dev app did not relaunch with a fresh pid" };
   return { ok: true, wasRunning: true, pid: pids[0]! };
 }

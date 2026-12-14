@@ -3,6 +3,7 @@ import { execFileSync } from "child_process";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { dirname, join } from "path";
+import { brand } from "../../packages/brand/src/index.ts";
 import { parse } from "jsonc-parser";
 import { machineSettingsPath } from "../../lib/rt-paths.ts";
 import { childEnv } from "../../lib/subprocess.ts";
@@ -152,7 +153,7 @@ describe("planMove", () => {
   });
 
   test("a repo that is not an org, or has nothing nested, is refused", () => {
-    expect(() => planMove(orgRepo({ files: { "mattstack/mattstack.jsonc": JSON.stringify({ role: "team" }) } }))).toThrow("not a mattstack org repo");
+    expect(() => planMove(orgRepo({ files: { "mattstack/mattstack.jsonc": JSON.stringify({ role: "team" }) } }))).toThrow(`not a ${brand.displayName} org repo`);
     expect(() => planMove(orgRepo({ nested: {}, hasPlugin: { widgets: true, gadgets: false } }))).toThrow("nothing to move");
   });
 

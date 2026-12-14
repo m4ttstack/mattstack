@@ -5,6 +5,7 @@
 import { expect, test } from 'bun:test';
 import type { Page } from 'playwright';
 
+import { brand } from '@mattstack/brand/names';
 import { subline, type StatusData } from '../../core/board/logic.ts';
 import fixture from '../fixture/status.json' with { type: 'json' };
 import { consoleErrors, withBoard } from './rig.ts';
@@ -65,7 +66,7 @@ async function sectionRowNames(page: Page, title: string): Promise<string[]> {
 
 test('renders one row per fixture app, mattstack apps (deck first) above your apps; site cell links name + suffix', async () => {
   await withBoard(async page => {
-    expect(await sectionRowNames(page, 'mattstack')).toEqual([
+    expect(await sectionRowNames(page, brand.displayName)).toEqual([
       'forecast',
       'atlas',
       'ledger',

@@ -11,17 +11,18 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { join } from "path";
 import { createTestHome, rt } from "../harness.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
 const LAST = "v0.1.0";
 
 const FAKE_GH = `#!/bin/bash
 case "$*" in
-  "api repos/m4ttstack/mattstack/actions/workflows/release.yml/runs?event=push&branch=${LAST}&per_page=5")
-    printf '%s' '{"workflow_runs":[{"id":1,"html_url":"https://github.com/m4ttstack/mattstack/actions/runs/1"}]}' ;;
-  "run view 1 --repo m4ttstack/mattstack --json status,conclusion")
+  "api repos/${brand.repoSlug}/actions/workflows/release.yml/runs?event=push&branch=${LAST}&per_page=5")
+    printf '%s' '{"workflow_runs":[{"id":1,"html_url":"https://github.com/${brand.repoSlug}/actions/runs/1"}]}' ;;
+  "run view 1 --repo ${brand.repoSlug} --json status,conclusion")
     printf '%s' '{"status":"completed","conclusion":"success"}' ;;
-  "release view ${LAST} --repo m4ttstack/mattstack --json body,assets,isDraft,isPrerelease,publishedAt")
-    printf '%s' '{"body":"v0.1.0 notes\\n","assets":[{"name":"mattstack-0.1.0.dmg"},{"name":"mattstack-0.1.0.zip"},{"name":"appcast.xml"},{"name":"SHA256SUMS"}],"isDraft":false,"isPrerelease":false,"publishedAt":"2026-09-25T00:00:00Z"}' ;;
+  "release view ${LAST} --repo ${brand.repoSlug} --json body,assets,isDraft,isPrerelease,publishedAt")
+    printf '%s' '{"body":"v0.1.0 notes\\n","assets":[{"name":"${brand.name}-0.1.0.dmg"},{"name":"${brand.name}-0.1.0.zip"},{"name":"appcast.xml"},{"name":"SHA256SUMS"}],"isDraft":false,"isPrerelease":false,"publishedAt":"2026-09-25T00:00:00Z"}' ;;
   *)
     echo "fake gh: unexpected call: $*" >&2; exit 1 ;;
 esac

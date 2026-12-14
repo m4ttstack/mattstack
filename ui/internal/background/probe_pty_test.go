@@ -135,7 +135,9 @@ func TestAStepAndARenderInOneRunDrawTheSameSet(t *testing.T) {
 	steps := `printf '%s\n' "$HELLO" '{"t":"start","title":"working"}' '{"t":"sub","text":"one"}' '{"t":"done","title":"worked"}' | RT_UI_BACKGROUND=auto RT_UI_BACKGROUND_RUN=run-1 "$BIN" steps`
 	render := `printf '%s\n' "$HELLO" '{"t":"line","status":"done","title":"x"}' | RT_UI_BACKGROUND=auto RT_UI_BACKGROUND_RUN=run-1 "$BIN" render > "$HOME/render.out"`
 	script := steps + " & sleep 0.02; " + render + `; wait; cat "$HOME/render.out"`
-	out := shellAfter(t, script, "", "\x1b]11;rgb:1a1a/1b1b/2626\x1b\\\x1b[?62;22c", "", 120*time.Millisecond)
+	// The answering helper unlinks the lock, so the render must open it before the
+	// reply lands: a slow runner launched it more than 120ms late. Stays under queryCap.
+	out := shellAfter(t, script, "", "\x1b]11;rgb:1a1a/1b1b/2626\x1b\\\x1b[?62;22c", "", 400*time.Millisecond)
 	if n := strings.Count(out, "\x1b]11;?"); n != 1 {
 		t.Fatalf("the terminal was asked %d times: %q", n, out)
 	}

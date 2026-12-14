@@ -1,9 +1,9 @@
 import { join } from "path";
 import { UserActionableError } from "../errors.ts";
-import { DEV_APP_PATH, swapDevApp, type AppSwapSeams } from "../release/app-swap.ts";
-import { DEV_TRAY_APP_BUNDLES, devTrayAppPath, installedTrayAppPath } from "../rt-paths.ts";
+import { swapDevApp, type AppSwapSeams } from "../release/app-swap.ts";
+import { devTrayAppPath, installedTrayAppPath, trayBundleNames } from "../rt-paths.ts";
 import type { Probes } from "../setup/probes.ts";
-import { brand } from "../../packages/brand/src/index.ts";
+import { brand, type Brand } from "../../packages/brand/src/index.ts";
 
 export const DEV_RELEASE_REPO = brand.repoSlug;
 
@@ -23,7 +23,7 @@ interface ApiRelease {
   assets?: { name?: string; browser_download_url?: string }[];
 }
 
-export function devReleaseCandidates(releasesJson: string): DevRelease[] {
+export function devReleaseCandidates(releasesJson: string, b: Brand = brand): DevRelease[] {
   let list: ApiRelease[];
   try {
     const parsed = JSON.parse(releasesJson);
@@ -35,7 +35,7 @@ export function devReleaseCandidates(releasesJson: string): DevRelease[] {
   for (const r of list) {
     if (r.draft || r.prerelease || typeof r.tag_name !== "string") continue;
     const version = r.tag_name.replace(/^v/, "");
-    const names = brand.allDevNames.map((n) => `${n}-${version}.zip`);
+    const names = b.allDevNames.map((n) => `${n}-${version}.zip`);
     const zip = names.map((name) => r.assets?.find((a) => a.name === name)).find((a) => a?.browser_download_url);
     const sums = r.assets?.find((a) => a.name === "SHA256SUMS");
     if (!zip?.name || !zip.browser_download_url || !sums?.browser_download_url) continue;
@@ -67,7 +67,7 @@ export async function listDevReleases(p: Probes, gh: string[]): Promise<DevRelea
   if (r.code !== 0) {
     throw new UserActionableError("dev-releases-unreadable", `rt could not list ${brand.displayName}'s releases`, {}, { why: "GitHub did not answer.", log: r.stderr || r.stdout });
   }
-  return devReleaseCandidates(r.stdout);
+  return devReleaseCandidates(r.stdout, p.brand);
 }
 
 export interface InstalledDevApp {
@@ -75,7 +75,10 @@ export interface InstalledDevApp {
   releaseBuild: boolean;
 }
 
-export async function readInstalledDevApp(p: Probes, appPath: string = devTrayAppPath(p.exists)): Promise<InstalledDevApp | null> {
+export async function readInstalledDevApp(
+  p: Probes,
+  appPath: string = devTrayAppPath(p.exists, p.brand),
+): Promise<InstalledDevApp | null> {
   const plist = join(appPath, "Contents", "Info.plist");
   if (!p.exists(plist)) return null;
   const read = (key: string) => p.exec(["plutil", "-extract", key, "raw", "-o", "-", plist], { timeoutMs: 5000 });
@@ -97,6 +100,8 @@ export async function installDevAppFromRelease(
   chosen: { release: DevRelease; sha: string },
 ): Promise<{ swapped: boolean; relaunchedPid: number | null }> {
   const p = s.probes;
+  // One brand picks the bundle, its destination and the running app the swap stops.
+  const b = p.brand ?? brand;
   const scratch = s.scratchDir();
   const zip = join(scratch, chosen.release.zipName);
   await s.download(chosen.release.zipUrl, zip);
@@ -118,20 +123,20 @@ export async function installDevAppFromRelease(
   const unpacked = join(scratch, "unpacked");
   const unzip = await p.exec(["ditto", "-x", "-k", zip, unpacked], { timeoutMs: 120_000 });
   if (unzip.code !== 0) throw new UserActionableError("dev-zip-unpack", "rt could not unpack the dev app", {}, { log: unzip.stderr });
-  const app = DEV_TRAY_APP_BUNDLES.map((name) => join(unpacked, name)).find((path) => p.exists(join(path, "Contents", "Info.plist")));
+  const app = trayBundleNames("dev", b).map((name) => join(unpacked, name)).find((path) => p.exists(join(path, "Contents", "Info.plist")));
   if (!app) {
     throw new UserActionableError("dev-zip-unpack", "The downloaded dev app is incomplete", {}, { why: "rt did not install it. Tell the maintainers." });
   }
 
   // ditto onto an existing bundle merges into it, so anything already there,
   // readable or not, is swapped, over whichever name is on disk.
-  const dest = installedTrayAppPath("dev", p.exists);
+  const dest = installedTrayAppPath("dev", p.exists, b);
   if (!dest) {
-    const copy = await p.exec(["ditto", app, DEV_APP_PATH], { timeoutMs: 120_000 });
+    const copy = await p.exec(["ditto", app, `/Applications/${b.bundleName("dev")}`], { timeoutMs: 120_000 });
     if (copy.code !== 0) throw new UserActionableError("dev-app-swap", "Copying the dev app into Applications failed", {}, { log: copy.stderr || copy.stdout });
     return { swapped: false, relaunchedPid: null };
   }
-  const swap = await swapDevApp(s.swap, app, dest);
+  const swap = await swapDevApp({ ...s.swap, brand: b }, app, dest);
   if (!swap.ok) throw new UserActionableError("dev-app-swap", "rt could not swap in the new dev app", {}, { log: swap.error });
   return { swapped: true, relaunchedPid: swap.pid };
 }

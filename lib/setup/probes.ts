@@ -12,6 +12,7 @@ import { join } from "path";
 import { wellKnownBinDirs } from "../bundled-tool.ts";
 import { daemonSocketQuery, trayRequest, type DaemonResponse, type TrayClient } from "../daemon-client.ts";
 import { readWrapperPrefix } from "../dev-mode.ts";
+import type { Brand } from "../../packages/brand/src/index.ts";
 import { UserActionableError } from "../errors.ts";
 
 export interface ExecResult {
@@ -31,6 +32,8 @@ export interface ExecOpts {
 }
 
 export interface Probes {
+  /** The names a lookup searches; the live brand when absent. Tests pass a fixture brand. */
+  brand?: Brand;
   /** Never throws: a missing binary yields code 127 with stderr "ENOENT: <argv0>"; timeout yields 124. `inherit` hands the child the TTY (interactive logins) — stdout/stderr then come back empty. */
   exec(argv: string[], opts?: ExecOpts): Promise<ExecResult>;
   /** `exec`, handing stderr to `onStderr` as it arrives; the result still carries all of it. */

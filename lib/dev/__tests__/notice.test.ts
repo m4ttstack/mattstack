@@ -1,9 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { fakeProbes } from "../../setup/__tests__/fakes.ts";
 import { devAppNotice } from "../notice.ts";
+import { brand } from "../../../packages/brand/src/index.ts";
+
+const DEV_BUNDLE = brand.bundleName("dev");
 
 function probes(installed: string | null, releaseBuild: boolean, latest: string, sumsLine = true) {
-  const files: Record<string, string> = installed ? { "/Applications/mattstack-dev.app/Contents/Info.plist": "" } : {};
+  const files: Record<string, string> = installed ? { [`/Applications/${DEV_BUNDLE}/Contents/Info.plist`]: "" } : {};
   return fakeProbes({
     files,
     fetch: async () => ({ status: 200, headers: {}, body: sumsLine === false ? "aaa  mattstack.dmg\n" : `abc123  mattstack-dev-${latest}.zip\n` }),
@@ -22,7 +25,7 @@ function probes(installed: string | null, releaseBuild: boolean, latest: string,
 describe("devAppNotice", () => {
   test("a release-built dev app behind the newest release gets a notice naming rt dev update", async () => {
     const n = await devAppNotice({ probes: probes("2.22.0", true, "2.23.0"), flavor: "dev", gh: () => ["gh"] });
-    expect(n).toEqual({ id: "dev_app:2.23.0", version: "2.23.0", title: "A newer dev app is ready", message: "mattstack-dev 2.23.0 is out. Run rt dev update to install it." });
+    expect(n).toEqual({ id: "dev_app:2.23.0", version: "2.23.0", title: "A newer dev app is ready", message: `${brand.devName} 2.23.0 is out. Run rt dev update to install it.` });
   });
   test("current: no notice", async () => {
     expect(await devAppNotice({ probes: probes("2.23.0", true, "2.23.0"), flavor: "dev", gh: () => ["gh"] })).toBeNull();
@@ -39,7 +42,7 @@ describe("devAppNotice", () => {
     expect(p.calls.exec).toEqual([]);
   });
   test("GitHub unreachable: no notice, no throw", async () => {
-    const p = fakeProbes({ files: { "/Applications/mattstack-dev.app/Contents/Info.plist": "" }, exec: (argv) => (argv.join(" ").includes("Short") ? { code: 0, stdout: "2.22.0", stderr: "" } : argv.join(" ").includes("MSDev") ? { code: 0, stdout: "true", stderr: "" } : { code: 1, stdout: "", stderr: "offline" }) });
+    const p = fakeProbes({ files: { [`/Applications/${DEV_BUNDLE}/Contents/Info.plist`]: "" }, exec: (argv) => (argv.join(" ").includes("Short") ? { code: 0, stdout: "2.22.0", stderr: "" } : argv.join(" ").includes("MSDev") ? { code: 0, stdout: "true", stderr: "" } : { code: 1, stdout: "", stderr: "offline" }) });
     expect(await devAppNotice({ probes: p, flavor: "dev", gh: () => ["gh"] })).toBeNull();
   });
 });

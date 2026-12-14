@@ -8,6 +8,7 @@ import { isSetupFinished, readSetupState, updateSetupState } from "../../lib/set
 import { oweAppsRestart } from "../../lib/setup/steps/apps-restart.ts";
 import { capturePlain, realJson } from "./helpers/json-line.ts";
 import type { HerdrStartResult } from "../../lib/herdr/start.ts";
+import { brand } from "../../packages/brand/src/index.ts";
 
 function deps(): FinishDeps & { probes: ReturnType<typeof fakeProbes>; lines: string[] } {
   const lines: string[] = [];
@@ -173,7 +174,7 @@ describe("setupFinish", () => {
     const d = deps();
     const a = after(undefined, async () => ({ state: "not-installed", bin: "/bin/herdr" }));
     await setupFinish([], {}, d, a);
-    const expected = "herdr did not start: herdr isn't installed. Open mattstack Setup to install it";
+    const expected = `herdr did not start: herdr isn't installed. Open ${brand.displayName} Setup to install it`;
     expect(a.warnings).toEqual([expected]);
     expect(a.notified).toEqual([expected]);
   });

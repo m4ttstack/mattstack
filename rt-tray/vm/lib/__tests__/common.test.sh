@@ -197,6 +197,21 @@ check "a folder with no bundle under any name finds none"     '! vm_app_in "$BT/
 check "the bundle's display name is its CFBundleName"         '[ "$(vm_app_display "$BT/none/other.app")" = Other ]'
 check "brand.env names the installed bundle when it differs"  'vm_brand_env other.app Other | grep -qx "BRAND_APP=other.app" && vm_brand_env other.app Other | grep -qx "BRAND_DISPLAY=Other"'
 check "brand.env names the current brand by default"          'vm_brand_env | grep -qx "BRAND_APP=$BRAND_APP"'
+
+# Under a brand with a next name, the bundle shipped under that name is found too.
+SAVED_ALL_NAMES=$BRAND_ALL_NAMES
+BRAND_ALL_NAMES="other $BRAND_ALL_NAMES"
+mkdir -p "$BT/next/other.app/Contents/MacOS"
+/usr/libexec/PlistBuddy -c "Add :CFBundleName string Other" "$BT/next/other.app/Contents/Info.plist" >/dev/null
+check "the bundle in a folder under the next name is found"   '[ "$(vm_app_in "$BT/next")" = other.app ]'
+mkdir -p "$BT/both/other.app/Contents" "$BT/both/$BRAND_NAME.app/Contents"
+touch "$BT/both/other.app/Contents/Info.plist" "$BT/both/$BRAND_NAME.app/Contents/Info.plist"
+check "the next name wins when both bundles are there"        '[ "$(vm_app_in "$BT/both")" = other.app ]'
+printf '#!/bin/sh\necho rt next\n' > "$BT/next/other.app/Contents/MacOS/rt"; chmod +x "$BT/next/other.app/Contents/MacOS/rt"
+(cd "$BT/next" && ditto -c -k --keepParent other.app "$BT/other-9.9.9.zip")
+check "rt comes out of a zip whose bundle has the next name"  '[ "$("$(vm_rt_from_zip "$BT/other-9.9.9.zip" "$BT/out")")" = "rt next" ]'
+BRAND_ALL_NAMES=$SAVED_ALL_NAMES
+check "the live brand alone does not find the next name"      '! vm_app_in "$BT/next" >/dev/null'
 rm -rf "$BT"
 
 rm -rf "$VM_ARTIFACTS"

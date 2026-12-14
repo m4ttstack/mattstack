@@ -254,14 +254,12 @@ describe("Drawer (browser)", () => {
     const screen = await renderWithTheme(<Harness />);
     expect(document.activeElement).toBe(panelOf(screen.container));
 
-    // Awaited: focus restoration depends on the `open -> false` re-render
-    // having actually committed, which a bare DOM `.click()` does not
-    // guarantee before the next line runs.
-    await page.elementLocator(partOf(screen.container, DRAWER_PARTS.close)).click();
+    // A DOM click, not playwright's: its actionability wait on the still
+    // sliding panel hung for the whole test timeout on a hosted macOS runner.
+    partOf(screen.container, DRAWER_PARTS.close).click();
 
-    expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "open drawer" }).element(),
-    );
+    // Polled: focus moves in the effect's cleanup, which may flush after the click returns.
+    await expect.element(screen.getByRole("button", { name: "open drawer" })).toHaveFocus();
   });
 
   it("stamps data-part on every slot it draws", async () => {

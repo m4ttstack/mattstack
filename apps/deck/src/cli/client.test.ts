@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 
+import { brand } from '@mattstack/brand/names';
 import { deckNotRunning, withDeckWait } from './client.ts';
 
 const SMAPP_DEV = `gui/501/com.mattstack.deck.dev = {
@@ -16,7 +17,7 @@ test('a helper-owned machine is pointed at the mattstack app, never deck setup',
   const msg = await deckNotRunning(probe, null);
 
   expect(msg).toStartWith("Deck isn't running. ");
-  expect(msg).toContain('mattstack app');
+  expect(msg).toContain(`${brand.displayName} app`);
   expect(msg).not.toContain('deck setup');
 });
 

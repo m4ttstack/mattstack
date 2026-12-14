@@ -78,7 +78,8 @@ describe("isDevModeWrapperContent", () => {
     const swift = readFileSync(join(import.meta.dir, "..", "..", "rt-tray", "Sources-core", "Flavor", "FlavorLaunch.swift"), "utf8");
     // Both sides read the brand's names: the TS list through brand.allBundleNames, the Swift one through Brand.allNames.
     expect(TRAY_APP_BUNDLES).toEqual(brand.allBundleNames("prod"));
-    expect(swift).toContain(`prodLinkSuffixes = Brand.allNames.map { "/\\($0).app/${RT_BUNDLE_PATH}" }`);
+    expect(swift).toContain("prodLinkSuffixes = linkSuffixes(names: Brand.allNames)");
+    expect(swift).toContain(`names.map { "/\\($0).app/${RT_BUNDLE_PATH}" }`);
   });
 });
 

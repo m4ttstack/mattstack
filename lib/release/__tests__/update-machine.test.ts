@@ -3,18 +3,25 @@ import { UserActionableError } from "../../errors.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { assertDevAppRef, deckVersionAtTag, parseManagedDeckApps, runDevAppRebuild, runUpdateMachine, type UpdateMachineSeams } from "../update-machine.ts";
+import { brand, checkoutBrand, type Brand } from "../../../packages/brand/src/index.ts";
+import { fixtureBrand } from "../../../packages/brand/test/fixture.ts";
 
 const ok = (stdout = "", exitCode = 0) => Promise.resolve({ stdout, stderr: "", exitCode });
 const fail = (stderr = "boom", exitCode = 1) => Promise.resolve({ stdout: "", stderr, exitCode });
+
+const PROD_BUNDLE = brand.bundleName("prod");
+const DEV_BUNDLE = brand.bundleName("dev");
+// A checkout with no brand file predates every rename, so the dev bundle it builds carries the first name.
+const legacyBrand = checkoutBrand(null);
 
 const RELEASED_SHA = "abc123def456abc123def456abc123def456abc";
 const RELEASED_SHORT = RELEASED_SHA.slice(0, 9);
 const TAG = "v2.11.0";
 const START = new Date("2026-09-18T12:00:00.000Z");
-const DEV_DECK = "/Applications/mattstack-dev.app/Contents/Helpers/deck";
-const PROD_DECK = "/Applications/mattstack.app/Contents/Helpers/deck";
+const DEV_DECK = `/Applications/${DEV_BUNDLE}/Contents/Helpers/deck`;
+const PROD_DECK = `/Applications/${PROD_BUNDLE}/Contents/Helpers/deck`;
 // open hands its own environment to the app, so the relaunch clears it first.
-const OPEN_DEV_APP = "/usr/bin/env -i /usr/bin/open /Applications/mattstack-dev.app";
+const OPEN_DEV_APP = `/usr/bin/env -i /usr/bin/open /Applications/${DEV_BUNDLE}`;
 const isOpen = (c: string) => c.startsWith("open") || c.startsWith("/usr/bin/env -i /usr/bin/open");
 
 /** deck's own row format (apps/deck/src/cli/commands.ts): name, port, health, owner. */
@@ -25,6 +32,8 @@ function deckListTable(rtApps: string[]): string {
 }
 
 interface Options {
+  /** The brand the seams look up names in; the live one when absent. */
+  brand?: Brand;
   branch?: string;
   /** What `ls -1` lists at the DMG's mount point. */
   dmgApps?: string[];
@@ -169,6 +178,7 @@ function fakeSeams(opts: Options = {}): {
     sharedCheckoutPath: "/Users/x/Documents/GitHub/repo-tools",
     workDir: "/work",
     uid: 501,
+    brand: opts.brand,
     isTTY: true,
     calls: rawCalls,
     deckBin,
@@ -181,28 +191,28 @@ function fakeSeams(opts: Options = {}): {
         failExactSeen++;
         if (!opts.failExactOccurrence || failExactSeen === opts.failExactOccurrence) return fail("injected failure", opts.failExactCode ?? 1);
       }
-      if (cmd.startsWith("gh api repos/m4ttstack/mattstack/releases/latest")) return ok(`${TAG}\n`);
-      if (cmd.startsWith("gh api repos/m4ttstack/mattstack/commits/")) return ok(`${RELEASED_SHA}\n`);
-      if (cmd.startsWith("gh api repos/m4ttstack/mattstack/compare/") && cmd.includes("...main ")) return ok(`${opts.mainStatus ?? "ahead"}\n`);
-      if (cmd.startsWith("gh api repos/m4ttstack/mattstack/compare/") && opts.compareStatus) return ok(`${opts.compareStatus}\n`);
+      if (cmd.startsWith(`gh api repos/${brand.repoSlug}/releases/latest`)) return ok(`${TAG}\n`);
+      if (cmd.startsWith(`gh api repos/${brand.repoSlug}/commits/`)) return ok(`${RELEASED_SHA}\n`);
+      if (cmd.startsWith(`gh api repos/${brand.repoSlug}/compare/`) && cmd.includes("...main ")) return ok(`${opts.mainStatus ?? "ahead"}\n`);
+      if (cmd.startsWith(`gh api repos/${brand.repoSlug}/compare/`) && opts.compareStatus) return ok(`${opts.compareStatus}\n`);
       if (cmd.startsWith("shasum")) return ok(`${opts.shaMismatch ? "deadbeef" : "cafefeed"}  /work/mattstack-2.11.0.dmg\n`);
       if (cmd.startsWith("hdiutil attach")) {
         if (opts.attachExit) return fail("attach failed", opts.attachExit);
-        return ok(attachPlistXml(opts.attachNoMountPoint ? null : "/Volumes/mattstack"));
+        return ok(attachPlistXml(opts.attachNoMountPoint ? null : `/Volumes/${brand.name}`));
       }
       if (cmd.startsWith("hdiutil detach")) return ok("");
-      if (cmd === "ls -1 /Volumes/mattstack") return ok(`${(opts.dmgApps ?? ["mattstack.app"]).join("\n")}\n`);
-      if (cmd === "ls -1 /work/rt-dev-bundle/rt-tray") return ok(`${(opts.builtDevApps ?? ["build.sh", "mattstack-dev.app"]).join("\n")}\n`);
+      if (cmd === `ls -1 /Volumes/${brand.name}`) return ok(`${(opts.dmgApps ?? [PROD_BUNDLE]).join("\n")}\n`);
+      if (cmd === "ls -1 /work/rt-dev-bundle/rt-tray") return ok(`${(opts.builtDevApps ?? ["build.sh", DEV_BUNDLE]).join("\n")}\n`);
       if (argv[0] === "test" && argv[1] === "-d") {
-        return (opts.installedApps ?? ["/Applications/mattstack.app", "/Applications/mattstack-dev.app"]).includes(argv[2]!) ? ok("") : fail("", 1);
+        return (opts.installedApps ?? [`/Applications/${PROD_BUNDLE}`, `/Applications/${DEV_BUNDLE}`]).includes(argv[2]!) ? ok("") : fail("", 1);
       }
-      if (cmd === "mv /Applications/mattstack.app /Applications/mattstack.app.update-machine-old") {
+      if (cmd === `mv /Applications/${PROD_BUNDLE} /Applications/${PROD_BUNDLE}.update-machine-old`) {
         return opts.prodMvExit ? fail("mv failed", opts.prodMvExit) : ok("");
       }
-      if (cmd.startsWith("ditto") && /\/Applications\/mattstack\.app$/.test(cmd)) {
+      if (cmd.startsWith("ditto") && /\/Applications\/[a-z0-9]+\.app$/.test(cmd)) {
         return opts.prodDittoExit ? fail("ditto failed", opts.prodDittoExit) : ok("");
       }
-      if (cmd.startsWith("ditto") && /\/Applications\/mattstack-dev\.app$/.test(cmd)) {
+      if (cmd.startsWith("ditto") && /\/Applications\/[a-z0-9]+-dev\.app$/.test(cmd)) {
         return opts.devDittoExit ? fail("ditto failed", opts.devDittoExit) : ok("");
       }
       if (cmd.startsWith("mv") || cmd.startsWith("rm -rf")) return ok("");
@@ -313,7 +323,7 @@ function fakeSeams(opts: Options = {}): {
     },
     readFile: (path) => {
       calls.push(`readFile ${path}`);
-      if (path.endsWith("SHA256SUMS")) return `cafefeed  ${opts.sumsDmg ?? "mattstack-2.11.0.dmg"}\n`;
+      if (path.endsWith("SHA256SUMS")) return `cafefeed  ${opts.sumsDmg ?? `${brand.name}-2.11.0.dmg`}\n`;
       if (path.endsWith("registry.json")) return registryJson(opts.registry);
       const manifest = /\/apps\/([^/]+)\/mattstack\.deck\.json$/.exec(path);
       if (manifest) return manifestJson(manifest[1]!);
@@ -477,8 +487,8 @@ describe("rt release update-machine", () => {
       const attachCall = calls.find((c) => c.startsWith("hdiutil attach"))!;
       expect(attachCall).toContain("-plist");
       expect(attachCall).not.toContain("-quiet");
-      expect(calls.some((c) => c === "ditto /Volumes/mattstack/mattstack.app /Applications/mattstack.app")).toBe(true);
-      expect(calls.some((c) => c.startsWith("hdiutil detach /Volumes/mattstack"))).toBe(true);
+      expect(calls.some((c) => c === `ditto /Volumes/${brand.name}/${PROD_BUNDLE} /Applications/${PROD_BUNDLE}`)).toBe(true);
+      expect(calls.some((c) => c.startsWith(`hdiutil detach /Volumes/${brand.name}`))).toBe(true);
     });
 
     test("prod app: a nonzero attach exit code fails the leg and never tries to detach", async () => {
@@ -500,13 +510,63 @@ describe("rt release update-machine", () => {
     });
   });
 
+  describe("a brand with a next name", () => {
+    const two = fixtureBrand({ nextNames: ["other"] });
+    const APP = `${brand.name}.app`;
+    const DEV_APP = `${brand.name}-dev.app`;
+
+    test("a DMG holding other.app installs over the current app on disk, never beside it", async () => {
+      const { seams, calls } = fakeSeams({ brand: two, dmgApps: ["other.app"], installedApps: [`/Applications/${APP}`, `/Applications/${DEV_APP}`] });
+      const report = await runUpdateMachine(seams, { yes: true });
+      expect(report.legs.find((l) => l.id === "prod-app")!.status).toBe("ok");
+      expect(calls).toContain(`ditto /Volumes/${brand.name}/other.app /Applications/${APP}`);
+      expect(calls.some((c) => !c.startsWith("test -d") && c.includes("/Applications/other.app"))).toBe(false);
+    });
+
+    test("a DMG holding the current app installs over the other.app on disk", async () => {
+      const { seams, calls } = fakeSeams({ brand: two, dmgApps: [APP], installedApps: ["/Applications/other.app", `/Applications/${DEV_APP}`] });
+      await runUpdateMachine(seams, { yes: true });
+      expect(calls).toContain(`ditto /Volumes/${brand.name}/${APP} /Applications/other.app`);
+      expect(calls.some((c) => c.startsWith("ditto") && c.endsWith(` /Applications/${APP}`))).toBe(false);
+    });
+
+    test("both names on disk: installs over other.app and never removes the current app", async () => {
+      const { seams, calls } = fakeSeams({ brand: two, dmgApps: ["other.app"], installedApps: ["/Applications/other.app", `/Applications/${APP}`, `/Applications/${DEV_APP}`] });
+      await runUpdateMachine(seams, { yes: true });
+      expect(calls).toContain(`ditto /Volumes/${brand.name}/other.app /Applications/other.app`);
+      const current = new RegExp(` /Applications/${brand.name}\\.app( |$)`);
+      expect(calls.some((c) => (c.startsWith("rm -rf") || c.startsWith("mv")) && current.test(c))).toBe(false);
+    });
+
+    test("a release published under another of the product's names downloads the disk image its SHA256SUMS lists", async () => {
+      const { seams, calls } = fakeSeams({ brand: two, sumsDmg: "other-2.11.0.dmg", dmgApps: ["other.app"], installedApps: [`/Applications/${APP}`, `/Applications/${DEV_APP}`] });
+      const report = await runUpdateMachine(seams, { yes: true });
+      expect(report.legs.find((l) => l.id === "prod-app")!.status).toBe("ok");
+      expect(calls.some((c) => c.startsWith("download ") && c.endsWith("/v2.11.0/other-2.11.0.dmg -> /work/other-2.11.0.dmg"))).toBe(true);
+      expect(calls.some((c) => c.includes(`${brand.name}-2.11.0.dmg`))).toBe(false);
+    });
+
+    test("the dev leg swaps in a build that emits other-dev.app, over the dev app on disk", async () => {
+      const { seams, calls } = fakeSeams({ brand: two, builtDevApps: ["other-dev.app"], installedApps: [`/Applications/${APP}`, "/Applications/other-dev.app"] });
+      await runUpdateMachine(seams, { yes: true });
+      expect(calls).toContain("ditto /work/rt-dev-bundle/rt-tray/other-dev.app /Applications/other-dev.app");
+      expect(calls).toContain("/usr/bin/env -i /usr/bin/open /Applications/other-dev.app");
+    });
+
+    test("pgrep gets the anchor that matches either dev name", async () => {
+      const { seams } = fakeSeams({ brand: two });
+      await runUpdateMachine(seams, { yes: true });
+      expect(seams.calls).toContainEqual(["pgrep", "-f", `/(${["other-dev", ...brand.allDevNames].join("|")})\\.app/Contents/MacOS/`]);
+    });
+  });
+
   describe("the brand's app names", () => {
     test("a release whose SHA256SUMS lists no disk image under any of the product's names fails before downloading one", async () => {
       const { seams, calls } = fakeSeams({ sumsDmg: "other-2.11.0.dmg" });
       const report = await runUpdateMachine(seams, { yes: true });
       const leg = report.legs.find((l) => l.id === "prod-app")!;
       expect(leg.status).toBe("error");
-      expect(leg.detail).toContain("mattstack-2.11.0.dmg not listed in SHA256SUMS");
+      expect(leg.detail).toContain(`${brand.name}-2.11.0.dmg not listed in SHA256SUMS`);
       expect(calls.some((c) => c.startsWith("download ") && c.includes(".dmg"))).toBe(false);
     });
 
@@ -529,7 +589,7 @@ describe("rt release update-machine", () => {
     });
 
     test("the verify leg reads the version of the prod app on disk", async () => {
-      const { seams, calls } = fakeSeams({ installedApps: [`${process.env.HOME}/Applications/mattstack.app`, "/Applications/mattstack-dev.app"] });
+      const { seams, calls } = fakeSeams({ installedApps: [`${process.env.HOME}/Applications/mattstack.app`, `/Applications/${DEV_BUNDLE}`] });
       await runUpdateMachine(seams, { yes: true });
       expect(calls).toContain(`defaults read ${process.env.HOME}/Applications/mattstack.app/Contents/Info.plist CFBundleShortVersionString`);
     });
@@ -537,7 +597,7 @@ describe("rt release update-machine", () => {
     test("pgrep gets the anchor that matches the dev app", async () => {
       const { seams } = fakeSeams();
       await runUpdateMachine(seams, { yes: true });
-      expect(seams.calls).toContainEqual(["pgrep", "-f", "/(mattstack-dev)\\.app/Contents/MacOS/"]);
+      expect(seams.calls).toContainEqual(["pgrep", "-f", `/(${brand.allDevNames.join("|")})\\.app/Contents/MacOS/`]);
     });
   });
 
@@ -545,14 +605,14 @@ describe("rt release update-machine", () => {
     test("prod app: a stale aside from a prior failed run is cleared before the initial move, not merged into", async () => {
       const { seams, calls } = fakeSeams();
       await runUpdateMachine(seams, { yes: true });
-      const clearIdx = calls.indexOf("rm -rf /Applications/mattstack.app.update-machine-old");
-      const mvIdx = calls.indexOf("mv /Applications/mattstack.app /Applications/mattstack.app.update-machine-old");
+      const clearIdx = calls.indexOf(`rm -rf /Applications/${PROD_BUNDLE}.update-machine-old`);
+      const mvIdx = calls.indexOf(`mv /Applications/${PROD_BUNDLE} /Applications/${PROD_BUNDLE}.update-machine-old`);
       expect(clearIdx).toBeGreaterThanOrEqual(0);
       expect(mvIdx).toBeGreaterThan(clearIdx);
     });
 
     test("prod app: a failed clear of a stale aside fails the leg before ever moving the current app", async () => {
-      const { seams, calls } = fakeSeams({ failExactCmd: "rm -rf /Applications/mattstack.app.update-machine-old" });
+      const { seams, calls } = fakeSeams({ failExactCmd: `rm -rf /Applications/${PROD_BUNDLE}.update-machine-old` });
       const report = await runUpdateMachine(seams, { yes: true });
       const leg = report.legs.find((l) => l.id === "prod-app")!;
       expect(leg.status).toBe("error");
@@ -563,9 +623,9 @@ describe("rt release update-machine", () => {
     test("prod app: a ditto failure clears the broken destination before rolling back, instead of nesting into it", async () => {
       const { seams, calls } = fakeSeams({ prodDittoExit: 1 });
       await runUpdateMachine(seams, { yes: true });
-      const dittoIdx = calls.findIndex((c) => c.startsWith("ditto") && c.includes("mattstack.app"));
-      const clearDestIdx = calls.indexOf("rm -rf /Applications/mattstack.app");
-      const rollbackIdx = calls.indexOf("mv /Applications/mattstack.app.update-machine-old /Applications/mattstack.app");
+      const dittoIdx = calls.findIndex((c) => c.startsWith("ditto") && c.includes(PROD_BUNDLE));
+      const clearDestIdx = calls.indexOf(`rm -rf /Applications/${PROD_BUNDLE}`);
+      const rollbackIdx = calls.indexOf(`mv /Applications/${PROD_BUNDLE}.update-machine-old /Applications/${PROD_BUNDLE}`);
       expect(dittoIdx).toBeGreaterThanOrEqual(0);
       expect(clearDestIdx).toBeGreaterThan(dittoIdx);
       expect(rollbackIdx).toBeGreaterThan(clearDestIdx);
@@ -573,7 +633,7 @@ describe("rt release update-machine", () => {
 
     test("prod app: a failed cleanup of the aside copy after a successful replace still fails the leg", async () => {
       const { seams } = fakeSeams({
-        failExactCmd: "rm -rf /Applications/mattstack.app.update-machine-old",
+        failExactCmd: `rm -rf /Applications/${PROD_BUNDLE}.update-machine-old`,
         failExactOccurrence: 2,
       });
       const report = await runUpdateMachine(seams, { yes: true });
@@ -597,7 +657,7 @@ describe("rt release update-machine", () => {
       const leg = report.legs.find((l) => l.id === "prod-app")!;
       expect(leg.status).toBe("error");
       expect(leg.detail).toContain("restored");
-      expect(calls).toContain("mv /Applications/mattstack.app.update-machine-old /Applications/mattstack.app");
+      expect(calls).toContain(`mv /Applications/${PROD_BUNDLE}.update-machine-old /Applications/${PROD_BUNDLE}`);
       expect(calls.some((c) => c.startsWith("hdiutil detach"))).toBe(true);
     });
 
@@ -606,14 +666,14 @@ describe("rt release update-machine", () => {
       const report = await runUpdateMachine(seams, { yes: true });
       const leg = report.legs.find((l) => l.id === "dev-bundle")!;
       expect(leg.status).toBe("error");
-      const restore = calls.indexOf("mv /Applications/mattstack-dev.app.update-machine-old /Applications/mattstack-dev.app");
+      const restore = calls.indexOf(`mv /Applications/${DEV_BUNDLE}.update-machine-old /Applications/${DEV_BUNDLE}`);
       expect(restore).toBeGreaterThan(-1);
       expect(calls.indexOf(OPEN_DEV_APP)).toBeGreaterThan(restore);
       expect(leg.detail).toContain("reopened the previous app (pid 222)");
     });
 
     test("dev bundle: a failed ditto that leaves a broken bundle in place is never opened", async () => {
-      const { seams, calls } = fakeSeams({ devDittoExit: 1, failExactCmd: "rm -rf /Applications/mattstack-dev.app" });
+      const { seams, calls } = fakeSeams({ devDittoExit: 1, failExactCmd: `rm -rf /Applications/${DEV_BUNDLE}` });
       const report = await runUpdateMachine(seams, { yes: true });
       const leg = report.legs.find((l) => l.id === "dev-bundle")!;
       expect(leg.status).toBe("error");
@@ -623,7 +683,7 @@ describe("rt release update-machine", () => {
 
     test("dev bundle: a swap that only failed to remove the aside copy opens the new app", async () => {
       const { seams, calls } = fakeSeams({
-        failExactCmd: "rm -rf /Applications/mattstack-dev.app.update-machine-old",
+        failExactCmd: `rm -rf /Applications/${DEV_BUNDLE}.update-machine-old`,
         failExactOccurrence: 2,
       });
       const report = await runUpdateMachine(seams, { yes: true });
@@ -650,10 +710,10 @@ describe("rt release update-machine", () => {
     expect(leg.detail).toContain("download failed");
   });
 
-  test("prod app: never launches either copy of mattstack.app", async () => {
+  test(`prod app: never launches either copy of ${PROD_BUNDLE}`, async () => {
     const { seams, calls } = fakeSeams();
     await runUpdateMachine(seams, { yes: true });
-    expect(calls.some((c) => isOpen(c) && c.includes("mattstack.app") && !c.includes("mattstack-dev.app"))).toBe(false);
+    expect(calls.some((c) => isOpen(c) && c.includes(PROD_BUNDLE) && !c.includes(DEV_BUNDLE))).toBe(false);
   });
 
   describe("dev app process handling", () => {
@@ -670,7 +730,7 @@ describe("rt release update-machine", () => {
     test("relaunches through open with an empty environment, so this shell's vars never reach the app", async () => {
       const { seams, calls } = fakeSeams();
       await runUpdateMachine(seams, { yes: true });
-      expect(calls.filter((c) => isOpen(c) && c.includes("mattstack-dev.app"))).toEqual([OPEN_DEV_APP]);
+      expect(calls.filter((c) => isOpen(c) && c.includes(DEV_BUNDLE))).toEqual([OPEN_DEV_APP]);
     });
 
     test("a kill that fails to land fails the leg rather than proceeding to ditto over a live process", async () => {
@@ -679,7 +739,7 @@ describe("rt release update-machine", () => {
       const leg = report.legs.find((l) => l.id === "dev-bundle")!;
       expect(leg.status).toBe("error");
       expect(leg.detail).toContain("kill");
-      expect(calls.some((c) => c.startsWith("ditto") && c.includes("mattstack-dev.app"))).toBe(false);
+      expect(calls.some((c) => c.startsWith("ditto") && c.includes(DEV_BUNDLE))).toBe(false);
     });
 
     test("a dev app that was not running is replaced but never opened, since opening it would take the Mac over", async () => {
@@ -688,8 +748,8 @@ describe("rt release update-machine", () => {
       const leg = report.legs.find((l) => l.id === "dev-bundle")!;
       expect(leg.status).toBe("ok");
       expect(leg.detail).toContain("not running");
-      expect(calls).toContain("ditto /work/rt-dev-bundle/rt-tray/mattstack-dev.app /Applications/mattstack-dev.app");
-      expect(calls.some((c) => isOpen(c) && c.includes("mattstack-dev.app"))).toBe(false);
+      expect(calls).toContain(`ditto /work/rt-dev-bundle/rt-tray/${DEV_BUNDLE} /Applications/${DEV_BUNDLE}`);
+      expect(calls.some((c) => isOpen(c) && c.includes(DEV_BUNDLE))).toBe(false);
     });
 
     test("a dev app that was not running: the dev daemon leg and the dev pid and source rev checks are skipped with the reason", async () => {
@@ -698,7 +758,7 @@ describe("rt release update-machine", () => {
       const daemonLeg = report.legs.find((l) => l.id === "daemon")!;
       expect(daemonLeg.status).toBe("skipped");
       expect(daemonLeg.detail).toContain("dev app was not running");
-      expect(daemonLeg.detail).toContain("mattstack.app keeps running the previous build until it is relaunched");
+      expect(daemonLeg.detail).toContain(`${PROD_BUNDLE} keeps running the previous build until it is relaunched`);
       expect(calls).not.toContain("rt daemon restart");
       const verify = report.legs.find((l) => l.id === "verify")!;
       expect(verify.status).toBe("ok");
@@ -712,7 +772,7 @@ describe("rt release update-machine", () => {
       const report = await runUpdateMachine(seams, { yes: true });
       const leg = report.legs.find((l) => l.id === "dev-bundle")!;
       expect(leg.status).toBe("error");
-      expect(calls.some((c) => isOpen(c) && c.includes("mattstack-dev.app"))).toBe(false);
+      expect(calls.some((c) => isOpen(c) && c.includes(DEV_BUNDLE))).toBe(false);
     });
 
     test("a kill that races the process's own exit (ESRCH) is tolerated, not an error", async () => {
@@ -728,7 +788,7 @@ describe("rt release update-machine", () => {
     const report = await runUpdateMachine(seams, { yes: true });
     const leg = report.legs.find((l) => l.id === "dev-bundle")!;
     expect(leg.status).toBe("error");
-    expect(calls.some((c) => isOpen(c) && c.includes("mattstack-dev.app"))).toBe(false);
+    expect(calls.some((c) => isOpen(c) && c.includes(DEV_BUNDLE))).toBe(false);
   });
 
   describe("dev-bundle: workspace build", () => {
@@ -835,7 +895,7 @@ describe("rt release update-machine", () => {
       expect(report.legs.find((l) => l.id === "daemon")!.status).toBe("ok");
       expect(report.legs.find((l) => l.id === "daemon")!.detail).toContain("contains");
       expect(report.legs.find((l) => l.id === "verify")!.status).toBe("ok");
-      expect(calls).toContain(`gh api repos/m4ttstack/mattstack/compare/${RELEASED_SHA}...acf3442fa --jq .status`);
+      expect(calls).toContain(`gh api repos/${brand.repoSlug}/compare/${RELEASED_SHA}...acf3442fa --jq .status`);
     });
 
     test("a daemon on a commit that does not contain the release fails, naming why", async () => {
@@ -865,7 +925,7 @@ describe("rt release update-machine", () => {
         const leg = (await runUpdateMachine(seams, { yes: true })).legs.find((l) => l.id === "daemon")!;
         expect(leg.status).toBe("error");
         expect(leg.detail).toContain("not a commit sha");
-        expect(calls.some((c) => c.startsWith("gh api repos/m4ttstack/mattstack/compare/"))).toBe(false);
+        expect(calls.some((c) => c.startsWith(`gh api repos/${brand.repoSlug}/compare/`))).toBe(false);
       }
     });
 
@@ -1130,7 +1190,7 @@ describe("rt release update-machine", () => {
       expect(calls).toContain(`${DEV_DECK} --version`);
     });
 
-    test("--verify-only on a Mac the dev app is not serving reads mattstack.app's deck and skips the dev checks", async () => {
+    test(`--verify-only on a Mac the dev app is not serving reads ${PROD_BUNDLE}'s deck and skips the dev checks`, async () => {
       const { seams, calls } = fakeSeams({ devPidsBefore: [], daemonSourceRev: null });
       const report = await runUpdateMachine(seams, { verifyOnly: true });
       expect(report.legs[0]!.status).toBe("ok");
@@ -1139,7 +1199,7 @@ describe("rt release update-machine", () => {
       expect(calls.some((c) => c.startsWith(DEV_DECK))).toBe(false);
     });
 
-    test("a declined dev-bundle leg on a Mac the dev app is not serving still uses mattstack.app's deck", async () => {
+    test(`a declined dev-bundle leg on a Mac the dev app is not serving still uses ${PROD_BUNDLE}'s deck`, async () => {
       const { seams, calls } = fakeSeams({ devPidsBefore: [], daemonSourceRev: null });
       seams.confirm = async (message) => !message.toLowerCase().includes("dev bundle");
       await runUpdateMachine(seams, {});
@@ -1147,7 +1207,7 @@ describe("rt release update-machine", () => {
       expect(calls.some((c) => c.startsWith(DEV_DECK))).toBe(false);
     });
 
-    test("with the dev app not running, the served suite and verify use mattstack.app's deck", async () => {
+    test(`with the dev app not running, the served suite and verify use ${PROD_BUNDLE}'s deck`, async () => {
       const { seams, calls } = fakeSeams({ devPidsBefore: [], daemonSourceRev: null });
       await runUpdateMachine(seams, { yes: true });
       expect(calls).toContain(`${PROD_DECK} restart --managed`);
@@ -1238,11 +1298,11 @@ describe("rt release update-machine", () => {
         id: "dev-publish",
         label: "dev app publish",
         status: "ok",
-        detail: "mattstack-dev-2.11.0.zip notarized and attached to v2.11.0",
+        detail: `${legacyBrand.devName}-2.11.0.zip notarized and attached to v2.11.0`,
       });
       expect(calls).toContain("xcrun notarytool history --keychain-profile mattstack-notary");
-      expect(calls).toContain("gh release upload v2.11.0 /work/mattstack-dev-2.11.0.zip --repo m4ttstack/mattstack --clobber");
-      expect(calls).toContain("writeFile /work/sums/SHA256SUMS cafefeed  mattstack-dev-2.11.0.zip");
+      expect(calls).toContain(`gh release upload v2.11.0 /work/${legacyBrand.devName}-2.11.0.zip --repo ${brand.repoSlug} --clobber`);
+      expect(calls).toContain(`writeFile /work/sums/SHA256SUMS cafefeed  ${legacyBrand.devName}-2.11.0.zip`);
     });
 
     test("no notary profile skips only the publish leg, naming the one-time command", async () => {
@@ -1400,17 +1460,17 @@ describe("runDevAppRebuild", () => {
     expect(sha).toBe(RELEASED_SHA);
     expect(result.id).toBe("dev-bundle");
     expect(result.status).toBe("ok");
-    expect(calls).toContain("gh api repos/m4ttstack/mattstack/commits/main --jq .sha");
+    expect(calls).toContain(`gh api repos/${brand.repoSlug}/commits/main --jq .sha`);
     expect(calls).toContain(`git checkout ${RELEASED_SHA}`);
     expect(calls.some((c) => c.startsWith("rt-tray/build.sh dev"))).toBe(true);
-    expect(calls.some((c) => c.includes("/Applications/mattstack.app"))).toBe(false);
+    expect(calls.some((c) => c.includes(`/Applications/${PROD_BUNDLE}`))).toBe(false);
     expect(calls.some((c) => c.startsWith("rt daemon") || c.startsWith("git pull"))).toBe(false);
   });
 
-  test("swaps in the bundle build.sh actually writes, rt-tray/mattstack-dev.app", async () => {
+  test(`swaps in the bundle build.sh actually writes, rt-tray/${DEV_BUNDLE}`, async () => {
     const { seams, calls } = fakeSeams();
     await runDevAppRebuild(seams, "main");
-    expect(calls).toContain("ditto /work/rt-dev-bundle/rt-tray/mattstack-dev.app /Applications/mattstack-dev.app");
+    expect(calls).toContain(`ditto /work/rt-dev-bundle/rt-tray/${DEV_BUNDLE} /Applications/${DEV_BUNDLE}`);
   });
 
   test("kickstarts the dev deck helper after the relaunch, since a same-version rebuild never restarts helpers", async () => {

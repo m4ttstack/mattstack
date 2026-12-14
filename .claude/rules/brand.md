@@ -43,8 +43,14 @@ After the rename, also:
   matches `Newname`); allowlist each collision under a reason.
 - Read the rewritten prose. It keeps each hit's case, so with a capitalized
   display name, a lowercase "the mattstack app" becomes "the newname app".
-- Update the test fixtures. Tests are never scanned, and many still pin the
-  current name in paths and copy.
+- Tests need no edits: they read the name from the brand, and the nightly
+  rename rehearsal fails on one that pins it. To reproduce a red rehearsal, run
+  `bun scripts/ci/rename-rehearsal.ts` (`--suites` picks suites, `--keep`
+  keeps the renamed copy).
+- The rehearsal cannot catch a test input that uses today's name, such as
+  `mattstack.app` or `mattstack://`: after its rename that name is a previous
+  one, so the test still passes, now checking the previous-name path. Build
+  such inputs from `brand` when the test means the current name.
 
 ## A rebrand with a kit
 

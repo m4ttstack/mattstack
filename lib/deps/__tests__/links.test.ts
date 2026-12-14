@@ -8,6 +8,7 @@ import { fakeProbes, type FakeProbesOpts } from "../../setup/__tests__/fakes.ts"
 import { createRealProbes } from "../../setup/probes.ts";
 import { readSetupState } from "../../setup/state.ts";
 import { DEFAULT_EXPOSED, LINK_TAG, isBrokenLauncher, isOurLink, link, linkPath, reconcile, unlink, type LinkSeams } from "../links.ts";
+import { brand } from "../../../packages/brand/src/index.ts";
 
 /** The launcher `fast-browser setup` writes when it runs from a checkout (fast-browser's lib/core/launcher.mjs). */
 function fastBrowserShim(entry: string): string {
@@ -214,7 +215,7 @@ describe("tagged PATH links", () => {
     const p = bundleProbe({ files: { [path]: "#!/bin/sh\nexport RT_LAUNCH_CWD=\"$PWD\"\nexec bun run cli.ts \"$@\"\n" } });
 
     const outcome = link(p, "rt");
-    expect(outcome).toEqual({ ok: false, reason: "dev-mode-owns-rt", detail: expect.stringContaining("Open mattstack.app to switch back") });
+    expect(outcome).toEqual({ ok: false, reason: "dev-mode-owns-rt", detail: expect.stringContaining(`Open ${brand.bundleName("prod")} to switch back`) });
   });
 
   test("unlink removes a symlink form and a tagged-wrapper form, and leaves a user's own file alone", () => {

@@ -63,8 +63,8 @@ public enum SetupCompletion {
 }
 
 public enum JoinLink {
-    public static func code(from url: URL) -> String? {
-        guard AppURLScheme.isApp(url), url.host?.lowercased() == "join" else { return nil }
+    public static func code(from url: URL, names: [String] = Brand.allNames) -> String? {
+        guard AppURLScheme.isApp(url, names: names), url.host?.lowercased() == "join" else { return nil }
         let parts = url.pathComponents.filter { $0 != "/" }
         guard parts.count == 1 else { return nil }
         let code = parts[0].trimmingCharacters(in: .whitespacesAndNewlines)
@@ -73,13 +73,13 @@ public enum JoinLink {
 
     /// The URL shape is host-agnostic, matching lib/team/invite-crypto.ts: a
     /// link minted under RT_JOIN_BASE_URL carries the code in the same fragment.
-    public static func code(fromText text: String) -> String? {
+    public static func code(fromText text: String, names: [String] = Brand.allNames) -> String? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
         var candidate = trimmed
         if let url = URL(string: trimmed), url.scheme != nil {
-            if AppURLScheme.isApp(url) {
-                guard let code = code(from: url) else { return nil }
+            if AppURLScheme.isApp(url, names: names) {
+                guard let code = code(from: url, names: names) else { return nil }
                 candidate = code
             } else if let fragment = url.fragment, !fragment.isEmpty {
                 candidate = fragment
