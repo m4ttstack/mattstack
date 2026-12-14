@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 import {
   createSandboxRepo,
   createSandboxRepoWithRemote,
-  cleanupRepo,
+  cleanupRepos,
   buildLinearStack,
   commit,
   addNamedWorktree,
@@ -54,7 +54,7 @@ async function makeRepo() {
 }
 
 afterEach(async () => {
-  await Promise.all(dirsToClean.map((dir) => cleanupRepo(dir)));
+  await cleanupRepos(dirsToClean);
   dirsToClean = [];
 });
 

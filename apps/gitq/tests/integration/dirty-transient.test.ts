@@ -2,7 +2,7 @@ import { afterEach, describe, expect, mock, test } from 'bun:test';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { GitShell } from '../../src/core/git-shell.ts';
-import { cleanupRepo, commit, createSandboxRepo } from './helpers.ts';
+import { cleanupRepos, commit, createSandboxRepo } from './helpers.ts';
 
 mock.restore();
 
@@ -15,7 +15,7 @@ mock.restore();
 let repos: string[] = [];
 
 afterEach(async () => {
-  await Promise.all(repos.map(cleanupRepo));
+  await cleanupRepos(repos);
   repos = [];
 });
 

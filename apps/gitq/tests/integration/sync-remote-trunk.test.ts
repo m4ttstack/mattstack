@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { createSandboxRepo, createSandboxRepoWithRemote, cleanupRepo, commit } from './helpers.ts';
+import { createSandboxRepo, createSandboxRepoWithRemote, cleanupRepos, commit } from './helpers.ts';
 
 const BIN = join(import.meta.dir, '../../bin/gitq');
 
 let dirsToClean: string[] = [];
 
 afterEach(async () => {
-  await Promise.all(dirsToClean.map((dir) => cleanupRepo(dir)));
+  await cleanupRepos(dirsToClean);
   dirsToClean = [];
 });
 

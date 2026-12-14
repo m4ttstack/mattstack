@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { createSandboxRepoWithRemote, cleanupRepo, commit } from './helpers.ts';
+import { createSandboxRepoWithRemote, cleanupRepos, commit } from './helpers.ts';
 import { setConfigDir } from '../../src/core/config-paths.ts';
 import { saveStore } from '../../src/core/persistence.ts';
 import { StackManager } from '../../src/core/stack-manager.ts';
@@ -13,7 +13,7 @@ const BIN = join(import.meta.dir, '../../bin/gitq');
 let dirsToClean: string[] = [];
 
 afterEach(async () => {
-  await Promise.all(dirsToClean.map((dir) => cleanupRepo(dir)));
+  await cleanupRepos(dirsToClean);
   dirsToClean = [];
 });
 

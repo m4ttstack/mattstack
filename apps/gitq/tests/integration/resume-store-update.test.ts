@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { GitShell } from '../../src/core/git-shell.ts';
 import { StackManager } from '../../src/core/stack-manager.ts';
 import {
-  cleanupRepo,
+  cleanupRepos,
   commit,
   createSandboxRepoWithRemote,
   type SandboxRepoWithRemote,
@@ -25,7 +25,7 @@ mock.restore();
 let repos: string[] = [];
 
 afterEach(async () => {
-  await Promise.all(repos.map(cleanupRepo));
+  await cleanupRepos(repos);
   repos = [];
 });
 
