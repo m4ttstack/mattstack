@@ -4,6 +4,7 @@ import { linkSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, wr
 import { basename, dirname, join } from "path";
 import { homedir, tmpdir } from "os";
 import { cachedReadRoots, checkReadRootPath, checkTempRootPath, PLUGIN_LIST_TIMEOUT_MS, type ReadRootSources } from "../temp-root-guard.ts";
+import { renderRoot } from "../../skills/render-paths.ts";
 
 const createdDirs: string[] = [];
 
@@ -317,6 +318,7 @@ describe("cachedReadRoots", () => {
       tempRoots: () => ["/private/tmp/claude-501"],
       pluginRoots: () => { counts.plugins++; return ["/opt/plugins/mattstack"]; },
       packRoots: () => { counts.packs++; return ["/opt/packs/acme"]; },
+      renderRoot: () => "/opt/rendered",
       now: () => clock,
       ...overrides,
     };
@@ -325,14 +327,14 @@ describe("cachedReadRoots", () => {
 
   test("every plugin root the source returns is kept, not one per name", () => {
     const { src } = sources({ pluginRoots: () => ["/opt/plugins/a", "/opt/plugins/b"] });
-    expect(cachedReadRoots(src, 60_000)().roots).toEqual(["/private/tmp/claude-501", "/opt/plugins/a", "/opt/plugins/b", "/opt/packs/acme"]);
+    expect(cachedReadRoots(src, 60_000)().roots).toEqual(["/private/tmp/claude-501", "/opt/plugins/a", "/opt/plugins/b", "/opt/packs/acme", "/opt/rendered"]);
   });
 
   test("a second call within the TTL is served from the cache; after it, the roots are resolved again", () => {
     const { src, counts, advance } = sources();
     const resolve = cachedReadRoots(src, 60_000);
     const first = resolve();
-    expect(first).toEqual({ roots: ["/private/tmp/claude-501", "/opt/plugins/mattstack", "/opt/packs/acme"] });
+    expect(first).toEqual({ roots: ["/private/tmp/claude-501", "/opt/plugins/mattstack", "/opt/packs/acme", "/opt/rendered"] });
     advance(59_000);
     expect(resolve()).toBe(first);
     expect(counts).toEqual({ plugins: 1, packs: 1 });
@@ -344,7 +346,7 @@ describe("cachedReadRoots", () => {
   test("a failing listing yields no plugin roots and a cause naming the failure", () => {
     const { src } = sources({ pluginRoots: () => { throw new Error("claude: command not found\nmore"); } });
     const r = cachedReadRoots(src)();
-    expect(r.roots).toEqual(["/private/tmp/claude-501", "/opt/packs/acme"]);
+    expect(r.roots).toEqual(["/private/tmp/claude-501", "/opt/packs/acme", "/opt/rendered"]);
     expect(r.pluginListError).toBe("claude plugin list failed: claude: command not found");
   });
 
@@ -355,8 +357,22 @@ describe("cachedReadRoots", () => {
   });
 
   test("a plugin or pack root that is the home directory or one of its ancestors is dropped", () => {
-    const { src } = sources({ pluginRoots: () => [homedir(), "/"], packRoots: () => [dirname(homedir())] });
+    const { src } = sources({ pluginRoots: () => [homedir(), "/"], packRoots: () => [dirname(homedir())], renderRoot: () => homedir() });
     expect(cachedReadRoots(src)().roots).toEqual(["/private/tmp/claude-501"]);
+  });
+
+  test("a husk pack's rendered file reads, and its siblings under ~/.mattstack do not", () => {
+    const home = realTempDir("rt-read-root-home-");
+    const tree = join(renderRoot(home), "acme", "widgets", "0.4.2", "0.32.76", "skills", "shepherdr", "references");
+    mkdirSync(tree, { recursive: true });
+    const template = join(tree, "job-template.md");
+    const sibling = join(home, ".mattstack", "rt", "notes.md");
+    writeFileSync(template, "body");
+    writeFileSync(sibling, "body");
+    const { src } = sources({ renderRoot: () => renderRoot(home) });
+    const rr = cachedReadRoots(src)();
+    expect(checkReadRootPath(template, rr.roots, rr.pluginListError)).toEqual({ ok: true, realpath: template });
+    expect(checkReadRootPath(sibling, rr.roots, rr.pluginListError).ok).toBe(false);
   });
 
   test("a failed listing refuses a plugin file end to end, naming the cause", () => {

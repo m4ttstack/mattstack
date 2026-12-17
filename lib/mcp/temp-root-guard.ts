@@ -12,6 +12,7 @@ import { homedir } from "os";
 import { basename, dirname, extname, isAbsolute, join, normalize, relative, sep } from "path";
 import { claudeTempRoots, isInsideRoot } from "../daemon/upload-guard.ts";
 import { discoverPacks } from "../skills/packs.ts";
+import { renderRoot } from "../skills/render-paths.ts";
 import { buildPluginRoots, listInstalledPlugins } from "../skills/sources.ts";
 
 type PathCheck = { ok: true } | { ok: false; error: string };
@@ -32,6 +33,8 @@ export interface ReadRootSources {
   /** Throws when the installed plugins cannot be listed. */
   pluginRoots: () => string[];
   packRoots: () => string[];
+  /** Where a husk pack's files live: its installed folder holds only husks, and skills_resolve answers with paths in here. */
+  renderRoot: () => string;
   now: () => number;
 }
 
@@ -42,7 +45,8 @@ function pluginListCause(e: unknown): string {
 }
 
 /**
- * The temp root plus every installed plugin and pack root, cached for ttlMs.
+ * The temp root, every installed plugin and pack root and the render root,
+ * cached for ttlMs.
  * A root that is the home directory or one of its ancestors is dropped: a
  * marketplace entry pointed that wide would turn the read guard into no
  * guard. A failed listing is cached too, so a hung `claude` costs one
@@ -68,7 +72,7 @@ export function cachedReadRoots(src: ReadRootSources, ttlMs = READ_ROOTS_TTL_MS)
     } catch {
       packs = [];
     }
-    const value: ReadRoots = { roots: [...src.tempRoots(), ...plugins.filter(narrow), ...packs.filter(narrow)] };
+    const value: ReadRoots = { roots: [...src.tempRoots(), ...plugins.filter(narrow), ...packs.filter(narrow), ...[src.renderRoot()].filter(narrow)] };
     if (pluginListError) value.pluginListError = pluginListError;
     cache = { at: now, value };
     return value;
@@ -80,6 +84,7 @@ export const readRootsForThisProcess = cachedReadRoots({
   tempRoots: tempRootsForThisProcess,
   pluginRoots: () => buildPluginRoots(listInstalledPlugins({ timeoutMs: PLUGIN_LIST_TIMEOUT_MS })).dirs ?? [],
   packRoots: () => discoverPacks().map((p) => p.dir),
+  renderRoot: () => renderRoot(process.env.HOME ?? homedir()),
   now: Date.now,
 });
 
