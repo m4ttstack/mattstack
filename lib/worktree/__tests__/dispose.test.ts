@@ -206,6 +206,27 @@ describe("hasFreshAttendantLease", () => {
 });
 
 describe("classifyDirtyAsync", () => {
+  test("a folder left with only ignored files is clean, though git's untracked cache still lists it", async () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), "rtdispose-cache-")));
+    const git = (args: string) => execSync(`git -c user.email=t@t -c user.name=t ${args}`, { cwd: dir, encoding: "utf8" });
+    writeFileSync(join(dir, ".gitignore"), "gen/ignored\n");
+    git("init -q -b main");
+    git("config core.untrackedCache true");
+    git("add .gitignore");
+    git("commit -qm init");
+    mkdirSync(join(dir, "gen", "ignored"), { recursive: true });
+    mkdirSync(join(dir, "gen", "left"), { recursive: true });
+    writeFileSync(join(dir, "gen", "ignored", "a.txt"), "ignored\n");
+    writeFileSync(join(dir, "gen", "left", "b.txt"), "leftover\n");
+    // git trusts a cached folder listing only once the folder is older than the index.
+    execSync("find . -path ./.git -prune -o -exec touch -t 202601010101 {} +", { cwd: dir });
+    git("status --porcelain");
+    rmSync(join(dir, "gen", "left"), { recursive: true });
+    expect(git("--no-optional-locks status --porcelain")).toBe("?? gen/\n");
+
+    expect(await classifyDirtyAsync(dir)).toEqual({ discard: [], blockers: [] });
+  });
+
   let repo: string;
   let tree: string;
 

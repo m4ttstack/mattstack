@@ -229,6 +229,8 @@ describe("freshen.ts: freshenRepo", () => {
     mkdirSync(join(repo, "gen", "left"), { recursive: true });
     writeFileSync(join(repo, "gen", "ignored", "a.txt"), "ignored\n");
     writeFileSync(join(repo, "gen", "left", "b.txt"), "leftover\n");
+    // git trusts a cached folder listing only once the folder is older than the index.
+    sh("find . -path ./.git -prune -o -exec touch -t 202601010101 {} + && git status --porcelain", repo);
     const upstream = pushFile(cloneOrigin(repo), "feature.txt", "hi\n");
 
     const ran = await freshenRepo({ repoName, repoPath: repo, emit: () => {}, log: fakeLog() });

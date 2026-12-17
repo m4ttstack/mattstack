@@ -45,7 +45,7 @@ export interface WorktreeEntry {
 // surfaced as 5-minute "checkout failed" provisions with no reason.
 const NO_HOOKS = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"];
 
-const DEFAULT_TIMEOUT_MS = 60_000;
+export const DEFAULT_TIMEOUT_MS = 60_000;
 
 /** Checkout/merge/stash on a large tree can legitimately exceed a minute; a
  *  60s SIGKILL leaves the working tree half-switched. Match fetch/worktree-add. */
@@ -91,18 +91,18 @@ export async function currentBranchAsync(cwd: string): Promise<string | null> {
   return branch.length > 0 ? branch : null;
 }
 
-export async function statusPorcelainAsync(cwd: string): Promise<string> {
-  const r = await runGit(cwd, ["status", "--porcelain"], { timeoutMs: MUTATING_TIMEOUT_MS });
-  return r.stdout;
+/**
+ * `git status --porcelain`, read past the untracked cache: with
+ * `core.untrackedCache` on, git can keep listing a folder whose untracked
+ * files are gone when ignored files remain in it. Every check for a clean
+ * tree reads through here, or rt holds a clean tree as dirty.
+ */
+export async function readStatusAsync(cwd: string, opts: { timeoutMs?: number } = {}): Promise<GitResult> {
+  return runGit(cwd, ["-c", "core.untrackedCache=false", "status", "--porcelain"], { timeoutMs: opts.timeoutMs ?? MUTATING_TIMEOUT_MS });
 }
 
-/**
- * `git status` right after a stash, read past the untracked cache: with
- * `core.untrackedCache` on, git keeps listing a folder whose untracked files
- * the stash removed when ignored files remain in it.
- */
-export async function statusAfterStashAsync(cwd: string): Promise<GitResult> {
-  return runGit(cwd, ["-c", "core.untrackedCache=false", "status", "--porcelain"], { timeoutMs: MUTATING_TIMEOUT_MS });
+export async function statusPorcelainAsync(cwd: string): Promise<string> {
+  return (await readStatusAsync(cwd)).stdout;
 }
 
 /** The `<name>` of every local `on-deck/<name>` branch, with or without a tree; empty when git cannot list them. */
