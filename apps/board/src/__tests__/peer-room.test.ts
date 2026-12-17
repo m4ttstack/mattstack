@@ -148,6 +148,8 @@ describe('ownStatus', () => {
       fetchedAt: NOW,
       fetchError: null,
       dataSyncedAt: NOW,
+      scopeUncovered: [],
+      scopeUncoveredSections: [],
       ...over,
     }) as unknown as Snapshot;
   const status = (over: Partial<Parameters<typeof ownStatus>[0]> = {}) =>
@@ -175,15 +177,16 @@ describe('ownStatus', () => {
   });
 
   test('a board that does not know says nothing, never "wide open"', async () => {
-    expect(await status({ self: null })).toBeNull();
-    expect(await status({ snapshot: null })).toBeNull();
+    const usage = async () => 2 as const;
+    expect(await status({ self: null, usage })).toBeNull();
+    expect(await status({ snapshot: null, usage })).toBeNull();
     for (const over of [
       { fetchError: 'down' },
+      { scopeUncovered: ['grace'] },
+      { scopeUncoveredSections: ['@acme/web'] },
       { fetchedAt: NOW - 24 * 3_600_000 - 1 },
     ])
-      expect(
-        await status({ snapshot: snapshot(over), usage: async () => 2 })
-      ).toBeNull();
+      expect(await status({ snapshot: snapshot(over), usage })).toBeNull();
     expect(await status()).toEqual({ reviews: 4 });
   });
 
@@ -230,6 +233,7 @@ describe('ownStatus', () => {
   test('usage no longer shared is taken back even while the reviews are unknown', async () => {
     const failing = snapshot({ fetchError: 'down' });
     expect(await status({ snapshot: failing })).toBe('usage off');
+    expect(await status({ snapshot: null })).toBe('usage off');
     expect(
       await status({ snapshot: failing, usage: async () => 2 })
     ).toBeNull();

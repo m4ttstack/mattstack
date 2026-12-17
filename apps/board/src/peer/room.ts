@@ -55,10 +55,22 @@ export function levelForReviews(count: number): RoomLevel {
   return count <= 4 ? 2 : 1;
 }
 
+/** Whether a snapshot holds every MR it should. `fetchedAt` is when this board
+    last asked the daemon, `dataSyncedAt` when the daemon last heard from the
+    forge. */
+function countable(s: Snapshot, now: number): boolean {
+  return (
+    !s.fetchError &&
+    s.scopeUncovered.length === 0 &&
+    s.scopeUncoveredSections.length === 0 &&
+    s.dataSyncedAt !== null &&
+    now - Math.min(s.fetchedAt, s.dataSyncedAt) <= ROOM_STATUS_TTL_MS
+  );
+}
+
 /** Null while the board cannot tell: one that has loaded no MRs yet would
     otherwise say "wide open", and so would one still reading a usage that is
-    nearly gone. `fetchedAt` is when this board last asked the
-    daemon, `dataSyncedAt` when the daemon last heard from the forge. */
+    nearly gone. */
 export async function ownStatus(i: {
   self: string | null;
   snapshot: Snapshot | null;
@@ -67,16 +79,10 @@ export async function ownStatus(i: {
   /** Null when it may not be shared or there is none. */
   usage: () => Promise<RoomLevel | null | 'unknown'>;
 }): Promise<OwnStatus | null> {
-  const { self, snapshot } = i;
-  if (self === null || !snapshot) return null;
   const usage = await i.usage().catch(() => 'unknown' as const);
   if (usage === 'unknown') return null;
-  const { fetchError, fetchedAt, dataSyncedAt } = snapshot;
-  if (
-    fetchError ||
-    dataSyncedAt === null ||
-    i.now - Math.min(fetchedAt, dataSyncedAt) > ROOM_STATUS_TTL_MS
-  )
+  const { self, snapshot } = i;
+  if (self === null || !snapshot || !countable(snapshot, i.now))
     return usage === null ? 'usage off' : null;
   const reviews = levelForReviews(i.count(snapshot.mrs));
   return usage === null ? { reviews } : { reviews, usage };

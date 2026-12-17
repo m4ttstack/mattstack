@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { userEvent } from 'vitest/browser';
 
 import { animationResolution } from '../../../test/keyframes.ts';
 import { renderWithTheme } from '../../../test/test-utils.tsx';
@@ -179,6 +180,7 @@ describe('Tooltip (browser)', () => {
     const row = screen.getByRole('button').element() as HTMLElement;
 
     (screen.getByRole('textbox').element() as HTMLElement).focus();
+    await userEvent.keyboard('{ArrowDown}');
     row.focus();
     await expect
       .poll(() => cardInBody()?.textContent, { timeout: 1000 })
@@ -186,6 +188,22 @@ describe('Tooltip (browser)', () => {
 
     row.blur();
     await expect.poll(() => cardInBody(), { timeout: 500 }).toBeNull();
+  });
+
+  it('focusHost: the keyboard shows it even where the pointer is resting', async () => {
+    const screen = await renderWithTheme(hostRow);
+    const row = screen.getByRole('button');
+
+    (screen.getByRole('textbox').element() as HTMLElement).focus();
+    await row.hover({ position: { x: 4, y: 4 } });
+    await userEvent.keyboard('{ArrowDown}');
+    (row.element() as HTMLElement).focus();
+    await expect
+      .poll(() => cardInBody()?.textContent, { timeout: 1000 })
+      .toBe('about the row');
+
+    (row.element() as HTMLElement).blur();
+    await row.unhover();
   });
 
   it('focusHost: a row focused by script under the pointer shows nothing', async () => {

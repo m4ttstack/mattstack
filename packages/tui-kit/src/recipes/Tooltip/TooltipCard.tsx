@@ -16,6 +16,22 @@ export const TOOLTIP_SHOW_DELAY_MS = 150;
     VIEWPORT_MARGIN: consumed in JS geometry, not a spacing token. */
 const VIEWPORT_MARGIN = 8;
 
+let keyboardLast = false;
+let watchingInput = false;
+
+/** Follows which of the keyboard and the pointer was used last. `:hover` can't
+    tell: a resting pointer keeps it on while the arrow keys move. */
+function watchInput(): void {
+  if (watchingInput) return;
+  watchingInput = true;
+  const set = (keyboard: boolean) => () => {
+    keyboardLast = keyboard;
+  };
+  window.addEventListener('keydown', set(true), true);
+  window.addEventListener('pointermove', set(false), true);
+  window.addEventListener('pointerdown', set(false), true);
+}
+
 /** Visible while the pointer is over `triggerRef`'s element (after
     `TOOLTIP_SHOW_DELAY_MS`), or — when `focusWithin` — focus sits anywhere
     inside it (IMMEDIATELY: a keyboard user tabbing onto the trigger isn't
@@ -94,8 +110,9 @@ export function useTooltipReveal(
 
     const host = focusHost ? el.closest<HTMLElement>(focusHost) : null;
     const onHostFocus = () => {
-      if (host?.matches(':focus-visible:not(:hover)')) show();
+      if (keyboardLast) show();
     };
+    if (host) watchInput();
 
     host?.addEventListener('focus', onHostFocus);
     host?.addEventListener('blur', hide);

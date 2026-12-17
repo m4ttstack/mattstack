@@ -34,7 +34,13 @@ export interface AccountUsage {
 }
 
 /** `limits` is null for an account that gave no usage this time. */
-export type KnownAccount = Omit<AccountUsage, "limits"> & { limits: UsageLimit[] | null };
+export type KnownAccount = Omit<AccountUsage, "limits"> & {
+  limits: UsageLimit[] | null;
+  /** The plan named by the token `limits` were read with, which Claude Code can
+   *  swap a moment before or after the account it records. Null when the token
+   *  names none, absent when cswap supplied the limits. */
+  tokenPlan?: string | null;
+};
 
 export interface UsageRead {
   accounts: AccountUsage[];
@@ -45,6 +51,7 @@ export interface UsageRead {
 export interface ClaudeCredentials {
   accessToken: string;
   expiresAt?: number;
+  plan?: string;
 }
 
 export type Got<T> = { ok: true; value: T } | { ok: false; problem: string };
@@ -68,7 +75,7 @@ const FETCH_TIMEOUT_MS = 10_000;
 
 export async function readAccountUsage(deps: ReadDeps): Promise<UsageRead> {
   const { known, problems } = await readKnownAccounts(deps);
-  return { accounts: known.filter(hasLimits), problems };
+  return { accounts: known.filter(hasLimits).map(({ tokenPlan: _, ...account }) => account), problems };
 }
 
 /** Every account this machine knows about, those without usage included. */
@@ -91,12 +98,13 @@ export async function readKnownAccounts(deps: ReadDeps): Promise<{ known: KnownA
     account: signedIn.email,
     ...(signedIn.orgUuid ? { orgUuid: signedIn.orgUuid } : {}),
     ...(signedIn.orgName ? { orgName: signedIn.orgName } : {}),
-    limits: limits.ok ? limits.value : null,
+    limits: limits.ok ? limits.value.limits : null,
+    ...(limits.ok ? { tokenPlan: limits.value.plan } : {}),
   });
   return { known, problems };
 }
 
-async function readSignedInLimits(deps: ReadDeps): Promise<Got<UsageLimit[]>> {
+async function readSignedInLimits(deps: ReadDeps): Promise<Got<{ limits: UsageLimit[]; plan: string | null }>> {
   const creds = await deps.readClaudeCredentials();
   if (!creds.ok) return { ok: false, problem: `Claude Code credentials: ${creds.problem}` };
   // Refreshing would rotate the token out from under Claude Code, so an
@@ -104,10 +112,11 @@ async function readSignedInLimits(deps: ReadDeps): Promise<Got<UsageLimit[]>> {
   if (creds.value.expiresAt !== undefined && creds.value.expiresAt <= deps.now())
     return { ok: false, problem: "Claude Code token expired; waiting for Claude Code to refresh it" };
   const body = await deps.fetchUsage(creds.value.accessToken);
-  return body.ok ? { ok: true, value: parseUsageResponse(body.value) } : { ok: false, problem: `usage endpoint: ${body.problem}` };
+  if (!body.ok) return { ok: false, problem: `usage endpoint: ${body.problem}` };
+  return { ok: true, value: { limits: parseUsageResponse(body.value), plan: creds.value.plan ?? null } };
 }
 
-function hasLimits(a: KnownAccount): a is AccountUsage {
+function hasLimits(a: KnownAccount): a is KnownAccount & AccountUsage {
   return a.limits !== null;
 }
 
@@ -225,7 +234,11 @@ export function parseCredentials(text: string): ClaudeCredentials | null {
   try {
     const oauth = JSON.parse(text)?.claudeAiOauth;
     if (!isRecord(oauth) || typeof oauth.accessToken !== "string") return null;
-    return { accessToken: oauth.accessToken, ...(isNum(oauth.expiresAt) ? { expiresAt: oauth.expiresAt } : {}) };
+    return {
+      accessToken: oauth.accessToken,
+      ...(isNum(oauth.expiresAt) ? { expiresAt: oauth.expiresAt } : {}),
+      ...(str(oauth.subscriptionType) ? { plan: oauth.subscriptionType } : {}),
+    };
   } catch {
     return null;
   }

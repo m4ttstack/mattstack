@@ -123,7 +123,8 @@ export class SwitchboardStore {
     db.run(`CREATE TABLE IF NOT EXISTS board_status (
       username TEXT PRIMARY KEY,
       sealed TEXT NOT NULL,
-      received_at INTEGER NOT NULL
+      received_at INTEGER NOT NULL,
+      org_id TEXT NOT NULL
     )`);
     addOrgColumn(db, 'boards');
     addOrgColumn(db, 'invites');
@@ -304,13 +305,17 @@ export class SwitchboardStore {
   }
 
   /** Writes only while the board exists: a row left behind by a board deleted
-      mid-request would surface under whoever registers the name next. */
+      mid-request would surface under whoever registers the name next. `now`
+      is the server's `stamp()`: a time at or below a cursor already handed out
+      would never be fetched. */
   setStatus(username: string, sealed: string, now: number): void {
     this.db.run(
-      `INSERT INTO board_status (username, sealed, received_at)
-       SELECT username, ?, ? FROM boards WHERE username = ?
+      `INSERT INTO board_status (username, sealed, received_at, org_id)
+       SELECT username, ?, ?, org_id FROM boards
+       WHERE username = ? AND org_id IS NOT NULL
        ON CONFLICT(username) DO UPDATE SET
-         sealed = excluded.sealed, received_at = excluded.received_at`,
+         sealed = excluded.sealed, received_at = excluded.received_at,
+         org_id = excluded.org_id`,
       [sealed, now, canonicalUsername(username)]
     );
   }
@@ -321,6 +326,8 @@ export class SwitchboardStore {
     ]);
   }
 
+  /** A row is shown only in the org it was written in: a relay rolled back past
+      statuses can give a name to another org and leave its row behind. */
   statusesSince(orgId: string, since: number, now: number): StatusPage {
     const rows = this.db
       .query<
@@ -328,7 +335,8 @@ export class SwitchboardStore {
         [string, number]
       >(
         `SELECT s.username, s.sealed, s.received_at
-         FROM board_status s JOIN boards b ON b.username = s.username
+         FROM board_status s
+         JOIN boards b ON b.username = s.username AND b.org_id = s.org_id
          WHERE b.org_id = ? AND s.received_at >= ? ORDER BY s.username`
       )
       .all(orgId, now - STATUS_TTL_MS);

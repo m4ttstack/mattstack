@@ -1283,7 +1283,12 @@ describe('board status', () => {
     const { db, call, ada } = await relay();
     await put(call, ada, { sealed: 'YWRh', note: 'x' });
     expect(db.query(`SELECT * FROM board_status`).all()).toEqual([
-      { username: 'ada', sealed: 'YWRh', received_at: 1000 },
+      {
+        username: 'ada',
+        sealed: 'YWRh',
+        received_at: 1000,
+        org_id: expect.any(String),
+      },
     ]);
   });
 });

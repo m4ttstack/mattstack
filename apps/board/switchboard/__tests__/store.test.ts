@@ -390,6 +390,23 @@ describe('board status', () => {
     expect(s.statusesSince(other, 0, 10).boards).toEqual([]);
   });
 
+  test('nor one whose name that relay also gave to another org', () => {
+    const db = new Database(':memory:');
+    const s = new SwitchboardStore(db);
+    const org = s.orgs.create(1).id;
+    const other = s.orgs.create(2).id;
+    s.registerBoard('ada', org);
+    s.setStatus('ada', 'YWRh', 10);
+    db.run(`UPDATE boards SET org_id = ? WHERE username = 'ada'`, [other]);
+    expect(s.statusesSince(other, 0, 10)).toEqual({
+      cursor: 0,
+      boards: [],
+      statuses: {},
+    });
+    s.setStatus('ada', 'bmV3', 11);
+    expect(s.statusesSince(other, 0, 11).boards).toEqual(['ada']);
+  });
+
   test('a token reissue keeps the status', () => {
     const { s, org } = oneOrg();
     s.setStatus('ada', 'YWRh', 10);

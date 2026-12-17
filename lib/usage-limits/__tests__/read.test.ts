@@ -190,6 +190,29 @@ describe("readAccountUsage", () => {
   });
 });
 
+describe("the plan a token names", () => {
+  const read = (value: { accessToken: string; plan?: string }) => deps({
+    readClaudeAccount: async () => SIGNED_IN,
+    readClaudeCredentials: async () => ({ ok: true, value }),
+    fetchUsage: async () => ({ ok: true, value: { seven_day: { utilization: 90 } } }),
+  });
+
+  test("travels with limits read by token, null when the token names none", async () => {
+    expect((await readKnownAccounts(read({ accessToken: "tok", plan: "max" }))).known[0]!.tokenPlan).toBe("max");
+    expect((await readKnownAccounts(read({ accessToken: "tok" }))).known[0]!.tokenPlan).toBeNull();
+  });
+
+  test("stays out of the usage rows", async () => {
+    expect((await readAccountUsage(read({ accessToken: "tok", plan: "max" }))).accounts[0]).not.toHaveProperty("tokenPlan");
+  });
+
+  test("is read from the credentials", async () => {
+    const text = JSON.stringify({ claudeAiOauth: { accessToken: "tok", subscriptionType: "team" } });
+    const got = await readCredentialsFrom({ platform: "linux", readKeychain: async () => null, readFile: async () => text });
+    expect(got).toEqual({ ok: true, value: { accessToken: "tok", plan: "team" } });
+  });
+});
+
 describe("readCredentialsFrom", () => {
   const fresh = JSON.stringify({ claudeAiOauth: { accessToken: "keychain", expiresAt: 9 } });
   const stale = JSON.stringify({ claudeAiOauth: { accessToken: "file", expiresAt: 1 } });

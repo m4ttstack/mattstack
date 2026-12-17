@@ -52,7 +52,8 @@ before it is built.
 **Reviews on a plate.** A person's own board counts distinct open, non-draft
 MRs by others where any of these holds: a review is queued or running, an
 ask is waiting for their go-ahead, or they are an assigned reviewer who has
-not reviewed yet. One MR counts once. An MR they commented on is waiting on
+not reviewed yet. The board reports nothing while some of its people or
+codeowner sections are still being fetched. One MR counts once. An MR they commented on is waiting on
 its author and does not count.
 
 **Claude usage.** A new daemon command returns only a level, taken from the
@@ -72,13 +73,15 @@ specific one wins: a person's own choice beats their team's, and the team's
 beats the org's. The console's settings page already shows the value in force
 and where it came from. While it is off rt does not read usage for this, and
 turning it off replaces the shared status on the next tick, or deletes it when
-the board cannot count reviews right then. The reviews level
+the board cannot count reviews right then, a fresh start included. The reviews level
 is always sent by a peered board.
 
 **Personal accounts.** An org or team can only turn sharing on for company
 Claude plans (`claude_team`, `claude_enterprise`). One email can hold a work and
 a personal account, so the plan counts only when a Claude folder is signed in
-to the same email and the same org as the account whose usage was read. A
+to the same email and the same org as the account whose usage was read. When rt
+read the usage with Claude Code's own token rather than through cswap, the token
+must name a company plan too. A
 personal plan, or one rt cannot identify, is shared only when the person turned the setting on
 themselves. The daemon decides this, so a level that may not be shared never
 reaches the board.
@@ -100,7 +103,8 @@ records the keys.
 **Relay.** `PUT /status` takes `{ sealed }` up to 64 KB, `DELETE /status`
 clears it, and `GET /status?since=<cursor>` returns what changed since the
 cursor plus who has a status, within the caller's org only. The relay keeps the
-latest per board for 24 hours and deletes it with the board. The board's 60
+latest per board for 24 hours, shows it only in the org it was sent in, and
+deletes it with the board. The board's 60
 second peer tick starts an exchange that sends when its levels or the
 recipients change, and every hour otherwise, so a teammate with a new roster
 key waits an hour at most. The tick never waits for the exchange, so a slow one

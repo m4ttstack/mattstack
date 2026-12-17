@@ -74,24 +74,36 @@ export function planOf(account: KnownAccount, from: { home: string; configDirs: 
 export interface AgentLevel { level: UsageLevel; company: boolean }
 
 export async function readAgentLevel(
-  deps: ReadDeps & { configured: () => string | undefined; home: string; configDirs: () => string[] },
+  /** `account` is the `accountKey` the level will be kept under. */
+  deps: ReadDeps & { configured: () => string | undefined; home: string; configDirs: () => string[]; account: string },
 ): Promise<AgentLevel | null> {
   const configured = deps.configured();
   const { known, problems } = await readKnownAccounts(deps);
-  const account = pickAccount(known, { configured, signedIn: await deps.readClaudeAccount() });
+  const signedIn = await deps.readClaudeAccount();
+  if (!configured && signedIn && signInKey(signedIn.email, signedIn.orgUuid) !== deps.account)
+    throw new Error("the sign-in changed during the read");
+  const account = pickAccount(known, { configured, signedIn });
   if (!account?.limits) {
     if (problems.length) throw new Error("a usage source did not answer");
     return null;
   }
   const level = levelOf(account.limits);
-  return level === null ? null : { level, company: isCompanyPlan(planOf(account, { home: deps.home, configDirs: deps.configDirs() })) };
+  if (level === null) return null;
+  const { tokenPlan } = account;
+  const company = isCompanyPlan(planOf(account, { home: deps.home, configDirs: deps.configDirs() }))
+    && (tokenPlan === undefined || isCompanyPlan(tokenPlan && `claude_${tokenPlan.replace(/^claude_/, "")}`));
+  return { level, company };
+}
+
+function signInKey(email?: string | null, org?: string | null): string {
+  return `signed in:${email ?? ""}:${org ?? ""}`;
 }
 
 /** Names the account a held level belongs to, so a new sign-in starts over. */
 export function accountKey(configured: string | undefined, home: string): string {
   if (configured) return `configured:${configured}`;
   const signedIn = readAccount({ configDir: null, home, env: {} });
-  return `signed in:${signedIn?.account}:${signedIn?.org}`;
+  return signInKey(signedIn?.label, signedIn?.org);
 }
 
 export interface UsageAnswer {
@@ -105,7 +117,7 @@ export interface UsageAnswer {
  * `cswap list` can take two minutes and the board asks on its peer tick.
  */
 export function createUsageLevel(deps: {
-  read: () => Promise<AgentLevel | null>;
+  read: (account: string) => Promise<AgentLevel | null>;
   sharing: () => Sharing;
   account: () => string;
   now: () => number;
@@ -116,7 +128,7 @@ export function createUsageLevel(deps: {
 
   const start = (h: Held) => {
     h.reading = true;
-    deps.read().then(
+    deps.read(h.account).then(
       (got) => { h.value = got && { ...got, at: deps.now() }; },
       () => deps.warn("could not read Claude usage for the room status; trying again in 15 minutes"),
     ).finally(() => {
@@ -144,7 +156,7 @@ export function realUsageLevel(warn: (message: string) => void): () => UsageAnsw
   const home = process.env.HOME || homedir();
   const configDirs = () => cswapConfigDirs(createRealProbes());
   return createUsageLevel({
-    read: () => readAgentLevel({ ...realReadDeps, configured, home, configDirs }),
+    read: (account) => readAgentLevel({ ...realReadDeps, configured, home, configDirs, account }),
     sharing: () => sharingOf(getSetting<boolean>("board.shareClaudeUsage")),
     account: () => accountKey(configured(), home),
     now: Date.now,

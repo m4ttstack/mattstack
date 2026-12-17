@@ -16,7 +16,7 @@ import {
   type Sharing,
   type UsageLevel,
 } from "../level.ts";
-import type { Got, KnownAccount } from "../read.ts";
+import type { Got, KnownAccount, ReadDeps } from "../read.ts";
 
 const limits = (o: Record<string, number>) => Object.entries(o).map(([kind, pct]) => ({ kind, pct }));
 
@@ -121,10 +121,10 @@ describe("over real sign-ins", () => {
   beforeEach(() => { home = mkdtempSync(join(tmpdir(), "rt-usage-level-")); });
   afterEach(() => rmSync(home, { recursive: true, force: true }));
 
-  const signIn = (dir: string, who: { email?: string; org?: string; plan: string; id?: string }) => {
+  const signIn = (dir: string, who: { email?: string; org?: string; plan: string }) => {
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, ".claude.json"), JSON.stringify({
-      oauthAccount: { accountUuid: who.id ?? "u-1", emailAddress: who.email ?? EMAIL, organizationType: who.plan, ...(who.org ? { organizationUuid: who.org } : {}) },
+      oauthAccount: { accountUuid: "u-1", emailAddress: who.email ?? EMAIL, organizationType: who.plan, ...(who.org ? { organizationUuid: who.org } : {}) },
     }));
     return dir;
   };
@@ -166,7 +166,7 @@ describe("over real sign-ins", () => {
     const row = (number: number, org: string, pct: number | null, over: object = {}) => ({
       number, email: EMAIL, organizationUuid: org, usage: pct === null ? null : { sevenDay: { pct } }, ...over,
     });
-    const read = (accounts: object[], o: { configured?: string; signedInOrg?: string; list?: Got<unknown> } = {}) =>
+    const read = (accounts: object[], o: { configured?: string; signedInOrg?: string; list?: Got<unknown>; deps?: Partial<ReadDeps> } = {}) =>
       readAgentLevel({
         runCswapList: async () => o.list ?? { ok: true, value: { accounts } },
         readClaudeAccount: async () => ({ email: EMAIL, ...(o.signedInOrg ? { orgUuid: o.signedInOrg } : {}) }),
@@ -176,6 +176,8 @@ describe("over real sign-ins", () => {
         configured: () => o.configured,
         home,
         configDirs: () => ["1-ada", "2-ada"].map(slotDir),
+        account: accountKey(o.configured, home),
+        ...o.deps,
       });
 
     test("the work account reads as a company plan with its own level", async () => {
@@ -200,6 +202,27 @@ describe("over real sign-ins", () => {
       expect(await read([row(1, "org-work", 10), row(2, "org-me", 95)], { configured: "2" })).toEqual({ level: 1, company: false });
     });
 
+    test("a read that another sign-in took over is dropped, not kept under the first one", async () => {
+      signIn(home, PERSONAL);
+      const work = [row(1, "org-work", 95)];
+      await expect(read(work, { signedInOrg: "org-work" })).rejects.toThrow("sign-in changed");
+      signIn(home, WORK);
+      expect(await read(work, { signedInOrg: "org-work" })).toEqual({ level: 1, company: true });
+    });
+
+    test("limits read by token are a company plan's only when the token says so too", async () => {
+      signIn(home, WORK);
+      const byToken = (plan?: string) => read([], {
+        signedInOrg: "org-work",
+        deps: {
+          readClaudeCredentials: async () => ({ ok: true, value: { accessToken: "tok", ...(plan ? { plan } : {}) } }),
+          fetchUsage: async () => ({ ok: true, value: { seven_day: { utilization: 95 } } }),
+        },
+      });
+      for (const plan of ["team", "enterprise", "claude_team"]) expect(await byToken(plan)).toEqual({ level: 1, company: true });
+      for (const plan of ["max", "pro", undefined]) expect(await byToken(plan)).toEqual({ level: 1, company: false });
+    });
+
     test("nobody to read is null, and nobody because a source failed is an error, so the last level stays", async () => {
       expect(await read([row(1, "org-work", 10)], { configured: "9" })).toBeNull();
       expect(await read([row(1, "org-work", null)], { configured: "1" })).toBeNull();
@@ -217,7 +240,7 @@ describe("over real sign-ins", () => {
         expect(accountKey(configured, home)).toBe(work);
         signIn(home, PERSONAL);
         const personal = accountKey(configured, home);
-        signIn(home, { ...PERSONAL, id: "u-2" });
+        signIn(home, { ...PERSONAL, email: "grace@example.com" });
         return new Set([work, personal, accountKey(configured, home)]).size;
       };
       expect(keys()).toBe(3);
