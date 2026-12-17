@@ -16,15 +16,17 @@ teammates-only list. Marking who knows the code is a separate, later change.
 
 ## What you see
 
-| Icon | Meaning | Reviews on their plate |
-|---|---|---|
-| full | plenty of room | 0 or 1 |
-| half | some room | 2 or 3 |
-| low | little room | 4 or more |
-| none | their board has not reported in 24 hours | unknown |
+The icon has four bars. More filled bars means more room.
 
-Shared Claude usage feeds the same icon: under 50% used is full, 50 to 80%
-is half, over 80% is low. The icon shows the lower of the two levels.
+| Filled bars | Meaning | Reviews on their plate | Claude usage, if shared |
+|---|---|---|---|
+| 4 | wide open | 0 | under 50% |
+| 3 | some room | 1 or 2 | 50% to under 75% |
+| 2 | getting full | 3 or 4 | 75% to under 90% |
+| 1 | little room | 5 or more | 90% or more |
+| no icon | their board has not reported in 24 hours | unknown | unknown |
+
+Reviews and usage each give a level, and the icon shows the lower one.
 
 Hover lists the reasons in words, such as "busy with reviews" and "low on
 Claude usage". Keyboard focus on the row shows the same text, and the row's
@@ -64,8 +66,8 @@ default. While it is off the board neither reads nor sends usage, and
 turning it off clears the shared level on the next tick. The reviews level
 is always sent by a peered board.
 
-**Relay.** `PUT /boards/self/status` takes `{ reviews, usage? }`, each one of
-`plenty`, `some` or `low`. The relay keeps the latest per board with its own
+**Relay.** `PUT /boards/self/status` takes `{ reviews, usage? }`, each a level
+from 1 to 4. The relay keeps the latest per board with its own
 clock, replaces it whole on each write, and deletes it with the board.
 `GET /peers` adds a `status` map, limited to the caller's org. The board's
 60 second peer tick sends on change and at least hourly. An older relay
@@ -73,8 +75,8 @@ answers 404, and the board stops trying until it restarts, as it does for
 `/boards/self/asks`.
 
 **Privacy.** Only the levels leave a Mac. The relay can read them, so they go
-in the Privacy table in `apps/board/docs/peer-boards.md`. They are fixed
-words, not text a person wrote, so they are not sealed.
+in the Privacy table in `apps/board/docs/peer-boards.md`. They are
+not text a person wrote, so they are not sealed.
 
 ## Order of work
 
@@ -91,7 +93,7 @@ words, not text a person wrote, so they are not sealed.
 - Levels: both sides of every threshold, and the lower one winning.
 - Usage: off by default, cleared when turned off, left out when the account
   cannot be matched.
-- Relay: another org's status is never returned; unknown words are refused.
+- Relay: another org's status is never returned; anything but 1 to 4 is refused.
 - Picker: no icon for a missing or day-old status, and asking still works.
 
 ## My calls, easy to change
