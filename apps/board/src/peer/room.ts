@@ -55,7 +55,8 @@ export function levelForReviews(count: number): RoomLevel {
 }
 
 /** Null while the board cannot tell: one that has loaded no MRs yet would
-    otherwise say "wide open". */
+    otherwise say "wide open". `fetchedAt` is when this board last asked the
+    daemon, `dataSyncedAt` when the daemon last heard from the forge. */
 export async function ownStatus(i: {
   self: string | null;
   snapshot: Snapshot | null;
@@ -65,7 +66,10 @@ export async function ownStatus(i: {
 }): Promise<RoomStatus | null> {
   const { self, snapshot } = i;
   if (self === null || !snapshot || snapshot.fetchError) return null;
-  if (i.now - snapshot.fetchedAt > ROOM_STATUS_TTL_MS) return null;
+  const { fetchedAt, dataSyncedAt } = snapshot;
+  if (dataSyncedAt === null) return null;
+  if (i.now - Math.min(fetchedAt, dataSyncedAt) > ROOM_STATUS_TTL_MS)
+    return null;
   const reviews = levelForReviews(i.count(snapshot.mrs));
   const usage = await i.usage().catch(() => null);
   return usage === null ? { reviews } : { reviews, usage };

@@ -37,8 +37,10 @@ export interface SwitchboardClient {
   putStatus(sealed: string): Promise<Sent>;
   clearStatus(): Promise<Sent>;
   /** Null when the relay can't say. */
-  statusesSince(since: number): Promise<StatusPage | null>;
+  statusesSince(since: number): Promise<StatusPage | 'unsupported' | null>;
 }
+
+const REQUEST_MS = 10_000;
 
 function isStatusPage(v: unknown): v is StatusPage {
   const { cursor, boards, statuses } = (v ?? {}) as Record<string, unknown>;
@@ -71,6 +73,7 @@ export function makeSwitchboardClient(
       const res = await fetchFn(`${base}${path}`, {
         method,
         headers,
+        signal: AbortSignal.timeout(REQUEST_MS),
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
       if (res.status === 404) return 'unsupported';
@@ -147,7 +150,11 @@ export function makeSwitchboardClient(
     clearStatus: () => send('/status', 'DELETE'),
     async statusesSince(since) {
       try {
-        const res = await fetchFn(`${base}/status?since=${since}`, { headers });
+        const res = await fetchFn(`${base}/status?since=${since}`, {
+          headers,
+          signal: AbortSignal.timeout(REQUEST_MS),
+        });
+        if (res.status === 404) return 'unsupported';
         if (!res.ok) return null;
         const body: unknown = await res.json();
         return isStatusPage(body) ? body : null;

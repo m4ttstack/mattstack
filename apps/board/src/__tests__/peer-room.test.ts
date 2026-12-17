@@ -147,6 +147,7 @@ describe('ownStatus', () => {
       mrs: [],
       fetchedAt: NOW,
       fetchError: null,
+      dataSyncedAt: NOW,
       ...over,
     }) as unknown as Snapshot;
   const status = (over: Partial<Parameters<typeof ownStatus>[0]> = {}) =>
@@ -185,6 +186,15 @@ describe('ownStatus', () => {
       })
     ).toBeNull();
     expect(await status()).toEqual({ reviews: 4 });
+  });
+
+  test('a board whose MRs were never synced, or not for a day, says nothing', async () => {
+    const DAY = 24 * 3_600_000;
+    for (const dataSyncedAt of [null, 0, NOW - DAY - 1])
+      expect(await status({ snapshot: snapshot({ dataSyncedAt }) })).toBeNull();
+    expect(
+      await status({ snapshot: snapshot({ dataSyncedAt: NOW - DAY }) })
+    ).toEqual({ reviews: 4 });
   });
 
   test('the count sees the MRs on the board', async () => {

@@ -244,6 +244,22 @@ describe('makeSwitchboardClient.peers askable', () => {
     ])
       expect(await read(bad)).toBeNull();
     expect(await read(good, 500)).toBeNull();
+    expect(await read(good, 404)).toBe('unsupported');
+  });
+
+  test('every status request gives up on a relay that never answers', async () => {
+    const limits: boolean[] = [];
+    const client = makeSwitchboardClient('http://relay', 't', (async (
+      _url: string,
+      init?: RequestInit
+    ) => {
+      limits.push(init?.signal instanceof AbortSignal);
+      return new Response('{}');
+    }) as unknown as typeof fetch);
+    await client.putStatus('box');
+    await client.clearStatus();
+    await client.statusesSince(0);
+    expect(limits).toEqual([true, true, true]);
   });
 
   test('setAsksEnabled maps 404 to unsupported', async () => {

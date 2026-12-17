@@ -1,7 +1,8 @@
 import type { SwitchboardClient } from './client.ts';
 import { ROOM_STATUS_TTL_MS, type RoomStatus } from './room-status.ts';
 
-const RESEND_MS = 6 * 60 * 60_000;
+/** Also how long a teammate whose roster key is new waits to read it. */
+const RESEND_MS = 60 * 60_000;
 
 export interface RoomHost {
   /** This board's own status; null while it cannot tell. */
@@ -32,6 +33,7 @@ export function createRoomExchange(deps: {
   let cursor = 0;
   let fetchedAt = 0;
   let held = new Map<string, string>();
+  let running: Promise<void> | null = null;
 
   function took(answer: 'ok' | 'unsupported' | 'failed'): boolean {
     if (answer === 'unsupported') {
@@ -54,19 +56,22 @@ export function createRoomExchange(deps: {
     ]);
     if (sent?.what === what && deps.now() - sent.at < RESEND_MS) return;
     const sealed = to.length > 0 ? await room.seal(status, to) : null;
-    if (sealed !== null) {
-      if (!took(await client.putStatus(sealed))) return;
+    if (sealed === null && cleared) return;
+    // A failed request may still have landed, so from here until an answer
+    // comes back the relay could hold either status.
+    sent = null;
+    cleared = false;
+    if (sealed === null) {
+      cleared = took(await client.clearStatus());
+    } else if (took(await client.putStatus(sealed))) {
       sent = { what, at: deps.now() };
-      cleared = false;
-    } else if (!cleared && took(await client.clearStatus())) {
-      sent = null;
-      cleared = true;
     }
   }
 
   async function fetchOthers(): Promise<void> {
     const page = await client.statusesSince(cursor);
-    if (!page) return;
+    if (page === 'unsupported') took(page);
+    if (!page || page === 'unsupported') return;
     const live = new Set(page.boards);
     const next = new Map([...held].filter(([name]) => live.has(name)));
     for (const [name, { sealed }] of Object.entries(page.statuses))
@@ -76,19 +81,27 @@ export function createRoomExchange(deps: {
     fetchedAt = deps.now();
   }
 
+  async function exchange(): Promise<void> {
+    try {
+      await report();
+    } catch {
+      // The error's own words could carry the status.
+      deps.log('peer: could not work out or send the room status');
+    }
+    if (!unsupported) await fetchOthers();
+  }
+
   return {
-    /** `fresh` is the relay's enrolled list, null when this fetch failed. */
-    async tick(fresh: readonly string[] | null): Promise<void> {
-      if (unsupported) return;
+    /** `fresh` is the relay's enrolled list, null when this fetch failed. A
+        call made while one is running does not start another. */
+    begin(fresh: readonly string[] | null): void {
       if (fresh) enrolled = fresh;
-      try {
-        await report();
-      } catch {
-        // The error's own words could carry the status.
-        deps.log('peer: could not work out or send the room status');
-      }
-      if (!unsupported) await fetchOthers();
+      if (unsupported || running) return;
+      running = exchange().finally(() => {
+        running = null;
+      });
     },
+    done: (): Promise<void> => running ?? Promise.resolve(),
     statuses: (): Record<string, string> =>
       deps.now() - fetchedAt > ROOM_STATUS_TTL_MS
         ? {}

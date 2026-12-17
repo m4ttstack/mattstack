@@ -332,6 +332,7 @@ describe('no plain text on the wire', () => {
     });
     peering.start('http://relay', token);
     await peering.tickNow();
+    await peering.exchanged();
     peering.stop();
     return {
       puts: requests.filter(r => r.path === '/status' && r.method === 'PUT'),

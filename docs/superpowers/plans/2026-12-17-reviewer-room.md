@@ -74,7 +74,7 @@
 - Test: `lib/usage-limits/__tests__/level.test.ts`, `lib/usage-limits/__tests__/read.test.ts`, `lib/daemon/handlers/__tests__/no-sealed-text-verb.test.ts`, `packages/rt-client/src/settings/__tests__/registry.test.ts`
 
 **Interfaces:**
-- Consumes: `readAccountUsage`, `realReadDeps`, `AccountUsage` from `read.ts`; `listCswapAccounts`, `cswapConfigDirs` from `lib/cswap.ts`; `readAccount` from `lib/usage/accounts.ts` (its `orgType`)
+- Consumes: `readKnownAccounts`, `realReadDeps`, `KnownAccount` from `read.ts`; `cswapConfigDirs` from `lib/cswap.ts`; `readAccount` from `lib/usage/accounts.ts` (its `org` and `orgType`)
 - Produces, in `level.ts`:
   - `type UsageLevel = 1 | 2 | 3 | 4`
   - `type Sharing = "off" | "company" | "any"`
@@ -142,7 +142,7 @@
   - `readRoomFields` is null for `at` over 24 hours old, `at` more than 10 minutes ahead, a missing field, and levels `'0'` (reviews), `'5'`, `'2.5'` and `'x'`.
 - [ ] **Step 2: Write the failing tick tests**
   - the same facts and recipients over two ticks seal and send once; a changed level, a lost `usage`, or a changed recipient list sends on the next tick.
-  - unchanged facts are sent again once 6 hours have passed since the last `ok`.
+  - unchanged facts are sent again once an hour has passed since the last `ok`.
   - `facts()` null sends nothing and clears nothing.
   - `seal` null, or no recipients, calls `clearStatus` once and never `putStatus`; sealing is tried again next tick. An unknown enrolled list counts as no recipients.
   - `failed` is retried next tick; `unsupported` logs once and is not tried again until `start`.

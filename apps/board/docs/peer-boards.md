@@ -60,7 +60,8 @@ What it adds:
   usage is left on the account the board's agents run on. An org or team
   setting covers company Claude plans only: a personal plan is shared only when
   that person turns the setting on themselves. Seeing the icons needs a key on
-  the org's roster, which an admin's `rt team members sync` records.
+  the org's roster, which an admin's `rt team members sync` records; a new key can take
+  an hour to work. A board whose MRs have not synced for a day shares nothing.
 - **Ready notices.** When your team's ready actions include `notifyPeers`,
   setting an MR to ready tells every peered teammate's board, and their row
   for that MR shows that you marked it ready.

@@ -85,7 +85,9 @@ export function makePeering(host: PeeringHost) {
           );
         }
       }
-      await rooms?.tick(all);
+      // Not awaited: it reads usage, seals and makes two requests, and an ask
+      // that arrives meanwhile must not wait for the next tick.
+      rooms?.begin(all);
       try {
         await host.onTick?.();
       } catch (err) {
@@ -151,6 +153,9 @@ export function makePeering(host: PeeringHost) {
     start,
     current: () => runtime,
     tickNow,
+    /** Settles with the status exchange that is running, which no tick waits
+        for. For tests. */
+    exchanged: (): Promise<void> => exchange?.done() ?? Promise.resolve(),
     /** Kills the timer, not the handle: callers holding a PeerRuntime keep a
         usable client. For tests, which must not leave an interval running. */
     stop: () => {

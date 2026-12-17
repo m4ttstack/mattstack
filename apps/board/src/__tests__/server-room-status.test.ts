@@ -164,6 +164,10 @@ test('a local page gets the opened statuses, and one opened under the wrong name
   expect((await data()).peerStatus).toEqual({
     grace: { reviews: 3, usage: 1 },
   });
+  const log = board.output();
+  expect(log).not.toMatch(/peerStatus|\b(reviews|usage|level)\W{0,4}[1-4]\b/i);
+  for (const sealed of ['b3Vycw==', 'Z3JhY2U=', 'bGludXM='])
+    expect(log).not.toContain(sealed);
 }, 60_000);
 
 test('a page opened through any public edge gets no statuses', async () => {
@@ -173,7 +177,3 @@ test('a page opened through any public edge gets no statuses', async () => {
     expect({ edge, has: 'peerStatus' in body }).toEqual({ edge, has: false });
   }
 }, 60_000);
-
-test('no status reaches the board log', () => {
-  expect(board.output()).not.toMatch(/peerStatus|"usage"|"reviews"/);
-});

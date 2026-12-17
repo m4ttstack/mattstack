@@ -98,8 +98,10 @@ records the keys.
 clears it, and `GET /status?since=<cursor>` returns what changed since the
 cursor plus who has a status, within the caller's org only. The relay keeps the
 latest per board for 24 hours and deletes it with the board. The board's 60
-second peer tick sends when its levels or the recipients change, and every 6
-hours otherwise. An older relay answers 404, and the board stops trying until
+second peer tick starts an exchange that sends when its levels or the
+recipients change, and every hour otherwise, so a teammate with a new roster
+key waits an hour at most. The tick never waits for the exchange, so a slow one
+holds up no asks. An older relay answers 404, and the board stops trying until
 it restarts, as it does for `/boards/self/asks`.
 
 **On this Mac.** The board's page data can be opened through a public tunnel,
