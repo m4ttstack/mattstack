@@ -238,15 +238,16 @@ describe("createUsageLevel", () => {
     const state = { now: 0, sharing: start.sharing ?? ("any" as Sharing), account: start.account ?? "0" };
     const reads: { resolve: (r: Read) => void; reject: (e: Error) => void }[] = [];
     const warnings: string[] = [];
-    const level = createUsageLevel({
+    const answer = createUsageLevel({
       read: () => new Promise((resolve, reject) => reads.push({ resolve, reject })),
       sharing: () => state.sharing,
       account: () => state.account,
       now: () => state.now,
       warn: (message) => warnings.push(message),
     });
+    const level = () => answer().level;
     const land = async (i: number, r: Read) => { reads[i]!.resolve(r); await Bun.sleep(0); };
-    return { state, reads, warnings, level, land };
+    return { state, reads, warnings, answer, level, land };
   }
 
   test("off reads nothing and answers nothing", () => {
@@ -262,6 +263,31 @@ describe("createUsageLevel", () => {
     expect(h.level()).toBeNull();
     h.state.sharing = "any";
     expect(h.level()).toBe(2);
+  });
+
+  test("says it is still reading until the first read lands or fails, and only while sharing is on", async () => {
+    const h = harness({ account: "1" });
+    expect(h.answer()).toEqual({ level: null, reading: true });
+    expect(h.answer()).toEqual({ level: null, reading: true });
+    await h.land(0, { level: 2, company: true });
+    expect(h.answer()).toEqual({ level: 2, reading: false });
+    h.state.now = 15 * MIN;
+    expect(h.answer()).toEqual({ level: 2, reading: false });
+    h.state.account = "2";
+    expect(h.answer()).toEqual({ level: null, reading: true });
+    h.state.sharing = "off";
+    expect(h.answer()).toEqual({ level: null, reading: false });
+    h.state.sharing = "any";
+    h.reads[2]!.reject(new Error("down"));
+    await Bun.sleep(0);
+    expect(h.answer()).toEqual({ level: null, reading: false });
+  });
+
+  test("a personal plan held back is not reported as still reading", async () => {
+    const h = harness({ sharing: "company" });
+    h.level();
+    await h.land(0, { level: 1, company: false });
+    expect(h.answer()).toEqual({ level: null, reading: false });
   });
 
   test("a company plan is let out by either", async () => {

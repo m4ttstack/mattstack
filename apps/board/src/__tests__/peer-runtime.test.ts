@@ -415,7 +415,7 @@ describe('makePeering: room statuses', () => {
   function harness() {
     const state = {
       now: 1_000,
-      facts: (): RoomStatus | null => ({ reviews: 3, usage: 2 }),
+      facts: (): RoomStatus | 'usage off' | null => ({ reviews: 3, usage: 2 }),
       recipients: ['grace', 'linus'],
       sealing: true,
       enrolled: ['ada', 'grace', 'linus'] as string[] | null,
@@ -503,6 +503,48 @@ describe('makePeering: room statuses', () => {
       [{ reviews: 1 }, ['grace', 'linus']],
       [{ reviews: 1 }, ['grace']],
     ]);
+    h.p.stop();
+  });
+
+  test('usage taken back while the reviews are unknown clears what was sent, once', async () => {
+    const h = await started();
+    h.state.facts = () => 'usage off';
+    h.state.answer = 'failed';
+    await h.tick();
+    h.state.answer = 'ok';
+    await h.tick();
+    await h.tick();
+    expect(h.sent()).toEqual(['put box1', 'clear', 'clear']);
+    h.state.facts = () => ({ reviews: 3 });
+    await h.tick();
+    expect(h.sent().at(-1)).toBe('put box2');
+    h.p.stop();
+  });
+
+  test('a status that never carried usage stays up while the reviews are unknown', async () => {
+    const h = harness();
+    h.state.facts = () => ({ reviews: 3 });
+    h.p.start('http://relay', 't');
+    await h.tick();
+    h.state.facts = () => 'usage off';
+    await h.tick();
+    expect(h.sent()).toEqual(['put box1']);
+    h.p.stop();
+  });
+
+  test('usage sent before a restart, or in a request whose answer was lost, is taken back too', async () => {
+    const h = harness();
+    h.state.facts = () => 'usage off';
+    h.p.start('http://relay', 't');
+    await h.tick();
+    expect(h.sent()).toEqual(['clear']);
+    h.state.facts = () => ({ reviews: 3, usage: 1 });
+    h.state.answer = 'failed';
+    await h.tick();
+    h.state.facts = () => 'usage off';
+    h.state.answer = 'ok';
+    await h.tick();
+    expect(h.sent()).toEqual(['clear', 'put box1', 'clear']);
     h.p.stop();
   });
 

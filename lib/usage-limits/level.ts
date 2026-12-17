@@ -94,6 +94,12 @@ export function accountKey(configured: string | undefined, home: string): string
   return `signed in:${signedIn?.account}:${signedIn?.org}`;
 }
 
+export interface UsageAnswer {
+  level: UsageLevel | null;
+  /** The first read has not finished, so a null level may yet become one. */
+  reading: boolean;
+}
+
 /**
  * Answers at once from the last read and reads again behind it, because
  * `cswap list` can take two minutes and the board asks on its peer tick.
@@ -104,8 +110,8 @@ export function createUsageLevel(deps: {
   account: () => string;
   now: () => number;
   warn: (message: string) => void;
-}): () => UsageLevel | null {
-  interface Held { account: string; reading: boolean; nextReadAt: number; value: (AgentLevel & { at: number }) | null }
+}): () => UsageAnswer {
+  interface Held { account: string; reading: boolean; settled: boolean; nextReadAt: number; value: (AgentLevel & { at: number }) | null }
   let held: Held | null = null;
 
   const start = (h: Held) => {
@@ -115,23 +121,24 @@ export function createUsageLevel(deps: {
       () => deps.warn("could not read Claude usage for the room status; trying again in 15 minutes"),
     ).finally(() => {
       h.reading = false;
+      h.settled = true;
       h.nextReadAt = deps.now() + REREAD_MS;
     });
   };
 
   return () => {
     const sharing = deps.sharing();
-    if (sharing === "off") return null;
+    if (sharing === "off") return { level: null, reading: false };
     const account = deps.account();
-    if (held === null || held.account !== account) held = { account, reading: false, nextReadAt: 0, value: null };
+    if (held === null || held.account !== account) held = { account, reading: false, settled: false, nextReadAt: 0, value: null };
     if (!held.reading && deps.now() >= held.nextReadAt) start(held);
-    const { value } = held;
-    if (value === null || deps.now() - value.at > FORGET_MS) return null;
-    return sharing === "any" || value.company ? value.level : null;
+    const { value, settled } = held;
+    const known = value !== null && deps.now() - value.at <= FORGET_MS && (sharing === "any" || value.company);
+    return { level: known ? value.level : null, reading: !settled };
   };
 }
 
-export function realUsageLevel(warn: (message: string) => void): () => UsageLevel | null {
+export function realUsageLevel(warn: (message: string) => void): () => UsageAnswer {
   const setting = (key: string) => getSetting<string | undefined>(key).value ?? undefined;
   const configured = () => configuredAccount(setting("board.agent.account"), setting("agent.claude.account"));
   const home = process.env.HOME || homedir();

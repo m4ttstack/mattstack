@@ -917,7 +917,8 @@ const peering = makePeering({
         // The daemon decides what may be shared, so null covers both.
         usage: async () => {
           const r = await usageLevel({ timeoutMs: 3_000, retryBudgetMs: 0 });
-          return r.ok ? (r.data?.level ?? null) : null;
+          if (!r.ok || !r.data || r.data.reading) return 'unknown';
+          return r.data.level;
         },
       });
     },
@@ -3012,14 +3013,15 @@ const httpServer = Bun.serve({
             // Enrolled peer usernames from the relay, when peering knows them.
             // Absent means unknown, and the pickers fall back to the roster.
             peers: peering.current()?.peers() ?? undefined,
-            // How busy teammates are stays on this Mac: this payload is also
-            // served through public tunnels.
-            ...(isLocalRequest(req, server)
-              ? { peerStatus: peerStatuses() }
-              : {}),
             teams: config.orgTeams ?? [],
             ownTeam: config.ownTeam ?? null,
             asks: asksPayload(snapshot),
+            // How busy teammates are stays on this Mac: this payload is also
+            // served through public tunnels. After the asks, so their notes
+            // are opened first.
+            ...(isLocalRequest(req, server)
+              ? { peerStatus: peerStatuses() }
+              : {}),
             local: isLocalRequest(req, server),
             canInvite: isLocalRequest(req, server) && !!switchboardAdminToken,
             peering: peering.current() ? peering.current()!.health() : null,
@@ -6846,7 +6848,12 @@ async function reportClosedPeerReviews(): Promise<void> {
 function peerStatuses(): Record<string, RoomStatus> | undefined {
   const runtime = peering.current();
   return runtime
-    ? openStatuses(runtime.statuses(), sealedReader, Date.now())
+    ? openStatuses(
+        runtime.statuses(),
+        sealedReader,
+        sealDeps.self(),
+        Date.now()
+      )
     : undefined;
 }
 

@@ -71,6 +71,11 @@ export interface SealedReader {
   read(sealed: string, binding: SealBinding): SealedRead;
 }
 
+export interface CachedReader extends SealedReader {
+  /** What is already known, without asking for it to be opened. */
+  peek(sealed: string, binding: SealBinding): SealedRead;
+}
+
 /** Only the open's own answer is read, so a test needs no daemon. */
 export type OpenText = (
   ...args: Parameters<typeof textOpen>
@@ -121,7 +126,7 @@ export function createSealedReader(deps: {
   open: OpenText;
   changed(): void;
   now(): number;
-}): SealedReader {
+}): CachedReader {
   // In order of the last read, oldest first.
   const held = new Map<string, Held>();
   const queue: (() => Promise<void>)[] = [];
@@ -158,16 +163,21 @@ export function createSealedReader(deps: {
     return true;
   }
 
+  const keyOf = (sealed: string, binding: SealBinding): string =>
+    JSON.stringify([
+      binding.type,
+      canonicalUsername(binding.from),
+      binding.subject,
+      sealed,
+    ]);
+
   return {
+    peek: (sealed, binding) =>
+      held.get(keyOf(sealed, binding))?.read ?? { state: 'pending' },
     read(sealed, binding) {
       if (sealed.length > SEALED_MAX) return { state: 'unreadable' };
       const now = deps.now();
-      const key = JSON.stringify([
-        binding.type,
-        canonicalUsername(binding.from),
-        binding.subject,
-        sealed,
-      ]);
+      const key = keyOf(sealed, binding);
       let entry = held.get(key);
       if (entry) {
         held.delete(key);

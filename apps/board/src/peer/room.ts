@@ -7,7 +7,7 @@ import { personApproved } from '../view.ts';
 import { canonicalUsername } from './envelope.ts';
 import type { NudgeState } from './nudges.ts';
 import { reviewPresenceRecipients } from './presence.ts';
-import type { SealedStatus } from './room-exchange.ts';
+import type { OwnStatus, SealedStatus } from './room-exchange.ts';
 import {
   readRoomFields,
   ROOM_STATUS_TTL_MS,
@@ -15,7 +15,7 @@ import {
   type RoomLevel,
   type RoomStatus,
 } from './room-status.ts';
-import type { SealedReader } from './sealed.ts';
+import type { CachedReader } from './sealed.ts';
 
 /** Assigned, and has not approved, commented or asked for changes. */
 function waitsOn(mr: BoardMR, self: string): boolean {
@@ -56,23 +56,29 @@ export function levelForReviews(count: number): RoomLevel {
 }
 
 /** Null while the board cannot tell: one that has loaded no MRs yet would
-    otherwise say "wide open". `fetchedAt` is when this board last asked the
+    otherwise say "wide open", and so would one still reading a usage that is
+    nearly gone. `fetchedAt` is when this board last asked the
     daemon, `dataSyncedAt` when the daemon last heard from the forge. */
 export async function ownStatus(i: {
   self: string | null;
   snapshot: Snapshot | null;
   now: number;
   count: (mrs: readonly BoardMR[]) => number;
-  usage: () => Promise<RoomLevel | null>;
-}): Promise<RoomStatus | null> {
+  /** Null when it may not be shared or there is none. */
+  usage: () => Promise<RoomLevel | null | 'unknown'>;
+}): Promise<OwnStatus | null> {
   const { self, snapshot } = i;
-  if (self === null || !snapshot || snapshot.fetchError) return null;
-  const { fetchedAt, dataSyncedAt } = snapshot;
-  if (dataSyncedAt === null) return null;
-  if (i.now - Math.min(fetchedAt, dataSyncedAt) > ROOM_STATUS_TTL_MS)
-    return null;
+  if (self === null || !snapshot) return null;
+  const usage = await i.usage().catch(() => 'unknown' as const);
+  if (usage === 'unknown') return null;
+  const { fetchError, fetchedAt, dataSyncedAt } = snapshot;
+  if (
+    fetchError ||
+    dataSyncedAt === null ||
+    i.now - Math.min(fetchedAt, dataSyncedAt) > ROOM_STATUS_TTL_MS
+  )
+    return usage === null ? 'usage off' : null;
   const reviews = levelForReviews(i.count(snapshot.mrs));
-  const usage = await i.usage().catch(() => null);
   return usage === null ? { reviews } : { reviews, usage };
 }
 
@@ -88,18 +94,21 @@ export function roomRecipients(i: {
 
 /** Opened under the name the relay filed each one under, which the sender
     sealed inside it. Every resend is sealed anew, so without the one before
-    a status would vanish while its resend is opened. */
+    a status would vanish while its resend is opened; that one is shown only if
+    it is open already, since opening each one starts a process. */
 export function openStatuses(
   statuses: Record<string, SealedStatus>,
-  reader: SealedReader,
+  reader: CachedReader,
+  self: string | null,
   now: number
 ): Record<string, RoomStatus> {
   const out: [string, RoomStatus][] = [];
   for (const [username, { sealed, before }] of Object.entries(statuses)) {
+    if (self !== null && username === canonicalUsername(self)) continue;
     const binding = roomBinding(username);
     let read = reader.read(sealed, binding);
     if (read.state === 'pending' && before !== undefined)
-      read = reader.read(before, binding);
+      read = reader.peek(before, binding);
     const status =
       read.state === 'open' ? readRoomFields(read.fields, now) : null;
     if (status) out.push([username, status]);

@@ -15,7 +15,7 @@ import {
   reviewsOnPlate,
   roomRecipients,
 } from '../peer/room.ts';
-import type { SealedReader } from '../peer/sealed.ts';
+import type { CachedReader, SealedReader } from '../peer/sealed.ts';
 import type { ReviewState, ReviewStatus } from '../review-state.ts';
 
 const NOW = 1_800_000_000_000;
@@ -177,21 +177,25 @@ describe('ownStatus', () => {
   test('a board that does not know says nothing, never "wide open"', async () => {
     expect(await status({ self: null })).toBeNull();
     expect(await status({ snapshot: null })).toBeNull();
-    expect(
-      await status({ snapshot: snapshot({ fetchError: 'down' }) })
-    ).toBeNull();
-    expect(
-      await status({
-        snapshot: snapshot({ fetchedAt: NOW - 24 * 3_600_000 - 1 }),
-      })
-    ).toBeNull();
+    for (const over of [
+      { fetchError: 'down' },
+      { fetchedAt: NOW - 24 * 3_600_000 - 1 },
+    ])
+      expect(
+        await status({ snapshot: snapshot(over), usage: async () => 2 })
+      ).toBeNull();
     expect(await status()).toEqual({ reviews: 4 });
   });
 
   test('a board whose MRs were never synced, or not for a day, says nothing', async () => {
     const DAY = 24 * 3_600_000;
     for (const dataSyncedAt of [null, 0, NOW - DAY - 1])
-      expect(await status({ snapshot: snapshot({ dataSyncedAt }) })).toBeNull();
+      expect(
+        await status({
+          snapshot: snapshot({ dataSyncedAt }),
+          usage: async () => 2,
+        })
+      ).toBeNull();
     expect(
       await status({ snapshot: snapshot({ dataSyncedAt: NOW - DAY }) })
     ).toEqual({ reviews: 4 });
@@ -210,13 +214,28 @@ describe('ownStatus', () => {
       usage: 2,
     });
     expect(await status()).toEqual({ reviews: 4 });
+  });
+
+  test('usage it cannot tell yet says nothing, rather than a rosier status without it', async () => {
+    expect(await status({ usage: async () => 'unknown' })).toBeNull();
     expect(
       await status({
         usage: async () => {
           throw new Error('down');
         },
       })
-    ).toEqual({ reviews: 4 });
+    ).toBeNull();
+  });
+
+  test('usage no longer shared is taken back even while the reviews are unknown', async () => {
+    const failing = snapshot({ fetchError: 'down' });
+    expect(await status({ snapshot: failing })).toBe('usage off');
+    expect(
+      await status({ snapshot: failing, usage: async () => 2 })
+    ).toBeNull();
+    expect(
+      await status({ snapshot: failing, usage: async () => 'unknown' })
+    ).toBeNull();
   });
 });
 
@@ -255,14 +274,13 @@ describe('openStatuses', () => {
         read: { state: 'open', fields: roomFields({ reviews: 3 }, 1) },
       },
     };
-    const reader: SealedReader = {
-      read: (sealed, binding) => {
-        const box = boxes[sealed]!;
-        return JSON.stringify(binding) === JSON.stringify(roomBinding(box.from))
-          ? box.read
-          : { state: 'unreadable' };
-      },
+    const read: SealedReader['read'] = (sealed, binding) => {
+      const box = boxes[sealed]!;
+      return JSON.stringify(binding) === JSON.stringify(roomBinding(box.from))
+        ? box.read
+        : { state: 'unreadable' };
     };
+    const reader: CachedReader = { read, peek: read };
     expect(
       openStatuses(
         {
@@ -272,10 +290,13 @@ describe('openStatuses', () => {
           kim: { sealed: 'old' },
         },
         reader,
+        null,
         NOW
       )
     ).toEqual({ ada: { reviews: 2, usage: 1 }, grace: { reviews: 3 } });
-    expect(openStatuses({ grace: { sealed: 'a' } }, reader, NOW)).toEqual({});
+    expect(openStatuses({ grace: { sealed: 'a' } }, reader, null, NOW)).toEqual(
+      {}
+    );
   });
 
   test('a new status still opening shows the one before; one that will not open shows nothing', () => {
@@ -288,13 +309,33 @@ describe('openStatuses', () => {
       broken: { state: 'unreadable' },
       fresh: open(2, NOW),
     };
-    const reader: SealedReader = { read: sealed => reads[sealed]! };
+    const asked: string[] = [];
+    const reader: CachedReader = {
+      read: sealed => (asked.push(sealed), reads[sealed]!),
+      peek: sealed => reads[sealed]!,
+    };
     const show = (sealed: string, before: string) =>
-      openStatuses({ grace: { sealed, before } }, reader, NOW);
+      openStatuses({ grace: { sealed, before } }, reader, null, NOW);
     expect(show('opening', 'opened')).toEqual({ grace: { reviews: 3 } });
     expect(show('opening', 'opening')).toEqual({});
     expect(show('opening', 'expired')).toEqual({});
     expect(show('broken', 'opened')).toEqual({});
     expect(show('fresh', 'opened')).toEqual({ grace: { reviews: 2 } });
+    expect(asked).toEqual(['opening', 'opening', 'opening', 'broken', 'fresh']);
+  });
+
+  test("this board's own status, sealed to everyone else, is never opened", () => {
+    const asked: string[] = [];
+    const read: SealedReader['read'] = sealed => {
+      asked.push(sealed);
+      return { state: 'pending' };
+    };
+    openStatuses(
+      { ada: { sealed: 'mine' }, grace: { sealed: 'g' } },
+      { read, peek: read },
+      'Ada',
+      NOW
+    );
+    expect(asked).toEqual(['g']);
   });
 });

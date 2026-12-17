@@ -62,6 +62,8 @@ account. An empty `board.agent.account` means the signed-in account. It looks at
 5-hour and weekly limits, and skips limits on a single model. It reuses
 `lib/usage-limits/read.ts` and caches for 15 minutes. If the account cannot be
 matched or read, usage is left out; it never falls back to another account.
+While the first read is still running the board sends nothing, so someone nearly
+out of usage never shows as wide open meanwhile.
 The command is on rt's socket only: no HTTP route, MCP tool or rt verb names it.
 
 **Sharing.** A new on/off setting, `board.shareClaudeUsage`, can be set for
@@ -69,7 +71,8 @@ the org, a team or a person, and is off when nobody has set it. The most
 specific one wins: a person's own choice beats their team's, and the team's
 beats the org's. The console's settings page already shows the value in force
 and where it came from. While it is off rt does not read usage for this, and
-turning it off replaces the shared status on the next tick. The reviews level
+turning it off replaces the shared status on the next tick, or deletes it when
+the board cannot count reviews right then. The reviews level
 is always sent by a peered board.
 
 **Personal accounts.** An org or team can only turn sharing on for company

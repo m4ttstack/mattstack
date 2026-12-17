@@ -11,9 +11,12 @@ export interface SealedStatus {
   before?: string;
 }
 
+/** `usage off`: the reviews are unknown for now, and usage is not shared. */
+export type OwnStatus = RoomStatus | 'usage off';
+
 export interface RoomHost {
   /** This board's own status; null while it cannot tell. */
-  facts(): Promise<RoomStatus | null>;
+  facts(): Promise<OwnStatus | null>;
   /** Who may read it, of the boards enrolled on the relay. */
   recipients(enrolled: readonly string[]): string[];
   /** Null when it cannot be sealed. */
@@ -36,6 +39,8 @@ export function createRoomExchange(deps: {
   let enrolled: readonly string[] = [];
   let sent: { what: string; at: number } | null = null;
   let cleared = false;
+  // True at a start: the last run may have left one there.
+  let usageOut = true;
   let unsupported = false;
   let cursor = 0;
   let fetchedAt = 0;
@@ -55,6 +60,10 @@ export function createRoomExchange(deps: {
   async function report(): Promise<void> {
     const status = await room.facts();
     if (!status) return;
+    if (status === 'usage off') {
+      if (usageOut) await clear();
+      return;
+    }
     const to = room.recipients(enrolled);
     const what = JSON.stringify([
       status.reviews,
@@ -63,16 +72,24 @@ export function createRoomExchange(deps: {
     ]);
     if (sent?.what === what && deps.now() - sent.at < RESEND_MS) return;
     const sealed = to.length > 0 ? await room.seal(status, to) : null;
-    if (sealed === null && cleared) return;
+    if (sealed === null) {
+      if (!cleared) await clear();
+      return;
+    }
     // A failed request may still have landed, so from here until an answer
     // comes back the relay could hold either status.
     sent = null;
     cleared = false;
-    if (sealed === null) {
-      cleared = took(await client.clearStatus());
-    } else if (took(await client.putStatus(sealed))) {
-      sent = { what, at: deps.now() };
-    }
+    usageOut ||= status.usage !== undefined;
+    if (!took(await client.putStatus(sealed))) return;
+    sent = { what, at: deps.now() };
+    usageOut = status.usage !== undefined;
+  }
+
+  async function clear(): Promise<void> {
+    sent = null;
+    cleared = took(await client.clearStatus());
+    if (cleared) usageOut = false;
   }
 
   async function fetchOthers(): Promise<void> {

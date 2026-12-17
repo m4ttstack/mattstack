@@ -49,7 +49,7 @@ const daemon = Bun.serve({
         source: 'poll',
         syncedAt: Date.now(),
       });
-    if (cmd === 'usage:level') return reply({ level: 2 });
+    if (cmd === 'usage:level') return reply({ level: 2, reading: false });
     if (cmd === 'text:seal')
       return reply({ ok: true, sealed: 'b3Vycw==', unreachable: [] });
     if (cmd === 'text:open')
