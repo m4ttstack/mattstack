@@ -409,3 +409,61 @@ describe('askSectionHeading', () => {
     }
   });
 });
+
+describe('askPickerModel and room', () => {
+  const people = (model: AskPickerModel | null) =>
+    model!.sections.flatMap(s => s.people);
+  const peerStatus = {
+    rae: { reviews: 2 as const },
+    sam: { reviews: 1 as const },
+  };
+
+  test('each person carries the room their board reported', () => {
+    const listed = people(askPickerModel(mine(), { ...env, peerStatus }));
+    expect(listed.find(p => p.username === 'rae')!.room).toEqual({
+      level: 2,
+      text: 'getting full: several reviews',
+    });
+    expect(listed.find(p => p.username === 'sam')!.room!.level).toBe(1);
+  });
+
+  test('a status is found whatever case the roster spells the person in', () => {
+    const listed = people(
+      askPickerModel(mine(), {
+        ...env,
+        roster: ['ada', 'Rae'],
+        peers: ['Rae'],
+        peerStatus,
+      })
+    );
+    expect(listed).toContainEqual(
+      expect.objectContaining({
+        username: 'Rae',
+        room: { level: 2, text: 'getting full: several reviews' },
+      })
+    );
+  });
+
+  test('someone with no status is still listed, with no room, and the order never changes', () => {
+    const without = askPickerModel(mine(), env);
+    const withRoom = askPickerModel(mine(), { ...env, peerStatus });
+    expect(rows(withRoom)).toEqual(rows(without));
+    expect(people(withRoom).find(p => p.username === 'nia')).not.toHaveProperty(
+      'room'
+    );
+    for (const p of people(without)) expect(p).not.toHaveProperty('room');
+  });
+
+  test('a login named like an object method has no status', () => {
+    const listed = people(
+      askPickerModel(mine(), {
+        ...env,
+        roster: ['ada', 'constructor'],
+        peers: ['constructor'],
+        peerStatus,
+      })
+    );
+    expect(listed[0]!.username).toBe('constructor');
+    expect(listed[0]).not.toHaveProperty('room');
+  });
+});

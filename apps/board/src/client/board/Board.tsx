@@ -1925,6 +1925,7 @@ export function Board() {
     roster: data.members.map(m => m.username),
     people,
     peers: data.peers,
+    peerStatus: data.peerStatus,
     teams: data.teams,
     ownTeam: data.ownTeam,
     help: help?.read.availability.state === 'ready',

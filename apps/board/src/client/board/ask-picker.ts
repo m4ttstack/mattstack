@@ -1,10 +1,14 @@
+import type { RoomStatus } from '../../peer/room-status.ts';
 import type { BoardMRWithReview, OrgTeam, OwnerTeam } from '../types.ts';
 import { askOutstanding, firstReviewTargets } from './format.ts';
 import type { People } from './people.ts';
+import { roomOf, type Room } from './room.ts';
 
 export interface AskPerson {
   username: string;
   name: string;
+  /** Absent when their board has not said. */
+  room?: Room;
 }
 
 /** One block in the picker. `mine` is the seat's own team; `owner` an owner
@@ -49,6 +53,8 @@ export interface AskPickerEnv {
   teams: readonly OrgTeam[];
   ownTeam: string | null;
   people: People;
+  /** What each teammate's board last reported, by lowercase username. */
+  peerStatus?: Record<string, RoomStatus>;
   /** The repo posts review requests to Code Owner channels. */
   canPostOwners?: boolean;
 }
@@ -68,10 +74,15 @@ export function askPickerModel(
   const enrolled = env.peers ? new Set(env.peers) : null;
   const askable = (username: string) =>
     !engaged.has(username) && (!enrolled || enrolled.has(username));
-  const person = (username: string): AskPerson => ({
-    username,
-    name: env.people.full(username),
-  });
+  const statuses = new Map(Object.entries(env.peerStatus ?? {}));
+  const person = (username: string): AskPerson => {
+    const room = roomOf(statuses.get(username.toLowerCase()));
+    return {
+      username,
+      name: env.people.full(username),
+      ...(room ? { room } : {}),
+    };
+  };
   // GitHub logins are case-insensitive and glance lowercases owner tokens,
   // so a person owner is matched to the spelling the board knows.
   const known = [

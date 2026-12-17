@@ -496,6 +496,17 @@ test('a board with no teams still opens the picker on its own team', () => {
   ).toEqual([['mine', ['jo']]]);
 });
 
+test('the picker shows the room each teammate reported', () => {
+  const env = {
+    ...actionEnvOf(failedEnv, failedLanes),
+    peerStatus: { jo: { reviews: 2 as const } },
+  };
+  const ask = rowActions(failedLanes, env).find(
+    a => a.key === 'request-review'
+  )!;
+  expect(ask.askPicker?.sections[0]?.people[0]?.room?.level).toBe(2);
+});
+
 test('an owning team with no board offers the Slack post only where the repo posts to code owners', () => {
   const mrx = {
     ...ownIdle,
