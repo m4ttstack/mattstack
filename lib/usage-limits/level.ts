@@ -6,12 +6,11 @@
 
 import { homedir } from "os";
 import { basename } from "path";
-import type { PaneAccount } from "../../packages/rt-client/src/commands.ts";
-import { cswapConfigDirs, listCswapAccounts } from "../cswap.ts";
+import { cswapConfigDirs } from "../cswap.ts";
 import { getSetting } from "../settings/resolve.ts";
 import { createRealProbes } from "../setup/probes.ts";
 import { readAccount } from "../usage/accounts.ts";
-import { readAccountUsage, realReadDeps, type AccountUsage } from "./read.ts";
+import { readKnownAccounts, realReadDeps, type KnownAccount, type ReadDeps, type UsageLimit } from "./read.ts";
 
 export type UsageLevel = 1 | 2 | 3 | 4;
 /** `company` shares company plans only; `any` covers a personal plan too. */
@@ -35,31 +34,64 @@ export function levelForPct(pct: number): UsageLevel {
   return pct >= 50 ? 3 : 4;
 }
 
-export function levelOf(usage: AccountUsage): UsageLevel | null {
-  const pcts = usage.limits.filter((l) => ["spend", "five_hour", "seven_day"].includes(l.kind)).map((l) => l.pct);
+export function levelOf(limits: UsageLimit[]): UsageLevel | null {
+  const pcts = limits.filter((l) => ["spend", "five_hour", "seven_day"].includes(l.kind)).map((l) => l.pct);
   return pcts.length ? levelForPct(Math.max(...pcts)) : null;
+}
+
+/** The cswap account the board's agents launch on, undefined for the default
+ *  sign-in. An empty board setting stops the fallback, as it does at launch. */
+export function configuredAccount(board: string | undefined, everyAgent: string | undefined): string | undefined {
+  return (board ?? everyAgent) || undefined;
 }
 
 /** The account the agents run on, or null when it cannot be told for certain. */
 export function pickAccount(
-  accounts: AccountUsage[],
-  want: { configured?: string; aliases: PaneAccount[]; signedIn: { email: string; orgUuid?: string } | null },
-): AccountUsage | null {
-  const { configured, aliases, signedIn } = want;
-  const matches = accounts.filter((a) => {
-    if (!configured) return signedIn !== null && a.account === signedIn.email && (!a.orgUuid || !signedIn.orgUuid || a.orgUuid === signedIn.orgUuid);
-    if (a.account === configured) return true;
-    return a.slot !== undefined && (String(a.slot) === configured || aliases.some((p) => p.slot === a.slot && p.alias === configured));
+  known: KnownAccount[],
+  want: { configured?: string; signedIn: { email: string; orgUuid?: string } | null },
+): KnownAccount | null {
+  const { configured, signedIn } = want;
+  const matches = known.filter((a) => {
+    if (!configured) return signedIn !== null && a.account === signedIn.email && (a.orgUuid ?? "") === (signedIn.orgUuid ?? "");
+    if (a.slot === undefined) return false;
+    return a.account === configured || String(a.slot) === configured || a.alias?.toLowerCase() === configured.toLowerCase();
   });
   return matches.length === 1 ? matches[0]! : null;
 }
 
-/** The account's plan from the Claude folder its agents sign in with, null when that folder is someone else's or unreadable. */
-export function planOf(usage: AccountUsage, from: { configured: boolean; home: string; configDirs: string[] }): string | null {
-  const configDir = from.configured ? from.configDirs.find((dir) => basename(dir).startsWith(`${usage.slot}-`)) : null;
-  if (configDir === undefined) return null;
-  const record = readAccount({ configDir, home: from.home, env: {} });
-  return record?.label === usage.account ? record.orgType : null;
+/** The account's plan, from a Claude folder signed in to that same account.
+ *  One email can hold a work and a personal account, so the org must match too. */
+export function planOf(account: KnownAccount, from: { home: string; configDirs: string[] }): string | null {
+  if (!account.orgUuid) return null;
+  const own = from.configDirs.find((dir) => basename(dir).startsWith(`${account.slot}-`));
+  for (const configDir of own === undefined ? [null] : [own, null]) {
+    const record = readAccount({ configDir, home: from.home, env: {} });
+    if (record?.label === account.account && record.org === account.orgUuid) return record.orgType;
+  }
+  return null;
+}
+
+export interface AgentLevel { level: UsageLevel; company: boolean }
+
+export async function readAgentLevel(
+  deps: ReadDeps & { configured: () => string | undefined; home: string; configDirs: () => string[] },
+): Promise<AgentLevel | null> {
+  const configured = deps.configured();
+  const { known, problems } = await readKnownAccounts(deps);
+  const account = pickAccount(known, { configured, signedIn: await deps.readClaudeAccount() });
+  if (!account?.limits) {
+    if (problems.length) throw new Error("a usage source did not answer");
+    return null;
+  }
+  const level = levelOf(account.limits);
+  return level === null ? null : { level, company: isCompanyPlan(planOf(account, { home: deps.home, configDirs: deps.configDirs() })) };
+}
+
+/** Names the account a held level belongs to, so a new sign-in starts over. */
+export function accountKey(configured: string | undefined, home: string): string {
+  if (configured) return `configured:${configured}`;
+  const signedIn = readAccount({ configDir: null, home, env: {} });
+  return `signed in:${signedIn?.account}:${signedIn?.org}`;
 }
 
 /**
@@ -67,13 +99,13 @@ export function planOf(usage: AccountUsage, from: { configured: boolean; home: s
  * `cswap list` can take two minutes and the board asks on its peer tick.
  */
 export function createUsageLevel(deps: {
-  read: () => Promise<{ level: UsageLevel; company: boolean } | null>;
+  read: () => Promise<AgentLevel | null>;
   sharing: () => Sharing;
-  account: () => string | undefined;
+  account: () => string;
   now: () => number;
   warn: (message: string) => void;
 }): () => UsageLevel | null {
-  interface Held { account: string | undefined; reading: boolean; nextReadAt: number; value: { level: UsageLevel; company: boolean; at: number } | null }
+  interface Held { account: string; reading: boolean; nextReadAt: number; value: (AgentLevel & { at: number }) | null }
   let held: Held | null = null;
 
   const start = (h: Held) => {
@@ -99,32 +131,15 @@ export function createUsageLevel(deps: {
   };
 }
 
-const agentAccount = () => getSetting<string | undefined>("board.agent.account").value || undefined;
-
-async function readLevel(): Promise<{ level: UsageLevel; company: boolean } | null> {
-  const configured = agentAccount();
-  const { accounts, problems } = await readAccountUsage(realReadDeps);
-  const usage = pickAccount(accounts, {
-    configured,
-    aliases: configured ? await listCswapAccounts() : [],
-    signedIn: await realReadDeps.readClaudeAccount(),
-  });
-  if (!usage) {
-    if (problems.length) throw new Error("a usage source did not answer");
-    return null;
-  }
-  const level = levelOf(usage);
-  if (level === null) return null;
-  const home = process.env.HOME || homedir();
-  const configDirs = cswapConfigDirs(createRealProbes());
-  return { level, company: isCompanyPlan(planOf(usage, { configured: configured !== undefined, home, configDirs })) };
-}
-
 export function realUsageLevel(warn: (message: string) => void): () => UsageLevel | null {
+  const setting = (key: string) => getSetting<string | undefined>(key).value ?? undefined;
+  const configured = () => configuredAccount(setting("board.agent.account"), setting("agent.claude.account"));
+  const home = process.env.HOME || homedir();
+  const configDirs = () => cswapConfigDirs(createRealProbes());
   return createUsageLevel({
-    read: readLevel,
+    read: () => readAgentLevel({ ...realReadDeps, configured, home, configDirs }),
     sharing: () => sharingOf(getSetting<boolean>("board.shareClaudeUsage")),
-    account: agentAccount,
+    account: () => accountKey(configured(), home),
     now: Date.now,
     warn,
   });

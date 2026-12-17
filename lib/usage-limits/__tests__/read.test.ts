@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { parseCswapUsage, parseUsageResponse, readAccountUsage, readCredentialsFrom, type ReadDeps } from "../read.ts";
+import { parseCswapUsage, parseUsageResponse, readAccountUsage, readCredentialsFrom, readKnownAccounts, type ReadDeps } from "../read.ts";
 
 const CSWAP_LIST = {
   schemaVersion: 1,
@@ -54,6 +54,22 @@ describe("parseCswapUsage", () => {
   test("an unknown shape reads as no accounts", () => {
     expect(parseCswapUsage({ schemaVersion: 99 })).toEqual([]);
     expect(parseCswapUsage(null)).toEqual([]);
+  });
+});
+
+describe("readKnownAccounts", () => {
+  test("lists every account, with no limits for one whose usage is missing this time, and its alias", async () => {
+    const value = { accounts: [{ ...CSWAP_LIST.accounts[0], alias: "work" }, { number: 3, email: "stale@example.com", usage: null }] };
+    const { known, problems } = await readKnownAccounts(deps({
+      runCswapList: async () => ({ ok: true, value }),
+      readClaudeAccount: async () => ({ email: "other@example.com", orgUuid: "org-9" }),
+    }));
+    expect(known.map((a) => [a.account, a.slot, a.alias, a.limits === null])).toEqual([
+      ["dev@example.com", 1, "work", false],
+      ["stale@example.com", 3, undefined, true],
+      ["other@example.com", undefined, undefined, true],
+    ]);
+    expect(problems).toEqual(["Claude Code credentials: no OAuth token found"]);
   });
 });
 
