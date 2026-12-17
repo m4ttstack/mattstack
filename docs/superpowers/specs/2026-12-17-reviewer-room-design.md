@@ -58,30 +58,56 @@ its author and does not count.
 **Claude usage.** A new daemon command returns only a level, taken from the
 limit closest to running out on the account in `board.agent.account`, or the
 signed-in account when that is unset. It looks at monthly spend and the
-5-hour and weekly limits, and skips limits on a single model. It reuses `lib/usage-limits/read.ts`
-and caches for 15 minutes. If the account cannot be matched or read, usage
-is left out; it never falls back to another account.
+5-hour and weekly limits, and skips limits on a single model. It reuses
+`lib/usage-limits/read.ts` and caches for 15 minutes. If the account cannot be
+matched or read, usage is left out; it never falls back to another account.
+The command is on rt's socket only: no HTTP route, MCP tool or rt verb names it.
 
 **Sharing.** A new on/off setting, `board.shareClaudeUsage`, can be set for
 the org, a team or a person, and is off when nobody has set it. The most
 specific one wins: a person's own choice beats their team's, and the team's
-beats the org's. So an org or team can turn it on for everyone, and anyone
-can still turn it off for themselves. The console's settings page
-already shows the value in force and where it came from. While it is off the board neither reads nor
-sends usage, and turning it off clears the shared level on the next tick.
-The reviews level is always sent by a peered board.
+beats the org's. The console's settings page already shows the value in force
+and where it came from. While it is off rt does not read usage for this, and
+turning it off replaces the shared status on the next tick. The reviews level
+is always sent by a peered board.
 
-**Relay.** `PUT /boards/self/status` takes `{ reviews, usage? }`, each a level
-from 1 to 4. The relay keeps the latest per board with its own
-clock, replaces it whole on each write, and deletes it with the board.
-`GET /peers` adds a `status` map, limited to the caller's org. The board's
-60 second peer tick sends on change and at least hourly. An older relay
-answers 404, and the board stops trying until it restarts, as it does for
-`/boards/self/asks`.
+**Personal accounts.** An org or team can only turn sharing on for company
+Claude plans (`claude_team`, `claude_enterprise`). A personal plan, or one rt
+cannot identify, is shared only when the person turned the setting on
+themselves. The daemon decides this, so a level that may not be shared never
+reaches the board.
 
-**Privacy.** Only the levels leave a Mac. The relay can read them, so they go
-in the Privacy table in `apps/board/docs/peer-boards.md`. They are
-not text a person wrote, so they are not sealed.
+**Sealing.** A status says something about a person, so it is not a routing
+fact, and the relay must not read it. The board seals both levels and the time
+with `text:seal`, to the roster keys of the org members whose boards are
+enrolled, and sends only the sealed string. The fields have a fixed length and
+usage reads `0` when it is not shared, so the size does not tell either. The
+binding names the sender, so the relay cannot show one person's status as
+another's; a status whose sealed time is over 24 hours old is ignored, so it
+cannot replay an old one for long. A status that cannot be sealed is never
+sent plain: the old one is deleted from the relay instead.
+
+Only a teammate whose roster entry has a key can see the icons. Their own
+status still shows to others without one. An admin's `rt team members sync`
+records the keys.
+
+**Relay.** `PUT /status` takes `{ sealed }` up to 64 KB, `DELETE /status`
+clears it, and `GET /status?since=<cursor>` returns what changed since the
+cursor plus who has a status, within the caller's org only. The relay keeps the
+latest per board for 24 hours and deletes it with the board. The board's 60
+second peer tick sends when its levels or the recipients change, and every 6
+hours otherwise. An older relay answers 404, and the board stops trying until
+it restarts, as it does for `/boards/self/asks`.
+
+**On this Mac.** The board's page data can be opened through a public tunnel,
+so statuses go only into a local request's answer. They are not given to team
+code, logs, support requests or the version ping.
+
+**What this does not do.** The relay still sees that a board sent a status and
+when. Anyone can encrypt to a public key, so the relay could invent a status;
+it is a hint in a picker and nothing acts on it. Anyone who can push to the
+org's settings repo can turn sharing on, which is why that reaches only company
+plans and only as a level.
 
 ## Order of work
 
@@ -97,9 +123,12 @@ not text a person wrote, so they are not sealed.
   already commented on.
 - Levels: both sides of every threshold, and the lower one winning.
 - Usage: off by default, on from the org or the team, a person's own off
-  beating both, cleared when turned off, left out when the account
-  cannot be matched.
-- Relay: another org's status is never returned; anything but 1 to 4 is refused.
+  beating both, left out when the account cannot be matched.
+- Personal plans: an org or team setting never shares one; the person's own does.
+- Wire: a relay database holding a status contains neither level, and a status
+  that cannot be sealed sends nothing but a delete.
+- Relay: another org's status is never returned.
+- Tunnel: a request from a public edge gets no statuses.
 - Picker: no icon for a missing or day-old status, and asking still works.
 
 ## My calls, easy to change
