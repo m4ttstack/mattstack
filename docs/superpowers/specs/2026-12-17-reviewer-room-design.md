@@ -61,10 +61,14 @@ signed-in account when that is unset. It reuses `lib/usage-limits/read.ts`
 and caches for 15 minutes. If the account cannot be matched or read, usage
 is left out; it never falls back to another account.
 
-**Sharing.** A new user setting, `board.shareClaudeUsage`, is off by
-default. While it is off the board neither reads nor sends usage, and
-turning it off clears the shared level on the next tick. The reviews level
-is always sent by a peered board.
+**Sharing.** A new on/off setting, `board.shareClaudeUsage`, can be set for
+the org, a team or a person, and is off when nobody has set it. The most
+specific one wins: a person's own choice beats their team's, and the team's
+beats the org's. So an org or team can turn it on for everyone, and anyone
+can still turn it off for themselves. The board's settings show the value in
+force and where it came from. While it is off the board neither reads nor
+sends usage, and turning it off clears the shared level on the next tick.
+The reviews level is always sent by a peered board.
 
 **Relay.** `PUT /boards/self/status` takes `{ reviews, usage? }`, each a level
 from 1 to 4. The relay keeps the latest per board with its own
@@ -91,12 +95,13 @@ not text a person wrote, so they are not sealed.
 - Counting: each source, one MR in several sources, drafts, own MRs, MRs
   already commented on.
 - Levels: both sides of every threshold, and the lower one winning.
-- Usage: off by default, cleared when turned off, left out when the account
+- Usage: off by default, on from the org or the team, a person's own off
+  beating both, cleared when turned off, left out when the account
   cannot be matched.
 - Relay: another org's status is never returned; anything but 1 to 4 is refused.
 - Picker: no icon for a missing or day-old status, and asking still works.
 
 ## My calls, easy to change
 
-The thresholds, the 24 hour cutoff, usage being off by default, and the
-reviews level always being shared.
+The thresholds, the 24 hour cutoff, usage being off by default,
+a person being able to opt out of an org or team setting, and the reviews level always being shared.
