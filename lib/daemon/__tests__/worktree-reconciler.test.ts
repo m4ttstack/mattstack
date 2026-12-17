@@ -924,6 +924,22 @@ describe("merge reactor (detectTransitions)", () => {
     expect(existsSync(join(repo, "dirty.txt"))).toBe(false);
   });
 
+  test("main with the untracked cache on auto-returns past leftovers beside ignored files", async () => {
+    mainOnBranch("feat-cache");
+    execSync("git config core.untrackedCache true", { cwd: repo });
+    writeFileSync(join(repo, ".gitignore"), "gen/ignored\n");
+    execSync("git add .gitignore && git -c user.email=t@t -c user.name=t commit -qm ignore", { cwd: repo, shell: "/bin/zsh" });
+    mkdirSync(join(repo, "gen", "ignored"), { recursive: true });
+    mkdirSync(join(repo, "gen", "left"), { recursive: true });
+    writeFileSync(join(repo, "gen", "ignored", "a.txt"), "ignored\n");
+    writeFileSync(join(repo, "gen", "left", "b.txt"), "leftover\n");
+
+    await detect(mrCache("feat-cache", "opened"));
+    await detect(mrCache("feat-cache", "merged"));
+
+    expect(await currentBranchAsync(repo)).toBe("main");
+  });
+
   test("a failed auto-return holds the edge armed and fires again once the repo is repaired", async () => {
     mainOnBranch("feat-lock");
     const lock = join(repo, ".git", "index.lock");

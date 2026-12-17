@@ -20,6 +20,7 @@ import {
   remoteDefaultRef,
   runGit,
   stashChangesAsync,
+  statusAfterStashAsync,
 } from "../../worktree/git-async.ts";
 import { runGitOrigin } from "../../worktree/fetch-auth.ts";
 import { withTreeLock } from "../../worktree/locks.ts";
@@ -270,7 +271,7 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
 
     // Mirrors autoReturnMain's re-check: confirm the push actually cleared
     // the tree before the ff runs on top of it.
-    const after = await runGit(rec.path, ["status", "--porcelain"], { timeoutMs: MUTATING_TIMEOUT_MS });
+    const after = await statusAfterStashAsync(rec.path);
     if (after.exitCode !== 0 || after.stdout.trim().length > 0) {
       log.warn({ ...fields }, "freshen: stash did not clear the worktree; aborting");
       await popStash();

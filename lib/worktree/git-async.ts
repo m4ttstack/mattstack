@@ -96,6 +96,21 @@ export async function statusPorcelainAsync(cwd: string): Promise<string> {
   return r.stdout;
 }
 
+/**
+ * `git status` right after a stash, read past the untracked cache: with
+ * `core.untrackedCache` on, git keeps listing a folder whose untracked files
+ * the stash removed when ignored files remain in it.
+ */
+export async function statusAfterStashAsync(cwd: string): Promise<GitResult> {
+  return runGit(cwd, ["-c", "core.untrackedCache=false", "status", "--porcelain"], { timeoutMs: MUTATING_TIMEOUT_MS });
+}
+
+/** The `<name>` of every local `on-deck/<name>` branch, with or without a tree; empty when git cannot list them. */
+export async function onDeckBranchNames(cwd: string): Promise<string[]> {
+  const r = await runGit(cwd, ["for-each-ref", "--format=%(refname:lstrip=3)", "refs/heads/on-deck/"]);
+  return r.exitCode === 0 ? r.stdout.split("\n").filter((name) => name.length > 0) : [];
+}
+
 export async function branchExistsLocalAsync(cwd: string, branch: string): Promise<boolean> {
   return gitOk(cwd, ["show-ref", "--verify", "--quiet", `refs/heads/${branch}`]);
 }

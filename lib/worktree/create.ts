@@ -27,6 +27,7 @@ import {
   headSha,
   ensureInfoExclude,
   listWorktreesAsync,
+  onDeckBranchNames,
 } from "./git-async.ts";
 import { runGitOrigin } from "./fetch-auth.ts";
 import { nextTreeName } from "./names.ts";
@@ -55,12 +56,22 @@ export type CreateResult =
   | { ok: false; error: "create-failed"; failedStep?: string; output?: string }
   | { ok: false; error: "busy" };
 
+/**
+ * A name no tree has and no `on-deck/<name>` branch holds: `git worktree add
+ * -b` fails on a branch left behind by a tree the registry no longer knows.
+ * The branches are read first: nothing may await between the registry read
+ * and the pick, or a tree another build just added is missed.
+ */
+export async function newMemberName(repoName: string, repoPath: string, pool: string[] | undefined): Promise<string> {
+  const branchNames = await onDeckBranchNames(repoPath);
+  return nextTreeName(repoName, pool, new Set([...usedNames(loadRegistry(repoName)), ...branchNames]));
+}
+
 export async function createTree(deps: CreateDeps): Promise<CreateResult> {
   const { repoName, repoPath } = deps;
   const cfg = await loadWorktreeRepoConfig(repoName, repoPath);
-  const existing = loadRegistry(repoName);
   const golden = deps.target === "golden";
-  const name = golden ? GOLDEN_NAME : nextTreeName(repoName, cfg.namePool, usedNames(existing));
+  const name = golden ? GOLDEN_NAME : await newMemberName(repoName, repoPath, cfg.namePool);
   const path = golden ? goldenRoot(repoName) : join(cfg.root, name);
 
   // The default pool root (RT-52) lives outside the clone, so info/exclude is
