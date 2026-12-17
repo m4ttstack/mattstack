@@ -22,10 +22,10 @@ import {
   gitOk,
   listWorktreesAsync,
   MUTATING_TIMEOUT_MS,
+  readStatusAsync,
   remoteDefaultRef,
   runGit,
   stashChangesAsync,
-  statusAfterStashAsync,
 } from "../../worktree/git-async.ts";
 import { withTreeLock } from "../../worktree/locks.ts";
 import { branchOf } from "../../state/branch-cache.ts";
@@ -317,14 +317,14 @@ async function autoReturnMain(
     }
   }
 
-  const status = await runGit(rec.path, ["status", "--porcelain"], { timeoutMs: MUTATING_TIMEOUT_MS });
+  const status = await readStatusAsync(rec.path);
   if (status.exitCode !== 0) {
     log.warn({ ...fields, output: status.stderr.trim() }, "auto-return: git status failed");
     return "retry";
   }
   if (status.stdout.trim().length > 0) {
     await stashChangesAsync(rec.path, mergedBranch);
-    const after = await statusAfterStashAsync(rec.path);
+    const after = await readStatusAsync(rec.path);
     if (after.exitCode !== 0 || after.stdout.trim().length > 0) {
       log.warn({ ...fields }, "auto-return: stash did not clear the worktree");
       return "retry";

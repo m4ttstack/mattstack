@@ -15,7 +15,7 @@
 
 import { existsSync } from "fs";
 import { runningRunDetail } from "./running-run.ts";
-import { gitOk, headSha, runGit } from "./git-async.ts";
+import { gitOk, headSha, readStatusAsync, runGit } from "./git-async.ts";
 import { containmentOf } from "./containment.ts";
 import { findByPath, loadRegistry, saveRegistry, type TreeRecord } from "./registry.ts";
 import { hasFreshAttendantLease } from "./lease.ts";
@@ -98,7 +98,7 @@ export async function classifyDirtyAsync(
 ): Promise<{ discard: string[]; blockers: string[] }> {
   const derived = await deriveRepoIdentity(worktreePath);
   const rules = loadSyncConfig(derived.kind === "remote" ? derived.id : null).autoResolve;
-  const status = await runGit(worktreePath, ["status", "--porcelain"]);
+  const status = await readStatusAsync(worktreePath);
   if (status.exitCode !== 0) {
     return { discard: [], blockers: [STATUS_FAILED_BLOCKER] };
   }
