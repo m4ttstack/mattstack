@@ -52,6 +52,9 @@ export interface TooltipOwnProps {
   /** Milliseconds a hover waits before the card shows; focus shows it at
       once. Defaults to the kit's short reveal delay. */
   delay?: number;
+  /** Selector for an ancestor that takes the focus in place of the wrapped
+      content, such as a menu row: reaching it by keyboard shows the card. */
+  focusHost?: string;
   children?: ReactNode;
 }
 
@@ -76,6 +79,7 @@ export const Tooltip = defineComponent<
     const {
       tip,
       delay,
+      focusHost,
       children,
       classNames: _classNames,
       styles: _styles,
@@ -91,6 +95,7 @@ export const Tooltip = defineComponent<
       active: true,
       focusWithin: true,
       delay,
+      focusHost,
     });
 
     return (

@@ -193,3 +193,77 @@ test('a search that matches nobody says so', async () => {
   await typeSearch('zzz');
   expect(picker()!.textContent).toContain('nobody matches “zzz”');
 });
+
+const shared = {
+  ...env,
+  peerStatus: {
+    kim: { reviews: 4 },
+    nia: { reviews: 3, usage: 4 },
+    sam: { reviews: 2, usage: 3 },
+    ines: { reviews: 4, usage: 1 },
+  } as const,
+};
+
+const rowOf = (name: string) =>
+  [...(picker()?.querySelectorAll('[role="menuitem"]') ?? [])].find(r =>
+    r.textContent?.includes(name)
+  )!;
+
+test('each level fills that many of four bars', async () => {
+  await openMenu(owned(), shared);
+  await clickItem('request review from…');
+  const bars = ['kim', 'Nia Okoro', 'Sam Whitlow', 'Ines Duarte'].map(name => {
+    const icon = rowOf(name).querySelector('[role="img"]');
+    return [
+      icon?.querySelectorAll('[data-on]').length,
+      icon?.querySelectorAll('rect').length,
+    ];
+  });
+  expect(bars).toEqual([
+    [4, 4],
+    [3, 4],
+    [2, 4],
+    [1, 4],
+  ]);
+});
+
+test('someone whose board reports nothing has no icon', async () => {
+  await openMenu(owned(), { ...shared, peerStatus: { kim: { reviews: 4 } } });
+  await clickItem('request review from…');
+  expect(rowOf('kim').querySelector('[role="img"]')).not.toBeNull();
+  expect(rowOf('Nia Okoro').querySelector('[role="img"]')).toBeNull();
+});
+
+test('the icon sits inside the row it describes, named in words', async () => {
+  await openMenu(owned(), shared);
+  await clickItem('request review from…');
+  expect(
+    rowOf('Sam Whitlow')
+      .querySelector('[role="img"]')
+      ?.getAttribute('aria-label')
+  ).toBe('getting full: several reviews, Claude usage is fine');
+});
+
+test('hovering the icon shows the reason', async () => {
+  await openMenu(owned(), shared);
+  await clickItem('request review from…');
+  const trigger = rowOf('Sam Whitlow').querySelector('[data-part="tooltip"]')!;
+  expect(document.querySelector('[data-part="tooltip-card"]')).toBeNull();
+  await act(async () => {
+    trigger.dispatchEvent(new MouseEvent('mouseenter'));
+    await Bun.sleep(200);
+  });
+  expect(
+    document.querySelector('[data-part="tooltip-card"]')?.textContent
+  ).toBe('getting full: several reviews, Claude usage is fine');
+});
+
+test('clicking the icon picks the person, as the row does', async () => {
+  await openMenu(owned(), shared);
+  await clickItem('request review from…');
+  const icon = rowOf('Nia Okoro').querySelector('[role="img"]')!;
+  await act(() => {
+    icon.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  });
+  expect(harness.effects).toEqual([{ effect: 'ask:review:nia', iid: 1418 }]);
+});

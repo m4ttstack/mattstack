@@ -8,6 +8,7 @@ import {
 } from './ask-picker.ts';
 import { ArrowOutGlyph, SearchIcon, SlackLogo } from './icons.tsx';
 import { MemberInvadr } from './MemberInvadr.tsx';
+import { RoomBars } from './RoomBars.tsx';
 
 /** The sections a search keeps: a team whose name matches keeps everyone,
     any other keeps the people whose name or username matches. A Slack row
@@ -145,6 +146,7 @@ export function AskPicker({
                 {p.name}
               </span>
             }
+            trailing={p.room && <RoomBars room={p.room} />}
             onClick={() => onPick(p.username)}
           />
         ))}

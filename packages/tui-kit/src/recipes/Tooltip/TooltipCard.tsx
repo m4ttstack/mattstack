@@ -32,14 +32,26 @@ const VIEWPORT_MARGIN = 8;
     flip on a live poll while the pointer still rests on the dot, with no
     fresh mouseenter to re-arm anything. The `!active` branch explicitly
     hides rather than merely skipping listener setup, so `visible` never
-    survives an inactive window. */
+    survives an inactive window.
+
+    `focusHost` names an ancestor whose own focus reveals the card too, but
+    only when the keyboard put it there: a menu focuses the row under the
+    pointer by script, and that must not open a card per row passed. It waits
+    the show delay, since focusing a row can scroll it into view and a scroll
+    closes the card. */
 export function useTooltipReveal(
   triggerRef: RefObject<HTMLElement | null>,
   {
     active,
     focusWithin,
     delay = TOOLTIP_SHOW_DELAY_MS,
-  }: { active: boolean; focusWithin: boolean; delay?: number }
+    focusHost,
+  }: {
+    active: boolean;
+    focusWithin: boolean;
+    delay?: number;
+    focusHost?: string;
+  }
 ): boolean {
   const [visible, setVisible] = useState(false);
 
@@ -80,6 +92,13 @@ export function useTooltipReveal(
       if (!next || !el.contains(next)) hide();
     };
 
+    const host = focusHost ? el.closest<HTMLElement>(focusHost) : null;
+    const onHostFocus = () => {
+      if (host?.matches(':focus-visible:not(:hover)')) show();
+    };
+
+    host?.addEventListener('focus', onHostFocus);
+    host?.addEventListener('blur', hide);
     el.addEventListener('mouseenter', show);
     el.addEventListener('mouseleave', hide);
     if (focusWithin) {
@@ -88,6 +107,8 @@ export function useTooltipReveal(
     }
     return () => {
       clearShowTimer();
+      host?.removeEventListener('focus', onHostFocus);
+      host?.removeEventListener('blur', hide);
       el.removeEventListener('mouseenter', show);
       el.removeEventListener('mouseleave', hide);
       if (focusWithin) {
@@ -95,7 +116,7 @@ export function useTooltipReveal(
         el.removeEventListener('focusout', onFocusOut);
       }
     };
-  }, [triggerRef, active, focusWithin, delay]);
+  }, [triggerRef, active, focusWithin, delay, focusHost]);
 
   useEffect(() => {
     if (!visible) return;
