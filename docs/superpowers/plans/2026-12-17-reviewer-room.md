@@ -134,7 +134,7 @@
   - `readRoomFields(f: SealFields, now: number): RoomStatus | null`
 - Produces, on `SwitchboardClient`: `putStatus(sealed: string)` and `clearStatus()`, each `Promise<'ok' | 'unsupported' | 'failed'>`; `statusesSince(since: number): Promise<StatusPage | null>`, with `StatusPage` declared in `client.ts` in the relay's shape
 - Produces, on `PeeringHost`: `room?: { facts(): Promise<RoomStatus | null>; recipients(enrolled: readonly string[]): string[]; seal(s: RoomStatus, to: readonly string[]): Promise<string | null> }` and `now?: () => number`
-- Produces, on `PeerRuntime`: `statuses(): Record<string, string>`, username to sealed string
+- Produces, on `PeerRuntime`: `statuses(): Record<string, { sealed: string; before?: string }>`, username to the sealed string and the one it replaced
 
 - [ ] **Step 1: Write the failing field tests**
   - `roomFields` then `readRoomFields` round-trips `{ reviews: 2, usage: 1 }` and `{ reviews: 2 }`.

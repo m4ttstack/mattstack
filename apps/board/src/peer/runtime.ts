@@ -3,7 +3,11 @@ import type { Database } from 'bun:sqlite';
 import type { SwitchboardTokenRead } from '../config.ts';
 import type { SwitchboardClient } from './client.ts';
 import { runPeerTick, type MaterializeDeps } from './inbox.ts';
-import { createRoomExchange, type RoomHost } from './room-exchange.ts';
+import {
+  createRoomExchange,
+  type RoomHost,
+  type SealedStatus,
+} from './room-exchange.ts';
 
 /** Consecutive 401 inbox polls before the board calls its token dead. One 401
     can be a relay restart mid-rotation; three in a row is the token. */
@@ -21,7 +25,7 @@ export interface PeerRuntime {
   enrolled(): string[] | null;
   /** The org's room statuses by username, still sealed. Empty once the last
       good fetch is over a day old. */
-  statuses(): Record<string, string>;
+  statuses(): Record<string, SealedStatus>;
 }
 
 export interface PeeringHost {

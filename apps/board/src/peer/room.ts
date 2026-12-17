@@ -7,6 +7,7 @@ import { personApproved } from '../view.ts';
 import { canonicalUsername } from './envelope.ts';
 import type { NudgeState } from './nudges.ts';
 import { reviewPresenceRecipients } from './presence.ts';
+import type { SealedStatus } from './room-exchange.ts';
 import {
   readRoomFields,
   ROOM_STATUS_TTL_MS,
@@ -86,15 +87,19 @@ export function roomRecipients(i: {
 }
 
 /** Opened under the name the relay filed each one under, which the sender
-    sealed inside it. */
+    sealed inside it. Every resend is sealed anew, so without the one before
+    a status would vanish while its resend is opened. */
 export function openStatuses(
-  sealed: Record<string, string>,
+  statuses: Record<string, SealedStatus>,
   reader: SealedReader,
   now: number
 ): Record<string, RoomStatus> {
   const out: [string, RoomStatus][] = [];
-  for (const [username, text] of Object.entries(sealed)) {
-    const read = reader.read(text, roomBinding(username));
+  for (const [username, { sealed, before }] of Object.entries(statuses)) {
+    const binding = roomBinding(username);
+    let read = reader.read(sealed, binding);
+    if (read.state === 'pending' && before !== undefined)
+      read = reader.read(before, binding);
     const status =
       read.state === 'open' ? readRoomFields(read.fields, now) : null;
     if (status) out.push([username, status]);

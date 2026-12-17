@@ -4,6 +4,13 @@ import { ROOM_STATUS_TTL_MS, type RoomStatus } from './room-status.ts';
 /** Also how long a teammate whose roster key is new waits to read it. */
 const RESEND_MS = 60 * 60_000;
 
+/** A teammate's status as it arrived. */
+export interface SealedStatus {
+  sealed: string;
+  /** The one it replaced, to show until the new one has been opened. */
+  before?: string;
+}
+
 export interface RoomHost {
   /** This board's own status; null while it cannot tell. */
   facts(): Promise<RoomStatus | null>;
@@ -32,7 +39,7 @@ export function createRoomExchange(deps: {
   let unsupported = false;
   let cursor = 0;
   let fetchedAt = 0;
-  let held = new Map<string, string>();
+  let held = new Map<string, SealedStatus>();
   let running: Promise<void> | null = null;
 
   function took(answer: 'ok' | 'unsupported' | 'failed'): boolean {
@@ -74,8 +81,11 @@ export function createRoomExchange(deps: {
     if (!page || page === 'unsupported') return;
     const live = new Set(page.boards);
     const next = new Map([...held].filter(([name]) => live.has(name)));
-    for (const [name, { sealed }] of Object.entries(page.statuses))
-      next.set(name, sealed);
+    for (const [name, { sealed }] of Object.entries(page.statuses)) {
+      const before = held.get(name)?.sealed;
+      if (before === sealed) continue;
+      next.set(name, before === undefined ? { sealed } : { sealed, before });
+    }
     held = next;
     cursor = page.cursor;
     fetchedAt = deps.now();
@@ -102,7 +112,7 @@ export function createRoomExchange(deps: {
       });
     },
     done: (): Promise<void> => running ?? Promise.resolve(),
-    statuses: (): Record<string, string> =>
+    statuses: (): Record<string, SealedStatus> =>
       deps.now() - fetchedAt > ROOM_STATUS_TTL_MS
         ? {}
         : Object.fromEntries(held),

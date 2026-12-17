@@ -10,6 +10,7 @@ import {
   makePeering,
   startPeeringWhenTokenLoads,
   tokenMissingNotice,
+  type PeerRuntime,
 } from '../peer/runtime.ts';
 import { openStateDb } from '../state/db.ts';
 
@@ -470,6 +471,10 @@ describe('makePeering: room statuses', () => {
       onInbox: (f: () => void) => void (onInbox = f),
     };
   }
+  const newest = (rt: PeerRuntime) =>
+    Object.fromEntries(
+      Object.entries(rt.statuses()).map(([u, s]) => [u, s.sealed])
+    );
   const started = async () => {
     const h = harness();
     h.p.start('http://relay', 't');
@@ -653,7 +658,7 @@ describe('makePeering: room statuses', () => {
     const rt = h.p.start('http://relay', 't');
     await h.tick();
     expect(h.hooks()).toBeGreaterThan(0);
-    expect(rt.statuses()).toEqual({ grace: 'g1' });
+    expect(newest(rt)).toEqual({ grace: 'g1' });
     expect(h.logs.length).toBeGreaterThan(0);
     expect(h.logs.join()).not.toContain('usage 2');
     h.p.stop();
@@ -664,15 +669,27 @@ describe('makePeering: room statuses', () => {
     h.state.page = page(5, ['grace', 'linus'], { grace: 'g1', linus: 'l1' });
     const rt = h.p.start('http://relay', 't');
     await h.tick();
-    expect(rt.statuses()).toEqual({ grace: 'g1', linus: 'l1' });
+    expect(newest(rt)).toEqual({ grace: 'g1', linus: 'l1' });
     h.calls.length = 0;
     h.state.page = page(9, ['grace', 'linus'], { linus: 'l2' });
     await h.tick();
     expect(h.calls).toEqual(['since 5 t']);
-    expect(rt.statuses()).toEqual({ grace: 'g1', linus: 'l2' });
+    expect(newest(rt)).toEqual({ grace: 'g1', linus: 'l2' });
     h.state.page = page(9, ['linus']);
     await h.tick();
-    expect(rt.statuses()).toEqual({ linus: 'l2' });
+    expect(newest(rt)).toEqual({ linus: 'l2' });
+    h.p.stop();
+  });
+
+  test('a replaced status keeps the one before it, to show until the new one opens', async () => {
+    const h = harness();
+    h.state.page = page(5, ['grace'], { grace: 'g1' });
+    const rt = h.p.start('http://relay', 't');
+    await h.tick();
+    expect(rt.statuses()).toEqual({ grace: { sealed: 'g1' } });
+    h.state.page = page(9, ['grace'], { grace: 'g2' });
+    await h.tick();
+    expect(rt.statuses()).toEqual({ grace: { sealed: 'g2', before: 'g1' } });
     h.p.stop();
   });
 
@@ -684,9 +701,9 @@ describe('makePeering: room statuses', () => {
     h.state.page = null;
     h.state.now += 24 * HOUR;
     await h.tick();
-    expect(rt.statuses()).toEqual({ grace: 'g1' });
+    expect(newest(rt)).toEqual({ grace: 'g1' });
     h.state.now += 1;
-    expect(rt.statuses()).toEqual({});
+    expect(newest(rt)).toEqual({});
     h.p.stop();
   });
 
@@ -704,12 +721,12 @@ describe('makePeering: room statuses', () => {
     h.state.page = page(2, ['kim'], { kim: 'k1' });
     h.calls.length = 0;
     const rt = h.p.start('http://relay', 'new');
-    expect(rt.statuses()).toEqual({});
+    expect(newest(rt)).toEqual({});
     land(page(9, ['grace'], { grace: 'g2' }));
     await tick;
     await h.tick();
     expect(h.calls.filter(c => c.startsWith('since'))[0]).toBe('since 0 new');
-    expect(rt.statuses()).toEqual({ kim: 'k1' });
+    expect(newest(rt)).toEqual({ kim: 'k1' });
     h.p.stop();
   });
 });

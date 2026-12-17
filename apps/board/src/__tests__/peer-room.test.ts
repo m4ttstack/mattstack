@@ -265,11 +265,36 @@ describe('openStatuses', () => {
     };
     expect(
       openStatuses(
-        { ada: 'a', grace: 'g', linus: 'p', kim: 'old' },
+        {
+          ada: { sealed: 'a' },
+          grace: { sealed: 'g' },
+          linus: { sealed: 'p' },
+          kim: { sealed: 'old' },
+        },
         reader,
         NOW
       )
     ).toEqual({ ada: { reviews: 2, usage: 1 }, grace: { reviews: 3 } });
-    expect(openStatuses({ grace: 'a' }, reader, NOW)).toEqual({});
+    expect(openStatuses({ grace: { sealed: 'a' } }, reader, NOW)).toEqual({});
+  });
+
+  test('a new status still opening shows the one before; one that will not open shows nothing', () => {
+    const open = (reviews: 3 | 2, at: number) =>
+      ({ state: 'open', fields: roomFields({ reviews }, at) }) as const;
+    const reads: Record<string, ReturnType<SealedReader['read']>> = {
+      opened: open(3, NOW),
+      expired: open(3, 1),
+      opening: { state: 'pending' },
+      broken: { state: 'unreadable' },
+      fresh: open(2, NOW),
+    };
+    const reader: SealedReader = { read: sealed => reads[sealed]! };
+    const show = (sealed: string, before: string) =>
+      openStatuses({ grace: { sealed, before } }, reader, NOW);
+    expect(show('opening', 'opened')).toEqual({ grace: { reviews: 3 } });
+    expect(show('opening', 'opening')).toEqual({});
+    expect(show('opening', 'expired')).toEqual({});
+    expect(show('broken', 'opened')).toEqual({});
+    expect(show('fresh', 'opened')).toEqual({ grace: { reviews: 2 } });
   });
 });
