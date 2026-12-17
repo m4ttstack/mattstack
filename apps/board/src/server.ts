@@ -46,6 +46,7 @@ import {
   supportSend,
   textOpen,
   textSeal,
+  usageLevel,
   type ForgeFileDiffData,
   type ForgeGetData,
   type GateRow,
@@ -389,6 +390,13 @@ import {
   sendReadyNotice,
 } from './peer/ready-notice.ts';
 import { createReminder } from './peer/remind.ts';
+import type { RoomStatus } from './peer/room-status.ts';
+import {
+  openStatuses,
+  ownStatus,
+  reviewsOnPlate,
+  roomRecipients,
+} from './peer/room.ts';
 import {
   makePeering,
   startPeeringWhenTokenLoads,
@@ -402,6 +410,7 @@ import {
   peerUsername,
   sealedAsk,
   sealedReviewSyncEnvelopes,
+  sealRoomStatus,
   type SealDeps,
 } from './peer/sealed-send.ts';
 import { createSealedReader } from './peer/sealed.ts';
@@ -891,6 +900,35 @@ const peering = makePeering({
   makeClient: makeSwitchboardClient,
   deps: peerDeps,
   asksEnabled: asksOn,
+  room: {
+    facts: () => {
+      const self = sealDeps.self();
+      return ownStatus({
+        self,
+        snapshot: cache.peek(),
+        now: Date.now(),
+        count: mrs =>
+          reviewsOnPlate({
+            self: self ?? '',
+            mrs,
+            reviews: readReviewStates().values(),
+            asks: readNudges(),
+          }),
+        // The daemon decides what may be shared, so null covers both.
+        usage: async () => {
+          const r = await usageLevel({ timeoutMs: 3_000, retryBudgetMs: 0 });
+          return r.ok ? (r.data?.level ?? null) : null;
+        },
+      });
+    },
+    recipients: enrolled =>
+      roomRecipients({
+        orgMembers: config.orgMembers ?? [],
+        self: sealDeps.self() ?? '',
+        enrolled,
+      }),
+    seal: (status, to) => sealRoomStatus(sealDeps, to, status, Date.now()),
+  },
   onTick: async () => {
     if (!asksOn()) await declineWhileOff(declineDeps());
     else await expireStaleAsks(declineDeps(), Date.now());
@@ -2974,6 +3012,11 @@ const httpServer = Bun.serve({
             // Enrolled peer usernames from the relay, when peering knows them.
             // Absent means unknown, and the pickers fall back to the roster.
             peers: peering.current()?.peers() ?? undefined,
+            // How busy teammates are stays on this Mac: this payload is also
+            // served through public tunnels.
+            ...(isLocalRequest(req, server)
+              ? { peerStatus: peerStatuses() }
+              : {}),
             teams: config.orgTeams ?? [],
             ownTeam: config.ownTeam ?? null,
             asks: asksPayload(snapshot),
@@ -6798,6 +6841,13 @@ function stoppedReviewFor(
 /** A closed pane emits no agent signal; only the current writer may relay it. */
 async function reportClosedPeerReviews(): Promise<void> {
   await sweepClosedPeerReviews(closedPeerReviewIO());
+}
+
+function peerStatuses(): Record<string, RoomStatus> | undefined {
+  const runtime = peering.current();
+  return runtime
+    ? openStatuses(runtime.statuses(), sealedReader, Date.now())
+    : undefined;
 }
 
 function presenceRecipientsFor(author: string): string[] {

@@ -6,6 +6,7 @@ import type { RowCode } from '../code/types.ts';
 import type { TabConfig } from '../config.ts';
 import type { BoardMR, BoardSyncError } from '../data.ts';
 import type { GateRow } from '../gates/store.ts';
+import type { RoomStatus } from '../peer/room-status.ts';
 import type { RespondStatus } from '../respond-outcome.ts';
 import type { ReviewRevision } from '../review-revision.ts';
 import type { ReactedBy } from '../slack-emoji.ts';
@@ -352,6 +353,9 @@ export interface BoardData {
       or the relay hasn't answered yet, and the ask pickers then fall back to
       the whole roster. */
   peers?: string[];
+  /** How much room teammates have for a review, by username. Absent when
+      peering is off, on older servers, and for a page that is not local. */
+  peerStatus?: Record<string, RoomStatus>;
   /** Every team in the org roster with its members; absent on older servers. */
   teams?: OrgTeam[];
   /** The seat's active team; null on no team, absent on older servers. */
