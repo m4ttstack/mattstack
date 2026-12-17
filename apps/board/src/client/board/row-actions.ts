@@ -22,6 +22,7 @@ import {
   laneInterrupted,
   latchTargets,
   nudgeTargets,
+  onSwitchboard,
   respondAskBlock,
   respondAskTarget,
   respondChoiceLabel,
@@ -701,7 +702,8 @@ export function rowActions(
                 ? 'ask already sent'
                 : env.peers &&
                     !env.roster.some(
-                      u => u !== mrx.author.username && env.peers!.includes(u)
+                      u =>
+                        u !== mrx.author.username && onSwitchboard(u, env.peers)
                     )
                   ? 'no teammate boards connected'
                   : 'no teammate left to ask',

@@ -432,7 +432,7 @@ describe('askPickerModel and room', () => {
       askPickerModel(mine(), {
         ...env,
         roster: ['ada', 'Rae'],
-        peers: ['Rae'],
+        peers: ['rae'],
         peerStatus,
       })
     );

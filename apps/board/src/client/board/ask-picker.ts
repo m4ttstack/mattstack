@@ -1,6 +1,11 @@
 import type { RoomStatus } from '../../peer/room-status.ts';
 import type { BoardMRWithReview, OrgTeam, OwnerTeam } from '../types.ts';
-import { askOutstanding, firstReviewTargets } from './format.ts';
+import {
+  askOutstanding,
+  engagedWith,
+  firstReviewTargets,
+  onSwitchboard,
+} from './format.ts';
 import type { People } from './people.ts';
 import { roomOf, type Room } from './room.ts';
 
@@ -69,11 +74,9 @@ export function askPickerModel(
   env: AskPickerEnv
 ): AskPickerModel | null {
   if (askOutstanding(mrx)) return null;
-  const engaged = new Set((mrx.peerReviews ?? []).map(p => p.reviewer));
-  engaged.add(mrx.author.username);
-  const enrolled = env.peers ? new Set(env.peers) : null;
+  const engaged = engagedWith(mrx);
   const askable = (username: string) =>
-    !engaged.has(username) && (!enrolled || enrolled.has(username));
+    !engaged.has(username.toLowerCase()) && onSwitchboard(username, env.peers);
   const statuses = new Map(Object.entries(env.peerStatus ?? {}));
   const person = (username: string): AskPerson => {
     const room = roomOf(statuses.get(username.toLowerCase()));
@@ -84,16 +87,15 @@ export function askPickerModel(
     };
   };
   // GitHub logins are case-insensitive and glance lowercases owner tokens,
-  // so a person owner is matched to the spelling the board knows.
+  // so a person owner is matched to the spelling the board knows. The relay's
+  // comes last: it is always lowercase.
   const known = [
-    ...(env.peers ?? []),
     ...env.roster,
     ...env.teams.flatMap(t => t.members.map(m => m.username)),
+    ...(env.peers ?? []),
   ];
   const canonical = (login: string) =>
     known.find(u => u.toLowerCase() === login.toLowerCase()) ?? login;
-  const engagedIgnoringCase = (login: string) =>
-    [...engaged].some(u => u.toLowerCase() === login.toLowerCase());
   const byName = (a: AskPerson, b: AskPerson) => a.name.localeCompare(b.name);
   const peopleOf = (team: string) =>
     (env.teams.find(t => t.name === team)?.members ?? [])
@@ -126,7 +128,7 @@ export function askPickerModel(
     const approval = approvalOf(owner);
     if (owner.person) {
       const login = canonical(owner.person);
-      if (!engagedIgnoringCase(login) && askable(login))
+      if (askable(login))
         sections.push({
           team: owner.section!,
           role: 'owner',

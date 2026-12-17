@@ -332,3 +332,22 @@ test('enrollment filters the pickers when known, and stays out of the way when n
   expect(respondAskTarget(reviewed, ['kim'])).toBeNull();
   expect(respondAskTarget(reviewed, undefined)).toBe('pat');
 });
+
+test('the relay lists people in lowercase, the roster and the forge as they spell it', () => {
+  const mrx = { author: { username: 'Pat' } } as never;
+  expect(
+    firstReviewTargets(mrx, ['pat', 'Grace', 'Kim'], ['pat', 'grace'])
+  ).toEqual(['Grace']);
+  const engaged = {
+    author: { username: 'pat' },
+    peerReviews: [{ reviewer: 'grace', status: 'reviewing' }],
+  } as never;
+  expect(
+    firstReviewTargets(engaged, ['Grace', 'Kim'], ['grace', 'kim'])
+  ).toEqual(['Kim']);
+  const reviewed = {
+    author: { username: 'Pat' },
+    review: { status: 'done', outcome: 'comment' },
+  } as never;
+  expect(respondAskTarget(reviewed, ['pat'])).toBe('Pat');
+});
