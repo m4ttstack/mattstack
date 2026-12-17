@@ -57,7 +57,8 @@ its author and does not count.
 
 **Claude usage.** A new daemon command returns only a level, taken from the
 limit closest to running out on the account in `board.agent.account`, or the
-signed-in account when that is unset. It reuses `lib/usage-limits/read.ts`
+signed-in account when that is unset. It looks at monthly spend and the
+5-hour and weekly limits, and skips limits on a single model. It reuses `lib/usage-limits/read.ts`
 and caches for 15 minutes. If the account cannot be matched or read, usage
 is left out; it never falls back to another account.
 
@@ -65,8 +66,8 @@ is left out; it never falls back to another account.
 the org, a team or a person, and is off when nobody has set it. The most
 specific one wins: a person's own choice beats their team's, and the team's
 beats the org's. So an org or team can turn it on for everyone, and anyone
-can still turn it off for themselves. The board's settings show the value in
-force and where it came from. While it is off the board neither reads nor
+can still turn it off for themselves. The console's settings page
+already shows the value in force and where it came from. While it is off the board neither reads nor
 sends usage, and turning it off clears the shared level on the next tick.
 The reviews level is always sent by a peered board.
 
