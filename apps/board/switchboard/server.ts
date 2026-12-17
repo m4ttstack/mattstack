@@ -27,6 +27,8 @@ import { parsePing, TelemetryStore } from './telemetry.ts';
 import { InboxWaiters, MAX_WAIT_SECONDS } from './waiters.ts';
 
 const MAX_PING_BYTES = 64 * 1024;
+const MAX_STATUS_BYTES = 64 * 1024;
+const BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
 export const TELEMETRY_PINGS_PER_HOUR = 120;
 
 function json(status: number, body: unknown): Response {
@@ -91,6 +93,18 @@ async function readAdminBody(
   if (org !== undefined && org !== null && typeof org !== 'string')
     return new Response('expected org to be an org id', { status: 400 });
   return { username, org: typeof org === 'string' ? org : undefined };
+}
+
+/** The one field of `PUT /status` the relay keeps; `text` is null when the
+    body was over the cap. */
+function parseSealedStatus(text: string | null): string | null {
+  if (text === null) return null;
+  try {
+    const sealed = (JSON.parse(text) as { sealed?: unknown } | null)?.sealed;
+    return typeof sealed === 'string' && BASE64_RE.test(sealed) ? sealed : null;
+  } catch {
+    return null;
+  }
 }
 
 function adminWrite<T>(write: () => T): T | Response {
@@ -420,6 +434,32 @@ export function makeFetchHandler(
         peers: store.listBoards(org).map(b => b.username),
         askable: store.listAskableUsernames(org),
       });
+    }
+
+    if (pathname === '/status') {
+      if (req.method === 'GET') {
+        const since = Number(new URL(req.url).searchParams.get('since') ?? '0');
+        if (!Number.isFinite(since))
+          return new Response('expected a numeric since', { status: 400 });
+        const org = store.boardOrg(username);
+        if (org === null) return unauthorized();
+        return json(200, store.statusesSince(org, since, now()));
+      }
+      if (req.method === 'DELETE') {
+        store.clearStatus(username);
+        return json(200, { ok: true });
+      }
+      if (req.method !== 'PUT')
+        return new Response('method not allowed', { status: 405 });
+      const sealed = parseSealedStatus(
+        await readCappedText(req, MAX_STATUS_BYTES)
+      );
+      if (sealed === null)
+        return new Response('expected { sealed: <base64> } up to 64 KB', {
+          status: 400,
+        });
+      store.setStatus(username, sealed, stamp());
+      return json(200, { ok: true });
     }
 
     if (pathname === '/boards/self/asks') {

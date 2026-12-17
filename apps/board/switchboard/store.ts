@@ -10,6 +10,15 @@ import { SupportStore } from './support.ts';
 
 export const ENVELOPE_TTL_MS = 7 * 24 * 60 * 60_000;
 export const INVITE_TTL_MS = 7 * 24 * 60 * 60_000;
+export const STATUS_TTL_MS = 24 * 60 * 60_000;
+
+/** `boards` is everyone with a live status; `statuses` only what changed
+    since the cursor the caller sent. */
+export interface StatusPage {
+  cursor: number;
+  boards: string[];
+  statuses: Record<string, { sealed: string; receivedAt: number }>;
+}
 
 export class UsernameTakenError extends Error {
   constructor() {
@@ -110,6 +119,11 @@ export class SwitchboardStore {
       created_at INTEGER NOT NULL,
       expires_at INTEGER NOT NULL,
       redeemed_at INTEGER
+    )`);
+    db.run(`CREATE TABLE IF NOT EXISTS board_status (
+      username TEXT PRIMARY KEY,
+      sealed TEXT NOT NULL,
+      received_at INTEGER NOT NULL
     )`);
     addOrgColumn(db, 'boards');
     addOrgColumn(db, 'invites');
@@ -256,8 +270,8 @@ export class SwitchboardStore {
   }
 
   /** Remove a board outright: its registration (killing the token), its
-      pending envelopes, any outstanding invite for the handle, and its
-      support messages and host flag. Returns false when no such board
+      pending envelopes, any outstanding invite for the handle, its status,
+      and its support messages and host flag. Returns false when no such board
       exists, or when an org is named and the board is in another one. */
   deleteBoard(username: string, orgId?: string): boolean {
     const canonical = canonicalUsername(username);
@@ -274,6 +288,7 @@ export class SwitchboardStore {
       this.db.run(`DELETE FROM envelopes WHERE recipient = ?`, [canonical]);
       this.db.run(`DELETE FROM invites WHERE username = ?`, [canonical]);
       this.db.run(`DELETE FROM asks_off WHERE username = ?`, [canonical]);
+      this.clearStatus(canonical);
       this.support.clear(canonical);
       return true;
     })();
@@ -284,6 +299,49 @@ export class SwitchboardStore {
     if (enabled) this.db.run(`DELETE FROM asks_off WHERE username = ?`, [u]);
     else
       this.db.run(`INSERT OR IGNORE INTO asks_off (username) VALUES (?)`, [u]);
+  }
+
+  /** Writes only while the board exists: a row left behind by a board deleted
+      mid-request would surface under whoever registers the name next. */
+  setStatus(username: string, sealed: string, now: number): void {
+    this.db.run(
+      `INSERT INTO board_status (username, sealed, received_at)
+       SELECT username, ?, ? FROM boards WHERE username = ?
+       ON CONFLICT(username) DO UPDATE SET
+         sealed = excluded.sealed, received_at = excluded.received_at`,
+      [sealed, now, canonicalUsername(username)]
+    );
+  }
+
+  clearStatus(username: string): void {
+    this.db.run(`DELETE FROM board_status WHERE username = ?`, [
+      canonicalUsername(username),
+    ]);
+  }
+
+  statusesSince(orgId: string, since: number, now: number): StatusPage {
+    const rows = this.db
+      .query<
+        { username: string; sealed: string; received_at: number },
+        [string, number]
+      >(
+        `SELECT s.username, s.sealed, s.received_at
+         FROM board_status s JOIN boards b ON b.username = s.username
+         WHERE b.org_id = ? AND s.received_at >= ? ORDER BY s.username`
+      )
+      .all(orgId, now - STATUS_TTL_MS);
+    return {
+      cursor: rows.length ? Math.max(...rows.map(r => r.received_at)) : since,
+      boards: rows.map(r => r.username),
+      statuses: Object.fromEntries(
+        rows
+          .filter(r => r.received_at > since)
+          .map(r => [
+            r.username,
+            { sealed: r.sealed, receivedAt: r.received_at },
+          ])
+      ),
+    };
   }
 
   /** With no org, every org's boards. */
@@ -430,6 +488,9 @@ export class SwitchboardStore {
 
   prune(now: number, ttlMs: number = ENVELOPE_TTL_MS): number {
     this.db.run(`DELETE FROM invites WHERE expires_at < ?`, [now]);
+    this.db.run(`DELETE FROM board_status WHERE received_at < ?`, [
+      now - STATUS_TTL_MS,
+    ]);
     return this.db.run(`DELETE FROM envelopes WHERE received_at < ?`, [
       now - ttlMs,
     ]).changes;

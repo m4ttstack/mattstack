@@ -5,6 +5,7 @@ import type { DraftEnvelope } from '../../src/peer/envelope.ts';
 import {
   ENVELOPE_TTL_MS,
   hashToken,
+  STATUS_TTL_MS,
   SwitchboardStore,
   UsernameTakenError,
 } from '../store.ts';
@@ -277,5 +278,103 @@ describe('orgs', () => {
     expect(() => s.createInvite('ada')).toThrow('name-an-org');
     expect(s.orgs.legacyId()).toBeNull();
     expect(s.listBoards()).toEqual([]);
+  });
+});
+
+describe('board status', () => {
+  function oneOrg() {
+    const s = makeStore();
+    const org = s.orgs.create(1).id;
+    for (const u of ['ada', 'grace']) s.registerBoard(u, org);
+    return { s, org };
+  }
+
+  test('a second status replaces the first', () => {
+    const { s, org } = oneOrg();
+    s.setStatus('ada', 'Zmlyc3Q=', 10);
+    s.setStatus('Ada', 'c2Vjb25k', 20);
+    expect(s.statusesSince(org, 0, 20)).toEqual({
+      cursor: 20,
+      boards: ['ada'],
+      statuses: { ada: { sealed: 'c2Vjb25k', receivedAt: 20 } },
+    });
+  });
+
+  test('clearing removes it, and is fine to repeat', () => {
+    const { s, org } = oneOrg();
+    s.setStatus('ada', 'Zmlyc3Q=', 10);
+    s.clearStatus('ada');
+    s.clearStatus('ada');
+    expect(s.statusesSince(org, 0, 10)).toEqual({
+      cursor: 0,
+      boards: [],
+      statuses: {},
+    });
+  });
+
+  test('a status lasts exactly the ttl, then prune deletes the row', () => {
+    const db = new Database(':memory:');
+    const s = new SwitchboardStore(db);
+    const org = s.orgs.create(1).id;
+    for (const u of ['ada', 'grace']) s.registerBoard(u, org);
+    const now = STATUS_TTL_MS + 100;
+    s.setStatus('ada', 'b2xk', 99);
+    s.setStatus('grace', 'bGl2ZQ==', 100);
+    expect(s.statusesSince(org, 0, now).boards).toEqual(['grace']);
+    expect(Object.keys(s.statusesSince(org, 0, now).statuses)).toEqual([
+      'grace',
+    ]);
+    s.prune(now);
+    expect(
+      db
+        .query<{ username: string }, []>(`SELECT username FROM board_status`)
+        .all()
+    ).toEqual([{ username: 'grace' }]);
+  });
+
+  test('a cursor returns only what changed, and everyone who has a status', () => {
+    const { s, org } = oneOrg();
+    s.setStatus('ada', 'YWRh', 10);
+    s.setStatus('grace', 'Z3JhY2U=', 11);
+    const { cursor } = s.statusesSince(org, 0, 11);
+    expect(cursor).toBe(11);
+    s.setStatus('ada', 'YWdhaW4=', 12);
+    expect(s.statusesSince(org, cursor, 12)).toEqual({
+      cursor: 12,
+      boards: ['ada', 'grace'],
+      statuses: { ada: { sealed: 'YWdhaW4=', receivedAt: 12 } },
+    });
+  });
+
+  test("one org's page never names another org's board", () => {
+    const { s, org } = oneOrg();
+    const other = s.orgs.create(2).id;
+    s.registerBoard('linus', other);
+    s.setStatus('ada', 'YWRh', 10);
+    s.setStatus('linus', 'bGludXM=', 11);
+    expect(s.statusesSince(org, 0, 11)).toEqual({
+      cursor: 10,
+      boards: ['ada'],
+      statuses: { ada: { sealed: 'YWRh', receivedAt: 10 } },
+    });
+    expect(s.statusesSince(other, 0, 11).boards).toEqual(['linus']);
+  });
+
+  test('a status goes with its board, so a name moving org takes nothing along', () => {
+    const { s, org } = oneOrg();
+    const other = s.orgs.create(2).id;
+    s.setStatus('ada', 'YWRh', 10);
+    s.deleteBoard('ada');
+    s.registerBoard('ada', other);
+    expect(s.statusesSince(org, 0, 10).boards).toEqual([]);
+    expect(s.statusesSince(other, 0, 10).boards).toEqual([]);
+  });
+
+  test('a status for a board deleted mid-request is not kept for the name', () => {
+    const { s, org } = oneOrg();
+    s.deleteBoard('ada');
+    s.setStatus('ada', 'YWRh', 10);
+    s.registerBoard('ada', org);
+    expect(s.statusesSince(org, 0, 10).boards).toEqual([]);
   });
 });
