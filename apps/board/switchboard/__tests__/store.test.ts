@@ -377,4 +377,23 @@ describe('board status', () => {
     s.registerBoard('ada', org);
     expect(s.statusesSince(org, 0, 10).boards).toEqual([]);
   });
+
+  test('a row left by a relay that deleted the board without knowing statuses is not inherited', () => {
+    const db = new Database(':memory:');
+    const s = new SwitchboardStore(db);
+    const org = s.orgs.create(1).id;
+    const other = s.orgs.create(2).id;
+    s.registerBoard('ada', org);
+    s.setStatus('ada', 'YWRh', 10);
+    db.run(`DELETE FROM boards WHERE username = 'ada'`);
+    s.registerBoard('ada', other);
+    expect(s.statusesSince(other, 0, 10).boards).toEqual([]);
+  });
+
+  test('a token reissue keeps the status', () => {
+    const { s, org } = oneOrg();
+    s.setStatus('ada', 'YWRh', 10);
+    s.registerBoard('ada', org);
+    expect(s.statusesSince(org, 0, 10).boards).toEqual(['ada']);
+  });
 });

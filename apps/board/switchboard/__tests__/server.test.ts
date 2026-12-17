@@ -1151,6 +1151,7 @@ describe('board status', () => {
     return {
       ...r,
       orgToken: a.token,
+      orgB: b,
       ada: await register(r.call, a.token, 'ada'),
       grace: await register(r.call, a.token, 'grace'),
       linus: await register(r.call, b.token, 'linus'),
@@ -1161,6 +1162,24 @@ describe('board status', () => {
     token: string | undefined,
     body: unknown
   ) => call('/status', { method: 'PUT', token, body });
+  const raw = (store: SwitchboardStore, token: string, body: BodyInit) => {
+    const db = new Database(':memory:');
+    const handler = makeFetchHandler(
+      store,
+      ADMIN,
+      () => 1000,
+      new TeamInviteStore(db),
+      new TelemetryStore(db),
+      null
+    );
+    return handler(
+      new Request('http://x/status', {
+        method: 'PUT',
+        headers: { authorization: `Bearer ${token}` },
+        body,
+      })
+    );
+  };
   const page = async (
     call: ReturnType<typeof setup>['call'],
     token: string,
@@ -1220,26 +1239,29 @@ describe('board status', () => {
 
   test('invalid JSON and a since that is not a number are 400; POST is 405', async () => {
     const { store, call, ada } = await relay();
-    const handler = makeFetchHandler(
-      store,
-      ADMIN,
-      () => 1000,
-      new TeamInviteStore(new Database(':memory:')),
-      new TelemetryStore(new Database(':memory:')),
-      null
-    );
-    const res = await handler(
-      new Request('http://x/status', {
-        method: 'PUT',
-        headers: { authorization: `Bearer ${ada}` },
-        body: '{"sealed":',
-      })
-    );
+    const res = await raw(store, ada, '{"sealed":');
     expect(res.status).toBe(400);
     expect((await call('/status?since=soon', { token: ada })).status).toBe(400);
     expect(
       (await call('/status', { token: ada, body: { sealed: 'YWRh' } })).status
     ).toBe(405);
+  });
+
+  test('a body still arriving when its board is deleted is refused, so it never lands on a board of another org', async () => {
+    const { store, call, orgB, ada, linus } = await relay();
+    let send!: ReadableStreamDefaultController<Uint8Array>;
+    const body = new ReadableStream<Uint8Array>({
+      start: c => void (send = c),
+    });
+    const pending = raw(store, ada, body);
+    send.enqueue(new TextEncoder().encode('{"sealed":'));
+    await Bun.sleep(0);
+    store.deleteBoard('ada');
+    await register(call, orgB.token, 'ada');
+    send.enqueue(new TextEncoder().encode('"YWRh"}'));
+    send.close();
+    expect((await pending).status).toBe(401);
+    expect(await page(call, linus)).toMatchObject({ boards: [] });
   });
 
   test('no token, the master and an org token are 401', async () => {

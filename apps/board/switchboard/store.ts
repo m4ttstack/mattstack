@@ -142,6 +142,8 @@ export class SwitchboardStore {
     const now = Date.now();
     this.db.transaction(() => {
       const org = this.writeOrg(canonical, orgId, now);
+      // A relay rolled back past statuses deletes a board and leaves its row.
+      if (this.boardOrg(canonical) === null) this.clearStatus(canonical);
       this.db.run(
         `INSERT INTO boards (username, token_hash, created_at, org_id) VALUES (?, ?, ?, ?)
          ON CONFLICT(username) DO UPDATE SET token_hash = excluded.token_hash`,

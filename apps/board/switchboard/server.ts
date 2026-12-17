@@ -418,7 +418,7 @@ export function makeFetchHandler(
 
     const token = bearer(req);
     const username = token ? store.authBoard(token) : null;
-    if (!username) return unauthorized();
+    if (!token || !username) return unauthorized();
 
     const support = await supportRoutes(req, pathname, username);
     if (support) return support;
@@ -458,6 +458,9 @@ export function makeFetchHandler(
         return new Response('expected { sealed: <base64> } up to 64 KB', {
           status: 400,
         });
+      // The name may have moved to another org's board while the body arrived,
+      // and a moved or reissued board has a new token.
+      if (store.authBoard(token) !== username) return unauthorized();
       store.setStatus(username, sealed, stamp());
       return json(200, { ok: true });
     }
