@@ -107,8 +107,8 @@
   Run: `bun run cli.ts settings schema lock && (cd packages/rt-client && bun run build)`
   Expected: `schema.lock.json` gains only `board.shareClaudeUsage`.
 - [ ] **Step 7: Run**
-  Run: `bun test lib/usage-limits packages/rt-client/src/settings lib/daemon/handlers/__tests__ && bun test apps/console/src/app/settings/groups.test.ts; bun run typecheck`
-  Expected: PASS and a clean typecheck. If the console test needs its own runner, use `bun run console:test`.
+  Run: `bun test lib/usage-limits packages/rt-client/src/settings lib/daemon/handlers/__tests__ && bun run console:test && bun run typecheck`
+  Expected: PASS and a clean typecheck.
 - [ ] **Step 8: Commit** `daemon: usage:level and the board.shareClaudeUsage setting`
 
 ### Task 3: The peer tick sends and reads statuses
