@@ -123,6 +123,7 @@ test("every suite the spec names has steps", () => {
 
 test("the split wordmark is redrawn to spell the new name, keeping its tags and the space before it", () => {
   expect(redrawWordmark("<span>matt<em>stack</em></span>", "Zinnober")).toBe("<span>Zinn<em>ober</em></span>");
+  expect(redrawWordmark("<b>matt<em>stack</em></b><h1>matt<em>stack</em></h1>", "Zinnober")).toBe("<b>Zinn<em>ober</em></b><h1>Zinn<em>ober</em></h1>");
   expect(redrawWordmark(">\n        matt<span>stack</span>\n", "Abc")).toBe(">\n        Ab<span>c</span>\n");
   expect(redrawWordmark("<p>no wordmark</p>", "Zinnober")).toBe("<p>no wordmark</p>");
 });

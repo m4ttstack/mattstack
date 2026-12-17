@@ -89,9 +89,8 @@ test("the built pages name the brand, and no other name outside asset paths", ()
       for (const repo of [brand.repo.name, ...(brand.previousRepos ?? [])]) prose = prose.replaceAll(`${brand.repo.owner}/${repo}`, "");
       for (const name of others) assert.doesNotMatch(prose, new RegExp(name, "i"), `${page} names ${name}`);
     }
-    const cap = brand.displayName.charAt(0).toUpperCase() + brand.displayName.slice(1);
     const index = readFileSync(join(out, "index.html"), "utf8");
-    assert.ok(index.includes(`${cap} apps run alongside yours at .mattstack`), "the deck card opens with the capitalized name");
+    assert.ok(index.includes(`Apps from ${brand.displayName} run alongside yours`), "the deck card names the brand");
   } finally {
     rmSync(out, { recursive: true, force: true });
   }

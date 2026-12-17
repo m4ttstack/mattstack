@@ -7,4 +7,4 @@ export const WORDMARK_FILES = [
 ];
 
 /** `>` and its spacing, the first half, the tag, the second half. */
-export const WORDMARK = /(>\s*)([A-Za-z]+)<(em|span)>([A-Za-z]+)<\/\3>/;
+export const WORDMARK = /(>\s*)([A-Za-z]+)<(em|span)>([A-Za-z]+)<\/\3>/g;
