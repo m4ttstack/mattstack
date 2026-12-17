@@ -108,8 +108,8 @@ deletes it with the board. The board's 60
 second peer tick starts an exchange that sends when its levels or the
 recipients change, and every hour otherwise, so a teammate with a new roster
 key waits an hour at most. The tick never waits for the exchange, so a slow one
-holds up no asks. An older relay answers 404, and the board stops trying until
-it restarts, as it does for `/boards/self/asks`.
+holds up no asks. An older relay answers 404, and the board leaves it alone for
+an hour before it tries again, so it notices when the relay is updated.
 
 **On this Mac.** The board's page data can be opened through a public tunnel,
 so statuses go only into a local request's answer. They are not given to team

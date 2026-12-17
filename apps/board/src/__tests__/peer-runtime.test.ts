@@ -677,7 +677,29 @@ describe('makePeering: room statuses', () => {
     h.p.stop();
   });
 
-  test('an older relay is told once, logged once, and tried again only at the next start', async () => {
+  test('an older relay is asked again each hour, so an update is noticed without a restart', async () => {
+    const h = harness();
+    h.state.answer = 'unsupported';
+    h.p.start('http://relay', 't');
+    await h.tick();
+    h.state.now += HOUR - 1;
+    await h.tick();
+    expect(h.calls).toEqual(['put box1']);
+    h.state.now += 1;
+    await h.tick();
+    expect(h.calls).toEqual(['put box1', 'put box2']);
+    expect(h.logs.filter(l => l.includes('update the relay'))).toHaveLength(1);
+    h.state.now += HOUR;
+    h.state.answer = 'ok';
+    h.state.page = page(5, ['grace'], { grace: 'g1' });
+    await h.tick();
+    await h.tick();
+    expect(h.sent()).toEqual(['put box1', 'put box2', 'put box3']);
+    expect(h.p.current()!.statuses()).toEqual({ grace: { sealed: 'g1' } });
+    h.p.stop();
+  });
+
+  test('an older relay is told once, logged once, and tried again at the next start', async () => {
     const h = harness();
     h.state.answer = 'unsupported';
     h.p.start('http://relay', 't');

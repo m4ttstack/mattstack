@@ -3,6 +3,8 @@ import { ROOM_STATUS_TTL_MS, type RoomStatus } from './room-status.ts';
 
 /** Also how long a teammate whose roster key is new waits to read it. */
 const RESEND_MS = 60 * 60_000;
+/** How long a relay with no status route is left alone. */
+const UNSUPPORTED_RETRY_MS = 60 * 60_000;
 
 /** A teammate's status as it arrived. */
 export interface SealedStatus {
@@ -41,7 +43,8 @@ export function createRoomExchange(deps: {
   let cleared = false;
   // True at a start: the last run may have left one there.
   let usageOut = true;
-  let unsupported = false;
+  let unsupportedAt: number | null = null;
+  let toldUnsupported = false;
   let cursor = 0;
   let fetchedAt = 0;
   let held = new Map<string, SealedStatus>();
@@ -49,10 +52,12 @@ export function createRoomExchange(deps: {
 
   function took(answer: 'ok' | 'unsupported' | 'failed'): boolean {
     if (answer === 'unsupported') {
-      unsupported = true;
-      deps.log(
-        'peer: this switchboard cannot carry room statuses; update the relay'
-      );
+      unsupportedAt = deps.now();
+      if (!toldUnsupported)
+        deps.log(
+          'peer: this switchboard cannot carry room statuses; update the relay'
+        );
+      toldUnsupported = true;
     }
     return answer === 'ok';
   }
@@ -115,7 +120,7 @@ export function createRoomExchange(deps: {
       // The error's own words could carry the status.
       deps.log('peer: could not work out or send the room status');
     }
-    if (!unsupported) await fetchOthers();
+    if (unsupportedAt === null) await fetchOthers();
   }
 
   return {
@@ -123,7 +128,13 @@ export function createRoomExchange(deps: {
         call made while one is running does not start another. */
     begin(fresh: readonly string[] | null): void {
       if (fresh) enrolled = fresh;
-      if (unsupported || running) return;
+      if (running) return;
+      if (
+        unsupportedAt !== null &&
+        deps.now() - unsupportedAt < UNSUPPORTED_RETRY_MS
+      )
+        return;
+      unsupportedAt = null;
       running = exchange().finally(() => {
         running = null;
       });
