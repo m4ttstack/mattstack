@@ -223,6 +223,16 @@ describe("over real sign-ins", () => {
       for (const plan of ["max", "pro", undefined]) expect(await byToken(plan)).toEqual({ level: 1, company: false });
     });
 
+    test("a configured account leaves the signed-in one's token alone", async () => {
+      let tokenRead = false;
+      const deps: Partial<ReadDeps> = {
+        readClaudeCredentials: async () => { tokenRead = true; return { ok: false, problem: "no OAuth token found" }; },
+      };
+      signIn(slotDir("1-ada"), WORK);
+      expect(await read([row(1, "org-work", 80)], { configured: "1", signedInOrg: "org-me", deps })).toEqual({ level: 2, company: true });
+      expect(tokenRead).toBe(false);
+    });
+
     test("nobody to read is null, and nobody because a source failed is an error, so the last level stays", async () => {
       expect(await read([row(1, "org-work", 10)], { configured: "9" })).toBeNull();
       expect(await read([row(1, "org-work", null)], { configured: "1" })).toBeNull();

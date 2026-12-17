@@ -78,9 +78,12 @@ export async function readAgentLevel(
   deps: ReadDeps & { configured: () => string | undefined; home: string; configDirs: () => string[]; account: string },
 ): Promise<AgentLevel | null> {
   const configured = deps.configured();
-  const { known, problems } = await readKnownAccounts(deps);
-  const signedIn = await deps.readClaudeAccount();
-  if (!configured && signedIn && signInKey(signedIn.email, signedIn.orgUuid) !== deps.account)
+  // Only cswap's accounts can match a configured one, so the signed-in account's
+  // token is not used for it.
+  const readClaudeAccount = configured ? async () => null : deps.readClaudeAccount;
+  const { known, problems } = await readKnownAccounts({ ...deps, readClaudeAccount });
+  const signedIn = await readClaudeAccount();
+  if (signedIn && signInKey(signedIn.email, signedIn.orgUuid) !== deps.account)
     throw new Error("the sign-in changed during the read");
   const account = pickAccount(known, { configured, signedIn });
   if (!account?.limits) {
