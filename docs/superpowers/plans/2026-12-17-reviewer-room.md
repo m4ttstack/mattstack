@@ -81,9 +81,9 @@
   - `sharingOf(r: { value: boolean; provenance: { scope: string }[] }): Sharing`
   - `isCompanyPlan(orgType: string | null): boolean`
   - `levelForPct(pct: number): UsageLevel`
-  - `levelOf(usage: AccountUsage): UsageLevel | null`
-  - `pickAccount(accounts: AccountUsage[], want: { configured?: string; aliases: PaneAccount[]; signedIn: { email: string; orgUuid?: string } | null }): AccountUsage | null`
-  - `createUsageLevel(deps: { read: () => Promise<{ level: UsageLevel; company: boolean } | null>; sharing: () => Sharing; account: () => string | undefined; now: () => number; warn: (message: string) => void }): () => UsageLevel | null`
+  - `levelOf(limits: UsageLimit[]): UsageLevel | null`
+  - `pickAccount(known: KnownAccount[], want: { configured?: string; signedIn: { email: string; orgUuid?: string } | null }): KnownAccount | null`
+  - `createUsageLevel(deps: { read: () => Promise<{ level: UsageLevel; company: boolean } | null>; sharing: () => Sharing; account: () => string; now: () => number; warn: (message: string) => void }): () => UsageLevel | null`
 - Produces: socket command `"usage:level"`, payload `Record<string, never>`, data `{ level: 1 | 2 | 3 | 4 | null }`, where null also means "may not be shared"; rt-client `usageLevel(o?: RtClientOptions)`
 - Produces: setting `board.shareClaudeUsage`
 
@@ -109,7 +109,7 @@
 - [ ] **Step 5: Run to verify they fail**
   Run: `bun test lib/usage-limits/__tests__/level.test.ts packages/rt-client/src/settings/__tests__/registry.test.ts`
   Expected: FAIL, module not found and unknown key.
-- [ ] **Step 6: Implement.** `read` runs `readAccountUsage(realReadDeps)`, `realReadDeps.readClaudeAccount()` and, only when `board.agent.account` is set, `listCswapAccounts()`. The plan comes from `readAccount` with an empty `env`: on the `cswapConfigDirs` folder starting `<slot>-` for a cswap account, else on the home. When its `label` is not the picked account's email, the plan is unknown, so not a company one. Setting description: "Whether this board shares how much Claude usage is left on the account its agents run on, as a level from 1 to 4 and never a number or an amount. Teammates see it in the review picker. Off unless an org, a team or you turn it on. An org or team shares company Claude plans only; a personal plan is shared only when you turn this on yourself."
+- [ ] **Step 6: Implement.** `read` runs `readKnownAccounts(realReadDeps)`, which lists every account, those without usage included, and `realReadDeps.readClaudeAccount()`. The account is `board.agent.account`, else `agent.claude.account`, else the signed-in one; an empty `board.agent.account` stops the fallback. The plan comes from `readAccount` with an empty `env`: on the `cswapConfigDirs` folder starting `<slot>-`, then on the home. It counts only when that sign-in's email and org both equal the picked account's and the org is not empty; otherwise the plan is unknown, so not a company one. Setting description: "Whether this board shares how much Claude usage is left on the account its agents run on, as a level from 1 to 4 and never a number or an amount. Teammates see it in the review picker. Off unless an org, a team or you turn it on. An org or team shares company Claude plans only; a personal plan is shared only when you turn this on yourself."
 - [ ] **Step 7: Regenerate and build**
   Run: `bun run cli.ts settings schema lock && (cd packages/rt-client && bun run build)`
   Expected: `schema.lock.json` gains only `board.shareClaudeUsage`.

@@ -56,8 +56,9 @@ not reviewed yet. One MR counts once. An MR they commented on is waiting on
 its author and does not count.
 
 **Claude usage.** A new daemon command returns only a level, taken from the
-limit closest to running out on the account in `board.agent.account`, or the
-signed-in account when that is unset. It looks at monthly spend and the
+limit closest to running out on the account the board's agents launch on:
+`board.agent.account`, else `agent.claude.account`, else the signed-in
+account. An empty `board.agent.account` means the signed-in account. It looks at monthly spend and the
 5-hour and weekly limits, and skips limits on a single model. It reuses
 `lib/usage-limits/read.ts` and caches for 15 minutes. If the account cannot be
 matched or read, usage is left out; it never falls back to another account.
@@ -72,8 +73,10 @@ turning it off replaces the shared status on the next tick. The reviews level
 is always sent by a peered board.
 
 **Personal accounts.** An org or team can only turn sharing on for company
-Claude plans (`claude_team`, `claude_enterprise`). A personal plan, or one rt
-cannot identify, is shared only when the person turned the setting on
+Claude plans (`claude_team`, `claude_enterprise`). One email can hold a work and
+a personal account, so the plan counts only when a Claude folder is signed in
+to the same email and the same org as the account whose usage was read. A
+personal plan, or one rt cannot identify, is shared only when the person turned the setting on
 themselves. The daemon decides this, so a level that may not be shared never
 reaches the board.
 
@@ -112,7 +115,7 @@ plans and only as a level.
 ## Order of work
 
 1. Relay route and storage, deployed before the app release. Older boards
-   ignore the new field.
+   never call the route.
 2. The daemon usage level and the setting.
 3. The board's count and reporting.
 4. The icon: mocked, then built live with Matt.
