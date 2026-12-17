@@ -148,7 +148,10 @@ describe('the sealed reader', () => {
   test('a peek answers what is already open and never asks for more', async () => {
     let opens = 0;
     const reader = createSealedReader({
-      open: async () => (opens++, { ok: true, fields: { title: 'hi' } }),
+      open: async () => (
+        opens++,
+        { ok: true, data: { ok: true, fields: { title: 'hi' } } }
+      ),
       changed: () => {},
       now: () => 0,
     });
