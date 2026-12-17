@@ -1,0 +1,100 @@
+# Who has room to review
+
+## Why
+
+Picking someone in "request review from…" is a guess: nothing shows who is
+already buried in reviews or nearly out of Claude usage.
+
+## Goal
+
+Each person in the picker gets one small icon for how much room they have.
+No numbers or words in the row. Hovering the icon says why.
+
+Not goals: ranking or hiding people, blocking an ask, showing a teammate's
+usage percentage or spend, changing the picker's order, or the multi-row
+teammates-only list. Marking who knows the code is a separate, later change.
+
+## What you see
+
+| Icon | Meaning | Reviews on their plate |
+|---|---|---|
+| full | plenty of room | 0 or 1 |
+| half | some room | 2 or 3 |
+| low | little room | 4 or more |
+| none | their board has not reported in 24 hours | unknown |
+
+Shared Claude usage feeds the same icon: under 50% used is full, 50 to 80%
+is half, over 80% is low. The icon shows the lower of the two levels.
+
+Hover lists the reasons in words, such as "busy with reviews" and "low on
+Claude usage". Keyboard focus on the row shows the same text, and the row's
+accessible name includes it. Someone who does not share usage gets the icon
+from reviews alone, and the hover says nothing about usage.
+
+The icon's look is settled with Matt in a mock, in both colour schemes,
+before it is built.
+
+## Approaches
+
+1. **Each board reports its own level to the switchboard (picked).** Counts
+   are right across teams. It needs a relay deploy, and a person's icon
+   appears once their Mac is updated.
+2. **The asking board counts, and only usage is shared.** Works without
+   teammates updating, but a board only knows the MRs it tracks, so people on
+   other teams would look free when they are not.
+3. **Boards message each other.** No relay change, but every change goes to
+   every person and queues up for boards that are offline.
+
+## How it works
+
+**Reviews on a plate.** A person's own board counts distinct open, non-draft
+MRs by others where any of these holds: a review is queued or running, an
+ask is waiting for their go-ahead, or they are an assigned reviewer who has
+not reviewed yet. One MR counts once. An MR they commented on is waiting on
+its author and does not count.
+
+**Claude usage.** A new daemon command returns only a level, taken from the
+limit closest to running out on the account in `board.agent.account`, or the
+signed-in account when that is unset. It reuses `lib/usage-limits/read.ts`
+and caches for 15 minutes. If the account cannot be matched or read, usage
+is left out; it never falls back to another account.
+
+**Sharing.** A new user setting, `board.shareClaudeUsage`, is off by
+default. While it is off the board neither reads nor sends usage, and
+turning it off clears the shared level on the next tick. The reviews level
+is always sent by a peered board.
+
+**Relay.** `PUT /boards/self/status` takes `{ reviews, usage? }`, each one of
+`plenty`, `some` or `low`. The relay keeps the latest per board with its own
+clock, replaces it whole on each write, and deletes it with the board.
+`GET /peers` adds a `status` map, limited to the caller's org. The board's
+60 second peer tick sends on change and at least hourly. An older relay
+answers 404, and the board stops trying until it restarts, as it does for
+`/boards/self/asks`.
+
+**Privacy.** Only the levels leave a Mac. The relay can read them, so they go
+in the Privacy table in `apps/board/docs/peer-boards.md`. They are fixed
+words, not text a person wrote, so they are not sealed.
+
+## Order of work
+
+1. Relay route and storage, deployed before the app release. Older boards
+   ignore the new field.
+2. The daemon usage level and the setting.
+3. The board's count and reporting.
+4. The icon: mocked, then built live with Matt.
+
+## Tests
+
+- Counting: each source, one MR in several sources, drafts, own MRs, MRs
+  already commented on.
+- Levels: both sides of every threshold, and the lower one winning.
+- Usage: off by default, cleared when turned off, left out when the account
+  cannot be matched.
+- Relay: another org's status is never returned; unknown words are refused.
+- Picker: no icon for a missing or day-old status, and asking still works.
+
+## My calls, easy to change
+
+The thresholds, the 24 hour cutoff, usage being off by default, and the
+reviews level always being shared.
