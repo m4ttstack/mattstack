@@ -45,7 +45,7 @@ export interface WorktreeEntry {
 // surfaced as 5-minute "checkout failed" provisions with no reason.
 const NO_HOOKS = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"];
 
-const DEFAULT_TIMEOUT_MS = 60_000;
+export const DEFAULT_TIMEOUT_MS = 60_000;
 
 /** Checkout/merge/stash on a large tree can legitimately exceed a minute; a
  *  60s SIGKILL leaves the working tree half-switched. Match fetch/worktree-add. */
@@ -97,8 +97,8 @@ export async function currentBranchAsync(cwd: string): Promise<string | null> {
  * files are gone when ignored files remain in it. Every check for a clean
  * tree reads through here, or rt holds a clean tree as dirty.
  */
-export async function readStatusAsync(cwd: string): Promise<GitResult> {
-  return runGit(cwd, ["-c", "core.untrackedCache=false", "status", "--porcelain"], { timeoutMs: MUTATING_TIMEOUT_MS });
+export async function readStatusAsync(cwd: string, opts: { timeoutMs?: number } = {}): Promise<GitResult> {
+  return runGit(cwd, ["-c", "core.untrackedCache=false", "status", "--porcelain"], { timeoutMs: opts.timeoutMs ?? MUTATING_TIMEOUT_MS });
 }
 
 export async function statusPorcelainAsync(cwd: string): Promise<string> {
