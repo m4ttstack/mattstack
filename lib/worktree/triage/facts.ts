@@ -10,6 +10,9 @@ import { loadRegistry, type TreeRecord } from "../registry.ts";
 import { dirtHash } from "./fingerprint.ts";
 import { triageRow, type BrokenKind, type TriageFacts, type TriageHold, type TriageRow } from "./verdict.ts";
 
+/** Each tree costs about ten git launches, so one at a time a full pool outlasts every caller's wait. */
+const TRIAGE_CONCURRENCY = 6;
+
 export interface TriageDeps {
   cacheEntries: Record<string, any>;
   jobTreeHold: (rec: TreeRecord) => string | null;
@@ -89,7 +92,9 @@ async function unpushedCount(path: string, branch: string | null, defaultRef: st
   return r.exitCode === 0 && Number.isFinite(n) ? n : ahead;
 }
 
-export async function collectFacts(repo: string, repoPath: string, rec: TreeRecord, deps: TriageDeps): Promise<TriageFacts> {
+export async function collectFacts(
+  repo: string, repoPath: string, rec: TreeRecord, deps: TriageDeps, junk?: string[],
+): Promise<TriageFacts> {
   const entry = cacheEntry(repo, rec.branch, deps.cacheEntries);
   const mrRaw = entry?.mr ?? null;
   // MRInfo (lib/enrich.ts, MRDashboardProps & {sha}) carries no merged/closed
@@ -105,8 +110,7 @@ export async function collectFacts(repo: string, repoPath: string, rec: TreeReco
       containment: "none", dirt: empty, fingerprint: { headSha: "", dirtHash: dirtHash([]), mrState: mr?.state ?? null }, kept: rec.kept ?? null, hold: null,
     };
   }
-  const cfg = await loadWorktreeRepoConfig(repo, repoPath);
-  const dirt = await classifyDirtForTriage(rec.path, cfg.junk);
+  const dirt = await classifyDirtForTriage(rec.path, junk ?? (await loadWorktreeRepoConfig(repo, repoPath)).junk);
   const fetch = deps.fetch ? (sha: string) => deps.fetch!(rec.path, sha) : undefined;
   const containment = await containmentOf(rec.path, rec.branch, mrRaw ? { state: mrRaw.state, sha: mrRaw.sha } : null, fetch);
   const remoteBranchExists = rec.branch ? await remoteRefExists(rec.path, rec.branch) : false;
@@ -126,16 +130,24 @@ export async function collectFacts(repo: string, repoPath: string, rec: TreeReco
  * damage, and a broken row offers Remove.
  */
 export async function triageRepo(repo: string, repoPath: string, deps: TriageDeps): Promise<TriageRow[]> {
-  const rows: TriageRow[] = [];
-  for (const rec of loadRegistry(repo)) {
-    if (rec.kind !== "ephemeral") continue;
-    try {
-      const mrState = cacheEntry(repo, rec.branch, deps.cacheEntries)?.mr?.state ?? null;
-      if (!isStuck(rec, mrState, brokenKind(rec) !== null)) continue;
-      rows.push(triageRow(await collectFacts(repo, repoPath, rec, deps)));
-    } catch (err) {
-      deps.log?.warn({ err, repo, tree: rec.name }, "worktree:triage: tree unreadable, left out");
+  const trees = loadRegistry(repo).filter((rec) => rec.kind === "ephemeral");
+  if (trees.length === 0) return [];
+  const { junk } = await loadWorktreeRepoConfig(repo, repoPath);
+  const rows: Array<TriageRow | null> = trees.map(() => null);
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (next < trees.length) {
+      const i = next++;
+      const rec = trees[i]!;
+      try {
+        const mrState = cacheEntry(repo, rec.branch, deps.cacheEntries)?.mr?.state ?? null;
+        if (!isStuck(rec, mrState, brokenKind(rec) !== null)) continue;
+        rows[i] = triageRow(await collectFacts(repo, repoPath, rec, deps, junk));
+      } catch (err) {
+        deps.log?.warn({ err, repo, tree: rec.name }, "worktree:triage: tree unreadable, left out");
+      }
     }
-  }
-  return rows;
+  };
+  await Promise.all(Array.from({ length: Math.min(TRIAGE_CONCURRENCY, trees.length) }, worker));
+  return rows.filter((r): r is TriageRow => r !== null);
 }

@@ -9,6 +9,7 @@ import { deriveRepoIdentity } from "../../../settings/identity.ts";
 import { closeStateDb } from "../../../state/index.ts";
 import { createTree } from "../../../worktree/create.ts";
 import { headSha } from "../../../worktree/git-async.ts";
+import { poolProblems } from "../../../worktree/pool-health.ts";
 import { loadRegistry, saveRegistry } from "../../../worktree/registry.ts";
 import { freshenRepo } from "../freshen.ts";
 
@@ -240,6 +241,24 @@ describe("freshen.ts: freshenRepo", () => {
     expect(readFileSync(join(repo, "gen", "left", "b.txt"), "utf8")).toBe("leftover\n");
     expect(stashList(repo)).toBe("");
   });
+
+  test("a spare tree on rewritten history is reported with the reason, and a good refresh clears it", async () => {
+    saveRegistry(repoName, [
+      { name: "golden", path: repo, kind: "golden", state: "on-deck", branch: "main", createdAt: new Date().toISOString() },
+    ]);
+    const old = await headSha(repo);
+    sh(`git ${GIT_ID} commit -q --allow-empty -m "history that was rewritten away"`, repo);
+    pushFile(cloneOrigin(repo), "feature.txt", "hi\n");
+
+    for (let i = 0; i < 3; i++) await freshenRepo({ repoName, repoPath: repo, emit: () => {}, log: fakeLog() }, { only: "golden" });
+    expect(poolProblems(repoName)).toMatchObject([
+      { tree: "golden", failures: 3, reason: "could not move forward to origin/main: Not possible to fast-forward, aborting." },
+    ]);
+
+    sh(`git reset -q --hard ${old}`, repo);
+    await freshenRepo({ repoName, repoPath: repo, emit: () => {}, log: fakeLog() }, { only: "golden" });
+    expect(poolProblems(repoName)).toEqual([]);
+  }, 60_000);
 
   test("a spare tree whose stash reapply conflicts is reset, with the stash kept", async () => {
     seedTracked();

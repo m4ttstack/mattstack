@@ -12,6 +12,7 @@ import {
   type TreeRecord,
 } from "../../worktree/registry.ts";
 import { patchTree } from "../../worktree/patch.ts";
+import { clearPoolFailure, recordPoolFailure, treeSubject } from "../../worktree/pool-health.ts";
 import {
   findDesktopStashAsync,
   gitOk,
@@ -112,7 +113,8 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
   // that may not have completed (a stash, a fast-forward, a ready step); a
   // failure that never touched the tree (the fetch, or a stash push that
   // left it untouched) leaves the donor fit and must not set it.
-  const fail = (inconsistent: boolean): void => {
+  const fail = (inconsistent: boolean, what: string, output = ""): void => {
+    recordPoolFailure(repoName, treeSubject(rec.name), what, output);
     const failures = (rec.retryFailures ?? 0) + 1;
     const backoffMs = backoffDelayMs(failures);
     patchTree(repoName, rec.path, (r) => {
@@ -177,7 +179,7 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
   });
   if (fetchResult.exitCode !== 0) {
     log.warn({ ...fields, output: fetchResult.stderr.trim() }, "freshen: fetch failed");
-    fail(false);
+    fail(false, `could not fetch ${defaultBranchName}`, fetchResult.stderr);
     return false;
   }
 
@@ -194,11 +196,11 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
     const kept = await findDesktopStashAsync(rec.path, label);
     if (!kept) {
       log.warn(fields, "freshen: spare tree has conflicted files and no rt stash holds its changes; leaving it for a person");
-      fail(true);
+      fail(true, "it has conflicted files and no saved copy of them");
       return false;
     }
     if (!(await clearConflictedPop(kept.name))) {
-      fail(true);
+      fail(true, "could not clear conflicted files left by an earlier refresh");
       return false;
     }
   }
@@ -252,7 +254,7 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
         { ...fields, output: push.stderr.trim() },
         "freshen: stash push failed; leaving tree and stash untouched",
       );
-      fail(false);
+      fail(false, "could not set its leftover files aside", push.stderr);
       return false;
     }
     // A resolved marker is required before any pop ... a positional index
@@ -264,7 +266,7 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
         { ...fields },
         "freshen: stash push succeeded but its marker could not be resolved; aborting without a pop",
       );
-      fail(true);
+      fail(true, "set its leftover files aside but could not find them again");
       return false;
     }
     stashName = resolved.name;
@@ -275,7 +277,7 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
     if (after.exitCode !== 0 || after.stdout.trim().length > 0) {
       log.warn({ ...fields }, "freshen: stash did not clear the worktree; aborting");
       await popStash();
-      fail(true);
+      fail(true, "its leftover files would not clear");
       return false;
     }
   }
@@ -284,11 +286,11 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
   if (ff.exitCode !== 0) {
     log.warn({ ...fields, defaultRef, output: ff.stderr.trim() }, "freshen: fast-forward failed");
     await popStash();
-    fail(true);
+    fail(true, `could not move forward to ${defaultRef}`, ff.stderr);
     return false;
   }
   if (!(await popStash())) {
-    fail(true);
+    fail(true, "its leftover files clash with the latest changes");
     return false;
   }
 
@@ -311,7 +313,7 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
       },
       "freshen: ready step failed",
     );
-    fail(true);
+    fail(true, `setup step "${readyResult.failedStep}" failed`, readyResult.output);
     return false;
   }
 
@@ -323,6 +325,7 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
     delete r.treeMayBeInconsistent;
     if (newStamp) r.readyStamp = newStamp;
   });
+  clearPoolFailure(repoName, treeSubject(rec.name));
 
   emit("worktree:freshened", { repo: repoName, tree: rec.name, path: rec.path });
   log.debug?.(fields, `worktree ${rec.name} freshened`);

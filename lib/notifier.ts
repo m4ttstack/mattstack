@@ -108,6 +108,8 @@ const STALE_PORT_THRESHOLD_MS = 6 * 60 * 60 * 1000; // 6 hours
  */
 export const CHAT_NOTIFICATION_CATEGORY = "chat_mention";
 
+export const POOL_CATEGORY = "worktree_pool";
+
 export const NOTIFICATION_TYPES = [
   { key: "pipeline_failed",   label: "Pipeline failed",     description: "When a running pipeline fails" },
   { key: "pipeline_passed",   label: "Pipeline passed",     description: "When a running pipeline succeeds" },
@@ -126,6 +128,7 @@ export const NOTIFICATION_TYPES = [
   { key: "credential_health", label: "Credential health", description: "When an integration token is rejected or nearing expiry" },
   { key: "member_joined",     label: "Member joined",       description: "When someone you invited replies, so you can add their key to the team" },
   { key: "worktree_triage", label: "Worktree summary", description: "Once a day, when worktrees need a decision" },
+  { key: POOL_CATEGORY, label: "Worktree pool failing", description: "When spare worktrees can't be built or kept up to date" },
   { key: "setup_update", label: "Setup after an update", description: "When an update or a new team tool needs you" },
   { key: "usage_limit", label: "Claude usage limit", description: "When a Claude account's usage crosses a threshold in rt.notify.usageLimits" },
 ] as const;

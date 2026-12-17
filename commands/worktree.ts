@@ -24,6 +24,7 @@ import { changeMarker, repoLabelFull } from "../lib/repo-label.ts";
 import { loadWorktreeRepoConfig, inspectReadyGate, type ReadyStep } from "../lib/worktree/config.ts";
 import { explainError } from "../lib/explain-error.ts";
 import type { MergeCleanupGap } from "../lib/worktree/merge-cleanup-gap.ts";
+import type { PoolProblem } from "../lib/worktree/pool-health.ts";
 import { shellQuote } from "../lib/herdr-launch.ts";
 import { maybeOfferClaudeHook } from "./worktree-hook.ts";
 import { writeReadyApproval } from "../lib/worktree/ready-approval.ts";
@@ -888,15 +889,29 @@ export async function worktreeList(args: string[], _ctx: unknown): Promise<void>
 
 // ─── triage ──────────────────────────────────────────────────────────────────
 
+/** Several repos of stuck trees, each read with git, on a Mac that may be busy. */
+const TRIAGE_TIMEOUT_MS = 120_000;
+
+export function poolProblemBlocks(p: PoolProblem): Block[] {
+  const repo = repoLabel(p.repo);
+  const hint = `${p.failures} tries failed: ${p.reason}`;
+  if (p.tree === null) {
+    const what = p.building === "golden" ? "can't build golden, the copy new worktrees start from" : "can't build new worktrees";
+    return lineWithNext("warn", `${repo} ${what}`, hint);
+  }
+  return lineWithNext("warn", `${repo}/${p.tree} can't refresh`, hint, out.cmd(`rt worktree freshen ${shellQuote(p.tree)} --repo ${shellQuote(repoLabelFull(p.repo))}`));
+}
+
 export async function worktreeTriage(args: string[], _ctx: unknown): Promise<void> {
   const parsed = parseListArgs(args);
   const repoName = parsed.repoName ? await resolveRepo(parsed.json, parsed.repoName) : undefined;
-  const res = await queryDaemon("worktree:triage", repoName ? { repoName } : undefined);
+  const res = await queryDaemon("worktree:triage", repoName ? { repoName } : undefined, TRIAGE_TIMEOUT_MS);
   const ok = requireQueryResult(parsed.json, res);
   if (parsed.json) { out.json(ok.data, 2); return; }
-  const { rows, banners, counts } = ok.data as {
+  const { rows, banners, pool, counts } = ok.data as {
     rows: Array<Record<string, any>>;
     banners: MergeCleanupOffRow[];
+    pool?: PoolProblem[];
     counts: { needsDecision: number };
   };
   const header = counts.needsDecision === 1 ? "1 worktree needs a decision" : `${counts.needsDecision} worktrees need a decision`;
@@ -905,6 +920,7 @@ export async function worktreeTriage(args: string[], _ctx: unknown): Promise<voi
       header,
       undefined,
       ...(banners ?? []).flatMap(mergeCleanupOffBlocks),
+      ...(pool ?? []).flatMap(poolProblemBlocks),
       out.table(
         rows.map((r) => [
           out.strong(`${repoLabel(r.repo)}/${r.tree}`),

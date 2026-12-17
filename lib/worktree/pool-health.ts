@@ -1,0 +1,144 @@
+/**
+ * What keeps failing in a repo's worktree pool, kept so a person hears about
+ * it once and `rt worktree triage` can say why. The retry backoff lives with
+ * freshen and replenish; this only counts and remembers. It is stored, not
+ * held in memory, so a daemon restart neither forgets a failing pool nor
+ * warns about it twice.
+ */
+
+import { getKvValue, setKvValue } from "../state/index.ts";
+import { loadRegistry } from "./registry.ts";
+
+const NS = "worktree-pool-health";
+export const POOL_WARN_AFTER = 3;
+const REASON_MAX = 160;
+
+export const CREATE_SUBJECT = "create";
+export const GOLDEN_SUBJECT = "create:golden";
+const TREE_PREFIX = "tree:";
+export const treeSubject = (name: string): string => `${TREE_PREFIX}${name}`;
+
+interface Failure { failures: number; reason: string; since: string; warned?: boolean }
+type Failures = Record<string, Failure>;
+
+export interface PoolProblem {
+  repo: string;
+  /** The tree that cannot refresh; null when the problem is building one. */
+  tree: string | null;
+  building: "member" | "golden" | null;
+  failures: number;
+  reason: string;
+  since: string;
+}
+
+export interface PoolWarning { title: string; message: string }
+
+const OFFLINE =
+  /could not resolve host|temporary failure in name resolution|network is unreachable|no route to host|couldn't connect to server|connection timed out/i;
+
+/** The one line of git's or a step's output that says what went wrong. */
+export function failureLine(output: string): string {
+  const lines = output.split("\n").map((l) => l.trim()).filter((l) => l.length > 0 && !l.startsWith("hint:"));
+  const line = lines.find((l) => /^(fatal|error):/i.test(l)) ?? lines.at(-1) ?? "";
+  const text = line.replace(/^(fatal|error):\s*/i, "");
+  return text.length > REASON_MAX ? `${text.slice(0, REASON_MAX - 3)}...` : text;
+}
+
+function read(repo: string): Failures {
+  const raw = getKvValue<unknown>(NS, repo, {});
+  return raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Failures) : {};
+}
+
+/**
+ * Count one failure. `output` is what git or the step printed; a Mac that is
+ * offline is not a broken pool, so that failure is not counted.
+ */
+export function recordPoolFailure(repo: string, subject: string, what: string, output = ""): void {
+  if (OFFLINE.test(output)) return;
+  const all = read(repo);
+  const prior = all[subject];
+  const detail = failureLine(output);
+  all[subject] = {
+    failures: (prior?.failures ?? 0) + 1,
+    reason: detail ? `${what}: ${detail}` : what,
+    since: prior?.since ?? new Date().toISOString(),
+    ...(prior?.warned ? { warned: true } : {}),
+  };
+  setKvValue(NS, repo, all);
+}
+
+export function clearPoolFailure(repo: string, subject: string): void {
+  const all = read(repo);
+  if (!(subject in all)) return;
+  delete all[subject];
+  setKvValue(NS, repo, all);
+}
+
+/** A tree that was claimed or disposed is no longer the pool's problem. */
+function dropGoneTrees(repo: string): Failures {
+  const all = read(repo);
+  const pooled = new Set(
+    loadRegistry(repo).filter((t) => t.kind === "main" || t.state === "on-deck").map((t) => treeSubject(t.name)),
+  );
+  const gone = Object.keys(all).filter((s) => s.startsWith(TREE_PREFIX) && !pooled.has(s));
+  if (gone.length === 0) return all;
+  for (const s of gone) delete all[s];
+  setKvValue(NS, repo, all);
+  return all;
+}
+
+function problem(repo: string, subject: string, f: Failure): PoolProblem {
+  return {
+    repo,
+    tree: subject.startsWith(TREE_PREFIX) ? subject.slice(TREE_PREFIX.length) : null,
+    building: subject === CREATE_SUBJECT ? "member" : subject === GOLDEN_SUBJECT ? "golden" : null,
+    failures: f.failures,
+    reason: f.reason,
+    since: f.since,
+  };
+}
+
+export function poolProblems(repo: string): PoolProblem[] {
+  return Object.entries(dropGoneTrees(repo))
+    .filter(([, f]) => f.failures >= POOL_WARN_AFTER)
+    .map(([subject, f]) => problem(repo, subject, f));
+}
+
+function joinNames(names: string[]): string {
+  return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}
+
+const SEE_WHY = "Run rt worktree triage to see why.";
+
+/**
+ * The warnings this repo owes a person now, each given out once until its
+ * subject works again. Trees that cross the line together share one warning:
+ * they nearly always fail for the same reason.
+ */
+export function takePoolWarnings(repo: string, label: string): PoolWarning[] {
+  const all = dropGoneTrees(repo);
+  const due = Object.entries(all).filter(([, f]) => f.failures >= POOL_WARN_AFTER && !f.warned);
+  if (due.length === 0) return [];
+  for (const [, f] of due) f.warned = true;
+  setKvValue(NS, repo, all);
+
+  const problems = due.map(([subject, f]) => problem(repo, subject, f));
+  const out: PoolWarning[] = [];
+  const trees = problems.filter((p) => p.tree !== null);
+  if (trees.length === 1) {
+    out.push({ title: `${label}: ${trees[0]!.tree} can't refresh`, message: `${trees[0]!.failures} tries failed. ${SEE_WHY}` });
+  } else if (trees.length > 1) {
+    out.push({
+      title: `${label}: ${joinNames(trees.map((p) => p.tree!))} can't refresh`,
+      message: `At least ${Math.min(...trees.map((p) => p.failures))} tries failed for each. ${SEE_WHY}`,
+    });
+  }
+  for (const p of problems) {
+    if (!p.building) continue;
+    out.push({
+      title: p.building === "member" ? `${label}: can't build new worktrees` : `${label}: can't build golden, the copy new worktrees start from`,
+      message: `${p.failures} tries failed: ${p.reason.replace(/\.$/, "")}. ${SEE_WHY}`,
+    });
+  }
+  return out;
+}

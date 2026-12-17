@@ -316,6 +316,7 @@ export const NOTIFICATION_EVENTS = [
   "merge_conflicts", "needs_rebase", "merge_error", "new_comment", "stale_port",
   "evidence_batch_ready", "evidence_failed", "chat_mention", "credential_health", "member_joined",
   "worktree_triage",
+  "worktree_pool",
   "setup_update",
   "usage_limit",
 ] as const;

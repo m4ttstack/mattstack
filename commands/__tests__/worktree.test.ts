@@ -691,6 +691,29 @@ describe("worktree CLI identity plumbing", () => {
     expect(io.stdout()).not.toContain("no-token");
   });
 
+  test("triage says why a pool keeps failing, and how to try a tree again", async () => {
+    const problem = { repo: `remote:${encodeURIComponent("gitlab.example.com/acme/kit")}`, failures: 4, since: "2026-12-01T00:00:00Z" };
+    installFakeDaemon({
+      ok: true,
+      data: {
+        rows: [], banners: [], counts: { needsDecision: 0 },
+        pool: [
+          { ...problem, tree: "olive", building: null, reason: "could not fetch main: access denied" },
+          { ...problem, tree: null, building: "member", reason: 'step "install" failed: no disk' },
+        ],
+      },
+    });
+
+    await worktreeTriage([], {});
+
+    expect(io.lines()).toEqual([
+      "0 worktrees need a decision",
+      "[warning] kit/olive can't refresh  4 tries failed: could not fetch main: access denied",
+      "  next: rt worktree freshen olive --repo gitlab.example.com/acme/kit",
+      '[warning] kit can\'t build new worktrees  4 tries failed: step "install" failed: no disk',
+    ]);
+  });
+
   test("a GitHub row marks its pull request with #, as triage does", async () => {
     installFakeDaemon({
       ok: true,

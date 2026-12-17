@@ -1616,6 +1616,9 @@
         "worktree_triage": {
           "type": "boolean"
         },
+        "worktree_pool": {
+          "type": "boolean"
+        },
         "setup_update": {
           "type": "boolean"
         },

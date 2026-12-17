@@ -6,6 +6,7 @@ import { join } from "path";
 import type { Logger } from "pino";
 import { closeStateDb } from "../../state/index.ts";
 import { composeKey } from "../../state/branch-cache.ts";
+import { recordPoolFailure, treeSubject } from "../../worktree/pool-health.ts";
 import { loadRegistry, saveRegistry, type TreeRecord } from "../../worktree/registry.ts";
 import { createWorktreeTriageHandlers, diffStats, type WorktreeTriageOpts } from "../handlers/worktree-triage.ts";
 import type { RunningRunScan } from "../../runs/store.ts";
@@ -82,6 +83,22 @@ describe("createWorktreeTriageHandlers", () => {
     expect(res.data.rows).toHaveLength(1);
     expect(res.data.counts.needsDecision).toBe(1);
     expect(Array.isArray(res.data.banners)).toBe(true);
+  });
+
+  test("worktree:triage lists a spare tree that cannot refresh, which has no row of its own", async () => {
+    saveRegistry(repoName, [{ name: "idle", path: join(repo, ".worktrees", "idle"), kind: "ephemeral", state: "on-deck", branch: null, createdAt: "2026-09-20T00:00:00Z" }]);
+    for (let i = 0; i < 3; i++) recordPoolFailure(repoName, treeSubject("idle"), "could not fetch main", "fatal: access denied");
+    const res = await (buildHandlers({})["worktree:triage"] as any)({});
+    expect(res.data.rows).toEqual([]);
+    expect(res.data.pool).toMatchObject([{ repo: repoName, tree: "idle", failures: 3, reason: "could not fetch main: access denied" }]);
+  });
+
+  test("rows keep the registry's order though trees are read together", async () => {
+    const recs = ["one", "two", "three"].map((n) => tree(n));
+    const entries = Object.fromEntries(recs.map((r, i) => [`feat-${r.name}`, { repoName, mr: { iid: i, state: "merged", title: r.name, sha: null } }]));
+    const res = await (buildHandlers(entries)["worktree:triage"] as any)({});
+    expect(res.data.rows.map((r: any) => r.tree)).toEqual(loadRegistry(repoName).filter((t) => t.kind === "ephemeral").map((t) => t.name));
+    expect(res.data.rows).toHaveLength(3);
   });
 
   test("never touches the network: an unfetchable MR sha against a black-hole origin still returns promptly, as only-copy", async () => {
