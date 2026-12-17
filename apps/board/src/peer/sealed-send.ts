@@ -17,6 +17,7 @@ import {
   type ReviewStatePayload,
 } from './envelope.ts';
 import { reviewSyncEnvelopes } from './presence.ts';
+import { roomBinding, roomFields, type RoomStatus } from './room-status.ts';
 import {
   askBinding,
   outcomeBinding,
@@ -221,6 +222,17 @@ export async function sealedReviewSyncEnvelopes(
       ...sealedField(sealing),
     },
   }));
+}
+
+/** The one thing `PUT /status` carries, or null when it cannot be sealed. */
+export async function sealRoomStatus(
+  deps: SealDeps,
+  to: readonly string[],
+  status: RoomStatus,
+  now: number
+): Promise<string | null> {
+  const sealing = await sealAs(deps, to, roomBinding, roomFields(status, now));
+  return sealing.sealed ?? null;
 }
 
 /** What a row queued by an older board may still send. */

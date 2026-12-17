@@ -16,7 +16,11 @@ import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
 
 import type { SealResult } from '@mattstack/rt-client';
+import { makeFetchHandler } from '../../switchboard/server.ts';
 import { SwitchboardStore } from '../../switchboard/store.ts';
+import { TeamInviteStore } from '../../switchboard/team-invites.ts';
+import { TelemetryStore } from '../../switchboard/telemetry.ts';
+import { makeSwitchboardClient } from '../peer/client.ts';
 import { closedPaneReports } from '../peer/closed-pane.ts';
 import {
   wireReviewStatus,
@@ -26,14 +30,17 @@ import {
 import { parkedPayload, stoppedPayload } from '../peer/park-report.ts';
 import { presenceEnvelopes, respondStateEnvelope } from '../peer/presence.ts';
 import { readyNoticeEnvelopes } from '../peer/ready-notice.ts';
+import { makePeering } from '../peer/runtime.ts';
 import {
   outcomePreparer,
   outcomePublisher,
   sealedAsk,
   sealedReviewSyncEnvelopes,
+  sealRoomStatus,
   type SealDeps,
 } from '../peer/sealed-send.ts';
 import { WIRE_REASONS } from '../peer/sealed.ts';
+import { openStateDb } from '../state/db.ts';
 
 const SECRET = 'SECRET-TEXT';
 const MR = 'https://git.example.com/acme/app/-/merge_requests/7';
@@ -237,30 +244,158 @@ describe('no plain text on the wire', () => {
   const AGE = Bun.which('age');
   const KEYGEN = Bun.which('age-keygen');
 
+  function realAge(dir: string): {
+    deps: SealDeps;
+    open(sealed: string): string;
+  } {
+    const keyFile = join(dir, 'key');
+    writeFileSync(keyFile, Bun.spawnSync([KEYGEN!]).stdout);
+    chmodSync(keyFile, 0o600);
+    const pub = Bun.spawnSync([KEYGEN!, '-y', keyFile])
+      .stdout.toString()
+      .trim();
+    return {
+      deps: {
+        self: () => 'ada',
+        seal: async a => ({
+          ok: true,
+          data: {
+            ok: true,
+            unreachable: [],
+            sealed: Bun.spawnSync([AGE!, '-r', pub], {
+              stdin: new Blob([JSON.stringify(a)]),
+            }).stdout.toString('base64'),
+          },
+        }),
+      },
+      open(sealed) {
+        const file = join(dir, 'sealed');
+        writeFileSync(file, Buffer.from(sealed, 'base64'));
+        return Bun.spawnSync([
+          AGE!,
+          '-d',
+          '-i',
+          keyFile,
+          file,
+        ]).stdout.toString();
+      },
+    };
+  }
+
+  /** One peer tick of a board with a status to share, against a real relay. */
+  async function statusTick(dir: string, deps: SealDeps) {
+    const relayDb = new Database(':memory:');
+    const relay = new SwitchboardStore(relayDb);
+    const { token } = relay.registerBoard('ada');
+    relay.registerBoard('bob');
+    const handler = makeFetchHandler(
+      relay,
+      'operator-secret',
+      () => 1000,
+      new TeamInviteStore(relayDb),
+      new TelemetryStore(relayDb),
+      null
+    );
+    const requests: { method: string; path: string; body: string }[] = [];
+    const peering = makePeering({
+      makeClient: (url, t) =>
+        makeSwitchboardClient(url, t, (async (
+          input: string,
+          init?: RequestInit
+        ) => {
+          const req = new Request(input, init);
+          requests.push({
+            method: req.method,
+            path: new URL(req.url).pathname,
+            body: await req.clone().text(),
+          });
+          return handler(req);
+        }) as unknown as typeof fetch),
+      deps: {
+        writePeerReview: () => {},
+        writeNudge: () => {},
+        writeReadyNotice: () => {},
+        resolveSentNudge: () => {},
+        finishSentNudge: () => {},
+        isOrgAdmin: () => false,
+        notifyAnnouncement: async () => {},
+        keepAnnouncement: () => {},
+        log: () => {},
+      },
+      room: {
+        facts: async () => ({ reviews: 1, usage: 2 }),
+        recipients: enrolled => enrolled.filter(u => u !== 'ada'),
+        seal: (status, to) => sealRoomStatus(deps, to, status, 1000),
+      },
+      tickMs: 999_999,
+      outboxDb: openStateDb(join(dir, 'state.db')),
+    });
+    peering.start('http://relay', token);
+    await peering.tickNow();
+    peering.stop();
+    return {
+      puts: requests.filter(r => r.path === '/status' && r.method === 'PUT'),
+      rows: relayDb.query('SELECT * FROM board_status').all() as {
+        sealed: string;
+      }[],
+    };
+  }
+
+  test.skipIf(!AGE || !KEYGEN)(
+    'a room status crosses the wire as one sealed string',
+    async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'wire-status-'));
+      try {
+        const { deps, open } = realAge(dir);
+        const { puts, rows } = await statusTick(dir, deps);
+        expect(puts).toHaveLength(1);
+        const body = JSON.parse(puts[0]!.body) as { sealed: string };
+        expect(Object.keys(body)).toEqual(['sealed']);
+        expect(rows).toHaveLength(1);
+        for (const held of [
+          puts[0]!.body,
+          JSON.stringify(rows),
+          Buffer.from(rows[0]!.sealed, 'base64').toString('latin1'),
+        ])
+          for (const word of ['reviews', 'usage'])
+            expect(held).not.toContain(word);
+        expect(JSON.parse(open(rows[0]!.sealed))).toEqual({
+          to: ['bob'],
+          binding: { type: 'board-status', from: 'ada', subject: 'room' },
+          fields: { reviews: '1', usage: '2', at: '1000' },
+        });
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+  );
+
+  test('a room status that cannot be sealed is never sent', async () => {
+    for (const deps of [
+      stub({ ok: false, reason: 'no-recipients' }),
+      stub({ ok: false, reason: 'unavailable' }),
+      {
+        ...stub({ ok: true, sealed: 'YWdl', unreachable: [] }),
+        self: () => null,
+      },
+    ]) {
+      const dir = mkdtempSync(join(tmpdir(), 'wire-status-'));
+      try {
+        const { puts, rows } = await statusTick(dir, deps);
+        expect(puts).toEqual([]);
+        expect(rows).toEqual([]);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+  });
+
   test.skipIf(!AGE || !KEYGEN)(
     'a relay holding one of every envelope, sealed with age, holds none of the text',
     async () => {
       const dir = mkdtempSync(join(tmpdir(), 'wire-age-'));
       try {
-        const keyFile = join(dir, 'key');
-        writeFileSync(keyFile, Bun.spawnSync([KEYGEN!]).stdout);
-        chmodSync(keyFile, 0o600);
-        const pub = Bun.spawnSync([KEYGEN!, '-y', keyFile])
-          .stdout.toString()
-          .trim();
-        const deps: SealDeps = {
-          self: () => 'ada',
-          seal: async a => ({
-            ok: true,
-            data: {
-              ok: true,
-              unreachable: [],
-              sealed: Bun.spawnSync([AGE!, '-r', pub], {
-                stdin: new Blob([JSON.stringify(a)]),
-              }).stdout.toString('base64'),
-            },
-          }),
-        };
+        const { deps, open } = realAge(dir);
         const relayDb = new Database(':memory:');
         const relay = new SwitchboardStore(relayDb);
         for (const name of ['ada', 'bob', 'cy']) relay.registerBoard(name);
@@ -278,11 +413,7 @@ describe('no plain text on the wire', () => {
             ).not.toContain(SECRET);
         }
         const ask = JSON.parse((rows[0] as { payload: string }).payload);
-        const file = join(dir, 'ask');
-        writeFileSync(file, Buffer.from(ask.sealed, 'base64'));
-        expect(
-          Bun.spawnSync([AGE!, '-d', '-i', keyFile, file]).stdout.toString()
-        ).toContain(SECRET);
+        expect(open(ask.sealed)).toContain(SECRET);
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }

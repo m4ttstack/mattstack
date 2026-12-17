@@ -4,6 +4,17 @@ import {
   type Envelope,
 } from './envelope.ts';
 
+/** The relay's answer to `GET /status`: everyone with a live status, and the
+    sealed ones received after the cursor asked for. */
+export interface StatusPage {
+  cursor: number;
+  boards: string[];
+  statuses: Record<string, { sealed: string; receivedAt: number }>;
+}
+
+/** "unsupported" is a relay that predates the route (404). */
+type Sent = 'ok' | 'unsupported' | 'failed';
+
 export interface SwitchboardClient {
   /** Resolves to the HTTP status, or "network" when the relay is unreachable. */
   publish(d: DraftEnvelope): Promise<number | 'network'>;
@@ -20,8 +31,25 @@ export interface SwitchboardClient {
   /** Every enrolled board, asks on or off; null when the relay can't say. */
   enrolled(): Promise<string[] | null>;
   /** Tells the relay whether this board takes asks, so senders' pickers drop
-      it. "unsupported" is a relay that predates the route (404). */
-  setAsksEnabled(enabled: boolean): Promise<'ok' | 'unsupported' | 'failed'>;
+      it. */
+  setAsksEnabled(enabled: boolean): Promise<Sent>;
+  /** Replaces this board's sealed room status. */
+  putStatus(sealed: string): Promise<Sent>;
+  clearStatus(): Promise<Sent>;
+  /** Null when the relay can't say. */
+  statusesSince(since: number): Promise<StatusPage | null>;
+}
+
+function isStatusPage(v: unknown): v is StatusPage {
+  const { cursor, boards, statuses } = (v ?? {}) as Record<string, unknown>;
+  return (
+    typeof cursor === 'number' &&
+    Array.isArray(boards) &&
+    boards.every(b => typeof b === 'string') &&
+    typeof statuses === 'object' &&
+    statuses !== null &&
+    Object.values(statuses).every(s => typeof s?.sealed === 'string')
+  );
 }
 
 export function makeSwitchboardClient(
@@ -34,6 +62,23 @@ export function makeSwitchboardClient(
     authorization: `Bearer ${token}`,
     'content-type': 'application/json',
   };
+  async function send(
+    path: string,
+    method: 'PUT' | 'DELETE',
+    body?: unknown
+  ): Promise<Sent> {
+    try {
+      const res = await fetchFn(`${base}${path}`, {
+        method,
+        headers,
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+      if (res.status === 404) return 'unsupported';
+      return res.ok ? 'ok' : 'failed';
+    } catch {
+      return 'failed';
+    }
+  }
   return {
     async publish(d) {
       try {
@@ -97,17 +142,17 @@ export function makeSwitchboardClient(
         return null;
       }
     },
-    async setAsksEnabled(enabled) {
+    setAsksEnabled: enabled => send('/boards/self/asks', 'PUT', { enabled }),
+    putStatus: sealed => send('/status', 'PUT', { sealed }),
+    clearStatus: () => send('/status', 'DELETE'),
+    async statusesSince(since) {
       try {
-        const res = await fetchFn(`${base}/boards/self/asks`, {
-          method: 'PUT',
-          headers,
-          body: JSON.stringify({ enabled }),
-        });
-        if (res.status === 404) return 'unsupported';
-        return res.ok ? 'ok' : 'failed';
+        const res = await fetchFn(`${base}/status?since=${since}`, { headers });
+        if (!res.ok) return null;
+        const body: unknown = await res.json();
+        return isStatusPage(body) ? body : null;
       } catch {
-        return 'failed';
+        return null;
       }
     },
     async ack(ids) {

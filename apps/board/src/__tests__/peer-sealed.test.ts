@@ -380,6 +380,9 @@ describe('asks', () => {
       peers: async () => null,
       enrolled: async () => null,
       setAsksEnabled: async () => 'ok' as const,
+      putStatus: async () => 'ok' as const,
+      clearStatus: async () => 'ok' as const,
+      statusesSince: async () => null,
     };
     await runPeerTick(
       client,
@@ -995,6 +998,9 @@ describe('announcements', () => {
         peers: async () => null,
         enrolled: async () => null,
         setAsksEnabled: async () => 'ok' as const,
+        putStatus: async () => 'ok' as const,
+        clearStatus: async () => 'ok' as const,
+        statusesSince: async () => null,
       };
       await runPeerTick(
         client,

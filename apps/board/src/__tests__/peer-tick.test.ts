@@ -59,6 +59,9 @@ function fakeClient(
     peers: async () => null,
     enrolled: async () => null,
     setAsksEnabled: async () => 'ok' as const,
+    putStatus: async () => 'ok' as const,
+    clearStatus: async () => 'ok' as const,
+    statusesSince: async () => null,
     async publish(d) {
       calls.push(`publish:${d.id}`);
       return 201;
@@ -294,6 +297,9 @@ describe('runPeerTick', () => {
       peers: async () => null,
       enrolled: async () => null,
       setAsksEnabled: async () => 'ok' as const,
+      putStatus: async () => 'ok' as const,
+      clearStatus: async () => 'ok' as const,
+      statusesSince: async () => null,
     };
     await runPeerTick(
       client,
@@ -313,6 +319,9 @@ describe('runPeerTick', () => {
       peers: async () => null,
       enrolled: async () => null,
       setAsksEnabled: async () => 'ok' as const,
+      putStatus: async () => 'ok' as const,
+      clearStatus: async () => 'ok' as const,
+      statusesSince: async () => null,
     };
     await runPeerTick(
       client,

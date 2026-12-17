@@ -53,6 +53,14 @@ What it adds:
   actions offer only those teammates. Against an older relay without the
   listing, the pickers fall back to the whole roster and an ask to an
   unenrolled member surfaces the relay's refusal as before.
+- **Who has room to review.** Each board shares a level from 1 to 4 for how
+  many reviews are on its person's plate, and the "request review from…" picker
+  shows it as a small icon. With `board.shareClaudeUsage` on (off by default;
+  the org, a team or a person can set it) the level also counts how much Claude
+  usage is left on the account the board's agents run on. An org or team
+  setting covers company Claude plans only: a personal plan is shared only when
+  that person turns the setting on themselves. Seeing the icons needs a key on
+  the org's roster, which an admin's `rt team members sync` records.
 - **Ready notices.** When your team's ready actions include `notifyPeers`,
   setting an MR to ready tells every peered teammate's board, and their row
   for that MR shows that you marked it ready.
@@ -198,16 +206,17 @@ what state it is in. Text that people or agents write is sealed on the sender's
 Mac with `age`, to the keys the org's roster holds for its recipients, and only
 their Macs open it. The relay, and the person who runs it, cannot read it.
 
-| Message | The relay can read | Sealed |
-|---|---|---|
-| Asks (`review-request`, `re-review-request`, `respond-request`) | `mrUrl`, `iid` | title, branch, note |
-| `nudge-outcome` | `mrUrl`, `iid`, `nudgeId`, `result`, `declined`, a fixed reason | the decline note, any other reason |
-| `review-state` | `mrUrl`, `iid`, `status`, `outcome`, `updatedAt`, `nudgeId`, `parkedAt`, a fixed reason | any other reason |
-| `respond-state` | `mrUrl`, `iid`, `status`, `outcome`, `updatedAt`, `nudgeId` | it carries no text |
-| `ready-notice` | `mrUrl`, `iid` | it carries no text |
-| `announcement` | a placeholder title and message | the real ones |
-| Support request | `id`, `to`, `kind`, `sentAt`, `mac` | the whole request |
-| Support status | `requestId`, `state`, `at` | reason, persona, Slack link |
+| Message                                                         | The relay can read                                                                      | Sealed                             |
+| --------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ---------------------------------- |
+| Asks (`review-request`, `re-review-request`, `respond-request`) | `mrUrl`, `iid`                                                                          | title, branch, note                |
+| `nudge-outcome`                                                 | `mrUrl`, `iid`, `nudgeId`, `result`, `declined`, a fixed reason                         | the decline note, any other reason |
+| `review-state`                                                  | `mrUrl`, `iid`, `status`, `outcome`, `updatedAt`, `nudgeId`, `parkedAt`, a fixed reason | any other reason                   |
+| `respond-state`                                                 | `mrUrl`, `iid`, `status`, `outcome`, `updatedAt`, `nudgeId`                             | it carries no text                 |
+| `ready-notice`                                                  | `mrUrl`, `iid`                                                                          | it carries no text                 |
+| `announcement`                                                  | a placeholder title and message                                                         | the real ones                      |
+| Board status (`PUT /status`)                                    | that a board sent one, and when                                                         | both levels and the time           |
+| Support request                                                 | `id`, `to`, `kind`, `sentAt`, `mac`                                                     | the whole request                  |
+| Support status                                                  | `requestId`, `state`, `at`                                                              | reason, persona, Slack link        |
 
 Every envelope also carries its id, its type, its sender and its recipient, and
 the times it was sent and received. A support host's Mac also tells the relay

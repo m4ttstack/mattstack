@@ -4,7 +4,8 @@ import { join } from 'path';
 import type { Database } from 'bun:sqlite';
 import { afterEach, describe, expect, test } from 'bun:test';
 
-import type { SwitchboardClient } from '../peer/client.ts';
+import type { StatusPage, SwitchboardClient } from '../peer/client.ts';
+import type { RoomStatus } from '../peer/room-status.ts';
 import {
   makePeering,
   startPeeringWhenTokenLoads,
@@ -26,6 +27,11 @@ afterEach(() => {
   dir = undefined;
 });
 
+const noStatus = {
+  putStatus: async () => 'ok' as const,
+  clearStatus: async () => 'ok' as const,
+  statusesSince: async () => null,
+};
 function fakeClient(
   inboxResult: () => Awaited<ReturnType<SwitchboardClient['inbox']>>
 ): SwitchboardClient {
@@ -36,6 +42,7 @@ function fakeClient(
     peers: async () => null,
     enrolled: async () => null,
     setAsksEnabled: async () => 'ok',
+    ...noStatus,
   };
 }
 const noDeps = {
@@ -77,6 +84,7 @@ describe('makePeering', () => {
       peers: async () => null,
       enrolled: async () => null,
       setAsksEnabled: async () => 'ok',
+      ...noStatus,
       inbox: async () => {
         inFlight++;
         peak = Math.max(peak, inFlight);
@@ -140,6 +148,7 @@ describe('makePeering: enrolled boards cache', () => {
       peers: async () => null,
       enrolled: async () => answer,
       setAsksEnabled: async () => 'ok',
+      ...noStatus,
     };
     const peering = makePeering({
       makeClient: () => client,
@@ -168,6 +177,7 @@ describe('makePeering: enrolled peers cache', () => {
       peers: async () => answer,
       enrolled: async () => null,
       setAsksEnabled: async () => 'ok',
+      ...noStatus,
     };
     const peering = makePeering({
       makeClient: () => client,
@@ -381,5 +391,250 @@ describe('makePeering: asks state and tick hook', () => {
     expect(ran).toBe(before + 1);
     expect(logs.some(l => l.includes('boom'))).toBe(true);
     p.stop();
+  });
+});
+
+describe('makePeering: room statuses', () => {
+  const HOUR = 60 * 60_000;
+  const page = (
+    cursor: number,
+    boards: string[],
+    statuses: Record<string, string> = {}
+  ): StatusPage => ({
+    cursor,
+    boards,
+    statuses: Object.fromEntries(
+      Object.entries(statuses).map(([u, sealed]) => [
+        u,
+        { sealed, receivedAt: cursor },
+      ])
+    ),
+  });
+
+  function harness() {
+    const state = {
+      now: 1_000,
+      facts: (): RoomStatus | null => ({ reviews: 3, usage: 2 }),
+      recipients: ['grace', 'linus'],
+      sealing: true,
+      enrolled: ['ada', 'grace', 'linus'] as string[] | null,
+      answer: 'ok' as 'ok' | 'unsupported' | 'failed',
+      page: null as StatusPage | null,
+    };
+    const calls: string[] = [];
+    const sealed: [RoomStatus, readonly string[]][] = [];
+    const logs: string[] = [];
+    let hooks = 0;
+    const p = makePeering({
+      makeClient: (_url, token) => ({
+        ...fakeClient(() => []),
+        enrolled: async () => state.enrolled,
+        putStatus: async s => (calls.push(`put ${s}`), state.answer),
+        clearStatus: async () => (calls.push('clear'), state.answer),
+        statusesSince: async since => (
+          calls.push(`since ${since} ${token}`),
+          state.page
+        ),
+      }),
+      deps: { ...noDeps, log: l => logs.push(l) },
+      room: {
+        facts: async () => state.facts(),
+        recipients: enrolled =>
+          state.recipients.filter(r => enrolled.includes(r)),
+        seal: async (s, to) => {
+          sealed.push([s, to]);
+          return state.sealing ? `box${sealed.length}` : null;
+        },
+      },
+      now: () => state.now,
+      onTick: () => void hooks++,
+      tickMs: 999_999,
+      outboxDb: freshDb(),
+    });
+    const sent = () => calls.filter(c => !c.startsWith('since'));
+    return { state, calls, sealed, logs, p, sent, hooks: () => hooks };
+  }
+  const started = async () => {
+    const h = harness();
+    h.p.start('http://relay', 't');
+    await h.p.tickNow();
+    return h;
+  };
+
+  test('the same status to the same people is sealed and sent once', async () => {
+    const h = await started();
+    await h.p.tickNow();
+    expect(h.sent()).toEqual(['put box1']);
+    expect(h.sealed).toEqual([[{ reviews: 3, usage: 2 }, ['grace', 'linus']]]);
+    h.p.stop();
+  });
+
+  test('a changed level, a usage no longer shared, or other recipients send at the next tick', async () => {
+    const h = await started();
+    h.state.facts = () => ({ reviews: 1, usage: 2 });
+    await h.p.tickNow();
+    h.state.facts = () => ({ reviews: 1 });
+    await h.p.tickNow();
+    h.state.enrolled = ['ada', 'grace'];
+    await h.p.tickNow();
+    expect(h.sent()).toEqual(['put box1', 'put box2', 'put box3', 'put box4']);
+    expect(h.sealed.slice(2)).toEqual([
+      [{ reviews: 1 }, ['grace', 'linus']],
+      [{ reviews: 1 }, ['grace']],
+    ]);
+    h.p.stop();
+  });
+
+  test('an unchanged status goes again six hours after it last landed', async () => {
+    const h = await started();
+    h.state.now += 6 * HOUR - 1;
+    await h.p.tickNow();
+    expect(h.sent()).toHaveLength(1);
+    h.state.now += 1;
+    await h.p.tickNow();
+    expect(h.sent()).toHaveLength(2);
+    h.p.stop();
+  });
+
+  test('a board that knows nothing yet neither sends nor clears', async () => {
+    const h = harness();
+    h.state.facts = () => null;
+    h.p.start('http://relay', 't');
+    await h.p.tickNow();
+    expect(h.sent()).toEqual([]);
+    h.p.stop();
+  });
+
+  test('a status that cannot be sealed is cleared once, never sent, and tried again', async () => {
+    const h = harness();
+    h.state.sealing = false;
+    h.p.start('http://relay', 't');
+    await h.p.tickNow();
+    await h.p.tickNow();
+    expect(h.sent()).toEqual(['clear']);
+    expect(h.sealed.length).toBeGreaterThanOrEqual(2);
+    h.state.sealing = true;
+    await h.p.tickNow();
+    expect(h.sent()).toHaveLength(2);
+    expect(h.sent()[1]).toStartWith('put box');
+    h.state.sealing = false;
+    h.state.facts = () => ({ reviews: 4 });
+    await h.p.tickNow();
+    expect(h.sent()[2]).toBe('clear');
+    h.p.stop();
+  });
+
+  test('nobody to seal to, or an unknown enrolled list, clears without sealing', async () => {
+    for (const enrolled of [['ada'], null]) {
+      const h = harness();
+      h.state.enrolled = enrolled;
+      h.p.start('http://relay', 't');
+      await h.p.tickNow();
+      await h.p.tickNow();
+      expect(h.sent()).toEqual(['clear']);
+      expect(h.sealed).toEqual([]);
+      h.p.stop();
+    }
+  });
+
+  test('a failed send or clear is tried again at the next tick', async () => {
+    const h = harness();
+    h.state.answer = 'failed';
+    h.p.start('http://relay', 't');
+    await h.p.tickNow();
+    const tries = h.sent().length;
+    h.state.answer = 'ok';
+    await h.p.tickNow();
+    await h.p.tickNow();
+    expect(h.sent()).toHaveLength(tries + 1);
+    h.state.answer = 'failed';
+    h.state.enrolled = ['ada'];
+    await h.p.tickNow();
+    await h.p.tickNow();
+    expect(h.sent().filter(c => c === 'clear')).toHaveLength(2);
+    h.p.stop();
+  });
+
+  test('an older relay is told once, logged once, and tried again only at the next start', async () => {
+    const h = harness();
+    h.state.answer = 'unsupported';
+    h.p.start('http://relay', 't');
+    await h.p.tickNow();
+    await h.p.tickNow();
+    expect(h.calls).toEqual(['put box1']);
+    expect(h.logs.filter(l => l.includes('update the relay'))).toHaveLength(1);
+    h.p.start('http://relay', 't');
+    await h.p.tickNow();
+    expect(h.calls).toEqual(['put box1', 'put box2']);
+    h.p.stop();
+  });
+
+  test('a status that cannot be worked out is logged without its facts, and the tick goes on', async () => {
+    const h = harness();
+    h.state.facts = () => {
+      throw new Error('reviews 3 usage 2 for ada');
+    };
+    h.state.page = page(5, ['grace'], { grace: 'g1' });
+    const rt = h.p.start('http://relay', 't');
+    await h.p.tickNow();
+    expect(h.hooks()).toBeGreaterThan(0);
+    expect(rt.statuses()).toEqual({ grace: 'g1' });
+    expect(h.logs.length).toBeGreaterThan(0);
+    expect(h.logs.join()).not.toContain('usage 2');
+    h.p.stop();
+  });
+
+  test('a fetch asks for what changed since the last, and drops whoever is gone', async () => {
+    const h = harness();
+    h.state.page = page(5, ['grace', 'linus'], { grace: 'g1', linus: 'l1' });
+    const rt = h.p.start('http://relay', 't');
+    await h.p.tickNow();
+    expect(rt.statuses()).toEqual({ grace: 'g1', linus: 'l1' });
+    h.calls.length = 0;
+    h.state.page = page(9, ['grace', 'linus'], { linus: 'l2' });
+    await h.p.tickNow();
+    expect(h.calls).toEqual(['since 5 t']);
+    expect(rt.statuses()).toEqual({ grace: 'g1', linus: 'l2' });
+    h.state.page = page(9, ['linus']);
+    await h.p.tickNow();
+    expect(rt.statuses()).toEqual({ linus: 'l2' });
+    h.p.stop();
+  });
+
+  test('a failed fetch keeps the last statuses for a day', async () => {
+    const h = harness();
+    h.state.page = page(5, ['grace'], { grace: 'g1' });
+    const rt = h.p.start('http://relay', 't');
+    await h.p.tickNow();
+    h.state.page = null;
+    h.state.now += 24 * HOUR;
+    await h.p.tickNow();
+    expect(rt.statuses()).toEqual({ grace: 'g1' });
+    h.state.now += 1;
+    expect(rt.statuses()).toEqual({});
+    h.p.stop();
+  });
+
+  test('a start with another token forgets everything, and a fetch still out for the old one is dropped', async () => {
+    const h = harness();
+    h.state.page = page(5, ['grace'], { grace: 'g1' });
+    h.p.start('http://relay', 'old');
+    await h.p.tickNow();
+    let land!: (p: StatusPage) => void;
+    const slow = new Promise<StatusPage>(r => (land = r));
+    h.state.page = slow as unknown as StatusPage;
+    const tick = h.p.tickNow();
+    while (h.calls.filter(c => c.endsWith('old')).length < 3)
+      await Bun.sleep(0);
+    h.state.page = page(2, ['kim'], { kim: 'k1' });
+    h.calls.length = 0;
+    const rt = h.p.start('http://relay', 'new');
+    expect(rt.statuses()).toEqual({});
+    land(page(9, ['grace'], { grace: 'g2' }));
+    await tick;
+    await h.p.tickNow();
+    expect(h.calls.filter(c => c.startsWith('since'))[0]).toBe('since 0 new');
+    expect(rt.statuses()).toEqual({ kim: 'k1' });
+    h.p.stop();
   });
 });
