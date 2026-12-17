@@ -1162,7 +1162,11 @@ describe('board status', () => {
     token: string | undefined,
     body: unknown
   ) => call('/status', { method: 'PUT', token, body });
-  const raw = (store: SwitchboardStore, token: string, body: BodyInit) => {
+  const raw = (
+    store: SwitchboardStore,
+    token: string,
+    body: string | ReadableStream
+  ) => {
     const db = new Database(':memory:');
     const handler = makeFetchHandler(
       store,
