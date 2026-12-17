@@ -7,12 +7,11 @@
  */
 import { isAbsolute, join, relative, dirname } from "path";
 import { mkdirSync } from "fs";
-import { loadRegistry, saveRegistry, usedNames, type TreeRecord } from "./registry.ts";
+import { loadRegistry, saveRegistry, type TreeRecord } from "./registry.ts";
 import { runGit, listWorktreesAsync, ensureInfoExclude } from "./git-async.ts";
-import { nextTreeName } from "./names.ts";
 import { loadWorktreeRepoConfig } from "./config.ts";
 import { withTreeLock } from "./locks.ts";
-import { scrapTree, type CreateDeps } from "./create.ts";
+import { newMemberName, scrapTree, type CreateDeps } from "./create.ts";
 import { runCapture, MAX_LOGGED_OUTPUT, outputTail } from "../subprocess.ts";
 import { rtBinaryPath } from "../dev-mode.ts";
 import { reconcileForRepo } from "../daemon/doppler-sync.ts";
@@ -72,8 +71,7 @@ export async function hydrateTree(deps: CreateDeps & { golden: TreeRecord; clone
   const clone = deps.clone ?? defaultCloneRunner;
 
   const cfg = await loadWorktreeRepoConfig(repoName, repoPath);
-  const existing = loadRegistry(repoName);
-  const name = nextTreeName(repoName, cfg.namePool, usedNames(existing));
+  const name = await newMemberName(repoName, repoPath, cfg.namePool);
   const path = join(cfg.root, name);
 
   const rel = relative(repoPath, cfg.root);
