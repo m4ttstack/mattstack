@@ -375,6 +375,32 @@ describe("cachedReadRoots", () => {
     expect(checkReadRootPath(sibling, rr.roots, rr.pluginListError).ok).toBe(false);
   });
 
+  test("a render still being written or already replaced is refused", () => {
+    const home = realTempDir("rt-read-root-home-");
+    const version = join(renderRoot(home), "acme", "widgets", "0.4.2");
+    const { src } = sources({ renderRoot: () => renderRoot(home) });
+    const { roots } = cachedReadRoots(src)();
+    const savedHome = process.env.HOME;
+    process.env.HOME = home;
+    try {
+      for (const tree of ["0.32.76.tmp-41-ab12cd34", "0.32.76.old-41-ab12cd34"]) {
+        const dir = join(version, tree, "skills", "shepherdr");
+        mkdirSync(dir, { recursive: true });
+        const p = join(dir, "job-template.md");
+        writeFileSync(p, "body");
+        const r = checkReadRootPath(p, roots);
+        expect(r.ok ? "" : r.error).toContain("not a published render");
+      }
+      const published = join(version, "0.32.76", "skills", "shepherdr");
+      mkdirSync(published, { recursive: true });
+      const p = join(published, "notes.tmp-1.md");
+      writeFileSync(p, "body");
+      expect(checkReadRootPath(p, roots).ok).toBe(true);
+    } finally {
+      process.env.HOME = savedHome;
+    }
+  });
+
   test("a failed listing refuses a plugin file end to end, naming the cause", () => {
     const pluginRoot = realTempDir("rt-read-root-plugin-");
     const p = join(pluginRoot, "job-template.md");

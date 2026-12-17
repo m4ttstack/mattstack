@@ -12,7 +12,7 @@ import { homedir } from "os";
 import { basename, dirname, extname, isAbsolute, join, normalize, relative, sep } from "path";
 import { claudeTempRoots, isInsideRoot } from "../daemon/upload-guard.ts";
 import { discoverPacks } from "../skills/packs.ts";
-import { renderRoot } from "../skills/render-paths.ts";
+import { IN_FLIGHT_RE, renderRoot } from "../skills/render-paths.ts";
 import { buildPluginRoots, listInstalledPlugins } from "../skills/sources.ts";
 
 type PathCheck = { ok: true } | { ok: false; error: string };
@@ -104,6 +104,12 @@ function matchingRoot(real: string, roots: readonly string[]): string | null {
 
 function containedInAnyRoot(real: string, roots: readonly string[]): boolean {
   return matchingRoot(real, roots) !== null;
+}
+
+/** In a `.tmp-` or `.old-` sibling of a render tree (`<root>/<org>/<plugin>/<version>/<mattstack>`), which a render writes before it publishes or after it replaces one. */
+function inUnpublishedRender(real: string): boolean {
+  const root = matchingRoot(real, [renderRoot(process.env.HOME ?? homedir())]);
+  return root !== null && IN_FLIGHT_RE.test(relative(root, real).split(sep)[3] ?? "");
 }
 
 /**
@@ -217,6 +223,9 @@ export function checkReadRootPath(
       return { ok: false, error: `path is not inside the Claude Code temp root or an installed pack root, and the installed plugins could not be listed (${pluginListError}), so a plugin root cannot be checked (got "${path}")` };
     }
     return { ok: false, error: `path must be inside ${allowed} (got "${path}")` };
+  }
+  if (inUnpublishedRender(real)) {
+    return { ok: false, error: `path is in a render rt is writing or has replaced, not a published render (got "${path}")` };
   }
   if (relative(root, real).split(sep).some((c) => c.startsWith("."))) {
     return { ok: false, error: `a path component below the root starts with a dot (got "${path}")` };

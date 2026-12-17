@@ -118,11 +118,10 @@ commits only origin has. `herd_spawn`, `herd_respawn`, `herd_gate_answer`,
 `herd_gate_park`, `herd_gate_present`, `herd_diagnose`, `herd_nudge`, `herd_lanes`, `herd_close`,
 `herd_follow_up`, `herd_attend` and `herd_wrap_up` run only from the session
 the daemon records as the herd's shepherd, never from a worker pane, and every caller-named path a herd tool
-or `rt_verb` takes (a brief, a template, an out file) is confined by
-`temp-root-guard.ts` to the Claude Code temp root or, for a read, an installed plugin or
-pack root or the render root `~/.mattstack/rt/rendered`, where a husk pack's files
-live (the read-root check admits `.md`, and `.json` for `gate_open`
-and `gate_record`). Every result, success or error, passes through `callTool` in
+or `rt_verb` takes (a brief, a template, an out file) is confined by `temp-root-guard.ts` to the
+Claude Code temp root or, for a read, an installed plugin or pack root or a published tree in the
+render root `~/.mattstack/rt/rendered`, where a husk pack's files live (the read-root check admits
+`.md`, and `.json` for `gate_open` and `gate_record`). Every result, success or error, passes through `callTool` in
 `lib/mcp/redact.ts` (called by `commands/mcp.ts` for each tools/call), which
 strips credentials from URLs, query params, token shapes and auth headers; a
 new tool inherits it and must never answer around it.
