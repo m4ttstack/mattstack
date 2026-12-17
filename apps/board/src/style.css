@@ -3937,6 +3937,27 @@ a.tui-id-card-ref:focus-visible {
 .tui-menu-asking .tui-menu-icon-label {
   vertical-align: top;
 }
+/* The padding makes the whole height of the row's end the hover target; the
+   bars alone are 15 by 10. */
+.tui-room {
+  display: flex;
+  flex-shrink: 0;
+  padding: 12px 8px;
+  margin: -12px -8px;
+}
+.tui-room-bars {
+  --room: var(--text-ok-vivid);
+  fill: var(--border);
+}
+.tui-room-bars[data-level='2'] {
+  --room: var(--text-warn-vivid);
+}
+.tui-room-bars[data-level='1'] {
+  --room: var(--text-bad-vivid);
+}
+.tui-room-bars [data-on] {
+  fill: var(--room);
+}
 .tui-menu-ask-empty {
   padding: 14px 8px;
   font-family: var(--font-sans);

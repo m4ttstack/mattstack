@@ -3,6 +3,11 @@ import type { Database } from 'bun:sqlite';
 import type { SwitchboardTokenRead } from '../config.ts';
 import type { SwitchboardClient } from './client.ts';
 import { runPeerTick, type MaterializeDeps } from './inbox.ts';
+import {
+  createRoomExchange,
+  type RoomHost,
+  type SealedStatus,
+} from './room-exchange.ts';
 
 /** Consecutive 401 inbox polls before the board calls its token dead. One 401
     can be a relay restart mid-rotation; three in a row is the token. */
@@ -18,6 +23,9 @@ export interface PeerRuntime {
   /** Every enrolled board, asks on or off. Null until a fetch lands; a
       failed refresh keeps the last good list. */
   enrolled(): string[] | null;
+  /** The org's room statuses by username, still sealed. Empty once the last
+      good fetch is over a day old. */
+  statuses(): Record<string, SealedStatus>;
 }
 
 export interface PeeringHost {
@@ -27,6 +35,9 @@ export interface PeeringHost {
   tickMs?: number;
   /** Whether this board takes asks; the tick tells the relay when it changes. */
   asksEnabled?: () => boolean;
+  /** What each tick shares about how much room this person has for reviews. */
+  room?: RoomHost;
+  now?: () => number;
   /** Called after each tick; a throw is logged, never raised. */
   onTick?: () => void | Promise<void>;
   /** Outbox db to drain on each tick. Defaults to the shared state db, which
@@ -47,6 +58,7 @@ export function makePeering(host: PeeringHost) {
   let enrolled: string[] | null = null;
   let asksSent: boolean | null = null;
   let asksUnsupported = false;
+  let exchange: ReturnType<typeof createRoomExchange> | null = null;
   const deps: MaterializeDeps = {
     ...host.deps,
     reportAuth: state => {
@@ -63,6 +75,7 @@ export function makePeering(host: PeeringHost) {
       await runPeerTick(runtime.client, deps, host.outboxDb);
       const fetched = await runtime.client.peers();
       if (fetched) peers = fetched;
+      const rooms = exchange;
       const all = await runtime.client.enrolled();
       if (all) enrolled = all;
       const want = host.asksEnabled?.();
@@ -76,6 +89,9 @@ export function makePeering(host: PeeringHost) {
           );
         }
       }
+      // Not awaited: it reads usage, seals and makes two requests, and an ask
+      // that arrives meanwhile must not wait for the next tick.
+      rooms?.begin(all);
       try {
         await host.onTick?.();
       } catch (err) {
@@ -113,11 +129,21 @@ export function makePeering(host: PeeringHost) {
     asksSent = null;
     asksUnsupported = false;
     const client = host.makeClient(url, token);
+    const rooms = host.room
+      ? createRoomExchange({
+          client,
+          room: host.room,
+          now: host.now ?? Date.now,
+          log: host.deps.log,
+        })
+      : null;
+    exchange = rooms;
     runtime = {
       client,
       health: () => (strikes >= UNAUTHORIZED_AFTER ? 'unauthorized' : 'ok'),
       peers: () => peers,
       enrolled: () => enrolled,
+      statuses: () => rooms?.statuses() ?? {},
     };
     // Once now so a restart (or a fresh join) picks up whatever queued while
     // this board was not listening, then on a slow tick -- peer state is
@@ -131,6 +157,9 @@ export function makePeering(host: PeeringHost) {
     start,
     current: () => runtime,
     tickNow,
+    /** Settles with the status exchange that is running, which no tick waits
+        for. For tests. */
+    exchanged: (): Promise<void> => exchange?.done() ?? Promise.resolve(),
     /** Kills the timer, not the handle: callers holding a PeerRuntime keep a
         usable client. For tests, which must not leave an interval running. */
     stop: () => {

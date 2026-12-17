@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { userEvent } from 'vitest/browser';
 
 import { animationResolution } from '../../../test/keyframes.ts';
 import { renderWithTheme } from '../../../test/test-utils.tsx';
@@ -160,6 +161,62 @@ describe('Tooltip (browser)', () => {
       screen.getByRole('button', { name: 'focus me' }).element() as HTMLElement
     ).blur();
     await expect.poll(() => cardInBody(), { timeout: 500 }).toBeNull();
+  });
+
+  const hostRow = (
+    <>
+      <input aria-label="search" />
+      <button type="button" data-host>
+        row
+        <Tooltip data-testid="tip" tip="about the row" focusHost="[data-host]">
+          icon
+        </Tooltip>
+      </button>
+    </>
+  );
+
+  it('focusHost: the row it names shows the card when the keyboard reaches it', async () => {
+    const screen = await renderWithTheme(hostRow);
+    const row = screen.getByRole('button').element() as HTMLElement;
+
+    (screen.getByRole('textbox').element() as HTMLElement).focus();
+    await userEvent.keyboard('{ArrowDown}');
+    row.focus();
+    await expect
+      .poll(() => cardInBody()?.textContent, { timeout: 1000 })
+      .toBe('about the row');
+
+    row.blur();
+    await expect.poll(() => cardInBody(), { timeout: 500 }).toBeNull();
+  });
+
+  it('focusHost: the keyboard shows it even where the pointer is resting', async () => {
+    const screen = await renderWithTheme(hostRow);
+    const row = screen.getByRole('button');
+
+    (screen.getByRole('textbox').element() as HTMLElement).focus();
+    await row.hover({ position: { x: 4, y: 4 } });
+    await userEvent.keyboard('{ArrowDown}');
+    (row.element() as HTMLElement).focus();
+    await expect
+      .poll(() => cardInBody()?.textContent, { timeout: 1000 })
+      .toBe('about the row');
+
+    (row.element() as HTMLElement).blur();
+    await row.unhover();
+  });
+
+  it('focusHost: a row focused by script under the pointer shows nothing', async () => {
+    const screen = await renderWithTheme(hostRow);
+    const row = screen.getByRole('button');
+
+    (screen.getByRole('textbox').element() as HTMLElement).focus();
+    await row.hover({ position: { x: 4, y: 4 } });
+    (row.element() as HTMLElement).focus();
+    await new Promise((r) => setTimeout(r, TOOLTIP_SHOW_DELAY_MS * 2));
+
+    expect(cardInBody()).toBeNull();
+    await row.unhover();
   });
 
   it('the shown card is positioned below and left-aligned to the trigger', async () => {

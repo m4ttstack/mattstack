@@ -9,7 +9,7 @@ import '@mattstack/tui-kit/canvas.css';
 import '../../style.css';
 
 import type { BoardMRWithReview, OrgTeam } from '../types.ts';
-import { askPickerModel } from './ask-picker.ts';
+import { askPickerModel, type AskPickerEnv } from './ask-picker.ts';
 import { AskPicker } from './AskPicker.tsx';
 import { boardPeople } from './people.ts';
 
@@ -97,7 +97,7 @@ const mr = (ownerTeams: BoardMRWithReview['ownerTeams']) =>
 
 const picker = (
   ownerTeams: BoardMRWithReview['ownerTeams'],
-  over: Partial<typeof env> = {}
+  over: Partial<AskPickerEnv> = {}
 ) => (
   <AskPicker
     x={24}
@@ -122,6 +122,22 @@ const owning: NonNullable<BoardMRWithReview['ownerTeams']> = [
 /** Your team, the owning teams still to approve (ledger has no board, so it
     offers the Slack post), then the rest with the approved owners marked. */
 export const CodeOwners: Story = { render: () => picker(owning) };
+
+/** Every level, and people who share nothing. */
+export const WhoHasRoom: Story = {
+  render: () =>
+    picker(owning, {
+      peerStatus: {
+        'rae.marlow': { reviews: 4, usage: 4 },
+        'jun.okafor': { reviews: 2, usage: 3 },
+        'nia.okoro': { reviews: 3 },
+        'sam.whitlow': { reviews: 1, usage: 2 },
+        'tomas.reyne': { reviews: 4, usage: 1 },
+        'marta.quill': { reviews: 4 },
+        'greta.lindqvist': { reviews: 2 },
+      },
+    }),
+};
 
 /** ledger's channel already has the post, so its row links there. */
 export const PostedInSlack: Story = {

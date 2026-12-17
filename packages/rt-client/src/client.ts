@@ -542,6 +542,10 @@ export function textOpen(a: Commands["text:open"]["payload"], o: RtClientOptions
   return rtCommand<Commands["text:open"]["data"]>("text:open", { ...a }, { sockPath: o.sockPath, timeoutMs: o.timeoutMs ?? 45_000, retryBudgetMs: o.retryBudgetMs });
 }
 
+export function usageLevel(o: RtClientOptions = {}): Promise<RtResponse<Commands["usage:level"]["data"]>> {
+  return rtCommand<Commands["usage:level"]["data"]>("usage:level", {}, { sockPath: o.sockPath, timeoutMs: o.timeoutMs ?? 5_000, retryBudgetMs: o.retryBudgetMs });
+}
+
 export function chatSlackStart(a: Commands["chat:slack-start"]["payload"], o: RtClientOptions = {}): Promise<RtResponse<Commands["chat:slack-start"]["data"]>> {
   return rtCommand<Commands["chat:slack-start"]["data"]>("chat:slack-start", { ...a }, { sockPath: o.sockPath, timeoutMs: o.timeoutMs ?? 120_000 });
 }

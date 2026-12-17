@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { parseCswapUsage, parseUsageResponse, readAccountUsage, readCredentialsFrom, type ReadDeps } from "../read.ts";
+import { parseCswapUsage, parseUsageResponse, readAccountUsage, readCredentialsFrom, readKnownAccounts, type ReadDeps } from "../read.ts";
 
 const CSWAP_LIST = {
   schemaVersion: 1,
@@ -29,16 +29,18 @@ const CSWAP_LIST = {
 };
 
 describe("parseCswapUsage", () => {
-  test("reads every account's limits, keyed by email, never by slot, disabled slots included", () => {
+  test("reads every account's limits, keyed by email and carrying the slot, disabled slots included", () => {
     expect(parseCswapUsage(CSWAP_LIST)).toEqual([
       {
         account: "dev@example.com",
+        slot: 1,
         orgUuid: "org-1",
         orgName: "Example Co",
         limits: [{ kind: "spend", pct: 100, used: 1250.17, limit: 1250, currency: "USD", resetsAt: "2026-11-01T00:00:00Z" }],
       },
       {
         account: "max@example.com",
+        slot: 2,
         orgUuid: "org-2",
         limits: [
           { kind: "five_hour", pct: 12 },
@@ -52,6 +54,22 @@ describe("parseCswapUsage", () => {
   test("an unknown shape reads as no accounts", () => {
     expect(parseCswapUsage({ schemaVersion: 99 })).toEqual([]);
     expect(parseCswapUsage(null)).toEqual([]);
+  });
+});
+
+describe("readKnownAccounts", () => {
+  test("lists every account, with no limits for one whose usage is missing this time, and its alias", async () => {
+    const value = { accounts: [{ ...CSWAP_LIST.accounts[0], alias: "work" }, { number: 3, email: "stale@example.com", usage: null }] };
+    const { known, problems } = await readKnownAccounts(deps({
+      runCswapList: async () => ({ ok: true, value }),
+      readClaudeAccount: async () => ({ email: "other@example.com", orgUuid: "org-9" }),
+    }));
+    expect(known.map((a) => [a.account, a.slot, a.alias, a.limits === null])).toEqual([
+      ["dev@example.com", 1, "work", false],
+      ["stale@example.com", 3, undefined, true],
+      ["other@example.com", undefined, undefined, true],
+    ]);
+    expect(problems).toEqual(["Claude Code credentials: no OAuth token found"]);
   });
 });
 
@@ -169,6 +187,29 @@ describe("readAccountUsage", () => {
 
   test("no cswap and no Claude Code login reads as nothing, quietly", async () => {
     expect(await readAccountUsage(deps({}))).toEqual({ accounts: [], problems: [] });
+  });
+});
+
+describe("the plan a token names", () => {
+  const read = (value: { accessToken: string; plan?: string }) => deps({
+    readClaudeAccount: async () => SIGNED_IN,
+    readClaudeCredentials: async () => ({ ok: true, value }),
+    fetchUsage: async () => ({ ok: true, value: { seven_day: { utilization: 90 } } }),
+  });
+
+  test("travels with limits read by token, null when the token names none", async () => {
+    expect((await readKnownAccounts(read({ accessToken: "tok", plan: "max" }))).known[0]!.tokenPlan).toBe("max");
+    expect((await readKnownAccounts(read({ accessToken: "tok" }))).known[0]!.tokenPlan).toBeNull();
+  });
+
+  test("stays out of the usage rows", async () => {
+    expect((await readAccountUsage(read({ accessToken: "tok", plan: "max" }))).accounts[0]).not.toHaveProperty("tokenPlan");
+  });
+
+  test("is read from the credentials", async () => {
+    const text = JSON.stringify({ claudeAiOauth: { accessToken: "tok", subscriptionType: "team" } });
+    const got = await readCredentialsFrom({ platform: "linux", readKeychain: async () => null, readFile: async () => text });
+    expect(got).toEqual({ ok: true, value: { accessToken: "tok", plan: "team" } });
   });
 });
 

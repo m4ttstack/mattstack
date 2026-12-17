@@ -130,8 +130,18 @@ const NUDGE_RETRYABLE = new Set<SentNudgeInfo['display']>([
   'failed',
 ]);
 
-const onSwitchboard = (reviewer: string, peers?: readonly string[]) =>
-  !peers || peers.includes(reviewer);
+/** Whether an ask can reach this person. The relay lists usernames in
+    lowercase, while the roster and the forge keep their own spelling. */
+const onSwitchboard = (username: string, peers?: readonly string[]) =>
+  !peers || peers.some(p => p.toLowerCase() === username.toLowerCase());
+
+/** The author and every peer already engaged with this MR, in lowercase. */
+const engagedWith = (mrx: BoardMRWithReview): Set<string> =>
+  new Set(
+    [mrx.author.username, ...(mrx.peerReviews ?? []).map(p => p.reviewer)].map(
+      u => u.toLowerCase()
+    )
+  );
 
 /** Peers we can ask to look again: their review finished with comments (so
     there's something to re-check) or errored (so asking again is the retry),
@@ -193,12 +203,12 @@ function firstReviewTargets(
   peers?: readonly string[]
 ): string[] {
   if (askOutstanding(mrx)) return [];
-  const engaged = new Set((mrx.peerReviews ?? []).map(p => p.reviewer));
-  engaged.add(mrx.author.username);
+  const engaged = engagedWith(mrx);
   // When the relay has said who is enrolled, only they can receive an ask;
   // unknown enrollment (older relay, no answer yet) falls back to the roster.
-  const enrolled = peers ? new Set(peers) : null;
-  return roster.filter(u => !engaged.has(u) && (!enrolled || enrolled.has(u)));
+  return roster.filter(
+    u => !engaged.has(u.toLowerCase()) && onSwitchboard(u, peers)
+  );
 }
 
 /** Whom a respond ask can go to: the MR's author, once my own review lane
@@ -211,7 +221,7 @@ function respondAskTarget(
   if (askOutstanding(mrx)) return null;
   const r = mrx.review;
   if (!r || r.status !== 'done' || r.outcome !== 'comment') return null;
-  if (peers && !peers.includes(mrx.author.username)) return null;
+  if (!onSwitchboard(mrx.author.username, peers)) return null;
   return mrx.author.username;
 }
 
@@ -545,6 +555,8 @@ export {
   latchTargets,
   nudgeTargets,
   askOutstanding,
+  onSwitchboard,
+  engagedWith,
   respondAskBlock,
   firstReviewTargets,
   respondAskTarget,

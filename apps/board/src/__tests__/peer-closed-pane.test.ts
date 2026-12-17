@@ -213,6 +213,9 @@ function runtime(extraRecipients: string[] = []) {
     peers: async () => [],
     enrolled: async () => null,
     setAsksEnabled: async () => 'ok',
+    putStatus: async () => 'ok' as const,
+    clearStatus: async () => 'ok' as const,
+    statusesSince: async () => null,
   };
   let peer: { self: string; client: SwitchboardClient } | undefined = {
     self: 'pat',

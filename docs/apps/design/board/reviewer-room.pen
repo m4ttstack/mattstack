@@ -1,0 +1,3986 @@
+{
+  "version": "2.28",
+  "children": [
+    {
+      "type": "page",
+      "id": "page",
+      "name": "Reviewer room",
+      "children": [
+        {
+          "type": "frame",
+          "id": "QZGBp",
+          "x": 0,
+          "y": 0,
+          "name": "Reviewer room · light",
+          "theme": {
+            "mode": "light"
+          },
+          "fill": "$ground",
+          "layout": "vertical",
+          "gap": 28,
+          "padding": 48,
+          "clip": true,
+          "children": [
+            {
+              "type": "frame",
+              "id": "N5e9co",
+              "name": "Options",
+              "gap": 48,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "m6QZ0F",
+                  "name": "Room bars",
+                  "width": 340,
+                  "layout": "vertical",
+                  "gap": 16,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "E6BbJ6",
+                      "name": "Heading",
+                      "layout": "vertical",
+                      "gap": 4,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "KulOf",
+                          "name": "Title",
+                          "fill": "$ink1",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "600",
+                          "content": "Room bars"
+                        },
+                        {
+                          "type": "text",
+                          "id": "k6ziu",
+                          "name": "Note",
+                          "fill": "$ink2",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "normal",
+                          "content": "Same height bars, green to amber to red"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "ls9cr",
+                      "name": "Picker stage",
+                      "width": 340,
+                      "height": 310,
+                      "layout": "none",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "UrRNr",
+                          "x": 0,
+                          "y": 0,
+                          "name": "Picker",
+                          "width": 340,
+                          "effect": {
+                            "type": "shadow",
+                            "shadowType": "outer",
+                            "color": "#00000026",
+                            "offset": {
+                              "x": 0,
+                              "y": 8
+                            },
+                            "blur": 24
+                          },
+                          "stroke": "$border",
+                          "strokeWidth": 1,
+                          "strokeAlignment": "inner",
+                          "fill": "$card",
+                          "cornerRadius": 8,
+                          "layout": "vertical",
+                          "padding": 5,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "M31D3B",
+                              "name": "Search",
+                              "width": "fill_container",
+                              "height": 36,
+                              "stroke": "$hair",
+                              "strokeWidth": {
+                                "bottom": 1
+                              },
+                              "gap": 8,
+                              "padding": [
+                                0,
+                                8
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "R7b78q",
+                                  "name": "Search icon",
+                                  "width": 14,
+                                  "height": 14,
+                                  "library": "lucide",
+                                  "icon": "search",
+                                  "fill": "$ink2"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "POb2c",
+                                  "name": "Placeholder",
+                                  "fill": "$ink2",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "normal",
+                                  "content": "ask someone to review…"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "nCwbf",
+                              "name": "Checkout heading",
+                              "width": "fill_container",
+                              "height": 27,
+                              "padding": [
+                                8,
+                                8,
+                                3,
+                                8
+                              ],
+                              "justifyContent": "space_between",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "QyalB",
+                                  "name": "Team",
+                                  "gap": 5,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "icon",
+                                      "id": "rf8cy",
+                                      "name": "Role icon",
+                                      "width": 12,
+                                      "height": 12,
+                                      "library": "lucide",
+                                      "icon": "shield",
+                                      "fill": "$ink2"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "G1A2b",
+                                      "name": "Team name",
+                                      "fill": "$ink2",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 11,
+                                      "fontWeight": "500",
+                                      "content": "Checkout"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "IKr2S",
+                                  "name": "Approval",
+                                  "fill": "$warnWash",
+                                  "cornerRadius": 4,
+                                  "padding": [
+                                    2,
+                                    6
+                                  ],
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "BRgaw",
+                                      "name": "Approval text",
+                                      "fill": "$warnSmall",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 10,
+                                      "fontWeight": "700",
+                                      "letterSpacing": 0.4,
+                                      "content": "NEEDS APPROVAL"
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "sUCZC",
+                              "name": "Ada Byrd",
+                              "width": "fill_container",
+                              "height": 34,
+                              "cornerRadius": 5,
+                              "padding": [
+                                7,
+                                8
+                              ],
+                              "justifyContent": "space_between",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "aYeuM",
+                                  "name": "Person",
+                                  "gap": 9,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "XcbFu",
+                                      "name": "Avatar",
+                                      "width": 20,
+                                      "height": 20,
+                                      "layout": "none",
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "CxMJk",
+                                          "x": 4,
+                                          "y": 0,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#8E4EC6"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "ABk2d",
+                                          "x": 12,
+                                          "y": 0,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#8E4EC6"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "RXmeP",
+                                          "x": 0,
+                                          "y": 4,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#8E4EC6"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "TAAdC",
+                                          "x": 4,
+                                          "y": 4,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#8E4EC6"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "i6Ss6",
+                                          "x": 8,
+                                          "y": 4,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#8E4EC6"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "CCr0h",
+                                          "x": 12,
+                                          "y": 4,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#8E4EC6"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "fGEGK",
+                                          "x": 16,
+                                          "y": 4,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#8E4EC6"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "YeQbC",
+                                          "x": 0,
+                                          "y": 8,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#8E4EC6"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "SR6Nu",
+                                          "x": 8,
+                                          "y": 8,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#8E4EC6"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "CTK4d",
+                                          "x": 16,
+                                          "y": 8,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#8E4EC6"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "zptN8",
+                                          "x": 0,
+                                          "y": 12,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#8E4EC6"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "c5lgX8",
+                                          "x": 4,
+                                          "y": 12,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#8E4EC6"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "VNIY3",
+                                          "x": 8,
+                                          "y": 12,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#8E4EC6"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "W1p2L9",
+                                          "x": 12,
+                                          "y": 12,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#8E4EC6"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "Ruf8i",
+                                          "x": 16,
+                                          "y": 12,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#8E4EC6"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "t1hMLf",
+                                          "x": 4,
+                                          "y": 16,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#8E4EC6"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "FxhIC",
+                                          "x": 12,
+                                          "y": 16,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#8E4EC6"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "r7CE8W",
+                                      "name": "Name",
+                                      "fill": "$ink1",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 13,
+                                      "fontWeight": "normal",
+                                      "content": "Ada Byrd"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "vL3vD",
+                                  "name": "Bars 4",
+                                  "height": 12,
+                                  "gap": 1,
+                                  "alignItems": "end",
+                                  "children": [
+                                    {
+                                      "type": "rectangle",
+                                      "id": "xsBVS",
+                                      "name": "Bar 1",
+                                      "width": 3,
+                                      "height": 10,
+                                      "fill": "$okText",
+                                      "cornerRadius": 1
+                                    },
+                                    {
+                                      "type": "rectangle",
+                                      "id": "QS7zR",
+                                      "name": "Bar 2",
+                                      "width": 3,
+                                      "height": 10,
+                                      "fill": "$okText",
+                                      "cornerRadius": 1
+                                    },
+                                    {
+                                      "type": "rectangle",
+                                      "id": "efguY",
+                                      "name": "Bar 3",
+                                      "width": 3,
+                                      "height": 10,
+                                      "fill": "$okText",
+                                      "cornerRadius": 1
+                                    },
+                                    {
+                                      "type": "rectangle",
+                                      "id": "E8hskU",
+                                      "name": "Bar 4",
+                                      "width": 3,
+                                      "height": 10,
+                                      "fill": "$okText",
+                                      "cornerRadius": 1
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "f8CgBd",
+                              "name": "Grace Holt",
+                              "width": "fill_container",
+                              "height": 34,
+                              "fill": "#00000000",
+                              "cornerRadius": 5,
+                              "padding": [
+                                7,
+                                8
+                              ],
+                              "justifyContent": "space_between",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "dDSbq",
+                                  "name": "Person",
+                                  "gap": 9,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "LpyhP",
+                                      "name": "Avatar",
+                                      "width": 20,
+                                      "height": 20,
+                                      "layout": "none",
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "MK4pk",
+                                          "x": 0,
+                                          "y": 0,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#12A594"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "TQpfT",
+                                          "x": 16,
+                                          "y": 0,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#12A594"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "RWxsH",
+                                          "x": 4,
+                                          "y": 4,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#12A594"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "F8Cqu",
+                                          "x": 8,
+                                          "y": 4,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#12A594"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "rMKk9",
+                                          "x": 12,
+                                          "y": 4,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#12A594"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "nlGeN",
+                                          "x": 0,
+                                          "y": 8,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#12A594"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "Ije6S",
+                                          "x": 4,
+                                          "y": 8,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#12A594"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "x4LOD",
+                                          "x": 12,
+                                          "y": 8,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#12A594"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "fKHb9",
+                                          "x": 16,
+                                          "y": 8,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#12A594"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "D5bzw",
+                                          "x": 0,
+                                          "y": 12,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#12A594"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "EeTaw",
+                                          "x": 4,
+                                          "y": 12,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#12A594"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "YIKVm",
+                                          "x": 8,
+                                          "y": 12,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#12A594"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "G5MRhI",
+                                          "x": 12,
+                                          "y": 12,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#12A594"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "EXb2o",
+                                          "x": 16,
+                                          "y": 12,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#12A594"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "XXjRS",
+                                          "x": 0,
+                                          "y": 16,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#12A594"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "IWeTD",
+                                          "x": 8,
+                                          "y": 16,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#12A594"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "PU7iC",
+                                          "x": 16,
+                                          "y": 16,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#12A594"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "HlpJ1",
+                                      "name": "Name",
+                                      "fill": "$ink1",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 13,
+                                      "fontWeight": "normal",
+                                      "content": "Grace Holt"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "agjao",
+                                  "name": "Bars 2",
+                                  "height": 12,
+                                  "gap": 1,
+                                  "alignItems": "end",
+                                  "children": [
+                                    {
+                                      "type": "rectangle",
+                                      "id": "Lg7lI",
+                                      "name": "Bar 1",
+                                      "width": 3,
+                                      "height": 10,
+                                      "fill": "$amberText",
+                                      "cornerRadius": 1
+                                    },
+                                    {
+                                      "type": "rectangle",
+                                      "id": "lS2MS",
+                                      "name": "Bar 2",
+                                      "width": 3,
+                                      "height": 10,
+                                      "fill": "$amberText",
+                                      "cornerRadius": 1
+                                    },
+                                    {
+                                      "type": "rectangle",
+                                      "id": "raCXD",
+                                      "name": "Bar 3",
+                                      "width": 3,
+                                      "height": 10,
+                                      "fill": "$border",
+                                      "cornerRadius": 1
+                                    },
+                                    {
+                                      "type": "rectangle",
+                                      "id": "BHDXR",
+                                      "name": "Bar 4",
+                                      "width": 3,
+                                      "height": 10,
+                                      "fill": "$border",
+                                      "cornerRadius": 1
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "GdDRK",
+                              "name": "Linus Park",
+                              "width": "fill_container",
+                              "height": 34,
+                              "cornerRadius": 5,
+                              "padding": [
+                                7,
+                                8
+                              ],
+                              "justifyContent": "space_between",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "WKlvG",
+                                  "name": "Person",
+                                  "gap": 9,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "i4jeK",
+                                      "name": "Avatar",
+                                      "width": 20,
+                                      "height": 20,
+                                      "layout": "none",
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "UkeOz",
+                                          "x": 8,
+                                          "y": 0,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#E5484D"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "FVden",
+                                          "x": 4,
+                                          "y": 4,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#E5484D"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "YcIF0",
+                                          "x": 8,
+                                          "y": 4,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#E5484D"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "n6iqz",
+                                          "x": 12,
+                                          "y": 4,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#E5484D"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "ITZtL",
+                                          "x": 0,
+                                          "y": 8,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#E5484D"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "P7esoY",
+                                          "x": 8,
+                                          "y": 8,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#E5484D"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "F3iqDN",
+                                          "x": 16,
+                                          "y": 8,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#E5484D"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "iNGJv",
+                                          "x": 0,
+                                          "y": 12,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#E5484D"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "ajXyD",
+                                          "x": 4,
+                                          "y": 12,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#E5484D"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "zxUeD",
+                                          "x": 8,
+                                          "y": 12,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#E5484D"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "OFmAK",
+                                          "x": 12,
+                                          "y": 12,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#E5484D"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "TgB9o",
+                                          "x": 16,
+                                          "y": 12,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#E5484D"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "qWwXh",
+                                          "x": 4,
+                                          "y": 16,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#E5484D"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "gHJB5",
+                                          "x": 12,
+                                          "y": 16,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#E5484D"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "ze2Qk",
+                                      "name": "Name",
+                                      "fill": "$ink1",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 13,
+                                      "fontWeight": "normal",
+                                      "content": "Linus Park"
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "GVQzH",
+                              "name": "Platform heading",
+                              "width": "fill_container",
+                              "height": 27,
+                              "padding": [
+                                8,
+                                8,
+                                3,
+                                8
+                              ],
+                              "justifyContent": "space_between",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "K67IXW",
+                                  "name": "Team",
+                                  "gap": 5,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "icon",
+                                      "id": "NGXK5",
+                                      "name": "Role icon",
+                                      "width": 12,
+                                      "height": 12,
+                                      "library": "lucide",
+                                      "icon": "users",
+                                      "fill": "$ink2"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "pE1wK",
+                                      "name": "Team name",
+                                      "fill": "$ink2",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 11,
+                                      "fontWeight": "500",
+                                      "content": "Platform"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "U2zpOy",
+                                  "name": "Approval",
+                                  "fill": "$okWash",
+                                  "cornerRadius": 4,
+                                  "padding": [
+                                    2,
+                                    6
+                                  ],
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "b5UXYl",
+                                      "name": "Approval text",
+                                      "fill": "$okSmall",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 10,
+                                      "fontWeight": "700",
+                                      "letterSpacing": 0.4,
+                                      "content": "APPROVED"
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "jTRh9",
+                              "name": "Kim Osei",
+                              "width": "fill_container",
+                              "height": 34,
+                              "cornerRadius": 5,
+                              "padding": [
+                                7,
+                                8
+                              ],
+                              "justifyContent": "space_between",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "PlPnG",
+                                  "name": "Person",
+                                  "gap": 9,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "IOibh",
+                                      "name": "Avatar",
+                                      "width": 20,
+                                      "height": 20,
+                                      "layout": "none",
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "a1AFNp",
+                                          "x": 4,
+                                          "y": 0,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#3E63DD"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "QKize",
+                                          "x": 8,
+                                          "y": 0,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#3E63DD"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "v6npgr",
+                                          "x": 12,
+                                          "y": 0,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#3E63DD"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "R8KW8",
+                                          "x": 0,
+                                          "y": 4,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#3E63DD"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "KgU5j",
+                                          "x": 8,
+                                          "y": 4,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#3E63DD"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "w0KyTO",
+                                          "x": 16,
+                                          "y": 4,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#3E63DD"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "CTU7W",
+                                          "x": 0,
+                                          "y": 8,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#3E63DD"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "D2CURc",
+                                          "x": 4,
+                                          "y": 8,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#3E63DD"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "f9vLEb",
+                                          "x": 8,
+                                          "y": 8,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#3E63DD"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "Bt8Xb",
+                                          "x": 12,
+                                          "y": 8,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#3E63DD"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "W707A",
+                                          "x": 16,
+                                          "y": 8,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#3E63DD"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "Ljoue",
+                                          "x": 4,
+                                          "y": 12,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#3E63DD"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "xrsup",
+                                          "x": 12,
+                                          "y": 12,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#3E63DD"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "CuP6Y",
+                                          "x": 0,
+                                          "y": 16,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#3E63DD"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "yrnBt",
+                                          "x": 16,
+                                          "y": 16,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#3E63DD"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "KxPh2",
+                                      "name": "Name",
+                                      "fill": "$ink1",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 13,
+                                      "fontWeight": "normal",
+                                      "content": "Kim Osei"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "srnal",
+                                  "name": "Bars 3",
+                                  "height": 12,
+                                  "gap": 1,
+                                  "alignItems": "end",
+                                  "children": [
+                                    {
+                                      "type": "rectangle",
+                                      "id": "g0y8qM",
+                                      "name": "Bar 1",
+                                      "width": 3,
+                                      "height": 10,
+                                      "fill": "$okText",
+                                      "cornerRadius": 1
+                                    },
+                                    {
+                                      "type": "rectangle",
+                                      "id": "urzdu",
+                                      "name": "Bar 2",
+                                      "width": 3,
+                                      "height": 10,
+                                      "fill": "$okText",
+                                      "cornerRadius": 1
+                                    },
+                                    {
+                                      "type": "rectangle",
+                                      "id": "y2aKBU",
+                                      "name": "Bar 3",
+                                      "width": 3,
+                                      "height": 10,
+                                      "fill": "$okText",
+                                      "cornerRadius": 1
+                                    },
+                                    {
+                                      "type": "rectangle",
+                                      "id": "FvLmf",
+                                      "name": "Bar 4",
+                                      "width": 3,
+                                      "height": 10,
+                                      "fill": "$border",
+                                      "cornerRadius": 1
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "Cedo3",
+                              "name": "Rae Winter",
+                              "width": "fill_container",
+                              "height": 34,
+                              "fill": "$wash",
+                              "cornerRadius": 5,
+                              "padding": [
+                                7,
+                                8
+                              ],
+                              "justifyContent": "space_between",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "NldGq",
+                                  "name": "Person",
+                                  "gap": 9,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "sVLcu",
+                                      "name": "Avatar",
+                                      "width": 20,
+                                      "height": 20,
+                                      "layout": "none",
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "SbyGw",
+                                          "x": 0,
+                                          "y": 0,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#F76B15"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "YChIC",
+                                          "x": 8,
+                                          "y": 0,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#F76B15"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "r2bQk",
+                                          "x": 16,
+                                          "y": 0,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#F76B15"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "HTGfk",
+                                          "x": 0,
+                                          "y": 4,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#F76B15"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "Qcl2h",
+                                          "x": 4,
+                                          "y": 4,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#F76B15"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "b53Yo",
+                                          "x": 8,
+                                          "y": 4,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#F76B15"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "SBaYG",
+                                          "x": 12,
+                                          "y": 4,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#F76B15"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "o0ck3J",
+                                          "x": 16,
+                                          "y": 4,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#F76B15"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "UNIwa",
+                                          "x": 0,
+                                          "y": 8,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#F76B15"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "xOCsa",
+                                          "x": 8,
+                                          "y": 8,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#F76B15"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "SRIXN",
+                                          "x": 16,
+                                          "y": 8,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#F76B15"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "k2duCI",
+                                          "x": 4,
+                                          "y": 12,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#F76B15"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "VfADC",
+                                          "x": 8,
+                                          "y": 12,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#F76B15"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "UzsMf",
+                                          "x": 12,
+                                          "y": 12,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#F76B15"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "gxiBu",
+                                          "x": 4,
+                                          "y": 16,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#F76B15"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "INLD3",
+                                          "x": 12,
+                                          "y": 16,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#F76B15"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "V6J7V",
+                                      "name": "Name",
+                                      "fill": "$ink1",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 13,
+                                      "fontWeight": "normal",
+                                      "content": "Rae Winter"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "lbwDD",
+                                  "name": "Bars 1",
+                                  "height": 12,
+                                  "gap": 1,
+                                  "alignItems": "end",
+                                  "children": [
+                                    {
+                                      "type": "rectangle",
+                                      "id": "A5R9my",
+                                      "name": "Bar 1",
+                                      "width": 3,
+                                      "height": 10,
+                                      "fill": "$redText",
+                                      "cornerRadius": 1
+                                    },
+                                    {
+                                      "type": "rectangle",
+                                      "id": "v7SnnU",
+                                      "name": "Bar 2",
+                                      "width": 3,
+                                      "height": 10,
+                                      "fill": "$border",
+                                      "cornerRadius": 1
+                                    },
+                                    {
+                                      "type": "rectangle",
+                                      "id": "tkYQu",
+                                      "name": "Bar 3",
+                                      "width": 3,
+                                      "height": 10,
+                                      "fill": "$border",
+                                      "cornerRadius": 1
+                                    },
+                                    {
+                                      "type": "rectangle",
+                                      "id": "dANOS",
+                                      "name": "Bar 4",
+                                      "width": 3,
+                                      "height": 10,
+                                      "fill": "$border",
+                                      "cornerRadius": 1
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "K50XV",
+                          "x": 112,
+                          "y": 264,
+                          "name": "Hover details",
+                          "width": 224,
+                          "fill": "$ink1",
+                          "cornerRadius": 6,
+                          "padding": [
+                            6,
+                            10
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "jZkTz",
+                              "name": "Details",
+                              "width": "fill_container",
+                              "fill": "$card",
+                              "fontFamily": "Inter",
+                              "fontSize": 12,
+                              "fontWeight": "500",
+                              "lineHeight": 1.4,
+                              "content": "little room: busy with reviews, Claude usage is fine",
+                              "textGrowth": "fixed-width"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "nTyaU",
+                      "name": "Levels enlarged",
+                      "width": "fill_container",
+                      "justifyContent": "space_between",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "uZc18",
+                          "name": "wide open",
+                          "width": 76,
+                          "layout": "vertical",
+                          "gap": 8,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "nIj9v",
+                              "name": "Bars 4",
+                              "height": 36,
+                              "gap": 3,
+                              "alignItems": "end",
+                              "children": [
+                                {
+                                  "type": "rectangle",
+                                  "id": "F3nua0",
+                                  "name": "Bar 1",
+                                  "width": 9,
+                                  "height": 30,
+                                  "fill": "$okText",
+                                  "cornerRadius": 3
+                                },
+                                {
+                                  "type": "rectangle",
+                                  "id": "Bpw3y",
+                                  "name": "Bar 2",
+                                  "width": 9,
+                                  "height": 30,
+                                  "fill": "$okText",
+                                  "cornerRadius": 3
+                                },
+                                {
+                                  "type": "rectangle",
+                                  "id": "Xydy0",
+                                  "name": "Bar 3",
+                                  "width": 9,
+                                  "height": 30,
+                                  "fill": "$okText",
+                                  "cornerRadius": 3
+                                },
+                                {
+                                  "type": "rectangle",
+                                  "id": "KBqYM",
+                                  "name": "Bar 4",
+                                  "width": 9,
+                                  "height": 30,
+                                  "fill": "$okText",
+                                  "cornerRadius": 3
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "z3sv3E",
+                              "name": "Level",
+                              "fill": "$ink2",
+                              "fontFamily": "Inter",
+                              "fontSize": 12,
+                              "fontWeight": "normal",
+                              "content": "wide open"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "Gg5ul",
+                          "name": "some room",
+                          "width": 76,
+                          "layout": "vertical",
+                          "gap": 8,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "A72x6",
+                              "name": "Bars 3",
+                              "height": 36,
+                              "gap": 3,
+                              "alignItems": "end",
+                              "children": [
+                                {
+                                  "type": "rectangle",
+                                  "id": "D8enFC",
+                                  "name": "Bar 1",
+                                  "width": 9,
+                                  "height": 30,
+                                  "fill": "$okText",
+                                  "cornerRadius": 3
+                                },
+                                {
+                                  "type": "rectangle",
+                                  "id": "jOHIR",
+                                  "name": "Bar 2",
+                                  "width": 9,
+                                  "height": 30,
+                                  "fill": "$okText",
+                                  "cornerRadius": 3
+                                },
+                                {
+                                  "type": "rectangle",
+                                  "id": "VOPaq",
+                                  "name": "Bar 3",
+                                  "width": 9,
+                                  "height": 30,
+                                  "fill": "$okText",
+                                  "cornerRadius": 3
+                                },
+                                {
+                                  "type": "rectangle",
+                                  "id": "S25Ycu",
+                                  "name": "Bar 4",
+                                  "width": 9,
+                                  "height": 30,
+                                  "fill": "$border",
+                                  "cornerRadius": 3
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "MTl6E",
+                              "name": "Level",
+                              "fill": "$ink2",
+                              "fontFamily": "Inter",
+                              "fontSize": 12,
+                              "fontWeight": "normal",
+                              "content": "some room"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "swAQ7",
+                          "name": "getting full",
+                          "width": 76,
+                          "layout": "vertical",
+                          "gap": 8,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "Yze0f",
+                              "name": "Bars 2",
+                              "height": 36,
+                              "gap": 3,
+                              "alignItems": "end",
+                              "children": [
+                                {
+                                  "type": "rectangle",
+                                  "id": "Bn3j4",
+                                  "name": "Bar 1",
+                                  "width": 9,
+                                  "height": 30,
+                                  "fill": "$amberText",
+                                  "cornerRadius": 3
+                                },
+                                {
+                                  "type": "rectangle",
+                                  "id": "YTmfM",
+                                  "name": "Bar 2",
+                                  "width": 9,
+                                  "height": 30,
+                                  "fill": "$amberText",
+                                  "cornerRadius": 3
+                                },
+                                {
+                                  "type": "rectangle",
+                                  "id": "EhVEo",
+                                  "name": "Bar 3",
+                                  "width": 9,
+                                  "height": 30,
+                                  "fill": "$border",
+                                  "cornerRadius": 3
+                                },
+                                {
+                                  "type": "rectangle",
+                                  "id": "e1Qi7",
+                                  "name": "Bar 4",
+                                  "width": 9,
+                                  "height": 30,
+                                  "fill": "$border",
+                                  "cornerRadius": 3
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "iYz8B",
+                              "name": "Level",
+                              "fill": "$ink2",
+                              "fontFamily": "Inter",
+                              "fontSize": 12,
+                              "fontWeight": "normal",
+                              "content": "getting full"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "itE28",
+                          "name": "little room",
+                          "width": 76,
+                          "layout": "vertical",
+                          "gap": 8,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "rwWEI",
+                              "name": "Bars 1",
+                              "height": 36,
+                              "gap": 3,
+                              "alignItems": "end",
+                              "children": [
+                                {
+                                  "type": "rectangle",
+                                  "id": "e5wW2",
+                                  "name": "Bar 1",
+                                  "width": 9,
+                                  "height": 30,
+                                  "fill": "$redText",
+                                  "cornerRadius": 3
+                                },
+                                {
+                                  "type": "rectangle",
+                                  "id": "R6F20",
+                                  "name": "Bar 2",
+                                  "width": 9,
+                                  "height": 30,
+                                  "fill": "$border",
+                                  "cornerRadius": 3
+                                },
+                                {
+                                  "type": "rectangle",
+                                  "id": "XQiTW",
+                                  "name": "Bar 3",
+                                  "width": 9,
+                                  "height": 30,
+                                  "fill": "$border",
+                                  "cornerRadius": 3
+                                },
+                                {
+                                  "type": "rectangle",
+                                  "id": "uQqdc",
+                                  "name": "Bar 4",
+                                  "width": 9,
+                                  "height": 30,
+                                  "fill": "$border",
+                                  "cornerRadius": 3
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "dpGmk",
+                              "name": "Level",
+                              "fill": "$ink2",
+                              "fontFamily": "Inter",
+                              "fontSize": 12,
+                              "fontWeight": "normal",
+                              "content": "little room"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "fOAos",
+          "x": 500,
+          "y": 0,
+          "name": "Reviewer room · dark",
+          "theme": {
+            "mode": "dark"
+          },
+          "fill": "$ground",
+          "layout": "vertical",
+          "gap": 28,
+          "padding": 48,
+          "clip": true,
+          "children": [
+            {
+              "type": "frame",
+              "id": "C9JhJ",
+              "name": "Options",
+              "gap": 48,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "AlxFd",
+                  "name": "Room bars",
+                  "width": 340,
+                  "layout": "vertical",
+                  "gap": 16,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "OPv5q",
+                      "name": "Heading",
+                      "layout": "vertical",
+                      "gap": 4,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "F5NWCL",
+                          "name": "Title",
+                          "fill": "$ink1",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "600",
+                          "content": "Room bars"
+                        },
+                        {
+                          "type": "text",
+                          "id": "OawG7",
+                          "name": "Note",
+                          "fill": "$ink2",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "normal",
+                          "content": "Same height bars, green to amber to red"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "DipWr",
+                      "name": "Picker stage",
+                      "width": 340,
+                      "height": 310,
+                      "layout": "none",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "JcR9r",
+                          "x": 0,
+                          "y": 0,
+                          "name": "Picker",
+                          "width": 340,
+                          "effect": {
+                            "type": "shadow",
+                            "shadowType": "outer",
+                            "color": "#00000026",
+                            "offset": {
+                              "x": 0,
+                              "y": 8
+                            },
+                            "blur": 24
+                          },
+                          "stroke": "$border",
+                          "strokeWidth": 1,
+                          "strokeAlignment": "inner",
+                          "fill": "$card",
+                          "cornerRadius": 8,
+                          "layout": "vertical",
+                          "padding": 5,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "SNZBn",
+                              "name": "Search",
+                              "width": "fill_container",
+                              "height": 36,
+                              "stroke": "$hair",
+                              "strokeWidth": {
+                                "bottom": 1
+                              },
+                              "gap": 8,
+                              "padding": [
+                                0,
+                                8
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "K2uaex",
+                                  "name": "Search icon",
+                                  "width": 14,
+                                  "height": 14,
+                                  "library": "lucide",
+                                  "icon": "search",
+                                  "fill": "$ink2"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "ArS7y",
+                                  "name": "Placeholder",
+                                  "fill": "$ink2",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "normal",
+                                  "content": "ask someone to review…"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "FnCxl",
+                              "name": "Checkout heading",
+                              "width": "fill_container",
+                              "height": 27,
+                              "padding": [
+                                8,
+                                8,
+                                3,
+                                8
+                              ],
+                              "justifyContent": "space_between",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "GzivU",
+                                  "name": "Team",
+                                  "gap": 5,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "icon",
+                                      "id": "EuW9I",
+                                      "name": "Role icon",
+                                      "width": 12,
+                                      "height": 12,
+                                      "library": "lucide",
+                                      "icon": "shield",
+                                      "fill": "$ink2"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "s5yNWP",
+                                      "name": "Team name",
+                                      "fill": "$ink2",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 11,
+                                      "fontWeight": "500",
+                                      "content": "Checkout"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "pAUqd",
+                                  "name": "Approval",
+                                  "fill": "$warnWash",
+                                  "cornerRadius": 4,
+                                  "padding": [
+                                    2,
+                                    6
+                                  ],
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "BMghp",
+                                      "name": "Approval text",
+                                      "fill": "$warnSmall",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 10,
+                                      "fontWeight": "700",
+                                      "letterSpacing": 0.4,
+                                      "content": "NEEDS APPROVAL"
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "yzUdr",
+                              "name": "Ada Byrd",
+                              "width": "fill_container",
+                              "height": 34,
+                              "cornerRadius": 5,
+                              "padding": [
+                                7,
+                                8
+                              ],
+                              "justifyContent": "space_between",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "yL3si",
+                                  "name": "Person",
+                                  "gap": 9,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "o5V9q",
+                                      "name": "Avatar",
+                                      "width": 20,
+                                      "height": 20,
+                                      "layout": "none",
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "DZNkl",
+                                          "x": 4,
+                                          "y": 0,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#8E4EC6"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "h45TOa",
+                                          "x": 12,
+                                          "y": 0,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#8E4EC6"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "bBjuu",
+                                          "x": 0,
+                                          "y": 4,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#8E4EC6"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "FbrUj",
+                                          "x": 4,
+                                          "y": 4,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#8E4EC6"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "oEnk5",
+                                          "x": 8,
+                                          "y": 4,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#8E4EC6"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "L2E1W",
+                                          "x": 12,
+                                          "y": 4,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#8E4EC6"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "Vy2gD",
+                                          "x": 16,
+                                          "y": 4,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#8E4EC6"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "XPgNh",
+                                          "x": 0,
+                                          "y": 8,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#8E4EC6"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "u4PyhP",
+                                          "x": 8,
+                                          "y": 8,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#8E4EC6"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "vV6Zn",
+                                          "x": 16,
+                                          "y": 8,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#8E4EC6"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "G822N6",
+                                          "x": 0,
+                                          "y": 12,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#8E4EC6"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "BGths",
+                                          "x": 4,
+                                          "y": 12,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#8E4EC6"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "xlrz7",
+                                          "x": 8,
+                                          "y": 12,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#8E4EC6"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "HcmUO",
+                                          "x": 12,
+                                          "y": 12,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#8E4EC6"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "x2jpW",
+                                          "x": 16,
+                                          "y": 12,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#8E4EC6"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "TtRqz",
+                                          "x": 4,
+                                          "y": 16,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#8E4EC6"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "Uo0QG",
+                                          "x": 12,
+                                          "y": 16,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#8E4EC6"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "TxSlg",
+                                      "name": "Name",
+                                      "fill": "$ink1",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 13,
+                                      "fontWeight": "normal",
+                                      "content": "Ada Byrd"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "QbT52",
+                                  "name": "Bars 4",
+                                  "height": 12,
+                                  "gap": 1,
+                                  "alignItems": "end",
+                                  "children": [
+                                    {
+                                      "type": "rectangle",
+                                      "id": "yDSlu",
+                                      "name": "Bar 1",
+                                      "width": 3,
+                                      "height": 10,
+                                      "fill": "$okText",
+                                      "cornerRadius": 1
+                                    },
+                                    {
+                                      "type": "rectangle",
+                                      "id": "oFJAB",
+                                      "name": "Bar 2",
+                                      "width": 3,
+                                      "height": 10,
+                                      "fill": "$okText",
+                                      "cornerRadius": 1
+                                    },
+                                    {
+                                      "type": "rectangle",
+                                      "id": "Qgv5p",
+                                      "name": "Bar 3",
+                                      "width": 3,
+                                      "height": 10,
+                                      "fill": "$okText",
+                                      "cornerRadius": 1
+                                    },
+                                    {
+                                      "type": "rectangle",
+                                      "id": "J22dv",
+                                      "name": "Bar 4",
+                                      "width": 3,
+                                      "height": 10,
+                                      "fill": "$okText",
+                                      "cornerRadius": 1
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "QhABd",
+                              "name": "Grace Holt",
+                              "width": "fill_container",
+                              "height": 34,
+                              "fill": "#00000000",
+                              "cornerRadius": 5,
+                              "padding": [
+                                7,
+                                8
+                              ],
+                              "justifyContent": "space_between",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "M5akg1",
+                                  "name": "Person",
+                                  "gap": 9,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "fAR74",
+                                      "name": "Avatar",
+                                      "width": 20,
+                                      "height": 20,
+                                      "layout": "none",
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "GaWmb",
+                                          "x": 0,
+                                          "y": 0,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#12A594"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "oaqRm",
+                                          "x": 16,
+                                          "y": 0,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#12A594"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "WaLcJ",
+                                          "x": 4,
+                                          "y": 4,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#12A594"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "FSRld",
+                                          "x": 8,
+                                          "y": 4,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#12A594"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "z6W0zX",
+                                          "x": 12,
+                                          "y": 4,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#12A594"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "ffV0y",
+                                          "x": 0,
+                                          "y": 8,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#12A594"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "TAk3N",
+                                          "x": 4,
+                                          "y": 8,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#12A594"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "acODr",
+                                          "x": 12,
+                                          "y": 8,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#12A594"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "Q6tvZ",
+                                          "x": 16,
+                                          "y": 8,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#12A594"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "GZswe",
+                                          "x": 0,
+                                          "y": 12,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#12A594"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "yK33S",
+                                          "x": 4,
+                                          "y": 12,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#12A594"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "Wogm6",
+                                          "x": 8,
+                                          "y": 12,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#12A594"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "edciN",
+                                          "x": 12,
+                                          "y": 12,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#12A594"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "GoJSh",
+                                          "x": 16,
+                                          "y": 12,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#12A594"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "wNEof",
+                                          "x": 0,
+                                          "y": 16,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#12A594"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "SvGnC",
+                                          "x": 8,
+                                          "y": 16,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#12A594"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "K8ozNj",
+                                          "x": 16,
+                                          "y": 16,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#12A594"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "JZJTS",
+                                      "name": "Name",
+                                      "fill": "$ink1",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 13,
+                                      "fontWeight": "normal",
+                                      "content": "Grace Holt"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "dBrA7",
+                                  "name": "Bars 2",
+                                  "height": 12,
+                                  "gap": 1,
+                                  "alignItems": "end",
+                                  "children": [
+                                    {
+                                      "type": "rectangle",
+                                      "id": "w06ni",
+                                      "name": "Bar 1",
+                                      "width": 3,
+                                      "height": 10,
+                                      "fill": "$amberText",
+                                      "cornerRadius": 1
+                                    },
+                                    {
+                                      "type": "rectangle",
+                                      "id": "ihnoD",
+                                      "name": "Bar 2",
+                                      "width": 3,
+                                      "height": 10,
+                                      "fill": "$amberText",
+                                      "cornerRadius": 1
+                                    },
+                                    {
+                                      "type": "rectangle",
+                                      "id": "JasPi",
+                                      "name": "Bar 3",
+                                      "width": 3,
+                                      "height": 10,
+                                      "fill": "$border",
+                                      "cornerRadius": 1
+                                    },
+                                    {
+                                      "type": "rectangle",
+                                      "id": "Lk43I",
+                                      "name": "Bar 4",
+                                      "width": 3,
+                                      "height": 10,
+                                      "fill": "$border",
+                                      "cornerRadius": 1
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "UkxGO",
+                              "name": "Linus Park",
+                              "width": "fill_container",
+                              "height": 34,
+                              "cornerRadius": 5,
+                              "padding": [
+                                7,
+                                8
+                              ],
+                              "justifyContent": "space_between",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "wb3bI",
+                                  "name": "Person",
+                                  "gap": 9,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "pfRNv",
+                                      "name": "Avatar",
+                                      "width": 20,
+                                      "height": 20,
+                                      "layout": "none",
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "uAngH",
+                                          "x": 8,
+                                          "y": 0,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#E5484D"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "v5dgs8",
+                                          "x": 4,
+                                          "y": 4,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#E5484D"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "Nu0fq",
+                                          "x": 8,
+                                          "y": 4,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#E5484D"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "B3mqnk",
+                                          "x": 12,
+                                          "y": 4,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#E5484D"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "ceAsk",
+                                          "x": 0,
+                                          "y": 8,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#E5484D"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "Zy3TU",
+                                          "x": 8,
+                                          "y": 8,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#E5484D"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "JzuoS",
+                                          "x": 16,
+                                          "y": 8,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#E5484D"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "N9qTq",
+                                          "x": 0,
+                                          "y": 12,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#E5484D"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "OZQst",
+                                          "x": 4,
+                                          "y": 12,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#E5484D"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "WfX9A",
+                                          "x": 8,
+                                          "y": 12,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#E5484D"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "llmYf",
+                                          "x": 12,
+                                          "y": 12,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#E5484D"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "Jm9or",
+                                          "x": 16,
+                                          "y": 12,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#E5484D"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "Blc14",
+                                          "x": 4,
+                                          "y": 16,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#E5484D"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "vwfqo",
+                                          "x": 12,
+                                          "y": 16,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#E5484D"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "xvQHl",
+                                      "name": "Name",
+                                      "fill": "$ink1",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 13,
+                                      "fontWeight": "normal",
+                                      "content": "Linus Park"
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "i5RUY",
+                              "name": "Platform heading",
+                              "width": "fill_container",
+                              "height": 27,
+                              "padding": [
+                                8,
+                                8,
+                                3,
+                                8
+                              ],
+                              "justifyContent": "space_between",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "a7UpMw",
+                                  "name": "Team",
+                                  "gap": 5,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "icon",
+                                      "id": "um8ne",
+                                      "name": "Role icon",
+                                      "width": 12,
+                                      "height": 12,
+                                      "library": "lucide",
+                                      "icon": "users",
+                                      "fill": "$ink2"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "inxsw",
+                                      "name": "Team name",
+                                      "fill": "$ink2",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 11,
+                                      "fontWeight": "500",
+                                      "content": "Platform"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "InlQe",
+                                  "name": "Approval",
+                                  "fill": "$okWash",
+                                  "cornerRadius": 4,
+                                  "padding": [
+                                    2,
+                                    6
+                                  ],
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "KnnHN",
+                                      "name": "Approval text",
+                                      "fill": "$okSmall",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 10,
+                                      "fontWeight": "700",
+                                      "letterSpacing": 0.4,
+                                      "content": "APPROVED"
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "M90nF4",
+                              "name": "Kim Osei",
+                              "width": "fill_container",
+                              "height": 34,
+                              "cornerRadius": 5,
+                              "padding": [
+                                7,
+                                8
+                              ],
+                              "justifyContent": "space_between",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "Utixd",
+                                  "name": "Person",
+                                  "gap": 9,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "U457ls",
+                                      "name": "Avatar",
+                                      "width": 20,
+                                      "height": 20,
+                                      "layout": "none",
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "Kxo3i",
+                                          "x": 4,
+                                          "y": 0,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#3E63DD"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "k2xlty",
+                                          "x": 8,
+                                          "y": 0,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#3E63DD"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "R3uQ45",
+                                          "x": 12,
+                                          "y": 0,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#3E63DD"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "ogaMo",
+                                          "x": 0,
+                                          "y": 4,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#3E63DD"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "i5u32",
+                                          "x": 8,
+                                          "y": 4,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#3E63DD"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "uB0T2",
+                                          "x": 16,
+                                          "y": 4,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#3E63DD"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "asUXD",
+                                          "x": 0,
+                                          "y": 8,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#3E63DD"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "LgK6x",
+                                          "x": 4,
+                                          "y": 8,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#3E63DD"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "eIg6q",
+                                          "x": 8,
+                                          "y": 8,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#3E63DD"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "n4fTO",
+                                          "x": 12,
+                                          "y": 8,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#3E63DD"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "DM10B",
+                                          "x": 16,
+                                          "y": 8,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#3E63DD"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "ZdvCq",
+                                          "x": 4,
+                                          "y": 12,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#3E63DD"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "XKv5c",
+                                          "x": 12,
+                                          "y": 12,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#3E63DD"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "uM6iO",
+                                          "x": 0,
+                                          "y": 16,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#3E63DD"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "qGC7G",
+                                          "x": 16,
+                                          "y": 16,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#3E63DD"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "Ac9Ew",
+                                      "name": "Name",
+                                      "fill": "$ink1",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 13,
+                                      "fontWeight": "normal",
+                                      "content": "Kim Osei"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "m9rMQv",
+                                  "name": "Bars 3",
+                                  "height": 12,
+                                  "gap": 1,
+                                  "alignItems": "end",
+                                  "children": [
+                                    {
+                                      "type": "rectangle",
+                                      "id": "lR6tf",
+                                      "name": "Bar 1",
+                                      "width": 3,
+                                      "height": 10,
+                                      "fill": "$okText",
+                                      "cornerRadius": 1
+                                    },
+                                    {
+                                      "type": "rectangle",
+                                      "id": "cFQJQ",
+                                      "name": "Bar 2",
+                                      "width": 3,
+                                      "height": 10,
+                                      "fill": "$okText",
+                                      "cornerRadius": 1
+                                    },
+                                    {
+                                      "type": "rectangle",
+                                      "id": "SFdg4",
+                                      "name": "Bar 3",
+                                      "width": 3,
+                                      "height": 10,
+                                      "fill": "$okText",
+                                      "cornerRadius": 1
+                                    },
+                                    {
+                                      "type": "rectangle",
+                                      "id": "kpJms",
+                                      "name": "Bar 4",
+                                      "width": 3,
+                                      "height": 10,
+                                      "fill": "$border",
+                                      "cornerRadius": 1
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "bt7BV",
+                              "name": "Rae Winter",
+                              "width": "fill_container",
+                              "height": 34,
+                              "fill": "$wash",
+                              "cornerRadius": 5,
+                              "padding": [
+                                7,
+                                8
+                              ],
+                              "justifyContent": "space_between",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "z0SUKP",
+                                  "name": "Person",
+                                  "gap": 9,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "mrOw0",
+                                      "name": "Avatar",
+                                      "width": 20,
+                                      "height": 20,
+                                      "layout": "none",
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "yTyeP",
+                                          "x": 0,
+                                          "y": 0,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#F76B15"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "cM1sV",
+                                          "x": 8,
+                                          "y": 0,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#F76B15"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "ImBeY",
+                                          "x": 16,
+                                          "y": 0,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#F76B15"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "HZznK",
+                                          "x": 0,
+                                          "y": 4,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#F76B15"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "luSdA",
+                                          "x": 4,
+                                          "y": 4,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#F76B15"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "a0oxu",
+                                          "x": 8,
+                                          "y": 4,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#F76B15"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "BZY51",
+                                          "x": 12,
+                                          "y": 4,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#F76B15"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "PUsG3",
+                                          "x": 16,
+                                          "y": 4,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#F76B15"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "RQUHC",
+                                          "x": 0,
+                                          "y": 8,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#F76B15"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "b1SKR",
+                                          "x": 8,
+                                          "y": 8,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#F76B15"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "P0CuD",
+                                          "x": 16,
+                                          "y": 8,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#F76B15"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "THAKn",
+                                          "x": 4,
+                                          "y": 12,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#F76B15"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "uarSz",
+                                          "x": 8,
+                                          "y": 12,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#F76B15"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "IdePp",
+                                          "x": 12,
+                                          "y": 12,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#F76B15"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "RtUZG",
+                                          "x": 4,
+                                          "y": 16,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#F76B15"
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "uYP80",
+                                          "x": 12,
+                                          "y": 16,
+                                          "name": "Pixel",
+                                          "width": 4,
+                                          "height": 4,
+                                          "fill": "#F76B15"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "Kz29p",
+                                      "name": "Name",
+                                      "fill": "$ink1",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 13,
+                                      "fontWeight": "normal",
+                                      "content": "Rae Winter"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "r7HGz",
+                                  "name": "Bars 1",
+                                  "height": 12,
+                                  "gap": 1,
+                                  "alignItems": "end",
+                                  "children": [
+                                    {
+                                      "type": "rectangle",
+                                      "id": "C7kFwT",
+                                      "name": "Bar 1",
+                                      "width": 3,
+                                      "height": 10,
+                                      "fill": "$redText",
+                                      "cornerRadius": 1
+                                    },
+                                    {
+                                      "type": "rectangle",
+                                      "id": "nyVaQ",
+                                      "name": "Bar 2",
+                                      "width": 3,
+                                      "height": 10,
+                                      "fill": "$border",
+                                      "cornerRadius": 1
+                                    },
+                                    {
+                                      "type": "rectangle",
+                                      "id": "JXCso",
+                                      "name": "Bar 3",
+                                      "width": 3,
+                                      "height": 10,
+                                      "fill": "$border",
+                                      "cornerRadius": 1
+                                    },
+                                    {
+                                      "type": "rectangle",
+                                      "id": "WswvS",
+                                      "name": "Bar 4",
+                                      "width": 3,
+                                      "height": 10,
+                                      "fill": "$border",
+                                      "cornerRadius": 1
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "uQF4L",
+                          "x": 112,
+                          "y": 264,
+                          "name": "Hover details",
+                          "width": 224,
+                          "fill": "$ink1",
+                          "cornerRadius": 6,
+                          "padding": [
+                            6,
+                            10
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "kyY0g",
+                              "name": "Details",
+                              "width": "fill_container",
+                              "fill": "$card",
+                              "fontFamily": "Inter",
+                              "fontSize": 12,
+                              "fontWeight": "500",
+                              "lineHeight": 1.4,
+                              "content": "little room: busy with reviews, Claude usage is fine",
+                              "textGrowth": "fixed-width"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "TKwrJ",
+                      "name": "Levels enlarged",
+                      "width": "fill_container",
+                      "justifyContent": "space_between",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "O2bAJa",
+                          "name": "wide open",
+                          "width": 76,
+                          "layout": "vertical",
+                          "gap": 8,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "K5Nr7Y",
+                              "name": "Bars 4",
+                              "height": 36,
+                              "gap": 3,
+                              "alignItems": "end",
+                              "children": [
+                                {
+                                  "type": "rectangle",
+                                  "id": "tI9aA",
+                                  "name": "Bar 1",
+                                  "width": 9,
+                                  "height": 30,
+                                  "fill": "$okText",
+                                  "cornerRadius": 3
+                                },
+                                {
+                                  "type": "rectangle",
+                                  "id": "gMSvh",
+                                  "name": "Bar 2",
+                                  "width": 9,
+                                  "height": 30,
+                                  "fill": "$okText",
+                                  "cornerRadius": 3
+                                },
+                                {
+                                  "type": "rectangle",
+                                  "id": "DGsNe",
+                                  "name": "Bar 3",
+                                  "width": 9,
+                                  "height": 30,
+                                  "fill": "$okText",
+                                  "cornerRadius": 3
+                                },
+                                {
+                                  "type": "rectangle",
+                                  "id": "cX9vI",
+                                  "name": "Bar 4",
+                                  "width": 9,
+                                  "height": 30,
+                                  "fill": "$okText",
+                                  "cornerRadius": 3
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "ptElL",
+                              "name": "Level",
+                              "fill": "$ink2",
+                              "fontFamily": "Inter",
+                              "fontSize": 12,
+                              "fontWeight": "normal",
+                              "content": "wide open"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "WMyXg",
+                          "name": "some room",
+                          "width": 76,
+                          "layout": "vertical",
+                          "gap": 8,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "HqLgX",
+                              "name": "Bars 3",
+                              "height": 36,
+                              "gap": 3,
+                              "alignItems": "end",
+                              "children": [
+                                {
+                                  "type": "rectangle",
+                                  "id": "p9he63",
+                                  "name": "Bar 1",
+                                  "width": 9,
+                                  "height": 30,
+                                  "fill": "$okText",
+                                  "cornerRadius": 3
+                                },
+                                {
+                                  "type": "rectangle",
+                                  "id": "n46j3d",
+                                  "name": "Bar 2",
+                                  "width": 9,
+                                  "height": 30,
+                                  "fill": "$okText",
+                                  "cornerRadius": 3
+                                },
+                                {
+                                  "type": "rectangle",
+                                  "id": "PlEef",
+                                  "name": "Bar 3",
+                                  "width": 9,
+                                  "height": 30,
+                                  "fill": "$okText",
+                                  "cornerRadius": 3
+                                },
+                                {
+                                  "type": "rectangle",
+                                  "id": "K6eyL3",
+                                  "name": "Bar 4",
+                                  "width": 9,
+                                  "height": 30,
+                                  "fill": "$border",
+                                  "cornerRadius": 3
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "LdO8d",
+                              "name": "Level",
+                              "fill": "$ink2",
+                              "fontFamily": "Inter",
+                              "fontSize": 12,
+                              "fontWeight": "normal",
+                              "content": "some room"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "cax3v",
+                          "name": "getting full",
+                          "width": 76,
+                          "layout": "vertical",
+                          "gap": 8,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "pBkJx",
+                              "name": "Bars 2",
+                              "height": 36,
+                              "gap": 3,
+                              "alignItems": "end",
+                              "children": [
+                                {
+                                  "type": "rectangle",
+                                  "id": "kPOql",
+                                  "name": "Bar 1",
+                                  "width": 9,
+                                  "height": 30,
+                                  "fill": "$amberText",
+                                  "cornerRadius": 3
+                                },
+                                {
+                                  "type": "rectangle",
+                                  "id": "Rk5cw",
+                                  "name": "Bar 2",
+                                  "width": 9,
+                                  "height": 30,
+                                  "fill": "$amberText",
+                                  "cornerRadius": 3
+                                },
+                                {
+                                  "type": "rectangle",
+                                  "id": "Qhysi",
+                                  "name": "Bar 3",
+                                  "width": 9,
+                                  "height": 30,
+                                  "fill": "$border",
+                                  "cornerRadius": 3
+                                },
+                                {
+                                  "type": "rectangle",
+                                  "id": "k66le",
+                                  "name": "Bar 4",
+                                  "width": 9,
+                                  "height": 30,
+                                  "fill": "$border",
+                                  "cornerRadius": 3
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "p9LtCb",
+                              "name": "Level",
+                              "fill": "$ink2",
+                              "fontFamily": "Inter",
+                              "fontSize": 12,
+                              "fontWeight": "normal",
+                              "content": "getting full"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "qJPUG",
+                          "name": "little room",
+                          "width": 76,
+                          "layout": "vertical",
+                          "gap": 8,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "qI4lR",
+                              "name": "Bars 1",
+                              "height": 36,
+                              "gap": 3,
+                              "alignItems": "end",
+                              "children": [
+                                {
+                                  "type": "rectangle",
+                                  "id": "CKWeh",
+                                  "name": "Bar 1",
+                                  "width": 9,
+                                  "height": 30,
+                                  "fill": "$redText",
+                                  "cornerRadius": 3
+                                },
+                                {
+                                  "type": "rectangle",
+                                  "id": "klZnD",
+                                  "name": "Bar 2",
+                                  "width": 9,
+                                  "height": 30,
+                                  "fill": "$border",
+                                  "cornerRadius": 3
+                                },
+                                {
+                                  "type": "rectangle",
+                                  "id": "WmlDI",
+                                  "name": "Bar 3",
+                                  "width": 9,
+                                  "height": 30,
+                                  "fill": "$border",
+                                  "cornerRadius": 3
+                                },
+                                {
+                                  "type": "rectangle",
+                                  "id": "T9vJEu",
+                                  "name": "Bar 4",
+                                  "width": 9,
+                                  "height": 30,
+                                  "fill": "$border",
+                                  "cornerRadius": 3
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "YwrM3",
+                              "name": "Level",
+                              "fill": "$ink2",
+                              "fontFamily": "Inter",
+                              "fontSize": 12,
+                              "fontWeight": "normal",
+                              "content": "little room"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "themes": {
+    "mode": [
+      "light",
+      "dark"
+    ]
+  },
+  "variables": {
+    "cyan": {
+      "type": "color",
+      "value": [
+        {
+          "value": "#0797B9",
+          "theme": {
+            "mode": "light"
+          }
+        },
+        {
+          "value": "#00A2C7",
+          "theme": {
+            "mode": "dark"
+          }
+        }
+      ]
+    },
+    "ground": {
+      "type": "color",
+      "value": [
+        {
+          "value": "#F0F0F3",
+          "theme": {
+            "mode": "light"
+          }
+        },
+        {
+          "value": "#111113",
+          "theme": {
+            "mode": "dark"
+          }
+        }
+      ]
+    },
+    "card": {
+      "type": "color",
+      "value": [
+        {
+          "value": "#FFFFFF",
+          "theme": {
+            "mode": "light"
+          }
+        },
+        {
+          "value": "#212225",
+          "theme": {
+            "mode": "dark"
+          }
+        }
+      ]
+    },
+    "ink1": {
+      "type": "color",
+      "value": [
+        {
+          "value": "#1C2024",
+          "theme": {
+            "mode": "light"
+          }
+        },
+        {
+          "value": "#EDEEF0",
+          "theme": {
+            "mode": "dark"
+          }
+        }
+      ]
+    },
+    "ink2": {
+      "type": "color",
+      "value": [
+        {
+          "value": "#60646C",
+          "theme": {
+            "mode": "light"
+          }
+        },
+        {
+          "value": "#B0B4BA",
+          "theme": {
+            "mode": "dark"
+          }
+        }
+      ]
+    },
+    "muted": {
+      "type": "color",
+      "value": [
+        {
+          "value": "#8B8D98",
+          "theme": {
+            "mode": "light"
+          }
+        },
+        {
+          "value": "#7C818A",
+          "theme": {
+            "mode": "dark"
+          }
+        }
+      ]
+    },
+    "border": {
+      "type": "color",
+      "value": [
+        {
+          "value": "#CDCED6",
+          "theme": {
+            "mode": "light"
+          }
+        },
+        {
+          "value": "#43484E",
+          "theme": {
+            "mode": "dark"
+          }
+        }
+      ]
+    },
+    "hair": {
+      "type": "color",
+      "value": [
+        {
+          "value": "#E4E4E9",
+          "theme": {
+            "mode": "light"
+          }
+        },
+        {
+          "value": "#2E3135",
+          "theme": {
+            "mode": "dark"
+          }
+        }
+      ]
+    },
+    "accent": {
+      "type": "color",
+      "value": [
+        {
+          "value": "#3E63DD",
+          "theme": {
+            "mode": "light"
+          }
+        },
+        {
+          "value": "#3E63DD",
+          "theme": {
+            "mode": "dark"
+          }
+        }
+      ]
+    },
+    "accentText": {
+      "type": "color",
+      "value": [
+        {
+          "value": "#3A5BC7",
+          "theme": {
+            "mode": "light"
+          }
+        },
+        {
+          "value": "#9EB1FF",
+          "theme": {
+            "mode": "dark"
+          }
+        }
+      ]
+    },
+    "cyanSmall": {
+      "type": "color",
+      "value": [
+        {
+          "value": "#0D3C48",
+          "theme": {
+            "mode": "light"
+          }
+        },
+        {
+          "value": "#B6ECF7",
+          "theme": {
+            "mode": "dark"
+          }
+        }
+      ]
+    },
+    "noteBand": {
+      "type": "color",
+      "value": [
+        {
+          "value": "#E6F1F6",
+          "theme": {
+            "mode": "light"
+          }
+        },
+        {
+          "value": "#162429",
+          "theme": {
+            "mode": "dark"
+          }
+        }
+      ]
+    },
+    "amberText": {
+      "type": "color",
+      "value": [
+        {
+          "value": "#CC4E00",
+          "theme": {
+            "mode": "light"
+          }
+        },
+        {
+          "value": "#FFA057",
+          "theme": {
+            "mode": "dark"
+          }
+        }
+      ]
+    },
+    "okText": {
+      "type": "color",
+      "value": [
+        {
+          "value": "#008573",
+          "theme": {
+            "mode": "light"
+          }
+        },
+        {
+          "value": "#0BD8B6",
+          "theme": {
+            "mode": "dark"
+          }
+        }
+      ]
+    },
+    "redText": {
+      "type": "color",
+      "value": [
+        {
+          "value": "#CB1D63",
+          "theme": {
+            "mode": "light"
+          }
+        },
+        {
+          "value": "#FF92AD",
+          "theme": {
+            "mode": "dark"
+          }
+        }
+      ]
+    },
+    "kbd": {
+      "type": "color",
+      "value": [
+        {
+          "value": "#EDEEF1",
+          "theme": {
+            "mode": "light"
+          }
+        },
+        {
+          "value": "#2B2D31",
+          "theme": {
+            "mode": "dark"
+          }
+        }
+      ]
+    },
+    "chip": {
+      "type": "color",
+      "value": [
+        {
+          "value": "#E8EDFB",
+          "theme": {
+            "mode": "light"
+          }
+        },
+        {
+          "value": "#232A44",
+          "theme": {
+            "mode": "dark"
+          }
+        }
+      ]
+    },
+    "dangerText": {
+      "type": "color",
+      "value": [
+        {
+          "value": "#CB1D63",
+          "theme": {
+            "mode": "light"
+          }
+        },
+        {
+          "value": "#FF92AD",
+          "theme": {
+            "mode": "dark"
+          }
+        }
+      ]
+    },
+    "wash": {
+      "type": "color",
+      "value": [
+        {
+          "value": "#3E63DD29",
+          "theme": {
+            "mode": "light"
+          }
+        },
+        {
+          "value": "#3E63DD29",
+          "theme": {
+            "mode": "dark"
+          }
+        }
+      ]
+    },
+    "warnWash": {
+      "type": "color",
+      "value": [
+        {
+          "value": "#EF5F002B",
+          "theme": {
+            "mode": "light"
+          }
+        },
+        {
+          "value": "#F76B152B",
+          "theme": {
+            "mode": "dark"
+          }
+        }
+      ]
+    },
+    "okWash": {
+      "type": "color",
+      "value": [
+        {
+          "value": "#0D9B8A2B",
+          "theme": {
+            "mode": "light"
+          }
+        },
+        {
+          "value": "#12A5942B",
+          "theme": {
+            "mode": "dark"
+          }
+        }
+      ]
+    },
+    "warnSmall": {
+      "type": "color",
+      "value": [
+        {
+          "value": "#582D1D",
+          "theme": {
+            "mode": "light"
+          }
+        },
+        {
+          "value": "#FFE0C2",
+          "theme": {
+            "mode": "dark"
+          }
+        }
+      ]
+    },
+    "okSmall": {
+      "type": "color",
+      "value": [
+        {
+          "value": "#0D3D38",
+          "theme": {
+            "mode": "light"
+          }
+        },
+        {
+          "value": "#ADF0DD",
+          "theme": {
+            "mode": "dark"
+          }
+        }
+      ]
+    }
+  },
+  "fileToken": "4a6ff5b0-c69f-416f-94bb-7d4d3f4afb4e"
+}

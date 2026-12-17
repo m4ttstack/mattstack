@@ -741,6 +741,14 @@ const ROWS: readonly SettingDef[] = [
     description: "Which triage sweeps run automatically (the org or team can set a default each developer overrides); a sibling flat key of board.triage.doctorSkill, not its container — the board reader assembles the two independently.",
   },
   {
+    key: "board.shareClaudeUsage",
+    type: "boolean",
+    scopes: ["user", "team", "org"],
+    default: false,
+    merge: "replace",
+    description: "Whether this board shares how much Claude usage is left on the account its agents run on, as a level from 1 to 4 and never a number or an amount. Teammates see it in the review picker. Off unless an org, a team or you turn it on. An org or team shares company Claude plans only; a personal plan is shared only when you turn this on yourself.",
+  },
+  {
     key: "board.reReview",
     type: "object",
     scopes: ["user", "team"],

@@ -1142,3 +1142,153 @@ describe("today's wire", () => {
     expect(masterTokenProblem('0123456789abcdef'.repeat(4))).toBeNull();
   });
 });
+
+describe('board status', () => {
+  async function relay() {
+    const r = setup();
+    const a = mintOrg(r.store);
+    const b = mintOrg(r.store);
+    return {
+      ...r,
+      orgToken: a.token,
+      orgB: b,
+      ada: await register(r.call, a.token, 'ada'),
+      grace: await register(r.call, a.token, 'grace'),
+      linus: await register(r.call, b.token, 'linus'),
+    };
+  }
+  const put = (
+    call: ReturnType<typeof setup>['call'],
+    token: string | undefined,
+    body: unknown
+  ) => call('/status', { method: 'PUT', token, body });
+  const raw = (
+    store: SwitchboardStore,
+    token: string,
+    body: string | ReadableStream
+  ) => {
+    const db = new Database(':memory:');
+    const handler = makeFetchHandler(
+      store,
+      ADMIN,
+      () => 1000,
+      new TeamInviteStore(db),
+      new TelemetryStore(db),
+      null
+    );
+    return handler(
+      new Request('http://x/status', {
+        method: 'PUT',
+        headers: { authorization: `Bearer ${token}` },
+        body,
+      })
+    );
+  };
+  const page = async (
+    call: ReturnType<typeof setup>['call'],
+    token: string,
+    since = 0
+  ) => (await call(`/status?since=${since}`, { token })).json();
+
+  test('another board in the org reads the same string, and another org reads nothing', async () => {
+    const { call, ada, grace, linus } = await relay();
+    expect((await put(call, ada, { sealed: 'YWRh' })).status).toBe(200);
+    expect(await page(call, grace)).toEqual({
+      cursor: 1000,
+      boards: ['ada'],
+      statuses: { ada: { sealed: 'YWRh', receivedAt: 1000 } },
+    });
+    expect(await page(call, linus)).toEqual({
+      cursor: 0,
+      boards: [],
+      statuses: {},
+    });
+  });
+
+  test('a change in the same millisecond is past the last cursor', async () => {
+    const { call, ada, grace } = await relay();
+    await put(call, ada, { sealed: 'YWRh' });
+    const { cursor } = (await page(call, grace)) as { cursor: number };
+    await put(call, ada, { sealed: 'YWdhaW4=' });
+    expect(await page(call, grace, cursor)).toMatchObject({
+      statuses: { ada: { sealed: 'YWdhaW4=' } },
+    });
+  });
+
+  test('DELETE clears only the caller, and is fine to repeat', async () => {
+    const { call, ada, grace } = await relay();
+    await put(call, ada, { sealed: 'YWRh' });
+    await put(call, grace, { sealed: 'Z3JhY2U=' });
+    for (let i = 0; i < 2; i++)
+      expect(
+        (await call('/status', { method: 'DELETE', token: ada })).status
+      ).toBe(200);
+    expect(await page(call, grace)).toMatchObject({ boards: ['grace'] });
+  });
+
+  test('a body that is not one sealed string is 400 and stores nothing', async () => {
+    const { call, ada, grace } = await relay();
+    for (const body of [
+      {},
+      [],
+      null,
+      { sealed: '' },
+      { sealed: 7 },
+      { sealed: 'not base64!' },
+      { sealed: 'A'.repeat(64 * 1024) },
+    ])
+      expect((await put(call, ada, body)).status).toBe(400);
+    expect(await page(call, grace)).toMatchObject({ boards: [] });
+  });
+
+  test('invalid JSON and a since that is not a number are 400; POST is 405', async () => {
+    const { store, call, ada } = await relay();
+    const res = await raw(store, ada, '{"sealed":');
+    expect(res.status).toBe(400);
+    expect((await call('/status?since=soon', { token: ada })).status).toBe(400);
+    expect(
+      (await call('/status', { token: ada, body: { sealed: 'YWRh' } })).status
+    ).toBe(405);
+  });
+
+  test('a body still arriving when its board is deleted is refused, so it never lands on a board of another org', async () => {
+    const { store, call, orgB, ada, linus } = await relay();
+    let send!: ReadableStreamDefaultController<Uint8Array>;
+    const body = new ReadableStream<Uint8Array>({
+      start: c => void (send = c),
+    });
+    const pending = raw(store, ada, body);
+    send.enqueue(new TextEncoder().encode('{"sealed":'));
+    await Bun.sleep(0);
+    store.deleteBoard('ada');
+    await register(call, orgB.token, 'ada');
+    send.enqueue(new TextEncoder().encode('"YWRh"}'));
+    send.close();
+    expect((await pending).status).toBe(401);
+    expect(await page(call, linus)).toMatchObject({ boards: [] });
+  });
+
+  test('no token, the master and an org token are 401', async () => {
+    const { call, orgToken } = await relay();
+    for (const token of [undefined, ADMIN, orgToken]) {
+      expect((await put(call, token, { sealed: 'YWRh' })).status).toBe(401);
+      expect((await call('/status', { token })).status).toBe(401);
+      expect((await call('/status', { method: 'DELETE', token })).status).toBe(
+        401
+      );
+    }
+  });
+
+  test('only the sealed string is stored', async () => {
+    const { db, call, ada } = await relay();
+    await put(call, ada, { sealed: 'YWRh', note: 'x' });
+    expect(db.query(`SELECT * FROM board_status`).all()).toEqual([
+      {
+        username: 'ada',
+        sealed: 'YWRh',
+        received_at: 1000,
+        org_id: expect.any(String),
+      },
+    ]);
+  });
+});

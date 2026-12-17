@@ -7,6 +7,7 @@ import { codeOf } from '../../code/types.ts';
 import type { BoardMR } from '../../data.ts';
 import type { MrAction } from '../../mr-action.ts';
 import { forgeWord, mrNoun, mrRef, onGitHub } from '../../mr-ref.ts';
+import type { RoomStatus } from '../../peer/room-status.ts';
 import type { ReadyAction, ReadyActionKind } from '../../ready.ts';
 import { hasStackDescendants, isOwnMr, stackParents } from '../../view.ts';
 import type { BoardMRWithReview, OrgTeam } from '../types.ts';
@@ -21,6 +22,7 @@ import {
   laneInterrupted,
   latchTargets,
   nudgeTargets,
+  onSwitchboard,
   respondAskBlock,
   respondAskTarget,
   respondChoiceLabel,
@@ -280,6 +282,8 @@ export interface ActionEnv {
   people?: People;
   /** Enrolled peer usernames when the relay has said; undefined = unknown. */
   peers?: string[];
+  /** How much room teammates have, by username; absent when not known. */
+  peerStatus?: Record<string, RoomStatus>;
   /** Every team of the org roster; absent on older servers. */
   teams?: OrgTeam[];
   /** The seat's active team. */
@@ -663,6 +667,7 @@ export function rowActions(
       teams: env.teams ?? [],
       ownTeam: env.ownTeam ?? null,
       people,
+      peerStatus: env.peerStatus,
       canPostOwners:
         env.slackEnabled &&
         !!mrx.rtRepo &&
@@ -697,7 +702,8 @@ export function rowActions(
                 ? 'ask already sent'
                 : env.peers &&
                     !env.roster.some(
-                      u => u !== mrx.author.username && env.peers!.includes(u)
+                      u =>
+                        u !== mrx.author.username && onSwitchboard(u, env.peers)
                     )
                   ? 'no teammate boards connected'
                   : 'no teammate left to ask',

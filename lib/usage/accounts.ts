@@ -11,6 +11,7 @@ import { rtDir } from "../rt-paths";
 export interface AccountRecord {
   account: string;
   label: string | null;
+  org: string | null;
   orgType: string | null;
   seatTier: string | null;
   billingType: string | null;
@@ -19,6 +20,7 @@ export interface AccountRecord {
 const API_KEY: AccountRecord = {
   account: "api-key",
   label: "API key",
+  org: null,
   orgType: null,
   seatTier: null,
   billingType: null,
@@ -57,6 +59,7 @@ export function readAccount(opts: {
   return {
     account,
     label: str(o.emailAddress) ?? str(o.organizationName),
+    org: str(o.organizationUuid),
     orgType: str(o.organizationType),
     seatTier: str(o.seatTier),
     billingType: str(o.billingType),

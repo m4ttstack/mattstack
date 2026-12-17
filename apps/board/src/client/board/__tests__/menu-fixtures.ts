@@ -1,4 +1,5 @@
 import type { BoardMR } from '../../../data.ts';
+import type { RoomStatus } from '../../../peer/room-status.ts';
 import type { BoardMRWithReview } from '../../types.ts';
 import type { ActionEnv } from '../row-actions.ts';
 
@@ -40,6 +41,7 @@ export interface MenuEnv {
   ownerSlackRepos?: string[];
   roster?: string[];
   peers?: string[];
+  peerStatus?: Record<string, RoomStatus>;
   teams?: ActionEnv['teams'];
   ownTeam?: string | null;
   allMrs?: BoardMR[];
@@ -140,6 +142,7 @@ export function actionEnvOf(env: MenuEnv, mr: BoardMR): ActionEnv {
     seatUnverified: env.seatUnverified,
     roster: env.roster ?? [],
     peers: env.peers,
+    peerStatus: env.peerStatus,
     teams: env.teams,
     ownTeam: env.ownTeam,
     allMrs: env.allMrs ?? [mr],

@@ -145,6 +145,32 @@ describe('bindings', () => {
 });
 
 describe('the sealed reader', () => {
+  test('a peek answers what is already open and never asks for more', async () => {
+    let opens = 0;
+    const reader = createSealedReader({
+      open: async () => (
+        opens++,
+        { ok: true, data: { ok: true, fields: { title: 'hi' } } }
+      ),
+      changed: () => {},
+      now: () => 0,
+    });
+    const binding = askBinding(
+      { type: 'review-request', from: 'grace', id: 'e1' },
+      MR
+    );
+    expect(reader.peek('box', binding)).toEqual({ state: 'pending' });
+    await Bun.sleep(0);
+    expect(opens).toBe(0);
+    reader.read('box', binding);
+    await Bun.sleep(0);
+    expect(reader.peek('box', binding)).toEqual({
+      state: 'open',
+      fields: { title: 'hi' },
+    });
+    expect(opens).toBe(1);
+  });
+
   test('answers pending, opens once, says it changed, then answers from memory', async () => {
     let changed = 0;
     const d = daemon(() => opened({ note: 'hi' }));
@@ -380,6 +406,9 @@ describe('asks', () => {
       peers: async () => null,
       enrolled: async () => null,
       setAsksEnabled: async () => 'ok' as const,
+      putStatus: async () => 'ok' as const,
+      clearStatus: async () => 'ok' as const,
+      statusesSince: async () => null,
     };
     await runPeerTick(
       client,
@@ -995,6 +1024,9 @@ describe('announcements', () => {
         peers: async () => null,
         enrolled: async () => null,
         setAsksEnabled: async () => 'ok' as const,
+        putStatus: async () => 'ok' as const,
+        clearStatus: async () => 'ok' as const,
+        statusesSince: async () => null,
       };
       await runPeerTick(
         client,

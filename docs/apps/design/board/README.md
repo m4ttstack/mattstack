@@ -203,6 +203,15 @@ As built, the ready flag leads line 0's flags on the left (12px lucide
 and the hand also marks the Ready filter chip and the row menu's ready
 items. Hovering the flag names the signals that matched.
 
+## Who has room to review (approved 2026-12-17)
+
+`reviewer-room.pen`, frames `Reviewer room · light` and `Reviewer room ·
+dark`: four same-height bars at the end of a person's row in "request review
+from…", more bars for more room. Green at four and three, amber at two, red
+at one. Someone whose board reports nothing gets no icon. The reason shows
+on hovering the bars, or on reaching the row by keyboard. Rejected: rising
+bars, and one neutral colour.
+
 ## Asks for your agent (approved 2026-10-06)
 
 Receiver consent for peer asks, specced in

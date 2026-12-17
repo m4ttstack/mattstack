@@ -25,10 +25,22 @@ export interface UsageLimit {
 
 export interface AccountUsage {
   account: string;
+  /** cswap's account number; absent for an account cswap does not manage. */
+  slot?: number;
+  alias?: string;
   orgUuid?: string;
   orgName?: string;
   limits: UsageLimit[];
 }
+
+/** `limits` is null for an account that gave no usage this time. */
+export type KnownAccount = Omit<AccountUsage, "limits"> & {
+  limits: UsageLimit[] | null;
+  /** The plan named by the token `limits` were read with, which Claude Code can
+   *  swap a moment before or after the account it records. Null when the token
+   *  names none, absent when cswap supplied the limits. */
+  tokenPlan?: string | null;
+};
 
 export interface UsageRead {
   accounts: AccountUsage[];
@@ -39,6 +51,7 @@ export interface UsageRead {
 export interface ClaudeCredentials {
   accessToken: string;
   expiresAt?: number;
+  plan?: string;
 }
 
 export type Got<T> = { ok: true; value: T } | { ok: false; problem: string };
@@ -61,52 +74,50 @@ const CSWAP_TIMEOUT_MS = 120_000;
 const FETCH_TIMEOUT_MS = 10_000;
 
 export async function readAccountUsage(deps: ReadDeps): Promise<UsageRead> {
-  const accounts: AccountUsage[] = [];
+  const { known, problems } = await readKnownAccounts(deps);
+  return { accounts: known.filter(hasLimits).map(({ tokenPlan: _, ...account }) => account), problems };
+}
+
+/** Every account this machine knows about, those without usage included. */
+export async function readKnownAccounts(deps: ReadDeps): Promise<{ known: KnownAccount[]; problems: string[] }> {
+  const known: KnownAccount[] = [];
   const problems: string[] = [];
 
   const listed = await deps.runCswapList();
-  let cswapIdentities: Array<{ account: string; orgUuid?: string }> = [];
-  if (listed?.ok) {
-    accounts.push(...parseCswapUsage(listed.value));
-    cswapIdentities = listedIdentities(listed.value);
-  } else if (listed) problems.push(`cswap: ${listed.problem}`);
+  if (listed?.ok) known.push(...parseCswapAccounts(listed.value));
+  else if (listed) problems.push(`cswap: ${listed.problem}`);
 
   // An account cswap lists without usage is one cswap is backing off on, so
   // rt must not poll the endpoint behind its back.
   const signedIn = await deps.readClaudeAccount();
-  if (!signedIn || cswapIdentities.some((a) => sameAccount(a, signedIn))) return { accounts, problems };
+  if (!signedIn || known.some((a) => sameAccount(a, signedIn))) return { known, problems };
 
-  const creds = await deps.readClaudeCredentials();
-  if (!creds.ok) {
-    problems.push(`Claude Code credentials: ${creds.problem}`);
-    return { accounts, problems };
-  }
-  // Refreshing would rotate the token out from under Claude Code, so an
-  // expired one waits for Claude Code's own next refresh.
-  if (creds.value.expiresAt !== undefined && creds.value.expiresAt <= deps.now()) {
-    problems.push("Claude Code token expired; waiting for Claude Code to refresh it");
-    return { accounts, problems };
-  }
-  const body = await deps.fetchUsage(creds.value.accessToken);
-  if (!body.ok) {
-    problems.push(`usage endpoint: ${body.problem}`);
-    return { accounts, problems };
-  }
-  accounts.push({
+  const limits = await readSignedInLimits(deps);
+  if (!limits.ok) problems.push(limits.problem);
+  known.push({
     account: signedIn.email,
     ...(signedIn.orgUuid ? { orgUuid: signedIn.orgUuid } : {}),
     ...(signedIn.orgName ? { orgName: signedIn.orgName } : {}),
-    limits: parseUsageResponse(body.value),
+    limits: limits.ok ? limits.value.limits : null,
+    ...(limits.ok ? { tokenPlan: limits.value.plan } : {}),
   });
-  return { accounts, problems };
+  return { known, problems };
 }
 
-function listedIdentities(data: unknown): Array<{ account: string; orgUuid?: string }> {
-  if (!isRecord(data) || !Array.isArray(data.accounts)) return [];
-  return data.accounts.flatMap((e: unknown) =>
-    isRecord(e) && typeof e.email === "string"
-      ? [{ account: e.email, ...(typeof e.organizationUuid === "string" ? { orgUuid: e.organizationUuid } : {}) }]
-      : []);
+async function readSignedInLimits(deps: ReadDeps): Promise<Got<{ limits: UsageLimit[]; plan: string | null }>> {
+  const creds = await deps.readClaudeCredentials();
+  if (!creds.ok) return { ok: false, problem: `Claude Code credentials: ${creds.problem}` };
+  // Refreshing would rotate the token out from under Claude Code, so an
+  // expired one waits for Claude Code's own next refresh.
+  if (creds.value.expiresAt !== undefined && creds.value.expiresAt <= deps.now())
+    return { ok: false, problem: "Claude Code token expired; waiting for Claude Code to refresh it" };
+  const body = await deps.fetchUsage(creds.value.accessToken);
+  if (!body.ok) return { ok: false, problem: `usage endpoint: ${body.problem}` };
+  return { ok: true, value: { limits: parseUsageResponse(body.value), plan: creds.value.plan ?? null } };
+}
+
+function hasLimits(a: KnownAccount): a is KnownAccount & AccountUsage {
+  return a.limits !== null;
 }
 
 function sameAccount(a: { account: string; orgUuid?: string }, b: { email: string; orgUuid?: string }): boolean {
@@ -114,31 +125,40 @@ function sameAccount(a: { account: string; orgUuid?: string }, b: { email: strin
 }
 
 export function parseCswapUsage(data: unknown): AccountUsage[] {
+  return parseCswapAccounts(data).filter(hasLimits);
+}
+
+function parseCswapAccounts(data: unknown): KnownAccount[] {
   if (!isRecord(data) || !Array.isArray(data.accounts)) return [];
-  const out: AccountUsage[] = [];
+  const out: KnownAccount[] = [];
   for (const entry of data.accounts) {
-    if (!isRecord(entry) || typeof entry.email !== "string" || !isRecord(entry.usage)) continue;
-    const usage = entry.usage;
-    const limits: UsageLimit[] = [];
-    if (isRecord(usage.spend) && isNum(usage.spend.pct)) {
-      const s = usage.spend;
-      limits.push(withOptional({ kind: "spend", pct: s.pct }, {
-        used: num(s.used), limit: num(s.limit), currency: str(s.currency), resetsAt: str(s.resetsAt),
-      }));
-    }
-    pushWindow(limits, "five_hour", usage.fiveHour);
-    pushWindow(limits, "seven_day", usage.sevenDay);
-    for (const s of Array.isArray(usage.scoped) ? usage.scoped : []) {
-      if (isRecord(s) && typeof s.name === "string") pushWindow(limits, `scoped:${s.name}`, s);
-    }
+    if (!isRecord(entry) || typeof entry.email !== "string") continue;
     out.push({
       account: entry.email,
+      ...(isNum(entry.number) ? { slot: entry.number } : {}),
+      ...(str(entry.alias) ? { alias: entry.alias } : {}),
       ...(typeof entry.organizationUuid === "string" ? { orgUuid: entry.organizationUuid } : {}),
       ...(typeof entry.organizationName === "string" ? { orgName: entry.organizationName } : {}),
-      limits,
+      limits: isRecord(entry.usage) ? parseCswapLimits(entry.usage) : null,
     });
   }
   return out;
+}
+
+function parseCswapLimits(usage: Record<string, any>): UsageLimit[] {
+  const limits: UsageLimit[] = [];
+  if (isRecord(usage.spend) && isNum(usage.spend.pct)) {
+    const s = usage.spend;
+    limits.push(withOptional({ kind: "spend", pct: s.pct }, {
+      used: num(s.used), limit: num(s.limit), currency: str(s.currency), resetsAt: str(s.resetsAt),
+    }));
+  }
+  pushWindow(limits, "five_hour", usage.fiveHour);
+  pushWindow(limits, "seven_day", usage.sevenDay);
+  for (const s of Array.isArray(usage.scoped) ? usage.scoped : []) {
+    if (isRecord(s) && typeof s.name === "string") pushWindow(limits, `scoped:${s.name}`, s);
+  }
+  return limits;
 }
 
 export function parseUsageResponse(data: unknown): UsageLimit[] {
@@ -214,7 +234,11 @@ export function parseCredentials(text: string): ClaudeCredentials | null {
   try {
     const oauth = JSON.parse(text)?.claudeAiOauth;
     if (!isRecord(oauth) || typeof oauth.accessToken !== "string") return null;
-    return { accessToken: oauth.accessToken, ...(isNum(oauth.expiresAt) ? { expiresAt: oauth.expiresAt } : {}) };
+    return {
+      accessToken: oauth.accessToken,
+      ...(isNum(oauth.expiresAt) ? { expiresAt: oauth.expiresAt } : {}),
+      ...(str(oauth.subscriptionType) ? { plan: oauth.subscriptionType } : {}),
+    };
   } catch {
     return null;
   }

@@ -29,7 +29,9 @@ may carry `review`, `respond`, `doctor`, `draft`, `slack`, and peer state.
 `local` reflects the locality gate. `canInvite` is true when the request is
 local and this board holds the switchboard admin secret.
 `peering` is `"ok"` or `"unauthorized"` for a peered board, and `null` when the
-board is not peering at all.
+board is not peering at all. `peerStatus`, how much room each teammate has to
+review, is there for local requests only: a tunnelled `/data.json` never carries
+it, so nothing else public may either.
 
 ## Launching agents (local-only)
 

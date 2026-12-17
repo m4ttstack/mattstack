@@ -198,6 +198,70 @@ describe('makeSwitchboardClient.peers askable', () => {
     expect(await clientFor({ peers: ['ada'] }).peers()).toEqual(['ada']);
   });
 
+  test('a status goes out as its sealed string alone, and 404 reads as unsupported', async () => {
+    const sent: [string, string | undefined, unknown][] = [];
+    const mk = (status: number) =>
+      makeSwitchboardClient('http://relay/', 't', (async (
+        url: string,
+        init?: RequestInit
+      ) => {
+        sent.push([url, init?.method, init?.body]);
+        return new Response('{}', { status });
+      }) as unknown as typeof fetch);
+    expect(await mk(200).putStatus('box')).toBe('ok');
+    expect(await mk(200).clearStatus()).toBe('ok');
+    expect(sent).toEqual([
+      ['http://relay/status', 'PUT', '{"sealed":"box"}'],
+      ['http://relay/status', 'DELETE', undefined],
+    ]);
+    expect(await mk(404).putStatus('box')).toBe('unsupported');
+    expect(await mk(404).clearStatus()).toBe('unsupported');
+    expect(await mk(500).putStatus('box')).toBe('failed');
+    expect(await mk(401).clearStatus()).toBe('failed');
+  });
+
+  test('a page of statuses in any other shape is no page', async () => {
+    const good = {
+      cursor: 5,
+      boards: ['ada'],
+      statuses: { ada: { sealed: 'box', receivedAt: 5 } },
+    };
+    const read = (body: unknown, status = 200) =>
+      makeSwitchboardClient('http://relay', 't', (async (url: string) => {
+        expect(url).toBe('http://relay/status?since=3');
+        return new Response(JSON.stringify(body), { status });
+      }) as unknown as typeof fetch).statusesSince(3);
+    expect(await read(good)).toEqual(good);
+    for (const bad of [
+      null,
+      {},
+      { ...good, cursor: '5' },
+      { ...good, boards: 'ada' },
+      { ...good, boards: [7] },
+      { ...good, statuses: null },
+      { ...good, statuses: { ada: { sealed: 7, receivedAt: 5 } } },
+      { ...good, statuses: { ada: null } },
+    ])
+      expect(await read(bad)).toBeNull();
+    expect(await read(good, 500)).toBeNull();
+    expect(await read(good, 404)).toBe('unsupported');
+  });
+
+  test('every status request gives up on a relay that never answers', async () => {
+    const limits: boolean[] = [];
+    const client = makeSwitchboardClient('http://relay', 't', (async (
+      _url: string,
+      init?: RequestInit
+    ) => {
+      limits.push(init?.signal instanceof AbortSignal);
+      return new Response('{}');
+    }) as unknown as typeof fetch);
+    await client.putStatus('box');
+    await client.clearStatus();
+    await client.statusesSince(0);
+    expect(limits).toEqual([true, true, true]);
+  });
+
   test('setAsksEnabled maps 404 to unsupported', async () => {
     const mk = (status: number) =>
       makeSwitchboardClient(

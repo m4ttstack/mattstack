@@ -15,6 +15,7 @@ const oauth = {
   oauthAccount: {
     accountUuid: "u1",
     emailAddress: "a@x",
+    organizationUuid: "o1",
     organizationType: "claude_max",
     billingType: "stripe_subscription",
   },
@@ -27,6 +28,7 @@ describe("readAccount", () => {
     expect(readAccount({ configDir: d, home: tmp(), env: {} })).toEqual({
       account: "u1",
       label: "a@x",
+      org: "o1",
       orgType: "claude_max",
       seatTier: null,
       billingType: "stripe_subscription",
@@ -105,6 +107,7 @@ describe("recordAccount", () => {
   const rec = (account: string): AccountRecord => ({
     account,
     label: null,
+    org: null,
     orgType: null,
     seatTier: null,
     billingType: null,

@@ -81,6 +81,7 @@ export {
   supportStop,
   textOpen,
   textSeal,
+  usageLevel,
   eventsHead,
   eventsEmit,
   eventsWait,
