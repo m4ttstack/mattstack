@@ -310,6 +310,25 @@ describe("settings/resolve", () => {
 
   // ─── add merge ─────────────────────────────────────────────────────────────
 
+  test("board.shareClaudeUsage: a team's choice beats the org's, a person's beats both, and the answer says whose it is", () => {
+    const at = (org: boolean, team?: boolean, user?: boolean) => {
+      seedOrg({
+        org: ORG,
+        username: "dev1",
+        roster: [{ username: "dev1", teams: [TEAM] }],
+        settings: { "board.shareClaudeUsage": org },
+        teams: { [TEAM]: team === undefined ? {} : { "board.shareClaudeUsage": team } },
+      });
+      writeUser(user === undefined ? {} : { "board.shareClaudeUsage": user });
+      const r = getSetting<boolean>("board.shareClaudeUsage");
+      return [r.value, r.provenance.map((p) => p.scope)];
+    };
+    expect(at(true)).toEqual([true, ["org"]]);
+    expect(at(true, false)).toEqual([false, ["team"]]);
+    expect(at(true, false, true)).toEqual([true, ["user"]]);
+    expect(at(true, true, false)).toEqual([false, ["user"]]);
+  });
+
   describe("add merge", () => {
     const roster = [{ username: "dev1", teams: ["widgets"] }];
 

@@ -938,6 +938,8 @@ export interface Commands {
   /** Seals text to teammates' keys: `data.ok` is false when nobody named has one, or this Mac cannot seal now. */
   "text:seal": { payload: { to: string[]; binding: SealBinding; fields: SealFields }; data: SealResult };
   "text:open": { payload: { sealed: string; binding: SealBinding }; data: OpenResult };
+  /** Claude usage left on the board's agent account, 4 the most. Null when it is unknown or may not be shared. */
+  "usage:level": { payload: Record<string, never>; data: { level: 1 | 2 | 3 | 4 | null } };
   "pane:list": { payload: Record<string, never>; data: { panes: ChatPane[] } };
   "pane:peek": { payload: { paneId: string; lines?: number }; data: { paneId: string; lines: string[] } };
   "pane:accounts": { payload: Record<string, never>; data: { accounts: PaneAccount[] } };
@@ -1418,6 +1420,7 @@ export const COMMAND_NAMES: readonly CommandName[] = [
   "support:stop",
   "text:seal",
   "text:open",
+  "usage:level",
   "pane:list",
   "pane:peek",
   "pane:accounts",

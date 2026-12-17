@@ -318,6 +318,7 @@ export const SCHEMAS = {
       mechanicalLint: z.boolean().optional(), codeFix: z.boolean().optional(),
     }).optional(),
   }),
+  "board.shareClaudeUsage": z.boolean(),
   "board.reReview": z.looseObject({ enabled: z.boolean().optional() }),
   "board.peerAsksAlwaysAllow": z.array(z.string()),
   "board.peerAsks": z.looseObject({ enabled: z.boolean().optional() }),

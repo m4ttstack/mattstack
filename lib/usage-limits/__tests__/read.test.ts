@@ -29,16 +29,18 @@ const CSWAP_LIST = {
 };
 
 describe("parseCswapUsage", () => {
-  test("reads every account's limits, keyed by email, never by slot, disabled slots included", () => {
+  test("reads every account's limits, keyed by email and carrying the slot, disabled slots included", () => {
     expect(parseCswapUsage(CSWAP_LIST)).toEqual([
       {
         account: "dev@example.com",
+        slot: 1,
         orgUuid: "org-1",
         orgName: "Example Co",
         limits: [{ kind: "spend", pct: 100, used: 1250.17, limit: 1250, currency: "USD", resetsAt: "2026-11-01T00:00:00Z" }],
       },
       {
         account: "max@example.com",
+        slot: 2,
         orgUuid: "org-2",
         limits: [
           { kind: "five_hour", pct: 12 },

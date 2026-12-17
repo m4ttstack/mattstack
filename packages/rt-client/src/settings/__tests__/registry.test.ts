@@ -189,6 +189,10 @@ describe("settings/registry", () => {
       expect(def?.default).toEqual({ enabled: true });
     });
 
+    test("board.shareClaudeUsage is off until a person, a team or the org turns it on", () => {
+      expect(getDef("board.shareClaudeUsage")).toMatchObject({ type: "boolean", scopes: ["user", "team", "org"], default: false, merge: "replace" });
+    });
+
     test("every def carries scopes", () => {
       for (const def of allDefs()) {
         expect(Array.isArray(def.scopes)).toBe(true);
@@ -329,7 +333,7 @@ describe("settings/registry", () => {
       expect(def?.merge).toBe("replace");
     });
 
-    test("has exactly the 24 migrated:true keys and the 118 suite keys", () => {
+    test("has exactly the 24 migrated:true keys and the 119 suite keys", () => {
       const migratedFalseKeys: string[] = [];
       const migratedTrueKeys = [
         "rt.roles", "rt.intercepts", "rt.ignoredMrs", "rt.worktrees", "rt.worktreeReadyApproval", "rt.repoIdentityOverrides", "rt.repoRoots",
@@ -370,6 +374,7 @@ describe("settings/registry", () => {
         "board.defaultMember",
         "board.hiddenMembers",
         "board.triage",
+        "board.shareClaudeUsage",
         "board.reReview",
         "board.peerAsks",
         "board.peerAsksAlwaysAllow",
@@ -458,7 +463,7 @@ describe("settings/registry", () => {
         "rt.work.gateModeShadow",
         "superpowers.execution",
       ];
-      expect(suiteKeys).toHaveLength(118);
+      expect(suiteKeys).toHaveLength(119);
 
       expect(allDefs().map((d) => d.key).sort()).toEqual(
         [...migratedFalseKeys, ...migratedTrueKeys, ...suiteKeys].sort(),

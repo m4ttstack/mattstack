@@ -39,6 +39,8 @@ import { slackDeskNotify } from "./slack-lifecycle.ts";
 import { slackRoomPoster } from "./handlers/chat.ts";
 import { createSealedTextHandlers } from "./handlers/sealed-text.ts";
 import { realSealedText } from "../team/sealed-text.ts";
+import { createUsageLevelHandlers } from "./handlers/usage-level.ts";
+import { realUsageLevel } from "../usage-limits/level.ts";
 import { createSupportService, type SupportService } from "../support/service.ts";
 import { slackClientFromSecrets } from "../slack/daemon-client.ts";
 import { realHerdrRunnerFor } from "../slack/support-pane.ts";
@@ -384,6 +386,7 @@ export function buildRoutedHandlers(opts: {
     ...createSlackChatHandlers({ db: opts.stateDb, emitEvent, log: ctx.log, open: slackOpen, milestones: slackOpen.milestones }),
     ...support.handlers,
     ...createSealedTextHandlers({ sealedText }),
+    ...createUsageLevelHandlers({ level: realUsageLevel((message) => ctx.log.warn(message)) }),
     ...agentHandlers,
     ...paneHandlers,
     ...createEndpointHandlers({ log: ctx.log, repoIndex: ctx.repoIndex }),

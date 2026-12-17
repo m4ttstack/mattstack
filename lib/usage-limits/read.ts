@@ -25,6 +25,8 @@ export interface UsageLimit {
 
 export interface AccountUsage {
   account: string;
+  /** cswap's account number; absent for an account cswap does not manage. */
+  slot?: number;
   orgUuid?: string;
   orgName?: string;
   limits: UsageLimit[];
@@ -133,6 +135,7 @@ export function parseCswapUsage(data: unknown): AccountUsage[] {
     }
     out.push({
       account: entry.email,
+      ...(isNum(entry.number) ? { slot: entry.number } : {}),
       ...(typeof entry.organizationUuid === "string" ? { orgUuid: entry.organizationUuid } : {}),
       ...(typeof entry.organizationName === "string" ? { orgName: entry.organizationName } : {}),
       limits,
