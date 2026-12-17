@@ -216,6 +216,29 @@ describe("freshen.ts: freshenRepo", () => {
     sh(`git add tracked.txt && git ${GIT_ID} commit -qm base && git push -q origin main`, repo);
   }
 
+  // With core.untrackedCache on, git status keeps listing a folder whose
+  // untracked files a stash just removed when ignored files remain in it.
+  test("a spare tree with the untracked cache on freshens past leftovers beside ignored files", async () => {
+    writeFileSync(join(repo, ".gitignore"), "gen/ignored\n");
+    sh(`git add .gitignore && git ${GIT_ID} commit -qm ignore && git push -q origin main`, repo);
+    sh("git config core.untrackedCache true", repo);
+    saveRegistry(repoName, [
+      { name: "golden", path: repo, kind: "golden", state: "on-deck", branch: "main", createdAt: new Date().toISOString() },
+    ]);
+    mkdirSync(join(repo, "gen", "ignored"), { recursive: true });
+    mkdirSync(join(repo, "gen", "left"), { recursive: true });
+    writeFileSync(join(repo, "gen", "ignored", "a.txt"), "ignored\n");
+    writeFileSync(join(repo, "gen", "left", "b.txt"), "leftover\n");
+    const upstream = pushFile(cloneOrigin(repo), "feature.txt", "hi\n");
+
+    const ran = await freshenRepo({ repoName, repoPath: repo, emit: () => {}, log: fakeLog() });
+
+    expect(ran).toEqual(["golden"]);
+    expect(await headSha(repo)).toBe(upstream);
+    expect(readFileSync(join(repo, "gen", "left", "b.txt"), "utf8")).toBe("leftover\n");
+    expect(stashList(repo)).toBe("");
+  });
+
   test("a spare tree whose stash reapply conflicts is reset, with the stash kept", async () => {
     seedTracked();
     saveRegistry(repoName, [

@@ -188,6 +188,13 @@ describe("hydrateTree", () => {
     expect(await branchExistsLocalAsync(repo, "on-deck/fixedname")).toBe(false);
   });
 
+  test("a pool name whose on-deck branch was left behind is skipped", async () => {
+    await declareWorktrees(repo, repoName, { onDeck: 1, root: join(repo, ".worktrees"), ready: [{ run: "touch .ready-ran" }], namePool: ["alpha", "bravo"] });
+    execSync("git branch on-deck/alpha", { cwd: repo });
+    const result = await hydrateTree({ ...makeDeps(repoName, repo, events), golden, clone: inProcessClone });
+    expect(result.ok && result.tree.name).toBe("bravo");
+  });
+
   test("clone exit 1 is create-failed with the step named and scraps", async () => {
     const boom: CloneRunner = async () => ({ exitCode: 1, stderr: "clonefile: Input/output error" });
     const result = await hydrateTree({ ...makeDeps(repoName, repo, events), golden, clone: boom });

@@ -144,6 +144,27 @@ describe("createTree", () => {
     expect(second.ok && second.tree.name).toBe("bravo");
   });
 
+  test("a pool name whose on-deck branch was left behind is skipped, and that branch is kept", async () => {
+    await declareWorktrees(repo, repoName, { namePool: ["alpha", "bravo"] });
+    execSync("git branch on-deck/alpha", { cwd: repo });
+
+    const result = await createTree(makeDeps(repoName, repo, events));
+
+    expect(result.ok && result.tree.name).toBe("bravo");
+    expect(await branchExistsLocalAsync(repo, "on-deck/alpha")).toBe(true);
+  });
+
+  test("a tree still builds when every pool name has a branch left behind", async () => {
+    await declareWorktrees(repo, repoName, { namePool: ["alpha", "bravo"] });
+    execSync("git branch on-deck/alpha && git branch on-deck/bravo", { cwd: repo });
+
+    const result = await createTree(makeDeps(repoName, repo, events));
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(["alpha", "bravo"]).not.toContain(result.tree.name);
+  });
+
   test("out-of-repo default root leaves .git/info/exclude untouched", async () => {
     const deps = makeDeps(repoName, repo, events);
     const result = await createTree(deps);
