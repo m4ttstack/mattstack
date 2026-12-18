@@ -10,7 +10,7 @@ import { closeStateDb } from "../../../state/index.ts";
 import { createTree } from "../../../worktree/create.ts";
 import { headSha } from "../../../worktree/git-async.ts";
 import * as worktreeConfig from "../../../worktree/config.ts";
-import { CREATE_SUBJECT, GOLDEN_SUBJECT, poolProblems, recordPoolFailure, treeSubject } from "../../../worktree/pool-health.ts";
+import { GOLDEN_SUBJECT, poolProblems, recordPoolFailure, treeSubject } from "../../../worktree/pool-health.ts";
 import { loadRegistry, saveRegistry } from "../../../worktree/registry.ts";
 import { freshenRepo } from "../freshen.ts";
 
@@ -259,18 +259,24 @@ describe("freshen.ts: freshenRepo", () => {
     expect(loadRegistry(repoName)[0]!.treeMayBeInconsistent).toBe(true);
   });
 
-  test("a member that runs every step once approved clears the pool's build failures", async () => {
+  test("a held pass never clears the doubt a held install left, and the unheld pass reruns every step", async () => {
     saveRegistry(repoName, [
-      { name: "golden", path: repo, kind: "ephemeral", state: "on-deck", branch: "main", createdAt: new Date().toISOString() },
+      { name: "golden", path: repo, kind: "golden", state: "on-deck", branch: "main", createdAt: new Date().toISOString(), readyStamp: execSync(`git -C ${repo} rev-parse HEAD`, { encoding: "utf8" }).trim(), treeMayBeInconsistent: true },
     ]);
-    for (let i = 0; i < 3; i++) recordPoolFailure(repoName, CREATE_SUBJECT, "a setup step failed");
-    const gate = spyOn(worktreeConfig, "evaluateReadyGate").mockResolvedValue({ steps: [{ run: "true" }], held: false } as never);
+    const ran: string[] = [];
+    const step = { run: `echo ran >> ${repo}/.git/ran`, when: "changed:never-matches/**" };
+    const gate = spyOn(worktreeConfig, "evaluateReadyGate").mockResolvedValue({ steps: [step], held: true } as never);
     try {
+      await freshenRepo({ repoName, repoPath: repo, emit: () => {}, log: fakeLog() }, { only: "golden" });
+      expect(loadRegistry(repoName)[0]!.treeMayBeInconsistent).toBe(true);
+      gate.mockResolvedValue({ steps: [step], held: false } as never);
       await freshenRepo({ repoName, repoPath: repo, emit: () => {}, log: fakeLog() }, { only: "golden" });
     } finally {
       gate.mockRestore();
     }
-    expect(poolProblems(repoName)).toEqual([]);
+    ran.push(...(existsSync(`${repo}/.git/ran`) ? readFileSync(`${repo}/.git/ran`, "utf8").trim().split("\n") : []));
+    expect(ran).toEqual(["ran"]);
+    expect(loadRegistry(repoName)[0]!.treeMayBeInconsistent).toBeUndefined();
   });
 
   test("a golden that refreshes with every step clears its own build failures", async () => {
