@@ -16,7 +16,7 @@ import {
   type TreeKind,
   type TreeRecord,
 } from "../../worktree/registry.ts";
-import { branchExistsLocalAsync, currentBranchAsync, listWorktreesAsync, runGit, type WorktreeEntry } from "../../worktree/git-async.ts";
+import { currentBranchAsync, listWorktreesAsync, runGit, type WorktreeEntry } from "../../worktree/git-async.ts";
 import { isTreeLocked } from "../../worktree/locks.ts";
 import { scrapTree, type CreateDeps } from "../../worktree/create.ts";
 import { loadWorktreeAppConfig } from "../../worktree/config.ts";
@@ -312,7 +312,9 @@ async function reconcilePass(deps: ReconcileDeps, attempt: number): Promise<Pass
         let branchGone = true;
         if (isRtOwnedBranch(rec.branch)) {
           await runGit(repoPath, ["branch", "-D", rec.branch as string]);
-          branchGone = !(await branchExistsLocalAsync(repoPath, rec.branch as string));
+          // Only rev-parse's exit 1 says the branch is gone; any other
+          // failure is git unable to answer, and keeps the row.
+          branchGone = (await runGit(repoPath, ["rev-parse", "--verify", "-q", `refs/heads/${rec.branch}`])).exitCode === 1;
         }
         if (branchGone) {
           log.info({ repo: repoName, tree: rec.name, path: rec.path }, "reconcile: pruning registry entry after sustained absence");

@@ -394,6 +394,33 @@ describe("scrapTree", () => {
     expect(loadRegistry(repoName).length).toBe(0);
   });
 
+  test("a creating row whose path git registers on another branch leaves that tree alone", async () => {
+    const path = join(repo, ".worktrees", "taken");
+    execSync(`git -C ${repo} worktree add -q -b someone/else ${path}`, { shell: "/bin/zsh", stdio: "pipe" });
+    const rec: TreeRecord = { name: "taken", path, kind: "ephemeral", state: "creating", branch: "on-deck/taken", createdAt: new Date().toISOString() };
+    saveRegistry(repoName, [rec]);
+
+    expect(await scrapTree(makeDeps(repoName, repo, events), rec, { deleteBranch: true })).toBe(true);
+
+    expect(existsSync(path)).toBe(true);
+    expect(execSync(`git -C ${repo} worktree list --porcelain`, { encoding: "utf8" })).toContain(path);
+    expect(loadRegistry(repoName)).toEqual([]);
+  });
+
+  test("a scrap that cannot delete the branch leaves the row unclaimable for the reconciler to finish", async () => {
+    const path = join(repo, ".worktrees", "stuck");
+    execSync(`git -C ${repo} worktree add -q -b on-deck/stuck ${path}`, { shell: "/bin/zsh", stdio: "pipe" });
+    const rec: TreeRecord = { name: "stuck", path, kind: "ephemeral", state: "on-deck", branch: "on-deck/stuck", createdAt: new Date().toISOString() };
+    saveRegistry(repoName, [rec]);
+    const lock = join(repo, ".git", "refs", "heads", "on-deck", "stuck.lock");
+    writeFileSync(lock, "");
+
+    expect(await scrapTree(makeDeps(repoName, repo, events), rec, { deleteBranch: true })).toBe(false);
+
+    expect(existsSync(path)).toBe(false);
+    expect(loadRegistry(repoName).map((t) => t.state)).toEqual(["creating"]);
+  });
+
   test("a locked tree is found even when its path holds a newline", async () => {
     const path = join(repo, ".worktrees", "two\nlines");
     execFileSync("git", ["-C", repo, "worktree", "add", "-q", "-b", "on-deck/two", path], { stdio: "pipe" });

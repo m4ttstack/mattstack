@@ -14,7 +14,7 @@ import {
   loadRegistry,
   type TreeRecord,
 } from "../../worktree/registry.ts";
-import { headSha, remoteDefaultRef, runGit } from "../../worktree/git-async.ts";
+import { headSha, runGit } from "../../worktree/git-async.ts";
 import { withTreeLock } from "../../worktree/locks.ts";
 import { createTree, scrapTree, type CreateDeps, type CreateResult } from "../../worktree/create.ts";
 import { hydrateTree, type CloneRunner, type HydrateResult } from "../../worktree/hydrate.ts";
@@ -115,7 +115,11 @@ export function chooseCreateMode(
   trees: TreeRecord[],
   cfgRoot: string,
   sameVolume: (a: string, b: string) => boolean,
+  poolOn = true,
 ): CreateMode {
+  // With the pool off, a golden that outlived its scrap (git has it locked)
+  // is waiting to go, never a donor.
+  if (!poolOn) return { mode: "cold", why: "the pool is off (onDeck is 0)" };
   const golden = findGolden(trees);
   if (!golden) return { mode: "cold", why: "no golden" };
   if (golden.state !== "on-deck") return { mode: "cold", why: `golden is ${golden.state ?? "unstated"}` };
@@ -172,7 +176,8 @@ export async function buildMember(
   },
 ): Promise<CreateResult & { hydratedFrom?: string }> {
   const { repoName, repoPath, emit, log, cfgRoot, sameVolume, clone, via } = deps;
-  const chosen = chooseCreateMode(loadRegistry(repoName), cfgRoot, sameVolume);
+  const poolOn = (await loadWorktreeRepoConfig(repoName, repoPath)).onDeck > 0;
+  const chosen = chooseCreateMode(loadRegistry(repoName), cfgRoot, sameVolume, poolOn);
   if (chosen.mode === "hydrate") {
     const h = await hydrateTree({ repoName, repoPath, emit, log, golden: chosen.golden, clone });
     if (h.ok) return { ...h, hydratedFrom: chosen.golden.name };
@@ -367,8 +372,24 @@ export async function replenishAndShrink(
 }
 
 /** Exit 1 is git's "not an ancestor"; any other exit is git failing to answer, never a reason to scrap. */
+/**
+ * The default branch a scrap is judged against: origin/HEAD when it is set,
+ * else the one of origin/main and origin/master that exists. With both and no
+ * origin/HEAD, which is the default is unknown, so null, and nothing scraps.
+ */
+async function scrapDefaultRef(treePath: string): Promise<string | null> {
+  const head = await runGit(treePath, ["symbolic-ref", "-q", "refs/remotes/origin/HEAD"]);
+  if (head.exitCode === 0 && head.stdout.trim()) return head.stdout.trim();
+  const has = async (ref: string) => (await runGit(treePath, ["rev-parse", "--verify", "-q", ref])).exitCode === 0;
+  const main = await has("refs/remotes/origin/main");
+  const master = await has("refs/remotes/origin/master");
+  if (main === master) return null;
+  return main ? "refs/remotes/origin/main" : "refs/remotes/origin/master";
+}
+
 async function onLostHistory(rec: TreeRecord): Promise<boolean> {
-  const defaultRef = `refs/remotes/${await remoteDefaultRef(rec.path)}`;
+  const defaultRef = await scrapDefaultRef(rec.path);
+  if (!defaultRef) return false;
   return (await runGit(rec.path, ["merge-base", "--is-ancestor", "HEAD", defaultRef])).exitCode === 1;
 }
 

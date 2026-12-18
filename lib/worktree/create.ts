@@ -15,7 +15,6 @@ import {
   GOLDEN_BRANCH,
   GOLDEN_NAME,
   loadRegistry,
-  poolRootsReadable,
   saveRegistry,
   usedNames,
   type TreeKind,
@@ -35,6 +34,7 @@ import { nextTreeName } from "./names.ts";
 import { loadWorktreeRepoConfig, evaluateReadyGate, type WorktreeRepoConfig } from "./config.ts";
 import { runReadySteps } from "./ready.ts";
 import { withTreeLock } from "./locks.ts";
+import { patchTree } from "./patch.ts";
 import { reapTrashDir, trashTree } from "./trash.ts";
 import { reconcileForRepo } from "../daemon/doppler-sync.ts";
 import { deriveRepoIdentity } from "../settings/identity.ts";
@@ -223,8 +223,10 @@ function looksLikeWorktreeDir(path: string): boolean {
   return existsSync(join(path, ".git"));
 }
 
-/** Whether git has this tree registered with a lock (`git worktree lock`); null when git can't say. */
-async function lockedByGit(repoPath: string, treePath: string): Promise<boolean | null> {
+type Registration = { locked: boolean; branch: string | null };
+
+/** git's own registration of this path: "none" when it has none, null when git can't say. */
+async function registrationAt(repoPath: string, treePath: string): Promise<Registration | "none" | null> {
   // -z, so a path holding a newline still parses as one field.
   const r = await runGit(repoPath, ["worktree", "list", "--porcelain", "-z"]);
   if (r.exitCode !== 0) return null;
@@ -233,7 +235,10 @@ async function lockedByGit(repoPath: string, treePath: string): Promise<boolean 
   try { real = realpathSync(treePath); } catch { /* gone: git still prints the path it was added at */ }
   const names = new Set([`worktree ${treePath}`, `worktree ${real}`]);
   const entry = r.stdout.split("\0\0").find((record) => names.has(record.split("\0")[0]!));
-  return entry ? entry.split("\0").some((f) => f === "locked" || f.startsWith("locked ")) : false;
+  if (!entry) return "none";
+  const fields = entry.split("\0");
+  const branch = fields.find((f) => f.startsWith("branch "));
+  return { locked: fields.some((f) => f === "locked" || f.startsWith("locked ")), branch: branch ? branch.slice("branch ".length) : null };
 }
 
 /** True once the tree's row is gone; false when the scrap refused or deferred. */
@@ -251,15 +256,30 @@ export async function scrapTree(
     return false;
   }
 
+  const reg = await registrationAt(deps.repoPath, rec.path);
+  if (reg === null) {
+    deps.log.warn({ repo: deps.repoName, tree: rec.name, path: rec.path }, "worktree scrap: git could not list its worktrees; leaving the tree");
+    return false;
+  }
+  const own = opts.ownRegistration === true;
+  // A registration on another branch is not this row's: rt never made it (a
+  // create that failed before its own add), so it and its folder stay, and
+  // only rt's row goes.
+  if (reg !== "none" && !own && reg.branch !== (rec.branch ? `refs/heads/${rec.branch}` : null)) {
+    deps.log.warn({ repo: deps.repoName, tree: rec.name, path: rec.path, registered: reg.branch }, "worktree scrap: git has another tree registered at this path; rt did not make it, so rt left it alone");
+    return saveRegistry(deps.repoName, loadRegistry(deps.repoName).filter((t) => t.path !== rec.path));
+  }
   // A lock is a person's or a tool's "leave this alone"; a prune honours it,
   // so a scrap does too. Only a registration this attempt's own add made is
   // rt's to unlock: git locks a tree itself while adding it.
-  const own = opts.ownRegistration === true;
-  const locked = own ? false : await lockedByGit(deps.repoPath, rec.path);
-  if (locked !== false) {
-    deps.log.warn({ repo: deps.repoName, tree: rec.name, path: rec.path, locked }, "worktree scrap: git has the tree locked, or could not say; leaving it");
+  if (reg !== "none" && reg.locked && !own) {
+    deps.log.warn({ repo: deps.repoName, tree: rec.name, path: rec.path }, "worktree scrap: git has the tree locked; leaving it");
     return false;
   }
+  // From here the tree is on its way out: nothing may claim it or count it,
+  // and if the scrap stops partway, the reconciler's pass over orphaned
+  // creating rows finishes it.
+  if (rec.state !== "creating") patchTree(deps.repoName, rec.path, (t) => { t.state = "creating"; });
   const trashed = await trashTree(rec.path, rec.name);
   if (trashed.ok) {
     void reapTrashDir(trashed.trashPath, deps.log);
@@ -276,13 +296,12 @@ export async function scrapTree(
     return false;
   }
   // Drops this tree's own registration through git, which finds it by path
-  // even with the folder gone. Only when git has none to drop does a prune
-  // run, and only while every pool root reads: a repo-wide prune would also
-  // drop the registration of a tree whose mount is unreadable right now.
-  // Every step below runs on best effort.
-  const force = own ? ["--force", "--force"] : ["--force"];
-  const removed = await runGit(deps.repoPath, ["worktree", "remove", ...force, rec.path]);
-  if (removed.exitCode !== 0 && poolRootsReadable(loadRegistry(deps.repoName))) await runGit(deps.repoPath, ["worktree", "prune"]);
+  // even with the folder gone. Never a repo-wide prune: that would also drop
+  // the registration of a tree whose mount is unreadable right now. Every
+  // step below runs on best effort.
+  if (reg !== "none") {
+    await runGit(deps.repoPath, ["worktree", "remove", ...(own ? ["--force", "--force"] : ["--force"]), rec.path]);
+  }
   if (rec.branch && opts.deleteBranch) {
     const del = await runGit(deps.repoPath, ["branch", "-D", rec.branch]);
     // Only rev-parse's exit 1 says the branch is gone; any other failure is git

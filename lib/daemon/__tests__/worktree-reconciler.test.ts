@@ -1596,6 +1596,20 @@ describe("replenish / shrink", () => {
     expect(execSync("git log -1 --format=%s", { cwd: claimed!.path, encoding: "utf8" }).trim()).toBe("history the rewrite dropped");
   }, 120_000);
 
+  test("a spare tree is not scrapped when the default branch is ambiguous", async () => {
+    await declareWorktrees(repo, repoName, { onDeck: 1, root: join(repo, ".worktrees") });
+    const deps = { repoName, repoPath: repo, emit: () => {}, log: fakeLog(), findRunningRun: () => ({ kind: "none" as const }) };
+    await __test__.replenishAndShrink(deps, new Map(), fakeAppConfig());
+    const member = loadRegistry(repoName).find((t) => t.kind === "ephemeral")!;
+    sh(`git ${GIT_ID} commit -q --allow-empty -m "local only"`, member.path);
+    sh("git update-ref refs/remotes/origin/master refs/remotes/origin/main", repo);
+    sh("git remote set-head origin -d 2>/dev/null; true", repo);
+
+    await __test__.replenishAndShrink(deps, new Map(), fakeAppConfig());
+
+    expect(loadRegistry(repoName).find((t) => t.path === member.path)?.createdAt).toBe(member.createdAt);
+  }, 120_000);
+
   test("a spare tree is not scrapped when git cannot answer", async () => {
     await declareWorktrees(repo, repoName, { onDeck: 1, root: join(repo, ".worktrees") });
     const deps = { repoName, repoPath: repo, emit: () => {}, log: fakeLog(), findRunningRun: () => ({ kind: "none" as const }) };

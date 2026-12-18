@@ -746,6 +746,8 @@ describe("worktree:create", () => {
 
 /** A real, ready golden built the same way the replenish golden-lifecycle tests do. */
 async function makeGolden(repo: string, name: string): Promise<TreeRecord> {
+  // A golden exists only while the pool is on, and only then is it a donor.
+  await declareWorktrees(repo, name, { onDeck: 1 });
   const g = await createTree({ repoName: name, repoPath: repo, emit: () => {}, log: fakeLog(), target: "golden" });
   if (!g.ok) throw new Error("golden create failed in test setup");
   return g.tree;
