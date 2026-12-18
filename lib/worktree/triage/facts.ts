@@ -6,7 +6,8 @@ import { loadWorktreeRepoConfig } from "../config.ts";
 import { containmentOf, hasCommitLocally, titlesMatchMergedMr } from "../containment.ts";
 import { classifyDirtForTriage } from "../dirt-class.ts";
 import { headSha, remoteDefaultRef, remoteRefExists, runGit } from "../git-async.ts";
-import { loadRegistry, type TreeRecord } from "../registry.ts";
+import { loadRegistry, type KeepRecord, type TreeRecord } from "../registry.ts";
+import { patchTree } from "../patch.ts";
 import { dirtHash } from "./fingerprint.ts";
 import { triageRow, type BrokenKind, type TriageFacts, type TriageHold, type TriageRow } from "./verdict.ts";
 
@@ -119,10 +120,10 @@ export async function collectFacts(repo: string, repoPath: string, rec: TreeReco
   const olderDrafts = containment === "none" && mrRaw?.state === "merged" && mrRaw.sha
     ? await olderDraftsOf(rec, mrRaw.sha, deps)
     : false;
+  const fingerprint = { headSha: (await headSha(rec.path)) ?? "", dirtHash: dirtHash(dirt.files, dirtContent), mrState: mr?.state ?? null };
   return {
     repo, tree: rec.name, path: rec.path, branch: rec.branch, broken: null, mr, ticket, remoteBranchExists, ahead, unpushed, containment, dirt,
-    fingerprint: { headSha: (await headSha(rec.path)) ?? "", dirtHash: dirtHash(dirt.files, dirtContent), mrState: mr?.state ?? null },
-    kept: rec.kept ?? null, hold: holdOf(rec, deps), olderDrafts,
+    fingerprint, kept: restampLegacyKeep(repo, rec, dirt.files, fingerprint), hold: holdOf(rec, deps), olderDrafts,
   };
 }
 
@@ -170,4 +171,23 @@ async function dirtStamp(treePath: string, files: string[]): Promise<string> {
     }
   }
   return parts.join("\0");
+}
+
+/**
+ * A Keep recorded before the fingerprint covered content carries a hash of
+ * the dirty files' names alone. When that still matches, along with the
+ * commit and MR state, the Keep holds: it is stamped with today's hash, once.
+ */
+function restampLegacyKeep(
+  repo: string,
+  rec: TreeRecord,
+  files: string[],
+  now: { headSha: string; dirtHash: string; mrState: string | null },
+): KeepRecord | null {
+  const kept = rec.kept;
+  if (!kept || files.length === 0 || kept.dirtHash !== dirtHash(files)) return kept ?? null;
+  if (kept.headSha !== now.headSha || (kept.mrState ?? null) !== now.mrState) return kept;
+  const restamped = { ...kept, dirtHash: now.dirtHash };
+  patchTree(repo, rec.path, (t) => { if (t.kept?.dirtHash === kept.dirtHash) t.kept = restamped; });
+  return restamped;
 }

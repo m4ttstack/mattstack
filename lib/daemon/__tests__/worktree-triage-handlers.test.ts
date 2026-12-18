@@ -7,6 +7,7 @@ import type { Logger } from "pino";
 import { closeStateDb } from "../../state/index.ts";
 import { composeKey } from "../../state/branch-cache.ts";
 import { loadRegistry, saveRegistry, type TreeRecord } from "../../worktree/registry.ts";
+import { dirtHash } from "../../worktree/triage/fingerprint.ts";
 import { createWorktreeTriageHandlers, diffStats, type WorktreeTriageOpts } from "../handlers/worktree-triage.ts";
 import type { RunningRunScan } from "../../runs/store.ts";
 import type { HandlerContext } from "../handlers/types.ts";
@@ -248,6 +249,26 @@ describe("triage action verbs", () => {
     expect((await rowFor("lima")).group).toBe("kept");
     writeFileSync(join(rec.path, "more.ts"), "x");
     expect((await rowFor("lima")).group).not.toBe("kept");
+  });
+
+  test("a keep recorded on a dirty tree before content was fingerprinted still holds, and is restamped", async () => {
+    const rec = stuck("lima3", { push: false });
+    writeFileSync(join(rec.path, "more.ts"), "x");
+    const r = await rowFor("lima3");
+    const legacy = { keptAt: new Date().toISOString(), headSha: r.fingerprint.headSha, dirtHash: dirtHash(r.dirt.files), mrState: r.fingerprint.mrState };
+    saveRegistry(repoName, loadRegistry(repoName).map((t) => (t.path === rec.path ? { ...t, kept: legacy } : t)));
+    expect((await rowFor("lima3")).group).toBe("kept");
+    expect(loadRegistry(repoName).find((t) => t.path === rec.path)!.kept!.dirtHash).toBe(r.fingerprint.dirtHash);
+  });
+
+  test("push-branch commitDirty keeps a staged removal removed", async () => {
+    const rec = stuck("mike4", { push: false });
+    sh(`git config user.email t@t && git config user.name t`, rec.path);
+    sh("git rm -q --cached mike4.txt", rec.path);
+    const r = await rowFor("mike4");
+    const res = await handlers["worktree:push-branch"]({ repoName, tree: "mike4", fingerprint: r.fingerprint, commitDirty: true, message: "drop it" });
+    expect(res).toMatchObject({ ok: true });
+    expect(sh("git ls-tree --name-only HEAD", rec.path).split("\n")).not.toContain("mike4.txt");
   });
 
   test("keep refuses a stale fingerprint; unkeep returns a kept row to its group", async () => {

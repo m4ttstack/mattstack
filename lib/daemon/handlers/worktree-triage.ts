@@ -277,8 +277,12 @@ export function createWorktreeTriageHandlers(
           // as staged, never replaced by the working copy.
           const unstaged = await runGit(r.rec.path, ["diff", "--name-only", "--no-renames", "-z", "HEAD"]);
           const untracked = await runGit(r.rec.path, ["ls-files", "--others", "--exclude-standard", "-z"]);
-          if (unstaged.exitCode !== 0 || untracked.exitCode !== 0) return fail("commit-failed:could not read the tree's changes");
-          const pending = new Set([...unstaged.stdout.split("\0"), ...untracked.stdout.split("\0")].filter(Boolean));
+          // A staged removal (`git rm --cached`) leaves the file on disk as
+          // untracked; adding it back would undo the removal.
+          const removed = await runGit(r.rec.path, ["diff", "--cached", "--name-only", "--no-renames", "--diff-filter=D", "-z", "HEAD"]);
+          if (unstaged.exitCode !== 0 || untracked.exitCode !== 0 || removed.exitCode !== 0) return fail("commit-failed:could not read the tree's changes");
+          const staysRemoved = new Set(removed.stdout.split("\0").filter(Boolean));
+          const pending = new Set([...unstaged.stdout.split("\0"), ...untracked.stdout.split("\0")].filter((f) => f && !staysRemoved.has(f)));
           const toAdd = row.dirt.files.filter((f) => pending.has(f));
           if (toAdd.length > 0) {
             const add = await runGit(r.rec.path, ["--literal-pathspecs", "add", "-A", "--", ...toAdd]);
