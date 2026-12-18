@@ -426,6 +426,7 @@ const DISPOSE_WORDS: Record<string, string> = {
   attended: "someone is working on its MR or PR right now",
   grace: "it was claimed moments ago",
   "no-trash": "rt could not keep a copy to bring it back from",
+  "staged-unsaved": "rt could not save its staged changes",
   busy: "another rt operation is using it, try again in a moment",
   "remove-failed": "it could not be moved away, try again",
   unknown: "rt has no worktree by that name",

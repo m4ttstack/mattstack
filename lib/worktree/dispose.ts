@@ -13,7 +13,9 @@
  * `requireRetention` refuses "no-trash" rather than ever fall back to an unretained reap.
  */
 
-import { existsSync } from "fs";
+import { existsSync, statSync } from "fs";
+import { copyFile } from "fs/promises";
+import { join } from "path";
 import { runningRunDetail } from "./running-run.ts";
 import { DEFAULT_TIMEOUT_MS, gitOk, headSha, readStatusAsync, runGit } from "./git-async.ts";
 import { containmentOf } from "./containment.ts";
@@ -30,7 +32,7 @@ import {
   type WorktreeKillResult,
 } from "../daemon/worktree-process-kill.ts";
 import { sessionDisplayName } from "../daemon/session-identity.ts";
-import { RETENTION_MS, reapTrashDir, retentionAvailable, retireTree, stripTrashDir, writeDisposalManifest } from "./trash.ts";
+import { RETENTION_MS, reapTrashDir, retentionAvailable, retireTree, STAGED_PATCH_FILE, stripTrashDir, writeDisposalManifest } from "./trash.ts";
 import type { RunningRunScan } from "../runs/store.ts";
 
 /** Merge-reactor disposals ignore claims younger than this (stale-event protection). */
@@ -391,6 +393,15 @@ export async function disposeTree(
   // no longer a working git checkout and this call would fail.
   const headBeforeRetire = await headSha(rec.path);
 
+  const stagedPatch = await saveStagedPatch(rec.path);
+  if (stagedPatch === "failed") {
+    log.warn({ repo: repoName, tree: rec.name, path: rec.path }, "worktree dispose: staged changes could not be saved for restore");
+    if (opts.acceptDirty && !force) {
+      await announceStopped(null, "staged-unsaved");
+      return refuse("staged-unsaved");
+    }
+  }
+
   if (opts.lastCheck) {
     const refusal = await opts.lastCheck();
     if (refusal) {
@@ -419,6 +430,15 @@ export async function disposeTree(
     if (existsSync(rec.path)) {
       await announceStopped(null, "remove-failed");
       return refuse("remove-failed");
+    }
+  }
+
+  // Before the prune, which deletes the git dir the patch was written to.
+  if (trashed.ok && trashed.retained && stagedPatch && stagedPatch !== "failed") {
+    try {
+      await copyFile(stagedPatch, join(trashed.trashPath, STAGED_PATCH_FILE));
+    } catch (err) {
+      log.warn({ err, repo: repoName, tree: rec.name, trash: trashed.trashPath, patch: stagedPatch }, "worktree dispose: staged changes could not be moved to the trash");
     }
   }
 
@@ -486,4 +506,21 @@ export async function disposeTree(
 
   await announceStopped(null);
   return { disposed: true };
+}
+
+/**
+ * Writes what is staged to a patch in the tree's own git dir, where it touches
+ * none of the tree's files. `--output` keeps the bytes git writes, and the
+ * explicit flags keep the user's diff config out of a patch git must read back.
+ */
+async function saveStagedPatch(treePath: string): Promise<string | null | "failed"> {
+  const gitDir = await runGit(treePath, ["rev-parse", "--absolute-git-dir"]);
+  if (gitDir.exitCode !== 0) return existsSync(treePath) ? "failed" : null;
+  const file = join(gitDir.stdout.trim(), STAGED_PATCH_FILE);
+  const r = await runGit(treePath, [
+    "diff", "--cached", "--binary", "--full-index", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv",
+    "--submodule=short", "--ignore-submodules=none", "--src-prefix=a/", "--dst-prefix=b/", `--output=${file}`, "HEAD",
+  ]);
+  if (r.exitCode !== 0 || !existsSync(file)) return "failed";
+  return statSync(file).size > 0 ? file : null;
 }

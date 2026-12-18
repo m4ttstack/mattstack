@@ -11,7 +11,7 @@
 
 import { existsSync, lstatSync } from "fs";
 import { legacyWorktreePoolRoots } from "../rt-paths.ts";
-import { cp, readdir } from "fs/promises";
+import { copyFile, cp, readdir } from "fs/promises";
 import { basename, join, sep } from "path";
 import { loadRegistry, saveRegistry, type TreeRecord } from "./registry.ts";
 import { loadWorktreeRepoConfig, evaluateReadyGate, type ReadyStep, type WorktreeRepoConfig } from "./config.ts";
@@ -21,6 +21,7 @@ import {
   readDisposalManifest,
   reapTrashDir,
   retainedTrashRoot,
+  STAGED_PATCH_FILE,
   type DisposalManifest,
 } from "./trash.ts";
 
@@ -224,7 +225,7 @@ async function initSubmodules(repoPath: string, path: string): Promise<{ paths: 
  * only the retained copy's gitignored/untracked files need to move:
  * `.local-dev`, `.env`, anything a build didn't regenerate (the reinstallable
  * dirs were already stripped at dispose time and are simply absent here).
- * `.git` and `manifest.json` are the entry's own bookkeeping and must never
+ * `.git`, `manifest.json` and the staged patch are the entry's own bookkeeping and must never
  * be copied over the worktree's real git admin file. Neither may any `.git`
  * inside a submodule, which would point it back at the deleted git data; the
  * submodule's files themselves always come back, set up or not. When git
@@ -246,7 +247,7 @@ async function copyRetainedContent(entryPath: string, destPath: string, submodul
     return { ok: false, err: String(err) };
   }
   for (const entry of entries) {
-    if (entry === ".git" || entry === "manifest.json") continue;
+    if (entry === ".git" || entry === "manifest.json" || entry === STAGED_PATCH_FILE) continue;
     try {
       // Without verbatimSymlinks a relative link is rewritten to an absolute path into the entry, which is reaped next.
       await cp(join(entryPath, entry), join(destPath, entry), { recursive: true, force: true, filter, verbatimSymlinks: true });
@@ -255,6 +256,24 @@ async function copyRetainedContent(entryPath: string, destPath: string, submodul
     }
   }
   return { ok: true };
+}
+
+/**
+ * Stages what was staged at disposal. A patch git will not apply is left in
+ * the tree as a file instead: the entry is reaped next, and it holds the only
+ * copy.
+ */
+async function restoreStaged(entryPath: string, destPath: string): Promise<{ ok: boolean; err?: string }> {
+  const patch = join(entryPath, STAGED_PATCH_FILE);
+  if (!existsSync(patch)) return { ok: true };
+  const applied = await runGit(destPath, ["apply", "--cached", "--binary", "--whitespace=nowarn", patch]);
+  if (applied.exitCode === 0) return { ok: true };
+  try {
+    await copyFile(patch, join(destPath, STAGED_PATCH_FILE));
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, err: String(err) };
+  }
 }
 
 export async function restoreTree(deps: RestoreDeps, treeName: string): Promise<RestoreResult> {
@@ -296,6 +315,13 @@ export async function restoreTree(deps: RestoreDeps, treeName: string): Promise<
     );
     await removeCreatedWorktree(repoPath, path, manifest.branch, log);
     return { ok: false, reason: "copy-failed", detail: copied.err };
+  }
+
+  const restaged = await restoreStaged(found.path, path);
+  if (!restaged.ok) {
+    log.warn({ repo: repoName, tree: treeName, path, err: restaged.err }, "worktree restore: putting the staged changes back failed");
+    await removeCreatedWorktree(repoPath, path, manifest.branch, log);
+    return { ok: false, reason: "copy-failed", detail: restaged.err };
   }
 
   const { steps: readySteps, held } = await evaluateReadyGate(cfg, repoName, repoPath);

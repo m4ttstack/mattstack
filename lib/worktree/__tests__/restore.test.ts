@@ -161,6 +161,31 @@ describe("restoreTree", () => {
     await waitFor(() => !existsSync(trashPath));
   });
 
+  test("a staged version the working copy no longer holds comes back staged, byte for byte", async () => {
+    const path = addTree(repo, "tree-a", "feature-a");
+    const sh = (cmd: string, cwd = path) => execSync(cmd, { cwd, shell: "/bin/zsh", encoding: "utf8", stdio: "pipe" });
+    const staged = Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x20, 0x0a]);
+    sh("git config diff.noprefix true && git config color.ui always");
+    writeFileSync(join(path, "gen.txt"), staged);
+    sh("git add gen.txt && git show HEAD:gen.txt > gen.txt");
+    const result = await disposeTree(disposeDeps(), register(repoName, ephemeral("tree-a", path, "feature-a")), { acceptDirty: true });
+    expect(result.disposed).toBe(true);
+
+    const restored = await restoreTree(restoreDeps(), "tree-a");
+    if (!restored.ok) throw new Error(restored.reason);
+    expect(execSync("git show :gen.txt", { cwd: restored.path })).toEqual(staged);
+    expect(readFileSync(join(restored.path, "gen.txt"), "utf8")).toBe("alpha\n");
+    expect(existsSync(join(restored.path, ".rt-staged.patch"))).toBe(false);
+  });
+
+  test("a staged patch git cannot apply is left in the restored tree, never reaped with the entry", async () => {
+    const { trashPath } = await disposeATree();
+    writeFileSync(join(trashPath, ".rt-staged.patch"), "not a patch\n");
+    const restored = await restoreTree(restoreDeps(), "tree-a");
+    if (!restored.ok) throw new Error(restored.reason);
+    expect(readFileSync(join(restored.path, ".rt-staged.patch"), "utf8")).toBe("not a patch\n");
+  });
+
   test("ready steps are queued for the caller, never run before restore returns", async () => {
     await disposeATree();
     setSetting("rt.worktrees", { ready: [{ run: "touch ready-ran" }] }, "machine", { repoIdentity: IDENTITY });

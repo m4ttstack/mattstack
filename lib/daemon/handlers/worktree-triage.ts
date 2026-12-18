@@ -293,6 +293,10 @@ export function createWorktreeTriageHandlers(
             : `commit ${row.dirt.files.length} leftover file(s) before cleanup`;
           const c = await runGit(r.rec.path, ["commit", "-q", "-m", msg], { timeoutMs: MUTATING_TIMEOUT_MS });
           if (c.exitCode !== 0) return fail(`commit-failed:${c.stderr.trim()}`);
+          const leftOnDisk = untracked.stdout.split("\0").filter((f) => f && staysRemoved.has(f));
+          if (leftOnDisk.length > 0) {
+            ctx.log.warn({ repo: r.repo, tree: r.rec.name, files: leftOnDisk }, "worktree:push-branch: files whose removal was staged are still on disk, uncommitted");
+          }
         }
         const push = await runGitOrigin(r.rec.path, ["push", "-u", "origin", branch], { timeoutMs: MUTATING_TIMEOUT_MS, push: true });
         if (push.exitCode !== 0) return fail(`push-failed:${push.stderr.trim()}`);

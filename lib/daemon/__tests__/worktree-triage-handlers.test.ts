@@ -29,6 +29,8 @@ function tree(name: string, opts: { push?: boolean } = {}): TreeRecord {
   return rec;
 }
 
+const log: Record<"warn" | "debug" | "info" | "error", (obj?: unknown, msg?: string) => void> = { warn: () => {}, debug: () => {}, info: () => {}, error: () => {} };
+
 function buildHandlers(
   entries: Record<string, unknown>,
   liveRuns: Set<string> = new Set(),
@@ -38,7 +40,7 @@ function buildHandlers(
   const ctx: Pick<HandlerContext, "repoIndex" | "cache" | "log"> = {
     repoIndex: () => ({ [repoName]: repo }),
     cache: fakeStore(entries as any),
-    log: { warn: () => {}, debug: () => {}, info: () => {}, error: () => {} } as unknown as Logger,
+    log: log as unknown as Logger,
   };
   return createWorktreeTriageHandlers(ctx, {
     findRunningRunByWorktree: (wt: string) =>
@@ -52,6 +54,7 @@ function buildHandlers(
 }
 
 beforeEach(() => {
+  log.warn = () => {};
   process.env.HOME = realpathSync(mkdtempSync(join(tmpdir(), "rttriage-handlers-home-")));
   closeStateDb();
   repo = realpathSync(mkdtempSync(join(tmpdir(), "rttriage-handlers-")));
@@ -261,14 +264,31 @@ describe("triage action verbs", () => {
     expect(loadRegistry(repoName).find((t) => t.path === rec.path)!.kept!.dirtHash).toBe(r.fingerprint.dirtHash);
   });
 
+  test("a keep from before staged-only changes were listed still holds on a tree that has one", async () => {
+    const rec = stuck("lima4", { push: false });
+    writeFileSync(join(rec.path, "more.ts"), "x");
+    writeFileSync(join(rec.path, "lima4.txt"), "staged version");
+    sh("git add lima4.txt && git show HEAD:lima4.txt > lima4.txt", rec.path);
+    const r = await rowFor("lima4");
+    expect([...r.dirt.files].sort()).toEqual(["lima4.txt", "more.ts"]);
+    const legacy = { keptAt: new Date().toISOString(), headSha: r.fingerprint.headSha, dirtHash: dirtHash(["more.ts"]), mrState: r.fingerprint.mrState };
+    saveRegistry(repoName, loadRegistry(repoName).map((t) => (t.path === rec.path ? { ...t, kept: legacy } : t)));
+    expect((await rowFor("lima4")).group).toBe("kept");
+    expect(loadRegistry(repoName).find((t) => t.path === rec.path)!.kept!.dirtHash).toBe(r.fingerprint.dirtHash);
+  });
+
   test("push-branch commitDirty keeps a staged removal removed", async () => {
     const rec = stuck("mike4", { push: false });
     sh(`git config user.email t@t && git config user.name t`, rec.path);
     sh("git rm -q --cached mike4.txt", rec.path);
     const r = await rowFor("mike4");
+    const warned: unknown[] = [];
+    log.warn = (obj) => { warned.push(obj); };
     const res = await handlers["worktree:push-branch"]({ repoName, tree: "mike4", fingerprint: r.fingerprint, commitDirty: true, message: "drop it" });
     expect(res).toMatchObject({ ok: true });
     expect(sh("git ls-tree --name-only HEAD", rec.path).split("\n")).not.toContain("mike4.txt");
+    expect(existsSync(join(rec.path, "mike4.txt"))).toBe(true);
+    expect(warned).toContainEqual(expect.objectContaining({ files: ["mike4.txt"] }));
   });
 
   test("keep refuses a stale fingerprint; unkeep returns a kept row to its group", async () => {

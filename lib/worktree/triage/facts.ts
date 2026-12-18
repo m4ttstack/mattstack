@@ -123,7 +123,7 @@ export async function collectFacts(repo: string, repoPath: string, rec: TreeReco
   const fingerprint = { headSha: (await headSha(rec.path)) ?? "", dirtHash: dirtHash(dirt.files, dirtContent), mrState: mr?.state ?? null };
   return {
     repo, tree: rec.name, path: rec.path, branch: rec.branch, broken: null, mr, ticket, remoteBranchExists, ahead, unpushed, containment, dirt,
-    fingerprint, kept: restampLegacyKeep(repo, rec, dirt.files, fingerprint), hold: holdOf(rec, deps), olderDrafts,
+    fingerprint, kept: await restampLegacyKeep(repo, rec, dirt.files, fingerprint), hold: holdOf(rec, deps), olderDrafts,
   };
 }
 
@@ -175,19 +175,29 @@ async function dirtStamp(treePath: string, files: string[]): Promise<string> {
 
 /**
  * A Keep recorded before the fingerprint covered content carries a hash of
- * the dirty files' names alone. When that still matches, along with the
- * commit and MR state, the Keep holds: it is stamped with today's hash, once.
+ * the dirty files' names alone, without any staged-only path (its working copy
+ * back at HEAD). When that still matches, along with the commit and MR state,
+ * the Keep holds: it is stamped with today's hash, once.
  */
-function restampLegacyKeep(
+async function restampLegacyKeep(
   repo: string,
   rec: TreeRecord,
   files: string[],
   now: { headSha: string; dirtHash: string; mrState: string | null },
-): KeepRecord | null {
+): Promise<KeepRecord | null> {
   const kept = rec.kept;
-  if (!kept || files.length === 0 || kept.dirtHash !== dirtHash(files)) return kept ?? null;
+  if (!kept || files.length === 0 || kept.dirtHash === now.dirtHash) return kept ?? null;
   if (kept.headSha !== now.headSha || (kept.mrState ?? null) !== now.mrState) return kept;
+  if (kept.dirtHash !== dirtHash(files) && kept.dirtHash !== dirtHash(await withoutStagedOnly(rec.path, files))) return kept;
   const restamped = { ...kept, dirtHash: now.dirtHash };
   patchTree(repo, rec.path, (t) => { if (t.kept?.dirtHash === kept.dirtHash) t.kept = restamped; });
   return restamped;
+}
+
+async function withoutStagedOnly(treePath: string, files: string[]): Promise<string[]> {
+  const changed = await runGit(treePath, ["diff", "--name-only", "--no-renames", "-z", "HEAD"]);
+  const untracked = await runGit(treePath, ["ls-files", "--others", "--exclude-standard", "-z"]);
+  if (changed.exitCode !== 0 || untracked.exitCode !== 0) return files;
+  const onDisk = new Set([...changed.stdout.split("\0"), ...untracked.stdout.split("\0")]);
+  return files.filter((f) => onDisk.has(f));
 }
