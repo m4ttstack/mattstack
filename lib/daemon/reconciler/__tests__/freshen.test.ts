@@ -279,6 +279,20 @@ describe("freshen.ts: freshenRepo", () => {
     expect(loadRegistry(repoName)[0]!.treeMayBeInconsistent).toBeUndefined();
   });
 
+  test("a member carrying the doubt does not rerun steps its diff skips", async () => {
+    saveRegistry(repoName, [
+      { name: "golden", path: repo, kind: "ephemeral", state: "on-deck", branch: "main", createdAt: new Date().toISOString(), readyStamp: execSync(`git -C ${repo} rev-parse HEAD`, { encoding: "utf8" }).trim(), treeMayBeInconsistent: true },
+    ]);
+    const step = { run: `echo ran >> ${repo}/.git/ran`, when: "changed:never-matches/**" };
+    const gate = spyOn(worktreeConfig, "evaluateReadyGate").mockResolvedValue({ steps: [step], held: false } as never);
+    try {
+      await freshenRepo({ repoName, repoPath: repo, emit: () => {}, log: fakeLog() }, { only: "golden" });
+    } finally {
+      gate.mockRestore();
+    }
+    expect(existsSync(`${repo}/.git/ran`)).toBe(false);
+  });
+
   test("a golden that refreshes with every step clears its own build failures", async () => {
     saveRegistry(repoName, [
       { name: "golden", path: repo, kind: "golden", state: "on-deck", branch: "main", createdAt: new Date().toISOString() },

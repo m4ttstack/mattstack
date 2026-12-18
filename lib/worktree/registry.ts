@@ -47,11 +47,12 @@ export interface TreeRecord {
   releasedAt?: string; // ISO; a person released this job tree from its owner (triage Release); cleared by the next claim
   retryFailures?: number; // shared backoff counter (create/freshen)
   nextRetryAt?: string; // ISO; skip mutating work until then
-  // Set only by a freshen failure that may have left the working tree out of
-  // sync with readyStamp (a stash or fast-forward or ready step half-run); a
-  // fetch failure never sets it, since nothing on disk was touched. Cleared
-  // alongside retryFailures/nextRetryAt on the next successful freshen.
-  // chooseCreateMode is the only reader: it is what "fit to clone from" means.
+  // Set by a freshen failure that may have left the working tree out of sync
+  // with readyStamp (a stash or fast-forward or ready step half-run; a fetch
+  // failure never sets it), and by a held freshen whose install ran without a
+  // stamp. A held freshen never clears it; an unheld one clears it, after
+  // rerunning every step on a golden. chooseCreateMode and hydrate read it:
+  // it is what "fit to clone from" means, so only a golden's matters.
   treeMayBeInconsistent?: boolean;
   missCount?: number; // consecutive reconcile passes the path was absent from git ground truth (S063 hold)
   kept?: KeepRecord;

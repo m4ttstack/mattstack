@@ -300,9 +300,10 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
     log.warn(fields, "freshen: team `ready` steps held pending approval; run `rt worktree ready-approve`");
     emit("worktree:ready-held", { repo: repoName, tree: rec.name, path: rec.path });
   }
-  // A tree that may not match its stamp reruns every step once it can, so
-  // only a run that stamps it clears the doubt.
-  const rerunAll = rec.treeMayBeInconsistent === true && !held;
+  // A golden that may not match its stamp reruns every step once it can, so
+  // only a run that stamps it clears the doubt. Only a golden's flag is read,
+  // and a member or main must never rerun create-only steps.
+  const rerunAll = rec.kind === "golden" && rec.treeMayBeInconsistent === true && !held;
   const changed = rec.readyStamp && !rerunAll ? await changedSince(rec.path, rec.readyStamp) : null;
   const toRun = stepsToRun(readySteps, changed);
 
