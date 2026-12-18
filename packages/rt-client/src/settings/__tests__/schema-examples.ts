@@ -107,6 +107,7 @@ export const EXAMPLES: Record<string, Example> = {
         branchFormat: "<ticket>-<slug>",
         staleClaimDays: 7,
         junk: ["**/dist/**"],
+        throwaway: ["app.code-workspace"],
       },
     ],
     bad: [

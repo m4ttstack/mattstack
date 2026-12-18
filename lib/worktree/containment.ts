@@ -146,6 +146,46 @@ export const __test__ = {
   PATCH_MEMO_MAX,
 };
 
+async function subjects(treePath: string, range: string | string[]): Promise<string[] | null> {
+  const r = await runGit(treePath, ["log", "--no-merges", "--format=%s", ...(Array.isArray(range) ? range : [range])]);
+  // Only the final newline's empty tail goes: an empty subject is kept, and matches nothing.
+  return r.exitCode === 0 ? (r.stdout === "" ? [] : r.stdout.replace(/\n$/, "").split("\n")) : null;
+}
+
+/**
+ * Every commit on each tip that the default branch lacks has the same title
+ * as a commit the merged MR carried: the shape a branch leaves behind when it
+ * was rebased and force-pushed from another tree, then merged. A title match
+ * proves nothing about the content (a rebase can drop or change a change), so
+ * this only words a verdict and never lets a dispose through. No network:
+ * false when the MR's commit is not local.
+ */
+export async function titlesMatchMergedMr(treePath: string, branch: string | null, mrSha: string): Promise<boolean> {
+  if (!(await hasObject(treePath, mrSha))) return false;
+  const defaultRef = `refs/remotes/${await remoteDefaultRef(treePath)}`;
+  // Only what the remote lacks, as unpushedCount counts it.
+  const not = [defaultRef, ...(branch && (await remoteRefExists(treePath, branch)) ? [`refs/remotes/origin/${branch}`] : [])];
+  for (const tip of await droppedTips(treePath, branch)) {
+    // A merge commit carries no title of its own work to compare, and can
+    // hold a conflict resolution nothing else shows, so any one fails closed.
+    const merges = await runGit(treePath, ["rev-list", "--merges", tip, "--not", ...not]);
+    if (merges.exitCode !== 0 || merges.stdout.trim().length > 0) return false;
+    const base = await runGit(treePath, ["merge-base", tip, mrSha]);
+    if (base.exitCode !== 0) return false;
+    const local = await subjects(treePath, [tip, "--not", ...not]);
+    const merged = await subjects(treePath, `${base.stdout.trim()}..${mrSha}`);
+    if (!local || !merged || local.length === 0) return false;
+    const titles = new Set(merged);
+    if (!local.every((s) => s !== "" && titles.has(s))) return false;
+  }
+  return true;
+}
+
+/** True when the commit is already local; otherwise false, and nothing is fetched. */
+export function hasCommitLocally(treePath: string, sha: string): Promise<boolean> {
+  return hasObject(treePath, sha);
+}
+
 type MrHead = { state?: string | null; sha?: string | null };
 
 /** Weakest first: a tree is only as contained as its least-contained tip. */

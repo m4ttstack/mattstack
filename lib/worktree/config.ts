@@ -91,6 +91,7 @@ export interface WorktreeRepoConfig {
   ready: ReadyStep[]; // declared domain steps ONLY (implicit install prepended at resolve time)
   staleClaimDays: number; // default 7; 0 disables the stale-claim sweep
   junk: string[]; // default DEFAULT_JUNK_GLOBS; untracked globs a triage dispose may discard
+  throwaway: string[]; // default []; tracked-file globs whose edits a triage dispose may discard
 }
 
 /** Untracked build-output shapes a merged tree may discard on dispose without asking. */
@@ -212,6 +213,11 @@ function sanitizeNamePool(raw: unknown): string[] | undefined {
 
 /** Untracked-path globs a triage dispose may discard; an absolute glob would
  *  escape the tree, so it is dropped rather than honored. */
+function sanitizeThrowaway(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((g): g is string => typeof g === "string" && g.trim().length > 0 && !g.startsWith("/"));
+}
+
 function sanitizeJunk(raw: unknown): string[] {
   if (!Array.isArray(raw)) return DEFAULT_JUNK_GLOBS;
   const globs = raw.filter((g): g is string => typeof g === "string" && g.trim().length > 0 && !g.startsWith("/"));
@@ -239,6 +245,7 @@ export async function loadWorktreeRepoConfig(
     ready: sanitizeReady(declared.ready),
     staleClaimDays: sanitizeStaleClaimDays(declared.staleClaimDays),
     junk: sanitizeJunk(declared.junk),
+    throwaway: sanitizeThrowaway(declared.throwaway),
   };
   const namePool = sanitizeNamePool(declared.namePool);
   if (namePool) cfg.namePool = namePool;

@@ -32,6 +32,29 @@ describe("classifyDirtForTriage", () => {
     sh(`git add -A && git ${GIT_ID} commit -q -m init`, tree);
   });
 
+  test("an edit to a tracked file on the throwaway list is junk; any other edit beside it is real", async () => {
+    writeFileSync(join(tree, "app.code-workspace"), "{}\n");
+    sh(`git add -A && git ${GIT_ID} commit -q -m workspace`, tree);
+    writeFileSync(join(tree, "app.code-workspace"), '{ "workbench.colorCustomizations": {} }\n');
+    const thrown = await classifyDirtForTriage(tree, DEFAULT_JUNK_GLOBS, ["*.code-workspace"]);
+    expect(thrown).toEqual({ kind: "junk", files: ["app.code-workspace"], discardable: ["app.code-workspace"] });
+    expect((await classifyDirtForTriage(tree, DEFAULT_JUNK_GLOBS)).kind).toBe("real");
+    writeFileSync(join(tree, "src.ts"), "export const x = 1\n");
+    expect((await classifyDirtForTriage(tree, DEFAULT_JUNK_GLOBS, ["*.code-workspace"])).kind).toBe("real");
+  });
+
+  test("a rename away from a tracked file is real, though only the throwaway name is new", async () => {
+    sh("git mv src.ts scratch.code-workspace", tree);
+    expect((await classifyDirtForTriage(tree, DEFAULT_JUNK_GLOBS, ["*.code-workspace"])).kind).toBe("real");
+  });
+
+  test("a staged change whose working copy is back at HEAD is real", async () => {
+    writeFileSync(join(tree, "src.ts"), "export const staged = 1\n");
+    sh("git add src.ts", tree);
+    writeFileSync(join(tree, "src.ts"), "export {}\n");
+    expect((await classifyDirtForTriage(tree, DEFAULT_JUNK_GLOBS)).kind).toBe("real");
+  });
+
   test("a clean tree is none", async () => {
     expect((await classifyDirtForTriage(tree, DEFAULT_JUNK_GLOBS)).kind).toBe("none");
   });
@@ -66,6 +89,13 @@ describe("classifyDirtForTriage", () => {
     const d = await classifyDirtForTriage(tree, DEFAULT_JUNK_GLOBS);
     expect(d.kind).toBe("lockfile");
     expect(d.discardable).toEqual(["bun.lock"]);
+  });
+
+  test("a staged range change behind a version-only working copy is real", async () => {
+    writeFileSync(join(tree, "bun.lock"), LOCK.replace("^3.3.1", "^3.4.0"));
+    sh("git add bun.lock", tree);
+    writeFileSync(join(tree, "bun.lock"), LOCK.replace('"version": "0.28.0"', '"version": "0.29.0"'));
+    expect((await classifyDirtForTriage(tree, DEFAULT_JUNK_GLOBS)).kind).toBe("real");
   });
 
   test("a bun.lock that changes a dependency range is real", async () => {

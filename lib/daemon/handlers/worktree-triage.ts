@@ -119,6 +119,29 @@ function disposePlan(
   }
 }
 
+/** A commit triage asked for, and when it may be asked for again after a failed fetch. */
+const warming = new Map<string, number>();
+const WARM_RETRY_MS = 10 * 60_000;
+const WARM_MAX = 256;
+
+/**
+ * Fetches a merged MR's head in the background so the next triage poll can
+ * compare commit titles; the poll itself never waits on the network.
+ */
+function warmCommit(treePath: string, sha: string, log: Logger): void {
+  // Keyed per tree, so one repo's failed fetch never holds back another's.
+  const key = `${treePath}\0${sha}`;
+  const until = warming.get(key);
+  if (until !== undefined && until > Date.now()) return;
+  if (warming.size >= WARM_MAX) warming.delete(warming.keys().next().value!);
+  warming.set(key, Date.now() + WARM_RETRY_MS);
+  void runGitOrigin(treePath, ["fetch", "--no-tags", "--no-write-fetch-head", "-q", "origin", sha], { timeoutMs: 60_000 })
+    .then((r) => { if (r.exitCode !== 0) log.debug({ sha, code: r.exitCode }, "worktree:triage: could not fetch a merged MR's head"); })
+    .catch((err) => log.warn({ err, sha }, "worktree:triage: fetching a merged MR's head threw"));
+}
+
+export const __triageTest__ = { warming };
+
 export function createWorktreeTriageHandlers(
   ctx: { repoIndex: () => Record<string, string>; cache: { entries: Record<string, any> }; log: Logger },
   opts: WorktreeTriageOpts,
@@ -131,6 +154,7 @@ export function createWorktreeTriageHandlers(
     jobTreeHold: opts.jobTreeHold,
     findRunningRun: opts.findRunningRunByWorktree,
     fetch: async () => false,
+    warm: (treePath: string, sha: string) => warmCommit(treePath, sha, ctx.log),
     log: ctx.log,
   });
 
@@ -144,8 +168,12 @@ export function createWorktreeTriageHandlers(
     return rec ? { repo: hit[0], repoPath: hit[1], rec } : { error: "tree-unknown" };
   };
 
-  const freshRow = async (repo: string, repoPath: string, rec: TreeRecord): Promise<TriageRow> =>
-    triageRow(await collectFacts(repo, repoPath, rec, deps()));
+  // A dispose reads the row with no warm fetch: the fetch runs inside the
+  // tree, and the dispose's own process check would then refuse "in-use".
+  const freshRow = async (repo: string, repoPath: string, rec: TreeRecord, warm = true): Promise<TriageRow> => {
+    const d = deps();
+    return triageRow(await collectFacts(repo, repoPath, rec, warm ? d : { ...d, warm: undefined }));
+  };
 
   return {
     "worktree:triage": async (payload: any) => {
@@ -184,7 +212,7 @@ export function createWorktreeTriageHandlers(
       const out = await withTreeLock(r.rec.path, async () => {
         const rec = findTree(r.repo, r.rec.name);
         if (!rec || rec.path !== r.rec.path) return fail("changed");
-        const row = await freshRow(r.repo, r.repoPath, rec);
+        const row = await freshRow(r.repo, r.repoPath, rec, false);
         if (!fingerprintMatches(row, payload.fingerprint)) return fail("changed");
         const plan = disposePlan(row, payload.discard, payload.confirmOnlyCopy);
         if ("error" in plan) return fail(plan.error);
@@ -200,7 +228,15 @@ export function createWorktreeTriageHandlers(
           if (cwds === null) return fail("cwds-unreadable");
           if (hasLiveCwdInside(cwds, rec.path)) return fail("in-use");
         }
-        const outcome = await disposeTree(disposeDeps(ctx, opts, r.repo, r.repoPath), rec, { ...plan, auto: false, requireRetention: true });
+        // Dirt accepted at the fingerprint check can change before the rename
+        // (a staged edit from outside the tree), so it is read once more last.
+        const lastCheck = plan.acceptDirty && !plan.force
+          ? async () => {
+            const again = await freshRow(r.repo, r.repoPath, rec, false);
+            return again.dirt.kind === row.dirt.kind && fingerprintMatches(again, payload.fingerprint) ? null : "changed";
+          }
+          : undefined;
+        const outcome = await disposeTree(disposeDeps(ctx, opts, r.repo, r.repoPath), rec, { ...plan, auto: false, requireRetention: true, ...(lastCheck ? { lastCheck } : {}) });
         if (!outcome.disposed) return fail(outcome.detail ? `${outcome.refusal}:${outcome.detail}` : outcome.refusal);
         return { ok: true as const, data: { disposed: true as const, ...(outcome.trash ? { trash: outcome.trash } : {}) } };
       });
@@ -239,13 +275,31 @@ export function createWorktreeTriageHandlers(
         if (payload.commitDirty === true && row.dirt.files.length > 0) {
           // Classifier paths are verbatim (NUL-split), so they must never be
           // read back as pathspec magic or globs.
-          const add = await runGit(r.rec.path, ["--literal-pathspecs", "add", "-A", "--", ...row.dirt.files]);
-          if (add.exitCode !== 0) return fail(`commit-failed:${add.stderr.trim()}`);
+          // Only a path whose working copy differs from HEAD is staged from it;
+          // a staged-only change (its working copy back at HEAD) is committed
+          // as staged, never replaced by the working copy.
+          const unstaged = await runGit(r.rec.path, ["diff", "--name-only", "--no-renames", "-z", "HEAD"]);
+          const untracked = await runGit(r.rec.path, ["ls-files", "--others", "--exclude-standard", "-z"]);
+          // A staged removal (`git rm --cached`) leaves the file on disk as
+          // untracked; adding it back would undo the removal.
+          const removed = await runGit(r.rec.path, ["diff", "--cached", "--name-only", "--no-renames", "--diff-filter=D", "-z", "HEAD"]);
+          if (unstaged.exitCode !== 0 || untracked.exitCode !== 0 || removed.exitCode !== 0) return fail("commit-failed:could not read the tree's changes");
+          const staysRemoved = new Set(removed.stdout.split("\0").filter(Boolean));
+          const pending = new Set([...unstaged.stdout.split("\0"), ...untracked.stdout.split("\0")].filter((f) => f && !staysRemoved.has(f)));
+          const toAdd = row.dirt.files.filter((f) => pending.has(f));
+          if (toAdd.length > 0) {
+            const add = await runGit(r.rec.path, ["--literal-pathspecs", "add", "-A", "--", ...toAdd]);
+            if (add.exitCode !== 0) return fail(`commit-failed:${add.stderr.trim()}`);
+          }
           const msg = typeof payload.message === "string" && payload.message.trim()
             ? payload.message.trim()
             : `commit ${row.dirt.files.length} leftover file(s) before cleanup`;
           const c = await runGit(r.rec.path, ["commit", "-q", "-m", msg], { timeoutMs: MUTATING_TIMEOUT_MS });
           if (c.exitCode !== 0) return fail(`commit-failed:${c.stderr.trim()}`);
+          const leftOnDisk = untracked.stdout.split("\0").filter((f) => f && staysRemoved.has(f));
+          if (leftOnDisk.length > 0) {
+            ctx.log.warn({ repo: r.repo, tree: r.rec.name, files: leftOnDisk }, "worktree:push-branch: files whose removal was staged are still on disk, uncommitted");
+          }
         }
         const push = await runGitOrigin(r.rec.path, ["push", "-u", "origin", branch], { timeoutMs: MUTATING_TIMEOUT_MS, push: true });
         if (push.exitCode !== 0) return fail(`push-failed:${push.stderr.trim()}`);
@@ -258,17 +312,26 @@ export function createWorktreeTriageHandlers(
       const r = resolve(payload);
       if ("error" in r) return fail(r.error);
       const cwd = r.rec.path;
+      // The index is listed on its own: a staged change whose working copy is
+      // back at HEAD is what sent the tree to review, and shows in no other diff.
       const tracked = await runGit(cwd, ["diff", "--name-only", "-z", "HEAD"]);
+      const staged = await runGit(cwd, ["diff", "--cached", "--name-only", "-z", "HEAD"]);
       const untracked = await runGit(cwd, ["ls-files", "--others", "--exclude-standard", "-z"]);
-      if (tracked.exitCode !== 0 || untracked.exitCode !== 0) return fail("diff-failed");
+      if (tracked.exitCode !== 0 || staged.exitCode !== 0 || untracked.exitCode !== 0) return fail("diff-failed");
+      const changed = [...new Set([...tracked.stdout.split("\0"), ...staged.stdout.split("\0")].filter(Boolean))];
       const listed = [
-        ...tracked.stdout.split("\0").filter(Boolean).map((path) => ({ path, status: "modified" as const })),
+        ...changed.map((path) => ({ path, status: "modified" as const })),
         ...untracked.stdout.split("\0").filter(Boolean).map((path) => ({ path, status: "untracked" as const })),
       ];
       const files: Array<{ path: string; status: "modified" | "untracked" } & DiffBody> = [];
       for (const { path, status } of listed.slice(0, DIFF_CAP_FILES)) {
+        // Staged against HEAD, then the working copy against the index: git's
+        // own split, so nothing shows twice.
         const body = status === "modified"
-          ? trackedBody((await runGit(cwd, ["--literal-pathspecs", "diff", "HEAD", "--", path])).stdout)
+          ? trackedBody(
+            (await runGit(cwd, ["--literal-pathspecs", "diff", "--cached", "HEAD", "--", path])).stdout +
+            (await runGit(cwd, ["--literal-pathspecs", "diff", "--", path])).stdout,
+          )
           : readUntracked(join(cwd, path));
         files.push({ path, status, ...body });
       }

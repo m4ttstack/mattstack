@@ -1,12 +1,13 @@
-import { existsSync, readFileSync, statSync } from "fs";
+import { existsSync, lstatSync, readFileSync, statSync } from "fs";
 import { join, resolve } from "path";
 import type { RunningRunScan } from "../../runs/store.ts";
 import { composeKey } from "../../state/branch-cache.ts";
 import { loadWorktreeRepoConfig } from "../config.ts";
-import { containmentOf } from "../containment.ts";
+import { containmentOf, hasCommitLocally, titlesMatchMergedMr } from "../containment.ts";
 import { classifyDirtForTriage } from "../dirt-class.ts";
 import { headSha, remoteDefaultRef, remoteRefExists, runGit } from "../git-async.ts";
-import { loadRegistry, type TreeRecord } from "../registry.ts";
+import { loadRegistry, type KeepRecord, type TreeRecord } from "../registry.ts";
+import { patchTree } from "../patch.ts";
 import { dirtHash } from "./fingerprint.ts";
 import { triageRow, type BrokenKind, type TriageFacts, type TriageHold, type TriageRow } from "./verdict.ts";
 
@@ -18,6 +19,8 @@ export interface TriageDeps {
   jobTreeHold: (rec: TreeRecord) => string | null;
   findRunningRun: (worktree: string) => RunningRunScan;
   fetch?: (treePath: string, sha: string) => Promise<boolean>;
+  /** Fetches a commit in the background, so a later read can see it; never awaited by triage. */
+  warm?: (treePath: string, sha: string) => void;
   log?: { warn: (obj: object, msg: string) => void };
 }
 
@@ -93,7 +96,7 @@ async function unpushedCount(path: string, branch: string | null, defaultRef: st
 }
 
 export async function collectFacts(
-  repo: string, repoPath: string, rec: TreeRecord, deps: TriageDeps, junk?: string[],
+  repo: string, repoPath: string, rec: TreeRecord, deps: TriageDeps, globs?: { junk: string[]; throwaway: string[] },
 ): Promise<TriageFacts> {
   const entry = cacheEntry(repo, rec.branch, deps.cacheEntries);
   const mrRaw = entry?.mr ?? null;
@@ -110,18 +113,31 @@ export async function collectFacts(
       containment: "none", dirt: empty, fingerprint: { headSha: "", dirtHash: dirtHash([]), mrState: mr?.state ?? null }, kept: rec.kept ?? null, hold: null,
     };
   }
-  const dirt = await classifyDirtForTriage(rec.path, junk ?? (await loadWorktreeRepoConfig(repo, repoPath)).junk);
+  const { junk, throwaway } = globs ?? (await loadWorktreeRepoConfig(repo, repoPath));
+  const dirt = await classifyDirtForTriage(rec.path, junk, throwaway);
+  const dirtContent = dirt.files.length > 0 ? await dirtStamp(rec.path, dirt.files) : "";
   const fetch = deps.fetch ? (sha: string) => deps.fetch!(rec.path, sha) : undefined;
   const containment = await containmentOf(rec.path, rec.branch, mrRaw ? { state: mrRaw.state, sha: mrRaw.sha } : null, fetch);
   const remoteBranchExists = rec.branch ? await remoteRefExists(rec.path, rec.branch) : false;
   const defaultRef = `refs/remotes/${await remoteDefaultRef(rec.path)}`;
   const ahead = Number((await runGit(rec.path, ["rev-list", "--count", `${defaultRef}..HEAD`])).stdout.trim()) || 0;
   const unpushed = await unpushedCount(rec.path, rec.branch, defaultRef, remoteBranchExists, ahead);
+  const olderDrafts = containment === "none" && mrRaw?.state === "merged" && mrRaw.sha
+    ? await olderDraftsOf(rec, mrRaw.sha, deps)
+    : false;
+  const fingerprint = { headSha: (await headSha(rec.path)) ?? "", dirtHash: dirtHash(dirt.files, dirtContent), mrState: mr?.state ?? null };
   return {
     repo, tree: rec.name, path: rec.path, branch: rec.branch, broken: null, mr, ticket, remoteBranchExists, ahead, unpushed, containment, dirt,
-    fingerprint: { headSha: (await headSha(rec.path)) ?? "", dirtHash: dirtHash(dirt.files), mrState: mr?.state ?? null },
-    kept: rec.kept ?? null, hold: holdOf(rec, deps),
+    fingerprint, kept: await restampLegacyKeep(repo, rec, dirt.files, fingerprint), hold: holdOf(rec, deps), olderDrafts,
   };
+}
+
+async function olderDraftsOf(rec: TreeRecord, mrSha: string, deps: TriageDeps): Promise<boolean> {
+  if (!(await hasCommitLocally(rec.path, mrSha))) {
+    deps.warm?.(rec.path, mrSha);
+    return false;
+  }
+  return titlesMatchMergedMr(rec.path, rec.branch, mrSha);
 }
 
 /**
@@ -132,7 +148,7 @@ export async function collectFacts(
 export async function triageRepo(repo: string, repoPath: string, deps: TriageDeps): Promise<TriageRow[]> {
   const trees = loadRegistry(repo).filter((rec) => rec.kind === "ephemeral");
   if (trees.length === 0) return [];
-  const { junk } = await loadWorktreeRepoConfig(repo, repoPath);
+  const cfg = await loadWorktreeRepoConfig(repo, repoPath);
   const rows: Array<TriageRow | null> = trees.map(() => null);
   let next = 0;
   const worker = async (): Promise<void> => {
@@ -142,7 +158,7 @@ export async function triageRepo(repo: string, repoPath: string, deps: TriageDep
       try {
         const mrState = cacheEntry(repo, rec.branch, deps.cacheEntries)?.mr?.state ?? null;
         if (!isStuck(rec, mrState, brokenKind(rec) !== null)) continue;
-        rows[i] = triageRow(await collectFacts(repo, repoPath, rec, deps, junk));
+        rows[i] = triageRow(await collectFacts(repo, repoPath, rec, deps, cfg));
       } catch (err) {
         deps.log?.warn({ err, repo, tree: rec.name }, "worktree:triage: tree unreadable, left out");
       }
@@ -150,4 +166,52 @@ export async function triageRepo(repo: string, repoPath: string, deps: TriageDep
   };
   await Promise.all(Array.from({ length: Math.min(TRIAGE_CONCURRENCY, trees.length) }, worker));
   return rows.filter((r): r is TriageRow => r !== null);
+}
+
+/**
+ * The staged blob of every changed path, then each dirty file's size and
+ * change time: what the approval saw, without reading file contents.
+ */
+async function dirtStamp(treePath: string, files: string[]): Promise<string> {
+  const staged = await runGit(treePath, ["diff", "--cached", "--raw", "--no-renames", "-z", "HEAD"]);
+  const parts = [staged.exitCode === 0 ? staged.stdout : `staged-unreadable:${Date.now()}`];
+  for (const f of [...files].sort()) {
+    try {
+      const st = lstatSync(join(treePath, f));
+      parts.push(`${f}\0${st.size}\0${st.mtimeMs}\0${st.ctimeMs}\0${st.ino}`);
+    } catch {
+      parts.push(`${f}\0-`);
+    }
+  }
+  return parts.join("\0");
+}
+
+/**
+ * A Keep recorded before the fingerprint covered content carries a hash of
+ * the dirty files' names alone, listed as that version listed them. When that
+ * still matches, along with the commit and MR state,
+ * the Keep holds: it is stamped with today's hash, once.
+ */
+async function restampLegacyKeep(
+  repo: string,
+  rec: TreeRecord,
+  files: string[],
+  now: { headSha: string; dirtHash: string; mrState: string | null },
+): Promise<KeepRecord | null> {
+  const kept = rec.kept;
+  if (!kept || files.length === 0 || kept.dirtHash === now.dirtHash) return kept ?? null;
+  if (kept.headSha !== now.headSha || (kept.mrState ?? null) !== now.mrState) return kept;
+  const legacyNames = await legacyDirtNames(rec.path);
+  if (!legacyNames || kept.dirtHash !== dirtHash(legacyNames)) return kept;
+  const restamped = { ...kept, dirtHash: now.dirtHash };
+  patchTree(repo, rec.path, (t) => { if (t.kept?.dirtHash === kept.dirtHash) t.kept = restamped; });
+  return restamped;
+}
+
+/** No staged-only path, and a rename under its new name alone. Null when git fails. */
+async function legacyDirtNames(treePath: string): Promise<string[] | null> {
+  const changed = await runGit(treePath, ["diff", "--name-only", "-z", "HEAD"]);
+  const untracked = await runGit(treePath, ["ls-files", "--others", "--exclude-standard", "-z"]);
+  if (changed.exitCode !== 0 || untracked.exitCode !== 0) return null;
+  return [...changed.stdout.split("\0"), ...untracked.stdout.split("\0")].filter(Boolean);
 }

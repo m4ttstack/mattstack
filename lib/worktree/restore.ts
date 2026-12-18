@@ -11,7 +11,7 @@
 
 import { existsSync, lstatSync } from "fs";
 import { legacyWorktreePoolRoots } from "../rt-paths.ts";
-import { cp, readdir } from "fs/promises";
+import { cp, readdir, rm, writeFile } from "fs/promises";
 import { basename, join, sep } from "path";
 import { loadRegistry, saveRegistry, type TreeRecord } from "./registry.ts";
 import { loadWorktreeRepoConfig, evaluateReadyGate, type ReadyStep, type WorktreeRepoConfig } from "./config.ts";
@@ -257,6 +257,32 @@ async function copyRetainedContent(entryPath: string, destPath: string, submodul
   return { ok: true };
 }
 
+/**
+ * Stages what was staged at disposal. A patch git will not apply is left in
+ * the tree as a file instead: the entry is reaped next, and it holds the only
+ * copy.
+ */
+async function restoreStaged(
+  stagedPatch: string | undefined,
+  destPath: string,
+  warn: (detail: object, msg: string) => void,
+): Promise<{ ok: boolean; err?: string }> {
+  if (!stagedPatch) return { ok: true };
+  const file = join(destPath, `rt-staged-${Date.now()}.patch`);
+  try {
+    await writeFile(file, Buffer.from(stagedPatch, "base64"), { flag: "wx" });
+  } catch (err) {
+    return { ok: false, err: String(err) };
+  }
+  const applied = await runGit(destPath, ["apply", "--cached", "--binary", "--whitespace=nowarn", file]);
+  if (applied.exitCode !== 0) {
+    warn({ patch: file, output: applied.stderr.trim() }, "worktree restore: the staged changes could not be staged again; they are in the patch file");
+    return { ok: true };
+  }
+  await rm(file).catch((err) => warn({ patch: file, err }, "worktree restore: the staged changes are back, but their patch file could not be removed"));
+  return { ok: true };
+}
+
 export async function restoreTree(deps: RestoreDeps, treeName: string): Promise<RestoreResult> {
   const { repoName, repoPath, emit, log } = deps;
   const cfg = await loadWorktreeRepoConfig(repoName, repoPath);
@@ -296,6 +322,15 @@ export async function restoreTree(deps: RestoreDeps, treeName: string): Promise<
     );
     await removeCreatedWorktree(repoPath, path, manifest.branch, log);
     return { ok: false, reason: "copy-failed", detail: copied.err };
+  }
+
+  const restaged = await restoreStaged(manifest.stagedPatch, path, (detail, msg) =>
+    log.warn({ repo: repoName, tree: treeName, path, ...detail }, msg),
+  );
+  if (!restaged.ok) {
+    log.warn({ repo: repoName, tree: treeName, path, err: restaged.err }, "worktree restore: putting the staged changes back failed");
+    await removeCreatedWorktree(repoPath, path, manifest.branch, log);
+    return { ok: false, reason: "copy-failed", detail: restaged.err };
   }
 
   const { steps: readySteps, held } = await evaluateReadyGate(cfg, repoName, repoPath);

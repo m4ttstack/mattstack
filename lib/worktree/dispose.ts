@@ -14,6 +14,8 @@
  */
 
 import { existsSync } from "fs";
+import { readFile } from "fs/promises";
+import { join } from "path";
 import { runningRunDetail } from "./running-run.ts";
 import { DEFAULT_TIMEOUT_MS, gitOk, headSha, readStatusAsync, runGit } from "./git-async.ts";
 import { containmentOf } from "./containment.ts";
@@ -214,6 +216,9 @@ export async function disposeTree(
     auto?: boolean;
     acceptDirty?: boolean;
     requireRetention?: boolean;
+    /** Runs last, once nothing is left to run inside the tree, right before
+        the rename; a refusal string stops the dispose. */
+    lastCheck?: () => Promise<string | null>;
     /** Stop agent sessions still inside the tree and announce it. */
     stopSessions?: { why: string };
     /** Set only by the merge reactor: mark the tree leaving and wait for its
@@ -388,6 +393,23 @@ export async function disposeTree(
   // no longer a working git checkout and this call would fail.
   const headBeforeRetire = await headSha(rec.path);
 
+  const stagedPatch = await readStagedPatch(rec.path);
+  if (stagedPatch === null) {
+    log.warn({ repo: repoName, tree: rec.name, path: rec.path }, "worktree dispose: staged changes could not be saved for restore");
+    if (opts.acceptDirty && !force) {
+      await announceStopped(null, "staged-unsaved");
+      return refuse("staged-unsaved");
+    }
+  }
+
+  if (opts.lastCheck) {
+    const refusal = await opts.lastCheck();
+    if (refusal) {
+      await announceStopped(null, refusal);
+      return refuse(refusal);
+    }
+  }
+
   // One atomic rename, not a recursive unlink: see trash.ts. Everything below
   // is fast, so the verb returns in seconds however large the tree was.
   const trashed = await (deps.retireTree ?? retireTree)(rec.path, rec.name, repoPath, { requireRetention: opts.requireRetention === true });
@@ -460,6 +482,7 @@ export async function disposeTree(
           reason: force ? "force" : auto ? "auto" : "manual",
           disposedAt: new Date().toISOString(),
           keptUntil,
+          ...(stagedPatch ? { stagedPatch } : {}),
         },
         log,
       );
@@ -475,4 +498,26 @@ export async function disposeTree(
 
   await announceStopped(null);
   return { disposed: true };
+}
+
+/**
+ * What is staged, as a base64 patch; "" when nothing is, null when it cannot
+ * be read. `--output` keeps the bytes git writes (into the tree's git dir, so
+ * none of its files are touched), and the explicit flags keep the user's diff
+ * config out of a patch git must read back.
+ */
+async function readStagedPatch(treePath: string): Promise<string | null> {
+  const gitDir = await runGit(treePath, ["rev-parse", "--absolute-git-dir"]);
+  if (gitDir.exitCode !== 0) return existsSync(treePath) ? null : "";
+  const file = join(gitDir.stdout.trim(), "rt-staged.patch");
+  const r = await runGit(treePath, [
+    "diff", "--cached", "--binary", "--full-index", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv",
+    "--submodule=short", "--ignore-submodules=none", "--src-prefix=a/", "--dst-prefix=b/", `--output=${file}`, "HEAD",
+  ]);
+  if (r.exitCode !== 0) return null;
+  try {
+    return (await readFile(file)).toString("base64");
+  } catch {
+    return null;
+  }
 }

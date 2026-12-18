@@ -1,7 +1,8 @@
 /**
  * Uncommitted-state classifier for the triage panel. Sorts a tree's dirty
- * files into none, junk (untracked, matches the repo's declared globs),
- * lockfile (a workspace-own version bump in bun.lock) or real.
+ * files into none, junk (untracked files matching the repo's junk globs, and
+ * tracked edits matching its throwaway globs), lockfile (a workspace-own
+ * version bump in bun.lock) or real.
  * `discardable` is empty for every kind except junk and lockfile, where it
  * is the exact set `discard: "classified"` may remove.
  */
@@ -33,8 +34,13 @@ async function lines0(cwd: string, args: string[]): Promise<string[] | null> {
   return r.exitCode === 0 ? r.stdout.split("\0").filter(Boolean) : null;
 }
 
-export async function classifyDirtForTriage(treePath: string, junkGlobs: string[]): Promise<DirtClass> {
-  const tracked = await lines0(treePath, ["diff", "--name-only", "HEAD"]);
+export async function classifyDirtForTriage(treePath: string, junkGlobs: string[], throwawayGlobs: string[] = []): Promise<DirtClass> {
+  // Both sides of a rename count as changed, and the index is read on its own:
+  // a staged change whose working copy is back at HEAD shows in neither diff
+  // against the working tree.
+  const unstaged = await lines0(treePath, ["diff", "--no-renames", "--name-only", "HEAD"]);
+  const staged = await lines0(treePath, ["diff", "--cached", "--no-renames", "--name-only", "HEAD"]);
+  const tracked = unstaged && staged ? [...new Set([...unstaged, ...staged])] : null;
   const untracked = await lines0(treePath, ["ls-files", "--others", "--exclude-standard"]);
   if (tracked === null || untracked === null) return { kind: "real", files: ["<status-failed>"], discardable: [] };
   const files = [...tracked, ...untracked];
@@ -43,12 +49,20 @@ export async function classifyDirtForTriage(treePath: string, junkGlobs: string[
   const globs = junkGlobs.map((g) => new Bun.Glob(g));
   const junk = untracked.filter((f) => globs.some((g) => g.match(f)));
   if (junk.length !== untracked.length) return { kind: "real", files, discardable: [] };
-  if (tracked.length === 0) return { kind: "junk", files, discardable: junk };
+  const throwaway = throwawayGlobs.map((g) => new Bun.Glob(g));
+  const thrown = tracked.filter((f) => throwaway.some((g) => g.match(f)));
+  const kept = tracked.filter((f) => !thrown.includes(f));
+  if (kept.length === 0) return { kind: "junk", files, discardable: [...thrown, ...junk] };
 
-  if (!tracked.every((f) => LOCKFILES.has(f))) return { kind: "real", files, discardable: [] };
-  for (const f of tracked) {
-    const diff = await runGit(treePath, ["diff", "-U0", "HEAD", "--", f]);
-    if (diff.exitCode !== 0 || !isVersionOnlyLockDiff(diff.stdout)) return { kind: "real", files, discardable: [] };
+  if (!kept.every((f) => LOCKFILES.has(f))) return { kind: "real", files, discardable: [] };
+  // The index is read on its own too: a staged range change can sit behind a
+  // working copy that only bumps the version.
+  for (const f of kept) {
+    for (const side of [["diff", "-U0", "HEAD"], ["diff", "--cached", "-U0", "HEAD"]]) {
+      const diff = await runGit(treePath, [...side, "--", f]);
+      if (diff.exitCode !== 0) return { kind: "real", files, discardable: [] };
+      if (diff.stdout.trim() && !isVersionOnlyLockDiff(diff.stdout)) return { kind: "real", files, discardable: [] };
+    }
   }
   return { kind: "lockfile", files, discardable: [...tracked, ...junk] };
 }

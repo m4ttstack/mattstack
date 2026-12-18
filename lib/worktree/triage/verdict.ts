@@ -21,6 +21,8 @@ export interface TriageFacts {
   unpushed: number;
   containment: Containment; dirt: DirtClass; fingerprint: Fingerprint;
   kept: KeepRecord | null; hold: TriageHold | null;
+  /** Unpushed commits whose titles all match commits the merged MR carried (titlesMatchMergedMr). */
+  olderDrafts?: boolean;
 }
 export interface TriageRow {
   repo: string; tree: string; path: string; branch: string | null;
@@ -69,7 +71,9 @@ function verdictOf(f: TriageFacts, group: TriageGroup): string {
       : "Its folder is gone. Nothing to recover.";
     case "kept": return "Kept. Comes back here if it changes.";
     case "waiting": return `Waiting: ${f.hold!.detail.trimEnd().replace(/\.$/, "")}.`;
-    case "only-copy": return "Only copy of this work. Push the branch to keep it, or dispose to drop it.";
+    case "only-copy": return f.olderDrafts
+      ? `Looks like older versions of the merged ${changeNoun(f.repo)}'s commits: every commit title matches one it merged. Dispose if the rebase kept everything, or push the branch to keep it.`
+      : "Only copy of this work. Push the branch to keep it, or dispose to drop it.";
     case "look": return `${f.dirt.files.length === 1 ? "One uncommitted file" : `${f.dirt.files.length} uncommitted files`}: ${f.dirt.files.slice(0, 2).join(", ")}. Review before disposing.`;
     case "safe": return safeVerdict(f);
   }

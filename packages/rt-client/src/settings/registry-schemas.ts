@@ -127,6 +127,7 @@ export const SCHEMAS = {
     branchFormat: z.string().optional(),
     staleClaimDays: z.number().optional(),
     junk: z.array(z.string()).optional(),
+    throwaway: z.array(z.string()).optional(),
   }),
   "rt.ignoredMrs": z.looseObject({ targetBranches: z.array(z.string()).optional(), authors: z.array(z.string()).optional() }),
   "rt.repoIdentityOverrides": stringMap.meta({ labels: { key: "remote URL", value: "identity" } }),

@@ -194,6 +194,8 @@ export interface DisposalManifest {
   reason: string;
   disposedAt: string;
   keptUntil: string;
+  /** Base64 of the patch from headSha to what was staged; the index itself goes with the git registration. */
+  stagedPatch?: string;
 }
 
 const MANIFEST_FILE = "manifest.json";

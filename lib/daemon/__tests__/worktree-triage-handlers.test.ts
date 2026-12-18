@@ -1,4 +1,5 @@
-import { describe, test, expect, beforeEach } from "bun:test";
+import { describe, test, expect, beforeEach, spyOn } from "bun:test";
+import * as gitAsync from "../../worktree/git-async.ts";
 import { execSync } from "child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
@@ -8,6 +9,7 @@ import { closeStateDb } from "../../state/index.ts";
 import { composeKey } from "../../state/branch-cache.ts";
 import { recordPoolFailure, treeSubject } from "../../worktree/pool-health.ts";
 import { loadRegistry, saveRegistry, type TreeRecord } from "../../worktree/registry.ts";
+import { dirtHash } from "../../worktree/triage/fingerprint.ts";
 import { createWorktreeTriageHandlers, diffStats, type WorktreeTriageOpts } from "../handlers/worktree-triage.ts";
 import type { RunningRunScan } from "../../runs/store.ts";
 import type { HandlerContext } from "../handlers/types.ts";
@@ -29,6 +31,8 @@ function tree(name: string, opts: { push?: boolean } = {}): TreeRecord {
   return rec;
 }
 
+const log: Record<"warn" | "debug" | "info" | "error", (obj?: unknown, msg?: string) => void> = { warn: () => {}, debug: () => {}, info: () => {}, error: () => {} };
+
 function buildHandlers(
   entries: Record<string, unknown>,
   liveRuns: Set<string> = new Set(),
@@ -38,7 +42,7 @@ function buildHandlers(
   const ctx: Pick<HandlerContext, "repoIndex" | "cache" | "log"> = {
     repoIndex: () => ({ [repoName]: repo }),
     cache: fakeStore(entries as any),
-    log: { warn: () => {}, debug: () => {}, info: () => {}, error: () => {} } as unknown as Logger,
+    log: log as unknown as Logger,
   };
   return createWorktreeTriageHandlers(ctx, {
     findRunningRunByWorktree: (wt: string) =>
@@ -52,6 +56,7 @@ function buildHandlers(
 }
 
 beforeEach(() => {
+  log.warn = () => {};
   process.env.HOME = realpathSync(mkdtempSync(join(tmpdir(), "rttriage-handlers-home-")));
   closeStateDb();
   repo = realpathSync(mkdtempSync(join(tmpdir(), "rttriage-handlers-")));
@@ -178,6 +183,26 @@ describe("triage action verbs", () => {
     expect(JSON.parse(readFileSync(join(res.data.trash.path, "manifest.json"), "utf8")).reason).toBe("manual");
   });
 
+  test("a change staged after the fingerprint check stops the dispose before the trash", async () => {
+    const rec = stuck("golf2");
+    mkdirSync(join(rec.path, ".visual"));
+    writeFileSync(join(rec.path, ".visual", "a.png"), "x");
+    const r = await rowFor("golf2");
+    expect([r.group, r.dirt.kind]).toEqual(["safe", "junk"]);
+    // The cwd scan runs between the fingerprint check and the dispose.
+    const h = buildHandlers(entries, liveRuns, liveCwds, {
+      liveCwds: async () => {
+        writeFileSync(join(rec.path, "golf2.txt"), "staged work\n");
+        sh("git add golf2.txt && git checkout -- golf2.txt 2>/dev/null; true", rec.path);
+        return new Set<string>();
+      },
+    });
+    const res = await h["worktree:triage-dispose"]({ repoName, tree: "golf2", fingerprint: r.fingerprint, discard: "classified" });
+    expect(res).toEqual({ ok: false, error: "changed" });
+    expect(existsSync(rec.path)).toBe(true);
+    expect(sh("git diff --cached --name-only", rec.path)).toBe("golf2.txt");
+  });
+
   test("a stale fingerprint is refused as changed", async () => {
     const rec = stuck("hotel");
     const r = await rowFor("hotel");
@@ -247,6 +272,71 @@ describe("triage action verbs", () => {
     expect((await rowFor("lima")).group).not.toBe("kept");
   });
 
+  test("a keep recorded on a dirty tree before content was fingerprinted still holds, and is restamped", async () => {
+    const rec = stuck("lima3", { push: false });
+    writeFileSync(join(rec.path, "more.ts"), "x");
+    const r = await rowFor("lima3");
+    const legacy = { keptAt: new Date().toISOString(), headSha: r.fingerprint.headSha, dirtHash: dirtHash(r.dirt.files), mrState: r.fingerprint.mrState };
+    saveRegistry(repoName, loadRegistry(repoName).map((t) => (t.path === rec.path ? { ...t, kept: legacy } : t)));
+    expect((await rowFor("lima3")).group).toBe("kept");
+    expect(loadRegistry(repoName).find((t) => t.path === rec.path)!.kept!.dirtHash).toBe(r.fingerprint.dirtHash);
+  });
+
+  test("a keep from before staged-only changes were listed still holds on a tree that has one", async () => {
+    const rec = stuck("lima4", { push: false });
+    writeFileSync(join(rec.path, "more.ts"), "x");
+    writeFileSync(join(rec.path, "lima4.txt"), "staged version");
+    sh("git add lima4.txt && git show HEAD:lima4.txt > lima4.txt", rec.path);
+    const r = await rowFor("lima4");
+    expect([...r.dirt.files].sort()).toEqual(["lima4.txt", "more.ts"]);
+    const legacy = { keptAt: new Date().toISOString(), headSha: r.fingerprint.headSha, dirtHash: dirtHash(["more.ts"]), mrState: r.fingerprint.mrState };
+    saveRegistry(repoName, loadRegistry(repoName).map((t) => (t.path === rec.path ? { ...t, kept: legacy } : t)));
+    expect((await rowFor("lima4")).group).toBe("kept");
+    expect(loadRegistry(repoName).find((t) => t.path === rec.path)!.kept!.dirtHash).toBe(r.fingerprint.dirtHash);
+  });
+
+  test("a keep from before renames were listed under both names still holds on a tree that has one", async () => {
+    const rec = stuck("lima5", { push: false });
+    sh("git mv lima5.txt moved.txt", rec.path);
+    const r = await rowFor("lima5");
+    expect([...r.dirt.files].sort()).toEqual(["lima5.txt", "moved.txt"]);
+    const legacy = { keptAt: new Date().toISOString(), headSha: r.fingerprint.headSha, dirtHash: dirtHash(["moved.txt"]), mrState: r.fingerprint.mrState };
+    saveRegistry(repoName, loadRegistry(repoName).map((t) => (t.path === rec.path ? { ...t, kept: legacy } : t)));
+    expect((await rowFor("lima5")).group).toBe("kept");
+  });
+
+  test("a legacy keep is not restamped when git cannot list the tree's changes", async () => {
+    const rec = stuck("lima6", { push: false });
+    writeFileSync(join(rec.path, "more.ts"), "x");
+    writeFileSync(join(rec.path, "lima6.txt"), "a new edit");
+    const r = await rowFor("lima6");
+    const legacy = { keptAt: new Date().toISOString(), headSha: r.fingerprint.headSha, dirtHash: dirtHash(["more.ts"]), mrState: r.fingerprint.mrState };
+    saveRegistry(repoName, loadRegistry(repoName).map((t) => (t.path === rec.path ? { ...t, kept: legacy } : t)));
+    const real = gitAsync.runGit;
+    const git = spyOn(gitAsync, "runGit").mockImplementation(async (cwd, args, opts) =>
+      args.join(" ") === "diff --name-only -z HEAD" ? { stdout: "", stderr: "fatal", exitCode: 128 } : real(cwd, args, opts));
+    try {
+      expect((await rowFor("lima6")).group).not.toBe("kept");
+    } finally {
+      git.mockRestore();
+    }
+    expect(loadRegistry(repoName).find((t) => t.path === rec.path)!.kept!.dirtHash).toBe(legacy.dirtHash);
+  });
+
+  test("push-branch commitDirty keeps a staged removal removed", async () => {
+    const rec = stuck("mike4", { push: false });
+    sh(`git config user.email t@t && git config user.name t`, rec.path);
+    sh("git rm -q --cached mike4.txt", rec.path);
+    const r = await rowFor("mike4");
+    const warned: unknown[] = [];
+    log.warn = (obj) => { warned.push(obj); };
+    const res = await handlers["worktree:push-branch"]({ repoName, tree: "mike4", fingerprint: r.fingerprint, commitDirty: true, message: "drop it" });
+    expect(res).toMatchObject({ ok: true });
+    expect(sh("git ls-tree --name-only HEAD", rec.path).split("\n")).not.toContain("mike4.txt");
+    expect(existsSync(join(rec.path, "mike4.txt"))).toBe(true);
+    expect(warned).toContainEqual(expect.objectContaining({ files: ["mike4.txt"] }));
+  });
+
   test("keep refuses a stale fingerprint; unkeep returns a kept row to its group", async () => {
     const rec = stuck("lima2", { push: false });
     const r = await rowFor("lima2");
@@ -281,6 +371,43 @@ describe("triage action verbs", () => {
     expect(sh(`git show --name-only --format= HEAD`, rec.path).split("\n").sort()).toEqual(["a b.ts", "mike2.txt"]);
   });
 
+  test("push-branch commitDirty commits a staged-only change as staged", async () => {
+    const rec = stuck("mike3", { push: false });
+    sh(`git config user.email t@t && git config user.name t`, rec.path);
+    const before = readFileSync(join(rec.path, "mike3.txt"), "utf8");
+    writeFileSync(join(rec.path, "mike3.txt"), "staged only\n");
+    sh("git add mike3.txt", rec.path);
+    writeFileSync(join(rec.path, "mike3.txt"), before);
+    writeFileSync(join(rec.path, "other.ts"), "x");
+    const r = await rowFor("mike3");
+    const res = await handlers["worktree:push-branch"]({ repoName, tree: "mike3", fingerprint: r.fingerprint, commitDirty: true, message: "keep leftovers" });
+    expect(res.ok).toBe(true);
+    expect(sh(`git show HEAD:mike3.txt`, rec.path)).toBe("staged only");
+    expect(sh(`git show --name-only --format= HEAD`, rec.path).split("\n").sort()).toEqual(["mike3.txt", "other.ts"]);
+  });
+
+  test("an edit to a file that was already dirty changes the fingerprint", async () => {
+    const rec = stuck("hotel3");
+    mkdirSync(join(rec.path, ".visual"));
+    writeFileSync(join(rec.path, ".visual", "a.png"), "x");
+    const r = await rowFor("hotel3");
+    await Bun.sleep(5);
+    writeFileSync(join(rec.path, ".visual", "a.png"), "replaced with more");
+    const res = await handlers["worktree:triage-dispose"]({ repoName, tree: "hotel3", fingerprint: r.fingerprint, discard: "classified" });
+    expect(res).toEqual({ ok: false, error: "changed" });
+    expect(existsSync(rec.path)).toBe(true);
+  });
+
+  test("a staged replacement under the same name changes the fingerprint", async () => {
+    const rec = stuck("hotel4");
+    writeFileSync(join(rec.path, "hotel4.txt"), "first\n");
+    sh("git add hotel4.txt", rec.path);
+    const r = await rowFor("hotel4");
+    const blob = sh("git hash-object -w --stdin <<< 'second'", rec.path);
+    sh(`git update-index --cacheinfo 100644,${blob},hotel4.txt`, rec.path);
+    expect((await rowFor("hotel4")).fingerprint.dirtHash).not.toBe(r.fingerprint.dirtHash);
+  });
+
   test("triage-diff shows untracked file content and caps long files", async () => {
     const rec = stuck("november");
     writeFileSync(join(rec.path, "long.ts"), Array.from({ length: 900 }, (_, i) => `line ${i}`).join("\n"));
@@ -302,6 +429,18 @@ describe("triage action verbs", () => {
     expect(by("huge.txt").diff).toBe("(binary or larger than 1 MB)");
     expect(by("november2.txt").status).toBe("modified");
     expect(by("november2.txt").diff).toContain("-w");
+  });
+
+  test("triage-diff shows a staged change whose working copy is back at HEAD", async () => {
+    const rec = stuck("november4");
+    const before = readFileSync(join(rec.path, "november4.txt"), "utf8");
+    writeFileSync(join(rec.path, "november4.txt"), "staged only\n");
+    sh("git add november4.txt", rec.path);
+    writeFileSync(join(rec.path, "november4.txt"), before);
+    const res = await handlers["worktree:triage-diff"]({ repoName, tree: "november4" });
+    const f = res.data.files.find((x: any) => x.path === "november4.txt");
+    expect(f.status).toBe("modified");
+    expect(f.diff).toContain("+staged only");
   });
 
   test("triage-diff counts added, removed and total lines before the cap", async () => {
