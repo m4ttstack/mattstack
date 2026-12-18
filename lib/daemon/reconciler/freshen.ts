@@ -114,7 +114,6 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
   // failure that never touched the tree (the fetch, or a stash push that
   // left it untouched) leaves the donor fit and must not set it.
   const fail = (inconsistent: boolean, what: string, output = ""): void => {
-    recordPoolFailure(repoName, treeSubject(rec.name), what, output);
     const failures = (rec.retryFailures ?? 0) + 1;
     const backoffMs = backoffDelayMs(failures);
     patchTree(repoName, rec.path, (r) => {
@@ -122,6 +121,7 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
       r.nextRetryAt = new Date(Date.now() + backoffMs).toISOString();
       if (inconsistent) r.treeMayBeInconsistent = true;
     });
+    recordPoolFailure(repoName, treeSubject(rec.name), what, output);
   };
 
   /**

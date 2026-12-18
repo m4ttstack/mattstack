@@ -1,10 +1,12 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, realpathSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
+import * as state from "../../state/index.ts";
 import { closeStateDb } from "../../state/index.ts";
+import { __test__ as warnTest } from "../../ui/warn.ts";
 import {
-  clearPoolFailure, CREATE_SUBJECT, failureLine, GOLDEN_SUBJECT, poolProblems, recordPoolFailure, takePoolWarnings, treeSubject,
+  clearAfterBuild, clearPoolFailure, CREATE_SUBJECT, failureLine, GOLDEN_SUBJECT, poolProblems, recordPoolFailure, takePoolWarnings, treeSubject,
 } from "../pool-health.ts";
 import { saveRegistry, type TreeRecord } from "../registry.ts";
 
@@ -102,4 +104,27 @@ test("failureLine skips git's hints and keeps a long line short", () => {
   expect(failureLine("one\ntwo\n\n")).toBe("two");
   expect(failureLine("")).toBe("");
   expect(failureLine(`error: ${"x".repeat(500)}`)).toHaveLength(160);
+});
+
+test("a build clears the build count and any record under its tree's name", () => {
+  failTimes(3, CREATE_SUBJECT);
+  failTimes(3, treeSubject("alpha"));
+  clearAfterBuild(REPO, "alpha", false);
+  expect(poolProblems(REPO)).toEqual([]);
+  failTimes(2, treeSubject("alpha"));
+  expect(takePoolWarnings(REPO, "app")).toEqual([]);
+});
+
+test("a store that throws never reaches the caller", () => {
+  warnTest.reset();
+  const read = spyOn(state, "getKvValue").mockImplementation(() => { throw new Error("database is locked"); });
+  try {
+    expect(() => recordPoolFailure(REPO, CREATE_SUBJECT, "x")).not.toThrow();
+    expect(() => clearPoolFailure(REPO, CREATE_SUBJECT)).not.toThrow();
+    expect(poolProblems(REPO)).toEqual([]);
+    expect(takePoolWarnings(REPO, "app")).toEqual([]);
+  } finally {
+    read.mockRestore();
+    warnTest.reset();
+  }
 });

@@ -39,6 +39,7 @@ import { reconcileForRepo } from "../daemon/doppler-sync.ts";
 import { deriveRepoIdentity } from "../settings/identity.ts";
 import { MAX_LOGGED_OUTPUT, outputTail } from "../subprocess.ts";
 import { applyFsmonitorOff } from "./fsmonitor.ts";
+import { clearAfterBuild } from "./pool-health.ts";
 
 const CREATE_TIMEOUT_MS = 5 * 60_000;
 
@@ -198,6 +199,7 @@ async function runCreate(
     return { ok: false, error: "create-failed", failedStep: "registry-flip" };
   }
 
+  clearAfterBuild(repoName, name, golden);
   emit("worktree:created", { repo: repoName, tree: name, path, kind });
   log.info({ repo: repoName, tree: name, path }, "worktree created");
 

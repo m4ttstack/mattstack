@@ -3,10 +3,12 @@
  * it once and `rt worktree triage` can say why. The retry backoff lives with
  * freshen and replenish; this only counts and remembers. It is stored, not
  * held in memory, so a daemon restart neither forgets a failing pool nor
- * warns about it twice.
+ * warns about it twice. Nothing here may throw into its callers: the pool's
+ * own bookkeeping matters more than this record of it.
  */
 
-import { getKvValue, setKvValue } from "../state/index.ts";
+import { getKvValue, setKvValueCritical } from "../state/index.ts";
+import { warn } from "../ui/warn.ts";
 import { loadRegistry } from "./registry.ts";
 
 const NS = "worktree-pool-health";
@@ -44,6 +46,20 @@ export function failureLine(output: string): string {
   return text.length > REASON_MAX ? `${text.slice(0, REASON_MAX - 3)}...` : text;
 }
 
+/** A dropped write would repeat a warning or carry an old count into the next run of failures. */
+function write(repo: string, all: Failures): void {
+  if (!setKvValueCritical(NS, repo, all)) warn("pool-health", `could not save worktree pool failures for ${repo}`);
+}
+
+function guarded<T>(what: string, fallback: T, fn: () => T): T {
+  try {
+    return fn();
+  } catch (err) {
+    warn("pool-health", `${what} failed: ${err instanceof Error ? err.message : String(err)}`);
+    return fallback;
+  }
+}
+
 function read(repo: string): Failures {
   const raw = getKvValue<unknown>(NS, repo, {});
   return raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Failures) : {};
@@ -54,6 +70,10 @@ function read(repo: string): Failures {
  * offline is not a broken pool, so that failure is not counted.
  */
 export function recordPoolFailure(repo: string, subject: string, what: string, output = ""): void {
+  guarded("recording a pool failure", undefined, () => recordFailure(repo, subject, what, output));
+}
+
+function recordFailure(repo: string, subject: string, what: string, output: string): void {
   if (OFFLINE.test(output)) return;
   const all = read(repo);
   const prior = all[subject];
@@ -64,14 +84,25 @@ export function recordPoolFailure(repo: string, subject: string, what: string, o
     since: prior?.since ?? new Date().toISOString(),
     ...(prior?.warned ? { warned: true } : {}),
   };
-  setKvValue(NS, repo, all);
+  write(repo, all);
 }
 
 export function clearPoolFailure(repo: string, subject: string): void {
-  const all = read(repo);
-  if (!(subject in all)) return;
-  delete all[subject];
-  setKvValue(NS, repo, all);
+  guarded("clearing a pool failure", undefined, () => {
+    const all = read(repo);
+    if (!(subject in all)) return;
+    delete all[subject];
+    write(repo, all);
+  });
+}
+
+/**
+ * A new tree may take a name an old one used, so a build starts its tree's
+ * record clean; a member build also proves new worktrees can be built.
+ */
+export function clearAfterBuild(repo: string, tree: string, golden: boolean): void {
+  clearPoolFailure(repo, golden ? GOLDEN_SUBJECT : CREATE_SUBJECT);
+  clearPoolFailure(repo, treeSubject(tree));
 }
 
 /** A tree that was claimed or disposed is no longer the pool's problem. */
@@ -83,7 +114,7 @@ function dropGoneTrees(repo: string): Failures {
   const gone = Object.keys(all).filter((s) => s.startsWith(TREE_PREFIX) && !pooled.has(s));
   if (gone.length === 0) return all;
   for (const s of gone) delete all[s];
-  setKvValue(NS, repo, all);
+  write(repo, all);
   return all;
 }
 
@@ -99,9 +130,10 @@ function problem(repo: string, subject: string, f: Failure): PoolProblem {
 }
 
 export function poolProblems(repo: string): PoolProblem[] {
-  return Object.entries(dropGoneTrees(repo))
-    .filter(([, f]) => f.failures >= POOL_WARN_AFTER)
-    .map(([subject, f]) => problem(repo, subject, f));
+  return guarded("reading pool failures", [], () =>
+    Object.entries(dropGoneTrees(repo))
+      .filter(([, f]) => f.failures >= POOL_WARN_AFTER)
+      .map(([subject, f]) => problem(repo, subject, f)));
 }
 
 function joinNames(names: string[]): string {
@@ -116,11 +148,15 @@ const SEE_WHY = "Run rt worktree triage to see why.";
  * they nearly always fail for the same reason.
  */
 export function takePoolWarnings(repo: string, label: string): PoolWarning[] {
+  return guarded("taking pool warnings", [], () => takeWarnings(repo, label));
+}
+
+function takeWarnings(repo: string, label: string): PoolWarning[] {
   const all = dropGoneTrees(repo);
   const due = Object.entries(all).filter(([, f]) => f.failures >= POOL_WARN_AFTER && !f.warned);
   if (due.length === 0) return [];
   for (const [, f] of due) f.warned = true;
-  setKvValue(NS, repo, all);
+  write(repo, all);
 
   const problems = due.map(([subject, f]) => problem(repo, subject, f));
   const out: PoolWarning[] = [];

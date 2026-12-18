@@ -20,7 +20,7 @@ import { hydrateTree, type CloneRunner, type HydrateResult } from "../../worktre
 import { disposeTree } from "../../worktree/dispose.ts";
 import { loadWorktreeRepoConfig, type WorktreeAppConfig } from "../../worktree/config.ts";
 import { backoffDelayMs, type FreshenDeps } from "./freshen.ts";
-import { clearPoolFailure, CREATE_SUBJECT, GOLDEN_SUBJECT, recordPoolFailure } from "../../worktree/pool-health.ts";
+import { CREATE_SUBJECT, GOLDEN_SUBJECT, recordPoolFailure } from "../../worktree/pool-health.ts";
 import { goldenRoot } from "../../rt-paths.ts";
 import type { RunningRunScan } from "../../runs/store.ts";
 
@@ -302,7 +302,6 @@ export async function replenishAndShrink(
       .then((result: CreateResult | HydrateResult) => {
         if (result.ok) {
           backoff.delete(repoName);
-          clearPoolFailure(repoName, CREATE_SUBJECT);
           return;
         }
         // "busy" is another holder of the tree lock, not a failing build: it
@@ -406,7 +405,6 @@ async function ensureGolden(
   const g = await withCreateLock(repoPath, () => createTree({ repoName, repoPath, emit, log, target: "golden" }));
   if (g.ok) {
     backoff.delete(goldenKey);
-    clearPoolFailure(repoName, GOLDEN_SUBJECT);
     return;
   }
   if (g.error === "busy") return;
