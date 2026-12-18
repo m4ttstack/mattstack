@@ -181,6 +181,29 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
     return false;
   }
 
+  // A spare tree holds nobody's work, so one on history the default branch no
+  // longer has (a force-push or a history rewrite upstream) can never move
+  // forward again; it starts over from the default branch instead. Exit 1 is
+  // git's "not an ancestor"; any other exit is git failing to answer, which
+  // must never read as permission to reset.
+  const spareTree = rec.kind !== "main";
+  let startedOver = false;
+  if (spareTree) {
+    const behind = await runGit(rec.path, ["merge-base", "--is-ancestor", "HEAD", defaultRef]);
+    if (behind.exitCode === 1) {
+      const oldHead = await headSha(rec.path);
+      const reset = await runGit(rec.path, ["reset", "-q", "--hard", defaultRef], { timeoutMs: MUTATING_TIMEOUT_MS });
+      const clean = reset.exitCode === 0 ? await runGit(rec.path, ["clean", "-fdq"], { timeoutMs: MUTATING_TIMEOUT_MS }) : reset;
+      if (clean.exitCode !== 0) {
+        log.warn({ ...fields, oldHead, output: clean.stderr.trim() }, "freshen: could not move a spare tree off history the default branch no longer has");
+        fail(true);
+        return false;
+      }
+      log.warn({ ...fields, oldHead, defaultRef }, `freshen: spare tree was on history ${defaultRef} no longer has; it now starts over from ${defaultRef}, and its old head stays in the reflog`);
+      startedOver = true;
+    }
+  }
+
   // A spare tree (on-deck or golden) holds nobody's work, so a conflicted
   // stash reapply left in it is rt's own mess. Left alone it wedges the tree
   // for good: git refuses to stash unmerged paths, so every later pass fails
@@ -189,7 +212,7 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
   // stuck pop came from, which is acceptable in a tree no one works in;
   // without any, a person has to look.
   const label = rec.branch ?? rec.name;
-  const spare = rec.kind !== "main";
+  const spare = spareTree;
   if (spare && (await hasUnmergedPaths(rec.path)) === true) {
     const kept = await findDesktopStashAsync(rec.path, label);
     if (!kept) {
@@ -298,7 +321,7 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
     log.warn(fields, "freshen: team `ready` steps held pending approval; run `rt worktree ready-approve`");
     emit("worktree:ready-held", { repo: repoName, tree: rec.name, path: rec.path });
   }
-  const changed = rec.readyStamp ? await changedSince(rec.path, rec.readyStamp) : null;
+  const changed = rec.readyStamp && !startedOver ? await changedSince(rec.path, rec.readyStamp) : null;
   const toRun = stepsToRun(readySteps, changed);
 
   const readyResult = await runReadySteps(rec.path, toRun);

@@ -165,6 +165,47 @@ describe("freshen.ts: freshenRepo", () => {
     expect(existsSync(join(g.tree.path, ".freshened"))).toBe(true);
   });
 
+  test("a spare tree on history the default branch no longer has starts over from it", async () => {
+    writeFileSync(join(repo, ".gitignore"), "deps/\n");
+    sh(`git add .gitignore && git ${GIT_ID} commit -qm ignore && git push -q origin main`, repo);
+    const stamp = await headSha(repo);
+    await declareWorktrees(repo, repoName, { ready: [{ run: "touch .setup-ran" }] });
+    saveRegistry(repoName, [
+      { name: "golden", path: repo, kind: "golden", state: "on-deck", branch: "main", createdAt: new Date().toISOString(), readyStamp: stamp! },
+    ]);
+    sh(`git ${GIT_ID} commit -q --allow-empty -m "history that was rewritten away"`, repo);
+    const rewrittenAway = await headSha(repo);
+    mkdirSync(join(repo, "deps"));
+    writeFileSync(join(repo, "deps", "kept.txt"), "installed\n");
+    writeFileSync(join(repo, "leftover.txt"), "stray\n");
+    const upstream = pushFile(cloneOrigin(repo), "feature.txt", "hi\n");
+
+    const ran = await freshenRepo({ repoName, repoPath: repo, emit: () => {}, log: fakeLog() });
+
+    expect(ran).toEqual(["golden"]);
+    expect(await headSha(repo)).toBe(upstream);
+    expect(existsSync(join(repo, "leftover.txt"))).toBe(false);
+    expect(readFileSync(join(repo, "deps", "kept.txt"), "utf8")).toBe("installed\n");
+    expect(existsSync(join(repo, ".setup-ran"))).toBe(true);
+    expect(execSync(`git -C ${repo} reflog --format=%H`, { encoding: "utf8" })).toContain(rewrittenAway!);
+    const rec = loadRegistry(repoName)[0]!;
+    expect(rec.retryFailures ?? 0).toBe(0);
+    expect(rec.readyStamp).toBe(upstream);
+  });
+
+  test("a main clone on history the default branch lacks is never reset", async () => {
+    saveRegistry(repoName, [
+      { name: basename(repo), path: repo, kind: "main", branch: "main", createdAt: new Date().toISOString() },
+    ]);
+    sh(`git ${GIT_ID} commit -q --allow-empty -m "someone's local work"`, repo);
+    const local = await headSha(repo);
+    pushFile(cloneOrigin(repo), "feature.txt", "hi\n");
+
+    await freshenRepo({ repoName, repoPath: repo, emit: () => {}, log: fakeLog() });
+
+    expect(await headSha(repo)).toBe(local);
+  });
+
   test("a fetch failure backs off but does not mark the tree inconsistent", async () => {
     saveRegistry(repoName, [
       { name: "golden", path: repo, kind: "golden", state: "on-deck", branch: "main", createdAt: new Date().toISOString(), readyStamp: (await headSha(repo))! },
