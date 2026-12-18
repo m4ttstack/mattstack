@@ -1611,6 +1611,25 @@ describe("replenish / shrink", () => {
     expect(execSync("git log -1 --format=%s", { cwd: rebuilt.path, encoding: "utf8" }).trim()).not.toBe("dropped history");
   }, 120_000);
 
+  test("a pass that waited while another built the golden leaves that golden alone", async () => {
+    await declareWorktrees(repo, repoName, { onDeck: 1, root: join(repo, ".worktrees") });
+    const deps = { repoName, repoPath: repo, emit: () => {}, log: fakeLog(), findRunningRun: () => ({ kind: "none" as const }) };
+    await createTree({ ...deps });
+    let sawNoGolden = () => {};
+    const waiting = new Promise<void>((resolve) => { sawNoGolden = resolve; });
+    const other = withCreateLock(repo, async () => {
+      await waiting;
+      return createTree({ ...deps, target: "golden" });
+    });
+
+    await __test__.replenishAndShrink({ ...deps, sameVolume: () => { sawNoGolden(); return true; } }, new Map(), fakeAppConfig());
+
+    const built = await other;
+    if (!built.ok) throw new Error(built.error);
+    expect(loadRegistry(repoName).find((t) => t.kind === "golden")).toEqual(built.tree);
+    expect(existsSync(join(built.tree.path, ".git"))).toBe(true);
+  }, 120_000);
+
   test("a golden branch a past scrap left behind does not block the next golden build", async () => {
     await declareWorktrees(repo, repoName, { onDeck: 1, root: join(repo, ".worktrees") });
     sh("git branch rt/golden", repo);

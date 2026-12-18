@@ -441,12 +441,15 @@ async function ensureGolden(
     return;
   }
   const g = await withCreateLock(repoPath, async () => {
+    // An overlapping pass built it while this one waited; a second build would
+    // fail on the fixed branch, and its cleanup would scrap the live golden.
+    if (findGolden(loadRegistry(repoName))) return null;
     // The golden's branch name is fixed, so one a past scrap left behind would
     // fail every build. Git refuses to delete a branch a worktree has checked out.
-    if (!findGolden(loadRegistry(repoName))) await runGit(repoPath, ["branch", "-D", GOLDEN_BRANCH]);
+    await runGit(repoPath, ["branch", "-D", GOLDEN_BRANCH]);
     return createTree({ repoName, repoPath, emit, log, target: "golden" });
   });
-  if (g.ok) {
+  if (!g || g.ok) {
     backoff.delete(goldenKey);
     return;
   }
