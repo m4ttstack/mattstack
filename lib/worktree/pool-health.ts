@@ -42,8 +42,21 @@ const OFFLINE =
 export function failureLine(output: string): string {
   const lines = output.split("\n").map((l) => l.trim()).filter((l) => l.length > 0 && !l.startsWith("hint:"));
   const line = lines.find((l) => /^(fatal|error):/i.test(l)) ?? lines.at(-1) ?? "";
-  const text = line.replace(/^(fatal|error):\s*/i, "");
-  return text.length > REASON_MAX ? `${text.slice(0, REASON_MAX - 3)}...` : text;
+  return line.replace(/^(fatal|error):\s*/i, "");
+}
+
+/**
+ * A setup step is team-written and may print or take a credential, so a
+ * reason is redacted and capped before it is saved; it still never goes
+ * into a notification, only into triage on this Mac.
+ */
+export function redactReason(text: string): string {
+  const redacted = text
+    .replace(/(\w+:\/\/)[^\s/@]+@/g, "$1***@")
+    .replace(/\b(token|secret|password|passwd|pwd|api[_-]?key|auth(?:orization)?|bearer|credentials?)(["']?\s*[:=]\s*|\s+)["']?(?:(?:bearer|basic)\s+)?[^\s"',;]+/gi, "$1$2***")
+    .replace(/\b(?:gh[pousr]_|github_pat_|glpat-|xox[abprs]-|sk-|AKIA)[A-Za-z0-9_\-]{8,}/g, "***")
+    .replace(/[A-Za-z0-9+/_\-]{32,}={0,2}/g, "***");
+  return redacted.length > REASON_MAX ? `${redacted.slice(0, REASON_MAX - 3)}...` : redacted;
 }
 
 /** A dropped write would repeat a warning or carry an old count into the next run of failures. */
@@ -80,7 +93,7 @@ function recordFailure(repo: string, subject: string, what: string, output: stri
   const detail = failureLine(output);
   all[subject] = {
     failures: (prior?.failures ?? 0) + 1,
-    reason: detail ? `${what}: ${detail}` : what,
+    reason: redactReason(detail ? `${what}: ${detail}` : what),
     since: prior?.since ?? new Date().toISOString(),
     ...(prior?.warned ? { warned: true } : {}),
   };
@@ -97,12 +110,16 @@ export function clearPoolFailure(repo: string, subject: string): void {
 }
 
 /**
- * A new tree may take a name an old one used, so a build starts its tree's
- * record clean; a member build also proves new worktrees can be built.
+ * A new tree may take a name an old one used, so its record is cleared when
+ * the build first claims the name, before the tree can go on deck.
  */
-export function clearAfterBuild(repo: string, tree: string, golden: boolean): void {
-  clearPoolFailure(repo, golden ? GOLDEN_SUBJECT : CREATE_SUBJECT);
+export function clearBeforeBuild(repo: string, tree: string): void {
   clearPoolFailure(repo, treeSubject(tree));
+}
+
+/** A finished build proves this kind of build works again. */
+export function clearAfterBuild(repo: string, golden: boolean): void {
+  clearPoolFailure(repo, golden ? GOLDEN_SUBJECT : CREATE_SUBJECT);
 }
 
 /** A tree that was claimed or disposed is no longer the pool's problem. */
@@ -173,7 +190,7 @@ function takeWarnings(repo: string, label: string): PoolWarning[] {
     if (!p.building) continue;
     out.push({
       title: p.building === "member" ? `${label}: can't build new worktrees` : `${label}: can't build golden, the copy new worktrees start from`,
-      message: `${p.failures} tries failed: ${p.reason.replace(/\.$/, "")}. ${SEE_WHY}`,
+      message: `${p.failures} tries failed. ${SEE_WHY}`,
     });
   }
   return out;

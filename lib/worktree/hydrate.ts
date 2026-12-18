@@ -17,7 +17,7 @@ import { rtBinaryPath } from "../dev-mode.ts";
 import { reconcileForRepo } from "../daemon/doppler-sync.ts";
 import { deriveRepoIdentity } from "../settings/identity.ts";
 import { applyFsmonitorOff } from "./fsmonitor.ts";
-import { clearAfterBuild } from "./pool-health.ts";
+import { clearAfterBuild, clearBeforeBuild } from "./pool-health.ts";
 
 const ADD_TIMEOUT_MS = 5 * 60_000;
 const CLONE_TIMEOUT_MS = 15 * 60_000;
@@ -101,6 +101,7 @@ async function runHydrate(
     log.warn({ repo: repoName, tree: name, path }, "worktree hydrate: registry-first write dropped; no git mutation attempted");
     return { ok: false, error: "create-failed", failedStep: "registry-write", output: "" };
   }
+  clearBeforeBuild(repoName, name);
 
   // Only a branch this attempt's own `git worktree add -b` brought into being
   // may be deleted on the way out.
@@ -181,7 +182,7 @@ async function runHydrate(
     return { ok: false, error: "create-failed", failedStep: "registry-flip", output: "" };
   }
 
-  clearAfterBuild(repoName, name, false);
+  clearAfterBuild(repoName, false);
   emit("worktree:created", { repo: repoName, tree: name, path, kind: "ephemeral", hydratedFrom: golden.name });
   log.info({ repo: repoName, tree: name, path, golden: golden.name }, "worktree hydrated from golden");
   return { ok: true, tree: updated };

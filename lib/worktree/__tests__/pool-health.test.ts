@@ -6,7 +6,7 @@ import * as state from "../../state/index.ts";
 import { closeStateDb } from "../../state/index.ts";
 import { __test__ as warnTest } from "../../ui/warn.ts";
 import {
-  clearAfterBuild, clearPoolFailure, CREATE_SUBJECT, failureLine, GOLDEN_SUBJECT, poolProblems, recordPoolFailure, takePoolWarnings, treeSubject,
+  clearAfterBuild, clearBeforeBuild, clearPoolFailure, CREATE_SUBJECT, failureLine, GOLDEN_SUBJECT, redactReason, poolProblems, recordPoolFailure, takePoolWarnings, treeSubject,
 } from "../pool-health.ts";
 import { saveRegistry, type TreeRecord } from "../registry.ts";
 
@@ -68,8 +68,8 @@ describe("pool warnings", () => {
     failTimes(3, CREATE_SUBJECT, 'step "worktree-add" failed', "Preparing worktree (new branch 'on-deck/cho')\nfatal: a branch named 'on-deck/cho' already exists\n");
     failTimes(3, GOLDEN_SUBJECT, 'step "pnpm install" failed', "");
     expect(takePoolWarnings(REPO, "app")).toEqual([
-      { title: "app: can't build new worktrees", message: "3 tries failed: step \"worktree-add\" failed: a branch named 'on-deck/cho' already exists. Run rt worktree triage to see why." },
-      { title: "app: can't build golden, the copy new worktrees start from", message: "3 tries failed: step \"pnpm install\" failed. Run rt worktree triage to see why." },
+      { title: "app: can't build new worktrees", message: "3 tries failed. Run rt worktree triage to see why." },
+      { title: "app: can't build golden, the copy new worktrees start from", message: "3 tries failed. Run rt worktree triage to see why." },
     ]);
   });
 
@@ -99,17 +99,34 @@ test("poolProblems lists what is failing, warned about or not", () => {
   ]);
 });
 
-test("failureLine skips git's hints and keeps a long line short", () => {
+test("failureLine skips git's hints", () => {
   expect(failureLine("hint: Diverging branches can't be fast-forwarded\nhint:\nfatal: Not possible to fast-forward, aborting.\n")).toBe("Not possible to fast-forward, aborting.");
   expect(failureLine("one\ntwo\n\n")).toBe("two");
   expect(failureLine("")).toBe("");
-  expect(failureLine(`error: ${"x".repeat(500)}`)).toHaveLength(160);
+});
+
+test("a saved reason hides credentials and stays short", () => {
+  expect(redactReason("could not fetch main: unable to access 'https://oauth2:glpat-abcdefgh12345678@gitlab.com/x.git/'")).toBe(
+    "could not fetch main: unable to access 'https://***@gitlab.com/x.git/'",
+  );
+  expect(redactReason('step "curl -H Authorization: Bearer abc123 x" failed')).toBe('step "curl -H Authorization: *** x" failed');
+  expect(redactReason("step \"deploy --token=s3cr3t\" failed: password: hunter2")).toBe("step \"deploy --token=***\" failed: password: ***");
+  expect(redactReason("leaked ghp_abcdefghijklmnopqrstuvwxyz0123 and AKIAABCDEFGHIJKLMNOP")).toBe("leaked *** and ***");
+  expect(redactReason(`x${"y".repeat(10)} ${"Zz9".repeat(20)}`)).toBe(`x${"y".repeat(10)} ***`);
+  expect(redactReason("a ".repeat(200))).toHaveLength(160);
+});
+
+test("a saved reason is redacted, and no warning carries it", () => {
+  for (let i = 0; i < 3; i++) recordPoolFailure(REPO, CREATE_SUBJECT, 'step "login --password=hunter2" failed');
+  expect(poolProblems(REPO)[0]!.reason).toBe('step "login --password=***" failed');
+  expect(JSON.stringify(takePoolWarnings(REPO, "app"))).not.toContain("login");
 });
 
 test("a build clears the build count and any record under its tree's name", () => {
   failTimes(3, CREATE_SUBJECT);
   failTimes(3, treeSubject("alpha"));
-  clearAfterBuild(REPO, "alpha", false);
+  clearBeforeBuild(REPO, "alpha");
+  clearAfterBuild(REPO, false);
   expect(poolProblems(REPO)).toEqual([]);
   failTimes(2, treeSubject("alpha"));
   expect(takePoolWarnings(REPO, "app")).toEqual([]);

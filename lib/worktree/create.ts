@@ -39,7 +39,7 @@ import { reconcileForRepo } from "../daemon/doppler-sync.ts";
 import { deriveRepoIdentity } from "../settings/identity.ts";
 import { MAX_LOGGED_OUTPUT, outputTail } from "../subprocess.ts";
 import { applyFsmonitorOff } from "./fsmonitor.ts";
-import { clearAfterBuild } from "./pool-health.ts";
+import { clearAfterBuild, clearBeforeBuild } from "./pool-health.ts";
 
 const CREATE_TIMEOUT_MS = 5 * 60_000;
 
@@ -117,6 +117,7 @@ async function runCreate(
     log.warn({ repo: repoName, tree: name, path }, "worktree create: registry-first write dropped; no git mutation attempted");
     return { ok: false, error: "create-failed", failedStep: "registry-write" };
   }
+  clearBeforeBuild(repoName, name);
 
   // Only a branch this attempt's own `git worktree add -b` brought into being
   // may be deleted on the way out.
@@ -199,7 +200,7 @@ async function runCreate(
     return { ok: false, error: "create-failed", failedStep: "registry-flip" };
   }
 
-  clearAfterBuild(repoName, name, golden);
+  clearAfterBuild(repoName, golden);
   emit("worktree:created", { repo: repoName, tree: name, path, kind });
   log.info({ repo: repoName, tree: name, path }, "worktree created");
 
