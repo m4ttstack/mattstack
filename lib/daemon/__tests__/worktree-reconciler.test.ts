@@ -24,6 +24,7 @@ import { createTree } from "../../worktree/create.ts";
 import type { WorktreeKillResult } from "../worktree-process-kill.ts";
 import type { WorktreeAppConfig } from "../../worktree/config.ts";
 import { RETENTION_MS } from "../../worktree/trash.ts";
+import { poolProblems } from "../../worktree/pool-health.ts";
 import { reconcileRepoRegistry, createWorktreeReconciler, withCreateLock, __test__ } from "../worktree-reconciler.ts";
 import { sharedStorePath } from "../../../packages/rt-client/test/org-fixture.ts";
 
@@ -1705,6 +1706,32 @@ describe("replenish / shrink", () => {
     expect(loadRegistry(repoName).filter((t) => t.kind === "ephemeral" && t.state === "on-deck").length).toBe(1);
     expect(__test__.createBackoff.has(repoName)).toBe(false);
   });
+
+  test("a pool that keeps failing warns a person once, and triage has the reason", async () => {
+    await declareWorktrees(repo, repoName, { onDeck: 1, root: join(repo, ".worktrees"), ready: [{ run: "echo no disk for you >&2; exit 1" }] });
+    writeMachineStore({ ...readMachineStore(), "rt.worktreeApp": { enabled: true, killProcesses: false } });
+    const warnings: Array<{ title: string; message: string }> = [];
+    const pass = () => createWorktreeReconciler({
+      killWorktree: noKill,
+      cache: { entries: {} },
+      repoIndex: () => ({ [repoName]: repo }),
+      emit: () => {},
+      log: fakeLog(),
+      findRunningRunByWorktree: () => ({ kind: "none" }),
+      warnPool: (w) => { warnings.push(w); },
+    }).runOnce();
+
+    // A new reconciler each time stands in for a daemon restart, which clears the retry wait.
+    await pass();
+    await pass();
+    expect(warnings).toEqual([]);
+    await pass();
+    await pass();
+    expect(warnings.map((w) => w.title.replace(/^.*: /, ""))).toEqual(["can't build new worktrees", "can't build golden, the copy new worktrees start from"]);
+    expect(warnings[0]!.message).toContain("3 tries failed");
+    expect(warnings[0]!.message).not.toContain("no disk for you");
+    expect(poolProblems(repoName).map((p) => p.reason)).toEqual(["a setup step failed", "a setup step failed"]);
+  }, 60_000);
 
   test("backoff doubles one pass at a time and caps at 30 minutes", () => {
     expect(__test__.backoffDelayMs(1)).toBe(5 * 60_000);

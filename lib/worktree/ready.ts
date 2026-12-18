@@ -14,15 +14,22 @@ import type { ReadyStep } from "./config.ts";
 
 /**
  * Paths changed between readyStamp and HEAD, or null when readyStamp is
- * unknown to git (treat as "everything changed").
+ * unknown to git (treat as "everything changed"). A rename counts under both
+ * names, so a step tied to the old one still runs.
  */
 export async function changedSince(worktreePath: string, readyStamp: string): Promise<string[] | null> {
-  const r = await runGit(worktreePath, ["diff", "--name-only", `${readyStamp}..HEAD`]);
+  const r = await runGit(worktreePath, ["diff", "--name-only", "--no-renames", `${readyStamp}..HEAD`]);
   if (r.exitCode !== 0) return null;
   return r.stdout
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line.length > 0);
+}
+
+/** Every tracked path, or null when git can't say. */
+export async function trackedFiles(worktreePath: string): Promise<string[] | null> {
+  const r = await runGit(worktreePath, ["ls-files", "-z"]);
+  return r.exitCode === 0 ? r.stdout.split("\0").filter(Boolean) : null;
 }
 
 const CHANGED_WHEN_RE = /^changed:(.+)$/;

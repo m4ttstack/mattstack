@@ -1,4 +1,4 @@
-import { describe, test, expect, beforeEach } from "bun:test";
+import { describe, test, expect, beforeEach, spyOn } from "bun:test";
 import { execSync } from "child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
@@ -9,6 +9,11 @@ import { deriveRepoIdentity } from "../../../settings/identity.ts";
 import { closeStateDb } from "../../../state/index.ts";
 import { createTree } from "../../../worktree/create.ts";
 import { headSha } from "../../../worktree/git-async.ts";
+import * as worktreeConfig from "../../../worktree/config.ts";
+import * as ready from "../../../worktree/ready.ts";
+import * as patchModule from "../../../worktree/patch.ts";
+import * as gitAsync from "../../../worktree/git-async.ts";
+import { GOLDEN_SUBJECT, poolProblems, recordPoolFailure, treeSubject } from "../../../worktree/pool-health.ts";
 import { loadRegistry, saveRegistry } from "../../../worktree/registry.ts";
 import { freshenRepo } from "../freshen.ts";
 
@@ -240,6 +245,152 @@ describe("freshen.ts: freshenRepo", () => {
     expect(readFileSync(join(repo, "gen", "left", "b.txt"), "utf8")).toBe("leftover\n");
     expect(stashList(repo)).toBe("");
   });
+
+  test("a refresh while the team's setup steps wait for approval keeps a recorded failure", async () => {
+    saveRegistry(repoName, [
+      { name: "golden", path: repo, kind: "golden", state: "on-deck", branch: "main", createdAt: new Date().toISOString() },
+    ]);
+    for (let i = 0; i < 3; i++) recordPoolFailure(repoName, treeSubject("golden"), 'setup step "pnpm" failed');
+    const gate = spyOn(worktreeConfig, "evaluateReadyGate").mockResolvedValue({ steps: [{ run: "true" }], held: true } as never);
+    try {
+      expect(await freshenRepo({ repoName, repoPath: repo, emit: () => {}, log: fakeLog() }, { only: "golden" })).toEqual(["golden"]);
+    } finally {
+      gate.mockRestore();
+    }
+    expect(poolProblems(repoName)).toMatchObject([{ tree: "golden", failures: 3 }]);
+    expect(loadRegistry(repoName)[0]!.readyStamp).toBeUndefined();
+    expect(loadRegistry(repoName)[0]!.treeMayBeInconsistent).toBe(true);
+  });
+
+  test("a held pass never clears the doubt a held install left, and the unheld pass reruns the steps tied to files, not the create-only ones", async () => {
+    writeFileSync(join(repo, "tracked.txt"), "x");
+    sh("git add tracked.txt && git -c user.email=t@t -c user.name=t commit -qm tracked && git push -q origin HEAD", repo);
+    saveRegistry(repoName, [
+      { name: "golden", path: repo, kind: "golden", state: "on-deck", branch: "main", createdAt: new Date().toISOString(), readyStamp: execSync(`git -C ${repo} rev-parse HEAD`, { encoding: "utf8" }).trim(), treeMayBeInconsistent: true },
+    ]);
+    const ran: string[] = [];
+    const step = { run: `echo ran >> ${repo}/.git/ran`, when: "changed:**" };
+    const createOnly = { run: `echo created >> ${repo}/.git/ran` };
+    const gate = spyOn(worktreeConfig, "evaluateReadyGate").mockResolvedValue({ steps: [step, createOnly], held: true } as never);
+    try {
+      await freshenRepo({ repoName, repoPath: repo, emit: () => {}, log: fakeLog() }, { only: "golden" });
+      expect(loadRegistry(repoName)[0]!.treeMayBeInconsistent).toBe(true);
+      gate.mockResolvedValue({ steps: [step, createOnly], held: false } as never);
+      await freshenRepo({ repoName, repoPath: repo, emit: () => {}, log: fakeLog() }, { only: "golden" });
+    } finally {
+      gate.mockRestore();
+    }
+    ran.push(...(existsSync(`${repo}/.git/ran`) ? readFileSync(`${repo}/.git/ran`, "utf8").trim().split("\n") : []));
+    expect(ran).toEqual(["ran"]);
+    expect(loadRegistry(repoName)[0]!.treeMayBeInconsistent).toBeUndefined();
+  });
+
+  test("a doubtful golden reruns a step whose only file was deleted since its stamp", async () => {
+    writeFileSync(join(repo, "gone.txt"), "x");
+    sh(`git add gone.txt && git ${GIT_ID} commit -qm add`, repo);
+    const readyStamp = execSync(`git -C ${repo} rev-parse HEAD`, { encoding: "utf8" }).trim();
+    sh(`git rm -q gone.txt && git ${GIT_ID} commit -qm remove && git push -q origin HEAD`, repo);
+    saveRegistry(repoName, [
+      { name: "golden", path: repo, kind: "golden", state: "on-deck", branch: "main", createdAt: new Date().toISOString(), readyStamp, treeMayBeInconsistent: true },
+    ]);
+    const gate = spyOn(worktreeConfig, "evaluateReadyGate").mockResolvedValue({ steps: [{ run: `echo ran >> ${repo}/.git/ran`, when: "changed:gone.txt" }], held: false } as never);
+    try {
+      await freshenRepo({ repoName, repoPath: repo, emit: () => {}, log: fakeLog() }, { only: "golden" });
+    } finally {
+      gate.mockRestore();
+    }
+    expect(existsSync(`${repo}/.git/ran`)).toBe(true);
+  });
+
+  test("a doubtful golden whose files git cannot list runs nothing and keeps the doubt", async () => {
+    const readyStamp = execSync(`git -C ${repo} rev-parse HEAD`, { encoding: "utf8" }).trim();
+    saveRegistry(repoName, [
+      { name: "golden", path: repo, kind: "golden", state: "on-deck", branch: "main", createdAt: new Date().toISOString(), readyStamp, treeMayBeInconsistent: true },
+    ]);
+    for (let i = 0; i < 3; i++) recordPoolFailure(repoName, GOLDEN_SUBJECT, "a setup step failed");
+    const gate = spyOn(worktreeConfig, "evaluateReadyGate").mockResolvedValue({ steps: [{ run: `echo created >> ${repo}/.git/ran` }], held: false } as never);
+    const listed = spyOn(ready, "trackedFiles").mockResolvedValue(null);
+    try {
+      await freshenRepo({ repoName, repoPath: repo, emit: () => {}, log: fakeLog() }, { only: "golden" });
+    } finally {
+      listed.mockRestore();
+      gate.mockRestore();
+    }
+    expect(existsSync(`${repo}/.git/ran`)).toBe(false);
+    expect(loadRegistry(repoName)[0]!.treeMayBeInconsistent).toBe(true);
+    expect(poolProblems(repoName)).toMatchObject([{ failures: 3 }]);
+  });
+
+  test("a golden run whose commit git cannot name keeps the doubt and its incidents", async () => {
+    saveRegistry(repoName, [
+      { name: "golden", path: repo, kind: "golden", state: "on-deck", branch: "main", createdAt: new Date().toISOString() },
+    ]);
+    for (let i = 0; i < 3; i++) recordPoolFailure(repoName, GOLDEN_SUBJECT, "a setup step failed");
+    const gate = spyOn(worktreeConfig, "evaluateReadyGate").mockResolvedValue({ steps: [{ run: "true" }], held: false } as never);
+    const sha = spyOn(gitAsync, "headSha").mockResolvedValue(null);
+    try {
+      await freshenRepo({ repoName, repoPath: repo, emit: () => {}, log: fakeLog() }, { only: "golden" });
+    } finally {
+      sha.mockRestore();
+      gate.mockRestore();
+    }
+    expect(loadRegistry(repoName)[0]!.treeMayBeInconsistent).toBe(true);
+    expect(poolProblems(repoName)).toMatchObject([{ failures: 3 }]);
+  });
+
+  test("a golden refresh whose registry write drops keeps its incidents", async () => {
+    saveRegistry(repoName, [
+      { name: "golden", path: repo, kind: "golden", state: "on-deck", branch: "main", createdAt: new Date().toISOString() },
+    ]);
+    for (let i = 0; i < 3; i++) recordPoolFailure(repoName, GOLDEN_SUBJECT, "a setup step failed");
+    const patch = spyOn(patchModule, "patchTree").mockReturnValue(false);
+    try {
+      await freshenRepo({ repoName, repoPath: repo, emit: () => {}, log: fakeLog() }, { only: "golden" });
+    } finally {
+      patch.mockRestore();
+    }
+    expect(poolProblems(repoName)).toMatchObject([{ failures: 3 }]);
+  });
+
+  test("a member carrying the doubt does not rerun steps its diff skips", async () => {
+    saveRegistry(repoName, [
+      { name: "golden", path: repo, kind: "ephemeral", state: "on-deck", branch: "main", createdAt: new Date().toISOString(), readyStamp: execSync(`git -C ${repo} rev-parse HEAD`, { encoding: "utf8" }).trim(), treeMayBeInconsistent: true },
+    ]);
+    const step = { run: `echo ran >> ${repo}/.git/ran`, when: "changed:never-matches/**" };
+    const gate = spyOn(worktreeConfig, "evaluateReadyGate").mockResolvedValue({ steps: [step], held: false } as never);
+    try {
+      await freshenRepo({ repoName, repoPath: repo, emit: () => {}, log: fakeLog() }, { only: "golden" });
+    } finally {
+      gate.mockRestore();
+    }
+    expect(existsSync(`${repo}/.git/ran`)).toBe(false);
+  });
+
+  test("a golden that refreshes with every step clears its own build failures", async () => {
+    saveRegistry(repoName, [
+      { name: "golden", path: repo, kind: "golden", state: "on-deck", branch: "main", createdAt: new Date().toISOString() },
+    ]);
+    for (let i = 0; i < 3; i++) recordPoolFailure(repoName, GOLDEN_SUBJECT, "a setup step failed");
+    await freshenRepo({ repoName, repoPath: repo, emit: () => {}, log: fakeLog() }, { only: "golden" });
+    expect(poolProblems(repoName)).toEqual([]);
+  });
+
+  test("a spare tree that keeps failing is reported with the reason, and a good refresh clears it", async () => {
+    saveRegistry(repoName, [
+      { name: "golden", path: repo, kind: "golden", state: "on-deck", branch: "main", createdAt: new Date().toISOString() },
+    ]);
+    const originUrl = execSync(`git -C ${repo} remote get-url origin`, { encoding: "utf8" }).trim();
+    sh(`git remote set-url origin ${repo}/no-such-origin`, repo);
+
+    for (let i = 0; i < 3; i++) await freshenRepo({ repoName, repoPath: repo, emit: () => {}, log: fakeLog() }, { only: "golden" });
+    expect(poolProblems(repoName)).toMatchObject([{ tree: "golden", failures: 3 }]);
+    expect(poolProblems(repoName)[0]!.reason).toStartWith("could not fetch main: ");
+    expect(poolProblems(repoName)[0]!.reason).toContain("no-such-origin");
+
+    sh(`git remote set-url origin ${originUrl}`, repo);
+    await freshenRepo({ repoName, repoPath: repo, emit: () => {}, log: fakeLog() }, { only: "golden" });
+    expect(poolProblems(repoName)).toEqual([]);
+  }, 60_000);
 
   test("a spare tree whose stash reapply conflicts is reset, with the stash kept", async () => {
     seedTracked();

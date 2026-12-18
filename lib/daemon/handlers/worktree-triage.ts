@@ -8,6 +8,7 @@ import { sameFingerprint } from "../../worktree/triage/fingerprint.ts";
 import { triageCounts, triageRow, type TriageRow } from "../../worktree/triage/verdict.ts";
 import { disposeTree } from "../../worktree/dispose.ts";
 import { withTreeLock } from "../../worktree/locks.ts";
+import { poolProblems, type PoolProblem } from "../../worktree/pool-health.ts";
 import { patchTree } from "../../worktree/patch.ts";
 import { MUTATING_TIMEOUT_MS, runGit } from "../../worktree/git-async.ts";
 import { runGitOrigin } from "../../worktree/fetch-auth.ts";
@@ -151,12 +152,14 @@ export function createWorktreeTriageHandlers(
       const repos = targetRepos(ctx, payload?.repoName);
       if (repos.length === 0 && payload?.repoName) return fail("repo-unknown");
       const rows: TriageRow[] = [];
+      const pool: PoolProblem[] = [];
       const banners: Array<{ repo: string; path: string } & MergeCleanupGap> = [];
       // Same repo set and lazy read as worktree:list's mergeCleanupOff, so
       // the panel and the CLI never disagree about which repos get a banner.
       let gapInputs: { tracking: ReturnType<typeof loadRepoTracking> | null; trackingRaw: Record<string, unknown>; secrets: Awaited<ReturnType<typeof loadSecrets>> | null } | undefined;
       for (const [repo, path] of repos) {
         try {
+          pool.push(...poolProblems(repo));
           rows.push(...(await triageRepo(repo, path, deps())));
         } catch (err) {
           ctx.log.warn({ err, repo }, "worktree:triage: repo failed");
@@ -170,7 +173,7 @@ export function createWorktreeTriageHandlers(
         const gap = await mergeCleanupGap(repo, path, gapInputs.tracking, gapInputs.secrets, gapInputs.trackingRaw);
         if (gap) banners.push({ repo, path, ...gap });
       }
-      return { ok: true as const, data: { rows, banners, counts: triageCounts(rows) } };
+      return { ok: true as const, data: { rows, banners, pool, counts: triageCounts(rows) } };
     },
 
     // disposeTree takes no lock of its own (its callers hold the tree lock),
