@@ -12,7 +12,7 @@ import {
   type TreeRecord,
 } from "../../worktree/registry.ts";
 import { patchTree } from "../../worktree/patch.ts";
-import { clearPoolFailure, recordPoolFailure, stepLabel, treeSubject } from "../../worktree/pool-health.ts";
+import { clearPoolFailure, GOLDEN_SUBJECT, recordPoolFailure, treeSubject } from "../../worktree/pool-health.ts";
 import {
   findDesktopStashAsync,
   gitOk,
@@ -313,11 +313,15 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
       },
       "freshen: ready step failed",
     );
-    fail(true, `setup step ${stepLabel(readyResult.failedStep)} failed`, readyResult.output);
+    // The step's command and output stay in the log above: team-written, they can carry a credential.
+    fail(true, "a setup step failed");
     return false;
   }
 
-  const newStamp = toRun.length > 0 ? await headSha(rec.path) : null;
+  // A held ladder ran only the implicit install. Stamping anyway would let
+  // changedSince read clean after approval and skip team steps that never
+  // ran, as create already avoids.
+  const newStamp = toRun.length > 0 && !held ? await headSha(rec.path) : null;
   patchTree(repoName, rec.path, (r) => {
     r.readyAt = new Date().toISOString();
     r.retryFailures = 0;
@@ -327,7 +331,11 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
   });
   // A held ladder ran only the implicit install, so a team step that failed
   // before has not been shown to pass.
-  if (!held) clearPoolFailure(repoName, treeSubject(rec.name));
+  if (!held) {
+    clearPoolFailure(repoName, treeSubject(rec.name));
+    // A golden that has now run every step is built, whatever its build left recorded.
+    if (rec.kind === "golden") clearPoolFailure(repoName, GOLDEN_SUBJECT);
+  }
 
   emit("worktree:freshened", { repo: repoName, tree: rec.name, path: rec.path });
   log.debug?.(fields, `worktree ${rec.name} freshened`);

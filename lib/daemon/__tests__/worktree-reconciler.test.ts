@@ -1730,7 +1730,7 @@ describe("replenish / shrink", () => {
     expect(warnings.map((w) => w.title.replace(/^.*: /, ""))).toEqual(["can't build new worktrees", "can't build golden, the copy new worktrees start from"]);
     expect(warnings[0]!.message).toContain("3 tries failed");
     expect(warnings[0]!.message).not.toContain("no disk for you");
-    expect(poolProblems(repoName).map((p) => p.reason)).toContain('step "echo" failed: no disk for you');
+    expect(poolProblems(repoName).map((p) => p.reason)).toEqual(["a setup step failed", "a setup step failed"]);
   }, 60_000);
 
   test("backoff doubles one pass at a time and caps at 30 minutes", () => {

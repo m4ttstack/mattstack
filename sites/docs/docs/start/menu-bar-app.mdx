@@ -53,7 +53,7 @@ When a repo's merged worktrees can't clean up on their own, a banner at the top 
 
 **Not for this repo** hides the banner for that repo, here and in `rt worktree list`, and leaves its merged worktrees for you to dispose. It sets `rt.worktreeMergeCleanupNotice` to `false` for the repo.
 
-`rt worktree triage` prints the same rows in the terminal (`--json` for scripts). Files that match the `rt.worktrees.junk` globs, and `bun.lock` changes that only bump versions, do not count as dirty. Above the rows, it also names any spare worktree that can't be refreshed, and any repo where rt can't build new ones, with the reason. These don't appear in the window.
+`rt worktree triage` prints the same rows in the terminal (`--json` for scripts). Files that match the `rt.worktrees.junk` globs, and `bun.lock` changes that only bump versions, do not count as dirty. Above the rows, it also names any spare worktree that can't be refreshed, and any repo where rt can't build new ones, with the reason. When the failure is in one of the repo's own setup steps, the reason says only that, since the step's command and output can carry a credential; they are in the daemon log. These don't appear in the window.
 
 ## Pane focus
 

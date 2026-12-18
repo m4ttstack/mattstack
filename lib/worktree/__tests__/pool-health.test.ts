@@ -6,7 +6,7 @@ import * as state from "../../state/index.ts";
 import { closeStateDb } from "../../state/index.ts";
 import { __test__ as warnTest } from "../../ui/warn.ts";
 import {
-  clearAfterBuild, clearBeforeBuild, clearPoolFailure, CREATE_SUBJECT, failureLine, GOLDEN_SUBJECT, redactReason, stepLabel, poolProblems, recordPoolFailure, takePoolWarnings, treeSubject,
+  clearAfterBuild, clearBeforeBuild, clearPoolFailure, CREATE_SUBJECT, failureLine, GOLDEN_SUBJECT, redactReason, poolProblems, recordPoolFailure, takePoolWarnings, treeSubject,
 } from "../pool-health.ts";
 import { saveRegistry, type TreeRecord } from "../registry.ts";
 
@@ -93,6 +93,11 @@ describe("pool warnings", () => {
     failTimes(1, treeSubject("alpha"));
     expect(takePoolWarnings(REPO, "app")).toEqual([]);
   });
+  test("a registry that reads empty prunes nothing", () => {
+    failTimes(3, treeSubject("alpha"));
+    saveRegistry(REPO, []);
+    expect(poolProblems(REPO)).toMatchObject([{ tree: "alpha", failures: 3 }]);
+  });
 });
 
 test("poolProblems lists what is failing, warned about or not", () => {
@@ -120,12 +125,6 @@ test("a saved reason hides credentials and stays short", () => {
   expect(redactReason(`x${"y".repeat(10)} ${"Zz9".repeat(20)}`)).toBe(`x${"y".repeat(10)} ***`);
   expect(redactReason("fatal: '/private/var/folders/rt-freshen-test-abcdefghijklmnopqrstuvwxyz/no-such-origin'")).toContain("no-such-origin");
   expect(redactReason("a ".repeat(200))).toHaveLength(160);
-});
-
-test("a step is named by its program alone, never its arguments", () => {
-  expect(stepLabel("login --pass hunter")).toBe('"login"');
-  expect(stepLabel("TOKEN=abc ./scripts/deploy.sh -p secret")).toBe('"deploy.sh"');
-  expect(stepLabel("pnpm install")).toBe('"pnpm"');
 });
 
 test("a saved reason is redacted, and no warning carries it", () => {

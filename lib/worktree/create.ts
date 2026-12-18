@@ -54,7 +54,8 @@ export interface CreateDeps {
 
 export type CreateResult =
   | { ok: true; tree: TreeRecord }
-  | { ok: false; error: "create-failed"; failedStep?: string; output?: string }
+  /** `stage` says whose command failed: rt's own fetch, or a team setup step whose text rt never repeats. */
+  | { ok: false; error: "create-failed"; failedStep?: string; output?: string; stage?: "fetch" | "setup" }
   | { ok: false; error: "busy" };
 
 /**
@@ -123,7 +124,7 @@ async function runCreate(
   // may be deleted on the way out.
   let branchCreated = false;
 
-  const fail = async (failedStep: string, output: string): Promise<CreateResult> => {
+  const fail = async (failedStep: string, output: string, stage?: "fetch" | "setup"): Promise<CreateResult> => {
     // The output is the whole diagnosis (which install died, and why); without
     // it the log says only which step's name failed.
     log.warn(
@@ -131,7 +132,7 @@ async function runCreate(
       "worktree create failed",
     );
     await scrapTree(deps, rec, { deleteBranch: branchCreated });
-    return { ok: false, error: "create-failed", failedStep, output };
+    return { ok: false, error: "create-failed", failedStep, output, ...(stage ? { stage } : {}) };
   };
 
   const defaultRef = await remoteDefaultRef(repoPath);
@@ -141,7 +142,7 @@ async function runCreate(
     timeoutMs: CREATE_TIMEOUT_MS,
   });
   if (fetchResult.exitCode !== 0) {
-    return fail(`git fetch origin ${defaultBranchName}`, fetchResult.stdout + fetchResult.stderr);
+    return fail(`git fetch origin ${defaultBranchName}`, fetchResult.stdout + fetchResult.stderr, "fetch");
   }
 
   const addResult = await runGit(
@@ -176,7 +177,7 @@ async function runCreate(
   }
   const readyResult = await runReadySteps(path, readySteps);
   if (!readyResult.ok) {
-    return fail(readyResult.failedStep, readyResult.output);
+    return fail(readyResult.failedStep, readyResult.output, "setup");
   }
 
   // A held team ladder means the excluded steps never ran — stamping

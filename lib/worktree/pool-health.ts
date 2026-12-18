@@ -80,15 +80,6 @@ function read(repo: string): Failures {
 }
 
 /**
- * A setup step's command is team-written and may carry a credential in its
- * arguments, so a reason names only the program it ran.
- */
-export function stepLabel(run: string): string {
-  const program = run.trim().split(/\s+/).find((t) => !/^\w+=/.test(t)) ?? "";
-  return `"${program.split("/").pop() || "?"}"`;
-}
-
-/**
  * Count one failure. `output` is what git or the step printed. `network`
  * marks a failed fetch: a Mac that is offline is not a broken pool, so that
  * failure is not counted.
@@ -136,8 +127,11 @@ export function clearAfterBuild(repo: string, golden: boolean): void {
 /** A tree that was claimed or disposed is no longer the pool's problem. */
 function dropGoneTrees(repo: string): Failures {
   const all = read(repo);
+  const trees = loadRegistry(repo);
+  // An unreadable registry reads as empty; nothing is pruned against that.
+  if (trees.length === 0) return all;
   const pooled = new Set(
-    loadRegistry(repo).filter((t) => t.kind === "main" || t.state === "on-deck").map((t) => treeSubject(t.name)),
+    trees.filter((t) => t.kind === "main" || t.state === "on-deck").map((t) => treeSubject(t.name)),
   );
   const gone = Object.keys(all).filter((s) => s.startsWith(TREE_PREFIX) && !pooled.has(s));
   if (gone.length === 0) return all;

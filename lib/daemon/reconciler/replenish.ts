@@ -20,7 +20,7 @@ import { hydrateTree, type CloneRunner, type HydrateResult } from "../../worktre
 import { disposeTree } from "../../worktree/dispose.ts";
 import { loadWorktreeRepoConfig, type WorktreeAppConfig } from "../../worktree/config.ts";
 import { backoffDelayMs, type FreshenDeps } from "./freshen.ts";
-import { CREATE_SUBJECT, GOLDEN_SUBJECT, recordPoolFailure, stepLabel } from "../../worktree/pool-health.ts";
+import { CREATE_SUBJECT, GOLDEN_SUBJECT, recordPoolFailure } from "../../worktree/pool-health.ts";
 import { goldenRoot } from "../../rt-paths.ts";
 import type { RunningRunScan } from "../../runs/store.ts";
 
@@ -104,12 +104,18 @@ function noteCreateFailure(backoff: CreateBackoffMap, repoName: string): { failu
   return entry;
 }
 
-function createFailureText(failedStep: string | undefined): string {
-  return failedStep ? `step ${stepLabel(failedStep)} failed` : "the build failed";
+/**
+ * A team setup step's command and output can carry a credential, so its
+ * failure is recorded with neither (both are in the daemon log). rt's own
+ * steps keep their names and git's line, and only rt's own fetch can mean the
+ * Mac is offline.
+ */
+function recordBuildFailure(repoName: string, subject: string, result: object): void {
+  const r = result as { failedStep?: string; output?: string; stage?: "fetch" | "setup" };
+  if (r.stage === "setup") return recordPoolFailure(repoName, subject, "a setup step failed");
+  const what = r.failedStep ? `step "${r.failedStep}" failed` : "the build failed";
+  recordPoolFailure(repoName, subject, what, r.output ?? "", { network: r.stage === "fetch" });
 }
-
-/** Only a failed fetch says the Mac may be offline; a setup step's output saying so does not. */
-const fetchFailed = (failedStep: string | undefined): boolean => failedStep?.startsWith("git fetch") === true;
 
 export function findGolden(trees: TreeRecord[]): TreeRecord | undefined {
   return trees.find((t) => t.kind === "golden");
@@ -312,7 +318,7 @@ export async function replenishAndShrink(
         if (result.error === "busy") return;
         const failedStep = "failedStep" in result ? result.failedStep : undefined;
         const { failures, nextRetryAt } = noteCreateFailure(backoff, repoName);
-        recordPoolFailure(repoName, CREATE_SUBJECT, createFailureText(failedStep), "output" in result ? result.output : "", { network: fetchFailed(failedStep) });
+        recordBuildFailure(repoName, CREATE_SUBJECT, result);
         log.warn(
           { repo: repoName, error: result.error, failedStep, failures, nextRetryAt },
           "worktree reconciler: replenish create failed",
@@ -412,7 +418,7 @@ async function ensureGolden(
   }
   if (g.error === "busy") return;
   const { failures, nextRetryAt } = noteCreateFailure(backoff, goldenKey);
-  recordPoolFailure(repoName, GOLDEN_SUBJECT, createFailureText(g.failedStep), g.output, { network: fetchFailed(g.failedStep) });
+  recordBuildFailure(repoName, GOLDEN_SUBJECT, g);
   log.warn(
     { repo: repoName, error: g.error, failedStep: g.failedStep, failures, nextRetryAt },
     "worktree reconciler: golden create failed",

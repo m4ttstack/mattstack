@@ -10,7 +10,7 @@ import { closeStateDb } from "../../../state/index.ts";
 import { createTree } from "../../../worktree/create.ts";
 import { headSha } from "../../../worktree/git-async.ts";
 import * as worktreeConfig from "../../../worktree/config.ts";
-import { poolProblems, recordPoolFailure, treeSubject } from "../../../worktree/pool-health.ts";
+import { GOLDEN_SUBJECT, poolProblems, recordPoolFailure, treeSubject } from "../../../worktree/pool-health.ts";
 import { loadRegistry, saveRegistry } from "../../../worktree/registry.ts";
 import { freshenRepo } from "../freshen.ts";
 
@@ -248,13 +248,23 @@ describe("freshen.ts: freshenRepo", () => {
       { name: "golden", path: repo, kind: "golden", state: "on-deck", branch: "main", createdAt: new Date().toISOString() },
     ]);
     for (let i = 0; i < 3; i++) recordPoolFailure(repoName, treeSubject("golden"), 'setup step "pnpm" failed');
-    const gate = spyOn(worktreeConfig, "evaluateReadyGate").mockResolvedValue({ steps: [], held: true } as never);
+    const gate = spyOn(worktreeConfig, "evaluateReadyGate").mockResolvedValue({ steps: [{ run: "true" }], held: true } as never);
     try {
       expect(await freshenRepo({ repoName, repoPath: repo, emit: () => {}, log: fakeLog() }, { only: "golden" })).toEqual(["golden"]);
     } finally {
       gate.mockRestore();
     }
     expect(poolProblems(repoName)).toMatchObject([{ tree: "golden", failures: 3 }]);
+    expect(loadRegistry(repoName)[0]!.readyStamp).toBeUndefined();
+  });
+
+  test("a golden that refreshes with every step clears its own build failures", async () => {
+    saveRegistry(repoName, [
+      { name: "golden", path: repo, kind: "golden", state: "on-deck", branch: "main", createdAt: new Date().toISOString() },
+    ]);
+    for (let i = 0; i < 3; i++) recordPoolFailure(repoName, GOLDEN_SUBJECT, "a setup step failed");
+    await freshenRepo({ repoName, repoPath: repo, emit: () => {}, log: fakeLog() }, { only: "golden" });
+    expect(poolProblems(repoName)).toEqual([]);
   });
 
   test("a spare tree that keeps failing is reported with the reason, and a good refresh clears it", async () => {
