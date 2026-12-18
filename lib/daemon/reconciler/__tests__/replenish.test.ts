@@ -250,7 +250,6 @@ describe("replenish.ts: chooseCreateMode", () => {
   });
   test("no golden is cold", () => {
     expect(chooseCreateMode([], "/pool", same)).toEqual({ mode: "cold", why: "no golden" });
-    expect(chooseCreateMode([golden], "/pool", same, false)).toEqual({ mode: "cold", why: "the pool is off (onDeck is 0)" });
   });
   test("creating golden is cold", () => {
     expect(chooseCreateMode([{ ...golden, state: "creating" }], "/pool", same).mode).toBe("cold");

@@ -110,12 +110,12 @@ async function runHydrate(
       { repo: repoName, tree: name, failedStep, output: outputTail(output, MAX_LOGGED_OUTPUT) },
       "worktree hydrate failed",
     );
-    await scrapTree(deps, rec, { deleteBranch: branchCreated, ownRegistration: branchCreated });
+    await scrapTree(deps, rec, { deleteBranch: branchCreated });
     return { ok: false, error: "create-failed", failedStep, output };
   };
   const unavailable = async (detail: string): Promise<HydrateResult> => {
     log.warn({ repo: repoName, tree: name, detail }, "worktree hydrate unavailable; caller falls back to cold create");
-    await scrapTree(deps, rec, { deleteBranch: branchCreated, ownRegistration: branchCreated });
+    await scrapTree(deps, rec, { deleteBranch: branchCreated });
     return { ok: false, error: "hydrate-unavailable", detail };
   };
 

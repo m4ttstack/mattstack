@@ -10,11 +10,12 @@ import { existsSync, statfsSync, statSync } from "fs";
 import { dirname, resolve } from "path";
 import {
   findByPath,
+  GOLDEN_BRANCH,
   isRtOwnedBranch,
   loadRegistry,
   type TreeRecord,
 } from "../../worktree/registry.ts";
-import { headSha, runGit } from "../../worktree/git-async.ts";
+import { headSha, remoteDefaultRef, runGit } from "../../worktree/git-async.ts";
 import { withTreeLock } from "../../worktree/locks.ts";
 import { createTree, scrapTree, type CreateDeps, type CreateResult } from "../../worktree/create.ts";
 import { hydrateTree, type CloneRunner, type HydrateResult } from "../../worktree/hydrate.ts";
@@ -115,11 +116,7 @@ export function chooseCreateMode(
   trees: TreeRecord[],
   cfgRoot: string,
   sameVolume: (a: string, b: string) => boolean,
-  poolOn = true,
 ): CreateMode {
-  // With the pool off, a golden that outlived its scrap (git has it locked)
-  // is waiting to go, never a donor.
-  if (!poolOn) return { mode: "cold", why: "the pool is off (onDeck is 0)" };
   const golden = findGolden(trees);
   if (!golden) return { mode: "cold", why: "no golden" };
   if (golden.state !== "on-deck") return { mode: "cold", why: `golden is ${golden.state ?? "unstated"}` };
@@ -176,8 +173,7 @@ export async function buildMember(
   },
 ): Promise<CreateResult & { hydratedFrom?: string }> {
   const { repoName, repoPath, emit, log, cfgRoot, sameVolume, clone, via } = deps;
-  const poolOn = (await loadWorktreeRepoConfig(repoName, repoPath)).onDeck > 0;
-  const chosen = chooseCreateMode(loadRegistry(repoName), cfgRoot, sameVolume, poolOn);
+  const chosen = chooseCreateMode(loadRegistry(repoName), cfgRoot, sameVolume);
   if (chosen.mode === "hydrate") {
     const h = await hydrateTree({ repoName, repoPath, emit, log, golden: chosen.golden, clone });
     if (h.ok) return { ...h, hydratedFrom: chosen.golden.name };
@@ -259,8 +255,9 @@ export async function replenishAndShrink(
           scrapTree({ repoName, repoPath, emit, log }, golden, { deleteBranch: isRtOwnedBranch(golden.branch) }),
         ),
       );
-      if (result === true) log.info({ repo: repoName }, "replenish: onDeck is 0; scrapped the golden");
-      else if (result === false) log.warn({ repo: repoName }, "replenish: onDeck is 0, but the golden could not be scrapped yet; the next pass retries");
+      if (result !== "busy") {
+        log.info({ repo: repoName }, "replenish: onDeck is 0; scrapped the golden");
+      }
     }
     return;
   }
@@ -371,25 +368,13 @@ export async function replenishAndShrink(
   await ensureGolden(deps, backoff, cfg.root);
 }
 
-/** Exit 1 is git's "not an ancestor"; any other exit is git failing to answer, never a reason to scrap. */
 /**
- * The default branch a scrap is judged against: origin/HEAD when it is set,
- * else the one of origin/main and origin/master that exists. With both and no
- * origin/HEAD, which is the default is unknown, so null, and nothing scraps.
+ * Judged against the same default branch a build starts from, so a rebuilt
+ * tree is never stranded again. Exit 1 is git's "not an ancestor"; any other
+ * exit is git failing to answer, never a reason to scrap.
  */
-async function scrapDefaultRef(treePath: string): Promise<string | null> {
-  const head = await runGit(treePath, ["symbolic-ref", "-q", "refs/remotes/origin/HEAD"]);
-  if (head.exitCode === 0 && head.stdout.trim()) return head.stdout.trim();
-  const has = async (ref: string) => (await runGit(treePath, ["rev-parse", "--verify", "-q", ref])).exitCode === 0;
-  const main = await has("refs/remotes/origin/main");
-  const master = await has("refs/remotes/origin/master");
-  if (main === master) return null;
-  return main ? "refs/remotes/origin/main" : "refs/remotes/origin/master";
-}
-
 async function onLostHistory(rec: TreeRecord): Promise<boolean> {
-  const defaultRef = await scrapDefaultRef(rec.path);
-  if (!defaultRef) return false;
+  const defaultRef = `refs/remotes/${await remoteDefaultRef(rec.path)}`;
   return (await runGit(rec.path, ["merge-base", "--is-ancestor", "HEAD", defaultRef])).exitCode === 1;
 }
 
@@ -411,7 +396,11 @@ async function scrapStrandedSpares(deps: FreshenDeps): Promise<void> {
         const fresh = findByPath(loadRegistry(repoName), rec.path);
         if (!fresh || !spare(fresh) || fresh.kind !== rec.kind || !(await onLostHistory(fresh))) return;
         const oldHead = await headSha(fresh.path);
-        const gone = await scrapTree({ repoName, repoPath, emit, log }, fresh, { deleteBranch: isRtOwnedBranch(fresh.branch) });
+        // A golden's branch name is fixed: left behind (a detached golden
+        // records none), it would fail every later golden build.
+        const golden = fresh.kind === "golden";
+        await scrapTree({ repoName, repoPath, emit, log }, golden ? { ...fresh, branch: GOLDEN_BRANCH } : fresh, { deleteBranch: golden || isRtOwnedBranch(fresh.branch) });
+        const gone = !findByPath(loadRegistry(repoName), fresh.path);
         log.warn(
           { repo: repoName, tree: fresh.name, oldHead },
           gone

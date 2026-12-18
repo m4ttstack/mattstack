@@ -1,5 +1,3 @@
-import { existsSync } from "fs";
-import { dirname } from "path";
 import { canon } from "../fs-canon.ts";
 import { GOLDEN_BRANCH } from "../../packages/rt-client/src/worktrees.ts";
 import { legacyRepoFile } from "../legacy-repo-data.ts";
@@ -263,15 +261,4 @@ export function mergeRegistries(winner: TreeRecord[], loser: TreeRecord[]): Tree
     if (!heldRecordWins(held, rec)) byPath.set(key, rec);
   }
   return order.map((key) => byPath.get(key)!);
-}
-
-/**
- * Whether `git worktree prune` (repo-wide) is safe to run: a `creating` row
- * has no git worktree yet, so it never counts against readability; any other
- * row whose parent dir can't be listed right now is a transient mount blip,
- * not evidence its worktree was removed, and a prune would register that
- * removal in git.
- */
-export function poolRootsReadable(trees: TreeRecord[]): boolean {
-  return trees.every((t) => t.state === "creating" || existsSync(dirname(t.path)));
 }
