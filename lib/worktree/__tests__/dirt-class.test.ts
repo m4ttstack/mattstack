@@ -32,6 +32,17 @@ describe("classifyDirtForTriage", () => {
     sh(`git add -A && git ${GIT_ID} commit -q -m init`, tree);
   });
 
+  test("an edit to a tracked file on the throwaway list is junk; any other edit beside it is real", async () => {
+    writeFileSync(join(tree, "app.code-workspace"), "{}\n");
+    sh(`git add -A && git ${GIT_ID} commit -q -m workspace`, tree);
+    writeFileSync(join(tree, "app.code-workspace"), '{ "workbench.colorCustomizations": {} }\n');
+    const thrown = await classifyDirtForTriage(tree, DEFAULT_JUNK_GLOBS, ["*.code-workspace"]);
+    expect(thrown).toEqual({ kind: "junk", files: ["app.code-workspace"], discardable: ["app.code-workspace"] });
+    expect((await classifyDirtForTriage(tree, DEFAULT_JUNK_GLOBS)).kind).toBe("real");
+    writeFileSync(join(tree, "src.ts"), "export const x = 1\n");
+    expect((await classifyDirtForTriage(tree, DEFAULT_JUNK_GLOBS, ["*.code-workspace"])).kind).toBe("real");
+  });
+
   test("a clean tree is none", async () => {
     expect((await classifyDirtForTriage(tree, DEFAULT_JUNK_GLOBS)).kind).toBe("none");
   });

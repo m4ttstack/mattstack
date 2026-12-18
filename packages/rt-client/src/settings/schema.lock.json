@@ -2219,6 +2219,12 @@
           "items": {
             "type": "string"
           }
+        },
+        "throwaway": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "additionalProperties": {}

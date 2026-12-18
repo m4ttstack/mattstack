@@ -106,7 +106,7 @@ export async function collectFacts(repo: string, repoPath: string, rec: TreeReco
     };
   }
   const cfg = await loadWorktreeRepoConfig(repo, repoPath);
-  const dirt = await classifyDirtForTriage(rec.path, cfg.junk);
+  const dirt = await classifyDirtForTriage(rec.path, cfg.junk, cfg.throwaway);
   const fetch = deps.fetch ? (sha: string) => deps.fetch!(rec.path, sha) : undefined;
   const containment = await containmentOf(rec.path, rec.branch, mrRaw ? { state: mrRaw.state, sha: mrRaw.sha } : null, fetch);
   const remoteBranchExists = rec.branch ? await remoteRefExists(rec.path, rec.branch) : false;

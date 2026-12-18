@@ -49,7 +49,7 @@ const ROWS: readonly SettingDef[] = [
     repoScoped: true,
     repoOnly: true,
     migrated: true,
-    description: "Per-repo worktree pool config (onDeck size, ready steps, name pool, staleClaimDays, junk (untracked globs a merged tree may discard on dispose)); root/branchFormat/ready computed-or-empty in the reader.",
+    description: "Per-repo worktree pool config (onDeck size, ready steps, name pool, staleClaimDays, junk (untracked globs a merged tree may discard on dispose), throwaway (tracked files whose edits a merged tree may discard, such as an editor's window colors)); root/branchFormat/ready computed-or-empty in the reader.",
   },
   {
     key: "rt.worktreeApp",
