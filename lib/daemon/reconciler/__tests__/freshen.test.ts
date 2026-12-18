@@ -10,6 +10,7 @@ import { closeStateDb } from "../../../state/index.ts";
 import { createTree } from "../../../worktree/create.ts";
 import { headSha } from "../../../worktree/git-async.ts";
 import * as worktreeConfig from "../../../worktree/config.ts";
+import * as patchModule from "../../../worktree/patch.ts";
 import { GOLDEN_SUBJECT, poolProblems, recordPoolFailure, treeSubject } from "../../../worktree/pool-health.ts";
 import { loadRegistry, saveRegistry } from "../../../worktree/registry.ts";
 import { freshenRepo } from "../freshen.ts";
@@ -277,6 +278,20 @@ describe("freshen.ts: freshenRepo", () => {
     ran.push(...(existsSync(`${repo}/.git/ran`) ? readFileSync(`${repo}/.git/ran`, "utf8").trim().split("\n") : []));
     expect(ran).toEqual(["ran"]);
     expect(loadRegistry(repoName)[0]!.treeMayBeInconsistent).toBeUndefined();
+  });
+
+  test("a golden refresh whose registry write drops keeps its incidents", async () => {
+    saveRegistry(repoName, [
+      { name: "golden", path: repo, kind: "golden", state: "on-deck", branch: "main", createdAt: new Date().toISOString() },
+    ]);
+    for (let i = 0; i < 3; i++) recordPoolFailure(repoName, GOLDEN_SUBJECT, "a setup step failed");
+    const patch = spyOn(patchModule, "patchTree").mockReturnValue(false);
+    try {
+      await freshenRepo({ repoName, repoPath: repo, emit: () => {}, log: fakeLog() }, { only: "golden" });
+    } finally {
+      patch.mockRestore();
+    }
+    expect(poolProblems(repoName)).toMatchObject([{ failures: 3 }]);
   });
 
   test("a member carrying the doubt does not rerun steps its diff skips", async () => {

@@ -326,7 +326,7 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
   // changedSince read clean after approval and skip team steps that never
   // ran, as create already avoids.
   const newStamp = toRun.length > 0 && !held ? await headSha(rec.path) : null;
-  patchTree(repoName, rec.path, (r) => {
+  const wrote = patchTree(repoName, rec.path, (r) => {
     r.readyAt = new Date().toISOString();
     r.retryFailures = 0;
     delete r.nextRetryAt;
@@ -339,7 +339,9 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
   });
   // A held ladder ran only the implicit install, so a team step that failed
   // before has not been shown to pass.
-  if (!held) {
+  // An incident clears only once the registry holds the healthy row, so
+  // triage never loses the reason while the tree still reads as unfit.
+  if (!held && wrote) {
     clearPoolFailure(repoName, treeSubject(rec.name));
     // A golden that has now run every step is built, whatever its build left recorded.
     if (rec.kind === "golden") clearPoolFailure(repoName, GOLDEN_SUBJECT);
