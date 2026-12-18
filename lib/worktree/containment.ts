@@ -146,8 +146,8 @@ export const __test__ = {
   PATCH_MEMO_MAX,
 };
 
-async function subjects(treePath: string, range: string): Promise<string[] | null> {
-  const r = await runGit(treePath, ["log", "--no-merges", "--format=%s", range]);
+async function subjects(treePath: string, range: string | string[]): Promise<string[] | null> {
+  const r = await runGit(treePath, ["log", "--no-merges", "--format=%s", ...(Array.isArray(range) ? range : [range])]);
   return r.exitCode === 0 ? r.stdout.split("\n").filter(Boolean) : null;
 }
 
@@ -162,10 +162,16 @@ async function subjects(treePath: string, range: string): Promise<string[] | nul
 export async function titlesMatchMergedMr(treePath: string, branch: string | null, mrSha: string): Promise<boolean> {
   if (!(await hasObject(treePath, mrSha))) return false;
   const defaultRef = `refs/remotes/${await remoteDefaultRef(treePath)}`;
+  // Only what the remote lacks, as unpushedCount counts it.
+  const not = [defaultRef, ...(branch && (await remoteRefExists(treePath, branch)) ? [`refs/remotes/origin/${branch}`] : [])];
   for (const tip of await droppedTips(treePath, branch)) {
+    // A merge commit carries no title of its own work to compare, and can
+    // hold a conflict resolution nothing else shows, so any one fails closed.
+    const merges = await runGit(treePath, ["rev-list", "--merges", tip, "--not", ...not]);
+    if (merges.exitCode !== 0 || merges.stdout.trim().length > 0) return false;
     const base = await runGit(treePath, ["merge-base", tip, mrSha]);
     if (base.exitCode !== 0) return false;
-    const local = await subjects(treePath, `${defaultRef}..${tip}`);
+    const local = await subjects(treePath, [tip, "--not", ...not]);
     const merged = await subjects(treePath, `${base.stdout.trim()}..${mrSha}`);
     if (!local || !merged || local.length === 0) return false;
     const titles = new Set(merged);

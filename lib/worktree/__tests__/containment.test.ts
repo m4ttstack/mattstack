@@ -353,6 +353,18 @@ describe("titlesMatchMergedMr", () => {
     expect(await titlesMatchMergedMr(repo, "feat", mrSha)).toBe(false);
   });
 
+  test("a local merge commit fails closed", async () => {
+    sh(`git ${GIT_ID} merge -q --no-ff -m "sync main" origin/main`, repo);
+    expect(await titlesMatchMergedMr(repo, "feat", mrSha)).toBe(false);
+  });
+
+  test("commits already on the remote branch are left out of the comparison", async () => {
+    commit(repo, "pushed.txt", "already pushed\n");
+    sh("git push -q origin feat", repo);
+    commit(repo, "a.txt", "another draft of a\n");
+    expect(await titlesMatchMergedMr(repo, "feat", mrSha)).toBe(true);
+  });
+
   test("a merged head that is not local never matches, and nothing is fetched", async () => {
     sh("git checkout -q main && git branch -D -q reworked && git reflog expire --expire=now --all && git gc -q --prune=now", repo);
     sh("git checkout -q feat", repo);

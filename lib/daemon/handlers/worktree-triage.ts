@@ -132,7 +132,7 @@ function warmCommit(treePath: string, sha: string, log: Logger): void {
   if (until !== undefined && until > Date.now()) return;
   if (warming.size >= WARM_MAX) warming.delete(warming.keys().next().value!);
   warming.set(sha, Date.now() + WARM_RETRY_MS);
-  void runGitOrigin(treePath, ["fetch", "--no-tags", "-q", "origin", sha], { timeoutMs: 60_000 })
+  void runGitOrigin(treePath, ["fetch", "--no-tags", "--no-write-fetch-head", "-q", "origin", sha], { timeoutMs: 60_000 })
     .then((r) => { if (r.exitCode !== 0) log.debug({ sha, code: r.exitCode }, "worktree:triage: could not fetch a merged MR's head"); })
     .catch((err) => log.warn({ err, sha }, "worktree:triage: fetching a merged MR's head threw"));
 }

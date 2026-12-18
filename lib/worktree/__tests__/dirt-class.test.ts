@@ -43,6 +43,18 @@ describe("classifyDirtForTriage", () => {
     expect((await classifyDirtForTriage(tree, DEFAULT_JUNK_GLOBS, ["*.code-workspace"])).kind).toBe("real");
   });
 
+  test("a rename away from a tracked file is real, though only the throwaway name is new", async () => {
+    sh("git mv src.ts scratch.code-workspace", tree);
+    expect((await classifyDirtForTriage(tree, DEFAULT_JUNK_GLOBS, ["*.code-workspace"])).kind).toBe("real");
+  });
+
+  test("a staged change whose working copy is back at HEAD is real", async () => {
+    writeFileSync(join(tree, "src.ts"), "export const staged = 1\n");
+    sh("git add src.ts", tree);
+    writeFileSync(join(tree, "src.ts"), "export {}\n");
+    expect((await classifyDirtForTriage(tree, DEFAULT_JUNK_GLOBS)).kind).toBe("real");
+  });
+
   test("a clean tree is none", async () => {
     expect((await classifyDirtForTriage(tree, DEFAULT_JUNK_GLOBS)).kind).toBe("none");
   });

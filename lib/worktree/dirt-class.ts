@@ -35,7 +35,12 @@ async function lines0(cwd: string, args: string[]): Promise<string[] | null> {
 }
 
 export async function classifyDirtForTriage(treePath: string, junkGlobs: string[], throwawayGlobs: string[] = []): Promise<DirtClass> {
-  const tracked = await lines0(treePath, ["diff", "--name-only", "HEAD"]);
+  // Both sides of a rename count as changed, and the index is read on its own:
+  // a staged change whose working copy is back at HEAD shows in neither diff
+  // against the working tree.
+  const unstaged = await lines0(treePath, ["diff", "--no-renames", "--name-only", "HEAD"]);
+  const staged = await lines0(treePath, ["diff", "--cached", "--no-renames", "--name-only", "HEAD"]);
+  const tracked = unstaged && staged ? [...new Set([...unstaged, ...staged])] : null;
   const untracked = await lines0(treePath, ["ls-files", "--others", "--exclude-standard"]);
   if (tracked === null || untracked === null) return { kind: "real", files: ["<status-failed>"], discardable: [] };
   const files = [...tracked, ...untracked];
