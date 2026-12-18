@@ -129,7 +129,7 @@ async function runCreate(
       { repo: repoName, tree: name, failedStep, output: outputTail(output, MAX_LOGGED_OUTPUT) },
       "worktree create failed",
     );
-    await scrapTree(deps, rec, { deleteBranch: branchCreated });
+    await scrapTree(deps, rec, { deleteBranch: branchCreated, ownRegistration: branchCreated });
     return { ok: false, error: "create-failed", failedStep, output };
   };
 
@@ -225,21 +225,23 @@ function looksLikeWorktreeDir(path: string): boolean {
 
 /** Whether git has this tree registered with a lock (`git worktree lock`); null when git can't say. */
 async function lockedByGit(repoPath: string, treePath: string): Promise<boolean | null> {
-  const r = await runGit(repoPath, ["worktree", "list", "--porcelain"]);
+  // -z, so a path holding a newline still parses as one field.
+  const r = await runGit(repoPath, ["worktree", "list", "--porcelain", "-z"]);
   if (r.exitCode !== 0) return null;
   // git prints the resolved path; the registry may hold an unresolved one.
   let real = treePath;
   try { real = realpathSync(treePath); } catch { /* gone: git still prints the path it was added at */ }
   const names = new Set([`worktree ${treePath}`, `worktree ${real}`]);
-  const entry = r.stdout.split("\n\n").find((block) => names.has(block.split("\n")[0]!));
-  return entry ? entry.split("\n").some((l) => l === "locked" || l.startsWith("locked ")) : false;
+  const entry = r.stdout.split("\0\0").find((record) => names.has(record.split("\0")[0]!));
+  return entry ? entry.split("\0").some((f) => f === "locked" || f.startsWith("locked ")) : false;
 }
 
 /** True once the tree's row is gone; false when the scrap refused or deferred. */
 export async function scrapTree(
   deps: CreateDeps,
   rec: TreeRecord,
-  opts: { deleteBranch?: boolean } = {},
+  /** ownRegistration: this attempt's own `git worktree add` made the registration, so git's lock on it is rt's. */
+  opts: { deleteBranch?: boolean; ownRegistration?: boolean } = {},
 ): Promise<boolean> {
   if (existsSync(rec.path) && !looksLikeWorktreeDir(rec.path)) {
     deps.log.warn(
@@ -249,11 +251,11 @@ export async function scrapTree(
     return false;
   }
 
-  // A lock on a finished tree is a person's or a tool's "leave this alone"; a
-  // prune honours it, so a scrap does too. A half-built tree is rt's own, and
-  // git locks a tree itself while adding it, so a mid-create scrap always goes.
-  const creating = rec.state === "creating";
-  const locked = creating ? false : await lockedByGit(deps.repoPath, rec.path);
+  // A lock is a person's or a tool's "leave this alone"; a prune honours it,
+  // so a scrap does too. Only a registration this attempt's own add made is
+  // rt's to unlock: git locks a tree itself while adding it.
+  const own = opts.ownRegistration === true;
+  const locked = own ? false : await lockedByGit(deps.repoPath, rec.path);
   if (locked !== false) {
     deps.log.warn({ repo: deps.repoName, tree: rec.name, path: rec.path, locked }, "worktree scrap: git has the tree locked, or could not say; leaving it");
     return false;
@@ -278,12 +280,14 @@ export async function scrapTree(
   // run, and only while every pool root reads: a repo-wide prune would also
   // drop the registration of a tree whose mount is unreadable right now.
   // Every step below runs on best effort.
-  const force = creating ? ["--force", "--force"] : ["--force"];
+  const force = own ? ["--force", "--force"] : ["--force"];
   const removed = await runGit(deps.repoPath, ["worktree", "remove", ...force, rec.path]);
   if (removed.exitCode !== 0 && poolRootsReadable(loadRegistry(deps.repoName))) await runGit(deps.repoPath, ["worktree", "prune"]);
   if (rec.branch && opts.deleteBranch) {
     const del = await runGit(deps.repoPath, ["branch", "-D", rec.branch]);
-    if (del.exitCode !== 0 && (await runGit(deps.repoPath, ["rev-parse", "--verify", "-q", `refs/heads/${rec.branch}`])).exitCode === 0) {
+    // Only rev-parse's exit 1 says the branch is gone; any other failure is git
+    // unable to answer.
+    if (del.exitCode !== 0 && (await runGit(deps.repoPath, ["rev-parse", "--verify", "-q", `refs/heads/${rec.branch}`])).exitCode !== 1) {
       // Kept with its row, so the scrap retries rather than strand a fixed
       // branch name (the golden's) that a later build would trip on.
       deps.log.warn({ repo: deps.repoName, tree: rec.name, branch: rec.branch, output: del.stderr.trim() }, "worktree scrap: could not delete the tree's branch; keeping its row to retry");

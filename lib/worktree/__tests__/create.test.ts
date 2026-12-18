@@ -1,5 +1,5 @@
 import { describe, test, expect, beforeEach } from "bun:test";
-import { execSync } from "child_process";
+import { execFileSync, execSync } from "child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
@@ -388,10 +388,33 @@ describe("scrapTree", () => {
     };
     saveRegistry(repoName, [rec]);
 
-    await scrapTree(makeDeps(repoName, repo, events), rec);
+    await scrapTree(makeDeps(repoName, repo, events), rec, { ownRegistration: true });
 
     expect(existsSync(path)).toBe(false);
     expect(loadRegistry(repoName).length).toBe(0);
+  });
+
+  test("a locked tree is found even when its path holds a newline", async () => {
+    const path = join(repo, ".worktrees", "two\nlines");
+    execFileSync("git", ["-C", repo, "worktree", "add", "-q", "-b", "on-deck/two", path], { stdio: "pipe" });
+    execFileSync("git", ["-C", repo, "worktree", "lock", path], { stdio: "pipe" });
+    const rec: TreeRecord = { name: "two", path, kind: "ephemeral", state: "on-deck", branch: "on-deck/two", createdAt: new Date().toISOString() };
+    saveRegistry(repoName, [rec]);
+
+    expect(await scrapTree(makeDeps(repoName, repo, events), rec, { deleteBranch: true })).toBe(false);
+    expect(existsSync(path)).toBe(true);
+  });
+
+  test("a creating row whose locked registration this attempt did not make is left alone", async () => {
+    const path = join(repo, ".worktrees", "foreign");
+    execSync(`git -C ${repo} worktree add -q -b on-deck/foreign ${path} && git -C ${repo} worktree lock ${path}`, { shell: "/bin/zsh", stdio: "pipe" });
+    const rec: TreeRecord = { name: "foreign", path, kind: "ephemeral", state: "creating", branch: "on-deck/foreign", createdAt: new Date().toISOString() };
+    saveRegistry(repoName, [rec]);
+
+    expect(await scrapTree(makeDeps(repoName, repo, events), rec, { deleteBranch: true })).toBe(false);
+
+    expect(existsSync(path)).toBe(true);
+    expect(loadRegistry(repoName)).toEqual([rec]);
   });
 
   test("refuses to trash a path with no .git entry (a desynced registry row)", async () => {

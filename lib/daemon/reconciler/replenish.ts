@@ -254,9 +254,8 @@ export async function replenishAndShrink(
           scrapTree({ repoName, repoPath, emit, log }, golden, { deleteBranch: isRtOwnedBranch(golden.branch) }),
         ),
       );
-      if (result !== "busy") {
-        log.info({ repo: repoName }, "replenish: onDeck is 0; scrapped the golden");
-      }
+      if (result === true) log.info({ repo: repoName }, "replenish: onDeck is 0; scrapped the golden");
+      else if (result === false) log.warn({ repo: repoName }, "replenish: onDeck is 0, but the golden could not be scrapped yet; the next pass retries");
     }
     return;
   }
