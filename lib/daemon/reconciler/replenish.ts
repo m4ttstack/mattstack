@@ -14,6 +14,7 @@ import {
   loadRegistry,
   type TreeRecord,
 } from "../../worktree/registry.ts";
+import { headSha, remoteDefaultRef, runGit } from "../../worktree/git-async.ts";
 import { withTreeLock } from "../../worktree/locks.ts";
 import { createTree, scrapTree, type CreateDeps, type CreateResult } from "../../worktree/create.ts";
 import { hydrateTree, type CloneRunner, type HydrateResult } from "../../worktree/hydrate.ts";
@@ -269,6 +270,8 @@ export async function replenishAndShrink(
     return volumeOk;
   };
 
+  await scrapStrandedSpares(deps);
+
   let { ready, totalUnclaimed } = poolCounts(repoName);
   let budget = Math.max(0, onDeck - totalUnclaimed);
   while (budget > 0 && ready < onDeck && totalUnclaimed < onDeck) {
@@ -362,6 +365,40 @@ export async function replenishAndShrink(
   }
 
   await ensureGolden(deps, backoff, cfg.root);
+}
+
+/** Exit 1 is git's "not an ancestor"; any other exit is git failing to answer, never a reason to scrap. */
+async function onLostHistory(rec: TreeRecord): Promise<boolean> {
+  const defaultRef = `refs/remotes/${await remoteDefaultRef(rec.path)}`;
+  return (await runGit(rec.path, ["merge-base", "--is-ancestor", "HEAD", defaultRef])).exitCode === 1;
+}
+
+/**
+ * A spare tree (on deck, or the golden) on history its default branch no
+ * longer has, after a force-push or a history rewrite upstream, can never
+ * fast-forward again. It holds nobody's work, so it is scrapped and this
+ * pass builds a fresh one in its place. Create lock, then tree lock, the
+ * order every other scrap takes: the create lock keeps a hydrate from
+ * copying a golden mid-scrap, the tree lock keeps a claim out.
+ */
+async function scrapStrandedSpares(deps: FreshenDeps): Promise<void> {
+  const { repoName, repoPath, emit, log } = deps;
+  const spare = (t: TreeRecord) => t.kind === "golden" || (t.kind === "ephemeral" && t.state === "on-deck");
+  for (const rec of loadRegistry(repoName).filter(spare)) {
+    if (!existsSync(rec.path) || !(await onLostHistory(rec))) continue;
+    await withCreateLock(repoPath, () =>
+      withTreeLock(rec.path, async () => {
+        const fresh = findByPath(loadRegistry(repoName), rec.path);
+        if (!fresh || !spare(fresh) || fresh.kind !== rec.kind || !(await onLostHistory(fresh))) return;
+        const oldHead = await headSha(fresh.path);
+        await scrapTree({ repoName, repoPath, emit, log }, fresh, { deleteBranch: isRtOwnedBranch(fresh.branch) });
+        log.warn(
+          { repo: repoName, tree: fresh.name, oldHead },
+          "replenish: scrapped a spare tree on history its default branch no longer has; a fresh one replaces it",
+        );
+      }),
+    );
+  }
 }
 
 /**

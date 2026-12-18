@@ -53,11 +53,6 @@ export interface TreeRecord {
   // alongside retryFailures/nextRetryAt on the next successful freshen.
   // chooseCreateMode is the only reader: it is what "fit to clone from" means.
   treeMayBeInconsistent?: boolean;
-  // A spare tree found on history its default branch no longer has is owed a
-  // fresh start: a reset, a clean and every setup step. Saved before the
-  // reset and cleared only by a fully successful freshen, so a failure or a
-  // stop partway through leaves the debt for the next pass.
-  startOverPending?: boolean;
   missCount?: number; // consecutive reconcile passes the path was absent from git ground truth (S063 hold)
   kept?: KeepRecord;
   leaving?: { why: string; since: string }; // the tree's session was asked to leave; since is ISO

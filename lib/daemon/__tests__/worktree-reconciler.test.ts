@@ -11,6 +11,7 @@ import { closeStateDb, listKvValues, setKvValue } from "../../state/index.ts";
 import { composeKey } from "../../state/branch-cache.ts";
 import { goldenRoot, machineSettingsPath, rtDir } from "../../rt-paths.ts";
 import { deriveRepoIdentity, parseIdentity } from "../../settings/identity.ts";
+import { patchTree } from "../../worktree/patch.ts";
 import { findByPath, loadRegistry, saveRegistry, type TreeRecord } from "../../worktree/registry.ts";
 import * as gitAsync from "../../worktree/git-async.ts";
 import {
@@ -1568,6 +1569,45 @@ describe("replenish / shrink", () => {
     repo = makeRepo();
     addBareOrigin(repo);
   });
+
+  test("a spare tree on history the default branch no longer has is scrapped and rebuilt; a claimed tree is left alone", async () => {
+    await declareWorktrees(repo, repoName, { onDeck: 2, root: join(repo, ".worktrees") });
+    const deps = { repoName, repoPath: repo, emit: () => {}, log: fakeLog(), findRunningRun: () => ({ kind: "none" as const }) };
+    await __test__.replenishAndShrink(deps, new Map(), fakeAppConfig());
+    const built = loadRegistry(repoName);
+    const golden = built.find((t) => t.kind === "golden")!;
+    const [member, claimed] = built.filter((t) => t.kind === "ephemeral");
+    expect(golden && member && claimed).toBeTruthy();
+    patchTree(repoName, claimed!.path, (r) => { r.state = "claimed"; });
+    for (const t of [golden, member!, claimed!]) sh(`git ${GIT_ID} commit -q --allow-empty -m "history the rewrite dropped"`, t.path);
+    const upstream = pushFile(cloneOrigin(repo), "rewritten.txt", "new history\n");
+    sh("git fetch -q origin", repo);
+
+    await __test__.replenishAndShrink(deps, new Map(), fakeAppConfig());
+
+    const after = loadRegistry(repoName);
+    const spares = after.filter((t) => t.kind === "golden" || t.state === "on-deck");
+    expect(spares.map((t) => t.kind).sort()).toEqual(["ephemeral", "ephemeral", "golden"]);
+    for (const t of spares) {
+      expect(execSync("git rev-parse HEAD", { cwd: t.path, encoding: "utf8" }).trim()).toBe(upstream);
+    }
+    const stillClaimed = after.find((t) => t.path === claimed!.path)!;
+    expect(stillClaimed.state).toBe("claimed");
+    expect(execSync("git log -1 --format=%s", { cwd: claimed!.path, encoding: "utf8" }).trim()).toBe("history the rewrite dropped");
+  }, 120_000);
+
+  test("a spare tree is not scrapped when git cannot answer", async () => {
+    await declareWorktrees(repo, repoName, { onDeck: 1, root: join(repo, ".worktrees") });
+    const deps = { repoName, repoPath: repo, emit: () => {}, log: fakeLog(), findRunningRun: () => ({ kind: "none" as const }) };
+    await __test__.replenishAndShrink(deps, new Map(), fakeAppConfig());
+    const before = loadRegistry(repoName).filter((t) => t.kind === "ephemeral");
+    sh("git update-ref -d refs/remotes/origin/main", repo);
+    sh("git remote set-head origin -d 2>/dev/null; true", repo);
+
+    await __test__.replenishAndShrink(deps, new Map(), fakeAppConfig());
+
+    expect(loadRegistry(repoName).filter((t) => t.kind === "ephemeral").map((t) => t.createdAt)).toEqual(before.map((t) => t.createdAt));
+  }, 120_000);
 
   test("S077: a team onDeck above the ceiling is clamped to WORKTREE_ONDECK_CEILING", async () => {
     await declareWorktrees(repo, repoName, {
