@@ -10,6 +10,7 @@ import { closeStateDb } from "../../../state/index.ts";
 import { createTree } from "../../../worktree/create.ts";
 import { headSha } from "../../../worktree/git-async.ts";
 import * as worktreeConfig from "../../../worktree/config.ts";
+import * as ready from "../../../worktree/ready.ts";
 import * as patchModule from "../../../worktree/patch.ts";
 import * as gitAsync from "../../../worktree/git-async.ts";
 import { GOLDEN_SUBJECT, poolProblems, recordPoolFailure, treeSubject } from "../../../worktree/pool-health.ts";
@@ -282,6 +283,42 @@ describe("freshen.ts: freshenRepo", () => {
     ran.push(...(existsSync(`${repo}/.git/ran`) ? readFileSync(`${repo}/.git/ran`, "utf8").trim().split("\n") : []));
     expect(ran).toEqual(["ran"]);
     expect(loadRegistry(repoName)[0]!.treeMayBeInconsistent).toBeUndefined();
+  });
+
+  test("a doubtful golden reruns a step whose only file was deleted since its stamp", async () => {
+    writeFileSync(join(repo, "gone.txt"), "x");
+    sh(`git add gone.txt && git ${GIT_ID} commit -qm add`, repo);
+    const readyStamp = execSync(`git -C ${repo} rev-parse HEAD`, { encoding: "utf8" }).trim();
+    sh(`git rm -q gone.txt && git ${GIT_ID} commit -qm remove && git push -q origin HEAD`, repo);
+    saveRegistry(repoName, [
+      { name: "golden", path: repo, kind: "golden", state: "on-deck", branch: "main", createdAt: new Date().toISOString(), readyStamp, treeMayBeInconsistent: true },
+    ]);
+    const gate = spyOn(worktreeConfig, "evaluateReadyGate").mockResolvedValue({ steps: [{ run: `echo ran >> ${repo}/.git/ran`, when: "changed:gone.txt" }], held: false } as never);
+    try {
+      await freshenRepo({ repoName, repoPath: repo, emit: () => {}, log: fakeLog() }, { only: "golden" });
+    } finally {
+      gate.mockRestore();
+    }
+    expect(existsSync(`${repo}/.git/ran`)).toBe(true);
+  });
+
+  test("a doubtful golden whose files git cannot list runs nothing and keeps the doubt", async () => {
+    const readyStamp = execSync(`git -C ${repo} rev-parse HEAD`, { encoding: "utf8" }).trim();
+    saveRegistry(repoName, [
+      { name: "golden", path: repo, kind: "golden", state: "on-deck", branch: "main", createdAt: new Date().toISOString(), readyStamp, treeMayBeInconsistent: true },
+    ]);
+    for (let i = 0; i < 3; i++) recordPoolFailure(repoName, GOLDEN_SUBJECT, "a setup step failed");
+    const gate = spyOn(worktreeConfig, "evaluateReadyGate").mockResolvedValue({ steps: [{ run: `echo created >> ${repo}/.git/ran` }], held: false } as never);
+    const listed = spyOn(ready, "trackedFiles").mockResolvedValue(null);
+    try {
+      await freshenRepo({ repoName, repoPath: repo, emit: () => {}, log: fakeLog() }, { only: "golden" });
+    } finally {
+      listed.mockRestore();
+      gate.mockRestore();
+    }
+    expect(existsSync(`${repo}/.git/ran`)).toBe(false);
+    expect(loadRegistry(repoName)[0]!.treeMayBeInconsistent).toBe(true);
+    expect(poolProblems(repoName)).toMatchObject([{ failures: 3 }]);
   });
 
   test("a golden run whose commit git cannot name keeps the doubt and its incidents", async () => {

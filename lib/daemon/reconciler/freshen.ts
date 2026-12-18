@@ -302,14 +302,20 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
   }
   // A golden that may not match its stamp reruns every step tied to files
   // once it can, so only a run that stamps it clears the doubt: every tracked
-  // file counts as changed. Steps with no `when` run at create only and may
-  // not repeat on an existing tree. Only a golden's flag is read.
+  // file counts as changed, and so does every path the diff names, since a
+  // deleted one is tracked no more. Steps with no `when` run at create only
+  // and may not repeat on an existing tree. Only a golden's flag is read.
   const rerunAll = rec.kind === "golden" && rec.treeMayBeInconsistent === true && !held;
-  const changed = !rec.readyStamp
-    ? null
-    : rerunAll
-      ? await trackedFiles(rec.path)
-      : await changedSince(rec.path, rec.readyStamp);
+  let changed = rec.readyStamp ? await changedSince(rec.path, rec.readyStamp) : null;
+  if (changed && rerunAll) {
+    const tracked = await trackedFiles(rec.path);
+    if (!tracked) {
+      log.warn(fields, "freshen: could not list the golden's tracked files; running no steps until the next pass");
+      fail(true, "could not list its files");
+      return false;
+    }
+    changed = [...new Set([...tracked, ...changed])];
+  }
   const toRun = stepsToRun(readySteps, changed);
 
   const readyResult = await runReadySteps(rec.path, toRun);
