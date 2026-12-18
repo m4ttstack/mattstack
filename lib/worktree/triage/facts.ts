@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync } from "fs";
+import { existsSync, lstatSync, readFileSync, statSync } from "fs";
 import { join, resolve } from "path";
 import type { RunningRunScan } from "../../runs/store.ts";
 import { composeKey } from "../../state/branch-cache.ts";
@@ -109,6 +109,7 @@ export async function collectFacts(repo: string, repoPath: string, rec: TreeReco
   }
   const cfg = await loadWorktreeRepoConfig(repo, repoPath);
   const dirt = await classifyDirtForTriage(rec.path, cfg.junk, cfg.throwaway);
+  const dirtContent = dirt.files.length > 0 ? await dirtStamp(rec.path, dirt.files) : "";
   const fetch = deps.fetch ? (sha: string) => deps.fetch!(rec.path, sha) : undefined;
   const containment = await containmentOf(rec.path, rec.branch, mrRaw ? { state: mrRaw.state, sha: mrRaw.sha } : null, fetch);
   const remoteBranchExists = rec.branch ? await remoteRefExists(rec.path, rec.branch) : false;
@@ -120,7 +121,7 @@ export async function collectFacts(repo: string, repoPath: string, rec: TreeReco
     : false;
   return {
     repo, tree: rec.name, path: rec.path, branch: rec.branch, broken: null, mr, ticket, remoteBranchExists, ahead, unpushed, containment, dirt,
-    fingerprint: { headSha: (await headSha(rec.path)) ?? "", dirtHash: dirtHash(dirt.files), mrState: mr?.state ?? null },
+    fingerprint: { headSha: (await headSha(rec.path)) ?? "", dirtHash: dirtHash(dirt.files, dirtContent), mrState: mr?.state ?? null },
     kept: rec.kept ?? null, hold: holdOf(rec, deps), olderDrafts,
   };
 }
@@ -151,4 +152,22 @@ export async function triageRepo(repo: string, repoPath: string, deps: TriageDep
     }
   }
   return rows;
+}
+
+/**
+ * The staged blob of every changed path, then each dirty file's size and
+ * change time: what the approval saw, without reading file contents.
+ */
+async function dirtStamp(treePath: string, files: string[]): Promise<string> {
+  const staged = await runGit(treePath, ["diff", "--cached", "--raw", "--no-renames", "-z", "HEAD"]);
+  const parts = [staged.exitCode === 0 ? staged.stdout : `staged-unreadable:${Date.now()}`];
+  for (const f of [...files].sort()) {
+    try {
+      const st = lstatSync(join(treePath, f));
+      parts.push(`${f}\0${st.size}\0${st.mtimeMs}\0${st.ctimeMs}\0${st.ino}`);
+    } catch {
+      parts.push(`${f}\0-`);
+    }
+  }
+  return parts.join("\0");
 }

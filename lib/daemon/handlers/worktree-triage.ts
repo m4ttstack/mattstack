@@ -167,8 +167,12 @@ export function createWorktreeTriageHandlers(
     return rec ? { repo: hit[0], repoPath: hit[1], rec } : { error: "tree-unknown" };
   };
 
-  const freshRow = async (repo: string, repoPath: string, rec: TreeRecord): Promise<TriageRow> =>
-    triageRow(await collectFacts(repo, repoPath, rec, deps()));
+  // A dispose reads the row with no warm fetch: the fetch runs inside the
+  // tree, and the dispose's own process check would then refuse "in-use".
+  const freshRow = async (repo: string, repoPath: string, rec: TreeRecord, warm = true): Promise<TriageRow> => {
+    const d = deps();
+    return triageRow(await collectFacts(repo, repoPath, rec, warm ? d : { ...d, warm: undefined }));
+  };
 
   return {
     "worktree:triage": async (payload: any) => {
@@ -205,7 +209,7 @@ export function createWorktreeTriageHandlers(
       const out = await withTreeLock(r.rec.path, async () => {
         const rec = findTree(r.repo, r.rec.name);
         if (!rec || rec.path !== r.rec.path) return fail("changed");
-        const row = await freshRow(r.repo, r.repoPath, rec);
+        const row = await freshRow(r.repo, r.repoPath, rec, false);
         if (!fingerprintMatches(row, payload.fingerprint)) return fail("changed");
         const plan = disposePlan(row, payload.discard, payload.confirmOnlyCopy);
         if ("error" in plan) return fail(plan.error);
@@ -225,7 +229,7 @@ export function createWorktreeTriageHandlers(
         // (a staged edit from outside the tree), so it is read once more last.
         const lastCheck = plan.acceptDirty && !plan.force
           ? async () => {
-            const again = await freshRow(r.repo, r.repoPath, rec);
+            const again = await freshRow(r.repo, r.repoPath, rec, false);
             return again.dirt.kind === row.dirt.kind && fingerprintMatches(again, payload.fingerprint) ? null : "changed";
           }
           : undefined;
@@ -268,8 +272,18 @@ export function createWorktreeTriageHandlers(
         if (payload.commitDirty === true && row.dirt.files.length > 0) {
           // Classifier paths are verbatim (NUL-split), so they must never be
           // read back as pathspec magic or globs.
-          const add = await runGit(r.rec.path, ["--literal-pathspecs", "add", "-A", "--", ...row.dirt.files]);
-          if (add.exitCode !== 0) return fail(`commit-failed:${add.stderr.trim()}`);
+          // Only a path whose working copy differs from HEAD is staged from it;
+          // a staged-only change (its working copy back at HEAD) is committed
+          // as staged, never replaced by the working copy.
+          const unstaged = await runGit(r.rec.path, ["diff", "--name-only", "--no-renames", "-z", "HEAD"]);
+          const untracked = await runGit(r.rec.path, ["ls-files", "--others", "--exclude-standard", "-z"]);
+          if (unstaged.exitCode !== 0 || untracked.exitCode !== 0) return fail("commit-failed:could not read the tree's changes");
+          const pending = new Set([...unstaged.stdout.split("\0"), ...untracked.stdout.split("\0")].filter(Boolean));
+          const toAdd = row.dirt.files.filter((f) => pending.has(f));
+          if (toAdd.length > 0) {
+            const add = await runGit(r.rec.path, ["--literal-pathspecs", "add", "-A", "--", ...toAdd]);
+            if (add.exitCode !== 0) return fail(`commit-failed:${add.stderr.trim()}`);
+          }
           const msg = typeof payload.message === "string" && payload.message.trim()
             ? payload.message.trim()
             : `commit ${row.dirt.files.length} leftover file(s) before cleanup`;

@@ -284,6 +284,43 @@ describe("triage action verbs", () => {
     expect(sh(`git show --name-only --format= HEAD`, rec.path).split("\n").sort()).toEqual(["a b.ts", "mike2.txt"]);
   });
 
+  test("push-branch commitDirty commits a staged-only change as staged", async () => {
+    const rec = stuck("mike3", { push: false });
+    sh(`git config user.email t@t && git config user.name t`, rec.path);
+    const before = readFileSync(join(rec.path, "mike3.txt"), "utf8");
+    writeFileSync(join(rec.path, "mike3.txt"), "staged only\n");
+    sh("git add mike3.txt", rec.path);
+    writeFileSync(join(rec.path, "mike3.txt"), before);
+    writeFileSync(join(rec.path, "other.ts"), "x");
+    const r = await rowFor("mike3");
+    const res = await handlers["worktree:push-branch"]({ repoName, tree: "mike3", fingerprint: r.fingerprint, commitDirty: true, message: "keep leftovers" });
+    expect(res.ok).toBe(true);
+    expect(sh(`git show HEAD:mike3.txt`, rec.path)).toBe("staged only");
+    expect(sh(`git show --name-only --format= HEAD`, rec.path).split("\n").sort()).toEqual(["mike3.txt", "other.ts"]);
+  });
+
+  test("an edit to a file that was already dirty changes the fingerprint", async () => {
+    const rec = stuck("hotel3");
+    mkdirSync(join(rec.path, ".visual"));
+    writeFileSync(join(rec.path, ".visual", "a.png"), "x");
+    const r = await rowFor("hotel3");
+    await Bun.sleep(5);
+    writeFileSync(join(rec.path, ".visual", "a.png"), "replaced with more");
+    const res = await handlers["worktree:triage-dispose"]({ repoName, tree: "hotel3", fingerprint: r.fingerprint, discard: "classified" });
+    expect(res).toEqual({ ok: false, error: "changed" });
+    expect(existsSync(rec.path)).toBe(true);
+  });
+
+  test("a staged replacement under the same name changes the fingerprint", async () => {
+    const rec = stuck("hotel4");
+    writeFileSync(join(rec.path, "hotel4.txt"), "first\n");
+    sh("git add hotel4.txt", rec.path);
+    const r = await rowFor("hotel4");
+    const blob = sh("git hash-object -w --stdin <<< 'second'", rec.path);
+    sh(`git update-index --cacheinfo 100644,${blob},hotel4.txt`, rec.path);
+    expect((await rowFor("hotel4")).fingerprint.dirtHash).not.toBe(r.fingerprint.dirtHash);
+  });
+
   test("triage-diff shows untracked file content and caps long files", async () => {
     const rec = stuck("november");
     writeFileSync(join(rec.path, "long.ts"), Array.from({ length: 900 }, (_, i) => `line ${i}`).join("\n"));
