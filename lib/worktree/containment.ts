@@ -148,7 +148,8 @@ export const __test__ = {
 
 async function subjects(treePath: string, range: string | string[]): Promise<string[] | null> {
   const r = await runGit(treePath, ["log", "--no-merges", "--format=%s", ...(Array.isArray(range) ? range : [range])]);
-  return r.exitCode === 0 ? r.stdout.split("\n").filter(Boolean) : null;
+  // Only the final newline's empty tail goes: an empty subject is kept, and matches nothing.
+  return r.exitCode === 0 ? (r.stdout === "" ? [] : r.stdout.replace(/\n$/, "").split("\n")) : null;
 }
 
 /**
@@ -175,7 +176,7 @@ export async function titlesMatchMergedMr(treePath: string, branch: string | nul
     const merged = await subjects(treePath, `${base.stdout.trim()}..${mrSha}`);
     if (!local || !merged || local.length === 0) return false;
     const titles = new Set(merged);
-    if (!local.every((s) => titles.has(s))) return false;
+    if (!local.every((s) => s !== "" && titles.has(s))) return false;
   }
   return true;
 }

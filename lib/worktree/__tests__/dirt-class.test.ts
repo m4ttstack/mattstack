@@ -91,6 +91,13 @@ describe("classifyDirtForTriage", () => {
     expect(d.discardable).toEqual(["bun.lock"]);
   });
 
+  test("a staged range change behind a version-only working copy is real", async () => {
+    writeFileSync(join(tree, "bun.lock"), LOCK.replace("^3.3.1", "^3.4.0"));
+    sh("git add bun.lock", tree);
+    writeFileSync(join(tree, "bun.lock"), LOCK.replace('"version": "0.28.0"', '"version": "0.29.0"'));
+    expect((await classifyDirtForTriage(tree, DEFAULT_JUNK_GLOBS)).kind).toBe("real");
+  });
+
   test("a bun.lock that changes a dependency range is real", async () => {
     writeFileSync(join(tree, "bun.lock"), LOCK.replace("^3.3.1", "^3.4.0"));
     expect((await classifyDirtForTriage(tree, DEFAULT_JUNK_GLOBS)).kind).toBe("real");

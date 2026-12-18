@@ -353,6 +353,12 @@ describe("titlesMatchMergedMr", () => {
     expect(await titlesMatchMergedMr(repo, "feat", mrSha)).toBe(false);
   });
 
+  test("a commit with an empty message matches nothing", async () => {
+    writeFileSync(join(repo, "e.txt"), "no message\n");
+    sh(`git add -A && git ${GIT_ID} commit -q --allow-empty-message -m ""`, repo);
+    expect(await titlesMatchMergedMr(repo, "feat", mrSha)).toBe(false);
+  });
+
   test("a local merge commit fails closed", async () => {
     sh(`git ${GIT_ID} merge -q --no-ff -m "sync main" origin/main`, repo);
     expect(await titlesMatchMergedMr(repo, "feat", mrSha)).toBe(false);

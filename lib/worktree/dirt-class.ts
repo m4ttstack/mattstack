@@ -55,9 +55,14 @@ export async function classifyDirtForTriage(treePath: string, junkGlobs: string[
   if (kept.length === 0) return { kind: "junk", files, discardable: [...thrown, ...junk] };
 
   if (!kept.every((f) => LOCKFILES.has(f))) return { kind: "real", files, discardable: [] };
+  // The index is read on its own too: a staged range change can sit behind a
+  // working copy that only bumps the version.
   for (const f of kept) {
-    const diff = await runGit(treePath, ["diff", "-U0", "HEAD", "--", f]);
-    if (diff.exitCode !== 0 || !isVersionOnlyLockDiff(diff.stdout)) return { kind: "real", files, discardable: [] };
+    for (const side of [["diff", "-U0", "HEAD"], ["diff", "--cached", "-U0", "HEAD"]]) {
+      const diff = await runGit(treePath, [...side, "--", f]);
+      if (diff.exitCode !== 0) return { kind: "real", files, discardable: [] };
+      if (diff.stdout.trim() && !isVersionOnlyLockDiff(diff.stdout)) return { kind: "real", files, discardable: [] };
+    }
   }
   return { kind: "lockfile", files, discardable: [...tracked, ...junk] };
 }

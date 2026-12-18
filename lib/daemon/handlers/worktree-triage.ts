@@ -128,10 +128,12 @@ const WARM_MAX = 256;
  * compare commit titles; the poll itself never waits on the network.
  */
 function warmCommit(treePath: string, sha: string, log: Logger): void {
-  const until = warming.get(sha);
+  // Keyed per tree, so one repo's failed fetch never holds back another's.
+  const key = `${treePath}\0${sha}`;
+  const until = warming.get(key);
   if (until !== undefined && until > Date.now()) return;
   if (warming.size >= WARM_MAX) warming.delete(warming.keys().next().value!);
-  warming.set(sha, Date.now() + WARM_RETRY_MS);
+  warming.set(key, Date.now() + WARM_RETRY_MS);
   void runGitOrigin(treePath, ["fetch", "--no-tags", "--no-write-fetch-head", "-q", "origin", sha], { timeoutMs: 60_000 })
     .then((r) => { if (r.exitCode !== 0) log.debug({ sha, code: r.exitCode }, "worktree:triage: could not fetch a merged MR's head"); })
     .catch((err) => log.warn({ err, sha }, "worktree:triage: fetching a merged MR's head threw"));
