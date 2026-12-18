@@ -193,6 +193,33 @@ describe("freshen.ts: freshenRepo", () => {
     expect(rec.readyStamp).toBe(upstream);
   });
 
+  test("a fresh start that fails partway is finished by the next pass, and the golden is no donor meanwhile", async () => {
+    await declareWorktrees(repo, repoName, { ready: [{ run: "test -f .let-setup-pass && touch .setup-ran" }] });
+    saveRegistry(repoName, [
+      { name: "golden", path: repo, kind: "golden", state: "on-deck", branch: "main", createdAt: new Date().toISOString(), readyStamp: (await headSha(repo))! },
+    ]);
+    sh(`git ${GIT_ID} commit -q --allow-empty -m "history that was rewritten away"`, repo);
+    const upstream = pushFile(cloneOrigin(repo), "feature.txt", "hi\n");
+
+    await freshenRepo({ repoName, repoPath: repo, emit: () => {}, log: fakeLog() }, { only: "golden" });
+    expect(await headSha(repo)).toBe(upstream);
+    const owed = loadRegistry(repoName)[0]!;
+    expect(owed).toMatchObject({ startOverPending: true, treeMayBeInconsistent: true });
+    expect(owed.readyStamp).toBeUndefined();
+
+    writeFileSync(join(repo, "leftover.txt"), "stray\n");
+    writeFileSync(join(repo, ".let-setup-pass"), "");
+    sh("echo .let-setup-pass >> .git/info/exclude", repo);
+    await freshenRepo({ repoName, repoPath: repo, emit: () => {}, log: fakeLog() }, { only: "golden" });
+
+    expect(existsSync(join(repo, "leftover.txt"))).toBe(false);
+    expect(existsSync(join(repo, ".setup-ran"))).toBe(true);
+    const done = loadRegistry(repoName)[0]!;
+    expect(done.startOverPending).toBeUndefined();
+    expect(done.treeMayBeInconsistent).toBeUndefined();
+    expect(done.readyStamp).toBe(upstream);
+  });
+
   test("a main clone on history the default branch lacks is never reset", async () => {
     saveRegistry(repoName, [
       { name: basename(repo), path: repo, kind: "main", branch: "main", createdAt: new Date().toISOString() },

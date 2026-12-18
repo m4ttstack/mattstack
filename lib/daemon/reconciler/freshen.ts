@@ -190,8 +190,20 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
   let startedOver = false;
   if (spareTree) {
     const behind = await runGit(rec.path, ["merge-base", "--is-ancestor", "HEAD", defaultRef]);
-    if (behind.exitCode === 1) {
+    if (behind.exitCode === 1 || rec.startOverPending) {
       const oldHead = await headSha(rec.path);
+      // Durable before any mutation: the golden stops being a donor and the
+      // setup debt survives a crash, until a full freshen pays it.
+      const marked = patchTree(repoName, rec.path, (r) => {
+        r.startOverPending = true;
+        r.treeMayBeInconsistent = true;
+        delete r.readyStamp;
+      });
+      if (!marked) {
+        log.warn(fields, "freshen: could not record a spare tree's fresh start; leaving it for the next pass");
+        fail(false);
+        return false;
+      }
       const reset = await runGit(rec.path, ["reset", "-q", "--hard", defaultRef], { timeoutMs: MUTATING_TIMEOUT_MS });
       const clean = reset.exitCode === 0 ? await runGit(rec.path, ["clean", "-fdq"], { timeoutMs: MUTATING_TIMEOUT_MS }) : reset;
       if (clean.exitCode !== 0) {
@@ -344,6 +356,7 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
     r.retryFailures = 0;
     delete r.nextRetryAt;
     delete r.treeMayBeInconsistent;
+    delete r.startOverPending;
     if (newStamp) r.readyStamp = newStamp;
   });
 
