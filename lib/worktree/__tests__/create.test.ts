@@ -310,6 +310,19 @@ describe("scrapTree", () => {
     expect(loadRegistry(repoName).map((t) => t.name)).toEqual(["away"]);
   });
 
+  test("a tree git has locked is left alone", async () => {
+    const path = join(repo, ".worktrees", "held");
+    execSync(`git -C ${repo} worktree add -q -b on-deck/held ${path} && git -C ${repo} worktree lock ${path}`, { shell: "/bin/zsh", stdio: "pipe" });
+    const rec: TreeRecord = { name: "held", path, kind: "ephemeral", state: "on-deck", branch: "on-deck/held", createdAt: new Date().toISOString() };
+    saveRegistry(repoName, [rec]);
+
+    expect(await scrapTree(makeDeps(repoName, repo, events), rec, { deleteBranch: true })).toBe(false);
+
+    expect(existsSync(path)).toBe(true);
+    expect(await branchExistsLocalAsync(repo, "on-deck/held")).toBe(true);
+    expect(loadRegistry(repoName)).toEqual([rec]);
+  });
+
   test("tolerates a record whose worktree and branch never came to exist", async () => {
     const rec: TreeRecord = {
       name: "ghost",
