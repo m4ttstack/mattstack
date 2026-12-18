@@ -277,6 +277,16 @@ describe("triage action verbs", () => {
     expect(loadRegistry(repoName).find((t) => t.path === rec.path)!.kept!.dirtHash).toBe(r.fingerprint.dirtHash);
   });
 
+  test("a keep from before renames were listed under both names still holds on a tree that has one", async () => {
+    const rec = stuck("lima5", { push: false });
+    sh("git mv lima5.txt moved.txt", rec.path);
+    const r = await rowFor("lima5");
+    expect([...r.dirt.files].sort()).toEqual(["lima5.txt", "moved.txt"]);
+    const legacy = { keptAt: new Date().toISOString(), headSha: r.fingerprint.headSha, dirtHash: dirtHash(["moved.txt"]), mrState: r.fingerprint.mrState };
+    saveRegistry(repoName, loadRegistry(repoName).map((t) => (t.path === rec.path ? { ...t, kept: legacy } : t)));
+    expect((await rowFor("lima5")).group).toBe("kept");
+  });
+
   test("push-branch commitDirty keeps a staged removal removed", async () => {
     const rec = stuck("mike4", { push: false });
     sh(`git config user.email t@t && git config user.name t`, rec.path);

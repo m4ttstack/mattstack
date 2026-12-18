@@ -175,8 +175,8 @@ async function dirtStamp(treePath: string, files: string[]): Promise<string> {
 
 /**
  * A Keep recorded before the fingerprint covered content carries a hash of
- * the dirty files' names alone, without any staged-only path (its working copy
- * back at HEAD). When that still matches, along with the commit and MR state,
+ * the dirty files' names alone, listed as that version listed them. When that
+ * still matches, along with the commit and MR state,
  * the Keep holds: it is stamped with today's hash, once.
  */
 async function restampLegacyKeep(
@@ -188,16 +188,15 @@ async function restampLegacyKeep(
   const kept = rec.kept;
   if (!kept || files.length === 0 || kept.dirtHash === now.dirtHash) return kept ?? null;
   if (kept.headSha !== now.headSha || (kept.mrState ?? null) !== now.mrState) return kept;
-  if (kept.dirtHash !== dirtHash(files) && kept.dirtHash !== dirtHash(await withoutStagedOnly(rec.path, files))) return kept;
+  if (kept.dirtHash !== dirtHash(await legacyDirtNames(rec.path))) return kept;
   const restamped = { ...kept, dirtHash: now.dirtHash };
   patchTree(repo, rec.path, (t) => { if (t.kept?.dirtHash === kept.dirtHash) t.kept = restamped; });
   return restamped;
 }
 
-async function withoutStagedOnly(treePath: string, files: string[]): Promise<string[]> {
-  const changed = await runGit(treePath, ["diff", "--name-only", "--no-renames", "-z", "HEAD"]);
+/** No staged-only path, and a rename under its new name alone. */
+async function legacyDirtNames(treePath: string): Promise<string[]> {
+  const changed = await runGit(treePath, ["diff", "--name-only", "-z", "HEAD"]);
   const untracked = await runGit(treePath, ["ls-files", "--others", "--exclude-standard", "-z"]);
-  if (changed.exitCode !== 0 || untracked.exitCode !== 0) return files;
-  const onDisk = new Set([...changed.stdout.split("\0"), ...untracked.stdout.split("\0")]);
-  return files.filter((f) => onDisk.has(f));
+  return [...changed.stdout.split("\0"), ...untracked.stdout.split("\0")].filter(Boolean);
 }

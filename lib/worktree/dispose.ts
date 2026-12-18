@@ -13,8 +13,8 @@
  * `requireRetention` refuses "no-trash" rather than ever fall back to an unretained reap.
  */
 
-import { existsSync, statSync } from "fs";
-import { copyFile } from "fs/promises";
+import { existsSync } from "fs";
+import { readFile } from "fs/promises";
 import { join } from "path";
 import { runningRunDetail } from "./running-run.ts";
 import { DEFAULT_TIMEOUT_MS, gitOk, headSha, readStatusAsync, runGit } from "./git-async.ts";
@@ -32,7 +32,7 @@ import {
   type WorktreeKillResult,
 } from "../daemon/worktree-process-kill.ts";
 import { sessionDisplayName } from "../daemon/session-identity.ts";
-import { RETENTION_MS, reapTrashDir, retentionAvailable, retireTree, STAGED_PATCH_FILE, stripTrashDir, writeDisposalManifest } from "./trash.ts";
+import { RETENTION_MS, reapTrashDir, retentionAvailable, retireTree, stripTrashDir, writeDisposalManifest } from "./trash.ts";
 import type { RunningRunScan } from "../runs/store.ts";
 
 /** Merge-reactor disposals ignore claims younger than this (stale-event protection). */
@@ -393,8 +393,8 @@ export async function disposeTree(
   // no longer a working git checkout and this call would fail.
   const headBeforeRetire = await headSha(rec.path);
 
-  const stagedPatch = await saveStagedPatch(rec.path);
-  if (stagedPatch === "failed") {
+  const stagedPatch = await readStagedPatch(rec.path);
+  if (stagedPatch === null) {
     log.warn({ repo: repoName, tree: rec.name, path: rec.path }, "worktree dispose: staged changes could not be saved for restore");
     if (opts.acceptDirty && !force) {
       await announceStopped(null, "staged-unsaved");
@@ -430,15 +430,6 @@ export async function disposeTree(
     if (existsSync(rec.path)) {
       await announceStopped(null, "remove-failed");
       return refuse("remove-failed");
-    }
-  }
-
-  // Before the prune, which deletes the git dir the patch was written to.
-  if (trashed.ok && trashed.retained && stagedPatch && stagedPatch !== "failed") {
-    try {
-      await copyFile(stagedPatch, join(trashed.trashPath, STAGED_PATCH_FILE));
-    } catch (err) {
-      log.warn({ err, repo: repoName, tree: rec.name, trash: trashed.trashPath, patch: stagedPatch }, "worktree dispose: staged changes could not be moved to the trash");
     }
   }
 
@@ -491,6 +482,7 @@ export async function disposeTree(
           reason: force ? "force" : auto ? "auto" : "manual",
           disposedAt: new Date().toISOString(),
           keptUntil,
+          ...(stagedPatch ? { stagedPatch } : {}),
         },
         log,
       );
@@ -509,18 +501,23 @@ export async function disposeTree(
 }
 
 /**
- * Writes what is staged to a patch in the tree's own git dir, where it touches
- * none of the tree's files. `--output` keeps the bytes git writes, and the
- * explicit flags keep the user's diff config out of a patch git must read back.
+ * What is staged, as a base64 patch; "" when nothing is, null when it cannot
+ * be read. `--output` keeps the bytes git writes (into the tree's git dir, so
+ * none of its files are touched), and the explicit flags keep the user's diff
+ * config out of a patch git must read back.
  */
-async function saveStagedPatch(treePath: string): Promise<string | null | "failed"> {
+async function readStagedPatch(treePath: string): Promise<string | null> {
   const gitDir = await runGit(treePath, ["rev-parse", "--absolute-git-dir"]);
-  if (gitDir.exitCode !== 0) return existsSync(treePath) ? "failed" : null;
-  const file = join(gitDir.stdout.trim(), STAGED_PATCH_FILE);
+  if (gitDir.exitCode !== 0) return existsSync(treePath) ? null : "";
+  const file = join(gitDir.stdout.trim(), "rt-staged.patch");
   const r = await runGit(treePath, [
     "diff", "--cached", "--binary", "--full-index", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv",
     "--submodule=short", "--ignore-submodules=none", "--src-prefix=a/", "--dst-prefix=b/", `--output=${file}`, "HEAD",
   ]);
-  if (r.exitCode !== 0 || !existsSync(file)) return "failed";
-  return statSync(file).size > 0 ? file : null;
+  if (r.exitCode !== 0) return null;
+  try {
+    return (await readFile(file)).toString("base64");
+  } catch {
+    return null;
+  }
 }

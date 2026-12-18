@@ -2,7 +2,7 @@ import { describe, test, expect, beforeEach, spyOn } from "bun:test";
 import { execSync } from "child_process";
 import * as fsSync from "fs";
 import * as fsPromises from "fs/promises";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { dirname, join } from "path";
 import { setSetting } from "../../settings/write.ts";
@@ -168,6 +168,7 @@ describe("restoreTree", () => {
     sh("git config diff.noprefix true && git config color.ui always");
     writeFileSync(join(path, "gen.txt"), staged);
     sh("git add gen.txt && git show HEAD:gen.txt > gen.txt");
+    writeFileSync(join(path, ".rt-staged.patch"), "mine\n");
     const result = await disposeTree(disposeDeps(), register(repoName, ephemeral("tree-a", path, "feature-a")), { acceptDirty: true });
     expect(result.disposed).toBe(true);
 
@@ -175,15 +176,19 @@ describe("restoreTree", () => {
     if (!restored.ok) throw new Error(restored.reason);
     expect(execSync("git show :gen.txt", { cwd: restored.path })).toEqual(staged);
     expect(readFileSync(join(restored.path, "gen.txt"), "utf8")).toBe("alpha\n");
-    expect(existsSync(join(restored.path, ".rt-staged.patch"))).toBe(false);
+    expect(readFileSync(join(restored.path, ".rt-staged.patch"), "utf8")).toBe("mine\n");
+    expect(readdirSync(restored.path).filter((f) => f.startsWith("rt-staged"))).toEqual([]);
   });
 
   test("a staged patch git cannot apply is left in the restored tree, never reaped with the entry", async () => {
     const { trashPath } = await disposeATree();
-    writeFileSync(join(trashPath, ".rt-staged.patch"), "not a patch\n");
+    const manifestPath = join(trashPath, "manifest.json");
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+    writeFileSync(manifestPath, JSON.stringify({ ...manifest, stagedPatch: Buffer.from("not a patch\n").toString("base64") }));
     const restored = await restoreTree(restoreDeps(), "tree-a");
     if (!restored.ok) throw new Error(restored.reason);
-    expect(readFileSync(join(restored.path, ".rt-staged.patch"), "utf8")).toBe("not a patch\n");
+    const left = readdirSync(restored.path).find((f) => f.startsWith("rt-staged-"))!;
+    expect(readFileSync(join(restored.path, left), "utf8")).toBe("not a patch\n");
   });
 
   test("ready steps are queued for the caller, never run before restore returns", async () => {
