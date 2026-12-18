@@ -113,6 +113,7 @@ test("a saved reason hides credentials and stays short", () => {
   expect(redactReason("step \"deploy --token=s3cr3t\" failed: password: hunter2")).toBe("step \"deploy --token=***\" failed: password: ***");
   expect(redactReason("leaked ghp_abcdefghijklmnopqrstuvwxyz0123 and AKIAABCDEFGHIJKLMNOP")).toBe("leaked *** and ***");
   expect(redactReason(`x${"y".repeat(10)} ${"Zz9".repeat(20)}`)).toBe(`x${"y".repeat(10)} ***`);
+  expect(redactReason("fatal: '/private/var/folders/rt-freshen-test-abcdefghijklmnopqrstuvwxyz/no-such-origin'")).toContain("no-such-origin");
   expect(redactReason("a ".repeat(200))).toHaveLength(160);
 });
 

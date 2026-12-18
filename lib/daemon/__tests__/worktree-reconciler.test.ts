@@ -24,6 +24,7 @@ import { createTree } from "../../worktree/create.ts";
 import type { WorktreeKillResult } from "../worktree-process-kill.ts";
 import type { WorktreeAppConfig } from "../../worktree/config.ts";
 import { RETENTION_MS } from "../../worktree/trash.ts";
+import { poolProblems } from "../../worktree/pool-health.ts";
 import { reconcileRepoRegistry, createWorktreeReconciler, withCreateLock, __test__ } from "../worktree-reconciler.ts";
 import { sharedStorePath } from "../../../packages/rt-client/test/org-fixture.ts";
 
@@ -1706,7 +1707,7 @@ describe("replenish / shrink", () => {
     expect(__test__.createBackoff.has(repoName)).toBe(false);
   });
 
-  test("a pool that keeps failing warns a person once, with the reason", async () => {
+  test("a pool that keeps failing warns a person once, and triage has the reason", async () => {
     await declareWorktrees(repo, repoName, { onDeck: 1, root: join(repo, ".worktrees"), ready: [{ run: "echo no disk for you >&2; exit 1" }] });
     writeMachineStore({ ...readMachineStore(), "rt.worktreeApp": { enabled: true, killProcesses: false } });
     const warnings: Array<{ title: string; message: string }> = [];
@@ -1728,7 +1729,8 @@ describe("replenish / shrink", () => {
     await pass();
     expect(warnings.map((w) => w.title.replace(/^.*: /, ""))).toEqual(["can't build new worktrees", "can't build golden, the copy new worktrees start from"]);
     expect(warnings[0]!.message).toContain("3 tries failed");
-    expect(warnings[0]!.message).toContain("no disk for you");
+    expect(warnings[0]!.message).not.toContain("no disk for you");
+    expect(poolProblems(repoName).map((p) => p.reason)).toContain('step "echo no disk for you >&2; exit 1" failed: no disk for you');
   }, 60_000);
 
   test("backoff doubles one pass at a time and caps at 30 minutes", () => {

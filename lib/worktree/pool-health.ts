@@ -55,7 +55,8 @@ export function redactReason(text: string): string {
     .replace(/(\w+:\/\/)[^\s/@]+@/g, "$1***@")
     .replace(/\b(token|secret|password|passwd|pwd|api[_-]?key|auth(?:orization)?|bearer|credentials?)(["']?\s*[:=]\s*|\s+)["']?(?:(?:bearer|basic)\s+)?[^\s"',;]+/gi, "$1$2***")
     .replace(/\b(?:gh[pousr]_|github_pat_|glpat-|xox[abprs]-|sk-|AKIA)[A-Za-z0-9_\-]{8,}/g, "***")
-    .replace(/[A-Za-z0-9+/_\-]{32,}={0,2}/g, "***");
+    // A long run with a digit in it reads as a key; a path's slashes end a run.
+    .replace(/(?=[A-Za-z+_\-]*\d)[A-Za-z0-9+_\-]{32,}={0,2}/g, "***");
   return redacted.length > REASON_MAX ? `${redacted.slice(0, REASON_MAX - 3)}...` : redacted;
 }
 
