@@ -184,11 +184,44 @@ describe("restoreTree", () => {
     const { trashPath } = await disposeATree();
     const manifestPath = join(trashPath, "manifest.json");
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+    expect(manifest).not.toHaveProperty("stagedPatch");
     writeFileSync(manifestPath, JSON.stringify({ ...manifest, stagedPatch: Buffer.from("not a patch\n").toString("base64") }));
-    const restored = await restoreTree(restoreDeps(), "tree-a");
+    const warned: unknown[] = [];
+    const restored = await restoreTree({ ...restoreDeps(), log: { info: () => {}, warn: (...args) => { warned.push(args[0]); } } }, "tree-a");
     if (!restored.ok) throw new Error(restored.reason);
     const left = readdirSync(restored.path).find((f) => f.startsWith("rt-staged-"))!;
+    expect(warned).toContainEqual(expect.objectContaining({ patch: join(restored.path, left), output: expect.stringContaining("error:") }));
     expect(readFileSync(join(restored.path, left), "utf8")).toBe("not a patch\n");
+  });
+
+  test("a patch file that cannot be removed after it applied does not undo the restore", async () => {
+    const path = addTree(repo, "tree-a", "feature-a");
+    writeFileSync(join(path, "gen.txt"), "staged\n");
+    execSync("git add gen.txt", { cwd: path, stdio: "pipe" });
+    expect((await disposeTree(disposeDeps(), register(repoName, ephemeral("tree-a", path, "feature-a")), { acceptDirty: true })).disposed).toBe(true);
+    const realRm = fsPromises.rm;
+    const rm = spyOn(fsPromises, "rm").mockImplementation((async (p: string, o?: object) => {
+      if (String(p).includes("rt-staged-")) throw new Error("EPERM");
+      return realRm(p, o);
+    }) as typeof fsPromises.rm);
+    try {
+      const restored = await restoreTree(restoreDeps(), "tree-a");
+      if (!restored.ok) throw new Error(restored.reason);
+      expect(execSync("git show :gen.txt", { cwd: restored.path, encoding: "utf8" })).toBe("staged\n");
+    } finally {
+      rm.mockRestore();
+    }
+  });
+
+  test("accepting the dirt is refused while staged changes cannot be saved, and the tree stays", async () => {
+    const path = addTree(repo, "tree-a", "feature-a");
+    writeFileSync(join(path, "gen.txt"), "staged\n");
+    execSync("git add gen.txt", { cwd: path, stdio: "pipe" });
+    const gitDir = execSync("git rev-parse --absolute-git-dir", { cwd: path, encoding: "utf8" }).trim();
+    mkdirSync(join(gitDir, "rt-staged.patch"));
+    const result = await disposeTree(disposeDeps(), register(repoName, ephemeral("tree-a", path, "feature-a")), { acceptDirty: true });
+    expect(result).toMatchObject({ disposed: false, refusal: "staged-unsaved" });
+    expect(existsSync(join(path, "gen.txt"))).toBe(true);
   });
 
   test("ready steps are queued for the caller, never run before restore returns", async () => {

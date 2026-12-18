@@ -262,17 +262,25 @@ async function copyRetainedContent(entryPath: string, destPath: string, submodul
  * the tree as a file instead: the entry is reaped next, and it holds the only
  * copy.
  */
-async function restoreStaged(stagedPatch: string | undefined, destPath: string): Promise<{ ok: boolean; err?: string }> {
+async function restoreStaged(
+  stagedPatch: string | undefined,
+  destPath: string,
+  warn: (detail: object, msg: string) => void,
+): Promise<{ ok: boolean; err?: string }> {
   if (!stagedPatch) return { ok: true };
   const file = join(destPath, `rt-staged-${Date.now()}.patch`);
   try {
     await writeFile(file, Buffer.from(stagedPatch, "base64"), { flag: "wx" });
-    const applied = await runGit(destPath, ["apply", "--cached", "--binary", "--whitespace=nowarn", file]);
-    if (applied.exitCode === 0) await rm(file);
-    return { ok: true };
   } catch (err) {
     return { ok: false, err: String(err) };
   }
+  const applied = await runGit(destPath, ["apply", "--cached", "--binary", "--whitespace=nowarn", file]);
+  if (applied.exitCode !== 0) {
+    warn({ patch: file, output: applied.stderr.trim() }, "worktree restore: the staged changes could not be staged again; they are in the patch file");
+    return { ok: true };
+  }
+  await rm(file).catch((err) => warn({ patch: file, err }, "worktree restore: the staged changes are back, but their patch file could not be removed"));
+  return { ok: true };
 }
 
 export async function restoreTree(deps: RestoreDeps, treeName: string): Promise<RestoreResult> {
@@ -316,7 +324,9 @@ export async function restoreTree(deps: RestoreDeps, treeName: string): Promise<
     return { ok: false, reason: "copy-failed", detail: copied.err };
   }
 
-  const restaged = await restoreStaged(manifest.stagedPatch, path);
+  const restaged = await restoreStaged(manifest.stagedPatch, path, (detail, msg) =>
+    log.warn({ repo: repoName, tree: treeName, path, ...detail }, msg),
+  );
   if (!restaged.ok) {
     log.warn({ repo: repoName, tree: treeName, path, err: restaged.err }, "worktree restore: putting the staged changes back failed");
     await removeCreatedWorktree(repoPath, path, manifest.branch, log);

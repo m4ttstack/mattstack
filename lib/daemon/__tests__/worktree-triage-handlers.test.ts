@@ -1,4 +1,5 @@
-import { describe, test, expect, beforeEach } from "bun:test";
+import { describe, test, expect, beforeEach, spyOn } from "bun:test";
+import * as gitAsync from "../../worktree/git-async.ts";
 import { execSync } from "child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
@@ -285,6 +286,24 @@ describe("triage action verbs", () => {
     const legacy = { keptAt: new Date().toISOString(), headSha: r.fingerprint.headSha, dirtHash: dirtHash(["moved.txt"]), mrState: r.fingerprint.mrState };
     saveRegistry(repoName, loadRegistry(repoName).map((t) => (t.path === rec.path ? { ...t, kept: legacy } : t)));
     expect((await rowFor("lima5")).group).toBe("kept");
+  });
+
+  test("a legacy keep is not restamped when git cannot list the tree's changes", async () => {
+    const rec = stuck("lima6", { push: false });
+    writeFileSync(join(rec.path, "more.ts"), "x");
+    writeFileSync(join(rec.path, "lima6.txt"), "a new edit");
+    const r = await rowFor("lima6");
+    const legacy = { keptAt: new Date().toISOString(), headSha: r.fingerprint.headSha, dirtHash: dirtHash(["more.ts"]), mrState: r.fingerprint.mrState };
+    saveRegistry(repoName, loadRegistry(repoName).map((t) => (t.path === rec.path ? { ...t, kept: legacy } : t)));
+    const real = gitAsync.runGit;
+    const git = spyOn(gitAsync, "runGit").mockImplementation(async (cwd, args, opts) =>
+      args.join(" ") === "diff --name-only -z HEAD" ? { stdout: "", stderr: "fatal", exitCode: 128 } : real(cwd, args, opts));
+    try {
+      expect((await rowFor("lima6")).group).not.toBe("kept");
+    } finally {
+      git.mockRestore();
+    }
+    expect(loadRegistry(repoName).find((t) => t.path === rec.path)!.kept!.dirtHash).toBe(legacy.dirtHash);
   });
 
   test("push-branch commitDirty keeps a staged removal removed", async () => {

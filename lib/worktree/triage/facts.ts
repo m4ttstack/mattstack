@@ -188,15 +188,17 @@ async function restampLegacyKeep(
   const kept = rec.kept;
   if (!kept || files.length === 0 || kept.dirtHash === now.dirtHash) return kept ?? null;
   if (kept.headSha !== now.headSha || (kept.mrState ?? null) !== now.mrState) return kept;
-  if (kept.dirtHash !== dirtHash(await legacyDirtNames(rec.path))) return kept;
+  const legacyNames = await legacyDirtNames(rec.path);
+  if (!legacyNames || kept.dirtHash !== dirtHash(legacyNames)) return kept;
   const restamped = { ...kept, dirtHash: now.dirtHash };
   patchTree(repo, rec.path, (t) => { if (t.kept?.dirtHash === kept.dirtHash) t.kept = restamped; });
   return restamped;
 }
 
-/** No staged-only path, and a rename under its new name alone. */
-async function legacyDirtNames(treePath: string): Promise<string[]> {
+/** No staged-only path, and a rename under its new name alone. Null when git fails. */
+async function legacyDirtNames(treePath: string): Promise<string[] | null> {
   const changed = await runGit(treePath, ["diff", "--name-only", "-z", "HEAD"]);
   const untracked = await runGit(treePath, ["ls-files", "--others", "--exclude-standard", "-z"]);
+  if (changed.exitCode !== 0 || untracked.exitCode !== 0) return null;
   return [...changed.stdout.split("\0"), ...untracked.stdout.split("\0")].filter(Boolean);
 }
