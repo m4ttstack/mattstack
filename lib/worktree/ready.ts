@@ -14,10 +14,11 @@ import type { ReadyStep } from "./config.ts";
 
 /**
  * Paths changed between readyStamp and HEAD, or null when readyStamp is
- * unknown to git (treat as "everything changed").
+ * unknown to git (treat as "everything changed"). A rename counts under both
+ * names, so a step tied to the old one still runs.
  */
 export async function changedSince(worktreePath: string, readyStamp: string): Promise<string[] | null> {
-  const r = await runGit(worktreePath, ["diff", "--name-only", `${readyStamp}..HEAD`]);
+  const r = await runGit(worktreePath, ["diff", "--name-only", "--no-renames", `${readyStamp}..HEAD`]);
   if (r.exitCode !== 0) return null;
   return r.stdout
     .split("\n")

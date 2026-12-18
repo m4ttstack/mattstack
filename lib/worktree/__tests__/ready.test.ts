@@ -37,6 +37,15 @@ describe("changedSince", () => {
     expect(changed).toContain("db/schema/x.sql");
   });
 
+  test("a renamed file is listed under its old name too", async () => {
+    writeFileSync(join(repo, "old.lock"), "same content\n");
+    execSync("git add -A && git -c user.email=t@t -c user.name=t commit -m add-lock", { cwd: repo, shell: "/bin/zsh" });
+    const stamp = execSync("git rev-parse HEAD", { cwd: repo, shell: "/bin/zsh" }).toString().trim();
+    execSync("git mv old.lock new.lock && git -c user.email=t@t -c user.name=t commit -m rename", { cwd: repo, shell: "/bin/zsh" });
+
+    expect((await changedSince(repo, stamp))?.sort()).toEqual(["new.lock", "old.lock"]);
+  });
+
   test("returns null when the stamp is unknown to git", async () => {
     const changed = await changedSince(repo, "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef");
     expect(changed).toBeNull();
