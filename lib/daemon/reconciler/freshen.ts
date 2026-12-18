@@ -326,22 +326,22 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
   // changedSince read clean after approval and skip team steps that never
   // ran, as create already avoids.
   const newStamp = toRun.length > 0 && !held ? await headSha(rec.path) : null;
+  // Steps changed the ignored files with no stamp to match them: a held
+  // install, or a run whose commit git could not name.
+  const unstamped = toRun.length > 0 && !newStamp;
   const wrote = patchTree(repoName, rec.path, (r) => {
     r.readyAt = new Date().toISOString();
     r.retryFailures = 0;
     delete r.nextRetryAt;
-    // A held install changed the ignored files without a stamp, so the tree is
-    // no donor until an unheld run stamps it; a held run never clears that.
-    if (held) {
-      if (toRun.length > 0) r.treeMayBeInconsistent = true;
-    } else delete r.treeMayBeInconsistent;
+    // No donor until an unheld run stamps it; a held run never clears that.
+    if (unstamped) r.treeMayBeInconsistent = true;
+    else if (!held) delete r.treeMayBeInconsistent;
     if (newStamp) r.readyStamp = newStamp;
   });
-  // A held ladder ran only the implicit install, so a team step that failed
-  // before has not been shown to pass.
-  // An incident clears only once the registry holds the healthy row, so
-  // triage never loses the reason while the tree still reads as unfit.
-  if (!held && wrote) {
+  // An incident clears only once the registry holds a healthy, stamped row:
+  // never after a held pass (a team step that failed before has not been shown
+  // to pass), nor while the tree still reads as unfit.
+  if (!held && !unstamped && wrote) {
     clearPoolFailure(repoName, treeSubject(rec.name));
     // A golden that has now run every step is built, whatever its build left recorded.
     if (rec.kind === "golden") clearPoolFailure(repoName, GOLDEN_SUBJECT);
