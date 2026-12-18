@@ -289,6 +289,27 @@ describe("scrapTree", () => {
     events = [];
   });
 
+  test("drops only its own git registration, so an unmounted tree's survives", async () => {
+    const add = (name: string, root: string) => {
+      const path = join(root, name);
+      execSync(`git -C ${repo} worktree add -q -b on-deck/${name} ${path}`, { shell: "/bin/zsh", stdio: "pipe" });
+      return { name, path, kind: "ephemeral", state: "on-deck", branch: `on-deck/${name}`, createdAt: new Date().toISOString() } as TreeRecord;
+    };
+    const mount = realpathSync(mkdtempSync(join(tmpdir(), "rtcreate-mount-")));
+    const scrapped = add("spare", join(repo, ".worktrees"));
+    const away = add("away", join(mount, "pool"));
+    saveRegistry(repoName, [scrapped, away]);
+    execSync(`mv ${mount}/pool ${mount}/pool-unmounted`, { shell: "/bin/zsh" });
+
+    await scrapTree(makeDeps(repoName, repo, events), scrapped, { deleteBranch: true });
+
+    const registered = execSync(`git -C ${repo} worktree list --porcelain`, { encoding: "utf8" });
+    expect(registered).toContain(away.path);
+    expect(registered).not.toContain(scrapped.path);
+    expect(await branchExistsLocalAsync(repo, "on-deck/spare")).toBe(false);
+    expect(loadRegistry(repoName).map((t) => t.name)).toEqual(["away"]);
+  });
+
   test("tolerates a record whose worktree and branch never came to exist", async () => {
     const rec: TreeRecord = {
       name: "ghost",

@@ -254,9 +254,11 @@ export async function scrapTree(
     );
     return;
   }
-  // Collects the registration whose directory just went missing. Unconditional:
-  // scrap is the tolerant path, and every step below runs on best effort.
-  await runGit(deps.repoPath, ["worktree", "prune"]);
+  // Drops this tree's own registration, which git finds by path with the
+  // folder gone. Never a repo-wide prune: that would also drop the
+  // registration of a tree whose mount is unreadable right now. Scrap is the
+  // tolerant path, so every step below runs on best effort.
+  await runGit(deps.repoPath, ["worktree", "remove", "--force", rec.path]);
   if (rec.branch && opts.deleteBranch) {
     await runGit(deps.repoPath, ["branch", "-D", rec.branch]);
   }
