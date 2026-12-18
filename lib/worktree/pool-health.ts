@@ -80,10 +80,6 @@ function read(repo: string): Failures {
 }
 
 /**
- * Count one failure. `output` is what git or the step printed; a Mac that is
- * offline is not a broken pool, so that failure is not counted.
- */
-/**
  * A setup step's command is team-written and may carry a credential in its
  * arguments, so a reason names only the program it ran.
  */
@@ -92,7 +88,11 @@ export function stepLabel(run: string): string {
   return `"${program.split("/").pop() || "?"}"`;
 }
 
-/** `network`: the failure was a fetch, so an offline Mac's failures are not counted. */
+/**
+ * Count one failure. `output` is what git or the step printed. `network`
+ * marks a failed fetch: a Mac that is offline is not a broken pool, so that
+ * failure is not counted.
+ */
 export function recordPoolFailure(repo: string, subject: string, what: string, output = "", opts: { network?: boolean } = {}): void {
   guarded("recording a pool failure", undefined, () => recordFailure(repo, subject, what, output, opts.network === true));
 }
