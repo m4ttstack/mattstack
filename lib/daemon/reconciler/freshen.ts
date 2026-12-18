@@ -12,7 +12,7 @@ import {
   type TreeRecord,
 } from "../../worktree/registry.ts";
 import { patchTree } from "../../worktree/patch.ts";
-import { clearPoolFailure, GOLDEN_SUBJECT, recordPoolFailure, treeSubject } from "../../worktree/pool-health.ts";
+import { clearPoolFailure, CREATE_SUBJECT, GOLDEN_SUBJECT, recordPoolFailure, treeSubject } from "../../worktree/pool-health.ts";
 import {
   findDesktopStashAsync,
   gitOk,
@@ -322,19 +322,25 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
   // changedSince read clean after approval and skip team steps that never
   // ran, as create already avoids.
   const newStamp = toRun.length > 0 && !held ? await headSha(rec.path) : null;
+  // The held install still changed the ignored files, so they no longer match
+  // the stamp: the tree is no donor until an unheld run stamps it.
+  const unstampedInstall = held && toRun.length > 0;
   patchTree(repoName, rec.path, (r) => {
     r.readyAt = new Date().toISOString();
     r.retryFailures = 0;
     delete r.nextRetryAt;
-    delete r.treeMayBeInconsistent;
+    if (unstampedInstall) r.treeMayBeInconsistent = true;
+    else delete r.treeMayBeInconsistent;
     if (newStamp) r.readyStamp = newStamp;
   });
   // A held ladder ran only the implicit install, so a team step that failed
   // before has not been shown to pass.
   if (!held) {
     clearPoolFailure(repoName, treeSubject(rec.name));
-    // A golden that has now run every step is built, whatever its build left recorded.
+    // A tree that has now run every step is built, whatever its build left
+    // recorded: with a full pool, no later build would clear it.
     if (rec.kind === "golden") clearPoolFailure(repoName, GOLDEN_SUBJECT);
+    else if (toRun.length > 0) clearPoolFailure(repoName, CREATE_SUBJECT);
   }
 
   emit("worktree:freshened", { repo: repoName, tree: rec.name, path: rec.path });

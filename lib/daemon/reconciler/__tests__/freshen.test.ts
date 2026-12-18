@@ -10,7 +10,7 @@ import { closeStateDb } from "../../../state/index.ts";
 import { createTree } from "../../../worktree/create.ts";
 import { headSha } from "../../../worktree/git-async.ts";
 import * as worktreeConfig from "../../../worktree/config.ts";
-import { GOLDEN_SUBJECT, poolProblems, recordPoolFailure, treeSubject } from "../../../worktree/pool-health.ts";
+import { CREATE_SUBJECT, GOLDEN_SUBJECT, poolProblems, recordPoolFailure, treeSubject } from "../../../worktree/pool-health.ts";
 import { loadRegistry, saveRegistry } from "../../../worktree/registry.ts";
 import { freshenRepo } from "../freshen.ts";
 
@@ -256,6 +256,21 @@ describe("freshen.ts: freshenRepo", () => {
     }
     expect(poolProblems(repoName)).toMatchObject([{ tree: "golden", failures: 3 }]);
     expect(loadRegistry(repoName)[0]!.readyStamp).toBeUndefined();
+    expect(loadRegistry(repoName)[0]!.treeMayBeInconsistent).toBe(true);
+  });
+
+  test("a member that runs every step once approved clears the pool's build failures", async () => {
+    saveRegistry(repoName, [
+      { name: "golden", path: repo, kind: "ephemeral", state: "on-deck", branch: "main", createdAt: new Date().toISOString() },
+    ]);
+    for (let i = 0; i < 3; i++) recordPoolFailure(repoName, CREATE_SUBJECT, "a setup step failed");
+    const gate = spyOn(worktreeConfig, "evaluateReadyGate").mockResolvedValue({ steps: [{ run: "true" }], held: false } as never);
+    try {
+      await freshenRepo({ repoName, repoPath: repo, emit: () => {}, log: fakeLog() }, { only: "golden" });
+    } finally {
+      gate.mockRestore();
+    }
+    expect(poolProblems(repoName)).toEqual([]);
   });
 
   test("a golden that refreshes with every step clears its own build failures", async () => {
