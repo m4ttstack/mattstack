@@ -214,6 +214,9 @@ export async function disposeTree(
     auto?: boolean;
     acceptDirty?: boolean;
     requireRetention?: boolean;
+    /** Runs last, once nothing is left to run inside the tree, right before
+        the rename; a refusal string stops the dispose. */
+    lastCheck?: () => Promise<string | null>;
     /** Stop agent sessions still inside the tree and announce it. */
     stopSessions?: { why: string };
     /** Set only by the merge reactor: mark the tree leaving and wait for its
@@ -387,6 +390,14 @@ export async function disposeTree(
   // Captured before the rename below: once the tree is retired, rec.path is
   // no longer a working git checkout and this call would fail.
   const headBeforeRetire = await headSha(rec.path);
+
+  if (opts.lastCheck) {
+    const refusal = await opts.lastCheck();
+    if (refusal) {
+      await announceStopped(null, refusal);
+      return refuse(refusal);
+    }
+  }
 
   // One atomic rename, not a recursive unlink: see trash.ts. Everything below
   // is fast, so the verb returns in seconds however large the tree was.

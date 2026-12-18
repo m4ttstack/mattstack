@@ -161,6 +161,26 @@ describe("triage action verbs", () => {
     expect(JSON.parse(readFileSync(join(res.data.trash.path, "manifest.json"), "utf8")).reason).toBe("manual");
   });
 
+  test("a change staged after the fingerprint check stops the dispose before the trash", async () => {
+    const rec = stuck("golf2");
+    mkdirSync(join(rec.path, ".visual"));
+    writeFileSync(join(rec.path, ".visual", "a.png"), "x");
+    const r = await rowFor("golf2");
+    expect([r.group, r.dirt.kind]).toEqual(["safe", "junk"]);
+    // The cwd scan runs between the fingerprint check and the dispose.
+    const h = buildHandlers(entries, liveRuns, liveCwds, {
+      liveCwds: async () => {
+        writeFileSync(join(rec.path, "golf2.txt"), "staged work\n");
+        sh("git add golf2.txt && git checkout -- golf2.txt 2>/dev/null; true", rec.path);
+        return new Set<string>();
+      },
+    });
+    const res = await h["worktree:triage-dispose"]({ repoName, tree: "golf2", fingerprint: r.fingerprint, discard: "classified" });
+    expect(res).toEqual({ ok: false, error: "changed" });
+    expect(existsSync(rec.path)).toBe(true);
+    expect(sh("git diff --cached --name-only", rec.path)).toBe("golf2.txt");
+  });
+
   test("a stale fingerprint is refused as changed", async () => {
     const rec = stuck("hotel");
     const r = await rowFor("hotel");
@@ -285,6 +305,18 @@ describe("triage action verbs", () => {
     expect(by("huge.txt").diff).toBe("(binary or larger than 1 MB)");
     expect(by("november2.txt").status).toBe("modified");
     expect(by("november2.txt").diff).toContain("-w");
+  });
+
+  test("triage-diff shows a staged change whose working copy is back at HEAD", async () => {
+    const rec = stuck("november4");
+    const before = readFileSync(join(rec.path, "november4.txt"), "utf8");
+    writeFileSync(join(rec.path, "november4.txt"), "staged only\n");
+    sh("git add november4.txt", rec.path);
+    writeFileSync(join(rec.path, "november4.txt"), before);
+    const res = await handlers["worktree:triage-diff"]({ repoName, tree: "november4" });
+    const f = res.data.files.find((x: any) => x.path === "november4.txt");
+    expect(f.status).toBe("modified");
+    expect(f.diff).toContain("+staged only");
   });
 
   test("triage-diff counts added, removed and total lines before the cap", async () => {
