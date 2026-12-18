@@ -26,7 +26,7 @@ import {
 import { runGitOrigin } from "../../worktree/fetch-auth.ts";
 import { withTreeLock } from "../../worktree/locks.ts";
 import { classifyDirtyAsync } from "../../worktree/dispose.ts";
-import { changedSince, stepsToRun, runReadySteps } from "../../worktree/ready.ts";
+import { changedSince, stepsToRun, runReadySteps, trackedFiles } from "../../worktree/ready.ts";
 import { MAX_LOGGED_OUTPUT, outputTail } from "../../subprocess.ts";
 import {
   loadWorktreeAppConfig,
@@ -300,11 +300,16 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
     log.warn(fields, "freshen: team `ready` steps held pending approval; run `rt worktree ready-approve`");
     emit("worktree:ready-held", { repo: repoName, tree: rec.name, path: rec.path });
   }
-  // A golden that may not match its stamp reruns every step once it can, so
-  // only a run that stamps it clears the doubt. Only a golden's flag is read,
-  // and a member or main must never rerun create-only steps.
+  // A golden that may not match its stamp reruns every step tied to files
+  // once it can, so only a run that stamps it clears the doubt: every tracked
+  // file counts as changed. Steps with no `when` run at create only and may
+  // not repeat on an existing tree. Only a golden's flag is read.
   const rerunAll = rec.kind === "golden" && rec.treeMayBeInconsistent === true && !held;
-  const changed = rec.readyStamp && !rerunAll ? await changedSince(rec.path, rec.readyStamp) : null;
+  const changed = !rec.readyStamp
+    ? null
+    : rerunAll
+      ? await trackedFiles(rec.path)
+      : await changedSince(rec.path, rec.readyStamp);
   const toRun = stepsToRun(readySteps, changed);
 
   const readyResult = await runReadySteps(rec.path, toRun);

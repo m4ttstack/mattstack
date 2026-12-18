@@ -261,17 +261,20 @@ describe("freshen.ts: freshenRepo", () => {
     expect(loadRegistry(repoName)[0]!.treeMayBeInconsistent).toBe(true);
   });
 
-  test("a held pass never clears the doubt a held install left, and the unheld pass reruns every step", async () => {
+  test("a held pass never clears the doubt a held install left, and the unheld pass reruns the steps tied to files, not the create-only ones", async () => {
+    writeFileSync(join(repo, "tracked.txt"), "x");
+    sh("git add tracked.txt && git -c user.email=t@t -c user.name=t commit -qm tracked && git push -q origin HEAD", repo);
     saveRegistry(repoName, [
       { name: "golden", path: repo, kind: "golden", state: "on-deck", branch: "main", createdAt: new Date().toISOString(), readyStamp: execSync(`git -C ${repo} rev-parse HEAD`, { encoding: "utf8" }).trim(), treeMayBeInconsistent: true },
     ]);
     const ran: string[] = [];
-    const step = { run: `echo ran >> ${repo}/.git/ran`, when: "changed:never-matches/**" };
-    const gate = spyOn(worktreeConfig, "evaluateReadyGate").mockResolvedValue({ steps: [step], held: true } as never);
+    const step = { run: `echo ran >> ${repo}/.git/ran`, when: "changed:**" };
+    const createOnly = { run: `echo created >> ${repo}/.git/ran` };
+    const gate = spyOn(worktreeConfig, "evaluateReadyGate").mockResolvedValue({ steps: [step, createOnly], held: true } as never);
     try {
       await freshenRepo({ repoName, repoPath: repo, emit: () => {}, log: fakeLog() }, { only: "golden" });
       expect(loadRegistry(repoName)[0]!.treeMayBeInconsistent).toBe(true);
-      gate.mockResolvedValue({ steps: [step], held: false } as never);
+      gate.mockResolvedValue({ steps: [step, createOnly], held: false } as never);
       await freshenRepo({ repoName, repoPath: repo, emit: () => {}, log: fakeLog() }, { only: "golden" });
     } finally {
       gate.mockRestore();

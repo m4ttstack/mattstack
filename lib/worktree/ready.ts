@@ -25,6 +25,12 @@ export async function changedSince(worktreePath: string, readyStamp: string): Pr
     .filter((line) => line.length > 0);
 }
 
+/** Every tracked path: what counts as changed when a tree may not match its stamp. Null when git can't say. */
+export async function trackedFiles(worktreePath: string): Promise<string[] | null> {
+  const r = await runGit(worktreePath, ["ls-files", "-z"]);
+  return r.exitCode === 0 ? r.stdout.split("\0").filter(Boolean) : null;
+}
+
 const CHANGED_WHEN_RE = /^changed:(.+)$/;
 
 /**

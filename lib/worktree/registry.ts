@@ -51,7 +51,7 @@ export interface TreeRecord {
   // with readyStamp (a stash or fast-forward or ready step half-run; a fetch
   // failure never sets it), and by a held freshen whose install ran without a
   // stamp. A held freshen never clears it; an unheld one clears it, after
-  // rerunning every step on a golden. chooseCreateMode and hydrate read it:
+  // rerunning every file-tied step on a golden. chooseCreateMode and hydrate read it:
   // it is what "fit to clone from" means, so only a golden's matters.
   treeMayBeInconsistent?: boolean;
   missCount?: number; // consecutive reconcile passes the path was absent from git ground truth (S063 hold)
