@@ -43,6 +43,12 @@ describe("triageRow", () => {
     const r = row({ dirt: { kind: "real", files: ["a.test.ts"], discardable: [] } });
     expect([r.group, r.actions[0]]).toEqual(["look", "review"]);
   });
+  test("older drafts of a merged PR's commits stay only-copy, say so, and never offer dispose as a button", () => {
+    const r = row({ containment: "none", remoteBranchExists: false, ahead: 6, unpushed: 6, olderDrafts: true });
+    expect(r.group).toBe("only-copy");
+    expect(r.verdict).toBe("Looks like older versions of the merged PR's commits: every commit title matches one it merged. Dispose if the rebase kept everything, or push the branch to keep it.");
+    expect(r.actions).not.toContain("dispose");
+  });
   test("unpushed work with no remote is the only copy, push first", () => {
     const r = row({ containment: "none", remoteBranchExists: false, ahead: 19, unpushed: 19, mr: { iid: 3, state: "closed", title: "x", at: null, url: null } });
     expect([r.group, r.push, r.actions[0]]).toEqual(["only-copy", { kind: "unpushed", ahead: 19 }, "push-branch"]);

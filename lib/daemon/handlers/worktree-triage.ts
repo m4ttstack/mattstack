@@ -118,6 +118,27 @@ function disposePlan(
   }
 }
 
+/** A commit triage asked for, and when it may be asked for again after a failed fetch. */
+const warming = new Map<string, number>();
+const WARM_RETRY_MS = 10 * 60_000;
+const WARM_MAX = 256;
+
+/**
+ * Fetches a merged MR's head in the background so the next triage poll can
+ * compare commit titles; the poll itself never waits on the network.
+ */
+function warmCommit(treePath: string, sha: string, log: Logger): void {
+  const until = warming.get(sha);
+  if (until !== undefined && until > Date.now()) return;
+  if (warming.size >= WARM_MAX) warming.delete(warming.keys().next().value!);
+  warming.set(sha, Date.now() + WARM_RETRY_MS);
+  void runGitOrigin(treePath, ["fetch", "--no-tags", "-q", "origin", sha], { timeoutMs: 60_000 })
+    .then((r) => { if (r.exitCode !== 0) log.debug({ sha, code: r.exitCode }, "worktree:triage: could not fetch a merged MR's head"); })
+    .catch((err) => log.warn({ err, sha }, "worktree:triage: fetching a merged MR's head threw"));
+}
+
+export const __triageTest__ = { warming };
+
 export function createWorktreeTriageHandlers(
   ctx: { repoIndex: () => Record<string, string>; cache: { entries: Record<string, any> }; log: Logger },
   opts: WorktreeTriageOpts,
@@ -130,6 +151,7 @@ export function createWorktreeTriageHandlers(
     jobTreeHold: opts.jobTreeHold,
     findRunningRun: opts.findRunningRunByWorktree,
     fetch: async () => false,
+    warm: (treePath: string, sha: string) => warmCommit(treePath, sha, ctx.log),
     log: ctx.log,
   });
 

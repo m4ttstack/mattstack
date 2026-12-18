@@ -64,6 +64,24 @@ describe("collectFacts", () => {
     expect([f.containment, f.dirt.kind, f.mr?.title, f.broken]).toEqual(["on-remote", "junk", "T alpha", null]);
   });
 
+  test("an unpushed draft of a merged MR is recognised once its head is local, and fetched in the background until then", async () => {
+    const rec = tree("delta", { push: false });
+    sh(`git checkout -q --detach origin/main && git ${GIT_ID} commit -q --allow-empty -m w && git ${GIT_ID} commit -q --allow-empty -m "review fix"`, repo);
+    const mrSha = sh("git rev-parse HEAD", repo);
+    sh("git checkout -q main", repo);
+    const warmed: string[] = [];
+    const withWarm = (entries: Record<string, any>): TriageDeps => ({ ...deps(entries), warm: (_p, sha) => warmed.push(sha) });
+
+    const f = await collectFacts(repoName, repo, rec, withWarm(merged("delta", { sha: mrSha })));
+    expect([f.containment, f.olderDrafts]).toEqual(["none", true]);
+    expect(warmed).toEqual([]);
+
+    const absent = "0".repeat(40);
+    const g = await collectFacts(repoName, repo, rec, withWarm(merged("delta", { sha: absent })));
+    expect([g.containment, g.olderDrafts]).toEqual(["none", false]);
+    expect(warmed).toEqual([absent]);
+  });
+
   test("an unpushed tree reports how far ahead it is", async () => {
     const rec = tree("bravo", { push: false });
     const f = await collectFacts(repoName, repo, rec, deps(merged("bravo")));

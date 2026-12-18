@@ -146,6 +146,39 @@ export const __test__ = {
   PATCH_MEMO_MAX,
 };
 
+async function subjects(treePath: string, range: string): Promise<string[] | null> {
+  const r = await runGit(treePath, ["log", "--no-merges", "--format=%s", range]);
+  return r.exitCode === 0 ? r.stdout.split("\n").filter(Boolean) : null;
+}
+
+/**
+ * Every commit on each tip that the default branch lacks has the same title
+ * as a commit the merged MR carried: the shape a branch leaves behind when it
+ * was rebased and force-pushed from another tree, then merged. A title match
+ * proves nothing about the content (a rebase can drop or change a change), so
+ * this only words a verdict and never lets a dispose through. No network:
+ * false when the MR's commit is not local.
+ */
+export async function titlesMatchMergedMr(treePath: string, branch: string | null, mrSha: string): Promise<boolean> {
+  if (!(await hasObject(treePath, mrSha))) return false;
+  const defaultRef = `refs/remotes/${await remoteDefaultRef(treePath)}`;
+  for (const tip of await droppedTips(treePath, branch)) {
+    const base = await runGit(treePath, ["merge-base", tip, mrSha]);
+    if (base.exitCode !== 0) return false;
+    const local = await subjects(treePath, `${defaultRef}..${tip}`);
+    const merged = await subjects(treePath, `${base.stdout.trim()}..${mrSha}`);
+    if (!local || !merged || local.length === 0) return false;
+    const titles = new Set(merged);
+    if (!local.every((s) => titles.has(s))) return false;
+  }
+  return true;
+}
+
+/** True when the commit is already local; otherwise false, and nothing is fetched. */
+export function hasCommitLocally(treePath: string, sha: string): Promise<boolean> {
+  return hasObject(treePath, sha);
+}
+
 type MrHead = { state?: string | null; sha?: string | null };
 
 /** Weakest first: a tree is only as contained as its least-contained tip. */

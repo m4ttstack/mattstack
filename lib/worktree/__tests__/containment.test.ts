@@ -4,7 +4,7 @@ import { randomBytes } from "crypto";
 import { mkdtempSync, realpathSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
-import { __test__, containmentOf, mergedMrIsTreeHead, patchIdenticalToMr } from "../containment.ts";
+import { __test__, containmentOf, mergedMrIsTreeHead, patchIdenticalToMr, titlesMatchMergedMr } from "../containment.ts";
 
 const GIT_ID = "-c user.email=t@t -c user.name=t";
 const sh = (cmd: string, cwd?: string) => execSync(cmd, { cwd, shell: "/bin/zsh", stdio: "pipe" }).toString().trim();
@@ -319,5 +319,43 @@ describe("mergedMrIsTreeHead", () => {
     sh("git checkout -q -b feat", repo);
     const sha = commit(repo, "a.txt", "a\n");
     expect(await mergedMrIsTreeHead(join(repo, "gone"), "feat", { state: "merged", sha })).toBe(false);
+  });
+});
+
+describe("titlesMatchMergedMr", () => {
+  let repo: string;
+  let mrSha: string;
+  beforeEach(() => {
+    ({ repo } = repoWithOrigin());
+    // An older draft: two commits, later reworked in another tree and merged.
+    sh("git checkout -q -b feat", repo);
+    commit(repo, "a.txt", "draft a\n");
+    commit(repo, "b.txt", "draft b\n");
+    sh("git checkout -q main", repo);
+    commit(repo, "other.txt", "o\n");
+    sh("git checkout -q -b reworked", repo);
+    commit(repo, "a.txt", "final a\n");
+    commit(repo, "b.txt", "final b\n");
+    commit(repo, "c.txt", "review fix\n");
+    mrSha = sh("git rev-parse HEAD", repo);
+    sh("git push -q origin main", repo);
+    sh("git fetch -q origin", repo);
+    sh("git checkout -q feat", repo);
+  });
+
+  test("older drafts of the merged commits match by title, though no patch matches", async () => {
+    expect(await containmentOf(repo, "feat", { state: "merged", sha: mrSha })).toBe("none");
+    expect(await titlesMatchMergedMr(repo, "feat", mrSha)).toBe(true);
+  });
+
+  test("a commit whose title the MR never carried does not match", async () => {
+    commit(repo, "d.txt", "new work\n");
+    expect(await titlesMatchMergedMr(repo, "feat", mrSha)).toBe(false);
+  });
+
+  test("a merged head that is not local never matches, and nothing is fetched", async () => {
+    sh("git checkout -q main && git branch -D -q reworked && git reflog expire --expire=now --all && git gc -q --prune=now", repo);
+    sh("git checkout -q feat", repo);
+    expect(await titlesMatchMergedMr(repo, "feat", mrSha)).toBe(false);
   });
 });

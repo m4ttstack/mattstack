@@ -3,7 +3,7 @@ import { join, resolve } from "path";
 import type { RunningRunScan } from "../../runs/store.ts";
 import { composeKey } from "../../state/branch-cache.ts";
 import { loadWorktreeRepoConfig } from "../config.ts";
-import { containmentOf } from "../containment.ts";
+import { containmentOf, hasCommitLocally, titlesMatchMergedMr } from "../containment.ts";
 import { classifyDirtForTriage } from "../dirt-class.ts";
 import { headSha, remoteDefaultRef, remoteRefExists, runGit } from "../git-async.ts";
 import { loadRegistry, type TreeRecord } from "../registry.ts";
@@ -15,6 +15,8 @@ export interface TriageDeps {
   jobTreeHold: (rec: TreeRecord) => string | null;
   findRunningRun: (worktree: string) => RunningRunScan;
   fetch?: (treePath: string, sha: string) => Promise<boolean>;
+  /** Fetches a commit in the background, so a later read can see it; never awaited by triage. */
+  warm?: (treePath: string, sha: string) => void;
   log?: { warn: (obj: object, msg: string) => void };
 }
 
@@ -113,11 +115,22 @@ export async function collectFacts(repo: string, repoPath: string, rec: TreeReco
   const defaultRef = `refs/remotes/${await remoteDefaultRef(rec.path)}`;
   const ahead = Number((await runGit(rec.path, ["rev-list", "--count", `${defaultRef}..HEAD`])).stdout.trim()) || 0;
   const unpushed = await unpushedCount(rec.path, rec.branch, defaultRef, remoteBranchExists, ahead);
+  const olderDrafts = containment === "none" && mrRaw?.state === "merged" && mrRaw.sha
+    ? await olderDraftsOf(rec, mrRaw.sha, deps)
+    : false;
   return {
     repo, tree: rec.name, path: rec.path, branch: rec.branch, broken: null, mr, ticket, remoteBranchExists, ahead, unpushed, containment, dirt,
     fingerprint: { headSha: (await headSha(rec.path)) ?? "", dirtHash: dirtHash(dirt.files), mrState: mr?.state ?? null },
-    kept: rec.kept ?? null, hold: holdOf(rec, deps),
+    kept: rec.kept ?? null, hold: holdOf(rec, deps), olderDrafts,
   };
+}
+
+async function olderDraftsOf(rec: TreeRecord, mrSha: string, deps: TriageDeps): Promise<boolean> {
+  if (!(await hasCommitLocally(rec.path, mrSha))) {
+    deps.warm?.(rec.path, mrSha);
+    return false;
+  }
+  return titlesMatchMergedMr(rec.path, rec.branch, mrSha);
 }
 
 /**
