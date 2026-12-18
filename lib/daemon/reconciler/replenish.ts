@@ -391,10 +391,12 @@ async function scrapStrandedSpares(deps: FreshenDeps): Promise<void> {
         const fresh = findByPath(loadRegistry(repoName), rec.path);
         if (!fresh || !spare(fresh) || fresh.kind !== rec.kind || !(await onLostHistory(fresh))) return;
         const oldHead = await headSha(fresh.path);
-        await scrapTree({ repoName, repoPath, emit, log }, fresh, { deleteBranch: isRtOwnedBranch(fresh.branch) });
+        const gone = await scrapTree({ repoName, repoPath, emit, log }, fresh, { deleteBranch: isRtOwnedBranch(fresh.branch) });
         log.warn(
           { repo: repoName, tree: fresh.name, oldHead },
-          "replenish: scrapped a spare tree on history its default branch no longer has; a fresh one replaces it",
+          gone
+            ? "replenish: scrapped a spare tree on history its default branch no longer has; a fresh one replaces it"
+            : "replenish: a spare tree on history its default branch no longer has could not be scrapped yet; the next pass retries",
         );
       }),
     );

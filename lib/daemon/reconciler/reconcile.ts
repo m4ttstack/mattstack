@@ -57,16 +57,8 @@ export function dirAndParentMissing(dir: string): boolean {
   return !existsSync(dir) && !existsSync(dirname(dir));
 }
 
-/**
- * Whether `git worktree prune` (repo-wide) is safe to run: a `creating` row
- * has no git worktree yet, so it never counts against readability; any other
- * row whose parent dir can't be listed right now is a transient mount blip,
- * not evidence its worktree was removed, and a prune would register that
- * removal in git.
- */
-export function poolRootsReadable(trees: TreeRecord[]): boolean {
-  return trees.every((t) => t.state === "creating" || existsSync(dirname(t.path)));
-}
+import { poolRootsReadable } from "../../worktree/registry.ts";
+export { poolRootsReadable };
 
 /** Attempts before a contended pass gives up and leaves the work to the next tick. */
 const RECONCILE_MAX_ATTEMPTS = 3;

@@ -9,12 +9,13 @@
  * (worktree + on-deck branch + registry row) and reports typed detail.
  */
 
-import { existsSync } from "fs";
-import { isAbsolute, join, relative } from "path";
+import { existsSync, readFileSync, realpathSync, rmSync, statSync } from "fs";
+import { dirname, isAbsolute, join, relative, resolve as resolvePath } from "path";
 import {
   GOLDEN_BRANCH,
   GOLDEN_NAME,
   loadRegistry,
+  poolRootsReadable,
   saveRegistry,
   usedNames,
   type TreeKind,
@@ -222,19 +223,38 @@ function looksLikeWorktreeDir(path: string): boolean {
   return existsSync(join(path, ".git"));
 }
 
+/**
+ * The folder under the repo's `.git/worktrees/` that registers this tree, or
+ * null when the tree's `.git` file does not point inside it.
+ */
+async function worktreeAdminDir(repoPath: string, treePath: string): Promise<string | null> {
+  const dotGit = join(treePath, ".git");
+  if (!existsSync(dotGit) || !statSync(dotGit).isFile()) return null;
+  const m = readFileSync(dotGit, "utf8").match(/^gitdir:\s*(.+)$/m);
+  if (!m) return null;
+  const common = await runGit(repoPath, ["rev-parse", "--git-common-dir"]);
+  if (common.exitCode !== 0) return null;
+  const real = (p: string): string => { try { return realpathSync(p); } catch { return p; } };
+  const registry = real(join(resolvePath(repoPath, common.stdout.trim()), "worktrees"));
+  const dir = real(resolvePath(treePath, m[1]!.trim()));
+  return dirname(dir) === registry ? dir : null;
+}
+
+/** True once the tree's row is gone; false when the scrap refused or deferred. */
 export async function scrapTree(
   deps: CreateDeps,
   rec: TreeRecord,
   opts: { deleteBranch?: boolean } = {},
-): Promise<void> {
+): Promise<boolean> {
   if (existsSync(rec.path) && !looksLikeWorktreeDir(rec.path)) {
     deps.log.warn(
       { repo: deps.repoName, tree: rec.name, path: rec.path },
       "worktree scrap: path exists with no .git entry; refusing to trash a directory rt did not create",
     );
-    return;
+    return false;
   }
 
+  const adminDir = await worktreeAdminDir(deps.repoPath, rec.path);
   const trashed = await trashTree(rec.path, rec.name);
   if (trashed.ok) {
     void reapTrashDir(trashed.trashPath, deps.log);
@@ -248,14 +268,20 @@ export async function scrapTree(
       { repo: deps.repoName, tree: rec.name, path: rec.path, err: trashed.err },
       "worktree scrap: trash rename failed",
     );
-    return;
+    return false;
   }
-  // Collects the registration whose directory just went missing. Unconditional:
-  // scrap is the tolerant path, and every step below runs on best effort.
-  await runGit(deps.repoPath, ["worktree", "prune"]);
+  // Drops this tree's own git registration, as a prune would for it alone. A
+  // repo-wide prune would also drop the registration of any tree whose mount
+  // is unreadable right now, so it runs only when every pool root reads.
+  // Every step below runs on best effort.
+  if (adminDir) rmSync(adminDir, { recursive: true, force: true });
+  else if (poolRootsReadable(loadRegistry(deps.repoName))) await runGit(deps.repoPath, ["worktree", "prune"]);
   if (rec.branch && opts.deleteBranch) {
-    await runGit(deps.repoPath, ["branch", "-D", rec.branch]);
+    const del = await runGit(deps.repoPath, ["branch", "-D", rec.branch]);
+    if (del.exitCode !== 0 && (await runGit(deps.repoPath, ["rev-parse", "--verify", "-q", `refs/heads/${rec.branch}`])).exitCode === 0) {
+      deps.log.warn({ repo: deps.repoName, tree: rec.name, branch: rec.branch, output: del.stderr.trim() }, "worktree scrap: could not delete the tree's branch");
+    }
   }
   const trees = loadRegistry(deps.repoName).filter((t) => t.path !== rec.path);
-  saveRegistry(deps.repoName, trees);
+  return saveRegistry(deps.repoName, trees);
 }
