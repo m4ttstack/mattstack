@@ -12,7 +12,7 @@ import {
   type TreeRecord,
 } from "../../worktree/registry.ts";
 import { patchTree } from "../../worktree/patch.ts";
-import { clearPoolFailure, recordPoolFailure, treeSubject } from "../../worktree/pool-health.ts";
+import { clearPoolFailure, recordPoolFailure, stepLabel, treeSubject } from "../../worktree/pool-health.ts";
 import {
   findDesktopStashAsync,
   gitOk,
@@ -113,7 +113,7 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
   // that may not have completed (a stash, a fast-forward, a ready step); a
   // failure that never touched the tree (the fetch, or a stash push that
   // left it untouched) leaves the donor fit and must not set it.
-  const fail = (inconsistent: boolean, what: string, output = ""): void => {
+  const fail = (inconsistent: boolean, what: string, output = "", network = false): void => {
     const failures = (rec.retryFailures ?? 0) + 1;
     const backoffMs = backoffDelayMs(failures);
     patchTree(repoName, rec.path, (r) => {
@@ -121,7 +121,7 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
       r.nextRetryAt = new Date(Date.now() + backoffMs).toISOString();
       if (inconsistent) r.treeMayBeInconsistent = true;
     });
-    recordPoolFailure(repoName, treeSubject(rec.name), what, output);
+    recordPoolFailure(repoName, treeSubject(rec.name), what, output, { network });
   };
 
   /**
@@ -179,7 +179,7 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
   });
   if (fetchResult.exitCode !== 0) {
     log.warn({ ...fields, output: fetchResult.stderr.trim() }, "freshen: fetch failed");
-    fail(false, `could not fetch ${defaultBranchName}`, fetchResult.stderr);
+    fail(false, `could not fetch ${defaultBranchName}`, fetchResult.stderr, true);
     return false;
   }
 
@@ -313,7 +313,7 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
       },
       "freshen: ready step failed",
     );
-    fail(true, `setup step "${readyResult.failedStep}" failed`, readyResult.output);
+    fail(true, `setup step ${stepLabel(readyResult.failedStep)} failed`, readyResult.output);
     return false;
   }
 
@@ -325,7 +325,9 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
     delete r.treeMayBeInconsistent;
     if (newStamp) r.readyStamp = newStamp;
   });
-  clearPoolFailure(repoName, treeSubject(rec.name));
+  // A held ladder ran only the implicit install, so a team step that failed
+  // before has not been shown to pass.
+  if (!held) clearPoolFailure(repoName, treeSubject(rec.name));
 
   emit("worktree:freshened", { repo: repoName, tree: rec.name, path: rec.path });
   log.debug?.(fields, `worktree ${rec.name} freshened`);

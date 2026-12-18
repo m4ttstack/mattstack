@@ -1,4 +1,4 @@
-import { describe, test, expect, beforeEach } from "bun:test";
+import { describe, test, expect, beforeEach, spyOn } from "bun:test";
 import { execSync } from "child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
@@ -9,7 +9,8 @@ import { deriveRepoIdentity } from "../../../settings/identity.ts";
 import { closeStateDb } from "../../../state/index.ts";
 import { createTree } from "../../../worktree/create.ts";
 import { headSha } from "../../../worktree/git-async.ts";
-import { poolProblems } from "../../../worktree/pool-health.ts";
+import * as worktreeConfig from "../../../worktree/config.ts";
+import { poolProblems, recordPoolFailure, treeSubject } from "../../../worktree/pool-health.ts";
 import { loadRegistry, saveRegistry } from "../../../worktree/registry.ts";
 import { freshenRepo } from "../freshen.ts";
 
@@ -240,6 +241,20 @@ describe("freshen.ts: freshenRepo", () => {
     expect(await headSha(repo)).toBe(upstream);
     expect(readFileSync(join(repo, "gen", "left", "b.txt"), "utf8")).toBe("leftover\n");
     expect(stashList(repo)).toBe("");
+  });
+
+  test("a refresh while the team's setup steps wait for approval keeps a recorded failure", async () => {
+    saveRegistry(repoName, [
+      { name: "golden", path: repo, kind: "golden", state: "on-deck", branch: "main", createdAt: new Date().toISOString() },
+    ]);
+    for (let i = 0; i < 3; i++) recordPoolFailure(repoName, treeSubject("golden"), 'setup step "pnpm" failed');
+    const gate = spyOn(worktreeConfig, "evaluateReadyGate").mockResolvedValue({ steps: [], held: true } as never);
+    try {
+      expect(await freshenRepo({ repoName, repoPath: repo, emit: () => {}, log: fakeLog() }, { only: "golden" })).toEqual(["golden"]);
+    } finally {
+      gate.mockRestore();
+    }
+    expect(poolProblems(repoName)).toMatchObject([{ tree: "golden", failures: 3 }]);
   });
 
   test("a spare tree that keeps failing is reported with the reason, and a good refresh clears it", async () => {

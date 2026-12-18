@@ -6,7 +6,7 @@ import * as state from "../../state/index.ts";
 import { closeStateDb } from "../../state/index.ts";
 import { __test__ as warnTest } from "../../ui/warn.ts";
 import {
-  clearAfterBuild, clearBeforeBuild, clearPoolFailure, CREATE_SUBJECT, failureLine, GOLDEN_SUBJECT, redactReason, poolProblems, recordPoolFailure, takePoolWarnings, treeSubject,
+  clearAfterBuild, clearBeforeBuild, clearPoolFailure, CREATE_SUBJECT, failureLine, GOLDEN_SUBJECT, redactReason, stepLabel, poolProblems, recordPoolFailure, takePoolWarnings, treeSubject,
 } from "../pool-health.ts";
 import { saveRegistry, type TreeRecord } from "../registry.ts";
 
@@ -15,8 +15,8 @@ const REPO = "remote:github.com%2Facme%2Fapp";
 const spare = (name: string, over: Partial<TreeRecord> = {}): TreeRecord =>
   ({ name, path: `/pool/${name}`, kind: "ephemeral", state: "on-deck", branch: `on-deck/${name}`, createdAt: "2026-12-01T00:00:00Z", ...over });
 
-function failTimes(n: number, subject: string, what = "could not fetch main", output = "fatal: access denied\n"): void {
-  for (let i = 0; i < n; i++) recordPoolFailure(REPO, subject, what, output);
+function failTimes(n: number, subject: string, what = "could not fetch main", output = "fatal: access denied\n", network = false): void {
+  for (let i = 0; i < n; i++) recordPoolFailure(REPO, subject, what, output, { network });
 }
 
 beforeEach(() => {
@@ -74,9 +74,14 @@ describe("pool warnings", () => {
   });
 
   test("being offline is not a failing pool", () => {
-    failTimes(6, treeSubject("alpha"), "could not fetch main", "fatal: unable to access 'https://x/': Could not resolve host: x\n");
+    failTimes(6, treeSubject("alpha"), "could not fetch main", "fatal: unable to access 'https://x/': Could not resolve host: x\n", true);
     expect(takePoolWarnings(REPO, "app")).toEqual([]);
     expect(poolProblems(REPO)).toEqual([]);
+  });
+
+  test("a setup step that can't reach its own server still counts: only a failed fetch means offline", () => {
+    failTimes(3, treeSubject("alpha"), 'setup step "pnpm" failed', "ERR: Could not resolve host: registry.example.com\n");
+    expect(poolProblems(REPO)).toMatchObject([{ tree: "alpha", failures: 3 }]);
   });
 
   test("a tree someone claimed is dropped, and starts clean when it returns", () => {
@@ -117,9 +122,15 @@ test("a saved reason hides credentials and stays short", () => {
   expect(redactReason("a ".repeat(200))).toHaveLength(160);
 });
 
+test("a step is named by its program alone, never its arguments", () => {
+  expect(stepLabel("login --pass hunter")).toBe('"login"');
+  expect(stepLabel("TOKEN=abc ./scripts/deploy.sh -p secret")).toBe('"deploy.sh"');
+  expect(stepLabel("pnpm install")).toBe('"pnpm"');
+});
+
 test("a saved reason is redacted, and no warning carries it", () => {
-  for (let i = 0; i < 3; i++) recordPoolFailure(REPO, CREATE_SUBJECT, 'step "login --password=hunter2" failed');
-  expect(poolProblems(REPO)[0]!.reason).toBe('step "login --password=***" failed');
+  for (let i = 0; i < 3; i++) recordPoolFailure(REPO, CREATE_SUBJECT, 'step "login" failed', "error: password: hunter2\n");
+  expect(poolProblems(REPO)[0]!.reason).toBe('step "login" failed: password: ***');
   expect(JSON.stringify(takePoolWarnings(REPO, "app"))).not.toContain("login");
 });
 

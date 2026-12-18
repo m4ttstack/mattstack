@@ -200,7 +200,7 @@ async function runCreate(
     return { ok: false, error: "create-failed", failedStep: "registry-flip" };
   }
 
-  clearAfterBuild(repoName, golden);
+  if (!held) clearAfterBuild(repoName, golden);
   emit("worktree:created", { repo: repoName, tree: name, path, kind });
   log.info({ repo: repoName, tree: name, path }, "worktree created");
 
