@@ -396,10 +396,7 @@ async function scrapStrandedSpares(deps: FreshenDeps): Promise<void> {
         const fresh = findByPath(loadRegistry(repoName), rec.path);
         if (!fresh || !spare(fresh) || fresh.kind !== rec.kind || !(await onLostHistory(fresh))) return;
         const oldHead = await headSha(fresh.path);
-        // A golden's branch name is fixed: left behind (a detached golden
-        // records none), it would fail every later golden build.
-        const golden = fresh.kind === "golden";
-        await scrapTree({ repoName, repoPath, emit, log }, golden ? { ...fresh, branch: GOLDEN_BRANCH } : fresh, { deleteBranch: golden || isRtOwnedBranch(fresh.branch) });
+        await scrapTree({ repoName, repoPath, emit, log }, fresh, { deleteBranch: isRtOwnedBranch(fresh.branch) });
         const gone = !findByPath(loadRegistry(repoName), fresh.path);
         log.warn(
           { repo: repoName, tree: fresh.name, oldHead },
@@ -443,7 +440,12 @@ async function ensureGolden(
     log.warn({ repo: repoName }, "replenish: golden skipped, free disk below threshold");
     return;
   }
-  const g = await withCreateLock(repoPath, () => createTree({ repoName, repoPath, emit, log, target: "golden" }));
+  const g = await withCreateLock(repoPath, async () => {
+    // The golden's branch name is fixed, so one a past scrap left behind would
+    // fail every build. Git refuses to delete a branch a worktree has checked out.
+    if (!findGolden(loadRegistry(repoName))) await runGit(repoPath, ["branch", "-D", GOLDEN_BRANCH]);
+    return createTree({ repoName, repoPath, emit, log, target: "golden" });
+  });
   if (g.ok) {
     backoff.delete(goldenKey);
     return;
