@@ -13,6 +13,8 @@ import type { Logger } from "pino";
 import { goldenRoot, legacyWorktreePoolRoots } from "../rt-paths.ts";
 import { loadRegistry, type TreeRecord } from "../worktree/registry.ts";
 import { recoverPendingReady } from "../worktree/ready-async.ts";
+import { takePoolWarnings, type PoolWarning } from "../worktree/pool-health.ts";
+import { repoLabel } from "../repo-label.ts";
 import { MR_TERMINAL_STATES } from "../enrich.ts";
 import { ensureWorktreeRegistryRekeyed } from "../repo-index.ts";
 import {
@@ -72,6 +74,8 @@ export interface ReconcilerDeps {
   jobTreeHold?: (rec: TreeRecord) => string | null;
   /** Posts a notice into a chat room when the merge reactor stops an agent session left in a merged tree. */
   notify?: (post: { room: string; body: string }) => Promise<void>;
+  /** Tells a person a pool keeps failing. Unset, nothing is taken, so nothing is lost. */
+  warnPool?: (warning: PoolWarning) => void;
   /** Test seam threaded into every dispose call; unset, dispose uses the real kill. */
   killWorktree?: ReactorDeps["killWorktree"];
   /** Test seam: overrides RECONCILER_PASS_DEADLINE_MS for the pass latch. */
@@ -290,6 +294,13 @@ export function createWorktreeReconciler(deps: ReconcilerDeps): {
       );
     } catch (err) {
       deps.log.warn({ err, repo: repoName }, "worktree reconciler: replenish/shrink pass failed");
+    }
+    if (deps.warnPool) {
+      try {
+        for (const warning of takePoolWarnings(repoName, repoLabel(repoName))) deps.warnPool(warning);
+      } catch (err) {
+        deps.log.warn({ err, repo: repoName }, "worktree reconciler: pool warning failed");
+      }
     }
     // Bare-branch scoping mirrors the reactor's: disposeTree's joinedMr
     // looks up by bare branch and must never see another repo's entry.

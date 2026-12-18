@@ -12,6 +12,7 @@ import {
   type TreeRecord,
 } from "../../worktree/registry.ts";
 import { patchTree } from "../../worktree/patch.ts";
+import { clearPoolFailure, GOLDEN_SUBJECT, recordPoolFailure, treeSubject } from "../../worktree/pool-health.ts";
 import {
   findDesktopStashAsync,
   gitOk,
@@ -25,7 +26,7 @@ import {
 import { runGitOrigin } from "../../worktree/fetch-auth.ts";
 import { withTreeLock } from "../../worktree/locks.ts";
 import { classifyDirtyAsync } from "../../worktree/dispose.ts";
-import { changedSince, stepsToRun, runReadySteps } from "../../worktree/ready.ts";
+import { changedSince, stepsToRun, runReadySteps, trackedFiles } from "../../worktree/ready.ts";
 import { MAX_LOGGED_OUTPUT, outputTail } from "../../subprocess.ts";
 import {
   loadWorktreeAppConfig,
@@ -112,7 +113,7 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
   // that may not have completed (a stash, a fast-forward, a ready step); a
   // failure that never touched the tree (the fetch, or a stash push that
   // left it untouched) leaves the donor fit and must not set it.
-  const fail = (inconsistent: boolean): void => {
+  const fail = (inconsistent: boolean, what: string, output = "", network = false): void => {
     const failures = (rec.retryFailures ?? 0) + 1;
     const backoffMs = backoffDelayMs(failures);
     patchTree(repoName, rec.path, (r) => {
@@ -120,6 +121,7 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
       r.nextRetryAt = new Date(Date.now() + backoffMs).toISOString();
       if (inconsistent) r.treeMayBeInconsistent = true;
     });
+    recordPoolFailure(repoName, treeSubject(rec.name), what, output, { network });
   };
 
   /**
@@ -177,7 +179,7 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
   });
   if (fetchResult.exitCode !== 0) {
     log.warn({ ...fields, output: fetchResult.stderr.trim() }, "freshen: fetch failed");
-    fail(false);
+    fail(false, `could not fetch ${defaultBranchName}`, fetchResult.stderr, true);
     return false;
   }
 
@@ -194,11 +196,11 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
     const kept = await findDesktopStashAsync(rec.path, label);
     if (!kept) {
       log.warn(fields, "freshen: spare tree has conflicted files and no rt stash holds its changes; leaving it for a person");
-      fail(true);
+      fail(true, "it has conflicted files and no saved copy of them");
       return false;
     }
     if (!(await clearConflictedPop(kept.name))) {
-      fail(true);
+      fail(true, "could not clear conflicted files left by an earlier refresh");
       return false;
     }
   }
@@ -252,7 +254,7 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
         { ...fields, output: push.stderr.trim() },
         "freshen: stash push failed; leaving tree and stash untouched",
       );
-      fail(false);
+      fail(false, "could not set its leftover files aside", push.stderr);
       return false;
     }
     // A resolved marker is required before any pop ... a positional index
@@ -264,7 +266,7 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
         { ...fields },
         "freshen: stash push succeeded but its marker could not be resolved; aborting without a pop",
       );
-      fail(true);
+      fail(true, "set its leftover files aside but could not find them again");
       return false;
     }
     stashName = resolved.name;
@@ -275,7 +277,7 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
     if (after.exitCode !== 0 || after.stdout.trim().length > 0) {
       log.warn({ ...fields }, "freshen: stash did not clear the worktree; aborting");
       await popStash();
-      fail(true);
+      fail(true, "its leftover files would not clear");
       return false;
     }
   }
@@ -284,11 +286,11 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
   if (ff.exitCode !== 0) {
     log.warn({ ...fields, defaultRef, output: ff.stderr.trim() }, "freshen: fast-forward failed");
     await popStash();
-    fail(true);
+    fail(true, `could not move forward to ${defaultRef}`, ff.stderr);
     return false;
   }
   if (!(await popStash())) {
-    fail(true);
+    fail(true, "its leftover files clash with the latest changes");
     return false;
   }
 
@@ -298,7 +300,22 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
     log.warn(fields, "freshen: team `ready` steps held pending approval; run `rt worktree ready-approve`");
     emit("worktree:ready-held", { repo: repoName, tree: rec.name, path: rec.path });
   }
-  const changed = rec.readyStamp ? await changedSince(rec.path, rec.readyStamp) : null;
+  // A golden that may not match its stamp reruns every step tied to files
+  // once it can, so only a run that stamps it clears the doubt: every tracked
+  // file counts as changed, and so does every path the diff names, since a
+  // deleted one is tracked no more. Steps with no `when` run at create only
+  // and may not repeat on an existing tree. Only a golden's flag is read.
+  const rerunAll = rec.kind === "golden" && rec.treeMayBeInconsistent === true && !held;
+  let changed = rec.readyStamp ? await changedSince(rec.path, rec.readyStamp) : null;
+  if (changed && rerunAll) {
+    const tracked = await trackedFiles(rec.path);
+    if (!tracked) {
+      log.warn(fields, "freshen: could not list the golden's tracked files; running no steps until the next pass");
+      fail(true, "could not list its files");
+      return false;
+    }
+    changed = [...new Set([...tracked, ...changed])];
+  }
   const toRun = stepsToRun(readySteps, changed);
 
   const readyResult = await runReadySteps(rec.path, toRun);
@@ -311,18 +328,35 @@ async function freshenOne(deps: FreshenDeps, rec: TreeRecord): Promise<boolean> 
       },
       "freshen: ready step failed",
     );
-    fail(true);
+    // The step's command and output stay in the log above: team-written, they can carry a credential.
+    fail(true, "a setup step failed");
     return false;
   }
 
-  const newStamp = toRun.length > 0 ? await headSha(rec.path) : null;
-  patchTree(repoName, rec.path, (r) => {
+  // A held ladder ran only the implicit install. Stamping anyway would let
+  // changedSince read clean after approval and skip team steps that never
+  // ran, as create already avoids.
+  const newStamp = toRun.length > 0 && !held ? await headSha(rec.path) : null;
+  // Steps changed the ignored files with no stamp to match them: a held
+  // install, or a run whose commit git could not name.
+  const unstamped = toRun.length > 0 && !newStamp;
+  const wrote = patchTree(repoName, rec.path, (r) => {
     r.readyAt = new Date().toISOString();
     r.retryFailures = 0;
     delete r.nextRetryAt;
-    delete r.treeMayBeInconsistent;
+    // No donor until an unheld run stamps it; a held run never clears that.
+    if (unstamped) r.treeMayBeInconsistent = true;
+    else if (!held) delete r.treeMayBeInconsistent;
     if (newStamp) r.readyStamp = newStamp;
   });
+  // An incident clears only once the registry holds a healthy, stamped row:
+  // never after a held pass (a team step that failed before has not been shown
+  // to pass), nor while the tree still reads as unfit.
+  if (!held && !unstamped && wrote) {
+    clearPoolFailure(repoName, treeSubject(rec.name));
+    // A golden that has now run every step is built, whatever its build left recorded.
+    if (rec.kind === "golden") clearPoolFailure(repoName, GOLDEN_SUBJECT);
+  }
 
   emit("worktree:freshened", { repo: repoName, tree: rec.name, path: rec.path });
   log.debug?.(fields, `worktree ${rec.name} freshened`);

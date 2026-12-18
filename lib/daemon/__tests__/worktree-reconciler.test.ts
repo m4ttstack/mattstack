@@ -11,6 +11,7 @@ import { closeStateDb, listKvValues, setKvValue } from "../../state/index.ts";
 import { composeKey } from "../../state/branch-cache.ts";
 import { goldenRoot, machineSettingsPath, rtDir } from "../../rt-paths.ts";
 import { deriveRepoIdentity, parseIdentity } from "../../settings/identity.ts";
+import { patchTree } from "../../worktree/patch.ts";
 import { findByPath, loadRegistry, saveRegistry, type TreeRecord } from "../../worktree/registry.ts";
 import * as gitAsync from "../../worktree/git-async.ts";
 import {
@@ -24,6 +25,7 @@ import { createTree } from "../../worktree/create.ts";
 import type { WorktreeKillResult } from "../worktree-process-kill.ts";
 import type { WorktreeAppConfig } from "../../worktree/config.ts";
 import { RETENTION_MS } from "../../worktree/trash.ts";
+import { poolProblems } from "../../worktree/pool-health.ts";
 import { reconcileRepoRegistry, createWorktreeReconciler, withCreateLock, __test__ } from "../worktree-reconciler.ts";
 import { sharedStorePath } from "../../../packages/rt-client/test/org-fixture.ts";
 
@@ -1569,6 +1571,89 @@ describe("replenish / shrink", () => {
     addBareOrigin(repo);
   });
 
+  test("a spare tree on history the default branch no longer has is scrapped and rebuilt; a claimed tree is left alone", async () => {
+    await declareWorktrees(repo, repoName, { onDeck: 2, root: join(repo, ".worktrees") });
+    const deps = { repoName, repoPath: repo, emit: () => {}, log: fakeLog(), findRunningRun: () => ({ kind: "none" as const }) };
+    await __test__.replenishAndShrink(deps, new Map(), fakeAppConfig());
+    const built = loadRegistry(repoName);
+    const golden = built.find((t) => t.kind === "golden")!;
+    const [member, claimed] = built.filter((t) => t.kind === "ephemeral");
+    expect(golden && member && claimed).toBeTruthy();
+    patchTree(repoName, claimed!.path, (r) => { r.state = "claimed"; });
+    for (const t of [golden, member!, claimed!]) sh(`git ${GIT_ID} commit -q --allow-empty -m "history the rewrite dropped"`, t.path);
+    const upstream = pushFile(cloneOrigin(repo), "rewritten.txt", "new history\n");
+    sh("git fetch -q origin", repo);
+
+    await __test__.replenishAndShrink(deps, new Map(), fakeAppConfig());
+
+    const after = loadRegistry(repoName);
+    const spares = after.filter((t) => t.kind === "golden" || t.state === "on-deck");
+    expect(spares.map((t) => t.kind).sort()).toEqual(["ephemeral", "ephemeral", "golden"]);
+    for (const t of spares) {
+      expect(execSync("git rev-parse HEAD", { cwd: t.path, encoding: "utf8" }).trim()).toBe(upstream);
+    }
+    const stillClaimed = after.find((t) => t.path === claimed!.path)!;
+    expect(stillClaimed.state).toBe("claimed");
+    expect(execSync("git log -1 --format=%s", { cwd: claimed!.path, encoding: "utf8" }).trim()).toBe("history the rewrite dropped");
+  }, 120_000);
+
+  test("a stranded golden on a detached HEAD is rebuilt, its fixed branch not in the way", async () => {
+    await declareWorktrees(repo, repoName, { onDeck: 1, root: join(repo, ".worktrees") });
+    const deps = { repoName, repoPath: repo, emit: () => {}, log: fakeLog(), findRunningRun: () => ({ kind: "none" as const }) };
+    await __test__.replenishAndShrink(deps, new Map(), fakeAppConfig());
+    const golden = loadRegistry(repoName).find((t) => t.kind === "golden")!;
+    sh(`git checkout -q --detach && git ${GIT_ID} commit -q --allow-empty -m "dropped history"`, golden.path);
+    patchTree(repoName, golden.path, (r) => { r.branch = null; });
+
+    await __test__.replenishAndShrink(deps, new Map(), fakeAppConfig());
+
+    const rebuilt = loadRegistry(repoName).find((t) => t.kind === "golden")!;
+    expect([rebuilt.state, rebuilt.branch]).toEqual(["on-deck", golden.branch]);
+    expect(execSync("git log -1 --format=%s", { cwd: rebuilt.path, encoding: "utf8" }).trim()).not.toBe("dropped history");
+  }, 120_000);
+
+  test("a pass that waited while another built the golden leaves that golden alone", async () => {
+    await declareWorktrees(repo, repoName, { onDeck: 1, root: join(repo, ".worktrees") });
+    const deps = { repoName, repoPath: repo, emit: () => {}, log: fakeLog(), findRunningRun: () => ({ kind: "none" as const }) };
+    await createTree({ ...deps });
+    let sawNoGolden = () => {};
+    const waiting = new Promise<void>((resolve) => { sawNoGolden = resolve; });
+    const other = withCreateLock(repo, async () => {
+      await waiting;
+      return createTree({ ...deps, target: "golden" });
+    });
+
+    await __test__.replenishAndShrink({ ...deps, sameVolume: () => { sawNoGolden(); return true; } }, new Map(), fakeAppConfig());
+
+    const built = await other;
+    if (!built.ok) throw new Error(built.error);
+    expect(loadRegistry(repoName).find((t) => t.kind === "golden")).toEqual(built.tree);
+    expect(existsSync(join(built.tree.path, ".git"))).toBe(true);
+  }, 120_000);
+
+  test("a golden branch a past scrap left behind does not block the next golden build", async () => {
+    await declareWorktrees(repo, repoName, { onDeck: 1, root: join(repo, ".worktrees") });
+    sh("git branch rt/golden", repo);
+    const deps = { repoName, repoPath: repo, emit: () => {}, log: fakeLog(), findRunningRun: () => ({ kind: "none" as const }) };
+
+    await __test__.replenishAndShrink(deps, new Map(), fakeAppConfig());
+
+    expect(loadRegistry(repoName).find((t) => t.kind === "golden")).toMatchObject({ state: "on-deck", branch: "rt/golden" });
+  }, 120_000);
+
+  test("a spare tree is not scrapped when git cannot answer", async () => {
+    await declareWorktrees(repo, repoName, { onDeck: 1, root: join(repo, ".worktrees") });
+    const deps = { repoName, repoPath: repo, emit: () => {}, log: fakeLog(), findRunningRun: () => ({ kind: "none" as const }) };
+    await __test__.replenishAndShrink(deps, new Map(), fakeAppConfig());
+    const before = loadRegistry(repoName).filter((t) => t.kind === "ephemeral");
+    sh("git update-ref -d refs/remotes/origin/main", repo);
+    sh("git remote set-head origin -d 2>/dev/null; true", repo);
+
+    await __test__.replenishAndShrink(deps, new Map(), fakeAppConfig());
+
+    expect(loadRegistry(repoName).filter((t) => t.kind === "ephemeral").map((t) => t.createdAt)).toEqual(before.map((t) => t.createdAt));
+  }, 120_000);
+
   test("S077: a team onDeck above the ceiling is clamped to WORKTREE_ONDECK_CEILING", async () => {
     await declareWorktrees(repo, repoName, {
       onDeck: __test__.WORKTREE_ONDECK_CEILING + 3,
@@ -1705,6 +1790,32 @@ describe("replenish / shrink", () => {
     expect(loadRegistry(repoName).filter((t) => t.kind === "ephemeral" && t.state === "on-deck").length).toBe(1);
     expect(__test__.createBackoff.has(repoName)).toBe(false);
   });
+
+  test("a pool that keeps failing warns a person once, and triage has the reason", async () => {
+    await declareWorktrees(repo, repoName, { onDeck: 1, root: join(repo, ".worktrees"), ready: [{ run: "echo no disk for you >&2; exit 1" }] });
+    writeMachineStore({ ...readMachineStore(), "rt.worktreeApp": { enabled: true, killProcesses: false } });
+    const warnings: Array<{ title: string; message: string }> = [];
+    const pass = () => createWorktreeReconciler({
+      killWorktree: noKill,
+      cache: { entries: {} },
+      repoIndex: () => ({ [repoName]: repo }),
+      emit: () => {},
+      log: fakeLog(),
+      findRunningRunByWorktree: () => ({ kind: "none" }),
+      warnPool: (w) => { warnings.push(w); },
+    }).runOnce();
+
+    // A new reconciler each time stands in for a daemon restart, which clears the retry wait.
+    await pass();
+    await pass();
+    expect(warnings).toEqual([]);
+    await pass();
+    await pass();
+    expect(warnings.map((w) => w.title.replace(/^.*: /, ""))).toEqual(["can't build new worktrees", "can't build golden, the copy new worktrees start from"]);
+    expect(warnings[0]!.message).toContain("3 tries failed");
+    expect(warnings[0]!.message).not.toContain("no disk for you");
+    expect(poolProblems(repoName).map((p) => p.reason)).toEqual(["a setup step failed", "a setup step failed"]);
+  }, 60_000);
 
   test("backoff doubles one pass at a time and caps at 30 minutes", () => {
     expect(__test__.backoffDelayMs(1)).toBe(5 * 60_000);

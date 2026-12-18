@@ -10,16 +10,19 @@ import { existsSync, statfsSync, statSync } from "fs";
 import { dirname, resolve } from "path";
 import {
   findByPath,
+  GOLDEN_BRANCH,
   isRtOwnedBranch,
   loadRegistry,
   type TreeRecord,
 } from "../../worktree/registry.ts";
+import { headSha, remoteDefaultRef, runGit } from "../../worktree/git-async.ts";
 import { withTreeLock } from "../../worktree/locks.ts";
 import { createTree, scrapTree, type CreateDeps, type CreateResult } from "../../worktree/create.ts";
 import { hydrateTree, type CloneRunner, type HydrateResult } from "../../worktree/hydrate.ts";
 import { disposeTree } from "../../worktree/dispose.ts";
 import { loadWorktreeRepoConfig, type WorktreeAppConfig } from "../../worktree/config.ts";
 import { backoffDelayMs, type FreshenDeps } from "./freshen.ts";
+import { CREATE_SUBJECT, GOLDEN_SUBJECT, recordPoolFailure } from "../../worktree/pool-health.ts";
 import { goldenRoot } from "../../rt-paths.ts";
 import type { RunningRunScan } from "../../runs/store.ts";
 
@@ -101,6 +104,19 @@ function noteCreateFailure(backoff: CreateBackoffMap, repoName: string): { failu
   };
   backoff.set(repoName, entry);
   return entry;
+}
+
+/**
+ * A team setup step's command and output can carry a credential, so its
+ * failure is recorded with neither (both are in the daemon log). rt's own
+ * steps keep their names and git's line, and only rt's own fetch can mean the
+ * Mac is offline.
+ */
+function recordBuildFailure(repoName: string, subject: string, result: object): void {
+  const r = result as { failedStep?: string; output?: string; stage?: "fetch" | "setup" };
+  if (r.stage === "setup") return recordPoolFailure(repoName, subject, "a setup step failed");
+  const what = r.failedStep ? `step "${r.failedStep}" failed` : "the build failed";
+  recordPoolFailure(repoName, subject, what, r.output ?? "", { network: r.stage === "fetch" });
 }
 
 export function findGolden(trees: TreeRecord[]): TreeRecord | undefined {
@@ -269,6 +285,8 @@ export async function replenishAndShrink(
     return volumeOk;
   };
 
+  await scrapStrandedSpares(deps);
+
   let { ready, totalUnclaimed } = poolCounts(repoName);
   let budget = Math.max(0, onDeck - totalUnclaimed);
   while (budget > 0 && ready < onDeck && totalUnclaimed < onDeck) {
@@ -304,6 +322,7 @@ export async function replenishAndShrink(
         if (result.error === "busy") return;
         const failedStep = "failedStep" in result ? result.failedStep : undefined;
         const { failures, nextRetryAt } = noteCreateFailure(backoff, repoName);
+        recordBuildFailure(repoName, CREATE_SUBJECT, result);
         log.warn(
           { repo: repoName, error: result.error, failedStep, failures, nextRetryAt },
           "worktree reconciler: replenish create failed",
@@ -311,6 +330,7 @@ export async function replenishAndShrink(
       })
       .catch((err) => {
         const { failures, nextRetryAt } = noteCreateFailure(backoff, repoName);
+        recordPoolFailure(repoName, CREATE_SUBJECT, "rt hit an unexpected error", err instanceof Error ? err.message : String(err));
         log.warn(
           { err, repo: repoName, failures, nextRetryAt },
           "worktree reconciler: replenish create threw",
@@ -365,6 +385,47 @@ export async function replenishAndShrink(
 }
 
 /**
+ * Judged against the same default branch a build starts from, so a rebuilt
+ * tree is never stranded again. Exit 1 is git's "not an ancestor"; any other
+ * exit is git failing to answer, never a reason to scrap.
+ */
+async function onLostHistory(rec: TreeRecord): Promise<boolean> {
+  const defaultRef = `refs/remotes/${await remoteDefaultRef(rec.path)}`;
+  return (await runGit(rec.path, ["merge-base", "--is-ancestor", "HEAD", defaultRef])).exitCode === 1;
+}
+
+/**
+ * A spare tree (on deck, or the golden) on history its default branch no
+ * longer has, after a force-push or a history rewrite upstream, can never
+ * fast-forward again. It holds nobody's work, so it is scrapped and this
+ * pass builds a fresh one in its place. Create lock, then tree lock, the
+ * order every other scrap takes: the create lock keeps a hydrate from
+ * copying a golden mid-scrap, the tree lock keeps a claim out.
+ */
+async function scrapStrandedSpares(deps: FreshenDeps): Promise<void> {
+  const { repoName, repoPath, emit, log } = deps;
+  const spare = (t: TreeRecord) => t.kind === "golden" || (t.kind === "ephemeral" && t.state === "on-deck");
+  for (const rec of loadRegistry(repoName).filter(spare)) {
+    if (!existsSync(rec.path) || !(await onLostHistory(rec))) continue;
+    await withCreateLock(repoPath, () =>
+      withTreeLock(rec.path, async () => {
+        const fresh = findByPath(loadRegistry(repoName), rec.path);
+        if (!fresh || !spare(fresh) || fresh.kind !== rec.kind || !(await onLostHistory(fresh))) return;
+        const oldHead = await headSha(fresh.path);
+        await scrapTree({ repoName, repoPath, emit, log }, fresh, { deleteBranch: isRtOwnedBranch(fresh.branch) });
+        const gone = !findByPath(loadRegistry(repoName), fresh.path);
+        log.warn(
+          { repo: repoName, tree: fresh.name, oldHead },
+          gone
+            ? "replenish: scrapped a spare tree on history its default branch no longer has; a fresh one replaces it"
+            : "replenish: a spare tree on history its default branch no longer has could not be scrapped yet; the next pass retries",
+        );
+      }),
+    );
+  }
+}
+
+/**
  * Build the donor, once the pass has nothing else to do. Last, not first: this
  * is a full cold create (minutes on a monorepo) and it runs under the repo's
  * create lock, which `worktree:provision` queues on too. Ahead of member
@@ -395,13 +456,22 @@ async function ensureGolden(
     log.warn({ repo: repoName }, "replenish: golden skipped, free disk below threshold");
     return;
   }
-  const g = await withCreateLock(repoPath, () => createTree({ repoName, repoPath, emit, log, target: "golden" }));
-  if (g.ok) {
+  const g = await withCreateLock(repoPath, async () => {
+    // An overlapping pass built it while this one waited; a second build would
+    // fail on the fixed branch, and its cleanup would scrap the live golden.
+    if (findGolden(loadRegistry(repoName))) return null;
+    // The golden's branch name is fixed, so one a past scrap left behind would
+    // fail every build. Git refuses to delete a branch a worktree has checked out.
+    await runGit(repoPath, ["branch", "-D", GOLDEN_BRANCH]);
+    return createTree({ repoName, repoPath, emit, log, target: "golden" });
+  });
+  if (!g || g.ok) {
     backoff.delete(goldenKey);
     return;
   }
   if (g.error === "busy") return;
   const { failures, nextRetryAt } = noteCreateFailure(backoff, goldenKey);
+  recordBuildFailure(repoName, GOLDEN_SUBJECT, g);
   log.warn(
     { repo: repoName, error: g.error, failedStep: g.failedStep, failures, nextRetryAt },
     "worktree reconciler: golden create failed",

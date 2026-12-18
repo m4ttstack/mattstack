@@ -39,6 +39,7 @@ import { reconcileForRepo } from "../daemon/doppler-sync.ts";
 import { deriveRepoIdentity } from "../settings/identity.ts";
 import { MAX_LOGGED_OUTPUT, outputTail } from "../subprocess.ts";
 import { applyFsmonitorOff } from "./fsmonitor.ts";
+import { clearAfterBuild, clearBeforeBuild } from "./pool-health.ts";
 
 const CREATE_TIMEOUT_MS = 5 * 60_000;
 
@@ -53,7 +54,8 @@ export interface CreateDeps {
 
 export type CreateResult =
   | { ok: true; tree: TreeRecord }
-  | { ok: false; error: "create-failed"; failedStep?: string; output?: string }
+  /** `stage` says whose command failed: rt's own fetch, or a team setup step whose text rt never repeats. */
+  | { ok: false; error: "create-failed"; failedStep?: string; output?: string; stage?: "fetch" | "setup" }
   | { ok: false; error: "busy" };
 
 /**
@@ -116,12 +118,13 @@ async function runCreate(
     log.warn({ repo: repoName, tree: name, path }, "worktree create: registry-first write dropped; no git mutation attempted");
     return { ok: false, error: "create-failed", failedStep: "registry-write" };
   }
+  clearBeforeBuild(repoName, name);
 
   // Only a branch this attempt's own `git worktree add -b` brought into being
   // may be deleted on the way out.
   let branchCreated = false;
 
-  const fail = async (failedStep: string, output: string): Promise<CreateResult> => {
+  const fail = async (failedStep: string, output: string, stage?: "fetch" | "setup"): Promise<CreateResult> => {
     // The output is the whole diagnosis (which install died, and why); without
     // it the log says only which step's name failed.
     log.warn(
@@ -129,7 +132,7 @@ async function runCreate(
       "worktree create failed",
     );
     await scrapTree(deps, rec, { deleteBranch: branchCreated });
-    return { ok: false, error: "create-failed", failedStep, output };
+    return { ok: false, error: "create-failed", failedStep, output, ...(stage ? { stage } : {}) };
   };
 
   const defaultRef = await remoteDefaultRef(repoPath);
@@ -139,7 +142,7 @@ async function runCreate(
     timeoutMs: CREATE_TIMEOUT_MS,
   });
   if (fetchResult.exitCode !== 0) {
-    return fail(`git fetch origin ${defaultBranchName}`, fetchResult.stdout + fetchResult.stderr);
+    return fail(`git fetch origin ${defaultBranchName}`, fetchResult.stdout + fetchResult.stderr, "fetch");
   }
 
   const addResult = await runGit(
@@ -174,7 +177,7 @@ async function runCreate(
   }
   const readyResult = await runReadySteps(path, readySteps);
   if (!readyResult.ok) {
-    return fail(readyResult.failedStep, readyResult.output);
+    return fail(readyResult.failedStep, readyResult.output, "setup");
   }
 
   // A held team ladder means the excluded steps never ran — stamping
@@ -198,6 +201,7 @@ async function runCreate(
     return { ok: false, error: "create-failed", failedStep: "registry-flip" };
   }
 
+  if (!held) clearAfterBuild(repoName, golden);
   emit("worktree:created", { repo: repoName, tree: name, path, kind });
   log.info({ repo: repoName, tree: name, path }, "worktree created");
 
@@ -250,9 +254,11 @@ export async function scrapTree(
     );
     return;
   }
-  // Collects the registration whose directory just went missing. Unconditional:
-  // scrap is the tolerant path, and every step below runs on best effort.
-  await runGit(deps.repoPath, ["worktree", "prune"]);
+  // Drops this tree's own registration, which git finds by path with the
+  // folder gone. Never a repo-wide prune: that would also drop the
+  // registration of a tree whose mount is unreadable right now. Scrap is the
+  // tolerant path, so every step below runs on best effort.
+  await runGit(deps.repoPath, ["worktree", "remove", "--force", rec.path]);
   if (rec.branch && opts.deleteBranch) {
     await runGit(deps.repoPath, ["branch", "-D", rec.branch]);
   }

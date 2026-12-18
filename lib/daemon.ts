@@ -37,7 +37,7 @@ import {
   redirectNativeStderr,
   type DaemonLoggerHandle,
 } from "./daemon-logger.ts";
-import { onNotification, notifyEnabled, notifyEvent, loadNotificationPrefs } from "./notifier.ts";
+import { onNotification, notifyEnabled, POOL_CATEGORY, notifyEvent, loadNotificationPrefs } from "./notifier.ts";
 import { createForgeAccessSweep } from "./daemon/forge-access-sweep.ts";
 import { createOrgGuardSweep, ORG_GUARD_INTERVAL_MS } from "./daemon/org-guard-sweep.ts";
 import { createDevUpdateSweep, DEV_UPDATE_SCHEDULE } from "./daemon/dev-update-sweep.ts";
@@ -1316,6 +1316,7 @@ export function buildUnits(ctx: BootContext): DaemonUnit[] {
           log,
           findRunningRunByWorktree,
           jobTreeHold: (rec) => herdJobTreeHold(herdStore, rec),
+          warnPool: ({ title, message }) => notifyEnabled(POOL_CATEGORY, title, message),
           notify: async ({ room, body }) => {
             const post = routedHandlers?.["chat:post"];
             if (!post) {
