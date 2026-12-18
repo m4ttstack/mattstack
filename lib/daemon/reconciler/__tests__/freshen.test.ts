@@ -242,20 +242,19 @@ describe("freshen.ts: freshenRepo", () => {
     expect(stashList(repo)).toBe("");
   });
 
-  test("a spare tree on rewritten history is reported with the reason, and a good refresh clears it", async () => {
+  test("a spare tree that keeps failing is reported with the reason, and a good refresh clears it", async () => {
     saveRegistry(repoName, [
       { name: "golden", path: repo, kind: "golden", state: "on-deck", branch: "main", createdAt: new Date().toISOString() },
     ]);
-    const old = await headSha(repo);
-    sh(`git ${GIT_ID} commit -q --allow-empty -m "history that was rewritten away"`, repo);
-    pushFile(cloneOrigin(repo), "feature.txt", "hi\n");
+    const originUrl = execSync(`git -C ${repo} remote get-url origin`, { encoding: "utf8" }).trim();
+    sh(`git remote set-url origin ${repo}/no-such-origin`, repo);
 
     for (let i = 0; i < 3; i++) await freshenRepo({ repoName, repoPath: repo, emit: () => {}, log: fakeLog() }, { only: "golden" });
-    expect(poolProblems(repoName)).toMatchObject([
-      { tree: "golden", failures: 3, reason: "could not move forward to origin/main: Not possible to fast-forward, aborting." },
-    ]);
+    expect(poolProblems(repoName)).toMatchObject([{ tree: "golden", failures: 3 }]);
+    expect(poolProblems(repoName)[0]!.reason).toStartWith("could not fetch main: ");
+    expect(poolProblems(repoName)[0]!.reason).toContain("no-such-origin");
 
-    sh(`git reset -q --hard ${old}`, repo);
+    sh(`git remote set-url origin ${originUrl}`, repo);
     await freshenRepo({ repoName, repoPath: repo, emit: () => {}, log: fakeLog() }, { only: "golden" });
     expect(poolProblems(repoName)).toEqual([]);
   }, 60_000);
