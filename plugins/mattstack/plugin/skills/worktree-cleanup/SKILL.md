@@ -29,8 +29,8 @@ reading.
 
 `<repo>` and `<json>` are the row's `repo` and `fingerprint`, copied
 unchanged. A flag goes on only when the answer says what it drops or commits,
-and the dispose that follows a push takes none. A push runs the repo's own
-checks and can take minutes.
+and the dispose that follows a push takes none. A push that worked returns the
+tree's new `row`; it runs the repo's own checks and can take minutes.
 
 ```dot
 digraph worktree_cleanup {
@@ -45,6 +45,7 @@ digraph worktree_cleanup {
     pane_action [label="gate_ask's paneAction?" shape=diamond];
     ask_in_pane [label="Ask the gate's questions in the pane" shape=box];
     gate_answer [label="gate_answer {id, answers}" shape=plaintext];
+    answer_recorded [label="gate_answer result?" shape=diamond];
     rt_gate_wait [label="rt gate wait <id> as a background Bash task" shape=plaintext];
     waiting [label="Waiting: end the turn; the answer starts a new one" shape=doublecircle];
     gate_reconcile [label="gate_reconcile {id}" shape=plaintext];
@@ -84,13 +85,16 @@ digraph worktree_cleanup {
     pane_action -> ask_in_pane [label="form"];
     pane_action -> waiting [label="kit"];
     pane_action -> rt_gate_wait [label="wait"];
+    pane_action -> report [label="an error instead: the report asks"];
     ask_in_pane -> gate_answer;
-    gate_answer -> next_tree;
+    gate_answer -> answer_recorded;
+    answer_recorded -> next_tree [label="answered: act on the answers it returns"];
+    answer_recorded -> report [label="an error: the report asks"];
     rt_gate_wait -> waiting;
     gate_reconcile -> gate_status;
     gate_status -> next_tree [label="answered: act with the fingerprints in the gate's context"];
     gate_status -> waiting [label="open"];
-    gate_status -> report [label="closed with no answer"];
+    gate_status -> report [label="closed with no answer, or an error"];
     next_tree -> rt_dispose [label="dispose"];
     next_tree -> rt_keep [label="keep"];
     next_tree -> rt_push [label="push"];
@@ -157,8 +161,11 @@ one question that names them. Every other tree gets its own question with:
 | `safe` | dispose, keep |
 | `look` | dispose and drop the files; commit and push; commit, push and dispose; keep |
 | `only-copy` | push; push and dispose; keep; dispose and drop the commits |
-| `only-copy` with uncommitted files | commit them and push; commit, push and dispose; push the commits only, the files stay here; keep; dispose and drop both |
+| `only-copy` with uncommitted files | commit, push and dispose; push the commits only, the files stay here; keep; dispose and drop both |
 | `broken` | remove, leave |
+
+A question holds four options at most, and a form four questions. With more
+questions, send the next form when the first is answered.
 
 A push option says it puts the branch back on the shared remote.
 
@@ -169,8 +176,9 @@ fingerprint is gone is spent: ask again.
 
 ### Ask the gate's questions in the pane
 
-Ask them with `AskUserQuestion`, the same labels and options, at most four to
-a form.
+Ask them with `AskUserQuestion`, with the same labels and options. Then act on
+the `answers` that `gate_answer` returns: with `conflict: true` someone
+answered the gate first, and theirs count.
 
 ### Put the tree on the ask-again list
 
