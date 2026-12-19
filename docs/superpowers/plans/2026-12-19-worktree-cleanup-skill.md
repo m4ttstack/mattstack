@@ -232,8 +232,8 @@ git commit -m "mattstack:worktree-cleanup: sort out stuck worktrees with one for
 
 - [ ] **Step 1: Run the skill on this Mac's real list**
 
-Follow the SKILL.md in this session, with `bun run cli.ts` from the worktree standing in for `rt`. Matt answers the form. Nothing is disposed without his answer.
-Expected: each answered tree ends as he chose, checked with `rt worktree triage --json` and `rt worktree restore --list`.
+Follow the SKILL.md in this session, with `bun run cli.ts` from the worktree standing in for `rt`. Matt answers the form. Nothing is disposed without that answer.
+Expected: each answered tree ends as Matt chose, checked with `rt worktree triage --json` and `rt worktree restore --list`.
 
 - [ ] **Step 2: Fix what the run shows**, rerunning the scenario the fix touches, and commit.
 
