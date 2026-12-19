@@ -1,6 +1,7 @@
 /**
  * rt worktree cleanup: the Worktrees panel's actions from a terminal. Each verb
- * is one daemon call the panel also makes, so every guard is the daemon's.
+ * is one daemon call the panel also makes, and the guards are the daemon's,
+ * except that dropping an only copy checks for uncommitted files here first.
  * None is agentSafe or an MCP tool, because those run without a permission
  * prompt and these discard work.
  */
