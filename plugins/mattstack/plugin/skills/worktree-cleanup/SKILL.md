@@ -28,77 +28,99 @@ reading.
 | Remove a broken one | `rt worktree cleanup remove <tree> --repo <repo>` |
 
 `<repo>` and `<json>` are the row's `repo` and `fingerprint`, copied
-unchanged.
+unchanged. A flag goes on only when the answer says what it drops or commits,
+and the dispose that follows a push takes none. A push runs the repo's own
+checks and can take minutes.
 
 ```dot
 digraph worktree_cleanup {
     trigger [label="Trigger: the worktree cleanup list needs sorting" shape=ellipse];
+    trigger_gate [label="Trigger: the gate was answered" shape=ellipse];
     rt_verb_triage [label="rt_verb {args: [\"worktree\", \"triage\"]}" shape=plaintext];
-    needs_decision [label="What does the list need?" shape=diamond];
+    list_says [label="What does the list say?" shape=diamond];
     look_into [label="Look into each tree" shape=box];
-    person_here [label="A person at this pane?" shape=diamond];
+    person_here [label="Who can answer?" shape=diamond];
     ask_once [label="Ask once" shape=box];
     gate_ask [label="gate_ask {questions, context}" shape=plaintext];
-    gate_result [label="gate_ask result?" shape=diamond];
-    rt_gate_wait [label="rt gate wait <id>" shape=plaintext];
-    waiting [label="Waiting: the answer arrives when rt gate wait returns" shape=doublecircle];
+    pane_action [label="gate_ask's paneAction?" shape=diamond];
+    ask_in_pane [label="Ask the gate's questions in the pane" shape=box];
+    gate_answer [label="gate_answer {id, answers}" shape=plaintext];
+    rt_gate_wait [label="rt gate wait <id> as a background Bash task" shape=plaintext];
+    waiting [label="Waiting: end the turn; the answer starts a new one" shape=doublecircle];
+    gate_reconcile [label="gate_reconcile {id}" shape=plaintext];
+    gate_status [label="gate_reconcile status?" shape=diamond];
     next_tree [label="Next answered tree: what was the answer?" shape=diamond];
     stop_no_answer [label="STOP: a tree with no answer stays as it is" shape=octagon style=filled fillcolor=red fontcolor=white];
     stop_by_hand [label="STOP: act on a stuck tree only with the cleanup commands" shape=octagon style=filled fillcolor=red fontcolor=white];
     rt_dispose [label="rt worktree cleanup dispose <tree> --repo <repo> --fingerprint '<json>' --json" shape=plaintext];
     rt_keep [label="rt worktree cleanup keep <tree> --repo <repo> --fingerprint '<json>' --json" shape=plaintext];
-    rt_push [label="rt worktree cleanup push <tree> --repo <repo> --fingerprint '<json>' --json" shape=plaintext];
+    rt_push [label="rt worktree cleanup push <tree> --repo <repo> --fingerprint '<json>' --json as a background Bash task" shape=plaintext];
     rt_remove [label="rt worktree cleanup remove <tree> --repo <repo> --json" shape=plaintext];
     push_then_dispose [label="Pushed, and the answer said dispose too?" shape=diamond];
     rt_dispose_pushed [label="rt worktree cleanup dispose <tree> --repo <repo> --fingerprint '<row.fingerprint from the push>' --json" shape=plaintext];
     act_result [label="Command result?" shape=diamond];
+    rt_verb_outcome [label="rt_verb {args: [\"worktree\", \"triage\"]}: did it happen?" shape=plaintext];
+    outcome_known [label="Can rt still read the list?" shape=diamond];
     stop_old_answer [label="STOP: an old answer never covers a changed tree" shape=octagon style=filled fillcolor=red fontcolor=white];
+    answer_rounds [label="Answer rounds for this tree = 2?" shape=diamond];
     ask_again_list [label="Put the tree on the ask-again list" shape=box];
     any_changed [label="Any tree on the ask-again list?" shape=diamond];
-    answer_rounds [label="Answer rounds for this tree = 2?" shape=diamond];
     rt_verb_reread [label="rt_verb {args: [\"worktree\", \"triage\"]}: the trees to ask about again" shape=plaintext];
     report [label="Report" shape=box];
     sorted [label="Every answer carried out or reported" shape=doublecircle style=filled fillcolor=lightgreen];
 
     trigger -> rt_verb_triage;
-    rt_verb_triage -> needs_decision;
-    needs_decision -> look_into [label="an answer: safe, look, only-copy or broken trees"];
-    needs_decision -> next_tree [label="action: the person already answered, about a reading you have"];
-    needs_decision -> report [label="nothing: only waiting or kept trees, or none"];
+    trigger_gate -> gate_reconcile;
+    rt_verb_triage -> list_says;
+    list_says -> look_into [label="trees to ask about: safe, look, only-copy, broken"];
+    list_says -> next_tree [label="the person already answered, about a reading you have"];
+    list_says -> report [label="only waiting or kept trees, none, or the read failed"];
     look_into -> person_here;
-    person_here -> ask_once [label="yes"];
-    person_here -> gate_ask [label="no: unattended pane"];
+    person_here -> ask_once [label="a person at this pane"];
+    person_here -> gate_ask [label="an unattended pane"];
+    person_here -> report [label="nobody: the report asks"];
     ask_once -> next_tree;
-    gate_ask -> gate_result;
-    gate_result -> next_tree [label="an answer recorded"];
-    gate_result -> ask_once [label="presentation: form"];
-    gate_result -> rt_gate_wait [label="presentation: wait"];
+    gate_ask -> pane_action;
+    pane_action -> ask_in_pane [label="form"];
+    pane_action -> waiting [label="kit"];
+    pane_action -> rt_gate_wait [label="wait"];
+    ask_in_pane -> gate_answer;
+    gate_answer -> next_tree;
     rt_gate_wait -> waiting;
+    gate_reconcile -> gate_status;
+    gate_status -> next_tree [label="answered: act with the fingerprints in the gate's context"];
+    gate_status -> waiting [label="open"];
+    gate_status -> report [label="closed with no answer"];
     next_tree -> rt_dispose [label="dispose"];
     next_tree -> rt_keep [label="keep"];
     next_tree -> rt_push [label="push"];
     next_tree -> rt_remove [label="remove a broken one"];
-    next_tree -> any_changed [label="no answered tree left"];
+    next_tree -> any_changed [label="none left; a broken tree to leave needs no command"];
     next_tree -> stop_no_answer [label="tempted to act on one nobody answered about"];
-    next_tree -> stop_by_hand [label="tempted to force it or clear its files yourself"];
-    stop_no_answer -> any_changed;
-    stop_by_hand -> rt_dispose;
+    next_tree -> stop_by_hand [label="tempted to clear its files or push it yourself"];
+    stop_no_answer -> next_tree;
+    stop_by_hand -> next_tree;
     rt_dispose -> act_result;
     rt_keep -> act_result;
     rt_remove -> act_result;
     rt_push -> push_then_dispose;
     push_then_dispose -> rt_dispose_pushed [label="yes"];
-    push_then_dispose -> act_result [label="no, or the push was refused"];
+    push_then_dispose -> act_result [label="no, or it was not pushed"];
     rt_dispose_pushed -> act_result;
     act_result -> next_tree [label="done, or refused for another reason: note rt's words"];
-    act_result -> ask_again_list [label="changed or review-first"];
+    act_result -> answer_rounds [label="changed or review-first"];
+    act_result -> rt_verb_outcome [label="no JSON, or it timed out: outcome unknown"];
     act_result -> stop_old_answer [label="tempted to send the old answer with a new fingerprint"];
-    stop_old_answer -> ask_again_list;
+    act_result -> stop_by_hand [label="tempted to force past a refusal"];
+    rt_verb_outcome -> outcome_known;
+    outcome_known -> next_tree [label="yes: note what the list shows, never send it twice"];
+    outcome_known -> report [label="no: rt is not answering"];
+    stop_old_answer -> answer_rounds;
+    answer_rounds -> ask_again_list [label="no"];
+    answer_rounds -> next_tree [label="yes: note that it keeps changing"];
     ask_again_list -> next_tree;
+    any_changed -> rt_verb_reread [label="yes"];
     any_changed -> report [label="no"];
-    any_changed -> answer_rounds [label="yes"];
-    answer_rounds -> rt_verb_reread [label="no"];
-    answer_rounds -> report [label="yes: say it keeps changing"];
     rt_verb_reread -> look_into;
     report -> sorted;
 }
@@ -108,14 +130,22 @@ digraph worktree_cleanup {
 
 Read what it holds that the default branch does not: `rt worktree cleanup
 diff <tree> --repo <repo> --json` for uncommitted files, the unpushed commits
-for an `only-copy` tree. rt's "older versions" verdict compares commit titles,
-not content. Leave `waiting` trees alone: rt offers no action for them.
+for an `only-copy` tree (which can have uncommitted files too). rt's "older
+versions" verdict compares commit titles, not content.
+
+The diff can be partial. With `truncatedFiles`, or `truncated` on a file, read
+the rest from the row's `path`. Say which files you could not read (a binary,
+a design file, a database), with their size and date, instead of saying
+nothing would be lost.
+
+A `broken` tree has no git link to read: look at its folder at `path`, if
+there is one, and say what files are in it. Leave `waiting` trees alone: rt
+offers no action for them.
 
 ### Ask once
 
-One form for the whole list, through `mattstack:wrap-up` (after `gate_ask`,
-record the answers with `gate_answer`). Safe trees share one question that
-names them. Every other tree gets its own question with:
+One form for the whole list, through `mattstack:wrap-up`. Safe trees share
+one question that names them. Every other tree gets its own question with:
 
 1. the tree, its PR number and title
 2. what would be lost, named: the function, the file, the commits. Say so
@@ -127,13 +157,20 @@ names them. Every other tree gets its own question with:
 | `safe` | dispose, keep |
 | `look` | dispose and drop the files; commit and push; commit, push and dispose; keep |
 | `only-copy` | push; push and dispose; keep; dispose and drop the commits |
+| `only-copy` with uncommitted files | commit them and push; commit, push and dispose; push the commits only, the files stay here; keep; dispose and drop both |
 | `broken` | remove, leave |
 
-A push option says it puts the branch back on the shared remote. An
-`only-copy` tree that also has uncommitted files names both, and disposing it
-takes both flags.
+A push option says it puts the branch back on the shared remote.
 
-Keep the reading you asked about: its fingerprints are the ones you act with.
+Act with the fingerprints of the reading you asked about. A gate's answer can
+arrive in a session that no longer has that reading, so put each tree's
+`repo` and `fingerprint` in its question's `context`. An answer whose
+fingerprint is gone is spent: ask again.
+
+### Ask the gate's questions in the pane
+
+Ask them with `AskUserQuestion`, the same labels and options, at most four to
+a form.
 
 ### Put the tree on the ask-again list
 
@@ -150,10 +187,13 @@ One line per tree:
 
 - disposed: the date it can be brought back until, and
   `rt worktree restore <tree> --repo <host/path>`, with the repo in its plain
-  form (`github.com/acme/app`). A removed broken tree cannot be brought back
-  this way
+  form (`github.com/acme/app`). `restore` does not cover a removed broken
+  tree
+- a removed broken tree: where its files are (`trash.path`) and until when
 - kept, or pushed (and whether it is still there)
-- refused: rt's words
+- refused: rt's words. After `push-failed`, the files it was told to commit
+  are committed on this Mac and not pushed
+- unknown: what you ran, and what the list shows now
 - waiting: rt's reason, untouched
 
 Then any `pool` or `banners` entry from the reading. When one leftover file
