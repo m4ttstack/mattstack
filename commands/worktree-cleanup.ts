@@ -38,7 +38,7 @@ type CleanupCommand =
   | "worktree:push-branch" | "worktree:triage-remove";
 
 const CLEANUP_TIMEOUT_MS = 120_000;
-/** The push runs the repo's own pre-push hooks. Parity: the panel's budget in rt-tray/Sources/WorktreePanelController.swift. */
+/** A commit and a push, five minutes each in the daemon. Parity: TriageTimeouts in rt-tray/Sources-core/Worktree/Triage.swift. */
 const PUSH_TIMEOUT_MS = 660_000;
 
 interface CleanupArgs {
@@ -149,10 +149,10 @@ function usageCopy(verb: CleanupVerb, error: UsageError): out.FailureInput {
 
 /** The codes lib/worktree/dispose.ts and the tree lock refuse with; disposeReason has their words. */
 const LEFT_ALONE: ReadonlySet<string> = new Set([
-  "dirty", "staged-unsaved", "running-run", "runs-unreadable", "attended", "no-trash", "remove-failed", "busy",
+  "dirty", "unpushed", "staged-unsaved", "running-run", "runs-unreadable", "attended", "no-trash", "remove-failed", "busy",
 ]);
 
-function copyForRefusal(tree: string, error: string): CodeCopy {
+function copyForRefusal(tree: string, error: string): CodeCopy & { gitSaid?: string } {
   const at = error.indexOf(":");
   const code = at === -1 ? error : error.slice(0, at);
   const detail = at === -1 ? undefined : error.slice(at + 1);
@@ -167,8 +167,8 @@ function copyForRefusal(tree: string, error: string): CodeCopy {
     case "mount-unavailable": return { refused: true, title: `The disk ${tree} lives on is not available` };
     case "not-disposable": case "not-keepable": case "not-pushable": case "not-broken": case "discard-not-allowed":
       return { refused: true, title: `rt does not offer that for ${tree}` };
-    case "push-failed": return { title: "The branch could not be pushed", ...(detail ? { details: detail } : {}) };
-    case "commit-failed": return { title: "The files could not be committed", ...(detail ? { details: detail } : {}) };
+    case "push-failed": return { title: "The branch could not be pushed", gitSaid: detail };
+    case "commit-failed": return { title: "The files could not be committed", gitSaid: detail };
     case "diff-failed": return { title: `rt could not read what changed in ${tree}` };
     case "tree-unknown": return { title: "rt has no worktree by that name", next: out.cmd("rt worktree triage") };
   }
@@ -186,9 +186,10 @@ function copyForRefusal(tree: string, error: string): CodeCopy {
 function failRefusal(parsed: CleanupArgs, error: string): never {
   if (parsed.json) out.json({ error });
   else {
-    const { refused, ...copy } = copyForRefusal(parsed.tree, error);
+    const { refused, gitSaid, ...copy } = copyForRefusal(parsed.tree, error);
+    const lines = gitSaid?.trim() ? gitSaid.trim().split("\n") : [];
     if (refused) out.note(...refusalBlocks(copy));
-    else out.fail(copy);
+    else out.fail(copy, ...(lines.length > 0 ? [out.verbatim(lines, "what git said")] : []));
   }
   process.exit(1);
 }

@@ -219,8 +219,10 @@ describe("rt worktree cleanup", () => {
     ["no-trash", "[refused] rt left alder alone  rt could not keep a copy to bring it back from\n"],
     ["busy", "[refused] rt left alder alone  another rt operation is using it, try again in a moment\n"],
     ["remove-failed", "rt left alder alone\n  why: it could not be moved away, try again\n"],
-    ["push-failed:remote said no", "The branch could not be pushed\n  remote said no\n"],
-    ["commit-failed:hook said no", "The files could not be committed\n  hook said no\n"],
+    ["unpushed", "[refused] rt left alder alone  it has commits that are not merged or pushed\n"],
+    ["push-failed:remote: denied\nerror: failed to push some refs\n", "The branch could not be pushed\nwhat git said:\n  remote: denied\n  error: failed to push some refs\n"],
+    ["push-failed", "The branch could not be pushed\n"],
+    ["commit-failed:fatal: no identity", "The files could not be committed\nwhat git said:\n  fatal: no identity\n"],
     ["diff-failed", "rt could not read what changed in alder\n"],
     ["tree-unknown", "rt has no worktree by that name\n  next: rt worktree triage\n"],
   ];
