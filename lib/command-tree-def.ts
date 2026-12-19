@@ -1435,6 +1435,73 @@ export const TREE: Record<string, CommandNode> = {
           { name: "JSON", flag: "--json", type: "boolean", default: false, hint: "Print the raw result as JSON" },
         ],
       },
+      cleanup: {
+        description: "Sort out worktrees rt will not clean up by itself",
+        subcommands: {
+          diff: {
+            description: "See what a stuck worktree still holds",
+            module: "./commands/worktree-cleanup.ts",
+            fn: "cleanupDiff",
+            omitBehavior: { exempt: "run by the worktree-cleanup skill; the panel is the surface for people" },
+            args: [
+              { name: "Tree", type: "text", placeholder: "my-tree", hint: "Tree name, as rt worktree triage lists it" },
+              { name: "Repo", flag: "--repo", type: "text", placeholder: "github.com/acme/app", hint: "The repo the tree belongs to; always needed" },
+              { name: "JSON", flag: "--json", type: "boolean", default: false, hint: "Print the raw result as JSON" },
+            ],
+          },
+          dispose: {
+            description: "Clean up a stuck worktree",
+            module: "./commands/worktree-cleanup.ts",
+            fn: "cleanupDispose",
+            omitBehavior: { exempt: "run by the worktree-cleanup skill; the panel is the surface for people" },
+            args: [
+              { name: "Tree", type: "text", placeholder: "my-tree", hint: "Tree name, as rt worktree triage lists it" },
+              { name: "Repo", flag: "--repo", type: "text", placeholder: "github.com/acme/app", hint: "The repo the tree belongs to; always needed" },
+              { name: "Fingerprint", flag: "--fingerprint", type: "text", placeholder: "{\"headSha\":...}", hint: "The row's fingerprint from rt worktree triage --json, unchanged; rt stops if the tree moved since" },
+              { name: "Discard files", flag: "--discard-files", type: "boolean", default: false, hint: "Agree to drop the tree's uncommitted files" },
+              { name: "Drop only copy", flag: "--drop-only-copy", type: "boolean", default: false, hint: "Agree to drop commits that exist nowhere else" },
+              { name: "JSON", flag: "--json", type: "boolean", default: false, hint: "Print the raw result as JSON" },
+            ],
+          },
+          keep: {
+            description: "Keep a worktree off the cleanup list",
+            module: "./commands/worktree-cleanup.ts",
+            fn: "cleanupKeep",
+            omitBehavior: { exempt: "run by the worktree-cleanup skill; the panel is the surface for people" },
+            args: [
+              { name: "Tree", type: "text", placeholder: "my-tree", hint: "Tree name, as rt worktree triage lists it" },
+              { name: "Repo", flag: "--repo", type: "text", placeholder: "github.com/acme/app", hint: "The repo the tree belongs to; always needed" },
+              { name: "Fingerprint", flag: "--fingerprint", type: "text", placeholder: "{\"headSha\":...}", hint: "The row's fingerprint from rt worktree triage --json, unchanged; rt stops if the tree moved since" },
+              { name: "JSON", flag: "--json", type: "boolean", default: false, hint: "Print the raw result as JSON" },
+            ],
+          },
+          push: {
+            description: "Push a worktree's branch so its work is safe",
+            module: "./commands/worktree-cleanup.ts",
+            fn: "cleanupPush",
+            omitBehavior: { exempt: "run by the worktree-cleanup skill; the panel is the surface for people" },
+            args: [
+              { name: "Tree", type: "text", placeholder: "my-tree", hint: "Tree name, as rt worktree triage lists it" },
+              { name: "Repo", flag: "--repo", type: "text", placeholder: "github.com/acme/app", hint: "The repo the tree belongs to; always needed" },
+              { name: "Fingerprint", flag: "--fingerprint", type: "text", placeholder: "{\"headSha\":...}", hint: "The row's fingerprint from rt worktree triage --json, unchanged; rt stops if the tree moved since" },
+              { name: "Commit files", flag: "--commit-files", type: "boolean", default: false, hint: "Commit the tree's uncommitted files first" },
+              { name: "Message", flag: "--message", type: "text", placeholder: "save the draft", hint: "Commit message, used with --commit-files" },
+              { name: "JSON", flag: "--json", type: "boolean", default: false, hint: "Print the raw result as JSON" },
+            ],
+          },
+          remove: {
+            description: "Remove a worktree whose folder is broken",
+            module: "./commands/worktree-cleanup.ts",
+            fn: "cleanupRemove",
+            omitBehavior: { exempt: "run by the worktree-cleanup skill; the panel is the surface for people" },
+            args: [
+              { name: "Tree", type: "text", placeholder: "my-tree", hint: "Tree name, as rt worktree triage lists it" },
+              { name: "Repo", flag: "--repo", type: "text", placeholder: "github.com/acme/app", hint: "The repo the tree belongs to; always needed" },
+              { name: "JSON", flag: "--json", type: "boolean", default: false, hint: "Print the raw result as JSON" },
+            ],
+          },
+        },
+      },
       freshen: {
         description: "Bring spare worktrees up to date with main",
         module: "./commands/worktree.ts",

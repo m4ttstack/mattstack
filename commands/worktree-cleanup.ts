@@ -1,0 +1,258 @@
+/**
+ * rt worktree cleanup: the Worktrees panel's actions from a terminal. Each verb
+ * is one daemon call the panel also makes, so every guard is the daemon's.
+ * None is agentSafe or an MCP tool, because those run without a permission
+ * prompt and these discard work.
+ */
+
+import {
+  copyForCode,
+  daemonUnavailable,
+  disposeReason,
+  failText,
+  queryDaemon,
+  refusalBlocks,
+  resolveRepo,
+  takeBoolFlag,
+  takeFlag,
+  type CodeCopy,
+} from "./worktree.ts";
+import { shellQuote } from "../lib/herdr-launch.ts";
+import { repoLabelFull } from "../lib/repo-label.ts";
+import * as out from "../lib/ui/out.ts";
+import type { Block } from "../lib/ui/protocol.ts";
+import { usageFailure } from "../lib/ui/usage.ts";
+import { runningRunDetail } from "../lib/worktree/running-run.ts";
+import type {
+  Commands,
+  TriageFingerprint,
+  WorktreeTriageDiffFile,
+  WorktreeTriageDisposeData,
+} from "../packages/rt-client/src/commands.ts";
+
+type CleanupVerb = "diff" | "dispose" | "keep" | "push" | "remove";
+
+type CleanupCommand =
+  | "worktree:triage-diff" | "worktree:triage-dispose" | "worktree:keep"
+  | "worktree:push-branch" | "worktree:triage-remove";
+
+const CLEANUP_TIMEOUT_MS = 120_000;
+/** The push runs the repo's own pre-push hooks. Parity: the panel's budget in rt-tray/Sources/WorktreePanelController.swift. */
+const PUSH_TIMEOUT_MS = 660_000;
+
+interface CleanupArgs {
+  tree: string;
+  repoArg: string;
+  /** Set for every verb in NEEDS_FINGERPRINT. */
+  fingerprint?: TriageFingerprint;
+  discardFiles: boolean;
+  dropOnlyCopy: boolean;
+  commitFiles: boolean;
+  message?: string;
+  json: boolean;
+}
+
+type UsageError =
+  | "tree-required" | "repo-required" | "fingerprint-required" | "fingerprint-invalid"
+  | "message-required" | "message-needs-commit-files";
+
+const NEEDS_FINGERPRINT: ReadonlySet<CleanupVerb> = new Set(["dispose", "keep", "push"]);
+
+function parseFingerprint(text: string): TriageFingerprint | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!value || typeof value !== "object") return null;
+  const { headSha, dirtHash, mrState } = value as Record<string, unknown>;
+  if (typeof headSha !== "string" || typeof dirtHash !== "string") return null;
+  if (mrState !== null && typeof mrState !== "string") return null;
+  return value as TriageFingerprint;
+}
+
+export function parseCleanupArgs(
+  verb: CleanupVerb,
+  args: string[],
+): ({ ok: true } & CleanupArgs) | { ok: false; error: UsageError; json: boolean } {
+  let rest = args;
+  const json = takeBoolFlag(rest, "--json"); rest = json.rest;
+  const discardFiles = takeBoolFlag(rest, "--discard-files"); rest = discardFiles.rest;
+  const dropOnlyCopy = takeBoolFlag(rest, "--drop-only-copy"); rest = dropOnlyCopy.rest;
+  const commitFiles = takeBoolFlag(rest, "--commit-files"); rest = commitFiles.rest;
+  const repo = takeFlag(rest, "--repo"); rest = repo.rest;
+  const fingerprint = takeFlag(rest, "--fingerprint"); rest = fingerprint.rest;
+  const message = takeFlag(rest, "--message"); rest = message.rest;
+  const tree = rest.find((a) => !a.startsWith("-"));
+
+  const bad = (error: UsageError) => ({ ok: false as const, error, json: json.present });
+  if (!tree) return bad("tree-required");
+  if (!repo.value) return bad("repo-required");
+  let parsed: TriageFingerprint | undefined;
+  if (NEEDS_FINGERPRINT.has(verb)) {
+    if (!fingerprint.value) return bad("fingerprint-required");
+    const read = parseFingerprint(fingerprint.value);
+    if (!read) return bad("fingerprint-invalid");
+    parsed = read;
+  }
+  if (verb === "push" && args.includes("--message")) {
+    if (!message.value?.trim()) return bad("message-required");
+    if (!commitFiles.present) return bad("message-needs-commit-files");
+  }
+  return {
+    ok: true,
+    tree,
+    repoArg: repo.value,
+    ...(parsed ? { fingerprint: parsed } : {}),
+    discardFiles: discardFiles.present,
+    dropOnlyCopy: dropOnlyCopy.present,
+    commitFiles: commitFiles.present,
+    ...(message.value ? { message: message.value } : {}),
+    json: json.present,
+  };
+}
+
+function usageCopy(verb: CleanupVerb, error: UsageError): out.FailureInput {
+  const usage = `rt worktree cleanup ${verb} <tree> --repo <repo>${NEEDS_FINGERPRINT.has(verb) ? " --fingerprint <json>" : ""}`;
+  switch (error) {
+    case "tree-required": return usageFailure("Which worktree?", usage);
+    case "repo-required": return usageFailure("Which repo?", usage, "Two repos can have a worktree of the same name, so name the one you mean.");
+    case "fingerprint-required":
+      return usageFailure("Which reading of the worktree is this about?", usage, "rt worktree triage --json gives each one a fingerprint, so rt can tell if it changed since you looked.");
+    case "fingerprint-invalid":
+      return usageFailure("That is not a fingerprint rt can read", usage, "Pass it exactly as rt worktree triage --json printed it.");
+    case "message-required": return usageFailure("What should the commit say?", `${usage} --commit-files --message <text>`);
+    case "message-needs-commit-files":
+      return usageFailure("There is nothing for that message to go on", `${usage} --commit-files --message <text>`, "A message is only used when the uncommitted files are committed too.");
+  }
+}
+
+/** The codes lib/worktree/dispose.ts and the tree lock refuse with; disposeReason has their words. */
+const LEFT_ALONE: ReadonlySet<string> = new Set([
+  "dirty", "staged-unsaved", "running-run", "runs-unreadable", "attended", "no-trash", "remove-failed", "busy",
+]);
+
+function copyForRefusal(tree: string, error: string): CodeCopy {
+  const at = error.indexOf(":");
+  const code = at === -1 ? error : error.slice(0, at);
+  const detail = at === -1 ? undefined : error.slice(at + 1);
+
+  switch (code) {
+    case "changed": return { refused: true, title: `${tree} changed since you looked at it`, next: out.cmd("rt worktree triage") };
+    case "review-first": return { refused: true, title: `${tree} has uncommitted files you have not agreed to drop` };
+    case "only-copy": return { refused: true, title: `${tree} holds the only copy of its commits` };
+    case "in-use": return { refused: true, title: `Something is still running in ${tree}` };
+    case "cwds-unreadable": return { refused: true, title: `rt could not check whether ${tree} is in use` };
+    case "detached": return { refused: true, title: `${tree} is not on a branch, so there is nothing to push` };
+    case "mount-unavailable": return { refused: true, title: `The disk ${tree} lives on is not available` };
+    case "not-disposable": case "not-keepable": case "not-pushable": case "not-broken": case "discard-not-allowed":
+      return { refused: true, title: `rt does not offer that for ${tree}` };
+    case "push-failed": return { title: "The branch could not be pushed", ...(detail ? { details: detail } : {}) };
+    case "commit-failed": return { title: "The files could not be committed", ...(detail ? { details: detail } : {}) };
+    case "diff-failed": return { title: `rt could not read what changed in ${tree}` };
+    case "tree-unknown": return { title: "rt has no worktree by that name", next: out.cmd("rt worktree triage") };
+  }
+  if (LEFT_ALONE.has(code)) {
+    // A forced dispose names the run as "<id> at <stage>"; disposeTree writes the longer sentence.
+    const run = code === "running-run" && detail ? /^(\S+) at (\S+)$/.exec(detail) : null;
+    const why = disposeReason(code, run ? runningRunDetail(run[1]!, run[2]!) : detail);
+    const title = `rt left ${tree} alone`;
+    const next = why.next ? { next: why.next } : {};
+    return why.failed ? { title, why: why.words, ...next } : { refused: true, title, hint: why.words, ...next };
+  }
+  return copyForCode(error);
+}
+
+async function runCleanup<C extends CleanupCommand>(
+  verb: CleanupVerb,
+  cmd: C,
+  args: string[],
+  extra: (parsed: CleanupArgs) => Omit<Commands[C]["payload"], "repoName" | "tree">,
+  show: (tree: string, data: Commands[C]["data"], repoLabel: string) => Block[],
+): Promise<void> {
+  const parsed = parseCleanupArgs(verb, args);
+  if (!parsed.ok) failText(parsed.json, parsed.error, usageCopy(verb, parsed.error));
+  const repoName = await resolveRepo(parsed.json, parsed.repoArg);
+
+  const res = await queryDaemon(cmd, { repoName, tree: parsed.tree, ...extra(parsed) }, verb === "push" ? PUSH_TIMEOUT_MS : CLEANUP_TIMEOUT_MS);
+  if (res === null) daemonUnavailable();
+  if (!res.ok) {
+    const error = res.error ?? "unknown error";
+    if (parsed.json) out.json({ error });
+    else {
+      const { refused, ...copy } = copyForRefusal(parsed.tree, error);
+      if (refused) out.note(...refusalBlocks(copy));
+      else out.fail(copy);
+    }
+    process.exit(1);
+  }
+
+  if (parsed.json) { out.json(res.data, 2); return; }
+  out.print(...show(parsed.tree, res.data as Commands[C]["data"], repoLabelFull(repoName)));
+}
+
+/** A file rt could not show as text carries a one-line note in place of its diff, marked truncated with one line in total. */
+function diffCaption(f: WorktreeTriageDiffFile): string {
+  const shown = f.diff.split("\n").length;
+  return f.truncated && f.totalLines > shown ? `${f.path} (the first ${shown} of ${f.totalLines} lines)` : f.path;
+}
+
+export function diffBlocks(tree: string, data: Commands["worktree:triage-diff"]["data"]): Block[] {
+  if (data.files.length === 0) return [out.line("skipped", `${tree} has no uncommitted files`)];
+  return [
+    out.table(data.files.map((f) => [f.path, out.dim(f.status), `+${f.added} -${f.removed}`])),
+    ...(data.truncatedFiles ? [out.line("warn", `${tree} has more changed files than these`)] : []),
+    ...data.files.filter((f) => f.diff !== "").map((f) => out.verbatim(f.diff.split("\n"), diffCaption(f))),
+  ];
+}
+
+export function disposedBlocks(tree: string, repoLabel: string, trash: WorktreeTriageDisposeData["trash"]): Block[] {
+  if (!trash) return [out.line("done", `${tree} cleaned up`)];
+  return [
+    out.line("done", `${tree} cleaned up`, `you can bring it back until ${trash.keptUntil.slice(0, 10)}`),
+    out.callout("next", out.cmd(`rt worktree restore ${shellQuote(tree)} --repo ${shellQuote(repoLabel)}`)),
+  ];
+}
+
+export async function cleanupDiff(args: string[], _ctx: unknown): Promise<void> {
+  await runCleanup("diff", "worktree:triage-diff", args, () => ({}), diffBlocks);
+}
+
+export async function cleanupDispose(args: string[], _ctx: unknown): Promise<void> {
+  await runCleanup(
+    "dispose",
+    "worktree:triage-dispose",
+    args,
+    (p) => ({
+      fingerprint: p.fingerprint!,
+      discard: p.discardFiles ? "all" as const : "classified" as const,
+      ...(p.dropOnlyCopy ? { confirmOnlyCopy: true } : {}),
+    }),
+    (tree, data, repoLabel) => disposedBlocks(tree, repoLabel, data.trash),
+  );
+}
+
+export async function cleanupKeep(args: string[], _ctx: unknown): Promise<void> {
+  await runCleanup("keep", "worktree:keep", args, (p) => ({ fingerprint: p.fingerprint! }), (tree) => [
+    out.line("done", `${tree} kept`, "it comes back to the list if it changes"),
+  ]);
+}
+
+export async function cleanupPush(args: string[], _ctx: unknown): Promise<void> {
+  await runCleanup(
+    "push",
+    "worktree:push-branch",
+    args,
+    (p) => ({
+      fingerprint: p.fingerprint!,
+      ...(p.commitFiles ? { commitDirty: true } : {}),
+      ...(p.message ? { message: p.message } : {}),
+    }),
+    (tree) => [out.line("done", `${tree} pushed`)],
+  );
+}
+
+export async function cleanupRemove(args: string[], _ctx: unknown): Promise<void> {
+  await runCleanup("remove", "worktree:triage-remove", args, () => ({}), (tree) => [out.line("done", `${tree} removed`)]);
+}
