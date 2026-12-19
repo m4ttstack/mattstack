@@ -92,6 +92,11 @@ is deliberate; see [Configuration](#configuration).
   green, merged. It walks only PRs opened under its own forge login and
   aimed at the default branch, and runs under `/loop`. Authors find it
   through the shipped `pr-usher-handoff` rule.
+- **mattstack:worktree-cleanup** (public skill, invocable by name) -- sorts out
+  the worktrees rt will not clear by itself: finds out what each one still
+  holds, asks about all of them in one form, then disposes, keeps or pushes
+  each as answered through `rt worktree cleanup`, which stops when a tree
+  changed after the person looked.
 - **mattstack:model-tiering** (public skill, invocable by name) -- pick the least capable model tier and effort
   that can succeed at each unit of work, for both spawn-time (a shepherd
   picking worker models) and delegation-time (a worker dispatching

@@ -98,5 +98,13 @@
   {
     "task": "Be the always-on agent that moves ready PRs to merge",
     "expect": "pr-usher"
+  },
+  {
+    "task": "Go through my stuck worktrees and tell me which I can get rid of",
+    "expect": "worktree-cleanup"
+  },
+  {
+    "task": "The Worktrees panel says 11 need a decision, sort them out",
+    "expect": "worktree-cleanup"
   }
 ]
