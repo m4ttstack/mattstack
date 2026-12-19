@@ -54,7 +54,7 @@ interface CleanupArgs {
 
 type UsageError =
   | "tree-required" | "repo-required" | "fingerprint-required" | "fingerprint-invalid"
-  | "message-required" | "message-needs-commit-files";
+  | "message-required" | "message-needs-commit-files" | "unknown-argument";
 
 const NEEDS_FINGERPRINT: ReadonlySet<CleanupVerb> = new Set(["dispose", "keep", "push"]);
 
@@ -72,44 +72,61 @@ function parseFingerprint(text: string): TriageFingerprint | null {
   return value as TriageFingerprint;
 }
 
+/**
+ * Strict on purpose, unlike the other worktree verbs: an argument this verb
+ * does not know is refused rather than skipped, because `--discard-files false`
+ * or `--message=x` read loosely would drop or push more than the caller agreed to.
+ */
 export function parseCleanupArgs(
   verb: CleanupVerb,
   args: string[],
 ): ({ ok: true } & CleanupArgs) | { ok: false; error: UsageError; json: boolean } {
   let rest = args;
-  const json = takeBoolFlag(rest, "--json"); rest = json.rest;
-  const discardFiles = takeBoolFlag(rest, "--discard-files"); rest = discardFiles.rest;
-  const dropOnlyCopy = takeBoolFlag(rest, "--drop-only-copy"); rest = dropOnlyCopy.rest;
-  const commitFiles = takeBoolFlag(rest, "--commit-files"); rest = commitFiles.rest;
-  const repo = takeFlag(rest, "--repo"); rest = repo.rest;
-  const fingerprint = takeFlag(rest, "--fingerprint"); rest = fingerprint.rest;
-  const message = takeFlag(rest, "--message"); rest = message.rest;
+  const bool = (flag: string, accepted: boolean): boolean => {
+    if (!accepted) return false;
+    const taken = takeBoolFlag(rest, flag);
+    rest = taken.rest;
+    return taken.present;
+  };
+  const value = (flag: string, accepted: boolean): string | undefined => {
+    if (!accepted) return undefined;
+    const taken = takeFlag(rest, flag);
+    rest = taken.rest;
+    return taken.value;
+  };
+  const json = bool("--json", true);
+  const discardFiles = bool("--discard-files", verb === "dispose");
+  const dropOnlyCopy = bool("--drop-only-copy", verb === "dispose");
+  const commitFiles = bool("--commit-files", verb === "push");
+  const repoArg = value("--repo", true);
+  const fingerprintText = value("--fingerprint", NEEDS_FINGERPRINT.has(verb));
+  const message = value("--message", verb === "push");
   const tree = rest.find((a) => !a.startsWith("-"));
 
-  const bad = (error: UsageError) => ({ ok: false as const, error, json: json.present });
+  const bad = (error: UsageError) => ({ ok: false as const, error, json });
   if (!tree) return bad("tree-required");
-  if (!repo.value) return bad("repo-required");
-  let parsed: TriageFingerprint | undefined;
+  if (!repoArg) return bad("repo-required");
+  let fingerprint: TriageFingerprint | null = null;
   if (NEEDS_FINGERPRINT.has(verb)) {
-    if (!fingerprint.value) return bad("fingerprint-required");
-    const read = parseFingerprint(fingerprint.value);
-    if (!read) return bad("fingerprint-invalid");
-    parsed = read;
+    if (!fingerprintText) return bad("fingerprint-required");
+    fingerprint = parseFingerprint(fingerprintText);
+    if (!fingerprint) return bad("fingerprint-invalid");
   }
   if (verb === "push" && args.includes("--message")) {
-    if (!message.value?.trim()) return bad("message-required");
-    if (!commitFiles.present) return bad("message-needs-commit-files");
+    if (!message?.trim()) return bad("message-required");
+    if (!commitFiles) return bad("message-needs-commit-files");
   }
+  if (rest.length !== 1) return bad("unknown-argument");
   return {
     ok: true,
     tree,
-    repoArg: repo.value,
-    ...(parsed ? { fingerprint: parsed } : {}),
-    discardFiles: discardFiles.present,
-    dropOnlyCopy: dropOnlyCopy.present,
-    commitFiles: commitFiles.present,
-    ...(message.value ? { message: message.value } : {}),
-    json: json.present,
+    repoArg,
+    ...(fingerprint ? { fingerprint } : {}),
+    discardFiles,
+    dropOnlyCopy,
+    commitFiles,
+    ...(message ? { message } : {}),
+    json,
   };
 }
 
@@ -119,12 +136,13 @@ function usageCopy(verb: CleanupVerb, error: UsageError): out.FailureInput {
     case "tree-required": return usageFailure("Which worktree?", usage);
     case "repo-required": return usageFailure("Which repo?", usage, "Two repos can have a worktree of the same name, so name the one you mean.");
     case "fingerprint-required":
-      return usageFailure("Which reading of the worktree is this about?", usage, "rt worktree triage --json gives each one a fingerprint, so rt can tell if it changed since you looked.");
+      return usageFailure("Which reading of the worktree is this about?", usage, "Each one on the cleanup list has a fingerprint, so rt can tell if it changed since you looked.");
     case "fingerprint-invalid":
-      return usageFailure("That is not a fingerprint rt can read", usage, "Pass it exactly as rt worktree triage --json printed it.");
+      return usageFailure("That is not a fingerprint rt can read", usage, "Use the one from the cleanup list, exactly as rt printed it.");
     case "message-required": return usageFailure("What should the commit say?", `${usage} --commit-files --message <text>`);
     case "message-needs-commit-files":
       return usageFailure("There is nothing for that message to go on", `${usage} --commit-files --message <text>`, "A message is only used when the uncommitted files are committed too.");
+    case "unknown-argument": return usageFailure("rt does not understand part of that", `rt worktree cleanup ${verb} --help`, "Nothing was done, in case it meant something else.");
   }
 }
 
@@ -164,29 +182,47 @@ function copyForRefusal(tree: string, error: string): CodeCopy {
   return copyForCode(error);
 }
 
+function failRefusal(parsed: CleanupArgs, error: string): never {
+  if (parsed.json) out.json({ error });
+  else {
+    const { refused, ...copy } = copyForRefusal(parsed.tree, error);
+    if (refused) out.note(...refusalBlocks(copy));
+    else out.fail(copy);
+  }
+  process.exit(1);
+}
+
+/**
+ * The daemon drops an only copy's uncommitted files along with its commits
+ * and never says so. A file appearing after this read changes the
+ * fingerprint, which the daemon then refuses.
+ */
+async function filesNotAgreedTo(parsed: CleanupArgs, repoName: string): Promise<string | null> {
+  if (!parsed.dropOnlyCopy || parsed.discardFiles) return null;
+  const res = await queryDaemon("worktree:triage-diff", { repoName, tree: parsed.tree }, CLEANUP_TIMEOUT_MS);
+  if (res === null) daemonUnavailable();
+  if (!res.ok) return res.error ?? "diff-failed";
+  return (res.data as Commands["worktree:triage-diff"]["data"]).files.length > 0 ? "review-first" : null;
+}
+
 async function runCleanup<C extends CleanupCommand>(
   verb: CleanupVerb,
   cmd: C,
   args: string[],
   extra: (parsed: CleanupArgs) => Omit<Commands[C]["payload"], "repoName" | "tree">,
   show: (tree: string, data: Commands[C]["data"], repoLabel: string) => Block[],
+  /** A refusal code to stop on before the command is sent. */
+  precheck?: (parsed: CleanupArgs, repoName: string) => Promise<string | null>,
 ): Promise<void> {
   const parsed = parseCleanupArgs(verb, args);
   if (!parsed.ok) failText(parsed.json, parsed.error, usageCopy(verb, parsed.error));
   const repoName = await resolveRepo(parsed.json, parsed.repoArg);
 
+  const stopped = await precheck?.(parsed, repoName);
+  if (stopped) failRefusal(parsed, stopped);
   const res = await queryDaemon(cmd, { repoName, tree: parsed.tree, ...extra(parsed) }, verb === "push" ? PUSH_TIMEOUT_MS : CLEANUP_TIMEOUT_MS);
   if (res === null) daemonUnavailable();
-  if (!res.ok) {
-    const error = res.error ?? "unknown error";
-    if (parsed.json) out.json({ error });
-    else {
-      const { refused, ...copy } = copyForRefusal(parsed.tree, error);
-      if (refused) out.note(...refusalBlocks(copy));
-      else out.fail(copy);
-    }
-    process.exit(1);
-  }
+  if (!res.ok) failRefusal(parsed, res.error ?? "unknown error");
 
   if (parsed.json) { out.json(res.data, 2); return; }
   out.print(...show(parsed.tree, res.data as Commands[C]["data"], repoLabelFull(repoName)));
@@ -230,6 +266,7 @@ export async function cleanupDispose(args: string[], _ctx: unknown): Promise<voi
       ...(p.dropOnlyCopy ? { confirmOnlyCopy: true } : {}),
     }),
     (tree, data, repoLabel) => disposedBlocks(tree, repoLabel, data.trash),
+    filesNotAgreedTo,
   );
 }
 
@@ -249,10 +286,12 @@ export async function cleanupPush(args: string[], _ctx: unknown): Promise<void> 
       ...(p.commitFiles ? { commitDirty: true } : {}),
       ...(p.message ? { message: p.message } : {}),
     }),
-    (tree) => [out.line("done", `${tree} pushed`)],
+    (tree, data) => [out.line("done", `${tree} pushed`, data.row.dirt.files.length > 0 ? "its uncommitted files are still only here" : undefined)],
   );
 }
 
 export async function cleanupRemove(args: string[], _ctx: unknown): Promise<void> {
-  await runCleanup("remove", "worktree:triage-remove", args, () => ({}), (tree) => [out.line("done", `${tree} removed`)]);
+  await runCleanup("remove", "worktree:triage-remove", args, () => ({}), (tree, data) => [
+    out.line("done", `${tree} removed`, data.trash ? `its files stay in the trash until ${data.trash.keptUntil.slice(0, 10)}` : undefined),
+  ]);
 }

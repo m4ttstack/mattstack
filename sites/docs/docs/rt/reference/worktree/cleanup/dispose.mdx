@@ -23,7 +23,7 @@ rt worktree cleanup dispose <tree> [flags]
 | [`--repo`](/rt/guides/common-flags) | text |  | The repo the tree belongs to; always needed |
 | `--fingerprint` | text |  | The row's fingerprint from rt worktree triage --json, unchanged; rt stops if the tree moved since |
 | `--discard-files` | boolean | `false` | Agree to drop the tree's uncommitted files |
-| `--drop-only-copy` | boolean | `false` | Agree to drop commits that exist nowhere else |
+| `--drop-only-copy` | boolean | `false` | Agree to drop commits that exist nowhere else; add --discard-files too if the tree also has uncommitted files |
 | [`--json`](/rt/guides/common-flags) | boolean | `false` | Print the raw result as JSON |
 
 _See code: [commands/worktree-cleanup.ts › cleanupDispose](https://github.com/m4ttstack/mattstack/blob/main/commands/worktree-cleanup.ts)_

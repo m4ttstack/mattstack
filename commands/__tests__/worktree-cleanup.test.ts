@@ -38,12 +38,12 @@ describe("rt worktree cleanup", () => {
   let exit: ReturnType<typeof spyOn>;
   let sent: Array<{ cmd: string; payload?: Record<string, unknown>; timeout?: number }>;
 
-  function fakeDaemon(response: DaemonResponse | null): void {
+  function fakeDaemon(response: DaemonResponse | null, byCmd: Record<string, DaemonResponse> = {}): void {
     mock.module("../../lib/daemon-client.ts", () => ({
       ...realDaemonClient,
       daemonQuery: async (cmd: string, payload?: Record<string, unknown>, timeout?: number) => {
         sent.push({ cmd, payload, timeout });
-        return response;
+        return byCmd[cmd] ?? response;
       },
       lastQueryTimedOut: () => false,
     }));
@@ -80,7 +80,7 @@ describe("rt worktree cleanup", () => {
     ["diff", cleanupDiff, [], "worktree:triage-diff", {}, 120_000],
     ["dispose, safe", cleanupDispose, FP_ARGS, "worktree:triage-dispose", { fingerprint: FP, discard: "classified" }, 120_000],
     ["dispose, files", cleanupDispose, [...FP_ARGS, "--discard-files"], "worktree:triage-dispose", { fingerprint: FP, discard: "all" }, 120_000],
-    ["dispose, only copy", cleanupDispose, [...FP_ARGS, "--drop-only-copy"], "worktree:triage-dispose", { fingerprint: FP, discard: "classified", confirmOnlyCopy: true }, 120_000],
+    ["dispose, only copy and files", cleanupDispose, [...FP_ARGS, "--drop-only-copy", "--discard-files"], "worktree:triage-dispose", { fingerprint: FP, discard: "all", confirmOnlyCopy: true }, 120_000],
     ["keep", cleanupKeep, FP_ARGS, "worktree:keep", { fingerprint: FP }, 120_000],
     ["push", cleanupPush, FP_ARGS, "worktree:push-branch", { fingerprint: FP }, 660_000],
     ["push, files", cleanupPush, [...FP_ARGS, "--commit-files"], "worktree:push-branch", { fingerprint: FP, commitDirty: true }, 660_000],
@@ -95,6 +95,32 @@ describe("rt worktree cleanup", () => {
     expect(sent).toEqual([{ cmd, payload: { repoName: REPO, tree: "alder", ...extra }, timeout }]);
     expect(io.stdout()).toBe(JSON.stringify(data, null, 2) + "\n");
     expect(io.stderr()).toBe("");
+  });
+
+  describe("dropping an only copy without agreeing to drop files", () => {
+    const READ = { cmd: "worktree:triage-diff", payload: { repoName: REPO, tree: "alder" }, timeout: 120_000 };
+    const ARGS = ["alder", "--repo", REPO, ...FP_ARGS, "--drop-only-copy", "--json"];
+
+    test("goes ahead when the tree holds no files", async () => {
+      fakeDaemon({ ok: true, data: { disposed: true } }, { "worktree:triage-diff": { ok: true, data: { files: [] } } });
+      await cleanupDispose(ARGS, {});
+      expect(sent).toEqual([READ, { cmd: "worktree:triage-dispose", payload: { repoName: REPO, tree: "alder", fingerprint: FP, discard: "classified", confirmOnlyCopy: true }, timeout: 120_000 }]);
+      expect(io.stdout()).toBe(JSON.stringify({ disposed: true }, null, 2) + "\n");
+    });
+
+    test("is refused when the tree also holds uncommitted files", async () => {
+      fakeDaemon({ ok: true, data: { disposed: true } }, { "worktree:triage-diff": { ok: true, data: { files: [{ path: "notes.md" }] } } });
+      await expect(cleanupDispose(ARGS, {})).rejects.toThrow("exit 1");
+      expect(sent).toEqual([READ]);
+      expect(io.stdout()).toBe('{"error":"review-first"}\n');
+    });
+
+    test("is refused when the files cannot be read", async () => {
+      fakeDaemon({ ok: true, data: { disposed: true } }, { "worktree:triage-diff": { ok: false, error: "diff-failed" } });
+      await expect(cleanupDispose(ARGS, {})).rejects.toThrow("exit 1");
+      expect(sent).toEqual([READ]);
+      expect(io.stdout()).toBe('{"error":"diff-failed"}\n');
+    });
   });
 
   test("a fingerprint with no MR state is sent as it was read", async () => {
@@ -128,6 +154,16 @@ describe("rt worktree cleanup", () => {
     ["a message with no value", cleanupPush, ["alder", ...R, ...FP_ARGS, "--commit-files", "--message"], "message-required"],
     ["an empty message", cleanupPush, ["alder", ...R, ...FP_ARGS, "--commit-files", "--message", " "], "message-required"],
     ["a message with nothing to commit", cleanupPush, ["alder", ...R, ...FP_ARGS, "--message", "x"], "message-needs-commit-files"],
+    ["a value after the files switch", cleanupDispose, ["alder", ...R, ...FP_ARGS, "--discard-files", "false"], "unknown-argument"],
+    ["a value after the only-copy switch", cleanupDispose, ["alder", ...R, ...FP_ARGS, "--drop-only-copy", "false"], "unknown-argument"],
+    ["a message joined with an equals sign", cleanupPush, ["alder", ...R, ...FP_ARGS, "--commit-files", "--message=save the draft"], "unknown-argument"],
+    ["a joined message with nothing to commit", cleanupPush, ["alder", ...R, ...FP_ARGS, "--message=x"], "unknown-argument"],
+    ["a misspelled flag", cleanupPush, ["alder", ...R, ...FP_ARGS, "--commit-files", "--mesage", "save"], "unknown-argument"],
+    ["a message without quotes", cleanupPush, ["alder", ...R, ...FP_ARGS, "--commit-files", "--message", "save", "the", "draft"], "unknown-argument"],
+    ["another verb's flag", cleanupDispose, ["alder", ...R, ...FP_ARGS, "--commit-files"], "unknown-argument"],
+    ["a switch on a verb that takes none", cleanupRemove, ["alder", ...R, "--discard-files"], "unknown-argument"],
+    ["two trees", cleanupDispose, ["alder", "birch", ...R, ...FP_ARGS], "unknown-argument"],
+    ["two repos", cleanupDispose, ["alder", ...R, "--repo", "other", ...FP_ARGS], "unknown-argument"],
   ];
 
   test.each(USAGE)("%s sends nothing", async (_name, run, args, error) => {
@@ -142,7 +178,8 @@ describe("rt worktree cleanup", () => {
     await expect(run(args, {})).rejects.toThrow("exit 1");
     expect(io.stdout()).toBe("");
     expect(io.stderr()).not.toContain(error);
-    expect(io.stderr().split("\n")[0]).not.toContain("--");
+    const words = io.stderr().split("\n").filter((l) => !l.startsWith("  next: "));
+    expect(words.join("\n")).not.toContain("--");
     expect(io.stderr()).toContain("next: ");
   });
 
@@ -204,8 +241,10 @@ describe("rt worktree cleanup", () => {
 
   const DONE: Array<[string, Handler, string[], unknown, string]> = [
     ["keep", cleanupKeep, FP_ARGS, { tree: "alder" }, "[ok] alder kept  it comes back to the list if it changes\n"],
-    ["push", cleanupPush, FP_ARGS, { row: {} }, "[ok] alder pushed\n"],
+    ["push", cleanupPush, FP_ARGS, { row: { dirt: { kind: "none", files: [] } } }, "[ok] alder pushed\n"],
+    ["push with files left behind", cleanupPush, FP_ARGS, { row: { dirt: { kind: "real", files: ["a.md"] } } }, "[ok] alder pushed  its uncommitted files are still only here\n"],
     ["remove", cleanupRemove, [], { removed: true }, "[ok] alder removed\n"],
+    ["remove with files kept", cleanupRemove, [], { removed: true, trash: { path: "/t", keptUntil: "2027-01-02T10:00:00.000Z" } }, "[ok] alder removed  its files stay in the trash until 2027-01-02\n"],
     ["dispose with no copy kept", cleanupDispose, FP_ARGS, { disposed: true }, "[ok] alder cleaned up\n"],
     [
       "dispose",
