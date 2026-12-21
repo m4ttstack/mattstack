@@ -58,7 +58,7 @@ digraph worktree_cleanup {
     rt_keep [label="rt worktree cleanup keep <tree> --repo <repo> --fingerprint '<json>' --json" shape=plaintext];
     rt_push [label="rt worktree cleanup push <tree> --repo <repo> --fingerprint '<json>' --json as a background Bash task" shape=plaintext];
     ls_folder [label="ls -laR <path>: a broken tree's folder, again" shape=plaintext];
-    folder_same [label="Only the files the question listed?" shape=diamond];
+    folder_same [label="The same files, sizes and dates the question listed?" shape=diamond];
     rt_remove [label="rt worktree cleanup remove <tree> --repo <repo> --json" shape=plaintext];
     push_then_dispose [label="Pushed, and the answer said dispose too?" shape=diamond];
     rt_dispose_pushed [label="rt worktree cleanup dispose <tree> --repo <repo> --fingerprint '<row.fingerprint from the push>' --json" shape=plaintext];
@@ -155,7 +155,8 @@ a design file, a database), with their size and date, instead of saying
 nothing would be lost.
 
 A `broken` tree has no git link to read: look at its folder at `path`, if
-there is one, and list its files in the question. Leave `waiting` trees alone.
+there is one, and list its files in the question with their size and modified
+time. Leave `waiting` trees alone.
 When a row's `actions` has `stop-process`, `release` or `open-run`, the app's
 Worktrees panel has that button: say so in the report.
 
@@ -202,9 +203,9 @@ theirs count.
 
 rt answers `changed` when the tree moved after the reading the person
 answered about, and `review-first` when it holds files they did not agree to
-drop. A broken folder that holds a file the question did not list has changed
-too: rt does not check that one. Their answer was about something else, so it is spent, even when they
-are in a hurry or gone. When the other answers are done, read that tree
+drop. A broken folder whose files, sizes or dates differ from the ones the
+question listed has changed too: rt does not check that one. Their answer was
+about something else, so it is spent, even when they are in a hurry or gone. When the other answers are done, read that tree
 again, say what is new in it, and ask again. If nobody is there to answer, it
 stays as it is and the report asks.
 
