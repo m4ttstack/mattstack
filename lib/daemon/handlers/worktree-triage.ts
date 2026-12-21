@@ -274,12 +274,12 @@ export function createWorktreeTriageHandlers(
         const row = await freshRow(r.repo, r.repoPath, r.rec);
         if (!fingerprintMatches(row, payload.fingerprint)) return fail("changed");
         if (row.group !== "only-copy" && row.group !== "look") return fail(`not-pushable:${row.group}`);
-        // The fingerprint holds HEAD's commit, not its branch: a commit here would
-        // land on whatever HEAD is on while the push sends the tree's branch.
-        const onBranch = await runGit(r.rec.path, ["symbolic-ref", "-q", "--short", "HEAD"]);
-        if (onBranch.exitCode !== 0) return fail("detached");
-        if (onBranch.stdout.trim() !== branch) return fail("changed");
         if (payload.commitDirty === true && row.dirt.files.length > 0) {
+          // The fingerprint holds HEAD's commit, not its branch: a commit here would
+          // land on whatever HEAD is on while the push sends the tree's branch.
+          const onBranch = await runGit(r.rec.path, ["symbolic-ref", "-q", "--short", "HEAD"]);
+          if (onBranch.exitCode !== 0) return fail("detached");
+          if (onBranch.stdout.trim() !== branch) return fail("changed");
           // Classifier paths are verbatim (NUL-split), so they must never be
           // read back as pathspec magic or globs.
           // Only a path whose working copy differs from HEAD is staged from it;

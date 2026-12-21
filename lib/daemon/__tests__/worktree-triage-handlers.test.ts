@@ -392,6 +392,15 @@ describe("triage action verbs", () => {
     expect(await handlers["worktree:push-branch"]({ repoName, tree: "mike3", fingerprint: r.fingerprint, commitDirty: true })).toEqual({ ok: false, error: "detached" });
   });
 
+  test("push-branch with nothing to commit still pushes the branch from a detached HEAD", async () => {
+    const rec = stuck("mike4", { push: false });
+    const r = await rowFor("mike4");
+    sh(`git checkout -q --detach`, rec.path);
+    const res = await handlers["worktree:push-branch"]({ repoName, tree: "mike4", fingerprint: r.fingerprint });
+    expect(res.ok).toBe(true);
+    expect(sh(`git ls-remote origin refs/heads/feat-mike4`, rec.path)).toStartWith(sh(`git rev-parse refs/heads/feat-mike4`, rec.path));
+  });
+
   test("push-branch commitDirty commits exactly the row's dirty files, spaces and all", async () => {
     const rec = stuck("mike2", { push: false });
     sh(`git config user.email t@t && git config user.name t`, rec.path);
