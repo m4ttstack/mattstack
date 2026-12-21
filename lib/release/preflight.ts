@@ -515,6 +515,7 @@ export async function checkHerdrMinimum(seams: PreflightSeams): Promise<CheckRow
 const FLOCK_REPO = "m4ttstack/flock";
 /** Paths in the Flock repo that never reach the built app. */
 const FLOCK_NOT_SHIPPED = /^(docs|Tests|spikes|\.github)\/|\.md$/;
+const GITHUB_COMPARE_MAX_FILES = 300;
 
 /**
  * Setup installs Flock's latest release at run time, so nothing here is
@@ -534,11 +535,14 @@ export async function checkFlock(seams: PreflightSeams): Promise<CheckRow> {
     }
     const compare = JSON.parse(await ghApi(seams, `repos/${FLOCK_REPO}/compare/v${release.version}...main`)) as {
       ahead_by: number;
-      files: { filename: string }[];
+      files: { filename: string; previous_filename?: string }[];
     };
-    if (compare.files.some((f) => !FLOCK_NOT_SHIPPED.test(f.filename))) {
+    if (compare.files.some((f) => [f.filename, f.previous_filename ?? f.filename].some((path) => !FLOCK_NOT_SHIPPED.test(path)))) {
       const commits = `${compare.ahead_by} commit${compare.ahead_by === 1 ? "" : "s"}`;
       return { ...row, status: "stale", detail: `${FLOCK_REPO} has ${commits} on main since ${release.version} that ${compare.ahead_by === 1 ? "is" : "are"} not released` };
+    }
+    if (compare.files.length >= GITHUB_COMPARE_MAX_FILES) {
+      throw new Error(`GitHub lists at most ${GITHUB_COMPARE_MAX_FILES} changed files, so an app change on ${FLOCK_REPO}'s main since ${release.version} could be missing from its list`);
     }
     const rest = compare.ahead_by === 0 ? " and holds every change on main" : "; only docs, tests or CI changed on main since";
     return { ...row, status: "ok", detail: `${release.version} is the latest release${rest}` };

@@ -480,9 +480,9 @@ function flockFeed(...items: { version: string; build: number; macos?: string }[
 }
 
 /** Answers GitHub's compare of `v<version>...main` on the Flock repo, and nothing else. */
-const flockCompare = (version: string, ahead: number, files: string[]): PreflightSeams["exec"] => (argv) =>
+const flockCompare = (version: string, ahead: number, files: (string | { filename: string; previous_filename: string })[]): PreflightSeams["exec"] => (argv) =>
   argv.join(" ") === `gh api repos/m4ttstack/flock/compare/v${version}...main`
-    ? ok(JSON.stringify({ ahead_by: ahead, files: files.map((filename) => ({ filename })) }))
+    ? ok(JSON.stringify({ ahead_by: ahead, files: files.map((f) => (typeof f === "string" ? { filename: f } : f)) }))
     : failExec();
 
 describe("checkFlock", () => {
@@ -507,6 +507,29 @@ describe("checkFlock", () => {
     const r = await checkFlock(withFeed(flockFeed({ version: "0.15.1", build: 1189 }), flockCompare("0.15.1", 1, ["README.md", "docs/a.png", "Tests/T.swift", ".github/workflows/ci.yml", "spikes/x.swift"])));
     expect(r.status).toBe("ok");
     expect(r.detail).toBe("0.15.1 is the latest release; only docs, tests or CI changed on main since");
+  });
+
+  test("stale when a file moved out of the app", async () => {
+    const moved = { filename: "docs/Old.swift", previous_filename: "Sources/App/Old.swift" };
+    const r = await checkFlock(withFeed(flockFeed({ version: "0.15.1", build: 1189 }), flockCompare("0.15.1", 1, [moved])));
+    expect(r.status).toBe("stale");
+    expect(r.detail).toBe("m4ttstack/flock has 1 commit on main since 0.15.1 that is not released");
+  });
+
+  test("error when GitHub's file list is cut off before any app change shows", async () => {
+    const docs = (n: number) => Array.from({ length: n }, (_, i) => `docs/${i}.md`);
+    const at = async (n: number) => checkFlock(withFeed(flockFeed({ version: "0.15.1", build: 1189 }), flockCompare("0.15.1", 9, docs(n))));
+    expect((await at(299)).status).toBe("ok");
+    const capped = await at(300);
+    expect(capped.status).toBe("error");
+    expect(capped.detail).toBe("GitHub lists at most 300 changed files, so an app change on m4ttstack/flock's main since 0.15.1 could be missing from its list");
+  });
+
+  test("ok when only an older release runs on macOS 15, since setup installs that one there", async () => {
+    const feed = flockFeed({ version: "0.15.1", build: 1189 }, { version: "0.16.0", build: 1200, macos: "16.0" });
+    const r = await checkFlock(withFeed(feed, flockCompare("0.16.0", 0, [])));
+    expect(r.status).toBe("ok");
+    expect(r.current).toBe("0.16.0");
   });
 
   test("stale when no release runs on the oldest macOS setup installs Flock on", async () => {
