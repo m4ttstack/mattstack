@@ -247,6 +247,7 @@ export function diffBlocks(tree: string, data: Commands["worktree:triage-diff"][
 
 export function disposedBlocks(tree: string, repoLabel: string, trash: WorktreeTriageDisposeData["trash"]): Block[] {
   if (!trash) return [out.line("done", `${tree} cleaned up`)];
+  if (!trash.keptUntil) return [out.line("done", `${tree} cleaned up`, `restore cannot bring it back, but its files are in the trash at ${trash.path}`)];
   return [
     out.line("done", `${tree} cleaned up`, `you can bring it back until ${trash.keptUntil.slice(0, 10)}`),
     out.callout("next", out.cmd(`rt worktree restore ${shellQuote(tree)} --repo ${shellQuote(repoLabel)}`)),

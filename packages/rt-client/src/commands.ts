@@ -665,7 +665,7 @@ export interface WorktreeTriageData {
   counts: TriageCounts;
 }
 export type TriageFingerprint = TriageRow["fingerprint"];
-export interface WorktreeTriageDisposeData { disposed: true; trash?: { path: string; keptUntil: string } }
+export interface WorktreeTriageDisposeData { disposed: true; trash?: { path: string; keptUntil?: string } }
 export interface WorktreeTriageDiffFile {
   path: string; status: "modified" | "untracked"; diff: string; truncated: boolean;
   /** Counted over the whole diff, before the 400-line cap. */

@@ -757,7 +757,7 @@ export function createWorktreeHandlers(
         if (outcome === "busy") refused.push({ tree: rec.name, reason: "busy" });
         else if (outcome.disposed) {
           disposed.push(rec.name);
-          if (outcome.trash) {
+          if (outcome.trash?.keptUntil) {
             recoverable.push({ tree: rec.name, path: outcome.trash.path, until: outcome.trash.keptUntil });
           }
         } else refused.push({ tree: rec.name, reason: outcome.refusal, ...(outcome.detail && { detail: outcome.detail }) });

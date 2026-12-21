@@ -255,6 +255,7 @@ describe("rt worktree cleanup", () => {
     ["remove with no recovery note", cleanupRemove, [], { removed: true, trash: { path: "/t" } }, "[ok] alder removed  its files are in the trash at /t\n"],
     ["remove with files kept", cleanupRemove, [], { removed: true, trash: { path: "/t", keptUntil: "2027-01-02T10:00:00.000Z" } }, "[ok] alder removed  its files stay in the trash until 2027-01-02\n"],
     ["dispose with no copy kept", cleanupDispose, FP_ARGS, { disposed: true }, "[ok] alder cleaned up\n"],
+    ["dispose with no recovery note", cleanupDispose, FP_ARGS, { disposed: true, trash: { path: "/t" } }, "[ok] alder cleaned up  restore cannot bring it back, but its files are in the trash at /t\n"],
     [
       "dispose",
       cleanupDispose,

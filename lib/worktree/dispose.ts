@@ -178,7 +178,7 @@ export function stoppedSessionNotice(args: {
 }
 
 export type DisposeOutcome =
-  | { disposed: true; trash?: { path: string; keptUntil: string } }
+  | { disposed: true; trash?: { path: string; keptUntil?: string } }
   /** `detail` is set only where the bare `refusal` code can't name what a
       human needs to act on it (the run id and stage for `running-run`); every
       caller that surfaces `refusal` to a person should print `detail` too
@@ -488,7 +488,8 @@ export async function disposeTree(
       );
       void stripTrashDir(trashed.trashPath, log);
       await announceStopped(trashed.trashPath);
-      return restorable ? { disposed: true, trash: { path: trashed.trashPath, keptUntil } } : { disposed: true };
+      // With no recovery note restore cannot offer it, but the tree is still in the trash.
+      return { disposed: true, trash: restorable ? { path: trashed.trashPath, keptUntil } : { path: trashed.trashPath } };
     }
     void reapTrashDir(trashed.trashPath, log);
   }

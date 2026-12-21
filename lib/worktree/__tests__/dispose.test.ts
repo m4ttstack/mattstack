@@ -716,7 +716,7 @@ describe("disposeTree", () => {
     const rec = register(repoName, ephemeral("tree-a", path, "feature-a"));
 
     const result = await disposeTree(makeDeps(), rec, { acceptDirty: true });
-    expect(result).toEqual({ disposed: true });
+    expect(result).toEqual({ disposed: true, trash: { path: expect.stringContaining("tree-a-") } });
     expect(existsSync(path)).toBe(false);
   });
 
@@ -968,7 +968,7 @@ describe("disposeTree", () => {
     const trash = result.trash!;
     expect(dirname(trash.path)).toBe(join(repo, ".worktrees", ".trash"));
     expect(basename(trash.path)).toMatch(/^tree-a-\d+$/);
-    expect(Date.parse(trash.keptUntil)).toBeGreaterThan(Date.now());
+    expect(Date.parse(trash.keptUntil!)).toBeGreaterThan(Date.now());
 
     // Gone from its own path, recoverable in the store — human files intact.
     expect(existsSync(path)).toBe(false);

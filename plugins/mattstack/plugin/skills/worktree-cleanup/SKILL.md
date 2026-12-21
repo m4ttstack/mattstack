@@ -57,7 +57,7 @@ digraph worktree_cleanup {
     rt_dispose [label="rt worktree cleanup dispose <tree> --repo <repo> --fingerprint '<json>' --json" shape=plaintext];
     rt_keep [label="rt worktree cleanup keep <tree> --repo <repo> --fingerprint '<json>' --json" shape=plaintext];
     rt_push [label="rt worktree cleanup push <tree> --repo <repo> --fingerprint '<json>' --json as a background Bash task" shape=plaintext];
-    find_folder [label="find <path> -type f -exec stat -f '%z %c %N' {} +" shape=plaintext];
+    find_folder [label="find <path> -exec stat -f '%HT %z %c %N' {} +" shape=plaintext];
     folder_same [label="The same files, sizes and change times the question listed?" shape=diamond];
     rt_remove [label="rt worktree cleanup remove <tree> --repo <repo> --json" shape=plaintext];
     push_then_dispose [label="Pushed, and the answer said dispose too?" shape=diamond];
@@ -111,7 +111,7 @@ digraph worktree_cleanup {
     rt_keep -> act_result;
     find_folder -> folder_same;
     folder_same -> rt_remove [label="yes, or there is no folder"];
-    folder_same -> answer_rounds [label="no: it changed"];
+    folder_same -> answer_rounds [label="no, or find exited non-zero"];
     rt_remove -> act_result;
     rt_push -> push_then_dispose;
     push_then_dispose -> rt_dispose_pushed [label="yes"];
@@ -156,9 +156,11 @@ nothing would be lost.
 
 A `broken` tree has no git link to read: look at its folder at `path`, if
 there is one, and list its files in the question. Read them with
-`find <path> -type f -exec stat -f '%z %c %N' {} +` (size, change time to the
-second, name), and keep that listing in the question's `context`: any write
-to a file moves its change time. Leave `waiting` trees alone.
+`find <path> -exec stat -f '%HT %z %c %N' {} +` (type, size, change time to
+the second, name, for every file, folder and link), and keep that listing in
+the question's `context`: any write moves a change time. When `find` exits
+non-zero the listing is partial, so say which part could not be read and do
+not offer remove. Leave `waiting` trees alone.
 When a row's `actions` has `stop-process`, `release` or `open-run`, the app's
 Worktrees panel has that button: say so in the report.
 
@@ -215,10 +217,11 @@ stays as it is and the report asks.
 
 One line per tree:
 
-- disposed, with `trash` in the result: its `keptUntil` date, and
+- disposed, with `trash.keptUntil` in the result: that date, and
   `rt worktree restore <tree> --repo <host/path>`, with the repo in its plain
-  form (`github.com/acme/app`). With no `trash`, say rt could not keep a copy
-  to bring it back from. `restore` does not cover a removed broken tree
+  form (`github.com/acme/app`). With `trash` but no `keptUntil`, say restore
+  cannot bring it back and where its files are (`trash.path`); with no
+  `trash`, say rt kept no copy. `restore` does not cover a removed broken tree
 - a removed broken tree: where its files are (`trash.path`), and until when
   only when the result has `keptUntil`
 - kept, or pushed (and whether it is still there)
