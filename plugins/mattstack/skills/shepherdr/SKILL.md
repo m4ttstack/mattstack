@@ -819,7 +819,7 @@ brief unless `brief` is new, and keeps the job's model, effort and account
 unless passed. The old session's open and parked gates close as abandoned so the new
 worker re-asks; answered ones are marked consumed.
 
-<!-- part: block:shepherdr/lanes-and-wrap-up source=mattstack:shepherdr path=attachments/orchestration/shepherdr/lanes-and-wrap-up/index.block.md lines=5-115 -->
+<!-- part: block:shepherdr/lanes-and-wrap-up source=mattstack:shepherdr path=attachments/orchestration/shepherdr/lanes-and-wrap-up/index.block.md lines=5-129 -->
 ## Lanes and wrap-up
 
 ```dot
@@ -847,6 +847,10 @@ digraph shepherdr_lanes {
     merged_on_repo [label="Merged on the repo?" shape=diamond];
     lane_claimed_merge [label="Did this lane claim the merge itself?" shape=diamond];
     unmerged_reports_spent [label="Unmerged reports for this lane spent?" shape=diamond];
+    mr_view_ready [label="mr_view {mrUrl: the row's merge.url}" shape=plaintext];
+    mr_pipeline_ready [label="mr_pipeline {mrUrl: the row's merge.url}" shape=plaintext];
+    ready_and_green [label="Lane's MR ready for review with CI green?" shape=diamond];
+    herd_close_ready [label="herd_close {job, herd}: the ready lane" shape=plaintext];
     chat_dm_merge_state [label="chat_dm {to: <job handle>, body: the measured merge state}" shape=plaintext];
     flip_lane_ticket [label="Flip the lane's ticket, when it has one" shape=box];
     herd_close_merged [label="herd_close {job, herd}: the merged lane" shape=plaintext];
@@ -881,7 +885,7 @@ digraph shepherdr_lanes {
     who_merges_lane -> all_lane_jobs_done [label="no domain rule: the integration job merges"];
     who_merges_lane -> chat_dm_ship_chain [label="domain: the worker ships its own lane"];
     who_merges_lane -> gate_merge_lane [label="domain: the shepherd merges after a gate"];
-    who_merges_lane -> back_to_watch_loop [label="domain: a human merges on the forge"];
+    who_merges_lane -> merged_on_repo [label="domain: a human merges on the forge"];
     report_claims_merge -> stop_hand_merge [label="tempted to merge, fix or push it yourself"];
     stop_hand_merge -> who_merges_lane;
     all_lane_jobs_done -> back_to_watch_loop [label="no"];
@@ -903,12 +907,22 @@ digraph shepherdr_lanes {
     merged_on_repo -> shepherd_off_script [label="unknown: quote the read's error"];
     merged_on_repo -> shepherd_off_script [label="no row: quote the skipped reason"];
     lane_claimed_merge -> unmerged_reports_spent [label="yes"];
-    lane_claimed_merge -> back_to_watch_loop [label="no: it waits on the integration job, the gate or a human's merge"];
+    lane_claimed_merge -> back_to_watch_loop [label="no: it waits on the integration job or the gate"];
+    lane_claimed_merge -> mr_view_ready [label="no: a human merges it on the forge, and the row reads open"];
+    lane_claimed_merge -> shepherd_off_script [label="no: a human merges it on the forge, and the row reads closed or none"];
     lane_claimed_merge -> back_to_watch_loop [label="no: your enqueue is still in the merge queue"];
     lane_claimed_merge -> shepherd_off_script [label="no: your own merge call did not land"];
     unmerged_reports_spent -> chat_dm_merge_state [label="no"];
     unmerged_reports_spent -> shepherd_off_script [label="yes: budget spent"];
     chat_dm_merge_state -> back_to_watch_loop;
+    mr_view_ready -> mr_pipeline_ready;
+    mr_pipeline_ready -> ready_and_green;
+    ready_and_green -> herd_close_ready [label="yes"];
+    ready_and_green -> back_to_watch_loop [label="no: still a draft, or CI not green"];
+    ready_and_green -> flip_lane_ticket [label="merged since the lanes read"];
+    ready_and_green -> shepherd_off_script [label="closed without a merge: quote the state"];
+    ready_and_green -> shepherd_off_script [label="unknown: quote the read's error"];
+    herd_close_ready -> all_jobs_closed;
     flip_lane_ticket -> herd_close_merged;
     herd_close_merged -> more_merged_lanes;
     more_merged_lanes -> flip_lane_ticket [label="yes"];
@@ -964,14 +978,45 @@ Only when bound domain rules give the shepherd the merge. One sentence
 with the PR or MR link, its state and its CI, then **Merge** / **Not yet** /
 **Hold**.
 
-<!-- part: block:shepherdr/lanes-and-wrap-up/flip-lane-ticket source=mattstack:shepherdr path=attachments/orchestration/shepherdr/lanes-and-wrap-up/flip-lane-ticket.block.md lines=5-11 -->
+<!-- part: block:shepherdr/lanes-and-wrap-up/ready-and-green source=mattstack:shepherdr path=attachments/orchestration/shepherdr/lanes-and-wrap-up/ready-and-green.block.md lines=5-32 -->
+### Lane's MR ready for review with CI green?
+
+Only for a lane whose domain rules say a human merges it on the forge. The
+human's merge can take days, so the lane does not wait for it: once the
+MR or PR is ready for review and its CI is green, the worker's part is
+done and its pane closes.
+
+- **Yes**: `mr_view` reads `state: opened` and `draft: false`, and
+  `mr_pipeline` reads a pipeline whose `status` is `success`. Close the
+  lane with `herd_close`.
+  Leave its ticket alone: the merge, not the close, finishes the ticket,
+  and the forge's own integration moves it then.
+- **No**: still a draft, or the pipeline is `running`, `pending`, `failed`,
+  `canceled` or `null` (no CI on the head). End the turn; the next report
+  or watchdog nag reads it again. A nag on a lane that is not ready is
+  normal here, like one on a lane awaiting the integration job.
+- **Merged since the lanes read**: `mr_view` reads `state: merged`. Take
+  the merged lane's path: flip its ticket when it has one, then close it.
+- **Closed without a merge**: `mr_view` reads `state: closed`. A green
+  pipeline on a closed MR is not finished work, so never close the lane on
+  it: take it to the off-script gate quoting the state; the proposed move
+  is to hand the lane back to the user.
+- **Unknown**: either read returned an error. Take it to the off-script
+  gate quoting the error; the proposed move is the close once the user
+  confirms the MR is ready and green.
+
+Both reads work on GitHub and GitLab: on GitHub `mrUrl` is the PR's URL
+and the pipeline is the PR head's checks.
+
+<!-- part: block:shepherdr/lanes-and-wrap-up/flip-lane-ticket source=mattstack:shepherdr path=attachments/orchestration/shepherdr/lanes-and-wrap-up/flip-lane-ticket.block.md lines=5-12 -->
 ### Flip the lane's ticket, when it has one
 
 Flip it just before `herd_close`, for each lane an integration report
 merges. Only you close a done job's pane. The watchdog nags past
 `herd.watchdog.nagMins` (default 30): for a merged lane this step was
 skipped; for a lane awaiting the integration job or a merge gate it is
-normal, so end the turn.
+normal, so end the turn. A lane a human merges on the forge closes without
+this step, at `Lane's MR ready for review with CI green?`.
 
 <!-- part: block:shepherdr/lanes-and-wrap-up/show-status-table source=mattstack:shepherdr path=attachments/orchestration/shepherdr/lanes-and-wrap-up/show-status-table.block.md lines=5-14 -->
 ### Show the status table
@@ -1030,11 +1075,11 @@ the Bash command `rt herd stop --hidden` (no tool runs it); never run it unpromp
 ## What the lanes graph cannot show
 
 - **The two objective checks.** `herd_lanes {herd}` returns a row per active job (`commits`; `drift.files`, committed and uncommitted work since the merge base; `collidesWith`) plus herd-wide `collisions`. Compare each job's `drift.files` against its write fence yourself; no fence is stored. A job whose tree is gone has no row (it is in `skipped` with a reason), and the drift check skips it.
-- **A report is a claim, not a merge.** Answer "Merged on the repo?" from the job's row `merge.state` (GitHub or GitLab) alone, never the report or a forge read of your own: `merged` is yes; `open`, `closed` or `none` is no; `unknown` goes to the off-script gate with the read's error. A lane with no row (a merge can dispose its tree) goes there with its `skipped` reason, and the proposed move closes the lane once the user confirms the merge. The row's `unmergedReports` feeds `Unmerged reports for this lane spent?` (see **Budgets**).
+- **A report is a claim, not a merge.** Answer "Merged on the repo?" from the job's row `merge.state` (GitHub or GitLab) alone, never the report or a forge read of your own (the `mr_view` and `mr_pipeline` reads after it answer only the ready check of a lane a human merges): `merged` is yes; `open`, `closed` or `none` is no; `unknown` goes to the off-script gate with the read's error. A lane with no row (a merge can dispose its tree) goes there with its `skipped` reason, and the proposed move closes the lane once the user confirms the merge. The row's `unmergedReports` feeds `Unmerged reports for this lane spent?` (see **Budgets**).
 - **The merge queue.** `mr_merge` returning `queued: true` is not a merge: the row reads `open` until the queue lands the PR. Call `mr_merge` with `wait: true` to hold until it lands; `dropped: true` is a merge call that did not land, and the PR stays out of the queue, even after a push, until its fix is reviewed and a call passes `requeue: true`; `timedOut: true` means call again.
 - **Job state is the daemon's.** It marks a job `done` when its report is published.
 - **The integration job.** Its brief merges or cherry-picks the job branches, runs full verification, carries the shipping conventions, and reports. The first is `integration-1`; a lane that joined after it spawned gets the next number, and that brief covers only the lanes no integration job has merged.
-- **Domain hook: after the report.** Unbound: the integration job merges. Bound domain rules may define what follows a report (the worker ships through its own skill chain, the shepherd merges after a gate, or a human merges on the forge and the lane closes when `herd_lanes` reads `merged`; how jobs feeding one deliverable integrate) and whether it waits for the user to ask. Fixing and pushing stay with workers.
+- **Domain hook: after the report.** Unbound: the integration job merges. Bound domain rules may define what follows a report (the worker ships through its own skill chain, the shepherd merges after a gate, or a human merges on the forge and the lane closes once its MR or PR is ready for review with CI green, without waiting for the merge or flipping its ticket; how jobs feeding one deliverable integrate) and whether it waits for the user to ask. Fixing and pushing stay with workers.
 - **Domain hook: wrap-up.** Unbound: as drawn. Bound domain rules may state their own tree lifecycle (trees that dispose themselves on merge, what a disposal refusal means); follow it over the defaults here.
 
 <!-- part: block:shepherdr/wrap-up-form-contract source=mattstack:shepherdr path=attachments/orchestration/shepherdr/wrap-up-form-contract.block.md lines=6-10 -->
