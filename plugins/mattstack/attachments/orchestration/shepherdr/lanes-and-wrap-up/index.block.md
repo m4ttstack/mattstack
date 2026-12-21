@@ -99,6 +99,8 @@ flowchart TB
     mr_pipeline_ready --> ready_and_green
     ready_and_green -->|yes| herd_close_ready
     ready_and_green -->|no: still a draft, or CI not green| back_to_watch_loop
+    ready_and_green -->|merged since the lanes read| flip_lane_ticket
+    ready_and_green -->|closed without a merge: quote the state| shepherd_off_script
     ready_and_green -->|unknown: quote the read's error| shepherd_off_script
     herd_close_ready --> all_jobs_closed
     flip_lane_ticket --> herd_close_merged

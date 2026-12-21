@@ -819,7 +819,7 @@ brief unless `brief` is new, and keeps the job's model, effort and account
 unless passed. The old session's open and parked gates close as abandoned so the new
 worker re-asks; answered ones are marked consumed.
 
-<!-- part: block:shepherdr/lanes-and-wrap-up source=mattstack:shepherdr path=attachments/orchestration/shepherdr/lanes-and-wrap-up/index.block.md lines=5-127 -->
+<!-- part: block:shepherdr/lanes-and-wrap-up source=mattstack:shepherdr path=attachments/orchestration/shepherdr/lanes-and-wrap-up/index.block.md lines=5-129 -->
 ## Lanes and wrap-up
 
 ```dot
@@ -919,6 +919,8 @@ digraph shepherdr_lanes {
     mr_pipeline_ready -> ready_and_green;
     ready_and_green -> herd_close_ready [label="yes"];
     ready_and_green -> back_to_watch_loop [label="no: still a draft, or CI not green"];
+    ready_and_green -> flip_lane_ticket [label="merged since the lanes read"];
+    ready_and_green -> shepherd_off_script [label="closed without a merge: quote the state"];
     ready_and_green -> shepherd_off_script [label="unknown: quote the read's error"];
     herd_close_ready -> all_jobs_closed;
     flip_lane_ticket -> herd_close_merged;
@@ -976,7 +978,7 @@ Only when bound domain rules give the shepherd the merge. One sentence
 with the PR or MR link, its state and its CI, then **Merge** / **Not yet** /
 **Hold**.
 
-<!-- part: block:shepherdr/lanes-and-wrap-up/ready-and-green source=mattstack:shepherdr path=attachments/orchestration/shepherdr/lanes-and-wrap-up/ready-and-green.block.md lines=5-25 -->
+<!-- part: block:shepherdr/lanes-and-wrap-up/ready-and-green source=mattstack:shepherdr path=attachments/orchestration/shepherdr/lanes-and-wrap-up/ready-and-green.block.md lines=5-32 -->
 ### Lane's MR ready for review with CI green?
 
 Only for a lane whose domain rules say a human merges it on the forge. The
@@ -984,14 +986,21 @@ human's merge can take days, so the lane does not wait for it: once the
 MR or PR is ready for review and its CI is green, the worker's part is
 done and its pane closes.
 
-- **Yes**: `mr_view` reads `draft: false` and `mr_pipeline` reads a
-  pipeline whose `status` is `success`. Close the lane with `herd_close`.
+- **Yes**: `mr_view` reads `state: opened` and `draft: false`, and
+  `mr_pipeline` reads a pipeline whose `status` is `success`. Close the
+  lane with `herd_close`.
   Leave its ticket alone: the merge, not the close, finishes the ticket,
   and the forge's own integration moves it then.
 - **No**: still a draft, or the pipeline is `running`, `pending`, `failed`,
   `canceled` or `null` (no CI on the head). End the turn; the next report
   or watchdog nag reads it again. A nag on a lane that is not ready is
   normal here, like one on a lane awaiting the integration job.
+- **Merged since the lanes read**: `mr_view` reads `state: merged`. Take
+  the merged lane's path: flip its ticket when it has one, then close it.
+- **Closed without a merge**: `mr_view` reads `state: closed`. A green
+  pipeline on a closed MR is not finished work, so never close the lane on
+  it: take it to the off-script gate quoting the state; the proposed move
+  is to hand the lane back to the user.
 - **Unknown**: either read returned an error. Take it to the off-script
   gate quoting the error; the proposed move is the close once the user
   confirms the MR is ready and green.
