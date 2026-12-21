@@ -252,6 +252,7 @@ describe("rt worktree cleanup", () => {
     ["push", cleanupPush, FP_ARGS, { row: { dirt: { kind: "none", files: [] } } }, "[ok] alder pushed\n"],
     ["push with files left behind", cleanupPush, FP_ARGS, { row: { dirt: { kind: "real", files: ["a.md"] } } }, "[ok] alder pushed  its uncommitted files are still only here\n"],
     ["remove", cleanupRemove, [], { removed: true }, "[ok] alder removed\n"],
+    ["remove with no recovery note", cleanupRemove, [], { removed: true, trash: { path: "/t" } }, "[ok] alder removed  its files are in the trash at /t\n"],
     ["remove with files kept", cleanupRemove, [], { removed: true, trash: { path: "/t", keptUntil: "2027-01-02T10:00:00.000Z" } }, "[ok] alder removed  its files stay in the trash until 2027-01-02\n"],
     ["dispose with no copy kept", cleanupDispose, FP_ARGS, { disposed: true }, "[ok] alder cleaned up\n"],
     [

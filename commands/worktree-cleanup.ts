@@ -294,6 +294,7 @@ export async function cleanupPush(args: string[], _ctx: unknown): Promise<void> 
 
 export async function cleanupRemove(args: string[], _ctx: unknown): Promise<void> {
   await runCleanup("remove", "worktree:triage-remove", args, () => ({}), (tree, data) => [
-    out.line("done", `${tree} removed`, data.trash ? `its files stay in the trash until ${data.trash.keptUntil.slice(0, 10)}` : undefined),
+    out.line("done", `${tree} removed`, !data.trash ? undefined
+      : data.trash.keptUntil ? `its files stay in the trash until ${data.trash.keptUntil.slice(0, 10)}` : `its files are in the trash at ${data.trash.path}`),
   ]);
 }

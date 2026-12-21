@@ -359,7 +359,7 @@ export function createWorktreeTriageHandlers(
         if (row.group !== "broken") return fail("not-broken");
         // A folder left behind would free the name while still occupying the
         // path, and the next create there would reap it outside the trash.
-        let trash: { path: string; keptUntil: string } | undefined;
+        let trash: { path: string; keptUntil?: string } | undefined;
         if (existsSync(rec.path)) {
           const retired = await retireTree(rec.path, rec.name, r.repoPath, { requireRetention: true });
           if (!retired.ok) return fail("remove-failed");
@@ -369,7 +369,8 @@ export function createWorktreeTriageHandlers(
             reason: "remove", disposedAt: new Date().toISOString(), keptUntil,
           }, ctx.log);
           void stripTrashDir(retired.trashPath, ctx.log);
-          if (restorable) trash = { path: retired.trashPath, keptUntil };
+          // With no recovery note the folder is still in the trash, but nothing sets when it goes.
+          trash = restorable ? { path: retired.trashPath, keptUntil } : { path: retired.trashPath };
         }
         saveRegistry(r.repo, loadRegistry(r.repo).filter((t) => t.path !== rec.path));
         if (poolRootsReadable(loadRegistry(r.repo))) await runGit(r.repoPath, ["worktree", "prune"]);

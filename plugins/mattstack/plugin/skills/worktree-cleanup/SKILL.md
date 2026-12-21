@@ -57,8 +57,8 @@ digraph worktree_cleanup {
     rt_dispose [label="rt worktree cleanup dispose <tree> --repo <repo> --fingerprint '<json>' --json" shape=plaintext];
     rt_keep [label="rt worktree cleanup keep <tree> --repo <repo> --fingerprint '<json>' --json" shape=plaintext];
     rt_push [label="rt worktree cleanup push <tree> --repo <repo> --fingerprint '<json>' --json as a background Bash task" shape=plaintext];
-    ls_folder [label="ls -laR <path>: a broken tree's folder, again" shape=plaintext];
-    folder_same [label="The same files, sizes and dates the question listed?" shape=diamond];
+    find_folder [label="find <path> -type f -exec stat -f '%z %c %N' {} +" shape=plaintext];
+    folder_same [label="The same files, sizes and change times the question listed?" shape=diamond];
     rt_remove [label="rt worktree cleanup remove <tree> --repo <repo> --json" shape=plaintext];
     push_then_dispose [label="Pushed, and the answer said dispose too?" shape=diamond];
     rt_dispose_pushed [label="rt worktree cleanup dispose <tree> --repo <repo> --fingerprint '<row.fingerprint from the push>' --json" shape=plaintext];
@@ -101,7 +101,7 @@ digraph worktree_cleanup {
     next_tree -> rt_dispose [label="dispose"];
     next_tree -> rt_keep [label="keep"];
     next_tree -> rt_push [label="push"];
-    next_tree -> ls_folder [label="remove a broken one"];
+    next_tree -> find_folder [label="remove a broken one"];
     next_tree -> any_changed [label="none left; a broken tree to leave needs no command"];
     next_tree -> stop_no_answer [label="tempted to act on one nobody answered about"];
     next_tree -> stop_by_hand [label="tempted to clear its files or push it yourself"];
@@ -109,7 +109,7 @@ digraph worktree_cleanup {
     stop_by_hand -> next_tree;
     rt_dispose -> act_result;
     rt_keep -> act_result;
-    ls_folder -> folder_same;
+    find_folder -> folder_same;
     folder_same -> rt_remove [label="yes, or there is no folder"];
     folder_same -> answer_rounds [label="no: it changed"];
     rt_remove -> act_result;
@@ -155,8 +155,10 @@ a design file, a database), with their size and date, instead of saying
 nothing would be lost.
 
 A `broken` tree has no git link to read: look at its folder at `path`, if
-there is one, and list its files in the question with their size and modified
-time. Leave `waiting` trees alone.
+there is one, and list its files in the question. Read them with
+`find <path> -type f -exec stat -f '%z %c %N' {} +` (size, change time to the
+second, name), and keep that listing in the question's `context`: any write
+to a file moves its change time. Leave `waiting` trees alone.
 When a row's `actions` has `stop-process`, `release` or `open-run`, the app's
 Worktrees panel has that button: say so in the report.
 
@@ -203,8 +205,8 @@ theirs count.
 
 rt answers `changed` when the tree moved after the reading the person
 answered about, and `review-first` when it holds files they did not agree to
-drop. A broken folder whose files, sizes or dates differ from the ones the
-question listed has changed too: rt does not check that one. Their answer was
+drop. A broken folder whose listing differs from the one the question kept
+has changed too: rt does not check that one. Their answer was
 about something else, so it is spent, even when they are in a hurry or gone. When the other answers are done, read that tree
 again, say what is new in it, and ask again. If nobody is there to answer, it
 stays as it is and the report asks.
@@ -213,11 +215,12 @@ stays as it is and the report asks.
 
 One line per tree:
 
-- disposed: the date it can be brought back until, and
+- disposed, with `trash` in the result: its `keptUntil` date, and
   `rt worktree restore <tree> --repo <host/path>`, with the repo in its plain
-  form (`github.com/acme/app`). `restore` does not cover a removed broken
-  tree
-- a removed broken tree: where its files are (`trash.path`) and until when
+  form (`github.com/acme/app`). With no `trash`, say rt could not keep a copy
+  to bring it back from. `restore` does not cover a removed broken tree
+- a removed broken tree: where its files are (`trash.path`), and until when
+  only when the result has `keptUntil`
 - kept, or pushed (and whether it is still there)
 - refused: what rt's code means, in plain words. After `push-failed`, the files it was told to commit
   are committed on this Mac and not pushed

@@ -1318,7 +1318,7 @@ export interface Commands {
   "worktree:unkeep": { payload: { repoName: string; tree: string }; data: { tree: string } };
   "worktree:push-branch": { payload: { repoName: string; tree: string; fingerprint: TriageFingerprint; commitDirty?: boolean; message?: string }; data: { row: TriageRow } };
   "worktree:triage-diff": { payload: { repoName: string; tree: string }; data: { files: WorktreeTriageDiffFile[]; truncatedFiles?: true } };
-  "worktree:triage-remove": { payload: { repoName: string; tree: string }; data: { removed: true; trash?: { path: string; keptUntil: string } } };
+  "worktree:triage-remove": { payload: { repoName: string; tree: string }; data: { removed: true; trash?: { path: string; keptUntil?: string } } };
   "worktree:stop-holders": { payload: { repoName: string; tree: string }; data: { terminated: Array<{ pid: number; label: string }> } };
   /** Frees a job tree its owner still holds; the dispose that follows keeps every guard. */
   "worktree:release": { payload: { repoName: string; tree: string }; data: { tree: string } };

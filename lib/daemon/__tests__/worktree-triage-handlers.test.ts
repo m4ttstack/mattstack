@@ -504,7 +504,7 @@ describe("triage action verbs", () => {
     writeFileSync(join(rec.path, "manifest.json", "x"), "x");
     expect((await rowFor("oscar2")).group).toBe("broken");
     const res = await handlers["worktree:triage-remove"]({ repoName, tree: "oscar2" });
-    expect(res).toEqual({ ok: true, data: { removed: true } });
+    expect(res).toEqual({ ok: true, data: { removed: true, trash: { path: expect.stringContaining("oscar2-") } } });
   });
 
   function blockRetention(): void {
