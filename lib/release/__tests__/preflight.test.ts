@@ -13,12 +13,14 @@ import {
   checkToolRows,
   checkCatalog,
   checkExtension,
+  checkFlock,
   checkHerdrMinimum,
   checkSchemaLock,
   runPreflight,
   type PreflightSeams,
   type DepsRow,
 } from "../preflight.ts";
+import { FLOCK_APPCAST_URL, FLOCK_DOWNLOAD_PREFIX } from "../../setup/flock-install.ts";
 import { HERDR_BUILDS_URL, HERDR_MIN_BUILD } from "../../setup/herdr-builds.ts";
 
 const ok = (stdout: string) => Promise.resolve({ stdout, stderr: "", exitCode: 0 });
@@ -29,6 +31,7 @@ function seams(overrides: Partial<PreflightSeams> = {}): PreflightSeams {
     repoRoot: "/repo",
     exec: () => failExec(),
     fetchJson: () => Promise.reject(new Error("no network in test")),
+    fetchText: () => Promise.reject(new Error("no network in test")),
     readFile: () => null,
     violations: () => [],
     ...overrides,
@@ -468,6 +471,64 @@ describe("checkHerdrMinimum", () => {
   });
 });
 
+function flockFeed(...items: { version: string; build: number; macos?: string }[]): string {
+  const item = (i: (typeof items)[number]) =>
+    `<item><sparkle:version>${i.build}</sparkle:version><sparkle:shortVersionString>${i.version}</sparkle:shortVersionString>` +
+    `<sparkle:minimumSystemVersion>${i.macos ?? "15.0"}</sparkle:minimumSystemVersion>` +
+    `<enclosure url="${FLOCK_DOWNLOAD_PREFIX}v${i.version}/Flock-${i.version}.zip"/></item>`;
+  return `<rss><channel>${items.map(item).join("")}</channel></rss>`;
+}
+
+/** Answers GitHub's compare of `v<version>...main` on the Flock repo, and nothing else. */
+const flockCompare = (version: string, ahead: number, files: string[]): PreflightSeams["exec"] => (argv) =>
+  argv.join(" ") === `gh api repos/m4ttstack/flock/compare/v${version}...main`
+    ? ok(JSON.stringify({ ahead_by: ahead, files: files.map((filename) => ({ filename })) }))
+    : failExec();
+
+describe("checkFlock", () => {
+  const withFeed = (xml: string, exec?: PreflightSeams["exec"]) =>
+    seams({
+      fetchText: (url) => (url === FLOCK_APPCAST_URL ? Promise.resolve(xml) : Promise.reject(new Error("x"))),
+      ...(exec ? { exec } : {}),
+    });
+
+  test("ok when the latest release holds everything on main", async () => {
+    const r = await checkFlock(withFeed(flockFeed({ version: "0.15.0", build: 1187 }, { version: "0.15.1", build: 1189 }), flockCompare("0.15.1", 0, [])));
+    expect(r).toEqual({ id: "flock", label: "Flock", status: "ok", current: "0.15.1", detail: "0.15.1 is the latest release and holds every change on main" });
+  });
+
+  test("stale when main has app changes the latest release lacks", async () => {
+    const r = await checkFlock(withFeed(flockFeed({ version: "0.15.1", build: 1189 }), flockCompare("0.15.1", 2, ["README.md", "Sources/App/Pane.swift"])));
+    expect(r.status).toBe("stale");
+    expect(r.detail).toBe("m4ttstack/flock has 2 commits on main since 0.15.1 that are not released");
+  });
+
+  test("ok when only docs, tests or CI moved since the latest release", async () => {
+    const r = await checkFlock(withFeed(flockFeed({ version: "0.15.1", build: 1189 }), flockCompare("0.15.1", 1, ["README.md", "docs/a.png", "Tests/T.swift", ".github/workflows/ci.yml", "spikes/x.swift"])));
+    expect(r.status).toBe("ok");
+    expect(r.detail).toBe("0.15.1 is the latest release; only docs, tests or CI changed on main since");
+  });
+
+  test("stale when no release runs on the oldest macOS setup installs Flock on", async () => {
+    const r = await checkFlock(withFeed(flockFeed({ version: "0.16.0", build: 1200, macos: "16.0" }), flockCompare("0.16.0", 0, [])));
+    expect(r.status).toBe("stale");
+    expect(r.detail).toBe("setup installs Flock on macOS 15, but the oldest macOS any release supports is 16.0");
+  });
+
+  test("error when the feed cannot be read, or holds nothing setup can install", async () => {
+    expect((await checkFlock(seams())).status).toBe("error");
+    const empty = await checkFlock(withFeed("<rss></rss>"));
+    expect(empty.status).toBe("error");
+    expect(empty.detail).toBe("Flock's release feed has no download setup can use");
+  });
+
+  test("error when main cannot be compared with the release", async () => {
+    const r = await checkFlock(withFeed(flockFeed({ version: "0.15.1", build: 1189 })));
+    expect(r.status).toBe("error");
+    expect(r.detail).toBe("gh api repos/m4ttstack/flock/compare/v0.15.1...main failed: boom");
+  });
+});
+
 describe("runPreflight", () => {
   test("aggregates rows, counts, and the clean flag", async () => {
     const s = seams({
@@ -517,7 +578,7 @@ describe("runPreflight", () => {
           return ok(Buffer.from(JSON.stringify({ runtime: { url: "https://github.com/m4ttheweric/playwright/releases/download/fast-browser-v0.1.1/x.tar.gz" }, extension: {} })).toString("base64"));
         }
         if (cmd.includes("m4ttheweric/playwright")) return ok(JSON.stringify([{ tag_name: "fast-browser-v0.1.1" }]));
-        return failExec();
+        return flockCompare("0.15.1", 0, [])(argv);
       },
       readFile: (p) => {
         if (p.endsWith("deps.lock")) return JSON.stringify({ schema: 1, arch: "arm64", tools: [] });
@@ -533,8 +594,10 @@ describe("runPreflight", () => {
           : url === HERDR_BUILDS_URL
             ? Promise.resolve(herdrList([HERDR_MIN_BUILD]))
             : Promise.reject(new Error("x")),
+      fetchText: () => Promise.resolve(flockFeed({ version: "0.15.1", build: 1189 })),
     });
     const report = await runPreflight(s);
+    expect(report.rows.map((r) => r.id)).toContain("flock");
     expect(report.errorCount).toBe(0);
     expect(report.staleCount).toBe(0);
     expect(report.clean).toBe(true);
