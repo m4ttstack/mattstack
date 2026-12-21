@@ -143,9 +143,10 @@ diff <tree> --repo <repo> --json` for uncommitted files, the unpushed commits
 for an `only-copy` tree (which can have uncommitted files too). rt's "older
 versions" verdict compares commit titles, not content. Its unpushed commits
 are the ones rt counts in `push.ahead`: in the tree,
-`git log -p --cc HEAD <branch> --not origin/<default branch> origin/<branch>`,
-with the row's `branch`, leaving out `origin/<branch>` when the remote has no
-such branch. The newest commits on
+`git log -p --cc HEAD refs/heads/<branch> --not refs/remotes/origin/<default branch> refs/remotes/origin/<branch> --`,
+with the row's `branch`. Leave out `refs/heads/<branch>` when `branch` is null
+or `git rev-parse --verify -q refs/heads/<branch>` finds nothing, and
+`refs/remotes/origin/<branch>` when the remote has no such branch. The newest commits on
 the branch can be ones merged in from the default branch.
 
 You are the only check before a push. Read the files and commits it would send
@@ -155,7 +156,8 @@ file, never the value, and leave out every option that would push it.
 The diff can be partial. With `truncatedFiles`, or `truncated` on a file, read
 the rest from the row's `path`, and its staged copy too (`git show :<file>` in
 the tree): a push commits the staged copy when the file on disk is back at
-HEAD. Say which files you could not read (a binary, a design file, a
+HEAD. A path that `git diff --cached --name-status HEAD` lists as deleted, or
+as a rename's old name, sends nothing, so there is nothing to read. Say which files you could not read (a binary, a design file, a
 database, in the uncommitted files or in the unpushed commits), with their
 size and date, instead of saying nothing would be lost.
 

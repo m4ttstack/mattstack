@@ -379,6 +379,19 @@ describe("triage action verbs", () => {
     expect(res.data.row.group).toBe("safe");
   });
 
+  test("push-branch refuses when HEAD has left the tree's branch, committing nothing", async () => {
+    const rec = stuck("mike3", { push: false });
+    sh(`git config user.email t@t && git config user.name t`, rec.path);
+    writeFileSync(join(rec.path, "mike3.txt"), "changed\n");
+    const r = await rowFor("mike3");
+    sh(`git checkout -q -b elsewhere`, rec.path);
+    const before = sh(`git rev-parse HEAD`, rec.path);
+    expect(await handlers["worktree:push-branch"]({ repoName, tree: "mike3", fingerprint: r.fingerprint, commitDirty: true })).toEqual({ ok: false, error: "changed" });
+    expect(sh(`git rev-parse HEAD`, rec.path)).toBe(before);
+    sh(`git checkout -q --detach`, rec.path);
+    expect(await handlers["worktree:push-branch"]({ repoName, tree: "mike3", fingerprint: r.fingerprint, commitDirty: true })).toEqual({ ok: false, error: "detached" });
+  });
+
   test("push-branch commitDirty commits exactly the row's dirty files, spaces and all", async () => {
     const rec = stuck("mike2", { push: false });
     sh(`git config user.email t@t && git config user.name t`, rec.path);
