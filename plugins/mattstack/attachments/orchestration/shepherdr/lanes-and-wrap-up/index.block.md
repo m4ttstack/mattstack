@@ -28,6 +28,10 @@ flowchart TB
     merged_on_repo{Merged on the repo?}
     lane_claimed_merge{Did this lane claim the merge itself?}
     unmerged_reports_spent{Unmerged reports for this lane spent?}
+    mr_view_ready[/"mr_view {mrUrl: the row's merge.url}"/]
+    mr_pipeline_ready[/"mr_pipeline {mrUrl: the row's merge.url}"/]
+    ready_and_green{Lane's MR ready for review with CI green?}
+    herd_close_ready[/"herd_close {job, herd}: the ready lane"/]
     chat_dm_merge_state[/"chat_dm {to: <job handle>, body: the measured merge state}"/]
     flip_lane_ticket
     herd_close_merged[/"herd_close {job, herd}: the merged lane"/]
@@ -61,7 +65,7 @@ flowchart TB
     who_merges_lane -->|no domain rule: the integration job merges| all_lane_jobs_done
     who_merges_lane -->|domain: the worker ships its own lane| chat_dm_ship_chain
     who_merges_lane -->|domain: the shepherd merges after a gate| gate_merge_lane
-    who_merges_lane -->|domain: a human merges on the forge| back_to_watch_loop
+    who_merges_lane -->|domain: a human merges on the forge| merged_on_repo
     report_claims_merge -->|tempted to merge, fix or push it yourself| stop_hand_merge
     stop_hand_merge --> who_merges_lane
     all_lane_jobs_done -->|no| back_to_watch_loop
@@ -83,12 +87,20 @@ flowchart TB
     merged_on_repo -->|unknown: quote the read's error| shepherd_off_script
     merged_on_repo -->|no row: quote the skipped reason| shepherd_off_script
     lane_claimed_merge -->|yes| unmerged_reports_spent
-    lane_claimed_merge -->|no: it waits on the integration job, the gate or a human's merge| back_to_watch_loop
+    lane_claimed_merge -->|no: it waits on the integration job or the gate| back_to_watch_loop
+    lane_claimed_merge -->|no: a human merges it on the forge, and the row reads open| mr_view_ready
+    lane_claimed_merge -->|no: a human merges it on the forge, and the row reads closed or none| shepherd_off_script
     lane_claimed_merge -->|no: your enqueue is still in the merge queue| back_to_watch_loop
     lane_claimed_merge -->|no: your own merge call did not land| shepherd_off_script
     unmerged_reports_spent -->|no| chat_dm_merge_state
     unmerged_reports_spent -->|yes: budget spent| shepherd_off_script
     chat_dm_merge_state --> back_to_watch_loop
+    mr_view_ready --> mr_pipeline_ready
+    mr_pipeline_ready --> ready_and_green
+    ready_and_green -->|yes| herd_close_ready
+    ready_and_green -->|no: still a draft, or CI not green| back_to_watch_loop
+    ready_and_green -->|unknown: quote the read's error| shepherd_off_script
+    herd_close_ready --> all_jobs_closed
     flip_lane_ticket --> herd_close_merged
     herd_close_merged --> more_merged_lanes
     more_merged_lanes -->|yes| flip_lane_ticket
