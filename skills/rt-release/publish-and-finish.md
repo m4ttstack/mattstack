@@ -370,13 +370,14 @@ Take: Matt published the draft himself. Iterate: Matt fixed the cause, and the f
 
 ### bun run docs:smoke
 
-The deploy is not done until the site answers. `bun run docs:smoke` requests four URLs without
+The deploy is not done until the site answers. `bun run docs:smoke` requests five URLs without
 following redirects, each with a 15 second timeout: 200 from the docs home
 `https://docs.mattstack.dev/`, from `/rt/reference/cd/` and from `/gitq/` (the slash forms, since
-the host answers a bare path with a 307 to its slash form), and a 301 from
-`https://rt.cool/reference/cd` to `https://docs.mattstack.dev/rt/reference/cd`. A failing check
+the host answers a bare path with a 307 to its slash form), a 301 from
+`https://rt.cool/reference/cd` to `https://docs.mattstack.dev/rt/reference/cd`, and 200 from
+`https://docs.horsey.dev/`, the same Worker's second domain. A failing check
 is retried once after 5 seconds, as a grace window for the fresh deploy. It prints
-`docs smoke: <ok>/4 ok`, writes one line per check that still fails to stderr (the URL and what
+`docs smoke: <ok>/5 ok`, writes one line per check that still fails to stderr (the URL and what
 it expected and got, or `fetch failed (<message>)` when the request itself failed) and exits 1
 on any failure. Pass means every check ok; any failure goes to
 `Off-script gate: docs site deploy failing` with those lines quoted.
@@ -388,9 +389,9 @@ line fails, say so in the gate: the fix is on that project, not the docs deploy.
 ### Off-script gate: docs site setup missing
 
 `scripts/deploy-docs.sh` builds the site and deploys it with `wrangler deploy` to the Cloudflare
-Worker `mattstack-docs`, which serves the build as static assets on its custom domain
-docs.mattstack.dev. `sites/docs/wrangler.jsonc` holds the Worker's config, domain included, so the
-deploy attaches the domain itself. The one setup it needs is wrangler auth (`wrangler login` or
+Worker `mattstack-docs`, which serves the build as static assets on its custom domains
+docs.mattstack.dev and docs.horsey.dev. `sites/docs/wrangler.jsonc` holds the Worker's config,
+domains included, so the deploy attaches them itself. The one setup it needs is wrangler auth (`wrangler login` or
 `CLOUDFLARE_API_TOKEN`), as the script's header describes. Quote what is missing and give Matt
 that step; never log in for him. Take: Matt deployed the docs site himself. Iterate: Matt did the setup, and the deploy runs again.
 
