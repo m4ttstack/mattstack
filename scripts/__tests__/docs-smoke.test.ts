@@ -9,14 +9,15 @@ import {
   runSmoke,
 } from "../lib/docs-smoke.ts";
 
-test("checks the docs home, an rt page, a gitq page and an rt.cool redirect", () => {
+test("checks the docs home, an rt page, a gitq page, an rt.cool redirect and docs.horsey.dev", () => {
   expect(SMOKE_CHECKS.map((c) => c.url)).toEqual([
     "https://docs.mattstack.dev/",
     "https://docs.mattstack.dev/rt/reference/cd/",
     "https://docs.mattstack.dev/gitq/",
     "https://rt.cool/reference/cd",
+    "https://docs.horsey.dev/",
   ]);
-  expect(SMOKE_CHECKS.map((c) => c.status)).toEqual([200, 200, 200, 301]);
+  expect(SMOKE_CHECKS.map((c) => c.status)).toEqual([200, 200, 200, 301, 200]);
   expect(SMOKE_CHECKS[3]?.location).toBe("https://docs.mattstack.dev/rt/reference/cd");
 });
 
