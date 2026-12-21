@@ -143,8 +143,9 @@ diff <tree> --repo <repo> --json` for uncommitted files, the unpushed commits
 for an `only-copy` tree (which can have uncommitted files too). rt's "older
 versions" verdict compares commit titles, not content. Its unpushed commits
 are the ones rt counts in `push.ahead`: in the tree,
-`git log -p HEAD --not origin/<default branch> origin/<branch>`, leaving out
-`origin/<branch>` when the remote has no such branch. The newest commits on
+`git log -p --cc HEAD <branch> --not origin/<default branch> origin/<branch>`,
+with the row's `branch`, leaving out `origin/<branch>` when the remote has no
+such branch. The newest commits on
 the branch can be ones merged in from the default branch.
 
 You are the only check before a push. Read the files and commits it would send
