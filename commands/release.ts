@@ -69,11 +69,14 @@ import { confirm } from "../lib/ui/prompts.ts";
 import { interactive } from "../lib/ui/gate.ts";
 import { usageFailure } from "../lib/ui/usage.ts";
 
-async function fetchJson(url: string): Promise<unknown> {
+async function fetchOk(url: string): Promise<Response> {
   const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
   if (!res.ok) throw new Error(`${url} answered ${res.status}`);
-  return res.json();
+  return res;
 }
+
+const fetchJson = async (url: string): Promise<unknown> => (await fetchOk(url)).json();
+const fetchText = async (url: string): Promise<string> => (await fetchOk(url)).text();
 
 async function createRealSeams(): Promise<PreflightSeams> {
   const top = await runCapture(["git", "rev-parse", "--show-toplevel"]);
@@ -81,6 +84,7 @@ async function createRealSeams(): Promise<PreflightSeams> {
     repoRoot: top.exitCode === 0 ? top.stdout.trim() : process.cwd(),
     exec: (argv, opts) => runCapture(argv, { stderr: "pipe", ...opts }),
     fetchJson,
+    fetchText,
     readFile: (path) => {
       try {
         return readFileSync(path, "utf8");

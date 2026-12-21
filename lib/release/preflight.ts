@@ -3,7 +3,7 @@
  * skill's preflight node) as one read-only report: git/tag state, picker
  * conformance, settings schema lock, the candidate's settings check against
  * the real stores, per-layer pin freshness across every vendored surface,
- * catalog pin drift, extension currency, and the gate (fast vs full) the
+ * catalog pin drift, extension currency, Flock's release, and the gate (fast vs full) the
  * pending diff implies.
  *
  * Read-only by contract: the catalog check re-resolves refs with
@@ -12,6 +12,7 @@
  */
 import { join } from "path";
 import { checkLockAgainst, isMissingPathAtRef, type Lock } from "../settings/schema-diff.ts";
+import { FLOCK_APPCAST_URL, FLOCK_MIN_MACOS, parseFlockAppcast, readFlockFeed } from "../setup/flock-install.ts";
 import { HERDR_BUILDS_URL, HERDR_MIN_BUILD, HOST_ARCHES, newestBuild, parseHerdrBuilds } from "../setup/herdr-builds.ts";
 import type { RunResult } from "../subprocess.ts";
 
@@ -60,6 +61,7 @@ export interface PreflightSeams {
   repoRoot: string;
   exec(argv: [string, ...string[]], opts?: { cwd?: string; timeoutMs?: number }): Promise<RunResult>;
   fetchJson(url: string): Promise<unknown>;
+  fetchText(url: string): Promise<string>;
   readFile(path: string): string | null;
   violations(): { path: string }[];
 }
@@ -510,6 +512,45 @@ export async function checkHerdrMinimum(seams: PreflightSeams): Promise<CheckRow
   }
 }
 
+const FLOCK_REPO = "m4ttstack/flock";
+/** Paths in the Flock repo that never reach the built app. */
+const FLOCK_NOT_SHIPPED = /^(docs|Tests|spikes|\.github)\/|\.md$/;
+const GITHUB_COMPARE_MAX_FILES = 300;
+
+/**
+ * Setup installs Flock's latest release at run time, so nothing here is
+ * pinned: the row says whether that download fits the Macs setup offers it
+ * to, and whether Flock's main holds app changes no release carries yet.
+ */
+export async function checkFlock(seams: PreflightSeams): Promise<CheckRow> {
+  const id = "flock";
+  const label = "Flock";
+  try {
+    const xml = await seams.fetchText(FLOCK_APPCAST_URL);
+    const { release, lowestMinimum } = readFlockFeed(xml);
+    if (!release) throw new Error("Flock's release feed has no download setup can use");
+    const row = { id, label, current: release.version };
+    if (!parseFlockAppcast(xml, `${FLOCK_MIN_MACOS}`)) {
+      return { ...row, status: "stale", detail: `setup installs Flock on macOS ${FLOCK_MIN_MACOS}, but the oldest macOS any release supports is ${lowestMinimum}` };
+    }
+    const compare = JSON.parse(await ghApi(seams, `repos/${FLOCK_REPO}/compare/v${release.version}...main`)) as {
+      ahead_by: number;
+      files: { filename: string; previous_filename?: string }[];
+    };
+    if (compare.files.some((f) => [f.filename, f.previous_filename ?? f.filename].some((path) => !FLOCK_NOT_SHIPPED.test(path)))) {
+      const commits = `${compare.ahead_by} commit${compare.ahead_by === 1 ? "" : "s"}`;
+      return { ...row, status: "stale", detail: `${FLOCK_REPO} has ${commits} on main since ${release.version} that ${compare.ahead_by === 1 ? "is" : "are"} not released` };
+    }
+    if (compare.files.length >= GITHUB_COMPARE_MAX_FILES) {
+      throw new Error(`GitHub lists at most ${GITHUB_COMPARE_MAX_FILES} changed files, so an app change on ${FLOCK_REPO}'s main since ${release.version} could be missing from its list`);
+    }
+    const rest = compare.ahead_by === 0 ? " and holds every change on main" : "; only docs, tests or CI changed on main since";
+    return { ...row, status: "ok", detail: `${release.version} is the latest release${rest}` };
+  } catch (err) {
+    return { id, label, status: "error", detail: String((err as Error).message ?? err) };
+  }
+}
+
 export async function runPreflight(seams: PreflightSeams): Promise<PreflightReport> {
   const gitState = await checkGitState(seams);
 
@@ -522,7 +563,7 @@ export async function runPreflight(seams: PreflightSeams): Promise<PreflightRepo
     lockError = { id: "deps-lock", label: "deps.lock", status: "error", detail: String((err as Error).message ?? err) };
   }
 
-  const [gate, schemaLockRow, settingsStoresRow, standaloneRows, toolRows, catalogRows, extensionRow, herdrRow] = await Promise.all([
+  const [gate, schemaLockRow, settingsStoresRow, standaloneRows, toolRows, catalogRows, extensionRow, herdrRow, flockRow] = await Promise.all([
     gitState.tag ? checkGate(seams, gitState.tag) : Promise.resolve(null),
     checkSchemaLock(seams, gitState.tag),
     checkSettingsStores(seams),
@@ -531,6 +572,7 @@ export async function runPreflight(seams: PreflightSeams): Promise<PreflightRepo
     checkCatalog(seams),
     checkExtension(seams),
     checkHerdrMinimum(seams),
+    checkFlock(seams),
   ]);
 
   const rows: CheckRow[] = [
@@ -544,6 +586,7 @@ export async function runPreflight(seams: PreflightSeams): Promise<PreflightRepo
     ...catalogRows,
     extensionRow,
     herdrRow,
+    flockRow,
   ];
 
   const staleCount = rows.filter((r) => r.status === "stale").length;
