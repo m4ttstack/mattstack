@@ -472,7 +472,7 @@ export async function disposeTree(
       // Written before stripTrashDir fires: the manifest is a plain file at
       // the entry's top level, so the two never race over the same path, but
       // a restore reading the entry must always find it there.
-      await writeDisposalManifest(
+      const restorable = await writeDisposalManifest(
         trashed.trashPath,
         {
           name: rec.name,
@@ -488,10 +488,7 @@ export async function disposeTree(
       );
       void stripTrashDir(trashed.trashPath, log);
       await announceStopped(trashed.trashPath);
-      return {
-        disposed: true,
-        trash: { path: trashed.trashPath, keptUntil },
-      };
+      return restorable ? { disposed: true, trash: { path: trashed.trashPath, keptUntil } } : { disposed: true };
     }
     void reapTrashDir(trashed.trashPath, log);
   }

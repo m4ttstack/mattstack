@@ -709,6 +709,17 @@ describe("disposeTree", () => {
     expect(manifest.reason).toBe("manual");
   });
 
+  test("a dispose whose recovery note cannot be written promises no restore date", async () => {
+    const path = addTree(repo, "tree-a", "feature-a");
+    mkdirSync(join(path, "manifest.json"));
+    writeFileSync(join(path, "manifest.json", "x"), "x");
+    const rec = register(repoName, ephemeral("tree-a", path, "feature-a"));
+
+    const result = await disposeTree(makeDeps(), rec, { acceptDirty: true });
+    expect(result).toEqual({ disposed: true });
+    expect(existsSync(path)).toBe(false);
+  });
+
   test("acceptDirty skips only the dirty guard: containment still refuses", async () => {
     const path = addTree(repo, "tree-a", "feature-a");
     commitIn(path, "new.txt", "local only\n");

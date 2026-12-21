@@ -117,7 +117,7 @@ describe("rt worktree cleanup", () => {
 
     test("is refused when the files cannot be read", async () => {
       fakeDaemon({ ok: true, data: { disposed: true } }, { "worktree:triage-diff": { ok: false, error: "diff-failed" } });
-      await expect(cleanupDispose(ARGS, {})).rejects.toThrow("exit 1");
+      await expect(cleanupDispose(ARGS, {})).rejects.toThrow("exit 2");
       expect(sent).toEqual([READ]);
       expect(io.stdout()).toBe('{"error":"diff-failed"}\n');
     });
@@ -229,9 +229,15 @@ describe("rt worktree cleanup", () => {
 
   test.each(REFUSALS)("%s reads as words on stderr", async (error, text) => {
     fakeDaemon({ ok: false, error });
-    await expect(cleanupDispose(["alder", ...R, ...FP_ARGS], {})).rejects.toThrow("exit 1");
+    await expect(cleanupDispose(["alder", ...R, ...FP_ARGS], {})).rejects.toThrow(text.startsWith("[refused]") ? "exit 1" : "exit 2");
     expect(io.stdout()).toBe("");
     expect(io.stderr()).toBe(text);
+  });
+
+  test("a failure exits 2 under --json too, a refusal 1", async () => {
+    fakeDaemon({ ok: false, error: "push-failed:remote: denied" });
+    await expect(cleanupDispose(["alder", ...R, ...FP_ARGS, "--json"], {})).rejects.toThrow("exit 2");
+    expect(JSON.parse(io.stdout())).toEqual({ error: "push-failed:remote: denied" });
   });
 
   test("a daemon that is not running prints no envelope", async () => {

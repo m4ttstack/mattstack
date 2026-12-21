@@ -184,14 +184,14 @@ function copyForRefusal(tree: string, error: string): CodeCopy & { gitSaid?: str
 }
 
 function failRefusal(parsed: CleanupArgs, error: string): never {
+  const { refused, gitSaid, ...copy } = copyForRefusal(parsed.tree, error);
   if (parsed.json) out.json({ error });
   else {
-    const { refused, gitSaid, ...copy } = copyForRefusal(parsed.tree, error);
     const lines = gitSaid?.trim() ? gitSaid.trim().split("\n") : [];
     if (refused) out.note(...refusalBlocks(copy));
     else out.fail(copy, ...(lines.length > 0 ? [out.verbatim(lines, "what git said")] : []));
   }
-  process.exit(1);
+  process.exit(refused ? 1 : 2);
 }
 
 /**

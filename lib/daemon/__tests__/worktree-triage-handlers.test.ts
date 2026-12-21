@@ -251,6 +251,28 @@ describe("triage action verbs", () => {
     expect((await handlers["worktree:triage-dispose"]({ repoName, tree: "kilo", fingerprint: r.fingerprint, confirmOnlyCopy: true })).ok).toBe(true);
   });
 
+  test("an only copy with uncommitted files refuses dispose unless the files are discarded too", async () => {
+    const rec = stuck("kilo3", { push: false });
+    writeFileSync(join(rec.path, "notes.md"), "only here\n");
+    const r = await rowFor("kilo3");
+    expect(r.group).toBe("only-copy");
+    const body = { repoName, tree: "kilo3", fingerprint: r.fingerprint, confirmOnlyCopy: true };
+    expect(await handlers["worktree:triage-dispose"]({ ...body, discard: "classified" })).toEqual({ ok: false, error: "review-first" });
+    expect(existsSync(join(rec.path, "notes.md"))).toBe(true);
+    expect((await handlers["worktree:triage-dispose"]({ ...body, discard: "all" })).ok).toBe(true);
+  });
+
+  test("a forced only-copy dispose reads the tree once more before moving it", async () => {
+    const rec = stuck("kilo4", { push: false });
+    const r = await rowFor("kilo4");
+    expect(r.group).toBe("only-copy");
+    const h: any = buildHandlers(entries, liveRuns, liveCwds, {
+      liveCwds: async () => { writeFileSync(join(rec.path, "late.md"), "written after the read\n"); return new Set<string>(); },
+    });
+    expect(await h["worktree:triage-dispose"]({ repoName, tree: "kilo4", fingerprint: r.fingerprint, confirmOnlyCopy: true, discard: "all" })).toEqual({ ok: false, error: "changed" });
+    expect(existsSync(join(rec.path, "late.md"))).toBe(true);
+  });
+
   test("a safe row whose run went live after the panel read is refused, tree intact", async () => {
     const rec = stuck("kilo2");
     mkdirSync(join(rec.path, ".visual"));
@@ -473,6 +495,16 @@ describe("triage action verbs", () => {
     rmSync(rec.path, { recursive: true, force: true });
     expect((await handlers["worktree:triage-remove"]({ repoName, tree: "oscar" })).ok).toBe(true);
     expect(loadRegistry(repoName).find((t) => t.name === "oscar")).toBeUndefined();
+  });
+
+  test("triage-remove promises no restore date when the recovery note cannot be written", async () => {
+    const rec = stuck("oscar2");
+    rmSync(join(rec.path, ".git"), { force: true });
+    mkdirSync(join(rec.path, "manifest.json"));
+    writeFileSync(join(rec.path, "manifest.json", "x"), "x");
+    expect((await rowFor("oscar2")).group).toBe("broken");
+    const res = await handlers["worktree:triage-remove"]({ repoName, tree: "oscar2" });
+    expect(res).toEqual({ ok: true, data: { removed: true } });
   });
 
   function blockRetention(): void {
