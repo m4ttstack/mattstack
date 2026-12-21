@@ -3,7 +3,7 @@
  * skill's preflight node) as one read-only report: git/tag state, picker
  * conformance, settings schema lock, the candidate's settings check against
  * the real stores, per-layer pin freshness across every vendored surface,
- * catalog pin drift, extension currency, and the gate (fast vs full) the
+ * catalog pin drift, extension currency, Flock's release, and the gate (fast vs full) the
  * pending diff implies.
  *
  * Read-only by contract: the catalog check re-resolves refs with
