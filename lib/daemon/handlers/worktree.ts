@@ -747,7 +747,7 @@ export function createWorktreeHandlers(
 
       const disposed: string[] = [];
       const refused: Array<{ tree: string; reason: string; detail?: string }> = [];
-      const recoverable: Array<{ tree: string; path: string; until: string }> = [];
+      const recoverable: Array<{ tree: string; path: string; until?: string }> = [];
 
       for (const { repoName, repoPath, rec } of targets) {
         const deps = disposeDeps(ctx, opts, repoName, repoPath, callerPids);
@@ -757,8 +757,9 @@ export function createWorktreeHandlers(
         if (outcome === "busy") refused.push({ tree: rec.name, reason: "busy" });
         else if (outcome.disposed) {
           disposed.push(rec.name);
-          if (outcome.trash?.keptUntil) {
-            recoverable.push({ tree: rec.name, path: outcome.trash.path, until: outcome.trash.keptUntil });
+          if (outcome.trash) {
+            const { path, keptUntil } = outcome.trash;
+            recoverable.push({ tree: rec.name, path, ...(keptUntil ? { until: keptUntil } : {}) });
           }
         } else refused.push({ tree: rec.name, reason: outcome.refusal, ...(outcome.detail && { detail: outcome.detail }) });
       }

@@ -142,8 +142,10 @@ Read what it holds that the default branch does not: `rt worktree cleanup
 diff <tree> --repo <repo> --json` for uncommitted files, the unpushed commits
 for an `only-copy` tree (which can have uncommitted files too). rt's "older
 versions" verdict compares commit titles, not content. Its unpushed commits
-are the newest `push.ahead` on the branch: after a squash merge, a comparison
-with the default branch also lists ones that already merged.
+are the ones rt counts in `push.ahead`: in the tree,
+`git log -p HEAD --not origin/<default branch> origin/<branch>`, leaving out
+`origin/<branch>` when the remote has no such branch. The newest commits on
+the branch can be ones merged in from the default branch.
 
 You are the only check before a push. Read the files and commits it would send
 for secrets: a key, a token, a password, an `.env`. When you find one, name the
@@ -225,8 +227,9 @@ One line per tree:
 - a removed broken tree: where its files are (`trash.path`), and until when
   only when the result has `keptUntil`
 - kept, or pushed (and whether it is still there)
-- refused: what rt's code means, in plain words. After `push-failed`, the files it was told to commit
-  are committed on this Mac and not pushed
+- refused: what rt's code means, in plain words. After `push-failed`, the
+  files it was told to commit are committed on this Mac, and the push failed:
+  check the remote branch before saying whether the commits reached it
 - unknown: what you ran, and what the list shows now
 - waiting: rt's reason, untouched
 

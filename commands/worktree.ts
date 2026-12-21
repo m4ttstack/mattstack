@@ -673,7 +673,7 @@ export async function worktreeDispose(args: string[], _ctx: unknown): Promise<vo
   const { disposed, refused, recoverable } = ok.data as {
     disposed: string[];
     refused: Array<{ tree: string; reason: string; detail?: string }>;
-    recoverable?: Array<{ tree: string; path: string; until: string }>;
+    recoverable?: Array<{ tree: string; path: string; until?: string }>;
   };
   // Set before either return path — --json must not exit 0 on a partial failure.
   if (refused.length > 0) process.exitCode = 1;
@@ -682,7 +682,9 @@ export async function worktreeDispose(args: string[], _ctx: unknown): Promise<vo
 
   const done = disposed.map((name) => {
     const kept = recoverable?.find((r) => r.tree === name);
-    return out.line("done", `${name} cleaned up`, kept ? `you can bring it back until ${kept.until.slice(0, 10)}` : undefined);
+    const hint = !kept ? undefined
+      : kept.until ? `you can bring it back until ${kept.until.slice(0, 10)}` : `restore cannot bring it back, but its files are in the trash at ${kept.path}`;
+    return out.line("done", `${name} cleaned up`, hint);
   });
   if (done.length > 0) out.print(...done);
   else if (refused.length === 0) out.print(out.line("skipped", "Nothing to clean up"));

@@ -739,6 +739,11 @@ describe("worktree CLI identity plumbing", () => {
     expect(io.stdout()).toBe("[ok] tree-a cleaned up  you can bring it back until 2026-10-08\n");
 
     io.clear();
+    installFakeDaemon({ ok: true, data: { disposed: ["tree-a"], refused: [], recoverable: [{ tree: "tree-a", path: "/trash/tree-a" }] } });
+    await worktreeDispose(["tree-a"], {});
+    expect(io.stdout()).toBe("[ok] tree-a cleaned up  restore cannot bring it back, but its files are in the trash at /trash/tree-a\n");
+
+    io.clear();
     installFakeDaemon({ ok: true, data: { disposed: [], refused: [] } });
     await worktreeDispose(["tree-a"], {});
     expect(io.stdout()).toBe("[skipped] Nothing to clean up\n");
