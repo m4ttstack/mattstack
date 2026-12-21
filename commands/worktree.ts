@@ -680,8 +680,12 @@ export async function worktreeDispose(args: string[], _ctx: unknown): Promise<vo
 
   if (parsed.json) { out.json(ok.data, 2); return; }
 
+  // With --owner two repos can dispose trees of the same name; the daemon lists
+  // both arrays in the same order, so each entry is used once.
+  const unused = [...(recoverable ?? [])];
   const done = disposed.map((name) => {
-    const kept = recoverable?.find((r) => r.tree === name);
+    const at = unused.findIndex((r) => r.tree === name);
+    const kept = at === -1 ? undefined : unused.splice(at, 1)[0];
     const hint = !kept ? undefined
       : kept.until ? `you can bring it back until ${kept.until.slice(0, 10)}` : `restore cannot bring it back, but its files are in the trash at ${kept.path}`;
     return out.line("done", `${name} cleaned up`, hint);

@@ -153,9 +153,11 @@ for secrets: a key, a token, a password, an `.env`. When you find one, name the
 file, never the value, and leave out every option that would push it.
 
 The diff can be partial. With `truncatedFiles`, or `truncated` on a file, read
-the rest from the row's `path`. Say which files you could not read (a binary,
-a design file, a database), with their size and date, instead of saying
-nothing would be lost.
+the rest from the row's `path`, and its staged copy too (`git show :<file>` in
+the tree): a push commits the staged copy when the file on disk is back at
+HEAD. Say which files you could not read (a binary, a design file, a
+database, in the uncommitted files or in the unpushed commits), with their
+size and date, instead of saying nothing would be lost.
 
 A `broken` tree has no git link to read: look at its folder at `path`, if
 there is one, and list its files in the question. Read them with
