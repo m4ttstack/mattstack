@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Build the mattstack docs site and deploy it to the Cloudflare Worker
 # mattstack-docs, which serves build/ as static assets on docs.mattstack.dev.
-# The Worker's name, assets, routing and custom domain live in
+# The Worker's name, assets, routing and custom domains live in
 # sites/docs/wrangler.jsonc, and wrangler is pinned in sites/docs/package.json.
 #
 # One-time setup (maintainer, outside this script):
 #   Authenticate wrangler: `wrangler login`, or set CLOUDFLARE_API_TOKEN.
-#   The first deploy creates the Worker and attaches docs.mattstack.dev.
+#   The first deploy creates the Worker and attaches its custom domains.
 #
 # Usage:
 #   bash scripts/deploy-docs.sh            # build + deploy to production
@@ -26,7 +26,7 @@ cd "$ROOT/sites/docs"
 
 # wrangler deploy replaces the Worker's custom domains with the config's list,
 # so a config missing one silently takes that domain offline.
-REQUIRED_DOMAINS="docs.mattstack.dev"
+REQUIRED_DOMAINS="docs.mattstack.dev docs.horsey.dev"
 ROUTES="$(bun -e 'for (const r of (await import("./wrangler.jsonc")).default.routes ?? []) if (r.custom_domain) console.log(r.pattern)')"
 for domain in $REQUIRED_DOMAINS; do
   if ! grep -qxF "$domain" <<<"$ROUTES"; then

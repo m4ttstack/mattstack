@@ -8,6 +8,7 @@ export const SMOKE_CHECKS: SmokeCheck[] = [
   { url: `${DOCS_HOST}/rt/reference/cd/`, status: 200 },
   { url: `${DOCS_HOST}/gitq/`, status: 200 },
   { url: "https://rt.cool/reference/cd", status: 301, location: `${DOCS_HOST}/rt/reference/cd` },
+  { url: "https://docs.horsey.dev/", status: 200 },
 ];
 
 export const SMOKE_TIMEOUT_MS = 15_000;

@@ -275,6 +275,15 @@ Quote each stale row as preflight printed it (pinned vs current). Recommend per 
   Never lower the minimum to ship. A newer herdr upstream never stales this row. A herdr build
   is published before the release that needs it, and setup on every installed app installs the
   newest build, so each build works with both the app `releases/latest` ships and this release.
+- **Flock**: nothing here pins Flock. Setup installs its latest release from m4ttstack/flock at
+  run time and Sparkle updates installed copies, so this row's cut is a Flock release from that
+  repo, never a PR here. "not released": app changes sit on Flock's main. Recommend holding the
+  row, since they reach every Mac whenever Flock next releases; recommend the cut only when a
+  change in this release needs one of them, and then Flock's release is published before this
+  release's tag. "the oldest macOS any release supports": setup offers Flock on Macs its download
+  cannot run on, so hold the release until one of two fixes lands: a Flock release that runs on
+  that macOS, or, when Matt chooses to drop that macOS, a PR here raising `FLOCK_MIN_MACOS`
+  (`lib/setup/flock-install.ts`).
 
 Never stale here: claude installs through its own live installer (`VENDOR_INSTALLERS` in
 `lib/setup/tools-install.ts`), setup installs herdr's newest fork build from m4ttstack/herdr's

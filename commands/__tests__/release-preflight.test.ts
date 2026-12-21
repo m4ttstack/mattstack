@@ -3,6 +3,7 @@ import { readFileSync } from "fs";
 import { join } from "path";
 import type { PreflightSeams } from "../../lib/release/preflight.ts";
 import { HERDR_ASSET_PREFIX, HERDR_BUILDS_URL, HERDR_MIN_BUILD } from "../../lib/setup/herdr-builds.ts";
+import { FLOCK_APPCAST_URL, FLOCK_DOWNLOAD_PREFIX } from "../../lib/setup/flock-install.ts";
 import * as ui from "../../lib/ui/out.ts";
 import { captureOut } from "../../lib/ui/__tests__/capture-out.ts";
 import { releasePreflight } from "../release.ts";
@@ -25,6 +26,10 @@ const HERDR_LIST = {
   }],
   flockPatchSha256: [],
 };
+
+const FLOCK_FEED =
+  "<item><sparkle:version>1189</sparkle:version><sparkle:shortVersionString>0.15.1</sparkle:shortVersionString>" +
+  `<enclosure url="${FLOCK_DOWNLOAD_PREFIX}v0.15.1/Flock-0.15.1.zip"/></item>`;
 
 /**
  * A clean seam set; `prevLock` is what `git show <tag>:<lock>` answers (null
@@ -51,6 +56,7 @@ function fakeSeams(
       if (cmd.includes("describe")) return ok("v2.10.2\n");
       if (cmd.includes("rev-list")) return ok("4\n");
       if (cmd.includes("diff")) return ok("");
+      if (cmd === "gh api repos/m4ttstack/flock/compare/v0.15.1...main") return ok('{"ahead_by":0,"files":[]}');
       if (cmd.includes("contents/runtime-lock.json")) {
         return ok(Buffer.from(JSON.stringify({
           runtime: { url: "https://github.com/m4ttheweric/playwright/releases/download/fast-browser-v0.1.1/x.tar.gz" },
@@ -61,6 +67,7 @@ function fakeSeams(
       return Promise.resolve({ stdout: "", stderr: "nope", exitCode: 1 });
     },
     fetchJson: (url) => (url === HERDR_BUILDS_URL ? Promise.resolve(HERDR_LIST) : Promise.reject(new Error("offline"))),
+    fetchText: (url) => (url === FLOCK_APPCAST_URL ? Promise.resolve(FLOCK_FEED) : Promise.reject(new Error("offline"))),
     readFile: (p) => {
       if (p.endsWith("deps.lock")) return JSON.stringify({ schema: 1, arch: "arm64", tools: [] });
       if (p.endsWith("marketplace.json")) return JSON.stringify({ name: "m", plugins: [] });
