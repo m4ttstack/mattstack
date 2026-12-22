@@ -26,22 +26,25 @@ export function RowNote({
 }) {
   const note = mr.note ?? '';
   const [text, setText] = useState(note);
-  // A reload while the box is open must not overwrite what is being typed,
-  // so the draft only re-seeds when the editor opens (or the row changes).
-  useEffect(() => {
-    if (editing) setText(note);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editing, mr.webUrl]);
   const ref = useAutoGrowTextarea([editing, text]);
-  // The tool and the menu item both mean "write the note now", so the caret
-  // lands in the box, after the text.
+  const draft = ctx.noteDraft;
+  // Only an explicit open takes focus. Coming back from a filter restores
+  // the draft (even an empty one) and leaves the caret in the search field.
   useEffect(() => {
     if (!editing) return;
+    if (draft?.current !== undefined) {
+      setText(draft.current);
+      return;
+    }
+    if (draft) draft.current = note;
+    setText(note);
     const el = ref.current;
     if (!el) return;
     el.focus();
     el.setSelectionRange(el.value.length, el.value.length);
-  }, [editing, ref]);
+    // A refresh while editing must not reset the text.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing, mr.webUrl, draft, ref]);
 
   const open = () => ctx.onEditNote(mr.webUrl ?? null);
   // Saving the text unchanged only closes the editor, so reading a long
@@ -80,7 +83,10 @@ export function RowNote({
                 ctx.onEditNote(null);
               }
             }}
-            onChange={e => setText(e.currentTarget.value)}
+            onChange={e => {
+              if (draft) draft.current = e.currentTarget.value;
+              setText(e.currentTarget.value);
+            }}
           />
           <button
             type="button"

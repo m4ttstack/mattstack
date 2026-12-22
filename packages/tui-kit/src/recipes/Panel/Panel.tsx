@@ -73,6 +73,8 @@ export interface PanelOwnProps {
   /** The localStorage key the collapsed-titles set is persisted under.
       Omit for the kit default or pass null to keep folds in memory only. */
   storageKey?: string | null;
+  /** Reset the fold without remounting an already visible body. */
+  foldResetKey?: string;
   children?: ReactNode;
 }
 
@@ -93,6 +95,7 @@ export const Panel = defineComponent<PanelProps_, typeof PANEL_SELECTORS, readon
       lead,
       count,
       storageKey = PANEL_DEFAULT_STORAGE_KEY,
+      foldResetKey,
       children,
       classNames: _classNames,
       styles: _styles,
@@ -109,7 +112,7 @@ export const Panel = defineComponent<PanelProps_, typeof PANEL_SELECTORS, readon
     const [collapsed, setCollapsed] = useState(false);
     useEffect(() => {
       setCollapsed(storageKey !== null && readCollapsed(storageKey).has(title));
-    }, [title, storageKey]);
+    }, [title, storageKey, foldResetKey]);
 
     const toggle = () => {
       const next = !collapsed;

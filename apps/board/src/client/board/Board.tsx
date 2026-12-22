@@ -1196,7 +1196,17 @@ export function Board() {
   // The row's own note (B10). One row's editor is open at a time; saving
   // writes through and reloads, so the band renders from the stored note
   // rather than from what was typed.
-  const [noteEditing, setNoteEditing] = useState<string | null>(null);
+  const [noteEditing, setEditingUrl] = useState<string | null>(null);
+  // A row may disappear and return while the same editor is open. Keep
+  // its draft here without rerendering the board on every note keystroke.
+  const noteDraft = useRef<string | undefined>(undefined);
+  const setNoteEditing = useCallback(
+    (url: string | null) => {
+      if (url !== noteEditing) noteDraft.current = undefined;
+      setEditingUrl(url);
+    },
+    [noteEditing]
+  );
   const handleSaveNote = useCallback(
     (mr: BoardMR, text: string) => {
       if (!mr.webUrl) return;
@@ -1211,7 +1221,7 @@ export function Board() {
         load();
       });
     },
-    [addToast, load]
+    [addToast, load, setNoteEditing]
   );
 
   const handleCopy = useCallback(
@@ -1362,6 +1372,7 @@ export function Board() {
     }),
     [
       handleCopy,
+      setNoteEditing,
       handleDismissLane,
       handleStandDown,
       handleDropReview,
@@ -1923,6 +1934,7 @@ export function Board() {
     slackNames: seenSlackNames.current,
     onStandDown: handleStandDown,
     noteEditing,
+    noteDraft,
     onEditNote: setNoteEditing,
     onSaveNote: handleSaveNote,
     onOpenSlackPosts: setSlackPostsFor,
@@ -2314,7 +2326,7 @@ export function Board() {
                       // Pins the LEGACY persistence key: the recipe defaults to its own
                       // "tui-panel-collapsed", and switching would orphan every panel a
                       // user has already folded up.
-                      key={query.trim()}
+                      foldResetKey={query.trim()}
                       storageKey={query.trim() ? null : PANEL_COLLAPSED_KEY}
                     >
                       {g.sub ? (

@@ -272,24 +272,71 @@ test('selected actions keep hidden rows while the general summary uses only hits
 });
 
 test('same-number rows from two projects keep separate links and stable scope counters', async () => {
-  snapshot.mrs = [parent, child, { ...outside, author }];
+  const original = console.error;
+  const duplicates: string[] = [];
+  console.error = (...args) => {
+    if (/same key|unique .*key/i.test(args.join(' ')))
+      duplicates.push(args.join(' '));
+    else original(...args);
+  };
+  try {
+    snapshot.mrs = [parent, child, { ...outside, author, isStacked: false }];
+    await click('[aria-label="refresh now"]');
+    const counters = () =>
+      Array.from(
+        host.querySelectorAll('.tui-tab-count, .tui-show-chip-count'),
+        el => el.textContent
+      );
+    const before = counters();
+    expect(before.length).toBeGreaterThan(0);
+    await type('!187');
+    expect(
+      Array.from(host.querySelectorAll('.tui-row'), el =>
+        el.getAttribute('data-mr-url')
+      ).sort()
+    ).toEqual([child.webUrl, outside.webUrl].sort());
+    expect(counters()).toEqual(before);
+    await type('missing');
+    expect(counters()).toEqual(before);
+    await type('');
+    expect(rows().length).toBe(3);
+    expect(duplicates).toEqual([]);
+  } finally {
+    console.error = original;
+  }
+});
+
+test('search preserves an open note draft and never steals focus back from the field', async () => {
+  const noted = { ...child, note: 'saved' };
+  snapshot.mrs = [parent, noted, outside];
   await click('[aria-label="refresh now"]');
-  const counters = () =>
-    Array.from(
-      host.querySelectorAll('.tui-tab-count, .tui-show-chip-count'),
-      el => el.textContent
-    );
-  const before = counters();
-  expect(before.length).toBeGreaterThan(0);
-  await type('!187');
-  expect(
-    Array.from(host.querySelectorAll('.tui-row'), el =>
-      el.getAttribute('data-mr-url')
-    ).sort()
-  ).toEqual([child.webUrl, outside.webUrl].sort());
-  expect(counters()).toEqual(before);
-  await type('missing');
-  expect(counters()).toEqual(before);
+  const box = () =>
+    host.querySelector<HTMLTextAreaElement>('.tui-row-note-input');
+  await click('[data-mr-iid="187"] .tui-row-note');
+  expect(document.activeElement === box()).toBe(true);
+  await React.act(async () => {
+    Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      'value'
+    )!.set!.call(box(), 'unfinished');
+    box()!.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  field().focus();
+  const editor = box();
+  await type('demo');
+  expect(box()?.value).toBe('unfinished');
+  expect(box() === editor).toBe(true);
+  // The child moves out of the stack once its parent stops matching.
+  await type('retry');
+  expect(box()?.value).toBe('unfinished');
+  expect(document.activeElement === field()).toBe(true);
+  await type('absent');
+  expect(box()).toBeNull();
   await type('');
-  expect(rows().length).toBe(3);
+  expect(box()?.value).toBe('unfinished');
+  expect(document.activeElement === field()).toBe(true);
+  await press('Escape', box()!);
+  await click('[data-mr-iid="187"] .tui-row-note');
+  expect(box()?.value).toBe('saved');
+  expect(document.activeElement === box()).toBe(true);
 });

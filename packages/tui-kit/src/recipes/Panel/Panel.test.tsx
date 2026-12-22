@@ -326,7 +326,9 @@ describe("Panel (browser)", () => {
     const { store, restore } = stubLocalStorage();
     try {
       store.set("saved", JSON.stringify(["Review"]));
-      const panel = (key: string | null) => <Panel title="Review" count={1} storageKey={key} />;
+      const panel = (key: string | null, foldResetKey?: string) => (
+        <Panel title="Review" count={1} storageKey={key} foldResetKey={foldResetKey} />
+      );
       const screen = await renderWithTheme(panel("saved"));
       const expanded = () => screen.getByRole("button", { name: /Review/ }).element().getAttribute("aria-expanded");
       await expect.poll(expanded).toBe("false");
@@ -335,7 +337,8 @@ describe("Panel (browser)", () => {
       await screen.getByRole("button", { name: /Review/ }).click();
       expect(expanded()).toBe("false");
       expect([...store]).toEqual([["saved", JSON.stringify(["Review"])]]);
-      await screen.getByRole("button", { name: /Review/ }).click();
+      await screen.rerender(<SoribashiProvider theme={tuiTheme}>{panel(null, "next")}</SoribashiProvider>);
+      await expect.poll(expanded).toBe("true");
       await screen.rerender(<SoribashiProvider theme={tuiTheme}>{panel("saved")}</SoribashiProvider>);
       await expect.poll(expanded).toBe("false");
     } finally {
