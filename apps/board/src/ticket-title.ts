@@ -3,8 +3,10 @@ import { linearIssueId } from './ticket.ts';
 
 // Keep this anchored to the integration's heading. The description can
 // itself contain links to Linear issues, including this very issue.
+// Require a non-space start so a malformed heading cannot split a run
+// of spaces between the separator and the title in quadratically many steps.
 const heading =
-  /^\s*<!--\s*linear-linkback\s*-->\s*(<details>\s*<summary>|<p>)\s*<a\s+href=(["'])([^"']+)\2>\s*([a-z]+-\d+)\s+([^<]+)<\/a>\s*(<\/summary>|<\/p>)/i;
+  /^\s*<!--\s*linear-linkback\s*-->\s*(<details>\s*<summary>|<p>)\s*<a\s+href=(["'])([^"']+)\2>\s*([a-z]+-\d+)\s+([^\s<][^<]*)<\/a>\s*(<\/summary>|<\/p>)/i;
 
 const entities: Record<string, string> = {
   amp: '&',

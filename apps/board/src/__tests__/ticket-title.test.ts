@@ -62,3 +62,10 @@ test('malformed, unrelated or ambiguous notes supply no title', () => {
     )
   ).toBeUndefined();
 });
+
+test('an unterminated link with a long blank title does not mask a later valid note', () => {
+  const broken = short.split(' Recover')[0]! + ' '.repeat(10000);
+  expect(linkedTicketTitle(discussions(broken, short), 'DEMO-42')).toBe(
+    'Recover expired sessions'
+  );
+});
