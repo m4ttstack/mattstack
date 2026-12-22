@@ -30,6 +30,8 @@ function plainText(text: string): string {
           : raw;
       }
     )
+    // A title occupies one line even when an entity decoded to a newline.
+    .replace(/\s+/g, ' ')
     .trim();
 }
 

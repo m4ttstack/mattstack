@@ -69,3 +69,13 @@ test('an unterminated link with a long blank title does not mask a later valid n
     'Recover expired sessions'
   );
 });
+
+test('literal and decoded line breaks cannot add lines to the row', () => {
+  const body = short.replace(
+    'Recover expired sessions',
+    'Recover\r\n  expired&#13;&#10;sessions&#x2028;now'
+  );
+  expect(linkedTicketTitle(discussions(body), 'DEMO-42')).toBe(
+    'Recover expired sessions now'
+  );
+});
