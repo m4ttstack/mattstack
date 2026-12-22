@@ -1,0 +1,64 @@
+import { expect, test } from 'bun:test';
+
+import type { MRDetail } from '@mattstack/glance';
+import { linkedTicketTitle } from '../ticket-title.ts';
+
+const marker = '<!-- linear-linkback -->';
+const url = 'https://linear.app/demo/issue/DEMO-42/recover-expired-sessions';
+const link = '<a href="' + url + '">DEMO-42 Recover expired sessions</a>';
+const short = marker + '\n<p>' + link + '</p>';
+const summary =
+  marker +
+  '\n<details>\n<summary>' +
+  link +
+  '</summary>\n' +
+  link.replace('Recover expired sessions', 'Ignore this description') +
+  '</details>';
+
+function discussions(...bodies: string[]) {
+  return bodies.map(body => ({ notes: [{ body }] })) as MRDetail['discussions'];
+}
+
+test('both Linear formats yield the issue title alone', () => {
+  for (const body of [summary, short]) {
+    expect(linkedTicketTitle(discussions(body), 'DEMO-42')).toBe(
+      'Recover expired sessions'
+    );
+  }
+  expect(linkedTicketTitle(discussions(short, summary), 'DEMO-42')).toBe(
+    'Recover expired sessions'
+  );
+});
+
+test('case and whitespace are flexible and entities decode once', () => {
+  const body = short.replace(
+    'DEMO-42 Recover expired sessions',
+    'demo-42   A &amp; B &#39; &#x2b; &amp;lt;  '
+  );
+  expect(linkedTicketTitle(discussions(body), 'DEMO-42')).toBe(
+    "A & B ' + &lt;"
+  );
+});
+
+test('malformed, unrelated or ambiguous notes supply no title', () => {
+  for (const body of [
+    link,
+    short.replace(marker, ''),
+    short.replace('https:', 'http:'),
+    short.replace('linear.app', 'linear.app.invalid'),
+    short.replace('issue/DEMO-42', 'issue/OTHER-42'),
+    short.replace('>DEMO-42', '>DEMO-420'),
+    short.replace(' Recover expired sessions', ''),
+    short.replace('expired', '<b>expired</b>'),
+    short.replace(url, 'bad url'),
+    summary.replace('<summary>', '<summary>other text'),
+  ])
+    expect(linkedTicketTitle(discussions(body), 'DEMO-42')).toBeUndefined();
+  expect(linkedTicketTitle(discussions(short), null)).toBeUndefined();
+  expect(
+    linkedTicketTitle(
+      discussions(short, short.replace('Recover', 'Fix')),
+      'DEMO-42'
+    )
+  ).toBeUndefined();
+});
