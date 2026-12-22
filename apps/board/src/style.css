@@ -275,18 +275,37 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* Ellipsize the beginning of the prefix, preserving the title's own
+   reading direction inside the bdi. */
 .tui-ticket-match > :first-child {
-  display: flex;
-  justify-content: flex-end;
+  direction: rtl;
 }
 .tui-ticket-match strong {
   flex-shrink: 0;
   max-width: 100%;
   color: var(--text-1);
 }
-@media (max-width: 720px) {
+.tui-row-2:has(.tui-ticket-match) {
+  container-type: inline-size;
+}
+@container (max-width: 32rem) {
   .tui-ticket-match + .tui-diff {
     display: none;
+  }
+}
+@container (max-width: 23rem) {
+  /* Keep the comments button and its accessible name while making
+     room for the term even on a nested row. */
+  .tui-ticket-match ~ .tui-rail .tui-threads {
+    min-width: 24px;
+    justify-content: center;
+  }
+  .tui-ticket-match ~ .tui-rail .tui-threads span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
 

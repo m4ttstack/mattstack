@@ -98,6 +98,7 @@
       "provider": "gitlab",
       "iid": 1204,
       "title": "OPS-3201: warm the thumbnail cache on render events",
+      "ticketTitle": "Restore missing previews in the activity feed after an expired image link triggers a background refresh",
       "webUrl": "https://gitlab.example.com/acme/webapp/-/merge_requests/1204",
       "state": "opened",
       "isDraft": false,

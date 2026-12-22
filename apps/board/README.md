@@ -116,6 +116,22 @@ To configure by hand instead, put `GITLAB_TOKEN=...` and optionally
 
 ## Usage
 
+Press `/` or tap the search field to filter the current tab, person and Show
+picks. Try `retry demo42` to combine words from an MR title and a ticket ID.
+Every word must match the same row. A number matches the start of an MR or
+ticket number and text in titles. Use `!187` (GitLab) or `#187` (GitHub) for
+an exact reference, or paste the MR, PR or Linear issue URL.
+
+Local boards can also match ticket titles from Linear comments already on
+the MRs. These can be missing or out of date. A match that needs a ticket
+title shows that title beside the ticket link. “More elsewhere” opens a
+list of links to matches already loaded outside your current view.
+
+Search keeps your selections, even when a selected row is hidden. Selected
+actions still include those rows. Press Escape or tap Clear to restore the
+list and its saved folds. Press Escape again to leave the field. Reloading
+clears the search.
+
 The board lists open MRs authored by any configured member in one of your
 `projects`. Your own drafts are shown; nobody else's are.
 

@@ -193,6 +193,17 @@ try {
     // rows view, desktop
     let page = await newPage(1280, theme);
     await shoot(page, `rows-${theme}`);
+    const search = page.getByRole('searchbox');
+    await search.fill('expired');
+    await required(page.locator('.tui-ticket-match'), 'matching ticket title');
+    await shoot(page, `search-${theme}`);
+    await search.fill('no-such-ticket');
+    await required(page.getByText('No matches in this view'), 'empty search');
+    await shoot(page, `search-empty-${theme}`);
+    await page.getByRole('button', { name: 'Clear search' }).click();
+    await search.blur();
+    await page.mouse.move(0, 0);
+
     // the asks inbox: the header button with its waiting badge, then the
     // dropdown it opens over the board.
     await required(page.locator('.tui-asks-badge'), 'the asks badge');

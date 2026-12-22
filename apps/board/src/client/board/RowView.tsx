@@ -293,11 +293,16 @@ function rowKey(mr: BoardMRWithReview) {
 function TicketTitle({ match }: { match: TicketMatch }) {
   const { title, term } = match;
   const start = title.toLowerCase().indexOf(term);
+  // Keep the space next to the word when the prefix ellipsizes from the left.
+  const prefixEnd =
+    start > 0 && /\s/.test(title[start - 1]!) ? start - 1 : start;
   const end = start + term.length;
   return (
     <span className="tui-ticket-match" title={title}>
-      <span>{title.slice(0, start)}</span>
-      <strong>{title.slice(start, end)}</strong>
+      <span>
+        <bdi>{title.slice(0, prefixEnd)}</bdi>
+      </span>
+      <strong>{title.slice(prefixEnd, end)}</strong>
       <span>{title.slice(end)}</span>
     </span>
   );
