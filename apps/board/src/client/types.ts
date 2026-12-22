@@ -225,6 +225,8 @@ export interface ActiveRun {
 }
 
 export type BoardMRWithReview = BoardMR & {
+  /** Direct Linear issue title from the local board's discussion read. */
+  ticketTitle?: string;
   review?: ReviewInfo;
   respond?: RespondInfo;
   doctor?: DoctorInfo;
