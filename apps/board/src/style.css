@@ -182,6 +182,114 @@ body {
   flex-wrap: wrap;
   align-items: center;
 }
+.tui-search-tools,
+.tui-board-search {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 1rem;
+  flex-basis: 100%;
+}
+.tui-board-search {
+  flex: 1 1 18rem;
+  gap: 0.6rem;
+  font-size: var(--type-meta);
+  color: var(--text-3);
+}
+.tui-search-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex: 1 1 15rem;
+}
+.tui-search-field [data-part='field'] {
+  width: 100%;
+  min-width: 0;
+}
+.tui-search-field [data-part='field-input'] {
+  padding-inline: 2rem 3.8rem;
+  min-width: 0;
+}
+.tui-search-field > svg,
+.tui-search-field kbd,
+.tui-search-field button {
+  position: absolute;
+}
+.tui-search-field > svg {
+  width: 1rem;
+  height: 1rem;
+  left: 0.6rem;
+  pointer-events: none;
+}
+.tui-search-field kbd {
+  right: 0.6rem;
+  border: 1px solid var(--border);
+  padding: 0 0.35rem;
+  border-radius: 4px;
+  pointer-events: none;
+}
+.tui-search-field button {
+  right: 0.2rem;
+}
+.tui-board-search button {
+  cursor: pointer;
+  color: var(--text-accent-small);
+  background: none;
+  border: 0;
+  font: inherit;
+  padding: 0.4rem;
+}
+.tui-board-search button:hover,
+.tui-search-elsewhere a:hover {
+  text-decoration: underline;
+}
+.tui-board-search [role='status']:empty {
+  display: none;
+}
+.tui-search-elsewhere {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 12rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.tui-search-elsewhere a {
+  display: block;
+  padding: 0.4rem;
+  color: var(--text-1);
+}
+.tui-search-elsewhere span {
+  color: var(--text-3);
+}
+.tui-ticket-match {
+  display: flex;
+  min-width: 0;
+  white-space: pre;
+  color: var(--text-2);
+}
+.tui-ticket-match > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tui-ticket-match > :first-child {
+  display: flex;
+  justify-content: flex-end;
+}
+.tui-ticket-match strong {
+  flex-shrink: 0;
+  max-width: 100%;
+  color: var(--text-1);
+}
+@media (max-width: 720px) {
+  .tui-ticket-match + .tui-diff {
+    display: none;
+  }
+}
+
 /* The menu buttons take their own row under the title. The row stays one
    line and scrolls rather than wrapping: `flex-start` makes overflow spill
    off the end, the direction `overflow-x: auto` can reach, and each
@@ -194,7 +302,7 @@ body {
 .tui-controls-header {
   position: relative;
   z-index: 3;
-  flex-basis: calc(100% + 8px);
+  min-width: 0;
   justify-content: flex-start;
   flex-wrap: nowrap;
   overflow-x: auto;

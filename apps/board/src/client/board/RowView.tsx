@@ -27,6 +27,7 @@ import { useBoardPeople, usePeople } from './people.ts';
 import { ReadyMark } from './ReadyMark.tsx';
 import { rowStatus, statusPhrase, statusReasons } from './row-status.ts';
 import { RowNote } from './RowNote.tsx';
+import type { TicketMatch } from './search.ts';
 import {
   furthestAcross,
   marksTip,
@@ -284,12 +285,32 @@ function TicketTag({ ticket }: { ticket: string }) {
   );
 }
 
+function rowKey(mr: BoardMRWithReview) {
+  return mr.webUrl ?? mr.repositoryId + '/' + mr.iid;
+}
+
+// Let the two ends clip independently so the matched term stays in view.
+function TicketTitle({ match }: { match: TicketMatch }) {
+  const { title, term } = match;
+  const start = title.toLowerCase().indexOf(term);
+  const end = start + term.length;
+  return (
+    <span className="tui-ticket-match" title={title}>
+      <span>{title.slice(0, start)}</span>
+      <strong>{title.slice(start, end)}</strong>
+      <span>{title.slice(end)}</span>
+    </span>
+  );
+}
+
 function RowView({
+  explanations,
   mrs,
   now,
   showAuthor,
   ctx,
 }: {
+  explanations?: ReadonlyMap<BoardMRWithReview, TicketMatch>;
   mrs: BoardMRWithReview[];
   now: number;
   showAuthor: boolean;
@@ -298,6 +319,7 @@ function RowView({
   const people = useBoardPeople();
   const renderRow = (mr: BoardMRWithReview, depth: number) => {
     const ticket = extractTicketId(mr.sourceBranch, mr.title);
+    const reason = explanations?.get(mr);
     const nested = depth > 0;
     const status = rowStatus(mr, now, ctx.draftResolved, ctx.self, people);
     const behind = behindToken(mr);
@@ -305,7 +327,7 @@ function RowView({
     const noteOpen = !!url && ctx.noteEditing === url;
     return (
       <div
-        key={mr.iid}
+        key={rowKey(mr)}
         className={nested ? 'tui-row tui-row-nested' : 'tui-row'}
         data-mr-iid={mr.iid}
         data-mr-url={url ?? undefined}
@@ -360,6 +382,7 @@ function RowView({
             ) : (
               <span className="tui-branch">{mr.sourceBranch}</span>
             )}
+            {reason && <TicketTitle match={reason} />}
             {mr.diff && (
               <span
                 className="tui-diff"
@@ -394,7 +417,7 @@ function RowView({
         node.children.length === 0 ? (
           renderRow(node.mr, 0)
         ) : (
-          <div key={node.mr.iid} className="tui-stack-rows">
+          <div key={rowKey(node.mr)} className="tui-stack-rows">
             {renderRow(node.mr, 0)}
             <div className="tui-stack-children">
               {flattenStack(node)

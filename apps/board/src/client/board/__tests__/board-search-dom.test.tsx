@@ -1,0 +1,295 @@
+import { GlobalRegistrator } from '@happy-dom/global-registrator';
+import { afterAll, afterEach, beforeEach, expect, test } from 'bun:test';
+
+GlobalRegistrator.register({ url: 'http://localhost/' });
+class FakeEvents {
+  close() {}
+  addEventListener() {}
+}
+Object.assign(globalThis, {
+  EventSource: FakeEvents,
+  IS_REACT_ACT_ENVIRONMENT: true,
+});
+const React = await import('react');
+const { createRoot } = await import('react-dom/client');
+const { Board } = await import('../Board.tsx');
+const { storyMr } = await import('../row-stories.fixtures.tsx');
+
+const savedFetch = globalThis.fetch;
+const folds = 'mrs-panel-collapsed';
+const url = 'https://gitlab.example.com/demo/web/-/merge_requests/';
+const author = { username: 'ava', name: 'Ava Hill' };
+const project = { repositoryId: 'gitlab:1', author };
+const parent = {
+  ...storyMr(),
+  ...project,
+  iid: 186,
+  title: 'Build handler',
+  webUrl: url + 186,
+  sourceBranch: 'feature/DEMO-41',
+  gates: [
+    {
+      gateId: 'gate1',
+      kind: 'review-post',
+      status: 'open',
+      label: 'review',
+      questions: [],
+      openedAt: 1,
+    },
+  ],
+};
+const child = {
+  ...storyMr(),
+  ...project,
+  iid: 187,
+  title: 'Retry failed callbacks',
+  ticketTitle: 'Recover expired sessions',
+  webUrl: url + 187,
+  sourceBranch: 'feature/DEMO-42',
+  targetBranch: parent.sourceBranch,
+  isStacked: true,
+};
+const outside = {
+  ...child,
+  repositoryId: 'gitlab:2',
+  webUrl: 'https://gitlab.example.com/demo/api/-/merge_requests/187',
+  author: { username: 'lee', name: 'Lee' },
+  title: 'Retry once',
+};
+function data() {
+  return {
+    title: 'Board',
+    defaultMember: 'ava',
+    members: [{ ...author, count: 2 }],
+    allMembers: [{ ...author, count: 2, hidden: false }],
+    mrs: [parent, child, outside],
+    fetchedAt: Date.now(),
+    dataSyncedAt: Date.now(),
+    scopeUncovered: [],
+    scopeUncoveredSections: [],
+    scopeKnownSections: null,
+    local: true,
+    slackEnabled: true,
+    slackTemplates: {
+      single: '{title}',
+      multiHeader: '{count} ready',
+      multiItem: '- {title}',
+    },
+    tabs: [{ id: 'team', label: 'Team', source: { kind: 'authors' } }],
+    fetchError: null as string | null,
+  };
+}
+
+let snapshot = data();
+const requests: string[] = [];
+const posts: string[][] = [];
+let root: ReturnType<typeof createRoot>;
+let host: HTMLElement;
+const field = () => host.querySelector<HTMLInputElement>('[role="searchbox"]')!;
+const rows = () =>
+  [...host.querySelectorAll<HTMLElement>('.tui-row')].map(
+    row => row.dataset.mrIid
+  );
+const click = async (selector: string) =>
+  React.act(async () => {
+    document.querySelector<HTMLElement>(selector)!.click();
+  });
+const press = async (
+  key: string,
+  target: EventTarget = document,
+  options: KeyboardEventInit = {}
+) =>
+  React.act(async () => {
+    target.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key,
+        bubbles: true,
+        cancelable: true,
+        ...options,
+      })
+    );
+  });
+async function type(value: string) {
+  const input = field();
+  expect(input).not.toBeNull();
+  await React.act(async () => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      'value'
+    )!.set!.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+beforeEach(async () => {
+  localStorage.clear();
+  history.replaceState(null, '', '/?member=all&off=&group=author&sort=none');
+  requests.length = posts.length = 0;
+  snapshot = data();
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = String(input);
+    requests.push(path);
+    if (path.startsWith('/data.json')) return Response.json(snapshot);
+    if (path.startsWith('/member?'))
+      return Response.json({
+        ...snapshot,
+        mrs: snapshot.mrs.filter(m => m.author.username === 'ava'),
+      });
+    if (path === '/slack/post')
+      posts.push(JSON.parse(String(init?.body)).mrUrls);
+    return Response.json({});
+  }) as typeof fetch;
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  await React.act(async () => {
+    root.render(React.createElement(Board));
+  });
+});
+afterEach(async () => {
+  await React.act(async () => root.unmount());
+  host.remove();
+});
+afterAll(async () => {
+  globalThis.fetch = savedFetch;
+  Reflect.deleteProperty(globalThis, 'EventSource');
+  await GlobalRegistrator.unregister();
+});
+
+test('search expands a folded stack temporarily and explains only title-dependent matches', async () => {
+  expect(rows()).toEqual(['186', '187']);
+  const summary = host.querySelector('.tui-turn-summary')!.textContent;
+  await click('[data-part="panel-title"]');
+  const saved = localStorage.getItem(folds);
+  expect(rows()).toEqual([]);
+  const before = [
+    requests.length,
+    location.href,
+    localStorage.getItem('mrs-view-state'),
+  ];
+  await type('expired retry');
+  expect(rows()).toEqual(['187']);
+  expect(host.querySelector('.tui-row-nested')).toBeNull();
+  expect(host.querySelector('.tui-row')?.textContent).toContain(
+    'Recover expired sessions'
+  );
+  expect(host.textContent).toContain('1 of 2');
+  expect(host.querySelector('.tui-turn-summary')!.textContent).toBe(summary);
+  await click('[data-part="panel-title"]');
+  expect(rows()).toEqual([]);
+  await type('!187');
+  expect(rows()).toEqual(['187']);
+  expect(host.querySelector('.tui-row')?.textContent).not.toContain(
+    'Recover expired sessions'
+  );
+  await click('[aria-label="Clear search"]');
+  expect(rows()).toEqual([]);
+  expect(localStorage.getItem(folds)).toBe(saved);
+  expect([
+    requests.length,
+    location.href,
+    localStorage.getItem('mrs-view-state'),
+  ]).toEqual(before);
+  expect(document.activeElement).toBe(field());
+});
+
+test('elsewhere uses a separate forge link outside all tabs and closes on edits and scope changes', async () => {
+  await type('retry');
+  const more = '.tui-search-more';
+  await click(more);
+  const link = host.querySelector<HTMLAnchorElement>(
+    '.tui-search-elsewhere a'
+  )!;
+  expect(link.href).toBe(outside.webUrl);
+  expect(link.textContent).toContain('demo/api');
+  expect(link.textContent).toContain('lee');
+  expect(rows()).toEqual(['187']);
+  await type('retry once');
+  expect(host.querySelector('.tui-search-elsewhere')).toBeNull();
+  expect(host.textContent).toContain('No matches in this view');
+  await click(more);
+  await click('button[title="Ava Hill"]');
+  expect(host.querySelector('.tui-search-elsewhere')).toBeNull();
+  expect(field().value).toBe('retry once');
+});
+
+test('slash respects editors, layers and composition, Escape clears then blurs and g still opens a hidden decision', async () => {
+  const note = document.createElement('textarea');
+  host.append(note);
+  await press('/', note);
+  await press('/', document, { isComposing: true });
+  await press('/', document, { metaKey: true });
+  note.setAttribute('role', 'dialog');
+  await press('/');
+  note.remove();
+  expect(document.activeElement).not.toBe(field());
+  await press('/');
+  expect(document.activeElement).toBe(field());
+  await type('missing');
+  await press('Enter', field());
+  await press('g', field());
+  expect(posts).toEqual([]);
+  expect(host.querySelector('.tui-gate-sheet')).toBeNull();
+  await press('Escape', field());
+  expect(field().value).toBe('');
+  expect(document.activeElement).toBe(field());
+  await press('Escape', field());
+  expect(document.activeElement).not.toBe(field());
+  await type('missing');
+  expect(rows()).toEqual([]);
+  await press('g');
+  expect(document.querySelector('.tui-gate-sheet')).not.toBeNull();
+});
+
+test('a member refresh and a full refresh rerun the query, preserving error messages', async () => {
+  await type('expired');
+  await click('button[title="Ava Hill"]');
+  snapshot.mrs = [parent];
+  await click('[aria-label="refresh now"]');
+  expect(requests).toContain('/member?u=ava&fresh=1');
+  expect(rows()).toEqual([]);
+  snapshot = data();
+  await click('.tui-side-head button');
+  await click('[aria-label="refresh now"]');
+  expect(rows()).toEqual(['187']);
+  expect(field().value).toBe('expired');
+  snapshot.fetchError = 'fixture error';
+  await click('[aria-label="refresh now"]');
+  await type('nothing matches');
+  expect(host.textContent).not.toContain('No matches in this view');
+  expect(host.querySelector('.tui-banner')).not.toBeNull();
+});
+
+test('selected actions keep hidden rows while the general summary uses only hits', async () => {
+  await click('[data-mr-iid="186"] [role="checkbox"]');
+  await type('missing');
+  expect(host.textContent).toContain('0 in view');
+  await click('.tui-selbar-post');
+  expect(posts).toEqual([[parent.webUrl]]);
+  await type('retry');
+  await click('.tui-burger');
+  await click('[title="post this summary to slack"]');
+  expect(posts).toEqual([[parent.webUrl], [child.webUrl]]);
+});
+
+test('same-number rows from two projects keep separate links and stable scope counters', async () => {
+  snapshot.mrs = [parent, child, { ...outside, author }];
+  await click('[aria-label="refresh now"]');
+  const counters = () =>
+    Array.from(
+      host.querySelectorAll('.tui-tab-count, .tui-show-chip-count'),
+      el => el.textContent
+    );
+  const before = counters();
+  expect(before.length).toBeGreaterThan(0);
+  await type('!187');
+  expect(
+    Array.from(host.querySelectorAll('.tui-row'), el =>
+      el.getAttribute('data-mr-url')
+    ).sort()
+  ).toEqual([child.webUrl, outside.webUrl].sort());
+  expect(counters()).toEqual(before);
+  await type('missing');
+  expect(counters()).toEqual(before);
+  await type('');
+  expect(rows().length).toBe(3);
+});

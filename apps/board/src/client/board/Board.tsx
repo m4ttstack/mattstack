@@ -105,6 +105,7 @@ import {
 import { AskConfirmDialog } from './AskConfirmDialog.tsx';
 import { noteNotSent, verbLane } from './asks/ask-copy.ts';
 import { AsksButton } from './asks/AsksButton.tsx';
+import { BoardSearch } from './BoardSearch.tsx';
 import { CodeWarnings } from './CodeWarnings.tsx';
 import { CommentsDrawer } from './CommentsDrawer.tsx';
 import { ConsoleSettingsModal } from './ConsoleSettingsModal.tsx';
@@ -176,6 +177,7 @@ import {
   RunActiveConfirmDialog,
   type PendingRun,
 } from './RunActiveConfirmDialog.tsx';
+import { searchRows } from './search.ts';
 import { SelectionBar } from './SelectionBar.tsx';
 import { Sep } from './Sep.tsx';
 import { SettingsModal } from './SettingsModal.tsx';
@@ -303,6 +305,7 @@ const resumeRespondFailureMessage = (
 // ── board ──────────────────────────────────────────────────────────────────
 
 export function Board() {
+  const [query, setQuery] = useState('');
   const [theme, setTheme] = useState<ThemeMode>(
     () => (localStorage.getItem(THEME_KEY) as ThemeMode) ?? 'system'
   );
@@ -1548,7 +1551,7 @@ export function Board() {
     );
     const memberFiltered = filterByMember(tabFiltered, state.member);
     const off = activeOff(state, self);
-    const { rows: filtered, counts: showCounts } = filterByShow(
+    const { rows: preSearchRows, counts: showCounts } = filterByShow(
       memberFiltered,
       off,
       offered,
@@ -1557,7 +1560,7 @@ export function Board() {
     // Counts what the board shows, after the person and Show picks, the way
     // the roster's numbers do.
     const summary = turnSummary(
-      filtered,
+      preSearchRows,
       needSeat === null ? null : mr => need(mr) !== null
     );
     const sub = effectiveSort(
@@ -1566,6 +1569,8 @@ export function Board() {
       groupKeysFor(isSeatTab),
       state.member
     );
+    const search = searchRows(mrs, preSearchRows, query);
+    const filtered = search.rows;
     const groups = arrangeGroups(
       filtered,
       state.group,
@@ -1593,10 +1598,19 @@ export function Board() {
       showCounts,
       memberFiltered,
       summary,
+      search,
+      totalBeforeSearch: preSearchRows.length,
       filtered,
       groups,
     };
-  }, [data, optimisticLifecycle.state, merging.merging, state, draftResolved]);
+  }, [
+    data,
+    optimisticLifecycle.state,
+    merging.merging,
+    state,
+    draftResolved,
+    query,
+  ]);
   // Looks follow the roster on screen, so whoever this tab lists gets the
   // most distinct colours first: the team in roster order, or an inferred
   // roster (codeowners, Needs me) alphabetically. Everyone else the board
@@ -1812,6 +1826,8 @@ export function Board() {
     showCounts,
     memberFiltered,
     summary,
+    search,
+    totalBeforeSearch,
     filtered,
     groups,
   } = boardView!;
@@ -2089,8 +2105,18 @@ export function Board() {
                   }
                 />
               </div>
-              <div className="tui-controls tui-controls-header">
-                <Controls {...controlProps} />
+              <div className="tui-search-tools">
+                <div className="tui-controls tui-controls-header">
+                  <Controls {...controlProps} />
+                </div>
+                <BoardSearch
+                  query={query}
+                  onChange={setQuery}
+                  scopeKey={JSON.stringify([state.tab, state.member, off])}
+                  result={search}
+                  total={totalBeforeSearch}
+                  forge={boardForge}
+                />
               </div>
               {controlProps.show && <ShowChips show={controlProps.show} />}
               <div className="tui-header-corner">
@@ -2259,9 +2285,11 @@ export function Board() {
             freshness?.intent !== 'bad' &&
             !activeSection?.unknown ? (
               <p className="tui-empty">
-                {memberFiltered.length > 0
-                  ? 'nothing to show with these picks'
-                  : 'nothing waiting on review ✓'}
+                {query.trim()
+                  ? 'No matches in this view'
+                  : memberFiltered.length > 0
+                    ? 'nothing to show with these picks'
+                    : 'nothing waiting on review ✓'}
               </p>
             ) : (
               groups.map(g => {
@@ -2286,7 +2314,8 @@ export function Board() {
                       // Pins the LEGACY persistence key: the recipe defaults to its own
                       // "tui-panel-collapsed", and switching would orphan every panel a
                       // user has already folded up.
-                      storageKey={PANEL_COLLAPSED_KEY}
+                      key={query.trim()}
+                      storageKey={query.trim() ? null : PANEL_COLLAPSED_KEY}
                     >
                       {g.sub ? (
                         g.sub.map(part => (
@@ -2308,6 +2337,7 @@ export function Board() {
                               </span>
                             </h3>
                             <RowView
+                              explanations={search.explanations}
                               mrs={part.mrs}
                               now={now}
                               showAuthor={showAuthorIn(part)}
@@ -2317,6 +2347,7 @@ export function Board() {
                         ))
                       ) : (
                         <RowView
+                          explanations={search.explanations}
                           mrs={g.mrs}
                           now={now}
                           showAuthor={showAuthorIn(g)}

@@ -1,0 +1,113 @@
+import { useId, useRef, useState } from 'react';
+
+import { TextField } from '@mattstack/tui-kit';
+import { mrNouns, mrRef, type ForgeKind } from '../../mr-ref.ts';
+import { projectKeyOf } from '../../triage/stack.ts';
+import { SearchIcon } from './icons.tsx';
+import { useBoardKey } from './queue-key.ts';
+import type { SearchResult } from './search.ts';
+
+function Elsewhere({ result }: { result: SearchResult }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <>
+      <button
+        type="button"
+        className="tui-search-more"
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        onClick={() => setOpen(!open)}
+      >
+        {result.elsewhere.length} more elsewhere
+      </button>
+      {open && (
+        <ul id={id} className="tui-search-elsewhere">
+          {result.elsewhere.map(row => {
+            const url = row.webUrl!;
+            const reason = result.explanations.get(row);
+            return (
+              <li key={url}>
+                <a href={url} target="_blank" rel="noopener noreferrer">
+                  <span>
+                    @{row.author.username} ·{' '}
+                    {projectKeyOf(url).replace(/^\//, '')} {mrRef(row)}
+                  </span>{' '}
+                  {row.title}
+                  {reason && <> · {reason.title}</>}
+                </a>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </>
+  );
+}
+
+export function BoardSearch({
+  query,
+  onChange,
+  result,
+  total,
+  scopeKey,
+  forge,
+}: {
+  query: string;
+  onChange: (query: string) => void;
+  result: SearchResult;
+  total: number;
+  scopeKey: string;
+  forge: ForgeKind;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const label = `Search ${mrNouns(forge)} and tickets`;
+  useBoardKey('/', () => {
+    input.current?.focus();
+    input.current?.select();
+  });
+  return (
+    <div className="tui-board-search">
+      <div className="tui-search-field">
+        <SearchIcon />
+        <TextField
+          inputRef={input}
+          role="searchbox"
+          aria-label={label}
+          placeholder={label}
+          aria-keyshortcuts="/"
+          value={query}
+          autoComplete="off"
+          spellCheck={false}
+          onChange={e => onChange(e.target.value)}
+          onKeyDown={e => {
+            if (e.nativeEvent.isComposing || e.key !== 'Escape') return;
+            e.preventDefault();
+            if (query) onChange('');
+            else e.currentTarget.blur();
+          }}
+        />
+        {query ? (
+          <button
+            type="button"
+            aria-label="Clear search"
+            onClick={() => {
+              onChange('');
+              input.current?.focus();
+            }}
+          >
+            Clear
+          </button>
+        ) : (
+          <kbd aria-hidden="true">/</kbd>
+        )}
+      </div>
+      <span role="status" aria-live="polite">
+        {query.trim() && `${result.rows.length} of ${total}`}
+      </span>
+      {result.elsewhere.length > 0 && (
+        <Elsewhere key={JSON.stringify([scopeKey, query])} result={result} />
+      )}
+    </div>
+  );
+}
