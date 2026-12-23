@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
-import { Ticket } from 'lucide-react';
 
+import { LinearLogo } from './icons.tsx';
 import type { RowMatch } from './search.ts';
 
 interface Hit {
@@ -111,7 +111,9 @@ export function TicketMatchLine({ match }: { match: RowMatch }) {
   const { title, term } = match.explanation;
   return (
     <span className="tui-ticket-match">
-      <Ticket size={15} role="img" aria-label="Ticket" />
+      <span role="img" aria-label="Linear ticket">
+        <LinearLogo />
+      </span>
       {highlight(title, match.terms, { focus: term })}
     </span>
   );

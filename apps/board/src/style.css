@@ -280,7 +280,8 @@ body {
   line-height: 18px;
   color: var(--text-2);
 }
-.tui-ticket-match > svg {
+.tui-ticket-match > [role='img'] {
+  display: inline-flex;
   flex: none;
   color: var(--text-3);
 }
