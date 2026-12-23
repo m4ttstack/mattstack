@@ -24,13 +24,14 @@ export function createInboxHandlers(deps: Partial<InboxHandlerDeps> = {}): {
   const probe = deps.probe ?? probeInboxReachability;
   return {
     "inbox:ring": async (payload: unknown) => {
-      const p = (payload ?? {}) as Partial<{ session: string; label: string; text: string }>;
+      const p = (payload ?? {}) as Partial<{ session: string; label: string; text: string; deliveryId: string }>;
       if (!nonEmpty(p.session) || !nonEmpty(p.label) || !nonEmpty(p.text)) {
         return { ok: false, error: "inbox:ring requires session, label and text" };
       }
       const binding = resolve(p.session);
       if (!binding) return { ok: true, data: { delivered: false, reason: "no-session" } };
-      const res = await deliver(binding.socketPath, wrapCrossSession(p.label, p.text));
+      const options = nonEmpty(p.deliveryId) ? { deliveryId: p.deliveryId } : undefined;
+      const res = await deliver(binding.socketPath, wrapCrossSession(p.label, p.text), options);
       return res.ok ? { ok: true, data: { delivered: true } } : { ok: true, data: { delivered: false, reason: "failed" } };
     },
     "inbox:probe": async (payload: unknown) => {

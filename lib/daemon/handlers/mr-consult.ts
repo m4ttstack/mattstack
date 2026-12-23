@@ -198,6 +198,7 @@ export function consultHandlers(
     const ring = await deps['inbox:ring']({
       session: latest.sessionId,
       label: 'MR consultation',
+      deliveryId: id,
       text: JSON.stringify(result),
     });
     const after = ex.get(id);
@@ -256,7 +257,13 @@ export function consultHandlers(
         const live = await readScope(a, a.round!);
         return stale(a, live, id) ?? saved.result;
       }
-      return check(id);
+      const result = await check(id);
+      // Reading the result is also a receipt. A restart after the inbox
+      // write but before the delivery marker should not ring again.
+      const current = ex.get(id);
+      if (current.wake && result.status !== 'waiting' && current.result.status === result.status)
+        ex.save({ ...current, wake: false });
+      return result;
     }),
     'consult:open': command(({ caller, input }: Payload<'consult:open'>) => {
       const { consultationId } = consultSchemas['consult:open'].parse(input);

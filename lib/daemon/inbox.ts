@@ -64,12 +64,12 @@ export async function probeInboxReachability(
 export async function deliverToInbox(
   socketPath: string,
   content: string,
-  opts?: { timeoutMs?: number },
+  opts?: { timeoutMs?: number; deliveryId?: string },
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const timeoutMs = opts?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const frame = {
     msgV: 1,
-    msg_id: crypto.randomUUID(),
+    msg_id: opts?.deliveryId ?? crypto.randomUUID(),
     type: "user",
     message: { role: "user", content },
     priority: "next",

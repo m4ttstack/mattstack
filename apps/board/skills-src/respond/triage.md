@@ -188,7 +188,9 @@ has threadId, comment (quoted), verdict, action (fix, reply or skip),
 reason (include fix direction) and draft (exact text for replies). Keep
 the ID with the report. Follow next. On wait end the turn until push.
 An ack alone keeps waiting. Recover with the pushed consultationId,
-including a replacement owner's new ID. Never poll, launch or DM an owner.
+including a replacement owner's new ID. Use the saved ID to ignore a
+duplicate wake already reconciled for this revision. Never repeat a gate
+or forge write on redelivery. Never poll, launch or DM an owner.
 A triage_read_failed wake takes the triage error exit.
 
 ### Reconcile the owner evidence

@@ -28,7 +28,7 @@ async function fixture(drop = false) {
     db
   );
   setOwner(key, { handle: owner.handle, name: owner.name }, 0, db);
-  const wakes: string[] = [];
+  const wakes: string[] = [], attempted:unknown[]=[];
   const hold = Promise.withResolvers<void>();
   let offline = false;
   const forged = { sha: 'h', author: { username: 'me' } };
@@ -54,7 +54,8 @@ async function fixture(drop = false) {
         await hold.promise;
         return { ok: true, data: { reachable: true } };
       },
-      'inbox:ring': async ({ text }) => {
+      'inbox:ring': async ({ text,deliveryId }) => {
+        attempted.push(deliveryId);
         if (drop) {
           drop = false;
           return { ok: true, data: { delivered: false, reason: 'failed' } };
@@ -78,7 +79,7 @@ async function fixture(drop = false) {
   if (!start.ok) throw Error(start.error);
   return {
     h,
-    wakes,
+    wakes,attempted,
     hold,
     sweep: service.sweep,
     db,
@@ -131,13 +132,22 @@ test('a read outage during bypass wakes triage rather than silently continuing',
   hold.resolve();
 });
 test('a dropped push is retried once by the next sweep', async () => {
-  const { h, wakes, hold, sweep, consultationId } = await fixture(true);
+  const { h, wakes, hold, sweep, consultationId,attempted } = await fixture(true);
   await h['consult:proceed']({ responseId: 'run', consultationId });
   await Bun.sleep(5);
   hold.resolve();
   await sweep();
   await sweep();
   expect(wakes).toHaveLength(1);
+  expect(attempted).toEqual([consultationId,consultationId]);
+});
+test('an explicit read after a lost receipt consumes the pending result',async()=>{
+ const {h,hold,caller,consultationId,sweep,wakes}=await fixture(true);
+ await h['consult:proceed']({responseId:'run',consultationId});
+ await Bun.sleep(5);
+ expect(await h['consult:begin']({caller,input:{consultationId}})).toMatchObject({data:{reason:'operator_bypass'}});
+ hold.resolve();await sweep();
+ expect(wakes).toHaveLength(0);
 });
 test('a partial follow-up reroutes the complete original assessment on replacement', async () => {
   const f = await scenario();

@@ -22,6 +22,13 @@ function setup(opts: { binding?: InboxBinding | null; deliver?: "ok" | "fail"; p
 const ring = { session: "s1", label: "board", text: "CI failed on your MR" };
 
 describe("inbox:ring", () => {
+  test("forwards a stable id across retry",async()=>{
+    const deliveryId=crypto.randomUUID();
+    const ids:unknown[]=[];
+    const handlers=createInboxHandlers({resolve:()=>binding(),deliver:async(_path,_text,options)=>{ids.push(options?.deliveryId);return {ok:true}}});
+    await handlers["inbox:ring"]({...ring,deliveryId});
+    expect(ids).toEqual([deliveryId]);
+  });
   test("ring delivers the wrapped frame to the resolved socket", async () => {
     const { handlers, delivered } = setup();
     const res = await handlers["inbox:ring"](ring);

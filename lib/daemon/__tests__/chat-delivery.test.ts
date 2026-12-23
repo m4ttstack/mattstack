@@ -1424,12 +1424,13 @@ test("a delivery that succeeds before the ceiling resets the pair's failure coun
   const sock = fakeSocketPath();
   const binding: InboxBinding = { pid: process.pid, socketPath: sock, status: "idle" };
   let resolverReady = false;
+  const ids: (string|undefined)[] = [];
   let attempt = 0;
   const inboxDeps: InboxDeps = {
     resolve: () => (resolverReady ? binding : null),
     // Fails the first sweep's pair of calls (original + retry), then
     // succeeds from the second sweep's first call onward.
-    deliver: async () => { attempt++; return attempt <= 2 ? { ok: false, error: "boom" } : { ok: true }; },
+    deliver: async (_path, _content, opts) => { ids.push(opts?.deliveryId); attempt++; return attempt <= 2 ? { ok: false, error: "boom" } : { ok: true }; },
   };
   const registryDeps: RegistryDeps = {
     resolve: () => binding,
@@ -1452,6 +1453,8 @@ test("a delivery that succeeds before the ceiling resets the pair's failure coun
   const first = await sweep(); // fails: counter -> 1 (below the ceiling of 2)
   expect(first).toEqual({ sweptPairs: 1, recoveredMessages: 0 });
   const second = await sweep(); // succeeds: counter reset to 0, not incremented
+  expect(ids[0]).toBeString();
+  expect(ids).toEqual([ids[0], ids[0], ids[0]]);
   expect(second).toEqual({ sweptPairs: 1, recoveredMessages: 1 });
   expect(lastReadId(db, "general", "b")).toBeGreaterThan(0);
 });
