@@ -8,7 +8,7 @@ import { claimOwner, readOwner, setOwner } from "../../state/mr-owner.ts";
 const key = { repo: "remote:github.com%2Fexample%2Frepo", iid: 41 };
 test("stack creation signs in once without a room and preserves existing presence", async () => {
   const db = openStateDb(":memory:");
-  const chat = createChatHandlers({db, emitEvent: () => 0, inboxDeps: { resolve: () => null, deliver: async () => false }});
+  const chat = createChatHandlers({db, emitEvent: () => 0, inboxDeps: { resolve: () => null, deliver: async () => ({ok:true}) }});
   const calls: unknown[] = [];
   const resolve = callerResolver(db, async p => {
     calls.push(p);

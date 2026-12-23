@@ -50,11 +50,16 @@ export async function result<T>(run: () => T | Promise<T>) {
   catch (e) { return {ok:false as const, error:e instanceof Error ? e.message : String(e)}; }
 }
 
+// Socket input is unknown. Keep the catalog's payload type inside the handler.
+export function command<T, R>(run: (payload:T) => R | Promise<R>) {
+  return (raw:unknown) => result(() => run(raw as T));
+}
+
 export function ownerHandlers(db: Database, resolve: ReturnType<typeof callerResolver>,
-  emit: (topic:string, payload:unknown) => void): Pick<TypedHandlers, keyof OwnerCommands> {
+  emit: (topic:string, payload:unknown) => void) {
   return {
-    "mr-owner:get": key => result(() => readOwner(key, db)),
-    "mr-owner:claim": ({key, caller, created}) => result(async () => {
+    "mr-owner:get": command((key:OwnerCommands["mr-owner:get"]["payload"]) => readOwner(key, db)),
+    "mr-owner:claim": command(async ({key, caller, created}:OwnerCommands["mr-owner:claim"]["payload"]) => {
       readOwner(key, db);
       const owner = await resolve(caller, created === true);
       const change = claimOwner(key, owner, db, !created);
@@ -62,7 +67,7 @@ export function ownerHandlers(db: Database, resolve: ReturnType<typeof callerRes
       if (change === "claimed") emit("mr-consult/changed", key);
       return readOwner(key, db);
     }),
-    "mr-owner:set": ({key, handle, version}) => result(() => {
+    "mr-owner:set": command(({key, handle, version}:OwnerCommands["mr-owner:set"]["payload"]) => {
       const a = setOwner(key, handle === null ? null : localAgent(handle, db), version, db);
       emit("mr-consult/changed", key);
       return a;

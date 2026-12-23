@@ -859,6 +859,26 @@ Post one whole review in one call, exactly as GitLab's "Submit your review" does
 }
 ```
 
+### mr_claim
+
+<!-- mcp-lint: allow -->
+Claim an unowned MR or PR you authored for this signed-in chat agent. Only Board can replace or clear the owner.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "mrUrl": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "mrUrl"
+  ],
+  "additionalProperties": false
+}
+```
+
 ### mr_create
 
 <!-- mcp-lint: allow -->

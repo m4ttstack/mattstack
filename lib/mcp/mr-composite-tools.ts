@@ -105,7 +105,7 @@ export function normalizeBody(s: string): string {
   return s.replace(/\r\n?/g, "\n").split("\n").map((l) => l.replace(/[ \t]+$/, "")).join("\n").trim();
 }
 
-export async function selfUsername(deps: MrCompositeDeps, identity: string): Promise<{ ok: true; username: string } | { ok: false; error: string }> {
+export async function selfUsername(deps: Pick<MrCompositeDeps, "command">, identity: string): Promise<{ ok: true; username: string } | { ok: false; error: string }> {
   if (githubProjectOf(identity)) {
     const r = await deps.command<Commands["forge:self"]["data"]>("forge:self", { repoName: identity }, { timeoutMs: READ_TIMEOUT_MS });
     if (!r.ok || !r.data) return { ok: false, error: explainError(r.error ?? "reading the token's login failed") };
