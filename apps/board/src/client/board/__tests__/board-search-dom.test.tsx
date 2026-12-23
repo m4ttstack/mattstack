@@ -321,6 +321,16 @@ test('search preserves an open note draft and never steals focus back from the f
     )!.set!.call(box(), 'unfinished');
     box()!.dispatchEvent(new Event('input', { bubbles: true }));
   });
+  // A refresh can move the editor out of its stack while the user types.
+  const original = box();
+  snapshot.mrs = [noted, outside];
+  await click('[aria-label="refresh now"]');
+  expect(box() === original).toBe(false);
+  expect(box()?.value).toBe('unfinished');
+  expect(document.activeElement === box()).toBe(true);
+  snapshot.mrs = [parent, noted, outside];
+  await click('[aria-label="refresh now"]');
+  expect(document.activeElement === box()).toBe(true);
   field().focus();
   const editor = box();
   await type('demo');

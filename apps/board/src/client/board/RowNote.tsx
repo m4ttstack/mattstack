@@ -6,6 +6,7 @@ import { ago } from './format.ts';
 import { LinkGlyph } from './icons.tsx';
 import { mrRef } from './MrLinks.tsx';
 import { splitNoteLinks } from './note-links.ts';
+import { TYPING } from './sheet-keys.ts';
 
 const STALE_AFTER_MS = 7 * 24 * 3600_000;
 
@@ -28,16 +29,15 @@ export function RowNote({
   const [text, setText] = useState(note);
   const ref = useAutoGrowTextarea([editing, text]);
   const draft = ctx.noteDraft;
-  // Only an explicit open takes focus. Coming back from a filter restores
-  // the draft (even an empty one) and leaves the caret in the search field.
   useEffect(() => {
     if (!editing) return;
-    if (draft?.current !== undefined) {
-      setText(draft.current);
+    const restored = draft?.current;
+    setText(restored ?? note);
+    if (draft && restored === undefined) draft.current = note;
+    // A refresh can remount the editor in a new group. Resume editing
+    // unless search or another text field already owns the keyboard.
+    if (restored !== undefined && document.activeElement?.closest(TYPING))
       return;
-    }
-    if (draft) draft.current = note;
-    setText(note);
     const el = ref.current;
     if (!el) return;
     el.focus();
