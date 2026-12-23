@@ -49,7 +49,7 @@ function canonicalLink(value: string) {
     const path = url.pathname
       .replace(/\/+$/, '')
       .replace(/(\/-\/merge_requests\/\d+)\/(?:diffs|commits|pipelines)$/, '$1')
-      .replace(/(\/pull\/\d+)\/(?:files|commits|checks)$/, '$1');
+      .replace(/(\/pull\/\d+)\/(?:files|changes|commits|checks)$/, '$1');
     return url.origin + path;
   } catch {
     return;

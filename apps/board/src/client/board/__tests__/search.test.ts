@@ -105,6 +105,7 @@ test('whole URLs distinguish projects, forge references and complete issue IDs',
   for (const query of [
     other.webUrl + '?query=hey',
     other.webUrl + '/files#diff-7',
+    other.webUrl + '/changes#diff-7',
     other.webUrl + '/commits',
     other.webUrl + '/checks',
     '#187',
