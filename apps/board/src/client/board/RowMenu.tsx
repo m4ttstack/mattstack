@@ -7,6 +7,7 @@ import { isOwnMr } from '../../view.ts';
 import { postAction, type ActionResult } from '../api.ts';
 import type { BoardMRWithReview, RowMenuState } from '../types.ts';
 import { ActionMenu } from './ActionMenu.tsx';
+import { joinBullet } from './bullet.ts';
 import { useFlockMenu } from './flock-menu-cache.ts';
 import { mrRef } from './MrLinks.tsx';
 import {
@@ -27,7 +28,7 @@ export function ownerEntry(choices: Owner[], owner: Owner | null): MenuEntry {
   if (owner) options.push({ value: 'clear', label: 'Clear owner', hint: '' });
   return {
     key: 'mr-owner',
-    label: owner ? 'Owner · ' + owner.name : 'Assign owner',
+    label: owner ? joinBullet(['Owner', owner.name]) : 'Assign owner',
     glyph: { kind: 'menu', name: 'people' },
     section: 'agent',
     ...(options.length

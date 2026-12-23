@@ -1154,7 +1154,7 @@ describe('rowStatus: respond lane', () => {
         );
         expect(line).toMatchObject({
           word: 'consulting with owner…',
-          detail: detail + ' · responding to John (round 2)',
+          detail: detail + ' • responding to John (round 2)',
           spin: true,
         });
         expect(line!.verbs.map(v => v.kind)).toEqual(['focus', 'proceed']);

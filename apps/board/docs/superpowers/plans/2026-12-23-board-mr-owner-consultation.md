@@ -204,9 +204,9 @@ expect(staleBypass.status).toBe(409) Add an internal read operation to respond-s
 
 ```ts
 expect(line.word).toBe("consulting with owner…")
-expect(line.detail).toBe("Remy acknowledged · responding to John (round 2)")
+expect(line.detail).toBe("Remy acknowledged • responding to John (round 2)")
 expect(line.spin).toBe(true)
-expect(postGate.queryByText(/Owner ·/)).toBeNull()
+expect(postGate.queryByText(/Owner •/)).toBeNull()
 ```
 
 - [ ] **2. Run** `bun test --preload ./apps/board/test-setup.ts apps/board/src/client/board/__tests__/row-status.test.ts && bun test --preload ./apps/board/test-setup.ts apps/board/src/client/board/__tests__/status-line-dom.test.tsx && bun test --preload ./apps/board/test-setup.ts apps/board/src/client/board/__tests__/row-menu-owner-dom.test.tsx && bun test --preload ./apps/board/test-setup.ts apps/board/src/client/board/__tests__/respond-sheet-dom.test.tsx`. Confirm the new case fails on the missing behavior.

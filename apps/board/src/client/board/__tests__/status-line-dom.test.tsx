@@ -894,7 +894,7 @@ test('no-doctor stop names the tree', async () => {
   );
 });
 test('consultation keeps the owner and round visible and bypass local', async () => {
-  const detail = 'Remy acknowledged · responding to Tom (round 2)';
+  const detail = 'Remy acknowledged • responding to Tom (round 2)';
   const status: RowStatus = {
     line: {
       tone: 'work',

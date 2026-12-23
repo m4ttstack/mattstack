@@ -40,7 +40,7 @@ test('gate summary prioritizes unresolved disagreements and never invents an own
     status: 'answered' as const,
     next: 'reconcile' as const,
   };
-  expect(ownerLine(answered, 2, 1)).toBe('Owner · Remy · 1 disagreement');
+  expect(ownerLine(answered, 2, 1)).toBe('Owner • Remy • 1 disagreement');
   expect(ownerLine({ ...answered, owner: undefined }, 0, 0)).toBeUndefined();
 });
 test('cleared or terminal responses retry failed retirements without retiring a replacement', async () => {

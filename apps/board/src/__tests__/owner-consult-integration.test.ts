@@ -78,7 +78,7 @@ test('a bypassed plan keeps its report and owner snapshot across restart, late a
   db.close();
   const restarted = openStateDb(dbPath);
   const initial = gateOwner('g', restarted);
-  expect(initial).toBe('Owner · Remy · skipped by operator');
+  expect(initial).toBe('Owner • Remy • skipped by operator');
   expect(readReport('respond', mrUrl, restarted)).toBe('Independent draft');
   const next: Projection = {
     ...projection,
@@ -99,7 +99,7 @@ test('a bypassed plan keeps its report and owner snapshot across restart, late a
   expect(gateOwner('g', restarted)).toBe(initial);
   freezeOwner(responseId, 'revision', restarted);
   expect(gateOwner('revision', restarted)).toBe(
-    'Owner · Remy · 1 recommendation changed'
+    'Owner • Remy • 1 recommendation changed'
   );
   restarted.close();
 });

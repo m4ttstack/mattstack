@@ -146,9 +146,9 @@ the owner from the reviewer and keeps the response round when shown.
 
 | Phase | Headline | Example detail |
 | --- | --- | --- |
-| `resuming` | consulting with owner… | Resuming Remy · responding to John (round 2) |
-| `sent` | consulting with owner… | Waiting for Remy · responding to John (round 2) |
-| `acknowledged` | consulting with owner… | Remy acknowledged · responding to John (round 2) |
+| `resuming` | consulting with owner… | Resuming Remy • responding to John (round 2) |
+| `sent` | consulting with owner… | Waiting for Remy • responding to John (round 2) |
+| `acknowledged` | consulting with owner… | Remy acknowledged • responding to John (round 2) |
 
 Omit the reviewer detail when the response covers everyone. Board reads
 the persisted consultation for this response attempt and revision. rt
@@ -166,8 +166,8 @@ the waiting state. An MR without an owner keeps its usual row throughout.
 Keep the gate schema, questions, answer payload and protocol unchanged.
 Board stores the consultation outcome with the response and associates a
 snapshot with the specific plan gate. In the decision context card show
-one short line, for example **Owner · Remy · 2 recommendations changed**
-or **Owner · Remy · 1 disagreement**. Other outcomes include agreed,
+one short line, for example **Owner • Remy • 2 recommendations changed**
+or **Owner • Remy • 1 disagreement**. Other outcomes include agreed,
 unavailable, resume failed and skipped by operator. Omit the line when
 there was no owner. Keep the full conversation in chat. Gate 2 is unchanged.
 

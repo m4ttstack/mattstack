@@ -8,6 +8,7 @@ import {
   type Registration,
   type ReviewScope,
 } from '@mattstack/rt-client';
+import { joinBullet } from './client/board/bullet.ts';
 import {
   deleteKvValue,
   getKvValue,
@@ -56,7 +57,7 @@ export function ownerLine(
               (changes === 1 ? '' : 's') +
               ' changed'
             : 'agreed';
-  return 'Owner · ' + result.owner + ' · ' + label;
+  return joinBullet(['Owner', result.owner, label]);
 }
 
 export function freezeOwner(responseId: string, gateId: string, db: Database) {

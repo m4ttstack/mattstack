@@ -258,6 +258,10 @@ small-hue bar, signed off by Matt 2026-10-21
 
 ## Type
 
+- Separate inline text with a bullet (`•`, U+2022) and one space on each
+  side, as in `Owner • Remy • agreed`. Never use the thin middle dot
+  (`·`, U+00B7) as a UI delimiter. Board uses `joinBullet` for strings
+  and `Sep` or `withSeps` between React elements.
 - Weights follow chat's: 400 body, 500 for emphasis inside a line (a
   name, a ticket key, a cost, a label, a table head), 600 for a heading or
   title (page, card, dialog). Nothing takes 700, and control labels are

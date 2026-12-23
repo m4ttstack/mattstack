@@ -21,6 +21,7 @@ import type {
   DraftInfo,
   ReviewStatus,
 } from '../types.ts';
+import { joinBullet } from './bullet.ts';
 import {
   activeReviewers,
   ago,
@@ -735,7 +736,7 @@ function respondLine(
       tone: 'work',
       word: 'consulting with owner…',
       spin: true,
-      detail: who ? progress + ' · responding to ' + who : progress,
+      detail: joinBullet([progress, who && 'responding to ' + who]),
       verbs: [
         { kind: 'focus', label: 'focus', domain: 'respond' },
         {
