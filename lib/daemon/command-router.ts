@@ -11,6 +11,7 @@ import type { Handler, HandlerContext, HandlerMap, TypedHandlers } from "./handl
 import { createCacheHandlers }     from "./handlers/cache.ts";
 import { createHooksHandlers }     from "./handlers/hooks.ts";
 import { createStatusHandlers }    from "./handlers/status.ts";
+import { consultHandlers } from "./handlers/mr-consult.ts";
 import { callerResolver, ownerHandlers } from "./handlers/mr-owner.ts";
 import { createMRHandlers }        from "./handlers/mr.ts";
 import { createWorktreeHandlers, type WorktreeHandlerOpts } from "./handlers/worktree.ts";
@@ -343,6 +344,8 @@ export function buildRoutedHandlers(opts: {
     claims: opts.bgClaims,
     lifecycle: opts.herdLifecycle,
   });
+  const mr = createMRHandlers({ repoIndex: ctx.repoIndex, cache: ctx.cache, log: ctx.log }, broadcast);
+  const discussions = createDiscussionHandlers({ repoIndex: ctx.repoIndex, cache: ctx.cache }, broadcast);
   const handlers: TypedHandlers & HandlerMap = {
     ...createCacheHandlers({ cache: ctx.cache, refreshCache: ctx.refreshCache }),
     ...createHooksHandlers({
@@ -355,11 +358,12 @@ export function buildRoutedHandlers(opts: {
       repoIndex: ctx.repoIndex, watchedConfigs: ctx.watchedConfigs, cache: ctx.cache, portCacheRef: ctx.portCacheRef,
       refreshStatusRef: ctx.refreshStatusRef, log: ctx.log, setLogLevel: ctx.setLogLevel, getLogLevel: ctx.getLogLevel,
     }),
-    ...createMRHandlers({ repoIndex: ctx.repoIndex, cache: ctx.cache, log: ctx.log }, broadcast),
+    ...mr,
+    ...consultHandlers(opts.stateDb, mr["mr:get"], discussions["discussions:refresh"]),
     ...worktreeHandlers,
     "worktree:sync": worktreeSync,
     ...worktreeTriageHandlers,
-    ...createDiscussionHandlers({ repoIndex: ctx.repoIndex, cache: ctx.cache }, broadcast),
+    ...discussions,
     ...createMrUploadHandlers({ repoIndex: ctx.repoIndex, log: ctx.log }),
     ...createSystemProcessHandlers(systemProcessScanner, { portCacheRef: ctx.portCacheRef, cache: ctx.cache }),
     ...createSdmHandlers({ log: ctx.log }),
