@@ -604,21 +604,18 @@ export function Board() {
   const [commentsFor, setCommentsFor] = useState<BoardMR | null>(null);
   const comments = useLingering(commentsFor);
   const { toasts, addToast, startToast } = useToasts();
-  async function ownerAction(
-    mr: BoardMRWithReview,
-    action: 'owner' | 'proceed',
-    fields: Record<string, unknown>
-  ) {
-    const result = await postAction('/respond/' + action, {
+  async function setOwner(mr: BoardMRWithReview, handle: string | null) {
+    const result = await postAction('/respond/owner', {
       mrUrl: mr.webUrl,
       iid: mr.iid,
-      ...fields,
+      handle,
+      version: mr.consult?.version,
     });
     if (!result.ok)
       addToast(
         result.status === 409
-          ? 'The response or owner changed. Refreshing Board.'
-          : 'Could not update MR consultation'
+          ? 'The owner changed. Refreshing Board.'
+          : 'Could not update MR owner'
       );
     void load();
   }
@@ -1908,11 +1905,6 @@ export function Board() {
     onResumeReview: handleResumeReview,
     onRedo: handleRedo,
     onFocusPane: handleFocusPane,
-    onProceedConsult: mr =>
-      void ownerAction(mr, 'proceed', {
-        responseId: mr.respond?.responseId,
-        consultationId: mr.consult?.result?.consultationId,
-      }),
     onLaunch: handleLaunch,
     onReReview: handleReReview,
     onRespond: handleRespond,
@@ -2472,12 +2464,7 @@ export function Board() {
               <RowMenu
                 menu={rowMenu}
                 env={actionEnv}
-                onOwner={(mr, handle) =>
-                  void ownerAction(mr, 'owner', {
-                    handle,
-                    version: mr.consult?.version,
-                  })
-                }
+                onOwner={setOwner}
                 onRun={runRowAction}
                 onClose={() => setRowMenu(null)}
               />

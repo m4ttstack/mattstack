@@ -62,7 +62,7 @@ test('a blocked startup is bounded', async () => {
   ).rejects.toThrow('resume_failed');
   db.close();
 }, 200);
-test('bypassing one MR during launch leaves the second waiting for its own owner', async () => {
+test('retiring one MR during launch leaves the second waiting for its own owner', async () => {
   const db = openStateDb(':memory:');
   const owner = signIn({ sessionId: 'bound' }, db)!;
   let live = false,

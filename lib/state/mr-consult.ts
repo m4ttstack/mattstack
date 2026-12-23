@@ -31,7 +31,6 @@ export interface Response extends Attempt {
   active: boolean;
   round?: number;
   scope?: ReviewScope;
-  bypass?: boolean;
   request?: Request;
 }
 

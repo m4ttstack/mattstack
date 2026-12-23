@@ -101,7 +101,7 @@ export function consultHandlers(
     const mismatch = stale(current, live, current.request?.result.consultationId ?? crypto.randomUUID());
     if (mismatch) return mismatch;
     let sender: string | undefined;
-    if (!current.bypass && input.rows.length && readOwner(a.key, db).owner) {
+    if (input.rows.length && readOwner(a.key, db).owner) {
       try {
         sender = (await deps.ensureCaller(caller, true)).handle;
       } catch {
@@ -280,26 +280,6 @@ export function consultHandlers(
       ex.answer(id, caller.sessionId, reply);
       void wake(id);
       return { accepted: true };
-    }),
-    'consult:proceed': command(({ responseId, consultationId: id }: Payload<'consult:proceed'>) => {
-      const a = ex.response(id);
-      if (a.responseId !== responseId) throw Error('Mismatched response');
-      const r = ex.current(id);
-      const result: ConsultResult = {
-        status: 'skipped',
-        next: 'continue',
-        reason: 'operator_bypass',
-        consultationId: id,
-        owner: r.result.owner,
-      };
-      store.save({
-        ...a,
-        bypass: true,
-        request: { ...r, result, wake: true, event: r.event + 1 },
-      });
-      changed();
-      void wake(id);
-      return result;
     }),
   };
   return { handlers, sweep };

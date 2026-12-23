@@ -3596,8 +3596,7 @@ const httpServer = Bun.serve({
           headers: { 'content-type': 'application/json' },
         });
       }
-      case '/respond/owner':
-      case '/respond/proceed': {
+      case '/respond/owner': {
         if (req.method !== 'POST')
           return new Response('method not allowed', { status: 405 });
         if (!isLocalRequest(req, server) || !fromOperatorPage(req))
@@ -3617,7 +3616,7 @@ const httpServer = Bun.serve({
         const denied = requireOwnMr(mr);
         if (denied) return denied;
         const key = responseKey(mr);
-        if (pathname === '/respond/owner' && body.list === true) {
+        if (body.list === true) {
           const buddies = await chatBuddies();
           if (!buddies.ok)
             return new Response('Chat unavailable', { status: 503 });
@@ -3633,33 +3632,17 @@ const httpServer = Bun.serve({
         }
         const [p] = await projections([key]);
         if (!p) return new Response('Ownership unavailable', { status: 503 });
-        if (pathname === '/respond/proceed') {
-          if (
-            !p.responseId ||
-            p.responseId !== body.responseId ||
-            p.result?.status !== 'waiting' ||
-            p.result.consultationId !== body.consultationId ||
-            readRespondStates().get(parsed.mrUrl)?.responseId !== p.responseId
-          )
-            return new Response('Response changed', { status: 409 });
-          const res = await rtCommand('consult:proceed', {
-            responseId: p.responseId,
-            consultationId: p.result.consultationId,
-          });
-          if (!res.ok) return new Response(res.error, { status: 409 });
-        } else {
-          if (
-            body.version !== p.version ||
-            !(typeof body.handle === 'string' || body.handle === null)
-          )
-            return new Response('Owner changed', { status: 409 });
-          const res = await rtCommand('mr-owner:set', {
-            key,
-            version: p.version,
-            handle: body.handle,
-          });
-          if (!res.ok) return new Response(res.error, { status: 409 });
-        }
+        if (
+          body.version !== p.version ||
+          !(typeof body.handle === 'string' || body.handle === null)
+        )
+          return new Response('Owner changed', { status: 409 });
+        const res = await rtCommand('mr-owner:set', {
+          key,
+          version: p.version,
+          handle: body.handle,
+        });
+        if (!res.ok) return new Response(res.error, { status: 409 });
         sseNudge();
         return Response.json({ ok: true });
       }

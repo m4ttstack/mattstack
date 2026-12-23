@@ -50,7 +50,6 @@ export interface ConsultCommands {
     payload: { caller: Caller; input: { consultationId: string; reply: OwnerReply } };
     data: { accepted: boolean };
   };
-  'consult:proceed': { payload: { responseId: string; consultationId: string }; data: ConsultResult };
   'consult:register': { payload: Registration; data: Attempt };
   'consult:retire': { payload: { responseId: string }; data: boolean };
   'consult:scope': { payload: { responseId: string; round: number }; data: ReviewScope };
@@ -84,7 +83,7 @@ export type ConsultFailure =
 export type ConsultResult = { consultationId: string; owner?: string } & (
   | { status: 'waiting'; next: 'wait'; phase: 'sent' | 'resuming' | 'acknowledged' }
   | { status: 'answered'; next: 'reconcile'; reply: OwnerReply }
-  | { status: 'skipped'; next: 'continue'; reason: 'no_owner' | 'no_feedback' | 'operator_bypass' }
+  | { status: 'skipped'; next: 'continue'; reason: 'no_owner' | 'no_feedback' }
   | { status: 'failed'; next: 'continue'; reason: ConsultFailure; explanation: string }
   | { status: 'stale'; next: 'reassess'; reason: 'head_changed' | 'feedback_changed' }
 );

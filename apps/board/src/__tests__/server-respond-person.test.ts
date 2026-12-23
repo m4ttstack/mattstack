@@ -287,8 +287,7 @@ const daemon = Bun.serve({
               },
             }
       );
-    if (cmd === 'consult:proceed' || cmd === 'mr-owner:set')
-      return Response.json({ ok: true });
+    if (cmd === 'mr-owner:set') return Response.json({ ok: true });
     if (cmd === 'consult:register')
       return Response.json(
         (body as { responseId: string }).responseId === 'pending'
@@ -482,20 +481,7 @@ test('operator actions reject stale references and resume recovers the pending c
   expect((await action('owner', { version: 0, handle: null })).status).toBe(
     409
   );
-  expect(
-    (await action('proceed', { responseId, consultationId: 'old' })).status
-  ).toBe(409);
-  expect(
-    (await action('proceed', { responseId: 'old', consultationId: 'C' })).status
-  ).toBe(409);
-  expect(
-    daemonSeen.filter(
-      x => x.cmd === 'consult:proceed' || x.cmd === 'mr-owner:set'
-    )
-  ).toHaveLength(0);
-  expect(
-    (await action('proceed', { responseId, consultationId: 'C' })).status
-  ).toBe(200);
+  expect(daemonSeen.filter(x => x.cmd === 'mr-owner:set')).toHaveLength(0);
   expect((await action('owner', { version: 1, handle: null })).status).toBe(
     200
   );

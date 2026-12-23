@@ -1157,7 +1157,7 @@ describe('rowStatus: respond lane', () => {
           detail: detail + ' • responding to John (round 2)',
           spin: true,
         });
-        expect(line!.verbs.map(v => v.kind)).toEqual(['focus', 'proceed']);
+        expect(line!.verbs.map(v => v.kind)).toEqual(['focus']);
       }
     );
   }

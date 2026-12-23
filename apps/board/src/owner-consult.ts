@@ -46,9 +46,7 @@ export function ownerLine(
         ? 'resume failed'
         : 'unavailable'
       : result.status === 'skipped'
-        ? result.reason === 'operator_bypass'
-          ? 'skipped by operator'
-          : 'skipped'
+        ? 'skipped'
         : disputes
           ? disputes + ' disagreement' + (disputes === 1 ? '' : 's')
           : changes

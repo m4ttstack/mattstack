@@ -1456,7 +1456,7 @@ export const COMMAND_NAMES: readonly CommandName[] = [
   "mr:note-update",
   "mr:review-submit",
   "mr:action",
-  "consult:begin", "consult:open", "consult:reply", "consult:proceed",
+  "consult:begin", "consult:open", "consult:reply",
   "consult:register", "consult:retire", "consult:scope", "consult:project",
   "mr-owner:get", "mr-owner:claim", "mr-owner:set",
   "mr:create",

@@ -28,7 +28,8 @@ async function fixture(drop = false) {
     db
   );
   setOwner(key, { handle: owner.handle, name: owner.name }, 0, db);
-  const wakes: string[] = [], attempted:unknown[]=[];
+  const wakes: string[] = [],
+    attempted: unknown[] = [];
   const hold = Promise.withResolvers<void>();
   let offline = false;
   const forged = { sha: 'h', author: { username: 'me' } };
@@ -54,7 +55,7 @@ async function fixture(drop = false) {
         await hold.promise;
         return { ok: true, data: { reachable: true } };
       },
-      'inbox:ring': async ({ text,deliveryId }) => {
+      'inbox:ring': async ({ text, deliveryId }) => {
         attempted.push(deliveryId);
         if (drop) {
           drop = false;
@@ -79,9 +80,15 @@ async function fixture(drop = false) {
   if (!start.ok) throw Error(start.error);
   return {
     h,
-    wakes,attempted,
+    wakes,
+    attempted,
     hold,
     sweep: service.sweep,
+    unavailable: async () => {
+      signOut('b', Date.now(), db);
+      hold.resolve();
+      await service.sweep();
+    },
     db,
     key,
     disconnect: () => {
@@ -93,17 +100,18 @@ async function fixture(drop = false) {
     consultationId: start.data.consultationId,
   };
 }
-test('bypass wakes once even during a blocked probe and rejects a late owner', async () => {
-  const { h, wakes, hold, caller, input, consultationId } = await fixture();
+test('owner sign-out wakes once during a blocked probe and rejects a late owner', async () => {
+  const { h, wakes, unavailable, caller, input, consultationId } = await fixture();
   expect(await h['consult:begin']({ caller, input })).toMatchObject({
     data: { consultationId, next: 'wait' },
   });
-  expect(await h['consult:proceed']({ responseId: 'run', consultationId })).toMatchObject({
-    data: { reason: 'operator_bypass' },
-  });
-  await Bun.sleep(5);
+  await unavailable();
   expect(wakes).toHaveLength(1);
-  hold.resolve();
+  expect(JSON.parse(wakes[0]!)).toMatchObject({
+    consultationId,
+    next: 'continue',
+    reason: 'owner_signed_out',
+  });
   expect(
     (
       await h['consult:reply']({
@@ -123,31 +131,28 @@ test('head movement during a wait returns reassess and never releases stale reco
   });
   hold.resolve();
 });
-test('a read outage during bypass wakes triage rather than silently continuing', async () => {
-  const { h, wakes, hold, disconnect, consultationId } = await fixture();
+test('a read outage after sign-out wakes triage instead of silently continuing', async () => {
+  const { wakes, unavailable, disconnect, consultationId } = await fixture();
   disconnect();
-  await h['consult:proceed']({ responseId: 'run', consultationId });
-  await Bun.sleep(5);
+  await unavailable();
   expect(JSON.parse(wakes[0]!)).toMatchObject({ consultationId, error: 'triage_read_failed' });
-  hold.resolve();
 });
 test('a dropped push is retried once by the next sweep', async () => {
-  const { h, wakes, hold, sweep, consultationId,attempted } = await fixture(true);
-  await h['consult:proceed']({ responseId: 'run', consultationId });
-  await Bun.sleep(5);
-  hold.resolve();
+  const { wakes, unavailable, sweep, consultationId, attempted } = await fixture(true);
+  await unavailable();
   await sweep();
   await sweep();
   expect(wakes).toHaveLength(1);
-  expect(attempted).toEqual([consultationId,consultationId]);
+  expect(attempted).toEqual([consultationId, consultationId]);
 });
-test('an explicit read after a lost receipt consumes the pending result',async()=>{
- const {h,hold,caller,consultationId,sweep,wakes}=await fixture(true);
- await h['consult:proceed']({responseId:'run',consultationId});
- await Bun.sleep(5);
- expect(await h['consult:begin']({caller,input:{consultationId}})).toMatchObject({data:{reason:'operator_bypass'}});
- hold.resolve();await sweep();
- expect(wakes).toHaveLength(0);
+test('an explicit read after a lost receipt consumes the pending result', async () => {
+  const { h, unavailable, caller, consultationId, sweep, wakes } = await fixture(true);
+  await unavailable();
+  expect(await h['consult:begin']({ caller, input: { consultationId } })).toMatchObject({
+    data: { reason: 'owner_signed_out' },
+  });
+  await sweep();
+  expect(wakes).toHaveLength(0);
 });
 test('a partial follow-up reroutes the complete original assessment on replacement', async () => {
   const f = await scenario();
@@ -185,7 +190,7 @@ test('a partial follow-up reroutes the complete original assessment on replaceme
 
 for (const host of ['github.com', 'gitlab.com'])
   test(
-    host + ' keeps simultaneous MRs, restart, bypass, late answers and empty refresh isolated',
+    host + ' keeps simultaneous MRs, restart, retirement, late answers and empty refresh isolated',
     async () => {
       const f = await scenario(host);
       const [a, b] = await Promise.all([f.register(1), f.register(2)]);
@@ -204,28 +209,23 @@ for (const host of ['github.com', 'gitlab.com'])
       const keys = [a.key, b.key];
       const caller = f.recipient;
       const reply = { agreeAll: true };
-      f.dropNext();
-      expect(await h['consult:proceed']({ ...a.ref, responseId: a.input.responseId })).toMatchObject({
-        data: { next: 'continue' },
-      });
-      await service.sweep();
+      expect(await h['consult:retire']({ responseId: a.input.responseId })).toMatchObject({ data: true });
       await service.sweep();
       const snapshot = await h['consult:project']({ keys });
-      expect(snapshot).toMatchObject({
-        data: [{ result: { reason: 'operator_bypass' } }, { result: { phase: 'acknowledged' } }],
-      });
+      if (!snapshot.ok) throw Error(snapshot.error);
+      expect(snapshot.data[0]!.result).toBeUndefined();
+      expect(snapshot.data[1]!.result).toMatchObject({ phase: 'acknowledged' });
       expect(await h['consult:reply']({ caller, input: { ...a.ref, reply } })).toMatchObject({
         data: { accepted: false },
       });
       expect(await h['consult:project']({ keys })).toEqual(snapshot);
+      f.dropNext();
       expect(await h['consult:reply']({ caller, input: { ...b.ref, reply } })).toMatchObject({
         data: { accepted: true },
       });
       await service.sweep();
-      expect(f.wakes.map(w => JSON.parse(w).consultationId)).toEqual([
-        a.ref.consultationId,
-        b.ref.consultationId,
-      ]);
+      await service.sweep();
+      expect(f.wakes.map(w => JSON.parse(w).consultationId)).toEqual([b.ref.consultationId]);
       expect(JSON.stringify(await h['consult:project']({ keys }))).not.toContain('agreeAll');
       signOut('owner', Date.now(), f.db);
       const signedOut = await f.register(4);

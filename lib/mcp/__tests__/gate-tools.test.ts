@@ -1265,7 +1265,7 @@ describe("gate_record", () => {
     if (!posted.ok) throw Error(posted.error);
     expect(writes).toEqual(["Reconciled draft"]);
     await restarted.sweep();
-    // The next revision is bypassed. The owner's response remains private.
+    // A late answer after retirement stays private and cannot alter the first plan.
     const revised = await h["consult:scope"]({responseId:registration.responseId,round:2});
     if(!revised.ok)throw Error(revised.error);
     const repeat=await h["consult:begin"]({caller:f.caller,input:{...input,revision:revised.data.revision}});
@@ -1273,14 +1273,9 @@ describe("gate_record", () => {
     await restarted.sweep();
     const consultationId=repeat.data.consultationId;
     expect((await h["consult:open"]({caller:f.recipient,input:{consultationId}})).ok).toBe(true);
-    expect((await h["consult:proceed"]({responseId:registration.responseId,consultationId})).ok).toBe(true);
+    expect((await h["consult:retire"]({responseId:registration.responseId})).ok).toBe(true);
     await restarted.sweep();
-    await recordOutcome(registration.key,registration.responseId,consultationId,0,0,board,project);
-    freezeOwner(registration.responseId,"second",board);
-    const atOpen=gateOwner("second",board);
-    expect(atOpen).toContain("skipped by operator");
     expect(await h["consult:reply"]({caller:f.recipient,input:{consultationId,reply}})).toMatchObject({data:{accepted:false}});
-    expect(gateOwner("second",board)).toBe(atOpen);
     expect(gateOwner("plan",board)).toBe(frozen);
     expect(writes).toEqual(["Reconciled draft"]);
     board.close();

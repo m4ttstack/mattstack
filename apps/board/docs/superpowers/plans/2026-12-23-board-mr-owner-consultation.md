@@ -24,13 +24,13 @@
 2. A fork sharing a pane or a recycled display name cannot get another owner's review text (tasks 1 and 5).
 3. A crash between a DM write and delivery, or between opening and acknowledging, cannot duplicate a notification (task 4).
 4. Two MRs owned by one closed session need one resume and two distinct replies (task 5).
-5. A late answer after a bypass or a subsequent launch cannot affect a visible gate, its drafts or the next response (tasks 6, 8 and 9).
+5. A late answer after retirement or a subsequent launch cannot affect a visible gate, its drafts or the next response (tasks 6, 8 and 9).
 
 ---
 
 ## File map and order
 
-Tasks 1 and 2 establish ownership. Tasks 3 to 6 provide one consultation service. Tasks 7 and 8 integrate Board. Task 9 connects the skill graphs and task 10 exercises the complete flow. Keep consultation dispatch inactive until the operator has the bypass action. One plan keeps these dependent contracts together.
+Tasks 1 and 2 establish ownership. Tasks 3 to 6 provide one consultation service. Tasks 7 and 8 integrate Board. Task 9 connects the skill graphs and task 10 exercises the complete flow. One plan keeps these dependent contracts together.
 
 **New modules by responsibility**
 
@@ -157,20 +157,20 @@ expect(busyAfterOneDay.next).toBe("wait") When another session takes over the id
 
 **Files:** Create `lib/mcp/consult-tools.ts`. Modify `lib/mcp/{tools,__tests__/tools.test}.ts`, `lib/daemon/consult/{scope,exchange,recovery}.ts`, `lib/daemon/handlers/mr-consult.ts`, rt-client commands and the plugin reference.
 
-**Interfaces:** Expose `consult_with_owner(Assessment | {consultationId}): ConsultResult`, `consult_open({consultationId}): Assessment` and `consult_reply({consultationId, reply: OwnerReply}): {accepted:boolean}`. Add operator-only bypass(responseId, consultationId) and owner-change handling.
+**Interfaces:** Expose `consult_with_owner(Assessment | {consultationId}): ConsultResult`, `consult_open({consultationId}): Assessment` and `consult_reply({consultationId, reply: OwnerReply}): {accepted:boolean}`. Handle owner changes.
 
-- [ ] **1. Write the failing case** in `lib/mcp/__tests__/consult-tools.test.ts` for operator bypass wins a race and an old ID cannot wake a new launch.
+- [ ] **1. Write the failing case** in `lib/mcp/__tests__/consult-tools.test.ts` to verify that retirement wins a race and an old ID cannot wake a new launch.
 
 ```ts
 expect(started.next).toBe("wait")
 expect(repeated.consultationId).toBe(started.consultationId)
-expect(bypassed.reason).toBe("operator_bypass")
+expect(retired.data).toBe(true)
 expect(lateReply.wakes).toBe(0)
 expect(headMoved.next).toBe("reassess") Define delivery_failed for a request that could not be durably routed. Pending for a reachable busy owner carries no time limit. Keep failed freshness reads on the triage error path rather than returning continue.
 ```
 
 - [ ] **2. Run** `bun test lib/mcp/__tests__/consult-tools.test.ts && bun test lib/mcp/__tests__/tools.test.ts`. Confirm the new case fails on the missing behavior.
-- [ ] **3. Implement.** Validate strict schemas and derive the caller from the current session. Reject injected target, prompt and session fields. Persist before returning, run recovery asynchronously, publish minimal mr-consult/changed events and push typed results to the bound responder inbox. Do not send two wakes for a chat DM and a tool result. Use one conditional state transition per revision. On reassignment retire the request and route to the new owner, on removal continue. Honor bypass until a fresh launch. Check head and scoped feedback before releasing a waiting result, with triage errors on failed reads. Preserve late chat history without applying it. Test every status/next pair, edited and resolved notes, lost pushes, wrong caller, supersession and repeat follow-up.
+- [ ] **3. Implement.** Validate strict schemas and derive the caller from the current session. Reject injected target, prompt and session fields. Persist before returning, run recovery asynchronously, publish minimal mr-consult/changed events and push typed results to the bound responder inbox. Do not send two wakes for a chat DM and a tool result. Use one conditional state transition per revision. On reassignment retire the request and route to the new owner, on removal continue. Check head and scoped feedback before releasing a waiting result, with triage errors on failed reads. Preserve late chat history without applying it. Test every status/next pair, edited and resolved notes, lost pushes, wrong caller, supersession and repeat follow-up.
 - [ ] **4. Rerun the step 2 command.** Expect zero failures after rebuilding with `bun run --filter @mattstack/rt-client build`.
 - [ ] **5. Stage only these files**, run `git diff --cached --check` and commit with `git commit -m "rt: expose owner consultation tools and typed wakeups"`.
 
@@ -178,7 +178,7 @@ expect(headMoved.next).toBe("reassess") Define delivery_failed for a request tha
 
 **Files:** Under `apps/board/src/` create `owner-consult.ts`. Modify `server.ts` (/respond, snapshot and relay), `respond-state.ts`, `herdr.ts`, `reopen-launch.ts`, `client/{types,api}.ts`, `gates/verbs.ts`, `../bin/respond-status.ts`, `../skills-src/respond/SKILL.md` and regenerated `../skills/respond/`.
 
-**Interfaces:** Use tasks 3 and 6. Produce attachConsultations(rows, projection) and operator POST actions /respond/owner and /respond/proceed. Store responseId on RespondState. Pass --response-id on fresh and resumed dispatches.
+**Interfaces:** Use tasks 3 and 6. Produce attachConsultations(rows, projection) and an operator POST action at /respond/owner. Store responseId on RespondState. Pass --response-id on fresh and resumed dispatches.
 
 - [ ] **1. Write the failing case** in `apps/board/src/__tests__/owner-consult.test.ts` for one fresh launch, duplicate focus, resume and restart.
 
@@ -186,7 +186,7 @@ expect(headMoved.next).toBe("reassess") Define delivery_failed for a request tha
 expect(resumed.responseId).toBe(first.responseId)
 expect(restarted.responseId).not.toBe(first.responseId)
 expect(focus.registrations).toBe(0)
-expect(staleBypass.status).toBe(409) Add an internal read operation to respond-status for the registered scope revision. Carry --response-id through respondFreshDispatchFields and respondResumeDispatchFields. Existing parked gates without this flag remain executable. An explicit Resume of an interrupted wait supplies the request ID to recover the result, including an answer received while the responder was closed.
+expect(staleOwnerEdit.status).toBe(409) Add an internal read operation to respond-status for the registered scope revision. Carry --response-id through respondFreshDispatchFields and respondResumeDispatchFields. Existing parked gates without this flag remain executable. An explicit Resume of an interrupted wait supplies the request ID to recover the result, including an answer received while the responder was closed.
 ```
 
 - [ ] **2. Run** `bun test --preload ./apps/board/test-setup.ts apps/board/src/__tests__/owner-consult.test.ts && bun test --preload ./apps/board/test-setup.ts apps/board/src/__tests__/server-respond-person.test.ts && bun test --preload ./apps/board/test-setup.ts apps/board/src/__tests__/herdr.test.ts`. Confirm the new case fails on the missing behavior.
@@ -198,7 +198,7 @@ expect(staleBypass.status).toBe(409) Add an internal read operation to respond-s
 
 **Files:** Under `apps/board/src/client/board/` modify `Board.tsx`, `RowMenu.tsx`, `row-status.ts`, `StatusLine.tsx`, `RespondSheet.tsx`, `RespondGateHeader.tsx` and `../types.ts`. Read `docs/apps/ui-authoring.md` and check installed component declarations first.
 
-**Interfaces:** Use task 7 projections. Produce a row-menu picker with assign, replace and clear, an in-flight proceed verb and a gate summary resolved by gateId.
+**Interfaces:** Use task 7 projections. Produce a row-menu picker with assign, replace and clear, and a gate summary resolved by gateId.
 
 - [ ] **1. Write the failing case** in `apps/board/src/client/board/__tests__/row-status.test.ts` for a named reviewer must not hide the consultation.
 
@@ -210,7 +210,7 @@ expect(postGate.queryByText(/Owner •/)).toBeNull()
 ```
 
 - [ ] **2. Run** `bun test --preload ./apps/board/test-setup.ts apps/board/src/client/board/__tests__/row-status.test.ts && bun test --preload ./apps/board/test-setup.ts apps/board/src/client/board/__tests__/status-line-dom.test.tsx && bun test --preload ./apps/board/test-setup.ts apps/board/src/client/board/__tests__/row-menu-owner-dom.test.tsx && bun test --preload ./apps/board/test-setup.ts apps/board/src/client/board/__tests__/respond-sheet-dom.test.tsx`. Confirm the new case fails on the missing behavior.
-- [ ] **3. Implement.** Override the normal working headline in respondLine after interruptions and resume failures. Keep Focus and add Proceed without consultation. Use Resuming Remy, Waiting for Remy and Remy acknowledged in the respective phases. Omit reviewer detail when absent. Clear the override on every exit. Show Resume for an interrupted responder. Put the immutable one-line summary in Gate 1's decision context only, preferring unresolved disagreements over changed counts. Hide it without an owner. Test all phases, operator actions, stale receipts and keyboard operation.
+- [ ] **3. Implement.** Override the normal working headline in respondLine after interruptions and resume failures. Keep Focus as the only consultation action. Use Resuming Remy, Waiting for Remy and Remy acknowledged in the respective phases. Omit reviewer detail when absent. Clear the override on every exit. Show Resume for an interrupted responder. Put the immutable one-line summary in Gate 1's decision context only, preferring unresolved disagreements over changed counts. Hide it without an owner. Test all phases, operator actions, stale receipts and keyboard operation.
 - [ ] **4. Rerun the step 2 command.** Expect zero failures.
 - [ ] **5. Stage only these files**, run `git diff --cached --check` and commit with `git commit -m "board: show MR ownership and live consultation progress"`.
 
@@ -230,7 +230,7 @@ expect(trace.gate2Offers).toEqual([]) Capture the scope token before dispatch. I
 ```
 
 - [ ] **2. Run** `bun test --preload ./apps/board/test-setup.ts apps/board/src/__tests__/respond-consult-flow.test.ts && bun test lib/mcp/__tests__/gate-tools.test.ts`. Confirm the new case fails on the missing behavior.
-- [ ] **3. Implement.** Keep dispatch_adjudicator independent. Route Board drafts through consult_owner before build_plan_open. Follow next literally, ending the waiting turn until push. On reconcile have fresh adjudication check disputed evidence and update rows, with at most one follow-up. Keep owner advice internal. Route generic and old hand-backs through the same tool after reviewer filtering. Reuse completed results. Refit changed hand-backs through gate_open with handBack, outPath and the original runDb and stage when present. Assert extra.gate-source.respond-plan, report and answers agree. Revise gets a new assessment. Answered resumes and standalone runs bypass consultation. Teach the owner to open immediately and reply once. Compile and check both graphs.
+- [ ] **3. Implement.** Keep dispatch_adjudicator independent. Route Board drafts through consult_owner before build_plan_open. Follow next literally, ending the waiting turn until push. On reconcile have fresh adjudication check disputed evidence and update rows, with at most one follow-up. Keep owner advice internal. Route generic and old hand-backs through the same tool after reviewer filtering. Reuse completed results. Refit changed hand-backs through gate_open with handBack, outPath and the original runDb and stage when present. Assert extra.gate-source.respond-plan, report and answers agree. Revise gets a new assessment. Answered resumes and standalone runs keep their existing paths. Teach the owner to open immediately and reply once. Compile and check both graphs.
 - [ ] **4. Rerun the step 2 command.** Expect zero failures.
 - [ ] **5. Stage only these files**, run `git diff --cached --check` and commit with `git commit -m "skills: consult the MR owner before fitting response plans"`.
 
@@ -250,7 +250,7 @@ expect(history.publicReplies).toEqual(["Reconciled draft"])
 ```
 
 - [ ] **2. Run** `bun test --preload ./apps/board/test-setup.ts apps/board/src/__tests__/owner-consult-integration.test.ts`. Confirm the new case fails on a restart between receipt and answer before connecting the full harness.
-- [ ] **3. Implement.** Run one fixture per forge with multiple MRs and reviewers. Cover an absent owner, recovery after closure, deliberate sign-out, a follow-up disagreement, a dropped wake restored by ID, a refresh to zero threads and bypass. Verify only human answers cause writes. Fix any discrepancies at their source, then run the release checks below.
+- [ ] **3. Implement.** Run one fixture per forge with multiple MRs and reviewers. Cover an absent owner, recovery after closure, deliberate sign-out, a follow-up disagreement, a dropped wake restored by ID, a refresh to zero threads and a late answer after retirement. Verify only human answers cause writes. Fix any discrepancies at their source, then run the release checks below.
 - [ ] **4. Rerun the step 2 command.** Expect zero failures.
 - [ ] **5. Stage only these files**, run `git diff --cached --check` and commit with `git commit -m "board: exercise owner consultation across restart and gate resume"`.
 
@@ -258,5 +258,5 @@ expect(history.publicReplies).toEqual(["Reconciled draft"])
 
 - [ ] Run `bun run board:typecheck`, `bun run board:build` and `bun run skills:check:board`. Expect clean exits and no skill drift. Check changed rt modules with `bun run typecheck`. Leave full suites to CI.
 - [ ] Run `bun scripts/ci/hold-edges.ts plugins/mattstack/attachments`. Reproduce the compiled graph, certify, strict MCP lint and reference comparison steps from the plugin job in `.github/workflows/checks.yml` in a scratch pack. Expect no invalid edges, dropped blocks, warnings or reference differences.
-- [ ] Run `bun run --cwd apps/board capture:compare`. Review the intentional changes before updating only relevant baselines. Inspect fixture Board on a raw localhost port at 1280px and a narrow width in both color schemes. Verify Focus, bypass, Resume and the summary without clipping or rearranging the existing gate. Save screenshots and record any checks that could not run.
+- [ ] Run `bun run --cwd apps/board capture:compare`. Review the intentional changes before updating only relevant baselines. Inspect fixture Board on a raw localhost port at 1280px and a narrow width in both color schemes. Verify Focus, Resume and the summary without clipping or rearranging the existing gate. Save screenshots and record any checks that could not run.
 - [ ] Review the branch diff against the spec, including all five Review Focus cases. Confirm generated artifacts match sources and no live state, unrelated changes or customer data were committed.

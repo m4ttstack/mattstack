@@ -488,7 +488,6 @@ export interface RowContext {
       (see the review sheet's and pane notice's "focus pane"), not a
       distinct endpoint. */
   onFocusPane: (mr: BoardMRWithReview, domain: GateDomain) => void;
-  onProceedConsult?: (mr: BoardMRWithReview) => void;
   onLaunch: (mr: BoardMR, note?: string, intent?: 'launch' | 'focus') => void;
   onReReview: (mr: BoardMR, note?: string) => void;
   onRespond: (

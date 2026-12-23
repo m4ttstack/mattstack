@@ -113,13 +113,7 @@ export function exchange(db: Database, store: AttemptStore, effects: Effects) {
     }
     const consultationId = crypto.randomUUID();
     const base = { consultationId, owner: owner?.name };
-    const reason = a.bypass
-      ? 'operator_bypass'
-      : !input.rows.length
-        ? 'no_feedback'
-        : !owner
-          ? 'no_owner'
-          : undefined;
+    const reason = !input.rows.length ? 'no_feedback' : !owner ? 'no_owner' : undefined;
     const result: ConsultResult = initial
       ? { ...initial, ...base }
       : reason

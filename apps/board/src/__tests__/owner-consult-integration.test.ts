@@ -31,8 +31,9 @@ const projection: Projection = {
   result: {
     owner: 'Remy',
     consultationId: 'c',
-    status: 'skipped',
-    reason: 'operator_bypass',
+    status: 'failed',
+    reason: 'resume_failed',
+    explanation: 'resume failed',
     next: 'continue',
   },
 };
@@ -70,7 +71,7 @@ function fixture() {
   };
   return { path, db, dbPath, io };
 }
-test('a bypassed plan keeps its report and owner snapshot across restart, late advice and a new assessment', async () => {
+test('a plan after a failed owner resume keeps its report and owner snapshot across restart, late advice and a new assessment', async () => {
   const { path, db, dbPath, io } = fixture();
   await recordOutcome(key, responseId, 'c', 0, 0, db, async () => [projection]);
   writeFileSync(reportPathForHandle(path), 'Independent draft');
@@ -78,7 +79,7 @@ test('a bypassed plan keeps its report and owner snapshot across restart, late a
   db.close();
   const restarted = openStateDb(dbPath);
   const initial = gateOwner('g', restarted);
-  expect(initial).toBe('Owner • Remy • skipped by operator');
+  expect(initial).toBe('Owner • Remy • resume failed');
   expect(readReport('respond', mrUrl, restarted)).toBe('Independent draft');
   const next: Projection = {
     ...projection,

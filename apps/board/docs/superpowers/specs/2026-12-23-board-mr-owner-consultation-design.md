@@ -14,9 +14,8 @@ before the operator decides what to fix or post.
 2. The operator starts Respond. The responder runs the existing skills,
    filters to the requested reviewer's feedback and writes the verdict table.
 3. Before Gate 1, the responder calls one MCP tool with the assessment.
-   The MR row shows **consulting with owner…** and offers **Proceed
-   without consultation**. Once Remy opens the request, the responder
-   gets a receipt and the row shows the acknowledgment.
+   The MR row shows **consulting with owner…**. When Remy opens the request,
+   the responder gets a receipt and the row shows the acknowledgment.
 4. The responder checks the owner's evidence, updates the recommendations
    and can ask one focused follow-up covering the remaining disagreements.
    The operator settles any differences at the existing plan gate.
@@ -77,7 +76,7 @@ ID, owner display name if known, `status` and `next`.
 | --- | --- | --- |
 | `waiting` | `phase` is `resuming`, `sent` or `acknowledged` | `wait` for a pushed result |
 | `answered` | `reply` contains the owner's assessment | `reconcile` |
-| `skipped` | `reason` is `no_owner`, `no_feedback` or `operator_bypass` | `continue` the existing flow |
+| `skipped` | `reason` is `no_owner` or `no_feedback` | `continue` the existing flow |
 | `failed` | Stable `reason` and a short explanation | `continue` with the available evidence |
 | `stale` | `reason` is `head_changed` or `feedback_changed` | `reassess` |
 
@@ -85,7 +84,7 @@ Operational failures include `identity_unavailable`, `owner_signed_out`,
 `no_transcript`, `resume_failed`, `identity_mismatch` and `delivery_failed`.
 Reject invalid inputs and unauthorized callers before side effects.
 The daemon persists the exchange beyond the MCP call, wakes the responder
-for a reply, failure or operator bypass and exposes the current state to
+for a reply or failure and exposes the current state to
 Board. The responder never polls the buddy list, drives a pane, parses
 chat prose for state or decides whether to retry a launch.
 
@@ -126,7 +125,6 @@ internal chat out of public reply drafts.
 | Owner's pane confirmed closed | Automatically resume the exact conversation through rt. If needed, adopt the local Claude transcript first. |
 | Owner disappears while waiting | Recheck the identity binding and attempt the same recovery. |
 | No verified route, missing transcript or failed recovery | Open Gate 1 with the independent assessment and the reason. |
-| Operator proceeds early | Stop waiting and open Gate 1 with the evidence already available. |
 
 Resolve the latest session bound to the exact identity, including after
 presence pruning. Check for a pending handoff before deciding it is gone.
@@ -168,7 +166,7 @@ Board stores the consultation outcome with the response and associates a
 snapshot with the specific plan gate. In the decision context card show
 one short line, for example **Owner • Remy • 2 recommendations changed**
 or **Owner • Remy • 1 disagreement**. Other outcomes include agreed,
-unavailable, resume failed and skipped by operator. Omit the line when
+unavailable and resume failed. Omit the line when
 there was no owner. Keep the full conversation in chat. Gate 2 is unchanged.
 
 ## Skill block changes
@@ -213,8 +211,8 @@ there was no owner. Keep the full conversation in chat. Gate 2 is unchanged.
   the old request.
 - Before returning the result after a wait, rt refreshes the MR head and scoped
   feedback. If either changed, discard stale recommendations, reassess
-  the current rows and consult on the updated assessment. Respect an
-  operator bypass for the rest of this attempt. If nothing remains, use
+  the current rows and consult on the updated assessment.
+  If nothing remains, use
   the existing zero-thread completion. If the read fails, follow the
   existing triage error path. Refreshing does not count as another launch
   or a human revision.
@@ -244,11 +242,11 @@ Exercise signed-in and unsigned creators, concurrent opens, reused names,
 explicit handoff, claims and reassignment, including an MR returned as
 existing. Exercise both generic and domain responders, a busy owner,
 two simultaneous consultations, a closed pane, failed adoption, a restart,
-an operator bypass and a late answer. Verify that opening the request
+a retired request and a late answer. Verify that opening the request
 twice produces one receipt, unrelated DMs cannot complete it, an ack
 alone keeps the responder waiting and a lost receipt can be recovered
 from stored state. Check the row through all three waiting phases, page
-reload, bypass, interruption and the transition to Gate 1, with and
+reload, interruption and the transition to Gate 1, with and
 without a named reviewer. Check that a reply-only decision
 still uses the final draft shown at Gate 1 and that no gate contract changes.
 

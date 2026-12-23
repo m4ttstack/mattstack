@@ -42,7 +42,6 @@ export { reviewHeldStanding };
 type Tone = 'bad' | 'warn' | 'work' | 'go' | 'quiet' | 'clear';
 
 export type VerbKind =
-  | 'proceed'
   | 'resume'
   | 'redo'
   | 'clear'
@@ -84,6 +83,7 @@ export interface Candidate {
   source?: CandidateSource;
   detail?: string;
   spin?: boolean | 'cloud';
+  consulting?: true;
   /** Ranks the line as this tone instead of its own: a peer's live review
       of the author's MR leads the row while reading quiet. */
   rankAs?: Tone;
@@ -735,16 +735,10 @@ function respondLine(
     return {
       tone: 'work',
       word: 'consulting with owner…',
+      consulting: true,
       spin: true,
       detail: joinBullet([progress, who && 'responding to ' + who]),
-      verbs: [
-        { kind: 'focus', label: 'focus', domain: 'respond' },
-        {
-          kind: 'proceed',
-          label: 'Proceed without consultation',
-          domain: 'respond',
-        },
-      ],
+      verbs: [{ kind: 'focus', label: 'focus', domain: 'respond' }],
     };
   }
   switch (r.status) {
@@ -1212,7 +1206,6 @@ function packless(
 // ── the line ────────────────────────────────────────────────────────────────
 
 const AUTHOR_ONLY_VERBS = new Set<VerbKind>([
-  'proceed',
   'merge',
   'call-doctor',
   'launch-respond',
