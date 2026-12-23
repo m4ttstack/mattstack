@@ -17,22 +17,24 @@ const entities: Record<string, string> = {
   nbsp: ' ',
 };
 function plainText(text: string): string {
-  return text
-    .replace(
-      /&(amp|lt|gt|quot|apos|nbsp|#\d+|#[xX][\da-fA-F]+);/g,
-      (raw, code: string) => {
-        if (!code.startsWith('#')) return entities[code]!;
-        const point = Number(code.slice(1).replace(/^x/i, '0x'));
-        return point > 0 &&
-          point <= 0x10ffff &&
-          !(point >= 0xd800 && point <= 0xdfff)
-          ? String.fromCodePoint(point)
-          : raw;
-      }
-    )
-    // A title occupies one line even when an entity decoded to a newline.
-    .replace(/\s+/g, ' ')
-    .trim();
+  return (
+    text
+      .replace(
+        /&(amp|lt|gt|quot|apos|nbsp|#\d+|#[xX][\da-fA-F]+);/g,
+        (raw, code: string) => {
+          if (!code.startsWith('#')) return entities[code]!;
+          const point = Number(code.slice(1).replace(/^x/i, '0x'));
+          return point > 0 &&
+            point <= 0x10ffff &&
+            !(point >= 0xd800 && point <= 0xdfff)
+            ? String.fromCodePoint(point)
+            : raw;
+        }
+      )
+      // A title occupies one line even when an entity decoded to a newline.
+      .replace(/\s+/g, ' ')
+      .trim()
+  );
 }
 
 export function linkedTicketTitle(
