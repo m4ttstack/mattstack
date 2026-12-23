@@ -1,0 +1,34 @@
+import {test,expect} from "bun:test";
+import {openStateDb,signIn,signOut} from "../../state/index.ts";
+import {ownerRecovery} from "../consult/recovery.ts";
+test("two MRs share one recovery, then a live sign-out prevents another launch", async()=>{
+  const db=openStateDb(":memory:");
+  const owner=signIn({sessionId:"bound"},db)!;
+  let live=false;
+  const launches:string[]=[];
+  const recover=ownerRecovery(db,{
+    probe:async()=>live?"live":"closed",
+    launch:async id=>{ launches.push(id); live=true; },
+    restore:async()=>{throw Error("already signed in")},
+  });
+  const args={handle:owner.handle,repo:"remote:x",valid:()=>true,mark:()=>{}};
+  expect(await Promise.all([recover(args),recover(args)])).toEqual(["bound","bound"]);
+  expect(launches).toEqual(["bound"]);
+  signOut("bound",Date.now(),db);
+  await expect(recover(args)).rejects.toThrow("owner_signed_out");
+  await expect(recover({...args,recoveryAt:1})).rejects.toThrow("owner_signed_out");
+  expect(launches).toEqual(["bound"]);
+  db.close();
+});
+test("a failed probe never launches and a restart never repeats a recorded launch",async()=>{
+  const db=openStateDb(":memory:");
+  const owner=signIn({sessionId:"bound"},db)!;
+  let calls=0;
+  const args={handle:owner.handle,repo:"remote:x",valid:()=>true,mark:()=>{},recoveryAt:1};
+  for(const state of ["unknown","closed"] as const){
+    const recover=ownerRecovery(db,{probe:async()=>state,launch:async()=>{calls++},restore:async()=>{}});
+    await expect(recover(args)).rejects.toThrow();
+  }
+  expect(calls).toBe(0);
+  db.close();
+});
