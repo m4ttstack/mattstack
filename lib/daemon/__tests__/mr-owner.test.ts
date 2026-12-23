@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { openStateDb, presenceForSession } from "../../state/index.ts";
-import { readChatSession } from "../../chat-session.ts";
+import { writeFileSync } from "node:fs";
+import { sessionFilePath, readChatSession } from "../../chat-session.ts";
 import { createChatHandlers } from "../handlers/chat.ts";
 import { callerResolver } from "../handlers/mr-owner.ts";
 import { claimOwner, readOwner, setOwner } from "../../state/mr-owner.ts";
@@ -24,6 +25,9 @@ test("stack creation signs in once without a room and preserves existing presenc
   expect(await resolve(caller, false)).toEqual(owners[0]!);
   expect(presenceForSession(caller.sessionId, db)).toEqual(before);
   await expect(resolve({...caller, sessionId:"fork"}, true)).rejects.toThrow();
+  const broken = crypto.randomUUID();
+  writeFileSync(sessionFilePath(broken),"{");
+  await expect(resolve({sessionId:broken},true)).rejects.toThrow();
   expect(calls).toHaveLength(1);
   db.close();
 });

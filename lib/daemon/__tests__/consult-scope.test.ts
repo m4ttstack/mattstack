@@ -13,6 +13,14 @@ test("scope is reviewer-specific, excludes answered overview and detects edits",
   expect(reviewScope("next","me",rows,"john").revision).not.toBe(a.revision);
 });
 
+test("approved and automated Overview notes are not pending",()=>{
+  const approved=thread("event","john","approved this merge request");
+  approved.notes[0]!.system=true;
+  const old={...thread("old","john"),resolvable:false};
+  expect(reviewScope("head","me",[old,approved],"john").threads).toEqual([]);
+  expect(reviewScope("head","me",[thread("auto","john","<!-- linkback -->")],"john").threads).toEqual([]);
+});
+
 test("supersession is per MR and a fork cannot read another session's assessment",()=>{
   const db=openStateDb(":memory:");
   const store=attemptStore(db);

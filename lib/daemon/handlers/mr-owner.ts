@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { Caller, Owner, OwnerCommands } from "../../../packages/rt-client/src/mr-consult.ts";
-import { isValidSessionId, readChatSession, writeChatSession } from "../../chat-session.ts";
+import { isValidSessionId, verifiedChatSession, writeChatSession } from "../../chat-session.ts";
 import { fixedIdentityRefusal, getIdentity } from "../../state/identity-store.ts";
 import { claimOwner, readOwner, setOwner } from "../../state/mr-owner.ts";
 import { presenceForSession, signedInPresenceForPane } from "../../state/presence-store.ts";
@@ -24,7 +24,7 @@ export function callerResolver(db: Database, signIn: TypedHandlers["chat:sign-in
       await previous;
       const current = presenceForSession(sessionId, db);
       const occupant = pane && signedInPresenceForPane(pane, db);
-      const file = readChatSession(sessionId);
+      const file = verifiedChatSession(sessionId);
       if (occupant && occupant.sessionId !== sessionId) throw Error("Ambiguous chat pane");
       if (file && file.handle !== current?.handle) throw Error("Chat binding changed");
       if (current && current.signedOutAt === undefined) {

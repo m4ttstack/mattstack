@@ -1,14 +1,18 @@
-import {rtCommand, type Commands, type Caller, type MrKey} from "../../packages/rt-client/src/index.ts";
+import {paneSelf, rtCommand, type Commands, type Caller, type MrKey} from "../../packages/rt-client/src/index.ts";
 import {resolveMrTarget} from "./mr-target.ts";
 import {selfUsername} from "./mr-composite-tools.ts";
 import {currentSessionEnv, err, fromResponse, type McpToolDef} from "./shared.ts";
-import {liveSelfPaneRef} from "../self-pane.ts";
+import {selfPaneRef} from "../self-pane.ts";
 
 export async function callerOf(env:NodeJS.ProcessEnv):Promise<Caller | null> {
   try {
     const current = currentSessionEnv(env);
     const sessionId = current.CLAUDE_CODE_SESSION_ID;
-    return sessionId ? {sessionId, pane:await liveSelfPaneRef(current)} : null;
+    if (!sessionId) return null;
+    const paneId=selfPaneRef(current);
+    if (!paneId) return {sessionId};
+    const res=await paneSelf({sessionId,paneId},{timeoutMs:2000});
+    return res.ok && res.data?.paneId ? {sessionId,pane:res.data.paneId} : null;
   } catch { return null; }
 }
 

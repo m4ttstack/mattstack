@@ -1227,6 +1227,17 @@ describe("mcpTools", () => {
       expect(calls[0]!.payload).toEqual({ repoName: APP, iid: 7, body: "hi" });
     });
 
+    test("mr_claim verifies the token owns the MR and claims for the caller only",async()=>{
+      setKvValue(REPO_INDEX_NS, APP, "/repos/app");
+      const calls=fakeDaemon(cmd=>({ok:true,data:cmd==="forge:get"?{body:{username:"me"}}:{mr:{author:{username:"me"}}}}));
+      const claim=mcpTools().find(t=>t.name==="mr_claim")!;
+      const input={mrUrl:"https://gitlab.example.com/acme/app/-/merge_requests/7"};
+      const env={CLAUDE_CODE_SESSION_ID:"mine"} as NodeJS.ProcessEnv;
+      expect((await claim.handler(input,env)).ok).toBe(true);
+      expect(calls.at(-1)).toMatchObject({cmd:"mr-owner:claim",payload:{key:{repo:APP,iid:7},caller:{sessionId:"mine"}}});
+      expect((await claim.handler(input,{...env,HERDR_PANE_ID:"stale"})).ok).toBe(false);
+    });
+
     test("mr_create takes the repo from mrUrl and sends no iid", async () => {
       setKvValue(REPO_INDEX_NS, APP, "/repos/app");
       const calls = fakeDaemon(() => ({ ok: true, data: { iid: 12, url: "u" } }));

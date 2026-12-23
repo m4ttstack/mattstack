@@ -8,7 +8,7 @@
  * handle — readChatSession enforces that by checking the file's own
  * sessionId against the one asked for, not just trusting the filename.
  */
-import { unlinkSync } from "fs";
+import { readFileSync, unlinkSync } from "fs";
 import { join } from "path";
 import { readJson, writeJson } from "./json-store.ts";
 import { rtDir } from "./rt-paths.ts";
@@ -63,6 +63,19 @@ export function readChatSession(sessionId: string | undefined): ChatSession | nu
   const session = readJson<ChatSession | null>(path, null);
   if (!session || session.sessionId !== sessionId || typeof session.handle !== "string") return null;
   return session;
+}
+
+/** Ownership can mint a new identity only on confirmed absence. */
+export function verifiedChatSession(id:string):ChatSession|null {
+  let text:string;
+  try { text=readFileSync(sessionFilePath(id),"utf8"); }
+  catch(e) {
+    if ((e as NodeJS.ErrnoException).code==="ENOENT") return null;
+    throw e;
+  }
+  const record=JSON.parse(text);
+  if (record?.sessionId!==id || typeof record.handle!=="string" || !record.handle) throw Error("Invalid chat session");
+  return record;
 }
 
 export function writeChatSession(s: ChatSession): void {
