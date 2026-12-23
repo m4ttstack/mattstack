@@ -11,7 +11,7 @@ export async function callerOf(env:NodeJS.ProcessEnv):Promise<Caller | null> {
     if (!sessionId) return null;
     const paneId=selfPaneRef(current);
     if (!paneId) return {sessionId};
-    const res=await paneSelf({sessionId,paneId},{timeoutMs:2000});
+    const res=await paneSelf({sessionId},{timeoutMs:2000});
     return res.ok && res.data?.paneId ? {sessionId,pane:res.data.paneId} : null;
   } catch { return null; }
 }

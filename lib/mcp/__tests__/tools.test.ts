@@ -1236,6 +1236,8 @@ describe("mcpTools", () => {
       expect((await claim.handler(input,env)).ok).toBe(true);
       expect(calls.at(-1)).toMatchObject({cmd:"mr-owner:claim",payload:{key:{repo:APP,iid:7},caller:{sessionId:"mine"}}});
       expect((await claim.handler(input,{...env,HERDR_PANE_ID:"stale"})).ok).toBe(false);
+      expect(calls.at(-1)?.payload).toEqual({sessionId:"mine"});
+      expect(calls.filter(c=>c.cmd==="mr-owner:claim")).toHaveLength(1);
     });
 
     test("mr_create takes the repo from mrUrl and sends no iid", async () => {
