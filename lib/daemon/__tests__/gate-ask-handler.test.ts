@@ -28,6 +28,7 @@ function fiveOptionQuestion(): GateQuestion[] {
     resolveSubject -- gate:ask's own seam, tested independently of
     resolveGateSubject's own suite (gate-subject.test.ts). */
 function harness(opts: {
+  currentResponse?: (id:string,subject:string)=>boolean;
   resolveSubject?: (args: { subject?: string; sessionId?: string }) => GateSubjectResult;
   runSpawnedBy?: (runId: string) => string | null;
   runWorktree?: (runId: string) => string | null;
@@ -42,6 +43,7 @@ function harness(opts: {
   const bus = { emitAt: (topic: string, payload: Record<string, unknown>) => { events.push({ topic, payload }); return nextId++; } } as unknown as EventsBus;
   const handlers = createGateHandlers(store, bus, () => {}, {
     resolveSubject: opts.resolveSubject,
+    currentResponse: opts.currentResponse,
     runSpawnedBy: opts.runSpawnedBy,
     runWorktree: opts.runWorktree,
     runCurrentStage: opts.runCurrentStage,
@@ -51,6 +53,25 @@ function harness(opts: {
 }
 
 describe("gate:ask", () => {
+  test("a delayed Board ask cannot supersede a newer response during subject resolution", async () => {
+    const subject = "mr:https://x/1";
+    let active = "first";
+    const { handlers, store } = harness({
+      resolveSubject: () => ({ ok: true, subject }),
+      currentResponse: (id, target) => id === active && target === subject,
+    });
+    const ask = (id:string) => handlers["gate:ask"]({
+      subject, kind: "respond-plan", questions: twoOptionQuestion(), context: "plan",
+      origin: {surface:"board"}, meta: {boardResponseId:id, label:"plan"},
+    });
+    const stale = ask(active);
+    active = "second";
+    expect(await stale).toMatchObject({ok:false,error:"Superseded response"});
+    expect(store.list({open:true}).gates).toHaveLength(0);
+    const result = await ask(active);
+    if (!result.ok) throw Error(result.error);
+    expect(store.get(result.data.id)?.meta).toEqual({label:"plan"});
+  });
   test("(a) explicit subject + paneId + sessionId + 2-option question -> form, nudge present, origin form", async () => {
     const { handlers, store } = harness({
       resolveSubject: () => ({ ok: true, subject: "mr:https://x/1" }),

@@ -97,13 +97,18 @@ function openDbForHandle(statePath: string): Database {
   return openStateDb(dbPath, 'cli');
 }
 
-function readGateVerbState(statePath: string, db: Database): GateVerbState {
+function readGateVerbState(
+  statePath: string,
+  db: Database,
+  responseId?: string
+): GateVerbState {
   const row = readByHandle(statePath, db) as GateVerbState | null;
   if (!row) {
     throw new Error(
       `no state row for ${statePath}; was this pane launched by a board on this machine?`
     );
   }
+  if (row.responseId !== responseId) throw Error('Superseded response');
   return row;
 }
 
@@ -161,6 +166,7 @@ export async function gateOpen(
   io: GateVerbIo,
   extras: {
     context?: string;
+    responseId?: string;
     worktree?: string;
     plainReason?: string;
     noRunReason?: string;
@@ -168,7 +174,7 @@ export async function gateOpen(
 ): Promise<GateOpenResult> {
   const questions = JSON.parse(questionsJson) as GateQuestion[];
   const db = openDbForHandle(statePath);
-  const state = readGateVerbState(statePath, db);
+  const state = readGateVerbState(statePath, db, extras.responseId);
   const domain = domainForKind(kind);
   if (!domain) throw new Error(`gate open: unrecognized kind "${kind}"`);
 
@@ -197,6 +203,7 @@ export async function gateOpen(
     meta: {
       label: `${domain} gate ${ref}`,
       ...gateNotifyCopy(kind, ref, questions),
+      ...(state.responseId ? { boardResponseId: state.responseId } : {}),
     },
     origin,
   };
@@ -275,9 +282,10 @@ export async function gateWait(
   statePath: string,
   io: GateVerbIo,
   maxMs: number = GATE_WAIT_MAX_MS,
-  extras: { sessionId?: string } = {}
+  extras: { sessionId?: string; responseId?: string } = {}
 ): Promise<GateWaitResult> {
-  const state = readGateVerbState(statePath, openDbForHandle(statePath));
+  const db = openDbForHandle(statePath);
+  const state = readGateVerbState(statePath, db, extras.responseId);
   if (!state.gateId) throw new Error(`no gate open for ${state.mrUrl}`);
   const deadline = io.now() + maxMs;
 
@@ -293,6 +301,12 @@ export async function gateWait(
     };
     if (extras.sessionId) payload.sessionId = extras.sessionId;
     const res = await io.gateWait(payload);
+    if (
+      extras.responseId &&
+      readGateVerbState(statePath, db, extras.responseId).gateId !==
+        state.gateId
+    )
+      throw Error('Superseded response gate');
     if (!res.ok || !res.data)
       throw new Error(`gate:wait failed: ${res.error ?? 'unknown error'}`);
 
@@ -326,7 +340,8 @@ export async function gateAnswer(
   statePath: string,
   answersJson: string,
   by: 'pane',
-  io: GateVerbIo
+  io: GateVerbIo,
+  responseId?: string
 ): Promise<{
   conflict: boolean;
   answers: GateAnswers;
@@ -334,7 +349,11 @@ export async function gateAnswer(
   answeredAt: number;
 }> {
   const answers = JSON.parse(answersJson) as GateAnswers;
-  const state = readGateVerbState(statePath, openDbForHandle(statePath));
+  const state = readGateVerbState(
+    statePath,
+    openDbForHandle(statePath),
+    responseId
+  );
   if (!state.gateId) throw new Error(`no gate open for ${state.mrUrl}`);
 
   const res = await io.gateAnswer({ id: state.gateId, answers, by });

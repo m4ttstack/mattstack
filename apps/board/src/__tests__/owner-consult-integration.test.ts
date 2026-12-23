@@ -4,7 +4,12 @@ import { dirname, join } from 'node:path';
 import { expect, test } from 'bun:test';
 
 import type { Projection } from '@mattstack/rt-client';
-import { gateOpen, type GateVerbIo } from '../gates/verbs.ts';
+import {
+  gateAnswer,
+  gateOpen,
+  gateWait,
+  type GateVerbIo,
+} from '../gates/verbs.ts';
 import { freezeOwner, gateOwner, recordOutcome } from '../owner-consult.ts';
 import { readRespondStates, writeRespondState } from '../respond-state.ts';
 import {
@@ -69,7 +74,7 @@ test('a bypassed plan keeps its report and owner snapshot across restart, late a
   const { path, db, dbPath, io } = fixture();
   await recordOutcome(key, responseId, 'c', 0, 0, db, async () => [projection]);
   writeFileSync(reportPathForHandle(path), 'Independent draft');
-  await gateOpen(path, 'respond-plan', '[]', io);
+  await gateOpen(path, 'respond-plan', '[]', io, { responseId });
   db.close();
   const restarted = openStateDb(dbPath);
   const initial = gateOwner('g', restarted);
@@ -111,10 +116,38 @@ test('a gate result in flight cannot stamp a replacement response or ingest its 
     writeFileSync(reportPathForHandle(path), 'not ready');
     return ask(payload);
   };
-  await expect(gateOpen(path, 'respond-plan', '[]', io)).rejects.toThrow(
-    'Superseded response'
-  );
+  await expect(
+    gateOpen(path, 'respond-plan', '[]', io, { responseId })
+  ).rejects.toThrow('Superseded response');
   expect(readRespondStates(db).get(mrUrl)?.gateId).toBeUndefined();
   expect(readReport('respond', mrUrl, db)).toBeNull();
+  db.close();
+});
+test('a previous pane cannot use its replacement gate by sharing the state handle', async () => {
+  const { path, db, io } = fixture();
+  let calls = 0;
+  const denied = async () => {
+    calls++;
+    throw Error('must not dispatch');
+  };
+  io.gateAsk = io.gateWait = io.gateAnswer = denied;
+  writeRespondState(
+    path,
+    { status: 'drafting', responseId: 'replacement', gateId: 'new' },
+    2000,
+    db
+  );
+  for (const id of [responseId, undefined]) {
+    await expect(
+      gateOpen(path, 'respond-plan', '[]', io, { responseId: id })
+    ).rejects.toThrow('Superseded response');
+    await expect(gateWait(path, io, 20, { responseId: id })).rejects.toThrow(
+      'Superseded response'
+    );
+    await expect(gateAnswer(path, '{}', 'pane', io, id)).rejects.toThrow(
+      'Superseded response'
+    );
+  }
+  expect(calls).toBe(0);
   db.close();
 });

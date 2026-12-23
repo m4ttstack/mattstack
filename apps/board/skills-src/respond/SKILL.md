@@ -46,7 +46,9 @@ Write status **only** by running the injected `--status-bin`:
 
 When launched with `--response-id <id>`, append `--response-id <id>` to
 **every status write** above and throughout the graphs, including done,
-error and resumed gates. The separate scope and consulted commands take
+error and resumed gates. Append the same flag to **every gate command**
+(open, wait, answer and open-gate.sh after the open file), including all
+off-script and background calls. The separate scope and consulted commands take
 the ID positionally. A superseded response must stop without further writes.
 
 The board tracks five in-flight statuses; emit each as you cross the milestone:

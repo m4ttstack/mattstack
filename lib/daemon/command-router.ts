@@ -11,6 +11,7 @@ import type { Handler, HandlerContext, HandlerMap, TypedHandlers } from "./handl
 import { createCacheHandlers }     from "./handlers/cache.ts";
 import { createHooksHandlers }     from "./handlers/hooks.ts";
 import { createStatusHandlers }    from "./handlers/status.ts";
+import { attemptStore } from "../state/mr-consult.ts";
 import { consultHandlers } from "./handlers/mr-consult.ts";
 import { callerResolver, ownerHandlers } from "./handlers/mr-owner.ts";
 import { createMRHandlers }        from "./handlers/mr.ts";
@@ -284,6 +285,13 @@ export function buildRoutedHandlers(opts: {
   });
   opts.onSupport?.(support);
   const { openSlackGate, ...gateHandlers } = createGateHandlers(opts.gatesStore, opts.eventsBus, broadcast, {
+    currentResponse: (id, subject) => {
+      try {
+        return subject === "mr:" + attemptStore(opts.stateDb).active(id).mrUrl;
+      } catch {
+        return false;
+      }
+    },
     slackOpenAnswered: (row) => answerSlackOpen(slackOpen, row, support.answerGate),
     push: opts.gatePush,
     log: ctx.log,

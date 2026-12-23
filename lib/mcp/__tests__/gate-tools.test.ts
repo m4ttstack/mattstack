@@ -4,6 +4,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { GateQuestion, GateRow } from "../../../packages/rt-client/src/commands.ts";
 import { fitOpen } from "../../gates/ctx.ts";
+import { openStateDb as openBoardDb } from "../../../apps/board/src/state/db.ts";
+import { freezeOwner, gateOwner, recordOutcome } from "../../../apps/board/src/owner-consult.ts";
+import { executeRespondPost, type MrCompositeDeps, type RunSnapshot } from "../mr-composite-tools.ts";
 import { scenario } from "../../daemon/__tests__/consult-scenario.ts";
 import type { DecisionRow, PlanRow } from "../../gates/record.ts";
 import { buildReviewSource } from "../../gates/review-source.ts";
@@ -1210,13 +1213,77 @@ describe("gate_record", () => {
     const saved = before.log.findLast(l=>l.includes("extra.gate-source.respond-plan"))!;
     const stored = JSON.parse(saved.slice(saved.indexOf("{"), saved.lastIndexOf("}")+1));
     const resumed = fake({fields:[sourceField("respond-plan",null,stored.source)]});
-    const answers = { ...PLAN_ANSWERS, "thread-1":"skip:T1" };
+    const board = openBoardDb(":memory:");
+    const project = async () => {
+      const current = await h["consult:project"]({keys:[registration.key]});
+      if (!current.ok) throw Error(current.error);
+      return current.data;
+    };
+    await recordOutcome(registration.key, registration.responseId, ref.consultationId, 1, 0, board, project);
+    freezeOwner(registration.responseId, "plan", board);
+    const frozen = gateOwner("plan", board);
+    expect(frozen).toContain("1 recommendation changed");
+    const writes: string[] = [];
+    const snapshot: RunSnapshot = {
+      ok: true, run: {id:"r", started_at:1}, stages:[], decisions:[],
+      fields: [
+        { key:"mr", value: registration.mrUrl, at:10 },
+        { key:"branch", value:"feature", at:10 },
+        sourceField("respond-plan", null, stored.source)
+      ].map(field=>({...field,run_id:"r",produced_by:"respond"}))
+    };
+    const denied = async ():Promise<never> => { throw Error("unexpected read or push"); };
+    const execute = () => executeRespondPost({
+      readMrCache:denied, git:denied, status:denied, sleep:async()=>{},
+      guard:{repoIndex:()=>({}),treeByPath:()=>null,realpath:p=>p,worktreeRoots:()=>[],hasGitEntry:()=>false,ignoredBy:()=>false},
+      resolveMr: async()=>({ok:true,identity:registration.key.repo,iid:registration.key.iid}),
+      runTool: async name=>({ok:true,body:name==="run_snapshot"?snapshot:{ok:true}}),
+      command: (async (name:string,payload:{body:string})=>{
+        if(name==="forge:self")return {ok:true,data:{username:"me"}};
+        if(name==="discussions:refresh")return {ok:true,data:{discussions:f.discussions,fetchedAt:1}};
+        if(name==="discussions:reply"){
+          writes.push(payload.body);
+          return {ok:true,data:{discussions:[],fetchedAt:1,noteId:8}};
+        }
+        throw Error(name);
+      }) as MrCompositeDeps["command"],
+    }, {runDb:DB,tree:"/unneeded",stage:"respond"},ENV);
+    expect((await execute()).ok).toBe(false);
+    expect(writes).toEqual([]);
+    const answers = { ...PLAN_ANSWERS, "thread-1":"skip:T1","code-changes":"skip" };
     const res = await record({...RUN,scope:"respond-plan",shape:"respond-plan",answers,decidedBy:"board"},resumed);
     const rows = body(res).rows as PlanRow[];
     expect(rows.filter(r=>r.gate1==="reply").map(r=>r.reply)).toEqual(["Reconciled draft"]);
     expect(rows.filter(r=>r.gate1==="fix" || r.gate1==="override")).toEqual([]);
     expect(rows[1]!.reply).toBe(report[1]!.draft);
+    const decision = resumed.log.find(l=>l.startsWith("decision record "))!;
+    snapshot.decisions.push({
+      run_id:"r", contract:"gate@1", scope:"respond-plan", decided_by:"board", decided_at:2000,
+      selection:decision.split(" --selection ")[1]!.split(" --decided-by ")[0]!
+    });
+    const posted = await execute();
+    if (!posted.ok) throw Error(posted.error);
+    expect(writes).toEqual(["Reconciled draft"]);
     await restarted.sweep();
+    // The next revision is bypassed. The owner's response remains private.
+    const revised = await h["consult:scope"]({responseId:registration.responseId,round:2});
+    if(!revised.ok)throw Error(revised.error);
+    const repeat=await h["consult:begin"]({caller:f.caller,input:{...input,revision:revised.data.revision}});
+    if(!repeat.ok)throw Error(repeat.error);
+    await restarted.sweep();
+    const consultationId=repeat.data.consultationId;
+    expect((await h["consult:open"]({caller:f.recipient,input:{consultationId}})).ok).toBe(true);
+    expect((await h["consult:proceed"]({responseId:registration.responseId,consultationId})).ok).toBe(true);
+    await restarted.sweep();
+    await recordOutcome(registration.key,registration.responseId,consultationId,0,0,board,project);
+    freezeOwner(registration.responseId,"second",board);
+    const atOpen=gateOwner("second",board);
+    expect(atOpen).toContain("skipped by operator");
+    expect(await h["consult:reply"]({caller:f.recipient,input:{consultationId,reply}})).toMatchObject({data:{accepted:false}});
+    expect(gateOwner("second",board)).toBe(atOpen);
+    expect(gateOwner("plan",board)).toBe(frozen);
+    expect(writes).toEqual(["Reconciled draft"]);
+    board.close();
     f.db.close();
   });
 

@@ -21,7 +21,7 @@ metadata:
 
 Pointers here are `@keys`. Resolve them once per run: if you already hold a `skills_resolve` map that covers `skills:board:respond` and whose folder sits in the same plugin version folder as the loaded skill's own directory, use it; otherwise call `skills_resolve {id: "skills:board:respond", dir: "<the loaded skill's own directory>"}` and use the path it returns for each key, in anything you hand a subagent or a tool too. If it fails, stop and say so; never look for the file another way.
 
-<!-- part: step source=respond/SKILL.md path=respond/SKILL.md lines=19-649 -->
+<!-- part: step source=respond/SKILL.md path=respond/SKILL.md lines=19-651 -->
 # mr-board respond runner
 
 The mr-board spawned this pane to process the review feedback on ONE of your own
@@ -52,7 +52,9 @@ Write status **only** by running the injected `--status-bin`:
 
 When launched with `--response-id <id>`, append `--response-id <id>` to
 **every status write** above and throughout the graphs, including done,
-error and resumed gates. The separate scope and consulted commands take
+error and resumed gates. Append the same flag to **every gate command**
+(open, wait, answer and open-gate.sh after the open file), including all
+off-script and background calls. The separate scope and consulted commands take
 the ID positionally. A superseded response must stop without further writes.
 
 The board tracks five in-flight statuses; emit each as you cross the milestone:

@@ -5,6 +5,11 @@ This is the shared gate step of the board:respond skill: the Gate 1 box in
 send you here. Its SKILL.md holds "Gate 1 and Gate 2 shapes", "Reading
 answers" and "Off-script step".
 
+For a launch with `--response-id <id>`, pass that flag on every
+`gate open`, `gate wait` and `gate answer`, including each loop iteration.
+Pass it after the file to `open-gate.sh`. On a superseded response take
+the Gone exit immediately.
+
 Gate 1 (`respond-plan`), Gate 2 (`respond-post`) and every off-script gate
 (`respond-escalation`) take this step after their open. Any open, `gate
 open` or `open-gate.sh`, prints one
