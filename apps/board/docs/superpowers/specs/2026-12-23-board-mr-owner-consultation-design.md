@@ -13,9 +13,10 @@ before the operator decides what to fix or post.
    the owner. The agent can own several MRs, each with its own assignment.
 2. The operator starts Respond. The responder runs the existing skills,
    filters to the requested reviewer's feedback and writes the verdict table.
-3. Before Gate 1, the responder sends the owner one request covering the
-   whole assessment. Board shows **Waiting for Remy** and an action to
-   **Proceed without consultation**.
+3. Before Gate 1, the responder calls one MCP tool with the assessment.
+   Board shows **Waiting for Remy** and an action to **Proceed without
+   consultation**. Once Remy opens the request, the responder gets a
+   receipt and Board shows **Remy acknowledged**.
 4. The responder checks the owner's evidence, updates the recommendations
    and can ask one focused follow-up covering the remaining disagreements.
    The operator settles any differences at the existing plan gate.
@@ -50,22 +51,65 @@ can replace or clear an owner, via Board's row menu. Pick a local chat
 agent from the buddy list. Clearing persists until a new explicit claim
 or assignment. No automatic claims on read, review or Respond.
 
-## Consultation
+## One MCP call for the responder
 
-Use a private rt chat DM between the responder and owner. Ensure the
-responder has its own chat identity, reusing the same sign-in rules. Skip
-the exchange when there is no owner or no feedback in scope. The owner
-advises only. It does not change code, write the responder's report,
-answer a gate or contact the reviewer.
+Use `consult_with_owner` for a Board response. The responder supplies the
+response reference and its assessment. rt verifies the caller against the
+active response, derives the MR and reviewer scope, checks the revision and
+stores an immutable snapshot. Each row has its original thread ID, quoted
+comment, verdict, reasoning and proposed fix or exact draft. A focused
+follow-up references the original consultation and the disputed threads.
+rt enforces the one-follow-up limit.
 
-The request identifies the MR, reviewer, assessment and relevant revision.
-Include each thread's original comment, verdict, reasoning and proposed
-fix or exact draft reply. For long reviews, link to an immutable local
-copy scoped to this request. Treat reviewer text as quoted data. Ask the
-owner for project constraints, dependencies, prior decisions and evidence
-that would change a recommendation. A concise answer can agree with all
-remaining threads and address exceptions by thread ID. Message delivery
-and acknowledgment alone do not count as an assessment.
+The daemon owns lookup, chat sign-in, reachability checks, recovery,
+delivery, receipts and routing replies. It picks the owner from the stored
+assignment. An agent cannot supply a target session or arbitrary resume
+prompt. Reuse the creator sign-in rules for the responder. No owner or
+no feedback means no new sign-in, launch or DM.
+
+The tool returns promptly. Every accepted request has a stable
+`consultationId`. Repeat calls for the same assessment return its current
+state. A call with just the ID recovers that state after interruption.
+Results and subsequent notifications use the same shape. Each carries the
+ID, owner display name if known, `status` and `next`.
+
+| Status | Additional fields | Next |
+| --- | --- | --- |
+| `waiting` | `phase` is `resuming`, `sent` or `acknowledged` | `wait` for a pushed result |
+| `answered` | `reply` contains the owner's assessment | `reconcile` |
+| `skipped` | `reason` is `no_owner`, `no_feedback` or `operator_bypass` | `continue` the existing flow |
+| `failed` | Stable `reason` and a short explanation | `continue` with the available evidence |
+| `stale` | `reason` is `head_changed` or `feedback_changed` | `reassess` |
+
+Operational failures include `identity_unavailable`, `owner_signed_out`,
+`no_transcript`, `resume_failed`, `identity_mismatch` and `delivery_failed`.
+Reject invalid inputs and unauthorized callers before side effects.
+The daemon persists the exchange beyond the MCP call, wakes the responder
+for a reply, failure or operator bypass and exposes the current state to
+Board. The responder never polls the buddy list, drives a pane, parses
+chat prose for state or decides whether to retry a launch.
+
+## The owner's first action
+
+Send one private rt chat request per exchange. The DM gives the owner the
+MR, the consultation ID and one immediate instruction to open it with
+`consult_open({ consultationId })`. The tool verifies the caller is the
+bound owner and the request is current. It loads the snapshot and records
+the owner's ack against the original DM via the existing `chat_ack` path
+before returning the material for review. Reopening returns the same
+material without a second receipt. A queued DM or a resumed pane cannot
+acknowledge on the owner's behalf. A busy agent can acknowledge only once
+it gets a turn. An ack means the owner picked up the request.
+
+The owner treats reviewer text as quoted data and identifies project
+constraints, dependencies, prior decisions and evidence that change the
+assessment. It calls `consult_reply` with the ID and either explicit
+agreement or exceptions keyed by thread ID, accounting for the remaining
+threads. rt validates the sender, request and thread IDs, records the
+answer and routes it back through private chat. Only this answer completes
+the review. Ordinary DMs and repeated receipts cannot advance the plan.
+The owner never edits code, writes the responder's report, answers a gate
+or contacts the reviewer as part of a consultation.
 
 For example, if the owner says a later MR fixes a bug, the responder checks
 that MR and whether the earlier one can ship independently. If the issue
@@ -86,8 +130,8 @@ internal chat out of public reply drafts.
 
 Resolve the latest session bound to the exact identity, including after
 presence pruning. Check for a pending handoff before deciding it is gone.
-Use the existing agent record when possible. Give the resumed conversation
-a short instruction to restore its chat sign-in and wait for the request.
+Use the existing agent record when possible. Have rt restore the chat
+binding for that exact resumed conversation without joining new rooms.
 Verify the actual session and identity before sending any review material.
 Never substitute a fresh agent. Keep the assignment through temporary
 failures. Only a Respond request triggers this work. Background refresh
@@ -103,6 +147,32 @@ or **Owner · Remy · 1 disagreement**. Other outcomes include agreed,
 unavailable, resume failed and skipped by operator. Omit the line when
 there was no owner. Keep the full conversation in chat. Gate 2 is unchanged.
 
+## Skill block changes
+
+- In `plugins/mattstack/attachments/review/receive-review/steps/index.block.md`,
+  route a new Board assessment from `draft_verdict_table` through a
+  consultation block before `build_plan_open`. Keep the fresh adjudicator
+  independent. Filter to the requested reviewer before sending anything.
+  Follow the tool's `next` field. On `reconcile`, have a fresh adjudicator
+  check the owner's evidence on the affected rows, then update the drafts
+  and report before fitting and storing the final gate source. A direct
+  run outside Board keeps its existing route.
+- In `apps/board/skills-src/respond/triage.md`, supply the response
+  reference to the domain skill and cover generic responses with the same
+  tool. Check the recorded assessment before opening Gate 1. A domain
+  hand-back that already consulted needs no second request. For an older
+  skill that handed back a prepared plan without consulting, use the
+  wrapper path and refresh the run's stored source as well as the fitted
+  gate if the verdicts change. Test the later `gate_record` against those
+  exact rows. Do not consult while recording an already answered plan.
+- Add owner instructions to the rt chat message flow. A consultation
+  request leads straight to `consult_open`, then review and
+  `consult_reply`. An ordinary acknowledgment still ends its own flow.
+  Keep all session and transport decisions in rt.
+- Regenerate the MCP reference and Board's generated skills from their
+  sources. Check the compiled receive-review graph, both wrapper paths,
+  Revise and parked resumes. Leave the shared gate protocol unchanged.
+
 ## Proposed safeguards
 
 - Bound startup and delivery checks separately from time spent thinking.
@@ -111,11 +181,13 @@ there was no owner. Keep the full conversation in chat. Gate 2 is unchanged.
   signed out, respect that choice and report it unavailable.
 - Persist a unique request ID for each response attempt and assessment
   revision. Bind replies to the exact owner and request, including the
-  follow-up. A Board or rt restart reconnects to a live responder. If
-  the responder itself closed before Gate 1, offer **Resume**. On resume,
-  recover the assessment and check stored replies before sending anything
-  again. A new responder starting from scratch retires the old request.
-- Before opening Gate 1 after a wait, refresh the MR head and the scoped
+  follow-up. A retry cannot send a second request, duplicate a receipt
+  or replace an accepted answer. A Board or rt restart reconnects to a
+  live responder. If the responder closed before Gate 1, offer **Resume**.
+  On resume, recover the assessment and check stored replies before
+  sending anything again. A new responder starting from scratch retires
+  the old request.
+- Before returning the result after a wait, rt refreshes the MR head and scoped
   feedback. If either changed, discard stale recommendations, reassess
   the current rows and consult on the updated assessment. Respect an
   operator bypass for the rest of this attempt. If nothing remains, use
@@ -125,7 +197,8 @@ there was no owner. Keep the full conversation in chat. Gate 2 is unchanged.
 - On reassignment during a wait, retire the old request and consult the
   new owner. On removal, proceed independently. A new assessment after
   Revise gets a new request. Reopening the same gate keeps its snapshot.
-  An answer arriving after the gate opens stays in chat.
+  A late answer stays in chat and cannot change the gate or wake the
+  responder for a superseded request.
 - Keep the final report and gate content consistent. If the domain skill
   supplied a prepared gate, rebuild it from the reconciled rows before
   opening. Preserve the original thread IDs and reviewer scope.
@@ -147,7 +220,10 @@ Exercise signed-in and unsigned creators, concurrent opens, reused names,
 explicit handoff, claims and reassignment, including an MR returned as
 existing. Exercise both generic and domain responders, a busy owner,
 two simultaneous consultations, a closed pane, failed adoption, a restart,
-an operator bypass and a late answer. Check that a reply-only decision
+an operator bypass and a late answer. Verify that opening the request
+twice produces one receipt, unrelated DMs cannot complete it, an ack
+alone keeps the responder waiting and a lost receipt can be recovered
+from stored state. Check that a reply-only decision
 still uses the final draft shown at Gate 1 and that no gate contract changes.
 
 The builder chooses storage layout, internal commands, DM correlation
