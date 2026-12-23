@@ -14,7 +14,7 @@ import { bandSource } from './ask-band.ts';
 import { AskBand } from './AskBand.tsx';
 import { ThreadsLink } from './CommentsDrawer.tsx';
 import { ago, getSlackMarks, rowTitle } from './format.ts';
-import { highlight } from './highlight.tsx';
+import { highlight, TicketMatchLine } from './highlight.tsx';
 import {
   ArrowDownGlyph,
   ArrowOutGlyph,
@@ -307,7 +307,6 @@ function RowView({
   const renderRow = (mr: BoardMRWithReview, depth: number) => {
     const ticket = extractTicketId(mr.sourceBranch, mr.title);
     const match = matches?.get(mr);
-    const reason = match?.explanation;
     const nested = depth > 0;
     const status = rowStatus(mr, now, ctx.draftResolved, ctx.self, people);
     const behind = behindToken(mr);
@@ -320,6 +319,7 @@ function RowView({
         data-mr-iid={mr.iid}
         data-mr-url={url ?? undefined}
         data-tone={status.bar ?? undefined}
+        data-ticket-match={match?.explanation ? '1' : undefined}
         data-note={mr.note || noteOpen ? '1' : undefined}
         data-ask={bandSource(mr, ctx.self) ? '1' : undefined}
         data-local={ctx.local ? '1' : undefined}
@@ -367,6 +367,7 @@ function RowView({
                 : rowTitle(mr.title, ticket)}
             </span>
           </div>
+          {match?.explanation && <TicketMatchLine match={match} />}
           <div className="tui-row-2">
             <span className="tui-mr-iid">
               {highlight(mrRef(mr), match?.reference, { prefixOnly: true })}
@@ -375,11 +376,6 @@ function RowView({
               <TicketTag ticket={ticket} terms={match?.ticket} />
             ) : (
               <span className="tui-branch">{mr.sourceBranch}</span>
-            )}
-            {reason && (
-              <span className="tui-ticket-match">
-                {highlight(reason.title, match?.terms, { focus: reason.term })}
-              </span>
             )}
             {mr.diff && (
               <span

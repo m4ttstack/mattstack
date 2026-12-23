@@ -262,7 +262,7 @@ body {
   padding: 0.4rem;
   color: var(--text-1);
 }
-.tui-search-elsewhere span {
+.tui-search-elsewhere a > span:first-child {
   color: var(--text-3);
 }
 .tui-search-hit {
@@ -271,8 +271,18 @@ body {
   border-radius: 2px;
 }
 .tui-ticket-match {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 3px;
   min-width: 0;
+  font-size: var(--type-meta);
+  line-height: 18px;
   color: var(--text-2);
+}
+.tui-ticket-match > svg {
+  flex: none;
+  color: var(--text-3);
 }
 .tui-hit-context {
   display: flex;
@@ -293,30 +303,6 @@ body {
   flex-shrink: 0;
   max-width: 100%;
 }
-.tui-row-2:has(.tui-ticket-match) {
-  container-type: inline-size;
-}
-@container (max-width: 32rem) {
-  .tui-ticket-match + .tui-diff {
-    display: none;
-  }
-}
-@container (max-width: 23rem) {
-  /* Keep the comments button and its accessible name while making
-     room for the term even on a nested row. */
-  .tui-ticket-match ~ .tui-rail .tui-threads {
-    min-width: 24px;
-    justify-content: center;
-  }
-  .tui-ticket-match ~ .tui-rail .tui-threads span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-}
-
 /* The menu buttons take their own row under the title. The row stays one
    line and scrolls rather than wrapping: `flex-start` makes overflow spill
    off the end, the direction `overflow-x: auto` can reach, and each
@@ -500,10 +486,8 @@ body {
   outline-offset: 2px;
 }
 /* ── the row ─────────────────────────────────────────────────────────
-   Fixed height, four lines, one content edge: line 0 state, line 1 title,
-   line 2 facts, line 3 status. The gutter holds the status dot (and the
-   checkbox on hover / in select mode) level with the title; the attention
-   bar is flush to the row's left edge. Nothing on a row may grow it. */
+   The gutter keeps the status dot and checkbox level with the MR title,
+   even when a search adds a ticket line below it. */
 .tui-rows,
 .tui-subgroup-head {
   --gutter-w: 40px;
@@ -535,9 +519,9 @@ body {
   position: relative;
   overflow: hidden;
 }
-/* The row features allowed to grow the row: a note or a sent ask adds its band under
-   line 3 and the row takes whatever that band needs (B10). Everything else
-   still lives inside the fixed four lines. */
+/* Allow the ticket line below the MR title and the note and ask bands
+   below the status to grow the row without clipping its controls. */
+.tui-row[data-ticket-match],
 .tui-row[data-note],
 .tui-row[data-ask] {
   height: auto;
@@ -1868,7 +1852,6 @@ button.tui-status-more-verb:active {
 
 /* The row at narrow widths. */
 @media (max-width: 720px) {
-  /* The row keeps its fixed height; only the two elastic spans give way. */
   .tui-branch {
     max-width: 16ch;
   }
@@ -2840,9 +2823,11 @@ button.tui-status-more-verb:active {
 .tui-rows[data-selecting] .tui-stack-rows > .tui-row > .tui-row-pick::after {
   top: calc((var(--pick-h) + var(--check-size)) / 2);
 }
-/* A row carrying a note is taller than --row-h, so its rail segment cannot
+/* Rows with extra lines exceed --row-h, so their rail segments cannot
    be measured from that constant. The row clips, so an overshoot lands on
    the row's own bottom edge exactly. */
+.tui-stack-rows > .tui-row[data-ticket-match] > .tui-row-pick::after,
+.tui-row-nested[data-ticket-match] .tui-row-pick::before,
 .tui-stack-rows > .tui-row[data-note] > .tui-row-pick::after,
 .tui-stack-rows > .tui-row[data-ask] > .tui-row-pick::after,
 .tui-row-nested[data-ask] .tui-row-pick::before,

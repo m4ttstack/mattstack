@@ -430,3 +430,19 @@ test('marks keep the original spaces and extra links retain their full title onc
   await type('login');
   expect(host.querySelector('.tui-title')!.textContent).toBe(title);
 });
+
+test('a ticket title has its own icon line below the MR title only when needed', async () => {
+  await type('expired');
+  expect(
+    host.querySelector('.tui-row-1 + .tui-ticket-match + .tui-row-2')
+  ).not.toBeNull();
+  const icon = '.tui-ticket-match svg[aria-label="Ticket"]';
+  expect(host.querySelector(icon)).not.toBeNull();
+  expect(host.querySelector('.tui-row-2 .tui-ticket-tag')!.textContent).toBe(
+    'DEMO-42'
+  );
+  await click('.tui-search-more');
+  expect(host.querySelector('.tui-search-elsewhere a ' + icon)).not.toBeNull();
+  await type('retry');
+  expect(host.querySelector('.tui-ticket-match')).toBeNull();
+});

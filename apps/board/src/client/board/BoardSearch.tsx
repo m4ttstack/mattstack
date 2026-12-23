@@ -4,7 +4,7 @@ import { TextField } from '@mattstack/tui-kit';
 import { mrNouns, mrRef, type ForgeKind } from '../../mr-ref.ts';
 import { extractTicketId } from '../../ticket.ts';
 import { projectKeyOf } from '../../triage/stack.ts';
-import { highlight } from './highlight.tsx';
+import { highlight, TicketMatchLine } from './highlight.tsx';
 import { SearchIcon } from './icons.tsx';
 import { useBoardKey } from './queue-key.ts';
 import type { SearchResult } from './search.ts';
@@ -60,9 +60,7 @@ function Elsewhere({ result }: { result: SearchResult }) {
                     row.title,
                     inTitle ? [...match.terms, ...match.ticket] : match.terms
                   )}
-                  {match.explanation && (
-                    <> · {highlight(match.explanation.title, match.terms)}</>
-                  )}
+                  <TicketMatchLine match={match} />
                 </a>
               </li>
             );

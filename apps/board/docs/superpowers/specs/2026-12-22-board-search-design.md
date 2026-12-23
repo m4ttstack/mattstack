@@ -14,7 +14,8 @@ Team    Needs me    API
 
 Needs review  1
   Retry failed callbacks
-  !187   DEMO-42 · Recover expired sessions   …
+  🎟  Recover expired sessions
+  !187   DEMO-42   …
 ```
 
 The count shows how many rows match out of the current view’s 24 rows. The field stays in the header above the tabs or selection bar, including on narrow screens. Give it the accessible name “Search MRs and tickets” or “Search PRs and tickets” and announce the count politely. Hide the count when the query is empty.
@@ -32,7 +33,7 @@ The count shows how many rows match out of the current view’s 24 rows. The fie
 | A pasted Linear issue URL | Extract the complete ID from the issue path, with or without a workspace or slug. Match that ID exactly. |
 | Empty or whitespace only | Restore the normal list, counts and empty states. |
 
-Treat recognized URLs as whole queries. Never follow a pasted link. Match ordinary words against both titles and the ticket key. A word like `oauth2` must still find a title. Treat punctuation literally, without regex or fuzzy syntax. Use Board’s existing branch-first ticket extraction and forge-specific references. Show the ticket title next to the ticket key only when at least one term needs it. Keep the existing ticket link and avoid repeating the key. Missing titles leave the other three fields usable.
+Treat recognized URLs as whole queries. Never follow a pasted link. Match ordinary words against both titles and the ticket key. A word like `oauth2` must still find a title. Treat punctuation literally, without regex or fuzzy syntax. Use Board’s existing branch-first ticket extraction and forge-specific references. When a term needs the ticket title, show it on its own line immediately below the MR title with a Lucide ticket icon. Use this same treatment in “more elsewhere”. Keep the existing ticket link and avoid repeating the key. Missing titles leave the other three fields usable.
 
 Highlight each matching keyword in the displayed titles and IDs, including in “more elsewhere”. Preserve case, merge overlapping matches and keep repeated occurrences in titles. Mark the matching prefix in IDs, including the displayed hyphen for a compact query. A pasted link highlights its full reference. When space is tight, keep a matching term visible. Clearing search removes all highlights.
 
