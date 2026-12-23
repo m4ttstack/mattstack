@@ -14,9 +14,9 @@ before the operator decides what to fix or post.
 2. The operator starts Respond. The responder runs the existing skills,
    filters to the requested reviewer's feedback and writes the verdict table.
 3. Before Gate 1, the responder calls one MCP tool with the assessment.
-   Board shows **Waiting for Remy** and an action to **Proceed without
-   consultation**. Once Remy opens the request, the responder gets a
-   receipt and Board shows **Remy acknowledged**.
+   The MR row shows **consulting with owner…** and offers **Proceed
+   without consultation**. Once Remy opens the request, the responder
+   gets a receipt and the row shows the acknowledgment.
 4. The responder checks the owner's evidence, updates the recommendations
    and can ask one focused follow-up covering the remaining disagreements.
    The operator settles any differences at the existing plan gate.
@@ -137,6 +137,30 @@ Never substitute a fresh agent. Keep the assignment through temporary
 failures. Only a Respond request triggers this work. Background refresh
 and incoming reviews never reopen an owner.
 
+## Status on the MR row
+
+While the current consultation is `waiting`, Board replaces the response
+headline, even for a response to a named reviewer. Keep the spinner and
+the existing Focus action for the responder. The detail line distinguishes
+the owner from the reviewer and keeps the response round when shown.
+
+| Phase | Headline | Example detail |
+| --- | --- | --- |
+| `resuming` | consulting with owner… | Resuming Remy · responding to John (round 2) |
+| `sent` | consulting with owner… | Waiting for Remy · responding to John (round 2) |
+| `acknowledged` | consulting with owner… | Remy acknowledged · responding to John (round 2) |
+
+Omit the reviewer detail when the response covers everyone. Board reads
+the persisted consultation for this response attempt and revision. rt
+publishes changes so the row updates without a status write from the
+agent. Reloading the page restores the current phase. Keep the underlying
+response in flight so a second Respond action cannot start another one.
+
+As soon as the wait ends, restore the normal response or gate status.
+An interrupted responder, stalled resume or error takes precedence over
+the consultation label. An old receipt cannot put a later run back into
+the waiting state. An MR without an owner keeps its usual row throughout.
+
 ## Gate 1
 
 Keep the gate schema, questions, answer payload and protocol unchanged.
@@ -223,7 +247,9 @@ two simultaneous consultations, a closed pane, failed adoption, a restart,
 an operator bypass and a late answer. Verify that opening the request
 twice produces one receipt, unrelated DMs cannot complete it, an ack
 alone keeps the responder waiting and a lost receipt can be recovered
-from stored state. Check that a reply-only decision
+from stored state. Check the row through all three waiting phases, page
+reload, bypass, interruption and the transition to Gate 1, with and
+without a named reviewer. Check that a reply-only decision
 still uses the final draft shown at Gate 1 and that no gate contract changes.
 
 The builder chooses storage layout, internal commands, DM correlation
