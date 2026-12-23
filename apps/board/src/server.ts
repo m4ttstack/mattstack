@@ -468,7 +468,12 @@ import {
   type ReviewState,
   type ReviewStatus,
 } from './review-state.ts';
-import { attachNotes, MAX_NOTE_LEN, readNotes, writeNote } from './row-note.ts';
+import {
+  attachNotes,
+  MAX_NOTE_LEN,
+  readNotes,
+  saveNoteIfCurrent,
+} from './row-note.ts';
 import { daemonOwnerIo, ownMrFacts } from './run-owner-io.ts';
 import {
   attachActiveRuns,
@@ -5247,7 +5252,8 @@ const httpServer = Bun.serve({
         } catch {
           return new Response('invalid json', { status: 400 });
         }
-        const { mrUrl, text } = (body ?? {}) as {
+        const { mrUrl, text, expectedText } = (body ?? {}) as {
+          expectedText?: unknown;
           mrUrl?: unknown;
           text?: unknown;
         };
@@ -5259,7 +5265,13 @@ const httpServer = Bun.serve({
           return new Response(`note longer than ${MAX_NOTE_LEN} characters`, {
             status: 400,
           });
-        const note = writeNote(mrUrl, text);
+        if (expectedText !== undefined && typeof expectedText !== 'string')
+          return new Response('expected a string for expectedText', {
+            status: 400,
+          });
+        const note = saveNoteIfCurrent(mrUrl, text, expectedText);
+        if (note === false)
+          return new Response('note changed', { status: 409 });
         return new Response(
           JSON.stringify({
             ok: true,

@@ -322,6 +322,40 @@ test('same-number rows from two projects keep separate links and stable scope co
   }
 });
 
+test('Shift can produce slash without enabling Shift+g', async () => {
+  await press('g', document, { shiftKey: true });
+  expect(document.querySelector('.tui-gate-sheet')).toBeNull();
+  await press('/', document, { shiftKey: true });
+  expect(document.activeElement === field()).toBe(true);
+});
+
+test('a changed saved note needs explicit replacement after a search remount', async () => {
+  snapshot.mrs = [parent, { ...child, note: 'before' }, outside];
+  await click('[aria-label="refresh now"]');
+  await click('[data-mr-iid="187"] .tui-row-note');
+  const editor = () =>
+    host.querySelector<HTMLTextAreaElement>('.tui-row-note-input')!;
+  await React.act(async () => {
+    Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      'value'
+    )!.set!.call(editor(), '');
+    editor().dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await type('absent');
+  snapshot.mrs = [parent, { ...child, note: 'newer note' }, outside];
+  await click('[aria-label="refresh now"]');
+  await type('');
+  expect(editor().value).toBe('');
+  await press('Enter', editor());
+  expect(requests).not.toContain('/note');
+  expect(host.querySelector('.tui-note-conflict')?.textContent).toContain(
+    'newer note'
+  );
+  await click('.tui-row-note-save');
+  expect(requests).toContain('/note');
+});
+
 test('an untouched note follows updates while filtered out and saves nothing', async () => {
   snapshot.mrs = [parent, { ...child, note: 'saved' }, outside];
   await click('[aria-label="refresh now"]');

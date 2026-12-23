@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { useAutoGrowTextarea } from '@mattstack/tui-kit/hooks';
-import type { BoardMRWithReview, RowContext } from '../types.ts';
+import type { BoardMRWithReview, NoteDraft, RowContext } from '../types.ts';
 import { ago } from './format.ts';
 import { LinkGlyph } from './icons.tsx';
 import { mrRef } from './MrLinks.tsx';
@@ -26,8 +26,8 @@ export function RowNote({
   now: number;
 }) {
   const note = mr.note ?? '';
-  const [edit, setEdit] = useState<string>();
-  const text = edit ?? note;
+  const [edit, setEdit] = useState<NoteDraft>();
+  const text = edit?.text ?? note;
   const ref = useAutoGrowTextarea([editing, text]);
   const draft = ctx.noteDraft;
   useEffect(() => {
@@ -35,8 +35,8 @@ export function RowNote({
     const restored = draft?.current;
     // An untouched editor follows the latest saved note. Only user input
     // creates a pending change, including an intentional empty string.
-    setEdit(restored?.text);
-    if (draft && !restored) draft.current = {};
+    setEdit(restored ?? undefined);
+    if (draft && restored === undefined) draft.current = null;
     // A refresh can remount the editor in a new group. Resume editing
     // unless search or another text field already owns the keyboard.
     if (restored !== undefined && document.activeElement?.closest(TYPING))
@@ -55,6 +55,7 @@ export function RowNote({
       ? ctx.onEditNote(null)
       : ctx.onSaveNote(mr, text);
   const clears = !!note.trim() && !text.trim();
+  const conflict = edit && edit.base !== note && text.trim() !== note.trim();
 
   if (editing)
     return (
@@ -64,6 +65,16 @@ export function RowNote({
         data-editing="true"
         onClick={e => e.stopPropagation()}
       >
+        {conflict && (
+          <div className="tui-note-conflict" role="alert">
+            {note ? (
+              <>The saved note now reads “{note}”.</>
+            ) : (
+              'The saved note was removed.'
+            )}{' '}
+            Press Esc to discard your draft.
+          </div>
+        )}
         <div className="tui-row-note-field">
           <textarea
             ref={ref}
@@ -73,21 +84,28 @@ export function RowNote({
             placeholder="a note for yourself…"
             maxLength={2000}
             aria-label={`note on ${mrRef(mr)}`}
-            title="↵ saves · ⇧↵ new line · esc cancels"
+            title={
+              conflict
+                ? 'Use the button to confirm · esc cancels'
+                : '↵ saves · ⇧↵ new line · esc cancels'
+            }
             onClick={e => e.stopPropagation()}
             onKeyDown={e => {
               e.stopPropagation();
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
-                save();
+                if (!conflict) save();
               } else if (e.key === 'Escape') {
                 ctx.onEditNote(null);
               }
             }}
             onChange={e => {
-              const value = e.currentTarget.value;
-              if (draft) draft.current = { text: value };
-              setEdit(value);
+              const next = {
+                base: edit?.base ?? note,
+                text: e.currentTarget.value,
+              };
+              if (draft) draft.current = next;
+              setEdit(next);
             }}
           />
           <button
@@ -96,8 +114,16 @@ export function RowNote({
             data-clear={clears ? 'true' : undefined}
             onClick={save}
           >
-            {clears ? 'clear note' : 'save'}
-            <span className="tui-key-cap" data-keys="↵" aria-hidden />
+            {conflict
+              ? clears
+                ? 'clear newer note'
+                : 'replace saved note'
+              : clears
+                ? 'clear note'
+                : 'save'}
+            {!conflict && (
+              <span className="tui-key-cap" data-keys="↵" aria-hidden />
+            )}
           </button>
         </div>
       </div>

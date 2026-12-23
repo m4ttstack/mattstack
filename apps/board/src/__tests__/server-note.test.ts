@@ -85,3 +85,17 @@ test('is POST-only and validates its body', async () => {
     (await note({ mrUrl: MR, text: 'x'.repeat(MAX_NOTE_LEN + 1) })).status
   ).toBe(400);
 }, 15_000);
+
+test('stale saves and clears leave a newer note intact', async () => {
+  const mrUrl = MR + '9';
+  expect((await note({ mrUrl, text: 'new', expectedText: '' })).status).toBe(
+    200
+  );
+  for (const text of ['older', '']) {
+    expect((await note({ mrUrl, text, expectedText: 'old' })).status).toBe(409);
+    expect(readNotes(db).get(mrUrl)?.text).toBe('new');
+  }
+  expect((await note({ mrUrl, text: '', expectedText: 'new' })).status).toBe(
+    200
+  );
+});

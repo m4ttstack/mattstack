@@ -81,6 +81,7 @@ import type {
   BoardData,
   BoardMRWithReview,
   DraftInfo,
+  NoteDraft,
   RowContext,
   RowMenuState,
   ThemeMode,
@@ -1199,7 +1200,7 @@ export function Board() {
   const [noteEditing, setEditingUrl] = useState<string | null>(null);
   // A row may disappear and return while the same editor is open. Keep
   // its draft here without rerendering the board on every note keystroke.
-  const noteDraft = useRef<{ text?: string } | undefined>(undefined);
+  const noteDraft = useRef<NoteDraft | null | undefined>(undefined);
   const setNoteEditing = useCallback(
     (url: string | null) => {
       if (url !== noteEditing) noteDraft.current = undefined;
@@ -1208,20 +1209,33 @@ export function Board() {
     [noteEditing]
   );
   const handleSaveNote = useCallback(
-    (mr: BoardMR, text: string) => {
+    (mr: BoardMRWithReview, text: string) => {
       if (!mr.webUrl) return;
-      setNoteEditing(null);
-      postAction('/note', { mrUrl: mr.webUrl, text }).then(result => {
+      const submitted = noteEditing === mr.webUrl ? noteDraft.current : null;
+      postAction('/note', {
+        mrUrl: mr.webUrl,
+        text,
+        expectedText: mr.note ?? '',
+      }).then(result => {
+        if (result.status === 409) {
+          addToast(
+            'The saved note changed. Check the latest version before saving.'
+          );
+          load();
+          return;
+        }
         if (!result.ok) {
           addToast(
             `could not save the note on ${mrRef(mr)} (${result.status})`
           );
           return;
         }
+        // Never close another editor or discard keystrokes made during the save.
+        if (submitted && submitted === noteDraft.current) setNoteEditing(null);
         load();
       });
     },
-    [addToast, load, setNoteEditing]
+    [addToast, load, noteEditing, setNoteEditing]
   );
 
   const handleCopy = useCallback(
