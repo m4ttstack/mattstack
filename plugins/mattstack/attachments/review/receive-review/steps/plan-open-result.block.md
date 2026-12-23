@@ -10,7 +10,8 @@ node: plan_open_result
   resumed pane read.
 - **Handed back, no unspent plan:** the open is at `outPath` in
   `gate-ctx.sh fit`'s shape, its source beside it, and the run stores the
-  source. Keep `contextDropped` and `droppedContexts`.
+  source. Carry the consultation ID, revision, change and disagreement counts
+  and original runDb and stage back with the report when consulted. Keep `contextDropped` and `droppedContexts`.
 - **Handed back, an unspent handed plan:** the source is stored (`gate:
   null`) and nothing goes to the caller. Record the plan, with
   `contextDropped: true` when this result or the handed `--report` says

@@ -1172,6 +1172,20 @@ describe("gate_record", () => {
     expect(body(res)).toMatchObject({ recorded: true, decidedBy: "board", answers: { q1: "yes" } });
   });
 
+  test("a refitted hand-back records the final reply-only draft after resume", async () => {
+    const source=plan();
+    source.questions[1]!.context.reply.text="Reconciled draft";
+    const before=fake();
+    const fitted=await tool("gate_open",before.deps).handler({...RUN,kind:"respond-plan",scope:"respond-plan",source,handBack:true},ENV);
+    expect(fitted.ok).toBe(true);
+    expect(JSON.stringify(fitted.body)).toContain("Reconciled draft");
+    const saved=before.log.find(l=>l.includes("extra.gate-source.respond-plan"))!;
+    const stored=JSON.parse(saved.slice(saved.indexOf("{"),saved.lastIndexOf("}")+1));
+    const resumed=fake({fields:[sourceField("respond-plan",null,stored.source)]});
+    const res=await record({...RUN,scope:"respond-plan",shape:"respond-plan",answers:PLAN_ANSWERS,decidedBy:"board"},resumed);
+    expect((body(res).rows as {reply:string}[])[1]!.reply).toBe("Reconciled draft");
+  });
+
   test("a handed respond-plan takes its cards from a hand-back source", async () => {
     const f = fake({ fields: [sourceField("respond-plan", null, plan())] });
     const res = await record({ ...RUN, scope: "respond-plan", shape: "respond-plan", answers: PLAN_ANSWERS, decidedBy: "board" }, f);

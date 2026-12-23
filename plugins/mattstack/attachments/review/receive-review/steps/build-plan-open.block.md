@@ -4,6 +4,9 @@ node: build_plan_open
 
 # Build the open
 
+For a new Board plan, use the reconciled verdicts, including exact reply
+text. Preserve the original thread IDs and the operator's reviewer scope.
+
 The verb adjudicates; it never decides what gets fixed or posted. A
 handed `{plan}` not yet spent reaches this step only to store its source;
 every other path, a revise after a spent plan included, builds the open

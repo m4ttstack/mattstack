@@ -45,6 +45,13 @@ flowchart TB
     select_rules
     dispatch_adjudicator
     draft_verdict_table
+    board_assessment{Fresh Board assessment with a response ID?}
+    consult_owner
+    consult_with_owner[/"consult_with_owner {responseId, revision, rows, parent?}"/]
+    consultation_next{Owner consultation next?}
+    consultation_wait(((Waiting for the pushed result. End the turn)))
+    trigger_consultation([Trigger: consultation result arrives or the responder resumes its wait])
+    consult_with_owner_recover[/"consult_with_owner {consultationId}"/]
     build_plan_open
     caller_owns_plan_gates{Caller owns the receive-review gates at respond-plan?}
     gate_open_plan[/"gate_open {kind: respond-plan, sourcePath: <dir>/respond-plan.source.json, runDb, stage, scope: respond-plan}"/]
@@ -206,7 +213,18 @@ flowchart TB
     any_unresolved -->|none: say so| report_outcome
     any_unresolved -->|the marker read errored: fail, quoting it| own_run_failed_or_abandoned
     dispatch_adjudicator --> draft_verdict_table
-    draft_verdict_table --> build_plan_open
+    draft_verdict_table --> board_assessment
+    board_assessment -->|no| build_plan_open
+    board_assessment -->|yes| consult_owner
+    consult_owner --> consult_with_owner
+    consult_with_owner --> consultation_next
+    consultation_next -->|wait, including a receipt| consultation_wait
+    trigger_consultation --> consult_with_owner_recover
+    consult_with_owner_recover --> consultation_next
+    consultation_next -->|continue, or reconcile complete| build_plan_open
+    consultation_next -->|reconcile with remaining exceptions and no follow-up yet| consult_with_owner
+    consultation_next -->|reassess with refreshed scope at the same round| mr_threads_unresolved
+    consultation_next -->|read error| own_run_failed_or_abandoned
     build_plan_open --> caller_owns_plan_gates
     caller_owns_plan_gates -->|yes, no unspent plan handed: a board wrapper said so| gate_open_plan_hand_back
     caller_owns_plan_gates -->|no: a direct run| gate_open_plan

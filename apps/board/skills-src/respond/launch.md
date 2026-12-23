@@ -5,6 +5,11 @@ status contract and the shared sections the sections here name in quotes
 ("Off-script step", "Gate 1 and Gate 2 shapes", "Reading answers", "Reply
 overrides", "Counts and the badge"); "Gate step" is in `gate-step.md`.
 
+For a new assessment carrying `--response-id`, capture scope before
+delegation or generic adjudication as described in triage. On resuming a
+pending consultation recover by its ID. On resuming an answered gate,
+record its original rows without consulting again.
+
 The first acts of every launch: the status the entry implies, the domain skill,
 the writing style on the generic path, and on a parked-gate resume the recorded
 answer, the Posted already read, the join to `--report`, and for an escalation

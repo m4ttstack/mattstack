@@ -417,7 +417,8 @@ set `threads.total` and `threads.blocking` to the kept questions, delete
 `adjudication` when a row dropped (its tally counted that row), set the
 gate `round` to this run's round (the `<n>` of its `drafting --round
 <n>`, as a self-built gate has), and set the gate `reviewer` to the
-`--person`; change nothing else. With no source
+`--person`. Apply any reconciled verdict, recommendation and draft to
+the matching thread context and choices. Preserve every other field. With no source
 beside the file, build the source from the kept rows instead.
 
 A `gate_open` refusal lists one problem per line. Fix each line it names

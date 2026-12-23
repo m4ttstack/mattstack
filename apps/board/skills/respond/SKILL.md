@@ -21,7 +21,7 @@ metadata:
 
 Pointers here are `@keys`. Resolve them once per run: if you already hold a `skills_resolve` map that covers `skills:board:respond` and whose folder sits in the same plugin version folder as the loaded skill's own directory, use it; otherwise call `skills_resolve {id: "skills:board:respond", dir: "<the loaded skill's own directory>"}` and use the path it returns for each key, in anything you hand a subagent or a tool too. If it fails, stop and say so; never look for the file another way.
 
-<!-- part: step source=respond/SKILL.md path=respond/SKILL.md lines=19-640 -->
+<!-- part: step source=respond/SKILL.md path=respond/SKILL.md lines=19-641 -->
 # mr-board respond runner
 
 The mr-board spawned this pane to process the review feedback on ONE of your own
@@ -423,7 +423,8 @@ set `threads.total` and `threads.blocking` to the kept questions, delete
 `adjudication` when a row dropped (its tally counted that row), set the
 gate `round` to this run's round (the `<n>` of its `drafting --round
 <n>`, as a self-built gate has), and set the gate `reviewer` to the
-`--person`; change nothing else. With no source
+`--person`. Apply any reconciled verdict, recommendation and draft to
+the matching thread context and choices. Preserve every other field. With no source
 beside the file, build the source from the kept rows instead.
 
 A `gate_open` refusal lists one problem per line. Fix each line it names

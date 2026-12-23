@@ -157,6 +157,10 @@ Gate 2 opens, the report holds what will post, never the earlier draft.
 
 ### Ask the domain skill to revise at round n+1
 
+Capture a new scope with this response ID at round n+1 before dispatch.
+Pass the new revision to the skill. Recording an answer, implementing
+fixes and preparing Gate 2 never start a consultation.
+
 If a rule in the domain skill asks for a move this graph marks STOP, take the off-script edge instead.
 
 Here that means the STOP's redirect: the move passes the same fix-once counter and goes through the tool the STOP names. On the domain path, a move the domain skill cannot make that way is its reported failure, which takes the `error` exit.
