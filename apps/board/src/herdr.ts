@@ -227,6 +227,7 @@ export interface SkillPromptOpts {
   round?: number;
   /** Respond only: the username this response answers, as `--person <username>`
       right after `--round`. */
+  responseId?: string;
   person?: string;
 }
 
@@ -283,6 +284,7 @@ function dispatchArgs(o: SkillPromptOpts, skillPath?: string | null): string {
   flag('--resumed-gate-kind', o.resumedGateKind);
   flag('--round', o.round !== undefined ? String(o.round) : undefined);
   flag('--person', o.person);
+  flag('--response-id', o.responseId);
   flag('--skill-path', skillPath);
   if (o.reReview) parts.push('--re-review');
   flag('--tier', o.tier);
@@ -449,6 +451,7 @@ export interface LaunchPaneOpts {
       round. Absent on the MR's first respond run with no person, or when the
       prior state predates the round field. */
   round?: number;
+  responseId?: string;
   /** Respond only: the person this launch answers; rides as `--person`. */
   person?: string;
 }
@@ -609,6 +612,7 @@ export async function launchRespond(
       note: opts.note,
       round: opts.round,
       person: opts.person,
+      responseId: opts.responseId,
     },
     resolvePath
   );

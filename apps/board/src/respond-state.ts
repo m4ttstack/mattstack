@@ -20,6 +20,8 @@ import {
 export type { RespondStatus };
 
 export interface RespondState {
+  responseId?: string;
+  responseRepo?: string;
   mrUrl: string;
   iid: number;
   status: RespondStatus;
@@ -143,6 +145,8 @@ export function writeRespondState(
     );
   }
   const next: RespondState = {
+    responseId: patch.responseId,
+    responseRepo: patch.responseRepo,
     mrUrl: patch.mrUrl,
     iid: patch.iid,
     status: patch.status,
@@ -181,9 +185,13 @@ export function writeRespondState(
     `person` rides as `--person <username>` so a resumed `revise` still
     answers only that person. */
 export function respondResumeDispatchFields(
-  state: Pick<RespondState, 'round' | 'person'> | undefined
-): { round?: number; person?: string } {
-  return { round: state?.round, person: state?.person };
+  state: Pick<RespondState, 'round' | 'person' | 'responseId'> | undefined
+): { round?: number; person?: string; responseId?: string } {
+  return {
+    ...(state?.responseId ? { responseId: state.responseId } : {}),
+    round: state?.round,
+    person: state?.person,
+  };
 }
 
 /** The extra fields a FRESH respond launch's dispatch prompt carries: when a
@@ -196,10 +204,14 @@ export function respondResumeDispatchFields(
 export function respondFreshDispatchFields(
   state: Pick<RespondState, 'round'> | undefined,
   responseRound?: number,
-  person?: string
-): { round?: number; person?: string } {
-  if (responseRound !== undefined) return { round: responseRound, person };
+  person?: string,
+  responseId?: string
+): { round?: number; person?: string; responseId?: string } {
+  const ref = responseId ? { responseId } : {};
+  if (responseRound !== undefined)
+    return { ...ref, round: responseRound, person };
   return {
+    ...ref,
     round: state?.round !== undefined ? state.round + 1 : undefined,
     person,
   };

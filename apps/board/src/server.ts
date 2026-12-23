@@ -18,6 +18,7 @@ import {
 import type { MRDetail, PullRequest } from '@mattstack/glance';
 import {
   activeTeam,
+  chatBuddies,
   chatSlackAvatarFile,
   chatSlackAvatars,
   chatSlackDm,
@@ -312,6 +313,12 @@ import { memberRead } from './member-read.ts';
 import { memoizeAsync } from './memoize-async.ts';
 import { parseMrActionBody } from './mr-action.ts';
 import { forgeWord, mrNoun, mrNouns, mrRef, onGitHub } from './mr-ref.ts';
+import {
+  attachConsultations,
+  gateOwner,
+  projections,
+  registerResponse,
+} from './owner-consult.ts';
 import {
   attachOwnerTeams,
   readGithubOwnerRules,
@@ -1595,8 +1602,23 @@ async function withRowState(mrs: BoardMR[], slackEnabled = false) {
   return { mrs: coded, orphans: joined.orphans, ...code };
 }
 
+function responseKey(mr: BoardMR) {
+  const url = mr.webUrl ?? '';
+  return {
+    repo: resolveLaunchRepo(
+      mr.rtRepo,
+      config.forge.host,
+      projectPathFromWebUrl(url, config) ?? '',
+      url
+    ),
+    iid: mr.iid,
+  };
+}
 async function joinRowState(mrs: BoardMR[]) {
-  const reconciler = await fetchReconcilerView();
+  const [reconciler, owners] = await Promise.all([
+    fetchReconcilerView(),
+    FIXTURE_DIR ? Promise.resolve([]) : projections(mrs.map(responseKey)),
+  ]);
   const doctorTabsMemo = new Map<string, string[]>();
   const withReviewState = attachDoctors(
     attachRespondRounds(
@@ -1651,12 +1673,23 @@ async function joinRowState(mrs: BoardMR[]) {
       ...(mr.ownerPosts
         ? { ownerPosts: mr.ownerPosts.map(canonicalMarks) }
         : {}),
+      ownerLines: Object.fromEntries(
+        (mr.gates ?? [])
+          .filter(g => g.kind === 'respond-plan')
+          .flatMap(g => {
+            const line = gateOwner(g.gateId);
+            return line ? [[g.gateId, line]] : [];
+          })
+      ),
       gates: joinGateExecutors(mr.gates, reconciler.executors),
       doctorSkillTabs: doctorTabs(mr.webUrl, doctorTabsMemo),
       ...withReviewRevision(mr.webUrl, mr.review?.runStartedAt),
     })
   );
-  return joinExecutorOrphans(rows, reconciler.executors);
+  return joinExecutorOrphans(
+    attachConsultations(rows, owners),
+    reconciler.executors
+  );
 }
 
 /** The open review gate's revision for the review sheet, spread into the
@@ -3557,6 +3590,73 @@ const httpServer = Bun.serve({
           headers: { 'content-type': 'application/json' },
         });
       }
+      case '/respond/owner':
+      case '/respond/proceed': {
+        if (req.method !== 'POST')
+          return new Response('method not allowed', { status: 405 });
+        if (!isLocalRequest(req, server) || !fromOperatorPage(req))
+          return new Response('forbidden', { status: 403 });
+        const notJson = requireJsonBody(req);
+        if (notJson) return notJson;
+        const body = (await req.json().catch(() => null)) as Record<
+          string,
+          unknown
+        > | null;
+        const parsed = parseRespondRequestBody(body);
+        if (!body || !parsed)
+          return new Response('Invalid request', { status: 400 });
+        const mr = (await cache.get()).mrs.find(m => m.webUrl === parsed.mrUrl);
+        if (!mr || mr.iid !== parsed.iid)
+          return new Response('Unknown MR', { status: 400 });
+        const denied = requireOwnMr(mr);
+        if (denied) return denied;
+        const key = responseKey(mr);
+        if (pathname === '/respond/owner' && body.list === true) {
+          const buddies = await chatBuddies();
+          if (!buddies.ok)
+            return new Response('Chat unavailable', { status: 503 });
+          return Response.json({
+            buddies:
+              buddies.data?.buddies
+                .filter(b => b.sessionId && !b.handle.startsWith('slack.'))
+                .map(({ handle, name }) => ({
+                  handle,
+                  name: name ?? handle,
+                })) ?? [],
+          });
+        }
+        const [p] = await projections([key]);
+        if (!p) return new Response('Ownership unavailable', { status: 503 });
+        if (pathname === '/respond/proceed') {
+          if (
+            !p.responseId ||
+            p.responseId !== body.responseId ||
+            p.result?.status !== 'waiting' ||
+            p.result.consultationId !== body.consultationId ||
+            readRespondStates().get(parsed.mrUrl)?.responseId !== p.responseId
+          )
+            return new Response('Response changed', { status: 409 });
+          const res = await rtCommand('consult:proceed', {
+            responseId: p.responseId,
+            consultationId: p.result.consultationId,
+          });
+          if (!res.ok) return new Response(res.error, { status: 409 });
+        } else {
+          if (
+            body.version !== p.version ||
+            !(typeof body.handle === 'string' || body.handle === null)
+          )
+            return new Response('Owner changed', { status: 409 });
+          const res = await rtCommand('mr-owner:set', {
+            key,
+            version: p.version,
+            handle: body.handle,
+          });
+          if (!res.ok) return new Response(res.error, { status: 409 });
+        }
+        sseNudge();
+        return Response.json({ ok: true });
+      }
       case '/respond': {
         // Launch the response-to-review skill in a fresh herdr pane for the
         // caller's own MR. Same shape as /review: local-only, dedup a running
@@ -3622,8 +3722,13 @@ const httpServer = Bun.serve({
             return new Response('no session id on file for this response', {
               status: 400,
             });
-          // A plain reopen (no note) stays promptless and interactive -- same
-          // rule as the review resume above.
+          const [pending] = existing.responseId
+            ? await projections([{ repo, iid: parsed.iid }])
+            : [];
+          const consultationId =
+            pending?.responseId === existing.responseId
+              ? pending?.result?.consultationId
+              : undefined;
           void launchReopen(
             existing,
             {
@@ -3634,14 +3739,43 @@ const httpServer = Bun.serve({
               workspaceLabel: config.respondsWorkspace,
               workspaceKind: 'respond',
               statePath: respondFilePath(parsed.mrUrl),
-              prompt: reopenPrompt(note),
+              prompt:
+                consultationId &&
+                !existing.gateId &&
+                RESPOND_IN_FLIGHT.has(existing.status)
+                  ? 'Resume Board response ' +
+                    existing.responseId +
+                    '. Call consult_with_owner({consultationId:"' +
+                    consultationId +
+                    '"}) and follow next before Gate 1. ' +
+                    (reopenPrompt(note) ?? '')
+                  : reopenPrompt(note),
               author,
               tabLabel: mrTabLabel(parsed.iid, author, '↺'),
               claudeCommand: config.claudeCommand,
               ...reopenLane(existing.boardTabId, boardTabId),
             },
             respondReopenIo()
-          );
+          )
+            .then(async result => {
+              if (
+                result.kind === 'resumed' &&
+                existing.responseId &&
+                existing.agentId &&
+                RESPOND_IN_FLIGHT.has(existing.status)
+              ) {
+                await registerResponse({
+                  key: { repo, iid: parsed.iid },
+                  responseId: existing.responseId,
+                  agentId: existing.agentId,
+                  mrUrl: parsed.mrUrl,
+                  person: existing.person,
+                });
+              }
+            })
+            .catch(err =>
+              console.error('Response resume registration failed', err)
+            );
           return new Response(JSON.stringify({ ok: true, resumed: true }), {
             headers: { 'content-type': 'application/json' },
           });
@@ -3699,7 +3833,10 @@ const httpServer = Bun.serve({
             )
           : undefined;
         const statePath = respondFilePath(parsed.mrUrl);
+        const responseId = crypto.randomUUID();
         writeRespondState(statePath, {
+          responseId,
+          responseRepo: repo,
           mrUrl: parsed.mrUrl,
           iid: parsed.iid,
           status: 'queued',
@@ -3723,21 +3860,43 @@ const httpServer = Bun.serve({
           pack: launchPack(boardTabId),
           author,
           ...loadAgentSettings(),
-          ...respondFreshDispatchFields(existing, responseRound, person),
+          ...respondFreshDispatchFields(
+            existing,
+            responseRound,
+            person,
+            responseId
+          ),
           note,
         })
-          .then(result => {
+          .then(async result => {
+            if (
+              readRespondStates().get(parsed.mrUrl)?.responseId !== responseId
+            )
+              return;
             if (result.focusedExisting) {
               if (person && responseRound !== undefined)
                 deleteRespondRound(parsed.mrUrl, person, responseRound);
               writeRespondState(statePath, {
-                status: 'queued',
+                status: existing?.status ?? 'queued',
                 ...lastRunPane(existing),
+                ...existing,
               });
               return;
             }
+            if (result.agentId) {
+              await registerResponse({
+                responseId,
+                agentId: result.agentId,
+                key: { repo, iid: parsed.iid },
+                mrUrl: parsed.mrUrl,
+                person,
+              }).catch(e => console.error('Response registration failed', e));
+            }
+            const active = readRespondStates().get(parsed.mrUrl);
+            if (active?.responseId !== responseId) return;
             writeRespondState(statePath, {
-              status: 'queued',
+              status: active.status,
+              sessionId: result.sessionId,
               tabId: result.tabId,
               workspaceId: result.workspaceId,
               agentId: result.agentId,
@@ -3748,8 +3907,19 @@ const httpServer = Bun.serve({
             console.error(
               `respond launch failed: ${err instanceof Error ? err.message : err}`
             );
+            if (
+              readRespondStates().get(parsed.mrUrl)?.responseId !== responseId
+            )
+              return;
             if (person && responseRound !== undefined)
               deleteRespondRound(parsed.mrUrl, person, responseRound);
+            if (existing?.responseId) {
+              writeRespondState(statePath, {
+                ...existing,
+                status: existing.status,
+              });
+              return;
+            }
             writeRespondState(statePath, {
               status: 'error',
               message: launchErrorMessage('respond', err),
@@ -7022,6 +7192,12 @@ const stopRelay = FIXTURE_DIR
   ? () => {}
   : subscribe((type, data) => {
       tickOnPeerInbox(type, writer, peering.tickNow);
+      if (
+        type === 'mr:status' ||
+        (type === 'event' &&
+          (data as { topic?: string })?.topic === 'mr-consult/changed')
+      )
+        sseNudge();
       if (type === 'worktree:sync-line') {
         const taken = takeSyncLine(data);
         if (taken) sseSyncLine(taken.mrUrl, taken.line);

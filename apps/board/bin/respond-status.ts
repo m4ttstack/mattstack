@@ -1,15 +1,18 @@
 import { existsSync } from 'fs';
 
+import { rtCommand } from '@mattstack/rt-client';
 import {
   boardRootFromStatePath,
   emitAgentStatus,
 } from '../src/agent-status/emit.ts';
+import { recordOutcome, responseScope } from '../src/owner-consult.ts';
 import { respondOutcome } from '../src/respond-outcome.ts';
 import type { RespondState, RespondStatus } from '../src/respond-state.ts';
 import {
   dbPathForRoot,
   ingestReport,
   openStateDb,
+  readByHandle,
   updateByHandle,
 } from '../src/state/index.ts';
 
@@ -87,6 +90,27 @@ function parseRound(raw: string | undefined): number | undefined | null {
   return Number.isInteger(n) && n >= 1 ? n : null;
 }
 
+const [handle, op, id, arg, changed, disputed] = process.argv.slice(2);
+if (handle && id && (op === 'scope' || op === 'consulted')) {
+  const path = dbPathForRoot(boardRootFromStatePath(handle));
+  if (!existsSync(path)) throw Error('No Board state');
+  const db = openStateDb(path, 'cli');
+  const state = readByHandle(handle, db) as RespondState | null;
+  if (!state?.responseRepo || state.responseId !== id)
+    throw Error('Superseded response');
+  if (op === 'scope')
+    console.log(JSON.stringify(await responseScope(id, Number(arg), db)));
+  else
+    await recordOutcome(
+      { repo: state.responseRepo, iid: state.iid },
+      id,
+      arg ?? '',
+      Number(changed),
+      Number(disputed),
+      db
+    );
+  process.exit(0);
+}
 const parsed = parseArgs(process.argv.slice(2));
 if (
   !parsed.path ||
@@ -157,6 +181,11 @@ if (!merged) {
   process.exit(1);
 }
 
+if (
+  merged.responseId &&
+  (parsed.status === 'done' || parsed.status === 'error')
+)
+  await rtCommand('consult:retire', { responseId: merged.responseId });
 ingestReport(parsed.path, db);
 
 await emitAgentStatus(

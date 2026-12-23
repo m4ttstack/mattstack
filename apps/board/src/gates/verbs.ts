@@ -5,6 +5,7 @@ import type { Commands, RtResponse, RunDetail } from '@mattstack/rt-client';
 import { boardRootFromStatePath } from '../agent-status/emit.ts';
 import { writeDoctorState, type DoctorStatus } from '../doctor-state.ts';
 import { mrRef } from '../mr-ref.ts';
+import { freezeOwner } from '../owner-consult.ts';
 import { writeRespondState, type RespondStatus } from '../respond-state.ts';
 import { writeReviewState, type ReviewStatus } from '../review-state.ts';
 import {
@@ -73,6 +74,7 @@ export function parseWaitMaxMs(argv: string[]): number | undefined {
     all this module ever needs regardless of which one `<state>` names --
     `gate open`/`wait`/`answer` are one CLI shared by all three wrappers. */
 interface GateVerbState {
+  responseId?: string;
   mrUrl: string;
   iid: number;
   status: string;
@@ -217,6 +219,8 @@ export async function gateOpen(
       db
     );
   } else if (domain === 'respond') {
+    if (kind === 'respond-plan' && state.responseId)
+      freezeOwner(state.responseId, res.data.id, db);
     writeRespondState(
       statePath,
       {
