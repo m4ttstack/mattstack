@@ -24,6 +24,7 @@ import {
   reviewFilePath,
   writeReviewState,
 } from '../review-state.ts';
+import { undoResponseLaunch } from '../state/agent-states.ts';
 import { openStateDb } from '../state/db.ts';
 
 const URL_A = 'https://gitlab.com/acme/webapp/-/merge_requests/4821';
@@ -513,6 +514,7 @@ describe('launchReReview: nothing on file (arm iii -- fresh launchReview)', () =
 });
 
 describe('launchRespondAsk (fresh respond for a peer ask)', () => {
+  const registered: object[] = [];
   let respondCalls: Array<Record<string, unknown>>;
   function makeRespondIo(over: Partial<RespondAskIo> = {}): RespondAskIo {
     respondCalls = [];
@@ -528,6 +530,11 @@ describe('launchRespondAsk (fresh respond for a peer ask)', () => {
           focusedExisting: false,
         };
       },
+      registerResponse: async r => {
+        registered.push(r);
+      },
+      undoResponseLaunch: (path, id, previous) =>
+        undoResponseLaunch(path, id, previous, db),
       readRespondStates: () => readRespondStates(db),
       respondFilePath: mrUrl => respondFilePath(mrUrl),
       writeRespondState: (path, patch, now) =>
@@ -546,6 +553,12 @@ describe('launchRespondAsk (fresh respond for a peer ask)', () => {
     );
     expect(res).toEqual({ kind: 'launched' });
     expect(respondCalls).toHaveLength(1);
+    const responseId = readRespondStates(db).get(URL_A)?.responseId;
+    expect(responseId).toBeString();
+    expect(respondCalls[0]?.responseId).toBe(responseId);
+    expect(registered).toMatchObject([
+      { responseId, agentId: 'agent-r', key: { iid: IID, repo: ASK_CTX.repo } },
+    ]);
     expect(respondCalls[0]).toMatchObject({
       mrUrl: URL_A,
       iid: IID,

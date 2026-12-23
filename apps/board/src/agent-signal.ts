@@ -38,6 +38,7 @@ export function signalEmoji(
 }
 
 export interface AgentSignal {
+  responseId?: string;
   mrUrl: string;
   iid: number;
   kind: SignalKind;
@@ -60,10 +61,13 @@ export function parseAgentStatusPayload(
   body: unknown
 ): AgentStatusPayload | null {
   if (!body || typeof body !== 'object') return null;
-  const { mrUrl, iid, kind, status, outcome, appRoot } = body as Record<
-    string,
-    unknown
-  >;
+  const { mrUrl, iid, kind, status, outcome, appRoot, responseId } =
+    body as Record<string, unknown>;
+  if (
+    responseId !== undefined &&
+    (typeof responseId !== 'string' || !responseId)
+  )
+    return null;
   if (typeof mrUrl !== 'string' || !mrUrl) return null;
   if (typeof appRoot !== 'string' || !appRoot) return null;
   if (!isSignalKind(kind)) return null;
@@ -75,6 +79,7 @@ export function parseAgentStatusPayload(
     iid,
     kind,
     status,
+    ...(typeof responseId === 'string' ? { responseId } : {}),
     outcome: outcome as string | undefined,
     appRoot,
   };

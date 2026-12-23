@@ -11,15 +11,18 @@ import {
   statusBinPath,
   type SkillPathResolver,
 } from './herdr.ts';
+import { RESPOND_IN_FLIGHT } from './launch-dedup.ts';
 import { launchErrorMessage } from './launch-error.ts';
 import {
   laneBoardTab,
   packForLaunch,
   resolveLaunchSkill,
 } from './manifest-bindings.ts';
+import { registerResponse } from './owner-consult.ts';
 import {
   readRespondStates,
   respondFilePath,
+  respondFreshDispatchFields,
   writeRespondState,
 } from './respond-state.ts';
 import {
@@ -29,7 +32,11 @@ import {
   writeReviewState,
 } from './review-state.ts';
 import { resolveSkillPath } from './skill-path.ts';
-import { FRESH_RUN_PANE, lastRunPane } from './state/index.ts';
+import {
+  FRESH_RUN_PANE,
+  lastRunPane,
+  undoResponseLaunch,
+} from './state/index.ts';
 
 /** How the re-review actually started. Callers that only want the board's
     optimistic response ignore this; triage awaits it to learn whether the pane
@@ -303,6 +310,8 @@ export async function launchReReview(
 
 /** Seams for the respond-ask launcher, mirroring ReReviewIo. */
 export interface RespondAskIo {
+  registerResponse: typeof registerResponse;
+  undoResponseLaunch: typeof undoResponseLaunch;
   readRespondStates: typeof readRespondStates;
   launchRespond: typeof launchRespond;
   respondFilePath: typeof respondFilePath;
@@ -310,6 +319,8 @@ export interface RespondAskIo {
 }
 
 export const defaultRespondAskIo: RespondAskIo = {
+  registerResponse,
+  undoResponseLaunch,
   readRespondStates,
   launchRespond,
   respondFilePath,
@@ -330,62 +341,132 @@ export async function launchRespondAsk(
   const existing = io.readRespondStates().get(mrUrl);
   const statePath = io.respondFilePath(mrUrl);
   const refusal = await skillBindRefusal(ctx.skill, resolvePath);
+  if (
+    responseStarting(mrUrl) ||
+    io.readRespondStates().get(mrUrl)?.responseId !== existing?.responseId
+  )
+    return { kind: 'error', message: 'Response already starting' };
   if (refusal) {
     const message = launchErrorMessage('respond', refusal);
     io.writeRespondState(statePath, { mrUrl, iid, status: 'error', message });
     return { kind: 'error', message };
   }
-  io.writeRespondState(statePath, {
-    mrUrl,
-    iid,
-    status: 'queued',
-    ...FRESH_RUN_PANE,
-    boardTabId: '',
-    noPack: !ctx.pack,
-    person: null,
-    responseRound: null,
-    pendingReReview: [],
-  });
+  return launchFreshResponse(mrUrl, iid, ctx, {}, io, resolvePath);
+}
+
+// Hold the reservation through agent:start and registration, before there
+// is a tab to focus. Peer requests and local clicks share this boundary.
+const startingResponses = new Set<string>();
+export function responseStarting(mrUrl: string) {
+  return startingResponses.has(mrUrl);
+}
+
+export async function launchFreshResponse(
+  mrUrl: string,
+  iid: number,
+  ctx: RespondAskCtx,
+  options: {
+    boardTabId?: string;
+    person?: string;
+    responseRound?: number;
+    rollback?: () => void;
+  },
+  io: RespondAskIo = defaultRespondAskIo,
+  resolvePath: SkillPathResolver = resolveSkillPath
+): Promise<ReReviewLaunch> {
+  if (responseStarting(mrUrl))
+    return { kind: 'error', message: 'Response already starting' };
+  const existing = io.readRespondStates().get(mrUrl);
+  const statePath = io.respondFilePath(mrUrl);
+  const { person, responseRound } = options;
+  const responseId = crypto.randomUUID();
+  startingResponses.add(mrUrl);
   try {
+    io.writeRespondState(statePath, {
+      mrUrl,
+      iid,
+      responseId,
+      responseRepo: ctx.repo,
+      status: 'queued',
+      ...FRESH_RUN_PANE,
+      boardTabId: options.boardTabId ?? '',
+      noPack: !ctx.pack,
+      person: person ?? null,
+      responseRound: responseRound ?? null,
+      gateId: null,
+      pendingReReview: [],
+      startedAt: Date.now(),
+    });
     const result = await io.launchRespond(
       {
+        ...ctx,
         mrUrl,
         iid,
-        cwd: ctx.cwd,
-        repo: ctx.repo,
-        workspaceLabel: ctx.workspaceLabel,
         statePath,
-        skill: ctx.skill,
-        author: ctx.author,
-        account: ctx.account,
-        model: ctx.model,
-        effort: ctx.effort,
-        note: ctx.note,
-        pack: ctx.pack,
+        ...respondFreshDispatchFields(
+          existing,
+          responseRound,
+          person,
+          responseId
+        ),
       },
       undefined,
       resolvePath
     );
-    io.writeRespondState(
-      statePath,
-      result.focusedExisting
-        ? { status: 'queued', ...lastRunPane(existing) }
-        : {
-            status: 'queued',
-            tabId: result.tabId,
-            workspaceId: result.workspaceId,
-            agentId: result.agentId,
-            paneId: result.paneId,
-          }
-    );
-    return { kind: 'launched' };
+    const current = () => io.readRespondStates().get(mrUrl);
+    if (current()?.responseId !== responseId)
+      return { kind: 'error', message: 'Superseded response' };
+    if (result.focusedExisting) {
+      options.rollback?.();
+      io.undoResponseLaunch(statePath, responseId, existing ?? null);
+      return { kind: 'launched' };
+    }
+    let message: string | undefined;
+    try {
+      if (!result.agentId) throw Error('Missing responder identity');
+      await io.registerResponse({
+        responseId,
+        agentId: result.agentId,
+        key: { repo: ctx.repo, iid },
+        mrUrl,
+        person,
+      });
+    } catch (e) {
+      message = 'Response registration failed. ' + String(e);
+    }
+    const active = current();
+    if (active?.responseId !== responseId)
+      return { kind: 'error', message: 'Superseded response' };
+    io.writeRespondState(statePath, {
+      status: active.status,
+      ...(message && RESPOND_IN_FLIGHT.has(active.status)
+        ? { status: 'error' as const, message }
+        : {}),
+      sessionId: result.sessionId,
+      tabId: result.tabId,
+      workspaceId: result.workspaceId,
+      agentId: result.agentId,
+      paneId: result.paneId,
+    });
+    return message ? { kind: 'error', message } : { kind: 'launched' };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    console.error(`respond ask launch failed: ${message}`);
-    io.writeRespondState(statePath, {
-      status: 'error',
-      message: launchErrorMessage('respond', err),
-    });
+    console.error('respond launch failed: ' + message);
+    if (io.readRespondStates().get(mrUrl)?.responseId === responseId) {
+      options.rollback?.();
+      if (existing) io.undoResponseLaunch(statePath, responseId, existing);
+      else
+        io.writeRespondState(statePath, {
+          status: 'error',
+          responseId: null,
+          responseRepo: null,
+          person: null,
+          responseRound: null,
+          message: launchErrorMessage('respond', err),
+        });
+    }
     return { kind: 'error', message };
+  } finally {
+    startingResponses.delete(mrUrl);
   }
 }

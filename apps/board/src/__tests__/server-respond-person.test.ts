@@ -199,6 +199,7 @@ const prs = [
   fakePr(host, 11, ALICE),
   fakePr(host, 12, ALICE),
   fakePr(host, 13, ALICE),
+  fakePr(host, 14, ALICE),
 ];
 /** The daemon refuses agent:start for this MR, so its launch fails. */
 const FAILING_IID = 10;
@@ -238,6 +239,11 @@ const daemon = Bun.serve({
         ok: false,
         error: 'tab already open; focused it',
       });
+    if (
+      cmd === 'agent:start' &&
+      JSON.stringify(body).includes('merge_requests/14')
+    )
+      await Bun.sleep(150);
     if (cmd === 'agent:start')
       return JSON.stringify(body).includes(`merge_requests/${FAILING_IID}`)
         ? Response.json({ ok: false, error: 'herdr is not running' })
@@ -519,3 +525,22 @@ test('operator actions reject stale references and resume recovers the pending c
     message: expect.stringContaining('Response resume registration failed'),
   });
 }, 15000);
+test('two concurrent Respond clicks launch and register only once while the pane has no tab', async () => {
+  const mrUrl = url(14);
+  const results = await Promise.all([
+    post({ mrUrl, iid: 14 }),
+    post({ mrUrl, iid: 14 }),
+  ]);
+  await Bun.sleep(350);
+  expect(results.map(r => r.status).sort()).toEqual([200, 409]);
+  expect(launches(14)).toHaveLength(1);
+  const calls = daemonSeen.filter(
+    e =>
+      e.cmd === 'consult:register' &&
+      (e.body as { mrUrl: string }).mrUrl === mrUrl
+  );
+  expect(calls).toHaveLength(1);
+  expect(calls[0]!.body).toMatchObject({
+    responseId: readRespondStates(db).get(mrUrl)?.responseId,
+  });
+});

@@ -255,7 +255,11 @@ export async function gateOpen(
   // restores the report files, so the board must not keep serving the
   // revision, and a failure here must not report the open gate as failed.
   try {
-    ingestReport(statePath, db);
+    ingestReport(
+      statePath,
+      db,
+      domain === 'respond' ? { responseId: state.responseId } : undefined
+    );
   } catch (err) {
     console.error(`report ingestion failed: ${String(err)}`);
   }

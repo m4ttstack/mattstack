@@ -8,7 +8,13 @@ import {
   type Registration,
   type ReviewScope,
 } from '@mattstack/rt-client';
-import { getKvValue, setKvValue, setKvValueIfAbsent } from './state/kv-blob.ts';
+import {
+  deleteKvValue,
+  getKvValue,
+  listKvValues,
+  setKvValue,
+  setKvValueIfAbsent,
+} from './state/kv-blob.ts';
 
 export function attachConsultations<
   T extends { respond?: { responseId?: string } },
@@ -133,4 +139,28 @@ export async function recordOutcome(
     ownerLine(p.result, changes, disputes) ?? null,
     db
   );
+}
+
+const retirementQueue = 'response-retirement';
+const sendRetirement = (responseId: string) =>
+  rtCommand('consult:retire', { responseId });
+type Retire = (responseId: string) => Promise<{ ok: boolean }>;
+
+// Keep a failed terminal write independent of the lane, which a new launch
+// may reuse before the next reconciliation.
+export async function retireResponse(
+  responseId: string,
+  db: Database,
+  send: Retire = sendRetirement
+) {
+  setKvValue(retirementQueue, responseId, true, db);
+  const result = await send(responseId).catch(() => ({ ok: false }));
+  if (result.ok) deleteKvValue(retirementQueue, responseId, db);
+}
+export async function retryRetirements(
+  db: Database,
+  send: Retire = sendRetirement
+) {
+  for (const id of listKvValues(retirementQueue, db).keys())
+    await retireResponse(id, db, send);
 }

@@ -330,15 +330,20 @@ export function readReport(
 export function setReportByHandle(
   handle: string,
   text: string,
-  db: Database = getStateDb()
+  db: Database = getStateDb(),
+  expected?: { responseId?: string }
 ): boolean {
   let ok = false;
   runCriticalWrite('agent-state report', () => {
     const tx = db.transaction(() => {
       const row = db
-        .query('SELECT 1 FROM agent_states WHERE handle = ?')
-        .get(handle);
-      if (!row) return;
+        .query('SELECT state FROM agent_states WHERE handle = ?')
+        .get(handle) as { state: string } | null;
+      if (
+        !row ||
+        (expected && JSON.parse(row.state).responseId !== expected.responseId)
+      )
+        return;
       db.query(
         'UPDATE agent_states SET report = ?, updated_at = ? WHERE handle = ?'
       ).run(text, Date.now(), handle);
@@ -359,7 +364,8 @@ export function setReportByHandle(
     "no report yet" ENOENT. */
 export function ingestReport(
   handle: string,
-  db: Database = getStateDb()
+  db: Database = getStateDb(),
+  expected?: { responseId?: string }
 ): void {
   let text: string;
   try {
@@ -367,7 +373,7 @@ export function ingestReport(
   } catch {
     return;
   }
-  if (!setReportByHandle(handle, text, db)) {
+  if (!setReportByHandle(handle, text, db, expected)) {
     console.error(`report ingestion: no state row for handle ${handle}`);
   }
 }

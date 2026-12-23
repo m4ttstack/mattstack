@@ -255,7 +255,6 @@ import {
   dispatchPrompt,
   launchDoctor,
   launchLegacyResume,
-  launchRespond,
   launchReview,
   mrTabLabel,
   parseLaunchNote,
@@ -318,6 +317,8 @@ import {
   gateOwner,
   projections,
   registerResponse,
+  retireResponse,
+  retryRetirements,
 } from './owner-consult.ts';
 import {
   attachOwnerTeams,
@@ -451,7 +452,6 @@ import {
   readRespondReport,
   readRespondStates,
   respondFilePath,
-  respondFreshDispatchFields,
   respondReportPath,
   respondResumeDispatchFields,
   writeRespondState,
@@ -459,7 +459,12 @@ import {
   type RespondStatus,
 } from './respond-state.ts';
 import { respondTargets } from './respond-targets.ts';
-import { launchReReview, reviewLaunchForTab } from './review-launch.ts';
+import {
+  launchFreshResponse,
+  launchReReview,
+  responseStarting,
+  reviewLaunchForTab,
+} from './review-launch.ts';
 import { reviewRevisionFor, type ReviewRevision } from './review-revision.ts';
 import { dropRounds, latestRounds, roundOutcomes } from './review-rounds.ts';
 import {
@@ -528,11 +533,9 @@ import {
   lastRunPane,
   LEASE_BEAT_MS,
   persistOrWarn,
-  readByHandle,
   renewWriterLease,
   setKvValue,
   stateWriterLeaseIo,
-  undoResponseLaunch,
   updateByHandle,
   writerRank,
 } from './state/index.ts';
@@ -3834,6 +3837,12 @@ const httpServer = Bun.serve({
           boardTabId
         );
         const respondRefusal = await skillBindRefusal(respondSkill);
+        if (
+          responseStarting(parsed.mrUrl) ||
+          readRespondStates().get(parsed.mrUrl)?.responseId !==
+            existing?.responseId
+        )
+          return new Response('Response already starting', { status: 409 });
         if (respondRefusal) {
           const message = launchErrorMessage('respond', respondRefusal);
           writeRespondState(respondFilePath(parsed.mrUrl), {
@@ -3855,115 +3864,29 @@ const httpServer = Bun.serve({
               reviewerOutcome(mr, person)
             )
           : undefined;
-        const statePath = respondFilePath(parsed.mrUrl);
-        const previous = readByHandle(statePath);
-        const responseId = crypto.randomUUID();
-        writeRespondState(statePath, {
-          responseId,
-          responseRepo: repo,
-          mrUrl: parsed.mrUrl,
-          iid: parsed.iid,
-          status: 'queued',
-          ...FRESH_RUN_PANE,
-          boardTabId: boardTabId ?? '',
-          noPack: !launchPack(boardTabId),
-          person: person ?? null,
-          responseRound: responseRound ?? null,
-          gateId: null,
-          pendingReReview: [],
-          startedAt: Date.now(),
-        });
-        void launchRespond({
-          mrUrl: parsed.mrUrl,
-          iid: parsed.iid,
-          cwd,
-          repo,
-          workspaceLabel: config.respondsWorkspace,
-          statePath,
-          skill: respondSkill,
-          pack: launchPack(boardTabId),
-          author,
-          ...loadAgentSettings(),
-          ...respondFreshDispatchFields(
-            existing,
-            responseRound,
+        void launchFreshResponse(
+          parsed.mrUrl,
+          parsed.iid,
+          {
+            cwd,
+            repo,
+            workspaceLabel: config.respondsWorkspace,
+            skill: respondSkill,
+            pack: launchPack(boardTabId) ?? undefined,
+            author,
+            ...loadAgentSettings(),
+            note,
+          },
+          {
+            boardTabId,
             person,
-            responseId
-          ),
-          note,
-        })
-          .then(async result => {
-            if (
-              readRespondStates().get(parsed.mrUrl)?.responseId !== responseId
-            )
-              return;
-            if (result.focusedExisting) {
+            responseRound,
+            rollback: () => {
               if (person && responseRound !== undefined)
                 deleteRespondRound(parsed.mrUrl, person, responseRound);
-              undoResponseLaunch(statePath, responseId, previous);
-              return;
-            }
-            let registrationError: string | undefined;
-            try {
-              if (!result.agentId) throw Error('Missing responder identity');
-              await registerResponse({
-                responseId,
-                agentId: result.agentId,
-                key: { repo, iid: parsed.iid },
-                mrUrl: parsed.mrUrl,
-                person,
-              });
-            } catch (e) {
-              registrationError = 'Response registration failed. ' + String(e);
-            }
-            const active = readRespondStates().get(parsed.mrUrl);
-            if (active?.responseId !== responseId) return;
-            updateByHandle(
-              statePath,
-              {
-                ...(registrationError && RESPOND_IN_FLIGHT.has(active.status)
-                  ? { status: 'error', message: registrationError }
-                  : {}),
-                sessionId: result.sessionId,
-                tabId: result.tabId,
-                workspaceId: result.workspaceId,
-                agentId: result.agentId,
-                paneId: result.paneId,
-              },
-              Date.now(),
-              getStateDb(),
-              { responseId }
-            );
-          })
-          .catch(err => {
-            console.error(
-              `respond launch failed: ${err instanceof Error ? err.message : err}`
-            );
-            if (
-              readRespondStates().get(parsed.mrUrl)?.responseId !== responseId
-            )
-              return;
-            if (person && responseRound !== undefined)
-              deleteRespondRound(parsed.mrUrl, person, responseRound);
-            if (previous) {
-              undoResponseLaunch(statePath, responseId, previous);
-              return;
-            }
-            updateByHandle(
-              statePath,
-              {
-                responseId: null,
-                responseRepo: null,
-                person: null,
-                responseRound: null,
-                status: 'error',
-                message: launchErrorMessage('respond', err),
-              },
-              Date.now(),
-              getStateDb(),
-              { responseId }
-            );
-          });
+            },
+          }
+        );
         return new Response(JSON.stringify({ ok: true }), {
           headers: { 'content-type': 'application/json' },
         });
@@ -5485,11 +5408,14 @@ const httpServer = Bun.serve({
               new Map(),
               readRespondStates()
             );
-            for (const mrUrl of settle.responds)
-              writeRespondState(respondFilePath(mrUrl), {
+            for (const mrUrl of settle.responds) {
+              const state = writeRespondState(respondFilePath(mrUrl), {
                 status: 'error',
                 message: 'pane closed',
               });
+              if (state.responseId)
+                void retireResponse(state.responseId, getStateDb());
+            }
           },
         });
         if (!res.ok) {
@@ -6719,6 +6645,10 @@ async function handleAgentSignal(
     getGitlabToken(),
     getSlackToken(),
   ]);
+  const isCurrent = () =>
+    signal.kind !== 'respond' ||
+    signal.responseId === readRespondStates().get(signal.mrUrl)?.responseId;
+  if (!isCurrent()) return;
   // Runs before the emoji early-return below, so transitions that map to no
   // emoji still sync.
   const pc = peering.current()?.client;
@@ -6873,7 +6803,8 @@ async function handleAgentSignal(
   // or launch superseded this event: the tab on file is not this event's to
   // close, nor its pick this event's to settle. Read once, before either
   // step runs.
-  const stale = isStaleSignal(resolveSignalUpdatedAt(signal), emittedAt);
+  const stale =
+    !isCurrent() || isStaleSignal(resolveSignalUpdatedAt(signal), emittedAt);
   // Close the launched pane's tab once its agent reports done -- error
   // never closes, so a failing pane stays open for forensics. Must run
   // above the emoji early-return below: most `done` signals have no
@@ -6903,7 +6834,7 @@ async function handleAgentSignal(
       if (pending?.length) {
         const clearPick = () => {
           const current = readRespondStates().get(signal.mrUrl);
-          if (current)
+          if (current && current.responseId === signal.responseId)
             writeRespondState(respondFilePath(signal.mrUrl), {
               status: current.status,
               pendingReReview: [],
@@ -7127,6 +7058,9 @@ function wakeAgentStatusFeed(): void {
 const warnedUnknownGateIds = new Set<string>();
 
 async function runGateSweep(): Promise<void> {
+  void retryRetirements(getStateDb()).catch(err =>
+    console.error('Response retirement failed', err)
+  );
   const states = {
     reviews: readReviewStates(),
     responds: readRespondStates(),

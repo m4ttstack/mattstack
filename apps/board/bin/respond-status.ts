@@ -1,11 +1,14 @@
 import { existsSync } from 'fs';
 
-import { rtCommand } from '@mattstack/rt-client';
 import {
   boardRootFromStatePath,
   emitAgentStatus,
 } from '../src/agent-status/emit.ts';
-import { recordOutcome, responseScope } from '../src/owner-consult.ts';
+import {
+  recordOutcome,
+  responseScope,
+  retireResponse,
+} from '../src/owner-consult.ts';
 import { respondOutcome } from '../src/respond-outcome.ts';
 import type { RespondState, RespondStatus } from '../src/respond-state.ts';
 import {
@@ -207,18 +210,19 @@ if (!merged) {
   process.exit(1);
 }
 
+ingestReport(parsed.path, db, { responseId: parsed.responseId });
 if (
   merged.responseId &&
   (parsed.status === 'done' || parsed.status === 'error')
 )
-  await rtCommand('consult:retire', { responseId: merged.responseId });
-ingestReport(parsed.path, db);
+  await retireResponse(merged.responseId, db);
 
 await emitAgentStatus(
   {
     mrUrl: merged.mrUrl,
     iid: merged.iid,
     kind: 'respond',
+    responseId: merged.responseId,
     status: parsed.status,
     outcome: respondOutcome(merged.posted, merged.threads, merged.held),
   },
