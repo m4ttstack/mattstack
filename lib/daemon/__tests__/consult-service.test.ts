@@ -6,7 +6,7 @@ import { insertAgent, openStateDb, signIn } from '../../state/index.ts';
 import { setOwner } from '../../state/mr-owner.ts';
 import { consultHandlers } from '../handlers/mr-consult.ts';
 
-async function fixture() {
+async function fixture(drop = false) {
   const db = openStateDb(':memory:');
   const repo = 'remote:github.com%2Fx%2Fy',
     mrUrl = 'https://github.com/x/y/pull/1',
@@ -32,7 +32,7 @@ async function fixture() {
   let offline = false;
   const forged = { sha: 'h', author: { username: 'me' } };
   const reject = async () => ({ ok: false as const, error: 'refused' });
-  const h = consultHandlers(
+  const service = consultHandlers(
     db,
     async () => (offline ? reject() : { ok: true, data: { mr: forged } as Commands['mr:get']['data'] }),
     async () => ({
@@ -54,11 +54,16 @@ async function fixture() {
         return { ok: true, data: { reachable: true } };
       },
       'inbox:ring': async ({ text }) => {
+        if (drop) {
+          drop = false;
+          return { ok: true, data: { delivered: false, reason: 'failed' } };
+        }
         wakes.push(text);
         return { ok: true, data: { delivered: true } };
       },
     }
-  ).handlers;
+  );
+  const h = service.handlers;
   await h['consult:register']({ responseId: 'run', agentId: 'agent', mrUrl, key });
   const scope = await h['consult:scope']({ responseId: 'run', round: 1 });
   if (!scope.ok) throw Error(scope.error);
@@ -74,6 +79,9 @@ async function fixture() {
     h,
     wakes,
     hold,
+    sweep: service.sweep,
+    db,
+    key,
     disconnect: () => {
       offline = true;
     },
@@ -120,4 +128,30 @@ test('a read outage during bypass wakes triage rather than silently continuing',
   await Bun.sleep(5);
   expect(JSON.parse(wakes[0]!)).toMatchObject({ consultationId, error: 'triage_read_failed' });
   hold.resolve();
+});
+test('a dropped push is retried once by the next sweep', async () => {
+  const { h, wakes, hold, sweep, consultationId } = await fixture(true);
+  await h['consult:proceed']({ responseId: 'run', consultationId });
+  await Bun.sleep(5);
+  hold.resolve();
+  await sweep();
+  await sweep();
+  expect(wakes).toHaveLength(1);
+});
+test('a partial follow-up reroutes the complete original assessment on replacement', async () => {
+  const { db, key, sweep, hold, consultationId } = await fixture();
+  const { attemptStore } = await import('../../state/mr-consult.ts');
+  const store = attemptStore(db);
+  const a = store.active('run');
+  const next = signIn({ sessionId: 'c' }, db)!;
+  store.save({
+    ...a,
+    request: { ...a.request!, input: { ...a.request!.input, rows: [], parent: consultationId } },
+  });
+  setOwner(key, next, 1, db);
+  hold.resolve();
+  await sweep();
+  await sweep();
+  expect(store.active('run').request?.owner).toBe(next.handle);
+  expect(store.active('run').request?.input.rows).toHaveLength(1);
 });

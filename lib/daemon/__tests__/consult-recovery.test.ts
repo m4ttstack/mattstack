@@ -80,3 +80,33 @@ test('bypassing one MR during launch leaves the second waiting for its own owner
   expect(both[1]!.status).toBe('fulfilled');
   db.close();
 });
+test('recorded recovery restores pruned presence and rejects a handoff during the probe', async () => {
+  const db = openStateDb(':memory:');
+  const owner = signIn({ sessionId: 'bound' }, db)!;
+  db.run('DELETE FROM chat_presence');
+  const route = {
+    handle: owner.handle,
+    repo: 'remote:x',
+    valid: () => true,
+    mark: () => {},
+    recoveryAt: Date.now(),
+  };
+  let transfer = false;
+  const recover = ownerRecovery(db, {
+    probe: async () => {
+      if (transfer)
+        (await import('../../state/identity-store.ts')).bindIdentitySession(owner.handle, 'new', db);
+      return 'live';
+    },
+    launch: async () => {
+      throw Error('unexpected launch');
+    },
+    restore: async (sessionId, continueId) => {
+      signIn({ sessionId, continueId }, db);
+    },
+  });
+  expect(await recover(route)).toBe('bound');
+  transfer = true;
+  await expect(recover(route)).rejects.toThrow('identity_mismatch');
+  db.close();
+});

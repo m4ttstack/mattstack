@@ -72,6 +72,11 @@ test('a restarted exchange shares one DM, ACK and validated answer', async () =>
   expect(start().get(id).result.next).toBe('reconcile');
   expect(() => start().answer(id, 'b', { agreeAll: true })).toThrow();
   expect(db.query('SELECT COUNT(*) n FROM chat_messages').get()).toEqual({ n: 2 });
+  start().save({
+    ...start().get(id),
+    result: { status: 'stale', consultationId: id, next: 'reassess', reason: 'feedback_changed' },
+  });
+  expect(() => start().late(id, 'b', { agreeAll: true })).toThrow();
   const second = { ...input, revision: reviewScope('head', 'me', [], undefined, 2).revision };
   store.save({ ...store.active('run'), scope: { ...scope, revision: second.revision }, request: undefined });
   const original = start().begin(second, 'a', a.handle).consultationId;

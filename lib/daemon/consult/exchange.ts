@@ -232,7 +232,7 @@ export function exchange(db: Database, store: AttemptStore, effects: Effects) {
     db.transaction(() => {
       // Keep the answer in private history. The typed inbox result is the sole wake.
       dm(r.owner!, r.sender!, JSON.stringify(result), true);
-      save({ ...r, result, wake: true });
+      save({ ...r, result, answered: true, wake: true });
     }).immediate();
     effects.changed();
     return result;
@@ -244,7 +244,7 @@ export function exchange(db: Database, store: AttemptStore, effects: Effects) {
       !sessionId ||
       !r.sender ||
       !r.messageId ||
-      r.result.status === 'answered' ||
+      r.answered ||
       getIdentity(r.owner, db)?.sessionId !== sessionId ||
       assertSessionSignedIn(sessionId, db).handle !== r.owner ||
       !db.query('SELECT 1 FROM chat_acks WHERE message_id=? AND handle=?').get(r.messageId, r.owner)

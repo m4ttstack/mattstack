@@ -22,6 +22,7 @@ export interface Request {
   sender?: string;
   messageId?: number;
   recoveryAt?: number;
+  answered?: boolean;
   wake?: boolean;
   event: number;
 }
