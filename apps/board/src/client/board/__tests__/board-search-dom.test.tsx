@@ -306,6 +306,22 @@ test('same-number rows from two projects keep separate links and stable scope co
   }
 });
 
+test('an untouched note follows updates while filtered out and saves nothing', async () => {
+  snapshot.mrs = [parent, { ...child, note: 'saved' }, outside];
+  await click('[aria-label="refresh now"]');
+  await click('[data-mr-iid="187"] .tui-row-note');
+  field().focus();
+  await type('absent');
+  snapshot.mrs = [parent, { ...child, note: 'updated elsewhere' }, outside];
+  await click('[aria-label="refresh now"]');
+  await type('');
+  const box = host.querySelector<HTMLTextAreaElement>('.tui-row-note-input');
+  expect(box?.value).toBe('updated elsewhere');
+  expect(document.activeElement === field()).toBe(true);
+  await click('.tui-row-note-save');
+  expect(requests).not.toContain('/note');
+});
+
 test('search preserves an open note draft and never steals focus back from the field', async () => {
   const noted = { ...child, note: 'saved' };
   snapshot.mrs = [parent, noted, outside];

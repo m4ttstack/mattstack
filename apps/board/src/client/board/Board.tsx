@@ -1199,7 +1199,7 @@ export function Board() {
   const [noteEditing, setEditingUrl] = useState<string | null>(null);
   // A row may disappear and return while the same editor is open. Keep
   // its draft here without rerendering the board on every note keystroke.
-  const noteDraft = useRef<string | undefined>(undefined);
+  const noteDraft = useRef<{ text?: string } | undefined>(undefined);
   const setNoteEditing = useCallback(
     (url: string | null) => {
       if (url !== noteEditing) noteDraft.current = undefined;

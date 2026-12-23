@@ -26,14 +26,17 @@ export function RowNote({
   now: number;
 }) {
   const note = mr.note ?? '';
-  const [text, setText] = useState(note);
+  const [edit, setEdit] = useState<string>();
+  const text = edit ?? note;
   const ref = useAutoGrowTextarea([editing, text]);
   const draft = ctx.noteDraft;
   useEffect(() => {
     if (!editing) return;
     const restored = draft?.current;
-    setText(restored ?? note);
-    if (draft && restored === undefined) draft.current = note;
+    // An untouched editor follows the latest saved note. Only user input
+    // creates a pending change, including an intentional empty string.
+    setEdit(restored?.text);
+    if (draft && !restored) draft.current = {};
     // A refresh can remount the editor in a new group. Resume editing
     // unless search or another text field already owns the keyboard.
     if (restored !== undefined && document.activeElement?.closest(TYPING))
@@ -42,8 +45,6 @@ export function RowNote({
     if (!el) return;
     el.focus();
     el.setSelectionRange(el.value.length, el.value.length);
-    // A refresh while editing must not reset the text.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing, mr.webUrl, draft, ref]);
 
   const open = () => ctx.onEditNote(mr.webUrl ?? null);
@@ -84,8 +85,9 @@ export function RowNote({
               }
             }}
             onChange={e => {
-              if (draft) draft.current = e.currentTarget.value;
-              setText(e.currentTarget.value);
+              const value = e.currentTarget.value;
+              if (draft) draft.current = { text: value };
+              setEdit(value);
             }}
           />
           <button
