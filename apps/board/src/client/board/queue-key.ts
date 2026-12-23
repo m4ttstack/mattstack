@@ -17,7 +17,9 @@ export function useBoardKey(key: string, onOpen: () => void): void {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== key || e.defaultPrevented) return;
       if (e.isComposing || e.repeat) return;
-      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      // Some layouts need Shift to produce the literal slash.
+      if (e.metaKey || e.ctrlKey || e.altKey || (e.shiftKey && key !== '/'))
+        return;
       if (e.target instanceof Element && e.target.closest(TYPING)) return;
       if (document.querySelector(LAYER)) return;
       e.preventDefault();

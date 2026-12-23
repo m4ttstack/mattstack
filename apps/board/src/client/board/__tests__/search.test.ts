@@ -90,11 +90,25 @@ test('blank queries preserve the input and matches elsewhere never duplicate vis
 });
 
 test('whole URLs distinguish projects, forge references and complete issue IDs', () => {
+  for (const suffix of ['/unknown', '/diffs/188', '0/diffs', '/files'])
+    expect(searchRows([a], [a], a.webUrl + suffix).rows).toEqual([]);
   const longer = mr(188, { sourceBranch: 'demo-420' });
   const all = [a, other, longer];
-  for (const query of [a.webUrl + '/?view=diff#note_1', a.webUrl + '#note_42'])
+  for (const query of [
+    a.webUrl + '/?view=diff#note_1',
+    a.webUrl + '#note_42',
+    a.webUrl + '/diffs?view=parallel',
+    a.webUrl + '/commits/',
+    a.webUrl + '/pipelines',
+  ])
     expect(searchRows(all, all, query).rows).toEqual([a]);
-  for (const query of [other.webUrl + '?query=hey', '#187'])
+  for (const query of [
+    other.webUrl + '?query=hey',
+    other.webUrl + '/files#diff-7',
+    other.webUrl + '/commits',
+    other.webUrl + '/checks',
+    '#187',
+  ])
     expect(searchRows(all, all, query).rows).toEqual([other]);
   for (const query of [
     'https://linear.app/demo/issue/DEMO-42/slug',

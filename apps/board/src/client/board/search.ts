@@ -46,7 +46,11 @@ function canonicalLink(value: string) {
   try {
     const url = new URL(value);
     if (url.username || url.password) return;
-    return url.origin + url.pathname.replace(/\/+$/, '');
+    const path = url.pathname
+      .replace(/\/+$/, '')
+      .replace(/(\/-\/merge_requests\/\d+)\/(?:diffs|commits|pipelines)$/, '$1')
+      .replace(/(\/pull\/\d+)\/(?:files|commits|checks)$/, '$1');
+    return url.origin + path;
   } catch {
     return;
   }
