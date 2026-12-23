@@ -410,3 +410,23 @@ test('only the matching prefix is marked in each ID, including GitHub references
   expect(marked('.tui-mr-iid')).toEqual(['#1212']);
   expect(marked('.tui-ticket-tag')).toEqual([]);
 });
+
+test('marks keep the original spaces and extra links retain their full title once', async () => {
+  const title = 'Fix\u202flogin\u202fflow';
+  const extra = 'Draft: DEMO-42: Retry once';
+  snapshot.mrs = [parent, { ...child, title }, { ...outside, title: extra }];
+  await click('[aria-label="refresh now"]');
+  await type('retry');
+  await click('.tui-search-more');
+  expect(host.querySelector('.tui-search-elsewhere a')!.textContent).toContain(
+    extra
+  );
+  await type('retry demo42');
+  await click('.tui-search-more');
+  expect(
+    host.querySelector('.tui-search-elsewhere a')!.textContent?.split('DEMO-42')
+  ).toHaveLength(2);
+  expect(marked('.tui-search-elsewhere a')).toEqual(['DEMO-42', 'Retry']);
+  await type('login');
+  expect(host.querySelector('.tui-title')!.textContent).toBe(title);
+});

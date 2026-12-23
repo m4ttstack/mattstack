@@ -29,6 +29,12 @@ function Elsewhere({ result }: { result: SearchResult }) {
             const url = row.webUrl!;
             const match = result.matches.get(row)!;
             const ticket = extractTicketId(row.sourceBranch, row.title);
+            const inTitle =
+              ticket &&
+              row.title
+                .toUpperCase()
+                .match(/\b[A-Z]+-\d+\b/g)
+                ?.includes(ticket);
             return (
               <li key={url}>
                 <a href={url} target="_blank" rel="noopener noreferrer">
@@ -39,6 +45,7 @@ function Elsewhere({ result }: { result: SearchResult }) {
                       prefixOnly: true,
                     })}
                     {ticket &&
+                      !inTitle &&
                       (match.ticket.length > 0 || match.explanation) && (
                         <>
                           {' '}
@@ -49,7 +56,10 @@ function Elsewhere({ result }: { result: SearchResult }) {
                         </>
                       )}
                   </span>{' '}
-                  {highlight(match.title, match.terms)}
+                  {highlight(
+                    row.title,
+                    inTitle ? [...match.terms, ...match.ticket] : match.terms
+                  )}
                   {match.explanation && (
                     <> · {highlight(match.explanation.title, match.terms)}</>
                   )}

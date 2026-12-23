@@ -84,8 +84,8 @@ export function highlight(
   // clipping either side cannot join words or add space to a substring.
   const before = pieces[center - 1] as string;
   const after = pieces[center + 1] as string;
-  const left = /\s$/.test(before);
-  const right = /^\s/.test(after);
+  const left = before.match(/[^\S\r\n\f]$/)?.[0];
+  const right = after.match(/^[^\S\r\n\f]/)?.[0];
   if (left) pieces[center - 1] = before.slice(0, -1);
   if (right) pieces[center + 1] = after.slice(1);
   return (
@@ -94,9 +94,9 @@ export function highlight(
         <bdi>{pieces.slice(0, center)}</bdi>
       </span>
       <span>
-        {left && ' '}
+        {left}
         {pieces[center]}
-        {right && ' '}
+        {right}
       </span>
       <span>{pieces.slice(center + 1)}</span>
     </span>
