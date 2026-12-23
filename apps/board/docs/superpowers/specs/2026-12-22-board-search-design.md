@@ -34,6 +34,8 @@ The count shows how many rows match out of the current view’s 24 rows. The fie
 
 Treat recognized URLs as whole queries. Never follow a pasted link. Match ordinary words against both titles and the ticket key. A word like `oauth2` must still find a title. Treat punctuation literally, without regex or fuzzy syntax. Use Board’s existing branch-first ticket extraction and forge-specific references. Show the ticket title next to the ticket key only when at least one term needs it. Keep the existing ticket link and avoid repeating the key. Missing titles leave the other three fields usable.
 
+Highlight each matching keyword in the displayed titles and IDs, including in “more elsewhere”. Preserve case, merge overlapping matches and keep repeated occurrences in titles. Mark the matching prefix in IDs, including the displayed hyphen for a compact query. A pasted link highlights its full reference. When space is tight, keep a matching term visible. Clearing search removes all highlights.
+
 ## Scope and interaction
 
 - Apply search after tab, person and Show picks and before grouping, sorting and stack nesting. Keep only matching rows. A matching child stands alone if its parent is absent. Group and subgroup counts follow the results. Keep roster, Show, Needs me and turn counters at their pre-search values so a failed query never implies that work is finished.
@@ -82,4 +84,4 @@ Project an optional `ticketTitle` on local rows in both `/data.json` and `/membe
 4. A zero-result query leaves decisions and explicit selections accessible. Keyboard use in notes, dialogs and the selection header is unchanged.
 5. Verify desktop and narrow widths in both themes using invented fixture data.
 
-Saved searches, URL sharing, fuzzy ranking, advanced filters, title highlighting and new bulk actions are deferred. The builder can choose helper names and spacing within Board’s existing kit conventions.
+Saved searches, URL sharing, fuzzy ranking, advanced filters and new bulk actions are deferred. The builder can choose helper names and spacing within Board’s existing kit conventions.

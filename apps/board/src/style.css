@@ -265,25 +265,33 @@ body {
 .tui-search-elsewhere span {
   color: var(--text-3);
 }
+.tui-search-hit {
+  color: var(--text-1);
+  background: color-mix(in srgb, var(--fill-warn) 35%, var(--card));
+  border-radius: 2px;
+}
 .tui-ticket-match {
-  display: flex;
   min-width: 0;
-  white-space: pre;
   color: var(--text-2);
 }
-.tui-ticket-match > * {
+.tui-hit-context {
+  display: flex;
+  min-width: 0;
+  white-space: nowrap;
+}
+.tui-hit-context > * {
   overflow: hidden;
   text-overflow: ellipsis;
 }
 /* Ellipsize the beginning of the prefix, preserving the title's own
    reading direction inside the bdi. */
-.tui-ticket-match > :first-child {
+.tui-hit-context > :first-child {
   direction: rtl;
 }
-.tui-ticket-match strong {
+.tui-hit-context > :nth-child(2) {
+  white-space: pre;
   flex-shrink: 0;
   max-width: 100%;
-  color: var(--text-1);
 }
 .tui-row-2:has(.tui-ticket-match) {
   container-type: inline-size;

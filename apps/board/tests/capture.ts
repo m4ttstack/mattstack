@@ -194,8 +194,29 @@ try {
     let page = await newPage(1280, theme);
     await shoot(page, `rows-${theme}`);
     const search = page.getByRole('searchbox');
-    await search.fill('expired');
-    await required(page.locator('.tui-ticket-match'), 'matching ticket title');
+    await search.fill('thumbnail expired ops3201 !1204');
+    for (const field of ['title', 'ticket-match', 'ticket-tag', 'mr-iid']) {
+      await required(
+        page.locator(`.tui-${field} mark`),
+        `highlight in ${field}`
+      );
+    }
+    // Both fixture words have spaces on each side. A textContent check
+    // misses spaces that collapse at flex boundaries in the browser.
+    for (const field of ['title', 'ticket-match']) {
+      const mark = page.locator(`.tui-${field} mark`);
+      const word = await mark.boundingBox();
+      const context = await mark.locator('..').boundingBox();
+      if (
+        !word ||
+        !context ||
+        word.x - context.x < 1 ||
+        context.x + context.width - word.x - word.width < 1
+      )
+        throw new Error(
+          `Missing space around the highlighted word in ${field}`
+        );
+    }
     await shoot(page, `search-${theme}`);
     await search.fill('no-such-ticket');
     await required(page.getByText('No matches in this view'), 'empty search');

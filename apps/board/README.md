@@ -120,7 +120,9 @@ Press `/` or tap the search field to filter the current tab, person and Show
 picks. Try `retry demo42` to combine words from an MR title and a ticket ID.
 Every word must match the same row. A number matches the start of an MR or
 ticket number and text in titles. Use `!187` (GitLab) or `#187` (GitHub) for
-an exact reference, or paste the MR, PR or Linear issue URL.
+an exact reference, or paste the MR, PR or Linear issue URL. Matches are
+highlighted in the results, including the links under “More elsewhere”. A
+pasted URL highlights the corresponding reference.
 
 Local boards can also match ticket titles from Linear comments already on
 the MRs. These can be missing or out of date. A match that needs a ticket

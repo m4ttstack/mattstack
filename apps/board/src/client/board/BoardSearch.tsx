@@ -2,7 +2,9 @@ import { useId, useRef, useState } from 'react';
 
 import { TextField } from '@mattstack/tui-kit';
 import { mrNouns, mrRef, type ForgeKind } from '../../mr-ref.ts';
+import { extractTicketId } from '../../ticket.ts';
 import { projectKeyOf } from '../../triage/stack.ts';
+import { highlight } from './highlight.tsx';
 import { SearchIcon } from './icons.tsx';
 import { useBoardKey } from './queue-key.ts';
 import type { SearchResult } from './search.ts';
@@ -25,16 +27,32 @@ function Elsewhere({ result }: { result: SearchResult }) {
         <ul id={id} className="tui-search-elsewhere">
           {result.elsewhere.map(row => {
             const url = row.webUrl!;
-            const reason = result.explanations.get(row);
+            const match = result.matches.get(row)!;
+            const ticket = extractTicketId(row.sourceBranch, row.title);
             return (
               <li key={url}>
                 <a href={url} target="_blank" rel="noopener noreferrer">
                   <span>
                     @{row.author.username} ·{' '}
-                    {projectKeyOf(url).replace(/^\//, '')} {mrRef(row)}
+                    {projectKeyOf(url).replace(/^\//, '')}{' '}
+                    {highlight(mrRef(row), match.reference, {
+                      prefixOnly: true,
+                    })}
+                    {ticket &&
+                      (match.ticket.length > 0 || match.explanation) && (
+                        <>
+                          {' '}
+                          ·{' '}
+                          {highlight(ticket, match.ticket, {
+                            prefixOnly: true,
+                          })}
+                        </>
+                      )}
                   </span>{' '}
-                  {row.title}
-                  {reason && <> · {reason.title}</>}
+                  {highlight(match.title, match.terms)}
+                  {match.explanation && (
+                    <> · {highlight(match.explanation.title, match.terms)}</>
+                  )}
                 </a>
               </li>
             );

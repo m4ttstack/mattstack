@@ -340,3 +340,73 @@ test('search preserves an open note draft and never steals focus back from the f
   expect(box()?.value).toBe('saved');
   expect(document.activeElement === box()).toBe(true);
 });
+
+function marked(selector: string) {
+  return Array.from(
+    host.querySelectorAll(selector + ' mark'),
+    el => el.textContent
+  );
+}
+
+test('every matched field is highlighted in place and in extra results, then cleared', async () => {
+  await type('RETRY expired sessions demo42 !187');
+  expect(marked('.tui-title')).toEqual(['Retry']);
+  expect(marked('.tui-mr-iid')).toEqual(['!187']);
+  expect(marked('.tui-ticket-tag')).toEqual(['DEMO-42']);
+  expect(marked('.tui-ticket-match')).toEqual(['expired', 'sessions']);
+  expect(host.querySelector('.tui-ticket-match')!.textContent).toBe(
+    child.ticketTitle
+  );
+  await click('.tui-search-more');
+  expect(marked('.tui-search-elsewhere a').sort()).toEqual(
+    ['!187', 'DEMO-42', 'Retry', 'expired', 'sessions'].sort()
+  );
+  await type('   ');
+  expect(host.querySelectorAll('mark').length).toBe(0);
+});
+
+test('highlight ID prefixes and pasted links on the matching reference', async () => {
+  await type('18 42');
+  expect(marked('.tui-mr-iid')).toEqual(['18']);
+  expect(marked('.tui-ticket-tag')).toEqual(['42']);
+  await type('demo4 retry');
+  expect(marked('.tui-ticket-tag')).toEqual(['DEMO-4']);
+  expect(host.querySelector('.tui-ticket-tag')!.textContent).toBe('DEMO-42');
+  await type(child.webUrl + '#note_7');
+  expect(marked('.tui-mr-iid')).toEqual(['!187']);
+  await type('https://linear.app/demo/issue/DEMO-42/slug');
+  expect(marked('.tui-ticket-tag')).toEqual(['DEMO-42']);
+});
+
+test('highlight repeated and overlapping literal matches while preserving the original text', async () => {
+  const titled = {
+    ...child,
+    title: 'İssue [401] Fix <b> retry Retry',
+    ticketTitle: 'Recover expired EXPIRED sessions',
+  };
+  snapshot.mrs = [parent, titled, outside];
+  await click('[aria-label="refresh now"]');
+  await type('[401] <b> ret TRY expired');
+  expect(marked('.tui-title')).toEqual(['[401]', '<b>', 'retry', 'Retry']);
+  expect(host.querySelector('.tui-title')!.textContent).toBe(titled.title);
+  expect(host.querySelector('.tui-title b')).toBeNull();
+  expect(marked('.tui-ticket-match')).toEqual(['expired', 'EXPIRED']);
+});
+
+test('only the matching prefix is marked in each ID, including GitHub references', async () => {
+  const github = {
+    ...child,
+    iid: 1212,
+    provider: 'github' as const,
+    webUrl: 'https://github.com/demo/web/pull/1212',
+    sourceBranch: 'feature/DEMO-1212',
+  };
+  snapshot.mrs = [github];
+  await click('[aria-label="refresh now"]');
+  await type('12');
+  expect(marked('.tui-mr-iid')).toEqual(['12']);
+  expect(marked('.tui-ticket-tag')).toEqual(['12']);
+  await type('#1212');
+  expect(marked('.tui-mr-iid')).toEqual(['#1212']);
+  expect(marked('.tui-ticket-tag')).toEqual([]);
+});

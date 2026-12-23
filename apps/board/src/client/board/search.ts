@@ -1,15 +1,23 @@
 import { mrRef } from '../../mr-ref.ts';
 import { extractTicketId, linearIssueId } from '../../ticket.ts';
 import type { BoardMRWithReview as Row } from '../types.ts';
+import { rowTitle } from './format.ts';
 
-export interface TicketMatch {
+interface TicketMatch {
   title: string;
   term: string;
+}
+export interface RowMatch {
+  title: string;
+  terms: string[];
+  reference: string[];
+  ticket: string[];
+  explanation?: TicketMatch;
 }
 export interface SearchResult {
   rows: Row[];
   elsewhere: Row[];
-  explanations: Map<Row, TicketMatch>;
+  matches: Map<Row, RowMatch>;
 }
 
 function ticketOf(row: Row) {
@@ -44,48 +52,74 @@ function canonicalLink(value: string) {
   }
 }
 
+// Keep the displayed spelling of ID matches, including separators omitted
+// from the query. Titles can match anywhere, IDs only at a valid prefix.
+function idPrefix(key: string, term: string): string | undefined {
+  if (/^\d+$/.test(term)) {
+    return key.split('-')[1]?.startsWith(term) ? term : undefined;
+  }
+  if (key.startsWith(term)) return term;
+  if (key.replace('-', '').startsWith(term))
+    return key.slice(0, term.length + 1);
+}
+
 function matchesRow(
   query: string,
   all: Row[],
-  explanations: SearchResult['explanations']
+  matches: SearchResult['matches']
 ): (row: Row) => boolean {
-  if (/^https?:\/\//i.test(query) && !/\s/.test(query)) {
-    const issue = linearIssueId(query);
-    if (issue) return row => ticketOf(row) === issue;
-    const url = canonicalLink(query);
-    return row => !!url && !!row.webUrl && canonicalLink(row.webUrl) === url;
-  }
-  const terms = query.toLowerCase().split(/\s+/);
-  const shared = sharedTitles(all);
+  const link = /^https?:\/\//i.test(query) && !/\s/.test(query);
+  const issue = link ? linearIssueId(query) : undefined;
+  const url = link && !issue ? canonicalLink(query) : undefined;
+  const terms = link ? [] : [...new Set(query.toLowerCase().split(/\s+/))];
+  const shared = link ? undefined : sharedTitles(all);
   return row => {
     const id = ticketOf(row);
+    const ref = mrRef(row);
+    const match: RowMatch = {
+      title: rowTitle(row.title, id),
+      terms: [],
+      reference: [],
+      ticket: [],
+    };
+    if (link) {
+      if (issue) {
+        if (issue !== id) return false;
+        match.ticket.push(issue.toLowerCase());
+      } else {
+        if (!url || !row.webUrl || canonicalLink(row.webUrl) !== url)
+          return false;
+        match.reference.push(ref);
+      }
+    }
     const key = id?.toLowerCase() ?? '';
     const mrTitle = row.title.toLowerCase();
     const ticket =
       row.ticketTitle ??
       (id && row.repositoryId
-        ? shared.get(row.repositoryId + '/' + id)
+        ? shared?.get(row.repositoryId + '/' + id)
         : undefined);
-    let reason: string | undefined;
     for (const term of terms) {
       if (/^[!#]\d+$/.test(term)) {
-        if (mrRef(row) !== term) return false;
+        if (ref !== term) return false;
+        match.reference.push(term);
         continue;
       }
-      if (mrTitle.includes(term)) continue;
-      if (/^\d+$/.test(term)) {
-        if (
-          String(row.iid).startsWith(term) ||
-          key.split('-')[1]?.startsWith(term)
-        )
-          continue;
-      } else if (key.startsWith(term) || key.replace('-', '').startsWith(term))
+      const number = /^\d+$/.test(term) && String(row.iid).startsWith(term);
+      const prefix = idPrefix(key, term);
+      if (number) match.reference.push(term);
+      if (prefix) match.ticket.push(prefix);
+      match.terms.push(term);
+      if (number || prefix) continue;
+      if (mrTitle.includes(term)) {
+        // A stripped draft or ticket prefix can itself be the only hit.
+        if (!match.title.toLowerCase().includes(term)) match.title = row.title;
         continue;
+      }
       if (!ticket?.toLowerCase().includes(term)) return false;
-      reason ??= term;
+      match.explanation ??= { title: ticket, term };
     }
-    if (reason && ticket)
-      explanations.set(row, { title: ticket, term: reason });
+    matches.set(row, match);
     return true;
   };
 }
@@ -95,21 +129,21 @@ export function searchRows(
   inView: Row[],
   query: string
 ): SearchResult {
-  const explanations = new Map<Row, TicketMatch>();
+  const matches = new Map<Row, RowMatch>();
   const text = query.trim();
-  if (!text) return { rows: inView, elsewhere: [], explanations };
-  const matches = matchesRow(text, all, explanations);
+  if (!text) return { rows: inView, elsewhere: [], matches };
+  const matchesQuery = matchesRow(text, all, matches);
   const seen = new Set<string>();
   const uniqueMatch = (row: Row) => {
     if (row.webUrl) {
       if (seen.has(row.webUrl)) return false;
       seen.add(row.webUrl);
     }
-    return matches(row);
+    return matchesQuery(row);
   };
   // Preserve the original objects: stack nesting and the decision queue
   // both compare row identity. Only linked MRs can be opened elsewhere.
   const rows = inView.filter(uniqueMatch);
   const elsewhere = all.filter(row => row.webUrl && uniqueMatch(row));
-  return { rows, elsewhere, explanations };
+  return { rows, elsewhere, matches };
 }

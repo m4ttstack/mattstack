@@ -14,6 +14,7 @@ import { bandSource } from './ask-band.ts';
 import { AskBand } from './AskBand.tsx';
 import { ThreadsLink } from './CommentsDrawer.tsx';
 import { ago, getSlackMarks, rowTitle } from './format.ts';
+import { highlight } from './highlight.tsx';
 import {
   ArrowDownGlyph,
   ArrowOutGlyph,
@@ -27,7 +28,7 @@ import { useBoardPeople, usePeople } from './people.ts';
 import { ReadyMark } from './ReadyMark.tsx';
 import { rowStatus, statusPhrase, statusReasons } from './row-status.ts';
 import { RowNote } from './RowNote.tsx';
-import type { TicketMatch } from './search.ts';
+import type { RowMatch } from './search.ts';
 import {
   furthestAcross,
   marksTip,
@@ -269,7 +270,7 @@ function AuthorTag({ mr }: { mr: BoardMRWithReview }) {
 /** The facts line's identity after the iid: the ticket, as a Linear link.
     The branch's only fact worth the space is the ticket it carries, so the
     branch itself shows only when no ticket can be read off it. */
-function TicketTag({ ticket }: { ticket: string }) {
+function TicketTag({ ticket, terms }: { ticket: string; terms?: string[] }) {
   return (
     <a
       className="tui-ticket-tag"
@@ -279,7 +280,7 @@ function TicketTag({ ticket }: { ticket: string }) {
       title={`open ${ticket} in Linear`}
       onClick={e => e.stopPropagation()}
     >
-      {ticket}
+      <span>{highlight(ticket, terms, { prefixOnly: true })}</span>
       <ArrowOutGlyph />
     </a>
   );
@@ -289,33 +290,14 @@ function rowKey(mr: BoardMRWithReview) {
   return mr.webUrl ?? mr.repositoryId + '/' + mr.iid;
 }
 
-// Let the two ends clip independently so the matched term stays in view.
-function TicketTitle({ match }: { match: TicketMatch }) {
-  const { title, term } = match;
-  const start = title.toLowerCase().indexOf(term);
-  // Keep the space next to the word when the prefix ellipsizes from the left.
-  const prefixEnd =
-    start > 0 && /\s/.test(title[start - 1]!) ? start - 1 : start;
-  const end = start + term.length;
-  return (
-    <span className="tui-ticket-match" title={title}>
-      <span>
-        <bdi>{title.slice(0, prefixEnd)}</bdi>
-      </span>
-      <strong>{title.slice(prefixEnd, end)}</strong>
-      <span>{title.slice(end)}</span>
-    </span>
-  );
-}
-
 function RowView({
-  explanations,
+  matches,
   mrs,
   now,
   showAuthor,
   ctx,
 }: {
-  explanations?: ReadonlyMap<BoardMRWithReview, TicketMatch>;
+  matches?: ReadonlyMap<BoardMRWithReview, RowMatch>;
   mrs: BoardMRWithReview[];
   now: number;
   showAuthor: boolean;
@@ -324,7 +306,8 @@ function RowView({
   const people = useBoardPeople();
   const renderRow = (mr: BoardMRWithReview, depth: number) => {
     const ticket = extractTicketId(mr.sourceBranch, mr.title);
-    const reason = explanations?.get(mr);
+    const match = matches?.get(mr);
+    const reason = match?.explanation;
     const nested = depth > 0;
     const status = rowStatus(mr, now, ctx.draftResolved, ctx.self, people);
     const behind = behindToken(mr);
@@ -378,16 +361,26 @@ function RowView({
             <StatusPhrase mr={mr} />
           </div>
           <div className="tui-row-1">
-            <span className="tui-title">{rowTitle(mr.title, ticket)}</span>
+            <span className="tui-title">
+              {match
+                ? highlight(match.title, match.terms, { focus: true })
+                : rowTitle(mr.title, ticket)}
+            </span>
           </div>
           <div className="tui-row-2">
-            <span className="tui-mr-iid">{mrRef(mr)}</span>
+            <span className="tui-mr-iid">
+              {highlight(mrRef(mr), match?.reference, { prefixOnly: true })}
+            </span>
             {ticket ? (
-              <TicketTag ticket={ticket} />
+              <TicketTag ticket={ticket} terms={match?.ticket} />
             ) : (
               <span className="tui-branch">{mr.sourceBranch}</span>
             )}
-            {reason && <TicketTitle match={reason} />}
+            {reason && (
+              <span className="tui-ticket-match">
+                {highlight(reason.title, match?.terms, { focus: reason.term })}
+              </span>
+            )}
             {mr.diff && (
               <span
                 className="tui-diff"

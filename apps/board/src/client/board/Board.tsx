@@ -2349,7 +2349,7 @@ export function Board() {
                               </span>
                             </h3>
                             <RowView
-                              explanations={search.explanations}
+                              matches={search.matches}
                               mrs={part.mrs}
                               now={now}
                               showAuthor={showAuthorIn(part)}
@@ -2359,7 +2359,7 @@ export function Board() {
                         ))
                       ) : (
                         <RowView
-                          explanations={search.explanations}
+                          matches={search.matches}
                           mrs={g.mrs}
                           now={now}
                           showAuthor={showAuthorIn(g)}

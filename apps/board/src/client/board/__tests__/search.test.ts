@@ -41,7 +41,7 @@ test('all words must match one row, with the missing reason shown only for a tic
   ]) {
     const result = searchRows([a], [a], term);
     expect(result.rows).toEqual([a]);
-    expect(result.explanations.size).toBe(0);
+    expect(result.matches.get(a)?.explanation).toBeUndefined();
   }
   const match = searchRows(
     [a, other],
@@ -50,7 +50,7 @@ test('all words must match one row, with the missing reason shown only for a tic
   );
   expect(match.rows).toEqual([a]);
   expect(match.rows[0]).toBe(a);
-  expect(match.explanations.get(a)).toEqual({
+  expect(match.matches.get(a)?.explanation).toEqual({
     title: 'Recover expired sessions',
     term: 'expired',
   });
