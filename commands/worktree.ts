@@ -72,7 +72,7 @@ function isFlagLike(token: string | undefined): boolean {
   return token !== undefined && token.startsWith("-");
 }
 
-function takeFlag(args: string[], flag: string): { value: string | undefined; rest: string[] } {
+export function takeFlag(args: string[], flag: string): { value: string | undefined; rest: string[] } {
   const idx = args.indexOf(flag);
   if (idx === -1 || args[idx + 1] === undefined || isFlagLike(args[idx + 1])) {
     return { value: undefined, rest: args };
@@ -80,7 +80,7 @@ function takeFlag(args: string[], flag: string): { value: string | undefined; re
   return { value: args[idx + 1], rest: [...args.slice(0, idx), ...args.slice(idx + 2)] };
 }
 
-function takeBoolFlag(args: string[], flag: string): { present: boolean; rest: string[] } {
+export function takeBoolFlag(args: string[], flag: string): { present: boolean; rest: string[] } {
   const idx = args.indexOf(flag);
   if (idx === -1) return { present: false, rest: args };
   return { present: true, rest: [...args.slice(0, idx), ...args.slice(idx + 1)] };
@@ -216,7 +216,7 @@ export function parseAdoptArgs(args: string[]): AdoptArgs {
  * timeout while the daemon kept working — so `lastQueryTimedOut()` picks the
  * message that doesn't lie about which one happened.
  */
-function daemonUnavailable(): never {
+export function daemonUnavailable(): never {
   out.fail(
     lastQueryTimedOut()
       ? { title: "This is taking longer than rt waits for", why: "The daemon may still be working on it.", next: out.cmd("rt worktree list") }
@@ -226,13 +226,13 @@ function daemonUnavailable(): never {
 }
 
 /** These verbs say the daemon is down themselves, so the client must not say it first. */
-function queryDaemon(cmd: string, payload?: Record<string, unknown>, timeoutMs?: number): Promise<DaemonResponse | null> {
+export function queryDaemon(cmd: string, payload?: Record<string, unknown>, timeoutMs?: number): Promise<DaemonResponse | null> {
   suppressDaemonDownWarning();
   return daemonQuery(cmd, payload, timeoutMs);
 }
 
 /** `message` is the --json error value and never changes; `human` is what a person reads instead. */
-function failText(json: boolean, message: string, human: out.FailureInput = { title: message }): never {
+export function failText(json: boolean, message: string, human: out.FailureInput = { title: message }): never {
   if (json) out.json({ error: message });
   else out.fail(human);
   process.exit(1);
@@ -244,12 +244,12 @@ function failText(json: boolean, message: string, human: out.FailureInput = { ti
 export { explainError };
 
 /** A refusal is rt declining by policy: it prints as `refused` on stderr, never as a coral failure. */
-type CodeCopy = out.FailureInput & { refused?: true };
+export type CodeCopy = out.FailureInput & { refused?: true };
 
 /** Parity: `validateGitRef` in lib/daemon/git-ref-validation.ts writes this prefix before the ref. */
 const UNSAFE_REF = "unsafe git ref (starts with '-' or empty): ";
 
-function copyForCode(error: string): CodeCopy {
+export function copyForCode(error: string): CodeCopy {
   if (error === "busy") return { refused: true, title: "That worktree is busy right now", hint: "another rt operation is using it", next: "Try again in a moment" };
   if (error === "repo-unknown") return { title: "rt does not know that repo", why: "Name a repo rt knows, or run this from inside one.", next: out.cmd("rt repos status") };
   if (error === "branch-unresolved") return usageFailure("Which branch?", "rt worktree provision --branch <name>", "A new worktree needs a branch, or a ticket to name one after.");
@@ -308,7 +308,7 @@ function lineWithNext(status: RenderStatus, title: string, hint?: string, next?:
   return [out.line(status, title, hint), ...(next ? [out.callout("next", next)] : [])];
 }
 
-function refusalBlocks(c: { title: string; hint?: string; next?: out.CellInput }): Block[] {
+export function refusalBlocks(c: { title: string; hint?: string; next?: out.CellInput }): Block[] {
   return lineWithNext("refused", c.title, c.hint, c.next);
 }
 
@@ -323,7 +323,7 @@ function failResult(json: boolean, error: string): never {
 }
 
 /** Under --json the refusal is resolveRepoArg's own message, unchanged. */
-async function resolveRepo(json: boolean, arg: string): Promise<string> {
+export async function resolveRepo(json: boolean, arg: string): Promise<string> {
   if (json) return resolveRepoArg(arg, (message) => failText(true, message));
   const resolution = await tryResolveRepoArg(arg);
   if (resolution.kind === "resolved") return resolution.identity;
@@ -438,7 +438,7 @@ const DISPOSE_WORDS: Record<string, string> = {
  * for the two run guards, read here and never printed as written. `failed`
  * marks the codes that are faults rather than a guard declining.
  */
-function disposeReason(reason: string, detail?: string): { words: string; next?: out.CellInput; failed?: true } {
+export function disposeReason(reason: string, detail?: string): { words: string; next?: out.CellInput; failed?: true } {
   if (reason === "running-run") {
     const m = detail ? parseRunningRunDetail(detail) : null;
     if (!m) return { words: detail ?? "a pipeline run is still working in it" };
@@ -673,16 +673,22 @@ export async function worktreeDispose(args: string[], _ctx: unknown): Promise<vo
   const { disposed, refused, recoverable } = ok.data as {
     disposed: string[];
     refused: Array<{ tree: string; reason: string; detail?: string }>;
-    recoverable?: Array<{ tree: string; path: string; until: string }>;
+    recoverable?: Array<{ tree: string; path: string; until?: string }>;
   };
   // Set before either return path — --json must not exit 0 on a partial failure.
   if (refused.length > 0) process.exitCode = 1;
 
   if (parsed.json) { out.json(ok.data, 2); return; }
 
+  // With --owner two repos can dispose trees of the same name; the daemon lists
+  // both arrays in the same order, so each entry is used once.
+  const unused = [...(recoverable ?? [])];
   const done = disposed.map((name) => {
-    const kept = recoverable?.find((r) => r.tree === name);
-    return out.line("done", `${name} cleaned up`, kept ? `you can bring it back until ${kept.until.slice(0, 10)}` : undefined);
+    const at = unused.findIndex((r) => r.tree === name);
+    const kept = at === -1 ? undefined : unused.splice(at, 1)[0];
+    const hint = !kept ? undefined
+      : kept.until ? `you can bring it back until ${kept.until.slice(0, 10)}` : `restore cannot bring it back, but its files are in the trash at ${kept.path}`;
+    return out.line("done", `${name} cleaned up`, hint);
   });
   if (done.length > 0) out.print(...done);
   else if (refused.length === 0) out.print(out.line("skipped", "Nothing to clean up"));

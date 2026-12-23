@@ -55,6 +55,8 @@ When a repo's merged worktrees can't clean up on their own, a banner at the top 
 
 `rt worktree triage` prints the same rows in the terminal (`--json` for scripts). Untracked files that match the `rt.worktrees.junk` globs, edits to tracked files that match its `throwaway` globs (an editor's window colors in a workspace file, say), and `bun.lock` changes that only bump versions, do not count as dirty. Above the rows, it also names any spare worktree that can't be refreshed, and any repo where rt can't build new ones, with the reason. When the failure is in one of the repo's own setup steps, the reason says only that, since the step's command and output can carry a credential; they are in the daemon log. These don't appear in the window.
 
+`rt worktree cleanup` runs the panel's dispose, keep, push and remove actions from a terminal; stopping a process or releasing a tree stays in the panel. The `mattstack:worktree-cleanup` skill uses it: an agent looks into each worktree, asks you once, then acts on your answers.
+
 ## Pane focus
 
 When `rt pane focus` targets a pane, the app activates the terminal window hosting it. This works for both regular panes and daemon-hosted background panes.

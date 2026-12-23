@@ -204,21 +204,24 @@ const MANIFEST_FILE = "manifest.json";
  * Best-effort: by the time this runs, disposal has already renamed the tree
  * to safety, so a manifest write failure must never fail the dispose call
  * that's still in flight... it only means that entry falls back to the
- * epoch-in-name reap rule instead of `keptUntil`.
+ * epoch-in-name reap rule instead of `keptUntil`, and restore cannot offer it.
+ * Returns whether it was written.
  */
 export async function writeDisposalManifest(
   trashPath: string,
   manifest: DisposalManifest,
   log: TrashLog,
-): Promise<void> {
+): Promise<boolean> {
   if (!isRetainedEntry(trashPath)) {
     log.warn({ path: trashPath }, "worktree manifest write refused: not a retained trash entry");
-    return;
+    return false;
   }
   try {
     await writeFile(join(trashPath, MANIFEST_FILE), JSON.stringify(manifest, null, 2));
+    return true;
   } catch (err) {
     log.warn({ err, path: trashPath }, "worktree manifest write failed");
+    return false;
   }
 }
 

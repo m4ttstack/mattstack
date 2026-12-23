@@ -114,7 +114,7 @@ describe("dispose writes a durable manifest", () => {
     });
     expect(typeof manifest!.disposedAt).toBe("string");
     expect(Date.parse(manifest!.disposedAt)).not.toBeNaN();
-    expect(manifest!.keptUntil).toBe(trash.keptUntil);
+    expect(manifest!.keptUntil).toBe(trash.keptUntil!);
   });
 
   test("a clean auto dispose (pushed branch, no MR) records reason \"auto\"", async () => {

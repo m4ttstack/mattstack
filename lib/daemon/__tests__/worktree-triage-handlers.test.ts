@@ -251,6 +251,28 @@ describe("triage action verbs", () => {
     expect((await handlers["worktree:triage-dispose"]({ repoName, tree: "kilo", fingerprint: r.fingerprint, confirmOnlyCopy: true })).ok).toBe(true);
   });
 
+  test("an only copy with uncommitted files refuses dispose unless the files are discarded too", async () => {
+    const rec = stuck("kilo3", { push: false });
+    writeFileSync(join(rec.path, "notes.md"), "only here\n");
+    const r = await rowFor("kilo3");
+    expect(r.group).toBe("only-copy");
+    const body = { repoName, tree: "kilo3", fingerprint: r.fingerprint, confirmOnlyCopy: true };
+    expect(await handlers["worktree:triage-dispose"]({ ...body, discard: "classified" })).toEqual({ ok: false, error: "review-first" });
+    expect(existsSync(join(rec.path, "notes.md"))).toBe(true);
+    expect((await handlers["worktree:triage-dispose"]({ ...body, discard: "all" })).ok).toBe(true);
+  });
+
+  test("a forced only-copy dispose reads the tree once more before moving it", async () => {
+    const rec = stuck("kilo4", { push: false });
+    const r = await rowFor("kilo4");
+    expect(r.group).toBe("only-copy");
+    const h: any = buildHandlers(entries, liveRuns, liveCwds, {
+      liveCwds: async () => { writeFileSync(join(rec.path, "late.md"), "written after the read\n"); return new Set<string>(); },
+    });
+    expect(await h["worktree:triage-dispose"]({ repoName, tree: "kilo4", fingerprint: r.fingerprint, confirmOnlyCopy: true, discard: "all" })).toEqual({ ok: false, error: "changed" });
+    expect(existsSync(join(rec.path, "late.md"))).toBe(true);
+  });
+
   test("a safe row whose run went live after the panel read is refused, tree intact", async () => {
     const rec = stuck("kilo2");
     mkdirSync(join(rec.path, ".visual"));
@@ -355,6 +377,28 @@ describe("triage action verbs", () => {
     const res = await handlers["worktree:push-branch"]({ repoName, tree: "mike", fingerprint: r.fingerprint });
     expect(res.ok).toBe(true);
     expect(res.data.row.group).toBe("safe");
+  });
+
+  test("push-branch refuses when HEAD has left the tree's branch, committing nothing", async () => {
+    const rec = stuck("mike3", { push: false });
+    sh(`git config user.email t@t && git config user.name t`, rec.path);
+    writeFileSync(join(rec.path, "mike3.txt"), "changed\n");
+    const r = await rowFor("mike3");
+    sh(`git checkout -q -b elsewhere`, rec.path);
+    const before = sh(`git rev-parse HEAD`, rec.path);
+    expect(await handlers["worktree:push-branch"]({ repoName, tree: "mike3", fingerprint: r.fingerprint, commitDirty: true })).toEqual({ ok: false, error: "changed" });
+    expect(sh(`git rev-parse HEAD`, rec.path)).toBe(before);
+    sh(`git checkout -q --detach`, rec.path);
+    expect(await handlers["worktree:push-branch"]({ repoName, tree: "mike3", fingerprint: r.fingerprint, commitDirty: true })).toEqual({ ok: false, error: "detached" });
+  });
+
+  test("push-branch with nothing to commit still pushes the branch from a detached HEAD", async () => {
+    const rec = stuck("mike4", { push: false });
+    const r = await rowFor("mike4");
+    sh(`git checkout -q --detach`, rec.path);
+    const res = await handlers["worktree:push-branch"]({ repoName, tree: "mike4", fingerprint: r.fingerprint });
+    expect(res.ok).toBe(true);
+    expect(sh(`git ls-remote origin refs/heads/feat-mike4`, rec.path)).toStartWith(sh(`git rev-parse refs/heads/feat-mike4`, rec.path));
   });
 
   test("push-branch commitDirty commits exactly the row's dirty files, spaces and all", async () => {
@@ -473,6 +517,16 @@ describe("triage action verbs", () => {
     rmSync(rec.path, { recursive: true, force: true });
     expect((await handlers["worktree:triage-remove"]({ repoName, tree: "oscar" })).ok).toBe(true);
     expect(loadRegistry(repoName).find((t) => t.name === "oscar")).toBeUndefined();
+  });
+
+  test("triage-remove promises no restore date when the recovery note cannot be written", async () => {
+    const rec = stuck("oscar2");
+    rmSync(join(rec.path, ".git"), { force: true });
+    mkdirSync(join(rec.path, "manifest.json"));
+    writeFileSync(join(rec.path, "manifest.json", "x"), "x");
+    expect((await rowFor("oscar2")).group).toBe("broken");
+    const res = await handlers["worktree:triage-remove"]({ repoName, tree: "oscar2" });
+    expect(res).toEqual({ ok: true, data: { removed: true, trash: { path: expect.stringContaining("oscar2-") } } });
   });
 
   function blockRetention(): void {

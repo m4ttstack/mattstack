@@ -110,7 +110,9 @@ function disposePlan(
     case "waiting": case "kept": case "broken":
       return { error: `not-disposable:${row.group}` };
     case "only-copy":
-      return confirmOnlyCopy === true ? { force: true, acceptDirty: false } : { error: "only-copy" };
+      if (confirmOnlyCopy !== true) return { error: "only-copy" };
+      // A forced dispose drops uncommitted files with the commits, so they need their own yes.
+      return row.dirt.kind === "real" && discard !== "all" ? { error: "review-first" } : { force: true, acceptDirty: false };
     case "safe":
       if (discard !== undefined && discard !== "classified") return { error: "discard-not-allowed" };
       return { force: false, acceptDirty: row.dirt.kind !== "none" };
@@ -228,9 +230,9 @@ export function createWorktreeTriageHandlers(
           if (cwds === null) return fail("cwds-unreadable");
           if (hasLiveCwdInside(cwds, rec.path)) return fail("in-use");
         }
-        // Dirt accepted at the fingerprint check can change before the rename
+        // The tree can change between the fingerprint check and the rename
         // (a staged edit from outside the tree), so it is read once more last.
-        const lastCheck = plan.acceptDirty && !plan.force
+        const lastCheck = plan.acceptDirty || plan.force
           ? async () => {
             const again = await freshRow(r.repo, r.repoPath, rec, false);
             return again.dirt.kind === row.dirt.kind && fingerprintMatches(again, payload.fingerprint) ? null : "changed";
@@ -273,6 +275,11 @@ export function createWorktreeTriageHandlers(
         if (!fingerprintMatches(row, payload.fingerprint)) return fail("changed");
         if (row.group !== "only-copy" && row.group !== "look") return fail(`not-pushable:${row.group}`);
         if (payload.commitDirty === true && row.dirt.files.length > 0) {
+          // The fingerprint holds HEAD's commit, not its branch: a commit here would
+          // land on whatever HEAD is on while the push sends the tree's branch.
+          const onBranch = await runGit(r.rec.path, ["symbolic-ref", "-q", "--short", "HEAD"]);
+          if (onBranch.exitCode !== 0) return fail("detached");
+          if (onBranch.stdout.trim() !== branch) return fail("changed");
           // Classifier paths are verbatim (NUL-split), so they must never be
           // read back as pathspec magic or globs.
           // Only a path whose working copy differs from HEAD is staged from it;
@@ -357,17 +364,18 @@ export function createWorktreeTriageHandlers(
         if (row.group !== "broken") return fail("not-broken");
         // A folder left behind would free the name while still occupying the
         // path, and the next create there would reap it outside the trash.
-        let trash: { path: string; keptUntil: string } | undefined;
+        let trash: { path: string; keptUntil?: string } | undefined;
         if (existsSync(rec.path)) {
           const retired = await retireTree(rec.path, rec.name, r.repoPath, { requireRetention: true });
           if (!retired.ok) return fail("remove-failed");
           const keptUntil = new Date(Date.now() + RETENTION_MS).toISOString();
-          await writeDisposalManifest(retired.trashPath, {
+          const restorable = await writeDisposalManifest(retired.trashPath, {
             name: rec.name, originalPath: rec.path, branch: rec.branch, headSha: null,
             reason: "remove", disposedAt: new Date().toISOString(), keptUntil,
           }, ctx.log);
           void stripTrashDir(retired.trashPath, ctx.log);
-          trash = { path: retired.trashPath, keptUntil };
+          // With no recovery note the folder is still in the trash, but nothing sets when it goes.
+          trash = restorable ? { path: retired.trashPath, keptUntil } : { path: retired.trashPath };
         }
         saveRegistry(r.repo, loadRegistry(r.repo).filter((t) => t.path !== rec.path));
         if (poolRootsReadable(loadRegistry(r.repo))) await runGit(r.repoPath, ["worktree", "prune"]);
