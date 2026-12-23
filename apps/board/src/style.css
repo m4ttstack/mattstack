@@ -211,6 +211,21 @@ body {
 .tui-search-field [data-part='field-input'] {
   padding-inline: 2rem 2.25rem;
   min-width: 0;
+  font-size: var(--font-size-md);
+}
+.tui-search-field [data-part='field-input']::placeholder {
+  color: var(--text-3);
+  opacity: 1;
+}
+.tui-search-field:has([role='status']:not(:empty)) [data-part='field-input'] {
+  padding-inline-end: 7rem;
+}
+.tui-search-field [role='status'] {
+  position: absolute;
+  right: 2.15rem;
+  font-size: var(--font-size-rem72);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
 }
 .tui-search-field > svg,
 .tui-search-field kbd,
@@ -252,37 +267,132 @@ body {
 .tui-search-clear:active {
   background: color-mix(in srgb, var(--fg) 15%, transparent);
 }
+.tui-search-outside {
+  --search-line: color-mix(in srgb, var(--fill-accent) 43%, var(--card));
+  margin-block: -0.6rem 1rem;
+  background: var(--card);
+  border: 1px solid var(--search-line);
+  border-radius: 8px;
+  overflow: clip;
+  box-shadow: var(--shadow-card);
+}
 .tui-search-more {
-  cursor: pointer;
-  color: var(--text-accent-small);
-  background: none;
-  border: 0;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 0.5rem;
+  padding: 0.55rem 0.8rem;
   font: inherit;
-  padding: 0.4rem;
+  font-size: var(--type-body);
+  font-weight: 600;
+  text-align: left;
+  color: var(--text-accent-small);
+  background: color-mix(in srgb, var(--fill-accent) 15%, var(--card));
+  border: 0;
+  cursor: pointer;
 }
-.tui-search-more:hover,
-.tui-search-elsewhere a:hover {
-  text-decoration: underline;
+.tui-search-more > svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  color: var(--text-accent-vivid);
 }
-.tui-board-search [role='status']:empty {
-  display: none;
+.tui-search-more > span {
+  flex-shrink: 0;
+}
+.tui-search-more > svg:last-child {
+  margin-left: auto;
+}
+.tui-search-query {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--panel);
+  border: 1px solid var(--search-line);
+  border-radius: 6px;
+  padding: 0.15rem 0.45rem;
+  font-size: var(--type-meta);
+  font-weight: 500;
 }
 .tui-search-elsewhere {
-  flex-basis: 100%;
   margin: 0;
   padding: 0;
   list-style: none;
-  max-height: 12rem;
-  overflow: auto;
-  overflow-wrap: anywhere;
+  border-top: 1px solid var(--search-line);
+}
+.tui-search-elsewhere li + li {
+  border-top: 1px solid var(--border-soft-on-card);
 }
 .tui-search-elsewhere a {
-  display: block;
-  padding: 0.4rem;
-  color: var(--text-1);
-}
-.tui-search-elsewhere a > span:first-child {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.65rem;
+  padding: 0.75rem 0.9rem;
   color: var(--text-3);
+  font-size: var(--type-body);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.tui-search-elsewhere a > svg {
+  margin-top: 2px;
+}
+.tui-search-title {
+  display: block;
+  color: var(--text-1);
+  font-weight: 500;
+  line-height: 1.4;
+}
+.tui-search-facts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 4px;
+  gap: 3px 0.5rem;
+  font-size: var(--font-size-rem72);
+}
+.tui-search-facts svg {
+  margin-right: 5px;
+  vertical-align: -2px;
+}
+.tui-search-outside :is(a, button):focus-visible {
+  outline: 2px solid var(--fill-accent);
+  outline-offset: -3px;
+}
+.tui-search-elsewhere li:focus-within {
+  background: color-mix(in srgb, var(--fill-accent) 7%, var(--card));
+}
+@media (hover: hover) {
+  .tui-search-more:hover {
+    background: color-mix(in srgb, var(--fill-accent) 21%, var(--card));
+  }
+  .tui-search-elsewhere li:hover {
+    background: color-mix(in srgb, var(--fill-accent) 7%, var(--card));
+  }
+  .tui-search-elsewhere a:hover > svg {
+    color: var(--text-accent-vivid);
+  }
+}
+@media (max-width: 720px) {
+  .tui-search-more,
+  .tui-search-elsewhere a {
+    gap: 0.4rem;
+    padding-inline: 0.65rem;
+  }
+  .tui-search-more {
+    font-size: var(--type-meta);
+  }
+}
+@media (max-width: 365px) {
+  .tui-search-more {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .tui-search-query {
+    grid-area: 2 / 2;
+    justify-self: start;
+    max-width: 100%;
+  }
 }
 .tui-search-hit {
   color: var(--text-1);

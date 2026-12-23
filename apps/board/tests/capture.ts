@@ -85,7 +85,7 @@ async function required(target: Locator, what: string): Promise<Locator> {
 async function newPage(
   width: number,
   theme: 'light' | 'dark',
-  opts: { seatless?: boolean } = {}
+  opts: { seatless?: boolean; member?: string } = {}
 ): Promise<Page> {
   const ctx = await browser.newContext({
     viewport: { width, height: 950 },
@@ -119,9 +119,9 @@ async function newPage(
     (mode: string) => localStorage.setItem('mrs-theme', mode),
     theme
   );
-  // The fixture has a seat (rmarlow), which would open the board filtered to
-  // her rows; every shot but the seat tab's wants the whole team.
-  await page.goto(`${BASE}/?member=all&off=`);
+  // Override the fixture seat so most shots show the whole team. The
+  // outside matches shot uses a member filter to exercise both lists.
+  await page.goto(`${BASE}/?member=${opts.member ?? 'all'}&off=`);
   // Kill animations/transitions so pulsing badges and spinners can't smear.
   await page.addStyleTag({
     content:
@@ -227,6 +227,16 @@ try {
     await clearSearch.click();
     await search.blur();
     await page.mouse.move(0, 0);
+
+    const scoped = await newPage(1280, theme, { member: 'rmarlow' });
+    await scoped.getByRole('searchbox').fill('acme');
+    const more = scoped.getByRole('button', {
+      name: /4 matches outside this view/,
+    });
+    await more.click();
+    await scoped.locator('.tui-search-elsewhere a').nth(1).hover();
+    await shoot(scoped, `search-outside-${theme}`, { viewportOnly: true });
+    await scoped.close();
 
     // the asks inbox: the header button with its waiting badge, then the
     // dropdown it opens over the board.

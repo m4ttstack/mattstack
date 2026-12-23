@@ -195,13 +195,29 @@ test('search expands a folded stack temporarily and explains only title-dependen
 test('elsewhere uses a separate forge link outside all tabs and closes on edits and scope changes', async () => {
   await type('retry');
   const more = '.tui-search-more';
+  const button = host.querySelector(more)!;
+  expect(button.closest('header')).toBeNull();
+  expect(button.getAttribute('aria-expanded')).toBe('false');
+  expect(button.textContent).toContain('1 match outside this view');
+  expect(button.firstElementChild?.tagName.toLowerCase()).toBe('svg');
+  expect(button.querySelector('.tui-search-query')?.textContent).toBe('retry');
   await click(more);
+  expect(button.getAttribute('aria-expanded')).toBe('true');
   const link = host.querySelector<HTMLAnchorElement>(
     '.tui-search-elsewhere a'
   )!;
   expect(link.href).toBe(outside.webUrl);
   expect(link.textContent).toContain('demo/api');
   expect(link.textContent).toContain('lee');
+  expect(link.querySelector('.tui-search-title')?.textContent).toBe(
+    outside.title
+  );
+  expect(link.textContent?.indexOf('Retry')).toBeLessThan(
+    link.textContent!.indexOf('lee')
+  );
+  await click(more);
+  expect(host.querySelector('.tui-search-elsewhere')).toBeNull();
+  await click(more);
   expect(rows()).toEqual(['187']);
   await type('retry once');
   expect(host.querySelector('.tui-search-elsewhere')).toBeNull();

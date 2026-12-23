@@ -9,7 +9,8 @@ Find a merge request from whatever you remember about it. One field filters the 
 An MR called “Retry failed callbacks” implements DEMO-42, “Recover expired sessions”. A reviewer remembers the ticket wording and types `expired`. The result explains the match even though “expired” appears nowhere in the MR title.
 
 ```text
-[ expired                               × ]  1 of 24    [2 more elsewhere]
+[ expired                               × ]  1 of 24
+[2 matches outside this view] [expired]
 Team    Needs me    API
 
 Needs review  1
@@ -33,14 +34,14 @@ The count shows how many rows match out of the current view’s 24 rows. The fie
 | A pasted Linear issue URL | Extract the complete ID from the issue path, with or without a workspace or slug. Match that ID exactly. |
 | Empty or whitespace only | Restore the normal list, counts and empty states. |
 
-Treat recognized URLs as whole queries. Never follow a pasted link. Match ordinary words against both titles and the ticket key. A word like `oauth2` must still find a title. Treat punctuation literally, without regex or fuzzy syntax. Use Board’s existing branch-first ticket extraction and forge-specific references. When a term needs the ticket title, show it on its own line immediately below the MR title with the existing Linear logo. Use this same treatment in “more elsewhere”. Keep the existing ticket link and avoid repeating the key. Missing titles leave the other three fields usable.
+Treat recognized URLs as whole queries. Never follow a pasted link. Match ordinary words against both titles and the ticket key. A word like `oauth2` must still find a title. Treat punctuation literally, without regex or fuzzy syntax. Use Board’s existing branch-first ticket extraction and forge-specific references. When a term needs the ticket title, show it on its own line immediately below the MR title with the existing Linear logo. Use this same treatment in the outside matches section. Keep the existing ticket link and avoid repeating the key. Missing titles leave the other three fields usable.
 
-Highlight each matching keyword in the displayed titles and IDs, including in “more elsewhere”. Preserve case, merge overlapping matches and keep repeated occurrences in titles. Mark the matching prefix in IDs, including the displayed hyphen for a compact query. A pasted link highlights its full reference. When space is tight, keep a matching term visible. Clearing search removes all highlights.
+Highlight each matching keyword in the displayed titles and IDs, including in the outside matches section. Preserve case, merge overlapping matches and keep repeated occurrences in titles. Mark the matching prefix in IDs, including the displayed hyphen for a compact query. A pasted link highlights its full reference. When space is tight, keep a matching term visible. Clearing search removes all highlights.
 
 ## Scope and interaction
 
 - Apply search after tab, person and Show picks and before grouping, sorting and stack nesting. Keep only matching rows. A matching child stands alone if its parent is absent. Group and subgroup counts follow the results. Keep roster, Show, Needs me and turn counters at their pre-search values so a failed query never implies that work is finished.
-- Count additional matches among other MRs already delivered to this browser. “2 more elsewhere” expands a separate list of matching MR links with author, project, reference, title and any matching ticket title. Open the row’s forge URL in a new tab, since some loaded rows have no tab that can show them. Keep those links out of selection, posting and group counts. Hide the control at zero. Never fetch hidden members, closed MRs or additional projects.
+- Count additional matches among other MRs already delivered to this browser. Below the tabs, a blue section shows a search icon, “2 matches outside this view”, the query in a separate tag and a chevron. It starts collapsed and resets when the query, tab, member or Show picks change. Each link shows the MR title first, then any matching ticket title and the reference, ticket, author and project. Open the row’s forge URL in a new tab, since some loaded rows have no tab that can show them. Keep those links out of selection, posting and group counts. Hide the control at zero. Never fetch hidden members, closed MRs or additional projects.
 - Show “No matches in this view” with Clear and any additional matches. Existing fetch, stale-data and unknown-section warnings keep priority. Preserve the query when filters change or data refreshes. Close the extra list on query or scope changes.
 - Press `/` on the bare board to focus and select the query. Respect typing, composition, modifier keys, menus, drawers and dialogs. Escape in the field clears the query, then blurs on a second press. The × button is named “Clear search” and keeps focus in the field. It has a circular hover background. Enter performs no action.
 - Matching groups start expanded. Manual folds during a search last until the query changes or clears. Preserve normal fold preferences across search. Keep search text in memory for the open page only. Reload and incoming MR, gate and ask links start with an empty field. No query goes into history, storage, analytics or a network request.

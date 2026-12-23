@@ -105,7 +105,7 @@ import {
 import { AskConfirmDialog } from './AskConfirmDialog.tsx';
 import { noteNotSent, verbLane } from './asks/ask-copy.ts';
 import { AsksButton } from './asks/AsksButton.tsx';
-import { BoardSearch } from './BoardSearch.tsx';
+import { BoardSearch, OutsideMatches } from './BoardSearch.tsx';
 import { CodeWarnings } from './CodeWarnings.tsx';
 import { CommentsDrawer } from './CommentsDrawer.tsx';
 import { ConsoleSettingsModal } from './ConsoleSettingsModal.tsx';
@@ -2124,8 +2124,7 @@ export function Board() {
                 <BoardSearch
                   query={query}
                   onChange={setQuery}
-                  scopeKey={JSON.stringify([state.tab, state.member, off])}
-                  result={search}
+                  count={search.rows.length}
                   total={totalBeforeSearch}
                   forge={boardForge}
                 />
@@ -2291,6 +2290,14 @@ export function Board() {
                   </button>
                 </div>
               )}
+
+            {search.elsewhere.length > 0 && (
+              <OutsideMatches
+                key={JSON.stringify([state.tab, state.member, off, query])}
+                query={query.trim()}
+                result={search}
+              />
+            )}
 
             {filtered.length === 0 &&
             !data.fetchError &&
