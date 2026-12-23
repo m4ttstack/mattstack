@@ -1,84 +1,121 @@
-import type {Database} from "bun:sqlite";
-import type {Assessment, ConsultResult, Attempt, Registration, ReviewScope, MrKey, Projection} from "../../packages/rt-client/src/mr-consult.ts";
-import {getAgent} from "./agents-store.ts";
-import {mrKey, readOwner} from "./mr-owner.ts";
-import {getKvValue, setKvValueCritical, listKvValues} from "./kv-blob.ts";
-import {parseIdentity} from "../settings/identity.ts";
+import type { Database } from 'bun:sqlite';
+
+import type {
+  Assessment,
+  Attempt,
+  ConsultResult,
+  MrKey,
+  Projection,
+  Registration,
+  ReviewScope,
+} from '../../packages/rt-client/src/mr-consult.ts';
+import { parseIdentity } from '../settings/identity.ts';
+import { getAgent } from './agents-store.ts';
+import { getKvValue, listKvValues, setKvValueCritical } from './kv-blob.ts';
+import { mrKey, readOwner } from './mr-owner.ts';
 
 export interface Request {
-  input:Assessment;
-  result:ConsultResult;
-  version:number;
-  owner?:string;
-  sender?:string;
-  messageId?:number;
-  recoveryAt?:number;
-  wake?:boolean;
-  event:number;
+  input: Assessment;
+  result: ConsultResult;
+  version: number;
+  owner?: string;
+  sender?: string;
+  messageId?: number;
+  recoveryAt?: number;
+  wake?: boolean;
+  event: number;
 }
 
 export interface Response extends Attempt {
-  active:boolean;
-  round?:number;
-  scope?:ReviewScope;
-  bypass?:boolean;
-  request?:Request;
+  active: boolean;
+  round?: number;
+  scope?: ReviewScope;
+  bypass?: boolean;
+  request?: Request;
 }
 
-export function attemptStore(db:Database) {
-  const ns="mr-response";
-  const read=(id:string)=>getKvValue<Response|null>(ns,id,null,db);
-  const current=(key:MrKey)=>getKvValue("mr-current",mrKey(key),"",db);
-  function save(a:Response) {
-    if (!setKvValueCritical(ns,a.responseId,a,db)) throw Error("Cannot save response");
+export function attemptStore(db: Database) {
+  const ns = 'mr-response';
+  const read = (id: string) => getKvValue<Response | null>(ns, id, null, db);
+  const current = (key: MrKey) => getKvValue('mr-current', mrKey(key), '', db);
+  function save(a: Response) {
+    if (!setKvValueCritical(ns, a.responseId, a, db)) throw Error('Cannot save response');
   }
-  function verify(r:Registration) {
-    const agent=getAgent(r.agentId,db);
-    const id=parseIdentity(r.key.repo);
-    const url=new URL(r.mrUrl);
-    const suffix=url.hostname==="github.com" ? "/pull/" : "/-/merge_requests/";
-    if (!r.responseId || !agent || agent.id!==r.agentId || agent.repo!==r.key.repo ||
-      agent.subject!=="mr:"+r.mrUrl || !agent.sessionId || id?.kind!=="remote" ||
-      url.protocol!=="https:" || url.host+url.pathname!==id.id+suffix+r.key.iid)
-      throw Error("Not the registered MR responder");
+  function verify(r: Registration) {
+    const agent = getAgent(r.agentId, db);
+    const id = parseIdentity(r.key.repo);
+    const url = new URL(r.mrUrl);
+    const suffix = url.hostname === 'github.com' ? '/pull/' : '/-/merge_requests/';
+    if (
+      !r.responseId ||
+      !agent ||
+      agent.id !== r.agentId ||
+      agent.repo !== r.key.repo ||
+      agent.subject !== 'mr:' + r.mrUrl ||
+      !agent.sessionId ||
+      id?.kind !== 'remote' ||
+      url.protocol !== 'https:' ||
+      url.host + url.pathname !== id.id + suffix + r.key.iid
+    )
+      throw Error('Not the registered MR responder');
     return agent.sessionId;
   }
-  function active(id:string, sessionId?:string) {
-    const a=read(id);
-    if (!a?.active || current(a.key)!==id || (sessionId!==undefined && (sessionId!==a.sessionId || verify(a)!==sessionId)))
-      throw Error("Inactive or mismatched response");
+  function active(id: string, sessionId?: string) {
+    const a = read(id);
+    if (
+      !a?.active ||
+      current(a.key) !== id ||
+      (sessionId !== undefined && (sessionId !== a.sessionId || verify(a) !== sessionId))
+    )
+      throw Error('Inactive or mismatched response');
     return a;
   }
-  function retire(id:string) {
-    const a=read(id);
+  function retire(id: string) {
+    const a = read(id);
     if (!a?.active) return false;
-    save({...a,active:false});
+    save({ ...a, active: false });
     return true;
   }
-  function register(r:Registration):Attempt {
-    return db.transaction(() => {
-      const sessionId=verify(r);
-      const prev=read(r.responseId);
-      if (prev) {
-        if (!prev.active || prev.agentId!==r.agentId || prev.person!==r.person || current(r.key)!==r.responseId)
-          throw Error("Response already registered");
-        save({...prev,sessionId});
-      } else {
-        retire(current(r.key));
-        save({...r,sessionId,active:true});
-        if (!setKvValueCritical("mr-current",mrKey(r.key),r.responseId,db)) throw Error("Cannot register response");
-      }
-      return {...r,sessionId};
-    }).immediate();
+  function register(r: Registration): Attempt {
+    return db
+      .transaction(() => {
+        const sessionId = verify(r);
+        const prev = read(r.responseId);
+        if (prev) {
+          if (
+            !prev.active ||
+            prev.agentId !== r.agentId ||
+            prev.person !== r.person ||
+            current(r.key) !== r.responseId
+          )
+            throw Error('Response already registered');
+          save({ ...prev, sessionId });
+        } else {
+          retire(current(r.key));
+          save({ ...r, sessionId, active: true });
+          if (!setKvValueCritical('mr-current', mrKey(r.key), r.responseId, db))
+            throw Error('Cannot register response');
+        }
+        return { ...r, sessionId };
+      })
+      .immediate();
   }
-  function project(key:MrKey):Projection {
-    const a=read(current(key));
-    const r=a?.active ? a.request?.result : undefined;
-    const result = r?.status==="answered"
-      ? {consultationId:r.consultationId,owner:r.owner,status:r.status,next:r.next}
-      : r;
-    return {key,...readOwner(key,db),responseId:a?.active?a.responseId:undefined,result};
+  function project(key: MrKey): Projection {
+    const a = read(current(key));
+    const r = a?.active ? a.request?.result : undefined;
+    const result =
+      r?.status === 'answered'
+        ? { consultationId: r.consultationId, owner: r.owner, status: r.status, next: r.next }
+        : r;
+    return { key, ...readOwner(key, db), responseId: a?.active ? a.responseId : undefined, result };
   }
-  return {active,save,register,retire,project, pending:()=>Object.values(listKvValues<Response>(ns,db)).filter(a=>a.active)};
+  return {
+    active,
+    save,
+    register,
+    retire,
+    project,
+    pending: () => Object.values(listKvValues<Response>(ns, db)).filter(a => a.active),
+  };
 }
-export type AttemptStore=ReturnType<typeof attemptStore>;
+export type AttemptStore = ReturnType<typeof attemptStore>;
