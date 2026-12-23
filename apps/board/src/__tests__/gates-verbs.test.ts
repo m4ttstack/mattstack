@@ -1181,16 +1181,20 @@ describe('gateOpen W4 (origin, nudge, presentation, context)', () => {
     },
   ]);
 
-  function stateWithPane(dir: string, db: Database): string {
-    const statePath = mintHandle('review', MR_URL, dir);
+  function stateWithPane(
+    dir: string,
+    db: Database,
+    lane: 'review' | 'respond' = 'review'
+  ): string {
+    const statePath = mintHandle(lane, MR_URL, dir);
     insertAgentState(
-      'review',
+      lane,
       MR_URL,
       IID,
       {
         mrUrl: MR_URL,
         iid: IID,
-        status: 'reviewing',
+        status: lane === 'review' ? 'reviewing' : 'drafting',
         paneId: 'pane-3',
         tabId: 'tab-3',
         startedAt: 1,
@@ -1256,7 +1260,7 @@ describe('gateOpen W4 (origin, nudge, presentation, context)', () => {
       },
     });
     const result = await gateOpen(
-      stateWithPane(dir, db),
+      stateWithPane(dir, db, 'respond'),
       'respond-plan',
       OVER_CAP_QUESTIONS,
       io,

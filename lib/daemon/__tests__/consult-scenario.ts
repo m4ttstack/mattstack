@@ -9,7 +9,7 @@ import { consultHandlers } from '../handlers/mr-consult.ts';
 export async function scenario(host = 'github.com') {
   const db = openStateDb(':memory:');
   const repo = 'remote:' + host + '%2Fx%2Fy';
-  const sender = signIn({ sessionId: 'author' }, db)!;
+  const senders = new Map<string, ReturnType<typeof signIn>>();
   const owner = signIn({ sessionId: 'owner' }, db)!;
   const caller = { sessionId: 'author' };
   const recipient = { sessionId: 'owner' };
@@ -47,7 +47,7 @@ export async function scenario(host = 'github.com') {
         log: pino({ level: 'silent' }),
         chains: new Map(),
         emitEvent: () => {},
-        ensureCaller: async () => sender,
+        ensureCaller: async ({ sessionId }) => senders.get(sessionId)!,
         'agent:resume': reject,
         'agent:adopt': reject,
         'chat:sign-in': reject,
@@ -86,6 +86,8 @@ export async function scenario(host = 'github.com') {
     const key = { repo, iid },
       agentId = 'agent-' + iid,
       responseId = 'response-' + iid;
+    const caller = { sessionId: iid === 1 ? 'author' : 'author-' + iid };
+    senders.set(caller.sessionId, signIn(caller, db));
     insertAgent(
       {
         repo,
@@ -122,6 +124,7 @@ export async function scenario(host = 'github.com') {
     if (!result.ok) throw Error(result.error);
     return {
       key,
+      caller,
       registration,
       input,
       ref: { consultationId: result.data.consultationId },

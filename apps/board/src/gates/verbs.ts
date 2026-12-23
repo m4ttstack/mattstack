@@ -6,13 +6,13 @@ import { boardRootFromStatePath } from '../agent-status/emit.ts';
 import { writeDoctorState, type DoctorStatus } from '../doctor-state.ts';
 import { mrRef } from '../mr-ref.ts';
 import { freezeOwner } from '../owner-consult.ts';
-import { writeRespondState, type RespondStatus } from '../respond-state.ts';
 import { writeReviewState, type ReviewStatus } from '../review-state.ts';
 import {
   dbPathForRoot,
   ingestReport,
   openStateDb,
   readByHandle,
+  updateByHandle,
 } from '../state/index.ts';
 import { gateNotifyCopy } from './notify-copy.ts';
 import { reviewPostContext } from './review-post-check.ts';
@@ -219,18 +219,16 @@ export async function gateOpen(
       db
     );
   } else if (domain === 'respond') {
+    const updated = updateByHandle(
+      statePath,
+      { gateId: res.data.id, gateKind: kind },
+      Date.now(),
+      db,
+      { responseId: state.responseId }
+    );
+    if (!updated) throw Error('Superseded response');
     if (kind === 'respond-plan' && state.responseId)
       freezeOwner(state.responseId, res.data.id, db);
-    writeRespondState(
-      statePath,
-      {
-        status: state.status as RespondStatus,
-        gateId: res.data.id,
-        gateKind: kind,
-      },
-      Date.now(),
-      db
-    );
   } else {
     const at = Date.now();
     writeDoctorState(

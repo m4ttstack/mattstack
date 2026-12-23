@@ -62,9 +62,10 @@ export function freezeOwner(responseId: string, gateId: string, db: Database) {
   );
   setKvValueIfAbsent('gate-owner', gateId, line, db);
 }
-export function gateOwner(gateId: string) {
+export function gateOwner(gateId: string, db?: Database) {
   return (
-    getKvValue<string | undefined>('gate-owner', gateId, undefined) ?? undefined
+    getKvValue<string | undefined>('gate-owner', gateId, undefined, db) ??
+    undefined
   );
 }
 
@@ -113,9 +114,10 @@ export async function recordOutcome(
   id: string,
   changes: number,
   disputes: number,
-  db: Database
+  db: Database,
+  project = projections
 ) {
-  const [p] = await projections([key]);
+  const [p] = await project([key]);
   if (
     !p?.result ||
     p.responseId !== responseId ||
