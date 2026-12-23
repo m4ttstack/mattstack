@@ -21,6 +21,18 @@ useInstantTimers();
 
 let providers = 0;
 
+/** Polls started by the current test's provider; dispose stops the loop, not a poll already queued. */
+const polls: Promise<unknown>[] = [];
+
+/**
+ * Stops the watcher and waits out its last poll. A poll left queued sends its
+ * request up to a second later, into whichever file's fetch stub is up by then.
+ */
+async function stop(dispose: () => void): Promise<void> {
+  dispose();
+  await Promise.allSettled(polls.splice(0));
+}
+
 /**
  * A fresh token per provider: GraphQL POSTs share a throttling group keyed by
  * token with a real 1s spacing, and a token other files used carries their
@@ -31,6 +43,12 @@ function counted(): { provider: GitHubProvider; requests: RequestInfo[] } {
   const provider = new GitHubProvider('https://github.com', `tok-watch-${++providers}`, {
     onRequest: (info) => requests.push(info)
   });
+  const fetchSingleMR = provider.fetchSingleMR.bind(provider);
+  provider.fetchSingleMR = (...args) => {
+    const poll = fetchSingleMR(...args);
+    polls.push(poll);
+    return poll;
+  };
   return { provider, requests };
 }
 
@@ -139,7 +157,7 @@ describe('GitHubProvider.watchMR', () => {
     try {
       await waitFor(() => seen.length >= 2, 'two polls');
     } finally {
-      dispose();
+      await stop(dispose);
     }
 
     expect(seen[0]).toEqual({ iid: 1, graphql: 1, rest: 1 });
@@ -172,7 +190,7 @@ describe('GitHubProvider.watchMR', () => {
     try {
       await waitFor(() => statuses.some((s) => s.connection === 'reconnecting'), 'reconnecting');
     } finally {
-      dispose();
+      await stop(dispose);
     }
 
     const failed = statuses.find((s) => s.connection === 'reconnecting')!;
@@ -203,7 +221,7 @@ describe('GitHubProvider.watchMR', () => {
     try {
       await waitFor(() => delivered.length > 0, 'a delivered PR');
     } finally {
-      dispose();
+      await stop(dispose);
     }
 
     expect(delivered[0]!.iid).toBe(1);
@@ -221,7 +239,7 @@ describe('GitHubProvider.watchMR', () => {
     try {
       await waitFor(() => props.length > 0, 'a dashboard update');
     } finally {
-      dashboard.dispose();
+      await stop(() => dashboard.dispose());
     }
 
     expect(props[0]!.connection).toBe('polling');
