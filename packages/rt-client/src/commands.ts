@@ -743,7 +743,8 @@ export interface RepoStatusRow {
   error: string | null;
 }
 
-export interface Commands {
+import type { OwnerCommands } from "./mr-consult.ts";
+export interface Commands extends OwnerCommands {
   "project-mrs:read": { payload: { repoName: string; maxAgeMs?: number; demand?: DemandDecl }; data: ProjectMRsData };
   "discussions:read": { payload: { repoName: string; iid: number }; data: DiscussionsData };
   "mr:by-branch": { payload: { repoName: string; branches: string[] }; data: MrByBranchData };
@@ -1455,6 +1456,7 @@ export const COMMAND_NAMES: readonly CommandName[] = [
   "mr:note-update",
   "mr:review-submit",
   "mr:action",
+  "mr-owner:get", "mr-owner:claim", "mr-owner:set",
   "mr:create",
   "mr:update",
   "mr:upload",

@@ -11,6 +11,7 @@ import type { Handler, HandlerContext, HandlerMap, TypedHandlers } from "./handl
 import { createCacheHandlers }     from "./handlers/cache.ts";
 import { createHooksHandlers }     from "./handlers/hooks.ts";
 import { createStatusHandlers }    from "./handlers/status.ts";
+import { callerResolver, ownerHandlers } from "./handlers/mr-owner.ts";
 import { createMRHandlers }        from "./handlers/mr.ts";
 import { createWorktreeHandlers, type WorktreeHandlerOpts } from "./handlers/worktree.ts";
 import { createWorktreeTriageHandlers } from "./handlers/worktree-triage.ts";
@@ -208,6 +209,7 @@ export function buildRoutedHandlers(opts: {
   const chatHandlers = createChatHandlers({
     db: opts.stateDb, emitEvent, repoIndex: ctx.repoIndex, log: ctx.log, deliveryChains: opts.chatDeliveryChains,
   });
+  const ensureCaller = callerResolver(opts.stateDb, chatHandlers["chat:sign-in"]);
   const paneHandlers = createPaneHandlers({
     db: opts.stateDb, repoIndex: ctx.repoIndex, bg: opts.bgService, log: ctx.log,
     herdStore: opts.herdStore, gatesStore: opts.gatesStore,
@@ -383,6 +385,7 @@ export function buildRoutedHandlers(opts: {
     ...herdHandlers,
     ...bgHandlers,
     ...chatHandlers,
+    ...ownerHandlers(opts.stateDb, ensureCaller, emitEvent),
     ...createSlackChatHandlers({ db: opts.stateDb, emitEvent, log: ctx.log, open: slackOpen, milestones: slackOpen.milestones }),
     ...support.handlers,
     ...createSealedTextHandlers({ sealedText }),

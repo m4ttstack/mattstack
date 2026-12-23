@@ -143,6 +143,7 @@ export {
   inboxProbe,
 } from "./client.ts";
 
+export type * from "./mr-consult.ts";
 export { COMMAND_NAMES, GATE_BY_PANE, gateOptionValue, gateOptionLabel } from "./commands.ts";
 export { GATE_FORM_OPTION_CAP, gatePresentation } from "./gate-presentation.ts";
 export { normalizeGateOptions, normalizeGateQuestions } from "./gate-options.ts";
