@@ -1,14 +1,28 @@
 import type {Database} from "bun:sqlite";
-import type {Attempt, Registration, ReviewScope, MrKey, Projection} from "../../packages/rt-client/src/mr-consult.ts";
+import type {Assessment, ConsultResult, Attempt, Registration, ReviewScope, MrKey, Projection} from "../../packages/rt-client/src/mr-consult.ts";
 import {getAgent} from "./agents-store.ts";
 import {mrKey, readOwner} from "./mr-owner.ts";
 import {getKvValue, setKvValueCritical, listKvValues} from "./kv-blob.ts";
 import {parseIdentity} from "../settings/identity.ts";
 
+export interface Request {
+  input:Assessment;
+  result:ConsultResult;
+  version:number;
+  owner?:string;
+  sender?:string;
+  messageId?:number;
+  recoveryAt?:number;
+  wake?:boolean;
+  event:number;
+}
+
 export interface Response extends Attempt {
   active:boolean;
   round?:number;
   scope?:ReviewScope;
+  bypass?:boolean;
+  request?:Request;
 }
 
 export function attemptStore(db:Database) {
@@ -59,7 +73,11 @@ export function attemptStore(db:Database) {
   }
   function project(key:MrKey):Projection {
     const a=read(current(key));
-    return {key,...readOwner(key,db),responseId:a?.active?a.responseId:undefined};
+    const r=a?.active ? a.request?.result : undefined;
+    const result = r?.status==="answered"
+      ? {consultationId:r.consultationId,owner:r.owner,status:r.status,next:r.next}
+      : r;
+    return {key,...readOwner(key,db),responseId:a?.active?a.responseId:undefined,result};
   }
   return {active,save,register,retire,project, pending:()=>Object.values(listKvValues<Response>(ns,db)).filter(a=>a.active)};
 }

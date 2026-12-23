@@ -15,10 +15,25 @@ export interface ReviewScope {
   threads:{id:string; notes:{id:number; author:string; body:string}[]}[];
   revision:string;
 }
-export interface Projection extends Assignment { key:MrKey; responseId?:string }
+export interface Projection extends Assignment { key:MrKey; responseId?:string; result?:PublicResult }
 export interface ConsultCommands {
   "consult:register":{payload:Registration;data:Attempt};
   "consult:retire":{payload:{responseId:string};data:boolean};
   "consult:scope":{payload:{responseId:string; round:number};data:ReviewScope};
   "consult:project":{payload:{keys:MrKey[]};data:Projection[]};
 }
+
+export interface AssessmentRow {
+  threadId:string; comment:string; verdict:string; action:"fix"|"reply"|"skip"; reason:string; draft?:string;
+}
+export interface Assessment {responseId:string; revision:string; rows:AssessmentRow[]; parent?:string}
+export type OwnerReply = {agreeAll:true} | {agreeRest:true; exceptions:{threadId:string; reason:string; evidence?:string}[]};
+export type ConsultFailure = "identity_unavailable"|"owner_signed_out"|"no_transcript"|"resume_failed"|"identity_mismatch"|"delivery_failed";
+export type ConsultResult = {consultationId:string; owner?:string} & (
+  | {status:"waiting"; next:"wait"; phase:"sent"|"resuming"|"acknowledged"}
+  | {status:"answered"; next:"reconcile"; reply:OwnerReply}
+  | {status:"skipped"; next:"continue"; reason:"no_owner"|"no_feedback"|"operator_bypass"}
+  | {status:"failed"; next:"continue"; reason:ConsultFailure; explanation:string}
+  | {status:"stale"; next:"reassess"; reason:"head_changed"|"feedback_changed"}
+);
+export type PublicResult = Exclude<ConsultResult,{status:"answered"}> | Omit<Extract<ConsultResult,{status:"answered"}>,"reply">;

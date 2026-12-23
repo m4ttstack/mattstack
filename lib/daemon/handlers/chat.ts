@@ -338,7 +338,7 @@ function previewBody(body: string): string {
   return flat.length > ACK_BODY_PREVIEW ? `${flat.slice(0, ACK_BODY_PREVIEW)}...` : flat;
 }
 
-function deliverAck(
+export function deliverAck(
   db: Database,
   deps: InboxDeps,
   log: Logger,
@@ -408,7 +408,7 @@ function serializeDelivery<T>(chains: Map<string, Promise<void>>, key: string, t
   return result;
 }
 
-function deliverSerialized(
+export function deliverSerialized(
   chains: Map<string, Promise<void>>,
   db: Database,
   deps: InboxDeps,
