@@ -1547,6 +1547,7 @@ export function buildUnits(ctx: BootContext): DaemonUnit[] {
         freshnessEnv = { ctx: handlerCtx, broadcast: emit };
         const bgService: BgService = createBgService({ log });
         routedHandlers = buildRoutedHandlers({
+          onConsultSweep: sweep => sweepHandles.push(scheduleSweep("mr-consult", sweep, {bootDelayMs:2_000,intervalMs:15_000},log)),
           onSlackOpenDeps: (deps) => { slackOpenDeps = deps; },
           onSupport: (service) => {
             support = service;

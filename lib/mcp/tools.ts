@@ -19,6 +19,7 @@ import { isAbsolute } from "path";
 import { explainError } from "../explain-error.ts";
 import { liveSelfPaneRef, withLivePane } from "../self-pane.ts";
 import { callerOf, finishCreate, mrClaim } from "./mr-claim.ts";
+import { consultTools } from "./consult-tools.ts";
 import { chatToolDefs } from "./chat-tools.ts";
 import { abortableSleep, ciToolDefs } from "./ci-tools.ts";
 import { whoamiToolDefs } from "./whoami-tool.ts";
@@ -976,6 +977,7 @@ export function mcpTools(): McpToolDef[] {
     ...worktreeToolDefs(),
     ...herdToolDefs(),
     ...chatToolDefs(),
+    ...consultTools(),
     ...whoamiToolDefs(),
     ...skillsResolveToolDefs(),
     ...ciToolDefs(),

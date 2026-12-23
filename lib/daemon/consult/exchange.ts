@@ -36,6 +36,7 @@ export function validateAssessment(a:Response,input:Assessment) {
 
 export function exchange(db:Database,store:AttemptStore,effects:Effects) {
   function response(id:string) {
+    if (!id) throw Error("Missing consultation id");
     const a=store.active(getKvValue("consult-index",id,"",db));
     if (a.request?.result.consultationId!==id) throw Error("Superseded consultation");
     return a;
@@ -98,6 +99,7 @@ export function exchange(db:Database,store:AttemptStore,effects:Effects) {
     effects.changed();
   }
   function open(id:string,sessionId:string) {
+    if (!sessionId) throw Error("Missing owner session");
     const r=current(id,sessionId);
     if (!r.messageId) throw Error("Request has not been sent");
     const messageId=r.messageId, handle=r.owner!;
@@ -113,6 +115,7 @@ export function exchange(db:Database,store:AttemptStore,effects:Effects) {
     return r.input;
   }
   function answer(id:string,sessionId:string,reply:OwnerReply) {
+    if (!sessionId) throw Error("Missing owner session");
     const r=current(id,sessionId);
     if (r.result.status!=="waiting" || r.result.phase!=="acknowledged") throw Error("Open the request before answering");
     const ids=new Set(r.input.rows.map(row=>row.threadId));

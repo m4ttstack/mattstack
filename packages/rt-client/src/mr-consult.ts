@@ -17,6 +17,10 @@ export interface ReviewScope {
 }
 export interface Projection extends Assignment { key:MrKey; responseId?:string; result?:PublicResult }
 export interface ConsultCommands {
+  "consult:begin":{payload:{caller:Caller; input:Assessment|{consultationId:string}};data:ConsultResult};
+  "consult:open":{payload:{caller:Caller; input:{consultationId:string}};data:Assessment};
+  "consult:reply":{payload:{caller:Caller; input:{consultationId:string;reply:OwnerReply}};data:ConsultResult};
+  "consult:proceed":{payload:{responseId:string; consultationId:string};data:ConsultResult};
   "consult:register":{payload:Registration;data:Attempt};
   "consult:retire":{payload:{responseId:string};data:boolean};
   "consult:scope":{payload:{responseId:string; round:number};data:ReviewScope};
