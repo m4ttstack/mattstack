@@ -58,7 +58,7 @@ The proposed first release uses the discussions Board already reads. In one deve
 
 ## Data boundary
 
-Read only the issue link text in Linear’s marked automated notes, before Board discards them from human comments. Accept both the details summary and the short linked form. Require an HTTPS Linear issue link whose URL and visible identifier agree with the row’s ticket ID. Treat the text as untrusted, decode entities once and render plain text. Ignore unsupported markup, unrelated IDs and descriptions. Preserve existing comment counts, latches and review state even if parsing fails.
+Read only the issue link text in marked bot comments. Accept GitHub’s Linear bot and GitLab’s generated group or project bot usernames. GitLab does not identify the integration behind that account. Label these titles as unverified in the Linear logo tooltip and use them only for search. Accept both the details summary and the short linked form. Require an HTTPS Linear issue link whose URL and visible identifier agree with the row’s ticket ID. Treat the text as untrusted, decode entities once and render plain text. Ignore unsupported markup, unrelated IDs and descriptions. Preserve existing comment counts, latches and review state even if parsing fails.
 
 These invented examples preserve the two observed shapes. Each yields only “Recover expired sessions”.
 

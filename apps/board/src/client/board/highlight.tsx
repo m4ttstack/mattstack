@@ -111,7 +111,11 @@ export function TicketMatchLine({ match }: { match: RowMatch }) {
   const { title, term } = match.explanation;
   return (
     <span className="tui-ticket-match">
-      <span role="img" aria-label="Linear ticket">
+      <span
+        role="img"
+        aria-label="Linear ticket"
+        title="Unverified ticket title from a bot comment"
+      >
         <LinearLogo />
       </span>
       {highlight(title, match.terms, { focus: term })}

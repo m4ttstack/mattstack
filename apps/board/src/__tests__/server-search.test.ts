@@ -48,7 +48,7 @@ const discussions = [
     notes: [
       {
         body,
-        author: { username: 'linear' },
+        author: { id: 'gitlab:user:7', username: 'group_42_bot_deadbeef' },
         resolvable: false,
         system: false,
       },

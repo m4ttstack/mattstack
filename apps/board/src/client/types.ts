@@ -225,7 +225,7 @@ export interface ActiveRun {
 }
 
 export type BoardMRWithReview = BoardMR & {
-  /** Direct Linear issue title from the local board's discussion read. */
+  /** Unverified title from a bot linkback on this row, for local search only. */
   ticketTitle?: string;
   review?: ReviewInfo;
   respond?: RespondInfo;

@@ -37,6 +37,22 @@ function plainText(text: string): string {
   );
 }
 
+// GitLab exposes the generated group/project account, not which app
+// owns it. A linkback is a search hint, never verified Linear metadata.
+function isLinkbackBot(
+  author: MRDetail['discussions'][number]['notes'][number]['author']
+) {
+  if (!author?.id || !author.username) return false;
+  if (author.id.startsWith('github:user:'))
+    return (
+      author.bot === true && author.username.toLowerCase() === 'linear[bot]'
+    );
+  return (
+    author.id.startsWith('gitlab:user:') &&
+    /^(group|project)_\d+_bot_[a-f0-9]+$/i.test(author.username)
+  );
+}
+
 export function linkedTicketTitle(
   discussions: MRDetail['discussions'],
   ticketId: string | null
@@ -45,6 +61,7 @@ export function linkedTicketTitle(
   let title: string | undefined;
   for (const discussion of discussions) {
     for (const note of discussion.notes) {
+      if (!isLinkbackBot(note.author)) continue;
       const match = heading.exec(note.body ?? '');
       if (
         !match ||

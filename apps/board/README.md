@@ -124,9 +124,10 @@ an exact reference, or paste the MR, PR or Linear issue URL. Matches are
 highlighted in the results, including the links under “More elsewhere”. A
 pasted URL highlights the corresponding reference.
 
-Local boards can also match ticket titles from Linear comments already on
-the MRs. These can be missing or out of date. A match that needs a ticket
-title shows it on a separate line below the MR title, beside the Linear logo. “More elsewhere” opens a
+Local boards also search ticket titles from bot comments that link to Linear.
+These titles are unverified and can be missing or out of date. A match that
+needs a ticket title shows it below the MR title, beside the Linear logo.
+Hover over the logo to see the source. “More elsewhere” opens a
 list of links to matches already loaded outside your current view.
 
 Search keeps your selections, even when a selected row is hidden. Selected

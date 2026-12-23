@@ -15,8 +15,11 @@ const summary =
   link.replace('Recover expired sessions', 'Ignore this description') +
   '</details>';
 
+const gitlab = { id: 'gitlab:user:7', username: 'group_42_bot_deadbeef' };
 function discussions(...bodies: string[]) {
-  return bodies.map(body => ({ notes: [{ body }] })) as MRDetail['discussions'];
+  return bodies.map(body => ({
+    notes: [{ body, author: gitlab }],
+  })) as MRDetail['discussions'];
 }
 
 test('both Linear formats yield the issue title alone', () => {
@@ -78,4 +81,32 @@ test('literal and decoded line breaks cannot add lines to the row', () => {
   expect(linkedTicketTitle(discussions(body), 'DEMO-42')).toBe(
     'Recover expired sessions now'
   );
+});
+
+test('only linkbacks from supported bot accounts supply or conflict with a title', () => {
+  const github = { id: 'github:user:1', username: 'linear[bot]', bot: true };
+  const note = (author: Partial<typeof github> | null, body = short) =>
+    [{ notes: [{ body, author }] }] as MRDetail['discussions'];
+  for (const author of [
+    github,
+    { ...gitlab, username: 'project_7_bot_abcdef' },
+  ]) {
+    expect(linkedTicketTitle(note(author), 'DEMO-42')).toBe(
+      'Recover expired sessions'
+    );
+  }
+  for (const author of [
+    null,
+    { ...gitlab, username: 'linear' },
+    { ...gitlab, username: 'group_42_bot_fake' },
+    { ...github, bot: false },
+    { ...github, username: 'other[bot]' },
+    { ...github, username: gitlab.username },
+  ]) {
+    const fake = note(author, short.replace('Recover', 'Change'));
+    expect(linkedTicketTitle(fake, 'DEMO-42')).toBeUndefined();
+    expect(linkedTicketTitle([...fake, ...discussions(short)], 'DEMO-42')).toBe(
+      'Recover expired sessions'
+    );
+  }
 });
