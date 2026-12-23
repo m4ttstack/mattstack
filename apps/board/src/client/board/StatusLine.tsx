@@ -43,6 +43,9 @@ function ordered(verbs: Verb[]): Array<{ verb: Verb; primary: boolean }> {
 
 function runVerb(verb: Verb, mr: BoardMRWithReview, ctx: RowContext): void {
   switch (verb.kind) {
+    case 'proceed':
+      ctx.onProceedConsult?.(mr);
+      return;
     case 'focus':
       ctx.onFocusPane(mr, verb.domain ?? 'review');
       return;

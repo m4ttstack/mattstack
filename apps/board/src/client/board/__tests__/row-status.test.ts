@@ -1126,6 +1126,42 @@ describe('rowStatus: respond lane', () => {
     respondRounds: { john: 2, darryl: 1 },
   };
 
+  for (const [phase, detail] of [
+    ['sent', 'Waiting for Remy'],
+    ['resuming', 'Resuming Remy'],
+    ['acknowledged', 'Remy acknowledged'],
+  ] as const) {
+    test(
+      'consultation ' + phase + ' takes precedence over named responding',
+      () => {
+        const [line] = candidateLines(
+          own({
+            ...people,
+            respond: {
+              status: 'triaging',
+              responseId: 'r',
+              person: 'john',
+              responseRound: 2,
+            },
+            consult: {
+              responseId: 'r',
+              result: { status: 'waiting', owner: 'Remy', phase },
+            },
+          } as never),
+          NOW,
+          NONE,
+          ME
+        );
+        expect(line).toMatchObject({
+          word: 'consulting with owner…',
+          detail: detail + ' · responding to John (round 2)',
+          spin: true,
+        });
+        expect(line!.verbs.map(v => v.kind)).toEqual(['focus', 'proceed']);
+      }
+    );
+  }
+
   test('in-flight line names the person and round', () => {
     const [line] = candidateLines(
       own({

@@ -41,6 +41,7 @@ export { reviewHeldStanding };
 type Tone = 'bad' | 'warn' | 'work' | 'go' | 'quiet' | 'clear';
 
 export type VerbKind =
+  | 'proceed'
   | 'resume'
   | 'redo'
   | 'clear'
@@ -714,6 +715,37 @@ function respondLine(
       ...working('response resuming…', 'resuming'),
       detail: who ? 'resuming' : undefined,
     };
+  const consult = mr.consult;
+  const result = consult?.result;
+  if (
+    RESPOND_ACTIVE.has(r.status) &&
+    r.responseId &&
+    r.responseId === consult?.responseId &&
+    result?.status === 'waiting' &&
+    result.owner
+  ) {
+    const owner = result.owner;
+    const progress =
+      result.phase === 'acknowledged'
+        ? owner + ' acknowledged'
+        : result.phase === 'resuming'
+          ? 'Resuming ' + owner
+          : 'Waiting for ' + owner;
+    return {
+      tone: 'work',
+      word: 'consulting with owner…',
+      spin: true,
+      detail: who ? progress + ' · responding to ' + who : progress,
+      verbs: [
+        { kind: 'focus', label: 'focus', domain: 'respond' },
+        {
+          kind: 'proceed',
+          label: 'Proceed without consultation',
+          domain: 'respond',
+        },
+      ],
+    };
+  }
   switch (r.status) {
     case 'queued':
       return {

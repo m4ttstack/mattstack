@@ -604,6 +604,24 @@ export function Board() {
   const [commentsFor, setCommentsFor] = useState<BoardMR | null>(null);
   const comments = useLingering(commentsFor);
   const { toasts, addToast, startToast } = useToasts();
+  async function ownerAction(
+    mr: BoardMRWithReview,
+    action: 'owner' | 'proceed',
+    fields: Record<string, unknown>
+  ) {
+    const result = await postAction('/respond/' + action, {
+      mrUrl: mr.webUrl,
+      iid: mr.iid,
+      ...fields,
+    });
+    if (!result.ok)
+      addToast(
+        result.status === 409
+          ? 'The response or owner changed. Refreshing Board.'
+          : 'Could not update MR consultation'
+      );
+    void load();
+  }
   const help = useSupport(!!data?.local);
   const askAbout = help?.askAbout;
 
@@ -1890,6 +1908,11 @@ export function Board() {
     onResumeReview: handleResumeReview,
     onRedo: handleRedo,
     onFocusPane: handleFocusPane,
+    onProceedConsult: mr =>
+      void ownerAction(mr, 'proceed', {
+        responseId: mr.respond?.responseId,
+        consultationId: mr.consult?.result?.consultationId,
+      }),
     onLaunch: handleLaunch,
     onReReview: handleReReview,
     onRespond: handleRespond,
@@ -2449,6 +2472,12 @@ export function Board() {
               <RowMenu
                 menu={rowMenu}
                 env={actionEnv}
+                onOwner={(mr, handle) =>
+                  void ownerAction(mr, 'owner', {
+                    handle,
+                    version: mr.consult?.version,
+                  })
+                }
                 onRun={runRowAction}
                 onClose={() => setRowMenu(null)}
               />
