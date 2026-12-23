@@ -9,7 +9,7 @@ Find a merge request from whatever you remember about it. One field filters the 
 An MR called “Retry failed callbacks” implements DEMO-42, “Recover expired sessions”. A reviewer remembers the ticket wording and types `expired`. The result explains the match even though “expired” appears nowhere in the MR title.
 
 ```text
-[ expired                           Clear ]  1 of 24    [2 more elsewhere]
+[ expired                               × ]  1 of 24    [2 more elsewhere]
 Team    Needs me    API
 
 Needs review  1
@@ -42,7 +42,7 @@ Highlight each matching keyword in the displayed titles and IDs, including in �
 - Apply search after tab, person and Show picks and before grouping, sorting and stack nesting. Keep only matching rows. A matching child stands alone if its parent is absent. Group and subgroup counts follow the results. Keep roster, Show, Needs me and turn counters at their pre-search values so a failed query never implies that work is finished.
 - Count additional matches among other MRs already delivered to this browser. “2 more elsewhere” expands a separate list of matching MR links with author, project, reference, title and any matching ticket title. Open the row’s forge URL in a new tab, since some loaded rows have no tab that can show them. Keep those links out of selection, posting and group counts. Hide the control at zero. Never fetch hidden members, closed MRs or additional projects.
 - Show “No matches in this view” with Clear and any additional matches. Existing fetch, stale-data and unknown-section warnings keep priority. Preserve the query when filters change or data refreshes. Close the extra list on query or scope changes.
-- Press `/` on the bare board to focus and select the query. Respect typing, composition, modifier keys, menus, drawers and dialogs. Escape in the field clears the query, then blurs on a second press. Clear keeps focus in the field. Enter performs no action.
+- Press `/` on the bare board to focus and select the query. Respect typing, composition, modifier keys, menus, drawers and dialogs. Escape in the field clears the query, then blurs on a second press. The × button is named “Clear search” and keeps focus in the field. It has a circular hover background. Enter performs no action.
 - Matching groups start expanded. Manual folds during a search last until the query changes or clears. Preserve normal fold preferences across search. Keep search text in memory for the open page only. Reload and incoming MR, gate and ask links start with an empty field. No query goes into history, storage, analytics or a network request.
 - Preserve URL-based selection across query edits. Show the existing in-view count for hidden selections. Selected actions still operate on the explicit selection. The ordinary unselected summary uses the matching postable rows. Changing tabs retains the regular selection reset. Keep all decisions reachable, with visible rows first and the existing fallback for hidden rows and extra gates.
 

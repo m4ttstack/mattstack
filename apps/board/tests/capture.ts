@@ -217,11 +217,14 @@ try {
           `Missing space around the highlighted word in ${field}`
         );
     }
+    const clearSearch = page.getByRole('button', { name: 'Clear search' });
+    await clearSearch.hover();
     await shoot(page, `search-${theme}`);
+    await page.mouse.move(0, 0);
     await search.fill('no-such-ticket');
     await required(page.getByText('No matches in this view'), 'empty search');
     await shoot(page, `search-empty-${theme}`);
-    await page.getByRole('button', { name: 'Clear search' }).click();
+    await clearSearch.click();
     await search.blur();
     await page.mouse.move(0, 0);
 

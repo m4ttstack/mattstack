@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from 'react';
+import { X } from 'lucide-react';
 
 import { TextField } from '@mattstack/tui-kit';
 import { mrNouns, mrRef, type ForgeKind } from '../../mr-ref.ts';
@@ -116,13 +117,15 @@ export function BoardSearch({
         {query ? (
           <button
             type="button"
+            className="tui-search-clear"
             aria-label="Clear search"
+            title="Clear search"
             onClick={() => {
               onChange('');
               input.current?.focus();
             }}
           >
-            Clear
+            <X size={15} strokeWidth={2.25} aria-hidden />
           </button>
         ) : (
           <kbd aria-hidden="true">/</kbd>

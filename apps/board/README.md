@@ -130,7 +130,7 @@ title shows it on a separate line below the MR title, beside the Linear logo. â€
 list of links to matches already loaded outside your current view.
 
 Search keeps your selections, even when a selected row is hidden. Selected
-actions still include those rows. Press Escape or tap Clear to restore the
+actions still include those rows. Press Escape or tap Ã— to restore the
 list and its saved folds. Press Escape again to leave the field. Reloading
 clears the search.
 

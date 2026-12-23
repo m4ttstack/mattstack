@@ -209,12 +209,12 @@ body {
   min-width: 0;
 }
 .tui-search-field [data-part='field-input'] {
-  padding-inline: 2rem 3.8rem;
+  padding-inline: 2rem 2.25rem;
   min-width: 0;
 }
 .tui-search-field > svg,
 .tui-search-field kbd,
-.tui-search-field button {
+.tui-search-clear {
   position: absolute;
 }
 .tui-search-field > svg {
@@ -230,10 +230,29 @@ body {
   border-radius: 4px;
   pointer-events: none;
 }
-.tui-search-field button {
-  right: 0.2rem;
+.tui-search-clear {
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  color: var(--text-3);
+  background: transparent;
+  cursor: pointer;
 }
-.tui-board-search button {
+@media (hover: hover) {
+  .tui-search-clear:hover {
+    color: var(--text-1);
+    background: color-mix(in srgb, var(--fg) 9%, transparent);
+  }
+}
+.tui-search-clear:active {
+  background: color-mix(in srgb, var(--fg) 15%, transparent);
+}
+.tui-search-more {
   cursor: pointer;
   color: var(--text-accent-small);
   background: none;
@@ -241,7 +260,7 @@ body {
   font: inherit;
   padding: 0.4rem;
 }
-.tui-board-search button:hover,
+.tui-search-more:hover,
 .tui-search-elsewhere a:hover {
   text-decoration: underline;
 }
@@ -474,6 +493,7 @@ body {
    `.tui-review-open` has left this list: the clickable chips are Chip's
    `as="button"` form now, and the recipe carries this exact ring itself. */
 .tui-copy:focus-visible,
+.tui-search-clear:focus-visible,
 .tui-copy-inline:focus-visible,
 .tui-side-item:focus-visible,
 .tui-side-gear:focus-visible,
