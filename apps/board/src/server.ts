@@ -3779,9 +3779,26 @@ const httpServer = Bun.serve({
                 });
               }
             })
-            .catch(err =>
-              console.error('Response resume registration failed', err)
-            );
+            .catch(err => {
+              const current = readRespondStates().get(parsed.mrUrl);
+              if (
+                current?.responseId !== existing.responseId ||
+                !current ||
+                !RESPOND_IN_FLIGHT.has(current.status)
+              )
+                return;
+              updateByHandle(
+                respondFilePath(parsed.mrUrl),
+                {
+                  status: 'error',
+                  message:
+                    'Response resume registration failed. ' + String(err),
+                },
+                Date.now(),
+                getStateDb(),
+                { responseId: existing.responseId }
+              );
+            });
           return new Response(JSON.stringify({ ok: true, resumed: true }), {
             headers: { 'content-type': 'application/json' },
           });
@@ -6543,7 +6560,9 @@ function respondReopenIo(responseId?: string): ReopenIo {
     resumeAgentPane,
     launchLegacyResume,
     writeState: (path, patch, now) =>
-      updateByHandle(path, patch, now ?? Date.now(), getStateDb(), { responseId }),
+      updateByHandle(path, patch, now ?? Date.now(), getStateDb(), {
+        responseId,
+      }),
     logError: message => console.error(message),
     focus: pane => focusPane(pane),
   };

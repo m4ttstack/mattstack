@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { GateQuestion, GateRow } from "../../../packages/rt-client/src/commands.ts";
 import { fitOpen } from "../../gates/ctx.ts";
-import type { DecisionRow } from "../../gates/record.ts";
+import { scenario } from "../../daemon/__tests__/consult-scenario.ts";
+import type { DecisionRow, PlanRow } from "../../gates/record.ts";
 import { buildReviewSource } from "../../gates/review-source.ts";
 import { answerGate, askGate, gateToolDefs, openRun, postHerdLine, type GateToolDeps } from "../gate-tools.ts";
 import { checkReadRootPath } from "../temp-root-guard.ts";
@@ -1172,21 +1173,51 @@ describe("gate_record", () => {
     expect(body(res)).toMatchObject({ recorded: true, decidedBy: "board", answers: { q1: "yes" } });
   });
 
-  test("a refitted hand-back records the final reply-only draft after resume", async () => {
-    const source=plan();
-    const before=fake();
-    const original=await tool("gate_open",before.deps).handler({...RUN,kind:"respond-plan",scope:"respond-plan",source,handBack:true},ENV);
+  test("a refitted hand-back records the owner's reconciled reply-only draft after resume", async () => {
+    const f = await scenario();
+    const { input, ref, registration } = await f.register(1);
+    await f.service.sweep();
+    const open = { caller: f.recipient, input: ref };
+    expect(await f.service.handlers["consult:open"](open)).toMatchObject({ data: input });
+    const restarted = f.restart();
+    const h = restarted.handlers;
+    expect((await h["consult:register"](registration)).ok).toBe(true);
+    expect((await h["consult:open"](open)).ok).toBe(true);
+    expect(await h["consult:begin"]({ caller: f.caller, input })).toMatchObject({data:ref});
+    await restarted.sweep();
+    expect(f.notified).toHaveLength(1);
+    expect(f.acks).toEqual(f.notified);
+    expect(f.launches).toEqual(["owner"]);
+    const source = plan();
+    const before = fake();
+    const args = { ...RUN, kind:"respond-plan", scope:"respond-plan", source, handBack:true };
+    const original = await tool("gate_open", before.deps).handler(args, ENV);
     expect(original.ok).toBe(true);
     expect(JSON.stringify(original.body)).not.toContain("Reconciled draft");
-    source.questions[1]!.context.reply.text="Reconciled draft";
-    const fitted=await tool("gate_open",before.deps).handler({...RUN,kind:"respond-plan",scope:"respond-plan",source,handBack:true},ENV);
+    const reply = { agreeRest:true, exceptions:[{threadId:"T2", reason:"The linked test confirms the timing."}] };
+    expect(await h["consult:reply"]({caller:f.recipient,input:{...ref,reply}})).toMatchObject({data:{accepted:true}});
+    const answer = await h["consult:begin"]({caller:f.caller,input:ref});
+    if (!answer.ok || answer.data.status !== "answered" || !("exceptions" in answer.data.reply)) throw Error("Missing reply");
+    const [change] = answer.data.reply.exceptions;
+    // Deterministic adjudicator. Only change the draft for the cited thread.
+    const report = input.rows.map(row => ({
+      ...row, draft:row.threadId === change!.threadId ? "Reconciled draft" : row.draft
+    }));
+    source.questions[1]!.context.reply.text = report[1]!.draft;
+    const fitted = await tool("gate_open", before.deps).handler(args, ENV);
     expect(fitted.ok).toBe(true);
-    expect(JSON.stringify(fitted.body)).toContain("Reconciled draft");
-    const saved=before.log.findLast(l=>l.includes("extra.gate-source.respond-plan"))!;
-    const stored=JSON.parse(saved.slice(saved.indexOf("{"),saved.lastIndexOf("}")+1));
-    const resumed=fake({fields:[sourceField("respond-plan",null,stored.source)]});
-    const res=await record({...RUN,scope:"respond-plan",shape:"respond-plan",answers:PLAN_ANSWERS,decidedBy:"board"},resumed);
-    expect((body(res).rows as {reply:string}[])[1]!.reply).toBe("Reconciled draft");
+    expect(JSON.stringify(fitted.body)).toContain(report[1]!.draft);
+    const saved = before.log.findLast(l=>l.includes("extra.gate-source.respond-plan"))!;
+    const stored = JSON.parse(saved.slice(saved.indexOf("{"), saved.lastIndexOf("}")+1));
+    const resumed = fake({fields:[sourceField("respond-plan",null,stored.source)]});
+    const answers = { ...PLAN_ANSWERS, "thread-1":"skip:T1" };
+    const res = await record({...RUN,scope:"respond-plan",shape:"respond-plan",answers,decidedBy:"board"},resumed);
+    const rows = body(res).rows as PlanRow[];
+    expect(rows.filter(r=>r.gate1==="reply").map(r=>r.reply)).toEqual(["Reconciled draft"]);
+    expect(rows.filter(r=>r.gate1==="fix" || r.gate1==="override")).toEqual([]);
+    expect(rows[1]!.reply).toBe(report[1]!.draft);
+    await restarted.sweep();
+    f.db.close();
   });
 
   test("a handed respond-plan takes its cards from a hand-back source", async () => {

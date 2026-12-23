@@ -38,11 +38,15 @@ export function consultHandlers(
   db: Database,
   get: TypedHandlers['mr:get'],
   refresh: TypedHandlers['discussions:refresh'],
-  deps: Deps
+  deps: Deps,
+  io?: {
+    transport: ReturnType<typeof transport>;
+    chat: Omit<Parameters<typeof exchange>[2], 'changed'>;
+  }
 ) {
   const store = attemptStore(db);
   const readScope = scopeReader(get, refresh);
-  const ensure = ownerRecovery(db, transport(db, deps));
+  const ensure = ownerRecovery(db, io?.transport ?? transport(db, deps));
   const changed = () => deps.emitEvent('mr-consult/changed', {});
   const ex = exchange(db, store, {
     get human() {
@@ -61,6 +65,7 @@ export function consultHandlers(
         deps.log.warn({ err }, 'Consultation receipt failed')
       );
     },
+    ...io?.chat,
     changed,
   });
   function stale(a: Response, scope: ReviewScope, id: string): ConsultResult | undefined {
@@ -78,7 +83,11 @@ export function consultHandlers(
     const r = ex.get(id);
     const outdated = stale(a, scope, id);
     if (outdated && r.result.status !== 'stale') {
-      ex.save({ ...r, result: outdated, wake: r.wake || r.result.status === 'waiting' });
+      ex.save({
+        ...r,
+        result: outdated,
+        wake: r.wake || r.result.status === 'waiting',
+      });
       changed();
     }
     return ex.get(id).result;
@@ -178,7 +187,10 @@ export function consultHandlers(
   async function push(id: string) {
     const a = ex.response(id);
     if (!a.request?.wake) return;
-    const result = await check(id).catch(() => ({ consultationId: id, error: 'triage_read_failed' }));
+    const result = await check(id).catch(() => ({
+      consultationId: id,
+      error: 'triage_read_failed',
+    }));
     const latest = ex.response(id);
     if (!latest.request?.wake || ('status' in result && latest.request.result.status !== result.status))
       return;
@@ -273,7 +285,11 @@ export function consultHandlers(
         consultationId: id,
         owner: r.result.owner,
       };
-      store.save({ ...a, bypass: true, request: { ...r, result, wake: true, event: r.event + 1 } });
+      store.save({
+        ...a,
+        bypass: true,
+        request: { ...r, result, wake: true, event: r.event + 1 },
+      });
       changed();
       void wake(id);
       return result;
