@@ -1213,41 +1213,46 @@ export function Board() {
     new Set()
   );
   const handleSaveNote = useCallback(
-    (mr: BoardMRWithReview, text: string) => {
+    async (mr: BoardMRWithReview, text: string) => {
       const mrUrl = mr.webUrl;
       if (!mrUrl || savingNotes.has(mrUrl)) return;
       setSavingNotes(prev => new Set(prev).add(mrUrl));
       const submitted = noteEditing === mrUrl ? noteDraft.current : null;
-      postAction('/note', {
-        mrUrl,
-        text,
-        expectedText: mr.note ?? '',
-      })
-        .then(result => {
-          if (result.status === 409) {
-            addToast(
-              'The saved note changed. Check the latest version before saving.'
-            );
-            return load();
-          }
-          if (!result.ok) {
-            addToast(
-              `could not save the note on ${mrRef(mr)} (${result.status})`
-            );
-            return;
-          }
-          // A different editor may have opened while the request was in flight.
+      // Bound each request independently. A lost response may still mean a
+      // committed write, so reread before unlocking. If that read also fails,
+      // expectedText still protects the stored note on the next attempt.
+      const deadline = () => AbortSignal.timeout(15_000);
+      try {
+        const result = await postAction(
+          '/note',
+          {
+            mrUrl,
+            text,
+            expectedText: mr.note ?? '',
+          },
+          fetch,
+          deadline()
+        );
+        if (result.ok) {
           if (submitted && submitted === noteDraft.current)
             setNoteEditing(null);
-          return load();
-        })
-        .finally(() =>
-          setSavingNotes(prev => {
-            const next = new Set(prev);
-            next.delete(mrUrl);
-            return next;
-          })
-        );
+        } else if (result.status === 409) {
+          addToast(
+            `The saved note on ${mrRef(mr)} changed. Check the latest version before saving.`
+          );
+        } else {
+          addToast(
+            `Could not confirm the save on ${mrRef(mr)}. Check the note before retrying.`
+          );
+        }
+        await load(false, deadline());
+      } finally {
+        setSavingNotes(prev => {
+          const next = new Set(prev);
+          next.delete(mrUrl);
+          return next;
+        });
+      }
     },
     [addToast, load, noteEditing, savingNotes, setNoteEditing]
   );

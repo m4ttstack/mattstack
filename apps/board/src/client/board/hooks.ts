@@ -123,7 +123,7 @@ export function useBoardData(
 ): {
   data: BoardData | null;
   loadError: boolean;
-  load: (fresh?: boolean) => Promise<void>;
+  load: (fresh?: boolean, signal?: AbortSignal) => Promise<void>;
   fetchMember: (username: string) => Promise<void>;
   refreshNow: () => void;
   refreshing: boolean;
@@ -137,8 +137,8 @@ export function useBoardData(
   const [loadError, setLoadError] = useState(false);
 
   const load = useCallback(
-    (fresh = false) =>
-      getData(fresh)
+    (fresh = false, signal?: AbortSignal) =>
+      getData(fresh, signal)
         .then(d => {
           if (d.slackEmoji) setSlackMarks(d.slackEmoji);
           setData(d);

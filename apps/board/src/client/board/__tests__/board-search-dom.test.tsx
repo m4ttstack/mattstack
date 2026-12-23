@@ -365,6 +365,41 @@ test('a pending note save stays read-only across a search remount', async () => 
   expect(host.querySelector('.tui-row-note-text')?.textContent).toBe('after');
 });
 
+test('a lost note reply reloads with a separate deadline and keeps the editor usable', async () => {
+  snapshot.mrs = [parent, { ...child, note: 'before' }, outside];
+  await click('[aria-label="refresh now"]');
+  await click('[data-mr-iid="187"] .tui-row-note');
+  const editor = host.querySelector<HTMLTextAreaElement>(
+    '.tui-row-note-input'
+  )!;
+  await React.act(async () => {
+    Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      'value'
+    )!.set!.call(editor, 'after');
+    editor.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const fallback = globalThis.fetch;
+  const signals: (AbortSignal | null | undefined)[] = [];
+  globalThis.fetch = (async (url, init) => {
+    if (String(url) === '/note') {
+      signals.push(init?.signal);
+      snapshot.mrs = [parent, { ...child, note: 'after' }, outside];
+      throw new Error('reply lost');
+    }
+    if (String(url) === '/data.json') signals.push(init?.signal);
+    return fallback(url, init);
+  }) as typeof fetch;
+  await press('Enter', editor);
+  expect(signals).toHaveLength(2);
+  expect(signals.every(Boolean)).toBe(true);
+  expect(signals[0] === signals[1]).toBe(false);
+  expect(editor.readOnly).toBe(false);
+  expect(editor.value).toBe('after');
+  await press('Enter', editor);
+  expect(signals).toHaveLength(2);
+});
+
 test('a changed saved note needs explicit replacement after a search remount', async () => {
   snapshot.mrs = [parent, { ...child, note: 'before' }, outside];
   await click('[aria-label="refresh now"]');
