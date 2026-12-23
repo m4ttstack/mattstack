@@ -470,7 +470,9 @@ export function StatusLine({
   // merge, the same as the row menu's gitlab section.
   const verbs = ctx.local
     ? line.verbs
-    : line.verbs.filter(verb => verb.kind !== 'merge');
+    : line.verbs.filter(
+        verb => verb.kind !== 'merge' && verb.kind !== 'proceed'
+      );
   const hot = line.tone === 'bad' || line.tone === 'warn';
   const syncing =
     mr.doctor?.status === 'syncing' || mr.doctor?.status === 'forge-rebasing';
@@ -490,9 +492,18 @@ export function StatusLine({
     : handoff
       ? 'doctor'
       : line.detail;
-  const detail = shownDetail ? clauseOf(shownDetail) : null;
+  const consulting = line.verbs.some(v => v.kind === 'proceed');
+  const detail = shownDetail
+    ? consulting
+      ? { text: shownDetail, full: null }
+      : clauseOf(shownDetail)
+    : null;
   return (
-    <div className="tui-status" data-tone={line.tone}>
+    <div
+      className="tui-status"
+      data-consulting={consulting || undefined}
+      data-tone={line.tone}
+    >
       {line.spin === 'cloud' && <CloudSpinner />}
       {view ? (
         <SyncLogWord

@@ -26,6 +26,7 @@ const VALID: RespondStatus[] = [
 ];
 
 interface Parsed {
+  responseId?: string;
   path?: string;
   status?: string;
   message: string;
@@ -43,7 +44,14 @@ interface Parsed {
     optional flags in either `--flag value` or `--flag=value` form. Backward
     compatible with existing invocations. */
 function parseArgs(argv: string[]): Parsed {
-  const NAMES = ['session', 'posted', 'threads', 'held', 'round'];
+  const NAMES = [
+    'response-id',
+    'session',
+    'posted',
+    'threads',
+    'held',
+    'round',
+  ];
   const flags: Record<string, string | undefined> = {};
   const rest: string[] = [];
   let missingOperand: string | undefined;
@@ -65,6 +73,7 @@ function parseArgs(argv: string[]): Parsed {
     path,
     status,
     message: msg.join(' ').trim(),
+    responseId: flags['response-id'],
     session: flags.session,
     posted: flags.posted,
     threads: flags.threads,
@@ -98,9 +107,25 @@ if (handle && id && (op === 'scope' || op === 'consulted')) {
   const state = readByHandle(handle, db) as RespondState | null;
   if (!state?.responseRepo || state.responseId !== id)
     throw Error('Superseded response');
-  if (op === 'scope')
-    console.log(JSON.stringify(await responseScope(id, Number(arg), db)));
-  else
+  if (op === 'scope') {
+    const scope = await responseScope(id, Number(arg), db);
+    if (
+      !updateByHandle(
+        handle,
+        {
+          gateId: null,
+          gateKind: null,
+          round: Number(arg),
+          status: 'triaging',
+        },
+        Date.now(),
+        db,
+        { responseId: id }
+      )
+    )
+      throw Error('Superseded response');
+    console.log(JSON.stringify(scope));
+  } else
     await recordOutcome(
       { repo: state.responseRepo, iid: state.iid },
       id,
@@ -118,7 +143,7 @@ if (
   !VALID.includes(parsed.status as RespondStatus)
 ) {
   console.error(
-    `usage: respond-status <statePath> <${VALID.join('|')}> [message] [--posted <n>] [--threads <n>] [--held <n>] [--round <n>] [--session <id>]`
+    `usage: respond-status <statePath> <${VALID.join('|')}> [message] [--posted <n>] [--threads <n>] [--held <n>] [--round <n>] [--session <id>] [--response-id <id>]`
   );
   process.exit(1);
 }
@@ -172,11 +197,12 @@ const merged = updateByHandle(
     ...(sessionId ? { sessionId } : {}),
   },
   Date.now(),
-  db
+  db,
+  { responseId: parsed.responseId }
 ) as (RespondState & { mrUrl: string; iid: number }) | null;
 if (!merged) {
   console.error(
-    `no state row for ${parsed.path}; was this pane launched by a board on this machine?`
+    `superseded response or no state row for ${parsed.path}; was this pane launched by a board on this machine?`
   );
   process.exit(1);
 }

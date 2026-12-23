@@ -248,6 +248,7 @@ const daemon = Bun.serve({
               workspaceId: 'w1',
             },
           });
+    if (cmd === 'consult:register') return Response.json({ ok: true });
     if (cmd === 'gate:list')
       return Response.json({ ok: true, data: { gates: [], cursor: 0 } });
     if (cmd === 'discussions:read')
@@ -368,6 +369,7 @@ describe('/respond for a person', () => {
     await new Promise(r => setTimeout(r, 300));
     expect(launches(11)).toHaveLength(1);
     expect(rounds(11)).toEqual({});
+    expect(readRespondStates(db).get(url(11))?.responseId).toBeUndefined();
   }, 15_000);
 
   test('a fresh launch drops the gate the last run parked', async () => {

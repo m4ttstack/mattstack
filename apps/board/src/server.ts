@@ -528,9 +528,12 @@ import {
   lastRunPane,
   LEASE_BEAT_MS,
   persistOrWarn,
+  readByHandle,
   renewWriterLease,
   setKvValue,
   stateWriterLeaseIo,
+  undoResponseLaunch,
+  updateByHandle,
   writerRank,
 } from './state/index.ts';
 import styleCss from './style.css' with { type: 'text' };
@@ -3755,12 +3758,15 @@ const httpServer = Bun.serve({
               claudeCommand: config.claudeCommand,
               ...reopenLane(existing.boardTabId, boardTabId),
             },
-            respondReopenIo()
+            respondReopenIo(existing.responseId)
           )
             .then(async result => {
               if (
                 result.kind === 'resumed' &&
+                !result.focusedExisting &&
                 existing.responseId &&
+                readRespondStates().get(parsed.mrUrl)?.responseId ===
+                  existing.responseId &&
                 existing.agentId &&
                 RESPOND_IN_FLIGHT.has(existing.status)
               ) {
@@ -3833,6 +3839,7 @@ const httpServer = Bun.serve({
             )
           : undefined;
         const statePath = respondFilePath(parsed.mrUrl);
+        const previous = readByHandle(statePath);
         const responseId = crypto.randomUUID();
         writeRespondState(statePath, {
           responseId,
@@ -3876,32 +3883,40 @@ const httpServer = Bun.serve({
             if (result.focusedExisting) {
               if (person && responseRound !== undefined)
                 deleteRespondRound(parsed.mrUrl, person, responseRound);
-              writeRespondState(statePath, {
-                status: existing?.status ?? 'queued',
-                ...lastRunPane(existing),
-                ...existing,
-              });
+              undoResponseLaunch(statePath, responseId, previous);
               return;
             }
-            if (result.agentId) {
+            let registrationError: string | undefined;
+            try {
+              if (!result.agentId) throw Error('Missing responder identity');
               await registerResponse({
                 responseId,
                 agentId: result.agentId,
                 key: { repo, iid: parsed.iid },
                 mrUrl: parsed.mrUrl,
                 person,
-              }).catch(e => console.error('Response registration failed', e));
+              });
+            } catch (e) {
+              registrationError = 'Response registration failed. ' + String(e);
             }
             const active = readRespondStates().get(parsed.mrUrl);
             if (active?.responseId !== responseId) return;
-            writeRespondState(statePath, {
-              status: active.status,
-              sessionId: result.sessionId,
-              tabId: result.tabId,
-              workspaceId: result.workspaceId,
-              agentId: result.agentId,
-              paneId: result.paneId,
-            });
+            updateByHandle(
+              statePath,
+              {
+                ...(registrationError && RESPOND_IN_FLIGHT.has(active.status)
+                  ? { status: 'error', message: registrationError }
+                  : {}),
+                sessionId: result.sessionId,
+                tabId: result.tabId,
+                workspaceId: result.workspaceId,
+                agentId: result.agentId,
+                paneId: result.paneId,
+              },
+              Date.now(),
+              getStateDb(),
+              { responseId }
+            );
           })
           .catch(err => {
             console.error(
@@ -3913,17 +3928,24 @@ const httpServer = Bun.serve({
               return;
             if (person && responseRound !== undefined)
               deleteRespondRound(parsed.mrUrl, person, responseRound);
-            if (existing?.responseId) {
-              writeRespondState(statePath, {
-                ...existing,
-                status: existing.status,
-              });
+            if (previous) {
+              undoResponseLaunch(statePath, responseId, previous);
               return;
             }
-            writeRespondState(statePath, {
-              status: 'error',
-              message: launchErrorMessage('respond', err),
-            });
+            updateByHandle(
+              statePath,
+              {
+                responseId: null,
+                responseRepo: null,
+                person: null,
+                responseRound: null,
+                status: 'error',
+                message: launchErrorMessage('respond', err),
+              },
+              Date.now(),
+              getStateDb(),
+              { responseId }
+            );
           });
         return new Response(JSON.stringify({ ok: true }), {
           headers: { 'content-type': 'application/json' },
@@ -6516,16 +6538,12 @@ async function resumeReviewWithPrompt(
   return result;
 }
 
-function respondReopenIo(): ReopenIo {
+function respondReopenIo(responseId?: string): ReopenIo {
   return {
     resumeAgentPane,
     launchLegacyResume,
     writeState: (path, patch, now) =>
-      writeRespondState(
-        path,
-        patch as Partial<RespondState> & { status: RespondStatus },
-        now
-      ),
+      updateByHandle(path, patch, now ?? Date.now(), getStateDb(), { responseId }),
     logError: message => console.error(message),
     focus: pane => focusPane(pane),
   };

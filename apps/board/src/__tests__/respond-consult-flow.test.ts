@@ -14,6 +14,12 @@ test('Board assessments consult after the independent verdict and before fitting
   const wrapper = read('apps/board/skills/respond/triage.md');
   expect(wrapper).toContain('consult_with_owner');
   expect(wrapper).toMatch(
+    /Refit the handed Gate 1 source" -> "gate_open .*runDb.*stage.*scope: respond-plan/
+  );
+  expect(read('apps/board/skills/respond/SKILL.md')).toContain(
+    'every status write'
+  );
+  expect(wrapper).toMatch(
     /Write the verdict table and drafts to --report" -> ".*consult/
   );
 });

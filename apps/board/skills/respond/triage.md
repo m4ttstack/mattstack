@@ -52,7 +52,7 @@ digraph respond_triage_and_gate_1 {
     "@respond/scripts/open-gate.sh <status-bin> <state> respond-plan <open-file>" [shape=plaintext];
     "Build the Gate 1 source" [shape=box];
     "Refit the handed Gate 1 source" [shape=box];
-    "gate_open {kind: respond-plan, sourcePath: <dir>/respond-plan.source.json, handBack: true, outPath: <dir>/respond-plan.open.json}" [shape=plaintext];
+    "gate_open {kind: respond-plan, sourcePath: <dir>/respond-plan.source.json, handBack: true, outPath: <dir>/respond-plan.open.json, runDb?, stage?, scope: respond-plan}" [shape=plaintext];
     "respond-plan gate_open result?" [shape=diamond];
     "Fixed the Gate 1 source once already?" [shape=diamond];
     "Fix the Gate 1 source the gate_open refusal names" [shape=box];
@@ -129,17 +129,17 @@ digraph respond_triage_and_gate_1 {
     "One follow-up needed and still available?" -> "Record the consultation outcome" [label="no"];
     "Record the consultation outcome" -> "<status-bin> respond-status <state> drafting --round <n>";
     "<status-bin> respond-status <state> drafting --round <n>" -> "Fitted respond-plan open file handed back?";
-    "Fitted respond-plan open file handed back?" -> "@respond/scripts/open-gate.sh <status-bin> <state> respond-plan <open-file>" [label="yes, kept whole, its reviewer the --person or no --person"];
+    "Fitted respond-plan open file handed back?" -> "@respond/scripts/open-gate.sh <status-bin> <state> respond-plan <open-file>" [label="yes, unchanged after consultation and filtering, its reviewer the --person or no --person"];
     "Fitted respond-plan open file handed back?" -> "Refit the handed Gate 1 source" [label="yes, but consultation changed a row, a row dropped or its reviewer is someone else"];
     "Fitted respond-plan open file handed back?" -> "Build the Gate 1 source" [label="no"];
-    "Build the Gate 1 source" -> "gate_open {kind: respond-plan, sourcePath: <dir>/respond-plan.source.json, handBack: true, outPath: <dir>/respond-plan.open.json}";
-    "Refit the handed Gate 1 source" -> "gate_open {kind: respond-plan, sourcePath: <dir>/respond-plan.source.json, handBack: true, outPath: <dir>/respond-plan.open.json}";
-    "gate_open {kind: respond-plan, sourcePath: <dir>/respond-plan.source.json, handBack: true, outPath: <dir>/respond-plan.open.json}" -> "respond-plan gate_open result?";
+    "Build the Gate 1 source" -> "gate_open {kind: respond-plan, sourcePath: <dir>/respond-plan.source.json, handBack: true, outPath: <dir>/respond-plan.open.json, runDb?, stage?, scope: respond-plan}";
+    "Refit the handed Gate 1 source" -> "gate_open {kind: respond-plan, sourcePath: <dir>/respond-plan.source.json, handBack: true, outPath: <dir>/respond-plan.open.json, runDb?, stage?, scope: respond-plan}";
+    "gate_open {kind: respond-plan, sourcePath: <dir>/respond-plan.source.json, handBack: true, outPath: <dir>/respond-plan.open.json, runDb?, stage?, scope: respond-plan}" -> "respond-plan gate_open result?";
     "respond-plan gate_open result?" -> "@respond/scripts/open-gate.sh <status-bin> <state> respond-plan <open-file>" [label="handed back: open outPath"];
     "respond-plan gate_open result?" -> "Fixed the Gate 1 source once already?" [label="refused"];
     "Fixed the Gate 1 source once already?" -> "Fix the Gate 1 source the gate_open refusal names" [label="no"];
     "Fixed the Gate 1 source once already?" -> "Build the Gate 1 questions as prose (plain open)" [label="yes"];
-    "Fix the Gate 1 source the gate_open refusal names" -> "gate_open {kind: respond-plan, sourcePath: <dir>/respond-plan.source.json, handBack: true, outPath: <dir>/respond-plan.open.json}";
+    "Fix the Gate 1 source the gate_open refusal names" -> "gate_open {kind: respond-plan, sourcePath: <dir>/respond-plan.source.json, handBack: true, outPath: <dir>/respond-plan.open.json, runDb?, stage?, scope: respond-plan}";
     "Build the Gate 1 questions as prose (plain open)" -> "<status-bin> gate open <state> --kind respond-plan --questions <json> [--context <text>]";
     "@respond/scripts/open-gate.sh <status-bin> <state> respond-plan <open-file>" -> "respond-plan open exit?";
     "<status-bin> gate open <state> --kind respond-plan --questions <json> [--context <text>]" -> "respond-plan open exit?";
@@ -404,12 +404,14 @@ keep `gateId` and `presentation`.
 
 ### Refit the handed Gate 1 source
 
-The domain skill's fitted file is no longer the gate: triage dropped a
-row from it, or `--person` is set and its source's gate `reviewer` is
+The domain skill's fitted file is no longer the gate: consultation changed a
+verdict, action, reasoning or draft, triage dropped a row, or `--person` is set and its source's gate `reviewer` is
 someone else (the board names whoever `reviewer` says). Write
 `<dir>/respond-plan.source.json` from its source as "Gate context" in
 SKILL.md describes a refit: the kept questions renumbered, the thread
-counts recomputed, `round` this run's round, `reviewer` the `--person`.
+and adjudication counts recomputed after reconciliation, `round` this
+run's round and `reviewer` the `--person` if supplied. Omit runDb and
+stage when no domain run exists.
 
 ### Fix the Gate 1 source the gate_open refusal names
 

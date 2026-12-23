@@ -893,3 +893,32 @@ test('no-doctor stop names the tree', async () => {
     'Rebase paused on conflicts'
   );
 });
+test('consultation keeps the owner and round visible and bypass local', async () => {
+  const detail = 'Remy acknowledged · responding to Tom (round 2)';
+  const status: RowStatus = {
+    line: {
+      tone: 'work',
+      word: 'consulting with owner…',
+      detail,
+      verbs: [
+        { kind: 'focus', label: 'focus', domain: 'respond' },
+        {
+          kind: 'proceed',
+          label: 'Proceed without consultation',
+          domain: 'respond',
+        },
+      ],
+    },
+    more: [],
+    bar: null,
+  };
+  for (const local of [true, false]) {
+    await render(status, ctx({ local, onProceedConsult: () => {} }));
+    expect(container.querySelector('.tui-status-detail')!.textContent).toBe(
+      detail
+    );
+    expect(
+      container.textContent!.includes('Proceed without consultation')
+    ).toBe(local);
+  }
+});

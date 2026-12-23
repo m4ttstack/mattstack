@@ -1211,6 +1211,7 @@ function packless(
 // ── the line ────────────────────────────────────────────────────────────────
 
 const AUTHOR_ONLY_VERBS = new Set<VerbKind>([
+  'proceed',
   'merge',
   'call-doctor',
   'launch-respond',

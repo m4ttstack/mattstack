@@ -1174,12 +1174,15 @@ describe("gate_record", () => {
 
   test("a refitted hand-back records the final reply-only draft after resume", async () => {
     const source=plan();
-    source.questions[1]!.context.reply.text="Reconciled draft";
     const before=fake();
+    const original=await tool("gate_open",before.deps).handler({...RUN,kind:"respond-plan",scope:"respond-plan",source,handBack:true},ENV);
+    expect(original.ok).toBe(true);
+    expect(JSON.stringify(original.body)).not.toContain("Reconciled draft");
+    source.questions[1]!.context.reply.text="Reconciled draft";
     const fitted=await tool("gate_open",before.deps).handler({...RUN,kind:"respond-plan",scope:"respond-plan",source,handBack:true},ENV);
     expect(fitted.ok).toBe(true);
     expect(JSON.stringify(fitted.body)).toContain("Reconciled draft");
-    const saved=before.log.find(l=>l.includes("extra.gate-source.respond-plan"))!;
+    const saved=before.log.findLast(l=>l.includes("extra.gate-source.respond-plan"))!;
     const stored=JSON.parse(saved.slice(saved.indexOf("{"),saved.lastIndexOf("}")+1));
     const resumed=fake({fields:[sourceField("respond-plan",null,stored.source)]});
     const res=await record({...RUN,scope:"respond-plan",shape:"respond-plan",answers:PLAN_ANSWERS,decidedBy:"board"},resumed);

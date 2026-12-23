@@ -103,7 +103,8 @@ export function updateByHandle(
   handle: string,
   patch: object,
   now: number,
-  db: Database = getStateDb()
+  db: Database = getStateDb(),
+  expected?: { responseId?: string }
 ): object | null {
   let result: object | null = null;
   runCriticalWrite('agent-state update', () => {
@@ -115,7 +116,14 @@ export function updateByHandle(
       const prev = JSON.parse(row.state) as {
         status?: unknown;
         dismissedAt?: unknown;
+        responseId?: string;
       };
+      // The handle is stable across launches. Only this attempt may retire itself.
+      if (
+        expected &&
+        (row.lane !== 'respond' || prev.responseId !== expected.responseId)
+      )
+        return;
       const next = definedFields(patch) as {
         status?: unknown;
         dismissedAt?: unknown;
@@ -151,6 +159,31 @@ export function updateByHandle(
     tx();
   });
   return result;
+}
+
+/** Undo only the speculative launch that was focused or refused. Keep the report column intact. */
+export function undoResponseLaunch(
+  handle: string,
+  responseId: string,
+  previous: object | null,
+  db: Database = getStateDb()
+) {
+  runCriticalWrite('respond launch rollback', () => {
+    const match =
+      "lane='respond' AND handle=? AND json_extract(state,'$.responseId')=?";
+    if (previous) {
+      const { reportReady: _, ...state } = previous as {
+        reportReady?: boolean;
+      };
+      db.query(
+        'UPDATE agent_states SET state=?, updated_at=? WHERE ' + match
+      ).run(JSON.stringify(state), Date.now(), handle, responseId);
+    } else
+      db.query('DELETE FROM agent_states WHERE ' + match).run(
+        handle,
+        responseId
+      );
+  });
 }
 
 /** Stamp a lane dismissed: the operator is done being told about this run.
