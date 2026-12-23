@@ -329,6 +329,42 @@ test('Shift can produce slash without enabling Shift+g', async () => {
   expect(document.activeElement === field()).toBe(true);
 });
 
+test('a pending note save stays read-only across a search remount', async () => {
+  snapshot.mrs = [parent, { ...child, note: 'before' }, outside];
+  await click('[aria-label="refresh now"]');
+  await click('[data-mr-iid="187"] .tui-row-note');
+  const editor = () =>
+    host.querySelector<HTMLTextAreaElement>('.tui-row-note-input')!;
+  await React.act(async () => {
+    Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      'value'
+    )!.set!.call(editor(), 'after');
+    editor().dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const fallback = globalThis.fetch;
+  const pending = Promise.withResolvers<Response>();
+  let writes = 0;
+  globalThis.fetch = ((url, init) => {
+    if (String(url) !== '/note') return fallback(url, init);
+    writes++;
+    return pending.promise;
+  }) as typeof fetch;
+  await press('Enter', editor());
+  await type('absent');
+  await type('');
+  expect(editor().readOnly).toBe(true);
+  expect(editor().value).toBe('after');
+  await press('Enter', editor());
+  expect(writes).toBe(1);
+  snapshot.mrs = [parent, { ...child, note: 'after' }, outside];
+  await React.act(async () => {
+    pending.resolve(Response.json({ ok: true, note: 'after' }));
+  });
+  expect(editor()).toBeNull();
+  expect(host.querySelector('.tui-row-note-text')?.textContent).toBe('after');
+});
+
 test('a changed saved note needs explicit replacement after a search remount', async () => {
   snapshot.mrs = [parent, { ...child, note: 'before' }, outside];
   await click('[aria-label="refresh now"]');

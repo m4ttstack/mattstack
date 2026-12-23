@@ -26,6 +26,7 @@ export function RowNote({
   now: number;
 }) {
   const note = mr.note ?? '';
+  const saving = !!mr.webUrl && ctx.savingNotes?.has(mr.webUrl);
   const [edit, setEdit] = useState<NoteDraft>();
   const text = edit?.text ?? note;
   const ref = useAutoGrowTextarea([editing, text]);
@@ -81,6 +82,7 @@ export function RowNote({
             className="tui-row-note-input"
             rows={1}
             value={text}
+            readOnly={saving}
             placeholder="a note for yourself…"
             maxLength={2000}
             aria-label={`note on ${mrRef(mr)}`}
@@ -94,12 +96,13 @@ export function RowNote({
               e.stopPropagation();
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
-                if (!conflict) save();
+                if (!saving && !conflict) save();
               } else if (e.key === 'Escape') {
                 ctx.onEditNote(null);
               }
             }}
             onChange={e => {
+              if (saving) return;
               const next = {
                 base: edit?.base ?? note,
                 text: e.currentTarget.value,
@@ -112,16 +115,19 @@ export function RowNote({
             type="button"
             className="tui-row-note-save"
             data-clear={clears ? 'true' : undefined}
+            disabled={saving}
             onClick={save}
           >
-            {conflict
-              ? clears
-                ? 'clear newer note'
-                : 'replace saved note'
-              : clears
-                ? 'clear note'
-                : 'save'}
-            {!conflict && (
+            {saving
+              ? 'saving…'
+              : conflict
+                ? clears
+                  ? 'clear newer note'
+                  : 'replace saved note'
+                : clears
+                  ? 'clear note'
+                  : 'save'}
+            {!saving && !conflict && (
               <span className="tui-key-cap" data-keys="↵" aria-hidden />
             )}
           </button>

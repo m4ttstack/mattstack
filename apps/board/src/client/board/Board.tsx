@@ -1208,34 +1208,48 @@ export function Board() {
     },
     [noteEditing]
   );
+  // A filtered-out editor can remount while its save is still in flight.
+  const [savingNotes, setSavingNotes] = useState<ReadonlySet<string>>(
+    new Set()
+  );
   const handleSaveNote = useCallback(
     (mr: BoardMRWithReview, text: string) => {
-      if (!mr.webUrl) return;
-      const submitted = noteEditing === mr.webUrl ? noteDraft.current : null;
+      const mrUrl = mr.webUrl;
+      if (!mrUrl || savingNotes.has(mrUrl)) return;
+      setSavingNotes(prev => new Set(prev).add(mrUrl));
+      const submitted = noteEditing === mrUrl ? noteDraft.current : null;
       postAction('/note', {
-        mrUrl: mr.webUrl,
+        mrUrl,
         text,
         expectedText: mr.note ?? '',
-      }).then(result => {
-        if (result.status === 409) {
-          addToast(
-            'The saved note changed. Check the latest version before saving.'
-          );
-          load();
-          return;
-        }
-        if (!result.ok) {
-          addToast(
-            `could not save the note on ${mrRef(mr)} (${result.status})`
-          );
-          return;
-        }
-        // Never close another editor or discard keystrokes made during the save.
-        if (submitted && submitted === noteDraft.current) setNoteEditing(null);
-        load();
-      });
+      })
+        .then(result => {
+          if (result.status === 409) {
+            addToast(
+              'The saved note changed. Check the latest version before saving.'
+            );
+            return load();
+          }
+          if (!result.ok) {
+            addToast(
+              `could not save the note on ${mrRef(mr)} (${result.status})`
+            );
+            return;
+          }
+          // A different editor may have opened while the request was in flight.
+          if (submitted && submitted === noteDraft.current)
+            setNoteEditing(null);
+          return load();
+        })
+        .finally(() =>
+          setSavingNotes(prev => {
+            const next = new Set(prev);
+            next.delete(mrUrl);
+            return next;
+          })
+        );
     },
-    [addToast, load, noteEditing, setNoteEditing]
+    [addToast, load, noteEditing, savingNotes, setNoteEditing]
   );
 
   const handleCopy = useCallback(
@@ -1949,6 +1963,7 @@ export function Board() {
     onStandDown: handleStandDown,
     noteEditing,
     noteDraft,
+    savingNotes,
     onEditNote: setNoteEditing,
     onSaveNote: handleSaveNote,
     onOpenSlackPosts: setSlackPostsFor,

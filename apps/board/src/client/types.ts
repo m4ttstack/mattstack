@@ -526,6 +526,7 @@ export interface RowContext {
   /** The MR whose note is open for editing, by webUrl: one row at a time,
       and the row menu's item opens the same editor the note tool does. */
   noteEditing: string | null;
+  savingNotes?: ReadonlySet<string>;
   /** Undefined before opening, null until the first input. */
   noteDraft?: { current: NoteDraft | null | undefined };
   onEditNote: (mrUrl: string | null) => void;
