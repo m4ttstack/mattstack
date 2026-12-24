@@ -72,7 +72,7 @@ export function attemptStore(db: Database) {
   }
   // A plan needs the exact terminal result recorded for this assessment.
   // Other gates only depend on the launch still owning this MR.
-  function acceptsGate(id: string, subject: string, kind: string, consultationId?: unknown) {
+  function acceptsGate(id: string, subject: string, kind?: string, consultationId?: unknown) {
     const a = active(id);
     if (subject !== 'mr:' + a.mrUrl) return false;
     if (kind !== 'respond-plan') return true;
@@ -124,7 +124,13 @@ export function attemptStore(db: Database) {
       r?.status === 'answered'
         ? { consultationId: r.consultationId, owner: r.owner, status: r.status, next: r.next }
         : r;
-    return { key, ...readOwner(key, db), responseId: a?.active ? a.responseId : undefined, result };
+    return {
+      key,
+      ...readOwner(key, db),
+      latestResponseId: a?.responseId,
+      responseId: a?.active ? a.responseId : undefined,
+      result,
+    };
   }
   return {
     active,

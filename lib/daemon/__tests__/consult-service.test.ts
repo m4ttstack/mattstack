@@ -80,6 +80,7 @@ async function fixture(drop = false) {
   if (!start.ok) throw Error(start.error);
   return {
     h,
+    planScopeCurrent: service.planScopeCurrent,
     wakes,
     attempted,
     hold,
@@ -122,6 +123,15 @@ test('owner sign-out wakes once during a blocked probe and rejects a late owner'
   ).toBe(false);
   await Bun.sleep(5);
   expect(wakes).toHaveLength(1);
+});
+test('a gate check refreshes the head even after a terminal result', async () => {
+  const f = await fixture();
+  await f.unavailable();
+  expect(await f.planScopeCurrent('run')).toBe(true);
+  f.forged.sha = 'moved';
+  expect(await f.planScopeCurrent('run')).toBe(false);
+  f.disconnect();
+  await expect(f.planScopeCurrent('run')).rejects.toThrow();
 });
 test('head movement during a wait returns reassess and never releases stale recommendations', async () => {
   const { h, forged, caller, consultationId, hold } = await fixture();

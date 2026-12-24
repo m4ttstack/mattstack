@@ -593,9 +593,13 @@ describe('launchRespondAsk (fresh respond for a peer ask)', () => {
     ).toMatchObject({ kind: 'launched' });
     expect(readRespondStates(db).get(URL_A)?.responseId).not.toBe('prior');
     const snapshot = openStateDb(join(dir, 'restart.db'));
-    await recoverResponseLaunches(snapshot, async keys => [
-      { key: keys[0]!, version: 0, owner: null, responseId: 'prior' },
-    ]);
+    const project = async (keys: { repo: string; iid: number }[]) => [
+      { key: keys[0]!, version: 0, owner: null, latestResponseId: 'prior' },
+    ];
+    const current = readRespondStates(snapshot).get(URL_A)?.responseId;
+    await recoverResponseLaunches(snapshot, project, () => true);
+    expect(readRespondStates(snapshot).get(URL_A)?.responseId).toBe(current);
+    await recoverResponseLaunches(snapshot, project, () => false);
     expect(readRespondStates(snapshot).get(URL_A)).toMatchObject({
       responseId: 'prior',
       gateId: 'parked',

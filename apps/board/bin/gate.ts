@@ -18,7 +18,13 @@ import {
 } from '../src/gates/verbs.ts';
 
 const io: GateVerbIo = {
-  gateAsk: facilityGateAsk,
+  gateAsk: payload =>
+    facilityGateAsk(
+      payload,
+      payload.kind === 'respond-plan' && payload.meta?.boardResponseId
+        ? { timeoutMs: 60_000 }
+        : {}
+    ),
   gateWait: facilityGateWait,
   gateAnswer: facilityGateAnswer,
   getRun: runId => getRun(runId),

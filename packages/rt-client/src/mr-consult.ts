@@ -37,6 +37,8 @@ export interface ReviewScope {
 }
 export interface Projection extends Assignment {
   key: MrKey;
+  /** Most recent registration, including a retired attempt eligible for explicit resume. */
+  latestResponseId?: string;
   responseId?: string;
   result?: PublicResult;
 }

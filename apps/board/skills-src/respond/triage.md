@@ -142,7 +142,11 @@ digraph respond_triage_and_gate_1 {
     "${CLAUDE_SKILL_DIR}/scripts/open-gate.sh <status-bin> <state> respond-plan <open-file>" -> "respond-plan open exit?";
     "<status-bin> gate open <state> --kind respond-plan --questions <json> [--context <text>]" -> "respond-plan open exit?";
     "respond-plan open exit?" -> "Gate 1 context dropped?" [label="0"];
-    "respond-plan open exit?" -> "Ask Gate 1 as native forms (degraded)" [label="nonzero: the daemon is down"];
+    "respond-plan open exit?" -> "Triage gate gone: continue at Respond gate gone" [label="Superseded response"];
+    "respond-plan open exit?" -> "Delegate adjudication to the domain skill" [label="Consultation changed: refresh scope with domain at same round"];
+    "respond-plan open exit?" -> "mr_view {mrUrl} (respond source branch)" [label="Consultation changed: refresh scope for generic at same round"];
+    "respond-plan open exit?" -> "Triage error: continue at the error write" [label="triage_read_failed or other refusal"];
+    "respond-plan open exit?" -> "Ask Gate 1 as native forms (degraded)" [label="daemon unavailable"];
     "Gate 1 context dropped?" -> "Write gate-1-context: dropped into --report" [label="yes: the open file's pane reads contextDropped true"];
     "Gate 1 context dropped?" -> "Gate 1: take the respond gate step" [label="no"];
     "Write gate-1-context: dropped into --report" -> "Gate 1: take the respond gate step";
@@ -445,8 +449,13 @@ Nothing is implemented and no reply posts before the answer.
 
 ### Ask Gate 1 as native forms (degraded)
 
-The daemon is down at open time (`gate open` or `open-gate.sh` exits
-nonzero), or the wait failed three times. Present Gate 1 as native forms
+Only a daemon outage at open or three failed waits take this path.
+On `Superseded response`, say why and take Gone without writing.
+On `Consultation changed`, discard the old result, refresh scope and repeat
+adjudication and owner consultation at the same round before opening Gate 1.
+A failed scope read takes the triage error exit. Never degrade a refusal.
+
+For an outage, present Gate 1 as native forms
 alone, chunked exactly as the form branch in `gate-step.md` does: the thread questions in
 order, up to four per call, then `code-changes` in one more call only when
 some thread's answer is a `fix:` value, otherwise fill `code-changes:

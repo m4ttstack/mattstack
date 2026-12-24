@@ -67,6 +67,8 @@ test("supersession is per MR and a fork cannot read another session's assessment
   const current = store.active('c', 'c');
   const registration = { key: current.key, responseId: 'c', agentId: 'c', mrUrl: current.mrUrl };
   store.retire('c');
+  expect(store.project(current.key).latestResponseId).toBe('c');
+  expect(store.project(current.key).responseId).toBeUndefined();
   expect(() => store.register(registration)).toThrow();
   expect(() => store.register({ ...registration, agentId: 'a', responseId: 'a', resume: true })).toThrow();
   store.register({ ...registration, resume: true });

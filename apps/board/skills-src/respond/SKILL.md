@@ -49,7 +49,10 @@ When launched with `--response-id <id>`, append `--response-id <id>` to
 error and resumed gates. Append the same flag to **every gate command**
 (open, wait, answer and open-gate.sh after the open file), including all
 off-script and background calls. The separate scope and consulted commands take
-the ID positionally. A superseded response must stop without further writes.
+the ID positionally. On `Superseded response` say why and take Gone without
+further writes. On `Consultation changed` return to triage at the same
+round for a fresh scope, adjudication and consultation. Neither refusal
+takes the daemon outage path.
 
 The board tracks five in-flight statuses; emit each as you cross the milestone:
 

@@ -40,6 +40,7 @@ import {
   undoResponseLaunch,
 } from './state/index.ts';
 import { deleteKvValue, listKvValues, setKvValue } from './state/kv-blob.ts';
+import { stateWriterLeaseIo } from './state/writer-lease.ts';
 
 /** How the re-review actually started. Callers that only want the board's
     optimistic response ignore this; triage awaits it to learn whether the pane
@@ -370,6 +371,7 @@ export function responseStarting(mrUrl: string) {
 // rt commits the replacement, including across a Board process restart.
 const launchJournal = 'respond-launch';
 interface PendingLaunch {
+  pid: number;
   path: string;
   mrUrl: string;
   key: { repo: string; iid: number };
@@ -377,16 +379,23 @@ interface PendingLaunch {
 }
 export async function recoverResponseLaunches(
   db: ReturnType<typeof getStateDb>,
-  project = projections
+  project = projections,
+  otherProcessLive = (pid: number) =>
+    pid !== process.pid &&
+    stateWriterLeaseIo({ pid: process.pid, rank: 0, db }).alive(pid)
 ) {
   for (const [id, raw] of listKvValues(launchJournal, db)) {
-    const { path, mrUrl, key, previous } = raw as PendingLaunch;
-    if (responseStarting(mrUrl)) continue;
+    const { pid, path, mrUrl, key, previous } = raw as PendingLaunch;
+    // Peer triage also launches responses from a separate process.
+    if (responseStarting(mrUrl) || (pid && otherProcessLive(pid))) continue;
     const [active] = await project([key]);
     if (!active) continue;
     db.transaction(() => {
       const state = readByHandle(path, db) as { responseId?: string } | null;
-      if (state?.responseId === id && active.responseId === previous.responseId)
+      if (
+        state?.responseId === id &&
+        (active.latestResponseId ?? active.responseId) === previous.responseId
+      )
         undoResponseLaunch(path, id, previous, db);
       deleteKvValue(launchJournal, id, db);
     }).immediate();
@@ -422,6 +431,7 @@ export async function launchFreshResponse(
         launchJournal,
         responseId,
         {
+          pid: process.pid,
           path: statePath,
           mrUrl,
           key: { repo: ctx.repo, iid },

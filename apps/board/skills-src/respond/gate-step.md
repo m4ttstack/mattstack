@@ -8,7 +8,9 @@ answers" and "Off-script step".
 For a launch with `--response-id <id>`, pass that flag on every
 `gate open`, `gate wait` and `gate answer`, including each loop iteration.
 Pass it after the file to `open-gate.sh`. On a superseded response take
-the Gone exit immediately.
+the Gone exit immediately and say why. A `Consultation changed` refusal
+returns to triage for a fresh scope, assessment and consultation at the same
+round. Neither refusal means the daemon is unavailable.
 
 Gate 1 (`respond-plan`), Gate 2 (`respond-post`) and every off-script gate
 (`respond-escalation`) take this step after their open. Any open, `gate

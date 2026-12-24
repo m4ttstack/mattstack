@@ -285,6 +285,7 @@ export function buildRoutedHandlers(opts: {
   });
   opts.onSupport?.(support);
   const { openSlackGate, ...gateHandlers } = createGateHandlers(opts.gatesStore, opts.eventsBus, broadcast, {
+    planScopeCurrent: id => consult.planScopeCurrent(id),
     currentResponse: (id, subject, kind, consultationId) => {
       try {
         return attemptStore(opts.stateDb).acceptsGate(id, subject, kind, consultationId);

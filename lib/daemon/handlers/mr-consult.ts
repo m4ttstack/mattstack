@@ -281,5 +281,11 @@ export function consultHandlers(
       return { accepted: true };
     }),
   };
-  return { handlers, sweep };
+  async function planScopeCurrent(id: string) {
+    const a = store.active(id);
+    if (!a.scope || !a.round) return false;
+    const live = await readScope(a, a.round);
+    return live.revision === a.scope.revision;
+  }
+  return { handlers, sweep, planScopeCurrent };
 }

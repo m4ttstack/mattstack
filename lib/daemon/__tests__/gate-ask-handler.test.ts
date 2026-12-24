@@ -28,6 +28,7 @@ function fiveOptionQuestion(): GateQuestion[] {
     resolveSubject -- gate:ask's own seam, tested independently of
     resolveGateSubject's own suite (gate-subject.test.ts). */
 function harness(opts: {
+  planScopeCurrent?: (id:string)=>Promise<boolean>;
   currentResponse?: (id:string,subject:string)=>boolean;
   resolveSubject?: (args: { subject?: string; sessionId?: string }) => GateSubjectResult;
   runSpawnedBy?: (runId: string) => string | null;
@@ -44,6 +45,7 @@ function harness(opts: {
   const handlers = createGateHandlers(store, bus, () => {}, {
     resolveSubject: opts.resolveSubject,
     currentResponse: opts.currentResponse,
+    planScopeCurrent: opts.planScopeCurrent ?? (async()=>true),
     runSpawnedBy: opts.runSpawnedBy,
     runWorktree: opts.runWorktree,
     runCurrentStage: opts.runCurrentStage,
@@ -60,6 +62,18 @@ describe("gate:ask", () => {
       subject, questions: twoOptionQuestion(), context: "plan", meta: [] as unknown as Record<string, unknown>,
     });
     expect(result).toMatchObject({ok:false,error:"meta must be a plain object"});
+    expect(store.list({open:true}).gates).toHaveLength(0);
+  });
+  test("a new push or failed read cannot open a stale response plan",async()=>{
+    const subject="mr:https://x/1";
+    let offline=false;
+    const {handlers,store}=harness({resolveSubject:()=>({ok:true,subject}),currentResponse:()=>true,
+      planScopeCurrent: async()=>{if(offline)throw Error("offline");return false;}});
+    const ask=()=>handlers["gate:ask"]({subject,kind:"respond-plan",questions:twoOptionQuestion(),context:"plan",
+      meta:{boardResponseId:"r",boardConsultationId:"id"}});
+    expect(await ask()).toMatchObject({ok:false,error:"Consultation changed"});
+    offline=true;
+    expect(await ask()).toMatchObject({ok:false,error:"triage_read_failed"});
     expect(store.list({open:true}).gates).toHaveLength(0);
   });
   test("a delayed Board ask cannot supersede a newer response during subject resolution", async () => {

@@ -431,7 +431,8 @@ export function createGateHandlers(
     /** lib/state/agents-store.ts's getAgent, for the attention-gate
         "resume" route's expectation hints (see GuaranteeDeps). */
     getAgentRecord?: (agentId: string) => Pick<AgentRecord, "paneId" | "sessionId" | "cwd"> | undefined;
-    currentResponse?: (id: string, subject: string, kind: string, consultationId?: unknown) => boolean;
+    planScopeCurrent?: (id: string) => Promise<boolean>;
+    currentResponse?: (id: string, subject: string, kind?: string, consultationId?: unknown) => boolean;
     /** gate:ask's subject resolution, wired to the daemon's run/agent
         lookups. Omitted -- most existing handler tests -- falls back to
         explicit-subject-only resolution, since there is no session store to
@@ -886,8 +887,31 @@ export function createGateHandlers(
     const meta = payload?.meta ? { ...payload.meta } : undefined;
     if (meta && "boardResponseId" in meta) {
       const id = meta.boardResponseId;
-      if (typeof id !== "string" || !deps.currentResponse?.(id, resolved.subject, kind, meta.boardConsultationId))
+      if (typeof id !== "string" || !deps.currentResponse?.(id, resolved.subject))
         return { ok: false as const, error: "Superseded response" };
+      if (kind === "respond-plan") {
+        // Finish before the Board CLI's 60s RPC deadline. A late forge read
+        // must never open a gate after the caller has given up.
+        let timeout: ReturnType<typeof setTimeout> | undefined;
+        let fresh: boolean | undefined;
+        try {
+          fresh = await Promise.race([
+            deps.planScopeCurrent?.(id),
+            new Promise<undefined>(resolve => { timeout = setTimeout(() => resolve(undefined), 45_000); }),
+          ]);
+        } catch {
+          fresh = undefined;
+        } finally {
+          clearTimeout(timeout);
+        }
+        // A replacement or an owner change may have landed during the forge read.
+        if (!deps.currentResponse(id, resolved.subject))
+          return { ok: false as const, error: "Superseded response" };
+        if (fresh === undefined)
+          return { ok: false as const, error: "triage_read_failed" };
+        if (!fresh || !deps.currentResponse(id, resolved.subject, kind, meta.boardConsultationId))
+          return { ok: false as const, error: "Consultation changed" };
+      }
       delete meta.boardResponseId;
       delete meta.boardConsultationId;
     }

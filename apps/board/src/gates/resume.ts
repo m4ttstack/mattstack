@@ -174,6 +174,15 @@ export async function resumeParkedGate(
   let result;
   try {
     await kindIo.beforeResume?.(gate.mrUrl, gate.gateId);
+  } catch (err) {
+    const message = `Approved gate ${gate.gateId} pending until the next retry. ${err instanceof Error ? err.message : err}`;
+    io.notify(message);
+    const state = kindIo.readState(gate.mrUrl);
+    if (state?.gateId === gate.gateId && state.status === 'error')
+      kindIo.writeState(statePath, { status: state.status, message });
+    return false;
+  }
+  try {
     result = await io.resumeAgentPane({
       agentId: gate.agentId,
       prompt,

@@ -118,7 +118,7 @@ if (handle && id && (op === 'scope' || op === 'consulted')) {
         {
           gateId: null,
           gateKind: null,
-          round: Number(arg),
+          // Only drafting --round commits a round. Revise may return no new table.
           status: 'triaging',
         },
         Date.now(),

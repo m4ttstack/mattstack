@@ -16,6 +16,17 @@ test('Board assessments consult after the independent verdict and before fitting
   );
   const wrapper = read('apps/board/skills/respond/triage.md');
   expect(wrapper).toContain('consult_with_owner');
+  expect(wrapper).toContain(
+    '"respond-plan open exit?" -> "Triage gate gone: continue at Respond gate gone"'
+  );
+  expect(wrapper).toContain('Consultation changed');
+  const cli = read('apps/board/bin/respond-status.ts');
+  expect(
+    cli.slice(
+      cli.indexOf("if (op === 'scope')"),
+      cli.indexOf('console.log(JSON.stringify(scope))')
+    )
+  ).not.toContain('round: Number(arg)');
   expect(wrapper).toMatch(
     /Refit the handed Gate 1 source" -> "gate_open .*runDb.*stage.*scope: respond-plan/
   );
