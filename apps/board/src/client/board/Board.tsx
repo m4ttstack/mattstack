@@ -81,6 +81,7 @@ import type {
   BoardData,
   BoardMRWithReview,
   DraftInfo,
+  NoteDraft,
   RowContext,
   RowMenuState,
   ThemeMode,
@@ -105,6 +106,7 @@ import {
 import { AskConfirmDialog } from './AskConfirmDialog.tsx';
 import { noteNotSent, verbLane } from './asks/ask-copy.ts';
 import { AsksButton } from './asks/AsksButton.tsx';
+import { BoardSearch, OutsideMatches } from './BoardSearch.tsx';
 import { CodeWarnings } from './CodeWarnings.tsx';
 import { CommentsDrawer } from './CommentsDrawer.tsx';
 import { ConsoleSettingsModal } from './ConsoleSettingsModal.tsx';
@@ -176,6 +178,7 @@ import {
   RunActiveConfirmDialog,
   type PendingRun,
 } from './RunActiveConfirmDialog.tsx';
+import { searchRows } from './search.ts';
 import { SelectionBar } from './SelectionBar.tsx';
 import { Sep } from './Sep.tsx';
 import { SettingsModal } from './SettingsModal.tsx';
@@ -303,6 +306,7 @@ const resumeRespondFailureMessage = (
 // ── board ──────────────────────────────────────────────────────────────────
 
 export function Board() {
+  const [query, setQuery] = useState('');
   const [theme, setTheme] = useState<ThemeMode>(
     () => (localStorage.getItem(THEME_KEY) as ThemeMode) ?? 'system'
   );
@@ -1193,22 +1197,68 @@ export function Board() {
   // The row's own note (B10). One row's editor is open at a time; saving
   // writes through and reloads, so the band renders from the stored note
   // rather than from what was typed.
-  const [noteEditing, setNoteEditing] = useState<string | null>(null);
+  const [noteEditing, setEditingUrl] = useState<string | null>(null);
+  // A row may disappear and return while the same editor is open. Keep
+  // its draft here without rerendering the board on every note keystroke.
+  const noteDraft = useRef<NoteDraft | null | undefined>(undefined);
+  const setNoteEditing = useCallback(
+    (url: string | null) => {
+      if (url !== noteEditing) noteDraft.current = undefined;
+      setEditingUrl(url);
+    },
+    [noteEditing]
+  );
+  // A filtered-out editor can remount while its save is still in flight.
+  const [savingNotes, setSavingNotes] = useState<ReadonlySet<string>>(
+    new Set()
+  );
   const handleSaveNote = useCallback(
-    (mr: BoardMR, text: string) => {
-      if (!mr.webUrl) return;
-      setNoteEditing(null);
-      postAction('/note', { mrUrl: mr.webUrl, text }).then(result => {
-        if (!result.ok) {
+    async (mr: BoardMRWithReview, text: string) => {
+      const mrUrl = mr.webUrl;
+      if (!mrUrl || savingNotes.has(mrUrl)) return;
+      setSavingNotes(prev => new Set(prev).add(mrUrl));
+      const submitted = noteEditing === mrUrl ? noteDraft.current : null;
+      // Bound each request independently. A lost response may still mean a
+      // committed write, so reread before unlocking. If that read also fails,
+      // expectedText still protects the stored note on the next attempt.
+      const deadline = () => AbortSignal.timeout(15_000);
+      try {
+        const result = await postAction(
+          '/note',
+          {
+            mrUrl,
+            text,
+            expectedText: mr.note ?? '',
+          },
+          fetch,
+          deadline()
+        );
+        if (result.ok) {
+          if (submitted && submitted === noteDraft.current)
+            setNoteEditing(null);
+        } else if (result.status === 409) {
+          addToast(
+            `The saved note on ${mrRef(mr)} changed. Check the latest version before saving.`
+          );
+        } else if (result.status === 0) {
+          addToast(
+            `Could not confirm the save on ${mrRef(mr)}. Check the note before retrying.`
+          );
+        } else {
           addToast(
             `could not save the note on ${mrRef(mr)} (${result.status})`
           );
-          return;
         }
-        load();
-      });
+        await load(false, deadline());
+      } finally {
+        setSavingNotes(prev => {
+          const next = new Set(prev);
+          next.delete(mrUrl);
+          return next;
+        });
+      }
     },
-    [addToast, load]
+    [addToast, load, noteEditing, savingNotes, setNoteEditing]
   );
 
   const handleCopy = useCallback(
@@ -1359,6 +1409,7 @@ export function Board() {
     }),
     [
       handleCopy,
+      setNoteEditing,
       handleDismissLane,
       handleStandDown,
       handleDropReview,
@@ -1548,7 +1599,7 @@ export function Board() {
     );
     const memberFiltered = filterByMember(tabFiltered, state.member);
     const off = activeOff(state, self);
-    const { rows: filtered, counts: showCounts } = filterByShow(
+    const { rows: preSearchRows, counts: showCounts } = filterByShow(
       memberFiltered,
       off,
       offered,
@@ -1557,7 +1608,7 @@ export function Board() {
     // Counts what the board shows, after the person and Show picks, the way
     // the roster's numbers do.
     const summary = turnSummary(
-      filtered,
+      preSearchRows,
       needSeat === null ? null : mr => need(mr) !== null
     );
     const sub = effectiveSort(
@@ -1566,6 +1617,8 @@ export function Board() {
       groupKeysFor(isSeatTab),
       state.member
     );
+    const search = searchRows(mrs, preSearchRows, query);
+    const filtered = search.rows;
     const groups = arrangeGroups(
       filtered,
       state.group,
@@ -1593,10 +1646,19 @@ export function Board() {
       showCounts,
       memberFiltered,
       summary,
+      search,
+      totalBeforeSearch: preSearchRows.length,
       filtered,
       groups,
     };
-  }, [data, optimisticLifecycle.state, merging.merging, state, draftResolved]);
+  }, [
+    data,
+    optimisticLifecycle.state,
+    merging.merging,
+    state,
+    draftResolved,
+    query,
+  ]);
   // Looks follow the roster on screen, so whoever this tab lists gets the
   // most distinct colours first: the team in roster order, or an inferred
   // roster (codeowners, Needs me) alphabetically. Everyone else the board
@@ -1812,6 +1874,8 @@ export function Board() {
     showCounts,
     memberFiltered,
     summary,
+    search,
+    totalBeforeSearch,
     filtered,
     groups,
   } = boardView!;
@@ -1907,6 +1971,8 @@ export function Board() {
     slackNames: seenSlackNames.current,
     onStandDown: handleStandDown,
     noteEditing,
+    noteDraft,
+    savingNotes,
     onEditNote: setNoteEditing,
     onSaveNote: handleSaveNote,
     onOpenSlackPosts: setSlackPostsFor,
@@ -2089,8 +2155,17 @@ export function Board() {
                   }
                 />
               </div>
-              <div className="tui-controls tui-controls-header">
-                <Controls {...controlProps} />
+              <div className="tui-search-tools">
+                <div className="tui-controls tui-controls-header">
+                  <Controls {...controlProps} />
+                </div>
+                <BoardSearch
+                  query={query}
+                  onChange={setQuery}
+                  count={search.rows.length}
+                  total={totalBeforeSearch}
+                  forge={boardForge}
+                />
               </div>
               {controlProps.show && <ShowChips show={controlProps.show} />}
               <div className="tui-header-corner">
@@ -2254,14 +2329,24 @@ export function Board() {
                 </div>
               )}
 
+            {search.elsewhere.length > 0 && (
+              <OutsideMatches
+                key={JSON.stringify([state.tab, state.member, off, query])}
+                query={query.trim()}
+                result={search}
+              />
+            )}
+
             {filtered.length === 0 &&
             !data.fetchError &&
             freshness?.intent !== 'bad' &&
             !activeSection?.unknown ? (
               <p className="tui-empty">
-                {memberFiltered.length > 0
-                  ? 'nothing to show with these picks'
-                  : 'nothing waiting on review ✓'}
+                {query.trim()
+                  ? 'No matches in this view'
+                  : memberFiltered.length > 0
+                    ? 'nothing to show with these picks'
+                    : 'nothing waiting on review ✓'}
               </p>
             ) : (
               groups.map(g => {
@@ -2286,7 +2371,8 @@ export function Board() {
                       // Pins the LEGACY persistence key: the recipe defaults to its own
                       // "tui-panel-collapsed", and switching would orphan every panel a
                       // user has already folded up.
-                      storageKey={PANEL_COLLAPSED_KEY}
+                      foldResetKey={query.trim()}
+                      storageKey={query.trim() ? null : PANEL_COLLAPSED_KEY}
                     >
                       {g.sub ? (
                         g.sub.map(part => (
@@ -2308,6 +2394,7 @@ export function Board() {
                               </span>
                             </h3>
                             <RowView
+                              matches={search.matches}
                               mrs={part.mrs}
                               now={now}
                               showAuthor={showAuthorIn(part)}
@@ -2317,6 +2404,7 @@ export function Board() {
                         ))
                       ) : (
                         <RowView
+                          matches={search.matches}
                           mrs={g.mrs}
                           now={now}
                           showAuthor={showAuthorIn(g)}

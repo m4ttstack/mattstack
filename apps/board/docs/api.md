@@ -33,6 +33,10 @@ board is not peering at all. `peerStatus`, how much room each teammate has to
 review, is there for local requests only: a tunnelled `/data.json` never carries
 it, so nothing else public may either.
 
+Local responses from `/data.json` and `/member` can include an optional
+`ticketTitle` on an MR. It comes from the matching Linear integration
+comment and may lag edits in Linear. Tunnel responses omit this field.
+
 ## Launching agents (local-only)
 
 | endpoint                        | body                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |

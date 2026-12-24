@@ -1,4 +1,4 @@
-import { createTheme } from "@soribashi/core";
+import { createTheme, SoribashiProvider } from "@soribashi/core";
 import { describe, expect, it } from "vitest";
 import { renderWithTheme } from "../../../test/test-utils.tsx";
 import { tuiTheme } from "../../theme.ts";
@@ -318,6 +318,29 @@ describe("Panel (browser)", () => {
       const screen = await renderWithTheme(<Panel {...props} />, undefined, extended);
 
       expect(screen.getByText("7")).toBeTruthy();
+    } finally {
+      restore();
+    }
+  });
+  it("a temporary panel ignores saved folds and never persists toggles", async () => {
+    const { store, restore } = stubLocalStorage();
+    try {
+      store.set("saved", JSON.stringify(["Review"]));
+      const panel = (key: string | null, foldResetKey?: string) => (
+        <Panel title="Review" count={1} storageKey={key} foldResetKey={foldResetKey} />
+      );
+      const screen = await renderWithTheme(panel("saved"));
+      const expanded = () => screen.getByRole("button", { name: /Review/ }).element().getAttribute("aria-expanded");
+      await expect.poll(expanded).toBe("false");
+      await screen.rerender(<SoribashiProvider theme={tuiTheme}>{panel(null)}</SoribashiProvider>);
+      await expect.poll(expanded).toBe("true");
+      await screen.getByRole("button", { name: /Review/ }).click();
+      expect(expanded()).toBe("false");
+      expect([...store]).toEqual([["saved", JSON.stringify(["Review"])]]);
+      await screen.rerender(<SoribashiProvider theme={tuiTheme}>{panel(null, "next")}</SoribashiProvider>);
+      await expect.poll(expanded).toBe("true");
+      await screen.rerender(<SoribashiProvider theme={tuiTheme}>{panel("saved")}</SoribashiProvider>);
+      await expect.poll(expanded).toBe("false");
     } finally {
       restore();
     }

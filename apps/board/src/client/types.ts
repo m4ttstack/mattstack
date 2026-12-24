@@ -225,6 +225,8 @@ export interface ActiveRun {
 }
 
 export type BoardMRWithReview = BoardMR & {
+  /** Unverified title from a bot linkback on this row, for local search only. */
+  ticketTitle?: string;
   review?: ReviewInfo;
   respond?: RespondInfo;
   doctor?: DoctorInfo;
@@ -524,9 +526,12 @@ export interface RowContext {
   /** The MR whose note is open for editing, by webUrl: one row at a time,
       and the row menu's item opens the same editor the note tool does. */
   noteEditing: string | null;
+  savingNotes?: ReadonlySet<string>;
+  /** Undefined before opening, null until the first input. */
+  noteDraft?: { current: NoteDraft | null | undefined };
   onEditNote: (mrUrl: string | null) => void;
   /** Write the row's note; an empty string clears it. */
-  onSaveNote: (mr: BoardMR, text: string) => void;
+  onSaveNote: (mr: BoardMRWithReview, text: string) => void;
 }
 
 export type ThreadStatus = 'resolved' | 'replied' | 'awaiting';
@@ -543,3 +548,5 @@ export type CommentThread = {
   notes: CommentNote[];
 };
 export type GeneralComment = CommentNote & { discussionId: string };
+
+export type NoteDraft = { base: string; text: string };

@@ -14,6 +14,7 @@ import { bandSource } from './ask-band.ts';
 import { AskBand } from './AskBand.tsx';
 import { ThreadsLink } from './CommentsDrawer.tsx';
 import { ago, getSlackMarks, rowTitle } from './format.ts';
+import { highlight, TicketMatchLine } from './highlight.tsx';
 import {
   ArrowDownGlyph,
   ArrowOutGlyph,
@@ -27,6 +28,7 @@ import { useBoardPeople, usePeople } from './people.ts';
 import { ReadyMark } from './ReadyMark.tsx';
 import { rowStatus, statusPhrase, statusReasons } from './row-status.ts';
 import { RowNote } from './RowNote.tsx';
+import type { RowMatch } from './search.ts';
 import {
   furthestAcross,
   marksTip,
@@ -268,7 +270,7 @@ function AuthorTag({ mr }: { mr: BoardMRWithReview }) {
 /** The facts line's identity after the iid: the ticket, as a Linear link.
     The branch's only fact worth the space is the ticket it carries, so the
     branch itself shows only when no ticket can be read off it. */
-function TicketTag({ ticket }: { ticket: string }) {
+function TicketTag({ ticket, terms }: { ticket: string; terms?: string[] }) {
   return (
     <a
       className="tui-ticket-tag"
@@ -278,18 +280,24 @@ function TicketTag({ ticket }: { ticket: string }) {
       title={`open ${ticket} in Linear`}
       onClick={e => e.stopPropagation()}
     >
-      {ticket}
+      <span>{highlight(ticket, terms, { prefixOnly: true })}</span>
       <ArrowOutGlyph />
     </a>
   );
 }
 
+function rowKey(mr: BoardMRWithReview) {
+  return mr.webUrl ?? mr.repositoryId + '/' + mr.iid;
+}
+
 function RowView({
+  matches,
   mrs,
   now,
   showAuthor,
   ctx,
 }: {
+  matches?: ReadonlyMap<BoardMRWithReview, RowMatch>;
   mrs: BoardMRWithReview[];
   now: number;
   showAuthor: boolean;
@@ -298,6 +306,7 @@ function RowView({
   const people = useBoardPeople();
   const renderRow = (mr: BoardMRWithReview, depth: number) => {
     const ticket = extractTicketId(mr.sourceBranch, mr.title);
+    const match = matches?.get(mr);
     const nested = depth > 0;
     const status = rowStatus(mr, now, ctx.draftResolved, ctx.self, people);
     const behind = behindToken(mr);
@@ -305,11 +314,12 @@ function RowView({
     const noteOpen = !!url && ctx.noteEditing === url;
     return (
       <div
-        key={mr.iid}
+        key={rowKey(mr)}
         className={nested ? 'tui-row tui-row-nested' : 'tui-row'}
         data-mr-iid={mr.iid}
         data-mr-url={url ?? undefined}
         data-tone={status.bar ?? undefined}
+        data-ticket-match={match?.explanation ? '1' : undefined}
         data-note={mr.note || noteOpen ? '1' : undefined}
         data-ask={bandSource(mr, ctx.self) ? '1' : undefined}
         data-local={ctx.local ? '1' : undefined}
@@ -351,12 +361,19 @@ function RowView({
             <StatusPhrase mr={mr} />
           </div>
           <div className="tui-row-1">
-            <span className="tui-title">{rowTitle(mr.title, ticket)}</span>
+            <span className="tui-title">
+              {match
+                ? highlight(match.title, match.terms, { focus: true })
+                : rowTitle(mr.title, ticket)}
+            </span>
           </div>
+          {match?.explanation && <TicketMatchLine match={match} />}
           <div className="tui-row-2">
-            <span className="tui-mr-iid">{mrRef(mr)}</span>
+            <span className="tui-mr-iid">
+              {highlight(mrRef(mr), match?.reference, { prefixOnly: true })}
+            </span>
             {ticket ? (
-              <TicketTag ticket={ticket} />
+              <TicketTag ticket={ticket} terms={match?.ticket} />
             ) : (
               <span className="tui-branch">{mr.sourceBranch}</span>
             )}
@@ -394,7 +411,7 @@ function RowView({
         node.children.length === 0 ? (
           renderRow(node.mr, 0)
         ) : (
-          <div key={node.mr.iid} className="tui-stack-rows">
+          <div key={rowKey(node.mr)} className="tui-stack-rows">
             {renderRow(node.mr, 0)}
             <div className="tui-stack-children">
               {flattenStack(node)

@@ -9,6 +9,7 @@ import { Database } from 'bun:sqlite';
 import {
   deleteKvValue,
   getKvValue,
+  getStateDb,
   listKvValues,
   setKvValue,
 } from './state/index.ts';
@@ -65,6 +66,25 @@ export function writeNote(
   const note = { text: normalized, at: new Date(now).toISOString() };
   setKvValue(NOTE_NS, mrUrl, note, db);
   return note;
+}
+
+// Check and write under one lock. Older callers omit the precondition.
+export function saveNoteIfCurrent(
+  mrUrl: string,
+  text: string,
+  expectedText?: string
+) {
+  if (expectedText === undefined) return writeNote(mrUrl, text);
+  const db = getStateDb();
+  return db
+    .transaction(() => {
+      const current = toStoredNote(
+        getKvValue<unknown>(NOTE_NS, mrUrl, undefined, db)
+      );
+      if ((current?.text ?? '') !== expectedText) return false as const;
+      return writeNote(mrUrl, text, db);
+    })
+    .immediate();
 }
 
 export function attachNotes<T extends { webUrl?: string | null }>(

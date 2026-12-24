@@ -192,7 +192,11 @@ describe('summarizeDiscussions', () => {
         notes: [
           note('bot', {
             resolvable: false,
-            body: "<!-- linear-linkback --> <details><summary><a href='https://linear.app/x'>ACME-1</a></summary>huge blob</details>",
+            body: "<!-- linear-linkback --> <details><summary><a href='https://linear.app/demo/issue/ACME-1'>ACME-1 Recover sessions</a></summary>huge blob</details>",
+          }),
+          note('integration', {
+            resolvable: false,
+            body: "<!-- linear-linkback --> <p><a href='https://linear.app/issue/ACME-1'>ACME-1 Recover sessions</a></p>",
           }),
         ],
       },
