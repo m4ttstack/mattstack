@@ -53,6 +53,15 @@ function harness(opts: {
 }
 
 describe("gate:ask", () => {
+  test("invalid gate metadata cannot silently disappear", async () => {
+    const subject = "mr:https://x/1";
+    const { handlers, store } = harness({ resolveSubject: () => ({ ok: true, subject }) });
+    const result = await handlers["gate:ask"]({
+      subject, questions: twoOptionQuestion(), context: "plan", meta: [] as unknown as Record<string, unknown>,
+    });
+    expect(result).toMatchObject({ok:false,error:"meta must be a plain object"});
+    expect(store.list({open:true}).gates).toHaveLength(0);
+  });
   test("a delayed Board ask cannot supersede a newer response during subject resolution", async () => {
     const subject = "mr:https://x/1";
     let active = "first";
@@ -62,7 +71,7 @@ describe("gate:ask", () => {
     });
     const ask = (id:string) => handlers["gate:ask"]({
       subject, kind: "respond-plan", questions: twoOptionQuestion(), context: "plan",
-      origin: {surface:"board"}, meta: {boardResponseId:id, label:"plan"},
+      origin: {surface:"board"}, meta: {boardResponseId:id, boardConsultationId:"owner-result", label:"plan"},
     });
     const stale = ask(active);
     active = "second";

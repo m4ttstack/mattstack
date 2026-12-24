@@ -13,6 +13,7 @@ import {
 import {
   launchReReview,
   launchRespondAsk,
+  recoverResponseLaunches,
   reviewLaunchForTab,
   type ReReviewCtx,
   type ReReviewIo,
@@ -519,6 +520,7 @@ describe('launchRespondAsk (fresh respond for a peer ask)', () => {
   function makeRespondIo(over: Partial<RespondAskIo> = {}): RespondAskIo {
     respondCalls = [];
     return {
+      stateDb: () => db,
       launchRespond: async opts => {
         respondCalls.push(opts as unknown as Record<string, unknown>);
         return {
@@ -567,6 +569,57 @@ describe('launchRespondAsk (fresh respond for a peer ask)', () => {
     });
   });
 
+  test('restart restores the previous gate only if rt still owns the previous launch', async () => {
+    const path = respondFilePath(URL_A);
+    writeRespondState(
+      path,
+      {
+        mrUrl: URL_A,
+        iid: IID,
+        status: 'error',
+        responseId: 'prior',
+        gateId: 'parked',
+      },
+      1,
+      db
+    );
+    const io = makeRespondIo({
+      registerResponse: async () => {
+        db.run('VACUUM INTO ?', [join(dir, 'restart.db')]);
+      },
+    });
+    expect(
+      await launchRespondAsk(URL_A, IID, ASK_CTX, io, fixtureSkillPath)
+    ).toMatchObject({ kind: 'launched' });
+    expect(readRespondStates(db).get(URL_A)?.responseId).not.toBe('prior');
+    const snapshot = openStateDb(join(dir, 'restart.db'));
+    await recoverResponseLaunches(snapshot, async keys => [
+      { key: keys[0]!, version: 0, owner: null, responseId: 'prior' },
+    ]);
+    expect(readRespondStates(snapshot).get(URL_A)).toMatchObject({
+      responseId: 'prior',
+      gateId: 'parked',
+    });
+    snapshot.close();
+  });
+  test('a final state write failure cannot roll back a registered responder', async () => {
+    let active: string | undefined;
+    const io = makeRespondIo({
+      registerResponse: async row => {
+        active = row.responseId;
+      },
+      writeRespondState: (path, patch, now) => {
+        if (active) throw Error('write failed after registration');
+        return writeRespondState(path, patch, now, db);
+      },
+    });
+    await launchRespondAsk(URL_A, IID, ASK_CTX, io, fixtureSkillPath);
+    expect(active).toBeString();
+    expect(readRespondStates(db).get(URL_A)).toMatchObject({
+      responseId: active,
+      agentId: 'agent-r',
+    });
+  });
   test('a skill that does not resolve opens no pane and keeps the last run', async () => {
     writeRespondState(
       respondFilePath(URL_A),

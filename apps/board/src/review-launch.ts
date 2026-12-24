@@ -18,7 +18,7 @@ import {
   packForLaunch,
   resolveLaunchSkill,
 } from './manifest-bindings.ts';
-import { registerResponse } from './owner-consult.ts';
+import { projections, registerResponse } from './owner-consult.ts';
 import {
   readRespondStates,
   respondFilePath,
@@ -34,9 +34,12 @@ import {
 import { resolveSkillPath } from './skill-path.ts';
 import {
   FRESH_RUN_PANE,
+  getStateDb,
   lastRunPane,
+  readByHandle,
   undoResponseLaunch,
 } from './state/index.ts';
+import { deleteKvValue, listKvValues, setKvValue } from './state/kv-blob.ts';
 
 /** How the re-review actually started. Callers that only want the board's
     optimistic response ignore this; triage awaits it to learn whether the pane
@@ -310,6 +313,7 @@ export async function launchReReview(
 
 /** Seams for the respond-ask launcher, mirroring ReReviewIo. */
 export interface RespondAskIo {
+  stateDb: typeof getStateDb;
   registerResponse: typeof registerResponse;
   undoResponseLaunch: typeof undoResponseLaunch;
   readRespondStates: typeof readRespondStates;
@@ -319,6 +323,7 @@ export interface RespondAskIo {
 }
 
 export const defaultRespondAskIo: RespondAskIo = {
+  stateDb: getStateDb,
   registerResponse,
   undoResponseLaunch,
   readRespondStates,
@@ -361,6 +366,33 @@ export function responseStarting(mrUrl: string) {
   return startingResponses.has(mrUrl);
 }
 
+// The new pane needs its handle before it can start. Keep the old row until
+// rt commits the replacement, including across a Board process restart.
+const launchJournal = 'respond-launch';
+interface PendingLaunch {
+  path: string;
+  mrUrl: string;
+  key: { repo: string; iid: number };
+  previous: { responseId?: string };
+}
+export async function recoverResponseLaunches(
+  db: ReturnType<typeof getStateDb>,
+  project = projections
+) {
+  for (const [id, raw] of listKvValues(launchJournal, db)) {
+    const { path, mrUrl, key, previous } = raw as PendingLaunch;
+    if (responseStarting(mrUrl)) continue;
+    const [active] = await project([key]);
+    if (!active) continue;
+    db.transaction(() => {
+      const state = readByHandle(path, db) as { responseId?: string } | null;
+      if (state?.responseId === id && active.responseId === previous.responseId)
+        undoResponseLaunch(path, id, previous, db);
+      deleteKvValue(launchJournal, id, db);
+    }).immediate();
+  }
+}
+
 export async function launchFreshResponse(
   mrUrl: string,
   iid: number,
@@ -380,8 +412,23 @@ export async function launchFreshResponse(
   const statePath = io.respondFilePath(mrUrl);
   const { person, responseRound } = options;
   const responseId = crypto.randomUUID();
+  const db = io.stateDb();
   startingResponses.add(mrUrl);
+  let paneStarted = false;
+  let committed = false;
   try {
+    if (existing?.responseId)
+      setKvValue(
+        launchJournal,
+        responseId,
+        {
+          path: statePath,
+          mrUrl,
+          key: { repo: ctx.repo, iid },
+          previous: existing,
+        } satisfies PendingLaunch,
+        db
+      );
     io.writeRespondState(statePath, {
       mrUrl,
       iid,
@@ -414,13 +461,25 @@ export async function launchFreshResponse(
       resolvePath
     );
     const current = () => io.readRespondStates().get(mrUrl);
-    if (current()?.responseId !== responseId)
+    const launched = current();
+    if (launched?.responseId !== responseId)
       return { kind: 'error', message: 'Superseded response' };
     if (result.focusedExisting) {
       options.rollback?.();
       io.undoResponseLaunch(statePath, responseId, existing ?? null);
       return { kind: 'launched' };
     }
+    paneStarted = true;
+    // Persist the pane before committing registration. No fallible state
+    // write after registration may roll the launch or its round back.
+    io.writeRespondState(statePath, {
+      status: launched.status,
+      sessionId: result.sessionId,
+      tabId: result.tabId,
+      workspaceId: result.workspaceId,
+      agentId: result.agentId,
+      paneId: result.paneId,
+    });
     let message: string | undefined;
     try {
       if (!result.agentId) throw Error('Missing responder identity');
@@ -437,22 +496,17 @@ export async function launchFreshResponse(
     const active = current();
     if (active?.responseId !== responseId)
       return { kind: 'error', message: 'Superseded response' };
-    io.writeRespondState(statePath, {
-      status: active.status,
-      ...(message && RESPOND_IN_FLIGHT.has(active.status)
-        ? { status: 'error' as const, message }
-        : {}),
-      sessionId: result.sessionId,
-      tabId: result.tabId,
-      workspaceId: result.workspaceId,
-      agentId: result.agentId,
-      paneId: result.paneId,
-    });
+    committed = !message;
+    if (message && RESPOND_IN_FLIGHT.has(active.status))
+      io.writeRespondState(statePath, { status: 'error', message });
     return message ? { kind: 'error', message } : { kind: 'launched' };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error('respond launch failed: ' + message);
-    if (io.readRespondStates().get(mrUrl)?.responseId === responseId) {
+    if (
+      !paneStarted &&
+      io.readRespondStates().get(mrUrl)?.responseId === responseId
+    ) {
       options.rollback?.();
       if (existing) io.undoResponseLaunch(statePath, responseId, existing);
       else
@@ -468,5 +522,12 @@ export async function launchFreshResponse(
     return { kind: 'error', message };
   } finally {
     startingResponses.delete(mrUrl);
+    if (existing?.responseId && (!paneStarted || committed)) {
+      try {
+        deleteKvValue(launchJournal, responseId, db);
+      } catch (err) {
+        console.error('Response journal cleanup failed', err);
+      }
+    }
   }
 }

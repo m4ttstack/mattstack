@@ -58,14 +58,25 @@ export function ownerLine(
   return joinBullet(['Owner', result.owner, label]);
 }
 
-export function freezeOwner(responseId: string, gateId: string, db: Database) {
-  const line = getKvValue<string | null>(
+export function ownerReceipt(responseId: string, db: Database) {
+  const receipt = getKvValue<{ id: string; line: string | null } | null>(
     'response-owner',
     responseId,
     null,
     db
   );
-  setKvValueIfAbsent('gate-owner', gateId, line, db);
+  if (!receipt?.id)
+    throw Error('Record the current consultation before opening the plan');
+  return receipt;
+}
+
+export function freezeOwner(
+  responseId: string,
+  gateId: string,
+  db: Database,
+  receipt = ownerReceipt(responseId, db)
+) {
+  setKvValueIfAbsent('gate-owner', gateId, receipt.line, db);
 }
 export function gateOwner(gateId: string, db?: Database) {
   return (
@@ -84,7 +95,7 @@ export async function projections(keys: MrKey[]) {
   return res.ok && Array.isArray(res.data) ? res.data : [];
 }
 
-export async function registerResponse(r: Registration) {
+export async function registerResponse(r: Registration & { resume?: boolean }) {
   const res = await rtCommand(
     'consult:register',
     { ...r },
@@ -135,7 +146,7 @@ export async function recordOutcome(
   setKvValue(
     'response-owner',
     responseId,
-    ownerLine(p.result, changes, disputes) ?? null,
+    { id, line: ownerLine(p.result, changes, disputes) ?? null },
     db
   );
 }
@@ -145,6 +156,8 @@ const sendRetirement = (responseId: string) =>
   rtCommand('consult:retire', { responseId });
 type Retire = (responseId: string) => Promise<{ ok: boolean }>;
 
+const retiring = new Map<string, Promise<void>>();
+
 // Keep a failed terminal write independent of the lane, which a new launch
 // may reuse before the next reconciliation.
 export async function retireResponse(
@@ -152,9 +165,26 @@ export async function retireResponse(
   db: Database,
   send: Retire = sendRetirement
 ) {
+  const pending = retiring.get(responseId);
+  if (pending) return pending;
   setKvValue(retirementQueue, responseId, true, db);
-  const result = await send(responseId).catch(() => ({ ok: false }));
-  if (result.ok) deleteKvValue(retirementQueue, responseId, db);
+  const sent = send(responseId)
+    .catch(() => ({ ok: false }))
+    .then(result => {
+      if (result.ok) deleteKvValue(retirementQueue, responseId, db);
+    })
+    .finally(() => {
+      retiring.delete(responseId);
+    });
+  retiring.set(responseId, sent);
+  await sent;
+}
+
+export async function finishRetirement(responseId: string, db: Database) {
+  const pending = () => getKvValue(retirementQueue, responseId, false, db);
+  if (!pending()) return;
+  await retireResponse(responseId, db);
+  if (pending()) throw Error('Response retirement is still pending');
 }
 export async function retryRetirements(
   db: Database,

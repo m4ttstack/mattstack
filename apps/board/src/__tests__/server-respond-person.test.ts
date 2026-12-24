@@ -511,6 +511,36 @@ test('operator actions reject stale references and resume recovers the pending c
     message: expect.stringContaining('Response resume registration failed'),
   });
 }, 15000);
+test('a cleared response reactivates its own attempt before the pane resumes', async () => {
+  const iid = 13,
+    mrUrl = url(iid),
+    responseId = 'cleared';
+  writeRespondState(
+    mintHandle('respond', mrUrl, home),
+    {
+      mrUrl,
+      iid,
+      status: 'error',
+      agentId: 'closed',
+      responseId,
+      person: 'bob',
+      gateId: 'plan',
+    },
+    2000,
+    db
+  );
+  const start = daemonSeen.length;
+  expect((await post({ mrUrl, iid, resume: true })).status).toBe(200);
+  await Bun.sleep(250);
+  const calls = daemonSeen
+    .slice(start)
+    .filter(x => ['consult:register', 'agent:resume'].includes(x.cmd));
+  expect(calls[0]).toMatchObject({
+    cmd: 'consult:register',
+    body: { responseId, agentId: 'closed', resume: true },
+  });
+  expect(calls[1]?.cmd).toBe('agent:resume');
+});
 test('two concurrent Respond clicks launch and register only once while the pane has no tab', async () => {
   const mrUrl = url(14);
   const results = await Promise.all([

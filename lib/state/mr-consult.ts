@@ -70,27 +70,44 @@ export function attemptStore(db: Database) {
       throw Error('Inactive or mismatched response');
     return a;
   }
+  // A plan needs the exact terminal result recorded for this assessment.
+  // Other gates only depend on the launch still owning this MR.
+  function acceptsGate(id: string, subject: string, kind: string, consultationId?: unknown) {
+    const a = active(id);
+    if (subject !== 'mr:' + a.mrUrl) return false;
+    if (kind !== 'respond-plan') return true;
+    const r = a.request;
+    return (
+      !!r &&
+      r.result.consultationId === consultationId &&
+      r.input.revision === a.scope?.revision &&
+      r.version === readOwner(a.key, db).version &&
+      r.result.status !== 'waiting' &&
+      r.result.status !== 'stale'
+    );
+  }
   function retire(id: string) {
     const a = read(id);
     if (!a?.active) return false;
     save({ ...a, active: false });
     return true;
   }
-  function register(r: Registration): Attempt {
+  function register(r: Registration & { resume?: boolean }): Attempt {
     return db
       .transaction(() => {
         const sessionId = verify(r);
         const prev = read(r.responseId);
         if (prev) {
           if (
-            !prev.active ||
+            (!prev.active && r.resume !== true) ||
             prev.agentId !== r.agentId ||
             prev.person !== r.person ||
             current(r.key) !== r.responseId
           )
             throw Error('Response already registered');
-          save({ ...prev, sessionId });
+          save({ ...prev, sessionId, active: true });
         } else {
+          if (r.resume) throw Error('Unknown response');
           retire(current(r.key));
           save({ ...r, sessionId, active: true });
           if (!setKvValueCritical('mr-current', mrKey(r.key), r.responseId, db))
@@ -111,6 +128,7 @@ export function attemptStore(db: Database) {
   }
   return {
     active,
+    acceptsGate,
     save,
     register,
     retire,

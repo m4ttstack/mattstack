@@ -5,7 +5,7 @@ import type { Commands, RtResponse, RunDetail } from '@mattstack/rt-client';
 import { boardRootFromStatePath } from '../agent-status/emit.ts';
 import { writeDoctorState, type DoctorStatus } from '../doctor-state.ts';
 import { mrRef } from '../mr-ref.ts';
-import { freezeOwner } from '../owner-consult.ts';
+import { freezeOwner, ownerReceipt } from '../owner-consult.ts';
 import { writeReviewState, type ReviewStatus } from '../review-state.ts';
 import {
   dbPathForRoot,
@@ -196,6 +196,10 @@ export async function gateOpen(
   if (extras.worktree) origin.worktree = extras.worktree;
 
   const ref = mrRef({ iid: state.iid, webUrl: state.mrUrl });
+  const receipt =
+    kind === 'respond-plan' && state.responseId
+      ? ownerReceipt(state.responseId, db)
+      : undefined;
   const payload: Commands['gate:ask']['payload'] = {
     subject: `mr:${state.mrUrl}`,
     kind,
@@ -204,6 +208,7 @@ export async function gateOpen(
       label: `${domain} gate ${ref}`,
       ...gateNotifyCopy(kind, ref, questions),
       ...(state.responseId ? { boardResponseId: state.responseId } : {}),
+      ...(receipt ? { boardConsultationId: receipt.id } : {}),
     },
     origin,
   };
@@ -235,7 +240,7 @@ export async function gateOpen(
     );
     if (!updated) throw Error('Superseded response');
     if (kind === 'respond-plan' && state.responseId)
-      freezeOwner(state.responseId, res.data.id, db);
+      freezeOwner(state.responseId, res.data.id, db, receipt);
   } else {
     const at = Date.now();
     writeDoctorState(

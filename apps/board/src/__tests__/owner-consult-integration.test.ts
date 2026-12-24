@@ -74,6 +74,22 @@ function fixture() {
 test('a plan after a failed owner resume keeps its report and owner snapshot across restart, late advice and a new assessment', async () => {
   const { path, db, dbPath, io } = fixture();
   await recordOutcome(key, responseId, 'c', 0, 0, db, async () => [projection]);
+  const ask = io.gateAsk;
+  io.gateAsk = async payload => {
+    expect(payload.meta).toMatchObject({ boardConsultationId: 'c' });
+    await recordOutcome(key, responseId, 'c', 0, 0, db, async () => [
+      {
+        ...projection,
+        result: {
+          owner: 'Other',
+          consultationId: 'c',
+          status: 'answered',
+          next: 'reconcile',
+        },
+      },
+    ]);
+    return ask(payload);
+  };
   writeFileSync(reportPathForHandle(path), 'Independent draft');
   await gateOpen(path, 'respond-plan', '[]', io, { responseId });
   db.close();
@@ -106,6 +122,7 @@ test('a plan after a failed owner resume keeps its report and owner snapshot acr
 });
 test('a gate result in flight cannot stamp a replacement response or ingest its report', async () => {
   const { path, db, io } = fixture();
+  await recordOutcome(key, responseId, 'c', 0, 0, db, async () => [projection]);
   const ask = io.gateAsk;
   io.gateAsk = async payload => {
     writeRespondState(

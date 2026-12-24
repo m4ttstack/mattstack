@@ -431,7 +431,7 @@ export function createGateHandlers(
     /** lib/state/agents-store.ts's getAgent, for the attention-gate
         "resume" route's expectation hints (see GuaranteeDeps). */
     getAgentRecord?: (agentId: string) => Pick<AgentRecord, "paneId" | "sessionId" | "cwd"> | undefined;
-    currentResponse?: (id: string, subject: string) => boolean;
+    currentResponse?: (id: string, subject: string, kind: string, consultationId?: unknown) => boolean;
     /** gate:ask's subject resolution, wired to the daemon's run/agent
         lookups. Omitted -- most existing handler tests -- falls back to
         explicit-subject-only resolution, since there is no session store to
@@ -879,14 +879,17 @@ export function createGateHandlers(
     if (runWorktree) derivedOrigin.worktree = runWorktree;
     const origin: GateOrigin = { ...passthroughOrigin, ...derivedOrigin } as GateOrigin;
 
-    // Response IDs authenticate the launch generation only. Never persist them
+    // Verify the launch and the assessment receipt together. Never persist them
     // on the gate. Check after resolving the subject, just before store.open.
-    const meta = isPlainObject(payload?.meta) ? { ...payload.meta } : undefined;
+    if (payload?.meta !== undefined && !isPlainObject(payload.meta))
+      return { ok: false as const, error: "meta must be a plain object" };
+    const meta = payload?.meta ? { ...payload.meta } : undefined;
     if (meta && "boardResponseId" in meta) {
       const id = meta.boardResponseId;
-      if (typeof id !== "string" || !deps.currentResponse?.(id, resolved.subject))
+      if (typeof id !== "string" || !deps.currentResponse?.(id, resolved.subject, kind, meta.boardConsultationId))
         return { ok: false as const, error: "Superseded response" };
       delete meta.boardResponseId;
+      delete meta.boardConsultationId;
     }
     const opened = await openGate({
       subject: resolved.subject,

@@ -50,7 +50,7 @@ export interface ConsultCommands {
     payload: { caller: Caller; input: { consultationId: string; reply: OwnerReply } };
     data: { accepted: boolean };
   };
-  'consult:register': { payload: Registration; data: Attempt };
+  'consult:register': { payload: Registration & { resume?: boolean }; data: Attempt };
   'consult:retire': { payload: { responseId: string }; data: boolean };
   'consult:scope': { payload: { responseId: string; round: number }; data: ReviewScope };
   'consult:project': { payload: { keys: MrKey[] }; data: Projection[] };

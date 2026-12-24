@@ -314,6 +314,7 @@ import { parseMrActionBody } from './mr-action.ts';
 import { forgeWord, mrNoun, mrNouns, mrRef, onGitHub } from './mr-ref.ts';
 import {
   attachConsultations,
+  finishRetirement,
   gateOwner,
   projections,
   registerResponse,
@@ -462,6 +463,7 @@ import { respondTargets } from './respond-targets.ts';
 import {
   launchFreshResponse,
   launchReReview,
+  recoverResponseLaunches,
   responseStarting,
   reviewLaunchForTab,
 } from './review-launch.ts';
@@ -676,6 +678,7 @@ const favicon = faviconSvg;
 // to the fixture dir.
 getStateDb('server');
 if (!FIXTURE_DIR) {
+  await recoverResponseLaunches(getStateDb());
   try {
     const peerImport = importPeerReviewFiles(getStateDb());
     if (peerImport.imported || peerImport.skipped || peerImport.renamed)
@@ -3711,9 +3714,22 @@ const httpServer = Bun.serve({
             return new Response('no session id on file for this response', {
               status: 400,
             });
+          if (existing.responseId && existing.status === 'error') {
+            try {
+              await reactivateResponse(existing, repo);
+            } catch (err) {
+              return new Response(String(err), { status: 409 });
+            }
+          }
           const [pending] = existing.responseId
             ? await projections([{ repo, iid: parsed.iid }])
             : [];
+          if (
+            responseStarting(parsed.mrUrl) ||
+            readRespondStates().get(parsed.mrUrl)?.responseId !==
+              existing.responseId
+          )
+            return new Response('Superseded response', { status: 409 });
           const consultationId =
             pending?.responseId === existing.responseId
               ? pending?.result?.consultationId
@@ -3731,7 +3747,8 @@ const httpServer = Bun.serve({
               prompt:
                 consultationId &&
                 !existing.gateId &&
-                RESPOND_IN_FLIGHT.has(existing.status)
+                (RESPOND_IN_FLIGHT.has(existing.status) ||
+                  existing.status === 'error')
                   ? 'Resume Board response ' +
                     existing.responseId +
                     '. Call consult_with_owner({consultationId:"' +
@@ -3747,14 +3764,15 @@ const httpServer = Bun.serve({
             respondReopenIo(existing.responseId)
           )
             .then(async result => {
+              const current = readRespondStates().get(parsed.mrUrl);
               if (
                 result.kind === 'resumed' &&
                 !result.focusedExisting &&
                 existing.responseId &&
-                readRespondStates().get(parsed.mrUrl)?.responseId ===
-                  existing.responseId &&
+                current?.responseId === existing.responseId &&
                 existing.agentId &&
-                RESPOND_IN_FLIGHT.has(existing.status)
+                RESPOND_IN_FLIGHT.has(existing.status) &&
+                RESPOND_IN_FLIGHT.has(current.status)
               ) {
                 await registerResponse({
                   key: { repo, iid: parsed.iid },
@@ -6516,9 +6534,37 @@ function reviewResumeIo(): KindResumeIo {
   };
 }
 
+// Reopen the same attempt only if it is still rt's latest for this MR.
+// Complete any queued retirement before reactivating the attempt.
+async function reactivateResponse(
+  state: RespondState,
+  repo = state.responseRepo
+) {
+  const { responseId, agentId, iid, mrUrl, person } = state;
+  if (!responseId || state.status !== 'error') return;
+  if (!agentId || !repo) throw Error('Missing responder registration');
+  await finishRetirement(responseId, getStateDb());
+  if (readRespondStates().get(mrUrl)?.responseId !== responseId)
+    throw Error('Superseded response');
+  await registerResponse({
+    key: { repo, iid },
+    responseId,
+    agentId,
+    mrUrl,
+    person,
+    resume: true,
+  });
+}
+
 function respondResumeIo(): KindResumeIo {
   return {
     readState: mrUrl => readRespondStates().get(mrUrl),
+    beforeResume: async (mrUrl, gateId) => {
+      const state = readRespondStates().get(mrUrl);
+      if (!state?.responseId) return;
+      if (state.gateId !== gateId) throw Error('Superseded response');
+      await reactivateResponse(state);
+    },
     writeState: (path, patch, now) =>
       writeRespondState(
         path,
@@ -7041,6 +7087,9 @@ function wakeAgentStatusFeed(): void {
 const warnedUnknownGateIds = new Set<string>();
 
 async function runGateSweep(): Promise<void> {
+  void recoverResponseLaunches(getStateDb()).catch(err =>
+    console.error('Response recovery failed', err)
+  );
   void retryRetirements(getStateDb()).catch(err =>
     console.error('Response retirement failed', err)
   );
