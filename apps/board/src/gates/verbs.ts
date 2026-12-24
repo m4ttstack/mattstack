@@ -29,9 +29,12 @@ export interface GateQuestion {
 }
 
 /** Thin seam over the rt-client wrappers this CLI drives. A real `io` wires
-    the actual `gateAsk`/`gateWait`/`gateAnswer`/`getRun` exports;
+    the actual `gateAsk`/`gateClose`/`gateWait`/`gateAnswer`/`getRun` exports;
     tests inject fakes shaped the same way. */
 export interface GateVerbIo {
+  gateClose(
+    payload: Commands['gate:close']['payload']
+  ): Promise<RtResponse<Commands['gate:close']['data']>>;
   gateAsk(
     payload: Commands['gate:ask']['payload']
   ): Promise<RtResponse<Commands['gate:ask']['data']>>;
@@ -238,7 +241,26 @@ export async function gateOpen(
       db,
       { responseId: state.responseId }
     );
-    if (!updated) throw Error('Superseded response');
+    if (!updated) {
+      // The daemon may have opened this gate while the new pane was still
+      // registering. Close only the id returned by this ask, never the
+      // replacement's current gate. A close failure must still take Gone.
+      try {
+        const closed = await io.gateClose({
+          id: res.data.id,
+          reason: 'superseded',
+        });
+        if (!closed.ok)
+          console.error(
+            'Could not close superseded gate',
+            res.data.id,
+            closed.error
+          );
+      } catch (err) {
+        console.error('Could not close superseded gate', res.data.id, err);
+      }
+      throw Error('Superseded response');
+    }
     if (kind === 'respond-plan' && state.responseId)
       freezeOwner(state.responseId, res.data.id, db, receipt);
   } else {

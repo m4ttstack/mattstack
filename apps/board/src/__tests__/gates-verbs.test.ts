@@ -105,6 +105,7 @@ function fakeIo(
   let waitIdx = 0;
   let clock = 0;
   const io: GateVerbIo = {
+    gateClose: async () => ({ ok: true, data: { ok: true } }),
     now: () => clock,
     getRun: async runId => {
       calls.getRun.push(runId);
@@ -1541,6 +1542,7 @@ describe('presentation parity (BOARD-31)', () => {
       getRun: [],
     };
     const io: GateVerbIo = {
+      gateClose: async () => ({ ok: true, data: { ok: true } }),
       now: () => 0,
       getRun: async () => ({ ok: true, data: {} as RunDetail }),
       gateAsk: async payload => {

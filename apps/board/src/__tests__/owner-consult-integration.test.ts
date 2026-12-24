@@ -55,6 +55,7 @@ function fixture() {
   };
   const io: GateVerbIo = {
     now: Date.now,
+    gateClose: unused,
     gateWait: unused,
     gateAnswer: unused,
     getRun: unused,
@@ -124,6 +125,11 @@ test('a gate result in flight cannot stamp a replacement response or ingest its 
   const { path, db, io } = fixture();
   await recordOutcome(key, responseId, 'c', 0, 0, db, async () => [projection]);
   const ask = io.gateAsk;
+  const closed: object[] = [];
+  io.gateClose = async payload => {
+    closed.push(payload);
+    return { ok: true, data: { ok: true } };
+  };
   io.gateAsk = async payload => {
     writeRespondState(
       path,
@@ -137,6 +143,7 @@ test('a gate result in flight cannot stamp a replacement response or ingest its 
   await expect(
     gateOpen(path, 'respond-plan', '[]', io, { responseId })
   ).rejects.toThrow('Superseded response');
+  expect(closed).toEqual([{ id: 'g', reason: 'superseded' }]);
   expect(readRespondStates(db).get(mrUrl)?.gateId).toBeUndefined();
   expect(readReport('respond', mrUrl, db)).toBeNull();
   db.close();

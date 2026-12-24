@@ -2,6 +2,7 @@ import {
   gateAnswer as facilityGateAnswer,
   gateAsk as facilityGateAsk,
   gateWait as facilityGateWait,
+  gateClose,
   getRun,
 } from '@mattstack/rt-client';
 import {
@@ -18,6 +19,7 @@ import {
 } from '../src/gates/verbs.ts';
 
 const io: GateVerbIo = {
+  gateClose,
   gateAsk: payload =>
     facilityGateAsk(
       payload,
