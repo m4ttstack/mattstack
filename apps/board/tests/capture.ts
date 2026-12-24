@@ -85,7 +85,7 @@ async function required(target: Locator, what: string): Promise<Locator> {
 async function newPage(
   width: number,
   theme: 'light' | 'dark',
-  opts: { seatless?: boolean } = {}
+  opts: { seatless?: boolean; member?: string } = {}
 ): Promise<Page> {
   const ctx = await browser.newContext({
     viewport: { width, height: 950 },
@@ -119,9 +119,9 @@ async function newPage(
     (mode: string) => localStorage.setItem('mrs-theme', mode),
     theme
   );
-  // The fixture has a seat (rmarlow), which would open the board filtered to
-  // her rows; every shot but the seat tab's wants the whole team.
-  await page.goto(`${BASE}/?member=all&off=`);
+  // Override the fixture seat so most shots show the whole team. The
+  // outside matches shot uses a member filter to exercise both lists.
+  await page.goto(`${BASE}/?member=${opts.member ?? 'all'}&off=`);
   // Kill animations/transitions so pulsing badges and spinners can't smear.
   await page.addStyleTag({
     content:
@@ -193,6 +193,51 @@ try {
     // rows view, desktop
     let page = await newPage(1280, theme);
     await shoot(page, `rows-${theme}`);
+    const search = page.getByRole('searchbox');
+    await search.fill('thumbnail expired ops3201 !1204');
+    for (const field of ['title', 'ticket-match', 'ticket-tag', 'mr-iid']) {
+      await required(
+        page.locator(`.tui-${field} mark`),
+        `highlight in ${field}`
+      );
+    }
+    // Both fixture words have spaces on each side. A textContent check
+    // misses spaces that collapse at flex boundaries in the browser.
+    for (const field of ['title', 'ticket-match']) {
+      const mark = page.locator(`.tui-${field} mark`);
+      const word = await mark.boundingBox();
+      const context = await mark.locator('..').boundingBox();
+      if (
+        !word ||
+        !context ||
+        word.x - context.x < 1 ||
+        context.x + context.width - word.x - word.width < 1
+      )
+        throw new Error(
+          `Missing space around the highlighted word in ${field}`
+        );
+    }
+    const clearSearch = page.getByRole('button', { name: 'Clear search' });
+    await clearSearch.hover();
+    await shoot(page, `search-${theme}`);
+    await page.mouse.move(0, 0);
+    await search.fill('no-such-ticket');
+    await required(page.getByText('No matches in this view'), 'empty search');
+    await shoot(page, `search-empty-${theme}`);
+    await clearSearch.click();
+    await search.blur();
+    await page.mouse.move(0, 0);
+
+    const scoped = await newPage(1280, theme, { member: 'rmarlow' });
+    await scoped.getByRole('searchbox').fill('acme');
+    const more = scoped.getByRole('button', {
+      name: /4 matches outside this view/,
+    });
+    await more.click();
+    await scoped.locator('.tui-search-elsewhere a').nth(1).hover();
+    await shoot(scoped, `search-outside-${theme}`, { viewportOnly: true });
+    await scoped.close();
+
     // the asks inbox: the header button with its waiting badge, then the
     // dropdown it opens over the board.
     await required(page.locator('.tui-asks-badge'), 'the asks badge');

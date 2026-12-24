@@ -26,3 +26,18 @@ export function extractTicketId(
 export function ticketUrl(ticketId: string): string {
   return `https://linear.app/issue/${ticketId}`;
 }
+
+/** Linear's direct and workspace-scoped links, with optional slug. */
+export function linearIssueId(value: string): string | undefined {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return;
+  }
+  if (url.origin !== 'https://linear.app' || url.username || url.password)
+    return;
+  return /^\/(?:[^/]+\/)?issue\/([a-z]+-\d+)(?:\/[^/]+)?\/?$/i
+    .exec(url.pathname)?.[1]
+    ?.toUpperCase();
+}

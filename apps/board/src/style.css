@@ -182,6 +182,257 @@ body {
   flex-wrap: wrap;
   align-items: center;
 }
+.tui-search-tools,
+.tui-board-search {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 1rem;
+  flex-basis: 100%;
+}
+.tui-board-search {
+  flex: 1 1 18rem;
+  gap: 0.6rem;
+  font-size: var(--type-meta);
+  color: var(--text-3);
+}
+.tui-search-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex: 1 1 15rem;
+}
+.tui-search-field [data-part='field'] {
+  width: 100%;
+  min-width: 0;
+}
+.tui-search-field [data-part='field-input'] {
+  padding-inline: 2rem 2.25rem;
+  min-width: 0;
+  font-size: var(--font-size-md);
+}
+.tui-search-field [data-part='field-input']::placeholder {
+  color: var(--text-3);
+  opacity: 1;
+}
+.tui-search-field:has([role='status']:not(:empty)) [data-part='field-input'] {
+  padding-inline-end: 7rem;
+}
+.tui-search-field [role='status'] {
+  position: absolute;
+  right: 2.15rem;
+  font-size: var(--font-size-rem72);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.tui-search-field > svg,
+.tui-search-field kbd,
+.tui-search-clear {
+  position: absolute;
+}
+.tui-search-field > svg {
+  width: 1rem;
+  height: 1rem;
+  left: 0.6rem;
+  pointer-events: none;
+}
+.tui-search-field kbd {
+  right: 0.6rem;
+  border: 1px solid var(--border);
+  padding: 0 0.35rem;
+  border-radius: 4px;
+  pointer-events: none;
+}
+.tui-search-clear {
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  color: var(--text-3);
+  background: transparent;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .tui-search-clear:hover {
+    color: var(--text-1);
+    background: color-mix(in srgb, var(--fg) 9%, transparent);
+  }
+}
+.tui-search-clear:active {
+  background: color-mix(in srgb, var(--fg) 15%, transparent);
+}
+.tui-search-outside {
+  --search-line: color-mix(in srgb, var(--fill-accent) 43%, var(--card));
+  margin-block: -0.6rem 1rem;
+  background: var(--card);
+  border: 1px solid var(--search-line);
+  border-radius: 8px;
+  overflow: clip;
+  box-shadow: var(--shadow-card);
+}
+.tui-search-more {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 0.5rem;
+  padding: 0.55rem 0.8rem;
+  font: inherit;
+  font-size: var(--type-body);
+  font-weight: 600;
+  text-align: left;
+  color: var(--text-accent-small);
+  background: color-mix(in srgb, var(--fill-accent) 15%, var(--card));
+  border: 0;
+  cursor: pointer;
+}
+.tui-search-more > svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  color: var(--text-accent-vivid);
+}
+.tui-search-more > span {
+  flex-shrink: 0;
+}
+.tui-search-more > svg:last-child {
+  margin-left: auto;
+}
+.tui-search-query {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--panel);
+  border: 1px solid var(--search-line);
+  border-radius: 6px;
+  padding: 0.15rem 0.45rem;
+  font-size: var(--type-meta);
+  font-weight: 500;
+}
+.tui-search-elsewhere {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--search-line);
+}
+.tui-search-elsewhere li + li {
+  border-top: 1px solid var(--border-soft-on-card);
+}
+.tui-search-elsewhere a {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.65rem;
+  padding: 0.75rem 0.9rem;
+  color: var(--text-3);
+  font-size: var(--type-body);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.tui-search-elsewhere a > svg {
+  margin-top: 2px;
+}
+.tui-search-title {
+  display: block;
+  color: var(--text-1);
+  font-weight: 500;
+  line-height: 1.4;
+}
+.tui-search-facts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 4px;
+  gap: 3px 0.5rem;
+  font-size: var(--font-size-rem72);
+}
+.tui-search-facts svg {
+  margin-right: 5px;
+  vertical-align: -2px;
+}
+.tui-search-outside :is(a, button):focus-visible {
+  outline: 2px solid var(--fill-accent);
+  outline-offset: -3px;
+}
+.tui-search-elsewhere li:focus-within {
+  background: color-mix(in srgb, var(--fill-accent) 7%, var(--card));
+}
+@media (hover: hover) {
+  .tui-search-more:hover {
+    background: color-mix(in srgb, var(--fill-accent) 21%, var(--card));
+  }
+  .tui-search-elsewhere li:hover {
+    background: color-mix(in srgb, var(--fill-accent) 7%, var(--card));
+  }
+  .tui-search-elsewhere a:hover > svg {
+    color: var(--text-accent-vivid);
+  }
+}
+@media (max-width: 720px) {
+  .tui-search-more,
+  .tui-search-elsewhere a {
+    gap: 0.4rem;
+    padding-inline: 0.65rem;
+  }
+  .tui-search-more {
+    font-size: var(--type-meta);
+  }
+}
+@media (max-width: 365px) {
+  .tui-search-more {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .tui-search-query {
+    grid-area: 2 / 2;
+    justify-self: start;
+    max-width: 100%;
+  }
+}
+.tui-search-hit {
+  color: var(--text-1);
+  background: color-mix(in srgb, var(--fill-warn) 35%, var(--card));
+  border-radius: 2px;
+}
+.tui-ticket-match {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 3px;
+  min-width: 0;
+  font-size: var(--type-meta);
+  line-height: 18px;
+  color: var(--text-2);
+}
+.tui-ticket-match > [role='img'] {
+  display: inline-flex;
+  flex: none;
+  color: var(--text-3);
+}
+.tui-hit-context {
+  display: flex;
+  min-width: 0;
+  white-space: nowrap;
+}
+.tui-hit-context > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Ellipsize the beginning of the prefix, preserving the title's own
+   reading direction inside the bdi. */
+.tui-hit-context > :first-child {
+  direction: rtl;
+}
+.tui-hit-context > :nth-child(2) {
+  white-space: pre;
+  flex-shrink: 0;
+  max-width: 100%;
+}
 /* The menu buttons take their own row under the title. The row stays one
    line and scrolls rather than wrapping: `flex-start` makes overflow spill
    off the end, the direction `overflow-x: auto` can reach, and each
@@ -194,7 +445,7 @@ body {
 .tui-controls-header {
   position: relative;
   z-index: 3;
-  flex-basis: calc(100% + 8px);
+  min-width: 0;
   justify-content: flex-start;
   flex-wrap: nowrap;
   overflow-x: auto;
@@ -352,6 +603,7 @@ body {
    `.tui-review-open` has left this list: the clickable chips are Chip's
    `as="button"` form now, and the recipe carries this exact ring itself. */
 .tui-copy:focus-visible,
+.tui-search-clear:focus-visible,
 .tui-copy-inline:focus-visible,
 .tui-side-item:focus-visible,
 .tui-side-gear:focus-visible,
@@ -365,10 +617,8 @@ body {
   outline-offset: 2px;
 }
 /* ── the row ─────────────────────────────────────────────────────────
-   Fixed height, four lines, one content edge: line 0 state, line 1 title,
-   line 2 facts, line 3 status. The gutter holds the status dot (and the
-   checkbox on hover / in select mode) level with the title; the attention
-   bar is flush to the row's left edge. Nothing on a row may grow it. */
+   The gutter keeps the status dot and checkbox level with the MR title,
+   even when a search adds a ticket line below it. */
 .tui-rows,
 .tui-subgroup-head {
   --gutter-w: 40px;
@@ -400,9 +650,9 @@ body {
   position: relative;
   overflow: hidden;
 }
-/* The row features allowed to grow the row: a note or a sent ask adds its band under
-   line 3 and the row takes whatever that band needs (B10). Everything else
-   still lives inside the fixed four lines. */
+/* Allow the ticket line below the MR title and the note and ask bands
+   below the status to grow the row without clipping its controls. */
+.tui-row[data-ticket-match],
 .tui-row[data-note],
 .tui-row[data-ask] {
   height: auto;
@@ -1670,6 +1920,16 @@ button.tui-status-more-verb:active {
   border-left-color: var(--fill-accent);
   padding-block: 0;
 }
+.tui-row-note[data-editing]:has(.tui-note-conflict) {
+  flex-direction: column;
+  align-items: stretch;
+}
+.tui-note-conflict {
+  color: var(--text-warn-small);
+  font-size: var(--type-meta);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
 .tui-row-note-field {
   flex: 1 1 auto;
   min-width: 0;
@@ -1744,7 +2004,6 @@ button.tui-status-more-verb:active {
 
 /* The row at narrow widths. */
 @media (max-width: 720px) {
-  /* The row keeps its fixed height; only the two elastic spans give way. */
   .tui-branch {
     max-width: 16ch;
   }
@@ -2716,9 +2975,11 @@ button.tui-status-more-verb:active {
 .tui-rows[data-selecting] .tui-stack-rows > .tui-row > .tui-row-pick::after {
   top: calc((var(--pick-h) + var(--check-size)) / 2);
 }
-/* A row carrying a note is taller than --row-h, so its rail segment cannot
+/* Rows with extra lines exceed --row-h, so their rail segments cannot
    be measured from that constant. The row clips, so an overshoot lands on
    the row's own bottom edge exactly. */
+.tui-stack-rows > .tui-row[data-ticket-match] > .tui-row-pick::after,
+.tui-row-nested[data-ticket-match] .tui-row-pick::before,
 .tui-stack-rows > .tui-row[data-note] > .tui-row-pick::after,
 .tui-stack-rows > .tui-row[data-ask] > .tui-row-pick::after,
 .tui-row-nested[data-ask] .tui-row-pick::before,

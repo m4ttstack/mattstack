@@ -71,8 +71,10 @@ export interface PanelOwnProps {
   /** The count badge rendered beside the title. */
   count: number;
   /** The localStorage key the collapsed-titles set is persisted under.
-      Defaults to the kit's own key, not mr-board's legacy one. */
-  storageKey?: string;
+      Omit for the kit default or pass null to keep folds in memory only. */
+  storageKey?: string | null;
+  /** Reset the fold without remounting an already visible body. */
+  foldResetKey?: string;
   children?: ReactNode;
 }
 
@@ -93,6 +95,7 @@ export const Panel = defineComponent<PanelProps_, typeof PANEL_SELECTORS, readon
       lead,
       count,
       storageKey = PANEL_DEFAULT_STORAGE_KEY,
+      foldResetKey,
       children,
       classNames: _classNames,
       styles: _styles,
@@ -108,12 +111,13 @@ export const Panel = defineComponent<PanelProps_, typeof PANEL_SELECTORS, readon
     // synchronous initializer the board never had.
     const [collapsed, setCollapsed] = useState(false);
     useEffect(() => {
-      setCollapsed(readCollapsed(storageKey).has(title));
-    }, [title, storageKey]);
+      setCollapsed(storageKey !== null && readCollapsed(storageKey).has(title));
+    }, [title, storageKey, foldResetKey]);
 
     const toggle = () => {
       const next = !collapsed;
       setCollapsed(next);
+      if (storageKey === null) return;
       const set = readCollapsed(storageKey);
       if (next) set.add(title);
       else set.delete(title);

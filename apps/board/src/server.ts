@@ -482,7 +482,12 @@ import {
   type ReviewState,
   type ReviewStatus,
 } from './review-state.ts';
-import { attachNotes, MAX_NOTE_LEN, readNotes, writeNote } from './row-note.ts';
+import {
+  attachNotes,
+  MAX_NOTE_LEN,
+  readNotes,
+  saveNoteIfCurrent,
+} from './row-note.ts';
 import { daemonOwnerIo, ownMrFacts } from './run-owner-io.ts';
 import {
   attachActiveRuns,
@@ -559,6 +564,8 @@ import {
   type ThreadWriteResult,
   type ThreadWriteSend,
 } from './thread-write.ts';
+import { linkedTicketTitle } from './ticket-title.ts';
+import { extractTicketId } from './ticket.ts';
 import { appendAudit } from './triage/audit.ts';
 import {
   loadPeerAsksAlwaysAllow,
@@ -1273,7 +1280,10 @@ function reopenLane(
  * discussions. Paced (once per ~60s snapshot refresh) and best-effort — a failed
  * fetch keeps the coarse fallback (unresolvedThreads).
  */
-async function enrichReviewerComments(mrs: BoardMR[]): Promise<void> {
+async function enrichReviewerComments(
+  mrs: BoardMR[]
+): Promise<Map<string, string>> {
+  const ticketTitles = new Map<string, string>();
   const roster = new Set(config.members.map(member => member.username));
   for (let i = 0; i < mrs.length; i += FETCH_CONCURRENCY) {
     const chunk = mrs.slice(i, i + FETCH_CONCURRENCY);
@@ -1314,12 +1324,34 @@ async function enrichReviewerComments(mrs: BoardMR[]): Promise<void> {
               config.botUsernames
             );
           }
+          if (m.webUrl) {
+            const title = linkedTicketTitle(
+              detail.discussions,
+              extractTicketId(m.sourceBranch, m.title)
+            );
+            if (title) ticketTitles.set(m.webUrl, title);
+          }
         } catch {
           // Keep the coarse fallback (unresolvedThreads) for this MR.
         }
       })
     );
   }
+  return ticketTitles;
+}
+
+// The snapshot and member caches are shared with tunnel requests. Only
+// project titles onto the local response after all other joins.
+function searchRowsForViewer<T extends { webUrl?: string | null }>(
+  rows: T[],
+  titles: ReadonlyMap<string, string> | undefined,
+  local: boolean
+) {
+  if (!local || !titles?.size) return rows;
+  return rows.map(row => {
+    const ticketTitle = row.webUrl && titles.get(row.webUrl);
+    return ticketTitle ? { ...row, ticketTitle } : row;
+  });
 }
 
 /** This MR's discussions, from the daemon store the snapshot refresh uses. */
@@ -2474,9 +2506,10 @@ const cache = new SnapshotCache(async () => {
     windows,
   } = await fetchTeamMRs(force);
   const mrs = buildBoard(prs, config, undefined, tags, windows);
-  await enrichReviewerComments(mrs);
+  const ticketTitles = await enrichReviewerComments(mrs);
   return {
     mrs,
+    ticketTitles,
     dataSyncedAt,
     scopeUncovered,
     scopeWindowDays,
@@ -2491,7 +2524,7 @@ const cache = new SnapshotCache(async () => {
  * freshness demand: on live-granted repos the store is already event-fresh,
  * so this is a socket read, not an API fetch (spec §6 / review N3).
  */
-async function fetchMemberMRs(username: string): Promise<BoardMR[]> {
+async function fetchMemberMRs(username: string) {
   const out: PullRequest[] = [];
   const tags = new Map<string, string[]>();
   const errors: string[] = [];
@@ -2518,15 +2551,12 @@ async function fetchMemberMRs(username: string): Promise<BoardMR[]> {
   }
   if (errors.length) throw new Error(joinErrors(errors));
   const mrs = buildBoard(out, config, undefined, tags, windows);
-  await enrichReviewerComments(mrs);
-  return mrs;
+  return { mrs, ticketTitles: await enrichReviewerComments(mrs) };
 }
 
-async function readMemberMRs(
-  username: string
-): Promise<{ mrs: BoardMR[]; fetchedAt: number }> {
-  const mrs = await fetchMemberMRs(username);
-  return { mrs, fetchedAt: Date.now() };
+async function readMemberMRs(username: string) {
+  const result = await fetchMemberMRs(username);
+  return { ...result, fetchedAt: Date.now() };
 }
 
 const sharedMemberMRs = memberRead(readMemberMRs);
@@ -2947,13 +2977,25 @@ const httpServer = Bun.serve({
           // The refresh button asks for fresh: it must not get a cached read
           // or a replayed failure, and later polls then share what it read.
           const fresh = new URL(req.url).searchParams.get('fresh') === '1';
-          const { mrs, fetchedAt } = await sharedMemberMRs(u, { fresh });
+          const { mrs, ticketTitles, fetchedAt } = await sharedMemberMRs(u, {
+            fresh,
+          });
           // A scoped refresh replaces that member's rows wholesale on the
           // client, so it carries every join the full snapshot does.
           const { mrs: withOrphans } = await withRowState(mrs);
-          return new Response(JSON.stringify({ mrs: withOrphans, fetchedAt }), {
-            headers: { 'content-type': 'application/json' },
-          });
+          return new Response(
+            JSON.stringify({
+              mrs: searchRowsForViewer(
+                withOrphans,
+                ticketTitles,
+                isLocalRequest(req, server)
+              ),
+              fetchedAt,
+            }),
+            {
+              headers: { 'content-type': 'application/json' },
+            }
+          );
         } catch (err) {
           return new Response(
             `member fetch failed: ${err instanceof Error ? err.message : err}`,
@@ -3046,7 +3088,11 @@ const httpServer = Bun.serve({
                 : snapshot.mrs.filter(mr => mr.author.username === m.username)
                     .length,
             })),
-            mrs: mrsWithOrphans,
+            mrs: searchRowsForViewer(
+              mrsWithOrphans,
+              snapshot.ticketTitles,
+              isLocalRequest(req, server)
+            ),
             queueExtras: buildQueueExtras(gateCache.rows()),
             // Old gate id to the gate that superseded it, so an open sheet
             // follows a re-raised gate onto its successor.
@@ -5339,7 +5385,8 @@ const httpServer = Bun.serve({
         } catch {
           return new Response('invalid json', { status: 400 });
         }
-        const { mrUrl, text } = (body ?? {}) as {
+        const { mrUrl, text, expectedText } = (body ?? {}) as {
+          expectedText?: unknown;
           mrUrl?: unknown;
           text?: unknown;
         };
@@ -5351,7 +5398,13 @@ const httpServer = Bun.serve({
           return new Response(`note longer than ${MAX_NOTE_LEN} characters`, {
             status: 400,
           });
-        const note = writeNote(mrUrl, text);
+        if (expectedText !== undefined && typeof expectedText !== 'string')
+          return new Response('expected a string for expectedText', {
+            status: 400,
+          });
+        const note = saveNoteIfCurrent(mrUrl, text, expectedText);
+        if (note === false)
+          return new Response('note changed', { status: 409 });
         return new Response(
           JSON.stringify({
             ok: true,

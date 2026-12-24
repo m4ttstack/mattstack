@@ -82,6 +82,8 @@ export type BoardMR = MRDashboardProps & {
 };
 
 export interface Snapshot {
+  /** Local search metadata, kept separate from rows shared with other consumers. */
+  ticketTitles?: ReadonlyMap<string, string>;
   mrs: BoardMR[];
   fetchedAt: number;
   /** Set when the latest refresh failed and this data is older than it should be. */

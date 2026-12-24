@@ -39,13 +39,15 @@ export interface ActionResult {
 export async function postAction(
   path: string,
   payload: unknown,
-  fetcher: typeof fetch = fetch
+  fetcher: typeof fetch = fetch,
+  signal?: AbortSignal
 ): Promise<ActionResult> {
   try {
     const r = await fetcher(path, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(payload),
+      ...(signal && { signal }),
     });
     const text = await r.text();
     let body: ActionResult['body'] = null;
@@ -116,10 +118,14 @@ export function setAlwaysAllow(
 /** The board's own snapshot. Deliberately doesn't gate on `r.ok` -- a non-ok
     response with a JSON body still resolves here, matching today's board
     (which never checked status before parsing /data.json). */
-export function getData(fresh = false): Promise<BoardData> {
-  return fetch(fresh ? '/data.json?fresh=1' : '/data.json').then(
-    r => r.json() as Promise<BoardData>
-  );
+export function getData(
+  fresh = false,
+  signal?: AbortSignal
+): Promise<BoardData> {
+  return fetch(
+    fresh ? '/data.json?fresh=1' : '/data.json',
+    signal ? { signal } : undefined
+  ).then(r => r.json() as Promise<BoardData>);
 }
 
 /** A scoped, single-member refresh -- the 15s poll and the "refresh now"
