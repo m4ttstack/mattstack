@@ -625,7 +625,8 @@ export interface WorktreeDisposeData {
   /** `detail` is set only for a refusal whose bare `reason` code can't name
       what a human needs to act on it (the run id and stage for `running-run`). */
   refused: Array<{ tree: string; reason: string; detail?: string }>;
-  recoverable: Array<{ tree: string; path: string; until: string }>;
+  /** `until` is missing when rt could not write what restore needs; the tree is still at `path`. */
+  recoverable: Array<{ tree: string; path: string; until?: string }>;
 }
 export interface WorktreeRestoreData {
   restored: true; path: string; tree: string; readyPending?: true; readySteps?: string[]; submodulesFailed?: string[];
@@ -665,7 +666,7 @@ export interface WorktreeTriageData {
   counts: TriageCounts;
 }
 export type TriageFingerprint = TriageRow["fingerprint"];
-export interface WorktreeTriageDisposeData { disposed: true; trash?: { path: string; keptUntil: string } }
+export interface WorktreeTriageDisposeData { disposed: true; trash?: { path: string; keptUntil?: string } }
 export interface WorktreeTriageDiffFile {
   path: string; status: "modified" | "untracked"; diff: string; truncated: boolean;
   /** Counted over the whole diff, before the 400-line cap. */
@@ -1319,7 +1320,7 @@ export interface Commands extends OwnerCommands, ConsultCommands {
   "worktree:unkeep": { payload: { repoName: string; tree: string }; data: { tree: string } };
   "worktree:push-branch": { payload: { repoName: string; tree: string; fingerprint: TriageFingerprint; commitDirty?: boolean; message?: string }; data: { row: TriageRow } };
   "worktree:triage-diff": { payload: { repoName: string; tree: string }; data: { files: WorktreeTriageDiffFile[]; truncatedFiles?: true } };
-  "worktree:triage-remove": { payload: { repoName: string; tree: string }; data: { removed: true; trash?: { path: string; keptUntil: string } } };
+  "worktree:triage-remove": { payload: { repoName: string; tree: string }; data: { removed: true; trash?: { path: string; keptUntil?: string } } };
   "worktree:stop-holders": { payload: { repoName: string; tree: string }; data: { terminated: Array<{ pid: number; label: string }> } };
   /** Frees a job tree its owner still holds; the dispose that follows keeps every guard. */
   "worktree:release": { payload: { repoName: string; tree: string }; data: { tree: string } };

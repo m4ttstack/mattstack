@@ -178,7 +178,7 @@ export function stoppedSessionNotice(args: {
 }
 
 export type DisposeOutcome =
-  | { disposed: true; trash?: { path: string; keptUntil: string } }
+  | { disposed: true; trash?: { path: string; keptUntil?: string } }
   /** `detail` is set only where the bare `refusal` code can't name what a
       human needs to act on it (the run id and stage for `running-run`); every
       caller that surfaces `refusal` to a person should print `detail` too
@@ -472,7 +472,7 @@ export async function disposeTree(
       // Written before stripTrashDir fires: the manifest is a plain file at
       // the entry's top level, so the two never race over the same path, but
       // a restore reading the entry must always find it there.
-      await writeDisposalManifest(
+      const restorable = await writeDisposalManifest(
         trashed.trashPath,
         {
           name: rec.name,
@@ -488,10 +488,8 @@ export async function disposeTree(
       );
       void stripTrashDir(trashed.trashPath, log);
       await announceStopped(trashed.trashPath);
-      return {
-        disposed: true,
-        trash: { path: trashed.trashPath, keptUntil },
-      };
+      // With no recovery note restore cannot offer it, but the tree is still in the trash.
+      return { disposed: true, trash: restorable ? { path: trashed.trashPath, keptUntil } : { path: trashed.trashPath } };
     }
     void reapTrashDir(trashed.trashPath, log);
   }

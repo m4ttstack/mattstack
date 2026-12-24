@@ -705,6 +705,12 @@ function withSubcommands(node: CommandNode, extra: Record<string, CommandNode>):
   return { ...node, subcommands: { ...node.subcommands, ...extra } };
 }
 
+const CLEANUP_TREE_ARG: CommandArg = { name: "Tree", type: "text", placeholder: "my-tree", hint: "Tree name, as rt worktree triage lists it" };
+const CLEANUP_REPO_ARG: CommandArg = { name: "Repo", flag: "--repo", type: "text", placeholder: "github.com/acme/app", hint: "The repo the tree belongs to; always needed" };
+const CLEANUP_FINGERPRINT_ARG: CommandArg = { name: "Fingerprint", flag: "--fingerprint", type: "text", placeholder: "{\"headSha\":...}", hint: "The row's fingerprint from rt worktree triage --json, unchanged; rt stops if the tree moved since" };
+const CLEANUP_JSON_ARG: CommandArg = { name: "JSON", flag: "--json", type: "boolean", default: false, hint: "Print the raw result as JSON" };
+const CLEANUP_OMIT = { exempt: "run by the worktree-cleanup skill; the panel is the surface for people" };
+
 export const TREE: Record<string, CommandNode> = {
   git: {
     description: "Everyday git shortcuts",
@@ -1434,6 +1440,73 @@ export const TREE: Record<string, CommandNode> = {
           { name: "Repo", flag: "--repo", type: "text", placeholder: "mattstack", hint: "Narrow to this registered repo" },
           { name: "JSON", flag: "--json", type: "boolean", default: false, hint: "Print the raw result as JSON" },
         ],
+      },
+      cleanup: {
+        description: "Sort out worktrees rt will not clean up by itself",
+        subcommands: {
+          diff: {
+            description: "See what a stuck worktree still holds",
+            module: "./commands/worktree-cleanup.ts",
+            fn: "cleanupDiff",
+            omitBehavior: CLEANUP_OMIT,
+            args: [
+              CLEANUP_TREE_ARG,
+              CLEANUP_REPO_ARG,
+              CLEANUP_JSON_ARG,
+            ],
+          },
+          dispose: {
+            description: "Clean up a stuck worktree",
+            module: "./commands/worktree-cleanup.ts",
+            fn: "cleanupDispose",
+            omitBehavior: CLEANUP_OMIT,
+            args: [
+              CLEANUP_TREE_ARG,
+              CLEANUP_REPO_ARG,
+              CLEANUP_FINGERPRINT_ARG,
+              { name: "Discard files", flag: "--discard-files", type: "boolean", default: false, hint: "Agree to drop the tree's uncommitted files" },
+              { name: "Drop only copy", flag: "--drop-only-copy", type: "boolean", default: false, hint: "Agree to drop commits that exist nowhere else; add --discard-files too if the tree also has uncommitted files" },
+              CLEANUP_JSON_ARG,
+            ],
+          },
+          keep: {
+            description: "Keep a worktree off the cleanup list",
+            module: "./commands/worktree-cleanup.ts",
+            fn: "cleanupKeep",
+            omitBehavior: CLEANUP_OMIT,
+            args: [
+              CLEANUP_TREE_ARG,
+              CLEANUP_REPO_ARG,
+              CLEANUP_FINGERPRINT_ARG,
+              CLEANUP_JSON_ARG,
+            ],
+          },
+          push: {
+            description: "Push a worktree's branch so its work is safe",
+            module: "./commands/worktree-cleanup.ts",
+            fn: "cleanupPush",
+            omitBehavior: CLEANUP_OMIT,
+            args: [
+              CLEANUP_TREE_ARG,
+              CLEANUP_REPO_ARG,
+              CLEANUP_FINGERPRINT_ARG,
+              { name: "Commit files", flag: "--commit-files", type: "boolean", default: false, hint: "Commit the tree's uncommitted files first" },
+              { name: "Message", flag: "--message", type: "text", placeholder: "save the draft", hint: "Commit message, used with --commit-files" },
+              CLEANUP_JSON_ARG,
+            ],
+          },
+          remove: {
+            description: "Remove a worktree whose folder is broken",
+            module: "./commands/worktree-cleanup.ts",
+            fn: "cleanupRemove",
+            omitBehavior: CLEANUP_OMIT,
+            args: [
+              CLEANUP_TREE_ARG,
+              CLEANUP_REPO_ARG,
+              CLEANUP_JSON_ARG,
+            ],
+          },
+        },
       },
       freshen: {
         description: "Bring spare worktrees up to date with main",
