@@ -174,6 +174,11 @@ test('a partial follow-up reroutes the complete original assessment on replaceme
   const second = { consultationId: follow.data.consultationId };
   const changed = signIn({ sessionId: 'c' }, db)!;
   setOwner(key, changed, 1, db);
+  const retry = await h['consult:begin']({
+    caller,
+    input: { ...input, rows: input.rows.slice(0, 1), parent: ref.consultationId },
+  });
+  expect(retry.ok).toBe(false);
   expect((await h['consult:open']({ caller: recipient, input: second })).ok).toBe(false);
   await service.sweep();
   await service.sweep();

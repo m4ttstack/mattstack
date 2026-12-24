@@ -25,7 +25,7 @@ export function ownerEntry(choices: Owner[], owner: Owner | null): MenuEntry {
   const options = choices
     .filter(c => c.handle !== owner?.handle)
     .map(c => ({ value: c.handle, label: c.name, hint: c.handle }));
-  if (owner) options.push({ value: 'clear', label: 'Clear owner', hint: '' });
+  if (owner) options.push({ value: ':clear', label: 'Clear owner', hint: '' });
   return {
     key: 'mr-owner',
     label: owner ? joinBullet(['Owner', owner.name]) : 'Assign owner',
@@ -98,7 +98,7 @@ function RowMenu({
       onClose={onClose}
       onRun={async (key, opts) => {
         if (key === 'mr-owner' && opts.pick) {
-          onOwner?.(mrx, opts.pick === 'clear' ? null : opts.pick);
+          onOwner?.(mrx, opts.pick === ':clear' ? null : opts.pick);
           return;
         }
         const action = actions.find(a => a.key === key);

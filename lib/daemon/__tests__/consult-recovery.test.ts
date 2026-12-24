@@ -27,6 +27,26 @@ test('two MRs share one recovery, then a live sign-out prevents another launch',
   expect(launches).toEqual(['bound']);
   db.close();
 });
+test('a live sign-out during launch cannot be reversed by recovery', async () => {
+  const db = openStateDb(':memory:');
+  const owner = signIn({ sessionId: 'owner' }, db)!;
+  let live = false;
+  const recover = ownerRecovery(db, {
+    probe: async () => (live ? 'live' : 'closed'),
+    launch: async id => {
+      signOut(id, Date.now(), db);
+      live = true;
+    },
+    restore: async () => {
+      throw Error('unexpected restore');
+    },
+  });
+  await expect(
+    recover({ handle: owner.handle, repo: 'remote:x', valid: () => true, mark: () => {} })
+  ).rejects.toThrow('owner_signed_out');
+  db.close();
+});
+
 test('a failed probe never launches and a restart never repeats a recorded launch', async () => {
   const db = openStateDb(':memory:');
   const owner = signIn({ sessionId: 'bound' }, db)!;

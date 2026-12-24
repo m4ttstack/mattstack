@@ -152,7 +152,10 @@ export function ownerRecovery(db: Database, io: Transport) {
       while (valid()) {
         if ((await io.probe(id)) === 'live') {
           if (!valid()) throw Error('identity_mismatch');
-          if (!signed()) await io.restore(id, r.handle);
+          if (!signed()) {
+            if (presenceForSession(id, db)) throw Error('owner_signed_out');
+            await io.restore(id, r.handle);
+          }
           return;
         }
         if (now() - at >= 60_000) throw Error('resume_failed');

@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import type { Database } from 'bun:sqlite';
 
 import type { Assessment, ConsultResult, OwnerReply } from '../../../packages/rt-client/src/mr-consult.ts';
@@ -16,12 +17,12 @@ interface Effects {
   changed: () => void;
 }
 
-export function validateAssessment(a: Response, input: Assessment) {
+export function validateAssessment(a: Response, input: Assessment, history: (id: string) => Request) {
   if (!a.scope || a.scope.revision !== input.revision) throw Error('Read the current response scope first');
   const ids = new Set(a.scope.threads.map(t => t.id));
-  const prior = a.request;
+  const current = a.request;
   if (input.parent) {
-    if (prior?.input.parent === input.parent && prior.input.revision === input.revision) return;
+    const prior = current?.input.parent === input.parent ? history(input.parent) : current;
     if (
       !prior ||
       prior.result.consultationId !== input.parent ||
@@ -102,14 +103,18 @@ export function exchange(db: Database, store: AttemptStore, effects: Effects) {
     const a = store.active(input.responseId, sessionId);
     const { owner, version } = readOwner(a.key, db);
     const prior = a.request;
-    validateAssessment(a, input);
+    validateAssessment(a, input, history);
+    if (input.parent && prior?.version !== version) throw Error('Owner changed during follow-up');
     if (
       prior &&
       prior.version === version &&
       prior.input.revision === input.revision &&
       (prior.input.parent === input.parent || !input.parent)
     ) {
-      return !input.parent && prior.input.parent ? history(prior.input.parent).result : prior.result;
+      const saved = !input.parent && prior.input.parent ? history(prior.input.parent) : prior;
+      if (!isDeepStrictEqual(saved.input.rows, input.rows))
+        throw Error('Assessment changed. Capture a new round before consulting again.');
+      return saved.result;
     }
     const consultationId = crypto.randomUUID();
     const base = { consultationId, owner: owner?.name };

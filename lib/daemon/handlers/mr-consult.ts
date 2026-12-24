@@ -7,7 +7,6 @@ import type {
   ConsultCommands,
   ConsultFailure,
   ConsultResult,
-  Registration,
   ReviewScope,
 } from '../../../packages/rt-client/src/mr-consult.ts';
 import { consultSchemas } from '../../consult-schema.ts';
@@ -95,7 +94,7 @@ export function consultHandlers(
   async function begin(input: Assessment, caller: Caller) {
     if (!caller?.sessionId) throw Error('Missing session');
     const a = store.active(input.responseId, caller.sessionId);
-    validateAssessment(a, input);
+    validateAssessment(a, input, ex.history);
     const live = await readScope(a, a.round!);
     const current = store.active(input.responseId, caller.sessionId);
     const mismatch = stale(current, live, current.request?.result.consultationId ?? crypto.randomUUID());
@@ -229,7 +228,7 @@ export function consultHandlers(
     );
   }
   const handlers = {
-    'consult:register': command((r: Registration) => store.register(r)),
+    'consult:register': command((r: Payload<'consult:register'>) => store.register(r)),
     'consult:retire': command(({ responseId }: Payload<'consult:retire'>) => store.retire(responseId)),
     'consult:project': command(({ keys }: Payload<'consult:project'>) => keys.map(store.project)),
     'consult:scope': command(async ({ responseId, round }: Payload<'consult:scope'>) => {

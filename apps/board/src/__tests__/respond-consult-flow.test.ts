@@ -11,6 +11,9 @@ test('Board assessments consult after the independent verdict and before fitting
   expect(graph).toMatch(/draft_verdict_table --> board_assessment/);
   expect(graph).toMatch(/board_assessment -->\|yes\| consult_owner/);
   expect(graph).toMatch(/board_assessment -->\|no\| build_plan_open/);
+  expect(read('apps/board/skills/respond/implement.md')).toContain(
+    'For launches with `--response-id`, capture a new scope'
+  );
   const wrapper = read('apps/board/skills/respond/triage.md');
   expect(wrapper).toContain('consult_with_owner');
   expect(wrapper).toMatch(

@@ -157,8 +157,8 @@ Gate 2 opens, the report holds what will post, never the earlier draft.
 
 ### Ask the domain skill to revise at round n+1
 
-Capture a new scope with this response ID at round n+1 before dispatch.
-Pass the new revision to the skill. Recording an answer, implementing
+For launches with `--response-id`, capture a new scope at round n+1 before
+dispatch and pass the new revision to the skill. Recording an answer, implementing
 fixes and preparing Gate 2 never start a consultation.
 
 If a rule in the domain skill asks for a move this graph marks STOP, take the off-script edge instead.
