@@ -94,6 +94,15 @@ describe('agentStatusTopic', () => {
 });
 
 describe('parseAgentStatusPayload', () => {
+  test('respond signals retain the launch id even when delivered after the next launch', () => {
+    const payload: AgentStatusPayload = {
+      ...full,
+      kind: 'respond',
+      responseId: 'a',
+    };
+    expect(parseAgentStatusPayload(payload)).toEqual(payload);
+    expect(parseAgentStatusPayload({ ...payload, responseId: 42 })).toBeNull();
+  });
   const full: AgentStatusPayload = {
     mrUrl: 'https://gitlab.com/acme/webapp/-/merge_requests/4821',
     iid: 4821,

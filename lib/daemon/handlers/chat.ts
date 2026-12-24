@@ -4,6 +4,7 @@
  * lib/state/presence-store.ts / dm-store.ts) owns every rule.
  */
 
+import { createHash } from "node:crypto";
 import type { Database } from "bun:sqlite";
 import {
   beginHandoff,
@@ -289,10 +290,17 @@ async function deliverPost(
   const items = others.map((m) => ({ room: msg.room, dm: msg.dm, handle: m.handle, name: m.name, body: m.body, id: m.id }));
   const hintSenders = items.map((m) => ({ ...m, passedOn: resolveHandle(m.handle, db) !== m.handle }));
   const content = wrapCrossSession(deliveryLabel(items), `${renderDeliveries(items)}\n${replySteer(hintSenders)}`);
-  let result = await deps.deliver(binding.socketPath, content);
+  // Keep a retried batch identifiable across a crash before markDelivered.
+  // Include the recipient so two members of a room get distinct frame IDs.
+  const bytes = createHash("sha256").update(JSON.stringify([recipient, msg.room, items.map(m => m.id)])).digest();
+  bytes[6] = (bytes[6]! & 0x0f) | 0x80;
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+  const deliveryId = [bytes.subarray(0, 4), bytes.subarray(4, 6), bytes.subarray(6, 8), bytes.subarray(8, 10), bytes.subarray(10, 16)]
+    .map(chunk => chunk.toString("hex")).join("-");
+  let result = await deps.deliver(binding.socketPath, content, { deliveryId });
   if (!result.ok) {
     await Bun.sleep(retryDelayMs);
-    result = await deps.deliver(binding.socketPath, content);
+    result = await deps.deliver(binding.socketPath, content, { deliveryId });
   }
   if (!result.ok) {
     // The error STRING (e.g. "timeout" vs a connect errno), not just a
@@ -338,7 +346,7 @@ function previewBody(body: string): string {
   return flat.length > ACK_BODY_PREVIEW ? `${flat.slice(0, ACK_BODY_PREVIEW)}...` : flat;
 }
 
-function deliverAck(
+export function deliverAck(
   db: Database,
   deps: InboxDeps,
   log: Logger,
@@ -408,7 +416,7 @@ function serializeDelivery<T>(chains: Map<string, Promise<void>>, key: string, t
   return result;
 }
 
-function deliverSerialized(
+export function deliverSerialized(
   chains: Map<string, Promise<void>>,
   db: Database,
   deps: InboxDeps,

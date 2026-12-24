@@ -6,6 +6,7 @@ order: 11
 
 | Thought | Reality |
 |---|---|
+| "The owner acknowledged, so I can open the gate" | An acknowledgment starts review. Wait for the typed result. |
 | "I wrote this, I can tell if the reviewer is right" | That is the author bias. Dispatch the fresh-context adjudication. |
 | "It's a small comment, I'll just judge it here" | Small own-code judgments are the peak of the bias. Dispatch it. |
 | "I'll run self-review at the end as the check" | Too late. The fresh context adjudicates the comments; it is not a gut-check after. |

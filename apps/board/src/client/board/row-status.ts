@@ -21,6 +21,7 @@ import type {
   DraftInfo,
   ReviewStatus,
 } from '../types.ts';
+import { joinBullet } from './bullet.ts';
 import {
   activeReviewers,
   ago,
@@ -82,6 +83,7 @@ export interface Candidate {
   source?: CandidateSource;
   detail?: string;
   spin?: boolean | 'cloud';
+  consulting?: true;
   /** Ranks the line as this tone instead of its own: a peer's live review
       of the author's MR leads the row while reading quiet. */
   rankAs?: Tone;
@@ -714,6 +716,31 @@ function respondLine(
       ...working('response resuming…', 'resuming'),
       detail: who ? 'resuming' : undefined,
     };
+  const consult = mr.consult;
+  const result = consult?.result;
+  if (
+    RESPOND_ACTIVE.has(r.status) &&
+    r.responseId &&
+    r.responseId === consult?.responseId &&
+    result?.status === 'waiting' &&
+    result.owner
+  ) {
+    const owner = result.owner;
+    const progress =
+      result.phase === 'acknowledged'
+        ? owner + ' acknowledged'
+        : result.phase === 'resuming'
+          ? 'Resuming ' + owner
+          : 'Waiting for ' + owner;
+    return {
+      tone: 'work',
+      word: 'consulting with owner…',
+      consulting: true,
+      spin: true,
+      detail: joinBullet([progress, who && 'responding to ' + who]),
+      verbs: [{ kind: 'focus', label: 'focus', domain: 'respond' }],
+    };
+  }
   switch (r.status) {
     case 'queued':
       return {

@@ -32,6 +32,7 @@ export interface ResumableState {
     to it (see `buildResumers`). A kind with no record here has no board
     resume wiring at all (see `ResumeParkedGateIo.resumers`). */
 export interface KindResumeIo {
+  beforeResume?(mrUrl: string, gateId: string): Promise<void>;
   readState(mrUrl: string): ResumableState | undefined;
   writeState(
     path: string,
@@ -171,6 +172,16 @@ export async function resumeParkedGate(
   // "resuming" until the pane's own first status write moves updatedAt past.
   const now = (io.now ?? Date.now)();
   let result;
+  try {
+    await kindIo.beforeResume?.(gate.mrUrl, gate.gateId);
+  } catch (err) {
+    const message = `Approved gate ${gate.gateId} pending until the next retry. ${err instanceof Error ? err.message : err}`;
+    io.notify(message);
+    const state = kindIo.readState(gate.mrUrl);
+    if (state?.gateId === gate.gateId && state.status === 'error')
+      kindIo.writeState(statePath, { status: state.status, message });
+    return false;
+  }
   try {
     result = await io.resumeAgentPane({
       agentId: gate.agentId,

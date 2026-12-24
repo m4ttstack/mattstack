@@ -11,6 +11,9 @@ import type { Handler, HandlerContext, HandlerMap, TypedHandlers } from "./handl
 import { createCacheHandlers }     from "./handlers/cache.ts";
 import { createHooksHandlers }     from "./handlers/hooks.ts";
 import { createStatusHandlers }    from "./handlers/status.ts";
+import { attemptStore } from "../state/mr-consult.ts";
+import { consultHandlers } from "./handlers/mr-consult.ts";
+import { callerResolver, ownerHandlers } from "./handlers/mr-owner.ts";
 import { createMRHandlers }        from "./handlers/mr.ts";
 import { createWorktreeHandlers, type WorktreeHandlerOpts } from "./handlers/worktree.ts";
 import { createWorktreeTriageHandlers } from "./handlers/worktree-triage.ts";
@@ -128,6 +131,7 @@ export function buildRoutedHandlers(opts: {
   /** Gates store backing gate:* (BOARD-20/21). */
   gatesStore: GatesStore;
   /** Hands the daemon the Slack support deps the router built, so its own sweeps can open a `slack-open` gate, which no public verb may. */
+  onConsultSweep?: (sweep:()=>Promise<void>)=>void;
   onSlackOpenDeps?: (deps: SlackOpenDeps) => void;
   /** Hands the daemon the support service, so its sweeps tick it and its shutdown stops its relay loops. */
   onSupport?: (service: SupportService) => void;
@@ -208,6 +212,7 @@ export function buildRoutedHandlers(opts: {
   const chatHandlers = createChatHandlers({
     db: opts.stateDb, emitEvent, repoIndex: ctx.repoIndex, log: ctx.log, deliveryChains: opts.chatDeliveryChains,
   });
+  const ensureCaller = callerResolver(opts.stateDb, chatHandlers["chat:sign-in"]);
   const paneHandlers = createPaneHandlers({
     db: opts.stateDb, repoIndex: ctx.repoIndex, bg: opts.bgService, log: ctx.log,
     herdStore: opts.herdStore, gatesStore: opts.gatesStore,
@@ -280,6 +285,14 @@ export function buildRoutedHandlers(opts: {
   });
   opts.onSupport?.(support);
   const { openSlackGate, ...gateHandlers } = createGateHandlers(opts.gatesStore, opts.eventsBus, broadcast, {
+    planScopeCurrent: id => consult.planScopeCurrent(id),
+    currentResponse: (id, subject, kind, consultationId) => {
+      try {
+        return attemptStore(opts.stateDb).acceptsGate(id, subject, kind, consultationId);
+      } catch {
+        return false;
+      }
+    },
     slackOpenAnswered: (row) => answerSlackOpen(slackOpen, row, support.answerGate),
     push: opts.gatePush,
     log: ctx.log,
@@ -341,6 +354,15 @@ export function buildRoutedHandlers(opts: {
     claims: opts.bgClaims,
     lifecycle: opts.herdLifecycle,
   });
+  const mr = createMRHandlers({ repoIndex: ctx.repoIndex, cache: ctx.cache, log: ctx.log }, broadcast);
+  const discussions = createDiscussionHandlers({ repoIndex: ctx.repoIndex, cache: ctx.cache }, broadcast);
+  const inbox=createInboxHandlers();
+  const consult=consultHandlers(opts.stateDb, mr["mr:get"], discussions["discussions:refresh"], {
+    ensureCaller, emitEvent, log:ctx.log, chains:opts.chatDeliveryChains??new Map(),
+    "agent:adopt":agentHandlers["agent:adopt"],"agent:resume":agentHandlers["agent:resume"],
+    "chat:sign-in":chatHandlers["chat:sign-in"],...inbox,
+  });
+  opts.onConsultSweep?.(consult.sweep);
   const handlers: TypedHandlers & HandlerMap = {
     ...createCacheHandlers({ cache: ctx.cache, refreshCache: ctx.refreshCache }),
     ...createHooksHandlers({
@@ -353,11 +375,12 @@ export function buildRoutedHandlers(opts: {
       repoIndex: ctx.repoIndex, watchedConfigs: ctx.watchedConfigs, cache: ctx.cache, portCacheRef: ctx.portCacheRef,
       refreshStatusRef: ctx.refreshStatusRef, log: ctx.log, setLogLevel: ctx.setLogLevel, getLogLevel: ctx.getLogLevel,
     }),
-    ...createMRHandlers({ repoIndex: ctx.repoIndex, cache: ctx.cache, log: ctx.log }, broadcast),
+    ...mr,
+    ...consult.handlers,
     ...worktreeHandlers,
     "worktree:sync": worktreeSync,
     ...worktreeTriageHandlers,
-    ...createDiscussionHandlers({ repoIndex: ctx.repoIndex, cache: ctx.cache }, broadcast),
+    ...discussions,
     ...createMrUploadHandlers({ repoIndex: ctx.repoIndex, log: ctx.log }),
     ...createSystemProcessHandlers(systemProcessScanner, { portCacheRef: ctx.portCacheRef, cache: ctx.cache }),
     ...createSdmHandlers({ log: ctx.log }),
@@ -383,6 +406,7 @@ export function buildRoutedHandlers(opts: {
     ...herdHandlers,
     ...bgHandlers,
     ...chatHandlers,
+    ...ownerHandlers(opts.stateDb, ensureCaller, (topic,data)=>{emitEvent(topic,data); void consult.sweep();}),
     ...createSlackChatHandlers({ db: opts.stateDb, emitEvent, log: ctx.log, open: slackOpen, milestones: slackOpen.milestones }),
     ...support.handlers,
     ...createSealedTextHandlers({ sealedText }),
@@ -398,7 +422,7 @@ export function buildRoutedHandlers(opts: {
     ...createOrgHandlers({ ...opts.repos, emitEvent, teamSnapshots: opts.teamSnapshots }),
     ...createGitStatusHandlers({ store: opts.gitBadges, sweep: opts.gitStatusSweep }),
     ...createHerdrHandlers({ start: startHerdr }),
-    ...createInboxHandlers(),
+    ...inbox,
     ...createBusyHandlers(opts.busy ?? { tracker: createBusyTracker(), pendingReady: pendingReadyCount, creating: () => false }),
 
     // Applies repo-tracking edits immediately (rt daemon track <repo>

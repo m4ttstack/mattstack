@@ -399,6 +399,39 @@ describe('resumeParkedGate', () => {
     expect(reviewCalls.writeState.length).toBe(0);
   });
 
+  test('a refused reactivation tells the operator the answered gate will retry', async () => {
+    const responder = makeKindIo({
+      wrapper: 'respond',
+      workspaceLabel: 'responds',
+      resumedStatus: 'implementing',
+      filePath: respondFilePath,
+      states: new Map([
+        [MR_URL, baseReview({ status: 'error', gateId: GATE_ID })],
+      ]),
+    });
+    const { io, calls } = fakeResumeIo({
+      'respond-plan': {
+        ...responder.io,
+        beforeResume: async () => {
+          throw Error('registration unavailable');
+        },
+      },
+    });
+    expect(
+      await resumeParkedGate(
+        baseGate({ kind: 'respond-plan', agentId: 'r' }),
+        io,
+        noSkillLookup
+      )
+    ).toBe(false);
+    expect(calls.notify[0]).toContain('pending until the next retry');
+    expect(responder.calls.writeState[0]?.patch).toMatchObject({
+      status: 'error',
+      message: calls.notify[0],
+    });
+    expect(calls.resumeAgentPane).toHaveLength(0);
+  });
+
   test('missing agentId notifies instead of resuming, and does not throw', async () => {
     const states = new Map([[MR_URL, baseReview()]]);
     const { io: reviewIo } = makeKindIo({

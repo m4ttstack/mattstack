@@ -2116,3 +2116,11 @@ test("the status card names the forge's noun: mr status on GitLab, pr status on 
   } as BoardMRWithReview);
   expect(title()).toBe('pr status');
 });
+test('the owner summary belongs only to the plan gate', async () => {
+  const summary = 'Owner • Remy • 1 disagreement';
+  const mr = { ...MR, ownerLines: { 'g-plan': summary, 'g-post': summary } };
+  await render(planGate(), mr);
+  expect(container.textContent).toContain(summary);
+  await render(postGate(), mr);
+  expect(container.textContent).not.toContain(summary);
+});

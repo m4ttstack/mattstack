@@ -100,7 +100,8 @@ test("deliverToInbox writes exactly one msgV:1 user frame line", async () => {
   const path = join(mkdtempSync(join(tmpdir(), "inbox-")), "s.sock");
   const lines: string[] = [];
   const server = Bun.listen({ unix: path, socket: { data(_s, d) { lines.push(d.toString()); } } });
-  const res = await deliverToInbox(path, "[#general] max: hello");
+  const deliveryId=crypto.randomUUID();
+  const res = await deliverToInbox(path, "[#general] max: hello",{deliveryId});
   await Bun.sleep(30);
   server.stop(true);
   expect(res.ok).toBe(true);
@@ -109,7 +110,7 @@ test("deliverToInbox writes exactly one msgV:1 user frame line", async () => {
   expect(frame.type).toBe("user");
   expect(frame.priority).toBe("next");
   expect(frame.message).toEqual({ role: "user", content: "[#general] max: hello" });
-  expect(typeof frame.msg_id).toBe("string");
+  expect(frame.msg_id).toBe(deliveryId);
 });
 
 test("deliverToInbox reports failure on a dead socket", async () => {

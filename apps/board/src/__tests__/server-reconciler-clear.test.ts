@@ -59,6 +59,8 @@ const rtDaemon = Bun.serve({
     const body =
       req.method === 'POST' ? await req.json().catch(() => null) : null;
     seen.push({ cmd, body });
+    if (cmd === 'consult:retire')
+      return Response.json({ ok: true, data: true });
     if (cmd === 'reconciler:clear') {
       if (clearOutcome === 'fail')
         return new Response(
@@ -169,7 +171,13 @@ test('successful endpoint clear settles review and respond lanes without peering
   );
   writeRespondState(
     respondHandle,
-    { mrUrl: MR, iid: 77, status: 'drafting', agentId: 'agent-77' },
+    {
+      mrUrl: MR,
+      iid: 77,
+      status: 'drafting',
+      agentId: 'agent-77',
+      responseId: 'run-77',
+    },
     1000,
     db
   );
@@ -178,11 +186,17 @@ test('successful endpoint clear settles review and respond lanes without peering
     expect((await clear({ agentId: 'agent-77' })).status).toBe(502);
     expect(readReviewStates(db).get(MR)?.status).toBe('queued');
     expect(readRespondStates(db).get(MR)?.status).toBe('drafting');
+    expect(seen.some(s => s.cmd === 'consult:retire')).toBe(false);
     expect(readOutbox(db)).toEqual([]);
   } finally {
     clearOutcome = 'ok';
   }
   expect((await clear({ agentId: 'agent-77' })).status).toBe(200);
+  for (let i = 0; i < 100 && !seen.some(s => s.cmd === 'consult:retire'); i++)
+    await Bun.sleep(10);
+  expect(seen.find(s => s.cmd === 'consult:retire')?.body).toEqual({
+    responseId: 'run-77',
+  });
   expect(readReviewStates(db).get(MR)).toMatchObject({
     status: 'error',
     message: 'pane closed',

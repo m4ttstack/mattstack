@@ -744,7 +744,8 @@ export interface RepoStatusRow {
   error: string | null;
 }
 
-export interface Commands {
+import type { OwnerCommands, ConsultCommands } from "./mr-consult.ts";
+export interface Commands extends OwnerCommands, ConsultCommands {
   "project-mrs:read": { payload: { repoName: string; maxAgeMs?: number; demand?: DemandDecl }; data: ProjectMRsData };
   "discussions:read": { payload: { repoName: string; iid: number }; data: DiscussionsData };
   "mr:by-branch": { payload: { repoName: string; branches: string[] }; data: MrByBranchData };
@@ -1337,7 +1338,7 @@ export interface Commands {
 
   // ─── inbox (push a frame into one Claude session) ────────────────────────
   /** Rings one session's inbox with a framed message; never types into a pane. */
-  "inbox:ring": { payload: { session: string; label: string; text: string }; data: { delivered: boolean; reason?: "no-session" | "failed" } };
+  "inbox:ring": { payload: { session: string; label: string; text: string; deliveryId?: string }; data: { delivered: boolean; reason?: "no-session" | "failed" } };
   /** Whether a live session's inbox accepts a connection; `name` only when the user chose it. */
   "inbox:probe": { payload: { session: string }; data: { reachable: boolean; name?: string } };
 }
@@ -1456,6 +1457,9 @@ export const COMMAND_NAMES: readonly CommandName[] = [
   "mr:note-update",
   "mr:review-submit",
   "mr:action",
+  "consult:begin", "consult:open", "consult:reply",
+  "consult:register", "consult:retire", "consult:scope", "consult:project",
+  "mr-owner:get", "mr-owner:claim", "mr-owner:set",
   "mr:create",
   "mr:update",
   "mr:upload",

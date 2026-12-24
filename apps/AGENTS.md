@@ -42,6 +42,9 @@ it precedes the numbered kit contract sections.
    `apps/<name>/AGENTS.md` points back here and carries that app's
    specifics.
 
+For inline text separators, use the bullet (`•`, U+2022) with a space on
+each side. See [Type in the UI authoring guide](../docs/apps/ui-authoring.md#type).
+
 ### Repository layout
 
 `packages/{ui,server,tokyo,tui-kit,tokens,gate-kit}` and

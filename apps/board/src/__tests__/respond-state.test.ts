@@ -15,7 +15,7 @@ import {
   respondResumeDispatchFields,
   writeRespondState,
 } from '../respond-state.ts';
-import { setReportByHandle } from '../state/agent-states.ts';
+import { setReportByHandle, updateByHandle } from '../state/agent-states.ts';
 import { openStateDb } from '../state/db.ts';
 
 let dir: string;
@@ -29,6 +29,32 @@ afterEach(() => {
 });
 
 const URL_A = 'https://gitlab.com/acme/webapp/-/merge_requests/4821';
+
+test('status from an old pane cannot finish the replacement response', () => {
+  const path = respondFilePath(URL_A);
+  writeRespondState(
+    path,
+    {
+      mrUrl: URL_A,
+      iid: 4821,
+      status: 'triaging',
+      responseId: 'fresh',
+      gateId: 'old-gate',
+    },
+    1000,
+    db
+  );
+  for (const responseId of ['old', undefined])
+    expect(
+      updateByHandle(path, { status: 'done' }, 2000, db, { responseId })
+    ).toBeNull();
+  expect(
+    updateByHandle(path, { gateId: null, round: 2 }, 3000, db, {
+      responseId: 'fresh',
+    })
+  ).toMatchObject({ status: 'triaging', round: 2 });
+  expect(readRespondStates(db).get(URL_A)?.gateId).toBeUndefined();
+});
 
 describe('writeRespondState boardTabId', () => {
   test('the launch write keeps the board tab, and a launch with none clears it', () => {

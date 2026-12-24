@@ -5,6 +5,11 @@ status contract and the shared sections the sections here name in quotes
 ("Off-script step", "Gate 1 and Gate 2 shapes", "Reading answers", "Reply
 overrides", "Counts and the badge"); "Gate step" is in `gate-step.md`.
 
+For a new assessment carrying `--response-id`, capture scope before
+delegation or generic adjudication as described in triage. On resuming a
+pending consultation recover by its ID. On resuming an answered gate,
+record its original rows without consulting again.
+
 The first acts of every launch: the status the entry implies, the domain skill,
 the writing style on the generic path, and on a parked-gate resume the recorded
 answer, the Posted already read, the join to `--report`, and for an escalation
@@ -110,7 +115,7 @@ digraph respond_launch_and_resume {
     "Which stage raised the escalation (respond)?" -> "<status-bin> respond-status <state> drafting (resumed escalation)" [label="a posting origin, or the Posted already read"];
     "<status-bin> respond-status <state> triaging (resumed escalation)" -> "Read <--report> (resumed respond)";
     "<status-bin> respond-status <state> drafting (resumed escalation)" -> "Read <--report> (resumed respond)";
-    "Resumed wait result (respond)?" -> "Resumed gate gone: continue at Respond gate gone" [label="closed, not found, or no gate open"];
+    "Resumed wait result (respond)?" -> "Resumed gate gone: continue at Respond gate gone" [label="closed, not found, no gate open, Superseded response or Superseded response gate"];
     "Resumed wait result (respond)?" -> "Resumed wait failures = 3 (respond)?" [label="any other failure"];
     "Resumed wait failures = 3 (respond)?" -> "<status-bin> gate wait <state> (resumed respond gate)" [label="no: wait again"];
     "Resumed wait failures = 3 (respond)?" -> "Launch error: continue at the error write" [label="yes"];

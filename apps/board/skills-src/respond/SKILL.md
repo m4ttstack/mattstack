@@ -33,6 +33,7 @@ board injects it:
 | `--skill-path <path>` | absolute path to that skill's SKILL.md, when the board already resolved it (optional; see "Resolving the domain skill") |
 | `--resumed-gate <gateId>` | this invocation is a parked-gate resume, not a fresh run (optional; see "Resumed entry" in `launch.md`) |
 | `--resumed-gate-kind <kind>` | the `kind` of the gate `--resumed-gate` names (`respond-plan`, `respond-post` or `respond-escalation`). Present exactly when `--resumed-gate` is, and the only way to learn it: `--state` is an opaque handle and `gate wait` returns only the answer. |
+| `--response-id <id>` | Board's reference for this launch. Keep it on resume. An older launch without one follows the existing gate flow. |
 | `--round <n>` | the round to delegate at, carried over from an earlier pane on this MR (recorded by the `--round` flag on `<status-bin> respond-status <state> drafting --round <n>`; see "Recover the round from --round (absent: 1)" in `launch.md`). Present on a parked-gate resume when a prior pane got as far as recording one, or on a fresh run when the board found a prior recorded round for this MR (a new run responding to a further round of review); absent means round 1, either because this is the MR's first round or because no earlier pane recorded a round. On a fresh run that also carries `--person`, `<n>` is the board's count of responses to that person on this MR, and this pane's `drafting --round` still counts on from it, one per `revise`. |
 | `--person <username>` | the one person whose feedback this run answers: the resolvable threads they started and their Overview comments. Absent means every unresolved human thread (a pane launched by an older board). |
 
@@ -42,6 +43,16 @@ Write status **only** by running the injected `--status-bin`:
 <status-bin> respond-status <state> <status> [message]
 <status-bin> respond-status <state> done <message> --posted <n> --threads <n> [--held <n>]
 ```
+
+When launched with `--response-id <id>`, append `--response-id <id>` to
+**every status write** above and throughout the graphs, including done,
+error and resumed gates. Append the same flag to **every gate command**
+(open, wait, answer and open-gate.sh after the open file), including all
+off-script and background calls. The separate scope and consulted commands take
+the ID positionally. On `Superseded response` say why and take Gone without
+further writes. On `Consultation changed` return to triage at the same
+round for a fresh scope, adjudication and consultation. Neither refusal
+takes the daemon outage path.
 
 The board tracks five in-flight statuses; emit each as you cross the milestone:
 
@@ -343,8 +354,8 @@ either gate: `gate-ctx.sh fit` output whose `.questions` already have the
 shape below, each thread's structured context on its question (and, for
 Gate 1, the planned fix on its `fix` option). That file IS the gate: open
 it with `open-gate.sh` and the gate's kind, never re-ordered, trimmed or
-hand-edited. Two cases refit it from the source beside it instead
-("Gate context"): triage dropped a row from it, or `--person` is set and
+hand-edited. Refit from its source ("Gate context") if consultation
+changed any verdict, action, reasoning or draft, triage dropped a row, or `--person` is set and
 the source's gate `reviewer` is someone else. The script prints the same JSON line as `gate
 open` and exits with its status. The gate stores every context whole; the
 file's `pane` key is the prose the pane form shows, already fitted to the
@@ -364,7 +375,9 @@ there as `<dir>/respond-plan.source.json` (Gate 1) or
 "questions": [...]}`, the questions exactly as drawn below, each thread
 question's `context` its structured object. Fit it with `gate_open {kind:
 <the gate's kind>, sourcePath: <the source>, handBack: true, outPath:
-<dir>/<the gate's kind>.open.json}`, then open `outPath` with
+<dir>/<the gate's kind>.open.json}`. For Gate 1 with a domain run include
+its original runDb, stage and scope respond-plan on that call so the
+recorded source matches the new questions. Then open `outPath` with
 `open-gate.sh` like any fitted file. Only `gate_open` fits: never shorten
 a reply or hand-edit the open to make it fit. The hand-back's
 `formContext` and `formChunks` are its pane form's prose.
@@ -416,7 +429,9 @@ set `threads.total` and `threads.blocking` to the kept questions, delete
 `adjudication` when a row dropped (its tally counted that row), set the
 gate `round` to this run's round (the `<n>` of its `drafting --round
 <n>`, as a self-built gate has), and set the gate `reviewer` to the
-`--person`; change nothing else. With no source
+`--person` when supplied. Apply any reconciled verdict, recommendation and draft to
+the matching thread context and choices. Recompute any remaining
+`adjudication` counts from the final decisions. Preserve every other field. With no source
 beside the file, build the source from the kept rows instead.
 
 A `gate_open` refusal lists one problem per line. Fix each line it names

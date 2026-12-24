@@ -1063,6 +1063,12 @@ function RespondSheetBody({
                 ) : (
                   frame && <p className="tui-sheet-context-meta">{frame}</p>
                 )}
+                {gate.kind === 'respond-plan' &&
+                  mr?.ownerLines?.[gate.gateId] && (
+                    <p className="tui-sheet-context-meta">
+                      {mr.ownerLines[gate.gateId]}
+                    </p>
+                  )}
                 <RespondCtxFacts
                   ctx={ctx}
                   mix={mix}

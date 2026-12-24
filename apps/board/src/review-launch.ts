@@ -11,15 +11,18 @@ import {
   statusBinPath,
   type SkillPathResolver,
 } from './herdr.ts';
+import { RESPOND_IN_FLIGHT } from './launch-dedup.ts';
 import { launchErrorMessage } from './launch-error.ts';
 import {
   laneBoardTab,
   packForLaunch,
   resolveLaunchSkill,
 } from './manifest-bindings.ts';
+import { projections, registerResponse } from './owner-consult.ts';
 import {
   readRespondStates,
   respondFilePath,
+  respondFreshDispatchFields,
   writeRespondState,
 } from './respond-state.ts';
 import {
@@ -29,7 +32,20 @@ import {
   writeReviewState,
 } from './review-state.ts';
 import { resolveSkillPath } from './skill-path.ts';
-import { FRESH_RUN_PANE, lastRunPane } from './state/index.ts';
+import {
+  FRESH_RUN_PANE,
+  getStateDb,
+  lastRunPane,
+  readByHandle,
+  undoResponseLaunch,
+} from './state/index.ts';
+import {
+  deleteKvValue,
+  getKvValue,
+  listKvValues,
+  setKvValueIfAbsent,
+} from './state/kv-blob.ts';
+import { stateWriterLeaseIo } from './state/writer-lease.ts';
 
 /** How the re-review actually started. Callers that only want the board's
     optimistic response ignore this; triage awaits it to learn whether the pane
@@ -303,6 +319,9 @@ export async function launchReReview(
 
 /** Seams for the respond-ask launcher, mirroring ReReviewIo. */
 export interface RespondAskIo {
+  stateDb: typeof getStateDb;
+  registerResponse: typeof registerResponse;
+  undoResponseLaunch: typeof undoResponseLaunch;
   readRespondStates: typeof readRespondStates;
   launchRespond: typeof launchRespond;
   respondFilePath: typeof respondFilePath;
@@ -310,6 +329,9 @@ export interface RespondAskIo {
 }
 
 export const defaultRespondAskIo: RespondAskIo = {
+  stateDb: getStateDb,
+  registerResponse,
+  undoResponseLaunch,
   readRespondStates,
   launchRespond,
   respondFilePath,
@@ -330,62 +352,225 @@ export async function launchRespondAsk(
   const existing = io.readRespondStates().get(mrUrl);
   const statePath = io.respondFilePath(mrUrl);
   const refusal = await skillBindRefusal(ctx.skill, resolvePath);
+  if (
+    responseStarting(mrUrl, io.stateDb()) ||
+    io.readRespondStates().get(mrUrl)?.responseId !== existing?.responseId
+  )
+    return { kind: 'error', message: 'Response already starting' };
   if (refusal) {
     const message = launchErrorMessage('respond', refusal);
     io.writeRespondState(statePath, { mrUrl, iid, status: 'error', message });
     return { kind: 'error', message };
   }
-  io.writeRespondState(statePath, {
-    mrUrl,
-    iid,
-    status: 'queued',
-    ...FRESH_RUN_PANE,
-    boardTabId: '',
-    noPack: !ctx.pack,
-    person: null,
-    responseRound: null,
-    pendingReReview: [],
-  });
+  return launchFreshResponse(mrUrl, iid, ctx, {}, io, resolvePath);
+}
+
+// Hold the reservation through agent:start and registration, before there
+// is a tab to focus. Peer requests and local clicks share this boundary.
+const startingResponses = new Set<string>();
+export function responseStarting(mrUrl: string, db = getStateDb()) {
+  return (
+    startingResponses.has(mrUrl) || !!getKvValue(launchJournal, mrUrl, null, db)
+  );
+}
+
+// The new pane needs its handle before it can start. Keep the old row until
+// rt commits the replacement, including across a Board process restart.
+const launchJournal = 'respond-launch';
+interface PendingLaunch {
+  id: string;
+  pid: number;
+  path: string;
+  key: { repo: string; iid: number };
+  previous: { responseId?: string } | null;
+}
+export async function recoverResponseLaunches(
+  db: ReturnType<typeof getStateDb>,
+  project = projections,
+  otherProcessLive = (pid: number) =>
+    pid !== process.pid &&
+    stateWriterLeaseIo({ pid: process.pid, rank: 0, db }).alive(pid)
+) {
+  for (const [mrUrl, raw] of listKvValues(launchJournal, db)) {
+    const { id, pid, path, key, previous } = raw as PendingLaunch;
+    // Peer triage also launches responses from a separate process.
+    if (startingResponses.has(mrUrl) || (pid && otherProcessLive(pid)))
+      continue;
+    const [active] = await project([key]);
+    if (!active) continue;
+    db.transaction(() => {
+      // Another sweep may have recovered this reservation and a new pane
+      // may already hold the same MR while the projection was in flight.
+      if (
+        getKvValue<PendingLaunch | null>(launchJournal, mrUrl, null, db)?.id !==
+        id
+      )
+        return;
+      const state = readByHandle(path, db) as { responseId?: string } | null;
+      if (
+        previous?.responseId &&
+        state?.responseId === id &&
+        (active.latestResponseId ?? active.responseId) === previous.responseId
+      )
+        undoResponseLaunch(path, id, previous, db);
+      deleteKvValue(launchJournal, mrUrl, db);
+    }).immediate();
+  }
+}
+
+export async function launchFreshResponse(
+  mrUrl: string,
+  iid: number,
+  ctx: RespondAskCtx,
+  options: {
+    boardTabId?: string;
+    person?: string;
+    responseRound?: number;
+    rollback?: () => void;
+  },
+  io: RespondAskIo = defaultRespondAskIo,
+  resolvePath: SkillPathResolver = resolveSkillPath
+): Promise<ReReviewLaunch> {
+  const existing = io.readRespondStates().get(mrUrl);
+  const statePath = io.respondFilePath(mrUrl);
+  const { person, responseRound } = options;
+  const responseId = crypto.randomUUID();
+  const db = io.stateDb();
+  // Reserve by MR across server and triage processes. A failed replacement
+  // retains this slot until recovery determines which registration committed.
+  let reserved: boolean;
   try {
+    reserved = db
+      .transaction(() => {
+        if (
+          io.readRespondStates().get(mrUrl)?.responseId !== existing?.responseId
+        )
+          return false;
+        return setKvValueIfAbsent(
+          launchJournal,
+          mrUrl,
+          {
+            id: responseId,
+            pid: process.pid,
+            path: statePath,
+            key: { repo: ctx.repo, iid },
+            previous: existing ?? null,
+          } satisfies PendingLaunch,
+          db
+        );
+      })
+      .immediate();
+  } catch (err) {
+    options.rollback?.();
+    return { kind: 'error', message: launchErrorMessage('respond', err) };
+  }
+  if (!reserved) {
+    options.rollback?.();
+    return { kind: 'error', message: 'Response already starting' };
+  }
+  startingResponses.add(mrUrl);
+  let paneStarted = false;
+  let committed = false;
+  try {
+    io.writeRespondState(statePath, {
+      mrUrl,
+      iid,
+      responseId,
+      responseRepo: ctx.repo,
+      status: 'queued',
+      ...FRESH_RUN_PANE,
+      boardTabId: options.boardTabId ?? '',
+      noPack: !ctx.pack,
+      person: person ?? null,
+      responseRound: responseRound ?? null,
+      gateId: null,
+      pendingReReview: [],
+      startedAt: Date.now(),
+    });
     const result = await io.launchRespond(
       {
+        ...ctx,
         mrUrl,
         iid,
-        cwd: ctx.cwd,
-        repo: ctx.repo,
-        workspaceLabel: ctx.workspaceLabel,
         statePath,
-        skill: ctx.skill,
-        author: ctx.author,
-        account: ctx.account,
-        model: ctx.model,
-        effort: ctx.effort,
-        note: ctx.note,
-        pack: ctx.pack,
+        ...respondFreshDispatchFields(
+          existing,
+          responseRound,
+          person,
+          responseId
+        ),
       },
       undefined,
       resolvePath
     );
-    io.writeRespondState(
-      statePath,
-      result.focusedExisting
-        ? { status: 'queued', ...lastRunPane(existing) }
-        : {
-            status: 'queued',
-            tabId: result.tabId,
-            workspaceId: result.workspaceId,
-            agentId: result.agentId,
-            paneId: result.paneId,
-          }
-    );
-    return { kind: 'launched' };
+    const current = () => io.readRespondStates().get(mrUrl);
+    const launched = current();
+    if (launched?.responseId !== responseId)
+      return { kind: 'error', message: 'Superseded response' };
+    if (result.focusedExisting) {
+      options.rollback?.();
+      io.undoResponseLaunch(statePath, responseId, existing ?? null);
+      return { kind: 'launched' };
+    }
+    paneStarted = true;
+    // Persist the pane before committing registration. No fallible state
+    // write after registration may roll the launch or its round back.
+    io.writeRespondState(statePath, {
+      status: launched.status,
+      sessionId: result.sessionId,
+      tabId: result.tabId,
+      workspaceId: result.workspaceId,
+      agentId: result.agentId,
+      paneId: result.paneId,
+    });
+    let message: string | undefined;
+    try {
+      if (!result.agentId) throw Error('Missing responder identity');
+      await io.registerResponse({
+        responseId,
+        agentId: result.agentId,
+        key: { repo: ctx.repo, iid },
+        mrUrl,
+        person,
+      });
+    } catch (e) {
+      message = 'Response registration failed. ' + String(e);
+    }
+    const active = current();
+    if (active?.responseId !== responseId)
+      return { kind: 'error', message: 'Superseded response' };
+    committed = !message;
+    if (message && RESPOND_IN_FLIGHT.has(active.status))
+      io.writeRespondState(statePath, { status: 'error', message });
+    return message ? { kind: 'error', message } : { kind: 'launched' };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    console.error(`respond ask launch failed: ${message}`);
-    io.writeRespondState(statePath, {
-      status: 'error',
-      message: launchErrorMessage('respond', err),
-    });
+    console.error('respond launch failed: ' + message);
+    if (
+      !paneStarted &&
+      io.readRespondStates().get(mrUrl)?.responseId === responseId
+    ) {
+      options.rollback?.();
+      if (existing) io.undoResponseLaunch(statePath, responseId, existing);
+      else
+        io.writeRespondState(statePath, {
+          status: 'error',
+          responseId: null,
+          responseRepo: null,
+          person: null,
+          responseRound: null,
+          message: launchErrorMessage('respond', err),
+        });
+    }
     return { kind: 'error', message };
+  } finally {
+    startingResponses.delete(mrUrl);
+    if (!existing?.responseId || !paneStarted || committed) {
+      try {
+        deleteKvValue(launchJournal, mrUrl, db);
+      } catch (err) {
+        console.error('Response journal cleanup failed', err);
+      }
+    }
   }
 }

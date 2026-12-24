@@ -1400,6 +1400,17 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.tui-status[data-consulting] {
+  flex-wrap: wrap;
+}
+.tui-status[data-consulting] .tui-status-detail {
+  display: block;
+  order: 1;
+  flex-basis: 100%;
+  margin-left: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .tui-status-ring {
   display: inline-block;
   width: 9px;

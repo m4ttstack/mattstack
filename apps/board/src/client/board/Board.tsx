@@ -608,6 +608,21 @@ export function Board() {
   const [commentsFor, setCommentsFor] = useState<BoardMR | null>(null);
   const comments = useLingering(commentsFor);
   const { toasts, addToast, startToast } = useToasts();
+  async function setOwner(mr: BoardMRWithReview, handle: string | null) {
+    const result = await postAction('/respond/owner', {
+      mrUrl: mr.webUrl,
+      iid: mr.iid,
+      handle,
+      version: mr.consult?.version,
+    });
+    if (!result.ok)
+      addToast(
+        result.status === 409
+          ? 'The owner changed. Refreshing Board.'
+          : 'Could not update MR owner'
+      );
+    void load();
+  }
   const help = useSupport(!!data?.local);
   const askAbout = help?.askAbout;
 
@@ -2537,6 +2552,7 @@ export function Board() {
               <RowMenu
                 menu={rowMenu}
                 env={actionEnv}
+                onOwner={setOwner}
                 onRun={runRowAction}
                 onClose={() => setRowMenu(null)}
               />

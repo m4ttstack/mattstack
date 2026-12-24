@@ -72,6 +72,7 @@ export interface ReviewInfo {
   outcomes?: Array<'comment' | 'approve'>;
 }
 export interface RespondInfo {
+  responseId?: string;
   status: RespondStatus;
   message?: string;
   reportReady?: boolean;
@@ -225,6 +226,8 @@ export interface ActiveRun {
 }
 
 export type BoardMRWithReview = BoardMR & {
+  consult?: import('@mattstack/rt-client').Projection;
+  ownerLines?: Record<string, string>;
   /** Unverified title from a bot linkback on this row, for local search only. */
   ticketTitle?: string;
   review?: ReviewInfo;

@@ -4,6 +4,9 @@ node: draft_verdict_table
 
 # Draft the verdict table and one reply per thread
 
+For a Board response with a response ID this is the independent draft.
+Consult before fitting it. The report and Gate 1 must use the final rows.
+
 Present the verdict table, a drafted reply per thread, then the
 recommendation, in one structured block (the verdict report); nothing is
 written to code or posted yet. Bucket each thread by verdict (`valid` /

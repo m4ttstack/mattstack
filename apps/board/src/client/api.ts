@@ -13,6 +13,7 @@ export interface ActionResult {
   ok: boolean;
   status: number;
   body: {
+    buddies?: import('@mattstack/rt-client').Owner[];
     focused?: boolean;
     queued?: boolean;
     noteReason?: 'no-key' | 'unavailable';

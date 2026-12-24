@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 
 import { useAutoGrowTextarea } from '@mattstack/tui-kit/hooks';
 import type { BoardMRWithReview, NoteDraft, RowContext } from '../types.ts';
+import { joinBullet } from './bullet.ts';
 import { ago } from './format.ts';
 import { LinkGlyph } from './icons.tsx';
 import { mrRef } from './MrLinks.tsx';
@@ -88,8 +89,8 @@ export function RowNote({
             aria-label={`note on ${mrRef(mr)}`}
             title={
               conflict
-                ? 'Use the button to confirm · esc cancels'
-                : '↵ saves · ⇧↵ new line · esc cancels'
+                ? joinBullet(['Use the button to confirm', 'esc cancels'])
+                : joinBullet(['↵ saves', '⇧↵ new line', 'esc cancels'])
             }
             onClick={e => e.stopPropagation()}
             onKeyDown={e => {

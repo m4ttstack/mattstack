@@ -12,6 +12,7 @@ import {
   respondFilePath,
   writeRespondState,
 } from '../respond-state.ts';
+import { mintHandle } from '../state/agent-states.ts';
 import { openStateDb } from '../state/db.ts';
 import { readMemory, writeMemory } from '../triage/memory-store.ts';
 import { bootBoardServer } from './board-server.ts';
@@ -197,6 +198,8 @@ const prs = [
   fakePr(host, 10, ALICE),
   fakePr(host, 11, ALICE),
   fakePr(host, 12, ALICE),
+  fakePr(host, 13, ALICE),
+  fakePr(host, 14, ALICE),
 ];
 /** The daemon refuses agent:start for this MR, so its launch fails. */
 const FAILING_IID = 10;
@@ -205,6 +208,7 @@ const ALREADY_OPEN_IID = 11;
 const daemonSeen: Array<{ cmd: string; body: unknown }> = [];
 const rtDir = join(home, '.mattstack', 'rt');
 mkdirSync(rtDir, { recursive: true });
+let focusResume = false;
 const daemon = Bun.serve({
   unix: join(rtDir, 'rt.sock'),
   async fetch(req) {
@@ -235,6 +239,11 @@ const daemon = Bun.serve({
         ok: false,
         error: 'tab already open; focused it',
       });
+    if (
+      cmd === 'agent:start' &&
+      JSON.stringify(body).includes('merge_requests/14')
+    )
+      await Bun.sleep(150);
     if (cmd === 'agent:start')
       return JSON.stringify(body).includes(`merge_requests/${FAILING_IID}`)
         ? Response.json({ ok: false, error: 'herdr is not running' })
@@ -248,6 +257,43 @@ const daemon = Bun.serve({
               workspaceId: 'w1',
             },
           });
+    if (cmd === 'consult:project')
+      return Response.json({
+        ok: true,
+        data: (body as { keys: { iid: number }[] }).keys.map(key => ({
+          key,
+          version: 1,
+          owner: null,
+          ...(key.iid === 13
+            ? {
+                responseId: 'pending',
+                result: { consultationId: 'C', status: 'waiting' },
+              }
+            : {}),
+        })),
+      });
+    if (cmd === 'agent:resume')
+      return Response.json(
+        focusResume
+          ? { ok: false, error: 'already open; focused it' }
+          : {
+              ok: true,
+              data: {
+                id: 'closed',
+                sessionId: 'resumed',
+                paneId: 'p1',
+                tabId: 'w1:t1',
+                workspaceId: 'w1',
+              },
+            }
+      );
+    if (cmd === 'mr-owner:set') return Response.json({ ok: true });
+    if (cmd === 'consult:register')
+      return Response.json(
+        (body as { responseId: string }).responseId === 'pending'
+          ? { ok: false, error: 'inactive' }
+          : { ok: true }
+      );
     if (cmd === 'gate:list')
       return Response.json({ ok: true, data: { gates: [], cursor: 0 } });
     if (cmd === 'discussions:read')
@@ -368,6 +414,7 @@ describe('/respond for a person', () => {
     await new Promise(r => setTimeout(r, 300));
     expect(launches(11)).toHaveLength(1);
     expect(rounds(11)).toEqual({});
+    expect(readRespondStates(db).get(url(11))?.responseId).toBeUndefined();
   }, 15_000);
 
   test('a fresh launch drops the gate the last run parked', async () => {
@@ -397,4 +444,119 @@ describe('/respond for a person', () => {
     expect(state?.responseRound).toBeUndefined();
     expect(rounds(7)).toEqual({ bob: 1 });
   }, 15_000);
+});
+test('operator actions reject stale references and resume recovers the pending consultation once', async () => {
+  const iid = 13,
+    mrUrl = url(iid);
+  const responseId = 'pending';
+  writeRespondState(
+    mintHandle('respond', mrUrl, home),
+    {
+      mrUrl,
+      iid,
+      status: 'triaging',
+      person: 'bob',
+      agentId: 'closed',
+      responseId,
+      round: 2,
+    },
+    1000,
+    db
+  );
+  const action = (op: string, fields: object, origin = board.origin) =>
+    fetch(board.origin + '/respond/' + op, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin },
+      body: JSON.stringify({ mrUrl, iid, ...fields }),
+    });
+  expect(
+    (
+      await action(
+        'owner',
+        { version: 1, handle: null },
+        'https://wrong.example'
+      )
+    ).status
+  ).toBe(403);
+  expect((await action('owner', { version: 0, handle: null })).status).toBe(
+    409
+  );
+  expect(daemonSeen.filter(x => x.cmd === 'mr-owner:set')).toHaveLength(0);
+  expect((await action('owner', { version: 1, handle: null })).status).toBe(
+    200
+  );
+  const resumes = () =>
+    daemonSeen.filter(
+      x =>
+        x.cmd === 'consult:register' &&
+        (x.body as { responseId: string }).responseId === responseId
+    );
+  for (const focused of [true, false]) {
+    focusResume = focused;
+    expect((await post({ mrUrl, iid, resume: true })).status).toBe(200);
+    await Bun.sleep(250);
+    expect(resumes()).toHaveLength(focused ? 0 : 1);
+  }
+  expect(
+    JSON.stringify(daemonSeen.find(x => x.cmd === 'agent:resume')?.body)
+  ).toContain('consult_with_owner');
+  expect(resumes()[0]!.body).toMatchObject({
+    responseId,
+    person: 'bob',
+    agentId: 'closed',
+  });
+  expect(rounds(iid)).toEqual({});
+  expect(readRespondStates(db).get(mrUrl)).toMatchObject({
+    status: 'error',
+    message: expect.stringContaining('Response resume registration failed'),
+  });
+}, 15000);
+test('a cleared response reactivates its own attempt before the pane resumes', async () => {
+  const iid = 13,
+    mrUrl = url(iid),
+    responseId = 'cleared';
+  writeRespondState(
+    mintHandle('respond', mrUrl, home),
+    {
+      mrUrl,
+      iid,
+      status: 'error',
+      agentId: 'closed',
+      responseId,
+      person: 'bob',
+      gateId: 'plan',
+    },
+    2000,
+    db
+  );
+  const start = daemonSeen.length;
+  expect((await post({ mrUrl, iid, resume: true })).status).toBe(200);
+  await Bun.sleep(250);
+  const calls = daemonSeen
+    .slice(start)
+    .filter(x => ['consult:register', 'agent:resume'].includes(x.cmd));
+  expect(calls[0]).toMatchObject({
+    cmd: 'consult:register',
+    body: { responseId, agentId: 'closed', resume: true },
+  });
+  expect(calls[1]?.cmd).toBe('agent:resume');
+});
+test('two concurrent Respond clicks launch and register only once while the pane has no tab', async () => {
+  const mrUrl = url(14);
+  const results = await Promise.all([
+    post({ mrUrl, iid: 14 }),
+    post({ mrUrl, iid: 14 }),
+  ]);
+  await Bun.sleep(350);
+  expect(results.map(r => r.status).sort()).toEqual([200, 409]);
+  expect(launches(14)).toHaveLength(1);
+  const calls = daemonSeen.filter(
+    e =>
+      e.cmd === 'consult:register' &&
+      (e.body as { mrUrl: string }).mrUrl === mrUrl
+  );
+  expect(calls).toHaveLength(1);
+  expect(calls[0]!.body).toMatchObject({
+    responseId: readRespondStates(db).get(mrUrl)?.responseId,
+  });
 });

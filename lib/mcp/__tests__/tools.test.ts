@@ -11,7 +11,7 @@ import { REPO_INDEX_NS } from "../../repo-index.ts";
 import { MR_WRITE_TIMEOUT_MS, REPO_TARGET_PROPS, REPO_TARGET_RULE } from "../shared.ts";
 import { closeStateDb, setKvValue } from "../../state/index.ts";
 
-const NAMES = ["gate_answer","gate_ask","gate_open","gate_reconcile","gate_record","gate_list","chat_post","chat_dm","chat_ack","chat_claim","chat_release","mr_reply_thread","mr_update_note","mr_comment_inline","mr_comment","mr_review_submit","mr_create","mr_update","mr_upload","mr_approve","mr_resolve_thread","mr_ready","mr_retry","mr_rebase","mr_map","herd_gates","herd_ask","herd_answer","herd_report","rt_verb","run_start","run_stage","run_field_set","run_field_get","run_decision","run_status","run_snapshot","run_enter","run_next","run_resolve","run_hold","run_close","run_budget","run_list","mr_view","mr_list","mr_for_branch","mr_threads","mr_posted_since","mr_resolve_branch","respond_post_execute","mr_pipeline","mr_job_trace","mr_merge","git_push","git_pull","git_rebase","branch_sync","branch_sync_sweep","worktree_provision","worktree_dispose","worktree_stop_holders","herd_start","herd_spawn","herd_brief","herd_close","herd_follow_up","herd_status","herd_list","herd_attend","herd_wrap_up","herd_resume","herd_milestone","herd_respawn","herd_gate_answer","herd_gate_park","herd_gate_present","herd_diagnose","herd_nudge","herd_lanes","chat_read","chat_mark","chat_rooms","chat_who","chat_buddies","chat_join","chat_leave","chat_away","chat_back","chat_sign_in","chat_sign_out","chat_archive","chat_invite","chat_slack_close","chat_slack_status","chat_slack_ticket","chat_slack_request","chat_slack_resume","whoami","skills_resolve","ci_lease_claim","ci_lease_heartbeat","ci_lease_release","ci_lease_read","ci_watch","ci_triage","pipeline_jobs","project_labels","pipeline_list","gitlab_get","branch_stack","evidence_record","evidence_attach","dev_endpoints"];
+const NAMES = ["gate_answer","gate_ask","gate_open","gate_reconcile","gate_record","gate_list","chat_post","chat_dm","chat_ack","chat_claim","chat_release","mr_reply_thread","mr_update_note","mr_comment_inline","mr_comment","mr_review_submit","mr_create","mr_claim","consult_with_owner","consult_open","consult_reply","mr_update","mr_upload","mr_approve","mr_resolve_thread","mr_ready","mr_retry","mr_rebase","mr_map","herd_gates","herd_ask","herd_answer","herd_report","rt_verb","run_start","run_stage","run_field_set","run_field_get","run_decision","run_status","run_snapshot","run_enter","run_next","run_resolve","run_hold","run_close","run_budget","run_list","mr_view","mr_list","mr_for_branch","mr_threads","mr_posted_since","mr_resolve_branch","respond_post_execute","mr_pipeline","mr_job_trace","mr_merge","git_push","git_pull","git_rebase","branch_sync","branch_sync_sweep","worktree_provision","worktree_dispose","worktree_stop_holders","herd_start","herd_spawn","herd_brief","herd_close","herd_follow_up","herd_status","herd_list","herd_attend","herd_wrap_up","herd_resume","herd_milestone","herd_respawn","herd_gate_answer","herd_gate_park","herd_gate_present","herd_diagnose","herd_nudge","herd_lanes","chat_read","chat_mark","chat_rooms","chat_who","chat_buddies","chat_join","chat_leave","chat_away","chat_back","chat_sign_in","chat_sign_out","chat_archive","chat_invite","chat_slack_close","chat_slack_status","chat_slack_ticket","chat_slack_request","chat_slack_resume","whoami","skills_resolve","ci_lease_claim","ci_lease_heartbeat","ci_lease_release","ci_lease_read","ci_watch","ci_triage","pipeline_jobs","project_labels","pipeline_list","gitlab_get","branch_stack","evidence_record","evidence_attach","dev_endpoints"];
 
 // Captured before any mock.module call, per the repo's convention (see
 // lib/__tests__/repo-locate-dispatch.test.ts): mock.module mutates the live
@@ -548,8 +548,17 @@ describe("mcpTools", () => {
       const calls = fakeDaemon(() => ({ ok: true, data: { iid: 12, url: "u" } }));
       const tool = mcpTools().find((t) => t.name === "mr_create")!;
       const res = await tool.handler({ repoName: "remote:x", sourceBranch: "feat", targetBranch: "main", title: "T" }, {} as NodeJS.ProcessEnv);
-      expect(res).toEqual({ ok: true, body: { iid: 12, url: "u" } });
+      expect(res).toEqual({ ok: true, body: { ownerWarning: expect.any(String), iid: 12, url: "u" } });
       expect(calls).toEqual([{ cmd: "mr:create", payload: { repoName: "remote:x", sourceBranch: "feat", targetBranch: "main", title: "T" }, timeoutMs: MR_WRITE_TIMEOUT_MS }]);
+    });
+
+    test("a session claims a partial create once and never retries a forge write", async () => {
+      const calls = fakeDaemon(cmd => cmd === "mr:create" ? {ok:true,data:{iid:41,url:null}} : {ok:false,error:"busy"});
+      const res = await mcpTools().find(t => t.name === "mr_create")!.handler(
+        {repoName:"remote:x",sourceBranch:"feat",targetBranch:"main",title:"T"}, {CLAUDE_CODE_SESSION_ID:"agent-a"} as NodeJS.ProcessEnv);
+      expect(res).toMatchObject({ok:true,body:{iid:41,url:null,ownerWarning:expect.stringContaining("busy")}});
+      expect(calls.map(c => c.cmd)).toEqual(["mr:create","mr-owner:claim"]);
+      expect(calls[1]!.payload).toMatchObject({key:{repo:"remote:x",iid:41},caller:{sessionId:"agent-a"},created:true});
     });
 
     test("mr_create refuses a string draft before calling the daemon", async () => {
@@ -572,7 +581,7 @@ describe("mcpTools", () => {
       const calls = fakeDaemon(() => ({ ok: true, data: { iid: 12, url: "u", squashApplied: true } }));
       const tool = mcpTools().find((t) => t.name === "mr_create")!;
       const res = await tool.handler({ repoName: "remote:x", sourceBranch: "feat", targetBranch: "main", title: "T", labels: ["a", "b"], squash: true }, {} as NodeJS.ProcessEnv);
-      expect(res).toEqual({ ok: true, body: { iid: 12, url: "u", squashApplied: true } });
+      expect(res).toEqual({ ok: true, body: { ownerWarning: expect.any(String), iid: 12, url: "u", squashApplied: true } });
       expect(calls[0]!.payload).toEqual({ repoName: "remote:x", sourceBranch: "feat", targetBranch: "main", title: "T", labels: ["a", "b"], squash: true });
     });
 
@@ -584,7 +593,7 @@ describe("mcpTools", () => {
       expect(res).toEqual({
         ok: true,
         body: {
-          iid: 9, url: "https://github.com/acme/app/pull/9", failedSteps,
+          ownerWarning: expect.any(String), iid: 9, url: "https://github.com/acme/app/pull/9", failedSteps,
           incomplete: "Pull request #9 was created, but its labels step (422 label does not exist) and reviewers step (404 no such user) did not apply. Do not create it again; add what is missing to #9.",
         },
       });
@@ -607,7 +616,7 @@ describe("mcpTools", () => {
       test("no open MR creates as today and adds existing false", async () => {
         const calls = fakeDaemon((cmd) => (cmd === "mr:live-by-branch" ? { ok: true, data: { byBranch: { feat: null } } } : { ok: true, data: { iid: 12, url: "u" } }));
         const res = await create().handler(base, {} as NodeJS.ProcessEnv);
-        expect(res).toEqual({ ok: true, body: { iid: 12, url: "u", existing: false } });
+        expect(res).toEqual({ ok: true, body: { ownerWarning: expect.any(String), iid: 12, url: "u", existing: false } });
         expect(calls.map((c) => c.cmd)).toEqual(["mr:live-by-branch", "mr:create"]);
         expect(calls[1]!.payload).toEqual({ repoName: "remote:x", sourceBranch: "feat", targetBranch: "main", title: "T" });
         expect(calls[1]!.timeoutMs).toBe(MR_WRITE_TIMEOUT_MS);
@@ -659,7 +668,7 @@ describe("mcpTools", () => {
         const FORK = { ...OPEN, webUrl: "https://github.com/acme/app/pull/7", sourceProjectPath: "someone/app" };
         const calls = fakeDaemon((cmd) => (cmd === "mr:live-by-branch" ? { ok: true, data: { byBranch: { feat: FORK } } } : { ok: true, data: { iid: 8, url: "https://github.com/acme/app/pull/8" } }));
         const res = await create().handler({ ...base, repoName: GH }, {} as NodeJS.ProcessEnv);
-        expect(res).toEqual({ ok: true, body: { iid: 8, url: "https://github.com/acme/app/pull/8", existing: false } });
+        expect(res).toEqual({ ok: true, body: { ownerWarning: expect.any(String), iid: 8, url: "https://github.com/acme/app/pull/8", existing: false } });
         expect(calls.map((c) => c.cmd)).toEqual(["mr:live-by-branch", "mr:create"]);
       });
 
@@ -668,7 +677,7 @@ describe("mcpTools", () => {
         const HIDDEN = { ...OPEN, webUrl: "https://github.com/acme/app/pull/7" };
         const calls = fakeDaemon((cmd) => (cmd === "mr:live-by-branch" ? { ok: true, data: { byBranch: { feat: HIDDEN } } } : { ok: true, data: { iid: 8, url: "u" } }));
         const res = await create().handler({ ...base, repoName: GH }, {} as NodeJS.ProcessEnv);
-        expect(res).toEqual({ ok: true, body: { iid: 8, url: "u", existing: false } });
+        expect(res).toEqual({ ok: true, body: { ownerWarning: expect.any(String), iid: 8, url: "u", existing: false } });
         expect(calls.map((c) => c.cmd)).toEqual(["mr:live-by-branch", "mr:create"]);
       });
 
@@ -685,7 +694,7 @@ describe("mcpTools", () => {
         const GH = "remote:github.com%2Facme%2Fapp";
         const calls = fakeDaemon((cmd) => (cmd === "mr:live-by-branch" ? { ok: true, data: { byBranch: { feat: null } } } : { ok: true, data: { iid: 4, url: "https://github.com/acme/app/pull/4" } }));
         const res = await create().handler({ ...base, repoName: GH }, {} as NodeJS.ProcessEnv);
-        expect(res).toEqual({ ok: true, body: { iid: 4, url: "https://github.com/acme/app/pull/4", existing: false } });
+        expect(res).toEqual({ ok: true, body: { ownerWarning: expect.any(String), iid: 4, url: "https://github.com/acme/app/pull/4", existing: false } });
         expect(calls.map((c) => [c.cmd, c.payload.repoName])).toEqual([["mr:live-by-branch", GH], ["mr:create", GH]]);
       });
     });
@@ -1216,6 +1225,19 @@ describe("mcpTools", () => {
       const res = await tool.handler({ mrUrl: "https://gitlab.example.com/acme/app/-/merge_requests/7/diffs#note_1", body: "hi" }, {} as NodeJS.ProcessEnv);
       expect(res.ok).toBe(true);
       expect(calls[0]!.payload).toEqual({ repoName: APP, iid: 7, body: "hi" });
+    });
+
+    test("mr_claim verifies the token owns the MR and claims for the caller only",async()=>{
+      setKvValue(REPO_INDEX_NS, APP, "/repos/app");
+      const calls=fakeDaemon(cmd=>({ok:true,data:cmd==="forge:get"?{body:{username:"me"}}:{mr:{author:{username:"me"}}}}));
+      const claim=mcpTools().find(t=>t.name==="mr_claim")!;
+      const input={mrUrl:"https://gitlab.example.com/acme/app/-/merge_requests/7"};
+      const env={CLAUDE_CODE_SESSION_ID:"mine"} as NodeJS.ProcessEnv;
+      expect((await claim.handler(input,env)).ok).toBe(true);
+      expect(calls.at(-1)).toMatchObject({cmd:"mr-owner:claim",payload:{key:{repo:APP,iid:7},caller:{sessionId:"mine"}}});
+      expect((await claim.handler(input,{...env,HERDR_PANE_ID:"stale"})).ok).toBe(false);
+      expect(calls.at(-1)?.payload).toEqual({sessionId:"mine"});
+      expect(calls.filter(c=>c.cmd==="mr-owner:claim")).toHaveLength(1);
     });
 
     test("mr_create takes the repo from mrUrl and sends no iid", async () => {

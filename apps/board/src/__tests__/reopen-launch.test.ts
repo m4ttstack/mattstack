@@ -105,7 +105,7 @@ describe('launchReopen', () => {
       baseCtx(),
       io
     );
-    expect(result).toEqual({ kind: 'resumed' });
+    expect(result).toEqual({ kind: 'resumed', focusedExisting: true });
     expect(writes).toEqual([]);
   });
 

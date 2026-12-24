@@ -4,6 +4,10 @@ node: dispatch_adjudicator
 
 # Dispatch one fresh-context adjudicator over all the review threads
 
+On Board, first intersect the threads with the wrapper's current
+response scope. Keep the owner's views out of this independent dispatch.
+A later reconciliation uses a separate fresh dispatch for disputed rows.
+
 <HARD-GATE>
 Do not judge the reviewer's comments in this session. You (helped) write this
 code; reading the diff here re-derives the same assumptions and nods at them,

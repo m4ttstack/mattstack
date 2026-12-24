@@ -2,6 +2,7 @@ import {
   gateAnswer as facilityGateAnswer,
   gateAsk as facilityGateAsk,
   gateWait as facilityGateWait,
+  gateClose,
   getRun,
 } from '@mattstack/rt-client';
 import {
@@ -18,7 +19,14 @@ import {
 } from '../src/gates/verbs.ts';
 
 const io: GateVerbIo = {
-  gateAsk: facilityGateAsk,
+  gateClose,
+  gateAsk: payload =>
+    facilityGateAsk(
+      payload,
+      payload.kind === 'respond-plan' && payload.meta?.boardResponseId
+        ? { timeoutMs: 60_000 }
+        : {}
+    ),
   gateWait: facilityGateWait,
   gateAnswer: facilityGateAnswer,
   getRun: runId => getRun(runId),
@@ -34,6 +42,7 @@ function flag(argv: string[], name: string): string | undefined {
 }
 
 const [verb, statePath, ...rest] = process.argv.slice(2);
+const responseId = flag(rest, '--response-id');
 
 try {
   if (verb === 'open') {
@@ -55,6 +64,7 @@ try {
     const result = await gateOpen(statePath, kind, questionsJson, io, {
       context,
       worktree: process.cwd(),
+      responseId,
       plainReason: flag(rest, '--plain-reason'),
       noRunReason: flag(rest, '--no-run-reason'),
     });
@@ -63,6 +73,7 @@ try {
     if (!statePath) throw new Error('usage: gate wait <state> [--max-ms <n>]');
     const result = await gateWait(statePath, io, parseWaitMaxMs(rest), {
       sessionId: process.env.CLAUDE_CODE_SESSION_ID,
+      responseId,
     });
     // "pending" is its own line so the caller re-runs; an answered result
     // keeps the historical shape (no status field) the wrapper parses.
@@ -82,7 +93,7 @@ try {
     const by = flag(rest, '--by');
     if (!statePath || !answers || by !== 'pane')
       throw new Error('usage: gate answer <state> --answers <json> --by pane');
-    const result = await gateAnswer(statePath, answers, 'pane', io);
+    const result = await gateAnswer(statePath, answers, 'pane', io, responseId);
     // A CAS-lost pane answer is a defined outcome, not a failure -- print the
     // winning row's answer so the wrapper can proceed on it, and still exit 0.
     if (result.conflict) {

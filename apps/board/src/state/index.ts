@@ -40,6 +40,7 @@ export {
   insertAgentState,
   readByHandle,
   updateByHandle,
+  undoResponseLaunch,
   dismissByHandle,
   updateByMr,
   readStates,

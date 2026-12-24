@@ -38,12 +38,21 @@ digraph respond_triage_and_gate_1 {
     "Adjudicate each unresolved thread" [shape=box];
     "Unresolved human threads = 0?" [shape=diamond];
     "Write the verdict table and drafts to --report" [shape=box];
+    "Board consultation needed?" [shape=diamond];
+    "consult_with_owner {responseId, revision, rows, parent?}" [shape=plaintext];
+    "Consultation next?" [shape=diamond];
+    "Waiting for the pushed consultation result" [shape=doublecircle];
+    "Trigger: pushed consultation result or resumed wait" [shape=ellipse];
+    "consult_with_owner {consultationId}" [shape=plaintext];
+    "Reconcile the owner evidence" [shape=box];
+    "One follow-up needed and still available?" [shape=diamond];
+    "Record the consultation outcome" [shape=box];
     "<status-bin> respond-status <state> drafting --round <n>" [shape=plaintext];
     "Fitted respond-plan open file handed back?" [shape=diamond];
     "@respond/scripts/open-gate.sh <status-bin> <state> respond-plan <open-file>" [shape=plaintext];
     "Build the Gate 1 source" [shape=box];
     "Refit the handed Gate 1 source" [shape=box];
-    "gate_open {kind: respond-plan, sourcePath: <dir>/respond-plan.source.json, handBack: true, outPath: <dir>/respond-plan.open.json}" [shape=plaintext];
+    "gate_open {kind: respond-plan, sourcePath: <dir>/respond-plan.source.json, handBack: true, outPath: <dir>/respond-plan.open.json, runDb?, stage?, scope: respond-plan}" [shape=plaintext];
     "respond-plan gate_open result?" [shape=diamond];
     "Fixed the Gate 1 source once already?" [shape=diamond];
     "Fix the Gate 1 source the gate_open refusal names" [shape=box];
@@ -102,24 +111,44 @@ digraph respond_triage_and_gate_1 {
     "Adjudicate each unresolved thread" -> "Fixed the fetch mr_threads call once already?" [label="the marker read errored"];
     "Unresolved human threads = 0?" -> "No unresolved threads: continue at the done write" [label="yes: no unresolved threads, 0 and 0"];
     "Unresolved human threads = 0?" -> "Write the verdict table and drafts to --report" [label="no"];
-    "Write the verdict table and drafts to --report" -> "<status-bin> respond-status <state> drafting --round <n>";
+    "Write the verdict table and drafts to --report" -> "Board consultation needed?";
+    "Board consultation needed?" -> "<status-bin> respond-status <state> drafting --round <n>" [label="no response ID"];
+    "Board consultation needed?" -> "Record the consultation outcome" [label="domain returned a final result for this revision"];
+    "Board consultation needed?" -> "consult_with_owner {responseId, revision, rows, parent?}" [label="generic or earlier hand-back"];
+    "consult_with_owner {responseId, revision, rows, parent?}" -> "Consultation next?";
+    "Consultation next?" -> "Waiting for the pushed consultation result" [label="wait, including ack"];
+    "Trigger: pushed consultation result or resumed wait" -> "consult_with_owner {consultationId}";
+    "consult_with_owner {consultationId}" -> "Consultation next?";
+    "Consultation next?" -> "Record the consultation outcome" [label="continue"];
+    "Consultation next?" -> "Reconcile the owner evidence" [label="reconcile"];
+    "Consultation next?" -> "Delegate adjudication to the domain skill" [label="reassess with domain at same round"];
+    "Consultation next?" -> "mr_view {mrUrl} (respond source branch)" [label="reassess generic at same round"];
+    "Consultation next?" -> "Triage error: continue at the error write" [label="failed read"];
+    "Reconcile the owner evidence" -> "One follow-up needed and still available?";
+    "One follow-up needed and still available?" -> "consult_with_owner {responseId, revision, rows, parent?}" [label="yes, disputed subset with parent"];
+    "One follow-up needed and still available?" -> "Record the consultation outcome" [label="no"];
+    "Record the consultation outcome" -> "<status-bin> respond-status <state> drafting --round <n>";
     "<status-bin> respond-status <state> drafting --round <n>" -> "Fitted respond-plan open file handed back?";
-    "Fitted respond-plan open file handed back?" -> "@respond/scripts/open-gate.sh <status-bin> <state> respond-plan <open-file>" [label="yes, kept whole, its reviewer the --person or no --person"];
-    "Fitted respond-plan open file handed back?" -> "Refit the handed Gate 1 source" [label="yes, but a row dropped or its reviewer is someone else"];
+    "Fitted respond-plan open file handed back?" -> "@respond/scripts/open-gate.sh <status-bin> <state> respond-plan <open-file>" [label="yes, unchanged after consultation and filtering, its reviewer the --person or no --person"];
+    "Fitted respond-plan open file handed back?" -> "Refit the handed Gate 1 source" [label="yes, but consultation changed a row, a row dropped or its reviewer is someone else"];
     "Fitted respond-plan open file handed back?" -> "Build the Gate 1 source" [label="no"];
-    "Build the Gate 1 source" -> "gate_open {kind: respond-plan, sourcePath: <dir>/respond-plan.source.json, handBack: true, outPath: <dir>/respond-plan.open.json}";
-    "Refit the handed Gate 1 source" -> "gate_open {kind: respond-plan, sourcePath: <dir>/respond-plan.source.json, handBack: true, outPath: <dir>/respond-plan.open.json}";
-    "gate_open {kind: respond-plan, sourcePath: <dir>/respond-plan.source.json, handBack: true, outPath: <dir>/respond-plan.open.json}" -> "respond-plan gate_open result?";
+    "Build the Gate 1 source" -> "gate_open {kind: respond-plan, sourcePath: <dir>/respond-plan.source.json, handBack: true, outPath: <dir>/respond-plan.open.json, runDb?, stage?, scope: respond-plan}";
+    "Refit the handed Gate 1 source" -> "gate_open {kind: respond-plan, sourcePath: <dir>/respond-plan.source.json, handBack: true, outPath: <dir>/respond-plan.open.json, runDb?, stage?, scope: respond-plan}";
+    "gate_open {kind: respond-plan, sourcePath: <dir>/respond-plan.source.json, handBack: true, outPath: <dir>/respond-plan.open.json, runDb?, stage?, scope: respond-plan}" -> "respond-plan gate_open result?";
     "respond-plan gate_open result?" -> "@respond/scripts/open-gate.sh <status-bin> <state> respond-plan <open-file>" [label="handed back: open outPath"];
     "respond-plan gate_open result?" -> "Fixed the Gate 1 source once already?" [label="refused"];
     "Fixed the Gate 1 source once already?" -> "Fix the Gate 1 source the gate_open refusal names" [label="no"];
     "Fixed the Gate 1 source once already?" -> "Build the Gate 1 questions as prose (plain open)" [label="yes"];
-    "Fix the Gate 1 source the gate_open refusal names" -> "gate_open {kind: respond-plan, sourcePath: <dir>/respond-plan.source.json, handBack: true, outPath: <dir>/respond-plan.open.json}";
+    "Fix the Gate 1 source the gate_open refusal names" -> "gate_open {kind: respond-plan, sourcePath: <dir>/respond-plan.source.json, handBack: true, outPath: <dir>/respond-plan.open.json, runDb?, stage?, scope: respond-plan}";
     "Build the Gate 1 questions as prose (plain open)" -> "<status-bin> gate open <state> --kind respond-plan --questions <json> [--context <text>]";
     "@respond/scripts/open-gate.sh <status-bin> <state> respond-plan <open-file>" -> "respond-plan open exit?";
     "<status-bin> gate open <state> --kind respond-plan --questions <json> [--context <text>]" -> "respond-plan open exit?";
     "respond-plan open exit?" -> "Gate 1 context dropped?" [label="0"];
-    "respond-plan open exit?" -> "Ask Gate 1 as native forms (degraded)" [label="nonzero: the daemon is down"];
+    "respond-plan open exit?" -> "Triage gate gone: continue at Respond gate gone" [label="Superseded response"];
+    "respond-plan open exit?" -> "Delegate adjudication to the domain skill" [label="Consultation changed: refresh scope with domain at same round"];
+    "respond-plan open exit?" -> "mr_view {mrUrl} (respond source branch)" [label="Consultation changed: refresh scope for generic at same round"];
+    "respond-plan open exit?" -> "Triage error: continue at the error write" [label="triage_read_failed or other refusal"];
+    "respond-plan open exit?" -> "Ask Gate 1 as native forms (degraded)" [label="daemon unavailable"];
     "Gate 1 context dropped?" -> "Write gate-1-context: dropped into --report" [label="yes: the open file's pane reads contextDropped true"];
     "Gate 1 context dropped?" -> "Gate 1: take the respond gate step" [label="no"];
     "Write gate-1-context: dropped into --report" -> "Gate 1: take the respond gate step";
@@ -149,13 +178,55 @@ digraph respond_triage_and_gate_1 {
 }
 ```
 
+### Board consultation needed?
+
+Before **each new adjudication**, generic or domain, run
+`<status-bin> respond-status <state> scope <response-id> <round>` when
+`--response-id` was supplied. Keep its revision and exact scoped thread
+IDs and note contents. No threads follows the existing zero-thread path.
+Use the scope to filter before dispatch. A failed read takes the triage
+error path. A refresh stays at this round. Revise increments the round.
+
+After independent adjudication, reuse a domain result only for this
+response and revision. For generic or older prepared hand-backs call
+`consult_with_owner` once with responseId, revision and rows. Each row
+has threadId, comment (quoted), verdict, action (fix, reply or skip),
+reason (include fix direction) and draft (exact text for replies). Keep
+the ID with the report. Follow next. On wait end the turn until push.
+An ack alone keeps waiting. Recover with the pushed consultationId,
+including a replacement owner's new ID. Use the saved ID to ignore a
+duplicate wake already reconciled for this revision. Never repeat a gate
+or forge write on redelivery. Never poll, launch or DM an owner.
+A triage_read_failed wake takes the triage error exit.
+
+### Reconcile the owner evidence
+
+Have a fresh adjudicator verify exceptions against the code and any stack
+dependencies. Keep both positions in the verdict note for unresolved
+differences. One focused follow-up may pass parent set to the original
+consultationId with disputed rows only. Update the table and exact reply
+drafts in `--report`. Keep private chat out of public replies.
+
+### Record the consultation outcome
+
+Before opening Gate 1 run `<status-bin> respond-status <state> consulted <response-id> <consultationId> <changed-count> <disagreement-count>`
+for the final result, including continue with zero counts. If refused,
+recover the current result before proceeding. A changed hand-back must
+be refitted. When the domain has a run, use its original runDb, stage
+and scope respond-plan on the handBack gate_open with outPath. Recover
+the run from the receive-review-run line if necessary. This replaces
+extra.gate-source.respond-plan so gate_record reads the displayed drafts.
+Never consult when recording a decision or preparing Gate 2.
+
 ### Delegate adjudication to the domain skill
 
 If a rule in the domain skill asks for a move this graph marks STOP, take the off-script edge instead.
 
 Here that means the STOP's redirect: the move passes the same fix-once counter and goes through the tool the STOP names. On the domain path, a move the domain skill cannot make that way is its reported failure, which takes the `error` exit.
 
-Tell the domain skill these five things:
+Pass the response ID, scope revision and threads, status command and
+round when present. Ask for the final consultation ID and counts alongside
+the fitted file, runDb and stage. Also pass these five things:
 
 - the MR url;
 - the `--report <path>`;
@@ -339,12 +410,14 @@ keep `gateId` and `presentation`.
 
 ### Refit the handed Gate 1 source
 
-The domain skill's fitted file is no longer the gate: triage dropped a
-row from it, or `--person` is set and its source's gate `reviewer` is
+The domain skill's fitted file is no longer the gate: consultation changed a
+verdict, action, reasoning or draft, triage dropped a row, or `--person` is set and its source's gate `reviewer` is
 someone else (the board names whoever `reviewer` says). Write
 `<dir>/respond-plan.source.json` from its source as "Gate context" in
 SKILL.md describes a refit: the kept questions renumbered, the thread
-counts recomputed, `round` this run's round, `reviewer` the `--person`.
+and adjudication counts recomputed after reconciliation, `round` this
+run's round and `reviewer` the `--person` if supplied. Omit runDb and
+stage when no domain run exists.
 
 ### Fix the Gate 1 source the gate_open refusal names
 
@@ -378,8 +451,13 @@ Nothing is implemented and no reply posts before the answer.
 
 ### Ask Gate 1 as native forms (degraded)
 
-The daemon is down at open time (`gate open` or `open-gate.sh` exits
-nonzero), or the wait failed three times. Present Gate 1 as native forms
+Only a daemon outage at open or three failed waits take this path.
+On `Superseded response`, say why and take Gone without writing.
+On `Consultation changed`, discard the old result, refresh scope and repeat
+adjudication and owner consultation at the same round before opening Gate 1.
+A failed scope read takes the triage error exit. Never degrade a refusal.
+
+For an outage, present Gate 1 as native forms
 alone, chunked exactly as the form branch in `gate-step.md` does: the thread questions in
 order, up to four per call, then `code-changes` in one more call only when
 some thread's answer is a `fix:` value, otherwise fill `code-changes:

@@ -20,6 +20,8 @@ import {
 export type { RespondStatus };
 
 export interface RespondState {
+  responseId?: string;
+  responseRepo?: string;
   mrUrl: string;
   iid: number;
   status: RespondStatus;
@@ -121,9 +123,14 @@ export function respondReportPath(handle: string): string {
     which removes them: a fresh launch must not inherit the person a prior
     run answered, nor a parked gate that would resume it. */
 export type RespondPatch = PaneClearable<
-  Omit<RespondState, 'person' | 'responseRound' | 'gateId'>
+  Omit<
+    RespondState,
+    'person' | 'responseRound' | 'gateId' | 'responseId' | 'responseRepo'
+  >
 > & {
   status: RespondStatus;
+  responseId?: string | null;
+  responseRepo?: string | null;
   person?: string | null;
   responseRound?: number | null;
   gateId?: string | null;
@@ -143,6 +150,8 @@ export function writeRespondState(
     );
   }
   const next: RespondState = {
+    responseId: patch.responseId ?? undefined,
+    responseRepo: patch.responseRepo ?? undefined,
     mrUrl: patch.mrUrl,
     iid: patch.iid,
     status: patch.status,
@@ -181,9 +190,13 @@ export function writeRespondState(
     `person` rides as `--person <username>` so a resumed `revise` still
     answers only that person. */
 export function respondResumeDispatchFields(
-  state: Pick<RespondState, 'round' | 'person'> | undefined
-): { round?: number; person?: string } {
-  return { round: state?.round, person: state?.person };
+  state: Pick<RespondState, 'round' | 'person' | 'responseId'> | undefined
+): { round?: number; person?: string; responseId?: string } {
+  return {
+    ...(state?.responseId ? { responseId: state.responseId } : {}),
+    round: state?.round,
+    person: state?.person,
+  };
 }
 
 /** The extra fields a FRESH respond launch's dispatch prompt carries: when a
@@ -196,10 +209,14 @@ export function respondResumeDispatchFields(
 export function respondFreshDispatchFields(
   state: Pick<RespondState, 'round'> | undefined,
   responseRound?: number,
-  person?: string
-): { round?: number; person?: string } {
-  if (responseRound !== undefined) return { round: responseRound, person };
+  person?: string,
+  responseId?: string
+): { round?: number; person?: string; responseId?: string } {
+  const ref = responseId ? { responseId } : {};
+  if (responseRound !== undefined)
+    return { ...ref, round: responseRound, person };
   return {
+    ...ref,
     round: state?.round !== undefined ? state.round + 1 : undefined,
     person,
   };

@@ -487,9 +487,18 @@ export function StatusLine({
     : handoff
       ? 'doctor'
       : line.detail;
-  const detail = shownDetail ? clauseOf(shownDetail) : null;
+  const { consulting } = line;
+  const detail = shownDetail
+    ? consulting
+      ? { text: shownDetail, full: null }
+      : clauseOf(shownDetail)
+    : null;
   return (
-    <div className="tui-status" data-tone={line.tone}>
+    <div
+      className="tui-status"
+      data-consulting={consulting || undefined}
+      data-tone={line.tone}
+    >
       {line.spin === 'cloud' && <CloudSpinner />}
       {view ? (
         <SyncLogWord

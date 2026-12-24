@@ -4,12 +4,18 @@ import {
   boardRootFromStatePath,
   emitAgentStatus,
 } from '../src/agent-status/emit.ts';
+import {
+  recordOutcome,
+  responseScope,
+  retireResponse,
+} from '../src/owner-consult.ts';
 import { respondOutcome } from '../src/respond-outcome.ts';
 import type { RespondState, RespondStatus } from '../src/respond-state.ts';
 import {
   dbPathForRoot,
   ingestReport,
   openStateDb,
+  readByHandle,
   updateByHandle,
 } from '../src/state/index.ts';
 
@@ -23,6 +29,7 @@ const VALID: RespondStatus[] = [
 ];
 
 interface Parsed {
+  responseId?: string;
   path?: string;
   status?: string;
   message: string;
@@ -40,7 +47,14 @@ interface Parsed {
     optional flags in either `--flag value` or `--flag=value` form. Backward
     compatible with existing invocations. */
 function parseArgs(argv: string[]): Parsed {
-  const NAMES = ['session', 'posted', 'threads', 'held', 'round'];
+  const NAMES = [
+    'response-id',
+    'session',
+    'posted',
+    'threads',
+    'held',
+    'round',
+  ];
   const flags: Record<string, string | undefined> = {};
   const rest: string[] = [];
   let missingOperand: string | undefined;
@@ -62,6 +76,7 @@ function parseArgs(argv: string[]): Parsed {
     path,
     status,
     message: msg.join(' ').trim(),
+    responseId: flags['response-id'],
     session: flags.session,
     posted: flags.posted,
     threads: flags.threads,
@@ -87,6 +102,43 @@ function parseRound(raw: string | undefined): number | undefined | null {
   return Number.isInteger(n) && n >= 1 ? n : null;
 }
 
+const [handle, op, id, arg, changed, disputed] = process.argv.slice(2);
+if (handle && id && (op === 'scope' || op === 'consulted')) {
+  const path = dbPathForRoot(boardRootFromStatePath(handle));
+  if (!existsSync(path)) throw Error('No Board state');
+  const db = openStateDb(path, 'cli');
+  const state = readByHandle(handle, db) as RespondState | null;
+  if (!state?.responseRepo || state.responseId !== id)
+    throw Error('Superseded response');
+  if (op === 'scope') {
+    const scope = await responseScope(id, Number(arg), db);
+    if (
+      !updateByHandle(
+        handle,
+        {
+          gateId: null,
+          gateKind: null,
+          // Only drafting --round commits a round. Revise may return no new table.
+          status: 'triaging',
+        },
+        Date.now(),
+        db,
+        { responseId: id }
+      )
+    )
+      throw Error('Superseded response');
+    console.log(JSON.stringify(scope));
+  } else
+    await recordOutcome(
+      { repo: state.responseRepo, iid: state.iid },
+      id,
+      arg ?? '',
+      Number(changed),
+      Number(disputed),
+      db
+    );
+  process.exit(0);
+}
 const parsed = parseArgs(process.argv.slice(2));
 if (
   !parsed.path ||
@@ -94,7 +146,7 @@ if (
   !VALID.includes(parsed.status as RespondStatus)
 ) {
   console.error(
-    `usage: respond-status <statePath> <${VALID.join('|')}> [message] [--posted <n>] [--threads <n>] [--held <n>] [--round <n>] [--session <id>]`
+    `usage: respond-status <statePath> <${VALID.join('|')}> [message] [--posted <n>] [--threads <n>] [--held <n>] [--round <n>] [--session <id>] [--response-id <id>]`
   );
   process.exit(1);
 }
@@ -148,22 +200,29 @@ const merged = updateByHandle(
     ...(sessionId ? { sessionId } : {}),
   },
   Date.now(),
-  db
+  db,
+  { responseId: parsed.responseId }
 ) as (RespondState & { mrUrl: string; iid: number }) | null;
 if (!merged) {
   console.error(
-    `no state row for ${parsed.path}; was this pane launched by a board on this machine?`
+    `superseded response or no state row for ${parsed.path}; was this pane launched by a board on this machine?`
   );
   process.exit(1);
 }
 
-ingestReport(parsed.path, db);
+ingestReport(parsed.path, db, { responseId: parsed.responseId });
+if (
+  merged.responseId &&
+  (parsed.status === 'done' || parsed.status === 'error')
+)
+  await retireResponse(merged.responseId, db);
 
 await emitAgentStatus(
   {
     mrUrl: merged.mrUrl,
     iid: merged.iid,
     kind: 'respond',
+    responseId: merged.responseId,
     status: parsed.status,
     outcome: respondOutcome(merged.posted, merged.threads, merged.held),
   },

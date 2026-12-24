@@ -5,7 +5,7 @@ import { launchLegacyResume } from './herdr.ts';
 /** How the reopen actually started. `no-session` means nothing on file to
     resume -- the HTTP handler maps it to a 400 before dispatching. */
 export type ReopenLaunch =
-  | { kind: 'resumed' }
+  | { kind: 'resumed'; focusedExisting?: boolean }
   | { kind: 'no-session' }
   | { kind: 'error'; message: string };
 
@@ -144,7 +144,9 @@ export async function launchReopen(
         });
         await focus({ paneId: result.paneId, tabId: result.tabId });
       }
-      return { kind: 'resumed' };
+      return result.focusedExisting
+        ? { kind: 'resumed', focusedExisting: true }
+        : { kind: 'resumed' };
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       io.logError(`${ctx.workspaceKind} resume failed: ${message}`);

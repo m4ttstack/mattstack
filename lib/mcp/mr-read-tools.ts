@@ -3,7 +3,7 @@
  * none reads the daemon's open-MR cache, so any MR the token can see is
  * readable, on GitLab and GitHub alike.
  */
-import { latchKindOf, rtCommand } from "../../packages/rt-client/src/index.ts";
+import { rtCommand } from "../../packages/rt-client/src/index.ts";
 import type { Commands, Discussion } from "../../packages/rt-client/src/index.ts";
 import { listGithubJobs } from "../ci/github-forge.ts";
 import { walkPipeline } from "../ci/gitlab-forge.ts";
@@ -30,25 +30,8 @@ const JOB_ID_NOTE = "jobId is the numeric part of a job id like gitlab:job:123 (
 
 const TRACE_TAIL_LINES = 200;
 
-const BOT_USERNAME = [/^(project|group)_\d+_bot/i, /^ghost$/i, /[-_]bot$/i, /\[bot\]$/i];
-
-export function isBotUsername(username: string): boolean {
-  return BOT_USERNAME.some((re) => re.test(username));
-}
-
-export function filterHumanThreads(discussions: Discussion[]): { discussions: Discussion[]; dropped: { resolved: number; system: number; bot: number; latch: number } } {
-  const dropped = { resolved: 0, system: 0, bot: 0, latch: 0 };
-  const kept: Discussion[] = [];
-  for (const d of discussions) {
-    const first = d.notes[0];
-    if (d.resolved === true) dropped.resolved++;
-    else if (first && latchKindOf(first.body ?? "") !== null) dropped.latch++;
-    else if (!first || first.system) dropped.system++;
-    else if (isBotUsername(first.author.username)) dropped.bot++;
-    else kept.push({ ...d, notes: d.notes.filter((n) => !n.system) });
-  }
-  return { discussions: kept, dropped };
-}
+export {filterHumanThreads,isBotUsername} from "../human-threads.ts";
+import {filterHumanThreads} from "../human-threads.ts";
 
 export function tailTrace(raw: string, tailLines: number): { trace: string; truncated: boolean; totalLines: number } {
   return sliceTrace(raw, { kind: "tail", lines: tailLines });
