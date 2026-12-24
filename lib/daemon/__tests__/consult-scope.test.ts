@@ -59,7 +59,14 @@ test("supersession is per MR and a fork cannot read another session's assessment
       },
       db
     );
-    store.register({ key: { repo, iid: 1 }, agentId: id, responseId: id, mrUrl });
+    // b's initial registration never reached rt. Resume must complete it
+    // with the same verified pane, without ever displacing a known attempt.
+    const row = { key: { repo, iid: 1 }, agentId: id, responseId: id, mrUrl };
+    if (id === 'b') {
+      expect(() => store.register({ ...row, agentId: 'missing', resume: true })).toThrow();
+      store.register({ ...row, resume: true });
+      expect(() => store.register({ ...row, responseId: 'other', resume: true })).toThrow();
+    } else store.register(row);
   }
   expect(() => store.active('a')).toThrow();
   expect(store.active('b').sessionId).toBe('b');
@@ -70,6 +77,7 @@ test("supersession is per MR and a fork cannot read another session's assessment
   expect(store.project(current.key).latestResponseId).toBe('c');
   expect(store.project(current.key).responseId).toBeUndefined();
   expect(() => store.register(registration)).toThrow();
+  expect(() => store.register({ ...registration, responseId: 'unknown', resume: true })).toThrow();
   expect(() => store.register({ ...registration, agentId: 'a', responseId: 'a', resume: true })).toThrow();
   store.register({ ...registration, resume: true });
   expect(store.active('c', 'c').agentId).toBe('c');

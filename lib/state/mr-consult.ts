@@ -92,14 +92,14 @@ export function attemptStore(db: Database) {
     save({ ...a, active: false });
     return true;
   }
-  function register(r: Registration & { resume?: boolean }): Attempt {
+  function register({ resume, ...r }: Registration & { resume?: boolean }): Attempt {
     return db
       .transaction(() => {
         const sessionId = verify(r);
         const prev = read(r.responseId);
         if (prev) {
           if (
-            (!prev.active && r.resume !== true) ||
+            (!prev.active && resume !== true) ||
             prev.agentId !== r.agentId ||
             prev.person !== r.person ||
             current(r.key) !== r.responseId
@@ -107,8 +107,11 @@ export function attemptStore(db: Database) {
             throw Error('Response already registered');
           save({ ...prev, sessionId, active: true });
         } else {
-          if (r.resume) throw Error('Unknown response');
-          retire(current(r.key));
+          // A verified first pane can outlive its failed registration. Resume
+          // may finish that write only if no prior attempt (even retired) exists.
+          const previous = current(r.key);
+          if (resume && previous) throw Error('Unknown response');
+          if (previous) retire(previous);
           save({ ...r, sessionId, active: true });
           if (!setKvValueCritical('mr-current', mrKey(r.key), r.responseId, db))
             throw Error('Cannot register response');
