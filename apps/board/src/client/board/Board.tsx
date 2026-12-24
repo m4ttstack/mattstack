@@ -1240,9 +1240,13 @@ export function Board() {
           addToast(
             `The saved note on ${mrRef(mr)} changed. Check the latest version before saving.`
           );
-        } else {
+        } else if (result.status === 0) {
           addToast(
             `Could not confirm the save on ${mrRef(mr)}. Check the note before retrying.`
+          );
+        } else {
+          addToast(
+            `could not save the note on ${mrRef(mr)} (${result.status})`
           );
         }
         await load(false, deadline());

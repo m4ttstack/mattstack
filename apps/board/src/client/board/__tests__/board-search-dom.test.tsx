@@ -391,6 +391,9 @@ test('a lost note reply reloads with a separate deadline and keeps the editor us
     return fallback(url, init);
   }) as typeof fetch;
   await press('Enter', editor);
+  expect(document.body.textContent).toContain(
+    'Could not confirm the save on !187. Check the note before retrying.'
+  );
   expect(signals).toHaveLength(2);
   expect(signals.every(Boolean)).toBe(true);
   expect(signals[0] === signals[1]).toBe(false);
@@ -399,6 +402,26 @@ test('a lost note reply reloads with a separate deadline and keeps the editor us
   await press('Enter', editor);
   expect(signals).toHaveLength(2);
 });
+
+test.each([400, 403, 500])(
+  'a rejected note save reports HTTP %i and the MR',
+  async status => {
+    snapshot.mrs = [parent, { ...child, note: 'before' }, outside];
+    await click('[aria-label="refresh now"]');
+    const fallback = globalThis.fetch;
+    globalThis.fetch = (async (url, init) =>
+      String(url) === '/note'
+        ? new Response(null, { status })
+        : fallback(url, init)) as typeof fetch;
+    await click('[data-mr-iid="187"] .tui-row-note-verbs button:last-child');
+    expect(document.body.textContent).toContain(
+      `could not save the note on !187 (${status})`
+    );
+    expect(document.body.textContent).not.toContain(
+      'Could not confirm the save'
+    );
+  }
+);
 
 test('a changed saved note needs explicit replacement after a search remount', async () => {
   snapshot.mrs = [parent, { ...child, note: 'before' }, outside];
