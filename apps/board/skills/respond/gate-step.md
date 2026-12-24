@@ -23,7 +23,7 @@ and `End the turn: holding at gate <gateId> (respond)` names `gateId`. The
 step writes no status. The gate box that entered reads the outcome:
 
 - **Answered:** the answers and `by` go back to the box.
-- **Gone** (closed, not found, or `no gate open`): end cleanly, say so in
+- **Gone** (`Superseded response`, `Superseded response gate`, closed, not found, or `no gate open`): end cleanly, say so in
   the pane, write neither `done` nor `error`: whatever superseded the gate
   already owns this MR's board state.
 - **Wait keeps failing:** Gate 1's and Gate 2's boxes present their
@@ -59,21 +59,24 @@ digraph respond_gate_step {
     "Presentation (respond gate)?" -> "STOP: fixes land and replies post only on a gate answer" [label="tempted to act before the human answers"];
     "STOP: fixes land and replies post only on a gate answer" -> "One background Bash task looping <status-bin> gate wait <state> --max-ms 90000 (respond)";
     "Ask the respond gate as pane forms, four questions per call" -> "<status-bin> gate answer <state> --answers <json> --by pane (respond form)";
-    "<status-bin> gate answer <state> --answers <json> --by pane (respond form)" -> "gate answer printed a JSON line (respond form)?";
+    "<status-bin> gate answer <state> --answers <json> --by pane (respond form)" -> "gate answer printed a JSON line (respond form)?" [label="success"];
+    "<status-bin> gate answer <state> --answers <json> --by pane (respond form)" -> "Respond gate gone: back to its gate box" [label="Superseded response or Superseded response gate"];
     "gate answer printed a JSON line (respond form)?" -> "Respond gate answered: back to its gate box" [label="no: this answer stands"];
     "gate answer printed a JSON line (respond form)?" -> "Respond gate answered: back to its gate box" [label="yes: another surface won, proceed on its answer"];
     "Trigger: a doorbell arrives while a respond form is open" -> "<status-bin> gate wait <state> --max-ms 1000 (respond doorbell)";
-    "<status-bin> gate wait <state> --max-ms 1000 (respond doorbell)" -> "Respond gate answered: back to its gate box";
+    "<status-bin> gate wait <state> --max-ms 1000 (respond doorbell)" -> "Respond gate answered: back to its gate box" [label="success"];
+    "<status-bin> gate wait <state> --max-ms 1000 (respond doorbell)" -> "Respond gate gone: back to its gate box" [label="Superseded response or Superseded response gate"];
     "One background Bash task looping <status-bin> gate wait <state> --max-ms 90000 (respond)" -> "End the turn: holding at gate <gateId> (respond)";
     "End the turn: holding at gate <gateId> (respond)" -> "Trigger: the respond wait loop finished" [style=dashed];
     "Trigger: the respond wait loop finished" -> "Respond wait result?";
     "Respond wait result?" -> "Respond gate answered: back to its gate box" [label="answered"];
-    "Respond wait result?" -> "Respond gate gone: back to its gate box" [label="closed, not found, or no gate open"];
+    "Respond wait result?" -> "Respond gate gone: back to its gate box" [label="closed, not found, no gate open, Superseded response or Superseded response gate"];
     "Respond wait result?" -> "Respond wait failures = 3?" [label="any other failure"];
     "Respond wait failures = 3?" -> "One background Bash task looping <status-bin> gate wait <state> --max-ms 90000 (respond)" [label="no: wait again"];
     "Respond wait failures = 3?" -> "Respond wait keeps failing: back to its gate box" [label="yes"];
     "Trigger: a human answers a respond gate in the pane" -> "<status-bin> gate answer <state> --answers <json> --by pane (respond escape hatch)";
-    "<status-bin> gate answer <state> --answers <json> --by pane (respond escape hatch)" -> "gate answer printed a JSON line (respond escape hatch)?";
+    "<status-bin> gate answer <state> --answers <json> --by pane (respond escape hatch)" -> "gate answer printed a JSON line (respond escape hatch)?" [label="success"];
+    "<status-bin> gate answer <state> --answers <json> --by pane (respond escape hatch)" -> "Respond gate gone: back to its gate box" [label="Superseded response or Superseded response gate"];
     "gate answer printed a JSON line (respond escape hatch)?" -> "Respond gate answered: back to its gate box" [label="no: this answer stands"];
     "gate answer printed a JSON line (respond escape hatch)?" -> "Respond gate answered: back to its gate box" [label="yes: another surface won, tell the human which answer won"];
 }

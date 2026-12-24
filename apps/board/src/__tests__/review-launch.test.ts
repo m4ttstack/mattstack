@@ -606,6 +606,43 @@ describe('launchRespondAsk (fresh respond for a peer ask)', () => {
     });
     snapshot.close();
   });
+  test('two failed replacements cannot bury the last registered response', async () => {
+    writeRespondState(
+      respondFilePath(URL_A),
+      {
+        mrUrl: URL_A,
+        iid: IID,
+        status: 'error',
+        gateId: 'kept',
+        responseId: 'original',
+      },
+      1,
+      db
+    );
+    const io = makeRespondIo({
+      registerResponse: async () => {
+        throw Error('offline');
+      },
+    });
+    expect(
+      (await launchRespondAsk(URL_A, IID, ASK_CTX, io, fixtureSkillPath)).kind
+    ).toBe('error');
+    const failed = readRespondStates(db).get(URL_A)?.responseId;
+    expect(failed).not.toBe('original');
+    await recoverResponseLaunches(db, async () => []);
+    expect(
+      (await launchRespondAsk(URL_A, IID, ASK_CTX, io, fixtureSkillPath)).kind
+    ).toBe('error');
+    expect(respondCalls).toHaveLength(1);
+    expect(readRespondStates(db).get(URL_A)?.responseId).toBe(failed);
+    await recoverResponseLaunches(db, async keys => [
+      { key: keys[0]!, owner: null, version: 0, latestResponseId: 'original' },
+    ]);
+    expect(readRespondStates(db).get(URL_A)).toMatchObject({
+      responseId: 'original',
+      gateId: 'kept',
+    });
+  });
   test('a final state write failure cannot roll back a registered responder', async () => {
     let active: string | undefined;
     const io = makeRespondIo({

@@ -115,7 +115,7 @@ digraph respond_launch_and_resume {
     "Which stage raised the escalation (respond)?" -> "<status-bin> respond-status <state> drafting (resumed escalation)" [label="a posting origin, or the Posted already read"];
     "<status-bin> respond-status <state> triaging (resumed escalation)" -> "Read <--report> (resumed respond)";
     "<status-bin> respond-status <state> drafting (resumed escalation)" -> "Read <--report> (resumed respond)";
-    "Resumed wait result (respond)?" -> "Resumed gate gone: continue at Respond gate gone" [label="closed, not found, or no gate open"];
+    "Resumed wait result (respond)?" -> "Resumed gate gone: continue at Respond gate gone" [label="closed, not found, no gate open, Superseded response or Superseded response gate"];
     "Resumed wait result (respond)?" -> "Resumed wait failures = 3 (respond)?" [label="any other failure"];
     "Resumed wait failures = 3 (respond)?" -> "<status-bin> gate wait <state> (resumed respond gate)" [label="no: wait again"];
     "Resumed wait failures = 3 (respond)?" -> "Launch error: continue at the error write" [label="yes"];

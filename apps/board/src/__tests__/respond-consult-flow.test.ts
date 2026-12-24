@@ -21,12 +21,23 @@ test('Board assessments consult after the independent verdict and before fitting
   );
   expect(wrapper).toContain('Consultation changed');
   const cli = read('apps/board/bin/respond-status.ts');
-  expect(
-    cli.slice(
-      cli.indexOf("if (op === 'scope')"),
-      cli.indexOf('console.log(JSON.stringify(scope))')
-    )
-  ).not.toContain('round: Number(arg)');
+  const start = cli.indexOf("if (op === 'scope')");
+  const end = cli.indexOf('console.log(JSON.stringify(scope))', start);
+  expect(start).toBeGreaterThanOrEqual(0);
+  expect(end).toBeGreaterThan(start);
+  expect(cli.slice(start, end)).not.toContain('round: Number(arg)');
+  const gate = read('apps/board/skills/respond/gate-step.md');
+  const gone = gate
+    .split('\n')
+    .filter(
+      line =>
+        line.includes('-> "Respond gate gone:') &&
+        line.includes('Superseded response gate')
+    );
+  expect(gone).toHaveLength(4);
+  expect(read('apps/board/skills/respond/launch.md')).toMatch(
+    /Resumed wait result .* -> "Resumed gate gone:.*Superseded response gate/
+  );
   expect(wrapper).toMatch(
     /Refit the handed Gate 1 source" -> "gate_open .*runDb.*stage.*scope: respond-plan/
   );

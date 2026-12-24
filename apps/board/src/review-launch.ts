@@ -39,7 +39,12 @@ import {
   readByHandle,
   undoResponseLaunch,
 } from './state/index.ts';
-import { deleteKvValue, listKvValues, setKvValue } from './state/kv-blob.ts';
+import {
+  deleteKvValue,
+  getKvValue,
+  listKvValues,
+  setKvValueIfAbsent,
+} from './state/kv-blob.ts';
 import { stateWriterLeaseIo } from './state/writer-lease.ts';
 
 /** How the re-review actually started. Callers that only want the board's
@@ -348,7 +353,7 @@ export async function launchRespondAsk(
   const statePath = io.respondFilePath(mrUrl);
   const refusal = await skillBindRefusal(ctx.skill, resolvePath);
   if (
-    responseStarting(mrUrl) ||
+    responseStarting(mrUrl, io.stateDb()) ||
     io.readRespondStates().get(mrUrl)?.responseId !== existing?.responseId
   )
     return { kind: 'error', message: 'Response already starting' };
@@ -363,19 +368,21 @@ export async function launchRespondAsk(
 // Hold the reservation through agent:start and registration, before there
 // is a tab to focus. Peer requests and local clicks share this boundary.
 const startingResponses = new Set<string>();
-export function responseStarting(mrUrl: string) {
-  return startingResponses.has(mrUrl);
+export function responseStarting(mrUrl: string, db = getStateDb()) {
+  return (
+    startingResponses.has(mrUrl) || !!getKvValue(launchJournal, mrUrl, null, db)
+  );
 }
 
 // The new pane needs its handle before it can start. Keep the old row until
 // rt commits the replacement, including across a Board process restart.
 const launchJournal = 'respond-launch';
 interface PendingLaunch {
+  id: string;
   pid: number;
   path: string;
-  mrUrl: string;
   key: { repo: string; iid: number };
-  previous: { responseId?: string };
+  previous: { responseId?: string } | null;
 }
 export async function recoverResponseLaunches(
   db: ReturnType<typeof getStateDb>,
@@ -384,20 +391,29 @@ export async function recoverResponseLaunches(
     pid !== process.pid &&
     stateWriterLeaseIo({ pid: process.pid, rank: 0, db }).alive(pid)
 ) {
-  for (const [id, raw] of listKvValues(launchJournal, db)) {
-    const { pid, path, mrUrl, key, previous } = raw as PendingLaunch;
+  for (const [mrUrl, raw] of listKvValues(launchJournal, db)) {
+    const { id, pid, path, key, previous } = raw as PendingLaunch;
     // Peer triage also launches responses from a separate process.
-    if (responseStarting(mrUrl) || (pid && otherProcessLive(pid))) continue;
+    if (startingResponses.has(mrUrl) || (pid && otherProcessLive(pid)))
+      continue;
     const [active] = await project([key]);
     if (!active) continue;
     db.transaction(() => {
+      // Another sweep may have recovered this reservation and a new pane
+      // may already hold the same MR while the projection was in flight.
+      if (
+        getKvValue<PendingLaunch | null>(launchJournal, mrUrl, null, db)?.id !==
+        id
+      )
+        return;
       const state = readByHandle(path, db) as { responseId?: string } | null;
       if (
+        previous?.responseId &&
         state?.responseId === id &&
         (active.latestResponseId ?? active.responseId) === previous.responseId
       )
         undoResponseLaunch(path, id, previous, db);
-      deleteKvValue(launchJournal, id, db);
+      deleteKvValue(launchJournal, mrUrl, db);
     }).immediate();
   }
 }
@@ -415,30 +431,47 @@ export async function launchFreshResponse(
   io: RespondAskIo = defaultRespondAskIo,
   resolvePath: SkillPathResolver = resolveSkillPath
 ): Promise<ReReviewLaunch> {
-  if (responseStarting(mrUrl))
-    return { kind: 'error', message: 'Response already starting' };
   const existing = io.readRespondStates().get(mrUrl);
   const statePath = io.respondFilePath(mrUrl);
   const { person, responseRound } = options;
   const responseId = crypto.randomUUID();
   const db = io.stateDb();
+  // Reserve by MR across server and triage processes. A failed replacement
+  // retains this slot until recovery determines which registration committed.
+  let reserved: boolean;
+  try {
+    reserved = db
+      .transaction(() => {
+        if (
+          io.readRespondStates().get(mrUrl)?.responseId !== existing?.responseId
+        )
+          return false;
+        return setKvValueIfAbsent(
+          launchJournal,
+          mrUrl,
+          {
+            id: responseId,
+            pid: process.pid,
+            path: statePath,
+            key: { repo: ctx.repo, iid },
+            previous: existing ?? null,
+          } satisfies PendingLaunch,
+          db
+        );
+      })
+      .immediate();
+  } catch (err) {
+    options.rollback?.();
+    return { kind: 'error', message: launchErrorMessage('respond', err) };
+  }
+  if (!reserved) {
+    options.rollback?.();
+    return { kind: 'error', message: 'Response already starting' };
+  }
   startingResponses.add(mrUrl);
   let paneStarted = false;
   let committed = false;
   try {
-    if (existing?.responseId)
-      setKvValue(
-        launchJournal,
-        responseId,
-        {
-          pid: process.pid,
-          path: statePath,
-          mrUrl,
-          key: { repo: ctx.repo, iid },
-          previous: existing,
-        } satisfies PendingLaunch,
-        db
-      );
     io.writeRespondState(statePath, {
       mrUrl,
       iid,
@@ -532,9 +565,9 @@ export async function launchFreshResponse(
     return { kind: 'error', message };
   } finally {
     startingResponses.delete(mrUrl);
-    if (existing?.responseId && (!paneStarted || committed)) {
+    if (!existing?.responseId || !paneStarted || committed) {
       try {
-        deleteKvValue(launchJournal, responseId, db);
+        deleteKvValue(launchJournal, mrUrl, db);
       } catch (err) {
         console.error('Response journal cleanup failed', err);
       }
